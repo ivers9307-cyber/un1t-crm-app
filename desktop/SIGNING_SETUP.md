@@ -134,7 +134,7 @@ if you saved the `.p12` somewhere else.)
 
 ## Step 6 — Add the six secrets to GitHub
 
-1. Go to <https://github.com/ivers9307-cyber/un1t-crm/settings/secrets/actions>.
+1. Go to <https://github.com/ivers9307-cyber/un1t-crm-app/settings/secrets/actions>.
    (Settings → Secrets and variables → Actions.)
 2. Click **New repository secret** for each of the six below.
    Copy the values exactly — no extra whitespace, no quotes.
@@ -172,7 +172,7 @@ strictly cheaper to retry.
 
 Either:
 
-- **On demand**: <https://github.com/ivers9307-cyber/un1t-crm/actions/workflows/desktop-build.yml>
+- **On demand**: <https://github.com/ivers9307-cyber/un1t-crm-app/actions/workflows/desktop-build.yml>
   → *Run workflow* → *main* → *Run workflow*.
 - **By pushing**: any commit to `main` that touches `desktop/**`
   fires it automatically.
@@ -184,7 +184,7 @@ notarisation submission UUID and the build run id. Copy the
 
 ### Run the finalize workflow
 
-Go to <https://github.com/ivers9307-cyber/un1t-crm/actions/workflows/desktop-finalize.yml>
+Go to <https://github.com/ivers9307-cyber/un1t-crm-app/actions/workflows/desktop-finalize.yml>
 → *Run workflow* → *main*. Paste the build run id into
 `build_run_id` and hit *Run workflow*.
 

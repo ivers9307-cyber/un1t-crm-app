@@ -5,6 +5,11 @@ node_modules
 .env
 .env.local
 
+# Machine files, never source (REPOMOVE.1): macOS Finder metadata, and the
+# Vercel CLI's local project link (`vercel link` writes it; no workflow reads it).
+.DS_Store
+.vercel
+
 # Internal review/session artefacts — not source
 _review/
 

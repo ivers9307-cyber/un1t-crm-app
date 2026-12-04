@@ -174,7 +174,7 @@ Paste into `APPLE_MAS_INSTALLER_CERTIFICATE`.
 
 ## Step 6 — Add the six secrets to GitHub
 
-1. Go to <https://github.com/ivers9307-cyber/un1t-crm/settings/secrets/actions>.
+1. Go to <https://github.com/ivers9307-cyber/un1t-crm-app/settings/secrets/actions>.
 2. **New repository secret** for each row below. Copy the values
    exactly — no extra whitespace, no quotes.
 
@@ -194,7 +194,7 @@ secrets are reused — you don't need to recreate them.
 
 ## Step 7 — Trigger the App Store workflow
 
-<https://github.com/ivers9307-cyber/un1t-crm/actions/workflows/desktop-appstore.yml>
+<https://github.com/ivers9307-cyber/un1t-crm-app/actions/workflows/desktop-appstore.yml>
 → *Run workflow* → *main* → *Run workflow*.
 
 The run goes through:

@@ -168,6 +168,7 @@ npm test && npm run lint && npm run check:mobile-parity && npm run check:mobile-
 - `main` is protected: a PR is required, **Test & lint** and **Next build** must pass, and the branch must be up to date.
 - Every change branches off a fresh `origin/main`, never a local `main`; a follow-up after a merge is a new branch.
 - Each PR adds one changelog file, `docs/changelog/entries/<PR>.md`.
+- This repository began on 4 Dec 2026 as one commit of `ivers9307-cyber/un1t-crm` (private, kept as the archive), and PR numbers restarted at #1: a PR number from before that date, in the docs, `docs/changelog/archive/` or memory, is a PR on the old repository.
 - Run `npm run build` locally for a change that adds an import, route or page. `check:mobile-lint` lints `mobile/`; `npm run lint` does not.
 - `check:dependency-audit` runs on its own workflow, not in the mirror.
 
@@ -216,6 +217,6 @@ Full list in [`docs/rules/conventions.md`](docs/rules/conventions.md).
 | [`docs/architecture/MOBILE.md`](docs/architecture/MOBILE.md) | The Expo app in `mobile/` |
 | [`docs/LESSONS.md`](docs/LESSONS.md) | The war stories behind the rules |
 | [`docs/BACKLOG.md`](docs/BACKLOG.md) | Do-not-build decisions and design-doc pointers |
-| [`docs/changelog/entries/`](docs/changelog/entries/README.md) + [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | What shipped; `npm run changelog` prints both |
+| [`docs/changelog/entries/`](docs/changelog/entries/README.md) + [`docs/changelog/archive/`](docs/changelog/archive/README.md) + [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | What shipped; `npm run changelog` prints all three |
 
 The OpenAPI spec (`src/lib/openapi.js`, served at `/api/openapi.json` and `/api-docs`) documents only the routes that accept a `unitk_` API key; register a route there when it gains the API-key path.
