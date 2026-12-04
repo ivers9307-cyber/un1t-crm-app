@@ -1,0 +1,112 @@
+# EAS Workflow — manually-triggered native release.
+#
+# iOS gets the full pipeline TWICE — once per bundle identifier. The
+# two-build rule (see build_ios_legacy below) is not optional: shipping a
+# native change to only one of the two records strands the other's
+# installed base off the shared OTA lane. Android gets BUILD ONLY because
+# UN1T's Google Workspace organisation policy
+# `iam.disableServiceAccountKeyCreation` blocks creating the
+# service-account JSON that `eas submit --platform android` needs.
+# The Android .aab still ships automatically from this workflow —
+# you just download it from the EAS build page and drag it into
+# Play Console -> Internal testing -> Create new release.
+#
+# All three build jobs run concurrently on EAS workers — total wall-clock
+# time is roughly the slowest of them (~25 min). The iOS submit
+# depends only on the iOS build, so a future Android-submit failure
+# (when we re-enable it) won't block iOS shipping.
+#
+# Trigger from https://expo.dev/accounts/<you>/projects/un1t-crm-mobile/workflows
+# whenever a NATIVE change has landed on main. JS-only changes do
+# NOT need this — they auto-ship via .github/workflows/eas-update.yml.
+#
+# Credentials note: mobile/eas.json carries NO `appleId` (EAS-SECRET.1 —
+# the repo is public). This submit job does not need one: it authenticates
+# with the ASC API key held by the EAS credentials service. A LOCAL
+# `eas submit` reads the `EXPO_APPLE_ID` env var instead and prompts if
+# it is unset — see mobile/docs/store-release-one-app.md §7.
+#
+# Pre-flight checklist:
+#   - Bump `version` in mobile/app.config.js (use `npm run version:patch`).
+#     That commit touches a PUBLISH path: mobile/app.config.js is in
+#     eas-update.yml's allowlist, so landing it on main publishes an OTA
+#     at 10% on the CURRENT runtime lane (runtimeVersion does not move
+#     with `version`). The script does not push by default — push it
+#     deliberately and ramp per mobile/docs/ota-rollout.md, and not while
+#     a build is in Apple review (store-release-one-app.md §8).
+#   - Ensure mobile/package-lock.json is in sync with package.json
+#     (the build refuses npm ci otherwise — see CLAUDE.md "Before
+#     pushing").
+#   - Web CI green on main.
+#
+# Manual-upload step for Android (post-workflow):
+#   1. Open the build page on expo.dev (link surfaces in the
+#      workflow output).
+#   2. Download the .aab from the build artefacts panel.
+#   3. Play Console -> Testing -> Internal testing -> Create new
+#      release -> drag the .aab in.
+#   4. Review release -> Start rollout to Internal testing.
+
+name: Release
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build_ios:
+    name: Build iOS
+    type: build
+    params:
+      platform: ios
+      profile: production
+
+  build_android:
+    name: Build Android
+    type: build
+    params:
+      platform: android
+      profile: production
+
+  submit_ios:
+    name: Submit to App Store Connect
+    needs: [build_ios]
+    type: submit
+    params:
+      platform: ios
+      profile: production
+      build_id: ${{ needs.build_ios.outputs.build_id }}
+
+  # WIDGET.1 — the second half of the two-build rule. Apple's unlisted
+  # distribution is one-way, so the legacy record (com.un1tdublin.crm,
+  # ascAppId 6770890839) can never become publicly listed — but it still
+  # takes binary updates through review, and its installed base shares the
+  # SAME OTA channel and runtimeVersion as the public app. So a native
+  # change shipped to only one of the two silently strands the other's
+  # users off the OTA lane: they keep the old binary, and the new runtime
+  # lane has no update they can see.
+  #
+  # Running this through the workflow rather than locally also sidesteps
+  # the capability-sync trap that reverted a HealthKit capability twice
+  # during the one-app merge: sync reads the app config of the working
+  # directory, and here each build job gets its own checkout evaluating
+  # its own env (LEGACY_APP=1 comes from the production-legacy profile),
+  # so the two configs cannot contaminate each other.
+  #
+  # Android has NO legacy variant on purpose — the Android package was
+  # deliberately not renamed, because a Play package change mints a whole
+  # new Play app. One Android build serves both.
+  build_ios_legacy:
+    name: Build iOS (legacy app)
+    type: build
+    params:
+      platform: ios
+      profile: production-legacy
+
+  submit_ios_legacy:
+    name: Submit legacy app to App Store Connect
+    needs: [build_ios_legacy]
+    type: submit
+    params:
+      platform: ios
+      profile: production-legacy
+      build_id: ${{ needs.build_ios_legacy.outputs.build_id }}

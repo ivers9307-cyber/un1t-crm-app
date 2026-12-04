@@ -1,0 +1,148 @@
+/* OFFERS.7 — weekend "lock in" sale pages. Brutalist-premium monochrome:
+   black ground, hairline rules, outline display type, cards invert to white
+   on hover. Red is reserved for the countdown only. Genuinely dark public
+   surface (like /tv, /present) — not the CRM light theme. */
+
+.ofr {
+  --ofr-ink: #0a0a0a;
+  --ofr-paper: #ffffff;
+  --ofr-line: #2b2b2b;
+  --ofr-line-soft: #1c1c1c;
+  --ofr-red: #ef4444;
+  background: #000;
+  color: var(--ofr-paper);
+  min-height: 100vh;
+  /* 100vh is the tall viewport on a phone, so the page jumped as the browser
+     bar came and went. Browsers without dvh keep the line above. */
+  min-height: 100dvh;
+  font-family: var(--font-archivo), Helvetica, Arial, sans-serif;
+  /* The storefront's full-bleed bands are 100vw wide, which includes the
+     scrollbar on desktop; clip that sliver instead of scrolling sideways. */
+  overflow-x: clip;
+}
+.ofr-frame { max-width: 1320px; margin: 0 auto; border-left: 1px solid var(--ofr-line-soft); border-right: 1px solid var(--ofr-line-soft); }
+.ofr-display { font-family: var(--font-archivo-black), 'Arial Black', sans-serif; text-transform: uppercase; }
+.ofr-outline { color: transparent; -webkit-text-stroke: 2px var(--ofr-paper); }
+.ofr-outline-thin { color: transparent; -webkit-text-stroke: 1.5px var(--ofr-paper); }
+
+/* marquee strip (OfferMarquee.jsx). It moves only for people who have not
+   asked for reduced motion, and they get a pause button; everyone else gets
+   a still strip and no button. The button sits on its own white tab so the
+   moving type never runs under its icon. */
+.ofr-strip { position: relative; overflow: hidden; border-bottom: 1px solid var(--ofr-line); background: var(--ofr-paper); color: var(--ofr-ink); white-space: nowrap; }
+.ofr-strip > span { display: inline-block; padding: 10px 0; font-family: var(--font-archivo-black); font-size: 13px; letter-spacing: .28em; text-transform: uppercase; }
+.ofr-strip-toggle { display: none; position: absolute; top: 0; right: 0; bottom: 0; min-width: 44px; padding: 0 14px; border: 0; border-left: 1px solid var(--ofr-ink); background: var(--ofr-paper); color: var(--ofr-ink); font-size: 11px; line-height: 1; cursor: pointer; }
+.ofr-strip-toggle:focus-visible { outline: 2px solid var(--ofr-ink); outline-offset: -4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ofr-strip > span { animation: ofr-slide 18s linear infinite; }
+  .ofr-strip[data-paused="true"] > span { animation-play-state: paused; }
+  .ofr-strip-toggle { display: block; }
+}
+@keyframes ofr-slide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+/* countdown — the one red element, deliberately loud */
+.ofr-deadline { display: inline-flex; gap: 16px; align-items: baseline; margin-top: 34px; border: 1px solid var(--ofr-line); padding: 14px 20px; }
+.ofr-deadline b { font-family: var(--font-archivo-black); font-size: 13px; letter-spacing: .2em; text-transform: uppercase; }
+.ofr-count { font-family: var(--font-archivo-black); font-variant-numeric: tabular-nums; font-size: clamp(22px, 3.2vw, 34px); letter-spacing: .08em; color: var(--ofr-red); line-height: 1; }
+
+/* cards — hover floods green (Richard, 2026-08-08, mockup-approved).
+   color/text-decoration live HERE, not inline on the Link — an inline
+   color:'inherit' outranks the :hover rule and pins the type white. */
+.ofr-card { border-bottom: 1px solid var(--ofr-line); padding: 38px 26px 30px; display: flex; flex-direction: column; gap: 18px; position: relative; transition: background .2s, color .2s; color: inherit; text-decoration: none; }
+/* A keyboard user gets a ring as clear as the mouse's green flood. */
+.ofr-card:focus-visible { outline: 3px solid #22c55e; outline-offset: -3px; }
+.ofr-card:hover { background: #22c55e; color: var(--ofr-ink); }
+.ofr-card:hover .ofr-outline-thin { -webkit-text-stroke-color: var(--ofr-ink); }
+.ofr-card:hover .ofr-go { background: var(--ofr-ink); color: var(--ofr-paper); border-color: var(--ofr-ink); }
+.ofr-card:hover .ofr-meta { color: #0a3d1c; }
+.ofr-card:hover .ofr-flag { background: var(--ofr-ink); color: #22c55e; }
+.ofr-meta { color: #9a9a9a; font-size: 14px; line-height: 1.55; flex: 1; }
+.ofr-go { border: 1px solid currentColor; background: var(--ofr-paper); color: var(--ofr-ink); font-family: var(--font-archivo-black); font-size: 12px; letter-spacing: .24em; text-transform: uppercase; padding: 13px 22px; text-align: center; }
+.ofr-flag { position: absolute; top: 0; right: 0; background: var(--ofr-paper); color: var(--ofr-ink); font-family: var(--font-archivo-black); font-size: 10px; letter-spacing: .22em; text-transform: uppercase; padding: 7px 12px; }
+
+/* Revolut widget panel — white because the widget ships a light theme with
+   no dark mode (labels vanish on the black page). On narrow phones the
+   widget's iframe is wider than the padded column, so the panel goes
+   near-full-bleed to give it room instead of letting buttons overflow. */
+.ofr-widget-panel { background: #ffffff; padding: 18px 16px; }
+@media (max-width: 480px) {
+  .ofr-widget-panel { margin-left: -24px; margin-right: -24px; padding: 16px 10px; }
+}
+
+/* product page form */
+.ofr-input { width: 100%; background: transparent; border: 1px solid var(--ofr-line); color: var(--ofr-paper); padding: 13px 14px; font-family: inherit;
+  /* Never under 16px: iOS Safari zooms the page into a smaller field. */
+  font-size: max(16px, 1rem); }
+.ofr-input:focus { outline: 2px solid var(--ofr-paper); outline-offset: -1px; }
+.ofr-label { display: block; font-size: 11px; letter-spacing: .26em; text-transform: uppercase; color: #8a8a8a; margin-bottom: 8px; }
+.ofr-pay { width: 100%; background: var(--ofr-paper); color: var(--ofr-ink); border: 0; font-family: var(--font-archivo-black); font-size: 14px; letter-spacing: .26em; text-transform: uppercase; padding: 18px; cursor: pointer; }
+.ofr-pay:hover { background: #d8d8d8; }
+.ofr-pay:disabled { opacity: .5; cursor: default; }
+.ofr-includes li { list-style: none; display: flex; gap: 16px; padding: 15px 0; border-bottom: 1px solid var(--ofr-line-soft); font-size: 15px; color: #cfcfcf; }
+.ofr-includes li::before { content: "—"; color: #666; }
+
+/* OFFERSDESIGN.1 — the storefront redesign.
+   .ofr-bleed breaks a band out of the centred frame to the window's edges;
+   the hero's text lines up with the frame's 32px inset at any width. */
+.ofr-bleed { width: 100vw; margin-left: calc(50% - 50vw); }
+.ofr-hero { position: relative; display: grid; align-items: end; min-height: clamp(320px, 46vh, 480px); border-bottom: 1px solid var(--ofr-line); overflow: hidden; }
+.ofr-hero > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 40%; }
+.ofr-hero-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #000 0%, rgba(0,0,0,.88) 34%, rgba(0,0,0,.35) 70%, rgba(0,0,0,.15) 100%), linear-gradient(0deg, #000 0%, rgba(0,0,0,0) 40%); }
+.ofr-hero-inner { position: relative; z-index: 1; padding: clamp(28px, 4vh, 48px) max(32px, calc(50vw - 660px + 32px)); }
+.ofr-hero .ofr-deadline { background: rgba(0,0,0,.6); border-color: #555; }
+.ofr-proof { margin: 0; font-size: 13px; color: #e5e5e5; border: 1px solid #555; background: rgba(0,0,0,.6); padding: 12px 16px; }
+.ofr-count-calm { color: var(--ofr-paper); font-size: clamp(18px, 2vw, 26px); }
+
+.ofr-who { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-bottom: 1px solid var(--ofr-line); }
+.ofr-who a { display: block; padding: 16px clamp(14px, 2vw, 28px); border-right: 1px solid var(--ofr-line); color: inherit; text-decoration: none; transition: background .2s, color .2s; }
+.ofr-who a:last-child { border-right: 0; }
+.ofr-who a:hover { background: var(--ofr-paper); color: var(--ofr-ink); }
+.ofr-who a:focus-visible { outline: 3px solid #22c55e; outline-offset: -3px; }
+.ofr-who .ofr-display { display: block; font-size: clamp(12px, 1.2vw, 16px); }
+.ofr-who small { display: block; margin-top: 6px; font-size: 13px; color: #9a9a9a; }
+.ofr-who a:hover small { color: #444; }
+
+.ofr-grid { display: grid; grid-template-columns: repeat(var(--ofr-cols, 3), minmax(0, 1fr)); }
+.ofr-bonus { display: block; font-size: clamp(32px, 3.2vw, 48px); line-height: .92; }
+.ofr-on { display: block; margin-top: 10px; font-size: 12px; letter-spacing: .28em; color: #9a9a9a; }
+.ofr-price { display: block; font-size: clamp(32px, 3vw, 44px); font-variant-numeric: tabular-nums; }
+.ofr-card-best { background: #22c55e; color: var(--ofr-ink); }
+.ofr-card-best .ofr-go { background: var(--ofr-ink); color: var(--ofr-paper); border-color: var(--ofr-ink); }
+.ofr-card-best .ofr-flag { background: var(--ofr-ink); color: #22c55e; }
+.ofr-card-best .ofr-meta, .ofr-card:hover .ofr-on, .ofr-card-best .ofr-on { color: #0a3d1c; }
+
+/* OFFERSTOCK.1 — real stock. Amber on the black card; ink where the card is green or white. */
+.ofr-stock { display: block; font-family: var(--font-archivo-black); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: #fbbf24; }
+.ofr-card:hover .ofr-stock, .ofr-card-best .ofr-stock, .ofr-strip-offer:hover .ofr-stock { color: var(--ofr-ink); }
+.ofr-card-out, .ofr-card-out:hover { background: transparent; color: inherit; opacity: .55; }
+.ofr-card-out .ofr-go, .ofr-card-out:hover .ofr-go { background: transparent; color: inherit; border-color: currentColor; }
+.ofr-card-out:hover .ofr-meta, .ofr-card-out:hover .ofr-on { color: #9a9a9a; }
+.ofr-card-out:hover .ofr-strip-meta { color: #b5b5b5; }
+
+.ofr-strip-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 24px 26px; border-bottom: 1px solid var(--ofr-line); color: inherit; text-decoration: none; transition: background .2s, color .2s; }
+.ofr-strip-offer:hover { background: var(--ofr-paper); color: var(--ofr-ink); }
+.ofr-strip-offer:hover .ofr-go { background: var(--ofr-ink); color: var(--ofr-paper); border-color: var(--ofr-ink); }
+.ofr-strip-offer:focus-visible { outline: 3px solid #22c55e; outline-offset: -3px; }
+.ofr-strip-name { font-size: clamp(20px, 2vw, 28px); }
+.ofr-strip-meta { flex: 1; color: #b5b5b5; font-size: 15px; }
+.ofr-strip-offer:hover .ofr-strip-meta { color: #444; }
+
+.ofr-faq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; }
+.ofr-faq details { border-bottom: 1px solid var(--ofr-line-soft); padding: 16px 0; }
+.ofr-faq summary { cursor: pointer; font-weight: 600; }
+.ofr-faq p { color: #b5b5b5; line-height: 1.6; margin: 10px 0 0; }
+
+@media (max-width: 900px) {
+  .ofr-grid { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .ofr-faq { grid-template-columns: 1fr; }
+  /* Phones: the photo sits above the headline, so let its top half show. */
+  .ofr-hero > img { object-position: 50% 30%; height: 62%; }
+  .ofr-hero-photo::after { background: linear-gradient(0deg, #000 0%, #000 42%, rgba(0,0,0,.55) 58%, rgba(0,0,0,.05) 100%); }
+  .ofr-hero-photo .ofr-hero-inner { padding-top: 190px; }
+}
+@media (max-width: 600px) {
+  .ofr-grid { grid-template-columns: 1fr; }
+  .ofr-hero-inner { padding-inline: 20px; }
+  .ofr-who a { padding: 12px 10px; }
+  .ofr-who small { display: none; }
+}

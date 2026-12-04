@@ -1,0 +1,391 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-un1t-bg text-un1t-text;
+}
+
+/* A11Y — global keyboard-focus baseline. Every focusable element gets a
+   consistent, visible ring on keyboard focus (mouse/pointer clicks are
+   unaffected via :focus-visible), not only the ui/ Button primitive and the
+   public .lp-btn. Uses `outline` rather than a box-shadow ring so an
+   overflow-hidden ancestor can't clip it; elements with their own
+   focus-visible ring simply show both. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid theme(colors.un1t-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #F7F8FA; }
+::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+/* Review carousel marquee — duplicated track translated -50% so it loops
+   seamlessly. Duration set inline per block. Pauses on hover; disabled for
+   reduced-motion users (track wraps to a static grid instead). */
+@keyframes reviews-marquee {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+.reviews-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: reviews-marquee linear infinite;
+}
+.reviews-marquee-viewport:hover .reviews-marquee-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reviews-marquee-track {
+    animation: none;
+    flex-wrap: wrap;
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* ───────────────────────────────────────────────────────────────────
+   Marketing site (/welcome) — "lp-" design system
+   WEBSITE-REDESIGN 2026-06. Everything below is scoped to lp-*
+   classes used only by the public landing pages + their edit-mode
+   preview; the CRM app never references these.
+   ─────────────────────────────────────────────────────────────────── */
+
+:root {
+  --lp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ── Scroll-reveal system ──────────────────────────────────────────
+   A tiny inline script on the PUBLIC pages adds `lp-armed` to #lp-shell
+   during parse (before first paint), so elements start hidden with no
+   flash. The RevealManager island then adds `lp-io-live` on mount and
+   flips each element to `.lp-in` as it enters the viewport.
+   Failure modes all degrade to visible content:
+     · No JS            → shell never armed → everything visible.
+     · Armed, island died → CSS failsafe animation reveals at 2.4s.
+     · Reduced motion   → never armed (script checks the media query).
+   Edit-mode iframe never arms, so the operator edits static blocks. */
+#lp-shell.lp-armed .lp-reveal {
+  opacity: 0;
+  transform: translateY(26px);
+  transition:
+    opacity 0.9s var(--lp-ease),
+    transform 0.9s var(--lp-ease);
+}
+#lp-shell.lp-armed:not(.lp-io-live) .lp-reveal {
+  animation: lp-failsafe 0.7s var(--lp-ease) 2.4s forwards;
+}
+#lp-shell.lp-armed .lp-reveal.lp-in {
+  opacity: 1;
+  transform: none;
+  animation: none;
+}
+.lp-reveal.lp-d1 { transition-delay: 0.1s; }
+.lp-reveal.lp-d2 { transition-delay: 0.2s; }
+.lp-reveal.lp-d3 { transition-delay: 0.3s; }
+@keyframes lp-failsafe {
+  to { opacity: 1; transform: none; }
+}
+
+/* ── Hero entrance — staggered rise on load (one-shot, CSS only) ── */
+@keyframes lp-rise {
+  from { opacity: 0; transform: translateY(34px); }
+  to   { opacity: 1; transform: none; }
+}
+.lp-hero-stagger > * { animation: lp-rise 0.95s var(--lp-ease) both; }
+.lp-hero-stagger > *:nth-child(1) { animation-delay: 0.05s; }
+.lp-hero-stagger > *:nth-child(2) { animation-delay: 0.16s; }
+.lp-hero-stagger > *:nth-child(3) { animation-delay: 0.27s; }
+.lp-hero-stagger > *:nth-child(4) { animation-delay: 0.38s; }
+.lp-hero-stagger > *:nth-child(5) { animation-delay: 0.49s; }
+
+/* Slow push-in on hero media. `both` holds the end frame. */
+@keyframes lp-kenburns {
+  from { transform: scale(1); }
+  to   { transform: scale(1.07); }
+}
+.lp-kenburns { animation: lp-kenburns 16s ease-out both; }
+
+/* ── Film-grain texture overlay (inline SVG noise, no asset) ────── */
+.lp-grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.16;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+}
+
+/* ── Brand marquee strip (hero bottom edge) ───────────────────────── */
+@keyframes lp-marquee {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+.lp-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: lp-marquee 30s linear infinite;
+}
+
+/* ── Outlined display text (watermarks / hero fallback) ──────────── */
+.lp-outline {
+  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.13);
+  color: transparent;
+}
+
+/* ── Buttons ──────────────────────────────────────────────────────
+   One primary object across the whole site: the white pill. */
+.lp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  background: #fff;
+  color: #000;
+  font-weight: 600;
+  border-radius: 9999px;
+  padding: 0.95rem 2rem;
+  font-size: 0.95rem;
+  letter-spacing: 0.01em;
+  transition: transform 0.35s var(--lp-ease), box-shadow 0.35s var(--lp-ease), background 0.2s;
+}
+.lp-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 40px -12px rgba(255, 255, 255, 0.35);
+}
+.lp-btn:active { transform: translateY(0) scale(0.98); }
+.lp-btn .lp-btn-arrow { transition: transform 0.35s var(--lp-ease); }
+.lp-btn:hover .lp-btn-arrow { transform: translateX(4px); }
+.lp-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.9);
+  border-radius: 9999px;
+  padding: 0.95rem 2rem;
+  font-size: 0.95rem;
+  font-weight: 500;
+  transition: border-color 0.25s, background 0.25s, transform 0.35s var(--lp-ease);
+}
+.lp-btn-ghost:hover {
+  border-color: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.06);
+  transform: translateY(-2px);
+}
+.lp-btn:focus-visible,
+.lp-btn-ghost:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+/* ── Elevated form card glow (lead capture) ───────────────────────── */
+.lp-card-glow {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.02),
+    0 30px 90px -30px rgba(255, 255, 255, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* ── Was-price strike + inverted pill (offer panel) ───────────────
+   The strike is a pseudo-element rather than text-decoration so it
+   can be angled, and the <s> carries text-decoration:none so the
+   browser default doesn't draw a second, flat line through it.
+   Red is deliberate and lives here, not in the un1t-* token set:
+   those are the CRM's light-theme tokens and this is the public
+   marketing site. */
+.lp-was-strike {
+  position: relative;
+  display: inline-block;
+  text-decoration: none;
+}
+.lp-was-strike::after {
+  content: '';
+  position: absolute;
+  left: -5%;
+  right: -5%;
+  top: 52%;
+  height: 3px;
+  border-radius: 2px;
+  background: #e02424;
+  transform: rotate(-9deg);
+}
+
+/* The one white pill, inverted for use ON a white panel. Declared
+   after .lp-btn so it wins on source order — both are single-class
+   selectors, so specificity alone would not decide it. */
+.lp-btn-invert {
+  background: #000;
+  color: #fff;
+}
+.lp-btn-invert:hover {
+  box-shadow: 0 16px 40px -14px rgba(0, 0, 0, 0.6);
+}
+/* .lp-btn:focus-visible outlines in WHITE, which is invisible here —
+   this is the one .lp-btn that sits on a light surface. Same
+   specificity (0,2,0) as that rule, declared after it, so it wins on
+   source order. Without this a keyboard user gets no focus indicator
+   at all on the offer's primary conversion control. */
+.lp-btn-invert:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: 3px;
+}
+
+/* ── Success check draw (lead form done state) ────────────────────── */
+.lp-check-path {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: lp-check-draw 0.6s var(--lp-ease) 0.15s forwards;
+}
+@keyframes lp-check-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+/* ── Scroll cue ───────────────────────────────────────────────────── */
+@keyframes lp-cue {
+  0%, 100% { transform: translateY(0); opacity: 0.5; }
+  50%      { transform: translateY(8px); opacity: 1; }
+}
+.lp-cue { animation: lp-cue 2.2s ease-in-out infinite; }
+/* TRIALSCROLL.1 — /trial glides to its studio sections (and back up to the
+   card) instead of jumping. Scoped to that page; reduced motion keeps the jump. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(#trial-learn-more) { scroll-behavior: smooth; }
+}
+
+/* ── Host portal themes (HOSTTHEME.1) ────────────────────────────────
+   Tokens live on the wrapper src/app/host/layout.js renders. `system`
+   (the host has not chosen) is the dark set, switched to the light set by
+   the device's own preference; the light values appear twice because CSS
+   has no way to share a declaration list between a rule and a media query
+   (tests/host-theme-contrast.test.js fails if the two copies differ). */
+[data-host-theme='dark'],
+[data-host-theme='system'] {
+  color-scheme: dark;
+  --host-bg: #0C0D0F;
+  --host-panel: #17181B;
+  --host-well: #121316;
+  --host-hover: #22242A;
+  --host-input: #0F1012;
+  --host-border: #2A2B2F;
+  --host-edge: #6C6E74;
+  --host-text: #EDEDEE;
+  --host-label: #C4C4C6;
+  --host-hint: #A9AAAC;
+  --host-faint: #7B7C7F;
+  --host-accent: #FFFFFF;
+  --host-on-accent: #000000;
+  --host-ok: #6EE7B7;
+  --host-ok-bg: #10291F;
+  --host-ok-edge: #1F5A44;
+  --host-warn: #FCD34D;
+  --host-warn-bg: #2A2110;
+  --host-warn-edge: #6B4E12;
+  --host-bad: #FCA5A5;
+  --host-bad-bg: #2A1414;
+  --host-bad-edge: #6B2424;
+  --host-info: #7DD3FC;
+  --host-info-bg: #0F2430;
+  --host-info-edge: #1F4A61;
+  --host-star: #FDE047;
+  --host-danger: #DC2626;
+  --host-on-danger: #FFFFFF;
+}
+[data-host-theme='light'] {
+  color-scheme: light;
+  --host-bg: #F7F8FA;
+  --host-panel: #FFFFFF;
+  --host-well: #F7F8FA;
+  --host-hover: #F1F5F9;
+  --host-input: #FFFFFF;
+  --host-border: #E2E5E9;
+  --host-edge: #808FA2;
+  --host-text: #111827;
+  --host-label: #334155;
+  --host-hint: #5B6779;
+  --host-faint: #8793A6;
+  --host-accent: #1E293B;
+  --host-on-accent: #FFFFFF;
+  --host-ok: #047857;
+  --host-ok-bg: #ECFDF5;
+  --host-ok-edge: #A7F3D0;
+  --host-warn: #92400E;
+  --host-warn-bg: #FFFBEB;
+  --host-warn-edge: #FCD34D;
+  --host-bad: #B91C1C;
+  --host-bad-bg: #FEF2F2;
+  --host-bad-edge: #FECACA;
+  --host-info: #0369A1;
+  --host-info-bg: #F0F9FF;
+  --host-info-edge: #BAE6FD;
+  --host-star: #B77F03;
+  --host-danger: #DC2626;
+  --host-on-danger: #FFFFFF;
+}
+@media (prefers-color-scheme: light) {
+  [data-host-theme='system'] {
+    color-scheme: light;
+    --host-bg: #F7F8FA;
+    --host-panel: #FFFFFF;
+    --host-well: #F7F8FA;
+    --host-hover: #F1F5F9;
+    --host-input: #FFFFFF;
+    --host-border: #E2E5E9;
+    --host-edge: #808FA2;
+    --host-text: #111827;
+    --host-label: #334155;
+    --host-hint: #5B6779;
+    --host-faint: #8793A6;
+    --host-accent: #1E293B;
+    --host-on-accent: #FFFFFF;
+    --host-ok: #047857;
+    --host-ok-bg: #ECFDF5;
+    --host-ok-edge: #A7F3D0;
+    --host-warn: #92400E;
+    --host-warn-bg: #FFFBEB;
+    --host-warn-edge: #FCD34D;
+    --host-bad: #B91C1C;
+    --host-bad-bg: #FEF2F2;
+    --host-bad-edge: #FECACA;
+    --host-info: #0369A1;
+    --host-info-bg: #F0F9FF;
+    --host-info-edge: #BAE6FD;
+    --host-star: #B77F03;
+    --host-danger: #DC2626;
+    --host-on-danger: #FFFFFF;
+  }
+}
+/* The global focus ring is a dark slate (un1t-accent): invisible on the dark theme. */
+@layer base {
+  [data-host-theme] :focus-visible {
+    outline-color: var(--host-accent);
+  }
+}
+/* The global scrollbar colours are light; inside the portal they follow the theme. */
+[data-host-theme] ::-webkit-scrollbar-track { background: var(--host-bg); }
+[data-host-theme] ::-webkit-scrollbar-thumb { background: var(--host-edge); }
+[data-host-theme] ::-webkit-scrollbar-thumb:hover { background: var(--host-hint); }
+
+/* ── Gallery mosaic — first tile spans 2×2 (pure CSS, no data) ───── */
+@media (min-width: 768px) {
+  .lp-mosaic > figure:first-child { grid-column: span 2; grid-row: span 2; }
+}
+
+/* ── Reduced motion: kill every lp animation, show everything ────── */
+@media (prefers-reduced-motion: reduce) {
+  #lp-shell.lp-armed .lp-reveal { opacity: 1; transform: none; transition: none; animation: none; }
+  .lp-hero-stagger > * { animation: none; }
+  .lp-kenburns { animation: none; }
+  .lp-marquee-track { animation: none; flex-wrap: wrap; width: 100%; justify-content: center; }
+  .lp-cue { animation: none; }
+  .lp-check-path { animation: none; stroke-dashoffset: 0; }
+}

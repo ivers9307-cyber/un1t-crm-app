@@ -1,0 +1,240 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/app-usage-rollup",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/glofox-arrears-reconcile",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/run-scheduled-reports",
+      "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/prune-rate-limits",
+      "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/cron/run-sequences",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/race-timing-events",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/process-contact-imports",
+      "schedule": "*/2 * * * *"
+    },
+    {
+      "path": "/api/cron/ac-auto-off",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/ac-external-rule",
+      "schedule": "1-56/5 * * * *"
+    },
+    {
+      "path": "/api/cron/checklist-sweep",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/auto-end-stale-hr-sessions",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/run-strava-exports",
+      "schedule": "*/2 * * * *"
+    },
+    {
+      "path": "/api/cron/glofox-sync",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/un1t-online-sync",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/class-fees",
+      "schedule": "5 * * * *"
+    },
+    {
+      "path": "/api/cron/contact-studios-reconcile",
+      "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/cron/glofox-attendance-refresh",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/glofox-data-quality",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/membership-snapshot",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/glofox-detail-backfill",
+      "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/glofox-attendance-history",
+      "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/pipeline-classify",
+      "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/cron/run-campaigns",
+      "schedule": "*/2 * * * *"
+    },
+    {
+      "path": "/api/cron/process-postmark-webhooks",
+      "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/send-push-reminders",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/sweep-stale-push-tokens",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/sync-segment-memberships",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/churn-radar-snapshot",
+      "schedule": "0 6 * * 1"
+    },
+    {
+      "path": "/api/cron/morning-briefing",
+      "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/process-invoice-analysis",
+      "schedule": "*/2 * * * *"
+    },
+    {
+      "path": "/api/cron/close-stale-impersonations",
+      "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/run-whatsapp-broadcasts",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/refresh-whatsapp-health",
+      "schedule": "*/30 * * * *"
+    },
+    {
+      "path": "/api/cron/sync-class-knowledge",
+      "schedule": "0 6 * * 1"
+    },
+    {
+      "path": "/api/cron/agent-followups",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/agent-review",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/sync-class-occurrences",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/class-climate",
+      "schedule": "2-57/5 * * * *"
+    },
+    {
+      "path": "/api/cron/bathroom-climate",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/credit-attendance",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/notify-streak-at-risk",
+      "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/run-challenge-events",
+      "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/notify-winback",
+      "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/notify-onboarding-pace",
+      "schedule": "30 * * * *"
+    },
+    {
+      "path": "/api/cron/send-class-booking-reminders",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/strava-import",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/webhook-replay",
+      "schedule": "*/5 * * * *"
+    },
+    { "path": "/api/cron/process-class-bookings", "schedule": "*/2 * * * *" },
+    { "path": "/api/cron/open-week-reminders", "schedule": "*/15 * * * *" },
+    { "path": "/api/cron/process-trial-purchases", "schedule": "*/2 * * * *" },
+    { "path": "/api/cron/prune-hr-samples", "schedule": "0 2 * * 0" },
+    { "path": "/api/cron/prune-hr-detections", "schedule": "30 2 * * 0" },
+    { "path": "/api/cron/ad-insights-sync", "schedule": "0 */4 * * *" },
+    { "path": "/api/cron/ad-report-email", "schedule": "0 * * * *" },
+    { "path": "/api/cron/receipt-coverage-weekly", "schedule": "0 * * * *" },
+    { "path": "/api/cron/invoice-weekly-summary", "schedule": "0 * * * *" },
+    { "path": "/api/cron/process-receipt-hunts", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/instagram-feed-sync", "schedule": "0 */6 * * *" },
+    { "path": "/api/cron/instagram-token-refresh", "schedule": "0 5 * * 1" },
+    { "path": "/api/cron/event-reminders", "schedule": "0 * * * *" },
+    { "path": "/api/cron/event-waitlist-offers", "schedule": "*/10 * * * *" },
+    { "path": "/api/cron/send-host-campaigns", "schedule": "*/2 * * * *" },
+    { "path": "/api/cron/connection-health", "schedule": "40 4 * * *" },
+    { "path": "/api/cron/consent-drift-check", "schedule": "0 6 * * *" },
+    { "path": "/api/cron/wallet-monthly-reset", "schedule": "10 5 * * *" },
+    { "path": "/api/cron/usage-rollup", "schedule": "40 2 * * *" },
+    { "path": "/api/cron/wallet-overage-draws", "schedule": "10 3 * * *" },
+    { "path": "/api/cron/publish-hyrox-board", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/hyrox-class-reminder", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/expand-hyrox-weeks", "schedule": "0 3 * * *" },
+    { "path": "/api/cron/extend-roster-horizon", "schedule": "20 3 * * *" },
+    { "path": "/api/cron/contract-reminders", "schedule": "0 * * * *" },
+    { "path": "/api/cron/equipment-inspection-reminder", "schedule": "0 * * * *" },
+    { "path": "/api/cron/equipment-inspection-sweep", "schedule": "0 * * * *" },
+    { "path": "/api/cron/sonos-reconcile", "schedule": "* * * * *" },
+    { "path": "/api/cron/shelly-reconcile", "schedule": "* * * * *" },
+    { "path": "/api/cron/fleet-health", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/stale-job-watchdog", "schedule": "*/15 * * * *" },
+    { "path": "/api/cron/attribution-health", "schedule": "45 21 * * *" },
+    { "path": "/api/cron/zoom-contact-sync", "schedule": "30 4 * * *" },
+    { "path": "/api/cron/repeat-bounce-sweep", "schedule": "45 5 * * *" },
+    { "path": "/api/cron/person-detect-scan", "schedule": "45 3 * * *" },
+    { "path": "/api/cron/poll-imap-mailboxes", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/purge-spam-mail", "schedule": "15 3 * * *" },
+    { "path": "/api/cron/purge-webhook-payloads", "schedule": "45 3 * * *" },
+    { "path": "/api/cron/purge-glofox-webhook-events", "schedule": "5 4 * * *" },
+    { "path": "/api/cron/purge-mcp-tool-calls", "schedule": "35 4 * * *" },
+    { "path": "/api/cron/purge-agent-runs", "schedule": "45 4 * * *" },
+    { "path": "/api/cron/sweep-car-document-orphans", "schedule": "25 4 * * *" },
+    { "path": "/api/cron/mia-purchase-intents", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/run-agent-jobs", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/lieu-credits", "schedule": "40 3 * * *" },
+    { "path": "/api/cron/revolut-reconcile", "schedule": "*/15 * * * *" },
+    { "path": "/api/cron/stripe-connect-apple-pay-domains", "schedule": "50 4 * * *" },
+    { "path": "/api/cron/host-hire-fees", "schedule": "20 * * * *" }
+  ]
+}

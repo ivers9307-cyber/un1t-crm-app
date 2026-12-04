@@ -1,0 +1,171 @@
+// /settings/staff — team-members index page with search.
+//
+// SETTINGS.4 split this out of the inline table on /settings so the
+// settings page stops being dominated by a 50-row roster table.
+// Search + status filter happen client-side via StaffSearchableList.
+// Server fetches the full list (today small enough that pagination
+// isn't worth the complexity).
+
+import { createServerClient } from '@/lib/supabase'
+import { getCurrentUser } from '@/lib/auth'
+import { hasPermission } from '@/lib/permissions'
+import { canEditStaffMember } from '@/lib/staff-access'
+import { redirect } from 'next/navigation'
+import Link from 'next/link'
+import { Users } from 'lucide-react'
+import StaffSearchableList from '@/components/settings/StaffSearchableList'
+import { deriveTargetVersion, deviceVerdict, currentDevice } from '@/lib/staff-devices'
+import { excludeNonPeople } from '@/lib/staff-tombstone'
+import { isActiveOrgAdmin } from '@/lib/org-admin'
+
+export const dynamic = 'force-dynamic'
+
+export default async function StaffIndexPage() {
+  const user = await getCurrentUser()
+  if (!user) redirect('/login')
+  if (!hasPermission(user, 'settings')) redirect('/')
+
+  const db = createServerClient()
+
+  // 🔴 STAFF-LIST-SCOPE.1 — WHOSE roster is this, and WHAT of it may leave
+  // the server?
+  //
+  // (1) COLUMNS. This used to `select('*')` and hand the rows straight to a
+  // CLIENT component, so every field on `profiles` was serialised into the
+  // page. `profiles` still carries annual_salary, hourly_rate,
+  // contracted_hours_per_week, annual_leave_entitlement and overtime_rate,
+  // and mig 153 REVOKED those columns from authenticated+anon precisely so
+  // they cannot be read from the browser — "only service_role can read",
+  // says the column comment. This page reads with the service-role client,
+  // which walks around that revoke, and `settings` is held by manager, owner
+  // AND master, so every manager's browser received the whole estate's pay.
+  // The list is now an explicit column list holding exactly what the table
+  // renders. Narrowing is safe HERE (unlike the editor's deliberate `*`,
+  // whose comment records columns being dropped and then saved back as
+  // defaults) because nothing on this page writes.
+  //
+  // (2) ROWS. The roster was every profile in the estate — another
+  // organisation's staff included — for anyone with `settings`. A caller now
+  // sees the people they actually work with: master everyone, otherwise
+  // anyone assigned to a location the caller is assigned to.
+  const STAFF_COLUMNS = 'id, full_name, email, role, active, profile_locations(location_id, locations(name))'
+
+  let visibleIds = null // null = unrestricted (master)
+  if (!user.isMaster) {
+    const myLocationIds = (user.locations || []).map(l => l.id)
+    if (myLocationIds.length === 0) redirect('/')
+    const { data: peers, error: peersErr } = await db
+      .from('profile_locations')
+      .select('profile_id')
+      .in('location_id', myLocationIds)
+    // An unreadable answer is not a licence to show everybody.
+    if (peersErr) redirect('/')
+    visibleIds = [...new Set((peers || []).map(r => r.profile_id))]
+  }
+
+  // STAFF-DEV.5 — devices ride along with the roster so the list can show
+  // who is behind. Both sets are staff-sized; one round-trip each.
+  //
+  // C141 ORGROLE.2 — the Device column is the staff device fleet, which is
+  // organisation-level since C18 (GET /api/staff-devices and the StaffForm
+  // devices card: organisation admins only). Everyone else who holds
+  // `settings` gets the roster without it, and no device row is read.
+  //
+  // The app-version baseline stays ESTATE-WIDE on purpose: "is this phone
+  // behind?" is a question about releases, not about who you manage, and
+  // deriving it from one studio would call a whole studio up to date merely
+  // because nobody there has updated. It needs no personal data — id and
+  // active only.
+  // STAFFDELETE.1 — a permanently deleted staff member keeps a profiles row (a
+  // tombstone). The scoped branch cannot contain one (its ids come from
+  // profile_locations, which the delete empties); the two unscoped reads can.
+  const showDevices = isActiveOrgAdmin(user)
+  const rosterQuery = visibleIds === null
+    ? excludeNonPeople(db.from('profiles').select(STAFF_COLUMNS)).order('created_at')
+    : db.from('profiles').select(STAFF_COLUMNS).in('id', visibleIds).order('created_at')
+  const [staffRes, devicesRes, activeRes] = await Promise.all([
+    rosterQuery,
+    showDevices
+      ? db.from('device_tokens').select('id, user_id, app_version, last_seen_at, geofence_permission')
+      : { data: [] },
+    showDevices
+      ? excludeNonPeople(db.from('profiles').select('id, active'))
+      : { data: [] },
+  ])
+  const staff = staffRes.data || []
+  const devices = devicesRes.data || []
+
+  // Verdicts computed server-side (one clock, shared lib) so the client
+  // component renders a decision rather than making one. The target comes
+  // from ACTIVE staff's devices only — a leaver's newer phone must not
+  // mark everyone still here as outdated.
+  let targetVersion = null
+  let verdictsById = {}
+  let permissionsById = {}
+  if (showDevices) {
+    const now = Date.now()
+    const devicesByUser = new Map()
+    for (const d of devices) {
+      if (!d.user_id) continue
+      if (!devicesByUser.has(d.user_id)) devicesByUser.set(d.user_id, [])
+      devicesByUser.get(d.user_id).push(d)
+    }
+    const activeIds = new Set((activeRes.data || []).filter(s => s.active).map(s => s.id))
+    targetVersion = deriveTargetVersion(devices.filter(d => activeIds.has(d.user_id)), now)
+    verdictsById = Object.fromEntries(
+      staff.map(s => [s.id, deviceVerdict(devicesByUser.get(s.id) || [], targetVersion, now)]),
+    )
+    // Background-location state for the CURRENT device only — an old iPad
+    // that once granted "always" says nothing about today's phone. NULL
+    // means never reported and renders as "—", never as "denied".
+    permissionsById = Object.fromEntries(
+      staff.map(s => [s.id, currentDevice(devicesByUser.get(s.id) || [])?.geofence_permission ?? null]),
+    )
+  }
+
+  // Pre-compute the canEdit boolean per row server-side so the client
+  // component doesn't need to know about the master/owner peer rules.
+  const canEditFns = Object.fromEntries(
+    staff.map(s => [
+      s.id,
+      canEditStaffMember(
+        { id: user.id, role: user.role, isMaster: user.isMaster, rolesByLocation: user.rolesByLocation },
+        // STAFF-EDIT-RULE.1 — the rule needs the target's locations: an
+        // owner may only edit staff at a studio THEY own.
+        { id: s.id, role: s.role, locationIds: (s.profile_locations || []).map(l => l.location_id) },
+      ),
+    ])
+  )
+
+  return (
+    <div className="p-8 max-w-5xl">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-2xl font-bold inline-flex items-center gap-2">
+            <Users size={20} className="text-un1t-subtle" /> Team Members
+          </h2>
+          <p className="text-sm text-un1t-subtle mt-1">
+            {staff.length} {staff.length === 1 ? 'member' : 'members'}{' '}
+            {user.isMaster ? 'across all locations.' : 'at your locations.'}
+          </p>
+        </div>
+        <Link
+          href="/settings/staff/new"
+          className="text-sm bg-un1t-text text-un1t-bg px-4 py-2 rounded-md hover:bg-un1t-accent transition-colors font-medium"
+        >
+          Add Staff
+        </Link>
+      </div>
+
+      <StaffSearchableList
+        staff={staff}
+        user={user}
+        canEditFns={canEditFns}
+        showDevices={showDevices}
+        verdictsById={verdictsById}
+        permissionsById={permissionsById}
+        targetVersion={targetVersion}
+      />
+    </div>
+  )
+}

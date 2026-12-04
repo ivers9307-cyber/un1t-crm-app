@@ -1,0 +1,55 @@
+# No trailing slash: `node_modules/` only matches directories, which is how a
+# stray node_modules SYMLINK once got committed and wiped installs on checkout.
+node_modules
+.next/
+.env
+.env.local
+
+# Internal review/session artefacts — not source
+_review/
+
+# Personal per-commit message scripts under scripts/ — generated
+# locally to draft each commit's message, never meant to be checked
+# in. Matches the `_<short-name>-commit.mjs` convention.
+scripts/_*-commit.mjs
+
+# EAS Update code-signing private key (MOBILE-AUDIT.2) — never commit
+mobile/keys/
+
+# graphify knowledge-graph output — generated locally (~8MB), never source
+graphify-out/
+.superpowers/
+
+# Claude Code agent worktrees — transient subagent workspaces, never source
+.claude/worktrees/
+
+# ffmpeg.wasm core/worker — self-hosted at install time (~25MB), never committed
+public/ffmpeg/
+evals/output/
+
+# Playwright smoke pack (E2E-SMOKE.1) — run artifacts, never source
+playwright-report/
+test-results/
+# FCM-SETUP.1 — local google-services.json fallback (Route A: the real one
+# is an EAS file secret; this repo is public, never commit it)
+mobile/google-services.json
+
+# CI-SHARD.1 — ESLint file cache (web-ci.yml restores it between runs)
+.eslintcache
+.cache/
+
+# Agent scratch PR bodies must never be committed (W1.S4 left one on main, 11 Oct)
+/pr-*.md
+
+# Playwright MCP session output (console logs, traces). `playwright-report/`
+# above covers the test runner's own output; this is the MCP server's, which
+# lands in the primary checkout whenever a session drives a browser. It is
+# tool output, never source, and a browser console log from a live CRM session
+# can carry member data or a token — this repo is PUBLIC, so one `git add -A`
+# would publish it.
+.playwright-mcp/
+
+# Audit and incident reports (HYGIENE-PII.2). A report that lists open defects
+# or names people is a working paper, and this repo is PUBLIC: keep it on the
+# machine, never in a commit.
+/docs/audits/

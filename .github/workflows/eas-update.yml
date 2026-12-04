@@ -1,0 +1,845 @@
+# Auto-publish JS-only updates to EAS so the iOS app pulls them next
+# time it's opened.
+#
+# Triggers on every push to main that touches a path which genuinely
+# enters the Metro bundle (an ALLOWLIST — see the `on:` block for why),
+# or shared/. Skips when only web (src/, supabase/, scripts/, CLAUDE.md)
+# or non-bundle mobile files (docs, store screenshots, eas.json…)
+# changed — those don't affect the bundle the iPhone is running.
+#
+# How a push lands on a phone:
+#   1. Developer pushes to main.
+#   2. This workflow runs `eas update --branch main` in the mobile/
+#      directory. EAS builds a JS bundle and uploads it to Expo's
+#      CDN under https://u.expo.dev/<EAS_PROJECT_ID>.
+#   3. The iPhone (running Expo Go OR a custom dev build) checks for
+#      updates on launch. If a newer bundle exists for the matching
+#      runtime version, it downloads and applies it.
+#
+# Setup needed (one-time):
+#   - mobile/app.config.js needs `updates.url` set (auto-filled by
+#     `eas init` on first run).
+#   - GitHub repo needs a secret named EXPO_TOKEN — generate one at
+#     https://expo.dev/settings/access-tokens and paste into Settings
+#     -> Secrets and variables -> Actions on this repo.
+
+name: EAS Update
+
+# Auto-publish on push is ENABLED (re-enabled 2026-06-03, after OTA was proven
+# working end-to-end on v1.2.1 — a published update recovered the live binary
+# from a boot-crash). Publishes to branch `main`; the `production` channel is
+# mapped to `main` (`eas channel:edit`) so App Store builds receive it.
+# Path-filtered to an allowlist of bundle-entering mobile paths + shared/**
+# (see the `on:` block) — shared/* is imported by the mobile
+# bundle, so a shared change SHOULD republish to keep web + mobile in sync.
+# (The old "shared triggers could brick the app" caution was era-specific:
+# back then ANY OTA boot-crashed, so more triggers = more risk. That root
+# cause is fixed.)
+#
+# ROLLOUT PERCENTAGE — default 100 (Richard's call, 2026-08-21). This
+# REVERSES the P5 staged-rollout gate. The history stays because the
+# trade-off is live, not settled.
+#
+# What P5 decided (2026-08-17): publish at `--rollout-percentage 10`, so a
+# push to main reached ~10% of same-runtime devices rather than the whole
+# install base. An unstaged instant publish was fine for 16 staff phones;
+# it was not judged fine for ~1,100 members on the same `main` branch /
+# `production` channel.
+#
+# Why it was reversed: a staged rollout BLOCKS THE NEXT PUBLISH. EAS
+# refuses a new update on a runtime version while a rollout is in progress
+# for it — "the latest rollout percentage must be set to 100% or the
+# rollout update deleted" — and nothing ramped automatically. The 10%
+# publish on 2026-08-19 (TOKENDEAD.1, group 7a752860) was never ramped, so
+# the next FIVE publishes all failed: BAREWRITE, LEGALENT, FUNNEL.5 and
+# RETURNPIPE.1. They failed SILENTLY — this job is not a required check
+# and at the time `main` had no branch protection — so every merge reported success
+# while phones received nothing for two days. A staged default that nobody
+# ramps is not a safety mechanism; it is an outage that reports green.
+#
+# What the reversal costs, stated plainly: there is no longer a cohort
+# between a bad JS bundle and the entire fleet. Runtime 2.3.0 went public
+# on 2026-08-21 (build 24, Apple phased release), so a bad publish now
+# reaches every 2.3.0 device on next launch. Recovery is unchanged and
+# still two levers: `eas update:republish` the last good group, or
+# `eas update:roll-back-to-embedded --channel production` as the hammer.
+# See mobile/docs/ota-rollout.md.
+#
+# To stage ONE publish anyway: run this workflow via workflow_dispatch and
+# set `rollout_percentage` below 100. Doing so re-arms the deadlock above,
+# so ramp it to 100 before the next merge or that merge's publish fails.
+#
+# The pinned eas-cli 18.9.1 supports --rollout-percentage natively
+# (verified against its own --help), so the Hermes-bytecode version pin is
+# untouched.
+#
+# RESIDUAL RISK + recovery: still no preview-channel boot-gate — and, at
+# the 100% default, a bad JS bundle reaches EVERY device on the runtime
+# lane on next launch, not a cohort. The pipeline mitigates the
+# boot-crash class (pinned `npm ci` + eas-cli so OTA Hermes bytecode matches
+# the binary; an explicit runtimeVersion string so only same-lane binaries
+# get it). If a bad bundle ships: halt per mobile/docs/ota-rollout.md
+# (`eas update:republish` the last good group, or
+# `eas update:roll-back-to-embedded --channel production` as the hammer),
+# then publish a fix. See mobile/docs/OTA_BOOT_CRASH_FINDINGS.md.
+on:
+  # ── ALLOWLIST, not a denylist. Read this before adding a path. ────────
+  #
+  # This filter lists the paths that genuinely enter the Metro bundle.
+  # Anything else under mobile/ is inert by default and publishes nothing.
+  #
+  # WHY (OTA-PATHS.1, 2026-08-19). This started as `mobile/**` with
+  # negations bolted on as each new non-bundle file type was discovered.
+  # That denylist failed twice in eight days:
+  #   - #1451 (ddf01aef, 08-18): a docs-only push published an OTA. #1455
+  #     answered it with ONE negation, `!mobile/docs/**` — the symptom.
+  #   - #1434 (2ce8971c, 08-17): a push whose only mobile file was
+  #     `mobile/.audit-allowlist.json` published an OTA. Still open after
+  #     #1455, because the negation only covered docs. (Also settles a
+  #     glob question empirically: `mobile/**` DOES match dotfiles.)
+  # Still uncovered by that denylist at the time of writing:
+  # asc-screenshots/, certs/, scripts/, eas.json, .eas/, .env.example.
+  # Every future non-bundle file type would have re-opened it again.
+  #
+  # The two failure modes, and why the allowlist wins:
+  #   - Denylist miss  → an UNWANTED publish. Since OTAPCT.1 reversed the
+  #     staged default (2026-08-21) that publish goes out at 100%, so a
+  #     no-op bundle replaces the current one on EVERY device on the
+  #     runtime lane at next launch. No cohort holds the old group back.
+  #     Recovery is expensive (republish the last good group).
+  #   - Allowlist miss → a MISSED publish. Recovery is one `workflow_dispatch`
+  #     below. Be precise about that cost: the dispatch takes no ref input,
+  #     so it republishes from whatever is on main HEAD at that moment (not
+  #     the missed commit — it ships everything else that landed since).
+  #     At the 100% default it lands on the whole runtime lane immediately.
+  # It is still the cheaper miss — a publish you chose beats republishing a
+  # last-good group to undo one you didn't — but it is not free.
+  #
+  # Loudness is the tiebreak. A denylist miss is loud but expensive; an
+  # allowlist miss is silent but cheaper — and its silence is SURFACED by
+  # `npm run check:ota-paths`, which fails the moment a new top-level entry
+  # under mobile/ is classified as neither bundle nor non-bundle. Surfaced,
+  # not prevented: `main` has NO branch protection and no rulesets (checked
+  # 2026-08-19), so a red Web CI blocks no merge and a direct-to-main push
+  # skips PR checks entirely. What makes it bite is the inline gate in this
+  # workflow's own job below, which runs the same check and ABORTS the
+  # publish. Until main gets branch protection with `Test & lint` required,
+  # the PR-side run is a signal and the inline run is the gate.
+  #
+  # Either way the allowlist's failure is caught by the person with the
+  # context to classify it, while the denylist's failure can only ever be
+  # caught in production. There is no equivalent guard possible for a
+  # denylist: detecting "someone added a new non-bundle path" requires
+  # exactly the same classification list, and once you have that list the
+  # allowlist is strictly safer, because an UNCLASSIFIED path defaults to
+  # "don't publish" instead of "publish".
+  #
+  # ADDING A PATH: if it changes the JS/assets Metro emits, add it here
+  # AND to scripts/check-ota-trigger-paths.mjs. If it doesn't, add it to
+  # that script's NON_BUNDLE map with a reason. The guard forces the choice.
+  #
+  # NOTE: `!mobile/docs/**` is GONE, not reverted — under an allowlist it
+  # is redundant (mobile/docs/** matches no positive pattern, so it never
+  # fires), and keeping a stray negation would invite the next person to
+  # "just add one more" and slide back to a denylist. #1455's behaviour is
+  # preserved and is regression-tested in tests/ota-trigger-paths.test.js.
+  #
+  # NOTE: this workflow file is deliberately NOT in its own trigger
+  # (mobile-export.yml lists itself, but that one only verifies). Editing
+  # the publish pipeline must not publish.
+  push:
+    branches: [main]
+    paths:
+      # Source that Metro walks from the `main` entry point (index.js).
+      - 'mobile/app/**'
+      - 'mobile/components/**'
+      - 'mobile/lib/**'
+      # Bundled assets: the Archivo fonts are require()d from
+      # app/_layout.jsx:177-179, so Metro ships them in the update.
+      #
+      # ACCEPTED OVER-TRIGGER, stated plainly because it is the one live
+      # instance of the failure this PR exists to kill. mobile/assets holds
+      # 8 tracked files: 3 fonts + a licence, and 4 PNGs — icon.png,
+      # splash.png, adaptive-icon.png, notification-icon.png. The PNGs are
+      # referenced ONLY from mobile/app.config.js:123,136,201,222 (config-
+      # plugin / native-build inputs); no require() or import of them exists
+      # anywhere under mobile/app|lib|components or shared/. So an icon or
+      # splash swap produces a byte-identical JS bundle and still mints a
+      # fresh update group on the live runtime lane — at 100% since OTAPCT.1,
+      # i.e. pushed to every device on that lane, not to a 10% cohort.
+      #
+      # Kept wholesale anyway: narrowing to `mobile/assets/fonts/**` would
+      # strand any future require()d image under mobile/assets/, and this
+      # guard classifies at top-level-entry granularity — with only
+      # `fonts/**` listed, its `mobile/assets/__probe__` probe stops
+      # matching and `assets` reports UNCLASSIFIED. A missed font beats a
+      # no-op publish. Narrow it only after the guard learns sub-entry
+      # granularity AND an import-graph reachability assertion exists.
+      # Until then: swap store art in the same push as real code, or do it
+      # deliberately and ramp. See mobile/docs/store-release-one-app.md §4.
+      - 'mobile/assets/**'
+      - 'mobile/index.js'
+      # Config that changes what Metro emits: expo config + runtimeVersion,
+      # the Babel transform, the resolver, and the NativeWind stylesheet.
+      - 'mobile/app.config.js'
+      - 'mobile/babel.config.js'
+      - 'mobile/metro.config.js'
+      - 'mobile/tailwind.config.js'
+      - 'mobile/global.css'
+      # The dependency tree IS bundle content, and `npm ci` is
+      # lockfile-exact — the lock is load-bearing for Hermes bytecode ABI.
+      - 'mobile/package.json'
+      - 'mobile/package-lock.json'
+      # shared/ stays WHOLESALE on purpose. Mobile imports 48 of the 119
+      # modules today via the `shared` package seam, but that is a static
+      # count of DIRECT imports — it misses shared→shared transitive
+      # pulls, and the set churns every week. A missed OTA for a real
+      # shared change is worse than an occasional extra publish for a
+      # web-only module, so this one deliberately over-triggers.
+      - 'shared/**'
+  # Manual re-publish on demand stays available. This is also the recovery
+  # path if the allowlist above ever misses a genuinely-bundled file — but
+  # it takes no ref input, so it publishes from main HEAD (not the missed
+  # commit). See mobile/docs/ota-rollout.md.
+  #
+  # `rollout_percentage` is the ONE knob: default 100 (whole runtime lane).
+  # Set it lower to stage a risky publish — and read the header comment
+  # first, because a partial rollout blocks the NEXT publish until someone
+  # ramps it to 100.
+  workflow_dispatch:
+    inputs:
+      rollout_percentage:
+        description: 'Rollout % for this publish (1-100). 100 = whole runtime lane. Below 100 blocks the next publish until ramped.'
+        required: false
+        default: '100'
+
+# Cancel any in-flight update if a newer push lands while this is
+# running — only the latest commit's bundle should ever be live.
+concurrency:
+  group: eas-update-${{ github.ref }}
+  cancel-in-progress: true
+
+# Run the marketplace actions (currently pinned to Node 20) on Node 24 —
+# GitHub's documented opt-in ahead of the 2026-06-16 forced cutover.
+# Lower-risk than a major-version bump of each action on a pipeline we
+# just got working.
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  update:
+    name: Publish update
+    runs-on: ubuntu-latest
+    # Job-level, not step-level: the publish step passes it to the CLI and
+    # the summary step reports it. `inputs` is empty on a `push` event, so
+    # the `|| '100'` fallback is what makes 100 the default for a merge.
+    env:
+      ROLLOUT_PCT: ${{ inputs.rollout_percentage || '100' }}
+    # `issues: write` is for the OTABLOCK.1 notify step at the end of the job —
+    # a failed publish opens/refreshes one tracking issue, because a red run on
+    # `main` has no PR to hang an X on and is the signal that was already
+    # proven not to reach anyone. `contents: read` is the checkout.
+    permissions:
+      contents: read
+      issues: write
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Set up EAS CLI
+        uses: expo/expo-github-action@v9
+        with:
+          # Pinned (was `latest`). The OTA toolchain must be deterministic and
+          # match the version that builds the binary (eas.json cli.version).
+          eas-version: 18.9.1
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        # `npm ci` (lockfile-exact), NOT `npm install`. `eas build` installs the
+        # binary's deps with `npm ci`; the OTA bundle must use the SAME tree so
+        # its Hermes bytecode is ABI-compatible with the engine in the binary.
+        # `npm install` can resolve a newer tree → mismatched bytecode → the
+        # 2026-06-03 boot-crash.
+        #
+        # OTATREE.1 (2026-08-20) — `--legacy-peer-deps` REMOVED. It used to sit
+        # here with the comment "preserves the prior peer resolution (there is
+        # no .npmrc in the repo)". That reason was exactly backwards, and it
+        # contradicted mobile/docs/store-release-one-app.md §7, which forbids
+        # the flag against this lockfile.
+        #
+        # Measured on this lockfile (`npm ci --dry-run`, with and without):
+        #   npm 11.12.1 → the flag PRUNES 13 entries. Two peer roots:
+        #     @react-native/metro-config       (peer of @react-native/
+        #       community-cli-plugin and of react-native-worklets, whose babel
+        #       plugin is in mobile/babel.config.js) — takes with it
+        #       @react-native/metro-babel-transformer → @react-native/babel-preset
+        #       → @babel/plugin-transform-{react-jsx-self,react-jsx-source,
+        #       regenerator}.  6 entries, all Metro/Babel compile-path packages.
+        #     @testing-library/dom             (peer of @testing-library/
+        #       user-event, a dependency of expo-router) — takes with it
+        #       @types/aria-query, dom-accessibility-api, lz-string, and nested
+        #       pretty-format@27 / react-is@17 / ansi-styles@5.  7 entries,
+        #       test-only.
+        #   npm 10.9.4 (what Node 22 ships, i.e. this runner today) → prunes 0.
+        # So the divergence is real but LATENT: it appears the day this runner's
+        # Node moves 22 → 24, silently, in the pipeline that publishes to
+        # production phones.
+        #
+        # The decisive argument does not rest on the 13 either. There is no
+        # .npmrc anywhere in this repo, so EAS Build installs the BINARY's tree
+        # with a plain `npm ci`. A flag here could therefore only ever create
+        # the tree mismatch this step exists to prevent. Plain `npm ci` is also
+        # measured clean on this lockfile (real install, exit 0, no ERESOLVE).
+        #
+        # SCOPE OF THE "SAME TREE" CLAIM — do not read it as stronger than it
+        # is. This change aligns the FLAG. It does not align the npm major, and
+        # the paragraph above is itself the proof that the major matters (npm 10
+        # prunes 0, npm 11 prunes 13). Nothing pins Node/npm on the EAS side:
+        # there is no .nvmrc or .node-version in this repo, mobile/eas.json has
+        # no `node` field in any build profile, and mobile/package.json has no
+        # eas-build-pre-install hook — so the binary is built with whatever npm
+        # the Expo builder image happens to ship, while this step is pinned to
+        # Node 22 by `actions/setup-node` above.
+        #
+        # Measured residual, so the gap is a known quantity rather than a
+        # worry (`npm ci --dry-run` on mobile/package-lock.json, both majors,
+        # 2026-08-21): npm 10.9.4 resolves 748 packages, npm 11.12.1 resolves
+        # 729, and the entire 19-package delta is cross-platform
+        # `lightningcss-*` optional NATIVE binaries (1.27.0 + 1.33.0 for
+        # android/darwin/freebsd/linux/win32). npm 11 skips the ones that do
+        # not match the host platform; npm 10 installs them all. The HOST
+        # binary is present under both majors, and a `.node` binary for a CSS
+        # transformer cannot enter a Hermes JS bundle. So the residual is real
+        # but benign on this lockfile TODAY.
+        #
+        # Deliberately not pinned here: adding a `node` field to eas.json or a
+        # mobile/.nvmrc would change the BINARY build path, which cannot be
+        # verified from CI and which nobody should touch while 2.3.0 build 24
+        # sits in Apple review. Pin it in a change that can actually run an EAS
+        # build and diff the result — and re-measure the delta above when the
+        # lockfile moves, because "benign" is a property of this lockfile, not
+        # a standing guarantee.
+        #
+        # Honest caveat, so the next reader does not over-claim: the 6
+        # compile-path packages are NOT reachable from this project's actual
+        # bundler entry points — metro.config.js goes through expo/metro-config
+        # and babel.config.js through babel-preset-expo, and neither requires
+        # @react-native/babel-preset (they only name it in comments). Dropping
+        # the flag is about building from the same tree as the binary, not
+        # about a bundle that is known to differ.
+        run: npm ci
+
+      # ── Pre-flight: is a staged rollout already in progress? ───────────────
+      #
+      # OTABLOCK.1 (2026-08-20). EAS refuses a publish while an un-ramped
+      # rollout exists on the same runtime version:
+      #
+      #   "Cannot publish a new update with this runtime version while a
+      #    rollout is in progress for the same runtime version. Before
+      #    publishing a new update, the latest rollout percentage must be set
+      #    to 100% or the rollout update deleted."
+      #
+      # That is the safety interlock working as designed — it is what stops a
+      # second partial stacking on an unfinished one. But the pipeline handled
+      # it terribly. It surfaced ONLY at the very last step, after ~5 minutes
+      # of install + Metro export + a 6.6MB bundle upload to Expo's CDN, as a
+      # GraphQL error at the bottom of a log nobody opens. Two merged changes
+      # (BAREWRITE.1→.5 and LEGALENT.1+.2, runs 32366213354 / 32379797895 on
+      # 2026-08-20) therefore never reached a single device, and the only
+      # signal was a red workflow.
+      #
+      # Two deliberate NON-goals:
+      #   • This step does NOT ramp or delete anything. Auto-ramping would
+      #     defeat the interlock, and auto-deleting would silently discard a
+      #     partially-delivered update. Resolving a rollout is an OPERATOR
+      #     decision — mobile/docs/ota-rollout.md.
+      #   • This step does NOT make the pipeline succeed when it cannot
+      #     publish. A blocked publish must stay red; it just has to be red
+      #     EARLY and legibly, and it has to tell someone (see the notify step
+      #     at the end of this job).
+      #
+      # It FAILS OPEN by construction. If the CLI errors, the JSON shape is
+      # not what we expect, or the runtime version can't be read out of
+      # app.config.js, it logs loudly and lets the publish proceed — which is
+      # exactly today's behaviour, so the worst case of a wrong guess here is
+      # the status quo. It only ever aborts on a POSITIVE reading: an update
+      # group on branch `main`, on the runtime lane we are about to publish,
+      # with a rollout percentage strictly between 0 and 100.
+      #
+      # 🔴 WHY THIS RUNS AFTER `npm ci` AND NOT BEFORE IT (OTAPREFLIGHT.2,
+      # 2026-09-04). It used to sit directly after the CLI setup, so that a
+      # blocked publish cost no install either. That ordering meant it NEVER
+      # RAN — it failed open on every publish from the day it landed, and the
+      # test table pinned the ordering that guaranteed it.
+      #
+      # `eas update:list` resolves the EAS project id before it does anything
+      # else (ProjectIdContextField → getPrivateExpoConfigAsync → @expo/config),
+      # which EVALUATES mobile/app.config.js. That file does
+      # `import { withInfoPlist } from 'expo/config-plugins'` (the PHASE2
+      # one-app merge added it), so without mobile/node_modules the config
+      # throws `Cannot find package 'expo'` and the command dies before it ever
+      # reaches the network. Fail-open then did its job perfectly and skipped
+      # the check, every single time.
+      #
+      # So the step needs the install. What it still buys — and this is the
+      # expensive part it was always really protecting — is the Metro export
+      # and the ~6.6MB CDN upload in `Publish update`, plus the Babel parse,
+      # the root `npm ci` and the whole vitest gate in between. A blocked
+      # rollout now costs one `npm ci` instead of nothing; it used to cost the
+      # entire pipeline, because the guard was inert.
+      #
+      # Anything moved between `Install dependencies` and this step must not
+      # be expensive, and nothing may reorder this back above the install
+      # without making app.config.js evaluable on its own first.
+      - name: Pre-flight — refuse to build into a blocked rollout
+        id: rollout_preflight
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -uo pipefail
+          # The script goes to a FILE via a quoted heredoc, not `node -e "…"`.
+          # A double-quoted inline script would let the shell expand $ and `
+          # inside the JavaScript — the same class of bug as a workflow
+          # injection, and this file already uses the heredoc idiom for the
+          # Babel parse step below.
+          cat > rollout-preflight.mjs << 'PREFLIGHT_EOF'
+          import { readFileSync, appendFileSync } from 'node:fs'
+
+          const runtime = process.env.RUNTIME
+          const summaryPath = process.env.GITHUB_STEP_SUMMARY
+          const envPath = process.env.GITHUB_ENV
+
+          let doc
+          try {
+            doc = JSON.parse(readFileSync('rollout-preflight.json', 'utf8'))
+          } catch {
+            console.log('::warning::Pre-flight could not parse the update list — proceeding (fail-open).')
+            if (summaryPath) {
+              appendFileSync(
+                summaryPath,
+                [
+                  '### ⚠️ Rollout pre-flight SKIPPED',
+                  '',
+                  'Reason: `eas update:list` returned output that is not JSON.',
+                  '',
+                  'This publish was **not** checked against an in-progress rollout, and',
+                  'proceeded anyway (fail-open by design). If it then failed at the publish',
+                  'step, a stuck rollout is the first thing to check —',
+                  '`mobile/docs/ota-rollout.md`.',
+                  '',
+                ].join('\n'),
+              )
+            }
+            process.exit(0)
+          }
+
+          // Walk the WHOLE document rather than assuming a page shape: eas-cli
+          // has moved this between a bare array and { currentPage: [...] }
+          // across versions, and a shape guess that silently matches nothing
+          // is exactly the blind spot this step exists to remove. Any object
+          // carrying both a matching runtimeVersion and a numeric
+          // rolloutPercentage strictly inside (0, 100) counts.
+          // `group` is carried DOWN the walk: eas-cli nests the per-platform
+          // update objects inside their group, and those children repeat the
+          // runtimeVersion/rolloutPercentage but not the group id. Without
+          // inheriting it, one blocked group is reported two or three times
+          // under its children's ids, which reads like several stuck rollouts.
+          const found = new Map()
+          const walk = (n, group) => {
+            if (Array.isArray(n)) return n.forEach((c) => walk(c, group))
+            if (!n || typeof n !== 'object') return
+            const here = n.group || group
+            const pct = Number(n.rolloutPercentage)
+            if (n.runtimeVersion === runtime && Number.isFinite(pct) && pct > 0 && pct < 100) {
+              const key = here || n.id || 'unknown'
+              if (!found.has(key)) found.set(key, { key, pct, message: n.message || '' })
+            }
+            Object.values(n).forEach((c) => walk(c, here))
+          }
+          walk(doc, null)
+
+          if (found.size === 0) {
+            console.log(`No in-progress rollout on runtime ${runtime} — clear to publish.`)
+            process.exit(0)
+          }
+
+          const rows = [...found.values()].map(
+            (f) => `- group \`${f.key}\` at **${f.pct}%**${f.message ? ` — ${f.message}` : ''}`,
+          )
+          const summary = [
+            '## OTA publish BLOCKED — a staged rollout is still in progress',
+            '',
+            `Runtime lane: **${runtime}** · branch \`main\``,
+            '',
+            'EAS refuses a new update while an earlier one on the same runtime is',
+            'part-way through its rollout. In progress right now:',
+            '',
+            ...rows,
+            '',
+            'Nothing was built or uploaded — this job stopped before Metro ran.',
+            '',
+            '**An operator must clear it. This pipeline deliberately will not** —',
+            'auto-ramping would defeat the interlock and auto-deleting would discard',
+            'an update some devices already have.',
+            '',
+            '```',
+            'cd mobile',
+            'npx eas-cli@18.9.1 update:edit <GROUP_ID> --rollout-percentage 100   # ramp',
+            '# or, to discard it:',
+            'npx eas-cli@18.9.1 update:delete <GROUP_ID>',
+            '```',
+            '',
+            'Then re-run this workflow (Actions → EAS Update → Run workflow). It',
+            'publishes from **main HEAD**, not from the commit that was blocked, so it',
+            'ships everything that has landed since.',
+            '',
+            'At the `rollout_percentage` default of **100** that re-run reaches EVERY',
+            'device on this runtime lane on next launch — no cohort, no ramp clock, and',
+            'no rollout object is created. Runtime 2.3.0 is the public lane, so that is',
+            'the whole member fleet, not staff phones. Staging instead means setting',
+            '`rollout_percentage` below 100 on the dispatch, which re-arms exactly the',
+            'deadlock above. Runbook: `mobile/docs/ota-rollout.md`.',
+          ].join('\n')
+
+          if (summaryPath) appendFileSync(summaryPath, summary + '\n')
+          if (envPath) appendFileSync(envPath, 'ROLLOUT_BLOCKED=1\n')
+          console.log(`::error::OTA publish blocked: a rollout is in progress on runtime ${runtime}. Nothing was built. See the job summary and mobile/docs/ota-rollout.md.`)
+          process.exit(1)
+          PREFLIGHT_EOF
+
+          # A SKIPPED check is the state that hid the inert pre-flight for
+          # three publishes, so every fail-open path says so where the OTA
+          # result is actually read. It is always a warning, never a failure —
+          # fail-open is the contract, and a publish outage would be worse than
+          # a missed check.
+          note_skipped() {
+            [ -n "${GITHUB_STEP_SUMMARY:-}" ] || return 0
+            {
+              echo "### ⚠️ Rollout pre-flight SKIPPED"
+              echo
+              echo "Reason: $1"
+              echo
+              echo "This publish was **not** checked against an in-progress rollout, and"
+              echo "proceeded anyway (fail-open by design). If it then failed at the publish"
+              echo "step, a stuck rollout is the first thing to check —"
+              echo "\`mobile/docs/ota-rollout.md\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          # runtimeVersion is an explicit string literal in app.config.js (the
+          # fingerprint policy is banned — PR #295 broke the iOS build with it),
+          # so a one-line read is enough and cannot be fooled by the `version:`
+          # literal above it, which is a separate field.
+          RUNTIME=$(sed -n "s/^[[:space:]]*runtimeVersion:[[:space:]]*'\([^']*\)'.*/\1/p" app.config.js | head -1)
+          export RUNTIME
+          if [ -z "$RUNTIME" ]; then
+            echo "::warning::Pre-flight could not read runtimeVersion from mobile/app.config.js — skipping the rollout check and proceeding (fail-open)."
+            note_skipped "could not read \`runtimeVersion\` out of \`mobile/app.config.js\`"
+            rm -f rollout-preflight.mjs
+            exit 0
+          fi
+          echo "Runtime lane about to be published: $RUNTIME"
+
+          # BOTH streams are captured, and BOTH are printed on failure. Under
+          # `--json` eas-cli swaps process.stdout for process.stderr so the
+          # JSON is the only thing on stdout — but it does that INSIDE
+          # runAsync, AFTER the project-id/login context is resolved. So a
+          # context failure (the common one — see the note above) writes its
+          # one useful line to REAL stdout, i.e. into rollout-preflight.json,
+          # which this step then deleted unread. For three publishes the only
+          # thing anyone saw was oclif's own "update:list command failed.",
+          # which names no cause. Print the capture, not just the stderr.
+          if ! eas update:list --branch main --limit 10 --non-interactive --json > rollout-preflight.json 2>rollout-preflight.err; then
+            echo "::warning::Pre-flight could not list updates — skipping the rollout check and proceeding (fail-open). Both CLI streams follow."
+            echo "--- eas update:list stderr ---"
+            cat rollout-preflight.err || true
+            echo "--- eas update:list stdout (the JSON capture; a context error lands HERE) ---"
+            cat rollout-preflight.json || true
+            echo "------------------------------"
+            note_skipped "\`eas update:list\` failed — see the two CLI streams in the step log"
+            rm -f rollout-preflight.mjs rollout-preflight.json rollout-preflight.err
+            exit 0
+          fi
+
+          node rollout-preflight.mjs
+          status=$?
+          rm -f rollout-preflight.mjs rollout-preflight.json rollout-preflight.err
+          exit $status
+
+      # Pre-flight syntax check on every JSX/JS file. ~5 sec. Catches
+      # the most damaging class of bug — a broken bundle being pushed
+      # to every staff member's phone — before we spend a minute
+      # uploading it to Expo's CDN. Falls through if all files parse,
+      # exits non-zero if anything is broken (which fails the job and
+      # skips the publish step below).
+      #
+      # Script lives INSIDE mobile/ (not /tmp) so Node's module
+      # resolver walks up into mobile/node_modules and finds
+      # @babel/parser. Running it from /tmp/ would fail with
+      # 'Cannot find module @babel/parser' even though the package
+      # is installed.
+      - name: Babel parse mobile JS/JSX
+        run: |
+          cat > parse-check.mjs << 'EOF'
+          import { readFileSync, readdirSync, statSync } from 'node:fs'
+          import { join } from 'node:path'
+          import { parse } from '@babel/parser'
+
+          function walk(dir, out = []) {
+            for (const e of readdirSync(dir)) {
+              if (e === 'node_modules' || e.startsWith('.')) continue
+              const p = join(dir, e)
+              if (statSync(p).isDirectory()) walk(p, out)
+              else if (/\.(jsx?|mjs|cjs)$/.test(e)) out.push(p)
+            }
+            return out
+          }
+
+          // Walk every conventional source dir. Add new dirs to this
+          // list when you create them (e.g. mobile/hooks/, mobile/utils/).
+          const SOURCE_DIRS = ['app', 'lib', 'components']
+          const files = [
+            ...SOURCE_DIRS.flatMap(d => {
+              try { return walk(d) } catch { return [] }
+            }),
+            'app.config.js',
+            'babel.config.js',
+            'metro.config.js',
+            'tailwind.config.js',
+          ]
+
+          let bad = 0
+          for (const f of files) {
+            try {
+              parse(readFileSync(f, 'utf8'), {
+                sourceType: 'module',
+                plugins: ['jsx'],
+              })
+            } catch (e) {
+              console.error(`FAIL  ${f}`)
+              console.error(`      ${e.message}`)
+              bad++
+            }
+          }
+          console.log(`Checked ${files.length} files, ${bad} failed.`)
+          process.exit(bad > 0 ? 1 : 0)
+          EOF
+          node parse-check.mjs
+          rm -f parse-check.mjs
+
+      # ── Full CI mirror before anything ships to production phones ──
+      # (AUDIT-JUN10.3) The Babel parse above only proves the files
+      # PARSE — the 2026-06 schedule crash shipped a bundle that parsed
+      # fine but imported a name its target module didn't export. Web CI
+      # runs these gates on PRs, but on a main push it's a PARALLEL
+      # workflow: a red Web CI has never blocked this publish, and a
+      # direct-to-main push skips PR checks entirely. Running the gates
+      # inline closes both holes: vitest (includes mobile/lib tests),
+      # mobile-import resolution (the guard built for exactly that
+      # crash class), and web↔mobile permission parity.
+      - name: Install root dependencies (for CI-mirror gates)
+        working-directory: .
+        # OTATREE.1 — plain `npm ci`, matching web-ci.yml. This step exists to
+        # MIRROR Web CI, and it was not mirroring it: on the same commit
+        # (e7d45752, 2026-08-20) web-ci's plain `npm ci` installed 762 packages
+        # and this step's `npm ci --legacy-peer-deps` installed 768. A gate that
+        # runs against a different tree than the CI it stands in for can pass
+        # while the real CI fails, and vice versa.
+        #
+        # Residual, deliberately NOT changed here: web-ci runs Node 24 and this
+        # workflow runs Node 22 (see `Set up Node` above), so the two npm majors
+        # still resolve slightly different trees. Bumping the publish job's Node
+        # is a change to the toolchain that emits Hermes bytecode for production
+        # phones and wants its own PR — this one only removes the flag.
+        run: npm ci
+
+      # check:ota-paths is here, and not only in web-ci, because web-ci is a
+      # PARALLEL workflow on a main push — a red one has never blocked this
+      # publish — and `main` has no branch protection, so its PR-side run
+      # gates nothing either. Run inline it becomes a real gate: an
+      # unclassified top-level entry under mobile/ ABORTS the publish
+      # instead of merely annotating a PR. It is pure Node against the
+      # checked-out tree (no network, no install cost beyond the npm ci
+      # above). `npm test` already runs tests/ota-trigger-paths.test.js, so
+      # a trigger edit that breaks the fires/does-not-fire table also
+      # aborted before this — the tree-walk half was the part missing.
+      - name: Gate — vitest + mobile-imports + mobile-parity + ota-paths
+        working-directory: .
+        run: |
+          npm test
+          npm run check:mobile-imports
+          npm run check:mobile-parity
+          npm run check:ota-paths
+
+      # NOTE (MOBILE-AUDIT.2): a signed-publish step lived here briefly
+      # (#446) and was reverted — EAS Update code signing is Enterprise-
+      # plan-only and Expo's server rejects signed publishes on Starter
+      # (live failure 2026-06-11). Re-add the "materialise key +
+      # --private-key-path" wiring ONLY after upgrading the Expo plan;
+      # the key material is retained (EXPO_UPDATES_PRIVATE_KEY secret +
+      # mobile/keys/). See mobile/docs/eas-update-code-signing.md.
+      #
+      # Use the commit message as the EAS update note so you can see
+      # at a glance which commit a given update came from in the EAS
+      # dashboard. Squash newlines to keep the eas-update CLI happy.
+      #
+      # --rollout-percentage: 100 by default (see the header comment for why
+      # the P5 10% gate was reversed on 2026-08-21). A workflow_dispatch run
+      # may lower it to stage one publish; anything below 100 leaves a
+      # rollout in progress that BLOCKS the next publish until ramped, so
+      # halt/ramp procedure still matters: mobile/docs/ota-rollout.md.
+      # Supported by the pinned eas-cli 18.9.1; do NOT bump the pin to change
+      # rollout behaviour — the pin exists for Hermes bytecode compatibility
+      # with the binary.
+      #
+      # Read through an env var, not inlined into the script: a
+      # workflow_dispatch input is attacker-influenced in principle and must
+      # never be interpolated straight into a shell command. The range guard
+      # rejects a fat-fingered 0 or 1000 before the CLI sees it (it cannot
+      # catch a 10 that meant 100 — nothing can).
+      #
+      # --json so the next step can put the published group id +
+      # runtimeVersion in the job summary (non-JSON chatter goes to
+      # stderr, so stdout is clean JSON; it also implies
+      # --non-interactive, which we keep explicit for clarity).
+      - name: Publish update
+        run: |
+          case "$ROLLOUT_PCT" in
+            ''|*[!0-9]*)
+              echo "rollout_percentage must be an integer 1-100, got '$ROLLOUT_PCT'" >&2
+              exit 1 ;;
+          esac
+          if [ "$ROLLOUT_PCT" -lt 1 ] || [ "$ROLLOUT_PCT" -gt 100 ]; then
+            echo "rollout_percentage must be 1-100, got '$ROLLOUT_PCT'" >&2
+            exit 1
+          fi
+          MSG=$(git log -1 --pretty=%s)
+          # At 100, OMIT the flag rather than passing `--rollout-percentage
+          # 100`. A plain publish creates no rollout object at all — the
+          # pre-P5 behaviour that ran for months. Passing 100 explicitly
+          # ought to be equivalent, but "a rollout that happens to sit at
+          # 100%" is precisely the object whose existence blocked five
+          # publishes in Aug 2026. Don't mint one to make a point.
+          if [ "$ROLLOUT_PCT" -eq 100 ]; then
+            set -- --branch main --message "$MSG" --non-interactive --json
+          else
+            set -- --branch main --message "$MSG" \
+              --rollout-percentage "$ROLLOUT_PCT" --non-interactive --json
+          fi
+          eas update "$@" > eas-update-result.json
+          cat eas-update-result.json
+
+      # Surface what actually shipped: runtime lane (which binaries will
+      # take this update) + rollout % + the group id you need if you ever
+      # have to ramp or republish (`eas update:edit <group>
+      # --rollout-percentage N`, `eas update:republish --group <id>`).
+      # The estate keeps re-learning these by clicking through the EAS
+      # dashboard — put them where the eyes already are. Defensive: a
+      # summary hiccup must never fail a job whose publish succeeded.
+      - name: Job summary — published update
+        if: success()
+        run: |
+          node -e '
+            let updates = []
+            try { updates = JSON.parse(require("fs").readFileSync("eas-update-result.json", "utf8")) } catch {}
+            if (!Array.isArray(updates)) updates = [updates].filter(Boolean)
+            const uniq = (k) => [...new Set(updates.map((u) => u && u[k]).filter(Boolean))]
+            const groups = uniq("group")
+            const runtimes = uniq("runtimeVersion")
+            const rollout = uniq("rolloutPercentage")
+            const lines = [
+              "## EAS OTA published",
+              "",
+              `- **Runtime version (lane):** ${runtimes.join(", ") || "unknown — check the EAS dashboard"}`,
+              `- **Rollout:** ${rollout.length ? rollout.join(", ") + "%" : (process.env.ROLLOUT_PCT || "100") + "% (as requested; CLI output omitted the field)"}`,
+              `- **Update group:** ${groups.join(", ") || "unknown — `eas update:list --branch main`"}`,
+              `- **Platforms:** ${uniq("platform").join(", ") || "unknown"}`,
+              "",
+              Number(process.env.ROLLOUT_PCT || 100) < 100
+                ? "PARTIAL rollout — ramp to 100% or roll back within 48h, or the NEXT publish will fail. Runbook: `mobile/docs/ota-rollout.md`."
+                : "Full rollout — every device on this runtime lane takes it on next launch. Halt runbook: `mobile/docs/ota-rollout.md`.",
+            ]
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n")
+          ' || echo "Job summary generation failed (non-fatal)"
+
+      # ── Tell someone when the OTA did NOT ship ────────────────────────────
+      #
+      # OTABLOCK.1. "The only signal was a red workflow nobody reads" is the
+      # actual defect behind two merged changes never reaching a device. A job
+      # summary is better than a GraphQL error, but it is still only visible to
+      # someone who already opened the run — so a failure also opens (or
+      # refreshes) ONE tracking issue, the same pattern dependency-audit.yml
+      # uses for its scheduled run, and for the same reason: a failure on
+      # `main` has no PR to hang a red X on.
+      #
+      # Fixed title, so `gh issue list --search` finds the existing one and we
+      # comment instead of opening a fresh issue on every blocked push.
+      #
+      # Workflow-injection safety: nothing from the event payload is
+      # interpolated into `run:`. The only expressions are github.repository,
+      # github.run_id, github.sha and github.server_url — all runner-controlled
+      # — and every one is passed through `env:`, never substituted inline. In
+      # particular the commit MESSAGE (attacker-influenceable on a fork PR, and
+      # the classic vector) is deliberately NOT included; the sha is enough to
+      # find the commit.
+      - name: Notify — the OTA did not publish
+        if: failure()
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: 'EAS Update: an OTA publish failed — commits on main are not on devices'
+        run: |
+          set -uo pipefail
+          if [ "${ROLLOUT_BLOCKED:-}" = "1" ]; then
+            cause=$(printf '%s\n' \
+              "**Cause: a staged rollout is still in progress.** The pre-flight check stopped this run" \
+              "BEFORE Metro ran, so nothing was built or uploaded." \
+              "" \
+              "An operator has to clear it — ramp the in-flight group to 100% or delete it:" \
+              "" \
+              '```' \
+              "cd mobile" \
+              "npx eas-cli@18.9.1 update:list --branch main --limit 5   # find the group + its %" \
+              "npx eas-cli@18.9.1 update:edit <GROUP_ID> --rollout-percentage 100" \
+              '```' \
+              "" \
+              "This pipeline will not ramp or delete a rollout for you: that interlock is what stops" \
+              "a second partial stacking on an unfinished one.")
+          else
+            cause="**Cause: see the failing step in the run.** If the log ends in \"Cannot publish a new update with this runtime version while a rollout is in progress\", the pre-flight check above did not catch it — read \`mobile/docs/ota-rollout.md\` § *Ramp a partial to 100* / § *Gotchas*."
+          fi
+          body=$(printf '%s\n' \
+            "The **EAS Update** workflow failed, so the JS on production phones is now BEHIND \`main\`." \
+            "Every commit merged since the last successful publish is undelivered until this is resolved." \
+            "" \
+            "- Run: $RUN_URL" \
+            "- Commit: \`$SHA\`" \
+            "" \
+            "$cause" \
+            "" \
+            "After clearing the cause, re-run via **Actions → EAS Update → Run workflow**. It takes no ref" \
+            "input, so it publishes from **main HEAD** (everything that has landed since, not just the" \
+            "blocked commit)." \
+            "" \
+            "Blast radius of that re-run, stated plainly: the only input is \`rollout_percentage\`, and it" \
+            "defaults to **100**. At 100 the publish creates no rollout object and no ramp clock — it goes" \
+            "to EVERY device on the runtime lane on next launch. Runtime 2.3.0 is the PUBLIC lane, so that" \
+            "is the whole member fleet. To stage it instead, set \`rollout_percentage\` below 100 on the" \
+            "dispatch — which re-arms the deadlock that caused this issue, so ramp it before the next merge.")
+          existing=$(gh issue list --repo "$REPO" --state open --search "$TITLE in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$REPO" --body "$body"
+          else
+            gh issue create --repo "$REPO" --title "$TITLE" --body "$body"
+          fi

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Repset",
+  "version": "1.0.0",
+  "//": "STUDIO-MAC.8 — identifier matches the iOS app's bundle ID for Universal Purchase. Apple's Universal Purchase model lets one App Store Connect record cover both iOS and macOS binaries when the bundle identifier matches; users see a single 'Repset' app icon and family-sharing works across devices.",
+  "identifier": "com.un1tdublin.crm",
+
+  "build": {
+    "frontendDist": "../src",
+    "devUrl": "https://crm.repset.ie/studio-login",
+    "beforeDevCommand": "",
+    "beforeBuildCommand": ""
+  },
+
+  "app": {
+    "macOSPrivateApi": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Repset",
+        "url": "https://crm.repset.ie/studio-login",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 700,
+        "fullscreen": false,
+        "resizable": true,
+        "decorations": true,
+        "transparent": false,
+        "alwaysOnTop": false,
+        "skipTaskbar": false,
+        "titleBarStyle": "Visible",
+        "backgroundColor": "#000000"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+
+  "bundle": {
+    "active": true,
+    "//": "STUDIO-MAC.8 — bundle targets app only. The .app is what gets wrapped in a .pkg by productbuild in the desktop-appstore CI workflow; the DMG target is not produced for App Store distribution.",
+    "targets": ["app"],
+    "category": "public.app-category.productivity",
+    "shortDescription": "Repset — UN1T Dublin / CCF Autos CRM",
+    "longDescription": "Native Mac shell for the Repset CRM. Wraps the web app in a dock-resident window with a persistent session that survives restart, so reception staff can return to where they left off without re-authenticating each morning.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns"
+    ],
+    "macOS": {
+      "frameworks": [],
+      "minimumSystemVersion": "11.0",
+      "exceptionDomain": "",
+      "signingIdentity": null,
+      "//": "STUDIO-MAC.8 — entitlements.plist enables App Sandbox + outbound network. App Store submissions are rejected without sandbox. The network.client entitlement lets WKWebView talk to crm.repset.ie; no other capabilities are requested.",
+      "entitlements": "entitlements.plist",
+      "providerShortName": null
+    }
+  }
+}

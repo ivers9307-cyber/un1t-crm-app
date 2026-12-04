@@ -1,0 +1,14 @@
+{
+  "name": "repset-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Repset Mac shell — Tauri wrapper for crm.repset.ie",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.1.0"
+  }
+}

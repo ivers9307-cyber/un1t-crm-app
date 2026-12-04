@@ -1,0 +1,221 @@
+# CLAUDE.md
+
+Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.js 16 App Router + Supabase) for UN1T gyms and CCF Autos, deployed to `crm.un1tdublin.com` (and `pay.ccfautos.com`).
+
+> **This is the always-loaded brief: one line per rule.** Each section links to a file in `docs/rules/` that holds the full rule, its reason and its guard. **Open that file before you change code in its area.** When you learn a durable rule, add it to the rules file and a one-liner here; the story goes in `docs/LESSONS.md`, what shipped in `docs/changelog/entries/`.
+
+---
+
+## Invariants
+
+**Data access and security**: full text in [`docs/rules/data-access.md`](docs/rules/data-access.md).
+- Every `/api` route runs on the service role, so **RLS does nothing for it**: scope every query in code (`assertLocationAccess`, org filters, owner checks), and detail routes answer 404, never 403.
+- Membership of a studio is not a permission there: a route that reads contacts asks for the screen's permission at the request's studio (`canReadAudienceAt`, the contact search picker rule), and a device or template named by id is judged at its own studio.
+- Integrations authenticate only with a per-organisation `unitk_` API key; never add a shared or global key.
+- A GRANT/REVOKE binds only browser and phone sessions. Name your columns on any read that reaches a client component, use `redactLocationSecrets` on a `locations` row, and give every new column on a column-granted table an explicit grant decision.
+- An OAuth token (a JWT with `client_id`) opens `/api/mcp` only, as a Bearer or in the session cookie: read a cookie session only through `cookieSessionUser()`. Every MCP tool lives in `src/lib/agent-tools/`, declares a gate and a studio, and scopes its own queries.
+- MCP email tools prepare campaigns and never release one; release is only through the signed-in approve page (`releaseCampaign`).
+- MCP sequence tools read and write drafts only, through `sequences-for-agents.js`; no tool publishes or enrols anyone, and a draft's trigger is set only from the fixed checked list (`resolveAgentTrigger`, `sequence-triggers-for-agents.js`).
+- An agent never edits an email template a sequence refers to (`sequenceTemplateIds`) and never names one after an automatic email (`EXCLUDED_TEMPLATE_NAMES`); it adds a picture only by handing the person the signed-in upload page's link.
+- An agent sees email recipients only as a name and a masked address, through `campaign-recipients-for-agents.js`; a body it did not write is replaced whole (`replace_body`, which nulls `design_json`), never edited in place.
+- No agent tool returns a whole phone number: a contact-shaped result goes through `maskContactForAgent` / `agentContactName` (`src/lib/agent-tools/_contact-mask.js`), at both doors.
+- MCP inbox tools only read: every agent query on the WhatsApp and Instagram tables lives in `src/lib/inbox-for-agents.js`, addresses leave masked, and no tool sends a message or changes a thread.
+- MCP WhatsApp broadcast tools prepare a draft and never send one to customers: every agent query on the template and broadcast tables lives in `src/lib/whatsapp-broadcasts-for-agents.js`, a draft holds only an APPROVED template of the studio whose variables are a contact field or typed text (`{ text }`), an `id in` list over `AGENT_ID_LIST_MAX` is refused, a send time is only the one the person gave (`requested_send_at`, which nothing sends on), and a person presses Send or Schedule in the CRM; an agent discards only an unsent draft it made (`created_via = 'mcp'`).
+- One agent tool sends a WhatsApp message: a broadcast test to the signed-in person's own number (`whatsapp-broadcast-test-for-agents.js`), read from `staff_whatsapp_test_numbers`, which only the signed-in `/api/account/whatsapp-test-number` route writes; never a contact's phone, never a second sending tool.
+- A WhatsApp template variable is a contact field name or a typed value `{ text }` (`whatsapp-variable-values.js`); typed text is never read as a contact column.
+- Tool bodies have three doors (MCP's `runTool`, the assistant's `tool-bridge.js`, the studio agents' `tool-door.js`): take the studio and contact reach from `ctx`, keep `mcp_tool_calls` MCP-only and `agent_tool_calls` door-only, and never let a door widen access.
+- A staff MCP write tool calls the web route's own lib function (`contact-update.js`, `deal-stage-move.js`, `pipeline-cold.js`, `time-off-request.js`), never a copy of its rules; a tool may narrow who or what, never widen.
+- A new `public` function is executable by `service_role` only; grant `authenticated` explicitly when a client calls it.
+- A new `public` table, view or sequence is closed to every client session; grant named privileges to `authenticated` only when a client reads it.
+- `getCurrentUser()` carries only `USER_PROFILE_COLUMNS` and `CLIENT_LOCATION_COLUMNS`; read anything else fresh by id.
+- `contacts` and many other tables are read-only for client sessions; every write goes through a service-role route. A table that stores its own copy of contact details is read directly only with Contacts at the studio (mig 902). Never write a policy that tests only membership (`auth_is_in_location`), `auth_is_owner()` or `auth_role()`.
+- `enabled=true` + `test_mode=true` is **live for everyone**; a test allowlist needs `enabled=false`.
+- A studio with no WhatsApp number switched on cannot send WhatsApp (`WhatsAppNumberMissingError`); numbers belong to an organisation and are switched on per studio.
+- Migrations are forward-only, applied with Supabase MCP to project `iyvtbjjxdggiadzwwvdj` before the code deploys; run the security advisor after DDL.
+- User metadata never decides access: `invited_for: 'staff'` mints an inactive, role-less profile, and project sign-ups stay off.
+- A studio PIN attempt is written before its PIN is matched (`reserveAttempt`) and the lockout is read again with it in place; a PIN change is limited by a limiter that refuses when it cannot be read (`failClosed`) and answers one generic refusal.
+- A staff profile and its auth user are **never deleted**; use `tombstone_staff_profile()`, and list profiles through `excludeNonPeople()`.
+- A host's contact list shows the name the person gave that host (`host_contacts.submitted_name`) and a blocked mailbox only when the host's own send met it (`fetchHostContactRows`), never the organisation's stored contact facts.
+- The morning sales brief reads promo claimers from `corp_promos` and `corp_promo_claims` by whatever promos exist: a new promo or claim page writes its claims there (or is added to `promoClaimersWithoutPurchase`), and nothing in the brief names a promo.
+- A trial, for the sales brief, is whatever the studio's **Trial products** list (`locations.settings.trial_products`), a paid-trial landing page sale or the platform's own free trial says; the brief names no product, price or promo, and the chip is the product's own name.
+- `glofox_plan_purchases` is the only dated record of which Glofox plan a person bought: it is written by the membership webhook (with the purchase time) and by single-member reads (without one), never by the nightly list sync.
+- `list_conversion_targets` reads and names only people the studio's own rows put on its answer: an id in its `previous` input counts only when it holds a place in the class named (`heldPlace`). A class pack holder or a trialist who has since bought a pack is never a trial lead.
+- The sales brief judges each studio from that studio's own platform data (`loadSnapshots`): a fact that could not be read is `unknown`, never a guess, and a membership that could not be read stops the brief. A member of a sister studio is never listed, "first ever class" is organisation-wide, an ended paid trial is never a free trial or a pack, a studio with no membership platform has no brief, and `list_conversion_targets` takes no date.
+- The sales brief's member highlights (`highlights`, `sales-brief/highlights.js`) are a separate answer that never relaxes the membership floor, and are made only where the class count is a lifetime count (`LIFETIME_COUNT_PLATFORMS`: un1t.online); a Glofox studio answers null, never a guess.
+- A studio agent's job is a fixed kind in `src/lib/studio-agents/jobs/`: its facts come from the kind's `gather`, its recipients from `agent_job_recipients`, and the model supplies only an order and advice; a tool that returns pay declares `readsPay`, one that needs a named person `needsPerson`.
+- A studio agent (`studio_agents`) is never staff: its `profiles` row is identity only (`is_service_account`, always inactive, no `profile_locations` row), by-id staff code refuses `isServiceAccount()`, and only organisation admins manage agents.
+- A table that refuses a change of `contact_id` needs its own fold in `merge_contacts` (`c_folded`), or every contact merge rolls back.
+- Views use `WITH (security_invoker = on)`; policies wrap `auth.uid()` as `(SELECT auth.uid())`.
+- Phone-direct RLS uses the `(SELECT …)::uuid[]` permission form, never a per-row function call.
+- A restrictive `FOR ALL` policy denies SELECT too; deny writes per command. Keep one permissive policy per table and command.
+
+**supabase-js and PostgREST traps** (they fail silently): full text in [`docs/rules/supabase-traps.md`](docs/rules/supabase-traps.md).
+- Builders are thenables with no `.catch`; a write must be awaited; `auth.signOut()` deletes the PKCE verifier.
+- A select returns at most 1,000 rows: paginate with `.range()` and an `.order()`. A backfill cursor advances on every attempt.
+- Disambiguate `contacts!contact_id(...)` on tables with two FKs to contacts; embedded filters and late `.select()` options break count queries.
+- `.ilike()` is a pattern match: wrap an equality value in `escapeLikePattern()`.
+- Destructure `error` from every `.single()` and every write, or run the write through `checkedWrite()` (`src/lib/checked-write.js`); a zero-row update is not an error.
+- **Never trade a rare wrong value for a certain lost customer message**: log loudly, accept a duplicate or retry, and fail closed only when proceeding is harmful and irreversible.
+- A column in a `.select()` and a name in `.rpc()` are claims about the schema: `check:select-columns` and `check:rpc-names` verify them.
+
+**Glofox, Xero and un1t.online**: full text in [`docs/rules/integrations.md`](docs/rules/integrations.md).
+- Glofox answers 200 with a failure body on bookings, member reads, registration and purchases: judge with the `interpret*Result()` helpers in `src/lib/glofox.js`.
+- A failed Glofox credits or membership read is "unknown", never "no packs".
+- `glofoxFetch` never blind-retries a write; every write call declares a `retry:` policy.
+- Class bookings reach Glofox one at a time: publish a `class_booking_requests` row only through `publishClassBookingJob`.
+- A staff MCP class booking goes through `staff-class-bookings.js` to `bookingOpsFor`: no policy of its own, no grant or charge, a Glofox 5xx is "unknown" (never failed), and a Glofox move is refused, never chained.
+- Glofox's bookings read drops a booking once it is cancelled (and spells it `CANCELED`): a cancellation reaches `class_bookings` only through `markClassBookingCancelled` (webhook) and `cancelClassBookingsMissingFromRead` (member sync).
+- `glofox_webhook_events.event_id` is the entity id (one row per booking); per-delivery history is `glofox_webhook_attempts`.
+- Glofox mints a new `invoice_id` per payment attempt, and `glofox_invoices` is stale: never compute amounts owed from it.
+- **One location = one Xero organisation**, enforced by a unique index; changing the org invalidates every cached Xero id.
+- Only Stillorgan is on Glofox; Hatch Street's members come from un1t.online.
+- A Glofox lookup is per studio but a contact's email is unique per organisation: resolve misses with `findGlofoxCrossoverContact`.
+- An id an inbound webhook finds its studio by (an Instagram account id, a Glofox branch id) is active at one studio only: a save that would give it a second holder answers 409, and a resolver that finds two routes the event to neither (`{ ambiguous: true }`).
+- A row keyed by a bare Glofox id (`glofox_invoices`, `glofox_services`) is written only through `writeGlofoxRowForStudio`; an InBody backfill takes its person from the server's own pending request, never from the bridge.
+- The CRM never reminds, rewards or pushes for un1t.online bookings (`crmMayActOnClassBooking`).
+- `/offers` sells through one rule, `offerRail()`; un1t.online purchases are recorded only by `sweepUn1tOfferPurchases`.
+- un1t.online writes live only in `un1t-online-write.js` and `un1t-online-write-ops.js`, with a fixed, guarded set of credit and charge functions; never a refund.
+- A Glofox member's password is never stored.
+- A Stripe call puts `{ stripeAccount }` in its LAST argument (`retrieve(id, undefined, { stripeAccount })`): as the second argument of an id-first call Stripe refuses it.
+- A host's venue hire fee is charged only by `host-hire-stripe.js`, on the platform account, and every attempt first asks Stripe for the fee's PaymentIntents, so a host is never charged twice.
+
+**Web and mobile boundary**: full text in [`docs/rules/mobile.md`](docs/rules/mobile.md).
+- Mobile cannot import `src/lib`; `shared/` is the seam (`import … from 'shared/…'`).
+- The emailed login code is 8 digits (`EMAIL_OTP_LENGTH`); never hard-code a length.
+- Never embed `profiles` in a phone-direct select; mobile API calls build headers with `authHeaders()`/`api()`.
+- A new `WEB_PERMISSIONS` key needs a mobile decision (`check:mobile-parity`).
+- A push to `main` touching a bundle path publishes an OTA to every phone at 100%; an un-ramped staged rollout blocks the next publish.
+- Install mobile dependencies with a plain `npm ci`, never `--legacy-peer-deps`.
+
+**Timezones, routing and forms**: full text in [`docs/rules/time-routing-forms.md`](docs/rules/time-routing-forms.md).
+- A studio's clock is `locations.timezone`: do zone maths only through `@/lib/location-time` or `shared/zoned-time`, never with a `'Europe/Dublin'` literal.
+- A public page lives outside auth-gated segments and goes on **four** allowlists (proxy, AppShell, brands, tenant domains), for its whole flow.
+- `?edit=1` on `/welcome` is a staff preview; hand blocks to a client only through `clientSafeBlocks()`.
+- Every non-submit `<button>` in a `<form>` has `type="button"`.
+
+**Scheduled jobs and webhooks**: full text in [`docs/rules/crons-webhooks.md`](docs/rules/crons-webhooks.md).
+- A new cron is `export const GET = defineCron({ heartbeat }, run)` with its own `maxDuration`, a `vercel.json` entry and a `cron_heartbeats` row; it stamps only a run that did not fail.
+- Webhooks are idempotent and answer 200 for unknown events; high-volume ones queue.
+- A new Revolut payment table needs a reconcile domain in `src/lib/revolut-reconcile.js`.
+- A Stripe dispute that was not recorded answers non-2xx so Stripe retries (`recordStripeDispute`); a new sale table on the Stripe rail goes in its `SOURCES`, and only `DEDUCTING_DISPUTE_STATUSES` says when a dispute comes off host earnings.
+- A Stripe Checkout Session settles a sale only when Stripe calls it paid (`SETTLED_PAYMENT_STATUSES`); a delayed method is decided by the `async_payment_succeeded`/`_failed` events.
+- A queued webhook event is never marked processed when it recorded nothing.
+- A dead-lettered inbound email is given only to a mail account that already existed when it arrived (`mailboxesRegisteredBy`); the invoice reader never sets a Xero supplier or account.
+- A webhook that claims a dedup key before it writes must release it on failure and store idempotently, so a retry can finish the job.
+- A scheduled agent run is claimed by inserting its `agent_runs` row (one per job and studio day); a failed or stale run is retried only through `claimRetry`, at most three attempts inside the three-hour window.
+- A new path that inserts into `invoices_queue` must call `queueInvoicePreparation`; the sweeper claims only rows stamped `analysis_queued_at`.
+
+**Conventions that bite**: full text in [`docs/rules/conventions.md`](docs/rules/conventions.md).
+- No silent env fallbacks, no `x-api-key`; responses are `{ success, data?, error?, issues? }`.
+- Consent has two families (`_administrative`, `_marketing`); every change goes through a route that writes `consent_log`, and per-studio changes through `applyStudioPreferenceChange`.
+- A public form's tick never overturns a person's own opt-out: `applyFormMarketingConsent` holds the channel unless the caller proves who is acting (`identityVerified`, the WhatsApp Flow only); a new consent source gets a verdict in `PROTECTED_OPT_OUT_SOURCE`.
+- A public budget reads the client address only through `getClientIp()` and is keyed on the tenant as the route resolves it; a public booking passes `publicBookingRefusal`, and every public limit fails open.
+- An unregistered `sendPush` category fails closed; pass the bare category name.
+- A "customer needs a person" push (Mia's handoff, the SLA escalation) rides `AGENT_HANDOFF_PUSH_CATEGORY`, never the `whatsapp` or `instagram` chat category.
+- A refund reaches its booking only through `applyRefundToSource`, by the choice saved on `order_refunds` when the refund is claimed (`runOrderRefund`); a cancel or a move never refunds.
+- An event promo code's use is taken by `claimPromoRedemption` before the discounted entry exists and given back if the entry is not kept; nothing else writes `redeemed_count`.
+- A customer's own entry move passes `customer: true` (the target's booking window and members-only gate apply); a host's test email goes only to the signed-in person's own address; a decided class-fee appeal stays closed (`appealDecided`).
+- A `brief_ready` push (a studio agent's brief is ready) goes to the job's list at any hour, once per run, and never carries a customer's name: counts only.
+- A new path that takes money for a new sale calls `notifyNewSale` (`src/lib/sale-alert.js`); sale alerts go to owners and managers only and ring at any hour by the owner's choice.
+- Stillorgan's and Hatch's pipeline boards are placed by one router, `routeContact()`; a paid trial is never a pack.
+- `contacts.wa_phone` is derived by one rule in two twins; an inbound WhatsApp message may carry no phone number (use `inboundSender()`, `conversationAddress()`).
+- Abandoned `/trial` checkouts have one sweep; funded class bookings never grant a trial; a buyer's IP leaves `attribution` in the same write that settles the row.
+- Customer-facing copy is operator-editable.
+- `applyMergeTags()` HTML-escapes the person tags; a subject, preheader or plain-text caller passes `{ html: false }`. A path the assistant chose is opened only through `appPagePath()`, and the hosted campaign copy keeps its sandbox Content-Security-Policy.
+- A membership, a recent purchase, attendance between dates and "already sent" are audience filters with one definition each (`src/lib/audience-fact-loaders.js`), never a hand-built id list; a sample or preview shows the stage at the audience's studio.
+- An audience filter on Last Attended, Attended (30d) or No-shows (30d) reads the studio columns (`studio_last_attended_at` …, migs 884/886) on both audience views, per platform: `un1t_clients` at a un1t.online studio, the contact's Glofox columns at a Glofox studio, nothing at a studio on neither; never join `un1t_clients` into a view (aggregate in a subquery: it is not unique per contact).
+- A fixed set of people is a saved list (`src/lib/contact-lists.js`, the `contact_list` audience field), made by snapshot and deleted only by a person when nothing unsent still names it; a caller that builds one audience several times resolves its virtual fields once (`virtualSets`).
+- Uploads over ~4.5 MB go direct to Storage; bucket limits and their route constants change together.
+- A host a tenant typed is dialled only after `src/lib/public-address.js` calls it public, on a socket pinned to the judged addresses (`pinnedLookup`), with no redirect followed and a deadline; a sequence email step reads only its own studio's template, and a sequence's webhook address stops working when its trigger leaves `webhook`.
+- A manual TV push or clear stamps today's dated image overridden; the automatic HYROX board never does.
+- Branding lives on `company_settings`, read with `getLocationBranding()`.
+- Background watchers never `git checkout` or `pull`.
+- This repository is public: never write a real customer's or staff member's name, email address or phone number into code, comments, tests, migrations, docs, commits or pull request text; refer to a contact by id and use `example.test` stand-ins (`tests/fixture-pii.test.js`).
+- Tests: move a fake clock inside `act()`, await every async assertion, use `createFakeDb` for a database, and add a `role-access` case for a table a client reads.
+- Mia stays on the Anthropic Messages API; no OpenAI anywhere.
+- The weekly business brief (`business_brief`, `get_business_metrics`) is counts only: no name, no money, no dates in; a number that could not be read or compared has no line, never a zero; "behind on payment" at a Glofox studio is the `locked` state, never `glofox_invoices`.
+- A job kind whose tool is gated on more than Contacts declares `readerPermission`: its brief is listed for, sent to and read by only people who hold that permission too (`kindReaderPermission`, in `briefs.js` and `recipients.js`).
+- A brief is shared to WhatsApp only by a person's own tap, and only a report brief (`briefShareText`, null for any brief that names people); the CRM never posts a brief into a chat itself.
+- A stored brief is sent again only to one person on its job's list, judged as the scheduled send judges them (`sendBriefToOne`, `resendBrief`); never to a typed address, never the whole list, and the run is not changed.
+- Mia states an offer's price, end date and link only from `list_current_offers`; a new public surface that sells something is added to `readCurrentOffers`.
+- An event's booking window is decided only in `src/lib/event-booking-window.js`: empty opens now, empty closes when the event starts; never compare `registration_opens_at`/`registration_closes_at` yourself.
+- A past event's raffle or donation link reaches Mia only through `still_giving` (`readStillGiving`), organisation wide; upcoming events and bookings stay studio-scoped.
+- Mia says about an event only what `list_upcoming_events` gives her (`EVENT_FACTS_RULE`); a new thing an event page shows is added to that result, or she will not know it.
+- Mia's history stamps every earlier-day message with its date (`formatHistoryForClaude` with `zone`); she reads a member's bookings with her tools, never from an old reminder.
+- Mia answers a closing message (a thank-you after an answered question) with `[[NO_REPLY]]` and sends nothing; the silent turn clears the customer's wait only when `noReplyIsSafe` agrees, and is never counted as "Mia engaged".
+- A class note is shared across an organisation's studios only by `readSharedClassNotes`: a sibling's note for a class on this studio's own timetable, when this studio has none. No other knowledge note crosses studios.
+- An unanswered Mia handoff stays in the staff queue until a person replies or resolves it; the stale auto-resolve clears only threads nobody is waiting on (`classifyAutoResolve`).
+- A coach clash (an overlap anywhere in the organisation, or two classes at two studios under 30 min apart) is held for a person's yes on every shift write (`findShiftClashes`, `confirm_clashes`); copy skips it, and a confirmed one tells the other studio (`shift_clash_notices`).
+
+---
+
+## Build, test and ship
+
+Full detail, including what each check catches: [`docs/rules/build-and-ship.md`](docs/rules/build-and-ship.md).
+
+```bash
+npm run dev          # localhost:3000
+npm run build        # the only check for import resolution and Turbopack
+npm test             # vitest
+npm run lint         # eslint for src/
+```
+
+**CI mirror, run before pushing:**
+```bash
+npm test && npm run lint && npm run check:mobile-parity && npm run check:mobile-imports && npm run check:mobile-lint && npm run check:route-guards && npm run check:location-scoping && npm run check:rls-restrictive && npm run check:guardrails && npm run check:select-columns && npm run check:rpc-names && npm run check:schema-snapshot && npm run check:types && npm run check:bundle-sql && npm run check:ota-paths
+```
+
+- `main` is protected: a PR is required, **Test & lint** and **Next build** must pass, and the branch must be up to date.
+- Every change branches off a fresh `origin/main`, never a local `main`; a follow-up after a merge is a new branch.
+- Each PR adds one changelog file, `docs/changelog/entries/<PR>.md`.
+- Run `npm run build` locally for a change that adds an import, route or page. `check:mobile-lint` lints `mobile/`; `npm run lint` does not.
+- `check:dependency-audit` runs on its own workflow, not in the mirror.
+
+```bash
+git fetch origin main && git checkout -b descriptive-kebab-branch origin/main
+git commit -am "TICKET.X — summary"
+git push -u origin HEAD
+gh pr create --base main --fill
+```
+
+---
+
+## Architecture (overview)
+
+**Companion deployments sharing the same Supabase project** (`iyvtbjjxdggiadzwwvdj`):
+- **un1t-crm** (this repo): the staff, admin and operator surface.
+- **champ-app** (`~/code/champ-app`): the customer portal (`app.champfitness.ie`). Its shared modules are mirrored here: see [`docs/rules/champ-app-sync.md`](docs/rules/champ-app-sync.md) before editing `shared/`.
+- **champ-bridge** (`~/code/champ-bridge`): a Node service on a Pi per gym that posts heart-rate straps to `/api/bridge/*`.
+- **un1t-platform** (older admin dashboard) and **un1t-sentinel** (monitoring).
+
+**Key patterns** (detail in [`docs/architecture/REFERENCE.md`](docs/architecture/REFERENCE.md)):
+- Multi-tenant by `location_id`, with `organizations` above locations. Roles are per location on `profile_locations`.
+- Two Supabase clients (`src/lib/supabase.js`): the browser's (RLS-bound) and the server's (service role).
+- Auth in `src/proxy.js`. **A new route uses `withAuth`** (`src/lib/with-auth.js`; `location: 'param'` for a studio in the URL, judged at that studio); `tests/route-wrapper-guard.test.js` requires it.
+- Roles `owner`/`manager`/`head_coach`/`staff` (`MANAGER_ROLES`, `ADMIN_ROLES` in `src/lib/schemas.js`); per-location permissions via `hasPermission()`.
+- Input validation with `validateBody()` and the Zod schemas in `src/lib/schemas.js`; use `uuidLike`, never `z.string().uuid()`.
+- Every send goes through `applyAudienceFilter()`.
+
+## Coding and extending
+
+Full list in [`docs/rules/conventions.md`](docs/rules/conventions.md).
+- UI primitives come from `@/components/ui`, coloured with the light-theme `un1t-*` tokens; status chips are `bg-<c>-500/10 text-<c>-700`.
+- No new `console.log` in production paths; fire-and-forget side effects never fail the main response.
+- Deprecated columns stay on disk until a later migration drops them.
+- Quote bracketed paths (`[id]`) in zsh.
+- New module, route, cron, credential, approval surface, role or audience field: follow the checklist in the conventions file.
+
+## Deep reference (read on demand)
+
+| Doc | When to open |
+|---|---|
+| [`docs/rules/`](docs/rules/) | The full rules behind every line above |
+| [`docs/architecture/REFERENCE.md`](docs/architecture/REFERENCE.md) | Module map, helper catalogue, schema and RLS, email/WhatsApp/audience internals, RBAC, orgs |
+| [`docs/architecture/INTEGRATIONS.md`](docs/architecture/INTEGRATIONS.md) | Env vars, Xero, Revolut, Pay subdomain, Cars deposit, the MCP server |
+| [`docs/glofox-api-reference.md`](docs/glofox-api-reference.md) | Every Glofox call and how its answer is judged |
+| [`docs/architecture/MOBILE.md`](docs/architecture/MOBILE.md) | The Expo app in `mobile/` |
+| [`docs/LESSONS.md`](docs/LESSONS.md) | The war stories behind the rules |
+| [`docs/BACKLOG.md`](docs/BACKLOG.md) | Do-not-build decisions and design-doc pointers |
+| [`docs/changelog/entries/`](docs/changelog/entries/README.md) + [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | What shipped; `npm run changelog` prints both |
+
+The OpenAPI spec (`src/lib/openapi.js`, served at `/api/openapi.json` and `/api-docs`) documents only the routes that accept a `unitk_` API key; register a route there when it gains the API-key path.
