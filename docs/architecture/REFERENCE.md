@@ -405,7 +405,7 @@ A separate repo at [github.com/ivers9307-cyber/un1t-sentinel](https://github.com
 
 **Operational notes from the un1t-crm side:**
 - Sentinel reads via the CRM's `service_role` Supabase key. Adding a new table to the investigator's whitelist is a sentinel-side change in `src/lib/tools/crm-db.js` `ALLOWED_TABLES` — no CRM change needed.
-- Sentinel reads files from `ivers9307-cyber/un1t-crm` via a fine-grained PAT (Contents:Read + Metadata:Read). If the repo moves or is renamed, update sentinel-side `REPO` in `src/lib/tools/github.js`.
+- Sentinel reads files from this repository via a fine-grained PAT (Contents:Read + Metadata:Read), naming it in sentinel-side `REPO` in `src/lib/tools/github.js`. The repository moved from `ivers9307-cyber/un1t-crm` to `ivers9307-cyber/un1t-crm-app` on 4 Dec 2026 (REPOMOVE.1): that `REPO`, and the PAT's repository access, must name the new one.
 - The `cron_heartbeats` table on the CRM project is the single source of truth for cron health — sentinel just reads it. Adding a new cron requires (a) the cron route stamping the heartbeat, (b) a row in `cron_heartbeats` with the right `expected_interval_seconds`, AND (c) optionally a sentinel-side check if it's worth alerting beyond the generic health-check ping. See "Lessons learned" above for the heartbeat-or-bust trap.
 
 
