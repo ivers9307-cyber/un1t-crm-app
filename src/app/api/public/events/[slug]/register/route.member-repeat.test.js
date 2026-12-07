@@ -31,7 +31,7 @@ const { createRacePayment } = await import('@/lib/race-payments')
 const { POST } = await import('./route.js')
 
 const RACE = {
-  id: 'e1', location_id: 'L1', name: 'Team Race', slug: 'team-race', race_date: '2026-12-05', kind: 'race', capacity_mode: 'people',
+  id: 'e1', location_id: 'L1', name: 'Team Race', slug: 'team-race', race_date: '2099-12-05', kind: 'race', capacity_mode: 'people',
   allowed_team_sizes: [3], find_team: null, registration_opens_at: null, registration_closes_at: null, active: true, status: 'published',
   member_pricing_enabled: true, member_fee_cents: 1000, non_member_fee_cents: 3000, members_only: false, payment_currency: 'EUR',
   create_in_glofox: false, host_id: null, entry_policy: null, pricing_tiers: [],

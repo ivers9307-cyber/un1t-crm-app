@@ -33,7 +33,7 @@ const { POST } = await import('./route.js')
 
 const early = { id: 'early', name: 'Early bird', price_cents: 2500, capacity: 20 }
 const RACE = {
-  id: 'e1', location_id: 'L1', name: 'Mobility', slug: 'mob', race_date: '2026-12-05', kind: 'workshop', capacity_mode: 'people',
+  id: 'e1', location_id: 'L1', name: 'Mobility', slug: 'mob', race_date: '2099-12-05', kind: 'workshop', capacity_mode: 'people',
   allowed_team_sizes: [1, 2, 3, 4], find_team: null, registration_opens_at: null, registration_closes_at: null, active: true, status: 'published',
   member_pricing_enabled: false, member_fee_cents: null, non_member_fee_cents: 3500, members_only: false, payment_currency: 'EUR',
   create_in_glofox: false, host_id: null, entry_policy: null, pricing_tiers: [early],

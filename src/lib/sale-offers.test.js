@@ -24,6 +24,7 @@ import {
   linkOrCreateContactForPurchase,
   notifyStaffOfPaidPurchase,
   staffClosingLine,
+  isStandingOffer,
   oneLine,
 } from './sale-offers'
 
@@ -230,6 +231,15 @@ describe('linkOrCreateContactForPurchase', () => {
     await linkOrCreateContactForPurchase(db, purchase)
     expect(updates.find((u) => u.table === 'contacts')).toBeUndefined()
   })
+  // STANDINGOFFER.1 — a standing offer's buyer is linked, never tagged as a sale buyer.
+  it('tag: null links the purchase and writes no tag in either system', async () => {
+    const { db, updates } = makeContactDb({ existingTags: ['member'] })
+    const r = await linkOrCreateContactForPurchase(db, purchase, { tag: null })
+    expect(r.contactId).toBe('contact-1')
+    expect(updates.some((u) => u.table === 'offer_purchases' && u.patch.contact_id === 'contact-1')).toBe(true)
+    expect(writeContactTag).not.toHaveBeenCalled()
+    expect(updates.find((u) => u.table === 'contacts')).toBeUndefined()
+  })
   it('no contact resolvable → returns null contactId, writes nothing', async () => {
     findOrCreateRaceContact.mockResolvedValueOnce(null)
     const { db, updates } = makeContactDb()
@@ -305,6 +315,24 @@ describe('notifyStaffOfPaidPurchase', () => {
     expect(staffClosingLine({ payment_provider: 'revolut' }, { category: 'class_pack' }, { membership_source: 'glofox' })).toBe('Set them up in Glofox, then mark the sale fulfilled in Approvals.')
     expect(staffClosingLine({ payment_provider: 'revolut' }, { category: 'membership' }, { membership_source: 'un1t_online' })).toBe('Set them up, then mark the sale fulfilled in Approvals.')
     expect(staffClosingLine({ payment_provider: 'revolut' }, { category: 'membership' }, {})).toBe('Set them up, then mark the sale fulfilled in Approvals.')
+  })
+  // STANDINGOFFER.1 — a standing offer has no bonus for staff to add.
+  it('a standing un1t.online offer tells staff there is nothing to add', async () => {
+    const db = dbFor({ organization_id: 'org1', name: 'UN1T Hatch Street', membership_source: 'un1t_online' })
+    await notifyStaffOfPaidPurchase(db, { ...purchase, payment_provider: 'un1t_online', un1t_transaction_id: 'tx1' },
+      { name: 'Monthly Membership', bonus_headline: 'FIRST MONTH €99', ends_at: null })
+    const html = sendOpsAlert.mock.calls[0][0].htmlBody
+    expect(html).toContain('Already paid in un1t.online and on their account: nothing to add. Mark the sale fulfilled in Approvals.')
+    expect(html).not.toContain('Add the bonus')
+  })
+  it('an offer whose end date was never read is not treated as standing', () => {
+    // The Revolut path joins the offer without ends_at: unread is not "no end".
+    expect(isStandingOffer({ name: 'x' })).toBe(false)
+    expect(isStandingOffer(null)).toBe(false)
+    expect(isStandingOffer({ ends_at: '2026-11-30T23:59:59Z' })).toBe(false)
+    expect(isStandingOffer({ ends_at: null })).toBe(true)
+    expect(staffClosingLine({ payment_provider: 'un1t_online' }, { bonus_headline: '+2 WEEKS FREE' }, {}))
+      .toBe('Already paid in un1t.online. Add the bonus (+2 WEEKS FREE) there, then mark the sale fulfilled in Approvals.')
   })
   it('oneLine collapses whitespace and tolerates non-strings', () => {
     expect(oneLine(' a\n\tb  c ')).toBe('a b c')

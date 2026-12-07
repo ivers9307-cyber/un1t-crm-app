@@ -245,7 +245,7 @@ describe('POST /api/public/offers/[studio]/[slug]/checkout — Hatch on un1t.onl
     // BLACKFRIDAY.9 — staff get one alert naming both prices and the studio.
     expect(mocks.sendOpsAlert).toHaveBeenCalledTimes(1)
     const [alert] = mocks.sendOpsAlert.mock.calls[0]
-    expect(alert.subject).toBe('BLACK FRIDAY: price mismatch on 3 Month Membership')
+    expect(alert.subject).toBe('OFFERS: price mismatch on 3 Month Membership')
     expect(alert.locationId).toBe('loc-h')
     expect(alert.htmlBody).toContain('€597.00')
     expect(alert.htmlBody).toContain('€627.00')

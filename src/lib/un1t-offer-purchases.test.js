@@ -16,8 +16,10 @@ const mocks = vi.hoisted(() => ({
   link: vi.fn(), notify: vi.fn(), tag: vi.fn(), setPassword: vi.fn(), settings: vi.fn(),
   sendAccountEmail: vi.fn(), error: vi.fn(), warn: vi.fn(),
 }))
-vi.mock('@/lib/sale-offers', () => ({
-  OFFER_SALE_TAG: 'offer-sale-bf-2026',
+// The real module, with only its two side-effect functions replaced: the sweep
+// reads the real standing-offer rule and the real sale tag.
+vi.mock('@/lib/sale-offers', async () => ({
+  ...(await vi.importActual('@/lib/sale-offers')),
   linkOrCreateContactForPurchase: mocks.link,
   notifyStaffOfPaidPurchase: mocks.notify,
 }))
@@ -222,7 +224,7 @@ describe('sweepUn1tOfferPurchases', () => {
       emailArgs: { kind: 'trial_purchase', productName: '3 Months Unlimited', copy: { subject: 'Your UN1T Hatch Street account', body: OFFER_SET_PASSWORD_BODY } },
     })
     expect(deps).toEqual({ sendUn1tAccountEmail: mocks.sendAccountEmail })
-    expect(OFFER_SET_PASSWORD_BODY).toBe("Thanks for your Black Friday purchase at UN1T Hatch Street. We've set up your un1t.online account. Check your inbox for a code to set your password, then book your first class in the app.")
+    expect(OFFER_SET_PASSWORD_BODY).toBe("Thanks for your purchase at UN1T Hatch Street. We've set up your un1t.online account. Check your inbox for a code to set your password, then book your first class in the app.")
   })
 
   it('a settled page row reaches the staff alert as a un1t.online sale, so its push shares the sync\'s key', async () => {
@@ -420,5 +422,77 @@ describe('sweepUn1tOfferPurchases', () => {
     const db = { from: () => { throw new Error('boom') } }
     const r = await sweepUn1tOfferPurchases(db, LOC, { now: NOW })
     expect(r.ok).toBe(false)
+  })
+})
+
+// STANDINGOFFER.1 — an offer with no end date (the studio's standing "first
+// month" page). Its page checkouts are settled for as long as it is on sale;
+// a sale of the same product in the app or at the desk is an ordinary sale,
+// never an offer purchase; and its buyer is not a sale buyer (no sale tag).
+describe('a standing offer (no end date)', () => {
+  const STANDING = {
+    id: 'off-standing', location_id: LOC, name: 'Monthly Membership', bonus_headline: 'FIRST MONTH €99',
+    un1t_product_id: 'prod-3m', starts_at: '2026-12-07T12:00:00.000Z', ends_at: null,
+  }
+  // Six months after the offer opened: no window has closed on it.
+  const standingRow = (over = {}) => pageRow({ id: 'op-s', offer_id: 'off-standing', created_at: '2027-06-01T09:55:00.000Z', ...over })
+  const standingTx = (over = {}) => tx({ un1t_id: 'tx-s', remote_created_at: '2027-06-01T10:00:00.000Z', ...over })
+  const LATER = () => Date.parse('2027-06-01T10:10:00.000Z')
+
+  it('settles the buyer\'s page row when the payment lands, however long after it opened', async () => {
+    const { db, tables } = makeDb({ offers: [STANDING], txs: [standingTx()], purchases: [standingRow()] })
+    const r = await sweepUn1tOfferPurchases(db, LOC, { now: LATER })
+    expect(r).toMatchObject({ ok: true, checked: 1, matchedPage: 1, recorded: 0, failed: 0 })
+    expect(tables.offer_purchases).toHaveLength(1)
+    expect(tables.offer_purchases[0]).toMatchObject({ id: 'op-s', state: 'paid', un1t_transaction_id: 'tx-s', paid_at: '2027-06-01T10:00:00.000Z' })
+    expect(mocks.notify).toHaveBeenCalledTimes(1)
+    expect(mocks.notify.mock.calls[0][2]).toMatchObject({ id: 'off-standing', ends_at: null })
+  })
+
+  it('links the buyer without the sale tag', async () => {
+    const { db } = makeDb({ offers: [STANDING], txs: [standingTx()], purchases: [standingRow()] })
+    await sweepUn1tOfferPurchases(db, LOC, { now: LATER })
+    expect(mocks.link).toHaveBeenCalledTimes(1)
+    expect(mocks.link).toHaveBeenCalledWith(db, expect.objectContaining({ id: 'op-s' }), { tag: null })
+    expect(mocks.tag).not.toHaveBeenCalled()
+  })
+
+  it('a dated sale\'s page buyer still gets the sale tag', async () => {
+    const { db } = makeDb({ txs: [tx()], purchases: [pageRow()] })
+    await sweepUn1tOfferPurchases(db, LOC, { now: NOW })
+    expect(mocks.link).toHaveBeenCalledWith(db, expect.objectContaining({ id: 'op1' }), { tag: 'offer-sale-bf-2026' })
+  })
+
+  it('never records a sale of its product made off the page', async () => {
+    const { db, writes } = makeDb({ offers: [STANDING], txs: [standingTx()] })
+    const r = await sweepUn1tOfferPurchases(db, LOC, { now: LATER })
+    expect(r).toMatchObject({ ok: true, checked: 1, recorded: 0, matchedPage: 0, failed: 0 })
+    expect(purchaseWrites(writes)).toHaveLength(0)
+    expect(mocks.notify).not.toHaveBeenCalled()
+    expect(mocks.tag).not.toHaveBeenCalled()
+  })
+
+  it('shares a product with an ended sale: each purchase goes to its own offer', async () => {
+    const { db, tables } = makeDb({
+      offers: [OFFER_3M, STANDING],
+      // One bought at the desk during the sale, one on the standing page months later.
+      txs: [tx({ un1t_id: 'tx-sale', un1t_user_id: 'u2' }), standingTx()],
+      purchases: [standingRow()],
+      clients: [{ location_id: LOC, un1t_user_id: 'u1', contact_id: 'c1' }, { location_id: LOC, un1t_user_id: 'u2', contact_id: 'c1' }],
+    })
+    const r = await sweepUn1tOfferPurchases(db, LOC, { now: LATER })
+    expect(r).toMatchObject({ ok: true, checked: 2, recorded: 1, matchedPage: 1, failed: 0 })
+    const byTx = Object.fromEntries(tables.offer_purchases.map((p) => [p.un1t_transaction_id, p]))
+    expect(byTx['tx-sale']).toMatchObject({ offer_id: 'off-3m', origin: 'off_page', state: 'paid' })
+    expect(byTx['tx-s']).toMatchObject({ id: 'op-s', offer_id: 'off-standing', origin: 'page', state: 'paid' })
+  })
+
+  it('the new-account email does not call it a Black Friday purchase', async () => {
+    const { db } = makeDb({ offers: [STANDING], txs: [standingTx()], purchases: [standingRow()] })
+    await sweepUn1tOfferPurchases(db, LOC, { now: LATER })
+    const [, args] = mocks.setPassword.mock.calls[0]
+    expect(args.emailArgs.productName).toBe('Monthly Membership')
+    expect(args.emailArgs.copy.body).not.toMatch(/black friday/i)
+    expect(args.emailArgs.copy.body).toMatch(/^Thanks for your purchase at UN1T Hatch Street\./)
   })
 })

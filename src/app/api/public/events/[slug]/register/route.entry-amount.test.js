@@ -32,7 +32,7 @@ const { POST } = await import('./route.js')
 const W1 = 'f0000000-0000-4000-8000-0000000000f1'
 const HC = '80000000-0000-4000-8000-000000000001'
 const RACE = {
-  id: 'e1', location_id: 'L1', name: 'Mobility', slug: 'mob', race_date: '2026-12-05', kind: 'workshop', capacity_mode: 'people',
+  id: 'e1', location_id: 'L1', name: 'Mobility', slug: 'mob', race_date: '2099-12-05', kind: 'workshop', capacity_mode: 'people',
   allowed_team_sizes: [1, 2], find_team: null, registration_opens_at: null, registration_closes_at: null, active: true, status: 'published',
   member_pricing_enabled: false, member_fee_cents: null, non_member_fee_cents: null, members_only: false, payment_currency: 'EUR',
   create_in_glofox: false, host_id: null, entry_policy: null, pricing_tiers: null, registration_questions: null,

@@ -42,6 +42,24 @@ describe('offers checkout form', () => {
   })
 })
 
+// STANDINGOFFER.1 — back from un1t.online's checkout. Only a dated sale has a
+// bonus for staff to add; a standing offer must not promise one.
+describe('the thank-you panel after un1t.online\'s checkout', () => {
+  const back = (extra = {}) => renderToStaticMarkup(
+    <OfferCheckout studio="hatch-street" slug="x" priceLabel="€99" provider="un1t_online" terms={TERMS} resumePurchaseId="p1" {...extra} />,
+  )
+
+  it('a standing offer promises no bonus', () => {
+    const html = back({ standing: true })
+    expect(html).toContain('Thanks, your payment is with un1t.online. Your purchase is on your account as soon as the payment goes through.')
+    expect(html).not.toContain('bonus')
+  })
+
+  it('a dated sale still says the bonus is added within 24 hours', () => {
+    expect(back()).toContain('within 24 hours to add your bonus')
+  })
+})
+
 describe('offers marquee', () => {
   const html = renderToStaticMarkup(<OfferMarquee text="HEAD START · " />)
 

@@ -14,7 +14,7 @@
 // Display order: the timed sale first, the evergreen gift cards last. A
 // category with no active rows renders nothing at all.
 import { DEFAULT_OFFERS_PAGE_COPY } from './offer-studios'
-import { offerIsOpen, offerIsUpcoming, offerHasDeadline } from './sale-offers'
+import { offerIsOpen, offerIsUpcoming, offerHasDeadline, isStandingOffer } from './sale-offers'
 
 export const CATEGORY_ORDER = ['membership', 'class_pack', 'gift_card']
 
@@ -184,4 +184,69 @@ export function isCyberMondayOnly(offer, offers) {
 export function offerFinePrint(offer) {
   const v = offer?.fine_print
   return typeof v === 'string' && v.trim() !== '' ? v : null
+}
+
+/**
+ * The bullets under an offer on its product page, empty lines left out.
+ *
+ * GIFTCARD.1 — a gift card is a value, not a product with a term. It must NOT
+ * claim classes are being added to the buyer's own account (the membership
+ * and pack lines do), and the 5-year validity is stated because Irish law
+ * (Consumer Protection (Gift Vouchers) Act 2019) sets a 5-year minimum and the
+ * buyer is entitled to know it before paying. BLACKFRIDAY.3 — a gift with its
+ * own fine print states its own terms, so the generic spend and validity lines
+ * give way to it.
+ *
+ * STANDINGOFFER.1 — a standing offer sold through un1t.online has no bonus for
+ * staff to add: un1t.online puts the purchase on the account when it takes the
+ * money, so the "within 24 hours" line would be wrong there. A dated sale, and
+ * anything paid by card, keeps it.
+ * @param {{ category: string, description?: string|null, fine_print?: string|null, ends_at?: string|null }} offer
+ * @param {string} studioLabel
+ * @param {'un1t_online'|'revolut'|'not_configured'} rail offerRail's answer
+ * @returns {string[]}
+ */
+export function offerIncludes(offer, studioLabel, rail) {
+  const finePrint = offerFinePrint(offer)
+  const onAccountNow = rail === 'un1t_online' && isStandingOffer(offer)
+  let lines
+  if (offer.category === 'gift_card') {
+    lines = [
+      offer.description,
+      !finePrint && `Spend it on any membership, class pack or drop-in at ${studioLabel}`,
+      !finePrint && 'Valid for 5 years from the date of purchase',
+      'We email you the gift card details within 24 hours, ready to hand over',
+      finePrint,
+    ]
+  } else if (offer.category === 'membership') {
+    lines = [
+      'Unlimited coached 45-minute classes, 7 days a week',
+      offer.description,
+      onAccountNow ? 'Your membership is on your account as soon as you pay' : 'We set you up within 24 hours of purchase',
+      finePrint,
+    ]
+  } else {
+    lines = [
+      offer.description,
+      `Book onto any class on the ${studioLabel} timetable`,
+      onAccountNow ? 'Your classes are on your account as soon as you pay' : 'We add your classes within 24 hours of purchase',
+      finePrint,
+    ]
+  }
+  return lines.filter(Boolean)
+}
+
+/**
+ * The end date the footer's "SALE ENDS" line names: the latest end among the
+ * studio's active dated offers that is still ahead, or null (STANDINGOFFER.1).
+ * A sale that has ended must not be announced as ending: the footer used to
+ * name the last sale's date for as long as its rows stayed active.
+ * @param {Array<{ ends_at?: string|null }>|null} rows
+ * @returns {string|null}
+ */
+export function footerDeadline(rows, now = new Date()) {
+  return (rows || [])
+    .map((r) => r?.ends_at)
+    .filter((v) => v != null && time(v) > now.getTime())
+    .reduce((best, v) => (best === null || time(v) > time(best) ? v : best), null)
 }

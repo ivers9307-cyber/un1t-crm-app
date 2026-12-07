@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { offerTermLine, splitMonthStrip, heroFor, storefrontTitle, storefrontShare, offerShare, offersShareMetadata, CATEGORY_ORDER, storefrontOffers, storefrontCountdown, isCyberMondayOnly, offerFinePrint } from './offers-storefront'
+import { offerTermLine, splitMonthStrip, heroFor, storefrontTitle, storefrontShare, offerShare, offersShareMetadata, CATEGORY_ORDER, storefrontOffers, storefrontCountdown, isCyberMondayOnly, offerFinePrint, offerIncludes, footerDeadline } from './offers-storefront'
 import { OFFER_SALE_TAG } from './sale-offers'
 
 const gift = { category: 'gift_card' }
@@ -206,5 +206,75 @@ describe('bonus-first cards (OFFERSDESIGN.1)', () => {
     expect(grid.map((o) => o.slug)).toEqual(['1-year-membership-bf-2026', '3-month-membership-bf-2026'])
     expect(strip.map((o) => o.slug)).toEqual(['1-month-membership-bf-2026'])
     expect(splitMonthStrip([p('20-class-pack', '+5', 1)]).strip).toEqual([])
+  })
+})
+
+// STANDINGOFFER.1 — what the product page lists under an offer. A standing
+// offer sold through un1t.online has no bonus for staff to add: the purchase
+// is on the buyer's account as soon as they pay.
+describe('the product page bullets', () => {
+  const standing = {
+    category: 'membership', description: 'Your first month of unlimited coached training for €99.',
+    fine_print: '3-month minimum commitment. Renews at €219 p/m.', ends_at: null,
+  }
+
+  it('a standing un1t.online membership is on the account as soon as it is paid', () => {
+    expect(offerIncludes(standing, 'UN1T Hatch Street', 'un1t_online')).toEqual([
+      'Unlimited coached 45-minute classes, 7 days a week',
+      'Your first month of unlimited coached training for €99.',
+      'Your membership is on your account as soon as you pay',
+      '3-month minimum commitment. Renews at €219 p/m.',
+    ])
+  })
+
+  it('a dated sale keeps the 24-hour line, because staff add its bonus by hand', () => {
+    const dated = { ...standing, ends_at: '2026-11-30T23:59:59Z' }
+    expect(offerIncludes(dated, 'UN1T Hatch Street', 'un1t_online')[2]).toBe('We set you up within 24 hours of purchase')
+  })
+
+  it('a standing membership paid by card still needs setting up', () => {
+    expect(offerIncludes(standing, 'UN1T Stillorgan', 'revolut')[2]).toBe('We set you up within 24 hours of purchase')
+  })
+
+  it('a standing un1t.online class pack is on the account as soon as it is paid', () => {
+    const packOffer = { category: 'class_pack', description: '10 classes.', fine_print: '', ends_at: null }
+    expect(offerIncludes(packOffer, 'UN1T Hatch Street', 'un1t_online')).toEqual([
+      '10 classes.',
+      'Book onto any class on the UN1T Hatch Street timetable',
+      'Your classes are on your account as soon as you pay',
+    ])
+  })
+
+  it('a gift card keeps its own lines, and its own fine print replaces the generic two', () => {
+    const card = { category: 'gift_card', description: 'A €100 gift card.', fine_print: null, ends_at: null }
+    expect(offerIncludes(card, 'UN1T Stillorgan', 'revolut')).toEqual([
+      'A €100 gift card.',
+      'Spend it on any membership, class pack or drop-in at UN1T Stillorgan',
+      'Valid for 5 years from the date of purchase',
+      'We email you the gift card details within 24 hours, ready to hand over',
+    ])
+    expect(offerIncludes({ ...card, fine_print: 'Use it within 12 months.' }, 'UN1T Stillorgan', 'revolut')).toEqual([
+      'A €100 gift card.',
+      'We email you the gift card details within 24 hours, ready to hand over',
+      'Use it within 12 months.',
+    ])
+  })
+})
+
+describe('the footer deadline (STANDINGOFFER.1)', () => {
+  const now = new Date('2026-12-07T12:00:00Z')
+
+  it('never names a sale that has already ended', () => {
+    expect(footerDeadline([{ ends_at: '2026-11-30T23:59:59Z' }, { ends_at: null }], now)).toBeNull()
+  })
+
+  it('names the latest end that is still ahead', () => {
+    const rows = [{ ends_at: '2026-11-30T23:59:59Z' }, { ends_at: '2026-12-31T23:59:59Z' }, { ends_at: '2026-12-20T23:59:59Z' }, { ends_at: null }]
+    expect(footerDeadline(rows, now)).toBe('2026-12-31T23:59:59Z')
+  })
+
+  it('no rows, no deadline', () => {
+    expect(footerDeadline([], now)).toBeNull()
+    expect(footerDeadline(null, now)).toBeNull()
   })
 })
