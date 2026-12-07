@@ -1868,24 +1868,43 @@ const VOICE_HANDOFF_TEXT = Object.freeze({
  * thread. Never throws.
  */
 export async function markVoiceNoteForStaff(db, { conversationId, locationId }) {
+  return markForStaff(db, {
+    conversationId, locationId, what: 'voice note',
+    title: `${whatsappAdapter.label} · voice note needs a look`,
+    body: 'A voice note arrived while Mia was answering another message — check it was covered.',
+  })
+}
+
+// MIAKEEP.1 — a message that could not be saved when it arrived, and was saved
+// by the replay too late for Mia to answer it (whatsapp-inbound-keep.js). Same
+// treatment as the voice note above: the thread goes to the Agent hand-off
+// queue, staff are told, the customer is sent nothing and Mia is left on.
+export async function markLateMessageForStaff(db, { conversationId, locationId }) {
+  return markForStaff(db, {
+    conversationId, locationId, what: 'late message',
+    title: `${whatsappAdapter.label} · a message arrived late`,
+    body: 'A customer message could not be saved when it arrived and has only now reached the inbox. Mia did not answer it — needs a human.',
+  })
+}
+
+async function markForStaff(db, { conversationId, locationId, what, title, body }) {
   try {
     const stampedAt = new Date().toISOString()
     const { error } = await db.from(whatsappAdapter.conversationsTable)
       .update({ agent_handed_off_at: stampedAt, handoff_escalated_at: null, ...handoffRequestPatch(stampedAt) })
       .eq('id', conversationId)
-    if (error) logError('agent', 'voice note staff stamp failed', { conversationId, error: error.message })
+    if (error) logError('agent', `${what} staff stamp failed`, { conversationId, error: error.message })
   } catch (err) {
-    logError('agent', 'voice note staff stamp threw', { conversationId, error: err?.message || String(err) })
+    logError('agent', `${what} staff stamp threw`, { conversationId, error: err?.message || String(err) })
   }
   try {
     await sendPushToRolesAtLocation(locationId, MANAGER_ROLES, {
-      title: `${whatsappAdapter.label} · voice note needs a look`,
-      body: 'A voice note arrived while Mia was answering another message — check it was covered.',
+      title, body,
       category: whatsappAdapter.pushCategory,
       data: { type: whatsappAdapter.handoffType, conversation_id: conversationId },
     })
   } catch (err) {
-    logError('agent', 'voice note staff push failed', { conversationId, error: err?.message || String(err) })
+    logError('agent', `${what} staff push failed`, { conversationId, error: err?.message || String(err) })
   }
 }
 
@@ -2051,6 +2070,36 @@ async function claimSoftHandoff(db, adapter, conversationId) {
   }
 }
 
+// MIAKEEP.1 — the staff half of a soft handoff: put the thread in the staff
+// queue (handoff_requested_at, the "Mia needs help" queue; Mia stays on) and
+// say whether this caller owes staff the alert. The stamp is conditional, so a
+// burst of photos or of failed turns alerts once a minute per thread, not once
+// a message. Fails OPEN: a second alert beats a customer nobody knows about.
+async function claimStaffAlert(db, adapter, conversationId) {
+  const nowIso = new Date().toISOString()
+  const gapIso = new Date(Date.now() - SOFT_NOTIFY_GAP_MS).toISOString()
+  try {
+    const { data, error } = await db.from(adapter.conversationsTable)
+      .update(handoffRequestPatch(nowIso))
+      .eq('id', conversationId)
+      .or(`handoff_requested_at.is.null,handoff_requested_at.lt.${gapIso}`)
+      .select('id')
+    if (error) {
+      logError('agent', 'soft-handoff staff queue stamp failed; alerting anyway', { conversationId, error: error.message })
+      return true
+    }
+    return Array.isArray(data) && data.length > 0
+  } catch (err) {
+    logError('agent', 'soft-handoff staff queue stamp threw; alerting anyway', { conversationId, error: err?.message || String(err) })
+    return true
+  }
+}
+
+// The sentence every soft-handoff alert ends on, and what replaces it when
+// the holding message was held back by the 60-second gap.
+const GOT_HOLDING_MESSAGE = 'The customer got the holding message'
+const NO_NEW_HOLDING_MESSAGE = 'The customer was not sent a new holding message (Mia wrote to them less than a minute ago)'
+
 // The agent is on duty but can't produce a real reply: a non-text message
 // it can't read (photo / voice / sticker), or — COMMS-AUDIT 2026-07-10 —
 // a model API failure. Acknowledge the customer with the holding message
@@ -2058,24 +2107,31 @@ async function claimSoftHandoff(db, adapter, conversationId) {
 // API recovering) re-engages it. Debounced via agent_last_reply_at so a
 // burst of photos / webhook retries during an outage sends ONE ack, not a
 // string of them. `notify` overrides the push copy per cause.
+//
+// MIAKEEP.1 — the 60-second gap holds back ONLY the customer's holding
+// message. Staff are a separate matter: the thread goes into the staff queue
+// and they are alerted unless that already happened inside the last minute
+// (claimStaffAlert). Before, a failure right after one of Mia's own replies
+// returned soft_handoff_debounced ahead of the push: no holding message, no
+// "needs a person" alert and no place in the queue.
 async function softHandoff(db, adapter, { conversationId, locationId, recipient, contactId, connection, settings, brand, lastReplyAt, reason = 'unsupported_type', notify = null, voice = null }) {
-  if (lastReplyAt && Date.now() - new Date(lastReplyAt).getTime() < SOFT_NOTIFY_GAP_MS) {
-    return { handled: false, reason: 'soft_handoff_debounced' }
-  }
+  const insideGap = !!lastReplyAt && Date.now() - new Date(lastReplyAt).getTime() < SOFT_NOTIFY_GAP_MS
   // The read above uses agent_last_reply_at as it was at the TOP of the turn,
   // and the unsupported_type / ai_cap / wallet_empty paths run BEFORE the
   // concurrency claim — two parallel webhook POSTs would both pass it. Win the
   // stamp atomically (same optimistic pattern as claimAgentTurn) before
   // sending anything.
-  if (!(await claimSoftHandoff(db, adapter, conversationId))) {
+  const owesHolding = !insideGap && await claimSoftHandoff(db, adapter, conversationId)
+  const owesStaffAlert = await claimStaffAlert(db, adapter, conversationId)
+  if (!owesHolding && !owesStaffAlert) {
     return { handled: false, reason: 'soft_handoff_debounced' }
   }
   const holding = (settings?.holding_message || '').trim() || defaultHoldingMessage(brand)
   const now = new Date().toISOString()
-  const voicedHolding = voice && typeof adapter.sendVoice === 'function'
+  const voicedHolding = owesHolding && voice && typeof adapter.sendVoice === 'function'
     ? await sendVoiceReply(db, adapter, { conversationId, locationId, recipient, contactId, connection, settings, text: holding, kind: 'handoff', trace: voice.trace, voiceLocationId: voice.voiceLocationId || null, holding: true, stamp: { agent_last_reply_at: true } })
     : false
-  if (!voicedHolding) try {
+  if (owesHolding && !voicedHolding) try {
     const r = await adapter.send(recipient, holding, { locationId, connection, settings, conversationId })
     await recordAgentMessage(db, adapter,
       adapter.outboundRow({ conversationId, locationId, contactId, messageId: r?.messageId || null, text: holding, now })
@@ -2091,17 +2147,19 @@ async function softHandoff(db, adapter, { conversationId, locationId, recipient,
   } catch (err) {
     console.error(`[radar-agent] ${adapter.name} soft-handoff send failed`, err?.message)
   }
-  try {
+  if (owesStaffAlert) try {
+    const body = notify?.body || "Customer sent a photo / voice / attachment the agent can't read — needs a human."
     await sendPushToRolesAtLocation(locationId, MANAGER_ROLES, {
       title: notify?.title || `${adapter.label} · non-text message`,
-      body: notify?.body || "Customer sent a photo / voice / attachment the agent can't read — needs a human.",
+      // Never tell staff a holding message went out when it was held back.
+      body: owesHolding ? body : body.replace(GOT_HOLDING_MESSAGE, NO_NEW_HOLDING_MESSAGE),
       category: adapter.pushCategory,
       data: { type: adapter.handoffType, conversation_id: conversationId },
     })
   } catch (err) {
     console.error(`[radar-agent] ${adapter.name} soft-handoff push failed`, err?.message)
   }
-  return { handled: true, action: 'soft_handoff', reason }
+  return { handled: true, action: 'soft_handoff', reason, holdingSent: owesHolding }
 }
 
 // ── WhatsApp adapter ────────────────────────────────────────────────
