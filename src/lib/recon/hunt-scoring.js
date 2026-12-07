@@ -11,11 +11,14 @@
 // rather than modifying that file.
 import { z } from 'zod'
 import { anthropicMessages } from '@/lib/anthropic'
+import { MODEL_FOR, modelPrice } from '@/lib/ai-models'
 
-const MODEL = 'claude-sonnet-4-6'
-// claude-sonnet-4-6 pricing per 1M tokens
-const INPUT_USD_PER_TOKEN = 3 / 1_000_000
-const OUTPUT_USD_PER_TOKEN = 15 / 1_000_000
+const MODEL = MODEL_FOR.huntScoring
+// AIMODELS.1 — the price comes from the model list (cents per million
+// tokens there, dollars per token here), so it follows the model.
+const USD_PER_TOKEN = (centsPerMillion) => centsPerMillion / 100 / 1_000_000
+const INPUT_USD_PER_TOKEN = USD_PER_TOKEN(modelPrice(MODEL).inputCents)
+const OUTPUT_USD_PER_TOKEN = USD_PER_TOKEN(modelPrice(MODEL).outputCents)
 
 export const huntVerdict = z.object({
   is_match: z.boolean(),

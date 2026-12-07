@@ -26,9 +26,10 @@ import { anthropicMessages } from '@/lib/anthropic'
 import { resolveAgentSettings } from './settings-resolve'
 import { chunkIds } from '@/lib/person-accounts'
 import { logWarn } from '@/lib/log'
+import { MODEL_FOR } from '@/lib/ai-models'
 
 // MIA-SONNET5 — in step with the inbound reply path (see auto-reply.js).
-const AGENT_MODEL = 'claude-sonnet-5'
+const AGENT_MODEL = MODEL_FOR.approvalSuggest
 
 const KIND_LABELS = {
   pause: 'pause their membership',

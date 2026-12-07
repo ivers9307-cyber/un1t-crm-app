@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { estimateAnthropicCostCents, recordUsage } from './usage.js'
 
 describe('estimateAnthropicCostCents', () => {
-  it('prices sonnet-family tokens at $3/M input, $15/M output', () => {
+  it('prices Sonnet 4.6 tokens at $3/M input, $15/M output', () => {
     const cents = estimateAnthropicCostCents('claude-sonnet-4-6', {
       input_tokens: 1_000_000,
       output_tokens: 1_000_000,
@@ -100,17 +100,34 @@ describe('recordUsage', () => {
 })
 
 // MIACOST.1 — 1-hour cache writes bill 2x input; 5-minute writes 1.25x.
+// AIMODELS.1 — the price is the exact model's, not its family's.
+describe('estimateAnthropicCostCents — priced by exact model', () => {
+  const M = 1_000_000
+  it('a million input tokens on Sonnet 5 is 200 cents, and a million output 1000', async () => {
+    const { estimateAnthropicCostCents } = await import('./usage.js')
+    expect(estimateAnthropicCostCents('claude-sonnet-5', { input_tokens: M })).toBeCloseTo(200, 5)
+    expect(estimateAnthropicCostCents('claude-sonnet-5', { output_tokens: M })).toBeCloseTo(1000, 5)
+    expect(estimateAnthropicCostCents('claude-sonnet-5-5', { input_tokens: M, output_tokens: M })).toBeCloseTo(1200, 5)
+  })
+  it('a cache read costs the model its own listed price', async () => {
+    const { estimateAnthropicCostCents } = await import('./usage.js')
+    expect(estimateAnthropicCostCents('claude-sonnet-5-5', { cache_read_input_tokens: M })).toBeCloseTo(10, 5)
+    expect(estimateAnthropicCostCents('claude-sonnet-5', { cache_read_input_tokens: M })).toBeCloseTo(20, 5)
+    expect(estimateAnthropicCostCents('claude-sonnet-4-6', { cache_read_input_tokens: M })).toBeCloseTo(30, 5)
+  })
+})
+
 describe('estimateAnthropicCostCents — cache write TTLs', () => {
   it('prices the 1h and 5m parts of cache_creation separately', async () => {
     const { estimateAnthropicCostCents } = await import('./usage.js')
     const M = 1_000_000
     const oneHour = estimateAnthropicCostCents('claude-sonnet-5', { cache_creation_input_tokens: M, cache_creation: { ephemeral_1h_input_tokens: M, ephemeral_5m_input_tokens: 0 } })
     const fiveMin = estimateAnthropicCostCents('claude-sonnet-5', { cache_creation_input_tokens: M, cache_creation: { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: M } })
-    expect(oneHour).toBeCloseTo(600) // 300c/Mtok * 2
-    expect(fiveMin).toBeCloseTo(375) // 300c/Mtok * 1.25
+    expect(oneHour).toBeCloseTo(400) // 200c/Mtok * 2
+    expect(fiveMin).toBeCloseTo(250) // 200c/Mtok * 1.25
   })
   it('without the split, a write is priced as before (1.25x)', async () => {
     const { estimateAnthropicCostCents } = await import('./usage.js')
-    expect(estimateAnthropicCostCents('claude-sonnet-5', { cache_creation_input_tokens: 1_000_000 })).toBeCloseTo(375)
+    expect(estimateAnthropicCostCents('claude-sonnet-5', { cache_creation_input_tokens: 1_000_000 })).toBeCloseTo(250)
   })
 })
