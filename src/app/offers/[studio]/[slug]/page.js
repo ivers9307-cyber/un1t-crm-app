@@ -14,7 +14,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase'
-import { offerIsOpen, offerIsUpcoming, offerHasDeadline, formatEuro, formatSaleDeadline } from '@/lib/sale-offers'
+import { offerIsOpen, offerIsUpcoming, offerHasDeadline, isStandingOffer, formatEuro, formatSaleDeadline } from '@/lib/sale-offers'
 import { resolveOfferStudio, offerRail, offerPageMode, offersPageCopy } from '@/lib/offer-studios'
 import { readOfferStock, offerStockLine } from '@/lib/offer-stock'
 import { studioTermsCopy } from '@/lib/landing-pages'
@@ -22,7 +22,7 @@ import { un1tTermsPayload } from '@/lib/un1t-online-funnel-copy'
 import SaleCountdown from '@/components/offers/SaleCountdown'
 import OfferCheckout from '@/components/offers/OfferCheckout'
 import { displayZoneFor } from '@/lib/display-zone'
-import { offerShare, offersShareMetadata } from '@/lib/offers-storefront'
+import { offerShare, offersShareMetadata, offerIncludes } from '@/lib/offers-storefront'
 import { getLocationBranding } from '@/lib/location-branding'
 import { logWarn } from '@/lib/log'
 
@@ -49,40 +49,6 @@ export async function generateMetadata(props) {
   if (!offer) return {}
   const { logoUrl } = await getLocationBranding(db, location.id)
   return offersShareMetadata({ ...offerShare(offer, studio.label), siteName: studio.label, image: logoUrl })
-}
-
-function includesFor(offer, studio) {
-  const finePrint = typeof offer.fine_print === 'string' && offer.fine_print.trim() ? offer.fine_print : null
-  // GIFTCARD.1 — a gift card is a value, not a product with a term. It must
-  // NOT claim classes are being added to the buyer's own account (the
-  // membership/pack copy below does), and the 5-year validity is stated
-  // because Irish law (Consumer Protection (Gift Vouchers) Act 2019) sets a
-  // 5-year minimum and the buyer is entitled to know it before paying.
-  // BLACKFRIDAY.3 — a gift with its own fine print states its own terms, so
-  // the generic spend and validity lines give way to it.
-  if (offer.category === 'gift_card') {
-    return [
-      offer.description,
-      !finePrint && `Spend it on any membership, class pack or drop-in at ${studio.label}`,
-      !finePrint && 'Valid for 5 years from the date of purchase',
-      'We email you the gift card details within 24 hours, ready to hand over',
-      finePrint,
-    ]
-  }
-  if (offer.category === 'membership') {
-    return [
-      'Unlimited coached 45-minute classes, 7 days a week',
-      offer.description,
-      'We set you up within 24 hours of purchase',
-      finePrint,
-    ]
-  }
-  return [
-    offer.description,
-    `Book onto any class on the ${studio.label} timetable`,
-    'We add your classes within 24 hours of purchase',
-    finePrint,
-  ]
 }
 
 export default async function OfferPage(props) {
@@ -157,7 +123,7 @@ export default async function OfferPage(props) {
           </div>
         )}
         <ul className="ofr-includes" style={{ marginTop: 44, borderTop: '1px solid var(--ofr-line-soft)', padding: 0 }}>
-          {includesFor(offer, studio).filter(Boolean).map((line) => <li key={line}>{line}</li>)}
+          {offerIncludes(offer, studio.label, rail).map((line) => <li key={line}>{line}</li>)}
         </ul>
       </div>
 
@@ -178,6 +144,7 @@ export default async function OfferPage(props) {
             slug={offer.slug}
             priceLabel={priceLabel}
             provider={provider}
+            standing={isStandingOffer(offer)}
             terms={terms}
             resumePurchaseId={mode === 'resume' ? resumePurchaseId : null}
             cancelled={cancelled}

@@ -8,7 +8,7 @@
 import { createServerClient } from '@/lib/supabase'
 import { formatSaleDeadline } from '@/lib/sale-offers'
 import { resolveOfferStudio, offersPageCopy } from '@/lib/offer-studios'
-import { storefrontShare, offersShareMetadata } from '@/lib/offers-storefront'
+import { storefrontShare, offersShareMetadata, footerDeadline } from '@/lib/offers-storefront'
 import { getLocationBranding } from '@/lib/location-branding'
 import { displayZoneFor } from '@/lib/display-zone'
 import { logWarn } from '@/lib/log'
@@ -49,6 +49,8 @@ export default async function OfferStudioLayout(props) {
   // Gift cards carry ends_at NULL, and Postgres sorts NULLs first on DESC —
   // without the not-null filter a live gift card would win the ordering and
   // blank out a real sale's deadline in the footer.
+  // STANDINGOFFER.1 — and only an end still ahead (footerDeadline): the footer
+  // named a sale's end for as long as its ended rows stayed active.
   const { data, error } = await db
     .from('sale_offers')
     .select('ends_at')
@@ -56,12 +58,11 @@ export default async function OfferStudioLayout(props) {
     .eq('location_id', location.id)
     .not('ends_at', 'is', null)
     .order('ends_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+    .limit(200)
   if (error) logWarn('offers', 'sale_offers unreadable for the footer deadline', { locationId: location.id, code: error.code ?? null })
   // TZ.16 — the deadline on the studio's own clock (display only).
   const zone = await displayZoneFor(db, null, location.id, 'offers')
-  const deadline = formatSaleDeadline(data?.ends_at, { zone })
+  const deadline = formatSaleDeadline(footerDeadline(data, new Date()), { zone })
   const { legalLine } = offersPageCopy(location)
 
   return (

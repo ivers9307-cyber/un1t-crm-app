@@ -275,7 +275,7 @@ async function un1tCheckout(db, { body, studio, location, offer, purchaseId, att
       await sendOpsAlert({
         organizationId: location.organization_id ?? null,
         locationId: location.id,
-        subject: `BLACK FRIDAY: price mismatch on ${offer.name}`.replace(/\s+/g, ' '),
+        subject: `OFFERS: price mismatch on ${offer.name}`.replace(/\s+/g, ' '),
         htmlBody: `
     <p>Buyers can't check out <strong>${escapeHtml(offer.name)}</strong>: the offer's price and its un1t.online product's price differ, so the page refuses the sale.</p>
     <ul>

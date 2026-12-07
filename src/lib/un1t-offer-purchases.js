@@ -38,6 +38,15 @@
 // owed the bonus even if the offer is switched off later. The window end is
 // inclusive to the end of its second (ends_at 23:59:59 covers 23:59:59.999).
 //
+// STANDINGOFFER.1 — a standing offer (no end date, isStandingOffer) is the
+// studio's everyday product page, not a sale. Its window never closes, so
+// its page checkouts are settled for as long as it is sold (step 5). It never
+// claims a purchase made off its page (step 6): with no bonus for staff to
+// add, a sale of that product in the app or at the desk is an ordinary sale,
+// and recording each one would tag the buyer and file a staff task for ever.
+// Its buyer is linked without the sale tag. A dated sale and a standing offer
+// may share one product: each transaction goes to the offer it belongs to.
+//
 // `passwordPending`: a settled page buyer whose set-password step did not
 // finish (anything but done / skipped_*, or a throw); stamped on the row as
 // last_error 'set_password:<verdict>' for staff. It is not a failure: the
@@ -48,7 +57,7 @@
 // ids and codes only (never an email, phone or raw PostgREST error, whose
 // details can name them), and never stops the rest of the run.
 import { sendOfferPurchaseConversion } from './offer-purchase-conversion'
-import { linkOrCreateContactForPurchase, notifyStaffOfPaidPurchase, OFFER_SALE_TAG } from '@/lib/sale-offers'
+import { linkOrCreateContactForPurchase, notifyStaffOfPaidPurchase, isStandingOffer, OFFER_SALE_TAG } from '@/lib/sale-offers'
 import { writeContactTag } from '@/lib/contact-tags'
 import { runSetPasswordStep } from '@/lib/un1t-online-account'
 import { readUn1tWriteSettings } from '@/lib/un1t-online-settings'
@@ -67,7 +76,7 @@ const FALLBACK_BUYER_NAME = 'un1t.online client'
 export const EXPIRED_ERROR = 'un1t_checkout_expired'
 
 export const OFFER_SET_PASSWORD_SUBJECT = 'Your UN1T Hatch Street account'
-export const OFFER_SET_PASSWORD_BODY = "Thanks for your Black Friday purchase at UN1T Hatch Street. We've set up your un1t.online account. Check your inbox for a code to set your password, then book your first class in the app."
+export const OFFER_SET_PASSWORD_BODY = "Thanks for your purchase at UN1T Hatch Street. We've set up your un1t.online account. Check your inbox for a code to set your password, then book your first class in the app."
 
 const OFFER_COLS = 'id, location_id, name, bonus_headline, un1t_product_id, starts_at, ends_at'
 const TX_COLS = 'un1t_id, un1t_user_id, contact_id, product_id, type, amount_cents, currency, refunded, remote_created_at'
@@ -135,7 +144,8 @@ async function sweep(db, locationId, nowMs, out) {
     .eq('location_id', locationId)
     .not('un1t_product_id', 'is', null)
     .order('id', { ascending: true }), 'sale offers'))
-    .filter((o) => o?.un1t_product_id && o.starts_at && o.ends_at)
+    // No end date is a standing offer, not a row to skip (STANDINGOFFER.1).
+    .filter((o) => o?.un1t_product_id && o.starts_at)
   if (offers.length === 0) return out
   const byProduct = new Map()
   for (const o of offers) {
@@ -184,11 +194,14 @@ async function sweep(db, locationId, nowMs, out) {
     let match = null
     let windowOffer = null
     for (const offer of byProduct.get(String(t.product_id)) || []) {
+      const standing = isStandingOffer(offer)
       const startMs = ms(offer.starts_at)
-      const endMs = ms(offer.ends_at)
+      // A standing offer never closes.
+      const endMs = standing ? Infinity : ms(offer.ends_at)
       // Inclusive to the end of ends_at's second.
       const inWindow = paidMs >= startMs && paidMs < endMs + 1000
-      if (inWindow && !windowOffer) windowOffer = offer
+      // Only a dated sale claims a purchase made off its page.
+      if (inWindow && !windowOffer && !standing) windowOffer = offer
       if (t.un1t_user_id == null) continue
       const row = pageRows.find((r) => !taken.has(r.id)
         && r.offer_id === offer.id
@@ -263,7 +276,8 @@ async function settlePageRow(db, row, offer, t, nowMs, out) {
 
   let contactId = row.contact_id ?? null
   try {
-    const linked = await linkOrCreateContactForPurchase(db, purchase)
+    // A standing offer's buyer is linked, never tagged as a sale buyer.
+    const linked = await linkOrCreateContactForPurchase(db, purchase, { tag: isStandingOffer(offer) ? null : OFFER_SALE_TAG })
     if (linked?.contactId) contactId = linked.contactId
   } catch (err) {
     out.failed++

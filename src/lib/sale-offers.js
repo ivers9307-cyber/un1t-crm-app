@@ -42,6 +42,17 @@ export function offerHasDeadline(offer) {
   return Boolean(offer?.ends_at)
 }
 
+/**
+ * STANDINGOFFER.1 — a standing offer: one read WITH its end date that has
+ * none (a studio's everyday product page, as opposed to a dated sale). It is
+ * not a sale, so its buyer gets no sale tag and staff have no bonus to add.
+ * `=== null` on purpose: an offer object that never carried `ends_at` (the
+ * Revolut path joins the offer without it) is unread, not "no end".
+ */
+export function isStandingOffer(offer) {
+  return offer != null && offer.ends_at === null
+}
+
 export function formatEuro(cents) {
   return '€' + (cents / 100).toLocaleString('en-IE', { maximumFractionDigits: 0 })
 }
@@ -114,7 +125,9 @@ export async function markOfferPurchaseState({ db, purchase, providerState, casO
 // (mig 712) is per organisation, so restrictToOrg keeps a known email from
 // resolving a stranger's row in another tenant) and tag them in BOTH tag
 // systems (contacts.tags text[] + contact_tags rows).
-export async function linkOrCreateContactForPurchase(db, purchase) {
+// STANDINGOFFER.1 — `tag: null` links the buyer and writes no tag: a standing
+// offer's buyer is not a sale buyer, and the sale tag suppresses sale emails.
+export async function linkOrCreateContactForPurchase(db, purchase, { tag = OFFER_SALE_TAG } = {}) {
   const contactId = await findOrCreateRaceContact({
     db,
     locationId: purchase.location_id,
@@ -130,12 +143,14 @@ export async function linkOrCreateContactForPurchase(db, purchase) {
     .update({ contact_id: contactId, updated_at: new Date().toISOString() })
     .eq('id', purchase.id)
 
-  await writeContactTag(db, { contactId, locationId: purchase.location_id, tag: OFFER_SALE_TAG })
+  if (!tag) return { contactId }
+
+  await writeContactTag(db, { contactId, locationId: purchase.location_id, tag })
 
   const { data: contact } = await db.from('contacts').select('tags').eq('id', contactId).maybeSingle()
   const tags = Array.isArray(contact?.tags) ? contact.tags : []
-  if (!tags.includes(OFFER_SALE_TAG)) {
-    await db.from('contacts').update({ tags: [...tags, OFFER_SALE_TAG] }).eq('id', contactId)
+  if (!tags.includes(tag)) {
+    await db.from('contacts').update({ tags: [...tags, tag] }).eq('id', contactId)
   }
   return { contactId }
 }
@@ -152,10 +167,14 @@ export function oneLine(v) {
 /**
  * The staff alert's closing instruction (BLACKFRIDAY.9). Only a Glofox
  * studio's membership or pack says "Set them up in Glofox": a Hatch gift card
- * rides Revolut too, and Hatch has no Glofox.
+ * rides Revolut too, and Hatch has no Glofox. A standing un1t.online offer
+ * (STANDINGOFFER.1) has no bonus: un1t.online has already put it on the account.
  */
 export function staffClosingLine(purchase, offer, loc) {
   if (purchase?.payment_provider === 'un1t_online') {
+    if (isStandingOffer(offer)) {
+      return 'Already paid in un1t.online and on their account: nothing to add. Mark the sale fulfilled in Approvals.'
+    }
     return `Already paid in un1t.online. Add the bonus (${offer?.bonus_headline}) there, then mark the sale fulfilled in Approvals.`
   }
   if (offer?.category === 'gift_card') return 'Issue the gift card, then mark the sale fulfilled in Approvals.'

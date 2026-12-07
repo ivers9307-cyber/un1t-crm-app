@@ -104,7 +104,7 @@ export async function startUn1tOfferCheckout(db, { offer, location, contact, pur
         organizationId: location.organization_id ?? null,
         locationId,
         // BLACKFRIDAY.9 — one line: a stored name can carry a newline.
-        subject: `BLACK FRIDAY: ${oneLine(buyer.name)} needs help buying ${oneLine(offer.name)}`,
+        subject: `OFFERS: ${oneLine(buyer.name)} needs help buying ${oneLine(offer.name)}`,
         htmlBody: `
     <p><strong>${escapeHtml(buyer.name)}</strong> tried to buy <strong>${escapeHtml(offer.name)}</strong> on the offers page, but un1t.online's checkout could not be opened. Nothing was charged.</p>
     <ul>

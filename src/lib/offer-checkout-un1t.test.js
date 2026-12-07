@@ -118,7 +118,7 @@ describe('startUn1tOfferCheckout', () => {
     expect(mocks.alert).toHaveBeenCalledTimes(1)
     const [alert, opts] = mocks.alert.mock.calls[0]
     expect(opts).toEqual({ db })
-    expect(alert.subject).toBe('BLACK FRIDAY: Ava Doe needs help buying 3 Month Membership')
+    expect(alert.subject).toBe('OFFERS: Ava Doe needs help buying 3 Month Membership')
     expect(alert.organizationId).toBe('org1')
     expect(alert.locationId).toBe('loc-h')
     expect(alert.htmlBody).toContain('ava@example.com')
@@ -135,7 +135,7 @@ describe('startUn1tOfferCheckout', () => {
       buyer: { name: 'Ava\r\n<a href=x>Doe</a>', email: 'a<b>@example.com', phone: '<i>' },
     })
     const [alert] = mocks.alert.mock.calls[0]
-    expect(alert.subject).toBe('BLACK FRIDAY: Ava <a href=x>Doe</a> needs help buying 3 Month Membership')
+    expect(alert.subject).toBe('OFFERS: Ava <a href=x>Doe</a> needs help buying 3 Month Membership')
     expect(alert.subject).not.toMatch(/[\r\n]/)
     expect(alert.pushBody).not.toMatch(/[\r\n]/)
     expect(alert.htmlBody).not.toContain('<a href=x>')

@@ -13,6 +13,8 @@
 //     a 202 help_filed answer (staff have the buyer's details) ends the form.
 //   * cancelled (BLACKFRIDAY.9): the buyer came back from un1t.online's cancel
 //     URL; the form shows with "Checkout cancelled. Nothing was charged.".
+//   * standing (STANDINGOFFER.1): the offer has no end date, so the thank-you
+//     after un1t.online's checkout promises no bonus.
 //   * Meta (OFFERTRACK.1): the checkout fires Lead and InitiateCheckout with
 //     the ids the server sends its own copies under, and a Revolut payment
 //     fires Purchase (`offerpurchase-<id>`, the server's id too). The ad
@@ -65,7 +67,7 @@ function TermsTick({ terms, checked, onChange, invalid = false, inputRef = null 
   )
 }
 
-export default function OfferCheckout({ studio, slug, priceLabel, provider = 'revolut', terms = null, resumePurchaseId = null, cancelled = false, soldOutLabel = 'Sold out', offerName = null, priceCents = null, currency = 'EUR' }) {
+export default function OfferCheckout({ studio, slug, priceLabel, provider = 'revolut', standing = false, terms = null, resumePurchaseId = null, cancelled = false, soldOutLabel = 'Sold out', offerName = null, priceCents = null, currency = 'EUR' }) {
   const isUn1t = provider === 'un1t_online'
   // resumePurchaseId: set when Revolut redirected the buyer back after an
   // app-handoff payment (Revolut Pay on mobile) — start by confirming that
@@ -260,7 +262,10 @@ export default function OfferCheckout({ studio, slug, priceLabel, provider = 're
       <div className="text-center py-10">
         <p className="ofr-display text-2xl mb-4">Thanks</p>
         <p className="text-sm" style={{ color: '#9a9a9a' }}>
-          Thanks, your payment is with un1t.online. We&rsquo;ll be in touch within 24 hours to add your bonus.
+          {/* STANDINGOFFER.1 — only a dated sale has a bonus for staff to add. */}
+          {standing
+            ? 'Thanks, your payment is with un1t.online. Your purchase is on your account as soon as the payment goes through.'
+            : <>Thanks, your payment is with un1t.online. We&rsquo;ll be in touch within 24 hours to add your bonus.</>}
         </p>
       </div>
     )
