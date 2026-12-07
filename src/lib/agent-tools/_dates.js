@@ -3,8 +3,7 @@
 //
 // A bad or too-wide range is a zod issue, so runTool answers `invalid_input`
 // with the cap named before any read. The check is `reportPeriodError`, the
-// rule the in-app assistant and the Reporting tab apply (real calendar dates,
-// end not before start, at most `maxDays` days). Wall-clock dates stay
+// rule the Reporting tab applies (real calendar dates, end not before start, at most `maxDays` days). Wall-clock dates stay
 // `YYYY-MM-DD`; nothing here parses them as instants.
 
 import { z } from 'zod'

@@ -1,6 +1,5 @@
 // MCP.1 — `create_activity`: log a call or meeting, or set a task, on a
-// contact. The in-app assistant's insert (src/app/api/assistant/chat/route.js),
-// stamped with the studio. The contact must be readable (_contact-scope.js)
+// contact. One insert, stamped with the studio. The contact must be readable (_contact-scope.js)
 // AND at this studio: homed here or holding a contact_studios row here, the
 // web task route's rule (taskLinksRefusal). Missing, unreadable or elsewhere
 // is one not_found. The row is a task row as the web task route writes it

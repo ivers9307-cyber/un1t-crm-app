@@ -6,9 +6,9 @@ import { upsertShiftAssignment, bulkUpsertShiftAssignments, timesDiffer, overrid
 // Per-table mock of the supabase builder. `existingBlock` null → the helper
 // must create one; captured.blockInsert / captured.assignmentInsert record
 // what was written. `template`/`profileLink` null stand in for the
-// location-scoped lookups matching nothing (SAAS-1) — the route-level
-// harness in assistant/chat/route.test.js is what actually applies the
-// filters against a two-location fixture.
+// location-scoped lookups matching nothing (SAAS-1) — the two-tenant
+// harness in tests/cross-tenant/ is what actually applies the filters
+// against a two-location fixture.
 function makeDb({ template, existingBlock, newBlockId = 'blk-new', assignment = { id: 'a1' }, profileLink = { profile_id: 'p1' }, publishedRoster = null, publishedRosters = null,
   // AGENTROSTER.1 — the coach's EXISTING row on the block, if any. The
   // helper no longer blind-upserts, so a test can say "they are already on

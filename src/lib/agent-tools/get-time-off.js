@@ -1,6 +1,6 @@
 // MCP.1 — `get_time_off`: leave requests overlapping a date range at the
-// studio. A manager sees everyone's; anyone else sees their own only (the
-// in-app assistant's rule). Pay is never involved.
+// studio. A manager sees everyone's; anyone else sees their own only. Pay is
+// never involved.
 
 import { z } from 'zod'
 import { uuidLike } from '@/lib/schemas'

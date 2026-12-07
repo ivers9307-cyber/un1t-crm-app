@@ -8,7 +8,8 @@
 //
 // The double is a fork-and-generalise of src/lib/api-auth.test-helpers.js
 // (SAAS-3) merged with the dotted-embed resolution of the SAAS-1 double
-// in src/app/api/assistant/chat/route.test.js. It is forked rather than
+// (first written for the in-app assistant's route test, since retired with
+// the assistant). It is forked rather than
 // extended in place because the SAAS-3 helper has eight existing
 // consumers pinned to its minimal semantics; this one adds or()/not()/
 // gt/lt, head+count selects, delete, upsert, write recording, and
@@ -81,7 +82,7 @@ export const TPL_B = tid('7e0b')
 export const EMT_A1 = tid('e3a1') // email template (campaigns.template_id) at A1
 export const EMT_B1 = tid('e3b1')
 
-export const SHT_A1 = tid('5fa1') // shift template (assistant tools)
+export const SHT_A1 = tid('5fa1') // shift template (agent tools)
 export const SHT_B1 = tid('5fb1')
 
 // SHELLY-UI.9 — Shelly connection (one per location, location_id UNIQUE) and

@@ -10,7 +10,7 @@
 // answer (null → the tool's `not_found`), so a contact id cannot be probed.
 //
 // WHICH studios count is the DOOR's question, not this file's (ASSISTREG.3).
-// Each door computes the list and puts it on `ctx.readableStudioIds`:
+// Each of the two doors computes the list and puts it on `ctx.readableStudioIds`:
 //
 //   MCP        mcpReadableStudioIds() below — the person's studios in the
 //              resolved studio's organisation, that organisation's MCP switch
@@ -18,13 +18,8 @@
 //              resolved at a studio of organisation A would read past
 //              organisation B's switch, or past a studio where agent access
 //              is off.
-//   assistant  the session's active location, if Contacts is held there.
-//              It must NOT ask for `mcp_access` or the MCP org switch: those
-//              are the MCP door's, and asking for them here is what made
-//              create_contact and create_activity unbridgeable — they would
-//              have refused every manager (mcp_access is master+owner by
-//              default) and everything at CCF Autos, silently. MCPACCESS.1
-//              from the other side.
+//   studio     src/lib/studio-agents/tool-door.js — the agent's one studio,
+//   agents     and nothing wider.
 //
 // A tool body never recomputes it: it reads what its door decided.
 
@@ -61,18 +56,6 @@ export function mcpReadableStudioIds(user, { studio, enabledOrgIds }) {
       && hasPermissionForLocation(user, l.id, 'mcp_access')
       && hasPermissionForLocation(user, l.id, 'contacts'))
     .map((l) => l.id)
-}
-
-/**
- * The in-app assistant's answer: the session's active location, if Contacts is
- * held there. No `mcp_access`, no MCP org switch — see the header.
- *
- * @param {object} user getCurrentUser() result
- * @param {string} studioId the session's active location id
- */
-export function assistantReadableStudioIds(user, studioId) {
-  if (!studioId) return []
-  return hasPermissionForLocation(user, studioId, 'contacts') ? [studioId] : []
 }
 
 /**

@@ -233,7 +233,7 @@ export async function fetchApiShiftRows(db, { locationIds, startDate, endDate, p
     .filter((a) => a.shift_blocks && isLiveAssignment(a))
     .flatMap((a) => {
       // COACHSCOPE.1 — the audience is judged per row, against the caller's
-      // role AT THIS ROW'S STUDIO. No viewer (cron, assistant) = manager shape.
+      // role AT THIS ROW'S STUDIO. No viewer (cron) = manager shape.
       // COACHNOTES.1 — and it is judged BEFORE the row is built, so a coach
       // row never holds the block's manager notes (toApiShiftRow forCoach).
       const manager = !viewer || viewer.isManagerAt(a.shift_blocks.location_id)

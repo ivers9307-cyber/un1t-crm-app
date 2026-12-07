@@ -1,7 +1,7 @@
 // RADAR-AGENT.0 — customer-facing agent prompt.
 //
-// This is the CUSTOMER agent (WhatsApp / Instagram), NOT the staff CRM
-// assistant (that lives in assistant-prompt.js). Different audience,
+// This is the CUSTOMER agent (WhatsApp / Instagram), not a staff tool
+// (the in-app staff assistant and its prompt are retired). Different audience,
 // different rules, a deliberately smaller and safer surface: it answers
 // from the operator-curated knowledge base and, after server-enforced
 // identity verification, can answer a member's own account questions and

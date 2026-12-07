@@ -324,8 +324,8 @@ export default function SequenceSettings({ sequence, locationTimeZone = null, ju
             )}
             {triggerType === 'contact_created' && (
               <p className="text-[11px] text-un1t-subtle leading-relaxed">
-                Fires when a lead is created by staff in the CRM, through the website form, by the
-                assistant, or in Glofox (new-lead webhook, within seconds). It does <span className="font-semibold">not</span> fire
+                Fires when a lead is created by staff in the CRM, through the website form, by a
+                connected agent, or in Glofox (new-lead webhook, within seconds). It does <span className="font-semibold">not</span> fire
                 for CSV imports or the nightly Glofox bulk sync — those are mass-creates and would
                 enrol everyone at once.
               </p>

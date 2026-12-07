@@ -109,8 +109,10 @@ Which classes / time slots fill or die, no-show rates, coach-level
 attendance — the numbers that should drive the timetable.
 
 **14 · Proactive AI insights** — improvement — impact 3, effort 3
-Expand the in-app assistant from answer-on-demand into a weekly
-proactive insight digest + natural-language reporting.
+A weekly proactive insight digest + natural-language reporting. The
+in-app assistant this was to grow from was retired in Dec 2026
+(ASSISTRETIRE.1): the digest is the studio agents' weekly business brief,
+and questions are asked through Claude connected to the staff MCP server.
 
 ### Revenue
 

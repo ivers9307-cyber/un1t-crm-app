@@ -25,7 +25,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 const METER_LABELS = {
-  anthropic_tokens: 'AI tokens (Mia + assistant)',
+  anthropic_tokens: 'AI tokens',
   email_send: 'Emails sent',
   sms_send: 'SMS sent',
   wa_template_send: 'WhatsApp templates',
@@ -74,8 +74,7 @@ export default async function UsageSettingsPage() {
             )}
           </div>
           <div className="text-xs text-un1t-subtle mt-1">
-            Customer-facing Mia only — the staff assistant is metered but not counted. At the cap, Mia
-            pauses with a human handoff.
+            Customer-facing Mia only. At the cap, Mia pauses with a human handoff.
           </div>
         </div>
         <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
@@ -137,8 +136,6 @@ export default async function UsageSettingsPage() {
         organizationId={orgId}
         canEdit={canEditCaps}
         initialAiCapCents={aiCap}
-        initialAssistantCapCents={summary.caps.assistant_hard_cap_cents}
-        assistantSpendCents={summary.live.assistant_spend_cents}
         initialEmailCapSends={emailCap}
         initialOpsEmails={summary.caps.ops_alert_emails}
         initialVoice={summary.voice}

@@ -9,8 +9,6 @@ import ImpersonationBanner from './ImpersonationBanner'
 import SupportBanner from './SupportBanner'
 import PendingContractsAlert from './PendingContractsAlert'
 import CommandPalette from './CommandPalette'
-import AssistantBubble from './AssistantBubble'
-import { hasPermission } from '@/lib/permissions'
 import { isAccountTierPath } from '@/lib/account-nav'
 import { isPlatformTierPath } from '@/lib/platform-nav'
 import { PLATFORM_NAME } from '@/lib/brand-name'
@@ -143,8 +141,8 @@ export default function AppShell({ user, children, isLinkedHost = false, isPubli
   // REPSET-ACCOUNT.2 — account-tier (/portfolio) gets the org shell.
   // `!isPlatformTier` on the account line makes the exclusion explicit
   // (the path sets are already disjoint, so it's defensive, not load-
-  // bearing). The studio-only widgets (⌘K palette, AI assistant bubble)
-  // are studio-context tools, so they don't mount at either tier.
+  // bearing). The ⌘K palette is a studio-context tool, so it doesn't
+  // mount at either tier.
   const isPlatformTier = !!user.isMaster && isPlatformTierPath(pathname)
   const isAccountTier = !isPlatformTier && isAccountTierPath(pathname)
 
@@ -232,15 +230,6 @@ export default function AppShell({ user, children, isLinkedHost = false, isPubli
           </Fragment>
         </main>
       </div>
-
-      {/* Permission-gated AI assistant chat bubble (fixed bottom-right,
-          viewport-anchored). `user` is guaranteed non-null here — the
-          !user early-return above is the d184209 redirect fix, so this
-          mount can never resurrect the null-user dead-shell bug. Both
-          this mount and the two Vercel scripts below were accidental
-          casualties of the d184209 AppShell rewrite (restored 2026-06,
-          platform audit). */}
-      {!isAccountTier && !isPlatformTier && hasPermission(user, 'assistant') && <AssistantBubble user={user} />}
 
       {/* PERF.3 — Speed Insights + Analytics only on authenticated
           pages. Public surfaces return before this branch. */}

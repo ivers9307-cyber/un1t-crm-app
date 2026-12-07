@@ -5,7 +5,7 @@
 // org today — UN1T Group, CCF Autos) sees ONE quiet empty state and
 // nothing else; the whole surface is inert until the master pins a
 // plan. Per pinned location: plan block, month-to-date meters vs
-// allowance (staff assistant shown separately — allowance-exempt),
+// allowance,
 // wallet (balance + month-end expiry on the platform billing calendar,
 // D5: 00:00 Irish time on the 1st, also shown on the studio's clock when
 // its zone differs (TZ.11a) + late-month lapse
@@ -193,9 +193,7 @@ export default async function BillingSettingsPage({ searchParams }) {
                   })}
                 </div>
                 <p className="text-xs text-un1t-subtle mt-3">
-                  Staff assistant: {loc.assistant_exempt_messages.toLocaleString()} messages this month —
-                  metered, never counted against the allowance. WhatsApp and email totals refresh nightly;
-                  AI messages are live.
+                  WhatsApp and email totals refresh nightly; AI messages are live.
                 </p>
               </div>
 

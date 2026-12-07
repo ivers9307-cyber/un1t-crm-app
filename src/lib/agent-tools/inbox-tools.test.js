@@ -15,7 +15,6 @@ import { TOOLS } from './index.js'
 import listInboxConversations from './list-inbox-conversations.js'
 import getInboxConversation from './get-inbox-conversation.js'
 import getInboxCatchup from './get-inbox-catchup.js'
-import { BRIDGED_TOOL_NAMES } from '@/lib/assistant/tool-bridge'
 import { filterByQueue, queueCounts } from '@shared/inbox-queues'
 import { classifySender, maskHandle } from '@/lib/inbox-for-agents'
 
@@ -128,11 +127,10 @@ let db
 beforeEach(() => { db = seed() })
 
 describe('inbox tools (MCPINBOX.1)', () => {
-  it('are registered, read-only and not bridged to the in-app assistant', () => {
+  it('are registered and read-only', () => {
     for (const tool of [listInboxConversations, getInboxConversation, getInboxCatchup]) {
       expect(TOOLS).toContain(tool)
       expect(tool.writes).toBe(false)
-      expect(BRIDGED_TOOL_NAMES).not.toContain(tool.name)
     }
   })
 

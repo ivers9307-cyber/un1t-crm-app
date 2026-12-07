@@ -1,6 +1,6 @@
 // RANGEVALID.1 — the one rule for a holiday-allowance year, shared by
-// GET/PUT /api/schedule/allowances and the staff assistant's
-// get_holiday_allowance tool. staff_allowances.year is an integer column: a
+// GET/PUT /api/schedule/allowances and the get_holiday_allowance agent
+// tool. staff_allowances.year is an integer column: a
 // year that is not four digits reached Postgres as text ('abc' → 22P02,
 // answered with the database's own message), and a far year (99999) answered
 // a made-up entitlement. The window is the one the PUT already enforced.

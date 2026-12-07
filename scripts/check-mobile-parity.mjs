@@ -167,9 +167,10 @@ const WEB_ONLY_OK = {
   // handler inbox (claim / resolve / close, with photos) now ships on
   // mobile via the `issue_triage` MOBILE_PERMISSIONS entry
   // (webEquivalent: 'issues_inbox'), so it's matched, not exempted here.
-  // MOBILE-ASSISTANT.1 (P2-8) — the mobile assistant screen now ships
-  // (mobile/app/assistant/*), paired via the `assistant` MOBILE_PERMISSIONS
-  // entry (webEquivalent: 'assistant'), so it's matched, not exempted here.
+  // MOBILE-ASSISTANT.1 (P2-8) — `assistant` is paired via the `assistant`
+  // MOBILE_PERMISSIONS entry (webEquivalent: 'assistant'), so it's matched,
+  // not exempted here. ASSISTRETIRE.1: the assistant and both its screens
+  // are retired; the two keys stay paired until a migration removes them.
   // PERSON-LINK.1 — identity-link API (link/unlink/set-primary).
   // The full dedup workflow (choosing which contacts are duplicates,
   // reviewing a person group, editing the primary) needs the desktop

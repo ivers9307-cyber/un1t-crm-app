@@ -6,7 +6,7 @@
 //
 // API base URL points at the Next.js deployment (e.g.
 // https://crm.repset.ie). The mobile app calls a small subset of
-// /api/* routes for orchestration (push registration, assistant chat,
+// /api/* routes for orchestration (push registration,
 // WhatsApp send, etc.); most CRUD goes direct to Supabase via RLS.
 
 import { withInfoPlist } from 'expo/config-plugins'

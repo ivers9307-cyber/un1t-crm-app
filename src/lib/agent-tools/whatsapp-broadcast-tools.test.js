@@ -33,7 +33,6 @@ import createWhatsappBroadcastDraft from './create-whatsapp-broadcast-draft.js'
 import updateWhatsappBroadcastDraft from './update-whatsapp-broadcast-draft.js'
 import discardWhatsappBroadcastDraft from './discard-whatsapp-broadcast-draft.js'
 import sendWhatsappBroadcastTest from './send-whatsapp-broadcast-test.js'
-import { BRIDGED_TOOL_NAMES } from '@/lib/assistant/tool-bridge'
 import { AGENT_ID_LIST_MAX } from '@/lib/whatsapp-broadcasts-for-agents'
 import { computeWhatsAppReachabilitySummary, buildWhatsAppAudienceAsync, sendTemplateMessage } from '@/lib/whatsapp'
 import { getLocationNumberForWaba } from '@/lib/whatsapp-config'
@@ -163,10 +162,9 @@ beforeEach(() => {
 })
 
 describe('the family', () => {
-  it('is registered, writes are marked, and none is offered to the in-app assistant', () => {
+  it('is registered and writes are marked', () => {
     for (const tool of BROADCAST_TOOLS) {
       expect(TOOLS).toContain(tool)
-      expect(BRIDGED_TOOL_NAMES).not.toContain(tool.name)
       expect(tool.description).toMatch(/No tool here can send a broadcast to customers, schedule one or resume one/)
       expect(tool.description).toMatch(/The only message a tool can send is a test to your own number/)
     }

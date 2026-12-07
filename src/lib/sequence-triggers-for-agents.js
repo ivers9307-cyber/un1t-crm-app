@@ -32,7 +32,7 @@ export const AGENT_TRIGGER_HELP = 'What starts the sequence once a person switch
   + '{ "type": "tag_added", "tag": "<a tag this studio already uses>" } (the exact tag is added to a contact); '
   + '{ "type": "pipeline_stage_change", "to_stage": "<stage slug from list_pipeline>", "from_stage": "<optional stage slug>" } '
   + '(a contact moves into that stage; someone created straight onto a board\'s first stage has not moved); '
-  + '{ "type": "contact_created" } (a new lead made by staff, the website form, the assistant or Glofox; never an import); '
+  + '{ "type": "contact_created" } (a new lead made by staff, the website form, an agent tool or Glofox; never an import); '
   + '{ "type": "paid_trial_purchased" } (someone pays for the paid trial at a studio with a paid-trial board).'
 
 const ALLOWED_KEYS = Object.freeze({
