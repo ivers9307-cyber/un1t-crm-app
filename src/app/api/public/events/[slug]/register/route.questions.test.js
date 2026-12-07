@@ -33,7 +33,7 @@ const diet = { id: 'q-diet', label: 'Dietary needs', type: 'text', required: fal
 const level = { id: 'q-level', label: 'Experience', type: 'choice', options: ['Beginner', 'Advanced'], required: true, per: 'person' }
 const photos = { id: 'q-photos', label: 'OK to be photographed?', type: 'yes_no', required: true, per: 'entry' }
 const RACE = {
-  id: 'e1', location_id: 'L1', name: 'Mobility', slug: 'mob', race_date: '2026-12-05', kind: 'workshop', capacity_mode: 'people',
+  id: 'e1', location_id: 'L1', name: 'Mobility', slug: 'mob', race_date: '2099-12-05', kind: 'workshop', capacity_mode: 'people',
   allowed_team_sizes: [1, 2], find_team: { enabled: true }, registration_opens_at: null, registration_closes_at: null, active: true, status: 'published',
   member_pricing_enabled: false, member_fee_cents: null, non_member_fee_cents: null, members_only: false, payment_currency: 'EUR',
   create_in_glofox: false, host_id: null, entry_policy: null, pricing_tiers: null, registration_questions: [diet, level, photos],
