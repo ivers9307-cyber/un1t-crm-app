@@ -63,8 +63,8 @@ const MESSAGES = Object.freeze({
  *   readsPay?: boolean, needsPerson?: boolean }} def
  *
  * MCPAGENT.2 — two declarations the scheduled-agent door reads
- * (src/lib/studio-agents/tool-door.js); runTool and the assistant's bridge
- * ignore both, since a person's own gate already decides for a person:
+ * (src/lib/studio-agents/tool-door.js); runTool ignores both, since a
+ * person's own gate already decides for a person:
  *   readsPay: the result carries pay (rates, salaries, cost). Refused for an
  *     agent that may not read pay. tests/agent-tools-guard.test.js requires it
  *     on a tool that names a pay column or RATE_REPORT_VIEWER_ROLES.
@@ -124,8 +124,8 @@ export function parseToolInput(tool, rawInput) {
 
 /**
  * The JSON Schema a door advertises to a model when the studio is the door's
- * to decide and never the model's (the in-app assistant, the scheduled-agent
- * door): the tool's own schema with `studio_id` removed.
+ * to decide and never the model's (the scheduled-agent door): the tool's own
+ * schema with `studio_id` removed.
  *
  * Removed at the JSON-Schema level, not with zod's `.omit()`: `.omit()` throws
  * on an object carrying refinements ("cannot be used on object schemas
@@ -153,14 +153,14 @@ export function toolSchemaWithoutStudio(tool) {
  * door: build the context, apply the tool's own gate, run it, and turn a
  * ToolRefusal into a result. The caller supplies the studio, so each door
  * decides for itself what "this studio" means — the MCP door resolves one the
- * person holds `mcp_access` at, the in-app assistant forces the session's
- * active location and never lets the model name one.
+ * person holds `mcp_access` at, the scheduled-agent door forces the agent's
+ * own studio and never lets the model name one.
  *
  * Everything MCP-specific stays in runTool below: the rate limit, studio
  * resolution, the `org_settings.mcp_enabled` switch and the `mcp_tool_calls`
- * row. That last one is load-bearing — assistant traffic writing those rows
- * would destroy the only signal for whether anything has ever connected over
- * MCP.
+ * row. That last one is load-bearing — another door's traffic writing those
+ * rows would destroy the only signal for whether anything has ever connected
+ * over MCP.
  *
  * @param {object} tool a defineTool definition
  * @param {object} input VALIDATED input (parseToolInput)

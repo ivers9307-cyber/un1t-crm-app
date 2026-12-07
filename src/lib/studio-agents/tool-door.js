@@ -1,6 +1,7 @@
-// MCPAGENT.2 — the scheduled-agent door: the third door onto the tool registry
-// (`src/lib/agent-tools/`), beside the staff MCP server's `runTool` and the
-// in-app assistant's bridge. A run (./run-job.js) and a job kind's `gather`
+// MCPAGENT.2 — the scheduled-agent door: the second door onto the tool registry
+// (`src/lib/agent-tools/`), beside the staff MCP server's `runTool`. (The
+// in-app assistant's bridge was a third; it was retired with the assistant.)
+// A run (./run-job.js) and a job kind's `gather`
 // reach a tool only through here.
 //
 // What this door owns:

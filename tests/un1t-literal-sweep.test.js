@@ -32,7 +32,7 @@ const SWEPT = [
   'src/lib/customer-notifications.js',
   'src/lib/goals.js',
   'src/lib/hr-analytics.js',
-  // ── W1.S3: Mia, WhatsApp merge, assistant, hyrox ─────────────────────────
+  // ── W1.S3: Mia, WhatsApp merge, hyrox ────────────────────────────────────
   'src/lib/agent/core.js',
   'src/lib/agent/default-copy.js',
   'src/lib/agent/welcome-greeting.js',
@@ -47,7 +47,6 @@ const SWEPT = [
   'src/components/WABroadcastEditor.jsx',
   'src/app/api/settings/customer-agent/route.js',
   'src/app/settings/customer-agent/CustomerAgentClient.jsx',
-  'src/lib/assistant-prompt.js',
   'src/lib/hyrox/prompt.js',
   'src/lib/hyrox/expand-runner.js',
   'src/lib/hyrox/generate-block.js',
@@ -139,7 +138,6 @@ const SWEPT = [
   'mobile/app/(member)/wrapped/challenge/[id].jsx',
   'mobile/app/(member)/wrapped/month.jsx',
   'mobile/app/(staff)/(auth)/login.jsx',
-  'mobile/app/(staff)/assistant/index.jsx',
   'mobile/app/(staff)/contracts/[id].jsx',
   'mobile/app/(staff)/contracts/index.jsx',
   'mobile/app/(staff)/races/scan.jsx',

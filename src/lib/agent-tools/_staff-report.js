@@ -1,9 +1,8 @@
 // MCP.1 — the per-person aggregation behind `staff_hours_report` and
 // `staff_cost_report`. Not a tool (tests/agent-tools-guard.test.js NOT_TOOLS).
 //
-// Copied from the in-app assistant's `generate_report`
-// (src/app/api/assistant/chat/route.js), which stays as it is for now; the
-// follow-up that moves the assistant onto the registry removes the copy.
+// Began as a copy of the in-app assistant's `generate_report`; the assistant
+// has since been retired, so this is the only one.
 // Differences from the original: rows are grouped by profile id (two people
 // with one name used to merge), figures are numbers, and a failed read throws
 // (the registry logs it and answers `tool_failed`) instead of returning an

@@ -1,5 +1,4 @@
-// MCP.1 — `create_contact`: the in-app assistant's create_contact
-// (src/app/api/assistant/chat/route.js): one insert stamped with the studio
+// MCP.1 — `create_contact`: one insert stamped with the studio
 // (never a client-supplied one), then the two best-effort hooks (Glofox lead
 // provisioning, the contact-created sequences), which never fail the call.
 //
@@ -63,7 +62,9 @@ export default defineTool({
     }
     if (error || !data) throw new Error(`Failed to create the contact: ${error?.message || 'no row returned'}`)
 
-    // AUTOMATIONS: glofox_lead_provisioning, as for an assistant-created lead.
+    // AUTOMATIONS: glofox_lead_provisioning. The source label is still
+    // 'assistant' (the retired in-app assistant's), so glofox_push_events
+    // history reads the same before and after.
     try {
       const { maybeProvisionLeadInGlofox } = await import('@/lib/automations/glofox-lead-provisioning')
       await maybeProvisionLeadInGlofox({ db, locationId: studio.id, contact: { ...data, phone: record.phone, lead_source: record.lead_source }, source: 'assistant' })

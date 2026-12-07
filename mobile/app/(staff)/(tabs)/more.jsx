@@ -184,10 +184,6 @@ export default function More() {
   // MCPAGENT.4 — the stored briefs (read). The same gate as the Briefs
   // screen: Contacts, the web key the /api/briefs routes enforce.
   if (canDashboard(profile, 'contacts', activeLocation)) tiles.push({ key: 'briefs', icon: 'newspaper-outline', label: 'Briefs', onPress: () => router.push('/briefs') })
-  // MOBILE-ASSISTANT.1 — in-app AI assistant chat (P2-8). Gated by the
-  // existing `assistant` mobile permission (defaults on for master /
-  // owner / manager; explicit opt-in for head_coach + staff).
-  if (canMobile(profile, 'assistant', activeLocation)) tiles.push({ key: 'assistant', icon: 'sparkles-outline', label: 'Assistant', onPress: () => router.push('/assistant') })
   // ACCOUNTING-HUB.1 — one "Accounting" tile for the money surfaces
   // (Expenses, own Invoices, Invoices approver inbox, SPEND.P3
   // company-card receipts, and the EVENTS-HUB.2 Orders revenue ledger).

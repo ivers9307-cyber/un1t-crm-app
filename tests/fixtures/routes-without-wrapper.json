@@ -25,7 +25,6 @@
  "admin/webhook-dead-letter/[id]/replay/route.js",
  "agent/analytics/route.js",
  "agent/membership-requests/[id]/route.js",
- "assistant/chat/route.js",
  "attendance/geofence-checkin/route.js",
  "auth/account-state/route.js",
  "auth/log-event/route.js",

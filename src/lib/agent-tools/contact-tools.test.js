@@ -15,7 +15,7 @@ import listPipeline from './list-pipeline.js'
 import listTasks from './list-tasks.js'
 import createContact from './create-contact.js'
 import createActivity from './create-activity.js'
-import { assistantReadableStudioIds, mcpReadableStudioIds, readableContactStudios } from './_contact-scope.js'
+import { mcpReadableStudioIds, readableContactStudios } from './_contact-scope.js'
 
 const DUB = '0b6d5d8e-6f0c-4a49-9a8e-2b8f0c6d1a01'
 const HATCH = '0b6d5d8e-6f0c-4a49-9a8e-2b8f0c6d1a02'
@@ -461,21 +461,13 @@ describe('mcpReadableStudioIds (MCPACCESS.1) + the door split (ASSISTREG.3)', ()
     expect(mcpReadableStudioIds(user, args)).toEqual([])
   })
 
-  // ASSISTREG.3 — the in-app assistant's door asks a DIFFERENT question: the
-  // active location, Contacts only. It must not ask for mcp_access or the MCP
-  // org switch; requiring them inside the body is what made create_contact
-  // and create_activity unbridgeable.
-  it('the assistant door admits the active studio on Contacts alone, with no mcp_access', () => {
-    const { user } = fenceUser()
+  // The MCP door asks for mcp_access as well as Contacts: Contacts alone is
+  // not enough. (The retired in-app assistant's door asked for Contacts only,
+  // at the active studio; that door is gone, ASSISTRETIRE.1.)
+  it('returns no studios at all when Contacts is held but mcp_access is not', () => {
+    const { user, args } = fenceUser()
     user.assignmentsByLocation[OPEN].permissions.mcp_access = false
-    expect(assistantReadableStudioIds(user, OPEN)).toEqual([OPEN])
-    expect(mcpReadableStudioIds(user, { studio: { organization_id: 'org-1' }, enabledOrgIds: ['org-1'] })).toEqual([])
-  })
-
-  it('the assistant door still fences on Contacts, and on having a studio at all', () => {
-    const { user } = fenceUser()
-    expect(assistantReadableStudioIds(user, NOCON)).toEqual([])
-    expect(assistantReadableStudioIds(user, null)).toEqual([])
+    expect(mcpReadableStudioIds(user, args)).toEqual([])
   })
 
   // A body never recomputes the list: it reads what its door decided.
@@ -485,8 +477,7 @@ describe('mcpReadableStudioIds (MCPACCESS.1) + the door split (ASSISTREG.3)', ()
   })
 })
 
-// ASSISTREG.2 — asserted only against the assistant's own copy before the
-// bridge. A failed contacts read must never read out as "no matches", which
+// ASSISTREG.2 — a failed contacts read must never read out as "no matches", which
 // the model would answer by offering to create the person again.
 describe('search_contacts — a failed read is never "no matches"', () => {
   it('answers a failed read as tool_failed', async () => {

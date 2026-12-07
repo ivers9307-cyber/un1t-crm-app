@@ -1,7 +1,6 @@
 // MCP.1 — `create_shift`: put one person on one shift template on one date.
-// Writes through upsertShiftAssignment, the helper the roster routes and the
-// in-app assistant use: it checks the template and the person belong to this
-// studio, refuses a deactivated or deleted person, finds or creates the day's
+// Writes through upsertShiftAssignment, the helper the roster routes use: it
+// checks the template and the person belong to this studio, refuses a deactivated or deleted person, finds or creates the day's
 // block (joining a published roster when one covers it) and records the
 // caller as the one who assigned it.
 //

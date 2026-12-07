@@ -114,8 +114,9 @@ export const KEY_BUNDLES = Object.freeze({
   // dashboard_*'s core exemption. (lead_radar went with the Lead Radar,
   // CONTACTLOG.2.)
   // JUDGEMENT CALL (plan's 17 unassigned — no natural hub in
-  // nav-items.js; AppShell mounts the AssistantBubble globally, not
-  // inside any one hub route). Its own hint reads "In-app chat
+  // nav-items.js; the assistant was mounted globally, not inside any one
+  // hub route). ASSISTRETIRE.1: the assistant is retired; the key stays
+  // until a migration removes it. Its own hint reads "In-app chat
   // assistant with CRM tool use" — grouped with the other CRM-data
   // utilities in this bundle rather than given a hub of its own.
   assistant: ['bundle_sales'],

@@ -12,8 +12,7 @@
 // (and PUT also mutated shift_blocks) BY BARE ID with no location check —
 // a classic cross-tenant IDOR.
 //
-// Approach: mirror the two-location in-memory fixture style from
-// src/app/api/assistant/chat/route.test.js. @/lib/supabase is mocked to
+// Approach: a two-location in-memory fixture. @/lib/supabase is mocked to
 // return a tiny in-memory Supabase-shaped client that ACTUALLY applies
 // the eq / in / gte filters it is given against a two-location fixture —
 // so a FORGOTTEN `.eq('location_id', …)` would return the foreign row and

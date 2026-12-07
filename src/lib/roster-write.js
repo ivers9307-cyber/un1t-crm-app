@@ -13,7 +13,7 @@
 // start/end override onto the shared BLOCK), this puts overrides on the
 // ASSIGNMENT (start_time_override / end_time_override, mig 100) — the canonical
 // per-coach location. Blocks keep the template's default times. For the
-// override-free callers (assistant create_shift) this distinction is moot.
+// override-free callers (the create_shift agent tool) this distinction is moot.
 
 import { findPublishedRosterFor, clampMinCoaches } from './roster'
 import { logWarn } from './log'
@@ -62,14 +62,14 @@ async function publishedRostersCovering(db, locationId, minDate, maxDate) {
  *
  * SAAS-1: the template and profile are validated against locationId here,
  * inside the helper, so every caller is covered — callers run on the
- * service-role client (no RLS), and the assistant's create_shift passes
+ * service-role client (no RLS), and the create_shift agent tool passes
  * ids straight from tool input.
  *
  * AGENTROSTER.1 — `undefined` means LEAVE ALONE, `null` means CLEAR.
  *
  * This used to be a single `.upsert(..., { onConflict: 'block_id,profile_id' })`
  * with every field defaulted to null, which made "put this coach on this
- * shift" destructive on a coach who was already on it: the assistant's
+ * shift" destructive on a coach who was already on it: the agent tool
  * create_shift sends no overrides, so the upsert wrote
  * start_time_override / end_time_override / partial_reason-adjacent state back
  * to null and wiped the manager-set paid window (mig 099/100) — the one field

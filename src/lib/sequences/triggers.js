@@ -789,7 +789,7 @@ export async function triggerSequencesForFirstBooking(bookingId) {
 
 /**
  * Called from the interactive lead-creation sites (manual POST /api/contacts,
- * the website POST /api/public/leads form, and the assistant create_contact
+ * the website POST /api/public/leads form, and the create_contact agent
  * tool) right after a NEW contact row is inserted. Enrols the contact into
  * every active sequence with trigger_type='contact_created' whose
  * audience_filter the contact matches.

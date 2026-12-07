@@ -5,7 +5,7 @@
 //
 // Most CRUD goes direct to Supabase via the supabase client (RLS handles
 // scoping). Use api() only for routes that need orchestration (Postmark
-// send, WhatsApp send, UniFi toggle, push register, assistant chat).
+// send, WhatsApp send, UniFi toggle, push register).
 
 import Constants from 'expo-constants'
 import { supabase } from './supabase'

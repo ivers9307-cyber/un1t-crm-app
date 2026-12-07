@@ -16,9 +16,8 @@ export function normalizeUrlish(value) {
 // paths are allowed; anything that could navigate off-origin or execute a
 // scheme (protocol-relative "//host", "https://", "javascript:", backslash
 // tricks browsers normalise to "//", or control/whitespace smuggling) falls
-// back to `fallback` (default "/"). Mirrors the guard at
-// src/app/api/assistant/chat/route.js navigate_user, centralised so every
-// caller shares one hardened implementation. See docs/LESSONS.md.
+// back to `fallback` (default "/"). Centralised so every caller shares one
+// hardened implementation. See docs/LESSONS.md.
 export function safeInternalPath(value, fallback = '/') {
   const s = String(value ?? '')
   if (s === '') return fallback
@@ -37,10 +36,11 @@ const NOT_A_PAGE = new Set(['api', '_next', 'auth', 'oauth'])
 // Any origin does: a root-relative path resolves the same against all of them.
 const PLACEHOLDER_ORIGIN = 'https://app.invalid'
 
-// A path chosen by something other than the person at the keyboard (the
-// assistant's navigate_user tool) is opened only when it is a page of this
-// app. Returns the path to hand to router.push(), or null. Shared by the chat
-// route and the assistant bubble so the two cannot disagree.
+// A path chosen by something other than the person at the keyboard (a model's
+// tool call, say) is opened only when it is a page of this app. Returns the
+// path to hand to router.push(), or null. Its two callers, the in-app
+// assistant's chat route and bubble, were retired with the assistant; it is
+// kept for the next surface that opens a path a model chose.
 //   - a backslash or a control character is refused outright: a browser does
 //     not read those the way they are written;
 //   - the path is resolved the way a browser resolves it and must still be on

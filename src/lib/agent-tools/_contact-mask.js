@@ -6,8 +6,8 @@
 // number, so a name that is mostly digits is masked the same way, wherever a
 // tool returns a contact's name.
 //
-// The mask is in the tool bodies, so both doors (MCP's runTool and the in-app
-// assistant's tool-bridge) return the same thing. Searching by part of a
+// The mask is in the tool bodies, so both doors (MCP's runTool and the studio
+// agents' tool-door.js) return the same thing. Searching by part of a
 // number still works; the number is never read back.
 
 import { maskPhone } from '@/lib/audience-preview'

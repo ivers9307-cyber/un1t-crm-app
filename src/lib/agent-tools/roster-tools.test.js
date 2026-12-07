@@ -427,9 +427,9 @@ describe('staff reports', () => {
   })
 })
 
-// ASSISTREG.2 — these properties used to be asserted ONLY against the in-app
-// assistant's own copies of these tools (src/app/api/assistant/chat/route.js).
-// The assistant now runs these bodies, so the assertions move to the body.
+// ASSISTREG.2 — these properties were first asserted against the in-app
+// assistant's own copies of these tools; the assistant is retired
+// (ASSISTRETIRE.1) and the bodies here are the only ones.
 // Each is the "removing a silent failure" rule from CLAUDE.md: a failed read
 // must never read out as "nobody is off" or as the 20-day default.
 describe('get_time_off / get_holiday_allowance — a failed read is never an answer', () => {

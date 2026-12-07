@@ -5,7 +5,7 @@
 //
 // Per-location blocks: pinned plan + version price, wallet balance +
 // period + last-50 ledger (kind-labelled chips), MTD meters vs
-// allowance (staff assistant shown separately — allowance-EXEMPT),
+// allowance,
 // integrations summary (hub-derived) and stale tenant heartbeats.
 //
 // The ONE write on the whole console lives here: "Adjust wallet"
@@ -433,10 +433,6 @@ function LocationBlock({ loc, orgId, catalogue, onAdjust, onChanged }) {
             <MeterRow label="WhatsApp templates" used={usage.wa_template_send} allowance={allowances?.wa_template_send} />
             <MeterRow label="Emails" used={usage.email_send} allowance={allowances?.email_send} />
             <MeterRow label="AI messages" used={usage.ai_message} allowance={allowances?.ai_message} />
-            <div className="flex items-baseline justify-between gap-3 text-xs text-un1t-muted pt-1 border-t border-un1t-border">
-              <span>Staff assistant (allowance-exempt)</span>
-              <span>{num(usage.assistant_chat)}</span>
-            </div>
           </div>
         </div>
       </div>

@@ -20,7 +20,6 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { getOpenApiSpec } from './openapi.js'
-import { SYSTEM_PROMPT } from './assistant-prompt.js'
 import { buildReportEmailHtml } from './report-generator.js'
 import {
   resolveDefaultSiteName,
@@ -60,13 +59,6 @@ describe('platform chrome reads Repset, not UN1T (CHROME.1)', () => {
     expect(names).toContain(primary)
   })
 
-  it('in-app assistant introduces the platform as Repset', () => {
-    expect(SYSTEM_PROMPT).toContain('Repset CRM Assistant')
-    expect(SYSTEM_PROMPT).toContain('Repset gym management platform')
-    expect(SYSTEM_PROMPT).not.toContain('UN1T CRM Assistant')
-    expect(SYSTEM_PROMPT).not.toContain('UN1T gym management platform')
-  })
-
   it('scheduled-report email footer — staff recipients, platform name', () => {
     const html = buildReportEmailHtml(
       { report_name: 'Weekly', rows: [], period_start: '2026-08-01', period_end: '2026-08-07' },
@@ -99,18 +91,6 @@ describe('platform chrome reads Repset, not UN1T (CHROME.1)', () => {
     expect(src).toContain('Install the Repset mobile app')
     expect(src).toContain('Please install the Repset mobile app from TestFlight')
     expect(src).not.toContain('UN1T CRM mobile app')
-  })
-
-  // The assistant's SYSTEM PROMPT was renamed to "Repset CRM Assistant" but
-  // its visible panel header and greeting were not, so staff read one brand
-  // on screen and the model claimed another. Both are staff chrome inside the
-  // authenticated AppShell.
-  it('the assistant panel staff actually see says Repset too', () => {
-    const src = repoFile('src/components/AssistantBubble.jsx')
-    expect(src).toContain('>Repset Assistant<')
-    expect(src).toContain("I'm your Repset assistant.")
-    expect(src).not.toContain('UN1T Assistant')
-    expect(src).not.toContain('your UN1T assistant')
   })
 })
 
