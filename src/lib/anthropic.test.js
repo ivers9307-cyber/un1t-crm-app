@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 vi.mock('./usage.js', () => ({
   recordUsage: vi.fn(async () => {}),
+  recordMeterUsage: vi.fn(async () => {}),
 }))
+vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn() }))
 
 import { anthropicMessages, ANTHROPIC_API_URL } from './anthropic.js'
 import { recordUsage } from './usage.js'

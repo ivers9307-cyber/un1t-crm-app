@@ -76,6 +76,7 @@ import {
 } from './turn-studios'
 import { DEFAULT_BOOKING_CTA_LABEL } from './default-copy'
 import { anthropicMessages } from '@/lib/anthropic'
+import { isRetryableStatus, retryAfterMs, backoffMs } from '@/lib/anthropic-retry'
 // MIA-HYGIENE.4 — the agent's own caught failures never reached error_events
 // (mig 435 only ever saw errors that escaped Next), so Vercel log retention
 // was the entire forensic window for a Mia outage.
@@ -325,25 +326,13 @@ async function releaseAgentTurn(db, adapter, conversationId, claimStamp) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-// 429 and 5xx are transient (rate-limit / overloaded / gateway); every other
-// 4xx is a request the retry would re-send unchanged.
-function isRetryableStatus(status) {
-  return status === 429 || status >= 500
-}
-
-function retryAfterMs(res) {
-  const raw = res?.headers?.get?.('retry-after')
-  if (!raw) return null
-  const secs = Number(raw)
-  if (!Number.isFinite(secs) || secs <= 0) return null
-  return Math.min(secs * 1000, MODEL_RETRY_AFTER_CAP_MS)
-}
-
-// Exponential with jitter, so a shared outage doesn't resynchronise every
-// in-flight turn onto the same retry instant.
-function backoffMs(attempt) {
-  return MODEL_RETRY_BASE_MS * 2 ** (attempt - 1) + Math.floor(Math.random() * MODEL_RETRY_BASE_MS)
-}
+// AIDOOR.1 — what counts as transient, how long the API asked us to wait and
+// the spacing between attempts are defined once, in @/lib/anthropic-retry
+// (the door to Claude uses the same three). Mia passes her own, shorter,
+// numbers. She keeps this loop, and never passes `retry` to the door: the
+// loop also re-checks her claim on the thread before every attempt.
+const retryWaitMs = (res, attempt) =>
+  retryAfterMs(res, MODEL_RETRY_AFTER_CAP_MS) ?? backoffMs(attempt, MODEL_RETRY_BASE_MS)
 
 /**
  * One metered Anthropic call with a per-attempt abort timeout and bounded
@@ -368,13 +357,13 @@ async function callAgentModel(body, meta, { beforeAttempt } = {}) {
       console.warn('[radar-agent] Anthropic transient error, retrying', JSON.stringify({
         status: res.status, attempt, detail: detail.slice(0, 200),
       }))
-      await sleep(retryAfterMs(res) ?? backoffMs(attempt))
+      await sleep(retryWaitMs(res, attempt))
     } catch (err) {
       if (attempt === MODEL_MAX_ATTEMPTS) throw err
       console.warn('[radar-agent] Anthropic call threw, retrying', JSON.stringify({
         attempt, message: err?.message || String(err),
       }))
-      await sleep(backoffMs(attempt))
+      await sleep(backoffMs(attempt, MODEL_RETRY_BASE_MS))
     }
   }
   // Unreachable — the loop always returns or throws on the last attempt.
