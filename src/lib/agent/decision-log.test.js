@@ -54,6 +54,21 @@ describe('compactDecisionMeta', () => {
     expect(compactDecisionMeta({ actingContactId: 'c1', tools: [], stopReason: null, iterations: 0 })).toBeNull()
   })
 
+  it('MIAREVIEW.1: keeps how an action ended, one of the four words and nothing else', () => {
+    const meta = compactDecisionMeta({ tools: [
+      { name: 'book_class', input: { event_id: 'e1' }, outcome: 'queued' },
+      { name: 'list_upcoming_classes', input: {} },
+      { name: 'cancel_class_booking', input: {}, outcome: 'whatever the model wrote' },
+      { name: 'request_pause', input: {}, outcome: 'done', intentId: 'int-1' },
+    ] })
+    expect(meta.tools).toEqual([
+      { name: 'book_class', input: '{"event_id":"e1"}', outcome: 'queued' },
+      { name: 'list_upcoming_classes', input: '{}' },
+      { name: 'cancel_class_booking', input: '{}' },
+      { name: 'request_pause', input: '{}', intent_id: 'int-1', outcome: 'done' },
+    ])
+  })
+
   it('stringifies tool inputs and records stop_reason + iterations', () => {
     const meta = compactDecisionMeta({
       tools: [{ name: 'book_class', input: { event_id: 'e1' } }],

@@ -19,7 +19,7 @@ vi.mock('@/lib/push', () => ({ sendPushToRolesAtLocation: vi.fn(async () => {}) 
 vi.mock('@/lib/anthropic', () => ({
   anthropicMessages: vi.fn(async () => ({
     res: { ok: true },
-    data: { content: [{ type: 'text', text: '{"score": 2, "flags": ["x"], "summary": "s", "worst_quote": null}' }] },
+    data: { stop_reason: 'end_turn', content: [{ type: 'text', text: '{"score": 2, "flags": ["tone"], "summary": "s", "worst_quote": null}' }] },
   })),
 }))
 vi.mock('./auto-reply', () => ({ AGENT_MODEL: 'test-model', AGENT_THINKING: { type: 'adaptive' } }))
@@ -388,10 +388,21 @@ function reviewDb({ locations, messages, reviews = [], zoneError = null, decisio
           return { data: messages.filter((m) => m.created_at >= from && m.created_at < to), error: null }
         }
         if (table === 'whatsapp_messages') {
-          return { data: [{ direction: 'inbound', source: 'api', body: 'hi', created_at: '2026-07-14T10:00:00Z' }], error: null }
+          // MIAREVIEW.1 — the thread: the customer's message and her reply,
+          // at the instant the conversation was touched (inside its window).
+          const touched = messages.find((m) => m.conversation_id === val('eq', 'conversation_id'))?.created_at || '2026-07-14T10:00:00.000Z'
+          return { data: [
+            { direction: 'inbound', source: 'api', body: 'hi', created_at: new Date(Date.parse(touched) - 5000).toISOString() },
+            { direction: 'outbound', source: 'agent', body: 'hello', created_at: touched },
+          ], error: null }
         }
         if (table === 'agent_conversation_reviews' && q.cols.includes('score')) return { data: reviews, error: null }
         // MIAGAPS.1 — the week's decision rows (the knowledge-gap count).
+        if (table === 'agent_decisions' && val('eq', 'conversation_id')) {
+          // MIAREVIEW.1 — the thread's own turns: one reply, a second after her message.
+          const touched = messages.find((m) => m.conversation_id === val('eq', 'conversation_id'))?.created_at || '2026-07-14T10:00:00.000Z'
+          return { data: [{ created_at: new Date(Date.parse(touched) + 1000).toISOString(), decision: 'reply', reason: 'replied', meta: null }], error: null }
+        }
         if (table === 'agent_decisions') return decisionsError ? { data: null, error: decisionsError } : { data: decisions, error: null }
         return { data: [], error: null }
       }
@@ -463,7 +474,7 @@ describe('TZ.5 runAgentReview — per-studio window and Monday', () => {
   it('an unreadable zone list skips the run (and the digest), logged, never a Dublin guess', async () => {
     const db = reviewDb({ locations: LOCS, messages: [], reviews: [{ location_id: 'loc-dub', score: 1, flags: [] }], zoneError: { message: 'boom' } })
     const out = await runAgentReview(db, { nowMs: ms('2026-11-02T03:00:00Z') })
-    expect(out).toEqual({ reviewed: 0, flagged: 0, skipped: 0, error: 'zone_read_failed' })
+    expect(out).toEqual({ reviewed: 0, flagged: 0, skipped: 0, failed: 0, deferred: 0, error: 'zone_read_failed' })
     expect(candidateWindows(db)).toEqual([])
     expect(sendPushToRolesAtLocation).not.toHaveBeenCalled()
     expect(logError).toHaveBeenCalledTimes(1)
