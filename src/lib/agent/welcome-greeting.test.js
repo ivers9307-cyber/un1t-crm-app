@@ -11,7 +11,10 @@ vi.mock('@/lib/location-branding', () => ({
   getLocationBranding: vi.fn(async () => ({ companyName: 'Gym A', shortName: 'Gym A', locationName: 'Gym A North' })),
 }))
 
+vi.mock('@/lib/inbox-automated-send', () => ({ stampAutomatedSend: vi.fn(async () => ({ stamped: true })) }))
+
 import { sendTextMessage } from '@/lib/whatsapp'
+import { stampAutomatedSend } from '@/lib/inbox-automated-send'
 import { getLocationBranding } from '@/lib/location-branding'
 import {
   shouldSendWelcome,
@@ -128,6 +131,22 @@ describe('maybeSendWelcomeGreeting', () => {
       status: 'sent',
       source: 'agent',
     })
+  })
+
+  // WAITFLAG.1 — the greeting is an automated send: it becomes the thread's
+  // last message only through stampAutomatedSend (never where a customer is
+  // waiting), and a greeting that was not sent stamps nothing.
+  it('hands the thread stamp to stampAutomatedSend once the greeting is sent', async () => {
+    const db = fakeDb({ customerAgent: { enabled: true } })
+    await maybeSendWelcomeGreeting(db, CTX)
+    expect(stampAutomatedSend).toHaveBeenCalledTimes(1)
+    expect(stampAutomatedSend).toHaveBeenCalledWith(db, { conversationId: 'conv1', text: DEFAULT_WELCOME_GREETING })
+  })
+
+  it('a greeting that is not sent stamps nothing', async () => {
+    const db = fakeDb({ customerAgent: { enabled: true }, outboundCount: 1 })
+    await maybeSendWelcomeGreeting(db, CTX)
+    expect(stampAutomatedSend).not.toHaveBeenCalled()
   })
 
   // HUMANIZE.1 — this is shipped customer copy on the click-to-WhatsApp path.

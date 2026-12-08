@@ -55,6 +55,7 @@ function stubDb({ writes, failOn = {}, studioRows = [], closedRows = [], locatio
         if (q.row) entry.row = q.row
         if (q.opts) entry.opts = q.opts
         if (q.patch) entry.patch = q.patch
+        if (q.or) entry.or = q.or
         writes.push(entry)
         const error = errorFor(table, q.op)
         if (error) return { data: null, error }
@@ -83,7 +84,7 @@ function stubDb({ writes, failOn = {}, studioRows = [], closedRows = [], locatio
         update(patch) { q.op = 'update'; q.patch = patch; return q },
         select() { return q },
         eq(col, val) { q.filters = { ...q.filters, [col]: val }; return q },
-        or() { return q },
+        or(expr) { q.or = expr; return q },
         in(col, ids) { inScopes.push([table, col, ids]); q.filters = { ...q.filters, [col]: ids }; return q },
         neq(col, val) { if (col === 'id') q.filters = { ...q.filters, id: val }; return q },
         order() { return q },
@@ -541,6 +542,20 @@ describe('WAORGNUMBER.3 — the keyword writes the thread studio\'s row', () => 
     expect(writes[2].patch).toEqual({ wa_status: 'opted_out' })
     expect(writes[3].row).not.toHaveProperty('location_id')
     expect(sendTextMessage).toHaveBeenCalledWith('353871234567', expect.stringContaining('unsubscribed'), expect.anything())
+  })
+
+  // WAITFLAG.1 — the acknowledgement is an automated send. It shows as the
+  // thread's last message only when no customer is waiting, and never clears a
+  // wait: a customer who asked a question and then sent STOP stays in the queue.
+  it('the ack stamps the thread only where no customer is waiting, and clears no wait', async () => {
+    const writes = []
+    await keywordAt(stubDb({ writes }), 'stop', null)
+    const stamp = writes.find((w) => w.table === 'whatsapp_conversations' && w.op === 'update')
+    expect(stamp.patch.last_message_direction).toBe('outbound')
+    expect(stamp.or).toBe('last_message_direction.is.null,last_message_direction.eq.outbound')
+    expect(stamp.patch).not.toHaveProperty('customer_waiting_since')
+    expect(stamp.patch).not.toHaveProperty('handoff_requested_at')
+    expect(stamp.patch).not.toHaveProperty('resolved_at')
   })
 
   it('failed studio upsert → applied:false, no ack', async () => {

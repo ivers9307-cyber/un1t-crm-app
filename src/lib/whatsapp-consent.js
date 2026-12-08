@@ -59,6 +59,7 @@
 import { sendTextMessage } from './whatsapp'
 import { consentActionFor } from './consent-actions'
 import { logError, logWarn } from './log'
+import { stampAutomatedSend } from './inbox-automated-send'
 import { consentAckText } from './whatsapp-consent-copy'
 import { orgLocationIdsFor, scopeFor } from './inbound-contact-match'
 
@@ -538,12 +539,10 @@ export async function applyWhatsappConsentKeyword({ db, contact, waPhone, replyT
           sent_at: new Date().toISOString(),
         })
         if (msgError) console.error(`[wa-consent] ack sent but not recorded in the thread for contact ${contact.id}:`, msgError.message)
-        const { error: convError } = await db.from('whatsapp_conversations').update({
-          last_message_at: new Date().toISOString(),
-          last_message_direction: 'outbound',
-          last_message_preview: ack.substring(0, 100),
-        }).eq('id', conversationId)
-        if (convError) console.error(`[wa-consent] ack sent but the conversation preview was not updated for contact ${contact.id}:`, convError.message)
+        // WAITFLAG.1 — shown as the thread's last message only when no
+        // customer is waiting: a STOP sent after an unanswered question must
+        // not take the question out of "Needs reply". Logs its own failure.
+        await stampAutomatedSend(db, { conversationId, text: ack })
       }
     }
   } catch (e) {

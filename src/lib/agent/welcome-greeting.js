@@ -4,6 +4,7 @@
 // gated by the same customer_agent switches as the auto-reply so a disabled
 // or test-mode agent never greets strangers.
 import { sendTextMessage } from '@/lib/whatsapp'
+import { stampAutomatedSend } from '@/lib/inbox-automated-send'
 import { getLocationBranding } from '@/lib/location-branding'
 import { phoneMatchesAllowlist, isWithinQuietHours, stripEmDashes, resolveAgentGate, AGENT_MESSAGE_SOURCE } from './core'
 import { defaultWelcomeGreeting } from './default-copy'
@@ -81,6 +82,9 @@ export async function maybeSendWelcomeGreeting(db, { conversationId, locationId,
       source: AGENT_MESSAGE_SOURCE,
       sent_at: new Date().toISOString(),
     })
+    // WAITFLAG.1 — the greeting is the thread's last message (an opened chat
+    // is not one), unless a customer is already waiting there.
+    await stampAutomatedSend(db, { conversationId, text })
     return { sent: true }
   } catch (e) {
     console.error('[wa-welcome] greeting failed:', e?.message)

@@ -31,7 +31,7 @@ import { syncContactMatchOnly, ingestCoexistenceMessage } from '@/lib/whatsapp-c
 import { orgLocationIdsFor, scopeFor } from '@/lib/inbound-contact-match'
 import { buttonTapBody, interactiveReplyBody } from '@/lib/whatsapp-inbound-tap'
 import { logError } from '@/lib/log'
-import { inboundPatch } from '@/lib/inbox-state'
+import { inboundPatch, inboundStartsWait } from '@/lib/inbox-state'
 
 // Force Node.js runtime — we use node:crypto for HMAC verification.
 export const runtime = 'nodejs'
@@ -842,7 +842,7 @@ async function handleIncomingMessage(db, message, contacts, defaultLocationId, r
   let existingWaiting = null
   try {
     const { data: waitRow, error: waitErr } = await db.from('whatsapp_conversations')
-      .select('customer_waiting_since')
+      .select('customer_waiting_since, last_message_direction')
       .eq('id', conversationId)
       .maybeSingle()
     if (waitErr) console.error(`[wa-webhook] customer_waiting_since read failed for ${conversationId} (falling back to the message's own time):`, waitErr.message)
@@ -851,14 +851,33 @@ async function handleIncomingMessage(db, message, contacts, defaultLocationId, r
     console.error(`[wa-webhook] customer_waiting_since read threw for ${conversationId} (falling back to the message's own time):`, e?.message || String(e))
   }
 
-  // Update conversation
-  const { error: convStampErr } = await db.from('whatsapp_conversations').update({
+  // WAITFLAG.1 — does this message put the customer in "Needs reply"? A
+  // reaction, an opened chat, a booking Flow that was taken and acknowledged,
+  // and a STOP or START do not (inboundStartsWait). For those the thread keeps
+  // its direction, preview, wait and resolved state: only its time moves, so
+  // the activity still orders the inbox, and the unread bump and the staff
+  // push below still tell people it happened. The keyword is read here (the
+  // same reading the consent step below acts on); if it then cannot be
+  // applied, that step marks the thread waiting after all.
+  const consentText = consentTextOf(message)
+  const consentKeyword = consentText != null && actingContact?.id ? parseConsentKeyword(consentText) : null
+  const startsWait = inboundStartsWait({
+    messageType,
+    flowTaken: flowSubmitted && flowReplied,
+    consentKeyword: !!consentKeyword,
+  })
+  const waitingStamp = () => ({
     last_message_at: timestamp.toISOString(),
     last_message_direction: 'inbound',
     last_message_preview: body?.substring(0, 100) || `[${messageType}]`,
     resolved_at: null,
     // the message's own time, so a delayed webhook does not shorten the wait
     ...inboundPatch(existingWaiting, timestamp.toISOString()),
+  })
+
+  // Update conversation
+  const { error: convStampErr } = await db.from('whatsapp_conversations').update({
+    ...(startsWait ? waitingStamp() : { last_message_at: timestamp.toISOString() }),
     // AGENT-FOLLOWUP.1 — a reply ends the quiet-cycle: the ladder
     // starts fresh from this message.
     agent_followup_stage: 0,
@@ -941,9 +960,9 @@ async function handleIncomingMessage(db, message, contacts, defaultLocationId, r
   // WASTOP.1: a tapped "Stop" button (template quick reply or session
   // button) counts as well as typed text; consentTextOf reads the tap's own
   // text, never the stored body, which can carry a payload suffix.
-  const consentText = consentTextOf(message)
-  if (consentText != null && actingContact?.id) {
-    const keyword = parseConsentKeyword(consentText)
+  // WAITFLAG.1 — the keyword was read above, before the thread was stamped.
+  {
+    const keyword = consentKeyword
     if (keyword) {
       const consent = await applyWhatsappConsentKeyword({
         db,
@@ -961,6 +980,10 @@ async function handleIncomingMessage(db, message, contacts, defaultLocationId, r
         keyword,
       })
       if (!consent?.applied) {
+        // WAITFLAG.1 — nothing changed and nothing was acknowledged, so this is
+        // a customer message a person has to see: mark the thread waiting now.
+        const { error: lateStampErr } = await db.from('whatsapp_conversations').update(waitingStamp()).eq('id', conversationId)
+        if (lateStampErr) console.error(`[wa-webhook] refused ${keyword.toUpperCase()} could not be put in Needs reply for ${conversationId}:`, lateStampErr.message)
         console.error(`[wa-webhook] ${keyword.toUpperCase()} from contact ${actingContact.id} was NOT applied (${consent?.reason || 'unknown'}) — their WhatsApp marketing consent is unchanged (a STOP has not taken effect) and they got no acknowledgement: ${(consent?.failures || []).join('; ') || 'no detail'}`)
       } else if (consent.partial) {
         // BAREWRITE.4 — a PARTIAL opt-out is applied (at least one suppression

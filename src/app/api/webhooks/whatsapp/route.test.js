@@ -500,7 +500,8 @@ describe('POST /api/webhooks/whatsapp — inbox follow-up stamps', () => {
       contacts: { data: [], error: null },
       whatsapp_conversations: (ops, terminal) => {
         if (ops.some(([m]) => m === 'insert')) return { data: { id: 'conv-1' }, error: null }
-        if (terminal === 'maybeSingle' && ops.some(([m, c]) => m === 'select' && c === 'customer_waiting_since')) return readResult
+        // WAITFLAG.1 — the read also takes last_message_direction.
+        if (terminal === 'maybeSingle' && ops.some(([m, c]) => m === 'select' && String(c).startsWith('customer_waiting_since'))) return readResult
         return { data: null, error: null }
       },
       whatsapp_messages: (ops) => {
@@ -538,9 +539,9 @@ describe('POST /api/webhooks/whatsapp — inbox follow-up stamps', () => {
     expect(stamp.customer_waiting_since).toBe(new Date(1770000000 * 1000).toISOString())
   })
 
-  it('keeps the thread\'s existing customer_waiting_since', async () => {
+  it('keeps the thread\'s existing customer_waiting_since while the customer is still waiting', async () => {
     resolveWhatsAppNumberByPhoneNumberId.mockResolvedValue(STILLORGAN)
-    const d = stampDb({ data: { customer_waiting_since: THREAD_WAITING }, error: null })
+    const d = stampDb({ data: { customer_waiting_since: THREAD_WAITING, last_message_direction: 'inbound' }, error: null })
     createServerClient.mockReturnValue(d)
 
     await POST(reqFor(inboundText(REGISTERED_PNI)))
