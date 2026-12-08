@@ -149,7 +149,8 @@ describe('list_my_upcoming_bookings fans out across every linked account', () =>
 
     for (const row of res.bookings) {
       expect(row).not.toHaveProperty('_member')
-      expect(Object.keys(row).sort()).toEqual(['booking_id', 'class_name', 'time'])
+      // MIATIME.1: `day` (today / tomorrow) is the one optional field.
+      expect(Object.keys(row).filter((k) => k !== 'day').sort()).toEqual(['booking_id', 'class_name', 'time'])
       expect(JSON.stringify(row)).not.toMatch(/gf-\d/)
     }
   })
@@ -233,7 +234,7 @@ describe('list_my_upcoming_bookings fans out across every linked account', () =>
     // Behaviourally identical to the pre-PERSON-ACCT.2 lane: same row shape,
     // no account id smuggled in by the shared merge.
     expect(res.bookings[0]).not.toHaveProperty('_member')
-    expect(Object.keys(res.bookings[0]).sort()).toEqual(['booking_id', 'class_name', 'time'])
+    expect(Object.keys(res.bookings[0]).filter((k) => k !== 'day').sort()).toEqual(['booking_id', 'class_name', 'time'])
     err.mockRestore()
   })
 
@@ -469,5 +470,42 @@ describe('cancel_class_booking locates the booking\'s true owner', () => {
     expect(glofox.fetchUserBookingsResult).not.toHaveBeenCalled()
     expect(glofox.cancelBooking).toHaveBeenCalledWith(expect.anything(), BOOKING_ID, 'gf-1')
     err.mockRestore()
+  })
+})
+
+describe('MIATIME.1: a bookings list counts the day from the turn clock (ctx.nowMs)', () => {
+  // The machine clock is 10:00 on Saturday 13 June in Dublin; the turn's is
+  // 00:30 on the Sunday. A class at 09:00 on Sunday is tomorrow by the first
+  // and today by the second, and the prompt was rendered from the second.
+  const MACHINE = Date.parse('2026-06-13T10:00:00+01:00')
+  const TURN = Date.parse('2026-06-14T00:30:00+01:00')
+  const sundaySec = Math.floor(Date.parse('2026-06-14T09:00:00+01:00') / 1000)
+  const mondaySec = Math.floor(Date.parse('2026-06-15T09:00:00+01:00') / 1000)
+  const two = {
+    'gf-1': { ok: true, bookings: [
+      { _id: BOOKING_ID, event_name: 'LIFT45', status: 'BOOKED', time_start: sundaySec },
+      { _id: OTHER_BOOKING_ID, event_name: 'ARENA', status: 'BOOKED', time_start: mondaySec },
+    ] },
+  }
+  const list = async (over) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(MACHINE)
+    try {
+      bookingsByMember(two)
+      const db = stubDb([], { contacts: [TWIN_GROUP[0]] })
+      return await executeBookingTool('list_my_upcoming_bookings', {}, { ...ctx(db), zone: 'Europe/Dublin', ...over })
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  it('the turn clock decides', async () => {
+    const res = await list({ nowMs: TURN })
+    expect(res.bookings.map((b) => [b.class_name, b.day])).toEqual([['LIFT45', 'today'], ['ARENA', 'tomorrow']])
+  })
+
+  it('with no turn clock, the machine clock does', async () => {
+    const res = await list({})
+    expect(res.bookings.map((b) => [b.class_name, b.day])).toEqual([['LIFT45', 'tomorrow'], ['ARENA', undefined]])
   })
 })

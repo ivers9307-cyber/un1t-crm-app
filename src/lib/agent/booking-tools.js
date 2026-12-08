@@ -31,7 +31,7 @@ import {
 } from '@/lib/person-accounts'
 import { DEFAULT_BOOKING_ISSUE_HANDOFF_TEXT } from './notify'
 import { notifyAgentApprovalRequest } from './approval-notify'
-import { formatClassTime } from './dublin-format'
+import { classDayMark, formatClassTime, turnNowMs } from './dublin-format'
 import { DEFAULT_TZ, zonedWallClockToInstant } from '@/lib/location-time'
 import { logError, logWarn } from '@/lib/log'
 import { freshCutoff, onlyFreshEvents } from '@/lib/un1t-online-freshness'
@@ -284,6 +284,8 @@ export function shapeClassListForAgent(events, nowMs, limit = MAX_CLASS_LIST, zo
       // display `time` stays what the customer sees.
       starts_at: new Date(startSec * 1000).toISOString(),
       full,
+      // MIATIME.1: today or tomorrow on the studio's calendar; absent after.
+      ...classDayMark(startSec * 1000, nowMs, zone),
       ...(!full && size > 0 && spotsLeft <= LIMITED_SPOTS_THRESHOLD ? { limited: true } : {}),
     })
   }
@@ -318,14 +320,16 @@ export const UN1T_SCHEDULED_STATUS = 'scheduled'
 /**
  * Shape un1t_events rows for the agent: `{ name, starts_at }` with starts_at
  * the studio's wall-clock label (formatClassTime, as the Glofox list's
- * `time`). Rows without a parseable start are dropped. Pure.
+ * `time`). Rows without a parseable start are dropped. MIATIME.1: with the
+ * turn's clock (`nowMs`) a class today or tomorrow also carries `day`; with
+ * no clock no row is marked. Pure.
  */
-export function shapeUn1tClassesForAgent(rows, zone = DEFAULT_TZ) {
+export function shapeUn1tClassesForAgent(rows, zone = DEFAULT_TZ, nowMs) {
   const out = []
   for (const r of Array.isArray(rows) ? rows : []) {
     const ms = Date.parse(r?.starts_at || '')
     if (!Number.isFinite(ms)) continue
-    out.push({ name: String(r?.title || '').trim() || 'Class', starts_at: formatClassTime(Math.floor(ms / 1000), zone) })
+    out.push({ name: String(r?.title || '').trim() || 'Class', starts_at: formatClassTime(Math.floor(ms / 1000), zone), ...classDayMark(ms, nowMs, zone) })
   }
   return out
 }
@@ -361,9 +365,9 @@ export async function listUn1tOnlineClasses(db, locationId, zone, nowMs = Date.n
     let classes
     if (withEventIds) {
       const { shapeUn1tTimetableForAgent } = await import('./un1t-tools')
-      classes = shapeUn1tTimetableForAgent(rows, zone)
+      classes = shapeUn1tTimetableForAgent(rows, zone, nowMs)
     } else {
-      classes = shapeUn1tClassesForAgent(rows, zone)
+      classes = shapeUn1tClassesForAgent(rows, zone, nowMs)
     }
     // A full page means there may be more after the last class shown.
     return rows.length >= UN1T_TIMETABLE_LIMIT ? { classes, truncated: true } : { classes }
@@ -394,6 +398,7 @@ export function shapeMemberBookingsForAgent(bookings, nowMs, limit = MAX_MEMBER_
       class_name: b.event_name || b.model_name || 'Class',
       start_sec: startSec,
       time: formatClassTime(startSec, zone),
+      ...classDayMark(startSec * 1000, nowMs, zone),
     })
   }
   out.sort((a, b) => a.start_sec - b.start_sec)
@@ -938,7 +943,7 @@ export async function executeBookingTool(toolName, input, ctx) {
     // MIAORG.1 Task 5 — no Glofox here. un1t.online studios answer from their
     // synced un1t_events; any other no-booking studio has no timetable.
     if (ctx.membershipSourceKey !== 'un1t_online') return noBookingSystemAnswer(null, { state: 'none' })
-    return listUn1tOnlineClasses(db, locationId, ctx.zone || DEFAULT_TZ)
+    return listUn1tOnlineClasses(db, locationId, ctx.zone || DEFAULT_TZ, turnNowMs(ctx))
   }
 
   if (toolName === 'list_upcoming_classes') {
@@ -952,10 +957,13 @@ export async function executeBookingTool(toolName, input, ctx) {
       return noBookingSystemAnswer(creds, await bookingSourceState(db, locationId))
     }
     const days = Math.min(7, Math.max(1, Number(input?.days) || 7))
-    const start = Math.floor(Date.now() / 1000)
+    // MIATIME.1: one clock for the window, the "not started" cut and each
+    // row's day: the turn's, which the prompt's "Time now" is rendered from.
+    const nowMs = turnNowMs(ctx)
+    const start = Math.floor(nowMs / 1000)
     const { ok, events } = await fetchUpcomingEvents(creds, { start, end: start + days * 86400, limit: 100 })
     if (!ok) return { error: 'list_failed', message: 'Could not load the timetable just now — offer to hand off.' }
-    return { classes: shapeClassListForAgent(events, Date.now(), MAX_CLASS_LIST, ctx.zone || DEFAULT_TZ) }
+    return { classes: shapeClassListForAgent(events, nowMs, MAX_CLASS_LIST, ctx.zone || DEFAULT_TZ) }
   }
 
   if (toolName === 'book_class') {
@@ -1339,7 +1347,7 @@ export async function executeBookingTool(toolName, input, ctx) {
     // what counts as an unreadable account cannot drift between them.
     const reads = await fanUpcomingBookings(creds, accounts, fetchUserBookingsResult)
 
-    const nowMs = Date.now()
+    const nowMs = turnNowMs(ctx)
     // Shape ONE raw row at a time: same helper, same filtering (still-BOOKED,
     // still in the future, same studio-clock labels), but each shaped row keeps
     // the numeric start it came from — the shaper drops it, since it is not

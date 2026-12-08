@@ -28,7 +28,7 @@
 //   prove (invoices not provided, seam without pastDue, a failed read) is
 //   still_overdue 'unknown', never false.
 // - Nothing the model sees carries capacity, spaces left or a headcount.
-import { formatClassTime } from './dublin-format'
+import { classDayMark, formatClassTime, turnNowMs } from './dublin-format'
 import { DEFAULT_TZ, formatInZone, getLocationZone } from '@/lib/location-time'
 import { logWarn } from '@/lib/log'
 import { MEMBERSHIP_ACTIVE_STATUSES } from '@/lib/un1t-online-map'
@@ -211,6 +211,8 @@ export function shapeUn1tBookingsForAgent(rows, eventsByUn1tId, nowMs, zone = DE
       booking_id: tagUn1tId(id),
       class_name: String(event?.title || '').trim() || 'Class',
       starts_at: formatClassTime(Math.floor(startMs / 1000), zone),
+      // MIATIME.1: today or tomorrow on the studio's calendar; absent after.
+      ...classDayMark(startMs, nowMs, zone),
     })
   }
   out.sort((a, b) => a.startMs - b.startMs)
@@ -223,9 +225,11 @@ export function shapeUn1tBookingsForAgent(rows, eventsByUn1tId, nowMs, zone = DE
  * `full` is `capacity > 0 && bookings_count >= capacity` (a null or 0 capacity
  * is never full). CAPACITY-SECRECY.1: capacity and bookings_count are read
  * here to compute `full` and go no further; they are in no returned object.
- * Rows without an id or a parseable start are dropped. Pure.
+ * Rows without an id or a parseable start are dropped. MIATIME.1: with the
+ * turn's clock (`nowMs`) a class today or tomorrow also carries `day`; with no
+ * clock no row is marked. Pure.
  */
-export function shapeUn1tTimetableForAgent(rows, zone = DEFAULT_TZ) {
+export function shapeUn1tTimetableForAgent(rows, zone = DEFAULT_TZ, nowMs) {
   const out = []
   for (const r of Array.isArray(rows) ? rows : []) {
     const id = rowId(r)
@@ -238,6 +242,7 @@ export function shapeUn1tTimetableForAgent(rows, zone = DEFAULT_TZ) {
       name: String(r?.title || '').trim() || 'Class',
       starts_at: formatClassTime(Math.floor(ms / 1000), zone),
       full: Number.isFinite(capacity) && capacity > 0 && booked >= capacity,
+      ...classDayMark(ms, nowMs, zone),
     })
   }
   return out
@@ -580,20 +585,19 @@ async function withUn1tReminderRun(db, studio, contactIds, rows, out, zone) {
   }
 }
 
-async function readBookingsTool(toolName, db, studio, zone) {
+async function readBookingsTool(toolName, db, studio, zone, nowMs = Date.now()) {
   if (!studio.un1tUserId) {
     return toolName === 'get_my_next_class'
       ? { found: false, account_found: false, message: NO_ACCOUNT_NOTE }
       : { bookings: [], account_found: false, message: NO_ACCOUNT_NOTE }
   }
-  const nowMs = Date.now()
   const res = await loadUn1tBookings(db, studio, nowMs, zone)
   if (res.error) return toolName === 'get_my_next_class' ? { ...READ_FAILED } : { ...LIST_FAILED }
   const stale = res.may_be_stale ? { may_be_stale: true } : {}
   if (toolName === 'get_my_next_class') {
     const next = res.bookings[0]
     if (!next) return { found: false, ...stale, ...(res.may_be_stale ? { message: STALE_NOTE } : {}) }
-    return { found: true, class_name: next.class_name, class_time: next.starts_at, booking_id: next.booking_id, ...stale, ...(res.may_be_stale ? { message: STALE_NOTE } : {}) }
+    return { found: true, class_name: next.class_name, class_time: next.starts_at, ...(next.day ? { day: next.day } : {}), booking_id: next.booking_id, ...stale, ...(res.may_be_stale ? { message: STALE_NOTE } : {}) }
   }
   if (!res.bookings.length) {
     return { bookings: [], ...stale, message: res.may_be_stale ? `No upcoming bookings are showing. ${STALE_NOTE}` : 'No upcoming bookings found for this member.' }
@@ -606,7 +610,7 @@ async function un1tSection(toolName, ctx, studio, zone) {
   if (toolName === 'get_my_membership') return readMembership(db, studio, zone)
   if (toolName === 'get_my_recent_attendance') return readAttendance(db, studio, zone)
   if (toolName === 'get_my_payment_reminder') return readPaymentReminder(db, studio, zone)
-  return readBookingsTool(toolName, db, studio, zone)
+  return readBookingsTool(toolName, db, studio, zone, turnNowMs(ctx))
 }
 
 /** The studio's own zone: the thread's when it is the thread studio, else its location row's. */
@@ -696,7 +700,7 @@ export async function executeUn1tTimetable(input, ctx, studios) {
     try {
       const zone = await zoneFor(ctx, studio)
       if (studio.providerKey === 'glofox') return await glofoxSection('list_upcoming_classes', input, ctx, studio, zone)
-      return await listUn1tOnlineClasses(ctx.db, studio.locationId, zone, Date.now(), { withEventIds: true })
+      return await listUn1tOnlineClasses(ctx.db, studio.locationId, zone, turnNowMs(ctx), { withEventIds: true })
     } catch (err) {
       logWarn(LOG_MODULE, 'timetable read threw', { locationId: studio.locationId, op: 'list_upcoming_classes', status: null, errClass: err?.name })
       return { ...LIST_FAILED_TIMETABLE }

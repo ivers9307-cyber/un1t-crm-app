@@ -168,3 +168,56 @@ describe('TZ.5 America/New_York follows New York', () => {
     expect(executeAccountTool.mock.calls[0][2].zone).toBe('America/New_York')
   })
 })
+
+describe('MIATIME.1: the live turn has one clock', () => {
+  const systemOf = (call) => {
+    const body = JSON.parse(global.fetch.mock.calls[call][1].body)
+    return (Array.isArray(body.system) ? body.system : [{ text: body.system }]).map((b) => b.text).join('\n')
+  }
+
+  it('Dublin at 23:30 UTC in July: the prompt says 00:30 on the 2nd, and tomorrow is the 3rd', async () => {
+    vi.setSystemTime(new Date('2026-07-01T23:30:00Z'))
+    vi.stubGlobal('fetch', vi.fn(async () => text('Yes, 7pm.')))
+    await runChannelAgent(zoneDb({ timezone: 'Europe/Dublin', settings: { enabled: true } }), makeAdapter(), ctx)
+    const sys = systemOf(0)
+    expect(sys).toContain("- Today's date: 2026-07-02 (Thursday 2 July 2026)")
+    expect(sys).toContain('- Time now: 00:30')
+    expect(sys).toContain("- Tomorrow's date: 2026-07-03 (Friday 3 July 2026)")
+  })
+
+  it('New York at the same instant: 19:30 on the 1st, and tomorrow is the 2nd', async () => {
+    vi.setSystemTime(new Date('2026-07-01T23:30:00Z'))
+    vi.stubGlobal('fetch', vi.fn(async () => text('Yes, 7pm.')))
+    await runChannelAgent(zoneDb({ timezone: 'America/New_York', settings: { enabled: true } }), makeAdapter(), ctx)
+    const sys = systemOf(0)
+    expect(sys).toContain("- Today's date: 2026-07-01 (Wednesday 1 July 2026)")
+    expect(sys).toContain('- Time now: 19:30')
+    expect(sys).toContain("- Tomorrow's date: 2026-07-02 (Thursday 2 July 2026)")
+  })
+
+  it('a turn that runs across midnight keeps the clock it started with: same prompt, and the tools get that instant', async () => {
+    // New York, so the turn starts after the test thread's one message (23:29 UTC).
+    const started = new Date('2026-07-02T03:59:30Z') // 23:59:30 on the 1st in New York
+    vi.setSystemTime(started)
+    let calls = 0
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      calls += 1
+      if (calls === 1) {
+        // The model takes a minute: the machine clock is now on the 2nd.
+        vi.setSystemTime(new Date('2026-07-02T04:00:30Z'))
+        return toolUse()
+      }
+      return text('Done.')
+    }))
+    executeAccountTool.mockResolvedValue({ found: false })
+    await runChannelAgent(zoneDb({ timezone: 'America/New_York', settings: { enabled: true } }), makeAdapter(), ctx)
+    // Calls 0 and 1 are the two model calls of the first pass. (This file's
+    // database double answers "a newer message arrived" to every pass, so a
+    // second pass follows; it is a new pass and reads the clock afresh.)
+    expect(global.fetch.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(executeAccountTool.mock.calls[0][2].nowMs).toBe(started.getTime())
+    expect(systemOf(0)).toContain("- Today's date: 2026-07-01 (Wednesday 1 July 2026)")
+    expect(systemOf(0)).toContain('- Time now: 23:59')
+    expect(systemOf(1)).toBe(systemOf(0))
+  })
+})

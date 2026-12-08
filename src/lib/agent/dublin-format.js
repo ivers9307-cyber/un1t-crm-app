@@ -11,7 +11,7 @@
 // zone, carried on the tool context as ctx.zone), no longer Dublin for every
 // studio. The file keeps its name (renaming it is churn); the Intl options are
 // unchanged, so a Europe/Dublin label is byte-identical to before.
-import { DEFAULT_TZ } from '@/lib/location-time'
+import { DEFAULT_TZ, addDaysISO, dayStrIn } from '@/lib/location-time'
 
 const CLASS_TIME_OPTS = {
   weekday: 'short',
@@ -49,4 +49,50 @@ function classTimeParts(date, zone) {
     _fmts.set(zone, f)
   }
   return f.formatToParts(date)
+}
+
+// MIATIME.1: which day a class is on, worked out here and never by the model.
+//
+// The label says "Sun 14 Jun, 08:00"; whether that is today, tomorrow or later
+// was left to the model, counting from a prompt that gave the date and no time
+// of day. The nightly reviewer's largest theme was a muddled date. The day is
+// now a field on the row, counted on the studio's calendar from the turn's own
+// clock (the one the prompt's "Time now" line is rendered from).
+
+/**
+ * 'today' or 'tomorrow' when the class starts on that calendar day in the
+ * studio's zone, else null (a later day, an earlier day, or no usable clock).
+ * Calendar days, not hours: 23:50 to 00:10 is tomorrow. Pure.
+ * @param {number} startMs the class start, epoch ms
+ * @param {number} nowMs the turn's clock, epoch ms
+ * @param {string} [zone] the studio's IANA zone
+ * @returns {'today'|'tomorrow'|null}
+ */
+export function classDayWord(startMs, nowMs, zone = DEFAULT_TZ) {
+  if (typeof startMs !== 'number' || typeof nowMs !== 'number') return null
+  if (!Number.isFinite(startMs) || !Number.isFinite(nowMs)) return null
+  const today = dayStrIn(nowMs, zone)
+  const day = dayStrIn(startMs, zone)
+  if (day === today) return 'today'
+  if (day === addDaysISO(today, 1)) return 'tomorrow'
+  return null
+}
+
+/**
+ * The field to spread into a class or booking row: `{ day: 'today' }`,
+ * `{ day: 'tomorrow' }`, or nothing for any other day. A row with no `day` is
+ * on a later date; the prompt says so in the same words. Pure.
+ */
+export function classDayMark(startMs, nowMs, zone = DEFAULT_TZ) {
+  const day = classDayWord(startMs, nowMs, zone)
+  return day ? { day } : {}
+}
+
+/**
+ * The clock a tool reads: the turn's own (`ctx.nowMs`, set once when the turn
+ * builds its prompt) so a row's day and the prompt's "Today's date" can never
+ * disagree across midnight; the machine's when a caller has no turn.
+ */
+export function turnNowMs(ctx) {
+  return typeof ctx?.nowMs === 'number' && Number.isFinite(ctx.nowMs) ? ctx.nowMs : Date.now()
 }

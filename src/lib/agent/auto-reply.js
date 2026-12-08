@@ -23,7 +23,7 @@ import { sendTextMessage, sendInteractiveOptions, sendTypingIndicator, sendCtaUr
 import { recordAgentDecision, compactDecisionMeta } from './decision-log'
 import { handoffCategoryOf } from './handoff-category'
 import { newTurnMeasure, noteModelCall } from './turn-measure'
-import { todayStrIn, zoneOfLocation } from '@/lib/location-time'
+import { dayStrIn, zoneOfLocation } from '@/lib/location-time'
 import { sendPushToRolesAtLocation, sendPushToInboxStaffAtLocation } from '@/lib/push'
 import { MANAGER_ROLES } from '@/lib/schemas'
 import { isWhatsAppStaffAuthored } from '@/lib/whatsapp-staff-sources'
@@ -1015,6 +1015,11 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
     // block; the volatile suffix (today + identity override) stays uncached.
     // MIAHATCH.2 — these are TODAY's options; a turn whose plan is not today's
     // block adds the plan's (settleTurn below).
+    // MIATIME.1: the turn's one clock. The prompt's date, time and tomorrow
+    // and every class row's day (toolCtx.nowMs) are counted from this instant,
+    // so they cannot disagree when a turn runs across midnight; and the
+    // prompt's uncached suffix is the same bytes on every call of the turn.
+    const turnClockMs = Date.now()
     const systemOpts = {
       voiceReply: false, // VOICESTUDIO.1 — set by the voice gate below
       businessName: branding.companyName,
@@ -1035,7 +1040,9 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
       // location settings blob, NOT settings.customer_agent — the inbox
       // composer shares the same sets.
       cardSets: adapter.name === 'whatsapp' ? (loc?.settings?.wa_card_sets || []) : [],
-      today: todayStrIn(zone),
+      today: dayStrIn(turnClockMs, zone),
+      nowMs: turnClockMs,
+      zone,
       // Tell the model "already verified — don't re-ask" for a phone match OR a
       // still-fresh prior (quiz) verification, so a returning member isn't
       // re-quizzed inside the 30-day window. (Tools already honour the stored
@@ -1069,6 +1076,8 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
       locationId,
       // TZ.5 — the studio's zone: class labels and event "today" in the tools.
       zone,
+      // MIATIME.1: the turn's clock, the one the prompt is rendered from.
+      nowMs: turnClockMs,
       channel: adapter.name,
       nameHint: (nameCol && conv?.[nameCol]) || null,
       // AGENT-HANDS.1 — booking tools read the autonomy mode +

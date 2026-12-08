@@ -218,7 +218,7 @@ describe('shapeUn1tBookingsForAgent', () => {
     ]
     const out = shapeUn1tBookingsForAgent(rows, events, NOW, 'Europe/Dublin')
     expect(out).toEqual([
-      { booking_id: 'un1t:b1', class_name: 'HYROX', starts_at: formatClassTime(Math.floor((NOW + DAY) / 1000), 'Europe/Dublin') },
+      { booking_id: 'un1t:b1', class_name: 'HYROX', starts_at: formatClassTime(Math.floor((NOW + DAY) / 1000), 'Europe/Dublin'), day: 'tomorrow' },
       { booking_id: 'un1t:b2', class_name: 'Strength', starts_at: formatClassTime(Math.floor((NOW + 2 * DAY) / 1000), 'Europe/Dublin') },
     ])
   })
@@ -412,7 +412,7 @@ describe('executeUn1tRead: bookings and next class', () => {
     expect(fetchLiveUn1tBookings).toHaveBeenCalledWith(db, { locationId: HATCH, un1tUserId: USER })
     expect(out).toEqual({
       bookings: [
-        { booking_id: 'un1t:b1', class_name: 'HYROX', starts_at: formatClassTime(Math.floor((NOW + DAY) / 1000), 'Europe/Dublin') },
+        { booking_id: 'un1t:b1', class_name: 'HYROX', starts_at: formatClassTime(Math.floor((NOW + DAY) / 1000), 'Europe/Dublin'), day: 'tomorrow' },
         { booking_id: 'un1t:b2', class_name: 'Strength', starts_at: formatClassTime(Math.floor((NOW + 2 * DAY) / 1000), 'Europe/Dublin') },
       ],
     })
@@ -499,7 +499,7 @@ describe('executeUn1tRead: bookings and next class', () => {
   it('get_my_next_class: the soonest booking, in the same shape as the Glofox answer', async () => {
     fetchLiveUn1tBookings.mockResolvedValue({ ok: true, rows: liveRows })
     const out = await executeUn1tRead('get_my_next_class', {}, ctxFor(fakeDb(tables())), [hatchStudio])
-    expect(out).toEqual({ found: true, class_name: 'HYROX', class_time: formatClassTime(Math.floor((NOW + DAY) / 1000), 'Europe/Dublin'), booking_id: 'un1t:b1' })
+    expect(out).toEqual({ found: true, class_name: 'HYROX', class_time: formatClassTime(Math.floor((NOW + DAY) / 1000), 'Europe/Dublin'), day: 'tomorrow', booking_id: 'un1t:b1' })
     fetchLiveUn1tBookings.mockResolvedValue({ ok: true, rows: [] })
     expect(await executeUn1tRead('get_my_next_class', {}, ctxFor(fakeDb(tables())), [hatchStudio])).toEqual({ found: false })
   })
@@ -914,7 +914,9 @@ describe('list_upcoming_classes in a un1t block', () => {
     expect(out.classes.map((c) => c.name)).toEqual(['HYROX', 'Strength', 'Mobility'])
     expect(out.classes.map((c) => c.full)).toEqual([true, false, false])
     expect(out.classes.map((c) => c.event_id)).toEqual(['un1t:e1', 'un1t:e2', 'un1t:e3'])
-    for (const item of out.classes) expect(Object.keys(item)).toEqual(['event_id', 'name', 'starts_at', 'full'])
+    // MIATIME.1: `day` is the one optional field: the class 24 hours on is tomorrow.
+    for (const item of out.classes) expect(Object.keys(item).filter((k) => k !== 'day')).toEqual(['event_id', 'name', 'starts_at', 'full'])
+    expect(out.classes.map((c) => c.day)).toEqual(['tomorrow', undefined, undefined])
     expect(JSON.stringify(out)).not.toMatch(/capacity|bookings_count|limited/)
     const read = db.calls.find((c) => c.table === 'un1t_events' && c.cols !== 'synced_at')
     expect(read.cols).toBe('un1t_id, title, starts_at, capacity, bookings_count')
@@ -959,5 +961,42 @@ describe('list_upcoming_classes in a un1t block', () => {
     // (The failed-read handoff is the existing no_booking_system message.)
     const out = await run(fakeDb(tables()), readTurn)
     expect(JSON.stringify(out)).not.toMatch(/[–—]/)
+  })
+})
+
+describe('MIATIME.1: the un1t reads count the day from the turn clock (ctx.nowMs)', () => {
+  // The machine clock is NOW: 13:00 on 18 October in Dublin. The turn's clock
+  // is twelve hours on, 01:00 on the 19th, so the class at 13:00 on the 19th
+  // is today, not tomorrow.
+  const TURN = NOW + DAY / 2
+  const readTurn = { block: 'un1t_read', answerable: [hatchStudio], channel: 'whatsapp', un1tWrites: false }
+  const live = [{ id: 'b1', event_id: 'e1', status: 'booked' }, { id: 'b2', event_id: 'e2', status: 'booked' }]
+
+  it('a member bookings list and the next class', async () => {
+    fetchLiveUn1tBookings.mockResolvedValue({ ok: true, rows: live })
+    const list = await executeUn1tRead('list_my_upcoming_bookings', {}, ctxFor(fakeDb(tables()), { nowMs: TURN }), [hatchStudio])
+    expect(list.bookings.map((b) => b.day)).toEqual(['today', 'tomorrow'])
+    const next = await executeUn1tRead('get_my_next_class', {}, ctxFor(fakeDb(tables()), { nowMs: TURN }), [hatchStudio])
+    expect(next).toMatchObject({ found: true, class_name: 'HYROX', day: 'today' })
+  })
+
+  it('with no turn clock they count from the machine clock', async () => {
+    fetchLiveUn1tBookings.mockResolvedValue({ ok: true, rows: live })
+    const list = await executeUn1tRead('list_my_upcoming_bookings', {}, ctxFor(fakeDb(tables())), [hatchStudio])
+    expect(list.bookings.map((b) => b.day)).toEqual(['tomorrow', undefined])
+  })
+
+  it('the timetable', async () => {
+    const out = await executeBookingTool('list_upcoming_classes', {}, ctxFor(fakeDb(tables()), { turn: readTurn, nowMs: TURN }))
+    expect(out.classes.map((c) => [c.name, c.day])).toEqual([['HYROX', 'today'], ['Strength', 'tomorrow'], ['Mobility', undefined]])
+  })
+
+  it('the Glofox half of a two-studio turn is handed the same clock', async () => {
+    executeBookingTool.mockResolvedValueOnce({ classes: [] })
+    const db = fakeDb({ ...tables(), locations: [{ id: STILL, timezone: 'Europe/Dublin' }] })
+    const dual = ctxFor(db, { nowMs: TURN, turn: { block: 'un1t_read_dual', answerable: [hatchStudio, stillStudio], channel: 'whatsapp', un1tWrites: false } })
+    await executeUn1tTimetable({}, dual, [hatchStudio, stillStudio])
+    const glofoxCall = executeBookingTool.mock.calls.find((c) => c[2].locationId === STILL)
+    expect(glofoxCall[2].nowMs).toBe(TURN)
   })
 })

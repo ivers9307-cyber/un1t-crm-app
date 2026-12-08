@@ -16,6 +16,8 @@
 // human. Using a sentinel keeps escalation deterministic and
 // unit-testable without a tool-call round-trip.
 
+import { addDaysISO, dayStrIn, timeLabelIn } from '@/lib/location-time'
+
 export const HANDOFF_PREFIX = '[[HANDOFF]]'
 
 // AGENT-UX.1 — tap-choice sentinel. The model ends a reply with one
@@ -599,6 +601,32 @@ function todayWithWeekday(today) {
   return `${today} (${label.replace(/,/g, '')})`
 }
 
+// MIATIME.1: the time of day, and tomorrow.
+//
+// Context gave the date and its weekday and nothing else, so "are you open
+// now?", "anything on tonight?" and "tomorrow" late in the evening were the
+// model's own arithmetic. With the turn's clock (`nowMs`) and the studio's zone
+// Context also carries the time, tomorrow's date, and one line on how to use
+// them and what the `day` field on a class or booking row means (the rows get
+// it from classDayMark, counted from the same clock).
+//
+// All of it is in the uncached suffix and only when the caller passes a clock:
+// a prompt built without one is byte for byte what it was, the two captured
+// prompt fixtures included.
+export const TIME_NOW_RULE = '- Read "today", "tonight", "tomorrow" and weekday names against the three lines above. In a tool result, a class or booking with the day mark "today" or "tomorrow" is on that day. One with no day mark is on a later date: give its date, never "today" or "tomorrow". Before you say something is open, on now or still to come today, compare its time with Time now. Your tools list only classes that have not started.'
+
+/**
+ * The turn's clock for Context, or null when the caller gave none: `nowMs` a
+ * finite number and `zone` a string. Pure.
+ * @returns {{ today: string, time: string }|null}
+ */
+function turnClock(nowMs, zone) {
+  if (typeof nowMs !== 'number' || !Number.isFinite(nowMs)) return null
+  if (typeof zone !== 'string' || !zone) return null
+  const time = timeLabelIn(new Date(nowMs).toISOString(), zone)
+  return time ? { today: dayStrIn(nowMs, zone), time } : null
+}
+
 // VOICEREPLY.1 — added to the volatile (uncached) prompt suffix on a turn
 // whose newest inbound is a voice note, so the reply is written to be spoken.
 export const VOICE_REPLY_PROMPT_LINE = '## This reply will be spoken\nThe customer sent a voice note, so your reply will be sent as a voice note. Write it as you would say it: short and conversational, no emoji, no lists or bullet points, no bold, and spell times the way you would say them. A booking link or buttons are still fine: they are sent as text after the voice note.'
@@ -653,7 +681,11 @@ export const VOICE_NOTES_PROMPT_SECTION = '## Voice notes\nMessages that begin "
  * @returns {{ stable: string, volatile: string }}
  */
 export function buildCustomerSystemPromptParts(opts = {}) {
-  const { businessName, locationName, tone, extraRules, knowledge, cardSets, today, agentName, membershipUrl, membershipSource } = opts
+  const { businessName, locationName, tone, extraRules, knowledge, cardSets, agentName, membershipUrl, membershipSource } = opts
+  // MIATIME.1: the turn's clock, when the caller passes one. `today` stays the
+  // caller's when given (the live turn derives both from one instant).
+  const clock = turnClock(opts.nowMs, opts.zone)
+  const today = opts.today || clock?.today || null
   // MIAORG.1 Task 5 — `bookings` false selects the no-booking rules; absent or
   // true is the Glofox render, byte-identical to before (bookingUrl ignored).
   const bookings = opts.bookings !== false
@@ -704,6 +736,11 @@ export function buildCustomerSystemPromptParts(opts = {}) {
   if (businessName) ctx.push(`- Business: ${businessName}`)
   if (locationName) ctx.push(`- Studio: ${locationName}`)
   if (today) ctx.push(`- Today's date: ${todayWithWeekday(today)}`)
+  if (clock && today) {
+    ctx.push(`- Time now: ${clock.time} (24-hour, on the studio's clock)`)
+    ctx.push(`- Tomorrow's date: ${todayWithWeekday(addDaysISO(today, 1))}`)
+    ctx.push(TIME_NOW_RULE)
+  }
   if (ctx.length) volatileParts.push('## Context\n' + ctx.join('\n'))
   // VOICEREPLY.1 — the reply will be spoken: uncached suffix only, so the
   // cached prompt is byte-identical on every other turn.
