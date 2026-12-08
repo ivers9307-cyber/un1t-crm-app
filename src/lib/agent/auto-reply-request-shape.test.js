@@ -159,7 +159,10 @@ describe('MIAPREFILL.1 — every request Mia sends ends on a user turn', () => {
     const db = shapeDb({
       conv: CONV,
       historyReads: [[A], [R, B, A]],
-      lateReads: [[{ id: 'm-b', message_type: 'text', body: B.body }], []],
+      // MIABURST.1: the turn now looks for a newer message just before it
+      // sends, and would hold the reply. Here B lands after that look (the
+      // first read finds nothing) and is found by the sweep after the send.
+      lateReads: [[], [{ id: 'm-b', message_type: 'text', body: B.body }], []],
       calls,
     })
 
@@ -188,7 +191,10 @@ describe('MIAPREFILL.1 — every request Mia sends ends on a user turn', () => {
     const db = shapeDb({
       conv: CONV,
       historyReads: [[A], [R2, R, B, A]],
-      lateReads: [[{ id: 'm-b', message_type: 'text', body: B.body }], []],
+      // MIABURST.1: the turn now looks for a newer message just before it
+      // sends, and would hold the reply. Here B lands after that look (the
+      // first read finds nothing) and is found by the sweep after the send.
+      lateReads: [[], [{ id: 'm-b', message_type: 'text', body: B.body }], []],
       calls: [],
     })
 

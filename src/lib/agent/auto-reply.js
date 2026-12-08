@@ -94,6 +94,7 @@ import { isBsuid } from '@/lib/whatsapp-address'
 import { agentReplyPatch, handoffRequestPatch } from '@/lib/inbox-state'
 import { withActionOutcome } from './action-status'
 import { openRequestsBlockFor } from './open-requests'
+import { mayDropDraft } from './draft-drop'
 
 // MIA-SONNET5 — Claude Sonnet 5. Reaches previous Opus-tier quality on
 // agentic work, and Mia was unusually cheap to migrate: she never sent
@@ -452,6 +453,19 @@ export async function runChannelAgent(db, adapter, ctx) {
   // (their webhook lost the concurrency claim and bailed), run another turn
   // so that message gets answered. Bounded; each re-run reads fresh history.
   let reruns = 0
+  // MIABURST.1 — the pass wrote a reply, found a newer message before sending
+  // it and had changed nothing, so the reply was not sent. Run again on the
+  // whole history and answer once. This is one of the turn's reruns, and the
+  // only draft the turn drops (keepDraft): every later pass sends what it writes.
+  if (result?.handled === true && result.action === 'draft_dropped') {
+    reruns++
+    trace.measure.reruns = reruns
+    trace.measure.draftsDropped = 1
+    console.warn('[radar-agent] reply not sent, a newer message arrived: answering both at once', JSON.stringify({
+      channel: adapter.name, conversationId: ctx?.conversationId || null,
+    }))
+    result = await runChannelAgentInner(db, adapter, { ...ctx, deadlineMs, keepDraft: true }, trace)
+  }
   while (
     reruns < MAX_MISSED_INBOUND_RERUNS &&
     // MIAQUIET.1 — a turn that chose silence saw the same history a reply did,
@@ -477,7 +491,7 @@ export async function runChannelAgent(db, adapter, ctx) {
     }))
     // MIAPREFILL.1 — tell the rerun what the last pass already answered, so
     // the missed message is placed after Mia's reply, not before it.
-    result = await runChannelAgentInner(db, adapter, { ...ctx, deadlineMs, answeredThroughIso }, trace)
+    result = await runChannelAgentInner(db, adapter, { ...ctx, deadlineMs, answeredThroughIso, keepDraft: true }, trace)
   }
 
   if (result?.handled === false) {
@@ -605,7 +619,9 @@ function takeoverCheckFailed(adapter, conversationId, stage, err) {
 }
 
 async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
-  const { conversationId, locationId, recipient, contactId, connection, answeredThroughIso = null, voiceTranscript = null, deadlineMs = null } = ctx
+  const { conversationId, locationId, recipient, contactId, connection, answeredThroughIso = null, voiceTranscript = null, deadlineMs = null, keepDraft = false } = ctx
+  // MIABURST.1 — the tools THIS pass calls start here (the trace spans the turn).
+  const passToolsFrom = Array.isArray(trace?.tools) ? trace.tools.length : 0
   // VOICENOTE.1 — a voice note the webhook transcribed clearly is the text it
   // says for the whole turn; any other voice note stays 'audio'.
   const voiceOk = ctx.messageType === 'audio' && voiceTranscript?.status === 'ok' && String(voiceTranscript.text || '').trim()
@@ -1691,6 +1707,18 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
         if (quietErr) logError('agent', 'no-reply waiting clear failed', { conversationId, error: quietErr.message })
       }
       return { handled: true, action: 'no_reply', reason: safe ? 'no_reply_needed' : 'no_reply_left_waiting', lastInboundSeenIso }
+    }
+
+    // MIABURST.1 — the customer wrote again while this reply was being
+    // written. If this pass only read (nothing booked, filed or sent), the
+    // reply is not sent: the wrapper runs the turn again on the whole history
+    // and the customer gets one answer to everything they said. A read that
+    // fails answers "nothing newer" (hasInboundAfter), so the reply goes out.
+    if (mayDropDraft({
+      keepDraft, seenIso: lastInboundSeenIso, deadlineMs, nowMs: Date.now(), minLeftMs: RERUN_MIN_TIME_LEFT_MS,
+      toolNames: (trace?.tools || []).slice(passToolsFrom).map((t) => t?.name),
+    }) && await hasInboundAfter(db, adapter, conversationId, lastInboundSeenIso)) {
+      return { handled: true, action: 'draft_dropped', reason: 'newer_message', lastInboundSeenIso }
     }
 
     const replyVoice = voiceTrigger
