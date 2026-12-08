@@ -34,6 +34,21 @@ describe('the model list', () => {
   })
 })
 
+describe('which model a job runs on', () => {
+  it('the agent runs on the current Sonnet', () => {
+    expect(MODEL_FOR.mia).toBe('claude-sonnet-5-5')
+  })
+
+  it('the jobs no test set can judge yet stay where they were', () => {
+    expect(MODEL_FOR.followups).toBe('claude-sonnet-5')
+    expect(MODEL_FOR.approvalSuggest).toBe('claude-sonnet-5')
+  })
+
+  it('the sequence builder forces a tool, so it stays on a model that allows it', () => {
+    expect(modelRefuses(MODEL_FOR.sequenceBuilder, REFUSES.FORCED_TOOL_CHOICE)).toBe(false)
+  })
+})
+
 describe('modelPrice', () => {
   it('prices Sonnet 5 and 5.5 at $2 in and $10 out', () => {
     expect(modelPrice('claude-sonnet-5')).toMatchObject({ inputCents: 200, outputCents: 1000, listed: true })
@@ -63,9 +78,17 @@ describe('modelPrice', () => {
 })
 
 describe('modelRefuses', () => {
+  it('knows which models check that thinking is sent back to the conversation it came from', () => {
+    expect(modelRefuses('claude-sonnet-5-5', REFUSES.THINKING_AFTER_EDIT)).toBe(true)
+    expect(modelRefuses('claude-opus-5-5', REFUSES.THINKING_AFTER_EDIT)).toBe(true)
+    expect(modelRefuses('claude-sonnet-5', REFUSES.THINKING_AFTER_EDIT)).toBe(false)
+    expect(modelRefuses('claude-sonnet-4-6', REFUSES.THINKING_AFTER_EDIT)).toBe(false)
+  })
+
   it('knows what the newest Sonnet refuses', () => {
     expect(modelRefuses('claude-sonnet-5-5', REFUSES.FORCED_TOOL_CHOICE)).toBe(true)
     expect(modelRefuses('claude-sonnet-5-5', REFUSES.THINKING_DISABLED)).toBe(true)
+    expect(modelRefuses('claude-sonnet-5-5', REFUSES.SAMPLING_PARAMETERS)).toBe(true)
     expect(modelRefuses('claude-sonnet-5', REFUSES.FORCED_TOOL_CHOICE)).toBe(false)
     expect(modelRefuses('claude-sonnet-4-6', REFUSES.BUDGET_TOKENS)).toBe(false)
     expect(modelRefuses('not-a-model', REFUSES.BUDGET_TOKENS)).toBe(false)
