@@ -17,7 +17,8 @@ const verifyMcpToken = vi.fn(async () => null)
 vi.mock('@/lib/mcp/auth', () => ({ verifyMcpToken: (...a) => verifyMcpToken(...a) }))
 
 import * as route from './route.js'
-import { buildMcpServer } from '@/lib/mcp/server'
+import { buildMcpServer, mcpHandlerOptions } from '@/lib/mcp/server'
+import { MCP_INSTRUCTIONS } from '@/lib/mcp/instructions'
 
 beforeEach(() => {
   authed.mockClear()
@@ -54,7 +55,14 @@ describe('/api/mcp', () => {
     expect(await res.text()).toBe('mcp')
     expect(authed).toHaveBeenCalledWith(req)
 
-    expect(createMcpHandler).toHaveBeenCalledWith(buildMcpServer, { serverInfo: { name: 'repset-crm', version: '1' } })
+    // MCPLISTEN.1 — the route builds the handler with the one set of options:
+    // nothing a client can subscribe to, and the instructions.
+    expect(createMcpHandler).toHaveBeenCalledWith(buildMcpServer, mcpHandlerOptions())
+    expect(mcpHandlerOptions()).toEqual({
+      serverInfo: { name: 'repset-crm', version: '1' },
+      capabilities: { tools: { listChanged: false } },
+      instructions: MCP_INSTRUCTIONS,
+    })
     const [handler, verify, opts] = withMcpAuth.mock.calls[0]
     expect(handler).toBe(inner)
     expect(opts).toEqual({

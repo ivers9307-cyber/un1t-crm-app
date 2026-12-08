@@ -25,6 +25,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A WhatsApp template variable is a contact field name or a typed value `{ text }` (`whatsapp-variable-values.js`); typed text is never read as a contact column.
 - Tool bodies have two doors (MCP's `runTool`, the studio agents' `tool-door.js`): take the studio and contact reach from `ctx`, keep `mcp_tool_calls` MCP-only and `agent_tool_calls` door-only, and never let a door widen access.
 - A staff MCP write tool calls the web route's own lib function (`contact-update.js`, `deal-stage-move.js`, `pipeline-cold.js`, `time-off-request.js`), never a copy of its rules; a tool may narrow who or what, never widen.
+- The MCP server offers nothing a client can subscribe to (`tools.listChanged: false`, in `mcpHandlerOptions`): a subscription is a stream held open until the function is cut off. Its instructions to clients live in `src/lib/mcp/instructions.js`.
 - A new `public` function is executable by `service_role` only; grant `authenticated` explicitly when a client calls it.
 - A new `public` table, view or sequence is closed to every client session; grant named privileges to `authenticated` only when a client reads it.
 - `getCurrentUser()` carries only `USER_PROFILE_COLUMNS` and `CLIENT_LOCATION_COLUMNS`; read anything else fresh by id.

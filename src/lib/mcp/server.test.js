@@ -13,8 +13,9 @@ vi.mock('@/lib/agent-tools/registry', async (importOriginal) => {
 
 import { TOOLS } from '@/lib/agent-tools'
 import {
-  buildAuthedHandler, buildMcpServer, isCanonicalHost, protectedResourceGET, protectedResourceOPTIONS,
+  buildAuthedHandler, buildMcpServer, isCanonicalHost, mcpHandlerOptions, protectedResourceGET, protectedResourceOPTIONS,
 } from './server.js'
+import { MCP_INSTRUCTIONS } from './instructions.js'
 
 function fakeServer() {
   const registered = []
@@ -64,7 +65,7 @@ describe('buildMcpServer', () => {
 describe('buildMcpServer under the real mcp-handler', () => {
   async function rpc(body, auth) {
     const { createMcpHandler } = await import('mcp-handler')
-    const handler = createMcpHandler(buildMcpServer, { serverInfo: { name: 'repset-crm', version: '1' } })
+    const handler = createMcpHandler(buildMcpServer, mcpHandlerOptions())
     const req = new Request('https://crm.repset.ie/api/mcp', {
       method: 'POST',
       headers: {
@@ -94,6 +95,117 @@ describe('buildMcpServer under the real mcp-handler', () => {
     expect(runTool).toHaveBeenCalledTimes(1)
     expect(runTool.mock.calls[0][2]).toEqual(authInfo)
     expect(out.result.content[0].text).toBe(JSON.stringify({ n: 1 }))
+  })
+
+  it('says at the handshake that its tool list never changes, and sends the instructions', async () => {
+    const out = await rpc({
+      method: 'initialize',
+      params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'a-client', version: '1' } },
+    })
+    expect(out.result.serverInfo.name).toBe('repset-crm')
+    expect(out.result.capabilities.tools.listChanged).toBe(false)
+    expect(out.result.instructions).toBe(MCP_INSTRUCTIONS)
+  })
+
+  it('offers nothing a client could subscribe to', async () => {
+    const out = await rpc({
+      method: 'initialize',
+      params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'a-client', version: '1' } },
+    })
+    const { capabilities } = out.result
+    expect(capabilities.prompts?.listChanged).not.toBe(true)
+    expect(capabilities.resources?.listChanged).not.toBe(true)
+    expect(capabilities.resources?.subscribe).not.toBe(true)
+  })
+})
+
+// MCPLISTEN.1 — a client on the 2026-07-28 protocol asks to be told when the
+// tool list changes (`subscriptions/listen`). While the server said the list
+// could change, that request was answered with a stream that never ended, and
+// the platform cut it at the route's 120 seconds, every two minutes, for every
+// connected client. The list is fixed per deployment, so the server says so
+// and the request ends at once.
+describe('a subscription request on the 2026-07-28 protocol', () => {
+  const MODERN = '2026-07-28'
+
+  function modernRequest(method, params = {}) {
+    return new Request('https://crm.repset.ie/api/mcp', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'mcp-protocol-version': MODERN,
+        'mcp-method': method,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 7,
+        method,
+        params: {
+          ...params,
+          _meta: {
+            'io.modelcontextprotocol/protocolVersion': MODERN,
+            'io.modelcontextprotocol/clientCapabilities': {},
+            'io.modelcontextprotocol/clientInfo': { name: 'a-client', version: '1' },
+          },
+        },
+      }),
+    })
+  }
+
+  const listenRequest = (notifications) => modernRequest('subscriptions/listen', { notifications })
+
+  /** The whole body, or a refusal when the stream is still open after `ms`. */
+  async function bodyWithin(res, ms = 1500) {
+    let timer
+    const held = new Promise((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('the stream was held open')), ms)
+    })
+    try {
+      return await Promise.race([res.text(), held])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  const frames = (text) => text.split('\n').filter((l) => l.startsWith('data: ')).map((l) => JSON.parse(l.slice(6)))
+
+  it('is acknowledged with nothing to watch and completed at once, never held open', async () => {
+    const { createMcpHandler } = await import('mcp-handler')
+    const handler = createMcpHandler(buildMcpServer, mcpHandlerOptions())
+
+    const res = await handler(listenRequest({ toolsListChanged: true }))
+    expect(res.status).toBe(200)
+
+    const sent = frames(await bodyWithin(res))
+    expect(sent[0].method).toBe('notifications/subscriptions/acknowledged')
+    expect(sent[0].params.notifications).toEqual({})
+    expect(sent.at(-1).id).toBe(7)
+    expect(sent.at(-1).result.resultType).toBe('complete')
+  })
+
+  it('tells a client that discovers the server the same thing: a fixed tool list, and the instructions', async () => {
+    const { createMcpHandler } = await import('mcp-handler')
+    const handler = createMcpHandler(buildMcpServer, mcpHandlerOptions())
+
+    const res = await handler(modernRequest('server/discover'))
+    expect(res.status).toBe(200)
+    const text = await bodyWithin(res)
+    const out = frames(text)[0] ?? JSON.parse(text)
+    expect(out.result.capabilities.tools.listChanged).toBe(false)
+    expect(out.result.instructions).toBe(MCP_INSTRUCTIONS)
+  })
+
+  it('completes at once whatever the client asks to watch', async () => {
+    const { createMcpHandler } = await import('mcp-handler')
+    const handler = createMcpHandler(buildMcpServer, mcpHandlerOptions())
+
+    const res = await handler(listenRequest({
+      toolsListChanged: true, promptsListChanged: true, resourcesListChanged: true,
+    }))
+    const sent = frames(await bodyWithin(res))
+    expect(sent[0].params.notifications).toEqual({})
+    expect(sent.at(-1).result.resultType).toBe('complete')
   })
 })
 
