@@ -23,6 +23,18 @@ export default function KnowledgeSection({ onCountChange } = {}) {
   // The entry being typed in stays listed until its blur save, even if the edit stops it matching.
   const [editingId, setEditingId] = useState(null)
 
+  // MIAGAPS.1 — arriving from "Write a note" on the analytics page
+  // (?note=<entry id>): that entry stays listed whatever the filter says, is
+  // scrolled to, and its answer box takes the cursor.
+  const [noteId] = useState(() => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('note')))
+  useEffect(() => {
+    if (!loaded || !noteId || !entries.some(e => e.id === noteId)) return
+    setEditingId(noteId)
+    const el = document.getElementById(`knowledge-entry-${noteId}`)
+    el?.scrollIntoView?.({ block: 'center' })
+    el?.querySelector('textarea')?.focus()
+  }, [loaded]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // The menu count appears once the read has succeeded, never as 0 before it.
   useEffect(() => { if (loaded) onCountChange?.(entries.length) }, [loaded, entries.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -133,7 +145,12 @@ export default function KnowledgeSection({ onCountChange } = {}) {
 
       <div className="space-y-3">
         {shown.map(entry => (
-          <div key={entry.id} className="border border-un1t-border rounded-lg p-4">
+          <div key={entry.id} id={`knowledge-entry-${entry.id}`} className="border border-un1t-border rounded-lg p-4">
+            {entry.id === noteId && !entry.enabled && (
+              <p className="text-xs text-un1t-muted mb-2">
+                A draft from a question Mia could not answer. It is switched off. Write the answer, check the title names nobody, then tick &quot;on&quot;.
+              </p>
+            )}
             <div className="flex items-center gap-2 mb-2">
               <select value={entry.category}
                 onChange={e => persist(entry.id, { category: e.target.value })}

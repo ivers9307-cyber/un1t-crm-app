@@ -1532,6 +1532,28 @@ describe('CustomerAgentClient — knowledge search and filter (MIASETTINGS.3c)',
     await waitFor(() => expect(titles()).toEqual(['Parking']))
   })
 
+  // MIAGAPS.1 — "Write a note" on the analytics page lands here with ?note=<id>.
+  it('MIAGAPS.1: a draft opened from "Write a note" is marked, and stays listed under a filter', async () => {
+    window.history.replaceState(null, '', '/settings/customer-agent?section=knowledge&note=k9')
+    mockFetch([GOOD])
+    const inner = global.fetch
+    const DRAFT = { id: 'k9', category: 'faq', title: 'is there parking at the studio', content: '', enabled: false }
+    global.fetch = vi.fn(async (url, init) => {
+      if (String(url) === '/api/agent/knowledge' && !init?.method) return reply(200, { success: true, entries: [...ENTRIES, DRAFT] })
+      return inner(url, init)
+    })
+    render(<CustomerAgentClient canEdit />)
+    await screen.findByDisplayValue('is there parking at the studio')
+    expect(screen.getByText(/A draft from a question Mia could not answer/)).toBeTruthy()
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search knowledge' }), { target: { value: 'opening' } })
+    expect(titles()).toEqual(['Opening hours', 'Parking', 'is there parking at the studio'])
+  })
+
+  it('MIAGAPS.1: no note in the address, no draft line', async () => {
+    await openKnowledge()
+    expect(screen.queryByText(/A draft from a question Mia could not answer/)).toBeNull()
+  })
+
   it('MIASETTINGS.3c fix: no count in the menu until the knowledge read succeeds', async () => {
     mockFetch([GOOD])
     const inner = global.fetch

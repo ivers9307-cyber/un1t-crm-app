@@ -145,6 +145,21 @@ describe('compactDecisionMeta', () => {
   })
 })
 
+describe('compactDecisionMeta handoff_category (MIAGAPS.1)', () => {
+  it('stores a category from the fixed list', () => {
+    expect(compactDecisionMeta({ handoffCategory: 'knowledge_gap' })).toEqual({ handoff_category: 'knowledge_gap' })
+  })
+  it('stores nothing for a word outside the list, or none', () => {
+    expect(compactDecisionMeta({ handoffCategory: 'made_up' })).toBeNull()
+    expect(compactDecisionMeta({ handoffCategory: '' })).toBeNull()
+    expect(compactDecisionMeta({})).toBeNull()
+  })
+  it('sits beside the rest of the trace', () => {
+    const meta = compactDecisionMeta({ stopReason: 'end_turn', iterations: 1, handoffCategory: 'account' })
+    expect(meta).toEqual({ stop_reason: 'end_turn', iterations: 1, handoff_category: 'account' })
+  })
+})
+
 describe('compactDecisionMeta tool_block (MIAHATCH.2)', () => {
   it('records the block name the turn sent', () => {
     expect(compactDecisionMeta({ iterations: 1, toolBlock: 'un1t_read' })).toEqual({ iterations: 1, tool_block: 'un1t_read' })

@@ -368,7 +368,17 @@ describe('stripEmDashes (HUMANIZE.1 — no AI-tell dashes to customers)', () => 
 describe('parseAgentResponse', () => {
   it('detects a handoff sentinel and extracts the reason', () => {
     const r = parseAgentResponse(`${HANDOFF_PREFIX} wants to cancel membership`)
-    expect(r).toEqual({ action: 'handoff', text: '', reason: 'wants to cancel membership' })
+    // MIAGAPS.1 — no category named: 'other', and the reason is kept whole.
+    expect(r).toEqual({ action: 'handoff', text: '', reason: 'wants to cancel membership', category: 'other' })
+  })
+  it('MIAGAPS.1: reads the fixed category in front of the reason', () => {
+    expect(parseAgentResponse(`${HANDOFF_PREFIX} knowledge_gap: is there parking at the studio`))
+      .toEqual({ action: 'handoff', text: '', reason: 'is there parking at the studio', category: 'knowledge_gap' })
+    expect(parseAgentResponse(`Let me check. ${HANDOFF_PREFIX} booking: could not find the 18:30 class`))
+      .toEqual({ action: 'handoff', text: '', reason: 'could not find the 18:30 class', category: 'booking' })
+  })
+  it('MIAGAPS.1: a bare sentinel still hands off, as other', () => {
+    expect(parseAgentResponse(HANDOFF_PREFIX)).toEqual({ action: 'handoff', text: '', reason: 'unspecified', category: 'other' })
   })
   it('detects the sentinel even when the model emits text before it', () => {
     const r = parseAgentResponse(`Sure, let me get someone. ${HANDOFF_PREFIX} billing question`)

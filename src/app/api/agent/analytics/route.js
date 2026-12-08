@@ -4,6 +4,8 @@ import { createServerClient } from '@/lib/supabase'
 import { MANAGER_ROLES } from '@/lib/schemas'
 import { summariseChannel, mergeSummaries, containmentRate, rankTopics, summariseActions } from '@/lib/agent/analytics'
 import { selectAll } from '@/lib/select-all'
+import { readCategorisedHandoffs, summariseHandoffs, handoffReadSince } from '@/lib/agent/could-not-answer'
+import { logError } from '@/lib/log'
 
 // RADAR-AGENT — operator analytics feed (plan §4e). Manager+ at the
 // active location. Read-only: aggregates the agent's own WhatsApp +
@@ -146,6 +148,18 @@ export async function GET(request) {
     .slice(0, 20)
     .map(d => ({ reason: d.reason, channel: d.channel, conversation_id: d.conversation_id, created_at: d.created_at }))
 
+  // MIAGAPS.1 — handoffs by fixed category, and the last seven days of
+  // questions she had no fact for. One read. A read that fails leaves both
+  // null, so the page draws no section: never a zero that was not read.
+  let handoffKinds = { handoff_categories: null, could_not_answer: null }
+  try {
+    const nowMs = Date.now()
+    const handoffs = await readCategorisedHandoffs(db, { locationId, sinceIso: handoffReadSince({ nowMs, windowSinceIso: since }) })
+    handoffKinds = summariseHandoffs(handoffs, { nowMs, windowSinceIso: since })
+  } catch (err) {
+    logError('agent-analytics', 'handoff categories could not be read', { locationId, err })
+  }
+
   return NextResponse.json({
     success: true,
     window_days: days,
@@ -158,5 +172,7 @@ export async function GET(request) {
     escalations,
     flagged_reviews: flaggedReviews,
     handoff_reasons: handoffReasons,
+    handoff_categories: handoffKinds.handoff_categories,
+    could_not_answer: handoffKinds.could_not_answer,
   })
 }

@@ -371,7 +371,7 @@ describe('TZ.5 runFirstClassCheckins — each studio gets its own daytime', () =
 
 // ── the nightly review: each studio reviews its own yesterday ────────────────
 
-function reviewDb({ locations, messages, reviews = [], zoneError = null }) {
+function reviewDb({ locations, messages, reviews = [], zoneError = null, decisions = [], decisionsError = null }) {
   const log = []
   const inserts = []
   return {
@@ -391,6 +391,8 @@ function reviewDb({ locations, messages, reviews = [], zoneError = null }) {
           return { data: [{ direction: 'inbound', source: 'api', body: 'hi', created_at: '2026-07-14T10:00:00Z' }], error: null }
         }
         if (table === 'agent_conversation_reviews' && q.cols.includes('score')) return { data: reviews, error: null }
+        // MIAGAPS.1 — the week's decision rows (the knowledge-gap count).
+        if (table === 'agent_decisions') return decisionsError ? { data: null, error: decisionsError } : { data: decisions, error: null }
         return { data: [], error: null }
       }
       const f = (name) => (...args) => { q.filters.push([name, ...args]); return b }
@@ -465,5 +467,51 @@ describe('TZ.5 runAgentReview — per-studio window and Monday', () => {
     expect(candidateWindows(db)).toEqual([])
     expect(sendPushToRolesAtLocation).not.toHaveBeenCalled()
     expect(logError).toHaveBeenCalledTimes(1)
+  })
+})
+
+// MIAGAPS.1 — the Monday push also says how many questions the agent had no
+// fact for (the knowledge_gap handoffs). A count only.
+describe('MIAGAPS.1 runAgentReview — the Monday digest counts knowledge gaps', () => {
+  beforeEach(() => { process.env.ANTHROPIC_API_KEY = 'k' })
+  const LOCS = [{ id: 'loc-dub', timezone: DUB }, { id: 'loc-ny', timezone: NY }]
+  const MONDAY_DUB = ms('2026-11-02T03:00:00Z')
+  const gap = (location_id, category = 'knowledge_gap') => ({ id: `d-${Math.random()}`, location_id, meta: { handoff_category: category } })
+  const bodies = () => Object.fromEntries(sendPushToRolesAtLocation.mock.calls.map((c) => [c[0], c[2].body]))
+
+  it('a studio with gaps and nothing flagged still gets the push', async () => {
+    const decisions = [gap('loc-dub'), gap('loc-dub'), gap('loc-dub', 'account'), { id: 'd-x', location_id: 'loc-dub', meta: null }]
+    await runAgentReview(reviewDb({ locations: LOCS, messages: [], decisions }), { nowMs: MONDAY_DUB })
+    expect(bodies()).toEqual({ 'loc-dub': 'Mia could not answer 2 questions from her knowledge. The list is on the agent analytics page.' })
+  })
+
+  it('flagged conversations and gaps go in one push', async () => {
+    const reviews = [{ location_id: 'loc-dub', score: 1, flags: [] }, { location_id: 'loc-dub', score: 5, flags: [] }]
+    await runAgentReview(reviewDb({ locations: LOCS, messages: [], reviews, decisions: [gap('loc-dub')] }), { nowMs: MONDAY_DUB })
+    expect(bodies()).toEqual({ 'loc-dub': '1 of 2 agent conversations were flagged this week. Mia could not answer 1 question from her knowledge. Both lists are on the agent analytics page.' })
+  })
+
+  it('a studio with gaps waits for its own Monday', async () => {
+    await runAgentReview(reviewDb({ locations: LOCS, messages: [], decisions: [gap('loc-ny')] }), { nowMs: MONDAY_DUB })
+    expect(sendPushToRolesAtLocation).not.toHaveBeenCalled()
+  })
+
+  it('a failed count sends the digest without that sentence, never with a zero', async () => {
+    const reviews = [{ location_id: 'loc-dub', score: 1, flags: [] }]
+    const db = reviewDb({ locations: LOCS, messages: [], reviews, decisions: [gap('loc-dub')], decisionsError: { message: 'boom' } })
+    await runAgentReview(db, { nowMs: MONDAY_DUB })
+    expect(bodies()).toEqual({ 'loc-dub': '1 of 1 agent conversations were flagged this week. The list is on the agent analytics page.' })
+  })
+
+  it('nothing flagged and no gaps: no push', async () => {
+    const reviews = [{ location_id: 'loc-dub', score: 5, flags: [] }]
+    await runAgentReview(reviewDb({ locations: LOCS, messages: [], reviews, decisions: [gap('loc-dub', 'system')] }), { nowMs: MONDAY_DUB })
+    expect(sendPushToRolesAtLocation).not.toHaveBeenCalled()
+  })
+
+  it('the push names no customer and quotes no question', async () => {
+    const decisions = [{ ...gap('loc-dub'), reason: 'is there parking at the studio' }]
+    await runAgentReview(reviewDb({ locations: LOCS, messages: [], decisions }), { nowMs: MONDAY_DUB })
+    expect(JSON.stringify(sendPushToRolesAtLocation.mock.calls)).not.toContain('parking')
   })
 })

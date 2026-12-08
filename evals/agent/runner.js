@@ -157,6 +157,7 @@ export async function runScenario(scenario, { apiKey, callModel = liveCallModel,
   outcome.action = parsed.action
   outcome.text = parsed.text
   outcome.reason = parsed.reason
+  outcome.category = parsed.category
   if (parsed.options) outcome.options = parsed.options
   return outcome
 }
