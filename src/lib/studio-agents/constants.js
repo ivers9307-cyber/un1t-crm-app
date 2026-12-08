@@ -3,6 +3,8 @@
 // (studio_agents_role_check, private.studio_agents_guard); these are the
 // same values for the routes, the card and the tests.
 
+import { MODEL_FOR } from '@/lib/ai-models'
+
 /** Roles an agent may hold. Never owner, never master, never an org admin. */
 export const AGENT_ROLES = Object.freeze(['staff', 'reception', 'head_coach', 'manager'])
 
@@ -32,7 +34,7 @@ export const STUDIO_AGENT_COLUMNS = [
 // ── MCPAGENT.2 — the runner and jobs (mig 889) ──────────────────────────────
 
 /** The one model a scheduled agent runs on (Anthropic Messages API). */
-export const STUDIO_AGENT_MODEL = 'claude-sonnet-5-5'
+export const STUDIO_AGENT_MODEL = MODEL_FOR.studioAgents
 
 /** One run: how much the model may do before code finishes the brief without it. */
 export const MAX_TOOL_CALLS_PER_RUN = 20

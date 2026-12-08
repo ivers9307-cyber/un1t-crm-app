@@ -1,7 +1,7 @@
 // AGENT-EVALS.1 — live replay evals for Mia. Run with: npm run eval:agent
 //
 // Calls the REAL Anthropic API with the production prompt + tools
-// (claude-sonnet-4-6, ~$0.10–0.30 per full run thanks to the cached
+// (the model in MODEL_FOR.mia, ~$0.10–0.30 per full run thanks to the cached
 // tool prefix). Needs ANTHROPIC_API_KEY in the environment or
 // .env.local — without it every scenario SKIPS with a notice, so this
 // file is safe to invoke anywhere. Deliberately NOT part of `npm test`

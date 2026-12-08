@@ -14,8 +14,9 @@
 import { parseGraphShape, validateGraph, isPureTree } from '../graph/index.js'
 import { EMIT_TOOL, buildAgentSystemPrompt, buildAgentUserMessage, buildFixMessage } from './prompt.js'
 import { anthropicMessages } from '@/lib/anthropic'
+import { MODEL_FOR } from '@/lib/ai-models'
 
-const AGENT_MODEL = 'claude-sonnet-5'
+const AGENT_MODEL = MODEL_FOR.sequenceBuilder
 const MAX_ATTEMPTS = 3
 
 async function callClaude(apiKey, system, messages, locationId) {

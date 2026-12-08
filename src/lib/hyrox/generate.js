@@ -3,11 +3,12 @@
 // fetchImpl + apiKey are injectable so this is testable without a network.
 import { buildArcPrompt, buildExpansionPrompt } from './prompt'
 import { parseArc, parseSession } from './schema'
+import { MODEL_FOR } from '@/lib/ai-models'
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages'
-// Confirm against the current model list (claude-api skill). Batch generation
-// can afford a higher tier than Mia's chat model (spec §9).
-export const HYROX_MODEL = 'claude-sonnet-4-6'
+// Batch generation can afford a higher tier than Mia's chat model (spec §9).
+// AIMODELS.1 — the name itself lives in @/lib/ai-models.
+export const HYROX_MODEL = MODEL_FOR.hyrox
 
 async function callClaude({ system, user, maxTokens = 1500, fetchImpl = fetch, apiKey = process.env.ANTHROPIC_API_KEY }) {
   if (!apiKey) return { ok: false, error: new Error('missing ANTHROPIC_API_KEY') }
