@@ -21,6 +21,7 @@
 
 import { sendTextMessage, sendInteractiveOptions, sendTypingIndicator, sendCtaUrlMessage, splitTrailingUrl } from '@/lib/whatsapp'
 import { recordAgentDecision, compactDecisionMeta } from './decision-log'
+import { newTurnMeasure, noteModelCall } from './turn-measure'
 import { todayStrIn, zoneOfLocation } from '@/lib/location-time'
 import { sendPushToRolesAtLocation, sendPushToInboxStaffAtLocation } from '@/lib/push'
 import { MANAGER_ROLES } from '@/lib/schemas'
@@ -340,20 +341,21 @@ const retryWaitMs = (res, attempt) =>
  * One metered Anthropic call with a per-attempt abort timeout and bounded
  * retries on transient failures. Returns the same { res, data } shape as
  * anthropicMessages (the caller keeps its !res.ok branch) plus
- * { aborted: true } when `beforeAttempt` says the claim was lost. A thrown
+ * { aborted: true } when `beforeAttempt` says the claim was lost, and
+ * `attempts` (how many tries the answer took, for the turn's measure). A thrown
  * fetch (network / abort) is retried too and only rethrown on the last
  * attempt, so the caller's model_exception path still catches it.
  */
 async function callAgentModel(body, meta, { beforeAttempt } = {}) {
   for (let attempt = 1; attempt <= MODEL_MAX_ATTEMPTS; attempt++) {
-    if (beforeAttempt && (await beforeAttempt()) === false) return { aborted: true }
+    if (beforeAttempt && (await beforeAttempt()) === false) return { aborted: true, attempts: attempt - 1 }
     try {
       const { res, data } = await anthropicMessages(body, {
         ...meta,
         signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
       })
       if (res.ok || attempt === MODEL_MAX_ATTEMPTS || !isRetryableStatus(res.status)) {
-        return { res, data }
+        return { res, data, attempts: attempt }
       }
       const detail = await res.text().catch(() => '')
       console.warn('[radar-agent] Anthropic transient error, retrying', JSON.stringify({
@@ -403,7 +405,11 @@ export async function runChannelAgent(db, adapter, ctx) {
   // (compacted by compactDecisionMeta) so a decision row can also say WHAT
   // the turn did, not just whether it replied. A rerun keeps appending to
   // the same trace — the row describes the whole customer-visible exchange.
-  const trace = { actingContactId: null, tools: [], stopReason: null, iterations: 0 }
+  //
+  // MIAMEASURE.1 — and what it cost: time, model calls, tokens, the model and
+  // which message it answered (turn-measure.js). Started here so the clock
+  // covers everything the customer waited through, reruns included.
+  const trace = { actingContactId: null, tools: [], stopReason: null, iterations: 0, measure: newTurnMeasure(Date.now()) }
   let result = await runChannelAgentInner(db, adapter, ctx, trace)
 
   // Missed-inbound sweep: if the customer sent more while we were composing
@@ -420,6 +426,7 @@ export async function runChannelAgent(db, adapter, ctx) {
     const missed = await hasInboundAfter(db, adapter, ctx?.conversationId, answeredThroughIso)
     if (!missed) break
     reruns++
+    trace.measure.reruns = reruns
     console.warn('[radar-agent] missed-inbound rerun', JSON.stringify({
       channel: adapter.name, conversationId: ctx?.conversationId || null, rerun: reruns,
     }))
@@ -451,7 +458,13 @@ export async function runChannelAgent(db, adapter, ctx) {
     locationId: ctx?.locationId,
     decision: result?.handled === true && result?.action === 'reply' ? 'reply' : 'silent',
     reason: result?.reason,
-    meta: compactDecisionMeta(trace),
+    meta: compactDecisionMeta(trace, {
+      nowMs: Date.now(),
+      // The newest customer message the turn saw (a reply or a chosen
+      // silence carries it); the id is the message that started the turn.
+      answeredThroughIso: result?.lastInboundSeenIso || null,
+      messageId: ctx?.waMessageId || null,
+    }),
   })
 
   return result
@@ -1208,28 +1221,44 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
         trace.toolBlock = plan.block
         // SAAS4-M1 — metered via the shared wrapper (source: mia_auto_reply);
         // each tool-loop iteration is one API call and one usage event.
-        const { res, data, aborted } = await callAgentModel(
-          {
-            model: AGENT_MODEL,
-            max_tokens: maxTokens,
-            thinking: AGENT_THINKING,
-            output_config: { effort: agentEffort },
-            system,
-            messages,
-            tools: withStudioChoice((toolCtx.bookingFlow?.offered && CACHED_BOOKING_FLOW_BLOCKS[plan.block]) || CACHED_BLOCKS[plan.block], plan),
-          },
-          { apiKey, locationId, source: 'mia_auto_reply' },
-          {
-            // Heartbeat before every attempt (not just every iteration) so a
-            // retry chain can't drift past STALE_CLAIM_MS either.
-            beforeAttempt: async () => {
-              const beat = await heartbeatAgentTurn(db, adapter, conversationId, claimStamp)
-              if (!beat) return false
-              claimStamp = beat
-              return true
+        const callStartedMs = Date.now()
+        let modelCall = null
+        try {
+          modelCall = await callAgentModel(
+            {
+              model: AGENT_MODEL,
+              max_tokens: maxTokens,
+              thinking: AGENT_THINKING,
+              output_config: { effort: agentEffort },
+              system,
+              messages,
+              tools: withStudioChoice((toolCtx.bookingFlow?.offered && CACHED_BOOKING_FLOW_BLOCKS[plan.block]) || CACHED_BLOCKS[plan.block], plan),
             },
-          },
-        )
+            { apiKey, locationId, source: 'mia_auto_reply' },
+            {
+              // Heartbeat before every attempt (not just every iteration) so a
+              // retry chain can't drift past STALE_CLAIM_MS either.
+              beforeAttempt: async () => {
+                const beat = await heartbeatAgentTurn(db, adapter, conversationId, claimStamp)
+                if (!beat) return false
+                claimStamp = beat
+                return true
+              },
+            },
+          )
+        } finally {
+          // MIAMEASURE.1 — counted whether the call answered, failed or threw
+          // (a throw means every attempt was made). A call given up before
+          // its first request, because the claim was lost, is not a call.
+          const attemptsMade = modelCall ? modelCall.attempts : MODEL_MAX_ATTEMPTS
+          if (attemptsMade > 0) {
+            noteModelCall(trace.measure, {
+              model: AGENT_MODEL, effort: agentEffort, ms: Date.now() - callStartedMs,
+              attempts: attemptsMade, usage: modelCall?.data?.usage || null,
+            })
+          }
+        }
+        const { res, data, aborted } = modelCall
         if (aborted) { claimLost = true; break }
         if (!res.ok) {
           const errBody = await res.text().catch(() => '')

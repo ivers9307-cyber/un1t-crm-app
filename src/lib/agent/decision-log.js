@@ -4,6 +4,7 @@
 // whether/what the agent replies.
 
 import { logWarn } from '@/lib/log'
+import { compactTurnMeasure } from './turn-measure'
 
 // Mig 444 caps — the meta column is a debug trace, not an archive: a runaway
 // tool input (a pasted essay reaching save_lead_details) must not balloon the
@@ -21,11 +22,18 @@ const META_MAX_STUDIOS = 8
  * Compact a turn trace into the agent_decisions.meta payload (mig 444).
  * Returns null when the trace holds nothing worth persisting, so decision
  * rows from skip paths (never called the model) stay meta-free. Pure.
- * @param {{tools?: Array<{name:string,input?:object,intentId?:string}>, stopReason?: string|null, iterations?: number}} [trace]
- * @returns {{tools?: Array, stop_reason?: string, iterations?: number, member_studios?: Array, tool_block?: string}|null}
+ * @param {{tools?: Array<{name:string,input?:object,intentId?:string}>, stopReason?: string|null, iterations?: number, measure?: object}} [trace]
+ * @param {{ nowMs?: number, answeredThroughIso?: string|null, messageId?: string|null }} [at]
+ *   MIAMEASURE.1 — when the turn was decided and which message it answered,
+ *   for the turn's measure. Only the wrapper that owns the turn passes it.
+ * @returns {{tools?: Array, stop_reason?: string, iterations?: number, member_studios?: Array, tool_block?: string, measure?: object}|null}
  */
-export function compactDecisionMeta(trace = {}) {
+export function compactDecisionMeta(trace = {}, at = {}) {
   const meta = {}
+  // MIAMEASURE.1 — what the turn cost and how long the customer waited
+  // (turn-measure.js). Absent for a turn that never called the model.
+  const measure = compactTurnMeasure(trace.measure, at)
+  if (measure) meta.measure = measure
   const tools = Array.isArray(trace.tools) ? trace.tools : []
   if (tools.length) {
     meta.tools = tools.slice(0, META_MAX_TOOLS).map((t) => {
