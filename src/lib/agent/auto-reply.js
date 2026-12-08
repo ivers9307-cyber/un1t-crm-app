@@ -74,7 +74,7 @@ import { deriveUn1tReadTools, deriveUn1tFullTools, selectToolBlock, withCacheBre
 import { resolveMemberStudios, otherStudioOnly } from './member-studios'
 import {
   threadTakesBookings, resolveTurnPlan, todayPlan, planKey, turnForPlan, createActionStudios, loadAgentKnowledge, readAgentKnowledge,
-  promptOptionsForPlan, executorCtxFor, readOrgStudioLinks, otherStudiosBlockFor,
+  promptOptionsForPlan, threadPromptOptions, executorCtxFor, readOrgStudioLinks, otherStudiosBlockFor,
 } from './turn-studios'
 import { DEFAULT_BOOKING_CTA_LABEL } from './default-copy'
 import { anthropicMessages } from '@/lib/anthropic'
@@ -207,6 +207,17 @@ export function agentToolsFor(arg) {
  */
 export function withStudioChoice(tools, plan) {
   return plan?.studioChoices?.length > 1 ? [...tools, CHOOSE_STUDIO_TOOL] : tools
+}
+/**
+ * MIAEVALS.2 — the tools a turn sends for its plan: the plan's block (its
+ * booking-form variant when the form is offered on this turn), plus
+ * choose_studio when the plan asks which studio. The live request and the
+ * eval runner both call this, so a scenario can never send a tool list
+ * production would not. Returns the cached array objects themselves. Pure.
+ */
+export function toolsForPlan(plan, { bookingFlow = false } = {}) {
+  const block = plan?.block
+  return withStudioChoice((bookingFlow === true && CACHED_BOOKING_FLOW_BLOCKS[block]) || CACHED_BLOCKS[block], plan)
 }
 // Don't re-acknowledge a burst of non-text messages — one soft handoff
 // per minute is enough.
@@ -1010,12 +1021,12 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
       locationName: loc?.name || null,
       agentName: settings?.agent_name || DEFAULTS.agent_name,
       membershipUrl: settings?.membership_signup_url || null,
-      membershipSource: { key: membershipSource.key, label: membershipSource.label },
       // MIAORG.1 Task 5 — a studio without bookings gets the no-booking
       // rules (timetable only, booking link or the team). A Glofox studio's
       // prompt is byte-identical to before (bookings true ignores bookingUrl).
-      bookings: canBook,
-      bookingUrl: canBook ? null : (settings?.booking_url || null),
+      // MIAEVALS.2 — membershipSource, bookings and bookingUrl, from the one
+      // function the eval runner calls too.
+      ...threadPromptOptions(membershipSource, { bookingUrl: settings?.booking_url || null }),
       tone: settings?.tone || null,
       extraRules: settings?.extra_rules || null,
       knowledge: knowledge || [],
@@ -1270,7 +1281,7 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
               output_config: { effort: agentEffort },
               system,
               messages,
-              tools: withStudioChoice((toolCtx.bookingFlow?.offered && CACHED_BOOKING_FLOW_BLOCKS[plan.block]) || CACHED_BLOCKS[plan.block], plan),
+              tools: toolsForPlan(plan, { bookingFlow: toolCtx.bookingFlow?.offered === true }),
             },
             { apiKey, locationId, source: 'mia_auto_reply' },
             {

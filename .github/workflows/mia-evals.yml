@@ -1,0 +1,92 @@
+# Mia evals: replay the short scenario set against the live model.
+#
+# What it is for. Mia's prompt and tool descriptions are code that only a
+# model can run. The unit suite proves the request is built as intended; it
+# cannot say what she does with it. evals/agent/ replays fixed conversation
+# turns through the production prompt and tool blocks, with canned tool
+# results, and grades what comes back (evals/agent/mia.eval.js).
+#
+# When it runs.
+#   - On a pull request that touches Mia (the paths below), once it is no
+#     longer a draft: the short set (`smoke`), which covers every tool block.
+#   - By hand from the Actions tab, short set or full.
+#
+# It is NOT a required check, and must not be made one: a model answers a
+# little differently each time, and a path-filtered required check blocks
+# every pull request it does not run on. Read its summary; do not gate on it.
+#
+# The key. `MIA_EVAL_ANTHROPIC_API_KEY`, a repository secret. Without it the
+# job says so and ends green, so the workflow is safe to merge before the key
+# exists. Use a key of its own with a low monthly spend limit, not the
+# production key: a pull request's own code runs with it. A pull request from
+# a fork is given no secrets by GitHub, so it skips the same way. Never change
+# the trigger to `pull_request_target`: that hands the key to a fork's code.
+#
+# Cost. Each run's summary ends with its token counts and what they cost on
+# the listed prices. The short set is 14 scenarios, one to three model calls
+# each, across four tool blocks.
+
+name: Mia evals
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'src/lib/agent/**'
+      - 'evals/agent/**'
+      - 'evals/setup-env.js'
+      - 'src/lib/ai-models.js'
+      - 'vitest.evals.config.mjs'
+      - '.github/workflows/mia-evals.yml'
+  workflow_dispatch:
+    inputs:
+      set:
+        description: 'Which scenarios to replay'
+        type: choice
+        options:
+          - smoke
+          - full
+        default: smoke
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request supersedes the run in flight: the
+# older commit's answer is one nobody is waiting for, and it costs money.
+concurrency:
+  group: mia-evals-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    name: Mia evals (live model)
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Is the key set?
+        id: key
+        env:
+          KEY: ${{ secrets.MIA_EVAL_ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Mia evals skipped: the MIA_EVAL_ANTHROPIC_API_KEY secret is not set."
+            echo "Skipped: the \`MIA_EVAL_ANTHROPIC_API_KEY\` secret is not set, so nothing was replayed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.key.outputs.present == 'true'
+
+      - name: Install dependencies
+        if: steps.key.outputs.present == 'true'
+        uses: ./.github/actions/install-deps
+
+      - name: Replay the scenarios
+        if: steps.key.outputs.present == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.MIA_EVAL_ANTHROPIC_API_KEY }}
+          EVAL_SET: ${{ inputs.set || 'smoke' }}
+        run: npm run eval:mia

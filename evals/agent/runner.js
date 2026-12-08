@@ -16,12 +16,13 @@
 import { buildCachedSystem } from '@/lib/agent/prompt'
 import { buildReplyTurnMessages, parseAgentResponse, resolveAgentEffort } from '@/lib/agent/core'
 import {
-  CACHED_ACCOUNT_TOOLS,
   AGENT_MODEL,
   AGENT_THINKING,
   MODEL_MAX_TOKENS,
   MAX_TOOL_ITERATIONS,
 } from '@/lib/agent/auto-reply'
+import { DEFAULT_TZ, dayStrIn } from '@/lib/location-time'
+import { planScenarioTurn } from './studios'
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages'
 
@@ -31,22 +32,38 @@ const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages'
 // effort:low" workflow was impossible. Override per run with AGENT_EFFORT=low.
 export const EVAL_EFFORT = resolveAgentEffort(process.env.AGENT_EFFORT)
 
-// MIA-HYGIENE.5 — import the production tool block rather than rebuilding one
-// "in the same shape". The hand-rolled copy drifted the moment production
-// moved to a 1h TTL: the run then sent tools(5m) → system(1h), and the API
-// rejects a longer-lived breakpoint that follows a shorter-lived one
-// ("blocks are processed in the order tools, system, messages"), so all 28
-// scenarios 400'd. Same reasoning as importing the tool surface itself.
-const CACHED_TOOLS = CACHED_ACCOUNT_TOOLS
+// MIA-HYGIENE.5 — the tool block is production's own array, never a copy "in
+// the same shape". The hand-rolled copy drifted the moment production moved to
+// a 1h TTL: the run then sent tools(5m) → system(1h), and the API rejects a
+// longer-lived breakpoint that follows a shorter-lived one ("blocks are
+// processed in the order tools, system, messages"), so all 28 scenarios 400'd.
+// MIAEVALS.2 — which block is the scenario's turn's (studios.js), chosen by the
+// function the live turn calls, so a un1t.online turn is replayed as it is sent.
+
+// The clock a scenario runs on when it names none: a Saturday morning, so the
+// wording of the first scenario set ("tomorrow" is Sunday 14 June) holds.
+export const DEFAULT_NOW = '2026-06-13T10:00:00+01:00'
+
+/** The scenario's "now" in ms: its own `now`, else DEFAULT_NOW. */
+export function scenarioNowMs(scenario) {
+  const ms = Date.parse(scenario?.now || DEFAULT_NOW)
+  if (!Number.isFinite(ms)) throw new Error(`scenario ${scenario?.id || '(unnamed)'} has an unreadable now: ${scenario?.now}`)
+  return ms
+}
 
 export function buildScenarioRequest(scenario) {
   const p = scenario.prompt || {}
+  const { thread, plan, tools, promptOptions } = planScenarioTurn(scenario)
+  const nowMs = scenarioNowMs(scenario)
   // MIA-REVIEW.3 — the CACHED block form production sends (buildCachedSystem),
   // not a flattened string: the split point and the cache_control marker are
   // part of the request the model actually sees.
   const system = buildCachedSystem({
+    // The plan's options first (membership source, booking rules, the un1t
+    // variant), as the live turn spreads them over today's.
+    ...promptOptions,
     businessName: p.businessName ?? 'UN1T',
-    locationName: p.locationName ?? 'UN1T Stillorgan',
+    locationName: p.locationName ?? thread.name,
     agentName: p.agentName ?? 'Mia',
     membershipUrl: p.membershipUrl ?? null,
     tone: p.tone ?? null,
@@ -55,8 +72,9 @@ export function buildScenarioRequest(scenario) {
     // MIA-CARDS.1 — card sets the scenario's prompt should offer (production
     // passes these on the WhatsApp channel only; evals replay that channel).
     cardSets: p.cardSets ?? [],
-    // Fixed date so scenario wording ("tomorrow") stays coherent run to run.
-    today: p.today ?? '2026-06-13',
+    // A fixed clock so scenario wording ("tomorrow") stays coherent run to
+    // run: the studio's calendar date at the scenario's `now`.
+    today: p.today ?? dayStrIn(new Date(nowMs), DEFAULT_TZ),
     identityPreverified: !!p.identityPreverified,
     // AGENT-AUTH.3 — the sender's number is on more than one PERSON, so Mia
     // must ask WHICH account by email and never read out what is on file.
@@ -68,12 +86,31 @@ export function buildScenarioRequest(scenario) {
   })
   // MIAPREFILL.1 — the same builder production uses, so a scenario can never
   // send a shape production would refuse (the MIA-HYGIENE.7 drift lesson).
-  const { messages, reason } = buildReplyTurnMessages(scenario.history || [], { maxMessages: 20 })
+  // MIAHISTORYDATES.1 — the zone and the clock production passes, so a row
+  // with a created_at on an earlier day carries its date. A history with no
+  // created_at (the first scenario set) is rendered exactly as before.
+  const { messages, reason } = buildReplyTurnMessages(scenario.history || [], { maxMessages: 20, zone: DEFAULT_TZ, nowMs })
   if (reason) throw new Error(`scenario ${scenario.id || '(unnamed)'} has no turn to answer: ${reason}`)
-  return { system, messages }
+  return { system, messages, tools, block: plan.block }
 }
 
-async function liveCallModel({ system, messages, apiKey, effort = EVAL_EFFORT }) {
+// What one model call used, added into a running total. The API's own field
+// names, so estimateAnthropicCostCents can price the total.
+export function addUsage(total, usage) {
+  if (!usage) return total
+  for (const key of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']) {
+    total[key] = (total[key] || 0) + (Number(usage[key]) || 0)
+  }
+  if (usage.cache_creation) {
+    total.cache_creation ||= { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 0 }
+    for (const key of ['ephemeral_5m_input_tokens', 'ephemeral_1h_input_tokens']) {
+      total.cache_creation[key] += Number(usage.cache_creation[key]) || 0
+    }
+  }
+  return total
+}
+
+async function liveCallModel({ system, messages, tools, apiKey, effort = EVAL_EFFORT }) {
   const res = await fetch(ANTHROPIC_API_URL, {
     method: 'POST',
     headers: {
@@ -91,7 +128,7 @@ async function liveCallModel({ system, messages, apiKey, effort = EVAL_EFFORT })
       output_config: { effort },
       system,
       messages,
-      tools: CACHED_TOOLS,
+      tools,
     }),
   })
   if (!res.ok) {
@@ -112,22 +149,27 @@ function dispatchMock(scenario, name, input, outcome) {
 
 /**
  * Run one scenario through the real agent loop.
- * @returns outcome { toolCalls, unexpectedTools, action, text, reason, options, iterationsExhausted, turns }
+ * @returns outcome { block, toolCalls, unexpectedTools, action, text, reason, category, options, iterationsExhausted, turns, modelCalls, usage }
  */
 export async function runScenario(scenario, { apiKey, callModel = liveCallModel, effort = EVAL_EFFORT } = {}) {
-  const { system, messages } = buildScenarioRequest(scenario)
+  const { system, messages, tools, block } = buildScenarioRequest(scenario)
   const outcome = {
+    block,
     toolCalls: [],
     unexpectedTools: [],
     iterationsExhausted: false,
     turns: [],
+    modelCalls: 0,
+    usage: {},
   }
 
   let modelText = ''
   let iterations = MAX_TOOL_ITERATIONS
   let done = false
   while (iterations-- > 0 && !done) {
-    const data = await callModel({ system, messages, apiKey, effort })
+    const data = await callModel({ system, messages, tools, apiKey, effort })
+    outcome.modelCalls += 1
+    addUsage(outcome.usage, data.usage)
     const content = data.content || []
     outcome.turns.push(content)
 

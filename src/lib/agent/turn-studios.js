@@ -396,20 +396,49 @@ export async function promptOptionsForPlan(db, plan, studios, { conversationId =
     const trialUsedClassLine = plan.block === 'un1t_full' && channel === 'whatsapp'
       ? await trialUsedClassLineFor(db, plan.un1tStudio, studios, { conversationId, nowMs })
       : ''
+    return planPromptOptions(plan, { bookingUrl: settings?.booking_url || null, factsBlocks, trialUsedClassLine })
+  }
+  return planPromptOptions(plan, { factsBlocks })
+}
+
+/**
+ * MIAEVALS.2 — the prompt options a plan adds to today's, from values already
+ * read: the un1t.online studio's booking link, the facts blocks and the
+ * trial-used line. promptOptionsForPlan reads those and calls this; the eval
+ * runner calls it with a scenario's values, so both render the same prompt for
+ * the same plan. Pure.
+ */
+export function planPromptOptions(plan, { bookingUrl = null, factsBlocks = [], trialUsedClassLine = '' } = {}) {
+  if (plan?.block?.startsWith('un1t_') && plan.un1tStudio) {
     return {
       membershipSource: sourceView('un1t_online'),
       un1tVariant: plan.block === 'un1t_full' ? 'full' : 'read',
       multiStudio: plan.multiStudio === true,
       un1tStudioName: plan.un1tStudio.name,
-      bookingUrl: settings?.booking_url || null,
+      bookingUrl: bookingUrl || null,
       factsBlocks,
       ...(trialUsedClassLine ? { trialUsedClassLine } : {}),
     }
   }
-  if (plan.block === 'glofox') {
+  if (plan?.block === 'glofox') {
     return { membershipSource: sourceView('glofox'), bookings: true, bookingUrl: null, factsBlocks }
   }
   return { factsBlocks }
+}
+
+/**
+ * MIAEVALS.2 — today's prompt options that depend on the thread's membership
+ * source: its key and label, whether Mia's Glofox tools book there, and the
+ * studio's booking link where they do not. auto-reply.js spreads this into the
+ * turn's options and the eval runner into a scenario's. Pure.
+ */
+export function threadPromptOptions(provider, { bookingUrl = null } = {}) {
+  const bookings = threadTakesBookings(provider)
+  return {
+    membershipSource: { key: provider?.key, label: provider?.label },
+    bookings,
+    bookingUrl: bookings ? null : (bookingUrl || null),
+  }
 }
 
 // In the Glofox block, the tools whose executors read or write Glofox (or a
