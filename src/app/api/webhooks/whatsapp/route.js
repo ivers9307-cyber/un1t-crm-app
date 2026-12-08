@@ -10,12 +10,12 @@ import { resolveWhatsAppNumberByPhoneNumberId, classifyInboundOwner, studiosUsin
 import { routeInboundThread } from '@/lib/whatsapp-inbound-route'
 import { touchContactStudio, studiosOfContacts } from '@/lib/contact-studios'
 import { verifyMetaSignature, safeEqual } from '@/lib/webhook-auth'
-import { sendPush, sendPushToRolesAtLocation } from '@/lib/push'
+import { sendPushToRolesAtLocation } from '@/lib/push'
 import { MANAGER_ROLES } from '@/lib/schemas'
 import { recordWebhookEvent, WEBHOOK_PROVIDERS } from '@/lib/webhook-events'
-import { maybeAutoReply, markVoiceNoteForStaff, markLateMessageForStaff } from '@/lib/agent/auto-reply'
+import { answerSavedInbound, answerAfterResponse } from '@/lib/whatsapp-inbound-answer'
 import { keepUnsavedInbound, tooLateForAgent, inboundEventId } from '@/lib/whatsapp-inbound-keep'
-import { transcribeInboundVoiceNote, voiceNoteLostItsTurn } from '@/lib/wa-voice/transcribe'
+import { transcribeInboundVoiceNote } from '@/lib/wa-voice/transcribe'
 import { resendVoiceReplyAsText } from '@/lib/wa-voice/reply-fallback'
 import { resolveNewSenderStudio } from '@/lib/wa-studio-pick/resolve'
 import { applyTemplateEvent } from '@/lib/whatsapp-template-events'
@@ -94,6 +94,8 @@ export async function POST(request) {
   // MIAKEEP.1 — set when a message could be neither saved nor parked: the one
   // case this route answers Meta non-2xx, so Meta sends the delivery again.
   let askMetaToResend = false
+  // MIAFIRST.1 — the answering of each saved message, run after the response.
+  const answers = []
 
   try {
     const entries = body.entry || []
@@ -234,7 +236,9 @@ export async function POST(request) {
             // would resend it: it is released and parked for replay instead.
             let unsaved = null
             try {
-              const outcome = await handleIncomingMessage(db, message, value.contacts, routing.locationId, routing.numberId)
+              const outcome = await handleIncomingMessage(db, message, value.contacts, routing.locationId, routing.numberId, {
+                defer: (answer) => answers.push(answer),
+              })
               if (outcome?.stored === false) unsaved = outcome.reason
             } catch (err) {
               unsaved = `handler_threw: ${err?.message || String(err)}`
@@ -290,6 +294,11 @@ export async function POST(request) {
   } catch (err) {
     console.error('WhatsApp webhook error:', err.message, err.stack)
   }
+
+  // MIAFIRST.1 — every message of this delivery is saved (or parked) by now.
+  // Their answers run once the response has gone, in the order they arrived;
+  // in a test, with no request scope, they run here (answerAfterResponse).
+  await answerAfterResponse(answers)
 
   // MIAKEEP.1 — the one non-2xx after the signature check: a message that is
   // held nowhere. Its dedupe key was released, so Meta's resend is processed;
@@ -364,7 +373,10 @@ async function threadContactFor(db, { existingConv, phoneContact, matches, orgLo
 // Answers nothing when the message was dealt with, and { stored: false, reason }
 // when it could not be saved (MIAKEEP.1): the caller parks it for replay.
 // `replay` marks a parked message being tried again.
-async function handleIncomingMessage(db, message, contacts, defaultLocationId, receivingNumberId = null, { replay = false } = {}) {
+// MIAFIRST.1 — `defer` takes the answering of a saved message (Mia's turn, the
+// staff push, the greeting) to run once Meta has its response. Without it the
+// answering runs here, before this returns.
+async function handleIncomingMessage(db, message, contacts, defaultLocationId, receivingNumberId = null, { replay = false, defer = null } = {}) {
   // WA-BSUID.2 — a sender who hides their number arrives with NO `from` and no
   // `contacts[].wa_id`, only a business-scoped user id (`from_user_id`). The
   // phone is therefore optional from here down: `senderPhone` is null for such
@@ -960,120 +972,34 @@ async function handleIncomingMessage(db, message, contacts, defaultLocationId, r
     }
   }
 
-  // RADAR-AGENT.0 — run the customer agent FIRST so we know whether it engaged
-  // this message, then decide the inbound push. Gated OFF by default
-  // (locations.settings.customer_agent) + test-mode allow-list; runs only on
-  // text messages and never throws out of the webhook.
-  // C2 — request_welcome (a chat opened without typing) must NOT reach the
-  // agent: shouldAgentReply would treat it as an unsupported type and send the
-  // soft-handoff acknowledgement to someone who hasn't said anything. The
-  // open-event gets the instant greeting below instead.
-  // MIAKEEP.1 — a parked message saved too long after it was sent goes to a
-  // person, not to Mia: her answer would arrive in a conversation the customer
-  // has already left. Only a replay is ever "late"; a message Meta delivers
-  // late in the ordinary way is answered as before.
-  const wantsMia = messageType !== 'request_welcome' && !inboundInsertError && !awaitingStudio && !flowSubmitted
-  const lateForMia = replay && tooLateForAgent(timestamp)
-  let agentResult = null
-  if (wantsMia && lateForMia) {
-    await markLateMessageForStaff(db, { conversationId, locationId })
-  }
-  if (wantsMia && !lateForMia) {
-    try {
-      agentResult = await maybeAutoReply(db, {
-        conversationId,
-        locationId,
-        // Where Mia's reply goes: the phone, or the BSUID of a sender who
-        // hides their number (WA-BSUID.2).
-        senderPhone: replyTo,
-        contactId: actingContact?.id || null,
-        messageType,
-        body,
-        waMessageId: message.id || null,
-        ...(voiceNote ? { voiceTranscript: { status: voiceNote.status, text: voiceNote.transcript || null } } : {}),
-      })
-    } catch (err) {
-      console.error('[whatsapp webhook] agent auto-reply failed', err?.message)
-    }
-  }
-
-  // VOICENOTE.1 — a voice note whose own turn sent nothing because a
-  // concurrent message won the turn: a clear one the missed-inbound rerun
-  // cannot catch (it is older than that text), or one Mia could not answer
-  // whose hand-off would have cut off the other turn's reply. Staff get it in
-  // the Agent hand-off queue with no customer message and Mia left on.
-  if (voiceNote) {
-    try {
-      if (voiceNoteLostItsTurn(voiceNote.status, agentResult)) await markVoiceNoteForStaff(db, { conversationId, locationId })
-    } catch (err) {
-      logError('wa-webhook', 'voice note staff hand-off threw', { conversationId, err: err?.message || String(err) })
-    }
-  }
-
-  // Push notification fan-out for inbound WhatsApp.
-  //   - If the conversation is assigned to a specific user, push to them.
-  //   - Otherwise push to owners + managers + head coaches at the location.
-  // Per-user opt-in is gated by permissions.mobile.notify_whatsapp inside
-  // sendPush(). Best-effort — never throw out of the webhook handler.
-  // AGENT-ACTIVITY.1 — when the agent engaged (replied or handed off) it emits
-  // its own debounced "chatting with Mia" ping to inbox staff, so SKIP this
-  // generic per-message manager push to avoid double-notifying.
-  const agentEngaged = agentResult?.handled === true &&
-    ['reply', 'handoff', 'soft_handoff'].includes(agentResult.action)
-
-  // MIAKEEP.1 — a late replayed message already raised the hand-off alert.
-  const lateAlerted = wantsMia && lateForMia
-  if (!agentEngaged && !flowReplied && !lateAlerted) {
-    try {
-      const { data: conv } = await db.from('whatsapp_conversations')
-        // SELECTCOLS.1 — wa_profile_name is a column on whatsapp_conversations,
-        // NOT on contacts; naming it inside the contacts embed 400'd the whole
-        // select, so `conv` was always null and every manager push fell back to
-        // the webhook's own senderName.
-        .select('assigned_to, location_id, wa_profile_name, contacts!contact_id(name, first_name)')
-        .eq('id', conversationId)
-        .single()
-      const senderLabel = conv?.contacts?.name
-        || conv?.contacts?.first_name
-        || conv?.wa_profile_name
-        || senderName
-        || 'a contact'
-      const preview = voiceNote?.transcript
-        ? `Voice note: ${voiceNote.transcript}`.substring(0, 140)
-        : (body?.substring(0, 140) || `[${messageType}]`)
-      const payload = {
-        title: `WhatsApp · ${senderLabel}`,
-        body: preview,
-        category: 'whatsapp',
-        data: {
-          type: 'whatsapp_inbound',
-          conversation_id: conversationId,
-        },
-      }
-      if (conv?.assigned_to) {
-        await sendPush([conv.assigned_to], payload, { locationId: conv.location_id })
-      } else if (conv?.location_id) {
-        await sendPushToRolesAtLocation(
-          conv.location_id,
-          MANAGER_ROLES,
-          payload
-        )
-      }
-    } catch (err) {
-      console.error('[whatsapp webhook] push failed', err)
-    }
-  }
-
-  // C2 — first-touch chat open (no typed message): greet instantly instead of
-  // letting the agent treat it as an unsupported type.
-  if (messageType === 'request_welcome' && !awaitingStudio && !lateForMia) {
-    try {
-      const { maybeSendWelcomeGreeting } = await import('@/lib/agent/welcome-greeting')
-      await maybeSendWelcomeGreeting(db, { conversationId, locationId, senderPhone: replyTo, contactId: actingContact?.id || null })
-    } catch (err) {
-      console.error('[whatsapp webhook] welcome greeting failed', err?.message)
-    }
-  }
+  // MIAFIRST.1 — everything above SAVES the message and honours what it asks on
+  // its face (the row, the thread, a STOP, a Flow, the studio question, the
+  // voice transcript). What is left ANSWERS it: Mia's turn, the staff push,
+  // the greeting (answerSavedInbound, moved out as it was). The webhook hands
+  // that to `defer`, so Meta is told "received" before a model is called: a
+  // turn can take minutes, and Meta resends a delivery it thinks was dropped.
+  // The replay worker passes no `defer` and answers here. So does a message
+  // whose row was not written, whose caller has to hear `stored: false` and
+  // whose staff push should not wait.
+  const answer = () => answerSavedInbound(db, {
+    conversationId,
+    locationId,
+    replyTo,
+    contactId: actingContact?.id || null,
+    messageType,
+    body,
+    waMessageId: message.id || null,
+    voiceNote,
+    senderName,
+    awaitingStudio,
+    flowSubmitted,
+    flowReplied,
+    stored: !inboundInsertError,
+    // MIAKEEP.1 — only a replay is ever "late" (answerSavedInbound).
+    late: replay && tooLateForAgent(timestamp),
+  })
+  if (defer && !inboundInsertError) defer(answer)
+  else await answer()
 
   // MIAKEEP.1 — the row was not written. Everything above still ran, as it
   // always has (a STOP is honoured, a Flow is booked, staff are pushed); the

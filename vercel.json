@@ -232,6 +232,7 @@
     { "path": "/api/cron/purge-agent-decisions", "schedule": "55 4 * * *" },
     { "path": "/api/cron/sweep-car-document-orphans", "schedule": "25 4 * * *" },
     { "path": "/api/cron/mia-purchase-intents", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/mia-unanswered", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/run-agent-jobs", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/lieu-credits", "schedule": "40 3 * * *" },
     { "path": "/api/cron/revolut-reconcile", "schedule": "*/15 * * * *" },
