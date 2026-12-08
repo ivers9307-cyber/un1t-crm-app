@@ -23,6 +23,8 @@ import {
 } from '@/lib/agent/auto-reply'
 import { DEFAULT_TZ, dayStrIn } from '@/lib/location-time'
 import { planScenarioTurn } from './studios'
+import { withActionOutcome } from '@/lib/agent/action-status'
+import { openRequestsBlock, shapeOpenRequests } from '@/lib/agent/open-requests'
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages'
 
@@ -87,6 +89,10 @@ export function buildScenarioRequest(scenario) {
     // mandate — only prompt.test.js's "the text renders" check existed.
     multipleAccounts: !!p.multipleAccounts,
     knownContact: p.knownContact ?? null,
+    // MIARESULT.1: a scenario's `openRequests` are agent_membership_requests
+    // rows (kind, details, created_at) still pending in this chat. They are
+    // rendered by the function the live turn renders them with.
+    openRequestsBlock: openRequestsBlock(shapeOpenRequests(scenario.openRequests, { nowMs, zone: DEFAULT_TZ })),
   })
   // MIAPREFILL.1 — the same builder production uses, so a scenario can never
   // send a shape production would refuse (the MIA-HYGIENE.7 drift lesson).
@@ -184,10 +190,12 @@ export async function runScenario(scenario, { apiKey, callModel = liveCallModel,
         if (block.type !== 'tool_use') continue
         outcome.toolCalls.push({ name: block.name, input: block.input || {} })
         const result = dispatchMock(scenario, block.name, block.input || {}, outcome)
+        // MIARESULT.1: stamped as the live turn stamps it, so a mocked result
+        // reaches the model in the shape production sends.
         toolResults.push({
           type: 'tool_result',
           tool_use_id: block.id,
-          content: JSON.stringify(result),
+          content: JSON.stringify(withActionOutcome(block.name, result)),
         })
       }
       messages.push({ role: 'user', content: toolResults })

@@ -678,6 +678,7 @@ export const VOICE_NOTES_PROMPT_SECTION = '## Voice notes\nMessages that begin "
  * @param {string|null}[opts.boardContextLine] PIPEBUILD.6-1: describeContactBoard's output (the person's offer board); uncached suffix only
  * @param {string} [opts.otherStudiosBlock] MIAFIX.1: buildOtherStudiosBlock's output; uncached suffix only
  * @param {string} [opts.studioChoiceBlock] MIAASKSTUDIO.1: buildStudioChoiceBlock's output; uncached suffix only
+ * @param {string|null}[opts.openRequestsBlock] MIARESULT.1: openRequestsBlockFor's output (requests asked for in this chat, still with the team); uncached suffix only
  * @returns {{ stable: string, volatile: string }}
  */
 export function buildCustomerSystemPromptParts(opts = {}) {
@@ -808,6 +809,11 @@ export function buildCustomerSystemPromptParts(opts = {}) {
   if (typeof opts.boardContextLine === 'string' && opts.boardContextLine.trim()) {
     volatileParts.push("## This person's offer board\n" + opts.boardContextLine.trim())
   }
+
+  // MIARESULT.1 — what was asked for in this chat and is still with the team
+  // (openRequestsBlockFor). Per-conversation: uncached suffix only. Last, so
+  // it is the nearest thing to the customer's message.
+  if (typeof opts.openRequestsBlock === 'string' && opts.openRequestsBlock.trim()) volatileParts.push(opts.openRequestsBlock.trim())
 
   return { stable: stableParts.join('\n\n'), volatile: volatileParts.join('\n\n') }
 }

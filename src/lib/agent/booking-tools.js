@@ -32,6 +32,7 @@ import {
 import { DEFAULT_BOOKING_ISSUE_HANDOFF_TEXT } from './notify'
 import { notifyAgentApprovalRequest } from './approval-notify'
 import { classDayMark, formatClassTime, turnNowMs } from './dublin-format'
+import { classFields, classFromBookings, readGlofoxClass, suppliedTimeDisagrees } from './class-readback'
 import { DEFAULT_TZ, zonedWallClockToInstant } from '@/lib/location-time'
 import { logError, logWarn } from '@/lib/log'
 import { freshCutoff, onlyFreshEvents } from '@/lib/un1t-online-freshness'
@@ -218,6 +219,21 @@ export function bookingMode(settings) {
 }
 
 const OBJECT_ID_RE = /^[0-9a-f]{24}$/i
+
+// MIARESULT.1 — said with a done result whose class could not be read from
+// the booking system: the name and time in it are the model's own.
+export const NOT_READ_BACK_NOTE = 'The booking system confirmed this, but the class name and time in this result are the ones you passed in: they were not read back. Say only what you already confirmed with the customer, and add no detail.'
+
+/**
+ * MIARESULT.1 — the refusal when the id names a different class from the one
+ * the model described. `done` is the word for what did not happen ('booked',
+ * 'cancelled'), `idField` the input it must correct, `listTool` where the
+ * right id comes from. Pure.
+ */
+export function classMismatchMessage(done, idField, klass, listTool) {
+  const what = [klass?.class_name, klass?.class_time].filter(Boolean).join(' at ') || 'a different class'
+  return `That ${idField} is ${what}, which is not the class time you passed, so nothing was ${done}. Check with the customer which class they mean, then call ${listTool} and pass the ${idField} and the time of that class exactly as listed.`
+}
 
 /** Server-side guards for book_class. Pure. */
 export function classBookingGuard({ verifiedContactId, glofoxMemberId, eventId } = {}) {
@@ -991,7 +1007,7 @@ export async function executeBookingTool(toolName, input, ctx) {
 
     const {
       glofoxCredentialsForLocation, missingGlofoxCredentialsForLocation,
-      fetchUserBookingsResult, fetchUserCreditsResult,
+      fetchUserBookingsResult, fetchUserCreditsResult, fetchUpcomingEvents,
     } = await import('@/lib/glofox')
     const { computeCreditsRemaining } = await import('@/lib/glofox-sync')
     const creds = await glofoxCredentialsForLocation(db, locationId)
@@ -999,6 +1015,28 @@ export async function executeBookingTool(toolName, input, ctx) {
     // Glofox credentials and must keep drafting without them (the auto lane
     // below still answers noBookingSystemAnswer(creds)).
     const credsUsable = !!creds && missingGlofoxCredentialsForLocation(creds).length === 0
+
+    // MIARESULT.1 — the class this event_id IS, read from the timetable. Every
+    // answer below names it from that read; the name and time the model passed
+    // are used only when the read gave nothing, and are then marked
+    // `read_back: false`. When the model's own words positively name a
+    // different day or time (suppliedTimeDisagrees), nothing is booked: it
+    // confirmed one class with the customer and passed the id of another.
+    // A timetable that cannot be read never blocks a booking.
+    const nowMs = turnNowMs(ctx)
+    const zone = ctx.zone || DEFAULT_TZ
+    const listed = credsUsable
+      ? await readGlofoxClass(fetchUpcomingEvents, creds, { eventId: input.event_id, relayedStartMs, nowMs })
+      : { state: 'unreadable' }
+    const held = listed.state === 'found' ? listed : null
+    const klass = classFields(held, { suppliedName: input.class_name, suppliedTime: input.class_time, zone, nowMs })
+    if (suppliedTimeDisagrees(held, { startsAt: input.starts_at, classTime: input.class_time }, zone)) {
+      return { booked: false, error: 'class_mismatch', ...klass, message: classMismatchMessage('booked', 'event_id', klass, 'list_upcoming_classes') }
+    }
+    const bookedAnswer = () => ({ booked: true, ...klass, ...(held ? {} : { message: NOT_READ_BACK_NOTE }) })
+    // The instant the approval row is guarded by: the class's own start when
+    // it was read, else the relayed one (MIA-BOARD.2).
+    const startsAtMs = held ? held.startSec * 1000 : relayedStartMs
 
     // PERSON-ACCT.7 — one person routinely holds 2-3 contacts rows, each
     // linked to a DIFFERENT Glofox account, and the conversation is attached
@@ -1052,7 +1090,7 @@ export async function executeBookingTool(toolName, input, ctx) {
         // grounds to refuse the booking either: proceeding leaves Glofox to
         // arbitrate the elected account, which is what happened before this
         // backstop existed.
-        return { booked: true, class_name: input.class_name || null, class_time: input.class_time || null }
+        return bookedAnswer()
       }
     }
 
@@ -1068,9 +1106,9 @@ export async function executeBookingTool(toolName, input, ctx) {
 
     const bookingDetails = (extra = {}) => ({
       event_id: input.event_id,
-      class_name: input.class_name || null,
-      class_time: input.class_time || null,
-      ...(Number.isFinite(relayedStartMs) ? { starts_at: new Date(relayedStartMs).toISOString() } : {}),
+      class_name: klass.class_name,
+      class_time: klass.class_time,
+      ...(Number.isFinite(startsAtMs) ? { starts_at: new Date(startsAtMs).toISOString() } : {}),
       mode,
       // PERSON-ACCT.7 — every booking-shaped row names the account the write
       // ran (or will run) against. The approval executor refuses to execute a
@@ -1107,7 +1145,7 @@ export async function executeBookingTool(toolName, input, ctx) {
           // null = we could not read it. NEVER rendered as zero.
           credits: p.credits,
         }))
-        const summary = [input.class_name, input.class_time, 'two live accounts — Mia would not guess']
+        const summary = [klass.class_name, klass.class_time, 'two live accounts — Mia would not guess']
           .filter(Boolean).join(' · ')
         let approvalId = await pendingBookingApprovalId(db, ctx, input.event_id, null, top.id, personIds)
         if (!approvalId) {
@@ -1196,7 +1234,7 @@ export async function executeBookingTool(toolName, input, ctx) {
             if (approvalId) {
               await notifyAgentApprovalRequest(db, {
                 requestId: approvalId, locationId, kind: 'class_booking', customerName: ctx.nameHint,
-                summary: [input.class_name, input.class_time, 'no credits — Mia escalated'].filter(Boolean).join(' · '),
+                summary: [klass.class_name, klass.class_time, 'no credits — Mia escalated'].filter(Boolean).join(' · '),
               })
             }
           }
@@ -1215,7 +1253,7 @@ export async function executeBookingTool(toolName, input, ctx) {
       })
       await notifyAgentApprovalRequest(db, {
         requestId: draftId, locationId, kind: 'class_booking', customerName: ctx.nameHint,
-        summary: [input.class_name, input.class_time].filter(Boolean).join(' · ') || 'class booking to confirm',
+        summary: [klass.class_name, klass.class_time].filter(Boolean).join(' · ') || 'class booking to confirm',
       })
       return {
         requested: true,
@@ -1247,7 +1285,7 @@ export async function executeBookingTool(toolName, input, ctx) {
         kind: 'class_booking', status: 'actioned',
         details: bookingDetails({ result: resultDetails }),
       })
-      return { booked: true, class_name: input.class_name || null, class_time: input.class_time || null }
+      return bookedAnswer()
     }
     if (bookingRejectionRoute(messageCode) === 'reply') {
       await finalizeBookingRequest(db, ctx, auditId, {
@@ -1426,12 +1464,6 @@ export async function executeBookingTool(toolName, input, ctx) {
     if (!guard.ok) return guard
 
     const mode = bookingMode(settings)
-    const baseDetails = {
-      booking_id: input.booking_id,
-      class_name: input.class_name || null,
-      class_time: input.class_time || null,
-      mode,
-    }
 
     const { glofoxCredentialsForLocation, missingGlofoxCredentialsForLocation, fetchUserBookingsResult } =
       await import('@/lib/glofox')
@@ -1450,11 +1482,15 @@ export async function executeBookingTool(toolName, input, ctx) {
     // execute against the wrong account just as surely as an auto cancel.
     let executingMemberId = glofoxMemberId
     let ownerDetails = {}
+    // MIARESULT.1 — the booking's own row, when a read below finds it: the
+    // class this booking_id IS, in the booking system's words.
+    let heldRow = null
     const linked = credsUsable ? await linkedAccountsForContact(db, verifiedContactId) : { readFailed: true, contacts: [], accounts: [] }
     if (!linked.readFailed && linked.accounts.length) {
-      const { owner, unreadable } = await findBookingAcrossAccounts(
+      const { owner, unreadable, booking: ownedRow } = await findBookingAcrossAccounts(
         creds, linked.accounts, input.booking_id, fetchUserBookingsResult,
       )
+      heldRow = ownedRow || null
       if (!owner && unreadable.length) {
         // An account we could not read is not evidence of absence. Never let
         // it become "that booking does not exist".
@@ -1497,6 +1533,26 @@ export async function executeBookingTool(toolName, input, ctx) {
       // honest answer.
     }
 
+    // MIARESULT.1 — the class is named from the row the ownership read found.
+    // No read is added for it: when the linked accounts could not be read, or
+    // the booking was not in the upcoming list, the answer carries the words
+    // passed in and says so (read_back: false).
+    const nowMs = turnNowMs(ctx)
+    const zone = ctx.zone || DEFAULT_TZ
+    const held = classFromBookings(heldRow ? [heldRow] : [], { bookingId: input.booking_id })
+    const klass = classFields(held, { suppliedName: input.class_name, suppliedTime: input.class_time, zone, nowMs })
+    // The model confirmed one class with the customer and passed the id of
+    // another: nothing is cancelled.
+    if (suppliedTimeDisagrees(held, { classTime: input.class_time }, zone)) {
+      return { cancelled: false, error: 'class_mismatch', ...klass, message: classMismatchMessage('cancelled', 'booking_id', klass, 'list_my_upcoming_bookings') }
+    }
+    const baseDetails = {
+      booking_id: input.booking_id,
+      class_name: klass.class_name,
+      class_time: klass.class_time,
+      mode,
+    }
+
     // The booking is on the acting contact's own account (or ownership could
     // not be resolved at all) — draft exactly as before.
     if (mode === 'draft') {
@@ -1505,7 +1561,7 @@ export async function executeBookingTool(toolName, input, ctx) {
       })
       await notifyAgentApprovalRequest(db, {
         requestId: draftId, locationId, kind: 'class_cancellation', customerName: ctx.nameHint,
-        summary: [input.class_name, input.class_time].filter(Boolean).join(' · ') || 'class cancellation to confirm',
+        summary: [klass.class_name, klass.class_time].filter(Boolean).join(' · ') || 'class cancellation to confirm',
       })
       return {
         requested: true,
@@ -1541,7 +1597,7 @@ export async function executeBookingTool(toolName, input, ctx) {
         message: 'The cancellation did not go through — relay the reason honestly (studios often block late cancellations) and offer a handoff.',
       }
     }
-    return { cancelled: true, class_name: input.class_name || null, class_time: input.class_time || null }
+    return { cancelled: true, ...klass, ...(held ? {} : { message: NOT_READ_BACK_NOTE }) }
   }
 
   if (toolName === 'save_lead_details') {

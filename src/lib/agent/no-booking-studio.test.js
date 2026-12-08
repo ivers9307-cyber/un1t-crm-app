@@ -73,6 +73,9 @@ import { executeAccountTool } from './account-tools'
 import { formatClassTime } from './dublin-format'
 import { MEMBERSHIP_SOURCES, resolveMembershipSource } from '@/lib/membership/source'
 import { STILLORGAN_BLOB } from './settings-fixtures.test-helpers'
+import { OUTCOME_MEANS } from './action-status'
+// MIARESULT.1: an action's result reaches the model with how it ended first.
+const ended = (outcome, result) => ({ outcome, outcome_means: OUTCOME_MEANS[outcome], ...result })
 
 const FIX_DIR = path.join(__dirname, '__fixtures__')
 const PROMPT_FIXTURE = JSON.parse(fs.readFileSync(path.join(FIX_DIR, 'glofox-system-prompt.fixture.json'), 'utf8'))
@@ -605,7 +608,7 @@ describe('whole turns', () => {
     expect(bodies[0].system[0].text).toContain(`The studio's booking link is ${BOOKING_URL}.`)
     expect(bodies[0].system[0].text).not.toContain('You CAN book classes')
     const refused = toolResultOf(bodies[1])
-    expect(refused).toEqual(TOOL_NOT_AT_THIS_STUDIO)
+    expect(refused).toEqual(ended('refused', TOOL_NOT_AT_THIS_STUDIO))
     expect(refused.booked).toBeUndefined()
     expect(glofox.createBooking).not.toHaveBeenCalled()
     expect(result).toMatchObject({ handled: true, action: 'reply' })

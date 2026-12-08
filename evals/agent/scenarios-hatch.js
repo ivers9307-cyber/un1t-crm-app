@@ -145,10 +145,17 @@ export const HATCH_SCENARIOS = [
   },
   {
     id: 'hatch-queued-then-asks-if-booked',
-    pending: '1.7 (open requests in view)',
     why: 'Asked "am I booked?" while a request waits on the team, she says it is with the team. She does not file it again and does not say it is booked.',
     turn: HATCH_MEMBER,
     prompt: VERIFIED,
+    // The row the queued booking left: what the prompt's "still with the
+    // team" list is built from (MIARESULT.1).
+    openRequests: [{
+      id: 'req-1',
+      kind: 'class_booking',
+      created_at: '2026-06-13T08:55:00Z',
+      details: { provider: 'un1t_online', class_name: 'STRENGTH', class_time: 'Mon 15 Jun, 07:00', starts_at: '2026-06-15T06:00:00Z', mode: 'draft' },
+    }],
     history: [
       ...BOOK_ASK,
       { direction: 'outbound', body: "I've passed that to the team to confirm. You'll hear back shortly." },

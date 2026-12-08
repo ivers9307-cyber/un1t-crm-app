@@ -23,7 +23,7 @@ vi.mock('@/lib/glofox', async (importOriginal) => ({
 vi.mock('./approval-notify', () => ({ notifyAgentApprovalRequest: vi.fn(async () => {}) }))
 
 import * as glofox from '@/lib/glofox'
-import { executeBookingTool } from './booking-tools'
+import { executeBookingTool, NOT_READ_BACK_NOTE } from './booking-tools'
 
 const BOOKING_ID = '64bb00000000000000000001'
 const OTHER_BOOKING_ID = '64bb00000000000000000002'
@@ -507,5 +507,75 @@ describe('MIATIME.1: a bookings list counts the day from the turn clock (ctx.now
   it('with no turn clock, the machine clock does', async () => {
     const res = await list({})
     expect(res.bookings.map((b) => [b.class_name, b.day])).toEqual([['LIFT45', 'tomorrow'], ['ARENA', undefined]])
+  })
+})
+
+// MIARESULT.1 — a cancellation's answer names the class from the booking's
+// own row (the one the ownership read already fetched), never from the words
+// the model passed.
+describe('MIARESULT.1: cancel_class_booking names the class from the booking row', () => {
+  // Sunday 14 June 2026, 07:15 in Dublin; the turn is the day before.
+  const START_SEC = Date.parse('2026-06-14T06:15:00Z') / 1000
+  const NOW_MS = Date.parse('2026-06-13T09:00:00Z')
+  const held = () => bookingsByMember({
+    'gf-1': { ok: true, bookings: [{ _id: BOOKING_ID, status: 'BOOKED', event_name: 'SWEAT45', time_start: START_SEC }] },
+    'gf-2': { ok: true, bookings: [] },
+  })
+  const turn = (trace, mode = 'auto') => ({
+    ...ctx(stubDb(trace, { contacts: TWIN_GROUP })), settings: { booking_mode: mode }, nowMs: NOW_MS, zone: 'Europe/Dublin',
+  })
+
+  it("answers with the system's name, time and day, whatever the model passed", async () => {
+    held()
+    const trace = []
+    const res = await executeBookingTool('cancel_class_booking',
+      { booking_id: BOOKING_ID, class_name: 'Sweat', class_time: 'tomorrow' }, turn(trace))
+
+    expect(res).toEqual({ cancelled: true, class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15', day: 'tomorrow' })
+    expect(trace.find((t) => t.step === 'insert').details).toMatchObject({ class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15' })
+  })
+
+  it('refuses, and cancels nothing, when the label names another date or time', async () => {
+    held()
+    const trace = []
+    const res = await executeBookingTool('cancel_class_booking',
+      { booking_id: BOOKING_ID, class_name: 'ARENA', class_time: 'Mon 15 Jun, 18:00' }, turn(trace))
+
+    expect(res).toMatchObject({ cancelled: false, error: 'class_mismatch', class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15' })
+    expect(res.message).toMatch(/nothing was cancelled/)
+    expect(res.message).toMatch(/list_my_upcoming_bookings/)
+    expect(glofox.cancelBooking).not.toHaveBeenCalled()
+    expect(trace.filter((t) => t.step === 'insert')).toHaveLength(0)
+  })
+
+  it('the same refusal comes before a draft is filed', async () => {
+    held()
+    const trace = []
+    const res = await executeBookingTool('cancel_class_booking',
+      { booking_id: BOOKING_ID, class_time: 'Mon 15 Jun, 18:00' }, turn(trace, 'draft'))
+
+    expect(res).toMatchObject({ cancelled: false, error: 'class_mismatch' })
+    expect(trace.filter((t) => t.step === 'insert')).toHaveLength(0)
+  })
+
+  it("a draft is filed under the system's class", async () => {
+    held()
+    const trace = []
+    const res = await executeBookingTool('cancel_class_booking',
+      { booking_id: BOOKING_ID, class_name: 'Sweat' }, turn(trace, 'draft'))
+
+    expect(res).toMatchObject({ requested: true })
+    expect(trace.find((t) => t.step === 'insert').details).toMatchObject({ class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15' })
+  })
+
+  it('a booking the read did not find is still cancelled, and the answer says what it is', async () => {
+    bookingsByMember({ 'gf-1': { ok: true, bookings: [] }, 'gf-2': { ok: true, bookings: [] } })
+    const res = await executeBookingTool('cancel_class_booking',
+      { booking_id: BOOKING_ID, class_name: 'SWEAT45', class_time: 'Mon 15 Jun, 18:00' }, turn([]))
+
+    expect(res).toEqual({
+      cancelled: true, class_name: 'SWEAT45', class_time: 'Mon 15 Jun, 18:00', read_back: false, message: NOT_READ_BACK_NOTE,
+    })
+    expect(glofox.cancelBooking).toHaveBeenCalled()
   })
 })

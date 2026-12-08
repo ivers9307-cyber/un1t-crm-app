@@ -12,6 +12,9 @@ vi.mock('@/lib/glofox', async (importOriginal) => ({
   glofoxCredentialsForLocation: vi.fn(async () => ({ branchId: 'b', apiKey: 'k', apiToken: 't' })),
   missingGlofoxCredentialsForLocation: vi.fn(() => []),
   fetchUserCreditsResult: vi.fn(),
+  // MIARESULT.1: book_class reads the class from the timetable. Not readable
+  // here, so every case below is the path that read gave nothing.
+  fetchUpcomingEvents: vi.fn(async () => ({ ok: false, events: [] })),
   createBooking: vi.fn(async () => ({ ok: true, status: 200, body: { _id: 'gfb-1' } })),
 }))
 vi.mock('./approval-notify', () => ({ notifyAgentApprovalRequest: vi.fn(async () => {}) }))

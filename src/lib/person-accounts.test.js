@@ -461,12 +461,12 @@ describe('findBookingAcrossAccounts', () => {
 
   it('guards a missing fetchImpl by reporting every account unreadable instead of throwing', async () => {
     const res = await findBookingAcrossAccounts(creds, accounts, 'any-booking', undefined)
-    expect(res).toEqual({ owner: null, unreadable: accounts })
+    expect(res).toEqual({ owner: null, unreadable: accounts, booking: null })
   })
 
   it('guards a non-function fetchImpl by reporting every account unreadable instead of throwing', async () => {
     const res = await findBookingAcrossAccounts(creds, accounts, 'any-booking', { not: 'a function' })
-    expect(res).toEqual({ owner: null, unreadable: accounts })
+    expect(res).toEqual({ owner: null, unreadable: accounts, booking: null })
   })
 })
 

@@ -613,6 +613,9 @@ export async function findBookingAcrossAccounts(creds, accounts, bookingId, fetc
   const reads = await fanUpcomingBookings(creds, accounts, fetchImpl)
 
   let owner = null
+  // MIARESULT.1: the row itself, so a caller can name the class from the
+  // booking system's own record of it.
+  let booking = null
   const unreadable = []
 
   for (const { account, ok, bookings } of reads) {
@@ -620,12 +623,16 @@ export async function findBookingAcrossAccounts(creds, accounts, bookingId, fetc
       unreadable.push(account)
       continue
     }
-    if (!owner && bookings.some((b) => b && b._id === bookingId)) {
-      owner = account
+    if (!owner) {
+      const row = bookings.find((b) => b && b._id === bookingId)
+      if (row) {
+        owner = account
+        booking = row
+      }
     }
   }
 
-  return { owner, unreadable }
+  return { owner, unreadable, booking }
 }
 
 /**
