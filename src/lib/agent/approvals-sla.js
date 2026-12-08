@@ -50,6 +50,7 @@ import { sendPushToRolesAtLocation } from '@/lib/push'
 import { MANAGER_ROLES } from '@/lib/schemas'
 import { pushOutcome } from '@/lib/push-outcome'
 import { logWarn, logError } from '@/lib/log'
+import { sendSoonAlerts } from './approvals-soon'
 
 export const APPROVAL_ESCALATE_AFTER_HOURS = 24
 // C21 PUSHDONE.1 — how long an alert that reached nobody keeps being retried
@@ -164,7 +165,7 @@ async function retryOwedExpireNotices(db, { nowMs, nowIso, results }) {
  * PATCH route), so a staff decision racing the sweep can't double-run.
  */
 export async function runApprovalsSlaSweep(db, { nowMs = Date.now() } = {}) {
-  const results = { expired: 0, escalated: 0, skipped: 0, notice_failed: 0, notices_retried: 0, gave_up: 0, candidates_unread: 0 }
+  const results = { expired: 0, escalated: 0, skipped: 0, notice_failed: 0, notices_retried: 0, gave_up: 0, candidates_unread: 0, soon_alerted: 0, soon_failed: 0, soon_zones_unread: 0 }
   const nowIso = new Date(nowMs).toISOString()
 
   try {
@@ -183,6 +184,20 @@ export async function runApprovalsSlaSweep(db, { nowMs = Date.now() } = {}) {
     results.candidates_unread = 1
     logError('approvals-sla', 'candidate read failed; retried next tick', { err: error.message || String(error) })
     return results
+  }
+
+  // APPROVALSOON.1 — a booking request is open until its class starts, not
+  // for 24 hours: one more alert while there is still time to decide it. Its
+  // own failure domain, ahead of the loop: nothing here can stop an expiry or
+  // the 24-hour alert, and nothing there can delay this one.
+  try {
+    const soon = await sendSoonAlerts(db, rows, { nowMs })
+    results.soon_alerted = soon.alerted
+    results.soon_failed = soon.failed
+    results.soon_zones_unread = soon.zones_unread
+  } catch (e) {
+    results.soon_failed = 1
+    logError('approvals-sla', 'still-waiting alert pass threw; retried next tick', { err: e?.message || String(e) })
   }
 
   for (const row of rows || []) {
