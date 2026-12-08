@@ -21,6 +21,8 @@ export default function HandoffsSection({ renderField, canEdit }) {
             can't disable the net. */}
         {renderField('handoff_after_verify_failures')}
         {renderField('holding_message')}
+        {/* MIACARE.1 — its own text for a picture or file the agent cannot open. */}
+        {renderField('attachment_holding_message')}
       </section>
     </fieldset>
   )
