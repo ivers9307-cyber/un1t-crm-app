@@ -33,6 +33,10 @@ export const DEFAULTS = {
   tone: null,
   extra_rules: null,
   holding_message: null,
+  // MIACARE.1 — sent instead of holding_message when the customer sent
+  // something the agent cannot open (a picture, a file). Null → the code
+  // default in lib/agent/default-copy.js.
+  attachment_holding_message: null,
   // AGENT-HANDS.1 / AGENT-CANCEL.1 — the in-thread texts sent to the customer
   // when staff approve a drafted booking / cancellation. Null → the code
   // defaults in lib/agent/notify.js. {class} renders the class + time.
@@ -202,6 +206,7 @@ export const SettingsSchema = z.object({
   tone: z.string().max(2000).nullable().optional(),
   extra_rules: z.string().max(2000).nullable().optional(),
   holding_message: z.string().max(500).nullable().optional(),
+  attachment_holding_message: z.string().max(500).nullable().optional(),
   booking_confirmation_text: z.string().max(500).nullable().optional(),
   cancellation_confirmation_text: z.string().max(500).nullable().optional(),
   class_move_confirmation_text: z.string().max(500).nullable().optional(),
@@ -428,6 +433,7 @@ function buildFullBlob(data) {
     tone: data.tone?.trim() || null,
     extra_rules: data.extra_rules?.trim() || null,
     holding_message: data.holding_message?.trim() || null,
+    attachment_holding_message: data.attachment_holding_message?.trim() || null,
     booking_confirmation_text: data.booking_confirmation_text?.trim() || null,
     cancellation_confirmation_text: data.cancellation_confirmation_text?.trim() || null,
     class_move_confirmation_text: data.class_move_confirmation_text?.trim() || null,

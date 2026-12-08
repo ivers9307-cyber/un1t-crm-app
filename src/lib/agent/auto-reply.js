@@ -45,6 +45,7 @@ import {
   resolveAgentEffort,
   AGENT_MESSAGE_SOURCE,
   defaultHoldingMessage,
+  defaultAttachmentHoldingMessage,
   DEFAULT_NO_CREDITS_HANDOFF_TEXT,
   DEFAULT_ACCOUNT_CONFLICT_HANDOFF_TEXT,
   resolveAutoVerify,
@@ -2287,7 +2288,11 @@ async function softHandoff(db, adapter, { conversationId, locationId, recipient,
   if (!owesHolding && !owesStaffAlert) {
     return { handled: false, reason: 'soft_handoff_debounced' }
   }
-  const holding = (settings?.holding_message || '').trim() || defaultHoldingMessage(brand)
+  // MIACARE.1 — something she could not open gets its own sentence: the
+  // general one reads as if the picture had been seen.
+  const holding = reason === 'unsupported_type'
+    ? ((settings?.attachment_holding_message || '').trim() || defaultAttachmentHoldingMessage(brand))
+    : ((settings?.holding_message || '').trim() || defaultHoldingMessage(brand))
   const now = new Date().toISOString()
   const voicedHolding = owesHolding && voice && typeof adapter.sendVoice === 'function'
     ? await sendVoiceReply(db, adapter, { conversationId, locationId, recipient, contactId, connection, settings, text: holding, kind: 'handoff', trace: voice.trace, voiceLocationId: voice.voiceLocationId || null, holding: true, stamp: { agent_last_reply_at: true } })

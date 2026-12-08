@@ -34,3 +34,22 @@ describe('default-copy', () => {
     }
   })
 })
+
+// MIACARE.1 — the sentence for a picture, file or other message she cannot open.
+describe('defaultAttachmentHoldingMessage', () => {
+  it('says she could not open it, that the team has it, and that a text works', async () => {
+    const { defaultAttachmentHoldingMessage } = await import('./default-copy')
+    const t = defaultAttachmentHoldingMessage('Gym A')
+    expect(t).toBe("Thanks for sending that. I can't open that kind of message here, so I've passed it to the Gym A team and they'll get back to you shortly. If it's quicker, you can tell me in a text what you need.")
+    expect(defaultAttachmentHoldingMessage('')).toContain("passed it to the team and they'll")
+    expect(defaultAttachmentHoldingMessage(undefined)).not.toMatch(/UN1T|undefined|null/)
+  })
+
+  it('names no kind of attachment (a studio that reads voice notes would be told it cannot), and has no long dash or emoji', async () => {
+    const { defaultAttachmentHoldingMessage } = await import('./default-copy')
+    const t = defaultAttachmentHoldingMessage('Gym A')
+    expect(t).not.toMatch(/picture|photo|image|voice|file|video/i)
+    expect(t).not.toMatch(/[\u2013\u2014]/)
+    expect(t).not.toMatch(/\p{Extended_Pictographic}/u)
+  })
+})

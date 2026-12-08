@@ -122,11 +122,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function run(text, rows, over = {}) {
+async function run(text, rows, over = {}, settings = { enabled: true }) {
   vi.stubGlobal('fetch', modelSays(text))
   const calls = []
   const adapter = makeAdapter()
-  const db = agentDb({ conv: CONV, history: rows, calls, settings: { enabled: true } })
+  const db = agentDb({ conv: CONV, history: rows, calls, settings })
   const result = await runChannelAgent(db, adapter, { ...ctx, ...over })
   return { result, calls, adapter }
 }
@@ -134,6 +134,7 @@ async function run(text, rows, over = {}) {
 import { sendPushToRolesAtLocation } from '@/lib/push'
 import { CUSTOMER_AGENT_BASE_PROMPT, HANDOFF_PREFIX } from './prompt'
 import { MODEL_HANDOFF_CATEGORIES } from './handoff-category'
+import { defaultAttachmentHoldingMessage, defaultHoldingMessage } from './default-copy'
 
 const decisionRow = (calls) => calls.find((c) => c.op === 'insert' && c.table === 'agent_decisions')?.row
 
@@ -198,5 +199,43 @@ describe('the prompt asks for the category', () => {
 
   it('asks for a knowledge gap as the question, with no personal detail', () => {
     expect(CUSTOMER_AGENT_BASE_PROMPT).toMatch(/- knowledge_gap: [^\n]*no name and no personal detail/)
+  })
+})
+
+// MIACARE.1 — a picture, file or other message she cannot open gets its own
+// sentence: it says she could not open it and that a person has it. The
+// general hand-off message ("the team will get back to you") reads as if the
+// picture had been seen.
+describe('MIACARE.1: what the customer is told when they send something she cannot open', () => {
+  const picture = (settings) => run('never called', history({ body: null, message_type: 'image' }), { messageType: 'image', body: null }, settings)
+  const sent = (adapter) => adapter.send.mock.calls.map((c) => c[1])
+
+  it('the default says she cannot open it and that the team has it', async () => {
+    const { adapter, result } = await picture({ enabled: true })
+    expect(result).toMatchObject({ action: 'soft_handoff', reason: 'unsupported_type', holdingSent: true })
+    expect(sent(adapter)).toEqual([defaultAttachmentHoldingMessage(undefined)])
+    expect(sent(adapter)[0]).not.toBe(defaultHoldingMessage(undefined))
+  })
+
+  it("the studio's own text for it wins", async () => {
+    const { adapter } = await picture({ enabled: true, attachment_holding_message: '  We cannot open pictures here. Someone will look shortly.  ' })
+    expect(sent(adapter)).toEqual(['We cannot open pictures here. Someone will look shortly.'])
+  })
+
+  it("a studio with only a general hand-off message still gets the picture's own sentence", async () => {
+    const { adapter } = await picture({ enabled: true, holding_message: 'One of us will be with you soon.' })
+    expect(sent(adapter)).toEqual([defaultAttachmentHoldingMessage(undefined)])
+  })
+
+  it('the message recorded on the thread is the one that was sent', async () => {
+    const { calls } = await picture({ enabled: true, attachment_holding_message: 'A person will look at that.' })
+    const row = calls.find((c) => c.op === 'insert' && c.table === 'whatsapp_messages')?.row
+    expect(row).toMatchObject({ direction: 'outbound', body: 'A person will look at that.' })
+  })
+
+  it('staff are still told, in the same words as before', async () => {
+    await picture({ enabled: true, attachment_holding_message: 'A person will look at that.' })
+    const push = sendPushToRolesAtLocation.mock.calls.find(([, , p]) => p?.data?.type === 'whatsapp_agent_handoff')
+    expect(push[2]).toMatchObject({ title: 'WhatsApp · non-text message' })
   })
 })

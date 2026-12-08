@@ -15,7 +15,7 @@ export const AGENT_MESSAGE_SOURCE = 'agent'
 // W1.S3 — the holding message is a function of the location's brand
 // (src/lib/agent/default-copy.js); auto-reply.js resolves the brand once per
 // turn (getLocationBranding) and passes it down to every hand-off.
-export { defaultHoldingMessage } from './default-copy'
+export { defaultHoldingMessage, defaultAttachmentHoldingMessage } from './default-copy'
 
 // MIA-CREDITS.1 — sent (verbatim, operator-editable via
 // settings.no_credits_handoff_text) when a booking pre-flight finds no
