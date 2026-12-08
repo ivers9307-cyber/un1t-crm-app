@@ -936,7 +936,7 @@ export function buildCustomerSystemPrompt(opts = {}) {
  * cumulatively; on the followups path (no tools) it caches [stable system].
  * @returns {Array<{type:'text', text:string, cache_control?:object}>}
  */
-export function buildCachedSystem(opts = {}) {
+export function buildCachedSystem(opts = {}, { cache = '1h' } = {}) {
   const { stable, volatile } = buildCustomerSystemPromptParts(opts)
   // MIA-HYGIENE.5 — 1h TTL. WhatsApp threads breathe: a customer replies in
   // twenty minutes, not two, so the 5-minute default expired between almost
@@ -944,7 +944,15 @@ export function buildCachedSystem(opts = {}) {
   // of live calls cold-wrote ~10k tokens over the 30 days to 2026-08-19).
   // 1h writes bill 2x base vs 1.25x and break even at three reads, which a
   // single conversation clears.
-  const blocks = [{ type: 'text', text: stable, cache_control: { type: 'ephemeral', ttl: '1h' } }]
+  //
+  // MIATRACE.1 — `cache: '5m'` is for a caller with no conversation behind
+  // it: a follow-up or a suggested answer. Its next call for the same studio
+  // comes within the same run or not for hours, so the 1h write (2x) bought
+  // nothing the 5-minute one (1.25x) does not. Measured over 60 days of
+  // follow-ups: 18 of 22 cache reads came inside five minutes of the call
+  // before. Any other value keeps the 1h cache.
+  const mark = cache === '5m' ? { type: 'ephemeral' } : { type: 'ephemeral', ttl: '1h' }
+  const blocks = [{ type: 'text', text: stable, cache_control: mark }]
   if (volatile) blocks.push({ type: 'text', text: volatile })
   return blocks
 }

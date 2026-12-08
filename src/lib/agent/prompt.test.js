@@ -470,6 +470,20 @@ describe('buildCachedSystem (Anthropic system blocks)', () => {
     expect(last.text).toContain('2026-06-18')
   })
 
+  it('MIATRACE.1: a caller whose next call comes in the same run asks for the five-minute cache', () => {
+    const blocks = buildCachedSystem(opts, { cache: '5m' })
+    expect(blocks[0].cache_control).toEqual({ type: 'ephemeral' })
+    // Only the mark differs: the text is the one the live turn sends.
+    expect(blocks.map((b) => b.text)).toEqual(buildCachedSystem(opts).map((b) => b.text))
+    expect(blocks[blocks.length - 1].cache_control).toBeUndefined()
+  })
+
+  it('any other value keeps the one-hour cache', () => {
+    expect(buildCachedSystem(opts, { cache: '1h' })[0].cache_control).toEqual({ type: 'ephemeral', ttl: '1h' })
+    expect(buildCachedSystem(opts, { cache: 'forever' })[0].cache_control).toEqual({ type: 'ephemeral', ttl: '1h' })
+    expect(buildCachedSystem(opts, {})[0].cache_control).toEqual({ type: 'ephemeral', ttl: '1h' })
+  })
+
   it('emits only the stable block (still cached) when there is no volatile content', () => {
     // no today, no preverified, no business/studio → nothing volatile
     const blocks = buildCachedSystem({ knowledge: [{ category: 'sales', content: 'x' }] })
