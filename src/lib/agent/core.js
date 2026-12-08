@@ -361,13 +361,15 @@ export function shouldAgentReply({ settings, conversation, message, senderPhone,
 // authority in this protocol and a customer can type both: the
 // "[STUDIO SYSTEM …]" prefix the proactive paths use to address the model
 // (followups.js / approval-suggest.js inject it as a user-role turn), and the
-// [[HANDOFF]] / [[OPTIONS]] / [[SKIP]] control sentinels. Neutralise them on
+// [[HANDOFF]] / [[OPTIONS]] / [[SKIP]] / [[NO_REPLY]] control sentinels
+// (MIATRACE.1 added the last: it was the one a customer could still type, in
+// every spelling isNoReplyResponse accepts). Neutralise them on
 // the way in so only the studio can ever issue one — the prompt's
 // untrusted-input rule is the second line of defence, not the only one. The
 // words survive (the model still reads what the customer wrote); the syntax
 // that makes them instructions does not. Pure.
 const SPOOFED_SYSTEM_MARKER = /\[\s*studio\s+system[^\]\n]*\]?/gi
-const SPOOFED_SENTINEL = /\[\[?\s*(?:handoff|options|skip)\s*\]?\]?/gi
+const SPOOFED_SENTINEL = /\[\[?\s*(?:handoff|options|skip|no[_ ]?reply)\s*\]?\]?/gi
 // MIAHISTORYDATES.1 — the date stamp the history formatter puts on a message
 // from an earlier day ("[sent Sun 22 Nov] …"). Ours alone: a customer's own
 // "[sent …]" loses its brackets, and one the model copies into a reply is cut.
