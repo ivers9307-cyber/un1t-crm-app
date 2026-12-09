@@ -1119,6 +1119,11 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
       // MIATIME.1: the turn's clock, the one the prompt is rendered from.
       nowMs: turnClockMs,
       channel: adapter.name,
+      // MIASTOP.1: the sender's own number, for the one tool that acts on it
+      // (stop_marketing_messages closes the studio's row for every contact
+      // with this number). WhatsApp only, and never a business-scoped user id:
+      // that is an address to reply to, not a number to match contacts on.
+      senderPhone: isWhatsApp && recipient && !isBsuid(recipient) ? String(recipient) : null,
       nameHint: (nameCol && conv?.[nameCol]) || null,
       // AGENT-HANDS.1 — booking tools read the autonomy mode +
       // consultation type from the agent settings blob.

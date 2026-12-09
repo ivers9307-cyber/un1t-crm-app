@@ -331,3 +331,35 @@ describe('PERSON-ACCT.6 — acting contact is the verified contact, not the grou
     expect(seen).toContainEqual({ name: 'get_my_next_class', verifiedContactId: 'A' })
   })
 })
+
+// MIASTOP.1: stop_marketing_messages closes the studio's row for every contact
+// with the sender's number, so the turn hands its tools that number. A
+// business-scoped user id is an address to reply to, never a number.
+describe('MIASTOP.1: the tools are given the sender\'s own number, and only a number', () => {
+  const runWith = async (recipient) => {
+    const seen = []
+    executeAccountTool.mockImplementation(async (name, input, toolCtx) => {
+      seen.push({ name, senderPhone: toolCtx.senderPhone, contactId: toolCtx.contactId, channel: toolCtx.channel })
+      return { stopped: true }
+    })
+    vi.stubGlobal('fetch', turnsFetch([toolUse('t1', 'stop_marketing_messages'), endTurn]))
+    const db = agentDb({
+      conv: { agent_active: true, contact_id: 'A', agent_last_reply_at: null, agent_verify_attempts: 0 },
+      history: [{ direction: 'inbound', body: 'please take me off your offers list', message_type: 'text', created_at: new Date().toISOString() }],
+      calls: [],
+      settings: { enabled: true },
+      contactRows: { A: { first_name: 'Jamie', email: 'jamie@example.com' } },
+      reads: { contacts: [] },
+    })
+    await runChannelAgent(db, makeAdapter({ trustsSenderIdentity: false }), { ...ctx, recipient, body: 'please take me off your offers list' })
+    return seen
+  }
+
+  it('a phone number reaches the tool, with the thread\'s contact', async () => {
+    expect(await runWith('353870000000')).toContainEqual({ name: 'stop_marketing_messages', senderPhone: '353870000000', contactId: 'A', channel: 'whatsapp' })
+  })
+
+  it('a hidden number (a business-scoped user id) reaches it as no number at all', async () => {
+    expect(await runWith('IE.13491208655302741918')).toContainEqual({ name: 'stop_marketing_messages', senderPhone: null, contactId: 'A', channel: 'whatsapp' })
+  })
+})

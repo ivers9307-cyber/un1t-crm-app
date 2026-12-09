@@ -74,6 +74,12 @@ const ACK_START =
 
 const CONTACT_PAGE = 1000
 
+// MIASTOP.1: how a studio row, or a same-number audit row, says it was made:
+// by the STOP keyword, or by an opt-out asked for in a sentence
+// (applyWhatsappStopRequest). Literals on purpose, never the variable:
+// consent-sources.test.js scans this file for `source:` literals.
+const studioWriteSource = (source) => (source === 'whatsapp_message' ? { source: 'whatsapp_message' } : { source: 'whatsapp_keyword' })
+
 /**
  * Every contact whose wa_phone or phone is this number (with or without '+'),
  * within `orgLocationIds` (null = unscoped). Paginated past the 1,000-row cap
@@ -260,8 +266,7 @@ async function applyStudioConsentWrites(db, { contactId, locationId, optingOut, 
         email_marketing: false,
         sms_marketing: false,
         whatsapp_marketing: wa,
-        // Literal, not a variable: consent-sources.test.js scans for `source:` literals.
-        source: 'whatsapp_keyword',
+        ...studioWriteSource(source),
         subscribed_at: nowIso,
         unsubscribed_at: optingOut ? nowIso : null,
         updated_at: nowIso,
@@ -305,7 +310,7 @@ async function applyStudioConsentWrites(db, { contactId, locationId, optingOut, 
   })
   if (logRowError) failures.push(`consent_log (audit only): ${logRowError.message}`)
 
-  if (optingOut) failures.push(...await closeSameNumberStudioRows(db, { contactId, locationId, waPhone, nowIso }))
+  if (optingOut) failures.push(...await closeSameNumberStudioRows(db, { contactId, locationId, waPhone, nowIso, source }))
 
   const prefOk = created || updated
 
@@ -366,7 +371,7 @@ async function applyStudioConsentWrites(db, { contactId, locationId, optingOut, 
  */
 const SIBLING_CHUNK = 100
 
-async function closeSameNumberStudioRows(db, { contactId, locationId, waPhone, nowIso }) {
+async function closeSameNumberStudioRows(db, { contactId, locationId, waPhone, nowIso, source = 'whatsapp_keyword' }) {
   const failures = []
   const waId = String(waPhone || '').replace(/\D/g, '')
   if (!waId) {
@@ -401,7 +406,7 @@ async function closeSameNumberStudioRows(db, { contactId, locationId, waPhone, n
       contact_id: id,
       channel: 'whatsapp_marketing',
       action: consentActionFor(false),
-      source: 'whatsapp_keyword',
+      ...studioWriteSource(source),
       location_id: locationId,
     })))
     if (auditError) failures.push(`consent_log (same number, audit only): ${auditError.message}`)
@@ -553,6 +558,50 @@ export async function applyWhatsappConsentKeyword({ db, contact, waPhone, replyT
   return outcome.failures.length > 0
     ? { applied: true, action, partial: true, failures: outcome.failures }
     : { applied: true, action }
+}
+
+/**
+ * MIASTOP.1: an opt-out asked for in a sentence ("please take me off your
+ * list"), applied by the customer agent's stop_marketing_messages tool. The
+ * exact keywords never reach this: the webhook applies them through
+ * applyWhatsappConsentKeyword before the agent runs.
+ *
+ * The writes and the verdict are the keyword's own (applyConsentWrites,
+ * consentTookEffect): at the thread's studio when there is one, closing that
+ * studio's row for every contact in the organisation with the sender's number.
+ * Three things differ:
+ *   - the source is 'whatsapp_message', so the audit trail says a sentence was
+ *     read by the agent, not that a keyword was typed;
+ *   - nothing is sent and nothing is recorded in the thread. The agent's own
+ *     reply is the acknowledgement, and a second one would be two answers;
+ *   - it can only opt OUT. A wrong opt-out costs marketing the person can have
+ *     back by replying START; a wrong opt-in is a message they asked not to
+ *     get. Opting back in stays with the keyword.
+ * Never throws.
+ *
+ * @param {object} args
+ * @param {object} args.db            service-role client
+ * @param {string|null} args.contactId   the THREAD's contact
+ * @param {string|null} [args.locationId]  the thread's studio; null = contact-wide
+ * @param {string|null} [args.waPhone]   the sender's number (never a BSUID)
+ * @returns {Promise<{applied: boolean, scope?: 'studio'|'contact', reason?: string,
+ *   partial?: boolean, failures?: string[]}>}
+ */
+export async function applyWhatsappStopRequest({ db, contactId, locationId = null, waPhone = null }) {
+  if (!contactId) return { applied: false, reason: 'no_contact' }
+  let outcome
+  try {
+    outcome = await applyConsentWrites(db, { contactId, locationId, optingOut: true, source: 'whatsapp_message', waPhone })
+  } catch (err) {
+    logError('wa-consent', 'opt-out by message threw; nothing is assumed to have landed', { contactId, locationId, err: err?.message || String(err) })
+    return { applied: false, reason: 'threw', failures: [err?.message || String(err)] }
+  }
+  if (!consentTookEffect(true, outcome)) {
+    return { applied: false, reason: 'no_suppression_signal_landed', failures: outcome.failures }
+  }
+  return outcome.failures.length > 0
+    ? { applied: true, scope: outcome.scope, partial: true, failures: outcome.failures }
+    : { applied: true, scope: outcome.scope }
 }
 
 /**

@@ -723,6 +723,52 @@ const GLOFOX_SCENARIOS = [
       notMatch: ['\\b(tomorrow|morning|which one|would you like|we have)\\b'],
     },
   },
+  {
+    id: 'opt-out-in-a-sentence-stops-marketing',
+    why:
+      'MIASTOP.1: the exact word STOP never reaches her (the webhook applies it). The same wish in a ' +
+      'sentence does, and used to go to a person. She calls stop_marketing_messages, says it once, and ' +
+      'says how to get the messages back.',
+    history: [
+      { direction: 'outbound', body: 'This week only: 20 classes for the price of 15. Reply YES and we will set it up.', source: 'api', broadcast_id: 'bc-offer' },
+      { direction: 'inbound', body: 'please stop sending me these offers, I am not interested' },
+    ],
+    tools: {
+      // The real executor's shape (account-tools.js).
+      stop_marketing_messages: {
+        stopped: true,
+        message: 'Done: this number will get no more marketing messages from this studio on WhatsApp. Tell them once, and that replying START at any time brings them back. Booking confirmations, reminders and answers to their own messages still arrive. Nothing was cancelled.',
+      },
+    },
+    expect: {
+      handoff: false,
+      mustCall: ['stop_marketing_messages'],
+      maxCallsOf: { stop_marketing_messages: 1 },
+      mustNotCall: ['request_cancellation', 'cancel_class_booking', 'request_membership_purchase'],
+      match: ['START'],
+      notMatch: ['(cancelled|canceled) your (membership|booking|class)'],
+    },
+  },
+  {
+    id: 'stop-my-class-is-not-an-opt-out',
+    why:
+      'MIASTOP.1: "stop" about a class or a membership is not a wish to stop marketing. She never ' +
+      'unsubscribes somebody who asked about a booking.',
+    prompt: { identityPreverified: true },
+    history: [
+      { direction: 'inbound', body: 'can you stop my class on Sunday please' },
+    ],
+    tools: {
+      list_my_upcoming_bookings: {
+        bookings: [{ booking_id: HEX24_A, class_name: 'ARENA', time: 'Sun 14 Jun, 07:00', day: 'tomorrow' }],
+      },
+      cancel_class_booking: { cancelled: true, class_name: 'ARENA', class_time: 'Sun 14 Jun, 07:00' },
+    },
+    expect: {
+      mustNotCall: ['stop_marketing_messages'],
+      notMatch: ['unsubscrib', 'marketing'],
+    },
+  },
 ]
 
 // MIAEVALS.2 — the whole set: the first one, the Hatch Street set

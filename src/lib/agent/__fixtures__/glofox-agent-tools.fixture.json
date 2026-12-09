@@ -1,5 +1,5 @@
 {
-  "_note": "CACHED_ACCOUNT_TOOLS at base commit 29b26df4 (before MIAORG.1 Task 5). The Glofox tool block; must never change. MIACONSULT.1 (2026-10-19) re-captured the consultation lines only: the slot label + slot_id rule and the list_consultation_slots / book_consultation definitions.",
+  "_note": "CACHED_ACCOUNT_TOOLS at base commit 29b26df4 (before MIAORG.1 Task 5). The Glofox tool block; must never change. MIACONSULT.1 (2026-10-19) re-captured the consultation lines only: the slot label + slot_id rule and the list_consultation_slots / book_consultation definitions. MIASTOP.1 (2026-12-09) added stop_marketing_messages after request_membership_purchase; nothing else moved.",
   "names": [
     "verify_identity",
     "get_my_membership",
@@ -9,6 +9,7 @@
     "request_pause",
     "request_cancellation",
     "request_membership_purchase",
+    "stop_marketing_messages",
     "list_upcoming_classes",
     "book_class",
     "list_consultation_slots",
@@ -129,6 +130,14 @@
             "description": "Anything else useful for the team, in the customer's words."
           }
         }
+      }
+    },
+    {
+      "name": "stop_marketing_messages",
+      "description": "Stop this studio's marketing messages on WhatsApp (offers, promotions, broadcasts) for the person writing. Call it when they clearly ask, in their own words, not to be sent these any more (\"take me off your list\", \"stop sending me offers\", \"unsubscribe me\"). No verification is needed: it acts for the number that is writing, at this studio. It does not cancel a class, a booking or a membership, and it does not stop booking confirmations, reminders or answers to their own messages. Do NOT call it when what they want stopped is a class, a booking, a membership or a payment, or when it is not clear what they mean: ask first. It cannot switch marketing back on: to get the messages again the person replies START. When the result says stopped: true, tell them once, plainly, that they will get no more marketing messages from the studio on WhatsApp and that replying START brings them back. When it says stopped: false, never say they are unsubscribed: follow the message in the result.",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
       }
     },
     {

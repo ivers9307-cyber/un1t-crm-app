@@ -91,6 +91,9 @@ export const CONSENT_SOURCE_CATEGORY = Object.freeze({
   mailing_list:                   VOLUNTARY,
   whatsapp_flow:                  VOLUNTARY,
   whatsapp_keyword:               VOLUNTARY,
+  // MIASTOP.1: an opt-out written as a sentence in their own WhatsApp thread,
+  // applied by the customer agent's stop_marketing_messages tool.
+  whatsapp_message:               VOLUNTARY,
   meta_user_preferences:          VOLUNTARY,
   // Staff recording a choice the person made by phone or at the desk. It is
   // still that person's decision; the desk is just the surface it arrived on.
@@ -176,6 +179,7 @@ export const PROTECTED_OPT_OUT_SOURCE = Object.freeze({
   // Written for a suppression the mail provider reports on mail we sent.
   postmark_one_click_unsubscribe: true,
   whatsapp_keyword:               true, // STOP from their own WhatsApp number
+  whatsapp_message:               true, // the same wish in a sentence, same number
   meta_user_preferences:          true, // Meta's in-app control, same number
   whatsapp_flow:                  true, // writes opt-ins only today
   // ── staff recording the person's wish ─────────────────────────────
