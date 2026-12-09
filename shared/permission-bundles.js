@@ -113,18 +113,12 @@ export const KEY_BUNDLES = Object.freeze({
   // they get real bundle homes by data domain rather than riding
   // dashboard_*'s core exemption. (lead_radar went with the Lead Radar,
   // CONTACTLOG.2.)
-  // JUDGEMENT CALL (plan's 17 unassigned — no natural hub in
-  // nav-items.js; the assistant was mounted globally, not inside any one
-  // hub route). ASSISTRETIRE.1: the assistant is retired; the key stays
-  // until a migration removes it. Its own hint reads "In-app chat
-  // assistant with CRM tool use" — grouped with the other CRM-data
-  // utilities in this bundle rather than given a hub of its own.
-  assistant: ['bundle_sales'],
-  // MCPACCESS.1 — bundled like `assistant` on purpose. An unbundled key is
-  // never bundle-denied (deniedByEveryBundle returns false on a missing
+  // MCPACCESS.1: bundled on purpose. An unbundled key is never
+  // bundle-denied (deniedByEveryBundle returns false on a missing
   // entry), so leaving it out would let a tenant on a tier without
   // bundle_sales read contacts and pipeline through MCP while the app
-  // blocks them.
+  // blocks them. (ASSISTRETIRE.2: the retired assistant's key sat here
+  // too; mig 908 reseeds the SQL mirror without it.)
   mcp_access: ['bundle_sales'],
   // JUDGEMENT CALL (plan's 17 unassigned; plan draft: "→ bundle_sales?").
   // src/app/settings/glofox-import/page.js imports Glofox members
