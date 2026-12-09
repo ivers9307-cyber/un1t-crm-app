@@ -456,6 +456,37 @@ describe('aggregatePerson', () => {
     expect(one.source).toBe(null) // CRM-authored notes carry no glofox provenance
   })
 
+  it('says which notes a person left, by the one rule, and marks nothing else (NOTEAUTHOR.1)', async () => {
+    // PostgREST returns only the columns a read names, so the author has to be
+    // asked for: a `notes` source that projects the select string proves it is.
+    const projected = (rows) => (state) => rows.map((r) => Object.fromEntries(
+      state.selectCols.split(',').map((c) => c.trim()).filter((c) => c in r).map((c) => [c, r[c]]),
+    ))
+    const db = makeDb({
+      person_groups: personGroups,
+      person_group_members: personGroupMembers,
+      contacts,
+      glofox_invoices: glofoxInvoices,
+      deals,
+      activities: [
+        { id: 'act-s', contact_id: PRIMARY_ID, type: 'note', note: 'Step 2 was not sent.', source: 'crm', created_at: '2026-07-04T10:00:00.000Z' },
+      ],
+      notes: projected([
+        { id: 'note-1', contact_id: PRIMARY_ID, content: 'Rang back, booked in.', author: 'staff', created_at: '2026-07-01T10:00:00.000Z' },
+        { id: 'note-2', contact_id: SHADOW_ID, content: '[Mia] Asked about evenings.', author: 'mia', created_at: '2026-07-02T10:00:00.000Z' },
+        { id: 'note-3', contact_id: SHADOW_ID, content: 'A note from before the author was recorded.', author: null, created_at: '2026-07-03T10:00:00.000Z' },
+      ]),
+    })
+    const result = await aggregatePerson(db, GROUP_ID)
+
+    expect(Object.fromEntries(result.timeline.map((e) => [e.body, e.leftByPerson]))).toEqual({
+      'Rang back, booked in.': true,
+      '[Mia] Asked about evenings.': false,
+      'A note from before the author was recorded.': false,
+      'Step 2 was not sent.': false,
+    })
+  })
+
   it('surfaces Glofox-synced activity note body + provenance in the timeline', async () => {
     // A Glofox-synced note lands in the activities table with source='glofox'
     // and its text in `note`. The timeline must expose both body and source so

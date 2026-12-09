@@ -21,6 +21,7 @@ import { hasPermissionAtAnyLocation, hasPermissionForLocation } from '@/lib/perm
 import { validateBody } from '@/lib/validate'
 import { uuidLike } from '@/lib/schemas'
 import { resolveRouteStudio } from '@/lib/contact-acting-studio'
+import { NOTE_AUTHOR } from '@/lib/note-author'
 
 export const runtime = 'nodejs'
 
@@ -89,12 +90,16 @@ export async function POST(request, props) {
   if (!validation.ok) return validation.response
   const body = validation.data
 
+  // NOTEAUTHOR.1 — a signed-in staff member typed this, and the row says so
+  // (notes.author, mig 909): it is the only fact that lights a note orange on
+  // the profile. This route is the one door a person's note comes through.
   const { data, error } = await db
     .from('notes')
     .insert({
       contact_id: id,
       content: body.content,
       location_id: studioId,
+      author: NOTE_AUTHOR.STAFF,
     })
     .select('id')
     .single()

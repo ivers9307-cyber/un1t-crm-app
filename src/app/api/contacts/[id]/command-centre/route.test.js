@@ -251,7 +251,48 @@ describe('GET /api/contacts/[id]/command-centre', () => {
       visits30: 0,
       lastAttendedAt: null,
     })
-    expect(j.latestNote).toEqual({ content: 'Called about renewal', created_at: '2026-07-20T10:00:00.000Z' })
+    // NOTEAUTHOR.1 — and whether a person left it (here: nobody recorded who).
+    expect(j.latestNote).toEqual({ content: 'Called about renewal', created_at: '2026-07-20T10:00:00.000Z', leftByPerson: false })
+  })
+
+  // NOTEAUTHOR.1 — the inbox panel's Notes block highlights a note a person
+  // left. The route says which by the one rule (noteLeftByPerson); the author
+  // itself stays on the server. PostgREST returns only the columns a read
+  // names, and so does this notes source: a read that forgets `author` fails
+  // here rather than in production.
+  describe('latestNote says whether a person left it', () => {
+    function projectingNotes(rows) {
+      let cols = '*'
+      const c = {}
+      for (const m of ['eq', 'order', 'limit', 'range']) c[m] = vi.fn(() => c)
+      c.select = vi.fn((s) => { cols = s; return c })
+      const project = (r) => (cols === '*' ? r : Object.fromEntries(
+        cols.split(',').map((k) => k.trim()).filter((k) => k in r).map((k) => [k, r[k]]),
+      ))
+      c.then = (resolve, reject) => Promise.resolve({ data: rows.map(project), error: null }).then(resolve, reject)
+      return c
+    }
+    async function latestNoteFor(author) {
+      getCurrentUser.mockResolvedValue(USER)
+      const db = mockDb({ contacts: { data: CONTACT, error: null } })
+      const base = db.from
+      const note = { id: 'n1', contact_id: 'c1', content: 'Rang back, booked in.', created_at: '2026-12-01T10:00:00.000Z', location_id: 'loc1', author }
+      db.from = vi.fn((table) => (table === 'notes' ? projectingNotes([note]) : base(table)))
+      createServerClient.mockReturnValue(db)
+      return (await (await GET(req(), props)).json()).latestNote
+    }
+
+    it('a note a signed-in staff member typed: yes', async () => {
+      expect(await latestNoteFor('staff')).toEqual({ content: 'Rang back, booked in.', created_at: '2026-12-01T10:00:00.000Z', leftByPerson: true })
+    })
+
+    it.each([
+      ["Mia's note", 'mia'],
+      ['a note code wrote', 'system'],
+      ['a note with no recorded author', null],
+    ])('%s: no, and nothing else about the author leaves the server', async (_name, author) => {
+      expect(await latestNoteFor(author)).toEqual({ content: 'Rang back, booked in.', created_at: '2026-12-01T10:00:00.000Z', leftByPerson: false })
+    })
   })
 
   it('signals: an open PAST_DUE invoice classifies as overdue (arrears resolved before churn)', async () => {

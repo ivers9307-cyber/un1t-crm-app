@@ -34,6 +34,7 @@ import { emitEvent, EVENT_TYPES } from '@/lib/contact-events'
 import { resolveCharitySettings, formatCents } from '@/lib/charity-donations'
 import { sendDonationReceipt } from '@/lib/donation-receipt'
 import { logError, logWarn } from '@/lib/log'
+import { NOTE_AUTHOR } from '@/lib/note-author'
 
 const STRIPE_CONNECT = 'stripe_connect'
 // How long after paid_at an observer that did not flip the row leaves the
@@ -254,8 +255,9 @@ async function linkDonorContact({ db, donation, race, settings, ipAddress, out }
     logError('donation-payments', 'donation.paid timeline event failed', { err: e, donationId: donation.id })
   }
   try {
+    // NOTEAUTHOR.1 — code wrote it, and the row says so (never a person's note).
     const { error } = await db.from('notes').insert({
-      contact_id: contactId, location_id: race.location_id, content: donationNoteText(donation, race, settings),
+      contact_id: contactId, location_id: race.location_id, content: donationNoteText(donation, race, settings), author: NOTE_AUTHOR.SYSTEM,
     })
     if (error) logError('donation-payments', 'donation timeline note not written', { err: error, donationId: donation.id })
   } catch (e) {

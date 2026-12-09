@@ -21,6 +21,36 @@ describe('mergeTimeline', () => {
     expect(mergeTimeline([], [])).toEqual([])
     expect(mergeTimeline(null, undefined)).toEqual([])
   })
+
+  // NOTEAUTHOR.1 — each item says whether a person left it. The timeline's
+  // orange highlight reads this stamp, never the row's own keys.
+  const note = (extra) => ({ id: 'n1', created_at: '2026-07-10T10:00:00Z', content: 'Rang back.', ...extra })
+
+  it('marks a note a staff member typed as left by a person', () => {
+    expect(mergeTimeline([note({ author: 'staff' })], [])[0].leftByPerson).toBe(true)
+  })
+
+  it.each([
+    ["Mia's note", { author: 'mia' }],
+    ['a note code wrote', { author: 'system' }],
+    ['a note with no recorded author', { author: null }],
+    ['a note read without the column', {}],
+  ])('does not mark %s', (_label, extra) => {
+    expect(mergeTimeline([note(extra)], [])[0].leftByPerson).toBe(false)
+  })
+
+  it('a note row cannot mark itself: the stamp is the rule\'s answer', () => {
+    expect(mergeTimeline([note({ author: 'mia', leftByPerson: true })], [])[0].leftByPerson).toBe(false)
+  })
+
+  it('never marks an activity, whatever the row carries', () => {
+    const tl = mergeTimeline([], [
+      { id: 'a1', created_at: '2026-07-12T10:00:00Z', type: 'note', source: 'crm', note: 'Step 2 was not sent.' },
+      { id: 'a2', created_at: '2026-07-11T10:00:00Z', type: 'note', source: 'glofox', note: 'Left at the front desk.' },
+      { id: 'a3', created_at: '2026-07-10T10:00:00Z', type: 'note', author: 'staff', leftByPerson: true },
+    ])
+    expect(tl.map((t) => t.leftByPerson)).toEqual([false, false, false])
+  })
 })
 
 describe('timelineFilterGroup', () => {

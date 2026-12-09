@@ -34,6 +34,7 @@ import { logError, logWarn } from '@/lib/log'
 import { escapeHtml } from '@/lib/html-escape'
 import { placeContactNow } from '@/lib/pipeline-place-now'
 import { queueFundedClassBooking, fundedBookingFromRow, FUNDED_BY } from '@/lib/class-first-booking'
+import { NOTE_AUTHOR } from '@/lib/note-author'
 
 /** PAIDTRIAL.4 — the body of every paid-trial plan purchase (see the call). */
 export const TRIAL_PURCHASE_BODY = Object.freeze({ payment_method: 'complimentary' })
@@ -119,7 +120,8 @@ async function notePhoneMatch(db, row, contact, phoneMatch) {
   const ids = (phoneMatch.glofox_member_ids || []).join(', ')
   const content = `Paid trial (${row.product_name}): a new Glofox account was created on ${row.customer_email} because no account had that email, but ${phoneMatch.matches === 1 ? 'an existing Glofox account already holds' : `${phoneMatch.matches} existing Glofox accounts already hold`} this mobile number${ids ? ` (Glofox id ${ids})` : ''}. If it is the same person, merge the accounts in Glofox.`
   try {
-    const { error } = await db.from('notes').insert({ contact_id: contact.id, content })
+    // NOTEAUTHOR.1 — code wrote it, and the row says so (never a person's note).
+    const { error } = await db.from('notes').insert({ contact_id: contact.id, content, author: NOTE_AUTHOR.SYSTEM })
     if (error) logWarn('trial-purchase', 'phone-match note failed', { purchaseId: row.id, err: error })
   } catch (e) {
     logWarn('trial-purchase', 'phone-match note threw', { purchaseId: row.id, err: e })

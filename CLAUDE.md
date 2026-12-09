@@ -125,6 +125,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A `brief_ready` push (a studio agent's brief is ready) goes to the job's list at any hour, once per run, and never carries a customer's name: counts only.
 - A new path that takes money for a new sale calls `notifyNewSale` (`src/lib/sale-alert.js`); sale alerts go to owners and managers only and ring at any hour by the owner's choice.
 - Stillorgan's and Hatch's pipeline boards are placed by one router, `routeContact()`; a paid trial is never a pack.
+- A contact note says who wrote it (`notes.author`, `NOTE_AUTHOR`): every writer of `notes` passes one, only a door a signed-in person types into says `staff`, and the orange highlight (the Timeline, the inbox panel's Notes block) reads `noteLeftByPerson` alone; a note with no recorded author is never a person's.
 - `contacts.wa_phone` is derived by one rule in two twins; an inbound WhatsApp message may carry no phone number (use `inboundSender()`, `conversationAddress()`).
 - Abandoned `/trial` checkouts have one sweep; funded class bookings never grant a trial; a buyer's IP leaves `attribution` in the same write that settles the row.
 - Customer-facing copy is operator-editable.

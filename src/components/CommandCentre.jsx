@@ -18,6 +18,7 @@ import {
 import ContactMarketingPreferencesCard from '@/components/ContactMarketingPreferencesCard'
 import SequencePicker from '@/components/SequencePicker'
 import BookPanel from '@/components/BookPanel'
+import LeftByStaff, { PERSON_NOTE, leftByPerson } from '@/components/contact/LeftByStaff'
 import { arrearsTile } from '@/components/command-centre-arrears'
 
 function prettyStage(slug) {
@@ -98,6 +99,7 @@ export default function CommandCentre({ contactId, locationId, canEditConsent, c
   const stage = prettyStage(contact?.pipeline_stage_slug)
   const tags = Array.isArray(contact?.tags) ? contact.tags : []
   const optedOut = contact?.wa_status === 'opted_out'
+  const noteByPerson = leftByPerson(latestNote)
   const arrears = arrearsTile(signals, un1tBilling)
   // 'overdue' churnClass and tier 'high' are the sharpest signal (red);
   // 'medium' is amber; anything else (low tier, or a healthy/active
@@ -260,12 +262,19 @@ export default function CommandCentre({ contactId, locationId, canEditConsent, c
 
             {/* Latest note (INBOX-REDESIGN.4.2) — most recent CRM note, so
                 staff catch context a teammate left without leaving the
-                thread. Absent for a contact with no notes yet. */}
+                thread. Absent for a contact with no notes yet.
+                NOTEAUTHOR.1 — when a person left it, the block takes the
+                Timeline's orange highlight. The bundle says so
+                (latestNote.leftByPerson, stamped by the route from the one
+                rule); any other note leaves the block as it always was. */}
             {latestNote && (
-              <div className="bg-un1t-surface border border-un1t-border rounded-lg p-2.5">
-                <p className="text-[10px] uppercase tracking-wide text-un1t-subtle mb-1">Notes</p>
+              <div className={noteByPerson ? `${PERSON_NOTE.surface} border border-un1t-border rounded-lg p-2.5` : 'bg-un1t-surface border border-un1t-border rounded-lg p-2.5'}>
+                <p className={noteByPerson ? `text-[10px] uppercase tracking-wide ${PERSON_NOTE.label} mb-1` : 'text-[10px] uppercase tracking-wide text-un1t-subtle mb-1'}>
+                  Notes
+                  {noteByPerson && <LeftByStaff />}
+                </p>
                 <p className="text-xs text-un1t-text line-clamp-3">{latestNote.content}</p>
-                <p className="text-[10px] text-un1t-muted mt-1">{timeAgo(latestNote.created_at)}</p>
+                <p className={`text-[10px] ${noteByPerson ? PERSON_NOTE.date : 'text-un1t-muted'} mt-1`}>{timeAgo(latestNote.created_at)}</p>
               </div>
             )}
           </>

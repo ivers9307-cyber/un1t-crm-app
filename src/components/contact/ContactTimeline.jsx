@@ -15,6 +15,7 @@ import {
   Mail, Calendar, MessageSquare, CheckSquare, Clock, BookOpen, ArrowRight, MessageCircle, UserCheck,
 } from 'lucide-react'
 import { timelineFilterGroup } from '@/lib/contact-view'
+import LeftByStaff, { PERSON_NOTE, leftByPerson } from './LeftByStaff'
 import StudioTag from './StudioTag'
 
 const activityIcons = {
@@ -31,6 +32,16 @@ const activityIcons = {
   // CONTACTLOG.1 — a call, WhatsApp or email staff logged by hand.
   contact_log: { bg: 'bg-sky-500/20', color: 'text-sky-700', label: 'Contact logged' },
 }
+
+// NOTEAUTHOR.1 — a note a person left stands out in orange (the look, and why
+// it is built the way it is, live in ./LeftByStaff). A row is told by
+// `leftByPerson`, which mergeTimeline and aggregatePerson stamp from the one
+// rule (src/lib/note-author.js): nothing in this file decides who wrote a
+// note, and every other row keeps the classes it always had. The body takes
+// the main text colour and the date steps up one shade, so both stay easy to
+// read on the tint; `last:rounded-b-lg` keeps the tint and the edge inside the
+// card's rounded corners when the highlighted row is the last one.
+const PERSON_ROW = `p-4 flex gap-3 ${PERSON_NOTE.surface} last:rounded-b-lg`
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -80,16 +91,18 @@ export default function ContactTimeline({
         )}
         {person.timeline.map((item, i) => {
           const acct = person.accounts.find((a) => a.contactId === item.sourceContactId)
+          const byPerson = leftByPerson(item)
           return (
-            <div key={`${item.sourceContactId}-${i}`} className="p-4 flex gap-3">
-              <div className="mt-1 shrink-0 w-7 h-7 rounded-full flex items-center justify-center bg-un1t-text/[0.06]">
-                <Clock size={14} className="text-un1t-subtle" />
+            <div key={`${item.sourceContactId}-${i}`} className={byPerson ? PERSON_ROW : 'p-4 flex gap-3'}>
+              <div className={`mt-1 shrink-0 w-7 h-7 rounded-full flex items-center justify-center ${byPerson ? PERSON_NOTE.bubble : 'bg-un1t-text/[0.06]'}`}>
+                <Clock size={14} className={byPerson ? PERSON_NOTE.icon : 'text-un1t-subtle'} />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-xs font-medium text-un1t-subtle uppercase">
+                    <span className={byPerson ? `text-xs font-medium uppercase ${PERSON_NOTE.label}` : 'text-xs font-medium text-un1t-subtle uppercase'}>
                       {item.type || 'Event'}
+                      {byPerson && <LeftByStaff />}
                     </span>
                     {/* GLOFOX-NOTES — provenance chip on the grouped
                         timeline too (matches the single-account view). */}
@@ -106,12 +119,12 @@ export default function ContactTimeline({
                       </span>
                     )}
                   </div>
-                  <span className="text-xs text-un1t-muted whitespace-nowrap">
+                  <span className={`text-xs ${byPerson ? PERSON_NOTE.date : 'text-un1t-muted'} whitespace-nowrap`}>
                     {item.createdAt ? new Date(item.createdAt).toLocaleString('en-IE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
                   </span>
                 </div>
                 {(item.body || item.title) && (
-                  <p className="text-sm mt-1 whitespace-pre-wrap text-un1t-subtle">{item.body || item.title}</p>
+                  <p className={`text-sm mt-1 whitespace-pre-wrap ${byPerson ? PERSON_NOTE.body : 'text-un1t-subtle'}`}>{item.body || item.title}</p>
                 )}
               </div>
             </div>
@@ -146,17 +159,19 @@ export default function ContactTimeline({
             : item.activityType === 'whatsapp_sent' || item.activityType === 'whatsapp_received' ? MessageCircle
             : item.activityType === 'contact_log' ? UserCheck
             : CheckSquare
+          const byPerson = leftByPerson(item)
 
           return (
-            <div key={item.id || i} className="p-4 flex gap-3">
-              <div className={`mt-1 shrink-0 w-7 h-7 rounded-full flex items-center justify-center ${iconConfig.bg}`}>
-                <IconComponent size={14} className={iconConfig.color} />
+            <div key={item.id || i} className={byPerson ? PERSON_ROW : 'p-4 flex gap-3'}>
+              <div className={`mt-1 shrink-0 w-7 h-7 rounded-full flex items-center justify-center ${byPerson ? PERSON_NOTE.bubble : iconConfig.bg}`}>
+                <IconComponent size={14} className={byPerson ? PERSON_NOTE.icon : iconConfig.color} />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium text-un1t-subtle uppercase">
+                    <span className={byPerson ? `text-xs font-medium uppercase ${PERSON_NOTE.label}` : 'text-xs font-medium text-un1t-subtle uppercase'}>
                       {iconConfig.label}
+                      {byPerson && <LeftByStaff />}
                     </span>
                     {item.type === 'activity' && item.activityType !== 'note' && (
                       <span className="text-sm font-medium">{item.subject}</span>
@@ -172,11 +187,11 @@ export default function ContactTimeline({
                     )}
                     <StudioTag locationId={item.location_id} names={studioNames} />
                   </div>
-                  <span className="text-xs text-un1t-muted">
+                  <span className={`text-xs ${byPerson ? PERSON_NOTE.date : 'text-un1t-muted'}`}>
                     {new Date(item.date).toLocaleString('en-IE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
-                <p className="text-sm mt-1 whitespace-pre-wrap text-un1t-subtle">
+                <p className={`text-sm mt-1 whitespace-pre-wrap ${byPerson ? PERSON_NOTE.body : 'text-un1t-subtle'}`}>
                   {item.content || item.note || item.description || ''}
                 </p>
                 {item.type === 'activity' && item.done && item.activityType !== 'pipeline' && item.activityType !== 'booking' && (

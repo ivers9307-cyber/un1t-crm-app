@@ -288,7 +288,9 @@ describe('runPaidDonationSideEffects', () => {
     await runPaidDonationSideEffects({ db, donation: PAID, race: RACE })
     const notes = db.inserts.filter((w) => w.table === 'notes')
     expect(notes).toHaveLength(1)
-    expect(notes[0].row).toEqual({ contact_id: 'c-new', location_id: 'L1', content: 'Donated €25.00 to MS Ireland (Hatch 5K)' })
+    // NOTEAUTHOR.1 — and the row says code wrote it (author 'system'), so the
+    // timeline never shows it as a note a person left.
+    expect(notes[0].row).toEqual({ contact_id: 'c-new', location_id: 'L1', content: 'Donated €25.00 to MS Ireland (Hatch 5K)', author: 'system' })
   })
   it('no timeline note when another observer won the contact stamp, or the contact was already linked', async () => {
     const lost = fakeDb({ updateRows: [] })
