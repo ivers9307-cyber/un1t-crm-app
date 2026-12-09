@@ -121,7 +121,7 @@ describe('hasAnyMobileFeature', () => {
         // notify_* keys are exempt from this gate (see
         // shared/permissions.js → isFeatureEnabledAtLocation).
         schedule: false, pipeline: false, whatsapp: false,
-        tasks: false, bookings: false, time_off: false, assistant: false,
+        tasks: false, bookings: false, time_off: false,
         studio_management: false,
         dashboard_personal: false, dashboard_studio: false, dashboard_business: false,
       },
