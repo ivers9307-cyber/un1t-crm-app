@@ -21,8 +21,10 @@ import { whatsappBroadcastDisplayStats } from '@/lib/whatsapp-broadcast-stats'
 import { groupWaTemplates, UNGROUPED_LABEL } from '@shared/wa-template-groups'
 
 const nf = (n) => Number(n || 0).toLocaleString()
+// The reply window in whole days, from the hours the server counted with.
+const replyWindowDays = (counts) => Math.round(Number(counts?.windowHours || 72) / 24)
 
-export default function WABroadcastEditor({ broadcast, signoff = null, templates, locationId, locationTimeZone = null, userId, failedRecipients = [], stats = null, dripProgress = null }) {
+export default function WABroadcastEditor({ broadcast, signoff = null, templates, locationId, locationTimeZone = null, userId, failedRecipients = [], stats = null, replies = null, dripProgress = null }) {
   const router = useRouter()
   const isSent = broadcast?.status === 'sent'
   const isCancelled = broadcast?.status === 'cancelled'
@@ -566,6 +568,41 @@ export default function WABroadcastEditor({ broadcast, signoff = null, templates
               <ResultStat label="Read" value={nf(figures.read)} valueClass="text-blue-700" />
               <ResultStat label="Failed" value={nf(figures.failed)} valueClass="text-red-700" />
             </div>
+
+            {/* WAREPLIES.1 — what people did next. Counted when this page is
+                opened, from the message rows and the consent log (see
+                whatsapp-broadcast-replies.js for the two definitions). A count
+                that could not be read is said to be missing; it is never
+                shown as a zero. Nothing is shown for a broadcast with no
+                message rows to measure. */}
+            {replies?.ok && replies.counts?.measured > 0 && (
+              <div data-testid="wa-reply-counts">
+                <div className="grid grid-cols-2 gap-4">
+                  <ResultStat
+                    label="Replied"
+                    value={nf(replies.counts.replied)}
+                    sub={`wrote back within ${replyWindowDays(replies.counts)} days${replies.counts.stillCounting ? ', so far' : ''}`}
+                  />
+                  <ResultStat
+                    label="Opted out"
+                    value={nf(replies.counts.optedOut)}
+                    sub={`stopped WhatsApp marketing within ${replyWindowDays(replies.counts)} days${replies.counts.stillCounting ? ', so far' : ''}`}
+                  />
+                </div>
+                <p className="text-[11px] text-un1t-subtle mt-2">
+                  A reply is counted while this broadcast was the last message the studio had sent
+                  that person. Reactions are not counted, and someone who opted out is counted under
+                  Opted out only.
+                </p>
+              </div>
+            )}
+            {replies && !replies.ok && (
+              <p data-testid="wa-reply-counts-missing" className="text-[11px] text-un1t-subtle">
+                {replies.tooLarge
+                  ? 'Replies and opt-outs are not counted for a broadcast this large.'
+                  : 'Replies and opt-outs could not be counted just now.'}
+              </p>
+            )}
 
             {/* WACAPPED.1 — the four cards are counted from a status column
                 that also holds 'capped': a recipient parked by Meta's

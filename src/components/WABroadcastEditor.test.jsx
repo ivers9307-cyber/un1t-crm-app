@@ -104,6 +104,61 @@ describe('WABroadcastEditor — a cancelled broadcast states both figures', () =
   })
 })
 
+// WAREPLIES.1 — what people did after the broadcast reached them.
+describe('WABroadcastEditor — replies and opt-outs', () => {
+  const COUNTS = { measured: 12, replied: 3, optedOut: 1, windowHours: 72, stillCounting: false }
+  const show = (replies, broadcast = SENT) => render(
+    <WABroadcastEditor broadcast={broadcast} templates={[]} locationId="loc-1" userId="u1" stats={LIVE} failedRecipients={[]} replies={replies} />
+  )
+
+  it('shows the two counts under the four cards', () => {
+    show({ ok: true, tooLarge: false, counts: COUNTS })
+    expect(statCard('Replied')).toBe('3')
+    expect(statCard('Opted out')).toBe('1')
+    const panel = screen.getByTestId('wa-reply-counts').textContent
+    expect(panel).toMatch(/wrote back within 3 days/)
+    expect(panel).toMatch(/stopped WhatsApp marketing within 3 days/)
+    expect(panel).not.toMatch(/so far/)
+  })
+
+  it('says "so far" while people can still reply', () => {
+    show({ ok: true, tooLarge: false, counts: { ...COUNTS, stillCounting: true } })
+    expect(screen.getByTestId('wa-reply-counts').textContent).toMatch(/within 3 days, so far/)
+  })
+
+  it('shows a true zero as a zero', () => {
+    show({ ok: true, tooLarge: false, counts: { ...COUNTS, replied: 0, optedOut: 0 } })
+    expect(statCard('Replied')).toBe('0')
+    expect(statCard('Opted out')).toBe('0')
+  })
+
+  it('shows them on a cancelled broadcast too', () => {
+    show({ ok: true, tooLarge: false, counts: COUNTS }, { ...SENT, status: 'cancelled' })
+    expect(statCard('Replied')).toBe('3')
+  })
+
+  it('says the counts are missing, and shows no number, when they could not be read', () => {
+    show({ ok: false, tooLarge: false, counts: null })
+    expect(screen.queryByTestId('wa-reply-counts')).toBeNull()
+    expect(screen.getByTestId('wa-reply-counts-missing').textContent).toMatch(/could not be counted/)
+  })
+
+  it('says so when the broadcast is too large to count', () => {
+    show({ ok: false, tooLarge: true, counts: null })
+    expect(screen.getByTestId('wa-reply-counts-missing').textContent).toMatch(/not counted for a broadcast this large/)
+  })
+
+  it('shows nothing at all when nothing was measured or nothing was handed down', () => {
+    show({ ok: true, tooLarge: false, counts: { ...COUNTS, measured: 0, replied: 0, optedOut: 0 } })
+    expect(screen.queryByTestId('wa-reply-counts')).toBeNull()
+    expect(screen.queryByTestId('wa-reply-counts-missing')).toBeNull()
+    cleanup()
+    show(null)
+    expect(screen.queryByTestId('wa-reply-counts')).toBeNull()
+    expect(screen.queryByTestId('wa-reply-counts-missing')).toBeNull()
+  })
+})
+
 describe('WABroadcastEditor — body width matches the other two channels (.3)', () => {
   it('does not cap the terminal results body inside the shell column', () => {
     const { container } = render(
