@@ -13,7 +13,7 @@ const ORG1 = 'org-1'
 const ORG2 = 'org-2'
 
 // A manager at studio A (org 1, MCP on) who is staff at studio B (org 2, MCP
-// off). Staff does not hold `assistant` by default, so B carries a per-user
+// off). Staff does not hold `mcp_access` by default, so B carries a per-user
 // override: the org switch, not the permission, is what refuses there.
 function fakeAuth({ enabledOrgIds = [ORG1] } = {}) {
   const locations = [
