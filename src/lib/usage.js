@@ -12,22 +12,19 @@
 
 import { createServerClient } from '@/lib/supabase'
 import { logError } from '@/lib/log'
+import { modelPrice } from '@/lib/ai-models'
 
-// Cents per 1M tokens, keyed by model-family substring. An ESTIMATE for
-// operator visibility and caps — Anthropic's invoice is the billing
-// truth. Cache multipliers per the API pricing model: reads 0.1x input,
-// writes 1.25x input (5-min TTL), 2x input (1-hour TTL).
-const FAMILY_PRICES_CENTS_PER_MTOK = [
-  { match: 'opus', input: 500, output: 2500 },
-  { match: 'haiku', input: 100, output: 500 },
-  { match: 'sonnet', input: 300, output: 1500 },
-]
-const DEFAULT_PRICE = FAMILY_PRICES_CENTS_PER_MTOK[2] // sonnet — every current call site
-
+// An ESTIMATE for operator visibility and caps — Anthropic's invoice is the
+// billing truth. AIMODELS.1 — the price is the exact model's, from the model
+// list (@/lib/ai-models). It used to be one price per family, so every
+// "sonnet" cost $3 in and $15 out: Mia and the briefs run on models that cost
+// $2 and $10, and their spend read 50% high against the caps and the wallet.
+// Rows already written keep the figure they were written with.
+// Cache writes: 1.25x input (5-min TTL), 2x input (1-hour TTL). Cache reads:
+// the model's own listed price (a tenth of input, or less on newer models).
 export function estimateAnthropicCostCents(model, usage) {
   if (!usage) return 0
-  const family =
-    FAMILY_PRICES_CENTS_PER_MTOK.find((f) => String(model || '').includes(f.match)) || DEFAULT_PRICE
+  const price = modelPrice(model)
   const M = 1_000_000
   const input = (usage.input_tokens || 0) / M
   const output = (usage.output_tokens || 0) / M
@@ -43,11 +40,11 @@ export function estimateAnthropicCostCents(model, usage) {
     ? (split.ephemeral_5m_input_tokens || 0) / M
     : (usage.cache_creation_input_tokens || 0) / M
   return (
-    input * family.input +
-    output * family.output +
-    cacheRead * family.input * 0.1 +
-    write5m * family.input * 1.25 +
-    write1h * family.input * 2
+    input * price.inputCents +
+    output * price.outputCents +
+    cacheRead * price.cacheReadCents +
+    write5m * price.inputCents * 1.25 +
+    write1h * price.inputCents * 2
   )
 }
 

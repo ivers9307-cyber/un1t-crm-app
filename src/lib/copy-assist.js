@@ -21,8 +21,9 @@
 //    picks, edits, or ignores it.
 
 import { stripEmDashes } from './agent/core'
+import { MODEL_FOR } from '@/lib/ai-models'
 
-export const COPY_ASSIST_MODEL = 'claude-sonnet-4-6'
+export const COPY_ASSIST_MODEL = MODEL_FOR.copyAssist
 export const MAX_SUGGESTIONS = 3
 export const SUBJECT_MAX_CHARS = 120
 export const BODY_MAX_CHARS = 1200

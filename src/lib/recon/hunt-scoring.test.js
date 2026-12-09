@@ -173,7 +173,7 @@ describe('scoreHuntCandidate', () => {
       invoice_date: '2026-06-01',
       reason: 'Supplier, amount, and date all correspond.',
     })
-    // claude-sonnet-4-6 pricing: $3/1M input, $15/1M output.
+    // The model's listed price: $3/1M input, $15/1M output.
     // 1000 * 3/1e6 + 100 * 15/1e6 = 0.003 + 0.0015 = 0.0045
     expect(result.spendUsd).toBeCloseTo(0.0045, 10)
   })

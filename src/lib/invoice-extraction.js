@@ -50,6 +50,7 @@ import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase'
 import { INVOICE_CATEGORIES } from './invoice-categories'
 import { anthropicMessages } from '@/lib/anthropic'
+import { MODEL_FOR } from '@/lib/ai-models'
 
 // INVOICEPREP.3 — the reader call's deadline. A read that never answers would
 // otherwise hold the preparation worker until the platform kills it, leaving
@@ -73,7 +74,7 @@ export async function heicToJpeg(bytes) {
   return Buffer.from(out)
 }
 
-const MODEL = 'claude-sonnet-4-6'
+const MODEL = MODEL_FOR.invoiceReading
 
 // Anthropic accepts PDF + a handful of image media types. Reject
 // anything else early so we don't waste an API call on a docx or

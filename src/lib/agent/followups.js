@@ -37,10 +37,11 @@ import { isWhatsAppStaffOutbound } from '@/lib/whatsapp-staff-sources'
 import { resolveAgentSettingsForLocation } from './settings-resolve'
 import { selectAll, selectAllByKeys } from '@/lib/select-all'
 import { agentReplyPatch } from '@/lib/inbox-state'
+import { MODEL_FOR } from '@/lib/ai-models'
 
 // MIA-SONNET5 — kept in step with the inbound reply path so a nudge sounds
 // like the same person who answers the thread.
-const AGENT_MODEL = 'claude-sonnet-5'
+const AGENT_MODEL = MODEL_FOR.followups
 const H_MS = 3600_000
 
 export const FOLLOWUP_DEFAULTS = {

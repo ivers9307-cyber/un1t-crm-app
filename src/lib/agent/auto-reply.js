@@ -82,6 +82,7 @@ import { isRetryableStatus, retryAfterMs, backoffMs } from '@/lib/anthropic-retr
 // was the entire forensic window for a Mia outage.
 import { recordErrorEvent } from '@/lib/error-events'
 import { getAiCapStatus } from '@/lib/usage-caps'
+import { MODEL_FOR } from '@/lib/ai-models'
 import { checkSpend } from '@/lib/wallet-enforcement'
 import { logWarn, logError } from '@/lib/log'
 import { isVoiceTrigger, splitForVoice, voiceKindFor, toolResultSucceeded, memberVoiceLocationIds, buttonsBodyFor } from '@/lib/wa-voice/reply-rules'
@@ -94,7 +95,8 @@ import { agentReplyPatch, handoffRequestPatch } from '@/lib/inbox-state'
 // agentic work, and Mia was unusually cheap to migrate: she never sent
 // temperature/top_p (which Sonnet 5 rejects) and never used assistant
 // prefills, so the request shape carried over unchanged.
-export const AGENT_MODEL = 'claude-sonnet-5'
+// AIMODELS.1 — the name itself lives in @/lib/ai-models (MODEL_FOR.mia).
+export const AGENT_MODEL = MODEL_FOR.mia
 
 // Sonnet 5 runs ADAPTIVE thinking when `thinking` is omitted, where Sonnet 4.6
 // ran with thinking off — a silent default change, so it is set explicitly
