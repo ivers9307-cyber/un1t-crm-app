@@ -3,8 +3,9 @@
 //
 // The two org_settings columns (assistant_hard_cap_cents,
 // assistant_cap_notice_month) and the SQL function
-// org_assistant_spend_month_cents stay on disk until a later migration drops
-// them (tests/migration-806-assistant-cap.test.js still pins the migration).
+// org_assistant_spend_month_cents stay on disk, marked deprecated by mig 908
+// (ASSISTRETIRE.2), until a later migration drops them
+// (tests/migration-806-assistant-cap.test.js still pins the migration).
 // What this file pins is that the application no longer reads or writes any
 // of the three, and that Mia's cap is unchanged: it still sums only its own
 // function, which has always left the assistant's past usage out.
