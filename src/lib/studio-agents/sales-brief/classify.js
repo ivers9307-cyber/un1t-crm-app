@@ -61,7 +61,8 @@ function trialReasons(snapshot, todayMs) {
  * @param {{ today: string }} options the studio's local date, 'YYYY-MM-DD'
  * @returns {null | { reasons: Array<{ key: string, label: string }>, facts: string[], rank: number[] }}
  *   null for a member here, a current member of another studio of the organisation, an aggregator
- *   visitor, or a person with no reason.
+ *   visitor, a class pack holder with credits to spare (more than PACK_LOW_MAX_CREDITS, and not on a
+ *   trial today), or a person with no reason.
  *   `rank` is [index of the best reason in REASON_PRIORITY, tiebreak]: days to
  *   the trial's end for trial_ending, credits for pack_low, otherwise 0.
  */
@@ -73,14 +74,23 @@ export function classifyTarget(snapshot, { today } = {}) {
   if (snapshot.is_member_elsewhere === true) return null
 
   const trial = trialReasons(snapshot, todayMs)
+
+  // A paid trial is never a pack: a person on a trial today is judged by the
+  // trial, whatever credits it shows.
+  const credits = snapshot.pack_credits
+  const holdsPack = snapshot.is_pack_holder === true && !trial.live
+
+  // SALESBRIEF.5 — a pack holder with credits to spare has bought: a customer,
+  // not a sales lead, whatever else is true of them (a first ever class, a
+  // lapsed membership, a promo claimed). Credits that could not be read are
+  // not "to spare": unknown never takes a person off the brief.
+  if (holdsPack && Number.isInteger(credits) && credits > PACK_LOW_MAX_CREDITS) return null
+
   const found = [...trial.found]
 
   if (snapshot.never_attended === true) found.push({ key: REASON_KEYS.FIRST_CLASS, detail: {}, tiebreak: 0 })
 
-  // A paid trial is never a pack: a person on a trial today has no pack reason.
-  const credits = snapshot.pack_credits
-  if (snapshot.is_pack_holder === true && !trial.live
-    && Number.isInteger(credits) && credits >= 1 && credits <= PACK_LOW_MAX_CREDITS) {
+  if (holdsPack && Number.isInteger(credits) && credits >= 1 && credits <= PACK_LOW_MAX_CREDITS) {
     found.push({ key: REASON_KEYS.PACK_LOW, detail: { credits }, tiebreak: credits })
   }
 

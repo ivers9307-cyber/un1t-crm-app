@@ -152,6 +152,8 @@ async function purchaseTimes(db, { studioIds, contactIds, sinceIso }) {
  *
  * A purchase made BEFORE the claim does not count against it: an old pack
  * customer who claims a new promo and buys nothing after it is still a claimer.
+ * (The classifier leaves them off the brief all the same while that pack has
+ * credits to spare: SALESBRIEF.5.)
  *
  * @param {object} db a service-role client
  * @param {{ studio: { id: string, organization_id?: string | null }, contactIds: string[], claims?: object[] }} args

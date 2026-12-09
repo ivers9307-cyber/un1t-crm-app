@@ -15,8 +15,10 @@
 //
 // The answer carries names (a name that is really a phone number is masked)
 // and never a phone number or an email address. Current members and ClassPass
-// or other aggregator visitors are never listed. A fact that could not be
-// read is named in `unknown_reads` and is unknown for everyone, never "none".
+// or other aggregator visitors are never listed, nor (SALESBRIEF.5) a class
+// pack holder with more than 2 credits left: they have bought. A fact that
+// could not be read is named in `unknown_reads` and is unknown for everyone,
+// never "none".
 //
 // TODAY ONLY. The tool takes no date. What it says about each person (credits,
 // trial, classes attended) is read as of now, so another day's roster would
@@ -80,7 +82,8 @@ export default defineTool({
     + 'on a listed trial is shown as on that trial even when the platform calls the product a membership. Classes are in '
     + 'timetable order; a class with nobody to flag is listed with no people. At most 15 people a class (more '
     + 'counts the rest). Current members of this studio or of another studio of the same organisation, and '
-    + 'ClassPass or other aggregator visitors, are never listed. unknown_reads names any fact that could not be '
+    + 'ClassPass or other aggregator visitors, are never listed, and neither is a class pack holder with more '
+    + 'than 2 credits left who is not on a trial (they have bought). unknown_reads names any fact that could not be '
     + 'read: it is unknown for everyone, not absent. Each person also carries alerts (for example nothing booked '
     + 'after today). chase lists the people NOT booked in today who are worth a message: on a trial with nothing '
     + 'booked, or booked in the last 14 days and never attended (null when it could not be worked out). Given '
