@@ -415,7 +415,9 @@ describe('agent turn — soft-handoff debounce is atomic', () => {
     // the 60s window, even though the row read at turn start looked clear.
     const db = agentDb({
       conv: CONV, history: HISTORY, calls,
-      convUpdate: (c) => ('agent_last_reply_at' in (c.patch || {}) && c.or ? [] : [{ id: 'conv-1' }]),
+      // MIAKEEP.1 — the winner also stamped the staff alert, so the loser's
+      // conditional stamp of handoff_requested_at matches no row either.
+      convUpdate: (c) => (('agent_last_reply_at' in (c.patch || {}) || 'handoff_requested_at' in (c.patch || {})) && c.or ? [] : [{ id: 'conv-1' }]),
     })
 
     const result = await runChannelAgent(db, adapter, ctx)
