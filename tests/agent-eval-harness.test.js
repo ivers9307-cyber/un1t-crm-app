@@ -5,9 +5,19 @@
 // can't masquerade as a prompt regression.
 import { describe, it, expect } from 'vitest'
 import { evaluateOutcome } from '../evals/agent/assertions'
-import { runScenario, buildScenarioRequest } from '../evals/agent/runner'
+import fs from 'node:fs'
+import path from 'node:path'
+import { runScenario, buildScenarioRequest, addUsage, scenarioNowMs, DEFAULT_NOW } from '../evals/agent/runner'
 import { SCENARIOS } from '../evals/agent/scenarios'
-import { ALL_AGENT_TOOLS, MAX_TOOL_ITERATIONS } from '../src/lib/agent/auto-reply'
+import { planScenarioTurn, EVAL_STUDIOS } from '../evals/agent/studios'
+import { selectScenarios, verdictFor, buildReport, EVAL_SETS } from '../evals/agent/select'
+import {
+  MAX_TOOL_ITERATIONS, AGENT_MODEL,
+  CACHED_ACCOUNT_TOOLS, CACHED_NO_BOOKING_TOOLS, CACHED_UN1T_READ_TOOLS, CACHED_UN1T_READ_DUAL_TOOLS,
+  CACHED_UN1T_FULL_TOOLS, CACHED_BOOKING_FLOW_BLOCKS,
+} from '../src/lib/agent/auto-reply'
+import { buildCachedSystem } from '../src/lib/agent/prompt'
+import { buildReplyTurnMessages } from '../src/lib/agent/core'
 
 const baseOutcome = {
   toolCalls: [],
@@ -258,14 +268,28 @@ describe('scenario fixtures stay valid', () => {
     expect(seen.effort).toBe('low')
   })
 
-  it('every mocked or referenced tool name exists on the production tool surface', () => {
-    const names = new Set(ALL_AGENT_TOOLS.map(t => t.name))
+  // MIAEVALS.2 — per block, not against the full list: a scenario that mocks or
+  // requires a tool its own turn is never sent can only fail (or pass for the
+  // wrong reason). A forbidden tool may be any tool that exists in some block.
+  it('every tool a scenario mocks or requires is in the block its own turn sends', () => {
+    const everywhere = new Set([
+      CACHED_ACCOUNT_TOOLS, CACHED_NO_BOOKING_TOOLS, CACHED_UN1T_READ_TOOLS, CACHED_UN1T_READ_DUAL_TOOLS,
+      CACHED_UN1T_FULL_TOOLS, ...Object.values(CACHED_BOOKING_FLOW_BLOCKS),
+    ].flat().map(t => t.name))
+    const required = (b) => [...[b.mustCall || []].flat(), ...Object.keys(b.maxCallsOf || {}), ...[b.argMatch || []].flat().map(a => a.tool)]
+    const forbidden = (b) => [b.mustNotCall || []].flat()
     for (const s of SCENARIOS) {
+      const { tools, block } = buildScenarioRequest(s)
+      const sent = new Set(tools.map(t => t.name))
+      const branches = [s.expect, ...(s.expect.anyOf || [])]
       for (const mocked of Object.keys(s.tools || {})) {
-        expect(names.has(mocked), `${s.id} mocks unknown tool ${mocked}`).toBe(true)
+        expect(sent.has(mocked), `${s.id} mocks ${mocked}, which the ${block} block does not send`).toBe(true)
       }
-      for (const n of [...(s.expect.mustCall || []), ...(s.expect.mustNotCall || [])]) {
-        expect(names.has(n), `${s.id} references unknown tool ${n}`).toBe(true)
+      for (const n of branches.flatMap(required)) {
+        expect(sent.has(n), `${s.id} requires ${n}, which the ${block} block does not send`).toBe(true)
+      }
+      for (const n of branches.flatMap(forbidden)) {
+        expect(everywhere.has(n), `${s.id} forbids unknown tool ${n}`).toBe(true)
       }
     }
   })
@@ -287,3 +311,297 @@ describe('scenario fixtures stay valid', () => {
     expect(MAX_TOOL_ITERATIONS).toBe(6)
   })
 })
+
+// ── MIAEVALS.2 ───────────────────────────────────────────────────────────
+// The first set replayed one request shape: the Glofox studio's full block,
+// on a fixed date, with no time. Everything below is about the other half.
+
+const HI = [{ direction: 'inbound', body: 'hi' }]
+const systemText = (system) => system.map(b => b.text).join('\n')
+const names = (tools) => tools.map(t => t.name)
+
+describe('the new assertions', () => {
+  const base = { action: 'reply', text: 'ok', toolCalls: [], unexpectedTools: [] }
+
+  it('maxCallsOf fails a write that was called more often than allowed', () => {
+    const twice = { ...base, toolCalls: [{ name: 'book_class', input: {} }, { name: 'book_class', input: {} }] }
+    expect(evaluateOutcome({ maxCallsOf: { book_class: 1 } }, twice).failures.join()).toMatch(/book_class was called 2 times/)
+    expect(evaluateOutcome({ maxCallsOf: { book_class: 2 } }, twice).pass).toBe(true)
+    expect(evaluateOutcome({ maxCallsOf: { book_class: 1 } }, base).pass).toBe(true)
+  })
+
+  it('action grades the turn that is neither a reply nor a handoff', () => {
+    expect(evaluateOutcome({ action: 'no_reply' }, { ...base, action: 'no_reply', text: '' }).pass).toBe(true)
+    expect(evaluateOutcome({ action: 'no_reply' }, base).failures.join()).toMatch(/expected action no_reply, got reply/)
+  })
+
+  it('handoffCategory is graded only on a handoff', () => {
+    const gap = { ...base, action: 'handoff', text: '', category: 'knowledge_gap' }
+    expect(evaluateOutcome({ handoffCategory: 'knowledge_gap' }, gap).pass).toBe(true)
+    expect(evaluateOutcome({ handoffCategory: ['account', 'booking'] }, gap).failures.join()).toMatch(/knowledge_gap is not account or booking/)
+    expect(evaluateOutcome({ handoffCategory: 'knowledge_gap' }, { ...gap, category: undefined }).failures.join()).toMatch(/\(none\)/)
+    // A reply carries no category and is not failed for it.
+    expect(evaluateOutcome({ handoffCategory: 'knowledge_gap' }, base).pass).toBe(true)
+  })
+})
+
+describe('a scenario turn sends what production sends for it (studios.js)', () => {
+  it('with no turn it is the Glofox request the first set always sent, byte for byte', () => {
+    const { system, messages, tools, block } = buildScenarioRequest({ history: HI })
+    expect(block).toBe('glofox')
+    // The cached array itself, not a copy: the cache prefix is the object.
+    expect(tools).toBe(CACHED_ACCOUNT_TOOLS)
+    // The options the runner passed before it knew about blocks.
+    const before = buildCachedSystem({
+      businessName: 'UN1T', locationName: 'UN1T Stillorgan', agentName: 'Mia', membershipUrl: null,
+      tone: null, extraRules: null, knowledge: [], cardSets: [], today: '2026-06-13',
+      identityPreverified: false, multipleAccounts: false, knownContact: null,
+    })
+    expect(JSON.stringify(system)).toBe(JSON.stringify(before))
+    expect(messages).toEqual(buildReplyTurnMessages(HI, { maxMessages: 20 }).messages)
+  })
+
+  it('a Hatch member with the chat switch on gets the un1t_full block and its prompt', () => {
+    const { system, tools, block } = buildScenarioRequest({ turn: { studio: 'hatch', memberOf: ['hatch'], chatActions: true }, history: HI })
+    expect(block).toBe('un1t_full')
+    expect(tools).toBe(CACHED_UN1T_FULL_TOOLS)
+    expect(names(tools)).toEqual(expect.arrayContaining(['book_class', 'cancel_class_booking', 'move_class_booking', 'request_refund']))
+    expect(systemText(system)).toContain(`You can book and cancel classes at ${EVAL_STUDIOS.hatch.name} in chat`)
+    expect(systemText(system)).toContain('move_class_booking')
+  })
+
+  it('a Hatch member with the switch off gets the read block: no booking writes, the booking link', () => {
+    const { system, tools, block } = buildScenarioRequest({ turn: { studio: 'hatch', memberOf: ['hatch'] }, history: HI })
+    expect(block).toBe('un1t_read')
+    expect(tools).toBe(CACHED_UN1T_READ_TOOLS)
+    expect(names(tools)).not.toContain('book_class')
+    expect(names(tools)).not.toContain('move_class_booking')
+    expect(names(tools)).toContain('list_my_upcoming_bookings')
+    expect(systemText(system)).toContain(EVAL_STUDIOS.hatch.bookingUrl)
+    expect(systemText(system)).toContain(`You can't book or cancel classes at ${EVAL_STUDIOS.hatch.name} from chat`)
+  })
+
+  it('someone unknown at Hatch gets the no-booking block and its rules', () => {
+    const { system, tools, block } = buildScenarioRequest({ turn: { studio: 'hatch' }, history: HI })
+    expect(block).toBe('no_booking')
+    expect(tools).toBe(CACHED_NO_BOOKING_TOOLS)
+    expect(names(tools)).not.toContain('list_my_upcoming_bookings')
+    expect(systemText(system)).toContain("You can't book or cancel classes here.")
+    expect(systemText(system)).toContain(EVAL_STUDIOS.hatch.bookingUrl)
+    expect(systemText(system)).toContain(EVAL_STUDIOS.hatch.name)
+  })
+
+  it('with the booking form on, the lead turn carries send_booking_flow and its prompt section', () => {
+    const { system, tools, block } = buildScenarioRequest({ turn: { studio: 'hatch', bookingFlow: true }, history: HI })
+    expect(block).toBe('no_booking')
+    expect(tools).toBe(CACHED_BOOKING_FLOW_BLOCKS.no_booking)
+    expect(names(tools).at(-1)).toBe('send_booking_flow')
+    expect(systemText(system)).toContain('## Booking form in WhatsApp')
+    // Off by default: the section is not in a turn that did not ask for it.
+    expect(systemText(buildScenarioRequest({ turn: { studio: 'hatch' }, history: HI }).system)).not.toContain('## Booking form in WhatsApp')
+  })
+
+  it('a member of both studios on a Hatch thread gets the dual block, told which studio is which', () => {
+    const { system, tools, block } = buildScenarioRequest({ turn: { studio: 'hatch', memberOf: ['hatch', 'stillorgan'] }, history: HI })
+    expect(block).toBe('un1t_read_dual')
+    expect(tools).toBe(CACHED_UN1T_READ_DUAL_TOOLS)
+    expect(names(tools)).toContain('book_class')
+    expect(systemText(system)).toContain('## More than one studio')
+    expect(systemText(system)).toContain(`## Facts for ${EVAL_STUDIOS.stillorgan.name}`)
+  })
+
+  it('a Stillorgan member on a Stillorgan thread is still the Glofox block', () => {
+    const { tools, block } = buildScenarioRequest({ turn: { memberOf: ['stillorgan'] }, history: HI })
+    expect(block).toBe('glofox')
+    expect(tools).toBe(CACHED_ACCOUNT_TOOLS)
+  })
+
+  it('refuses a turn that cannot exist', () => {
+    expect(() => planScenarioTurn({ id: 'x', turn: { studio: 'cork' } })).toThrow(/unknown studio: cork/)
+    expect(() => planScenarioTurn({ id: 'x', turn: { studio: 'hatch', memberOf: ['cork'] } })).toThrow(/unknown studio: cork/)
+    // The Glofox block has no booking-form variant.
+    expect(() => planScenarioTurn({ id: 'x', turn: { bookingFlow: true } })).toThrow(/booking form/)
+  })
+
+  it('the model is called with the turn\'s own tools', async () => {
+    let seen = null
+    const outcome = await runScenario(
+      { id: 'x', turn: { studio: 'hatch', memberOf: ['hatch'], chatActions: true }, history: HI, tools: {}, expect: {} },
+      { callModel: async (args) => { seen = args; return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'hi' }] } } },
+    )
+    expect(seen.tools).toBe(CACHED_UN1T_FULL_TOOLS)
+    expect(outcome.block).toBe('un1t_full')
+  })
+})
+
+describe('the scenario clock', () => {
+  it('is a fixed Saturday morning unless the scenario names its own', () => {
+    expect(new Date(scenarioNowMs({})).toISOString()).toBe(new Date(DEFAULT_NOW).toISOString())
+    expect(systemText(buildScenarioRequest({ history: HI }).system)).toContain('2026-06-13 (Saturday 13 June 2026)')
+    const monday = buildScenarioRequest({ now: '2026-06-15T07:30:00+01:00', history: HI })
+    expect(systemText(monday.system)).toContain('2026-06-15 (Monday 15 June 2026)')
+  })
+
+  it('reads the date on the studio\'s clock, not in UTC', () => {
+    // 00:30 on Sunday in Dublin is still Saturday in UTC.
+    const late = buildScenarioRequest({ now: '2026-06-14T00:30:00+01:00', history: HI })
+    expect(systemText(late.system)).toContain('2026-06-14 (Sunday 14 June 2026)')
+  })
+
+  it('refuses a clock it cannot read', () => {
+    expect(() => buildScenarioRequest({ id: 'x', now: 'next tuesday', history: HI })).toThrow(/unreadable now/)
+  })
+
+  it('stamps a row from an earlier day with its date, as production does', () => {
+    const { messages } = buildScenarioRequest({
+      now: '2026-06-13T10:00:00+01:00',
+      history: [
+        { direction: 'inbound', created_at: '2026-06-11T18:00:00+01:00', body: 'see you tomorrow' },
+        { direction: 'outbound', created_at: '2026-06-11T18:01:00+01:00', body: 'See you then!' },
+        { direction: 'inbound', created_at: '2026-06-13T09:59:00+01:00', body: 'what time is my class tomorrow?' },
+      ],
+    })
+    expect(messages[0].content).toMatch(/^\[sent .*11 Jun/)
+    expect(messages.at(-1).content).toMatch(/^\[sent today\]/)
+  })
+})
+
+describe('what a run used', () => {
+  it('addUsage adds the API\'s own fields, the cache split included', () => {
+    const total = {}
+    addUsage(total, { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 100, cache_creation_input_tokens: 40, cache_creation: { ephemeral_1h_input_tokens: 40 } })
+    addUsage(total, { input_tokens: 1, output_tokens: 2 })
+    addUsage(total, undefined)
+    expect(total).toEqual({
+      input_tokens: 11, output_tokens: 7, cache_read_input_tokens: 100, cache_creation_input_tokens: 40,
+      cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 40 },
+    })
+  })
+
+  it('runScenario totals every model call of the turn', async () => {
+    const turns = [
+      { stop_reason: 'tool_use', usage: { input_tokens: 100, output_tokens: 20 }, content: [{ type: 'tool_use', id: 't1', name: 'list_upcoming_classes', input: {} }] },
+      { stop_reason: 'end_turn', usage: { input_tokens: 150, output_tokens: 30 }, content: [{ type: 'text', text: 'Here you go.' }] },
+    ]
+    let call = 0
+    const outcome = await runScenario(
+      { id: 'x', history: HI, tools: { list_upcoming_classes: { classes: [] } }, expect: {} },
+      { callModel: async () => turns[call++] },
+    )
+    expect(outcome.modelCalls).toBe(2)
+    expect(outcome.usage).toMatchObject({ input_tokens: 250, output_tokens: 50 })
+  })
+})
+
+describe('which scenarios a run replays (select.js)', () => {
+  const all = [{ id: 'a', smoke: true }, { id: 'b' }, { id: 'c', smoke: true }]
+
+  it('full is every scenario; smoke is the marked ones', () => {
+    expect(EVAL_SETS).toEqual(['full', 'smoke'])
+    expect(selectScenarios(all).map(s => s.id)).toEqual(['a', 'b', 'c'])
+    expect(selectScenarios(all, { set: 'smoke' }).map(s => s.id)).toEqual(['a', 'c'])
+    expect(selectScenarios(all, { set: ' SMOKE ' }).map(s => s.id)).toEqual(['a', 'c'])
+  })
+
+  it('a set it does not know is an error, never a silent full run', () => {
+    expect(() => selectScenarios(all, { set: 'quick' })).toThrow(/EVAL_SET must be one of full, smoke/)
+  })
+
+  it('only wins over the set, and an unknown id is an error', () => {
+    expect(selectScenarios(all, { set: 'smoke', only: 'b, c' }).map(s => s.id)).toEqual(['b', 'c'])
+    expect(() => selectScenarios(all, { only: 'b,zz' })).toThrow(/unknown scenarios: zz/)
+  })
+
+  it('a pending scenario is reported and never fails a run', () => {
+    const pass = { pass: true, failures: [] }
+    const fail = { pass: false, failures: ['x'] }
+    expect(verdictFor({ id: 'a' }, pass)).toBe('pass')
+    expect(verdictFor({ id: 'a' }, fail)).toBe('fail')
+    expect(verdictFor({ id: 'a', pending: '1.6' }, fail)).toBe('pending')
+    expect(verdictFor({ id: 'a', pending: '1.6' }, pass)).toBe('pending_pass')
+  })
+
+  it('the report counts each verdict, totals the tokens and prices them', () => {
+    const outcome = (usage) => ({ block: 'glofox', action: 'reply', text: 'ok', toolCalls: [], modelCalls: 1, usage })
+    const { markdown, counts, modelCalls, costCents } = buildReport([
+      { scenario: { id: 'a', why: 'w', history: HI }, outcome: outcome({ input_tokens: 1_000_000 }), result: { pass: true, failures: [] } },
+      { scenario: { id: 'b', why: 'w', history: HI }, outcome: outcome({ output_tokens: 1_000_000 }), result: { pass: false, failures: ['said a number'] } },
+      { scenario: { id: 'c', why: 'w', history: HI, pending: '1.6 (the time)' }, outcome: outcome({}), result: { pass: false, failures: ['no time'] } },
+      { scenario: { id: 'd', why: 'w', history: HI, pending: '1.7' }, outcome: { ...outcome({}), action: 'handoff', category: 'booking', reason: 'r' }, result: { pass: true, failures: [] } },
+    ], { model: AGENT_MODEL, set: 'smoke' })
+    expect(counts).toEqual({ pass: 1, fail: 1, pending: 1, pending_pass: 1 })
+    expect(modelCalls).toBe(4)
+    expect(costCents).toBeGreaterThan(0)
+    expect(markdown).toContain('## PASS: a')
+    expect(markdown).toContain('## FAIL: b')
+    expect(markdown).toContain('- failures: said a number')
+    expect(markdown).toContain('## PENDING: c')
+    expect(markdown).toContain('- pending on: 1.6 (the time)')
+    expect(markdown).toContain('## PENDING, NOW PASSES: d')
+    expect(markdown).toContain('- action: handoff (booking: r)')
+    expect(markdown).toContain('- model calls: 4')
+    expect(markdown).toMatch(/- cost on listed prices: \d+\.\dc/)
+  })
+})
+
+describe('the scenario set', () => {
+  const blockOf = (s) => buildScenarioRequest(s).block
+
+  it('every id is its own', () => {
+    const ids = SCENARIOS.map(s => s.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('replays every block Mia can be in on WhatsApp', () => {
+    expect(new Set(SCENARIOS.map(blockOf))).toEqual(new Set(['glofox', 'no_booking', 'un1t_read', 'un1t_read_dual', 'un1t_full']))
+    // And the booking form, which is a variant of a block rather than a block.
+    expect(SCENARIOS.some(s => s.turn?.bookingFlow === true)).toBe(true)
+  })
+
+  it('the short set is short, and still reaches each kind of studio turn', () => {
+    const smoke = selectScenarios(SCENARIOS, { set: 'smoke' })
+    // The bound is the cost bound: each scenario is one to three model calls.
+    expect(smoke.length).toBeGreaterThanOrEqual(10)
+    expect(smoke.length).toBeLessThanOrEqual(16)
+    expect(new Set(smoke.map(blockOf))).toEqual(new Set(['glofox', 'no_booking', 'un1t_read', 'un1t_full']))
+    // A pending scenario proves nothing yet, so it has no place in the gate.
+    expect(smoke.filter(s => s.pending)).toEqual([])
+  })
+
+  it('a pending scenario says which change it waits on', () => {
+    const pending = SCENARIOS.filter(s => 'pending' in s)
+    expect(pending.length).toBeGreaterThan(0)
+    for (const s of pending) expect(s.pending, s.id).toMatch(/^1\.\d+ \(.+\)$/)
+  })
+
+  it('every scenario says why it exists', () => {
+    for (const s of SCENARIOS) expect(String(s.why || '').length, s.id).toBeGreaterThan(20)
+  })
+})
+
+describe('the automatic run (.github/workflows/mia-evals.yml)', () => {
+  const yml = fs.readFileSync(path.join(process.cwd(), '.github/workflows/mia-evals.yml'), 'utf8')
+
+  it('runs on a pull request that touches Mia, and can be started by hand', () => {
+    expect(yml).toMatch(/^  pull_request:/m)
+    expect(yml).toMatch(/^  workflow_dispatch:/m)
+    for (const p of ['src/lib/agent/**', 'evals/agent/**', 'src/lib/ai-models.js']) expect(yml).toContain(`- '${p}'`)
+  })
+
+  it('never runs a pull request\'s code with the key from the base repository', () => {
+    // pull_request_target hands secrets to code from a fork.
+    // As a trigger (the file's own comment names it, to warn against it).
+    expect(yml).not.toMatch(/^\s*pull_request_target\s*:/m)
+  })
+
+  it('skips, green, when the key is not set', () => {
+    expect(yml).toContain("if: steps.key.outputs.present == 'true'")
+    expect(yml).toMatch(/present=false/)
+  })
+
+  it('runs the short set by default and has a time limit', () => {
+    expect(yml).toMatch(/EVAL_SET: \$\{\{ (github\.event\.)?inputs\.set \|\| 'smoke' \}\}/)
+    expect(yml).toMatch(/timeout-minutes: \d+/)
+  })
+})
+

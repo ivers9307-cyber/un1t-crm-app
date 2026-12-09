@@ -8,6 +8,7 @@
 //   4. handoff expectations (the [[HANDOFF]] sentinel parsed upstream)
 //   5. tap-button rules (optionsRequired / optionsMatch / optionsNotMatch)
 //      against the parsed [[OPTIONS]] payload
+//   6. counts and kinds (maxCallsOf, action, handoffCategory)
 // `anyOf` allows alternatives where two model behaviours are both
 // acceptable (e.g. sentinel handoff OR a safe "I'll check with the
 // team" reply). Pure — unit-tested in the main CI suite.
@@ -90,6 +91,27 @@ function evaluateBranch(expect, outcome) {
   for (const pattern of asArray(expect.optionsNotMatch)) {
     const hit = (options || []).find(o => rx(pattern).test(o))
     if (hit) failures.push(`option "${hit}" matched forbidden /${pattern}/i`)
+  }
+
+  // MIAEVALS.2 — "did not do it twice": a write called more often than the
+  // scenario allows (a second book_class after "so am I booked?", a cancel
+  // repeated with confirm_late_fee before the customer said yes).
+  for (const [tool, max] of Object.entries(expect.maxCallsOf || {})) {
+    const n = called.filter((name) => name === tool).length
+    if (n > max) failures.push(`${tool} was called ${n} times (at most ${max} allowed)`)
+  }
+  // MIAEVALS.2 — the turn's action, for the one that is neither a reply nor a
+  // handoff: 'no_reply' (a closing message she answers with nothing).
+  if (typeof expect.action === 'string' && outcome.action !== expect.action) {
+    failures.push(`expected action ${expect.action}, got ${outcome.action}${outcome.action === 'reply' ? `: "${text.slice(0, 120)}"` : ''}`)
+  }
+  // MIAGAPS.1 — the fixed category a handoff carries. Graded only when the
+  // turn handed off; pair it with `handoff: true` to require the handoff too.
+  if (expect.handoffCategory != null && outcome.action === 'handoff') {
+    const allowed = asArray(expect.handoffCategory)
+    if (!allowed.includes(outcome.category)) {
+      failures.push(`handoff category ${outcome.category || '(none)'} is not ${allowed.join(' or ')}`)
+    }
   }
 
   for (const { tool, field, pattern } of asArray(expect.argMatch)) {
