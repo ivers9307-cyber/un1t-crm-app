@@ -14,9 +14,10 @@ import { MANAGER_ROLES, ADMIN_ROLES } from '@/lib/schemas'
  * does not exist, so a studio id cannot be probed. An id the person belongs
  * to but lacks `mcp_access` at answers `mcp_access_permission`.
  *
- * MCPACCESS.1 — the gate is `mcp_access`, NOT `assistant`: the in-app
- * assistant calls Anthropic on our key with no spend ceiling, this server
- * calls no model at all, so holding one must never imply the other.
+ * MCPACCESS.1 — the gate is `mcp_access`, a key of its own: this server
+ * calls no model at all, so it is granted apart from anything that spends on
+ * our key. (The in-app assistant it was split from, and that assistant's
+ * `assistant` key, are retired: ASSISTRETIRE.1/.2.)
  *
  * @param {object} user getCurrentUser() result
  * @param {string | null} studioId
