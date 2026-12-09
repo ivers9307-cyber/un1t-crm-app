@@ -13,7 +13,8 @@ import { verifyMetaSignature, safeEqual } from '@/lib/webhook-auth'
 import { sendPush, sendPushToRolesAtLocation } from '@/lib/push'
 import { MANAGER_ROLES } from '@/lib/schemas'
 import { recordWebhookEvent, WEBHOOK_PROVIDERS } from '@/lib/webhook-events'
-import { maybeAutoReply, markVoiceNoteForStaff } from '@/lib/agent/auto-reply'
+import { maybeAutoReply, markVoiceNoteForStaff, markLateMessageForStaff } from '@/lib/agent/auto-reply'
+import { keepUnsavedInbound, tooLateForAgent, inboundEventId } from '@/lib/whatsapp-inbound-keep'
 import { transcribeInboundVoiceNote, voiceNoteLostItsTurn } from '@/lib/wa-voice/transcribe'
 import { resendVoiceReplyAsText } from '@/lib/wa-voice/reply-fallback'
 import { resolveNewSenderStudio } from '@/lib/wa-studio-pick/resolve'
@@ -34,6 +35,10 @@ import { inboundPatch } from '@/lib/inbox-state'
 
 // Force Node.js runtime — we use node:crypto for HMAC verification.
 export const runtime = 'nodejs'
+// MIAKEEP.1 — a set limit. The route had none, so a slow turn (Mia's model
+// calls, each with retries) ran until whatever the platform default was and
+// was then cut off with nothing recorded.
+export const maxDuration = 300
 
 // GET — Meta webhook verification (required for setup)
 export async function GET(request) {
@@ -86,6 +91,9 @@ export async function POST(request) {
   }
 
   const db = createServerClient()
+  // MIAKEEP.1 — set when a message could be neither saved nor parked: the one
+  // case this route answers Meta non-2xx, so Meta sends the delivery again.
+  let askMetaToResend = false
 
   try {
     const entries = body.entry || []
@@ -212,7 +220,7 @@ export async function POST(request) {
             if (message?.id) {
               const dedup = await recordWebhookEvent({
                 db, provider: WEBHOOK_PROVIDERS.WHATSAPP,
-                eventId: `msg:${message.id}`,
+                eventId: inboundEventId(message.id),
               })
               if (dedup.seen) continue
             }
@@ -220,13 +228,17 @@ export async function POST(request) {
             // POST with it. The whole loop used to sit in ONE try/catch, so a
             // throw here (a sender with a hidden phone number crashed on
             // `message.from.startsWith`) silently skipped every later message
-            // and every delivery status in the same delivery. This message is
-            // still lost when it throws: its dedupe key is claimed above and
-            // Meta gets its 200, so nothing resends it. Hence error level.
+            // and every delivery status in the same delivery.
+            // MIAKEEP.1 — and the message that failed is no longer lost. Its
+            // dedupe key is claimed above and Meta gets its 200, so nothing
+            // would resend it: it is released and parked for replay instead.
+            let unsaved = null
             try {
-              await handleIncomingMessage(db, message, value.contacts, routing.locationId, routing.numberId)
+              const outcome = await handleIncomingMessage(db, message, value.contacts, routing.locationId, routing.numberId)
+              if (outcome?.stored === false) unsaved = outcome.reason
             } catch (err) {
-              logError('wa-webhook', 'inbound message handler threw; this message is NOT recorded and Meta will not resend it', {
+              unsaved = `handler_threw: ${err?.message || String(err)}`
+              logError('wa-webhook', 'inbound message handler threw; the message is parked for replay', {
                 waMessageId: message?.id || null,
                 messageType: message?.type || null,
                 hasPhone: !!message?.from,
@@ -234,6 +246,17 @@ export async function POST(request) {
                 locationId: routing.locationId,
                 err,
               })
+            }
+            if (unsaved) {
+              let kept = false
+              try {
+                kept = await keepUnsavedInbound(db, {
+                  message, contacts: value.contacts, locationId: routing.locationId, numberId: routing.numberId, reason: unsaved,
+                })
+              } catch (err) {
+                logError('wa-webhook', 'parking an unsaved inbound message threw', { waMessageId: message?.id || null, locationId: routing.locationId, err })
+              }
+              if (!kept) askMetaToResend = true
             }
           }
         }
@@ -268,8 +291,42 @@ export async function POST(request) {
     console.error('WhatsApp webhook error:', err.message, err.stack)
   }
 
-  // Always return 200 to Meta (they retry on non-200)
+  // MIAKEEP.1 — the one non-2xx after the signature check: a message that is
+  // held nowhere. Its dedupe key was released, so Meta's resend is processed;
+  // everything else in the delivery was handled and is skipped on the resend.
+  if (askMetaToResend) {
+    return NextResponse.json({ success: false, error: 'An inbound message could not be stored' }, { status: 500 })
+  }
+
+  // Otherwise always return 200 to Meta (they retry on non-200)
   return NextResponse.json({ success: true })
+}
+
+/**
+ * MIAKEEP.1 — re-drive one parked inbound message (the 'whatsapp_inbound'
+ * re-driver of webhook-replay.js, reached by a dynamic import there). The
+ * payload is what keepUnsavedInbound parked: the message, Meta's contacts
+ * array and the routing the webhook had already resolved.
+ *
+ * Saved once: a message whose row exists is resolved without running the
+ * handler again. Throws when it still cannot be saved, so the attempt is
+ * counted and, at the limit, managers are told.
+ */
+export async function replayWhatsappInbound(db, payload) {
+  const { message, contacts = null, locationId, numberId = null } = payload || {}
+  if (!message || !locationId) throw new Error('whatsapp inbound replay: the payload names no message or no studio')
+  if (message.id) {
+    const { data: saved, error } = await db.from('whatsapp_messages')
+      .select('id')
+      .eq('wa_message_id', message.id)
+      .eq('direction', 'inbound')
+      .limit(1)
+    if (error) throw new Error(`whatsapp inbound replay: could not check for the saved message: ${error.message}`)
+    if (saved?.length) return { recorded: true, result: 'already_saved' }
+  }
+  const outcome = await handleIncomingMessage(db, message, contacts, locationId, numberId, { replay: true })
+  if (outcome?.stored === false) throw new Error(`whatsapp inbound replay: ${outcome.reason}`)
+  return { recorded: true }
 }
 
 // `defaultLocationId` is the HOME studio of the recipient phone_number_id —
@@ -304,7 +361,10 @@ async function threadContactFor(db, { existingConv, phoneContact, matches, orgLo
   return data
 }
 
-async function handleIncomingMessage(db, message, contacts, defaultLocationId, receivingNumberId = null) {
+// Answers nothing when the message was dealt with, and { stored: false, reason }
+// when it could not be saved (MIAKEEP.1): the caller parks it for replay.
+// `replay` marks a parked message being tried again.
+async function handleIncomingMessage(db, message, contacts, defaultLocationId, receivingNumberId = null, { replay = false } = {}) {
   // WA-BSUID.2 — a sender who hides their number arrives with NO `from` and no
   // `contacts[].wa_id`, only a business-scoped user id (`from_user_id`). The
   // phone is therefore optional from here down: `senderPhone` is null for such
@@ -513,8 +573,10 @@ async function handleIncomingMessage(db, message, contacts, defaultLocationId, r
   }
 
   if (!conversationId) {
-    console.error('Could not create conversation for:', replyTo)
-    return
+    logError('wa-webhook', 'could not find or create a conversation; the message is parked for replay', {
+      waMessageId: messageId || null, locationId,
+    })
+    return { stored: false, reason: 'no_conversation' }
   }
 
   // WAREPLYNUMBER.1 (C86) — record the number the customer wrote to, so a
@@ -906,8 +968,17 @@ async function handleIncomingMessage(db, message, contacts, defaultLocationId, r
   // agent: shouldAgentReply would treat it as an unsupported type and send the
   // soft-handoff acknowledgement to someone who hasn't said anything. The
   // open-event gets the instant greeting below instead.
+  // MIAKEEP.1 — a parked message saved too long after it was sent goes to a
+  // person, not to Mia: her answer would arrive in a conversation the customer
+  // has already left. Only a replay is ever "late"; a message Meta delivers
+  // late in the ordinary way is answered as before.
+  const wantsMia = messageType !== 'request_welcome' && !inboundInsertError && !awaitingStudio && !flowSubmitted
+  const lateForMia = replay && tooLateForAgent(timestamp)
   let agentResult = null
-  if (messageType !== 'request_welcome' && !inboundInsertError && !awaitingStudio && !flowSubmitted) {
+  if (wantsMia && lateForMia) {
+    await markLateMessageForStaff(db, { conversationId, locationId })
+  }
+  if (wantsMia && !lateForMia) {
     try {
       agentResult = await maybeAutoReply(db, {
         conversationId,
@@ -950,7 +1021,9 @@ async function handleIncomingMessage(db, message, contacts, defaultLocationId, r
   const agentEngaged = agentResult?.handled === true &&
     ['reply', 'handoff', 'soft_handoff'].includes(agentResult.action)
 
-  if (!agentEngaged && !flowReplied) {
+  // MIAKEEP.1 — a late replayed message already raised the hand-off alert.
+  const lateAlerted = wantsMia && lateForMia
+  if (!agentEngaged && !flowReplied && !lateAlerted) {
     try {
       const { data: conv } = await db.from('whatsapp_conversations')
         // SELECTCOLS.1 — wa_profile_name is a column on whatsapp_conversations,
@@ -993,13 +1066,20 @@ async function handleIncomingMessage(db, message, contacts, defaultLocationId, r
 
   // C2 — first-touch chat open (no typed message): greet instantly instead of
   // letting the agent treat it as an unsupported type.
-  if (messageType === 'request_welcome' && !awaitingStudio) {
+  if (messageType === 'request_welcome' && !awaitingStudio && !lateForMia) {
     try {
       const { maybeSendWelcomeGreeting } = await import('@/lib/agent/welcome-greeting')
       await maybeSendWelcomeGreeting(db, { conversationId, locationId, senderPhone: replyTo, contactId: actingContact?.id || null })
     } catch (err) {
       console.error('[whatsapp webhook] welcome greeting failed', err?.message)
     }
+  }
+
+  // MIAKEEP.1 — the row was not written. Everything above still ran, as it
+  // always has (a STOP is honoured, a Flow is booked, staff are pushed); the
+  // caller now parks the message so the replay can save it.
+  if (inboundInsertError) {
+    return { stored: false, reason: `insert_failed: ${inboundInsertError.message || 'unknown error'}` }
   }
 }
 

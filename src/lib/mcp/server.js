@@ -18,6 +18,7 @@ import { TOOLS } from '@/lib/agent-tools'
 import { runTool, toolResult } from '@/lib/agent-tools/registry'
 import { getAppUrl } from '@/lib/app-url'
 import { connectorUrl } from '@/lib/mcp/connector-url'
+import { MCP_INSTRUCTIONS } from '@/lib/mcp/instructions'
 import { createServerClient } from '@/lib/supabase'
 
 const UNAUTHENTICATED = {
@@ -59,6 +60,29 @@ export function isCanonicalHost(request) {
 }
 
 /**
+ * The options every MCP handler is built with: the route's and the tests'.
+ *
+ * MCPLISTEN.1 — `tools.listChanged` is false on purpose. The SDK sets it to
+ * true when a server registers a tool and says nothing, and a client on the
+ * 2026-07-28 protocol then asks to be told of changes (`subscriptions/listen`)
+ * and is answered with a stream that never ends: the platform cut each one at
+ * the route's `maxDuration`, every two minutes, for every connected client.
+ * The tool list is fixed for a deployment (`TOOLS`), so the server says so and
+ * that request is acknowledged and completed at once. Never advertise a
+ * `listChanged` or `subscribe` capability here without a stream that ends.
+ *
+ * @returns {{ serverInfo: { name: string, version: string },
+ *   capabilities: { tools: { listChanged: boolean } }, instructions: string }}
+ */
+export function mcpHandlerOptions() {
+  return {
+    serverInfo: { name: 'repset-crm', version: '1' },
+    capabilities: { tools: { listChanged: false } },
+    instructions: MCP_INSTRUCTIONS,
+  }
+}
+
+/**
  * The MCP handler behind its auth gate: the route's only door, so the route
  * and the test that pins the 401 challenge share these exact options.
  * Calls getAppUrl() (throws when NEXT_PUBLIC_APP_URL is unset), so build it
@@ -69,7 +93,7 @@ export function isCanonicalHost(request) {
  */
 export function buildAuthedHandler(verify) {
   return withMcpAuth(
-    createMcpHandler(buildMcpServer, { serverInfo: { name: 'repset-crm', version: '1' } }),
+    createMcpHandler(buildMcpServer, mcpHandlerOptions()),
     verify,
     {
       required: true,

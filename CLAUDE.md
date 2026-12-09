@@ -25,6 +25,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A WhatsApp template variable is a contact field name or a typed value `{ text }` (`whatsapp-variable-values.js`); typed text is never read as a contact column.
 - Tool bodies have two doors (MCP's `runTool`, the studio agents' `tool-door.js`): take the studio and contact reach from `ctx`, keep `mcp_tool_calls` MCP-only and `agent_tool_calls` door-only, and never let a door widen access.
 - A staff MCP write tool calls the web route's own lib function (`contact-update.js`, `deal-stage-move.js`, `pipeline-cold.js`, `time-off-request.js`), never a copy of its rules; a tool may narrow who or what, never widen.
+- The MCP server offers nothing a client can subscribe to (`tools.listChanged: false`, in `mcpHandlerOptions`): a subscription is a stream held open until the function is cut off. Its instructions to clients live in `src/lib/mcp/instructions.js`.
 - A new `public` function is executable by `service_role` only; grant `authenticated` explicitly when a client calls it.
 - A new `public` table, view or sequence is closed to every client session; grant named privileges to `authenticated` only when a client reads it.
 - `getCurrentUser()` carries only `USER_PROFILE_COLUMNS` and `CLIENT_LOCATION_COLUMNS`; read anything else fresh by id.
@@ -103,16 +104,19 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A queued webhook event is never marked processed when it recorded nothing.
 - A dead-lettered inbound email is given only to a mail account that already existed when it arrived (`mailboxesRegisteredBy`); the invoice reader never sets a Xero supplier or account.
 - A webhook that claims a dedup key before it writes must release it on failure and store idempotently, so a retry can finish the job.
+- An inbound WhatsApp message that could not be saved is parked (`keepUnsavedInbound`) and replayed through the webhook's own handler, saved once; the route answers Meta non-2xx only when the message could not be parked. A replayed message more than 15 minutes old goes to a person, never to Mia, and managers are told when replay gives up.
 - A scheduled agent run is claimed by inserting its `agent_runs` row (one per job and studio day); a failed or stale run is retried only through `claimRetry`, at most three attempts inside the three-hour window.
 - A new path that inserts into `invoices_queue` must call `queueInvoicePreparation`; the sweeper claims only rows stamped `analysis_queued_at`.
 
 **Conventions that bite**: full text in [`docs/rules/conventions.md`](docs/rules/conventions.md).
 - No silent env fallbacks, no `x-api-key`; responses are `{ success, data?, error?, issues? }`.
 - Consent has two families (`_administrative`, `_marketing`); every change goes through a route that writes `consent_log`, and per-studio changes through `applyStudioPreferenceChange`.
+- A `whatsapp_marketing` opt-out in `consent_log` is the person's own act in WhatsApp only for the sources in `WA_OPT_OUT_SOURCES` (`src/lib/whatsapp-broadcast-replies.js`); a form with the box left unticked writes one too. A broadcast's replies and opt-outs are counted only there, when its page is opened, from columns that hold no message text.
 - A public form's tick never overturns a person's own opt-out: `applyFormMarketingConsent` holds the channel unless the caller proves who is acting (`identityVerified`, the WhatsApp Flow only); a new consent source gets a verdict in `PROTECTED_OPT_OUT_SOURCE`.
 - A public budget reads the client address only through `getClientIp()` and is keyed on the tenant as the route resolves it; a public booking passes `publicBookingRefusal`, and every public limit fails open.
 - An unregistered `sendPush` category fails closed; pass the bare category name.
 - A "customer needs a person" push (Mia's handoff, the SLA escalation) rides `AGENT_HANDOFF_PUSH_CATEGORY`, never the `whatsapp` or `instagram` chat category.
+- Mia's 60-second soft-handoff gap holds back only the customer's holding message: the thread still goes in the staff queue and staff are alerted, once a minute per thread (`claimStaffAlert`).
 - A refund reaches its booking only through `applyRefundToSource`, by the choice saved on `order_refunds` when the refund is claimed (`runOrderRefund`); a cancel or a move never refunds.
 - An event promo code's use is taken by `claimPromoRedemption` before the discounted entry exists and given back if the entry is not kept; nothing else writes `redeemed_count`.
 - A customer's own entry move passes `customer: true` (the target's booking window and members-only gate apply); a host's test email goes only to the signed-in person's own address; a decided class-fee appeal stays closed (`appealDecided`).

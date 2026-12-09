@@ -176,7 +176,7 @@ describe('runChannelAgent — INTEG-C3 wallet gate', () => {
     expect(disarm).toBeUndefined()
   })
 
-  it('(b) debounced: a recent agent reply suppresses a second wallet holding message', async () => {
+  it('(b) inside the gap: a recent agent reply suppresses a second wallet holding message, not the staff alert', async () => {
     vi.stubGlobal('fetch', vi.fn())
     checkSpend.mockResolvedValueOnce({ allow: false, reason: 'wallet_empty' })
     const calls = []
@@ -186,8 +186,12 @@ describe('runChannelAgent — INTEG-C3 wallet gate', () => {
 
     const result = await runChannelAgent(db, adapter, ctx)
 
-    expect(result).toMatchObject({ handled: false, reason: 'soft_handoff_debounced' })
+    // MIAKEEP.1 — the gap holds back the holding message only: staff are still
+    // told, and the alert does not claim a holding message that was not sent.
+    expect(result).toMatchObject({ handled: true, action: 'soft_handoff', reason: 'wallet_empty', holdingSent: false })
     expect(adapter.send).not.toHaveBeenCalled()
+    expect(sendPushToRolesAtLocation).toHaveBeenCalledTimes(1)
+    expect(sendPushToRolesAtLocation.mock.calls[0][2].body).not.toContain('got the holding message')
   })
 
   it('(c) a thrown wallet check FAILS OPEN — the reply still goes out', async () => {
