@@ -17,6 +17,7 @@ vi.mock('@/lib/whatsapp-broadcast-stats', () => ({
   countWhatsappSentToday: vi.fn(async () => 0),
   whatsappBroadcastDisplayStats: vi.fn(() => ({})),
 }))
+vi.mock('@/lib/whatsapp-broadcast-replies', () => ({ loadWhatsappBroadcastReplyCounts: vi.fn() }))
 vi.mock('@/lib/campaign-display-stats', () => ({
   loadCampaignRecipientStats: vi.fn(async () => ({})),
   campaignDisplayStats: vi.fn(() => ({})),
@@ -28,6 +29,7 @@ vi.mock('@/components/CampaignEditor', () => ({ default: () => null }))
 import SendDetailPage from './page.js'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
+import { loadWhatsappBroadcastReplyCounts } from '@/lib/whatsapp-broadcast-replies'
 
 const ROW_ID = 'b0000000-0000-4000-8000-0000000000b1'
 const props = (channel) => ({ params: Promise.resolve({ channel, id: ROW_ID }), searchParams: Promise.resolve({}) })
@@ -76,6 +78,54 @@ describe('/communications/sent/whatsapp/[id]', () => {
     getCurrentUser.mockResolvedValue(MASTER); createServerClient.mockReturnValue(dbAt(LOC_B))
     await SendDetailPage(props('whatsapp'))
     expect(templateLocations).toEqual([LOC_B])
+  })
+})
+
+// WAREPLIES.1 — the reply and opt-out counts are read for a finished broadcast
+// only, and only the counts cross to the client component.
+describe('/communications/sent/whatsapp/[id] — replies and opt-outs', () => {
+  const COUNTS = { measured: 12, replied: 3, optedOut: 1, windowHours: 72, stillCounting: false }
+  const dbWithStatus = (status) => pageDb({
+    whatsapp_broadcasts: { id: ROW_ID, location_id: LOC_B, delivery_mode: 'bulk', status },
+    whatsapp_templates: [],
+    whatsapp_broadcast_recipients: [],
+  })
+  const open = async (status) => {
+    getCurrentUser.mockResolvedValue(MASTER); createServerClient.mockReturnValue(dbWithStatus(status))
+    return SendDetailPage(props('whatsapp'))
+  }
+
+  it.each(['sent', 'cancelled'])('hands a %s broadcast its counts, read for that broadcast', async (status) => {
+    loadWhatsappBroadcastReplyCounts.mockResolvedValue({ ok: true, tooLarge: false, error: null, counts: COUNTS })
+    const el = await open(status)
+    expect(el.props.replies).toEqual({ ok: true, tooLarge: false, counts: COUNTS })
+    expect(loadWhatsappBroadcastReplyCounts).toHaveBeenCalledTimes(1)
+    expect(loadWhatsappBroadcastReplyCounts.mock.calls[0][1]).toMatchObject({ id: ROW_ID, location_id: LOC_B })
+  })
+
+  it.each(['draft', 'scheduled', 'sending'])('reads nothing for a %s broadcast', async (status) => {
+    const el = await open(status)
+    expect(el.props.replies).toBeNull()
+    expect(loadWhatsappBroadcastReplyCounts).not.toHaveBeenCalled()
+  })
+
+  it('passes "not counted" with no counts and never the error text', async () => {
+    loadWhatsappBroadcastReplyCounts.mockResolvedValue({ ok: false, tooLarge: false, counts: null, error: 'relation does not exist' })
+    const el = await open('sent')
+    expect(el.props.replies).toEqual({ ok: false, tooLarge: false, counts: null })
+  })
+
+  it('passes "too large" through', async () => {
+    loadWhatsappBroadcastReplyCounts.mockResolvedValue({ ok: false, tooLarge: true, counts: null, error: 'too many recipients' })
+    const el = await open('sent')
+    expect(el.props.replies).toEqual({ ok: false, tooLarge: true, counts: null })
+  })
+
+  it('reads nothing before the access check has passed', async () => {
+    getCurrentUser.mockResolvedValue(person({ [LOC_A]: { role: 'owner', permissions: { whatsapp: true } } }, LOC_A))
+    createServerClient.mockReturnValue(dbWithStatus('sent'))
+    await expect(SendDetailPage(props('whatsapp'))).rejects.toThrow(/^NEXT_NOT_FOUND$/)
+    expect(loadWhatsappBroadcastReplyCounts).not.toHaveBeenCalled()
   })
 })
 
