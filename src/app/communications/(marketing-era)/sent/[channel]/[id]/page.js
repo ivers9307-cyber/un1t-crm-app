@@ -40,6 +40,7 @@ import {
   countWhatsappSentToday,
   whatsappBroadcastDisplayStats,
 } from '@/lib/whatsapp-broadcast-stats'
+import { loadWhatsappBroadcastReplyCounts } from '@/lib/whatsapp-broadcast-replies'
 import { readSignoffLocation, signoffWindow, signoffMessage, isOrganizationAdminFor, signedContentKey } from '@/lib/whatsapp-blast-signoff'
 import WABroadcastEditor from '@/components/WABroadcastEditor'
 import CampaignDetail from '@/components/CampaignDetail'
@@ -127,8 +128,22 @@ async function renderWhatsapp(db, user, id) {
   // sent|delivered|read and "delivered" as delivered|read — see
   // whatsapp-broadcast-stats.js. No migration: five count-only queries need no
   // aggregate rpc, and code that depended on an unapplied one would 500.
+  // WAREPLIES.1 — what people did next: how many wrote back and how many
+  // opted out, counted from the message rows and the consent log (no text, no
+  // names). Only for a finished broadcast, where the results panel shows it.
+  // Started here so it runs beside the recipient counts, not after them. Only
+  // `ok`, `tooLarge` and the counts cross to the client, never the error text.
+  const finished = broadcast.status === 'sent' || broadcast.status === 'cancelled'
+  const replyCountsPending = finished ? loadWhatsappBroadcastReplyCounts(db, broadcast) : null
+
   const recipientStats = await loadWhatsappBroadcastRecipientStats(db, id)
   const stats = whatsappBroadcastDisplayStats(broadcast, recipientStats)
+
+  let replies = null
+  if (replyCountsPending) {
+    const answer = await replyCountsPending
+    replies = { ok: answer.ok === true, tooLarge: answer.tooLarge === true, counts: answer.ok ? answer.counts : null }
+  }
 
   // The drip panel additionally needs today's rolling-24h cap usage and the
   // send-window state; the counts themselves come from `stats` like everything
@@ -173,6 +188,7 @@ async function renderWhatsapp(db, user, id) {
       userId={user.id}
       failedRecipients={failedRecipients || []}
       stats={stats}
+      replies={replies}
       dripProgress={dripProgress}
     />
   )
