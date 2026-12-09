@@ -67,6 +67,14 @@ describe('a turn that called the model', () => {
     expect(out.message_id).toHaveLength(128)
   })
 
+  it('records a reply that was held back for a newer message, and nothing when none was', () => {
+    const m = newTurnMeasure(T0)
+    noteModelCall(m, { ms: 1 })
+    expect(compactTurnMeasure(m, { nowMs: T0 + 1 })).not.toHaveProperty('drafts_dropped')
+    m.draftsDropped = 1
+    expect(compactTurnMeasure(m, { nowMs: T0 + 1 }).drafts_dropped).toBe(1)
+  })
+
   it('never throws on a missing measure or odd numbers', () => {
     expect(() => noteModelCall(null, { ms: 5 })).not.toThrow()
     const m = newTurnMeasure(T0)

@@ -33,6 +33,8 @@ export function newTurnMeasure(nowMs = Date.now()) {
     cacheReadTokens: 0,
     cacheWriteTokens: 0,
     reruns: 0,
+    // MIABURST.1: replies written and not sent because a newer message arrived.
+    draftsDropped: 0,
   }
 }
 
@@ -82,6 +84,7 @@ export function compactTurnMeasure(measure, { nowMs = Date.now(), answeredThroug
   if (measure.model) out.model = measure.model
   if (measure.effort) out.effort = measure.effort
   if (measure.reruns) out.reruns = count(measure.reruns)
+  if (measure.draftsDropped) out.drafts_dropped = count(measure.draftsDropped)
   if (typeof messageId === 'string' && messageId) out.message_id = messageId.slice(0, MAX_ID_CHARS)
   // How long the customer waited: from their newest message the turn saw to
   // the moment the turn was decided. Absent when the turn saw no message.
