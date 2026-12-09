@@ -62,8 +62,8 @@ export default async function OAuthConsentPage({ searchParams }) {
   }
 
   const enabledOrgs = await mcpEnabledOrgIds(createServerClient(), user)
-  // MCPACCESS.1 — `mcp_access`, not `assistant`: connecting an agent costs
-  // us no model tokens, the in-app chat does, so they are separate grants.
+  // MCPACCESS.1 — `mcp_access` is a grant of its own: connecting an agent
+  // costs us no model tokens.
   const mcpAccess = hasPermissionAtAnyLocation(user, 'mcp_access')
   const eligibility = enabledOrgs.length === 0
     ? { ok: false, reason: 'mcp_disabled' }
