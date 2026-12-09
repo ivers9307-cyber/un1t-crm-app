@@ -121,6 +121,9 @@ import { DEFAULT_NO_CREDITS_HANDOFF_TEXT } from './core'
 import { DEFAULT_REFUND_REQUEST_TEXT, DEFAULT_PURCHASE_LINK_OPEN_TEXT } from './default-copy'
 import { sendPushToRolesAtLocation } from '@/lib/push'
 import { compactDecisionMeta } from './decision-log'
+import { OUTCOME_MEANS } from './action-status'
+// MIARESULT.1: an action's result reaches the model with how it ended first.
+const ended = (outcome, result) => ({ outcome, outcome_means: OUTCOME_MEANS[outcome], ...result })
 
 // Fictional ids.
 const ORG = 'b2000000-0000-0000-0000-000000000001'
@@ -443,8 +446,8 @@ describe('Stillorgan thread', () => {
       await runChannelAgent(db, whatsappAdapter(), turnCtx(STILLORGAN))
 
       same(bodies[0].tools, CACHED_UN1T_READ_DUAL_TOOLS)
-      expect(toolResultOf(bodies[1])).toEqual({ booked: false, chat_booking_unavailable: true, text })
-      expect(toolResultOf(bodies[2])).toEqual({ cancelled: false, chat_booking_unavailable: true, text })
+      expect(toolResultOf(bodies[1])).toEqual(ended('refused', { booked: false, chat_booking_unavailable: true, text }))
+      expect(toolResultOf(bodies[2])).toEqual(ended('refused', { cancelled: false, chat_booking_unavailable: true, text }))
       expect(glofoxCalls()).toBe(0)
       expect(inserts.some((i) => i.table === 'agent_membership_requests')).toBe(false)
       expect(systemText(bodies[0])).toContain('Say which studio each answer is for')
@@ -541,8 +544,8 @@ describe('Stillorgan thread', () => {
 
     await runChannelAgent(db, whatsappAdapter(), turnCtx(STILLORGAN))
 
-    expect(toolResultOf(bodies[1])).toEqual({ requested: true, kind: 'cancellation' })
-    expect(toolResultOf(bodies[2])).toEqual({ requested: true, kind: 'pause' })
+    expect(toolResultOf(bodies[1])).toEqual(ended('queued', { requested: true, kind: 'cancellation' }))
+    expect(toolResultOf(bodies[2])).toEqual(ended('queued', { requested: true, kind: 'pause' }))
     const rows = inserts.filter((i) => i.table === 'agent_membership_requests').map((i) => i.row)
     expect(rows.map((r) => [r.kind, r.location_id])).toEqual([['cancellation', HATCH], ['pause', HATCH]])
     // Hatch-only (un1t_read): no dual stamp.
@@ -841,16 +844,16 @@ describe('un1t_full at the turn (MIAHATCH.5)', () => {
     expect(stable).toContain('You can book and cancel classes at UN1T Hatch Street in chat for a verified member.')
     expect(stable).toMatch(/call request_refund/)
     expect(stable).not.toMatch(/limited|spaces|capacity/i)
-    expect(toolResultOf(bodies[1])).toEqual({ booked: true, class_name: 'Fictional Hatch HIIT', class_time: FUTURE_LABEL })
+    expect(toolResultOf(bodies[1])).toEqual(ended('done', { booked: true, class_name: 'Fictional Hatch HIIT', class_time: FUTURE_LABEL }))
     expect(un1tBook).toHaveBeenCalledTimes(1)
     expect(un1tBook.mock.calls[0][1]).toEqual({ locationId: HATCH, contactId: HATCH_CONTACT, un1tUserId: 'u-1', eventId: 'ev-1', origin: 'mia', originRef: 'req-1', actor: null })
     const writeAhead = inserts.filter((i) => i.table === 'agent_membership_requests')
     expect(writeAhead[0].row).toMatchObject({ location_id: HATCH, kind: 'class_booking', details: { provider: 'un1t_online', event_id: 'ev-1', stage: 'executing' } })
-    expect(toolResultOf(bodies[2])).toEqual({ cancelled: true, class_name: 'Fictional Hatch HIIT', class_time: FUTURE_LABEL })
+    expect(toolResultOf(bodies[2])).toEqual(ended('done', { cancelled: true, class_name: 'Fictional Hatch HIIT', class_time: FUTURE_LABEL }))
     expect(un1tCancel).toHaveBeenCalledTimes(1)
     expect(un1tCancel.mock.calls[0][1]).toEqual({ locationId: HATCH, contactId: HATCH_CONTACT, un1tUserId: 'u-1', bookingId: 'bk-1', origin: 'mia', originRef: 'req-1', actor: null })
     expect(writeAhead[1].row).toMatchObject({ location_id: HATCH, kind: 'class_cancellation', details: { provider: 'un1t_online', booking_id: 'bk-1', reason: 'mia_cancellation', stage: 'executing' } })
-    expect(toolResultOf(bodies[3])).toEqual({ filed: true, text: DEFAULT_REFUND_REQUEST_TEXT })
+    expect(toolResultOf(bodies[3])).toEqual(ended('queued', { filed: true, text: DEFAULT_REFUND_REQUEST_TEXT }))
     expect(fileRefundCard).toHaveBeenCalledTimes(1)
     expect(fileRefundCard.mock.calls[0][1]).toMatchObject({ locationId: HATCH, reason: 'member_request', bookingId: 'bk-1', origin: 'mia', originRef: 'conv-1:bk-1', channel: 'whatsapp' })
     // MIAHATCH.6: send_purchase_link reaches its executor; 'o-1' is no offer here.

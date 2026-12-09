@@ -92,6 +92,8 @@ import { maybeSendVoiceReply, voiceReplyPossible, waitForVoiceNoteDelivery } fro
 import { studiosOfContact } from '@/lib/contact-studios'
 import { isBsuid } from '@/lib/whatsapp-address'
 import { agentReplyPatch, handoffRequestPatch } from '@/lib/inbox-state'
+import { withActionOutcome } from './action-status'
+import { openRequestsBlockFor } from './open-requests'
 
 // MIA-SONNET5 — Claude Sonnet 5. Reaches previous Opus-tier quality on
 // agentic work, and Mia was unusually cheap to migrate: she never sent
@@ -1020,6 +1022,9 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
     // so they cannot disagree when a turn runs across midnight; and the
     // prompt's uncached suffix is the same bytes on every call of the turn.
     const turnClockMs = Date.now()
+    // MIARESULT.1 — what was asked for in this chat and the team has not
+    // decided: read once, from the turn's clock, into the uncached suffix.
+    const openRequests = await openRequestsBlockFor(db, { conversationId, nowMs: turnClockMs, zone })
     const systemOpts = {
       voiceReply: false, // VOICESTUDIO.1 — set by the voice gate below
       businessName: branding.companyName,
@@ -1053,6 +1058,7 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
       knownContact,
       trialDoneLine,
       boardContextLine,
+      openRequestsBlock: openRequests,
     }
 
     // EFFORT.1 — operator-tunable reasoning effort (defaults to `medium`, one
@@ -1483,10 +1489,13 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
                 await settleTurn({ keepIfKey: planKey(plan) })
               }
             }
+            // MIARESULT.1 — an action's result is shown to the model with how
+            // it ended first (done, queued, refused, failed). Added here, after
+            // every check above has read the tool's own result.
             toolResults.push({
               type: 'tool_result',
               tool_use_id: block.id,
-              content: JSON.stringify(result),
+              content: JSON.stringify(withActionOutcome(block.name, result)),
             })
           }
           if (toolFailed) { stopFailure = 'tool_error'; break }

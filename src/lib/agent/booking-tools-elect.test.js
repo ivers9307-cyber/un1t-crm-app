@@ -21,13 +21,16 @@ vi.mock('@/lib/glofox', async (importOriginal) => ({
   missingGlofoxCredentialsForLocation: vi.fn(() => []),
   fetchUserBookingsResult: vi.fn(async () => ({ ok: true, bookings: [] })),
   fetchUserCreditsResult: vi.fn(async () => ({ ok: true, credits: [] })),
+  // MIARESULT.1: book_class reads the class from the timetable. Unreadable by
+  // default, so the older cases are the path that read gave nothing.
+  fetchUpcomingEvents: vi.fn(async () => ({ ok: false, events: [] })),
   createBooking: vi.fn(async () => ({ ok: true, status: 200, body: { _id: 'gfb-1' } })),
 }))
 vi.mock('./approval-notify', () => ({ notifyAgentApprovalRequest: vi.fn(async () => {}) }))
 
 import * as glofox from '@/lib/glofox'
 import { notifyAgentApprovalRequest } from './approval-notify'
-import { executeBookingTool } from './booking-tools'
+import { executeBookingTool, NOT_READ_BACK_NOTE } from './booking-tools'
 
 const EVENT_ID = '64aa00000000000000000001'
 const OTHER_EVENT_ID = '64aa00000000000000000009'
@@ -148,6 +151,7 @@ beforeEach(() => {
   glofox.fetchUserBookingsResult.mockResolvedValue({ ok: true, bookings: [] })
   glofox.fetchUserCreditsResult.mockResolvedValue({ ok: true, credits: [] })
   glofox.createBooking.mockResolvedValue({ ok: true, status: 200, body: { _id: 'gfb-1' } })
+  glofox.fetchUpcomingEvents.mockResolvedValue({ ok: false, events: [] })
 })
 
 describe('book_class elects the write account', () => {
@@ -294,9 +298,12 @@ describe('cross-account double-booking backstop', () => {
     const res = await executeBookingTool('book_class',
       { event_id: EVENT_ID, class_name: 'ARENA', class_time: 'Mon 06:15' }, ctx(stubDb(trace, { contacts: group })))
 
-    // Byte-for-byte the shape interpretBookingResult's alreadyBooked path
-    // already answers with — the member IS in the class.
-    expect(res).toEqual({ booked: true, class_name: 'ARENA', class_time: 'Mon 06:15' })
+    // The member IS in the class. The timetable was not readable in this
+    // case, so the answer says the name and time are the ones passed in
+    // (MIARESULT.1).
+    expect(res).toEqual({
+      booked: true, class_name: 'ARENA', class_time: 'Mon 06:15', read_back: false, message: NOT_READ_BACK_NOTE,
+    })
     expect(glofox.createBooking).not.toHaveBeenCalled()
     expect(trace.filter((t) => t.step === 'insert')).toHaveLength(0)
   })
@@ -501,5 +508,127 @@ describe('sibling re-election before no_credits', () => {
     expect(res).toMatchObject({ booked: false, no_credits: true })
     expect(res.message).toMatch(/no class credits/i)
     expect(trace.find((t) => t.step === 'insert').details.reason).toBe('no_credits')
+  })
+})
+
+// MIARESULT.1 — the class in a booking's answer is the one the booking system
+// holds for that event_id. Before, book_class answered with the name and time
+// the model had passed in: with the wrong id the wrong class was booked and
+// the answer still named the right one.
+describe('MIARESULT.1: book_class names the class from the timetable', () => {
+  const SOLO = [acct('c-1', 'gf-1', { glofox_membership_status: 'member', glofox_membership_state: 'active' })]
+  // Sunday 14 June 2026, 07:15 in Dublin (06:15 UTC); the turn is the day before.
+  const START_SEC = Date.parse('2026-06-14T06:15:00Z') / 1000
+  const NOW_MS = Date.parse('2026-06-13T09:00:00Z')
+  const timetable = (events) => glofox.fetchUpcomingEvents.mockResolvedValue({ ok: true, events })
+  const turn = (db, settings) => ({ ...ctx(db, settings), nowMs: NOW_MS, zone: 'Europe/Dublin' })
+
+  it("answers with the system's name, time and day, whatever the model passed", async () => {
+    timetable([{ _id: EVENT_ID, name: 'SWEAT45', time_start: START_SEC }])
+    const trace = []
+    const res = await executeBookingTool('book_class',
+      { event_id: EVENT_ID, class_name: 'Sweat', class_time: 'tomorrow morning', starts_at: '2026-06-14T06:15:00.000Z' },
+      turn(stubDb(trace, { contacts: SOLO })))
+
+    expect(res).toEqual({ booked: true, class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15', day: 'tomorrow' })
+    // The audit row names the same class, and is guarded by its real start.
+    const insert = trace.find((t) => t.step === 'insert')
+    expect(insert.details).toMatchObject({
+      class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15', starts_at: '2026-06-14T06:15:00.000Z',
+    })
+  })
+
+  it('reads an hour either side of the start the model relayed', async () => {
+    timetable([{ _id: EVENT_ID, name: 'SWEAT45', time_start: START_SEC }])
+    await executeBookingTool('book_class',
+      { event_id: EVENT_ID, starts_at: '2026-06-14T06:15:00.000Z' }, turn(stubDb([], { contacts: SOLO })))
+
+    expect(glofox.fetchUpcomingEvents).toHaveBeenCalledTimes(1)
+    expect(glofox.fetchUpcomingEvents.mock.calls[0][1]).toMatchObject({ start: START_SEC - 3600, end: START_SEC + 3600 })
+  })
+
+  it('with no relayed start, finds the class in the days the timetable tool lists', async () => {
+    timetable([{ _id: OTHER_EVENT_ID, name: 'ARENA', time_start: START_SEC - 3600 }, { _id: EVENT_ID, name: 'SWEAT45', time_start: START_SEC }])
+    const res = await executeBookingTool('book_class', { event_id: EVENT_ID }, turn(stubDb([], { contacts: SOLO })))
+
+    expect(res).toEqual({ booked: true, class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15', day: 'tomorrow' })
+    expect(glofox.fetchUpcomingEvents.mock.calls[0][1]).toMatchObject({ start: NOW_MS / 1000 })
+  })
+
+  it('refuses, and books nothing, when the relayed start is another class\'s', async () => {
+    timetable([{ _id: EVENT_ID, name: 'SWEAT45', time_start: START_SEC }])
+    const trace = []
+    const res = await executeBookingTool('book_class',
+      { event_id: EVENT_ID, class_name: 'ARENA', class_time: 'Sun 14 Jun, 08:30', starts_at: '2026-06-14T07:30:00.000Z' },
+      turn(stubDb(trace, { contacts: SOLO })))
+
+    expect(res).toMatchObject({ booked: false, error: 'class_mismatch', class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15' })
+    expect(res.message).toMatch(/nothing was booked/)
+    expect(res.message).toMatch(/list_upcoming_classes/)
+    expect(glofox.createBooking).not.toHaveBeenCalled()
+    expect(trace.filter((t) => t.step === 'insert')).toHaveLength(0)
+  })
+
+  it('refuses when only the label is passed and it names another date or time', async () => {
+    timetable([{ _id: EVENT_ID, name: 'SWEAT45', time_start: START_SEC }])
+    const res = await executeBookingTool('book_class',
+      { event_id: EVENT_ID, class_time: 'Mon 15 Jun, 07:15' }, turn(stubDb([], { contacts: SOLO })))
+
+    expect(res).toMatchObject({ booked: false, error: 'class_mismatch' })
+    expect(glofox.createBooking).not.toHaveBeenCalled()
+  })
+
+  it('a label that proves nothing is not a disagreement', async () => {
+    timetable([{ _id: EVENT_ID, name: 'SWEAT45', time_start: START_SEC }])
+    const res = await executeBookingTool('book_class',
+      { event_id: EVENT_ID, class_time: 'tomorrow at 7' }, turn(stubDb([], { contacts: SOLO })))
+
+    expect(res).toMatchObject({ booked: true, class_name: 'SWEAT45' })
+  })
+
+  it('a timetable that cannot be read never blocks the booking, and the answer says what it is', async () => {
+    glofox.fetchUpcomingEvents.mockRejectedValue(new Error('socket hang up'))
+    const res = await executeBookingTool('book_class',
+      { event_id: EVENT_ID, class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15', starts_at: '2026-06-14T06:15:00.000Z' },
+      turn(stubDb([], { contacts: SOLO })))
+
+    expect(res).toEqual({
+      booked: true, class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15', read_back: false, message: NOT_READ_BACK_NOTE,
+    })
+    expect(glofox.createBooking).toHaveBeenCalled()
+  })
+
+  it('a class the timetable does not list is booked the same way: Glofox arbitrates', async () => {
+    timetable([{ _id: OTHER_EVENT_ID, name: 'ARENA', time_start: START_SEC }])
+    const res = await executeBookingTool('book_class',
+      { event_id: EVENT_ID, class_name: 'SWEAT45', class_time: 'Mon 15 Jun, 07:15' }, turn(stubDb([], { contacts: SOLO })))
+
+    expect(res).toMatchObject({ booked: true, read_back: false })
+    expect(glofox.createBooking).toHaveBeenCalled()
+  })
+
+  it("draft mode files the request, and alerts staff, under the system's class", async () => {
+    timetable([{ _id: EVENT_ID, name: 'SWEAT45', time_start: START_SEC }])
+    const trace = []
+    const res = await executeBookingTool('book_class',
+      { event_id: EVENT_ID, class_name: 'Sweat', class_time: 'tomorrow' },
+      turn(stubDb(trace, { contacts: SOLO }), { booking_mode: 'draft' }))
+
+    expect(res).toMatchObject({ requested: true })
+    expect(trace.find((t) => t.step === 'insert').details).toMatchObject({ class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15' })
+    expect(notifyAgentApprovalRequest).toHaveBeenCalledWith(expect.anything(),
+      expect.objectContaining({ summary: 'SWEAT45 · Sun 14 Jun, 07:15' }))
+  })
+
+  it('an already-held place is answered with the system\'s class too', async () => {
+    timetable([{ _id: EVENT_ID, name: 'SWEAT45', time_start: START_SEC }])
+    bookingsByMember({
+      'gf-1': { ok: true, bookings: [{ _id: '64bb00000000000000000001', model_id: EVENT_ID, status: 'BOOKED', time_start: START_SEC }] },
+    })
+    const res = await executeBookingTool('book_class',
+      { event_id: EVENT_ID, class_name: 'Sweat' }, turn(stubDb([], { contacts: SOLO })))
+
+    expect(res).toEqual({ booked: true, class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15', day: 'tomorrow' })
+    expect(glofox.createBooking).not.toHaveBeenCalled()
   })
 })

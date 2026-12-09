@@ -675,8 +675,9 @@ describe('the scenario set', () => {
   })
 
   it('a pending scenario says which change it waits on', () => {
+    // None is pending today (1.6 and 1.7 delivered the last two); the form
+    // still holds for the next one that is marked.
     const pending = SCENARIOS.filter(s => 'pending' in s)
-    expect(pending.length).toBeGreaterThan(0)
     for (const s of pending) expect(s.pending, s.id).toMatch(/^1\.\d+ \(.+\)$/)
   })
 

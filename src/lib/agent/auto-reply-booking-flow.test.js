@@ -63,6 +63,9 @@ import {
 } from './auto-reply'
 import { resolveMemberStudios } from './member-studios'
 import { BOOKING_FLOW_PROMPT_SECTION, SEND_BOOKING_FLOW_TOOL_NAME } from './booking-flow'
+import { OUTCOME_MEANS } from './action-status'
+// MIARESULT.1: an action's result reaches the model with how it ended first.
+const ended = (outcome, result) => ({ outcome, outcome_means: OUTCOME_MEANS[outcome], ...result })
 
 const ORG = 'b2000000-0000-0000-0000-0000000000a1'
 const STILLORGAN = 'a1000000-0000-0000-0000-0000000000a1'
@@ -334,10 +337,10 @@ describe('Hatch WhatsApp, Flow on: a dual member', () => {
       const text = `I can't book classes at UN1T Hatch Street from here just yet. You can book here: ${HATCH_BOOKING_URL}`
       if (expectHint) {
         same(bodies[0].tools, CACHED_BOOKING_FLOW_BLOCKS.un1t_read_dual)
-        expect(toolResultOf(bodies[1])).toEqual({ booked: false, chat_booking_unavailable: true, text, booking_form: expect.stringContaining('send_booking_flow') })
+        expect(toolResultOf(bodies[1])).toEqual(ended('refused', { booked: false, chat_booking_unavailable: true, text, booking_form: expect.stringContaining('send_booking_flow') }))
       } else {
         expect(toolNames(bodies[0])).not.toContain(SEND_BOOKING_FLOW_TOOL_NAME)
-        expect(toolResultOf(bodies[1])).toEqual({ booked: false, chat_booking_unavailable: true, text })
+        expect(toolResultOf(bodies[1])).toEqual(ended('refused', { booked: false, chat_booking_unavailable: true, text }))
       }
       expect(sendFlowMessage).not.toHaveBeenCalled()
       vi.unstubAllGlobals()
