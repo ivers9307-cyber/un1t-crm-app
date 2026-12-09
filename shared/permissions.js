@@ -93,14 +93,14 @@ export const WEB_PERMISSIONS = Object.freeze([
   // this is an owner-/manager-/master-only oversight tool.
   // Default-off for staff + head_coach below.
   { key: 'attendance_reports', label: 'Attendance Reports',     hint: 'Who turned up on time. Auto-stamped from UniFi Access door unlocks; staff cannot see this.' },
-  { key: 'assistant',         label: 'AI Assistant',            hint: 'In-app chat assistant with CRM tool use.' },
-  // MCPACCESS.1 — deliberately NOT the `assistant` key. The in-app
-  // assistant calls Anthropic on our key and enforces no spend ceiling;
-  // the MCP server calls no model at all (inference is billed to the
-  // operator's own Claude client). Opposite cost profiles, so the two
-  // must be grantable apart. Named "Connect an Agent" because the
-  // Integrations hub already has an org-level "Agent access" card.
-  { key: 'mcp_access',        label: 'Connect an Agent',        hint: 'Connect Claude or another MCP client to the CRM as yourself. Not the in-app chat.' },
+  // MCPACCESS.1: a key of its own. The MCP server calls no model at all
+  // (inference is billed to the person's own Claude client), so it is
+  // granted apart from every feature that spends on our key. Named
+  // "Connect an Agent" because the Integrations hub already has an
+  // org-level "Agent access" card. ASSISTRETIRE.2: the in-app assistant's
+  // own key (`assistant`) is gone; a flag left in a stored blob is never
+  // read, and sanitizePermissionsBlob drops it on the next save.
+  { key: 'mcp_access',        label: 'Connect an Agent',        hint: 'Connect Claude or another MCP client to the CRM as yourself.' },
   // Mig 093 (Nov 2026): renamed from `door_unlock` (mobile-only)
   // to `studio_management` (cross-platform, top-level on
   // permissions). Both web sidebar AND mobile read this single
@@ -353,7 +353,7 @@ export const DEFAULT_WEB_PERMISSIONS_BY_ROLE = Object.freeze({
     // nothing until a studio has a mailbox and the person has a grant
     // on it, the same two-level shape as approvals_inbox.
     email: true, email_inbox: true, whatsapp: true,
-    schedule: true, attendance_reports: true, assistant: true, studio_management: true, class_timer: true, class_roster: true,
+    schedule: true, attendance_reports: true, studio_management: true, class_timer: true, class_roster: true,
     mcp_access: true,
     device_control: true,
     // Studio Management children (STUDIO-GROUP.1) — master has all.
@@ -389,7 +389,7 @@ export const DEFAULT_WEB_PERMISSIONS_BY_ROLE = Object.freeze({
     pulse_admin: false,                            // Pulse operator hub — retention oversight, not a staff surface
     events: true, bookings: true, races: true,    // race-day starts/finishes are a front-of-house duty
     email: false, email_inbox: false, whatsapp: false,
-    schedule: true, attendance_reports: false, assistant: false, studio_management: false, class_timer: true, class_roster: true,
+    schedule: true, attendance_reports: false, studio_management: false, class_timer: true, class_roster: true,
     mcp_access: false,
     device_control: false,                         // on-site device control — not a staff surface
     // Studio Management children — all off for staff.
@@ -430,7 +430,7 @@ export const DEFAULT_WEB_PERMISSIONS_BY_ROLE = Object.freeze({
     pulse_admin: false,
     events: true, bookings: true, races: true,       // front desk runs the booking desk
     email: false, email_inbox: false, whatsapp: true,        // WhatsApp inbox is the front-desk channel
-    schedule: true, attendance_reports: false, assistant: false, studio_management: false, class_timer: true, class_roster: false,
+    schedule: true, attendance_reports: false, studio_management: false, class_timer: true, class_roster: false,
     mcp_access: false,
     device_control: false,
     contracts: false, tv_displays: false, glofox_import: false, preferences_import: false,
@@ -466,7 +466,7 @@ export const DEFAULT_WEB_PERMISSIONS_BY_ROLE = Object.freeze({
     events: true, bookings: true, races: true,
     email: true, email_inbox: false, whatsapp: true,
     schedule: true, attendance_reports: false,    // head coaches don't see attendance — owner/manager only
-    assistant: true, studio_management: false,    // explicit opt-in
+    studio_management: false,
     mcp_access: false,
     class_timer: true,                             // running the class timer is a coaching duty
     class_roster: true,
@@ -504,7 +504,7 @@ export const DEFAULT_WEB_PERMISSIONS_BY_ROLE = Object.freeze({
     pulse_admin: true,                             // managers run the Pulse operator hub
     events: true, bookings: true, races: true,
     email: true, email_inbox: true, whatsapp: true,
-    schedule: true, attendance_reports: true, assistant: true, studio_management: true, class_timer: true, class_roster: true,
+    schedule: true, attendance_reports: true, studio_management: true, class_timer: true, class_roster: true,
     mcp_access: false,
     device_control: true,                          // managers run on-site device control
     // Studio Management children — manager gets TV displays (marketing
@@ -542,7 +542,7 @@ export const DEFAULT_WEB_PERMISSIONS_BY_ROLE = Object.freeze({
     pulse_admin: true,
     events: true, bookings: true, races: true,
     email: true, email_inbox: true, whatsapp: true,
-    schedule: true, attendance_reports: true, assistant: true, studio_management: true, class_timer: true, class_roster: true,
+    schedule: true, attendance_reports: true, studio_management: true, class_timer: true, class_roster: true,
     mcp_access: true,
     device_control: true,
     // Studio Management children — owner gets contracts + TV displays
@@ -596,14 +596,6 @@ export const MOBILE_PERMISSIONS = Object.freeze([
   // every role, same as web — front-of-house staff look members up too.
   { key: 'contacts',           label: 'Contacts',                 hint: 'Search the member directory and open a contact to call / message them. Read-only on mobile; editing stays on web.', webEquivalent: 'contacts' },
   { key: 'whatsapp',           label: 'WhatsApp Inbox',           hint: 'Reply to inbound WhatsApp messages on the go',                  webEquivalent: 'whatsapp' },
-  // MOBILE-ASSISTANT.1 (P2-8) — the in-app AI assistant chat on mobile,
-  // mirroring the web /assistant bubble. Buffered (non-streaming) path
-  // first; streaming is a fast-follow. webEquivalent links it to the web
-  // `assistant` key for the parity linter, so `assistant` drops out of
-  // WEB_ONLY_OK now that the mobile screen ships. Defaults mirror the web
-  // assistant role defaults exactly (master/owner/manager on, head_coach
-  // explicit opt-in on, staff off).
-  { key: 'assistant',          label: 'AI Assistant',             hint: 'Chat with the in-app assistant — navigate the CRM and ask questions. Mirrors the web assistant.', webEquivalent: 'assistant' },
   // MOBILE-CONTACT-SEND.1 — ad-hoc one-to-one send from the mobile
   // contact card, via the platform's linked service (Postmark) so the
   // message comes from the company, not the staffer's personal phone.
@@ -823,7 +815,7 @@ export const DEFAULT_MOBILE_PERMISSIONS_BY_ROLE = Object.freeze({
   // also short-circuits true for master regardless of these values.
   master: {
     hyrox: true,
-    schedule: true, pipeline: true, whatsapp: true, assistant: true,
+    schedule: true, pipeline: true, whatsapp: true,
     email: true,
     tv_displays: true,
     contacts: true,
@@ -863,7 +855,7 @@ export const DEFAULT_MOBILE_PERMISSIONS_BY_ROLE = Object.freeze({
   },
   staff: {
     hyrox: false,
-    schedule: true, pipeline: false, whatsapp: false, assistant: false,
+    schedule: true, pipeline: false, whatsapp: false,
     email: false,
     tv_displays: false,
     contacts: true,
@@ -916,7 +908,7 @@ export const DEFAULT_MOBILE_PERMISSIONS_BY_ROLE = Object.freeze({
   // reminders on; everything oversight/approval stays off.
   reception: {
     hyrox: false,
-    schedule: true, pipeline: false, whatsapp: true, assistant: false,
+    schedule: true, pipeline: false, whatsapp: true,
     email: false,
     tv_displays: false,
     contacts: true,
@@ -956,7 +948,7 @@ export const DEFAULT_MOBILE_PERMISSIONS_BY_ROLE = Object.freeze({
   },
   head_coach: {
     hyrox: true,
-    schedule: true, pipeline: true, whatsapp: true, assistant: true,    // explicit opt-in, mirrors web
+    schedule: true, pipeline: true, whatsapp: true,
     email: true,
     tv_displays: false,
     contacts: true,
@@ -1002,7 +994,7 @@ export const DEFAULT_MOBILE_PERMISSIONS_BY_ROLE = Object.freeze({
   },
   manager: {
     hyrox: true,
-    schedule: true, pipeline: true, whatsapp: true, assistant: true,
+    schedule: true, pipeline: true, whatsapp: true,
     email: true,
     tv_displays: true,
     contacts: true,
@@ -1050,7 +1042,7 @@ export const DEFAULT_MOBILE_PERMISSIONS_BY_ROLE = Object.freeze({
   },
   owner: {
     hyrox: true,
-    schedule: true, pipeline: true, whatsapp: true, assistant: true,
+    schedule: true, pipeline: true, whatsapp: true,
     email: true,
     tv_displays: true,
     contacts: true,
@@ -1192,8 +1184,8 @@ export const CROSS_PLATFORM_DASHBOARD_KEYS = Object.freeze([
 ])
 
 // Every cross-platform key. Mig 093 added `studio_management` —
-// when adding more shared-by-design keys (e.g. `notifications`,
-// `assistant`-on-mobile), add them here too. The parity linter
+// when adding more shared-by-design keys (e.g. `notifications`),
+// add them here too. The parity linter
 // uses this list to skip the "missing mobile counterpart" check
 // for these keys.
 export const CROSS_PLATFORM_KEYS = Object.freeze([

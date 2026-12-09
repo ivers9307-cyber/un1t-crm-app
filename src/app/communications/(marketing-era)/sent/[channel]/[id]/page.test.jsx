@@ -32,6 +32,9 @@ vi.mock('@/components/CampaignDetail', () => ({ default: () => <div data-testid=
 vi.mock('@/components/CampaignEditor', () => ({ default: () => <div data-testid="email-editor" /> }))
 vi.mock('@/lib/connection-registry', () => ({ overlayConnections: async (_db, row) => row }))
 vi.mock('@/lib/whatsapp-drip', () => ({ dripWindowStatus: () => ({ state: 'open' }) }))
+vi.mock('@/lib/whatsapp-broadcast-replies', () => ({
+  loadWhatsappBroadcastReplyCounts: async () => ({ ok: true, tooLarge: false, error: null, counts: { measured: 0, replied: 0, optedOut: 0, windowHours: 72, stillCounting: false } }),
+}))
 vi.mock('@/lib/campaign-display-stats', () => ({
   loadCampaignRecipientStats: async () => ({}),
   campaignDisplayStats: () => ({ recipients: 0, sent: 0, bounced: 0 }),
