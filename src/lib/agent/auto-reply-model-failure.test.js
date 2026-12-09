@@ -275,3 +275,92 @@ describe('runChannelAgent — model failure soft handoff', () => {
     expect(sendPushToRolesAtLocation).not.toHaveBeenCalled()
   })
 })
+
+// MIAMEASURE.1 — a decision row said whether Mia replied and why, and nothing
+// about the turn itself. It now carries what the turn cost (turn-measure.js).
+describe('runChannelAgent — the decision row measures the turn', () => {
+  const conv = { agent_active: true, contact_id: null, agent_last_reply_at: null }
+  const okAnswer = (usage) => ({
+    ok: true,
+    json: async () => ({ content: [{ type: 'text', text: 'Sure, what day suits?' }], stop_reason: 'end_turn', usage }),
+  })
+
+  it('a reply records its time, calls, tokens, model, and the message it answered', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okAnswer({
+      input_tokens: 1200, output_tokens: 45, cache_read_input_tokens: 9000, cache_creation_input_tokens: 300,
+    })))
+    const calls = []
+    const seenAt = new Date(Date.now() - 4000).toISOString()
+    const history = [{ direction: 'inbound', body: 'Can I book a class tomorrow?', message_type: 'text', created_at: seenAt }]
+    const db = agentDb({ conv, history, calls })
+
+    const result = await runChannelAgent(db, makeAdapter(), { ...ctx, waMessageId: 'wamid.TEST-1' })
+
+    expect(result).toMatchObject({ handled: true, action: 'reply' })
+    const measure = calls.find(c => c.op === 'insert' && c.table === 'agent_decisions')?.row?.meta?.measure
+    expect(measure).toMatchObject({
+      calls: 1, in: 1200, out: 45, cache_read: 9000, cache_write: 300,
+      message_id: 'wamid.TEST-1', answered_through: seenAt,
+    })
+    expect(typeof measure.model).toBe('string')
+    expect(measure.model.length).toBeGreaterThan(0)
+    expect(measure.ms).toBeGreaterThanOrEqual(measure.model_ms)
+    // The customer's message was 4 seconds old when the turn began.
+    expect(measure.wait_ms).toBeGreaterThanOrEqual(4000)
+    expect(measure).not.toHaveProperty('attempts')
+    expect(measure).not.toHaveProperty('reruns')
+  })
+
+  it('a turn the model failed still records its calls and attempts, with no tokens', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 529, text: async () => 'overloaded' }))
+    const calls = []
+    const db = agentDb({ conv, history: HISTORY, calls })
+
+    await runChannelAgent(db, makeAdapter(), ctx)
+
+    const meta = calls.find(c => c.op === 'insert' && c.table === 'agent_decisions')?.row?.meta
+    expect(meta.error).toMatchObject({ kind: 'model_error', status: 529 })
+    expect(meta.measure).toMatchObject({ calls: 1, attempts: 3, in: 0, out: 0 })
+    expect(meta.measure).not.toHaveProperty('wait_ms')
+  })
+
+  it('a thrown call is counted with every attempt it made', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('ECONNRESET')))
+    const calls = []
+    const db = agentDb({ conv, history: HISTORY, calls })
+
+    await runChannelAgent(db, makeAdapter(), ctx)
+
+    const meta = calls.find(c => c.op === 'insert' && c.table === 'agent_decisions')?.row?.meta
+    expect(meta.measure).toMatchObject({ calls: 1, attempts: 3, in: 0, out: 0 })
+  })
+
+  it('a turn that never reaches the model records no measure', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const calls = []
+    // Mia is switched off on this thread: the turn is skipped before any call.
+    const db = agentDb({ conv: { ...conv, agent_active: false }, history: HISTORY, calls })
+
+    const result = await runChannelAgent(db, makeAdapter(), ctx)
+
+    expect(result?.handled).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
+    const decision = calls.find(c => c.op === 'insert' && c.table === 'agent_decisions')
+    expect(decision?.row?.meta ?? null).toBeNull()
+  })
+
+  it('the measure holds numbers and ids only, nothing the customer wrote', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okAnswer({ input_tokens: 10, output_tokens: 5 })))
+    const calls = []
+    const db = agentDb({ conv, history: HISTORY, calls })
+
+    await runChannelAgent(db, makeAdapter(), { ...ctx, waMessageId: 'wamid.TEST-2' })
+
+    const measure = calls.find(c => c.op === 'insert' && c.table === 'agent_decisions')?.row?.meta?.measure
+    expect(JSON.stringify(measure)).not.toContain('book a class')
+    expect(Object.keys(measure).sort()).toEqual(
+      ['answered_through', 'calls', 'effort', 'in', 'message_id', 'model', 'model_ms', 'ms', 'out', 'wait_ms'].sort(),
+    )
+  })
+})

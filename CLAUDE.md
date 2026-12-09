@@ -152,6 +152,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - Mia answers a closing message (a thank-you after an answered question) with `[[NO_REPLY]]` and sends nothing; the silent turn clears the customer's wait only when `noReplyIsSafe` agrees, and is never counted as "Mia engaged".
 - A class note is shared across an organisation's studios only by `readSharedClassNotes`: a sibling's note for a class on this studio's own timetable, when this studio has none. No other knowledge note crosses studios.
 - An unanswered Mia handoff stays in the staff queue until a person replies or resolves it; the stale auto-resolve clears only threads nobody is waiting on (`classifyAutoResolve`).
+- A Mia turn that called the model records its measure on its decision row (`meta.measure`, `turn-measure.js`): numbers, the model and one message id, never anything a customer wrote. `agent_decisions` is kept 180 days (`purge-agent-decisions`); nothing reads it further back.
 - A coach clash (an overlap anywhere in the organisation, or two classes at two studios under 30 min apart) is held for a person's yes on every shift write (`findShiftClashes`, `confirm_clashes`); copy skips it, and a confirmed one tells the other studio (`shift_clash_notices`).
 
 ---
