@@ -21,11 +21,18 @@ vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.f
 vi.mock('./notify', () => ({
   sendAgentThreadMessage: vi.fn(async () => ({ sent: true })),
 }))
+// APPROVALSOON.1 — the still-waiting alert has its own tests
+// (approvals-soon.test.js). Here it is a spy: the sweep runs it, reports its
+// counts and survives it.
+vi.mock('./approvals-soon', () => ({
+  sendSoonAlerts: vi.fn(async () => ({ alerted: 0, failed: 0, zones_unread: 0 })),
+}))
 
 import { classifyApprovalAging, runApprovalsSlaSweep, APPROVAL_ESCALATE_AFTER_HOURS, SLA_ALERT_RETRY_HOURS } from './approvals-sla'
 import { sendPushToRolesAtLocation } from '@/lib/push'
 import { logWarn, logError } from '@/lib/log'
 import { sendAgentThreadMessage } from './notify'
+import { sendSoonAlerts } from './approvals-soon'
 
 const H = 3_600_000
 const NOW = Date.parse('2026-08-25T12:00:00Z')
@@ -358,5 +365,62 @@ describe('runApprovalsSlaSweep', () => {
     const out = await runApprovalsSlaSweep(db, { nowMs: NOW })
     expect(logError).toHaveBeenCalledWith('approvals-sla', 'owed expiry notices read failed; retried next tick', { err: 'down' })
     expect(out.escalated).toBe(1)
+  })
+
+  // APPROVALSOON.1 — the alert that goes while there is still time.
+  describe('the still-waiting alert', () => {
+    const waitingRow = {
+      ...expiredRow,
+      id: 'r-soon',
+      created_at: new Date(NOW - 20 * H).toISOString(),
+      details: { class_name: 'STRENGTH', starts_at: new Date(NOW + 2 * H).toISOString() },
+    }
+
+    it('is handed the pending rows and the sweep\'s own clock, and its counts are reported', async () => {
+      sendSoonAlerts.mockResolvedValueOnce({ alerted: 2, failed: 1, zones_unread: 0 })
+      const { db, updates } = sweepDb({ rows: [waitingRow] })
+      const out = await runApprovalsSlaSweep(db, { nowMs: NOW })
+      expect(sendSoonAlerts).toHaveBeenCalledTimes(1)
+      expect(sendSoonAlerts).toHaveBeenCalledWith(db, [waitingRow], { nowMs: NOW })
+      expect(out).toMatchObject({ soon_alerted: 2, soon_failed: 1, soon_zones_unread: 0 })
+      // It stamps nothing on the request: the push ledger is the record.
+      expect(updates).toEqual([])
+    })
+
+    it('reports zones that could not be read', async () => {
+      sendSoonAlerts.mockResolvedValueOnce({ alerted: 0, failed: 0, zones_unread: 1 })
+      const { db } = sweepDb({ rows: [waitingRow] })
+      expect((await runApprovalsSlaSweep(db, { nowMs: NOW })).soon_zones_unread).toBe(1)
+    })
+
+    it('a pass that throws is counted and logged, and expiry still runs', async () => {
+      sendSoonAlerts.mockRejectedValueOnce(new Error('boom'))
+      const { db, updates } = sweepDb({ rows: [expiredRow] })
+      const out = await runApprovalsSlaSweep(db, { nowMs: NOW })
+      expect(out).toMatchObject({ expired: 1, soon_alerted: 0, soon_failed: 1 })
+      expect(logError).toHaveBeenCalledWith('approvals-sla', 'still-waiting alert pass threw; retried next tick', { err: 'boom' })
+      expect(updates.some((u) => u.patch.status === 'expired')).toBe(true)
+    })
+
+    it('does not run when the pending rows could not be read', async () => {
+      const { db } = sweepDb({ rows: [], rowsError: { message: 'down' } })
+      const out = await runApprovalsSlaSweep(db, { nowMs: NOW })
+      expect(sendSoonAlerts).not.toHaveBeenCalled()
+      expect(out).toMatchObject({ candidates_unread: 1, soon_alerted: 0, soon_failed: 0 })
+    })
+
+    it('a quiet tick reports zeros', async () => {
+      const { db } = sweepDb({ rows: [] })
+      expect(await runApprovalsSlaSweep(db, { nowMs: NOW })).toEqual({
+        expired: 0, escalated: 0, skipped: 0, notice_failed: 0, notices_retried: 0, gave_up: 0, candidates_unread: 0,
+        soon_alerted: 0, soon_failed: 0, soon_zones_unread: 0,
+      })
+    })
+
+    it('never messages the member', async () => {
+      const { db } = sweepDb({ rows: [waitingRow] })
+      await runApprovalsSlaSweep(db, { nowMs: NOW })
+      expect(sendAgentThreadMessage).not.toHaveBeenCalled()
+    })
   })
 })
