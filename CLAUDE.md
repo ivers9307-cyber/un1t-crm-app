@@ -138,6 +138,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - This repository is public: never write a real customer's or staff member's name, email address or phone number into code, comments, tests, migrations, docs, commits or pull request text; refer to a contact by id and use `example.test` stand-ins (`tests/fixture-pii.test.js`).
 - Tests: move a fake clock inside `act()`, await every async assertion, use `createFakeDb` for a database, and add a `role-access` case for a table a client reads.
 - Mia stays on the Anthropic Messages API; no OpenAI anywhere.
+- Every call to Claude goes through `anthropicMessages` (`src/lib/anthropic.js`): it sets the time limit and records each failed call on the `anthropic_error` meter. A caller retries either with `meta.retry` or with its own loop over `anthropic-retry.js`, never both.
 - The weekly business brief (`business_brief`, `get_business_metrics`) is counts only: no name, no money, no dates in; a number that could not be read or compared has no line, never a zero; "behind on payment" at a Glofox studio is the `locked` state, never `glofox_invoices`.
 - A job kind whose tool is gated on more than Contacts declares `readerPermission`: its brief is listed for, sent to and read by only people who hold that permission too (`kindReaderPermission`, in `briefs.js` and `recipients.js`).
 - A brief is shared to WhatsApp only by a person's own tap, and only a report brief (`briefShareText`, null for any brief that names people); the CRM never posts a brief into a chat itself.
