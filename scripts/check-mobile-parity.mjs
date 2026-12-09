@@ -75,7 +75,7 @@ for (const m of MOBILE_PERMISSIONS) {
 // mobile.
 const WEB_ONLY_OK = {
   class_roster:   'web /live roster only; phone screen out of scope',
-  mcp_access:     'MCPACCESS.1: MCP is a desktop/CLI connector (Claude Desktop, Claude Code). No phone counterpart — the mobile `assistant` key stays mapped to web `assistant`.',
+  mcp_access:     'MCPACCESS.1: MCP is a desktop/CLI connector (Claude Desktop, Claude Code). No phone counterpart.',
   // W1 (parity inversion): contacts now has a mobile read surface — a
   // searchable directory + contact detail via the `contacts`
   // MOBILE_PERMISSIONS entry (webEquivalent: 'contacts'), so it's matched,
@@ -167,10 +167,6 @@ const WEB_ONLY_OK = {
   // handler inbox (claim / resolve / close, with photos) now ships on
   // mobile via the `issue_triage` MOBILE_PERMISSIONS entry
   // (webEquivalent: 'issues_inbox'), so it's matched, not exempted here.
-  // MOBILE-ASSISTANT.1 (P2-8) — `assistant` is paired via the `assistant`
-  // MOBILE_PERMISSIONS entry (webEquivalent: 'assistant'), so it's matched,
-  // not exempted here. ASSISTRETIRE.1: the assistant and both its screens
-  // are retired; the two keys stay paired until a migration removes them.
   // PERSON-LINK.1 — identity-link API (link/unlink/set-primary).
   // The full dedup workflow (choosing which contacts are duplicates,
   // reviewing a person group, editing the primary) needs the desktop

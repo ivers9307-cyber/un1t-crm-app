@@ -1,11 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { resolveStudio, roleAt, isManagerAt, isAdminAt } from './context.js'
 
-// Role defaults (shared/permissions.js): owner holds both `assistant` and
-// `mcp_access`; staff holds neither; manager holds `assistant` but NOT
-// `mcp_access` (MCPACCESS.1) — which is what lets these tests tell the two
-// keys apart. `perms` sets per-studio web overrides where a role default is
-// not enough.
+// Role defaults (shared/permissions.js): owner holds `mcp_access`; manager
+// and staff do not (MCPACCESS.1). `perms` sets per-studio web overrides where
+// a role default is not enough. The retired `assistant` key (ASSISTRETIRE.2)
+// appears below only as a flag left in an old stored blob.
 const loc = (id, name) => ({ id, name, timezone: 'Europe/London', organization_id: 'org-1' })
 function userWith({ active, roles, perms = {} }) {
   const locations = Object.keys(roles).map((id) => loc(id, `Studio ${id}`))
@@ -69,10 +68,9 @@ describe('resolveStudio', () => {
     expect(r.studio.id).toBe('a')
   })
 
-  it('refuses someone holding assistant but not mcp_access', () => {
-    // The grant is EXPLICIT, not a role default: leaning on manager's
-    // `assistant: true` default would make this test vacuous the day that
-    // default flips (which the owner is actively trying to bring about).
+  it('refuses someone with an old assistant flag but not mcp_access', () => {
+    // The retired in-app assistant's key, still sitting in a stored blob,
+    // must never open the MCP door (ASSISTRETIRE.2).
     const user = userWith({ active: 'a', roles: { a: 'staff' }, perms: { a: { assistant: true } } })
     expect(resolveStudio(user, null).ok).toBe(false)
   })
