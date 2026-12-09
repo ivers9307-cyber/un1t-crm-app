@@ -105,6 +105,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A dead-lettered inbound email is given only to a mail account that already existed when it arrived (`mailboxesRegisteredBy`); the invoice reader never sets a Xero supplier or account.
 - A webhook that claims a dedup key before it writes must release it on failure and store idempotently, so a retry can finish the job.
 - An inbound WhatsApp message that could not be saved is parked (`keepUnsavedInbound`) and replayed through the webhook's own handler, saved once; the route answers Meta non-2xx only when the message could not be parked. A replayed message more than 15 minutes old goes to a person, never to Mia, and managers are told when replay gives up.
+- The WhatsApp webhook saves a message, answers Meta, then answers the customer (`answerAfterResponse`); a message nobody answered is found by `mia-unanswered` (one retry, then a staff alert), and a turn of Mia's ends in a handoff at `TURN_DEADLINE_MS`.
 - A scheduled agent run is claimed by inserting its `agent_runs` row (one per job and studio day); a failed or stale run is retried only through `claimRetry`, at most three attempts inside the three-hour window.
 - A new path that inserts into `invoices_queue` must call `queueInvoicePreparation`; the sweeper claims only rows stamped `analysis_queued_at`.
 

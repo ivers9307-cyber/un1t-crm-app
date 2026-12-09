@@ -227,10 +227,26 @@ const MAX_MISSED_INBOUND_RERUNS = 2
 // crash-recovery threshold, NOT a turn budget: a live turn heartbeats the
 // claim between model calls (heartbeatAgentTurn), so a slow-but-alive turn is
 // never reclaimed and two runners can never generate on one thread.
-const STALE_CLAIM_MS = 90_000
+export const STALE_CLAIM_MS = 90_000
 // Per-API-call abort. Without it a hung fetch (undici's defaults are minutes)
 // could outlive both the claim and Meta's webhook timeout.
 const MODEL_TIMEOUT_MS = 60_000
+// MIAFIRST.1 — how long one turn may take, reruns included, from the moment
+// it is handed over. Six model calls of three 60-second tries each could add
+// up to 18 minutes; the function is stopped at 300 seconds with nothing
+// recorded and nobody told. At the deadline no new model call starts (and a
+// call in flight is cut off at it): the turn ends in the same soft hand-off
+// as a model failure, so the customer gets the holding message and staff are
+// alerted. 150 seconds leaves the hand-off, and a second message of the same
+// delivery, room inside the 300.
+export const TURN_DEADLINE_MS = 150_000
+// A pass for a message that arrived mid-turn is only started with this much
+// of the turn left. Otherwise the turn ends as it stands, its record says how
+// far it read (measure.answered_through), and the five-minute check
+// (unanswered.js) gives that message a turn of its own.
+const RERUN_MIN_TIME_LEFT_MS = 45_000
+// The shortest time a single model attempt is given.
+const MODEL_MIN_ATTEMPT_MS = 1_000
 // Initial attempt + 2 retries. 429/5xx/network blips are routine and
 // self-heal in seconds; escalating on the first one costs the customer their
 // answer and pages a manager for nothing.
@@ -345,14 +361,18 @@ const retryWaitMs = (res, attempt) =>
  * `attempts` (how many tries the answer took, for the turn's measure). A thrown
  * fetch (network / abort) is retried too and only rethrown on the last
  * attempt, so the caller's model_exception path still catches it.
+ * MIAFIRST.1 — `deadlineMs` is the turn's deadline: no attempt starts after it
+ * ({ timedOut: true }), and an attempt in flight is cut off at it.
  */
-async function callAgentModel(body, meta, { beforeAttempt } = {}) {
+async function callAgentModel(body, meta, { beforeAttempt, deadlineMs = null } = {}) {
   for (let attempt = 1; attempt <= MODEL_MAX_ATTEMPTS; attempt++) {
+    const timeLeft = Number.isFinite(deadlineMs) ? deadlineMs - Date.now() : Infinity
+    if (timeLeft <= 0) return { timedOut: true, attempts: attempt - 1 }
     if (beforeAttempt && (await beforeAttempt()) === false) return { aborted: true, attempts: attempt - 1 }
     try {
       const { res, data } = await anthropicMessages(body, {
         ...meta,
-        signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
+        signal: AbortSignal.timeout(Math.max(MODEL_MIN_ATTEMPT_MS, Math.min(MODEL_TIMEOUT_MS, timeLeft))),
       })
       if (res.ok || attempt === MODEL_MAX_ATTEMPTS || !isRetryableStatus(res.status)) {
         return { res, data, attempts: attempt }
@@ -410,7 +430,9 @@ export async function runChannelAgent(db, adapter, ctx) {
   // which message it answered (turn-measure.js). Started here so the clock
   // covers everything the customer waited through, reruns included.
   const trace = { actingContactId: null, tools: [], stopReason: null, iterations: 0, measure: newTurnMeasure(Date.now()) }
-  let result = await runChannelAgentInner(db, adapter, ctx, trace)
+  // MIAFIRST.1 — one deadline for the whole turn, every pass of it.
+  const deadlineMs = trace.measure.startedMs + TURN_DEADLINE_MS
+  let result = await runChannelAgentInner(db, adapter, { ...ctx, deadlineMs }, trace)
 
   // Missed-inbound sweep: if the customer sent more while we were composing
   // (their webhook lost the concurrency claim and bailed), run another turn
@@ -425,6 +447,15 @@ export async function runChannelAgent(db, adapter, ctx) {
     const answeredThroughIso = result.lastInboundSeenIso
     const missed = await hasInboundAfter(db, adapter, ctx?.conversationId, answeredThroughIso)
     if (!missed) break
+    // MIAFIRST.1 — too little of the turn left to answer it well. The record
+    // below says the turn read only as far as answeredThroughIso, which is how
+    // the five-minute check knows this message still needs a turn.
+    if (Date.now() > deadlineMs - RERUN_MIN_TIME_LEFT_MS) {
+      console.warn('[radar-agent] missed-inbound rerun not started: the turn is out of time', JSON.stringify({
+        channel: adapter.name, conversationId: ctx?.conversationId || null,
+      }))
+      break
+    }
     reruns++
     trace.measure.reruns = reruns
     console.warn('[radar-agent] missed-inbound rerun', JSON.stringify({
@@ -432,7 +463,7 @@ export async function runChannelAgent(db, adapter, ctx) {
     }))
     // MIAPREFILL.1 — tell the rerun what the last pass already answered, so
     // the missed message is placed after Mia's reply, not before it.
-    result = await runChannelAgentInner(db, adapter, { ...ctx, answeredThroughIso }, trace)
+    result = await runChannelAgentInner(db, adapter, { ...ctx, deadlineMs, answeredThroughIso }, trace)
   }
 
   if (result?.handled === false) {
@@ -554,7 +585,7 @@ function takeoverCheckFailed(adapter, conversationId, stage, err) {
 }
 
 async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
-  const { conversationId, locationId, recipient, contactId, connection, answeredThroughIso = null, voiceTranscript = null } = ctx
+  const { conversationId, locationId, recipient, contactId, connection, answeredThroughIso = null, voiceTranscript = null, deadlineMs = null } = ctx
   // VOICENOTE.1 — a voice note the webhook transcribed clearly is the text it
   // says for the whole turn; any other voice note stays 'audio'.
   const voiceOk = ctx.messageType === 'audio' && voiceTranscript?.status === 'ok' && String(voiceTranscript.text || '').trim()
@@ -1244,6 +1275,7 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
                 claimStamp = beat
                 return true
               },
+              deadlineMs,
             },
           )
         } finally {
@@ -1258,8 +1290,12 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
             })
           }
         }
-        const { res, data, aborted } = modelCall
+        const { res, data, aborted, timedOut } = modelCall
         if (aborted) { claimLost = true; break }
+        // MIAFIRST.1 — out of time before this call could start (or be tried
+        // again). Whatever the turn's tools already did stands; nothing the
+        // model wrote is sent. Soft hand-off below, under its own reason.
+        if (timedOut) { stopFailure = 'turn_deadline'; break }
         if (!res.ok) {
           const errBody = await res.text().catch(() => '')
           console.error('[radar-agent] Anthropic error', res.status, errBody)
@@ -1907,6 +1943,20 @@ export async function markLateMessageForStaff(db, { conversationId, locationId }
   })
 }
 
+// MIAFIRST.1 — a saved message that got no answer and no record, after its
+// one retry or too late for one (the five-minute check,
+// /api/cron/mia-unanswered). The same treatment again: the
+// thread goes to the Agent hand-off queue, staff are told, the customer is
+// sent nothing and Mia is left on. The alert names no customer and quotes no
+// message.
+export async function markUnansweredForStaff(db, { conversationId, locationId }) {
+  return markForStaff(db, {
+    conversationId, locationId, what: 'unanswered message',
+    title: `${whatsappAdapter.label} · a message has had no answer`,
+    body: 'A customer message got no reply and no hand-off. Mia did not answer it — needs a human.',
+  })
+}
+
 async function markForStaff(db, { conversationId, locationId, what, title, body }) {
   try {
     const stampedAt = new Date().toISOString()
@@ -2038,6 +2088,7 @@ const ABANDONED_TURN_BODY = {
   model_refusal: 'The AI agent declined to answer this message (model refusal). The customer got the holding message — needs a human.',
   model_truncated: 'The AI agent\'s reply was cut off by the length limit twice, so it was not sent. The customer got the holding message — needs a human.',
   tool_error: 'An agent lookup failed repeatedly during this conversation. The customer got the holding message — needs a human.',
+  turn_deadline: `The AI agent ran out of time on this message (${Math.round(TURN_DEADLINE_MS / 1000)} seconds), so no answer was sent. The customer got the holding message — needs a human. Anything it had already done in the turn (a booking, a cancellation) stands: check the thread.`,
 }
 
 function abandonedTurnNotify(adapter, reason) {

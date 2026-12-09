@@ -36,7 +36,7 @@ import { recordErrorEvent } from '@/lib/error-events'
 
 // Minimal chainable stub covering the query shapes runChannelAgentInner
 // issues on the way to the model call. Results keyed by table.
-function agentDb({ conv, history, calls, staffAlertTaken = false }) {
+function agentDb({ conv, history, calls, staffAlertTaken = false, arrivedMidTurn = [] }) {
   const mk = (table) => {
     const state = { op: 'select', patch: null, selectOpts: null }
     const finish = () => {
@@ -55,8 +55,9 @@ function agentDb({ conv, history, calls, staffAlertTaken = false }) {
       if (table === 'whatsapp_conversations') return { data: conv, error: null }
       if (table === 'whatsapp_messages') {
         if (state.selectOpts?.head) return { count: 0, error: null }
-        // hasInboundAfter's .gt(created_at) probe — nothing arrived mid-turn.
-        if (state.sawGt) return { data: [], error: null }
+        // hasInboundAfter's .gt(created_at) probe — nothing arrived mid-turn,
+        // unless the test says a message did (MIAFIRST.1).
+        if (state.sawGt) return { data: arrivedMidTurn, error: null }
         return { data: history, error: null }
       }
       return { data: [], error: null }
@@ -362,5 +363,124 @@ describe('runChannelAgent — the decision row measures the turn', () => {
     expect(Object.keys(measure).sort()).toEqual(
       ['answered_through', 'calls', 'effort', 'in', 'message_id', 'model', 'model_ms', 'ms', 'out', 'wait_ms'].sort(),
     )
+  })
+})
+
+// MIAFIRST.1 — a turn has 150 seconds, every pass of it. Six model calls of
+// three 60-second tries could run for 18 minutes; the function is stopped at
+// 300 seconds with nothing recorded and nobody told. At the deadline no new
+// model call starts and the turn ends in the soft hand-off a model failure
+// gets. The clock is moved by the fake model, never slept through.
+describe('runChannelAgent — a turn has a deadline', () => {
+  const conv = { agent_active: true, contact_id: null, agent_last_reply_at: null }
+  const realNow = Date.now.bind(Date)
+  let skew
+  beforeEach(() => {
+    skew = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + skew)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  const cutOff = () => ({ ok: true, json: async () => ({ content: [{ type: 'text', text: 'Sure, wh' }], stop_reason: 'max_tokens', usage: { input_tokens: 10, output_tokens: 5 } }) })
+  const answer = () => ({ ok: true, json: async () => ({ content: [{ type: 'text', text: 'Sure, what day suits?' }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 } }) })
+  const decisionOf = (calls) => calls.find(c => c.op === 'insert' && c.table === 'agent_decisions')?.row
+
+  it('the deadline is 150 seconds', async () => {
+    const { TURN_DEADLINE_MS } = await import('./auto-reply')
+    expect(TURN_DEADLINE_MS).toBe(150_000)
+  })
+
+  it('no model call starts after it: the customer gets the holding message and staff are told why', async () => {
+    // The first answer is cut off (the turn would ask again with more room),
+    // and by then the turn is out of time.
+    const fetchMock = vi.fn().mockImplementationOnce(async () => { skew = 151_000; return cutOff() }).mockImplementation(async () => answer())
+    vi.stubGlobal('fetch', fetchMock)
+    const calls = []
+    const adapter = makeAdapter()
+    const db = agentDb({ conv, history: HISTORY, calls })
+
+    const result = await runChannelAgent(db, adapter, ctx)
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({ handled: true, action: 'soft_handoff', reason: 'turn_deadline' })
+    // The holding message, not the cut-off text.
+    expect(adapter.send).toHaveBeenCalledTimes(1)
+    expect(adapter.send.mock.calls[0][1]).not.toContain('Sure, wh')
+    expect(sendPushToRolesAtLocation).toHaveBeenCalledTimes(1)
+    const [, , payload] = sendPushToRolesAtLocation.mock.calls[0]
+    expect(payload.body).toContain('ran out of time')
+    expect(payload.body).toContain('150 seconds')
+    expect(payload.body).toContain('The customer got the holding message')
+    // Recorded under its own reason, with what the turn did cost.
+    const row = decisionOf(calls)
+    expect(row).toMatchObject({ decision: 'silent', reason: 'turn_deadline' })
+    expect(row.meta.error).toMatchObject({ kind: 'turn_deadline' })
+    expect(row.meta.measure).toMatchObject({ calls: 1 })
+    expect(row.meta.measure.ms).toBeGreaterThanOrEqual(150_000)
+  })
+
+  it('a failed attempt is not tried again past it', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => { skew = 151_000; return { ok: false, status: 529, headers: { get: () => null }, text: async () => 'overloaded' } })
+    vi.stubGlobal('fetch', fetchMock)
+    const calls = []
+    const db = agentDb({ conv, history: HISTORY, calls })
+
+    const result = await runChannelAgent(db, makeAdapter(), ctx)
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({ handled: true, action: 'soft_handoff', reason: 'turn_deadline' })
+    expect(decisionOf(calls).meta.measure).toMatchObject({ calls: 1 })
+  })
+
+  it('a model attempt is given no longer than what is left of the turn', async () => {
+    const timeouts = vi.spyOn(AbortSignal, 'timeout')
+    const fetchMock = vi.fn().mockImplementationOnce(async () => { skew = 120_000; return cutOff() }).mockImplementation(async () => answer())
+    vi.stubGlobal('fetch', fetchMock)
+    const calls = []
+    const db = agentDb({ conv, history: HISTORY, calls })
+
+    const result = await runChannelAgent(db, makeAdapter(), ctx)
+
+    expect(result).toMatchObject({ handled: true, action: 'reply' })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const given = timeouts.mock.calls.map(([ms]) => ms)
+    expect(given[0]).toBe(60_000)
+    expect(given[1]).toBeGreaterThanOrEqual(1_000)
+    expect(given[1]).toBeLessThanOrEqual(30_000)
+  })
+
+  it('a message that arrived mid-turn gets no extra pass from a turn that is nearly out of time, and the record says how far the turn read', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => { skew = 110_000; return answer() })
+    vi.stubGlobal('fetch', fetchMock)
+    const calls = []
+    const seenAt = new Date(realNow() - 2000).toISOString()
+    const history = [{ direction: 'inbound', body: 'Can I book a class tomorrow?', message_type: 'text', created_at: seenAt }]
+    const arrivedMidTurn = [{ direction: 'inbound', body: 'Actually make it Friday', message_type: 'text', created_at: new Date(realNow()).toISOString(), source: null }]
+    const db = agentDb({ conv, history, calls, arrivedMidTurn })
+
+    const result = await runChannelAgent(db, makeAdapter(), ctx)
+
+    expect(result).toMatchObject({ handled: true, action: 'reply' })
+    // One pass only: the second message is left for a turn of its own.
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const measure = decisionOf(calls).meta.measure
+    expect(measure.answered_through).toBe(seenAt)
+    expect(measure).not.toHaveProperty('reruns')
+    expect(warnSpy.mock.calls.some(([line]) => String(line).includes('rerun not started'))).toBe(true)
+  })
+
+  it('with time in hand the same message gets its pass', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => answer())
+    vi.stubGlobal('fetch', fetchMock)
+    const calls = []
+    const seenAt = new Date(realNow() - 2000).toISOString()
+    const history = [{ direction: 'inbound', body: 'Can I book a class tomorrow?', message_type: 'text', created_at: seenAt }]
+    const arrivedMidTurn = [{ direction: 'inbound', body: 'Actually make it Friday', message_type: 'text', created_at: new Date(realNow()).toISOString(), source: null }]
+    const db = agentDb({ conv, history, calls, arrivedMidTurn })
+
+    await runChannelAgent(db, makeAdapter(), ctx)
+
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(1)
+    expect(decisionOf(calls).meta.measure.reruns).toBeGreaterThanOrEqual(1)
   })
 })

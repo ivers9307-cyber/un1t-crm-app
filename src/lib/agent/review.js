@@ -138,6 +138,8 @@ export const MECHANICAL_SILENCE_REASONS = new Set([
   'tool_error', 'claim_lost', 'quiet_hours', 'disabled', 'test_mode',
   'cap_reached', 'rate_limited', 'window_closed', 'undeliverable', 'blocked',
   'no_reply', 'verify_failed',
+  // MIAFIRST.1 — the turn's deadline, and the five-minute check's two records.
+  'turn_deadline', 'unanswered_retry', 'unanswered_alert',
 ])
 
 /** Is this decision-log reason a human-readable handoff summary? Pure. */

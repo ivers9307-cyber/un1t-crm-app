@@ -43,6 +43,11 @@ export const REASON_LABELS = {
   // MIAQUIET.1 — Mia chose not to answer a closing message.
   no_reply_needed: 'The message needed no reply (a thank-you or sign-off)',
   no_reply_left_waiting: 'Mia saw nothing to answer, but the message may need a person',
+  // MIAFIRST.1 — the turn's deadline, and the five-minute check.
+  turn_deadline: 'Mia ran out of time; the customer got the holding message and staff were told',
+  claim_lost: 'Another turn took this conversation over',
+  unanswered_retry: 'The message had no answer after a few minutes, so it was tried again',
+  unanswered_alert: 'The message had no answer after a second try; staff were told',
 }
 
 function humanise(token) {
