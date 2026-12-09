@@ -183,6 +183,20 @@ describe('GET /api/cron/mia-unanswered', () => {
     expect(sweepRows().map((d) => d.reason)).toEqual(['unanswered_alert'])
   })
 
+  // MIAGAPS.1 — the alert is a handoff the code made, so it carries a fixed
+  // category like every other; the retry mark is not a handoff and has none.
+  it('the alert record carries the handoff category; the retry mark does not', async () => {
+    setup({ messages: [inbound(1, 20)] })
+    await run()
+    const alert = sweepRows().find((d) => d.reason === 'unanswered_alert')
+    expect(alert.meta).toMatchObject({ handoff_category: 'system' })
+
+    setup({ messages: [inbound(1, 6)] })
+    await run()
+    const retry = sweepRows().find((d) => d.reason === 'unanswered_retry')
+    expect(retry.meta).toEqual({ message_id: 'wamid.in.1.6' })
+  })
+
   it('leaves a thread alone while a turn may still hold it', async () => {
     setup({ threads: [thread(1, { agent_processing_at: ago(1) })], messages: [inbound(1, 6)] })
     const { body } = await run()

@@ -7,6 +7,7 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
+import CouldNotAnswer from './CouldNotAnswer'
 import { ChevronLeft, Bot, TrendingUp, MessageCircle, UserCheck, ArrowUpRight, CalendarCheck, Ban, Send, Hourglass } from 'lucide-react'
 
 const WINDOWS = [7, 30, 90]
@@ -140,6 +141,9 @@ export default function AgentAnalyticsClient() {
               </p>
             </section>
           )}
+
+          {/* MIAGAPS.1 — handoffs by fixed kind, and what she had no fact for. */}
+          <CouldNotAnswer list={data.could_not_answer} categories={data.handoff_categories} />
 
           {/* MIA-BOARD.4 — handoff reasons in the agent's own words: the
               knowledge-gap detector. */}

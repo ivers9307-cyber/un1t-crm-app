@@ -21,6 +21,7 @@
 
 import { sendTextMessage, sendInteractiveOptions, sendTypingIndicator, sendCtaUrlMessage, splitTrailingUrl } from '@/lib/whatsapp'
 import { recordAgentDecision, compactDecisionMeta } from './decision-log'
+import { handoffCategoryOf } from './handoff-category'
 import { newTurnMeasure, noteModelCall } from './turn-measure'
 import { todayStrIn, zoneOfLocation } from '@/lib/location-time'
 import { sendPushToRolesAtLocation, sendPushToInboxStaffAtLocation } from '@/lib/push'
@@ -476,6 +477,12 @@ export async function runChannelAgent(db, adapter, ctx) {
       ...(result.trailing ? { trailing: result.trailing } : {}),
     }))
   }
+
+  // MIAGAPS.1 — every handoff is recorded with one of nine fixed categories:
+  // the model's own for a handoff it asked for, the code word's for one the
+  // turn made itself (a failure, a picture, a failed identity check).
+  const handoffCategory = handoffCategoryOf(result)
+  if (handoffCategory) trace.handoffCategory = handoffCategory
 
   // FEAT-AGENT-TRACE.1 — persist WHY (reply vs silent + reason) so the inbox
   // decision-trace can show it. Best-effort; never affects the turn.
@@ -1636,7 +1643,7 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
 
     if (parsed.action === 'handoff') {
       await handoff(db, adapter, { ...common, reason: parsed.reason, settings, brand: branding.companyName })
-      return { handled: true, action: 'handoff', reason: parsed.reason }
+      return { handled: true, action: 'handoff', reason: parsed.reason, category: parsed.category }
     }
 
     // MIAQUIET.1 — Mia judged the newest message a closing one (a thank-you

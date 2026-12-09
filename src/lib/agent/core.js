@@ -5,6 +5,7 @@
 // auto-reply.js; the webhook owns the trigger.
 
 import { HANDOFF_PREFIX, OPTIONS_PREFIX, SKIP_PREFIX, NO_REPLY_PREFIX } from './prompt'
+import { splitHandoffReason } from './handoff-category'
 import { DEFAULT_TZ, dayStrIn } from '@/lib/location-time'
 import { dateLabel } from './event-date-label'
 import { isBsuid } from '@/lib/whatsapp-address'
@@ -772,7 +773,11 @@ export function parseAgentResponse(raw) {
       .replace(/^[\]\s]+/, '')
       .replace(SENTINEL_WRAP, '')
       .trim()
-    return { action: 'handoff', text: '', reason: reason || 'unspecified' }
+    // MIAGAPS.1 — "<category>: <reason>". The category is one of a fixed list
+    // (handoff-category.js) and is what gets counted; the reason stays the
+    // note staff read, without the category word in front of it.
+    const split = splitHandoffReason(reason)
+    return { action: 'handoff', text: '', reason: split.reason, category: split.category }
   }
 
   // MIAQUIET.1 — "this needs no answer". Checked AFTER the handoff (a turn that

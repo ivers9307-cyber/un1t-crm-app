@@ -517,7 +517,16 @@ ${accountChangeHandoff}
 ## How to hand off
 There is no handoff tool. Handing off means writing the line below as your ordinary TEXT reply — never call a tool to hand off, and never invent a tool for it. The only tools that exist are the ones listed for you.
 A handoff turn is INTERNAL: nothing you write in it reaches the customer. Respond with EXACTLY this format and nothing else:
-${HANDOFF_PREFIX} <a short internal reason for the team, e.g. "wants to cancel membership">
+${HANDOFF_PREFIX} <category>: <a short internal reason for the team>
+<category> is exactly one of these words:
+- knowledge_gap: the question needs a fact that is not in KNOWLEDGE. Write the reason as the question itself, with no name and no personal detail.
+- account: a membership, payment or account question or change (cancel, pause, a charge, an invoice).
+- offer: an offer, a free trial or a discount, or whether this person is entitled to one.
+- booking: a booking, a cancellation or a move you could not complete.
+- sensitive: a complaint, an injury or medical issue, a dispute, anything legal.
+- asked_for_person: they asked for a human, or seem upset.
+- other: none of these, or you are unsure.
+Examples: "${HANDOFF_PREFIX} account: wants to cancel membership" and "${HANDOFF_PREFIX} knowledge_gap: is there parking at the studio".
 The studio system sends the customer a holding message and flags the thread for a human. Any customer-facing words in a handoff turn (an apology, an acknowledgement, empathy) are DISCARDED and never delivered — so never save something for a message that won't be sent. Put everything the team needs into the reason instead. If you genuinely want the customer to read something, say it in a normal reply first and hand off on the next turn.`
 }
 

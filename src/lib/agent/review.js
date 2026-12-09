@@ -25,6 +25,7 @@ import { selectAll } from '@/lib/select-all'
 import { sendPushToRolesAtLocation } from '@/lib/push'
 import { MANAGER_ROLES } from '@/lib/schemas'
 import { AGENT_MODEL, AGENT_THINKING } from './auto-reply'
+import { countKnowledgeGapsByStudio, weeklyDigestBody } from './could-not-answer'
 
 const MAX_CONVERSATIONS_PER_RUN = 25
 const MAX_TRANSCRIPT_MESSAGES = 40
@@ -288,12 +289,24 @@ export async function runAgentReview(db, { nowMs = Date.now() } = {}) {
         if ((r.score || 5) <= FLAGGED_SCORE_THRESHOLD || (r.flags || []).length) s.flagged++
         byLocation.set(r.location_id, s)
       }
-      for (const [locationId, s] of byLocation) {
-        if (!s.flagged) continue
+      // MIAGAPS.1 — how many questions each studio's agent had no fact for
+      // this week (the knowledge_gap handoffs). A count only: the push names
+      // no customer and quotes no question. A failed read sends the digest
+      // without that sentence, never with a zero.
+      let gapsByLocation = new Map()
+      try {
+        gapsByLocation = await countKnowledgeGapsByStudio(db, { sinceIso: weekAgoIso })
+      } catch (e) {
+        console.error('[agent-review] knowledge-gap count failed (digest goes without it):', e?.message || e)
+      }
+      for (const locationId of new Set([...byLocation.keys(), ...gapsByLocation.keys()])) {
+        const s = byLocation.get(locationId) || { total: 0, flagged: 0 }
+        const body = weeklyDigestBody({ flagged: s.flagged, total: s.total, gaps: gapsByLocation.get(locationId) || 0 })
+        if (!body) continue
         if (!isMondayIn(nowMs, zoneOf(locationId))) continue
         await sendPushToRolesAtLocation(locationId, MANAGER_ROLES, {
           title: 'Mia weekly review',
-          body: `${s.flagged} of ${s.total} agent conversations were flagged this week. The list is on the agent analytics page.`,
+          body,
           data: { type: 'agent_review_digest' },
         })
       }

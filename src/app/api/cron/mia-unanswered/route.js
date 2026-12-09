@@ -3,6 +3,7 @@ import { logError, logInfo } from '@/lib/log'
 import {
   planUnanswered, UNANSWERED_MAX_AGE_MS, UNANSWERED_RETRY_REASON, UNANSWERED_ALERT_REASON,
 } from '@/lib/agent/unanswered'
+import { codeHandoffCategory } from '@/lib/agent/handoff-category'
 import { answerSavedInbound } from '@/lib/whatsapp-inbound-answer'
 import { markUnansweredForStaff, STALE_CLAIM_MS } from '@/lib/agent/auto-reply'
 import { conversationAddress } from '@/lib/whatsapp-address'
@@ -131,6 +132,15 @@ export const GET = defineCron({ heartbeat: 'mia-unanswered' }, async ({ db }) =>
   // non-answer, and the staff push went out when the message arrived).
   const waitingOnStudioQuestion = (thread) => thread?.studio_resolution?.status === 'asked'
 
+  // MIAGAPS.1 — the alert is a handoff the code made, so it carries its fixed
+  // category like every other. The retry mark is not a handoff and has none.
+  const recordMeta = (message, reason) => {
+    const meta = {
+      ...(message.wa_message_id ? { message_id: String(message.wa_message_id).slice(0, 128) } : {}),
+      ...(reason === UNANSWERED_ALERT_REASON ? { handoff_category: codeHandoffCategory(reason) } : {}),
+    }
+    return Object.keys(meta).length ? meta : null
+  }
   const record = (thread, message, reason) => db.from('agent_decisions').insert({
     channel: 'whatsapp',
     conversation_id: thread.id,
@@ -138,7 +148,7 @@ export const GET = defineCron({ heartbeat: 'mia-unanswered' }, async ({ db }) =>
     location_id: thread.location_id,
     decision: 'silent',
     reason,
-    meta: message.wa_message_id ? { message_id: String(message.wa_message_id).slice(0, 128) } : null,
+    meta: recordMeta(message, reason),
   })
 
   // Staff first: an alert is quick, and nobody should wait for one behind a
