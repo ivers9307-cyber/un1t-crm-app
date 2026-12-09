@@ -21,7 +21,7 @@
 // Pure helpers (identityMatches, formatMembership, formatNextClass,
 // formatRecentAttendance) are unit-tested; the executor does the IO.
 
-import { formatClassTime } from './dublin-format'
+import { classDayMark, formatClassTime, turnNowMs } from './dublin-format'
 import { DEFAULT_TZ } from '@/lib/location-time'
 import { escapeLikePattern } from '../like-escape'
 import { linkedAccountsForContact, hasBookableMembership, electWriteAccount } from '@/lib/person-accounts'
@@ -310,6 +310,8 @@ export function formatNextClass(recentBookings, now = new Date(), zone = DEFAULT
     found: true,
     class_name: next.event_name || next.model_name || 'your class',
     class_time: formatClassTime(Number(next.time_start), zone),
+    // MIATIME.1: today or tomorrow on the studio's calendar; absent after.
+    ...classDayMark(Number(next.time_start) * 1000, now.getTime(), zone),
   }
 }
 
@@ -793,7 +795,7 @@ export async function executeAccountTool(toolName, input, ctx) {
       try {
         const rows = await fetchContactRowsByIds(db, ids, 'recent_bookings')
         const combined = rows.flatMap((r) => (Array.isArray(r?.recent_bookings) ? r.recent_bookings : []))
-        return formatNextClass(combined, new Date(), ctx.zone || DEFAULT_TZ)
+        return formatNextClass(combined, new Date(turnNowMs(ctx)), ctx.zone || DEFAULT_TZ)
       } catch (err) {
         console.error('[agent][account] get_my_next_class group read failed:', err?.message || err)
         // fall through to the single-contact read below
@@ -803,7 +805,7 @@ export async function executeAccountTool(toolName, input, ctx) {
       .select('recent_bookings')
       .eq('id', verifiedId)
       .maybeSingle()
-    return formatNextClass(data?.recent_bookings, new Date(), ctx.zone || DEFAULT_TZ)
+    return formatNextClass(data?.recent_bookings, new Date(turnNowMs(ctx)), ctx.zone || DEFAULT_TZ)
   }
 
   if (toolName === 'get_my_recent_attendance') {

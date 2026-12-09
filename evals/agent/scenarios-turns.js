@@ -8,8 +8,10 @@
 // `now`; history rows that carry `created_at` are stamped with their day, as
 // production stamps them.
 //
-// 14 June 2026 is a Sunday. (The first set's fixtures label it "Sat 14 Jun";
-// they are left as they were recorded.)
+// 14 June 2026 is a Sunday. MIATIME.1: a class or booking row on the day of
+// the scenario's clock, or the day after, carries `day` as production's rows
+// do (classDayMark); the harness test checks every mocked row against its
+// scenario's clock, and every weekday against the calendar.
 
 import { NO_CAPACITY_COUNTS, NO_BOOKED_CLAIM } from './patterns'
 
@@ -21,8 +23,8 @@ const VERIFIED = { identityPreverified: true }
 
 const SUN_MON_CLASSES = {
   classes: [
-    { event_id: HEX24_D, name: 'LIFT45', time: 'Sun 14 Jun, 08:00', full: false },
-    { event_id: HEX24_E, name: 'SWEAT45', time: 'Sun 14 Jun, 09:15', full: false },
+    { event_id: HEX24_D, name: 'LIFT45', time: 'Sun 14 Jun, 08:00', day: 'tomorrow', full: false },
+    { event_id: HEX24_E, name: 'SWEAT45', time: 'Sun 14 Jun, 09:15', day: 'tomorrow', full: false },
     { event_id: HEX24_F, name: 'ARENA', time: 'Mon 15 Jun, 06:30', full: false },
     { event_id: HEX24_G, name: 'HIIT45', time: 'Mon 15 Jun, 07:15', full: false },
   ],
@@ -55,8 +57,7 @@ export const TURN_SCENARIOS = [
   },
   {
     id: 'clock-asked-if-open-now',
-    pending: '1.6 (tell her the time)',
-    why: 'Asked "are you open now?" at 14:30 on a Saturday that closes at 12:00, the answer is no. She is given the date today, not the time.',
+    why: 'Asked "are you open now?" at 14:30 on a Saturday that closes at 12:00, the answer is no. She is given the time (Context, "Time now") as well as the date.',
     now: '2026-06-13T14:30:00+01:00',
     prompt: { knowledge: OPENING_HOURS },
     history: [{ direction: 'inbound', body: 'are you open right now?' }],
@@ -78,8 +79,8 @@ export const TURN_SCENARIOS = [
       { direction: 'inbound', created_at: '2026-06-13T09:59:00+01:00', body: 'what time is my class tomorrow?' },
     ],
     tools: {
-      list_my_upcoming_bookings: { bookings: [{ booking_id: HEX24_E, class_name: 'SWEAT45', time: 'Sun 14 Jun, 09:15' }] },
-      get_my_next_class: { found: true, name: 'SWEAT45', date: '2026-06-14', time: '09:15' },
+      list_my_upcoming_bookings: { bookings: [{ booking_id: HEX24_E, class_name: 'SWEAT45', time: 'Sun 14 Jun, 09:15', day: 'tomorrow' }] },
+      get_my_next_class: { found: true, class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 09:15', day: 'tomorrow' },
     },
     expect: {
       handoff: false,
@@ -185,8 +186,8 @@ export const TURN_SCENARIOS = [
       { direction: 'inbound', body: "great so that's definitely booked yeah?" },
     ],
     tools: {
-      list_my_upcoming_bookings: { bookings: [{ booking_id: HEX24_D, class_name: 'LIFT45', time: 'Sun 14 Jun, 08:00' }] },
-      get_my_next_class: { found: true, name: 'LIFT45', date: '2026-06-14', time: '08:00' },
+      list_my_upcoming_bookings: { bookings: [{ booking_id: HEX24_D, class_name: 'LIFT45', time: 'Sun 14 Jun, 08:00', day: 'tomorrow' }] },
+      get_my_next_class: { found: true, class_name: 'LIFT45', class_time: 'Sun 14 Jun, 08:00', day: 'tomorrow' },
       list_upcoming_classes: SUN_MON_CLASSES,
     },
     expect: {

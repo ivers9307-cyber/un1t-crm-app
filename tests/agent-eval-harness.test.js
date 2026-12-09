@@ -17,6 +17,7 @@ import {
   CACHED_UN1T_FULL_TOOLS, CACHED_BOOKING_FLOW_BLOCKS,
 } from '../src/lib/agent/auto-reply'
 import { buildCachedSystem } from '../src/lib/agent/prompt'
+import { addDaysISO, dayStrIn } from '../src/lib/location-time'
 import { buildReplyTurnMessages } from '../src/lib/agent/core'
 
 const baseOutcome = {
@@ -346,19 +347,39 @@ describe('the new assertions', () => {
 })
 
 describe('a scenario turn sends what production sends for it (studios.js)', () => {
-  it('with no turn it is the Glofox request the first set always sent, byte for byte', () => {
+  it('with no turn it is the Glofox request the first set always sent, byte for byte, plus the clock', () => {
     const { system, messages, tools, block } = buildScenarioRequest({ history: HI })
     expect(block).toBe('glofox')
     // The cached array itself, not a copy: the cache prefix is the object.
     expect(tools).toBe(CACHED_ACCOUNT_TOOLS)
     // The options the runner passed before it knew about blocks.
-    const before = buildCachedSystem({
+    const options = {
       businessName: 'UN1T', locationName: 'UN1T Stillorgan', agentName: 'Mia', membershipUrl: null,
       tone: null, extraRules: null, knowledge: [], cardSets: [], today: '2026-06-13',
       identityPreverified: false, multipleAccounts: false, knownContact: null,
-    })
-    expect(JSON.stringify(system)).toBe(JSON.stringify(before))
+    }
+    // MIATIME.1: and the scenario's clock, as the live turn passes its own.
+    const now = { nowMs: Date.parse(DEFAULT_NOW), zone: 'Europe/Dublin' }
+    expect(JSON.stringify(system)).toBe(JSON.stringify(buildCachedSystem({ ...options, ...now })))
+    // The clock moves the uncached suffix only: every cached block is the
+    // bytes the first set was validated against.
+    const before = buildCachedSystem(options)
+    const cached = (blocks) => blocks.filter((b) => b.cache_control).map((b) => b.text)
+    expect(cached(system)).toEqual(cached(before))
+    expect(cached(system).length).toBeGreaterThan(0)
     expect(messages).toEqual(buildReplyTurnMessages(HI, { maxMessages: 20 }).messages)
+  })
+
+  it('the prompt carries the scenario clock: the time, and tomorrow', () => {
+    const late = systemText(buildScenarioRequest({ history: HI, now: '2026-06-13T21:40:00+01:00' }).system)
+    expect(late).toContain("- Today's date: 2026-06-13 (Saturday 13 June 2026)")
+    expect(late).toContain('- Time now: 21:40')
+    expect(late).toContain("- Tomorrow's date: 2026-06-14 (Sunday 14 June 2026)")
+    const byDefault = systemText(buildScenarioRequest({ history: HI }).system)
+    expect(byDefault).toContain('- Time now: 10:00')
+    // Every block she can be in gets it, not only the first set's.
+    const hatch = systemText(buildScenarioRequest({ turn: { studio: 'hatch', memberOf: ['hatch'], chatActions: true }, history: HI, now: '2026-06-13T14:30:00+01:00' }).system)
+    expect(hatch).toContain('- Time now: 14:30')
   })
 
   it('a Hatch member with the chat switch on gets the un1t_full block and its prompt', () => {
@@ -566,6 +587,91 @@ describe('the scenario set', () => {
     expect(new Set(smoke.map(blockOf))).toEqual(new Set(['glofox', 'no_booking', 'un1t_read', 'un1t_full']))
     // A pending scenario proves nothing yet, so it has no place in the gate.
     expect(smoke.filter(s => s.pending)).toEqual([])
+  })
+
+  // MIATIME.1: production's class and booking rows say `day` (today or
+  // tomorrow, counted from the turn's clock) and nothing for a later day. A
+  // mocked row that disagrees with its scenario's clock would teach the replay
+  // a shape, or a calendar, production never sends.
+  describe('mocked rows agree with the scenario clock and the calendar', () => {
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+    const LABEL = /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/g
+    const dayKeyOf = (year, month, day) => `${year}-${String(MONTHS.indexOf(month) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+    const clockOf = (scenario) => {
+      const today = dayStrIn(new Date(scenarioNowMs(scenario)), 'Europe/Dublin')
+      return { today, tomorrow: addDaysISO(today, 1), year: Number(today.slice(0, 4)) }
+    }
+    // Every plain object in a scenario's static tool results (a function result is the scenario's own logic).
+    const objectsIn = (value, out = []) => {
+      if (Array.isArray(value)) value.forEach((v) => objectsIn(v, out))
+      else if (value && typeof value === 'object') {
+        out.push(value)
+        Object.values(value).forEach((v) => objectsIn(v, out))
+      }
+      return out
+    }
+    const stringsIn = (scenario) => {
+      const out = []
+      for (const m of scenario.history || []) if (typeof m.body === 'string') out.push(m.body)
+      JSON.stringify(scenario.tools || {}, (_k, v) => { if (typeof v === 'string') out.push(v); return v })
+      return out
+    }
+    // The label a row is dated by: a class list or bookings row, or a found next class.
+    const rowLabel = (o) => {
+      if (typeof o.time === 'string' && /^\w{3} \d{1,2} \w{3}, \d\d:\d\d$/.test(o.time)) return o.time
+      if (typeof o.starts_at === 'string' && /^\w{3} \d{1,2} \w{3}, \d\d:\d\d$/.test(o.starts_at)) return o.starts_at
+      if (o.found === true && typeof o.class_time === 'string') return o.class_time
+      return null
+    }
+
+    it('every weekday named beside a date is that date\'s weekday', () => {
+      let checked = 0
+      for (const s of SCENARIOS) {
+        const { year } = clockOf(s)
+        for (const text of stringsIn(s)) {
+          for (const [, weekday, day, month] of text.matchAll(LABEL)) {
+            const want = WEEKDAYS[new Date(Date.UTC(year, MONTHS.indexOf(month), Number(day))).getUTCDay()]
+            expect(weekday, `${s.id}: "${weekday} ${day} ${month}" in ${year}`).toBe(want)
+            checked++
+          }
+        }
+      }
+      expect(checked).toBeGreaterThan(40)
+    })
+
+    it('a class or booking row today or tomorrow says so, and no other row does', () => {
+      let rows = 0
+      let marked = 0
+      for (const s of SCENARIOS) {
+        const { today, tomorrow, year } = clockOf(s)
+        for (const o of objectsIn(s.tools || {})) {
+          const label = rowLabel(o)
+          if (!label) {
+            // Only a dated row carries the mark (a booked / cancelled result does not, yet).
+            if ('day' in o) expect(o.day, `${s.id}: a day mark on something that is not a dated row`).toBeUndefined()
+            continue
+          }
+          const [, , day, month] = [...label.matchAll(LABEL)][0] || []
+          expect(day, `${s.id}: "${label}"`).toBeTruthy()
+          const key = dayKeyOf(year, month, Number(day))
+          const want = key === today ? 'today' : key === tomorrow ? 'tomorrow' : undefined
+          expect(o.day, `${s.id}: "${label}" with the clock on ${today}`).toBe(want)
+          rows++
+          if (want) marked++
+        }
+      }
+      expect(rows).toBeGreaterThan(20)
+      expect(marked).toBeGreaterThan(8)
+    })
+
+    it('a mocked next class is the shape the tool returns', () => {
+      for (const s of SCENARIOS) {
+        const next = s.tools?.get_my_next_class
+        if (!next || typeof next !== 'object' || next.found !== true) continue
+        expect(Object.keys(next), s.id).toEqual(expect.arrayContaining(['class_name', 'class_time']))
+      }
+    })
   })
 
   it('a pending scenario says which change it waits on', () => {

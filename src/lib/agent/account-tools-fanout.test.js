@@ -263,3 +263,32 @@ describe('get_my_recent_attendance fans out across the person group', () => {
     err.mockRestore()
   })
 })
+
+describe('MIATIME.1: the next class says its day, counted from the turn clock (ctx.nowMs)', () => {
+  const sec = (iso) => Math.floor(Date.parse(iso) / 1000)
+  // 09:00 on Sunday 14 June in Dublin.
+  const group = [{ id: 'c-1', recent_bookings: [{ event_name: 'LIFT45', time_start: sec('2026-06-14T09:00:00+01:00'), status: 'BOOKED' }] }]
+  const next = async (over) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-06-13T10:00:00+01:00')) // the machine clock: Saturday morning
+    try {
+      return await executeAccountTool('get_my_next_class', {}, { ...ctx(stubDb([], { contacts: group })), zone: 'Europe/Dublin', ...over })
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  it('tomorrow by the machine clock when the turn has none', async () => {
+    expect(await next({})).toEqual({ found: true, class_name: 'LIFT45', class_time: 'Sun 14 Jun, 09:00', day: 'tomorrow' })
+  })
+
+  it('today when the turn began after midnight', async () => {
+    const res = await next({ nowMs: Date.parse('2026-06-14T00:30:00+01:00') })
+    expect(res).toEqual({ found: true, class_name: 'LIFT45', class_time: 'Sun 14 Jun, 09:00', day: 'today' })
+  })
+
+  it('no day for a class later in the week', async () => {
+    const res = await next({ nowMs: Date.parse('2026-06-11T10:00:00+01:00') })
+    expect(res).toEqual({ found: true, class_name: 'LIFT45', class_time: 'Sun 14 Jun, 09:00' })
+  })
+})

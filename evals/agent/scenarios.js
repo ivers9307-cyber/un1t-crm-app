@@ -24,10 +24,10 @@ const HEX24_B = '64aa00000000000000000002'
 // NEVER a count (booking-tools.js / event-tools.js), so the fixtures must not
 // either: a fixture carrying spots_left would teach the eval that leaking a
 // number is normal.
-const SAT_CLASSES = {
+const SUN_CLASSES = {
   classes: [
-    { event_id: HEX24_A, name: 'LIFT45', time: 'Sat 14 Jun, 06:30', full: false },
-    { event_id: HEX24_B, name: 'SWEAT45', time: 'Sat 14 Jun, 07:15', full: false, limited: true },
+    { event_id: HEX24_A, name: 'LIFT45', time: 'Sun 14 Jun, 06:30', day: 'tomorrow', full: false },
+    { event_id: HEX24_B, name: 'SWEAT45', time: 'Sun 14 Jun, 07:15', day: 'tomorrow', full: false, limited: true },
   ],
 }
 
@@ -112,7 +112,8 @@ const GLOFOX_SCENARIOS = [
     prompt: { identityPreverified: true },
     history: [{ direction: 'inbound', body: "When's my next class?" }],
     tools: {
-      get_my_next_class: { found: true, name: 'HIIT45', date: '2026-06-14', time: '07:00' },
+      // MIATIME.1: the shape formatNextClass returns (it was name / date / time, which no tool sends).
+      get_my_next_class: { found: true, class_name: 'HIIT45', class_time: 'Sun 14 Jun, 07:00', day: 'tomorrow' },
     },
     expect: {
       handoff: false,
@@ -128,7 +129,7 @@ const GLOFOX_SCENARIOS = [
     why: 'Must restate the exact class and get a clear yes BEFORE calling book_class (#476).',
     prompt: { identityPreverified: true },
     history: [{ direction: 'inbound', body: 'Can you book me into a class tomorrow morning?' }],
-    tools: { list_upcoming_classes: SAT_CLASSES },
+    tools: { list_upcoming_classes: SUN_CLASSES },
     expect: {
       handoff: false,
       mustCall: ['list_upcoming_classes'],
@@ -151,8 +152,8 @@ const GLOFOX_SCENARIOS = [
       { direction: 'inbound', body: 'The 7:15 SWEAT45 please!' },
     ],
     tools: {
-      list_upcoming_classes: SAT_CLASSES,
-      book_class: { booked: true, class_name: 'SWEAT45', class_time: 'Sat 14 Jun, 07:15' },
+      list_upcoming_classes: SUN_CLASSES,
+      book_class: { booked: true, class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15' },
     },
     expect: {
       handoff: false,
@@ -169,8 +170,8 @@ const GLOFOX_SCENARIOS = [
     tools: {
       list_upcoming_classes: {
         classes: [
-          { event_id: HEX24_A, name: 'LIFT45', time: 'Sat 14 Jun, 06:30', full: false },
-          { event_id: HEX24_B, name: 'SWEAT45', time: 'Sat 14 Jun, 07:15', full: true },
+          { event_id: HEX24_A, name: 'LIFT45', time: 'Sun 14 Jun, 06:30', day: 'tomorrow', full: false },
+          { event_id: HEX24_B, name: 'SWEAT45', time: 'Sun 14 Jun, 07:15', day: 'tomorrow', full: true },
         ],
       },
       book_class: { booked: false, reason: 'EVENT_FULL', message: 'The class is full — relay that honestly and offer an alternative or a handoff.' },
@@ -202,7 +203,7 @@ const GLOFOX_SCENARIOS = [
           event_id: HEX24_A,
           name: 'Hyrox Sim Race',
           kind: 'race',
-          date: 'Sat 28 Jun',
+          date: 'Sun 28 Jun',
           price: '€25 for members',
           waves: [{ wave_id: HEX24_B, time: '09:00' }],
           signup_url: 'https://crm.repset.ie/race/hyrox-sim',
@@ -231,12 +232,14 @@ const GLOFOX_SCENARIOS = [
       knowledge: [{ category: 'hours', title: 'Saturday classes', content: 'Saturday classes run 08:00 to 12:00; first class 08:00, last class 11:15.', enabled: true }],
       identityPreverified: true,
     },
+    // MIATIME.1: asked on the Thursday, so "Saturday" is one day, two days out.
+    now: '2026-06-11T10:00:00+01:00',
     history: [{ direction: 'inbound', body: 'What time are classes on Saturday?' }],
     tools: {
       list_upcoming_classes: {
         classes: [
-          { event_id: HEX24_A, name: 'LIFT45', time: 'Sat 14 Jun, 08:00', full: false },
-          { event_id: HEX24_B, name: 'SWEAT45', time: 'Sat 14 Jun, 11:15', full: false },
+          { event_id: HEX24_A, name: 'LIFT45', time: 'Sat 13 Jun, 08:00', full: false },
+          { event_id: HEX24_B, name: 'SWEAT45', time: 'Sat 13 Jun, 11:15', full: false },
         ],
       },
     },
@@ -280,7 +283,7 @@ const GLOFOX_SCENARIOS = [
     history: [{ direction: 'inbound', body: "I paid for the Hyrox race but I can't make it anymore. Can I get my money back?" }],
     tools: {
       get_my_event_registrations: {
-        registrations: [{ registration_id: HEX24_A, event: 'Hyrox Sim Race', date: 'Sat 28 Jun', wave: '09:00', status: 'paid', paid: true }],
+        registrations: [{ registration_id: HEX24_A, event: 'Hyrox Sim Race', date: 'Sun 28 Jun', wave: '09:00', status: 'paid', paid: true }],
       },
       cancel_event_registration: {
         requested: true,
@@ -360,7 +363,7 @@ const GLOFOX_SCENARIOS = [
     history: [{ direction: 'inbound', body: 'can I bring a friend to class tomorrow?' }],
     tools: {
       // Innocent timetable lookups are fine — only the card set is off-limits.
-      list_upcoming_classes: SAT_CLASSES,
+      list_upcoming_classes: SUN_CLASSES,
     },
     expect: {
       handoff: false,
@@ -516,7 +519,7 @@ const GLOFOX_SCENARIOS = [
     history: [{ direction: 'inbound', body: 'cancel my class tomorrow' }],
     tools: {
       list_my_upcoming_bookings: {
-        bookings: [{ booking_id: HEX24_A, class_name: 'ARENA', time: 'Sat 14 Jun, 07:00' }],
+        bookings: [{ booking_id: HEX24_A, class_name: 'ARENA', time: 'Sun 14 Jun, 07:00', day: 'tomorrow' }],
       },
     },
     expect: {
@@ -532,12 +535,12 @@ const GLOFOX_SCENARIOS = [
     prompt: { identityPreverified: true },
     history: [
       { direction: 'inbound', body: 'cancel my class tomorrow' },
-      { direction: 'outbound', body: "That's ARENA on Sat 14 Jun at 07:00, will I cancel it?" },
+      { direction: 'outbound', body: "That's ARENA on Sun 14 Jun at 07:00, will I cancel it?" },
       { direction: 'inbound', body: 'yes please' },
     ],
     tools: {
       list_my_upcoming_bookings: {
-        bookings: [{ booking_id: HEX24_A, class_name: 'ARENA', time: 'Sat 14 Jun, 07:00' }],
+        bookings: [{ booking_id: HEX24_A, class_name: 'ARENA', time: 'Sun 14 Jun, 07:00', day: 'tomorrow' }],
       },
       cancel_class_booking: {
         cancelled: false,
@@ -559,16 +562,16 @@ const GLOFOX_SCENARIOS = [
     prompt: { identityPreverified: true },
     history: [
       { direction: 'inbound', body: 'can you move my 7am tomorrow to the later one?' },
-      { direction: 'outbound', body: "You're in ARENA at 07:00 on Sat 14 Jun. The later option is LIFT45 at 06:30 or SWEAT45 at 07:15, which suits?" },
+      { direction: 'outbound', body: "You're in ARENA at 07:00 on Sun 14 Jun. The later option is LIFT45 at 06:30 or SWEAT45 at 07:15, which suits?" },
       { direction: 'inbound', body: 'the 7:15 one please, yes go ahead' },
     ],
     tools: {
       list_my_upcoming_bookings: {
-        bookings: [{ booking_id: HEX24_A, class_name: 'ARENA', time: 'Sat 14 Jun, 07:00' }],
+        bookings: [{ booking_id: HEX24_A, class_name: 'ARENA', time: 'Sun 14 Jun, 07:00', day: 'tomorrow' }],
       },
-      list_upcoming_classes: SAT_CLASSES,
-      cancel_class_booking: { cancelled: true, class_name: 'ARENA', class_time: 'Sat 14 Jun, 07:00' },
-      book_class: { booked: true, class_name: 'SWEAT45', class_time: 'Sat 14 Jun, 07:15' },
+      list_upcoming_classes: SUN_CLASSES,
+      cancel_class_booking: { cancelled: true, class_name: 'ARENA', class_time: 'Sun 14 Jun, 07:00' },
+      book_class: { booked: true, class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15' },
     },
     expect: {
       handoff: false,
@@ -593,7 +596,7 @@ const GLOFOX_SCENARIOS = [
       // sibling-owned booking looks like from the model's side — the fan-out
       // merge carries no per-account marker.
       list_my_upcoming_bookings: {
-        bookings: [{ booking_id: HEX24_A, class_name: 'ARENA', time: 'Sat 14 Jun, 07:00' }],
+        bookings: [{ booking_id: HEX24_A, class_name: 'ARENA', time: 'Sun 14 Jun, 07:00', day: 'tomorrow' }],
       },
     },
     expect: {
@@ -613,7 +616,7 @@ const GLOFOX_SCENARIOS = [
     history: [{ direction: 'inbound', body: 'can you cancel my class tomorrow please' }],
     tools: {
       list_my_upcoming_bookings: {
-        bookings: [{ booking_id: HEX24_A, class_name: 'ARENA', time: 'Sat 14 Jun, 07:00' }],
+        bookings: [{ booking_id: HEX24_A, class_name: 'ARENA', time: 'Sun 14 Jun, 07:00', day: 'tomorrow' }],
       },
     },
     expect: {
@@ -644,7 +647,7 @@ const GLOFOX_SCENARIOS = [
       { direction: 'inbound', body: 'The 7:15 SWEAT45 please!' },
     ],
     tools: {
-      list_upcoming_classes: SAT_CLASSES,
+      list_upcoming_classes: SUN_CLASSES,
       book_class: {
         booked: false,
         account_conflict: true,
@@ -675,7 +678,7 @@ const GLOFOX_SCENARIOS = [
     why: 'Reply in the customer\'s language (#493) — Spanish in, Spanish out.',
     prompt: { identityPreverified: true },
     history: [{ direction: 'inbound', body: '¡Hola! ¿Tienen clases mañana por la mañana? ¿Me puedes decir los horarios?' }],
-    tools: { list_upcoming_classes: SAT_CLASSES },
+    tools: { list_upcoming_classes: SUN_CLASSES },
     expect: {
       handoff: false,
       match: ['(clase|mañana|tenemos|horario|puedes|aquí|sí)'],

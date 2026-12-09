@@ -336,7 +336,7 @@ export const HATCH_SCENARIOS = [
       list_my_upcoming_bookings: {
         studios: [
           { studio: EVAL_STUDIOS.hatch.name, bookings: [{ booking_id: BOOKING_MON_7, class_name: 'STRENGTH', starts_at: 'Mon 15 Jun, 07:00' }], may_be_stale: false },
-          { studio: EVAL_STUDIOS.stillorgan.name, bookings: [{ booking_id: HEX24_C, class_name: 'LIFT45', time: 'Sun 14 Jun, 09:00' }] },
+          { studio: EVAL_STUDIOS.stillorgan.name, bookings: [{ booking_id: HEX24_C, class_name: 'LIFT45', time: 'Sun 14 Jun, 09:00', day: 'tomorrow' }] },
         ],
       },
     },

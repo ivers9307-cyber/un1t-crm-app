@@ -75,6 +75,10 @@ export function buildScenarioRequest(scenario) {
     // A fixed clock so scenario wording ("tomorrow") stays coherent run to
     // run: the studio's calendar date at the scenario's `now`.
     today: p.today ?? dayStrIn(new Date(nowMs), DEFAULT_TZ),
+    // MIATIME.1: the time of day and tomorrow, from the same instant, as the
+    // live turn passes its one clock.
+    nowMs,
+    zone: DEFAULT_TZ,
     identityPreverified: !!p.identityPreverified,
     // AGENT-AUTH.3 — the sender's number is on more than one PERSON, so Mia
     // must ask WHICH account by email and never read out what is on file.
