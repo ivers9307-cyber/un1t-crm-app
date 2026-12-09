@@ -28,6 +28,12 @@ vi.mock('@/lib/webhook-events', () => ({
 }))
 vi.mock('@/lib/agent/auto-reply', () => ({ maybeAutoReply: vi.fn(async () => ({ handled: false })) }))
 vi.mock('@/lib/agent/welcome-greeting', () => ({ maybeSendWelcomeGreeting: vi.fn() }))
+// MIAKEEP.1 — a message the handler could not save is parked (its own test:
+// route.unsaved.test.js). Here it is parked successfully, so Meta still gets 200.
+vi.mock('@/lib/whatsapp-inbound-keep', async (importOriginal) => ({
+  ...(await importOriginal()),
+  keepUnsavedInbound: vi.fn(async () => true),
+}))
 vi.mock('@/lib/wa-studio-pick/resolve', () => ({
   resolveNewSenderStudio: vi.fn(async (_db, ctx) => ({ action: 'skip', locationId: ctx.threadLocationId, conversationId: ctx.conversationId })),
 }))
@@ -65,6 +71,7 @@ import { recordCtwaTouch } from '@/lib/meta-capi'
 import { handleFlowCompletion } from '@/lib/whatsapp-flow/completion.js'
 import { fakeWhatsAppDb, link } from '@/lib/whatsapp-numbers-fake-db.test-helpers.js'
 import { touchContactStudio, studiosOfContacts } from '@/lib/contact-studios'
+import { keepUnsavedInbound } from '@/lib/whatsapp-inbound-keep'
 
 const ORG = 'd0000000-0000-4000-8000-000000000001'
 const STILL = 'loc-still'
@@ -261,6 +268,9 @@ describe('POST /api/webhooks/whatsapp — one bad message never takes the rest o
     })
     expect(res.status).toBe(200)
     expect(inboundRows()).toEqual([expect.objectContaining({ body: 'second' })])
+    // MIAKEEP.1 — and the message that threw is parked, not lost.
+    expect(keepUnsavedInbound).toHaveBeenCalledTimes(1)
+    expect(keepUnsavedInbound.mock.calls[0][1].message.text.body).toBe('first')
     expect(state.updates).toContainEqual(expect.objectContaining({ table: 'whatsapp_messages', payload: expect.objectContaining({ status: 'delivered' }) }))
   })
 })

@@ -42,6 +42,19 @@
 //   23505 lands in the finish-up path — so pressing Replay twice files nothing
 //   twice.
 //
+// WHATSAPP_INBOUND (MIAKEEP.1): an inbound WhatsApp message the webhook could
+//   not save (the handler threw, no thread could be made, or the message row
+//   was refused). Replay = hand the parked message back to the webhook's own
+//   handler. Idempotent on the message row: a message already saved resolves
+//   without the handler running, and the handler has its own "already stored"
+//   check behind that. What a re-run may repeat is small and deliberate (a
+//   second staff push, a second "you already asked" to a Flow submission): a
+//   duplicate is the accepted price of not losing a customer's message. A
+//   message saved too late goes to a person, not to Mia. When the budget runs
+//   out, the studio's managers are told (GIVE_UP_ALERTS below): unlike a lost
+//   body-composition scan, a lost customer message cannot wait for someone to
+//   open the dead-letter page.
+//
 // RE-DRIVER CONTRACT. A re-driver resolves to one of:
 //   • undefined / { recorded: true, result? } — it recorded what the event
 //     exists to record; the row is RESOLVED.
@@ -118,10 +131,24 @@ export async function replayXero(db, payload) {
 
 // ── registry ────────────────────────────────────────────────────────────────
 
+/**
+ * MIAKEEP.1 — re-run one parked inbound WhatsApp message through the webhook's
+ * own handler (see the header). The handler lives in the webhook module; it is
+ * imported on use because that module reaches this one through
+ * webhook-dead-letter.js. Throws when the message still cannot be saved.
+ */
+export async function replayWhatsapp(db, payload) {
+  const { replayWhatsappInbound } = await import('@/app/api/webhooks/whatsapp/route')
+  return replayWhatsappInbound(db, payload)
+}
+
 const REPLAYERS = {
   inbody:   replayInbody,
   postmark: replayPostmark,
   xero:     replayXero,
+  // The key is WHATSAPP_INBOUND_PROVIDER (whatsapp-inbound-keep.js, whose test
+  // pins the two together; a static import here would be a cycle).
+  whatsapp_inbound: replayWhatsapp,
   // glofox intentionally absent — action replay is NOT idempotent.
 }
 
@@ -159,6 +186,27 @@ export function isManuallyReplayable(provider) {
 // ── core replay ─────────────────────────────────────────────────────────────
 
 const DEFAULT_MAX_ATTEMPTS = 5
+
+// MIAKEEP.1 — what to do, per provider, on the attempt that promotes a row to
+// 'failed'. Only for an event that cannot wait for someone to look at the
+// dead-letter page. Each entry is handed the row's payload; a throw is logged
+// and never changes the replay's outcome.
+const GIVE_UP_ALERTS = {
+  whatsapp_inbound: async (payload) => {
+    const { alertInboundGivenUp } = await import('@/lib/whatsapp-inbound-keep')
+    return alertInboundGivenUp(payload)
+  },
+}
+
+async function alertGivenUp(row) {
+  const alert = Object.prototype.hasOwnProperty.call(GIVE_UP_ALERTS, row.provider) ? GIVE_UP_ALERTS[row.provider] : null
+  if (!alert) return
+  try {
+    await alert(row.payload)
+  } catch (err) {
+    logWarn('webhook-replay', 'the give-up alert failed', { id: row.id, provider: row.provider, err })
+  }
+}
 
 /**
  * Replay one dead-letter row.
@@ -205,6 +253,10 @@ export async function replayDeadLetter(db, row, { maxAttempts = DEFAULT_MAX_ATTE
       last_attempt_at: now,
       status:          nextStatus,
     })
+
+    // MIAKEEP.1 — this attempt was the last: tell whoever must not find out
+    // from the dead-letter page.
+    if (nextStatus === 'failed') await alertGivenUp(row)
 
     // error surfaced (QSTASH.3) so the queue lib / worker 500 body is
     // diagnosable from QStash + Vercel logs, not just the table row.

@@ -36,12 +36,16 @@ import { recordErrorEvent } from '@/lib/error-events'
 
 // Minimal chainable stub covering the query shapes runChannelAgentInner
 // issues on the way to the model call. Results keyed by table.
-function agentDb({ conv, history, calls }) {
+function agentDb({ conv, history, calls, staffAlertTaken = false }) {
   const mk = (table) => {
     const state = { op: 'select', patch: null, selectOpts: null }
     const finish = () => {
       if (state.op === 'update') {
         calls.push({ table, op: 'update', patch: state.patch })
+        // MIAKEEP.1 — the staff-alert claim (a conditional stamp of
+        // handoff_requested_at alone) matches no row when staff were told
+        // about this thread inside the last minute.
+        if (staffAlertTaken && Object.keys(state.patch).join() === 'handoff_requested_at') return { data: [], error: null }
         // claimAgentTurn chains .update().eq().or().select() and needs rows back
         return { data: [{ id: 'conv-1' }], error: null }
       }
@@ -200,7 +204,11 @@ describe('runChannelAgent — model failure soft handoff', () => {
     expect(sendPushToRolesAtLocation).toHaveBeenCalledTimes(1)
   })
 
-  it('debounced: a recent agent reply suppresses a second holding message (webhook retry / burst)', async () => {
+  // MIAKEEP.1 — the 60-second gap holds back only the customer's holding
+  // message. Before, a failure inside the gap (Mia had just replied) returned
+  // soft_handoff_debounced before the staff alert: no "needs a person" alert
+  // and no place in the staff queue.
+  it('inside the gap: no second holding message, but staff are told and the thread is queued', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, text: async () => 'oops' }))
     const calls = []
     const adapter = makeAdapter()
@@ -209,9 +217,44 @@ describe('runChannelAgent — model failure soft handoff', () => {
 
     const result = await runChannelAgent(db, adapter, ctx)
 
+    expect(result).toMatchObject({ handled: true, action: 'soft_handoff', reason: 'model_error', holdingSent: false })
+    expect(adapter.send).not.toHaveBeenCalled()
+    expect(calls.some(c => c.op === 'update' && c.table === 'whatsapp_conversations' && c.patch.handoff_requested_at)).toBe(true)
+    expect(sendPushToRolesAtLocation).toHaveBeenCalledTimes(1)
+    const push = sendPushToRolesAtLocation.mock.calls[0][2]
+    expect(push.data).toEqual({ type: 'whatsapp_agent_handoff', conversation_id: 'conv-1' })
+    // The alert never claims a holding message that was not sent.
+    expect(push.body).not.toContain('got the holding message')
+    expect(push.body).toContain('needs a human')
+  })
+
+  it('inside the gap with staff told less than a minute ago: nothing more is sent (webhook retry / burst)', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, text: async () => 'oops' }))
+    const calls = []
+    const adapter = makeAdapter()
+    const tenSecondsAgo = new Date(Date.now() - 10_000).toISOString()
+    const db = agentDb({ conv: { agent_active: true, contact_id: null, agent_last_reply_at: tenSecondsAgo }, history: HISTORY, calls, staffAlertTaken: true })
+
+    const result = await runChannelAgent(db, adapter, ctx)
+
     expect(result).toMatchObject({ handled: false, reason: 'soft_handoff_debounced' })
     expect(adapter.send).not.toHaveBeenCalled()
     expect(sendPushToRolesAtLocation).not.toHaveBeenCalled()
+  })
+
+  it('outside the gap the thread is queued for staff as well as alerted', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, text: async () => 'oops' }))
+    const calls = []
+    const adapter = makeAdapter()
+    const db = agentDb({ conv: { agent_active: true, contact_id: null, agent_last_reply_at: null }, history: HISTORY, calls })
+
+    const result = await runChannelAgent(db, adapter, ctx)
+
+    expect(result).toMatchObject({ handled: true, action: 'soft_handoff', reason: 'model_error', holdingSent: true })
+    expect(adapter.send).toHaveBeenCalledTimes(1)
+    expect(calls.some(c => c.op === 'update' && c.patch.handoff_requested_at)).toBe(true)
+    expect(sendPushToRolesAtLocation).toHaveBeenCalledTimes(1)
+    expect(sendPushToRolesAtLocation.mock.calls[0][2].body).toContain('got the holding message')
   })
 
   it('a model SUCCESS still replies normally (no handoff)', async () => {

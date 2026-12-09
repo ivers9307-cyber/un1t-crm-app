@@ -79,13 +79,12 @@ export async function recordUsage(evt, { db } = {}) {
         ...(evt.usage.cache_creation ? { cache_creation_1h_input_tokens: evt.usage.cache_creation.ephemeral_1h_input_tokens || 0 } : {}),
       },
     })
-    if (error && process.env.NODE_ENV !== 'production') {
-      console.error('[usage] insert failed:', error.message)
-    }
+    // AIDOOR.1 — logged in production too. The spend caps and the wallet read
+    // this table and fail open, so a write that is refused under-counts spend
+    // and nothing else says so.
+    if (error) logError('usage', 'token usage insert failed', { source: evt.source, model: evt.model, error: error.message })
   } catch (e) {
-    if (process.env.NODE_ENV !== 'production') {
-      console.error('[usage] recordUsage swallowed:', e?.message || e)
-    }
+    logError('usage', 'recordUsage swallowed', { source: evt?.source, error: e?.message || String(e) })
   }
 }
 

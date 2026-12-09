@@ -35,6 +35,12 @@ vi.mock('@/lib/webhook-events', () => ({
   WEBHOOK_PROVIDERS: { WHATSAPP: 'whatsapp' },
 }))
 vi.mock('@/lib/agent/auto-reply', () => ({ maybeAutoReply: vi.fn(async () => ({ handled: false })) }))
+// MIAKEEP.1 — a message that could not be saved is parked for replay (its own
+// test: route.unsaved.test.js). Parked successfully here, so Meta still gets 200.
+vi.mock('@/lib/whatsapp-inbound-keep', async (importOriginal) => ({
+  ...(await importOriginal()),
+  keepUnsavedInbound: vi.fn(async () => true),
+}))
 vi.mock('@/lib/agent/welcome-greeting', () => ({ maybeSendWelcomeGreeting: vi.fn() }))
 vi.mock('@/lib/whatsapp-template-events', () => ({ applyTemplateEvent: vi.fn(async () => ({ template: null, notify: null })) }))
 // NOTE (WA-COEX.7): this EMPTY set is why the unreachable account_update branch went
@@ -58,6 +64,7 @@ import { POST } from './route'
 import { createServerClient } from '@/lib/supabase'
 import { resolveWhatsAppNumberByPhoneNumberId } from '@/lib/whatsapp-config'
 import { maybeAutoReply } from '@/lib/agent/auto-reply'
+import { keepUnsavedInbound } from '@/lib/whatsapp-inbound-keep'
 import { parseConsentKeyword, pickInboundContact } from '@/lib/whatsapp'
 import { applyWhatsappConsentKeyword } from '@/lib/whatsapp-consent'
 import { ingestCoexistenceMessage, syncContactMatchOnly } from '@/lib/whatsapp-coexistence-ingest'
@@ -307,6 +314,10 @@ describe('POST /api/webhooks/whatsapp — inbound persistence guards', () => {
     expect(res.status).toBe(200)
 
     expect(maybeAutoReply).not.toHaveBeenCalled()
+    // MIAKEEP.1 — and the message is parked, with the database's reason.
+    expect(keepUnsavedInbound).toHaveBeenCalledWith(failDb, expect.objectContaining({
+      reason: 'insert_failed: violates check constraint',
+    }))
     expect(errSpy).toHaveBeenCalledWith(
       expect.stringContaining('inbound message insert failed'),
       expect.anything(), expect.anything(),
