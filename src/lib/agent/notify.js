@@ -12,6 +12,7 @@
 // throughout — a send hiccup never breaks the approval.
 
 import { conversationAddress } from '@/lib/whatsapp-address'
+import { stampAutomatedSend } from '@/lib/inbox-automated-send'
 import { stripEmDashes } from './core'
 import { formatMoneyMinor } from '@/lib/money-format'
 import { resolveAgentSettings } from './settings-resolve'
@@ -226,6 +227,9 @@ export async function sendAgentThreadMessage(db, { channel, conversationId, text
         sent_at: new Date().toISOString(),
       })
       if (insertError) console.error('[agent][notify] failed to record WhatsApp confirmation (history will be incomplete):', insertError.message)
+      // WAITFLAG.1 — shown as the thread's last message only when no customer
+      // is waiting; a booking outcome never answers somebody's question.
+      await stampAutomatedSend(db, { conversationId, text })
       return { sent: true }
     }
 

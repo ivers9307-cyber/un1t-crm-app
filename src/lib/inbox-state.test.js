@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  inboundPatch, staffReplyPatch, agentReplyPatch, handoffRequestPatch,
+  inboundPatch, inboundStartsWait, staffReplyPatch, agentReplyPatch, handoffRequestPatch,
   completePatch, handBackPatch, snoozePatch, unsnoozePatch,
 } from './inbox-state.js'
 
@@ -55,5 +55,37 @@ describe('inbox-state patch builders', () => {
     })
     expect(snoozePatch({ untilIso: NOW, userId: 'u1' }).snooze_note).toBeNull()
     expect(unsnoozePatch()).toEqual(SNOOZE_NULLS)
+  })
+})
+
+// WAITFLAG.1
+describe('inboundStartsWait — which customer messages ask something of a person', () => {
+  it.each(['text', 'image', 'audio', 'document', 'button', 'interactive', 'location', undefined])('a %s message does', (messageType) => {
+    expect(inboundStartsWait({ messageType })).toBe(true)
+  })
+  it.each(['reaction', 'request_welcome'])('a %s does not', (messageType) => {
+    expect(inboundStartsWait({ messageType })).toBe(false)
+  })
+  it('a booking Flow that was taken and acknowledged does not', () => {
+    expect(inboundStartsWait({ messageType: 'interactive', flowTaken: true })).toBe(false)
+  })
+  it('a consent keyword does not', () => {
+    expect(inboundStartsWait({ messageType: 'text', consentKeyword: true })).toBe(false)
+  })
+  it('with nothing known, a message does', () => {
+    expect(inboundStartsWait()).toBe(true)
+  })
+})
+
+describe('inboundPatch — a stamp is kept only while the thread is still waiting (WAITFLAG.1)', () => {
+  const OLD = '2026-11-01T08:00:00.000Z'
+  it('keeps it when the last message was the customer\'s', () => {
+    expect(inboundPatch({ customer_waiting_since: OLD, last_message_direction: 'inbound' }, NOW).customer_waiting_since).toBe(OLD)
+  })
+  it('drops it when the last message was ours: a send forgot to clear it', () => {
+    expect(inboundPatch({ customer_waiting_since: OLD, last_message_direction: 'outbound' }, NOW).customer_waiting_since).toBe(NOW)
+  })
+  it('keeps it when the caller does not say (the Instagram reader)', () => {
+    expect(inboundPatch({ customer_waiting_since: OLD }, NOW).customer_waiting_since).toBe(OLD)
   })
 })

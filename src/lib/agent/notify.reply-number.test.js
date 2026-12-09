@@ -5,6 +5,7 @@
 // Fictional ids only: the repo is public.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/inbox-automated-send', () => ({ stampAutomatedSend: vi.fn(async () => ({ stamped: true })) }))
 vi.mock('@/lib/whatsapp', () => ({
   sendTextMessage: vi.fn(async () => ({ messageId: 'wamid.CONF1' })),
   isWindowOpen: vi.fn(() => true),
@@ -12,6 +13,7 @@ vi.mock('@/lib/whatsapp', () => ({
 
 import { sendAgentThreadMessage } from './notify'
 import { sendTextMessage } from '@/lib/whatsapp'
+import { stampAutomatedSend } from '@/lib/inbox-automated-send'
 
 const CONV = 'c0000000-0000-4000-8000-000000000001'
 const LOC = 'a0000000-0000-4000-8000-000000000001'
@@ -43,5 +45,15 @@ describe('sendAgentThreadMessage (WhatsApp) — the reply number', () => {
     const out = await sendAgentThreadMessage(db, { channel: 'whatsapp', conversationId: CONV, text: 'You are booked in.' })
     expect(out).toEqual({ sent: true })
     expect(sendTextMessage).toHaveBeenCalledWith('15555550100', 'You are booked in.', { locationId: LOC, replyInConversation: CONV })
+  })
+
+  // WAITFLAG.1 — a booking notice is an automated send: it reaches the thread's
+  // "last message" only through stampAutomatedSend, which leaves a waiting
+  // customer in the queue. It never writes the direction itself.
+  it('hands the thread stamp to stampAutomatedSend after the send', async () => {
+    const db = fakeDb()
+    await sendAgentThreadMessage(db, { channel: 'whatsapp', conversationId: CONV, text: 'You are booked in.' })
+    expect(stampAutomatedSend).toHaveBeenCalledTimes(1)
+    expect(stampAutomatedSend).toHaveBeenCalledWith(db, { conversationId: CONV, text: 'You are booked in.' })
   })
 })
