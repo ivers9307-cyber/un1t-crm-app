@@ -201,6 +201,18 @@ describe('MIABURST.1: one answer to a burst', () => {
     expect(calls.filter((c) => c.op === 'late-read')).toHaveLength(2)
   })
 
+  it('MIAREVIEW.1: the decision row keeps how an action ended, and nothing for a read', async () => {
+    executeAccountTool.mockImplementation(async (name) => (name === 'request_pause' ? { requested: true, kind: 'pause' } : { membership: 'Foundation' }))
+    vi.stubGlobal('fetch', model(toolUse('get_my_membership'), toolUse('request_pause'), text('I have passed your pause to the team.')))
+    const adapter = makeAdapter()
+    const calls = []
+    await runChannelAgent(burstDb({ historyReads: [[A]], lateReads: [[]], calls }), adapter, ctx)
+
+    const tools = calls.find((c) => c.table === 'agent_decisions' && c.op === 'insert').row.meta.tools
+    expect(tools.map((t) => [t.name, t.outcome])).toEqual([['get_my_membership', undefined], ['request_pause', 'queued']])
+    expect(tools[0]).not.toHaveProperty('outcome')
+  })
+
   it('a customer who keeps typing is answered after one wait: the second draft is sent whatever arrives', async () => {
     vi.stubGlobal('fetch', model(text('Tomorrow at 7 has space.'), text('Thursday at 7 has space.')))
     const adapter = makeAdapter()

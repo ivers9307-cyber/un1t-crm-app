@@ -6,6 +6,7 @@
 import { logWarn } from '@/lib/log'
 import { compactTurnMeasure } from './turn-measure'
 import { isHandoffCategory } from './handoff-category'
+import { ACTION_OUTCOMES } from './action-status'
 
 // Mig 444 caps — the meta column is a debug trace, not an archive: a runaway
 // tool input (a pasted essay reaching save_lead_details) must not balloon the
@@ -47,9 +48,13 @@ export function compactDecisionMeta(trace = {}, at = {}) {
       }
       // MIAHATCH.6 — a purchase tool's intent (mia_purchase_intents.id), so a
       // payment link can be traced back to the turn that sent it. An id only.
-      return typeof t.intentId === 'string' && t.intentId
+      const row = typeof t.intentId === 'string' && t.intentId
         ? { name: String(t.name || 'unknown'), input, intent_id: t.intentId.slice(0, 64) }
         : { name: String(t.name || 'unknown'), input }
+      // MIAREVIEW.1 — how an action ended, one of four fixed words; absent
+      // for a read. The nightly reviewer reads it beside what she said.
+      if (ACTION_OUTCOMES.includes(t.outcome)) row.outcome = t.outcome
+      return row
     })
     if (tools.length > META_MAX_TOOLS) meta.tools_truncated = tools.length
   }

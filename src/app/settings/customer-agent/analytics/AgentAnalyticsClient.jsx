@@ -8,6 +8,8 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import CouldNotAnswer from './CouldNotAnswer'
+import ReviewFlagCounts from './ReviewFlagCounts'
+import { reviewFlagLabel } from '@/lib/agent/review-flags'
 import { ChevronLeft, Bot, TrendingUp, MessageCircle, UserCheck, ArrowUpRight, CalendarCheck, Ban, Send, Hourglass } from 'lucide-react'
 
 const WINDOWS = [7, 30, 90]
@@ -122,7 +124,7 @@ export default function AgentAnalyticsClient() {
                         <span className="font-medium text-un1t-text">
                           {r.score != null ? `${r.score}/5` : 'flagged'}
                           {(r.flags || []).length > 0 && (
-                            <span className="ml-2 text-xs text-amber-700">{r.flags.join(' · ')}</span>
+                            <span className="ml-2 text-xs text-amber-700">{r.flags.map(reviewFlagLabel).join(' · ')}</span>
                           )}
                         </span>
                         <span className="flex items-center gap-1 text-xs text-un1t-subtle">
@@ -141,6 +143,9 @@ export default function AgentAnalyticsClient() {
               </p>
             </section>
           )}
+
+          {/* MIAREVIEW.1 — the reviewer's fixed flags, counted. */}
+          <ReviewFlagCounts counts={data.review_flags} />
 
           {/* MIAGAPS.1 — handoffs by fixed kind, and what she had no fact for. */}
           <CouldNotAnswer list={data.could_not_answer} categories={data.handoff_categories} />

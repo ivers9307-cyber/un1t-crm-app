@@ -6,6 +6,7 @@ import { summariseChannel, mergeSummaries, containmentRate, rankTopics, summaris
 import { selectAll } from '@/lib/select-all'
 import { readCategorisedHandoffs, summariseHandoffs, handoffReadSince } from '@/lib/agent/could-not-answer'
 import { logError } from '@/lib/log'
+import { countReviewFlags } from '@/lib/agent/review-flags'
 
 // RADAR-AGENT — operator analytics feed (plan §4e). Manager+ at the
 // active location. Read-only: aggregates the agent's own WhatsApp +
@@ -129,6 +130,24 @@ export async function GET(request) {
     .filter(r => (r.score || 5) <= 2 || (Array.isArray(r.flags) && r.flags.length))
     .slice(0, 20)
 
+  // MIAREVIEW.1 — how often each of the reviewer's thirteen fixed flags was
+  // filed in the window. Its own paged read: the list above is the worst
+  // hundred, not all of them. A review filed before the list carries free-text
+  // labels and adds nothing. A read that fails leaves null, so the page draws
+  // no section: never a zero that was not read.
+  let reviewFlags = null
+  try {
+    const allReviews = await selectAll((from, to) => db.from('agent_conversation_reviews')
+      .select('id, flags')
+      .eq('location_id', locationId)
+      .gte('created_at', since)
+      .order('id', { ascending: true })
+      .range(from, to))
+    reviewFlags = countReviewFlags(allReviews)
+  } catch (err) {
+    logError('agent-analytics', 'review flags could not be read', { locationId, err })
+  }
+
   // MIA-BOARD.4 — handoff reasons, straight from the decision log. The model
   // writes a one-line summary whenever Mia hands off; mechanical silences
   // (handed_off, agent_paused, …) are filtered out. This is the
@@ -171,6 +190,7 @@ export async function GET(request) {
     topics: rankTopics(combined.topics),
     escalations,
     flagged_reviews: flaggedReviews,
+    review_flags: reviewFlags,
     handoff_reasons: handoffReasons,
     handoff_categories: handoffKinds.handoff_categories,
     could_not_answer: handoffKinds.could_not_answer,

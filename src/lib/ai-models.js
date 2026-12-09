@@ -29,7 +29,7 @@
 // price (the API's standing rule).
 
 /** The day this list was last checked against Anthropic's model reference. */
-export const MODELS_CHECKED_ON = '2026-12-07'
+export const MODELS_CHECKED_ON = '2026-12-08'
 
 /** Request shapes a model answers with a 400. */
 export const REFUSES = Object.freeze({
@@ -46,6 +46,14 @@ export const REFUSES = Object.freeze({
 const model = (m) => Object.freeze({ ...m, refuses: Object.freeze(m.refuses || []) })
 
 export const AI_MODELS = Object.freeze({
+  'claude-opus-5-5': model({
+    label: 'Claude Opus 5.5',
+    inputCents: 400,
+    outputCents: 2000,
+    cacheReadCents: 20,
+    retiresOn: null,
+    refuses: [REFUSES.BUDGET_TOKENS, REFUSES.SAMPLING_PARAMETERS, REFUSES.THINKING_DISABLED, REFUSES.FORCED_TOOL_CHOICE],
+  }),
   'claude-sonnet-5-5': model({
     label: 'Claude Sonnet 5.5',
     inputCents: 200,
@@ -77,8 +85,14 @@ export const AI_MODELS = Object.freeze({
  * test checks it).
  */
 export const MODEL_FOR = Object.freeze({
-  /** Mia's replies, her nightly reviewer and the "which studio" classifier. */
+  /** Mia's replies and the "which studio" classifier. */
   mia: 'claude-sonnet-5',
+  /**
+   * The nightly reviewer that marks Mia's conversations (MIAREVIEW.1). On
+   * purpose NOT the model she runs on: a reviewer on her own model shares her
+   * blind spots. When `mia` moves up, check this is still the stronger one.
+   */
+  miaReview: 'claude-opus-5-5',
   /** Mia's follow-up messages. */
   followups: 'claude-sonnet-5',
   /** The suggested answer on a membership request. */

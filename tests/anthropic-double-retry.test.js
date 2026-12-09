@@ -41,9 +41,14 @@ describe('one retry per call to Claude', () => {
     expect(both).toEqual([])
   })
 
-  it("Mia's loop is the one outside the door that uses the shared rules", () => {
-    const users = files.filter((f) => f.name !== DOOR && importsRules(f.src)).map((f) => f.name)
-    expect(users).toEqual(['lib/agent/auto-reply.js'])
+  // Two files keep a loop of their own, because each retries on more than the
+  // door can see: Mia's turn (a cut-off answer, a tool error) and the nightly
+  // reviewer (an answer cut off by the token limit, or one that cannot be
+  // read). Both take "is this status worth another try" from the shared
+  // rules, and the test above keeps both from also asking the door to retry.
+  it('the loops outside the door that use the shared rules are the two listed', () => {
+    const users = files.filter((f) => f.name !== DOOR && importsRules(f.src)).map((f) => f.name).sort()
+    expect(users).toEqual(['lib/agent/auto-reply.js', 'lib/agent/review.js'])
   })
 
   // The Hyrox generator keeps a direct call as the fallback of its injectable

@@ -92,7 +92,7 @@ import { maybeSendVoiceReply, voiceReplyPossible, waitForVoiceNoteDelivery } fro
 import { studiosOfContact } from '@/lib/contact-studios'
 import { isBsuid } from '@/lib/whatsapp-address'
 import { agentReplyPatch, handoffRequestPatch } from '@/lib/inbox-state'
-import { withActionOutcome } from './action-status'
+import { withActionOutcome, actionOutcome } from './action-status'
 import { openRequestsBlockFor } from './open-requests'
 import { mayDropDraft } from './draft-drop'
 
@@ -1467,6 +1467,12 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
             // VOICEREPLY.1 — a booking, move or cancel that went through picks
             // the booking voice for a voice reply.
             if (trace.tools.length) trace.tools[trace.tools.length - 1].succeeded = toolResultSucceeded(block.name, result)
+            // MIAREVIEW.1 — how an action ended (done, queued, refused,
+            // failed), kept on the trace so the nightly reviewer can check
+            // what she then told the customer against it. The same word the
+            // model is given (withActionOutcome, below); nothing for a read.
+            const endedAs = actionOutcome(block.name, result)
+            if (endedAs && trace.tools.length) trace.tools[trace.tools.length - 1].outcome = endedAs
             if (block.name === 'book_class' && result?.no_credits === true) {
               noCreditsHandoff = true
             }
