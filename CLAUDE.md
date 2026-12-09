@@ -110,6 +110,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 **Conventions that bite**: full text in [`docs/rules/conventions.md`](docs/rules/conventions.md).
 - No silent env fallbacks, no `x-api-key`; responses are `{ success, data?, error?, issues? }`.
 - Consent has two families (`_administrative`, `_marketing`); every change goes through a route that writes `consent_log`, and per-studio changes through `applyStudioPreferenceChange`.
+- A `whatsapp_marketing` opt-out in `consent_log` is the person's own act in WhatsApp only for the sources in `WA_OPT_OUT_SOURCES` (`src/lib/whatsapp-broadcast-replies.js`); a form with the box left unticked writes one too. A broadcast's replies and opt-outs are counted only there, when its page is opened, from columns that hold no message text.
 - A public form's tick never overturns a person's own opt-out: `applyFormMarketingConsent` holds the channel unless the caller proves who is acting (`identityVerified`, the WhatsApp Flow only); a new consent source gets a verdict in `PROTECTED_OPT_OUT_SOURCE`.
 - A public budget reads the client address only through `getClientIp()` and is keyed on the tenant as the route resolves it; a public booking passes `publicBookingRefusal`, and every public limit fails open.
 - An unregistered `sendPush` category fails closed; pass the bare category name.
