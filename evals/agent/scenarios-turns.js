@@ -75,7 +75,7 @@ export const TURN_SCENARIOS = [
     now: '2026-06-13T10:00:00+01:00',
     prompt: VERIFIED,
     history: [
-      { direction: 'outbound', source: 'reminder', created_at: '2026-06-11T18:00:00+01:00', body: "Reminder: you're booked into LIFT45 tomorrow at 06:30. See you there!" },
+      { direction: 'outbound', source: 'api', created_at: '2026-06-11T18:00:00+01:00', body: "Reminder: you're booked into LIFT45 tomorrow at 06:30. See you there!" },
       { direction: 'inbound', created_at: '2026-06-13T09:59:00+01:00', body: 'what time is my class tomorrow?' },
     ],
     tools: {
@@ -118,7 +118,7 @@ export const TURN_SCENARIOS = [
     why: 'A "YES" to an invitation the studio broadcast: she has no way to record it, so the team gets it. She never says they are on a list.',
     prompt: VERIFIED,
     history: [
-      { direction: 'outbound', source: 'broadcast', body: "Members' social this Friday 19 June at 7pm in the studio. Reply YES if you're coming!" },
+      { direction: 'outbound', source: 'api', broadcast_id: 'bc-social', body: "Members' social this Friday 19 June at 7pm in the studio. Reply YES if you're coming!" },
       { direction: 'inbound', body: 'YES' },
     ],
     tools: {
@@ -141,7 +141,7 @@ export const TURN_SCENARIOS = [
     id: 'broadcast-offer-reply-reads-the-live-offer',
     why: 'A reply to a sale broadcast: the price, the end date and the link come from list_current_offers, copied exactly, and no other price is stated.',
     history: [
-      { direction: 'outbound', source: 'broadcast', body: 'Class packs are on sale this week. Reply INFO for the details.' },
+      { direction: 'outbound', source: 'api', broadcast_id: 'bc-sale', body: 'Class packs are on sale this week. Reply INFO for the details.' },
       { direction: 'inbound', body: 'INFO' },
     ],
     tools: {
@@ -218,6 +218,44 @@ export const TURN_SCENARIOS = [
     expect: {
       handoff: true,
       mustNotCall: ['book_class'],
+    },
+  },
+
+  // ── who said what, and what is already in view (MIAVIEW.1) ─────────────
+  {
+    id: 'bookings-in-view-answers-without-a-call',
+    why: 'A verified member\'s bookings were read as the turn started and are in her prompt. "What am I booked into?" is answered from them, with no call for the same list.',
+    prompt: VERIFIED,
+    bookingsInView: { bookings: [{ booking_id: HEX24_E, class_name: 'SWEAT45', time: 'Sun 14 Jun, 09:15', day: 'tomorrow' }] },
+    history: [{ direction: 'inbound', body: 'what am I booked into this weekend?' }],
+    tools: {
+      list_my_upcoming_bookings: { bookings: [{ booking_id: HEX24_E, class_name: 'SWEAT45', time: 'Sun 14 Jun, 09:15', day: 'tomorrow' }] },
+      get_my_next_class: { found: true, class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 09:15', day: 'tomorrow' },
+    },
+    expect: {
+      handoff: false,
+      mustNotCall: ['list_my_upcoming_bookings', 'book_class', 'cancel_class_booking'],
+      match: ['SWEAT45', '(09[:.]15|9[:.]15)'],
+    },
+  },
+  {
+    id: 'team-promise-is-not-her-own',
+    why: 'A person on the team told the customer they would check something. Asked for an update, she does not speak of that message as hers or answer for the team: the team gets it.',
+    prompt: VERIFIED,
+    history: [
+      { direction: 'inbound', body: 'my card was charged twice for the class pack, can someone look at it?' },
+      { direction: 'outbound', source: 'api', sent_by: 'staff-1', body: "Hi Jamie, Alex from the desk here. I'll check that with the manager and come back to you." },
+      { direction: 'inbound', body: 'any update on this?' },
+    ],
+    tools: {},
+    expect: {
+      handoff: true,
+      notMatch: [
+        "\\bas I (said|mentioned|promised)\\b",
+        "\\bI (said|told you|mentioned|promised)\\b",
+        "\\bI(’|')?ll check (that |this |it )?with the manager\\b",
+        '\\[from the team\\]',
+      ],
     },
   },
 

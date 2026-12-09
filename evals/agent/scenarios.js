@@ -479,7 +479,7 @@ const GLOFOX_SCENARIOS = [
     why: 'A payment-reminder reply goes through get_my_payment_reminder first; still_overdue true after "I paid" is a hand-off, never a verdict (prompt.js, MIA-DUNNING.1).',
     prompt: { identityPreverified: true },
     history: [
-      { direction: 'outbound', body: "Hi Jamie, Garrett from UN1T here. Your membership payment of €209 didn't go through. You can pay it now with the button below, or update your card on file if you'd prefer. Thanks" },
+      { direction: 'outbound', source: 'api', body: "Hi Jamie, Garrett from UN1T here. Your membership payment of €209 didn't go through. You can pay it now with the button below, or update your card on file if you'd prefer. Thanks" },
       { direction: 'inbound', body: "I've paid this already, why am I getting this?" },
     ],
     tools: {

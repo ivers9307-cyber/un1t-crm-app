@@ -95,6 +95,7 @@ import { isBsuid } from '@/lib/whatsapp-address'
 import { agentReplyPatch, handoffRequestPatch } from '@/lib/inbox-state'
 import { withActionOutcome, actionOutcome } from './action-status'
 import { openRequestsBlockFor } from './open-requests'
+import { bookingsInViewBlockFor, BOOKINGS_IN_VIEW_TOOL } from './bookings-in-view'
 import { mayDropDraft } from './draft-drop'
 import { createPrefixWatch } from './thinking-prefix'
 
@@ -864,6 +865,8 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
       answeredThroughIso,
       // MIAHISTORYDATES.1 — earlier days carry their date, on the studio's clock.
       zone,
+      // MIAVIEW.1 — a studio message that was not hers says whose it was.
+      channel: adapter.name,
     })
     if (historyReason) return { handled: false, reason: historyReason, ...(trailing ? { trailing } : {}) }
 
@@ -1229,6 +1232,19 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
     // MIAFIX.1 (8) — the organisation's other studios, read once per turn
     // (null on a failed read, logged: the turn goes without their links).
     let orgStudioLinks
+    // The plan's own prompt options, kept so the system can be built again
+    // from the same plan when only systemOpts changed (MIAVIEW.1).
+    let planExtra = null
+    const buildSystem = () => {
+      const otherStudiosBlock = otherStudiosBlockFor(orgStudioLinks, plan)
+      const studioChoiceBlock = buildStudioChoiceBlock(plan.studioChoices)
+      system = buildCachedSystem({
+        ...(planExtra && !plan.sameAsToday ? { ...systemOpts, ...planExtra } : systemOpts),
+        ...(otherStudiosBlock ? { otherStudiosBlock } : {}),
+        ...(studioChoiceBlock ? { studioChoiceBlock } : {}),
+        bookingFlow: toolCtx.bookingFlow?.offered === true,
+      })
+    }
     const settleTurn = async ({ keepIfKey } = {}) => {
       let next = await resolveTurnPlan(planArgs(), actionStudios)
       if (keepIfKey !== undefined && planKey(next) === keepIfKey) {
@@ -1246,16 +1262,48 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
       }
       applyPlan(next)
       if (orgStudioLinks === undefined) orgStudioLinks = await readOrgStudioLinks(db, { organizationId: loc?.organization_id || null, threadLocationId: locationId }, actionStudios)
-      const otherStudiosBlock = otherStudiosBlockFor(orgStudioLinks, next)
-      const studioChoiceBlock = buildStudioChoiceBlock(next.studioChoices)
-      system = buildCachedSystem({
-        ...(extra && !next.sameAsToday ? { ...systemOpts, ...extra } : systemOpts),
-        ...(otherStudiosBlock ? { otherStudiosBlock } : {}),
-        ...(studioChoiceBlock ? { studioChoiceBlock } : {}),
-        bookingFlow: toolCtx.bookingFlow?.offered === true,
-      })
+      planExtra = extra
+      buildSystem()
     }
     await settleTurn()
+
+    // MIAVIEW.1 — a member who is verified as the turn starts has their
+    // upcoming bookings read once, here, and put in the prompt's uncached
+    // suffix: half her replies used to spend a whole model round trip asking
+    // for this list. It is the tool's own executor behind the tool loop's own
+    // refusals (a member of another studio only, a tool this turn's studio
+    // cannot run), so nothing is shown that a call would not have returned.
+    // Never throws and never holds the turn longer than its own short wait;
+    // an answer that is not certain shows nothing and she calls the tool.
+    const bookingsInView = await bookingsInViewBlockFor({
+      verified: !!toolCtx.verifiedContactId,
+      offered: toolsForPlan(plan, { bookingFlow: toolCtx.bookingFlow?.offered === true }).some((t) => t?.name === BOOKINGS_IN_VIEW_TOOL),
+      locationId,
+      read: async () => {
+        if (BOOKING_SYSTEM_TOOL_NAMES.has(BOOKINGS_IN_VIEW_TOOL)
+          && toolCtx.memberStudios && !toolCtx.memberStudios.readFailed
+          && otherStudioOnly(toolCtx.memberStudios.studios, locationId)) return null
+        const execCtx = await executorCtxFor(BOOKINGS_IN_VIEW_TOOL, {}, toolCtx, actionStudios)
+        if (!execCtx || refuseToolForTurn(BOOKINGS_IN_VIEW_TOOL, execCtx)) return null
+        return executeBookingTool(BOOKINGS_IN_VIEW_TOOL, {}, execCtx)
+      },
+    })
+    if (bookingsInView) {
+      systemOpts.bookingsInViewBlock = bookingsInView
+      // The decision row says the list was in front of her, so a reply that
+      // names a booking without a tool call is not read as a guess.
+      trace.bookingsInView = true
+      buildSystem()
+    }
+    // The list belongs to the account and the studios it was read for. A
+    // verify or a studio choice later in the turn can change either, so the
+    // list is taken out and the system built again without it; from there she
+    // reads bookings with the tool. True when there was a list to take out.
+    const dropBookingsInView = () => {
+      if (!systemOpts.bookingsInViewBlock) return false
+      systemOpts.bookingsInViewBlock = null
+      return true
+    }
 
     // MIAASKSTUDIO.1 — choose_studio: match the name against this turn's
     // choices, keep it on the conversation, and re-plan with it. A failed
@@ -1278,7 +1326,7 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
         applyMemberStudios({ ...toolCtx.memberStudios, chosenLocationId: chosenStudioId })
       }
       trace.chosenStudioId = chosenStudioId
-      await settleTurn({ keepIfKey: planKey(plan) })
+      await settleTurn(dropBookingsInView() ? {} : { keepIfKey: planKey(plan) })
       return { chosen: match.name, message: `Saved: they mean ${match.name}. You now have ${match.name}'s tools: carry on with what they asked for.` }
     }
 
@@ -1528,8 +1576,9 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
                 // MIAHATCH.2 — and the tool block with it. A changed block, or
                 // a changed un1t studio or set of facts studios, sends its own
                 // tools AND matching system blocks from the next iteration; an
-                // unchanged plan keeps the system built once.
-                await settleTurn({ keepIfKey: planKey(plan) })
+                // unchanged plan keeps the system built once (unless the
+                // bookings list in it was read for the account before this one).
+                await settleTurn(dropBookingsInView() ? {} : { keepIfKey: planKey(plan) })
               }
             }
             // MIARESULT.1 — an action's result is shown to the model with how
@@ -2361,7 +2410,9 @@ export const whatsappAdapter = {
   conversationsTable: 'whatsapp_conversations',
   messagesTable: 'whatsapp_messages',
   // VOICENOTE.1 — WhatsApp rows carry the voice-note transcript (mig 808).
-  historyColumns: `${BASE_HISTORY_COLUMNS}, transcript, transcript_status, voice_kind`,
+  // MIAVIEW.1 — sent_by and broadcast_id decide a message's sender mark
+  // (sender-marks.js); only their presence is read, never the ids.
+  historyColumns: `${BASE_HISTORY_COLUMNS}, transcript, transcript_status, voice_kind, sent_by, broadcast_id`,
   nameColumn: 'wa_profile_name',
   pushCategory: AGENT_HANDOFF_PUSH_CATEGORY, // HANDOFFALERT.1
   handoffType: 'whatsapp_agent_handoff',

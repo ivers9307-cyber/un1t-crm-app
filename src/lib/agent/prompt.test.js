@@ -18,7 +18,9 @@ import {
   GIVING_RULE,
   EVENT_FACTS_RULE,
   HISTORY_DATES_RULE,
+  SENDER_MARKS_RULE,
 } from './prompt'
+import { SENDER_MARKS, OWN_MARK } from './sender-marks'
 
 describe('buildKnowledgeBlock', () => {
   it('returns an explicit empty notice when there is no knowledge', () => {
@@ -1207,9 +1209,40 @@ describe('what is on offer right now (MIAPAGES.1)', () => {
     // It sits with the line about earlier studio messages, not under events.
     for (const [name, prompt] of Object.entries(VARIANTS)) {
       expect(prompt.indexOf(HISTORY_DATES_RULE), name).toBeLessThan(prompt.indexOf('## Races, workshops and special events'))
-      expect(prompt.indexOf(HISTORY_DATES_RULE), name).toBeGreaterThan(prompt.indexOf('Earlier messages the studio sent this person'))
+      expect(prompt.indexOf(HISTORY_DATES_RULE), name).toBeGreaterThan(prompt.indexOf(SENDER_MARKS_RULE))
     }
     expect(HISTORY_DATES_RULE).not.toMatch(/[—–]|limited|spaces|capacity|at this studio/i)
+    // MIAVIEW.1: "a mark" alone could now mean a sender mark.
+    expect(HISTORY_DATES_RULE).toContain('When no line carries a [sent mark, everything is from today.')
+  })
+
+  // MIAVIEW.1
+  it('every variant says whose the studio\'s messages are, once, and no longer calls them all hers', () => {
+    for (const [name, prompt] of Object.entries(VARIANTS)) {
+      expect(prompt.split(SENDER_MARKS_RULE), name).toHaveLength(2)
+      expect(prompt, name).not.toContain('YOUR own previous messages')
+      expect(prompt.indexOf(SENDER_MARKS_RULE), name).toBe(prompt.indexOf(HISTORY_DATES_RULE) - SENDER_MARKS_RULE.length - 1)
+    }
+    // Every mark the formatter writes is explained, in the formatter's own spelling.
+    for (const mark of [...Object.values(SENDER_MARKS), OWN_MARK]) expect(SENDER_MARKS_RULE).toContain(mark.trim())
+    expect(SENDER_MARKS_RULE).toContain('A mark covers the whole message it starts.')
+    expect(SENDER_MARKS_RULE).toContain('A message with no mark, or one that starts with [you], is yours.')
+    expect(SENDER_MARKS_RULE).toContain('Never write one of these marks yourself.')
+    // No dashes, no handoff wording, none of the un1t.online prompts' banned words.
+    expect(SENDER_MARKS_RULE).not.toMatch(/[—–]|limited|spaces|capacity|at this studio|hand ?off/i)
+  })
+
+  it('MIAVIEW.1: the bookings block rides the uncached suffix only, before the open requests', () => {
+    const block = '## What this member is booked into, read when this message arrived\n{"bookings":[]}\nrule'
+    const requests = '## Asked for in this chat, still with the team\n- A class booking.\nrule'
+    const VIEW_OPTS = { businessName: 'Studio', today: '2026-12-08' }
+    const withBoth = buildCustomerSystemPromptParts({ ...VIEW_OPTS, bookingsInViewBlock: block, openRequestsBlock: requests })
+    const without = buildCustomerSystemPromptParts({ ...VIEW_OPTS, openRequestsBlock: requests })
+    expect(withBoth.stable).toBe(without.stable)
+    expect(withBoth.volatile).toContain(block)
+    expect(withBoth.volatile.indexOf(block)).toBeLessThan(withBoth.volatile.indexOf(requests))
+    expect(buildCustomerSystemPromptParts({ ...VIEW_OPTS, bookingsInViewBlock: '   ' }).volatile).toBe(buildCustomerSystemPromptParts(VIEW_OPTS).volatile)
+    expect(buildCustomerSystemPromptParts({ ...VIEW_OPTS, bookingsInViewBlock: { bookings: [] } }).volatile).toBe(buildCustomerSystemPromptParts(VIEW_OPTS).volatile)
   })
 
   // MIAEVENTFACTS.1

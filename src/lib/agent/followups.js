@@ -277,7 +277,7 @@ export function summariseThread(rows) {
 // readFailed and the next tick retries (both runners ride a 15-minute cron).
 export async function lastInboundFacts(db, conversationId) {
   const { data, error } = await db.from('whatsapp_messages')
-    .select('direction, source, sent_by, body, created_at, message_type, transcript, transcript_status')
+    .select('direction, source, sent_by, broadcast_id, body, created_at, message_type, transcript, transcript_status')
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false })
     .limit(15)
@@ -452,7 +452,11 @@ export async function studioOwnsWhatsAppNumber(db, locationId) {
 // Exported for tests (repo convention) — compose-effort.test.js asserts the
 // request body, which is how MIA-HYGIENE.2 caught this path running at the
 // API-default effort.
-export async function composeAgentText({ location, settings, historyRows, instruction, companyName, knowledge, membershipSource = null, bookings = true, bookingUrl = null, zone = DEFAULT_TZ }) {
+// MIAVIEW.1 — `channel` names the table the rows came from, so the studio's
+// messages that were not hers open with who sent them (sender-marks.js). A
+// caller passes it only when its read named source, sent_by and broadcast_id;
+// without it nothing is marked, as before.
+export async function composeAgentText({ location, settings, historyRows, instruction, companyName, knowledge, membershipSource = null, bookings = true, bookingUrl = null, zone = DEFAULT_TZ, channel = null }) {
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) return { error: 'no_api_key' }
   // CACHE.2 — cache the stable prefix (no tools on this path, so it caches the
@@ -474,7 +478,7 @@ export async function composeAgentText({ location, settings, historyRows, instru
   }, { cache: '5m' }) // MIATRACE.1: no conversation behind this call; see buildCachedSystem
   const messages = [
     // MIAHISTORYDATES.1 — a follow-up runs days after the history: date it.
-    ...formatHistoryForClaude(historyRows || [], { zone }),
+    ...formatHistoryForClaude(historyRows || [], { zone, channel }),
     { role: 'user', content: instruction },
   ]
   try {
@@ -507,7 +511,7 @@ export async function sendNudge(db, conv, location, settings, facts, zone, { ins
   const skip = (reason) => { skipLog(conv.id, reason); return { skipped: reason } }
   const branding = await getLocationBranding(db, location.id)
   const composed = await composeAgentText({
-    location, settings, historyRows: facts.rows, instruction, zone,
+    location, settings, historyRows: facts.rows, instruction, zone, channel: 'whatsapp',
     companyName: branding.companyName,
     knowledge: await loadAgentKnowledge(db, location.id),
     ...promptCapabilityFor(location, settings),
@@ -1174,7 +1178,7 @@ export async function runFirstClassCheckins(db, { nowMs = Date.now() } = {}) {
           const composed = await composeAgentText({
             location, settings, historyRows: facts.rows,
             instruction: checkinInstruction(className),
-            companyName: branding.companyName, knowledge, ...capability, zone,
+            companyName: branding.companyName, knowledge, ...capability, zone, channel: 'whatsapp',
           })
           if (composed.error) {
             console.warn('[radar-agent] checkin-skip', JSON.stringify({ contactId: contact.id, reason: composed.error }))

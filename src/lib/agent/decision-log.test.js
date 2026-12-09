@@ -193,6 +193,17 @@ describe('compactDecisionMeta handoff_category (MIAGAPS.1)', () => {
   })
 })
 
+describe('compactDecisionMeta bookings_in_view (MIAVIEW.1)', () => {
+  it('records that the list was shown, as a flag and nothing else', () => {
+    expect(compactDecisionMeta({ bookingsInView: true })).toEqual({ bookings_in_view: true })
+  })
+  it('omits it otherwise', () => {
+    expect(compactDecisionMeta({ bookingsInView: false })).toBeNull()
+    expect(compactDecisionMeta({ bookingsInView: '{"bookings":[]}' })).toBeNull()
+    expect(compactDecisionMeta({})).toBeNull()
+  })
+})
+
 describe('compactDecisionMeta tool_block (MIAHATCH.2)', () => {
   it('records the block name the turn sent', () => {
     expect(compactDecisionMeta({ iterations: 1, toolBlock: 'un1t_read' })).toEqual({ iterations: 1, tool_block: 'un1t_read' })

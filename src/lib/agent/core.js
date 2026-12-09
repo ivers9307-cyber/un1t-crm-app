@@ -6,6 +6,7 @@
 
 import { HANDOFF_PREFIX, OPTIONS_PREFIX, SKIP_PREFIX, NO_REPLY_PREFIX } from './prompt'
 import { splitHandoffReason } from './handoff-category'
+import { senderMarkOf, defuseTypedSenderMarks, stripReplySenderMarks, OWN_MARK } from './sender-marks'
 import { DEFAULT_TZ, dayStrIn } from '@/lib/location-time'
 import { dateLabel } from './event-date-label'
 import { isBsuid } from '@/lib/whatsapp-address'
@@ -383,7 +384,7 @@ const sentStamp = (dayKey, todayKey) => (dayKey === todayKey
   : `[sent ${dateLabel(dayKey)}${dayKey.slice(0, 4) === todayKey.slice(0, 4) ? '' : ` ${dayKey.slice(0, 4)}`}] `)
 
 export function sanitizeInboundText(s) {
-  return String(s ?? '')
+  return defuseTypedSenderMarks(String(s ?? ''))
     .replace(SENT_STAMP_RE, 'sent $1 ')
     .replace(SPOOFED_SYSTEM_MARKER, 'studio system')
     .replace(SPOOFED_SENTINEL, (m) => m.replace(/[[\]]/g, ''))
@@ -425,6 +426,9 @@ export function formatHistoryForClaude(rows, opts = {}) {
   const maxMessages = opts.maxMessages ?? 20
   const recent = (rows || []).slice(-maxMessages)
   const mapped = []
+  // MIAVIEW.1 — only a caller that names the channel gets sender marks: its
+  // read must carry the columns the mark is decided from (sender-marks.js).
+  const channel = opts.channel ?? null
   const nowMs = opts.nowMs ?? Date.now()
   const todayKey = opts.zone ? dayStrIn(new Date(nowMs), opts.zone) : null
   const dayKeyOf = (row) => {
@@ -458,6 +462,15 @@ export function formatHistoryForClaude(rows, opts = {}) {
       const t = r.message_type && r.message_type !== 'text' ? r.message_type : 'message'
       text = `[${t}]`
     }
+    // MIAVIEW.1 — a studio message that was not hers says whose it was. The
+    // date stamp, when there is one, goes in front of it.
+    // Her own message straight after a marked one in the same turn opens
+    // with "[you]", so the marked message is seen to end there.
+    const senderMark = senderMarkOf(stored, channel)
+    const prev = mapped[mapped.length - 1]
+    const afterMarked = !senderMark && role === 'assistant' && prev?.role === role && prev.lastMarked === true
+    if (senderMark) text = `${senderMark}${text}`
+    else if (afterMarked) text = `${OWN_MARK}${text}`
     if (spansDays) {
       const sentKey = dayKeyOf(stored)
       if (sentKey) text = `${sentStamp(sentKey > todayKey ? todayKey : sentKey, todayKey)}${text}`
@@ -467,8 +480,10 @@ export function formatHistoryForClaude(rows, opts = {}) {
     const last = mapped[mapped.length - 1]
     if (last && last.role === role) {
       last.content += `\n${text}`
+      if (senderMark) last.marked = true
+      last.lastMarked = !!senderMark
     } else {
-      mapped.push({ role, content: text })
+      mapped.push({ role, content: text, ...(senderMark ? { marked: true } : {}), lastMarked: !!senderMark })
     }
   }
   // Anthropic requires the first turn to be a user turn. But a thread that
@@ -480,17 +495,25 @@ export function formatHistoryForClaude(rows, opts = {}) {
   // preamble so the conversation flows. (Also covers the case where the
   // maxMessages window happens to start on an assistant turn mid-thread.)
   const leading = []
+  let leadingMarked = false
   while (mapped.length && mapped[0].role !== 'user') {
-    leading.push(mapped.shift().content)
+    const first = mapped.shift()
+    leading.push(first.content)
+    if (first.marked) leadingMarked = true
   }
   if (leading.length && mapped.length) {
     const prior = leading.join('\n')
+    // MIAVIEW.1 — "your earlier message" is only true when she wrote it. An
+    // opener that carries a sender mark is the studio's, and the mark says whose.
+    const whose = leadingMarked
+      ? `What the studio sent this customer before, which they are now replying to (the mark at the start of a line says who sent it)`
+      : `Your earlier message${leading.length > 1 ? 's' : ''} to this customer, which they are now replying to`
     mapped[0] = {
       role: 'user',
-      content: `(Context — the conversation so far. Your earlier message${leading.length > 1 ? 's' : ''} to this customer, which they are now replying to:\n"${prior}"\nContinue that conversation naturally — don't reintroduce yourself or re-ask what you already asked.)\n\n${mapped[0].content}`,
+      content: `(Context — the conversation so far. ${whose}:\n"${prior}"\nContinue that conversation naturally — don't reintroduce yourself or re-ask what you already asked.)\n\n${mapped[0].content}`,
     }
   }
-  return mapped
+  return mapped.map(({ role, content }) => ({ role, content }))
 }
 
 /**
@@ -560,7 +583,7 @@ function isAfterIso(a, b) {
  *   and type, never its body, so a cause other than STOP is measurable.
  */
 export function buildReplyTurnMessages(rows, opts = {}) {
-  const { maxMessages = 20, answeredThroughIso = null, zone = null, nowMs } = opts
+  const { maxMessages = 20, answeredThroughIso = null, zone = null, nowMs, channel = null } = opts
   let ordered = rows || []
   if (answeredThroughIso) {
     const late = ordered.filter((r) => isReplyWorthyInbound(r) && r.created_at && isAfterIso(r.created_at, answeredThroughIso))
@@ -577,7 +600,7 @@ export function buildReplyTurnMessages(rows, opts = {}) {
         : [...rest.slice(0, anchor + 1), ...late, ...rest.slice(anchor + 1)]
     }
   }
-  const messages = formatHistoryForClaude(ordered, { maxMessages, zone, nowMs })
+  const messages = formatHistoryForClaude(ordered, { maxMessages, zone, nowMs, channel })
   if (messages.length === 0) return { messages: [], reason: 'no_history' }
   // The newest turn is the studio's (a STOP/START acknowledgement, a staff
   // send, a template, a Mia reply that already followed the missed message)
@@ -765,7 +788,8 @@ export function stripEmDashes(s) {
 
 export function parseAgentResponse(raw) {
   // MIAHISTORYDATES.1 — a date stamp copied out of history is never the customer's to see.
-  let text = String(raw || '').replace(REPLY_SENT_STAMP_RE, '$1').trim()
+  // MIAVIEW.1 — nor is a sender mark. Twice: a line can open with both.
+  let text = stripReplySenderMarks(stripReplySenderMarks(String(raw || '').replace(REPLY_SENT_STAMP_RE, '$1')).replace(REPLY_SENT_STAMP_RE, '$1')).trim()
   // Detect the sentinel ANYWHERE, not just at the start — if the model
   // emits a sentence before it (occasionally happens), we must still hand
   // off rather than leak the raw "[[HANDOFF]] reason" to the customer.
