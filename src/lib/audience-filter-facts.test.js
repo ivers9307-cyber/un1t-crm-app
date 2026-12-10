@@ -1,9 +1,17 @@
 // AUDFACTS.1 — the fact fields: current member, bought within, attended
 // between, sent a campaign / broadcast.
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { MEMBER_STATUSES } from './person-accounts'
+
+// PACKHOLD.2 — the pipeline boards' reader of the class packs bought on the
+// offers page, wrapped so a test can see that the loader went through it. It
+// behaves exactly as the real one.
+vi.mock('@/lib/pipeline-pack-purchases', async (original) => {
+  const actual = await original()
+  return { ...actual, loadPackPurchasesForLocation: vi.fn(actual.loadPackPurchasesForLocation) }
+})
 
 import {
   resolveVirtualIdSets, applyAudienceFilter, applyAudienceFilterAsync, validateAudienceFilter, InvalidAudienceFilterError,
@@ -14,6 +22,7 @@ import {
   campaignSentIds, broadcastSentIds, EMAIL_SENT_STATUSES, WHATSAPP_SENT_STATUSES, GLOFOX_MEMBER_STATUSES,
   smallGlofoxPackAmounts, MIN_PACK_CLASSES, contactListIds, classPackHolderIds,
 } from './audience-fact-loaders'
+import { loadPackPurchasesForLocation } from '@/lib/pipeline-pack-purchases'
 
 const STILLORGAN = 'a0000000-0000-4000-8000-000000000001'
 const HATCH = 'a0000000-0000-4000-8000-000000000002'
@@ -25,8 +34,9 @@ const LOCATIONS = [
 
 // A recording fake: `tables[name]` is (filters) => rows. Every chained call is
 // recorded; a paged read answers on its first page; a bare await or
-// maybeSingle answers with the same rows.
-function fakeDb(tables) {
+// maybeSingle answers with the same rows. `errors[name]` is the message a
+// paged read of that table fails with.
+function fakeDb(tables, errors = {}) {
   const calls = []
   return {
     calls,
@@ -37,7 +47,9 @@ function fakeDb(tables) {
       const b = {
         select: (cols) => { c.select = cols; return b },
         order: () => b,
-        range: (from) => Promise.resolve({ data: from === 0 ? rows() : [], error: null }),
+        range: (from) => Promise.resolve(errors[table]
+          ? { data: null, error: { message: errors[table] } }
+          : { data: from === 0 ? rows() : [], error: null }),
         maybeSingle: () => Promise.resolve({ data: rows()[0] ?? null, error: null }),
         then: (ok, fail) => Promise.resolve({ data: rows(), error: null }).then(ok, fail),
       }
@@ -56,6 +68,33 @@ const locations = (filters) => {
   return LOCATIONS.filter((l) => l.organization_id === org)
 }
 const one = (field, op, value) => ({ logic: 'and', filters: [{ field, op, value }] })
+
+// PACKHOLD.2 — a small world for the pack holder tests: who is on a studio's
+// list with what Glofox says of them, and what the offers page sold. The
+// tables answer by applying the filters a read carries, so a test says who
+// holds class credits, not which query found them.
+const person = (id, over = {}) => ({ id, studio: STILLORGAN, status: 'trial', type: 'num_classes', credits: 18, studioMembership: null, ...over })
+const sold = (contactId, over = {}) => ({ contact_id: contactId, location_id: STILLORGAN, state: 'paid', paid_at: '2026-11-28T10:00:00Z', category: 'class_pack', ...over })
+const valueAt = (row, col) => col.split('.').reduce((v, key) => v?.[key], row)
+const passes = (row, [op, col, value]) => {
+  const v = valueAt(row, col)
+  if (op === 'eq') return v === value
+  if (op === 'in') return value.includes(v)
+  if (op === 'gt') return v != null && v > value
+  throw new Error(`the pack world does not model "${op}"`)
+}
+const where = (rows, filters) => rows.filter((row) => filters.every((f) => passes(row, f)))
+const packWorld = ({ people = [], purchases = [] } = {}) => ({
+  locations,
+  contact_studios: (filters) => where(people.map((p) => ({
+    contact_id: p.id, location_id: p.studio, membership_status: p.studioMembership,
+    contacts: { glofox_membership_status: p.status, glofox_membership_type: p.type, trial_credits_remaining: p.credits },
+  })), filters),
+  offer_purchases: (filters) => where(purchases.map((s, i) => ({
+    id: i + 1, contact_id: s.contact_id, location_id: s.location_id, state: s.state, paid_at: s.paid_at, sale_offers: { category: s.category },
+  })), filters),
+})
+const ASKED = Object.freeze({ offerPagePacks: true })
 
 describe('classifyGlofoxInvoice', () => {
   const inv = (subtypes, amount, name) => ({
@@ -214,6 +253,127 @@ describe('classPackHolderIds', () => {
   })
   it('refuses an unknown scope', async () => {
     await expect(classPackHolderIds(fakeDb(tables), HATCH, 'everywhere')).rejects.toThrow(/here.*anywhere/)
+  })
+})
+
+// PACKHOLD.2 — a class pack bought on the offers page is added to the buyer's
+// plan in Glofox by hand, and Glofox can go on calling them a trialist. The
+// status rule above then misses them: a send to pack holders leaves them out,
+// and a trial or lead offer that leaves pack holders out reaches someone who
+// has just paid for a pack. The offers page's own paid purchase says otherwise.
+describe('classPackHolderIds: a class pack bought on the offers page (PACKHOLD.2)', () => {
+  beforeEach(() => { loadPackPurchasesForLocation.mockClear() })
+  const holders = (world, { studio = STILLORGAN, scope = 'here', errors } = {}) => {
+    const db = fakeDb(packWorld(world), errors)
+    return classPackHolderIds(db, studio, scope, ASKED).then((ids) => ({ ids: ids.sort(), db }))
+  }
+  const buyer = { people: [person('g-trial-buyer')], purchases: [sold('g-trial-buyer')] }
+
+  it('a buyer Glofox still calls a trialist, with credits on the balance, holds class credits', async () => {
+    expect((await holders(buyer)).ids).toEqual(['g-trial-buyer'])
+  })
+
+  it('beside the people the status rule finds, each counted once', async () => {
+    const world = {
+      people: [person('g-holder', { status: 'member', type: 'payg', credits: 12 }), person('g-pack-member-buyer', { status: 'credit_member', credits: 22 }), person('g-trial-buyer')],
+      purchases: [sold('g-pack-member-buyer'), sold('g-trial-buyer'), sold('g-trial-buyer', { paid_at: '2026-12-02T10:00:00Z' })],
+    }
+    expect((await holders(world)).ids).toEqual(['g-holder', 'g-pack-member-buyer', 'g-trial-buyer'])
+  })
+
+  it.each(['lead', 'cold', 'tour', 'no_sale_tour', 'no_sale_trial', 'classpass_payg', 'ex_member'])('whatever Glofox calls a buyer short of a member: %s', async (status) => {
+    expect((await holders({ people: [person('g-buyer', { status })], purchases: [sold('g-buyer')] })).ids).toEqual(['g-buyer'])
+  })
+
+  it("a trialist who bought no class pack is never one: the credits are the trial's own", async () => {
+    expect((await holders({ people: [person('g-free-trialist', { credits: 3 })] })).ids).toEqual([])
+  })
+
+  it('only a class pack, paid for, by this person at this studio counts', async () => {
+    const not = async (purchase) => expect((await holders({ people: [person('g-trialist')], purchases: [purchase] })).ids).toEqual([])
+    await not(sold('g-trialist', { state: 'created', paid_at: null }))
+    await not(sold('g-trialist', { state: 'failed' }))
+    await not(sold('g-trialist', { category: 'membership' }))
+    await not(sold('g-trialist', { category: 'gift_card' }))
+    await not(sold('g-trialist', { location_id: HATCH }))
+    await not(sold('g-somebody-else'))
+  })
+
+  it('credits all used, or a balance that was never read: not a holder', async () => {
+    const of = async (credits) => (await holders({ people: [person('g-buyer', { credits })], purchases: [sold('g-buyer')] })).ids
+    expect(await of(0)).toEqual([])
+    expect(await of(null)).toEqual([])
+    expect(await of(1)).toEqual(['g-buyer'])
+  })
+
+  it('a current member is never a pack holder, whatever they bought', async () => {
+    const of = async (over) => (await holders({ people: [person('g-member-buyer', over)], purchases: [sold('g-member-buyer')] })).ids
+    expect(await of({ status: 'member', type: 'time', credits: 5 })).toEqual([])
+    // The membership fact on the person's row at this studio counts too, whatever Glofox calls them.
+    expect(await of({ studioMembership: 'active' })).toEqual([])
+  })
+
+  it('a purchase adds nobody Glofox calls a member: they are judged by the plan rule alone', async () => {
+    const of = async (over) => (await holders({ people: [person('g-buyer', over)], purchases: [sold('g-buyer')] })).ids
+    // A plan type that was never read, and a subscription with a class allowance: neither is a pack.
+    expect(await of({ status: 'member', type: null, credits: 6 })).toEqual([])
+    expect(await of({ status: 'credit_member', type: 'time_classes', credits: 6 })).toEqual([])
+    // A status that was never read says nothing either way: never a guess.
+    expect(await of({ status: null, credits: 6 })).toEqual([])
+    expect(await of({ status: '', credits: 6 })).toEqual([])
+  })
+
+  it("a buyer who is not on this studio's list is not a holder here", async () => {
+    expect((await holders({ people: [], purchases: [sold('g-not-listed')] })).ids).toEqual([])
+    // On the sister studio's list only: the purchase was here, the person is not.
+    expect((await holders({ people: [person('g-listed-elsewhere', { studio: HATCH })], purchases: [sold('g-listed-elsewhere')] })).ids).toEqual([])
+  })
+
+  it("anywhere: the buyer counts from a sister studio's list too", async () => {
+    expect((await holders(buyer, { studio: HATCH, scope: 'anywhere' })).ids).toEqual(['g-trial-buyer'])
+  })
+
+  it('a un1t.online studio is unchanged: the offers page purchases are not read there', async () => {
+    const world = { people: [person('u-buyer', { studio: HATCH })], purchases: [sold('u-buyer', { location_id: HATCH })] }
+    const { ids, db } = await holders(world, { studio: HATCH })
+    expect(ids).toEqual([])
+    expect(db.calls.some((c) => c.table === 'offer_purchases')).toBe(false)
+  })
+
+  it('the purchases unread: the filter fails, and never falls back to the status rule alone', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const world = { people: [person('g-holder', { status: 'member', type: 'payg', credits: 12 }), person('g-trial-buyer')], purchases: [sold('g-trial-buyer')] }
+      await expect(holders(world, { errors: { offer_purchases: 'connection reset' } })).rejects.toThrow(/class pack purchases.*connection reset/)
+      // The reader says so loudly, with ids only.
+      expect(warn).toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it("reads the purchases only through the pipeline boards' reader, once for the studio", async () => {
+    const { db } = await holders(buyer)
+    expect(loadPackPurchasesForLocation.mock.calls).toEqual([[db, { locationId: STILLORGAN }]])
+    expect(db.calls.filter((c) => c.table === 'offer_purchases')).toHaveLength(1)
+  })
+
+  it("nobody bought a pack: the studio's list is not read a second time for it", async () => {
+    const { ids, db } = await holders({ people: [person('g-free-trialist')] })
+    expect(ids).toEqual([])
+    expect(db.calls.filter((c) => c.table === 'contact_studios' && c.filters.some((f) => f[0] === 'in' && f[1] === 'contact_id'))).toHaveLength(0)
+  })
+
+  // The morning sales brief is the one caller that is not an audience: it reads
+  // the status rule, and its own rules decide what an offers page pack means for
+  // a trialist. Its three-argument call must go on meaning what it meant.
+  it('not asked for: the status rule alone, and the purchases are not read', async () => {
+    const world = { people: [person('g-holder', { status: 'member', type: 'payg', credits: 12 }), person('g-trial-buyer')], purchases: [sold('g-trial-buyer')] }
+    const db = fakeDb(packWorld(world))
+    expect(await classPackHolderIds(db, STILLORGAN, 'here')).toEqual(['g-holder'])
+    expect(await classPackHolderIds(db, STILLORGAN, 'here', { offerPagePacks: false })).toEqual(['g-holder'])
+    expect(db.calls.some((c) => c.table === 'offer_purchases')).toBe(false)
+    expect(loadPackPurchasesForLocation).not.toHaveBeenCalled()
   })
 })
 
@@ -404,8 +564,10 @@ describe('the loaders stay off the provider clients (UN1TWRITE.8)', () => {
   // The audience filter is on the import path of the un1t.online refund card,
   // which may reach no Glofox or un1t.online module. tests/un1t-online-write-
   // guard.test.js walks that path; this pins the reason next to the code.
-  it('audience-fact-loaders.js and pack-purchase-rules.js import no glofox or un1t-online module', () => {
-    for (const file of ['audience-fact-loaders.js', 'pack-purchase-rules.js']) {
+  // PACKHOLD.2: the loaders now import the pipeline boards' reader of the class
+  // packs bought on the offers page, so that file is held to the same rule.
+  it('audience-fact-loaders.js, pack-purchase-rules.js and pipeline-pack-purchases.js import no glofox or un1t-online module', () => {
+    for (const file of ['audience-fact-loaders.js', 'pack-purchase-rules.js', 'pipeline-pack-purchases.js']) {
       const text = readFileSync(path.join(import.meta.dirname, file), 'utf8')
       const imports = [...text.matchAll(/(?:from|import\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1])
       expect(imports.filter((i) => /glofox|un1t-online|paid-trial-products|person-accounts/.test(i)), file).toEqual([])
@@ -431,6 +593,31 @@ describe('the fact fields in an audience filter', () => {
     const isNot = await resolveVirtualIdSets({ db: fakeDb(memberTables), filter: one('current_member', 'neq', 'here'), locationId: HATCH })
     expect(isNot.include).toBe(null)
     expect([...isNot.exclude].sort()).toEqual(['m1', 'm2'])
+  })
+  // PACKHOLD.2 — the filter is the door every send goes through: it asks for the
+  // class packs bought on the offers page, so no send is built without them.
+  it('the class credits filter counts an offers page pack buyer Glofox still calls a trialist', async () => {
+    const world = packWorld({ people: [person('g-trial-buyer'), person('g-free-trialist', { credits: 3 })], purchases: [sold('g-trial-buyer')] })
+    const is = await resolveVirtualIdSets({ db: fakeDb(world), filter: one('class_pack_holder', 'eq', 'here'), locationId: STILLORGAN })
+    expect([...is.include]).toEqual(['g-trial-buyer'])
+    const isNot = await resolveVirtualIdSets({ db: fakeDb(world), filter: one('class_pack_holder', 'neq', 'here'), locationId: STILLORGAN })
+    expect(isNot.include).toBe(null)
+    expect([...isNot.exclude]).toEqual(['g-trial-buyer'])
+  })
+  it('the purchases unread: the class credits filter is a failed lookup, for "is" and "is not" alike', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const world = packWorld({ people: [person('g-holder', { status: 'member', type: 'payg' }), person('g-trial-buyer')], purchases: [sold('g-trial-buyer')] })
+      for (const op of ['eq', 'neq']) {
+        const db = fakeDb(world, { offer_purchases: 'connection reset' })
+        const err = await resolveVirtualIdSets({ db, filter: one('class_pack_holder', op, 'here'), locationId: STILLORGAN }).catch((e) => e)
+        expect(err, op).toBeInstanceOf(InvalidAudienceFilterError)
+        // Marked as a read that failed, so no send is built and no database text reaches an agent.
+        expect(err.lookupFailed, op).toBe(true)
+      }
+    } finally {
+      warn.mockRestore()
+    }
   })
   it('two exclusions union; an inclusion has the exclusions taken out', async () => {
     const db = fakeDb({ ...memberTables, class_bookings: () => [{ id: 1, contact_id: 'm1' }, { id: 2, contact_id: 'visitor' }] })
