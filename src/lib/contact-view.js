@@ -26,6 +26,23 @@ export function mergeTimeline(notes, activities) {
   ].sort((a, b) => new Date(b.date) - new Date(a.date))
 }
 
+// TIMELINEZONE.1 — the studios whose clocks a contact's Timeline is written
+// on: the studio each note and activity was filed at, and each merged row of a
+// grouped person (aggregatePerson's `locationId`). The contact page and the
+// drawer's route both read zones for exactly this list, so the two surfaces
+// cannot drift. A row with no studio adds nothing: the Timeline writes it on
+// the contact's home studio clock.
+export function timelineStudioIds({ notes = [], activities = [], person = null } = {}) {
+  const ids = new Set()
+  for (const row of [...(notes || []), ...(activities || [])]) {
+    if (row?.location_id) ids.add(row.location_id)
+  }
+  for (const item of person?.timeline || []) {
+    if (item?.locationId) ids.add(item.locationId)
+  }
+  return [...ids]
+}
+
 // Filter-pill grouping for the timeline: classes / messages / notes /
 // system. Anything unrecognised lands in "system" so new activity
 // types never vanish behind the filters.

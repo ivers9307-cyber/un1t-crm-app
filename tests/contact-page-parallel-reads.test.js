@@ -33,7 +33,7 @@ describe('contact profile page reads (PROFILEFAST.1)', () => {
   })
 
   it('each started read is awaited where it is used', () => {
-    for (const p of ['eventTypesP', 'catalogP', 'un1tP', 'tagRowsP', 'journeyP', 'seqEmailP', 'templatesP', 'consultReadsP', 'consultZoneP', 'bookingZonesP']) {
+    for (const p of ['eventTypesP', 'catalogP', 'un1tP', 'tagRowsP', 'journeyP', 'seqEmailP', 'templatesP', 'consultReadsP', 'consultZoneP', 'studioZonesP']) {
       expect(afterActing).toContain(`await ${p}`)
     }
   })

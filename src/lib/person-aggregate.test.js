@@ -487,6 +487,37 @@ describe('aggregatePerson', () => {
     })
   })
 
+  it('carries the studio each row was filed at, for the clock its time is written on (TIMELINEZONE.1)', async () => {
+    // PostgREST returns only the columns a read names, so the studio has to be
+    // asked for on both reads: each source here projects the select string.
+    const projected = (rows) => (state) => rows.map((r) => Object.fromEntries(
+      state.selectCols.split(',').map((c) => c.trim()).filter((c) => c in r).map((c) => [c, r[c]]),
+    ))
+    const db = makeDb({
+      person_groups: personGroups,
+      person_group_members: personGroupMembers,
+      contacts,
+      glofox_invoices: glofoxInvoices,
+      deals,
+      activities: projected([
+        { id: 'act-1', contact_id: PRIMARY_ID, type: 'call', subject: 'Rang about the trial', source: 'crm', location_id: 'loc-2', created_at: '2026-07-04T10:00:00.000Z' },
+        { id: 'act-2', contact_id: SHADOW_ID, type: 'email', subject: 'An activity with no studio', source: 'crm', location_id: null, created_at: '2026-07-03T10:00:00.000Z' },
+      ]),
+      notes: projected([
+        { id: 'note-1', contact_id: SHADOW_ID, content: 'Filed at the first studio.', author: 'staff', location_id: 'loc-1', created_at: '2026-07-02T10:00:00.000Z' },
+        { id: 'note-2', contact_id: PRIMARY_ID, content: 'A note with no studio.', author: 'mia', location_id: null, created_at: '2026-07-01T10:00:00.000Z' },
+      ]),
+    })
+    const result = await aggregatePerson(db, GROUP_ID)
+
+    expect(Object.fromEntries(result.timeline.map((e) => [e.body, e.locationId]))).toEqual({
+      'Rang about the trial': 'loc-2',
+      'An activity with no studio': null,
+      'Filed at the first studio.': 'loc-1',
+      'A note with no studio.': null,
+    })
+  })
+
   it('surfaces Glofox-synced activity note body + provenance in the timeline', async () => {
     // A Glofox-synced note lands in the activities table with source='glofox'
     // and its text in `note`. The timeline must expose both body and source so

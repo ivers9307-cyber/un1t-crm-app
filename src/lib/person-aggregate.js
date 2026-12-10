@@ -121,10 +121,12 @@ export async function aggregatePerson(db, groupId) {
     // Timeline: newest 50 activities across all members. `note` carries the
     // body of a Glofox-synced note/call/email (mapGlofoxInteraction), `source`
     // flags 'glofox' vs CRM-authored — both surfaced so the grouped timeline
-    // shows note content + provenance (GLOFOX-NOTES-FIX).
+    // shows note content + provenance (GLOFOX-NOTES-FIX). `location_id` is the
+    // studio the row was filed at: the clock its time is written on
+    // (TIMELINEZONE.1), here and on the notes read below.
     db
       .from('activities')
-      .select('id, contact_id, type, subject, note, source, created_at')
+      .select('id, contact_id, location_id, type, subject, note, source, created_at')
       .in('contact_id', memberIds)
       .order('created_at', { ascending: false })
       .limit(50),
@@ -134,7 +136,7 @@ export async function aggregatePerson(db, groupId) {
     // `author` (mig 909) is read so the one rule can say who left each note.
     db
       .from('notes')
-      .select('id, contact_id, content, created_at, author')
+      .select('id, contact_id, location_id, content, created_at, author')
       .in('contact_id', memberIds)
       .order('created_at', { ascending: false })
       .limit(50),
@@ -242,6 +244,8 @@ export async function aggregatePerson(db, groupId) {
   //    or a CRM note's content. `source` flags 'glofox' for the provenance chip.
   //    `leftByPerson` (NOTEAUTHOR.1) is the orange highlight's only input: a
   //    `notes` row by the one rule (noteLeftByPerson), an activity never.
+  //    `locationId` (TIMELINEZONE.1) is the studio the row was filed at, null
+  //    when it has none: the Timeline writes the row's time on that studio's clock.
   const rawActivities = timelineRes?.data || []
   const rawNotes = notesRes?.data || []
   const timeline = [
@@ -252,6 +256,7 @@ export async function aggregatePerson(db, groupId) {
       body: e.subject || e.note || null,
       source: e.source || null,
       createdAt: e.created_at,
+      locationId: e.location_id || null,
       leftByPerson: false,
     })),
     ...rawNotes.map(n => ({
@@ -261,6 +266,7 @@ export async function aggregatePerson(db, groupId) {
       body: n.content || null,
       source: null, // CRM-authored (notes table); Glofox notes come via activities
       createdAt: n.created_at,
+      locationId: n.location_id || null,
       leftByPerson: noteLeftByPerson(n),
     })),
   ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
