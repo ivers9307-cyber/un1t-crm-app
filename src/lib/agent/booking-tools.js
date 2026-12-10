@@ -40,6 +40,7 @@ import { refuseToolForTurn, TOOL_NOT_AT_THIS_STUDIO } from './tool-capability'
 import { UN1T_ID_PREFIX, parseAgentId } from './studio-ids'
 import { createBooking } from '@/lib/bookings-write'
 import { renderMiaCopy } from './mia-copy'
+import { NOTE_AUTHOR } from '@/lib/note-author'
 
 // REGISTRYREAD.1b — what Mia is told when the auto lane has no usable Glofox
 // credentials. A failed settings READ (creds.readError) is a blip, not "this
@@ -1617,7 +1618,8 @@ export async function executeBookingTool(toolName, input, ctx) {
     }
     let noteAdded = false
     if (note) {
-      const { error } = await db.from('notes').insert({ contact_id: targetContactId, content: note })
+      // NOTEAUTHOR.1 — Mia wrote it, and the row says so (never a person's note).
+      const { error } = await db.from('notes').insert({ contact_id: targetContactId, content: note, author: NOTE_AUTHOR.MIA })
       noteAdded = !error
     }
     return { saved: true, updated_fields: saved, note_added: noteAdded }

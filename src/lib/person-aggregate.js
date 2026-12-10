@@ -22,6 +22,7 @@
 //  - thenables: never .catch() a supabase builder — try { await } catch {} only.
 
 import { nettedOutByRetry } from './glofox-arrears'
+import { noteLeftByPerson } from './note-author'
 import { normalisePhone9 } from './person-links'
 
 const PAGE_SIZE = 1000
@@ -130,9 +131,10 @@ export async function aggregatePerson(db, groupId) {
     // Notes: the CRM sticky-notes table is a SEPARATE source from activities.
     // Without this the grouped/linked-profile timeline never showed notes at
     // all (they saved but were invisible — the bug that surfaced GLOFOX-NOTES).
+    // `author` (mig 909) is read so the one rule can say who left each note.
     db
       .from('notes')
-      .select('id, contact_id, content, created_at')
+      .select('id, contact_id, content, created_at, author')
       .in('contact_id', memberIds)
       .order('created_at', { ascending: false })
       .limit(50),
@@ -238,6 +240,8 @@ export async function aggregatePerson(db, groupId) {
   //    each tagged with sourceContactId. `body` carries the display text: an
   //    activity's subject (or its note body for Glofox-synced notes/calls/emails),
   //    or a CRM note's content. `source` flags 'glofox' for the provenance chip.
+  //    `leftByPerson` (NOTEAUTHOR.1) is the orange highlight's only input: a
+  //    `notes` row by the one rule (noteLeftByPerson), an activity never.
   const rawActivities = timelineRes?.data || []
   const rawNotes = notesRes?.data || []
   const timeline = [
@@ -248,6 +252,7 @@ export async function aggregatePerson(db, groupId) {
       body: e.subject || e.note || null,
       source: e.source || null,
       createdAt: e.created_at,
+      leftByPerson: false,
     })),
     ...rawNotes.map(n => ({
       sourceContactId: n.contact_id,
@@ -256,6 +261,7 @@ export async function aggregatePerson(db, groupId) {
       body: n.content || null,
       source: null, // CRM-authored (notes table); Glofox notes come via activities
       createdAt: n.created_at,
+      leftByPerson: noteLeftByPerson(n),
     })),
   ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   // Cap at 50 after the merge (both sources were individually limited to 50).

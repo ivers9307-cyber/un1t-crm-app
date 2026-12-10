@@ -490,6 +490,49 @@ describe('SALESBRIEF.2: a pack holder and a converted trialist are customers, no
   })
 })
 
+describe('SALESBRIEF.5: a pack holder with credits to spare is left off the brief', () => {
+  const promos = [{ name: 'Open Week', claimed_at: '2026-11-20T10:00:00Z' }]
+  /** Bought a pack, with most of it still to use. */
+  const holder = { is_pack_holder: true, pack_credits: 19 }
+
+  it('is not listed at their first ever class: they have bought, so there is no sale to ask for', () => {
+    expect(classify({ ...holder, never_attended: true })).toBeNull()
+  })
+
+  it('is not listed as a lapsed member or a promo claimer either, alone or all at once', () => {
+    expect(classify({ ...holder, lapsed_member: true })).toBeNull()
+    expect(classify({ ...holder, promos })).toBeNull()
+    expect(classify({ ...holder, never_attended: true, lapsed_member: true, promos, past_trialist: true })).toBeNull()
+  })
+
+  it('"to spare" starts above the low-pack line: 3 credits is off the brief, 2 or 1 is on it with every chip', () => {
+    expect(classify({ is_pack_holder: true, pack_credits: 3, never_attended: true })).toBeNull()
+    expect(keys(classify({ is_pack_holder: true, pack_credits: 2, never_attended: true }))).toEqual(['first_class', 'pack_low'])
+    expect(keys(classify({ is_pack_holder: true, pack_credits: 1, lapsed_member: true }))).toEqual(['pack_low', 'lapsed_member'])
+  })
+
+  it('credits that could not be read are not "to spare": the person stays and the card says unknown', () => {
+    const result = classify({ is_pack_holder: true, pack_credits: null, lapsed_member: true, promos })
+    expect(keys(result)).toEqual(['promo_claimer', 'lapsed_member'])
+    expect(result.facts).toContain(CREDITS_UNKNOWN_FACT)
+  })
+
+  it('needs the pack to be known: credits on a person who holds no pack, or may not, take nobody off', () => {
+    expect(keys(classify({ is_pack_holder: false, pack_credits: 19, never_attended: true }))).toEqual(['first_class'])
+    expect(keys(classify({ is_pack_holder: null, pack_credits: 19, never_attended: true }))).toEqual(['first_class'])
+  })
+
+  it('a person on a trial today is judged by the trial, whatever credits it shows: a paid trial is never a pack', () => {
+    expect(keys(classify({ ...holder, trial: paid(), never_attended: true }))).toEqual(['first_class', 'trial_paid'])
+    expect(keys(classify({ ...holder, trial: free() }))).toEqual(['trial_free'])
+  })
+
+  it('a trial that is over, or ended by a pack bought since, no longer keeps the pack holder on', () => {
+    expect(classify({ ...holder, trial: paid({ ends_on: '2026-11-30' }), never_attended: true })).toBeNull()
+    expect(classify({ ...holder, trial: paid(), converted: { on: '2026-11-30' }, never_attended: true })).toBeNull()
+  })
+})
+
 describe('SALESBRIEF.2: the trial line, later bookings and alerts', () => {
   it('the trial line opens the facts: the day of the trial and its last day', () => {
     const result = classify({ trial: paid({ started_on: '2026-11-21', ends_on: '2026-12-04' }), classes_attended: { count: 2, floor: false } })
@@ -586,6 +629,14 @@ describe('classifyChase (SALESBRIEF.2)', () => {
     expect(chase({ is_pack_holder: true, pack_credits: 1 })).toBeNull()
     // never_attended must be exactly true.
     expect(chase({ promos: [{ name: 'Open Week', claimed_at: 'x' }], never_attended: null })).toBeNull()
+  })
+
+  it('SALESBRIEF.5: a pack holder with credits to spare who has never come is not chased; a low pack still is', () => {
+    const missed = { last: { date: '2026-11-30', time_label: '07:00', name: 'HAUL', outcome: 'missed' } }
+    expect(chase({ is_pack_holder: true, pack_credits: 19, never_attended: true }, missed)).toBeNull()
+    const low = chase({ is_pack_holder: true, pack_credits: 2, never_attended: true }, missed)
+    expect(low.reasons).toEqual([{ key: 'pack_low', label: 'Class pack, 2 credits left' }])
+    expect(low.alerts).toEqual(['Missed first class, Mon 30 Nov', 'Nothing booked'])
   })
 
   it('says when the trial\'s classes are used up, and drops "Final trial class" (there is no class today)', () => {

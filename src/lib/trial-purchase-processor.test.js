@@ -227,6 +227,15 @@ describe('processTrialPurchase', () => {
     expect(note.fields.content).toContain('already holds this mobile number')
   })
 
+  // NOTEAUTHOR.1 — code wrote this note, and the row says so: it is never
+  // shown as a note a person left.
+  it('the phone-match note records that code wrote it', async () => {
+    mocks.member.mockResolvedValueOnce({ status: 'created', glofox_member_id: 'g-new', phone_match: { matches: 1, glofox_member_ids: ['g-old'] } })
+    const { db, inserts } = makeDb()
+    await processTrialPurchase(db, ROW)
+    expect(inserts.find((i) => i.table === 'notes').fields.author).toBe('system')
+  })
+
   // PURCHASEVALUE.1 — the server Purchase says how much was taken.
   it('the Purchase event to Meta carries the amount, currency and our purchase id as the order', async () => {
     const { db } = makeDb()

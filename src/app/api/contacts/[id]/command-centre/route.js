@@ -37,6 +37,7 @@ import { classifyContact, scoreMember } from '@/lib/churn-radar'
 import { loadContactArrears } from '@/lib/churn-radar-data'
 import { loadUn1tBilling } from '@/lib/contact-un1t-billing'
 import { loadPhoneContactExtras, phoneActingLens } from '@/lib/contact-phone-extras'
+import { noteLeftByPerson } from '@/lib/note-author'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -83,14 +84,19 @@ export async function GET(request, props) {
   // so this is the safe way to make a best-effort read a Promise.all
   // member: a notes-table hiccup resolves to null instead of failing
   // the whole panel.
+  // NOTEAUTHOR.1 — the panel highlights a note a person left. The one rule
+  // (noteLeftByPerson) answers here, from the row's author (mig 909); the
+  // panel gets the answer and the author itself stays on the server.
   const fetchLatestNote = async () => {
     try {
       const { data } = await db.from('notes')
-        .select('content, created_at')
+        .select('content, created_at, author')
         .eq('contact_id', params.id)
         .order('created_at', { ascending: false })
         .limit(1)
-      return data?.[0] ?? null
+      const note = data?.[0]
+      if (!note) return null
+      return { content: note.content, created_at: note.created_at, leftByPerson: noteLeftByPerson(note) }
     } catch {
       return null
     }

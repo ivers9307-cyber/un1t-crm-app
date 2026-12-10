@@ -155,6 +155,17 @@ describe('POST /api/contacts/[id]/notes', () => {
     })
   })
 
+  // NOTEAUTHOR.1 — this route is the only door a person's note comes through,
+  // so it is the only writer that records 'staff' (the profile's orange notes).
+  it('records on the row that a signed-in staff member wrote the note', async () => {
+    const insertSpy = echoInsert()
+    createServerClient.mockReturnValue(makeDb(insertSpy))
+
+    const res = await POST(postReq({ content: 'Rang back, booked in for Tuesday.' }), props)
+    expect(res.status).toBe(200)
+    expect(insertSpy.captured().author).toBe('staff')
+  })
+
   it('returns 403 when the caller lacks the contacts permission', async () => {
     hasPermission.mockReturnValue(false)
     const insertSpy = vi.fn()

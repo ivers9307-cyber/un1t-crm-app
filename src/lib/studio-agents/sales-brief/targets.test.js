@@ -302,6 +302,50 @@ describe('loadConversionTargets at a un1t.online studio', () => {
   })
 })
 
+describe('a class pack holder with credits to spare is on no brief (SALESBRIEF.5)', () => {
+  it('at a un1t.online studio: a paid pack bought last week and a first ever class today; the same pack run low is still listed', async () => {
+    const [SPARE, LOW] = [id(601), id(602)]
+    const db = makeDb({
+      contacts: [contact(SPARE, 'Posy Prepaid'), contact(LOW, 'Lola Lowpack')],
+      contact_studios: [SPARE, LOW].map((c) => studioRow(c, UNI)),
+      class_occurrences: [occurrence(UNI, id(461), 'un1t:h1', 'Run Club', 6)],
+      class_bookings: [SPARE, LOW].map((c) => booking(UNI, 'un1t:h1', c)),
+      un1t_products: un1tProducts(),
+      // Neither has attended a class: no last_attended_at, no attended booking anywhere.
+      un1t_clients: [un1tClient(SPARE, 'u-spare', { credit_balance: 9 }), un1tClient(LOW, 'u-low', { credit_balance: 2 })],
+      un1t_transactions: [
+        un1tTx(SPARE, 'u-spare', PACK_PRODUCT, { amount_cents: 15000, remote_created_at: at(-5) }),
+        un1tTx(LOW, 'u-low', PACK_PRODUCT, { amount_cents: 15000, remote_created_at: at(-5) }),
+      ],
+    })
+    const out = await targets(db, UNI)
+    expect(out.unknown_reads).toEqual([])
+    const [run] = out.classes
+    expect(run).toMatchObject({ name: 'Run Club', booked: 2, more: 0 })
+    expect(named(run)).toEqual(['Lola Lowpack'])
+    expect(labels(run.people[0])).toEqual(['First ever class today', 'Class pack, 2 credits left'])
+  })
+
+  it('at a Glofox studio: a credit pack with classes left and a first ever class today; the same pack run low is still listed', async () => {
+    const [SPARE, LOW] = [id(611), id(612)]
+    const pack = (cid, name, credits) => glofoxRow(cid, name, {
+      glofox_membership_status: 'credit_member', glofox_membership_type: 'num_classes', trial_credits_remaining: credits, last_attended_at: null,
+    })
+    const db = makeDb({
+      contacts: [pack(SPARE, 'Gus Twentypack', 24), pack(LOW, 'Lil Lastclass', 2)],
+      contact_studios: [SPARE, LOW].map((c) => studioRow(c, GLO)),
+      class_occurrences: [occurrence(GLO, id(451), 'g1', 'HIIT', 6)],
+      class_bookings: [SPARE, LOW].map((c) => booking(GLO, 'g1', c)),
+    })
+    const out = await targets(db, GLO)
+    expect(out.unknown_reads).toEqual([])
+    const [hiit] = out.classes
+    expect(hiit).toMatchObject({ name: 'HIIT', booked: 2, more: 0 })
+    expect(named(hiit)).toEqual(['Lil Lastclass'])
+    expect(labels(hiit.people[0])).toEqual(['First ever class today', 'Class pack, 2 credits left'])
+  })
+})
+
 describe('loadConversionTargets when a read fails', () => {
   it('Review Focus 5: one platform reader failing still answers, names the read, and its facts read unknown', async () => {
     const out = await targets(makeDb(world(), { whatsapp_conversations: { select: { message: 'boom' } } }), UNI)

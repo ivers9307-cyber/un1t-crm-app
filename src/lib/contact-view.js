@@ -3,6 +3,8 @@
 // (from dublinTodayStr()) when they want overdue-task detection, so
 // this module never computes "today" itself.
 
+import { noteLeftByPerson } from './note-author'
+
 const FUNNEL_SLUGS = new Set(['new_lead', 'rebook', 'first_class', 'second_class', 'trial_done'])
 // CONTACTLOG.1 — a logged contact (call, WhatsApp, email) reads as a message.
 const MESSAGE_TYPES = new Set(['whatsapp_sent', 'whatsapp_received', 'sms_sent', 'email', 'contact_log'])
@@ -12,10 +14,15 @@ const MESSAGE_TYPES = new Set(['whatsapp_sent', 'whatsapp_received', 'sms_sent',
 // order is deliberate and behaviour-preserving: the raw row spreads
 // LAST, so an activity's own `type` column wins the `type` key —
 // `activityType` is the reliable discriminator, not `type`.
+//
+// NOTEAUTHOR.1 — `leftByPerson` is stamped AFTER the spread, here where the
+// table each row came from is known: a `notes` row by the one rule
+// (noteLeftByPerson), an activity never. The timeline's orange highlight reads
+// the stamp, so no column on a row can set it.
 export function mergeTimeline(notes, activities) {
   return [
-    ...(notes || []).map((n) => ({ type: 'note', activityType: 'note', date: n.created_at, ...n })),
-    ...(activities || []).map((a) => ({ type: 'activity', activityType: a.type || 'task', date: a.created_at, ...a })),
+    ...(notes || []).map((n) => ({ type: 'note', activityType: 'note', date: n.created_at, ...n, leftByPerson: noteLeftByPerson(n) })),
+    ...(activities || []).map((a) => ({ type: 'activity', activityType: a.type || 'task', date: a.created_at, ...a, leftByPerson: false })),
   ].sort((a, b) => new Date(b.date) - new Date(a.date))
 }
 
