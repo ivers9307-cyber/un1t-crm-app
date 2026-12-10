@@ -94,13 +94,17 @@ export function trialDoneEvidenceAt(evidence) {
  *                 the second attended class's start (TRIALDONE.2: the un1t
  *                 board's classify makes 2 attended + an expired trial
  *                 trial_done; trialDoneEvidenceAt).
- *   converted     converted_at: the first sub_initial sale, which is the
- *                 field classify reads for the converted window.
+ *   converted     converted_at: the first sub_initial sale or, for someone
+ *                 who has never held a membership here, the first class pack
+ *                 they bought (PACKCONVERT.1). The field classify reads for
+ *                 the converted window.
  *   member        converted_at + CONVERTED_WINDOW_DAYS: when classify moves a
  *                 member from 'converted' to 'member'. With no converted_at,
  *                 the qualifying subscription's start (member_since), or for a
  *                 credit_member (paid credits) the paid pack (pack_customer_at).
- *   pack_member   pack_customer_at: the first paid pack transaction.
+ *   pack_member   pack_customer_at: the first paid pack transaction; or,
+ *                 when a conversion window has closed since, the day it closed
+ *                 (a class pack buyer is in 'converted' until then).
  *   classpass     the first non-Gympass aggregator booking (classpass_since).
  *   gympass       the first Wellhub / Gympass booking (gympass_since).
  *   cold_lead     the dismissal (dismissed_at).
@@ -162,8 +166,16 @@ export function un1tStageEnteredAt(stageSlug, evidence, now = Date.now()) {
       // No first sale on file: classify placed them in 'member' outright.
       return past(msOf(e.membership_status === 'credit_member' ? e.pack_customer_at : e.member_since), now)
     }
-    case 'pack_member':
-      return past(msOf(e.pack_customer_at), now)
+    case 'pack_member': {
+      // PACKCONVERT.1 — a class pack buyer spends CONVERTED_WINDOW_DAYS in
+      // 'converted' first, so the pile is entered when that window closes,
+      // never before the pack itself. A window still open belongs to an older
+      // conversion (a former member skips Converted): the pack dates the pile.
+      const pack = msOf(e.pack_customer_at)
+      const converted = msOf(e.converted_at)
+      const closed = converted == null ? null : converted + PIPELINE_THRESHOLDS.CONVERTED_WINDOW_DAYS * DAY_MS
+      return past(pack != null && closed != null && closed <= now ? Math.max(pack, closed) : pack, now)
+    }
     case 'classpass':
       return past(msOf(e.classpass_since), now)
     case 'gympass':

@@ -11,12 +11,16 @@
 //   second_class — 2 classes attended, last attended ≤60d
 //   trial_done   — 3+ attended, not yet a member. THE decision point.
 //   converted    — became member/credit_member ≤60d ago (converted_at,
-//                  stamped by applyMemberSync on the status transition)
+//                  stamped by applyMemberSync on the status transition), or
+//                  (PACKCONVERT.1) bought their first class pack ≤60d ago
+//                  (packs_bought_at, a dated purchase record)
 //   member       — converted >60d ago, or pre-existing member (off funnel)
 //   pack_member  — Class Pack customer (FUNNEL.3): stamped
-//                  pack_customer_at, or live 4+ active credits. A pack
-//                  purchase IS a conversion — reported here, never back
-//                  in the funnel. Membership outranks it. (off funnel)
+//                  pack_customer_at, or live 4+ active credits, or a class
+//                  pack bought more than 60d ago. A pack purchase IS a
+//                  conversion — reported here after its 60 days in
+//                  Converted, never back in the funnel. Membership
+//                  outranks it. (off funnel)
 //   classpass    — classpass_payg, always (off funnel — distinct motion;
 //                  the ClassPass PLATFORM, not our Class Packs)
 //   gympass      — has a synced gympass_member_id (metadata.gympass) and
@@ -41,12 +45,13 @@
 // src/lib) because the mobile pipeline screen needs the funnel taxonomy
 // and the stage-split helper, and shared/ is the only seam mobile can
 // import across (repo invariant: mobile cannot import src/lib). It is
-// pure — no IO, and its one import is the equally pure sibling board module
-// shared/pipelines/returning.js — so it runs identically under Metro and
-// Node. Web callers keep importing '@/lib/pipeline-classifier', which
+// pure — no IO, and its imports are the equally pure sibling modules
+// shared/pipelines/returning.js and shared/pipelines/pack-purchases.js — so
+// it runs identically under Metro and Node. Web callers keep importing '@/lib/pipeline-classifier', which
 // re-exports everything from here (same pattern as race-control).
 
 import { RETURNING_STAGE_SLUGS, returnEpisode } from './pipelines/returning.js'
+import { firstPackBoughtSince } from './pipelines/pack-purchases.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -278,10 +283,32 @@ export function classifyContact(contact, now = Date.now()) {
   // mig-001 schema default of 3 must stay harmless. Glofox lead-status
   // hygiene can't be relied on (one member was 'cold' with a 16-credit
   // active pack, another 'cold' with 206 credits).
+  //
+  // PACKCONVERT.1 (Richard, 2026-12-09) — a class pack BOUGHT is shown as the
+  // win it is: the Converted column for CONVERTED_WINDOW_DAYS, as a new member
+  // is, and only then this pile. "Bought" is a dated purchase record the
+  // placement paths attach as packs_bought_at (./pipelines/pack-purchases.js):
+  // never the credit balance, which a paid trial or a free promo also fills,
+  // and which Glofox can leave on a `trial` status for good (a pack bought on
+  // the offers page and added to the trial plan by hand). The window runs from
+  // the first conversion on record, so a second pack, or a pack bought by
+  // someone who converted long ago, is not a second win: they go straight to
+  // the pile. Members never reach this rule (status is read first), so a
+  // long-standing member who buys a pack stays where they are; and where the
+  // platform's own record says the person has held a membership before
+  // (ever_member, the un1t.online snapshot), the rule is left out altogether:
+  // a former member who buys a pack was a customer already.
+  const firstBoughtMs = contact.ever_member === true ? null : firstPackBoughtSince(contact, -Infinity)
+  if (firstBoughtMs !== null) {
+    const convertedMs = contact.converted_at ? new Date(contact.converted_at).getTime() : NaN
+    const sinceMs = Number.isFinite(convertedMs) ? Math.min(convertedMs, firstBoughtMs) : firstBoughtMs
+    if ((now - sinceMs) / DAY_MS <= PIPELINE_THRESHOLDS.CONVERTED_WINDOW_DAYS) return 'converted'
+  }
   const credits = Number.isFinite(contact.trial_credits_remaining)
     ? contact.trial_credits_remaining
     : null
   const isPackCustomer = Boolean(contact.pack_customer_at)
+    || firstBoughtMs !== null
     || (credits !== null && credits >= PIPELINE_THRESHOLDS.PACK_CUSTOMER_MIN_CREDITS)
   if (isPackCustomer) return 'pack_member'
 

@@ -586,6 +586,9 @@ const SNAPSHOT_KEYS = [
   'pipeline_dismissed_at', 'last_lead_source_at', 'gympass_member_id',
   // TRIALDONE.2 — read by the un1t board's classify wrapper, not by classifyContact
   'trial_expires_at',
+  // PACKCONVERT.1 — the class packs this person bought here (shared/pipelines/pack-purchases.js),
+  // and whether they have ever held a membership here (a pack never converts a former member)
+  'packs_bought_at', 'ever_member',
 ]
 
 const pclient = (over = {}) => ({
@@ -679,13 +682,19 @@ describe('shapePipelineSnapshot', () => {
     expect(stage(s)).not.toBe('pack_member')
   })
 
-  it('paid pack, 0 credits → pack_customer_at set, stage pack_member', () => {
+  it('paid pack, 0 credits → pack_customer_at set; Converted for 60 days from the first pack, then pack_member', () => {
     const s = snap({
       transactions: [tx({ remote_created_at: daysAgo(40) }), tx({ remote_created_at: daysAgo(10) })],
     })
     expect(s.pack_customer_at).toBe(daysAgo(40))
     expect(s.glofox_membership_status).toBe('lead')
-    expect(stage(s)).toBe('pack_member')
+    // PACKCONVERT.1 — this read 'pack_member' until a bought pack became a win.
+    expect(stage(s)).toBe('converted')
+    const older = snap({
+      transactions: [tx({ remote_created_at: daysAgo(70) }), tx({ remote_created_at: daysAgo(10) })],
+    })
+    expect(older.pack_customer_at).toBe(daysAgo(70))
+    expect(stage(older)).toBe('pack_member')
   })
 
   it('a refunded pack is not a paid pack', () => {
@@ -763,7 +772,10 @@ describe('shapePipelineSnapshot', () => {
     const s = snap(input)
     expect(s.glofox_membership_status).toBe('credit_member')
     expect(s.trial_credits_remaining).toBe(7)
-    expect(stage(s)).toBe('member')
+    // PACKCONVERT.1 — this read 'member' (straight to the pile) until a class
+    // pack bought after a trial became the conversion it is.
+    expect(s.converted_at).toBe(daysAgo(10))
+    expect(stage(s)).toBe('converted')
   })
 
   it('trial credits are floored at 0 and capped at credit_balance', () => {
@@ -919,6 +931,7 @@ describe('shapePipelineSnapshot', () => {
       converted_at: null, pack_customer_at: null, pipeline_dismissed_at: null, last_lead_source_at: null,
       gympass_member_id: null, trial_expires_at: null,
       paid_trial_at: null, paid_trial_expires_at: null,
+      packs_bought_at: [], ever_member: false,
     })
     expect(stage(s)).toBe('dormant')
     // owned by Hatch: only the two named contact fields cross over
@@ -1479,5 +1492,169 @@ describe('promo grants in the credit split (PROMOCREDITS.1)', () => {
       client: pclient({ credit_balance: 0 }), transactions: [oldPack()], promoGrants: [grant({ credits: 'x' })],
       productsById: PRODUCTS_BY_ID, now: NOW,
     })).toMatchObject({ promoCreditsLeft: 0, paidCredits: 0 })
+  })
+})
+
+// PACKCONVERT.1 — a class pack bought at this studio: `packs_bought_at` (the
+// purchase times, oldest first) and, for someone who never subscribed,
+// `converted_at`, so a pack buyer passes through Converted as a new member
+// does instead of going straight to the Member pile.
+describe('a class pack bought (PACKCONVERT.1)', () => {
+  const SINGLE = 'prod-single'
+  const PACK20 = 'prod-pack20'
+  const products = new Map(PRODUCTS_BY_ID)
+  products.set(SINGLE, { un1t_id: SINGLE, type: 'one_time', price_cents: 2600, credits_per_period: 1, title: '1 Class Credit' })
+  products.set(PACK20, { un1t_id: PACK20, type: 'one_time', price_cents: 40000, credits_per_period: 20, title: '20 Class Pack' })
+  const psnap = (over = {}) => snap({ productsById: products, paidTrialProductIds: PAID_IDS, ...over })
+  const pack20 = (over = {}) => tx({ product_id: PACK20, amount_cents: 40000, ...over })
+  const single = (over = {}) => tx({ product_id: SINGLE, amount_cents: 2600, ...over })
+
+  it('lists the class pack purchase times, oldest first, whatever order the rows come in', () => {
+    const s = psnap({ transactions: [pack20({ remote_created_at: daysAgo(3) }), tx({ remote_created_at: daysAgo(30) })] })
+    expect(s.packs_bought_at).toEqual([daysAgo(30), daysAgo(3)])
+    expect(psnap().packs_bought_at).toEqual([])
+  })
+
+  it('a pack buyer holding credits is Converted for 60 days from the first pack, then Member', () => {
+    const s = psnap({ client: pclient({ credit_balance: 18 }), transactions: [pack20({ remote_created_at: daysAgo(10) })] })
+    expect(s.glofox_membership_status).toBe('credit_member')
+    expect(s.converted_at).toBe(daysAgo(10))
+    expect(stage(s)).toBe('converted')
+    const old = psnap({ client: pclient({ credit_balance: 2 }), transactions: [pack20({ remote_created_at: daysAgo(61) })] })
+    expect(old.converted_at).toBe(daysAgo(61))
+    expect(stage(old)).toBe('member')
+  })
+
+  it('a subscriber\'s converted_at is still the first sub_initial, whatever packs were bought', () => {
+    const s = psnap({
+      freshSubs: [fsub()],
+      transactions: [
+        pack20({ remote_created_at: daysAgo(90) }),
+        tx({ type: 'sub_initial', product_type: 'subscription', product_id: 'prod-monthly', remote_created_at: daysAgo(20) }),
+      ],
+    })
+    expect(s.converted_at).toBe(daysAgo(20))
+    expect(stage(s)).toBe('converted')
+  })
+
+  it('a member with no first sale on file is not converted by a pack: a long-standing member stays in Member', () => {
+    const s = psnap({ freshSubs: [fsub()], client: pclient({ credit_balance: 20 }), transactions: [pack20({ remote_created_at: daysAgo(2) })] })
+    expect(s.glofox_membership_status).toBe('member')
+    expect(s.converted_at).toBeNull()
+    expect(stage(s)).toBe('member')
+    // the purchase is still on the list: only the conversion date is withheld
+    expect(s.packs_bought_at).toEqual([daysAgo(2)])
+  })
+
+  it('a single class credit is a purchase but not a class pack: nothing listed, no conversion date', () => {
+    const s = psnap({ client: pclient({ credit_balance: 1 }), transactions: [single({ remote_created_at: daysAgo(2) })] })
+    expect(s.packs_bought_at).toEqual([])
+    expect(s.converted_at).toBeNull()
+    // unchanged by this rule: one paid credit still reads credit_member, in the Member pile
+    expect(s.glofox_membership_status).toBe('credit_member')
+    expect(stage(s)).toBe('member')
+  })
+
+  it('a paid trial is never a pack: nothing listed, no conversion date, Trial Done on the €39 board', () => {
+    const s = psnap({ client: pclient({ credit_unlimited: true }), transactions: [paidTrialTx({ remote_created_at: daysAgo(15) })] })
+    expect(s.packs_bought_at).toEqual([])
+    expect(s.converted_at).toBeNull()
+    expect(classifyPaid(s, NOW, paidClaimFromSnapshot(s))).toBe('paid_trial_done')
+  })
+
+  it('a free trial and free promo credits are not a purchase', () => {
+    const s = psnap({
+      client: pclient({ credit_balance: 6 }),
+      transactions: [trialTx({ remote_created_at: daysAgo(5) })],
+      promoGrants: [{ at: daysAgo(1), credits: 3, expiresAt: daysAgo(-6) }],
+    })
+    expect(s.packs_bought_at).toEqual([])
+    expect(s.converted_at).toBeNull()
+    expect(stage(s)).not.toBe('converted')
+  })
+
+  it('a refunded pack, and a pack whose product can no longer be read, convert nobody', () => {
+    expect(psnap({ transactions: [pack20({ refunded: true })] }).packs_bought_at).toEqual([])
+    const gone = psnap({ transactions: [tx({ product_id: 'prod-deleted', remote_created_at: daysAgo(4) })] })
+    expect(gone.packs_bought_at).toEqual([])
+    expect(gone.converted_at).toBeNull()
+    // the existing pack-customer reading is untouched: still a paid pack, in the pile
+    expect(gone.pack_customer_at).toBe(daysAgo(4))
+    expect(stage(gone)).toBe('pack_member')
+  })
+
+  it('a purchase with no readable date is left off the list', () => {
+    const s = psnap({ transactions: [pack20({ remote_created_at: null }), pack20({ remote_created_at: 'soon' })] })
+    expect(s.packs_bought_at).toEqual([])
+    expect(s.converted_at).toBeNull()
+  })
+
+  it('the pack used up inside 60 days: still Converted, not dropped to the pile', () => {
+    const s = psnap({ client: pclient({ credit_balance: 0 }), transactions: [tx({ remote_created_at: daysAgo(20) })] })
+    expect(s.glofox_membership_status).toBe('lead')
+    expect(stage(s)).toBe('converted')
+  })
+
+  it('on the €39 board: a pack bought DURING the trial and since used up is Converted, not back in Day 7', () => {
+    const s = psnap({
+      client: pclient({ credit_unlimited: true, credit_balance: 0 }),
+      transactions: [paidTrialTx({ remote_created_at: daysAgo(9) }), tx({ remote_created_at: daysAgo(4) })],
+    })
+    expect(s.glofox_membership_status).not.toBe('credit_member')
+    expect(classifyPaid(s, NOW, paidClaimFromSnapshot(s))).toBe('paid_trial_converted')
+  })
+
+  it('a website enquiry with no account has bought nothing and held no membership', () => {
+    const s = shapeFormOnlySnapshot({ contact: pcontact({ created_at: daysAgo(3) }), locationId: HATCH })
+    expect(s.packs_bought_at).toEqual([])
+    expect(s.ever_member).toBe(false)
+  })
+
+  describe('someone who has held a membership here is never converted by a pack', () => {
+    it('a pack bought while a member, the membership since ended, no first sale on file: Member pile, not Converted', () => {
+      const s = psnap({
+        client: pclient({ credit_balance: 12 }),
+        memberships: [ended({ ended_at: daysAgo(5) })],
+        transactions: [pack20({ remote_created_at: daysAgo(20) })],
+      })
+      expect(s.glofox_membership_status).toBe('credit_member')
+      expect(s.ever_member).toBe(true)
+      expect(s.converted_at).toBeNull()
+      expect(stage(s)).toBe('member')
+      // the purchase stays on the list: a board that judges one trial still reads it
+      expect(s.packs_bought_at).toEqual([daysAgo(20)])
+    })
+
+    it('a returning ex-member who buys a pack and uses it up: the Class Pack pile, as before', () => {
+      const s = psnap({ memberships: [ended()], transactions: [pack20({ remote_created_at: daysAgo(10) })] })
+      expect(s.glofox_membership_status).toBe('lead')
+      expect(s.ever_member).toBe(true)
+      expect(stage(s)).toBe('pack_member')
+    })
+
+    it('a cancelled subscription, a subscription payment or a membership row each count; a trial still running does not', () => {
+      const bought = [pack20({ remote_created_at: daysAgo(10) })]
+      expect(psnap({ freshSubs: [fsub({ status: 'canceled' })], transactions: bought }).ever_member).toBe(true)
+      expect(psnap({
+        transactions: [...bought, tx({ type: 'sub_renewal', product_type: 'subscription', product_id: 'prod-monthly', remote_created_at: daysAgo(90) })],
+      }).ever_member).toBe(true)
+      expect(psnap({ memberships: [{ source: 'un1t_online_api', status: 'active', ended_at: null }], transactions: bought }).ever_member).toBe(true)
+      // another source's membership row is not this studio's record
+      expect(psnap({ memberships: [{ source: 'glofox', status: 'ended', ended_at: daysAgo(40) }], transactions: bought }).ever_member).toBe(false)
+      const trialing = psnap({ freshSubs: [fsub({ status: 'trialing' })], transactions: bought })
+      expect(trialing.ever_member).toBe(false)
+      expect(trialing.converted_at).toBe(daysAgo(10))
+      expect(psnap({ transactions: bought }).ever_member).toBe(false)
+    })
+
+    it('on the €39 board a former member\'s pack still converts that trial', () => {
+      const s = psnap({
+        client: pclient({ credit_unlimited: true, credit_balance: 0 }),
+        memberships: [ended({ ended_at: daysAgo(200) })],
+        transactions: [paidTrialTx({ remote_created_at: daysAgo(9) }), pack20({ remote_created_at: daysAgo(4) })],
+      })
+      expect(s.ever_member).toBe(true)
+      expect(classifyPaid(s, NOW, paidClaimFromSnapshot(s))).toBe('paid_trial_converted')
+    })
   })
 })

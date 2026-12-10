@@ -65,8 +65,8 @@ export async function emailAudienceBreakdown(db, { filter, locationId, days = BR
   const [here, anywhere, packHere, packAnywhere, membership, classPack, anything, ...sent] = await Promise.all([
     currentMemberIds(db, locationId, 'here'),
     currentMemberIds(db, locationId, 'anywhere'),
-    classPackHolderIds(db, locationId, 'here'),
-    classPackHolderIds(db, locationId, 'anywhere'),
+    classPackHolderIds(db, locationId, 'here', { offerPagePacks: true }),
+    classPackHolderIds(db, locationId, 'anywhere', { offerPagePacks: true }),
     buyerIds(db, locationId, 'membership', window),
     buyerIds(db, locationId, 'class_pack', window),
     buyerIds(db, locationId, 'anything', window),

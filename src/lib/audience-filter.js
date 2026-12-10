@@ -278,6 +278,8 @@ export const AUDIENCE_FIELDS = Object.freeze({
     valueHint: '"here" (a current member at this studio) or "anywhere" (at any studio of the organisation); a class pack or trial is not a membership' },
   // class_pack_holder — PACKHOLD.1: holds unused class credits from a PAID
   // class pack and no membership. 'here' / 'anywhere' as current_member.
+  // PACKHOLD.2: at a Glofox studio a pack bought on the offers page counts
+  // whatever Glofox calls the buyer short of a member (FACT_FIELDS asks for it).
   class_pack_holder:         { type: 'class_pack_holder', ops: ['eq', 'neq'],
     valueHint: '"here" (holds unused paid class-pack credits at this studio) or "anywhere" (at any studio of the organisation); a trial or a member is not a pack holder' },
   // bought_*_within — a PAID purchase in the last N days at ANY studio of the
@@ -1110,7 +1112,8 @@ const ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 const idShaped = (v) => ID_SHAPE.test(v)
 const FACT_FIELDS = Object.freeze({
   current_member:    { invalid: MEMBER_INVALID, valid: (v) => MEMBER_SCOPES.includes(v), load: (db, loc, v) => currentMemberIds(db, loc, v) },
-  class_pack_holder: { invalid: PACK_HOLDER_INVALID, valid: (v) => MEMBER_SCOPES.includes(v), load: (db, loc, v) => classPackHolderIds(db, loc, v) },
+  // PACKHOLD.2: an audience always asks for the class packs bought on the offers page too.
+  class_pack_holder: { invalid: PACK_HOLDER_INVALID, valid: (v) => MEMBER_SCOPES.includes(v), load: (db, loc, v) => classPackHolderIds(db, loc, v, { offerPagePacks: true }) },
   bought_membership: { invalid: PURCHASE_INVALID, valid: (v) => PURCHASE_DAYS.includes(v), load: (db, loc, v) => buyerIds(db, loc, 'membership', v) },
   bought_class_pack: { invalid: PURCHASE_INVALID, valid: (v) => PURCHASE_DAYS.includes(v), load: (db, loc, v) => buyerIds(db, loc, 'class_pack', v) },
   bought_anything:   { invalid: PURCHASE_INVALID, valid: (v) => PURCHASE_DAYS.includes(v), load: (db, loc, v) => buyerIds(db, loc, 'anything', v) },

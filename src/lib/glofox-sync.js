@@ -19,6 +19,7 @@ import { PIPELINE_MODES, getBoardModule } from '../../shared/pipelines/index.js'
 // boards, and the trial's own credits are never a Class Pack.
 import { routeContact, CLAIM_BOARD_MODULES, OFFER_MODULES, BOARD_KEYS } from '../../shared/pipelines/router.js'
 import { loadPlacementClaims, loadBoardsForLocation, loadPackGuardForContact, placementPackGuard } from './pipeline-claims.js'
+import { loadPackPurchasesForContact, withPackPurchases } from './pipeline-pack-purchases.js'
 import { placementDescriptors, offerPlacementSilence } from './pipeline-offer-claims.js'
 import { findGlofoxCrossoverContact, recordGlofoxCrossover } from './glofox-crossover.js'
 import { upsertContactStudio } from './contact-studios.js'
@@ -567,6 +568,25 @@ export async function ensureDealForContact(db, locationId, contactId, contactSna
   // here; an unreadable claim places nobody. Elsewhere this IS classifyContact
   // on the primary board, exactly as before.
   const now = Number.isFinite(opts?.now) ? opts.now : Date.now()
+  if (opts?.claimsError) {
+    return { action: 'error', error: `claims unavailable: ${opts.claimsError}` }
+  }
+  // PACKCONVERT.1 — the class packs this person BOUGHT here (the offers page),
+  // attached to the snapshot every rule below reads, the claims loader
+  // included: a pack bought is a conversion, as a membership is. Handed in by
+  // applyMemberSync (opts.packsBoughtAt) or read here, once. Unreadable places
+  // nobody: placing by the rest would move a pack buyer back to Trial Done and
+  // start that stage's offer at them.
+  if (opts?.packsError) {
+    return { action: 'error', error: `pack purchases unavailable: ${opts.packsError}` }
+  }
+  let packsBoughtAt = opts?.packsBoughtAt
+  if (!Array.isArray(packsBoughtAt)) {
+    const packs = await loadPackPurchasesForContact(db, { locationId, contactId })
+    if (!packs.ok) return { action: 'error', error: `pack purchases unavailable: ${packs.reason}` }
+    packsBoughtAt = packs.boughtAt
+  }
+  contactSnapshot = withPackPurchases(contactSnapshot, packsBoughtAt)
   let boards = null
   let claims = null
   // PIPEBUILD.5o — the location's switched-off offer boards, from the same
@@ -574,9 +594,6 @@ export async function ensureDealForContact(db, locationId, contactId, contactSna
   // nobody. Pre-loaded boards bring them as opts.disabledOfferIds (absent =
   // none, as loadPlacementClaims answers).
   let disabledOfferIds = []
-  if (opts?.claimsError) {
-    return { action: 'error', error: `claims unavailable: ${opts.claimsError}` }
-  }
   if (opts?.claims !== undefined) {
     if (Array.isArray(opts.boards)) {
       boards = opts.boards
@@ -623,7 +640,7 @@ export async function ensureDealForContact(db, locationId, contactId, contactSna
       ? primary
       : (derivedBoards.find((b) => b.key === route.boardKey && !heldIds.has(b.id)) || primary)
   } else {
-    targetSlug = classifyContact(contactSnapshot || {})
+    targetSlug = classifyContact(contactSnapshot || {}, now)
   }
   const pipelineId = targetBoard.id
 
@@ -2004,6 +2021,10 @@ export async function previewMemberSync(db, locationId, member, opts = {}) {
     // GYMPASS.2 — off-funnel gympass pile; mapped value or persisted fallback.
     gympass_member_id: mapped.gympass_member_id ?? existingRow?.gympass_member_id ?? null,
   }
+  // A dry-run guess for the operator's preview only: it reads neither the board
+  // claims nor the class packs bought on the offers page (PACKCONVERT.1), so a
+  // pack buyer can preview as Trial Done. The real placement (applyMemberSync
+  // through ensureDealForContact) reads both.
   const proposedStageSlug = classifyContact(previewSnapshot)
 
   // Ambiguous: same email already linked to a DIFFERENT glofox member.
@@ -2449,24 +2470,42 @@ export async function applyMemberSync(db, locationId, member, opts = {}) {
   let placementOpts = {}
   let liveTrialClaim = false
   if (!opts.skipReclassify && !opts.skipBookings) {
-    const placement = await loadPlacementClaims(db, { locationId, contactId, contact: claimsRow, now: syncNow, write: true })
-    if (!placement.ok) {
+    // PACKCONVERT.1 — the class packs this person BOUGHT here, read once for
+    // the claims below (a claim in its Converted window is live, and is judged
+    // with the purchase that put it there) and for the placement, which is
+    // handed the list. Unreadable is "cannot tell", exactly as an unreadable
+    // claim is: no claim read or written, no stamp, no placement this sync.
+    const packs = await loadPackPurchasesForContact(db, { locationId, contactId })
+    const placement = packs.ok
+      ? await loadPlacementClaims(db, { locationId, contactId, contact: withPackPurchases(claimsRow, packs.boughtAt), now: syncNow, write: true })
+      : null
+    if (!packs.ok) {
+      placementOpts = { packsError: packs.reason }
+      liveTrialClaim = true
+      logWarn('glofox-sync', 'class pack purchases unreadable; no pack stamp, no placement this sync', { locationId, contactId, reason: packs.reason })
+    } else if (!placement.ok) {
       placementOpts = { claimsError: placement.reason }
       liveTrialClaim = true
       logWarn('glofox-sync', 'board claims unreadable; no pack stamp, no placement this sync', { locationId, contactId, reason: placement.reason })
-    } else if (placement.claimBoards) {
-      // The boards ride along so ensureDealForContact reads `pipelines` no more.
-      placementOpts = {
-        claims: placement.claims,
-        boards: placement.boards,
-        // PIPEBUILD.5o — the switched-off offer boards, from the same read.
-        ...(placement.disabledOfferIds ? { disabledOfferIds: placement.disabledOfferIds } : {}),
+    } else {
+      placementOpts = { packsBoughtAt: packs.boughtAt }
+      if (placement.claimBoards) {
+        // The boards ride along so ensureDealForContact reads `pipelines` no more.
+        placementOpts = {
+          ...placementOpts,
+          claims: placement.claims,
+          boards: placement.boards,
+          // PIPEBUILD.5o — the switched-off offer boards, from the same read.
+          ...(placement.disabledOfferIds ? { disabledOfferIds: placement.disabledOfferIds } : {}),
+        }
+        // PIPEBUILD.3g/3h — the €39 claim over EVERY purchase, or a live
+        // trial_purchase offer claim (its own, possibly longer, window): an
+        // offer trial's credits are the trial's too, never a Class Pack. The
+        // same rule whatever boards the studio runs (placementPackGuard).
+        // Judged on the contact's own row, without the purchases: WHEN the
+        // Class Pack moment is stamped is unchanged by PACKCONVERT.1.
+        liveTrialClaim = placementPackGuard(placement, claimsRow, syncNow)
       }
-      // PIPEBUILD.3g/3h — the €39 claim over EVERY purchase, or a live
-      // trial_purchase offer claim (its own, possibly longer, window): an
-      // offer trial's credits are the trial's too, never a Class Pack. The
-      // same rule whatever boards the studio runs (placementPackGuard).
-      liveTrialClaim = placementPackGuard(placement, claimsRow, syncNow)
     }
   } else {
     // PIPE3 fix pass (review #2) — a sync that skips placement (the detail

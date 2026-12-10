@@ -486,7 +486,8 @@ describe('HATCHPIPE.2 — contacts-input path is unchanged', () => {
 
   it('Stillorgan (contacts-input board): exact from() call sequence and writes unchanged; membershipReadsFor never called; result has input_source "contacts"', async () => {
     // Recorded against the orchestrator BEFORE HATCHPIPE.2 (b31dd1fd): the
-    // same fixture, the same calls in the same order, the same payloads.
+    // same fixture, the same calls in the same order, the same payloads
+    // (PACKCONVERT.1 added the one offer_purchases read after the contacts).
     const { db, calls } = recordingDb({
       pipelines: [
         { id: 'p-acq', location_id: 'loc-st', key: 'acquisition', module: 'acquisition', mode: 'derived', enabled: true, is_primary: true },
@@ -521,6 +522,8 @@ describe('HATCHPIPE.2 — contacts-input path is unchanged', () => {
         ['eq', 'location_id', 'loc-st'], ['order', 'id', { ascending: true }], ['range', 0, 999]],
       // STUDIOLINKED.1 — the links that bring in contacts filed at another studio (none here).
       ['contact_studios', ['select', 'contact_id'], ['eq', 'location_id', 'loc-st'], ['eq', 'status', 'active'], ['order', 'contact_id', { ascending: true }], ['range', 0, 999]],
+      // PACKCONVERT.1 — the class packs bought here, one read per run (none here).
+      ['offer_purchases', ['select', 'id, contact_id, paid_at, sale_offers!inner(category)'], ['eq', 'location_id', 'loc-st'], ['eq', 'state', 'paid'], ['order', 'id', { ascending: true }], ['range', 0, 999]],
       ['deals',
         // PIPE3 — pipeline_id joined the read (a cross-board move must know the board it leaves).
         ['select', 'id, contact_id, stage_id, pipeline_id'],
@@ -1843,6 +1846,192 @@ describe('STILL39SEQ.1 — €39 board moves on the contacts path fire the stage
 
 
 // ---------------------------------------------------------------------------
+// PACKCONVERT.1 (Richard, 9 Dec 2026) — someone who buys a class pack moves to
+// Converted, as someone who buys a membership does. On the contacts path the
+// purchases are the studio's own offer_purchases rows, read once per run and
+// attached to every row before a claim or a placement is judged. A run that
+// cannot read them places nobody.
+// ---------------------------------------------------------------------------
+describe('PACKCONVERT.1 — class packs bought, on the nightly pass (contacts path)', () => {
+  beforeEach(() => {
+    vi.mocked(membershipReadsFor).mockReset()
+    vi.mocked(logWarn).mockClear()
+    vi.mocked(triggerSequencesForPipelineStageChange).mockReset()
+    vi.mocked(triggerSequencesForPipelineStageChange).mockResolvedValue(undefined)
+  })
+
+  const STILL = 'loc-st'
+  const NOW = Date.now()
+  const ago = (d) => new Date(NOW - d * 86_400_000).toISOString()
+  const BOARDS = [
+    { id: 'p-acq', location_id: STILL, key: 'acquisition', module: 'acquisition', mode: 'derived', enabled: true, is_primary: true },
+    { id: 'p-paid', location_id: STILL, key: 'paid_trial', module: 'paid_trial', mode: 'derived', enabled: true, is_primary: false },
+    { id: 'p-prog', location_id: STILL, key: 'programmes', module: 'programmes', mode: 'derived', enabled: true, is_primary: false },
+  ]
+  const STAGES_ALL = [
+    ...['new_lead', 'first_class', 'second_class', 'trial_done', 'converted', 'member', 'pack_member', 'classpass', 'gympass', 'cold_lead', 'dormant']
+      .map((slug) => ({ id: `s-${slug}`, slug, pipeline_id: 'p-acq', location_id: STILL })),
+    ...['paid_trial_new_lead', 'paid_trial_first_class', 'paid_trial_day_7', 'paid_trial_done', 'paid_trial_converted']
+      .map((slug) => ({ id: `s-${slug}`, slug, pipeline_id: 'p-paid', location_id: STILL })),
+    ...['programme_lead', 'programme_first_class', 'programme_converted']
+      .map((slug) => ({ id: `s-${slug}`, slug, pipeline_id: 'p-prog', location_id: STILL })),
+  ]
+  const threeClasses = [attendedBooking(3), attendedBooking(6), attendedBooking(9)]
+  // The €39 trial bought 20 days ago (its 14 days ended 6 days ago), three classes done.
+  const paidTrialist = {
+    id: 'c-paid', name: 'Paid Trialist', email: null, glofox_membership_status: 'trial', trial_credits_remaining: 0,
+    joined_at: ago(20), created_at: ago(20), last_attended_at: ago(3), recent_bookings: threeClasses,
+  }
+  const paidTrial = { id: 'tp-1', location_id: STILL, contact_id: 'c-paid', status: 'granted', payment_status: 'paid', paid_at: ago(20), granted_at: ago(20), duration_days: 14 }
+  // A free trialist with three classes done and no credits left.
+  const freeTrialist = { ...paidTrialist, id: 'c-free', name: 'Free Trialist' }
+  const packBought = (contactId, over = {}) => ({
+    id: `op-${contactId}`, location_id: STILL, contact_id: contactId, state: 'paid', paid_at: ago(1), sale_offers: { category: 'class_pack' }, ...over,
+  })
+  const dealAt = (contactId, stage, pipeline) => ({ id: `d-${contactId}`, contact_id: contactId, stage_id: `s-${stage}`, pipeline_id: pipeline, location_id: STILL, status: 'open' })
+  const fixtures = (over = {}) => ({
+    pipelines: BOARDS, pipeline_stages: STAGES_ALL,
+    contacts: [paidTrialist, freeTrialist],
+    deals: [dealAt('c-paid', 'paid_trial_done', 'p-paid'), dealAt('c-free', 'trial_done', 'p-acq')],
+    trial_purchases: [paidTrial], pipeline_board_claims: [],
+    locations: [{ id: STILL, settings: { pipelines: { programmes: { lead_sources: ['meta_50plus'], glofox_plan_patterns: [] } } } }],
+    offer_purchases: [], ...over,
+  })
+  const stageMoves = (rec) => rec.writesTo('deals').filter((e) => rec.argOf(e, 'update')).map((e) => [rec.argOf(e, 'in')?.[2], rec.argOf(e, 'update')[1]])
+
+  it('nothing bought: both trialists stay in Trial Done', async () => {
+    const rec = recordingDb(fixtures())
+    const out = await reclassifyAllContacts(rec.db, { locationId: STILL })
+    expect(out).toMatchObject({ ok: true, input_source: 'contacts', contacts_seen: 2, deals_moved: 0, deals_unchanged: 2, errors: 0 })
+    expect(rec.writesTo('deals')).toHaveLength(0)
+  })
+
+  it('a class pack bought: the €39 trialist moves to that board\'s Converted and the free trialist to the funnel\'s', async () => {
+    const rec = recordingDb(fixtures({ offer_purchases: [packBought('c-paid'), packBought('c-free')] }))
+    const out = await reclassifyAllContacts(rec.db, { locationId: STILL })
+    expect(out).toMatchObject({
+      ok: true, deals_moved: 2, deals_unchanged: 0, boards_moved: 0, errors: 0,
+      movement_matrix: { paid_trial_done: { paid_trial_converted: 1 }, trial_done: { converted: 1 } },
+    })
+    expect(stageMoves(rec)).toEqual(expect.arrayContaining([
+      [['d-c-paid'], { stage_id: 's-paid_trial_converted' }],
+      [['d-c-free'], { stage_id: 's-converted' }],
+    ]))
+    expect(stageMoves(rec)).toHaveLength(2)
+  })
+
+  it('the €39 board\'s Converted move fires its follow-up once; the funnel\'s nightly move fires none, as a new member\'s does not', async () => {
+    const rec = recordingDb(fixtures({ offer_purchases: [packBought('c-paid'), packBought('c-free')] }))
+    await reclassifyAllContacts(rec.db, { locationId: STILL })
+    expect(vi.mocked(triggerSequencesForPipelineStageChange).mock.calls).toEqual([
+      ['c-paid', 'paid_trial_done', 'paid_trial_converted', { locationId: STILL }],
+    ])
+  })
+
+  it('reads offer_purchases once per run, scoped to the studio and to paid rows', async () => {
+    const rec = recordingDb(fixtures({ offer_purchases: [packBought('c-paid')] }))
+    await reclassifyAllContacts(rec.db, { locationId: STILL })
+    const reads = rec.calls.filter((e) => e[0] === 'offer_purchases')
+    expect(reads).toHaveLength(1)
+    expect(reads[0]).toEqual(expect.arrayContaining([['eq', 'location_id', STILL], ['eq', 'state', 'paid']]))
+  })
+
+  it('a membership offer, a gift card, an unpaid checkout or another studio\'s pack moves nobody', async () => {
+    const rec = recordingDb(fixtures({
+      offer_purchases: [
+        packBought('c-paid', { sale_offers: { category: 'membership' } }),
+        packBought('c-free', { sale_offers: { category: 'gift_card' } }),
+        packBought('c-free', { id: 'op-unpaid', state: 'created', paid_at: null }),
+        packBought('c-free', { id: 'op-elsewhere', location_id: 'loc-other' }),
+      ],
+    }))
+    const out = await reclassifyAllContacts(rec.db, { locationId: STILL })
+    expect(out).toMatchObject({ ok: true, deals_moved: 0, deals_unchanged: 2 })
+    expect(rec.writesTo('deals')).toHaveLength(0)
+  })
+
+  it('purchases that could not be read fail the run: audit row failed, no claim, no deal, nobody moved', async () => {
+    const rec = recordingDb(fixtures({ offer_purchases: [packBought('c-paid')] }), { errors: { offer_purchases: 'op down' } })
+    const out = await reclassifyAllContacts(rec.db, { locationId: STILL })
+    expect(out).toMatchObject({ ok: false, error: 'pack purchases unavailable: pack_purchases_unreadable', run_id: 'run-1' })
+    expect(rec.writesTo('deals')).toHaveLength(0)
+    expect(rec.writesTo('pipeline_board_claims')).toHaveLength(0)
+    const close = rec.writesTo('pipeline_classification_runs').find((e) => rec.argOf(e, 'update'))
+    expect(rec.argOf(close, 'update')[1]).toMatchObject({ status: 'failed', error_message: 'pack purchases unavailable: pack_purchases_unreadable' })
+    expect(triggerSequencesForPipelineStageChange).not.toHaveBeenCalled()
+  })
+
+  it('a studio with the funnel alone fails the same way: a pack buyer is never put back in Trial Done on a guess', async () => {
+    const rec = recordingDb(
+      fixtures({ pipelines: [BOARDS[0]], contacts: [freeTrialist], deals: [dealAt('c-free', 'converted', 'p-acq')], trial_purchases: [], offer_purchases: [packBought('c-free')] }),
+      { errors: { offer_purchases: 'op down' } },
+    )
+    const out = await reclassifyAllContacts(rec.db, { locationId: STILL })
+    expect(out).toMatchObject({ ok: false, error: 'pack purchases unavailable: pack_purchases_unreadable' })
+    expect(rec.writesTo('deals')).toHaveLength(0)
+  })
+
+  it('already in Converted: left there, nothing written, nothing fired', async () => {
+    const rec = recordingDb(fixtures({
+      deals: [dealAt('c-paid', 'paid_trial_converted', 'p-paid'), dealAt('c-free', 'converted', 'p-acq')],
+      offer_purchases: [packBought('c-paid'), packBought('c-free')],
+    }))
+    const out = await reclassifyAllContacts(rec.db, { locationId: STILL })
+    expect(out).toMatchObject({ ok: true, deals_moved: 0, deals_unchanged: 2 })
+    expect(rec.writesTo('deals')).toHaveLength(0)
+    expect(triggerSequencesForPipelineStageChange).not.toHaveBeenCalled()
+  })
+
+  it('a dry run shows the pack buyers in Converted and writes nothing', async () => {
+    const rec = recordingDb(fixtures({ offer_purchases: [packBought('c-paid'), packBought('c-free')] }))
+    const out = await reclassifyAllContacts(rec.db, { locationId: STILL, dryRun: true })
+    expect(out).toMatchObject({ ok: true, deals_moved: 2, stage_histogram: { paid_trial_converted: 1, converted: 1 } })
+    expect(rec.calls.filter((e) => e.some((x) => Array.isArray(x) && ['update', 'insert', 'upsert'].includes(x[0])))).toHaveLength(0)
+    expect(triggerSequencesForPipelineStageChange).not.toHaveBeenCalled()
+  })
+
+  // The claims are judged with the purchases attached. A programme lead whose
+  // claim is 80 days old and who never trained would be quiet (60 days), but a
+  // pack bought 30 days ago puts them inside their Converted window: the claim
+  // is live, so enquiring again must not start a new claim (dated after the
+  // purchase, it would put them back in the Lead column).
+  it('a pack buyer who enquires again inside the Converted window keeps their programme claim', async () => {
+    const lead = {
+      id: 'c-prog', name: 'Programme Lead', email: null, glofox_membership_status: 'lead', joined_at: ago(90), created_at: ago(90),
+      recent_bookings: [], last_lead_source: 'meta_50plus', last_lead_source_at: ago(1),
+    }
+    const run = async (offerPurchases) => {
+      const rec = recordingDb(fixtures({
+        contacts: [lead], deals: [dealAt('c-prog', 'programme_converted', 'p-prog')], trial_purchases: [],
+        pipeline_board_claims: [{ contact_id: 'c-prog', location_id: STILL, board_key: 'programmes', claimed_at: ago(80), source: 'lead_source' }],
+        offer_purchases: offerPurchases,
+      }))
+      const out = await reclassifyAllContacts(rec.db, { locationId: STILL })
+      return { out, rec }
+    }
+    const bought = await run([packBought('c-prog', { paid_at: ago(30) })])
+    expect(bought.rec.writesTo('pipeline_board_claims')).toHaveLength(0)
+    expect(bought.out).toMatchObject({ ok: true, deals_moved: 0, deals_unchanged: 1 })
+    // with nothing bought the same enquiry does renew the quiet claim, as before
+    const nothing = await run([])
+    expect(nothing.rec.writesTo('pipeline_board_claims')).toHaveLength(1)
+    expect(nothing.out).toMatchObject({ ok: true, movement_matrix: { programme_converted: { programme_lead: 1 } } })
+  })
+
+  it('a un1t.online studio reads no offer_purchases: its snapshot carries the purchases', async () => {
+    seamWith(vi.fn().mockResolvedValue(hatchInputs({
+      contacts: [{ id: 'c-bea', name: 'Bea', email: null, location_id: HATCH }],
+      snapshots: [['c-bea', leadSnap()]],
+    })))
+    const { db, tables } = recordingDb({ pipelines: HATCH_PIPELINES, pipeline_stages: HATCH_STAGES, deals: [] })
+    const out = await reclassifyAllContacts(db, { locationId: HATCH })
+    expect(out).toMatchObject({ ok: true, input_source: 'un1t_online' })
+    expect(tables()).not.toContain('offer_purchases')
+  })
+})
+
+
+// ---------------------------------------------------------------------------
 // PIPEBUILD.3d — configured offer boards (module `offer`) on the nightly pass:
 // their config and claims are loaded, the router places by descriptor, their
 // moves AND creates fire the stage follow-ups (one mass guard per stage), a
@@ -1912,7 +2101,8 @@ describe('PIPEBUILD.3d — offer boards on the nightly pass', () => {
     // Recorded against the orchestrator BEFORE PIPEBUILD.3d (ff83a44e1), same
     // fixture: identical calls, order and payloads, except that the pipelines
     // select names the three board-settings columns and (PIPEBUILD.5o) reads
-    // every board at the studio, the switched-on ones kept in memory.
+    // every board at the studio, the switched-on ones kept in memory; and
+    // (PACKCONVERT.1) the one offer_purchases read after the contacts.
     expect(rec.calls).toEqual([
       ['pipeline_classification_runs',
         ['insert', { location_id: STILL, source: 'cron', dry_run: false, status: 'running', created_by: 'u-1' }],
@@ -1926,6 +2116,8 @@ describe('PIPEBUILD.3d — offer boards on the nightly pass', () => {
         ['eq', 'location_id', STILL], ['order', 'id', { ascending: true }], ['range', 0, 999]],
       // STUDIOLINKED.1 — the links that bring in contacts filed at another studio (none here).
       ['contact_studios', ['select', 'contact_id'], ['eq', 'location_id', STILL], ['eq', 'status', 'active'], ['order', 'contact_id', { ascending: true }], ['range', 0, 999]],
+      // PACKCONVERT.1 — the class packs bought here, one read per run, before any claim is judged (none here).
+      ['offer_purchases', ['select', 'id, contact_id, paid_at, sale_offers!inner(category)'], ['eq', 'location_id', STILL], ['eq', 'state', 'paid'], ['order', 'id', { ascending: true }], ['range', 0, 999]],
       ['locations', ['select', 'settings'], ['eq', 'id', STILL], ['maybeSingle']],
       ['trial_purchases',
         ['select', 'id, contact_id, status, payment_status, paid_at, granted_at, duration_days, plan_code, landing_path, page_id'],

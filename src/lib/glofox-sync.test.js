@@ -1546,8 +1546,15 @@ function fakeDb({
   crossoverLinks = [], orgRowsByGlofoxId = [], orgRowsByEmail = [], contactsById = {},
   lookupError = null, writes = [], studioWriteError = null,
   membershipSourceError = null,
+  // PACKCONVERT.1 — offer_purchases rows as the pack loader reads them (with
+  // their sale_offers(category) embed), an error for that read, and every
+  // table read or written, in order.
+  offerPurchases = [], offerPurchasesError = null, reads = [],
+  // the studio's settings jsonb (programme rules) and its stored board claims
+  locationSettings = null, boardClaims = [],
 } = {}) {
   function chain(table) {
+    reads.push(table)
     let selected = ''
     let mode = null
     let scope = null
@@ -1582,9 +1589,12 @@ function fakeDb({
       let data
       if (table === 'pipelines')                                data = pipelines
       else if (table === 'trial_purchases')                     data = purchases
+      else if (table === 'offer_purchases' && offerPurchasesError) return resolve({ data: null, error: offerPurchasesError })
+      else if (table === 'offer_purchases')                     data = offerPurchases
       else if (table === 'locations' && membershipSourceError && selected.includes('membership_source'))
         return resolve({ data: null, error: membershipSourceError })
-      else if (table === 'locations')                           data = [{ organization_id: 'org-1' }]
+      else if (table === 'locations')                           data = [{ organization_id: 'org-1', ...(locationSettings ? { settings: locationSettings } : {}) }]
+      else if (table === 'pipeline_board_claims' && mode === null && !writes.at(-1)?.table?.startsWith('pipeline_board_claims')) data = boardClaims
       else if (table === 'studio_contacts')                     data = crossoverLinks.map((l) => ({ ...(contactsById[l.contact_id] || { id: l.contact_id, location_id: 'hatch' }), studio_location_id: 'stillorgan', studio_source: 'glofox' }))
       else if (table === 'contact_location_preferences')        data = writes.length && writes.at(-1).table === table ? [{ contact_id: writes.at(-1).payload[0]?.contact_id }] : []
       // ORGCONTACTS.1 — the relationship row (mig 764): an upsert answers its row, an injected error refuses it
@@ -2741,17 +2751,19 @@ describe('ensureDealForContact — three boards (PIPE3.7)', () => {
     { id: 'p-prog', location_id: LOC, key: 'programmes', module: 'programmes', mode: 'derived', enabled: true, is_primary: false },
   ]
   const STAGES = [
-    ...['new_lead', 'pack_member', 'dormant', 'member'].map((slug) => ({ id: `s-${slug}`, slug, pipeline_id: 'p-acq' })),
-    ...['paid_trial_new_lead', 'paid_trial_day_7'].map((slug) => ({ id: `s-${slug}`, slug, pipeline_id: 'p-paid' })),
+    ...['new_lead', 'pack_member', 'dormant', 'member', 'trial_done', 'converted'].map((slug) => ({ id: `s-${slug}`, slug, pipeline_id: 'p-acq' })),
+    ...['paid_trial_new_lead', 'paid_trial_day_7', 'paid_trial_done', 'paid_trial_converted'].map((slug) => ({ id: `s-${slug}`, slug, pipeline_id: 'p-paid' })),
     ...['programme_lead'].map((slug) => ({ id: `s-${slug}`, slug, pipeline_id: 'p-prog' })),
   ]
   const RULES = { pipelines: { programmes: { lead_sources: ['meta_50plus'], glofox_plan_patterns: ['elites trial'] } } }
 
   // A fluent fake over named tables; writes are recorded with their filters.
-  function threeBoardDb({ pipelines = THREE, deals = [], purchases = [], claims = [], errors = {} } = {}) {
+  // PACKCONVERT.1 — `offerPurchases` are offer_purchases rows as the loader
+  // reads them (with their sale_offers(category) embed).
+  function threeBoardDb({ pipelines = THREE, deals = [], purchases = [], claims = [], offerPurchases = [], errors = {} } = {}) {
     // The pipelines read filters enabled = true like the real table.
     pipelines = pipelines.filter((p) => p.enabled !== false || true)
-    const tables = { pipelines, pipeline_stages: STAGES, deals, trial_purchases: purchases, pipeline_board_claims: claims, locations: [{ id: LOC, settings: RULES }] }
+    const tables = { pipelines, pipeline_stages: STAGES, deals, trial_purchases: purchases, pipeline_board_claims: claims, offer_purchases: offerPurchases, locations: [{ id: LOC, settings: RULES }] }
     const writes = []
     const reads = []
     function chain(table) {
@@ -2852,6 +2864,120 @@ describe('ensureDealForContact — three boards (PIPE3.7)', () => {
     expect(reads).not.toContain('trial_purchases')
     expect(reads).not.toContain('pipeline_board_claims')
     expect(reads).not.toContain('locations')
+  })
+
+  // PACKCONVERT.1 (Richard, 9 Dec 2026) — someone who buys a class pack moves
+  // to Converted, as someone who buys a membership does. Glofox goes on calling
+  // a trialist who bought a pack on the offers page `trial` (the credits are
+  // added to the plan by hand), so the card stayed in Trial Done.
+  describe('a class pack bought (PACKCONVERT.1)', () => {
+    const attendedBookings = [3, 6, 9].map((d) => ({ status: 'BOOKED', attended: true, time_start: Math.floor((NOW - d * 86_400_000) / 1000) }))
+    const trialDone = {
+      glofox_membership_status: 'trial', trial_credits_remaining: 0, joined_at: ago(20), created_at: ago(20),
+      last_attended_at: ago(3), recent_bookings: attendedBookings,
+    }
+    const packBought = (over = {}) => ({
+      id: 'op1', location_id: LOC, contact_id: 'c1', state: 'paid', paid_at: ago(1), sale_offers: { category: 'class_pack' }, ...over,
+    })
+    // the €39 trial, bought 20 days ago: its 14 days ended 6 days ago
+    const paidTrial = { ...purchase, paid_at: ago(20), granted_at: ago(20) }
+    const dealAt = (stage, pipeline) => ({ id: 'd1', contact_id: 'c1', location_id: LOC, pipeline_id: pipeline, stage_id: `s-${stage}`, status: 'open' })
+    const ACQ_ONLY = [THREE[0]]
+    const place = (db, contact = trialDone, opts = {}) => ensureDealForContact(db, LOC, 'c1', contact, 'Buyer', { now: NOW, ...opts })
+
+    it('€39 board: Trial Done, then a class pack bought → Converted, on the same board', async () => {
+      const { db, writes } = threeBoardDb({ deals: [dealAt('paid_trial_done', 'p-paid')], purchases: [paidTrial], offerPurchases: [packBought()] })
+      const out = await place(db, { ...trialDone, trial_credits_remaining: 24 })
+      expect(out).toEqual({ action: 'move', deal_id: 'd1', from_slug: 'paid_trial_done', to_slug: 'paid_trial_converted', pipeline_id: 'p-paid', location_id: LOC })
+      expect(writes.filter((w) => w.table === 'deals')).toEqual([
+        { table: 'deals', op: 'update', payload: { stage_id: 's-paid_trial_converted' }, filters: [{ col: 'id', val: 'd1' }] },
+      ])
+    })
+
+    it('€39 board: the paid trial alone moves nobody, whatever credits it left', async () => {
+      const { db, writes } = threeBoardDb({ deals: [dealAt('paid_trial_done', 'p-paid')], purchases: [paidTrial] })
+      expect(await place(db, { ...trialDone, trial_credits_remaining: 24 })).toEqual({ action: 'leave', deal_id: 'd1', stage_slug: 'paid_trial_done' })
+      expect(writes).toEqual([])
+    })
+
+    it('€39 board: a membership offer, a gift card or a checkout never paid is not a class pack', async () => {
+      const { db, writes } = threeBoardDb({
+        deals: [dealAt('paid_trial_done', 'p-paid')], purchases: [paidTrial],
+        offerPurchases: [
+          packBought({ id: 'op2', sale_offers: { category: 'gift_card' } }),
+          packBought({ id: 'op3', state: 'created', paid_at: null }),
+          packBought({ id: 'op4', contact_id: 'someone-else' }),
+        ],
+      })
+      expect(await place(db)).toEqual({ action: 'leave', deal_id: 'd1', stage_slug: 'paid_trial_done' })
+      expect(writes).toEqual([])
+    })
+
+    it('free-trial funnel: Trial Done, then a class pack bought → Converted', async () => {
+      const { db, writes } = threeBoardDb({ pipelines: ACQ_ONLY, deals: [dealAt('trial_done', 'p-acq')], offerPurchases: [packBought()] })
+      expect(await place(db)).toEqual({ action: 'move', deal_id: 'd1', from_slug: 'trial_done', to_slug: 'converted', pipeline_id: 'p-acq', location_id: LOC })
+      expect(writes.filter((w) => w.table === 'deals')).toHaveLength(1)
+    })
+
+    it('free-trial funnel: the pack\'s credits landing in Glofox do not pull the card out of Converted', async () => {
+      const { db } = threeBoardDb({ pipelines: ACQ_ONLY, deals: [dealAt('converted', 'p-acq')], offerPurchases: [packBought()] })
+      const withCredits = { ...trialDone, trial_credits_remaining: 20, pack_customer_at: ago(0.5) }
+      expect(await place(db, withCredits)).toEqual({ action: 'leave', deal_id: 'd1', stage_slug: 'converted' })
+    })
+
+    it('free-trial funnel: promo credits granted and nothing bought → stays in Trial Done', async () => {
+      const { db, writes } = threeBoardDb({ pipelines: ACQ_ONLY, deals: [dealAt('trial_done', 'p-acq')] })
+      expect(await place(db, { ...trialDone, trial_credits_remaining: 3 })).toEqual({ action: 'leave', deal_id: 'd1', stage_slug: 'trial_done' })
+      expect(writes).toEqual([])
+    })
+
+    it('purchases that could not be read: an error, nothing written, nobody moved (on either kind of studio)', async () => {
+      for (const pipelines of [THREE, ACQ_ONLY]) {
+        const { db, writes } = threeBoardDb({
+          pipelines, deals: [dealAt('converted', 'p-acq')], purchases: [paidTrial],
+          offerPurchases: [packBought()], errors: { offer_purchases: 'down' },
+        })
+        expect(await place(db)).toEqual({ action: 'error', error: 'pack purchases unavailable: pack_purchases_unreadable' })
+        expect(writes).toEqual([])
+      }
+    })
+
+    it('already in Converted: left where it is', async () => {
+      const { db, writes } = threeBoardDb({ deals: [dealAt('paid_trial_converted', 'p-paid')], purchases: [paidTrial], offerPurchases: [packBought()] })
+      expect(await place(db)).toEqual({ action: 'leave', deal_id: 'd1', stage_slug: 'paid_trial_converted' })
+      expect(writes).toEqual([])
+    })
+
+    it('not on a board yet: the card is created in Converted', async () => {
+      const { db, writes } = threeBoardDb({ pipelines: ACQ_ONLY, offerPurchases: [packBought()] })
+      expect(await place(db)).toMatchObject({ action: 'create', deal_id: 'd-new', stage_slug: 'converted', pipeline_id: 'p-acq' })
+      expect(writes.find((w) => w.table === 'deals' && w.op === 'insert').payload).toMatchObject({ contact_id: 'c1', stage_id: 's-converted', pipeline_id: 'p-acq' })
+    })
+
+    it('a long-standing member who buys a pack stays in Member', async () => {
+      const { db, writes } = threeBoardDb({ pipelines: ACQ_ONLY, deals: [dealAt('member', 'p-acq')], offerPurchases: [packBought()] })
+      const member = { glofox_membership_status: 'member', joined_at: ago(400), created_at: ago(400), converted_at: null, recent_bookings: attendedBookings }
+      expect(await place(db, member)).toEqual({ action: 'leave', deal_id: 'd1', stage_slug: 'member' })
+      expect(writes).toEqual([])
+    })
+
+    it('a list handed in (opts.packsBoughtAt) is used as given: offer_purchases is not read', async () => {
+      const { db, reads } = threeBoardDb({ pipelines: ACQ_ONLY, deals: [dealAt('trial_done', 'p-acq')] })
+      expect(await place(db, trialDone, { packsBoughtAt: [ago(1)] })).toMatchObject({ action: 'move', to_slug: 'converted' })
+      expect(reads).not.toContain('offer_purchases')
+      const empty = threeBoardDb({ pipelines: ACQ_ONLY, deals: [dealAt('trial_done', 'p-acq')], offerPurchases: [packBought()] })
+      expect(await place(empty.db, trialDone, { packsBoughtAt: [] })).toEqual({ action: 'leave', deal_id: 'd1', stage_slug: 'trial_done' })
+      expect(empty.reads).not.toContain('offer_purchases')
+    })
+
+    it('reads offer_purchases once per placement, and not at all for a board this path does not place', async () => {
+      const { db, reads } = threeBoardDb({ deals: [dealAt('paid_trial_done', 'p-paid')], purchases: [paidTrial], offerPurchases: [packBought()] })
+      await place(db)
+      expect(reads.filter((t) => t === 'offer_purchases')).toHaveLength(1)
+      const manual = threeBoardDb({ pipelines: [{ ...THREE[0], mode: 'manual' }], offerPurchases: [packBought()] })
+      expect(await place(manual.db)).toEqual({ action: 'leave', deal_id: null, stage_slug: null })
+      expect(manual.reads).not.toContain('offer_purchases')
+    })
   })
 })
 
@@ -2962,6 +3088,118 @@ describe('applyMemberSync — pack stamp on the skipBookings path (PIPE3 fix pas
   })
 })
 
+// PACKCONVERT.1 — the member sync (a Glofox webhook, the nightly sync) reads
+// the person's class pack purchases once and places with them.
+describe('applyMemberSync — a class pack bought (PACKCONVERT.1)', () => {
+  const sec = (iso) => Math.floor(new Date(iso).getTime() / 1000)
+  const ago = (d) => new Date(Date.now() - d * 86_400_000).toISOString()
+  const member = { _id: 'g-buyer', email: 'buyer@x.com', first_name: 'Buy', last_name: 'Er', lead_status: 'TRIAL', joined_at: ago(20) }
+  const existing = {
+    id: 'c-buyer', email: 'buyer@x.com', first_name: 'Buy', last_name: 'Er', glofox_member_id: 'g-buyer',
+    glofox_membership_status: 'trial', trial_credits_remaining: 0, pack_customer_at: null, location_id: 'stillorgan', joined_at: ago(20),
+  }
+  const threeAttended = [3, 6, 9].map((d) => ({ created: sec(ago(d + 1)), time_start: sec(ago(d)), status: 'BOOKED', attended: true }))
+  const packBought = { id: 'op1', location_id: 'stillorgan', contact_id: 'c-buyer', state: 'paid', paid_at: ago(1), sale_offers: { category: 'class_pack' } }
+  const inTrialDone = { id: 'd1', stage_id: 's-old', stage_slug: 'trial_done' }
+  const sync = (dbOpts, opts = {}) => applyMemberSync(
+    fakeDb({ rowsByGlofoxId: [existing], rowsByEmail: [existing], openDeal: inTrialDone, ...dbOpts }),
+    'stillorgan', member, { bookings: threeAttended, skipInteractions: true, ...opts },
+  )
+
+  it('Trial Done and a class pack bought: the sync moves the card to Converted and hands the move to the stage follow-ups', async () => {
+    vi.mocked(triggerSequencesForDealPlacement).mockClear()
+    const reads = []
+    const out = await sync({ offerPurchases: [packBought], reads })
+    expect(out.deal).toMatchObject({ action: 'move', deal_id: 'd1', from_slug: 'trial_done', to_slug: 'converted' })
+    expect(out.stage_change_trigger).toEqual({ fired: true, from: 'trial_done', to: 'converted' })
+    expect(triggerSequencesForDealPlacement).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(triggerSequencesForDealPlacement).mock.calls[0][0]).toBe('c-buyer')
+    // one read for the whole sync: the placement is handed the list
+    expect(reads.filter((t) => t === 'offer_purchases')).toHaveLength(1)
+  })
+
+  it('nothing bought: the card stays in Trial Done and nothing fires', async () => {
+    vi.mocked(triggerSequencesForDealPlacement).mockClear()
+    const out = await sync({})
+    expect(out.deal).toEqual({ action: 'leave', deal_id: 'd1', stage_slug: 'trial_done' })
+    expect(triggerSequencesForDealPlacement).not.toHaveBeenCalled()
+  })
+
+  it('purchases that could not be read: no placement this sync, and the contact is still saved', async () => {
+    vi.mocked(triggerSequencesForDealPlacement).mockClear()
+    const writes = []
+    const out = await sync({ offerPurchases: [packBought], offerPurchasesError: { message: 'down' }, writes })
+    expect(out.deal).toEqual({ action: 'error', error: 'pack purchases unavailable: pack_purchases_unreadable' })
+    expect(writes.filter((w) => w.table === 'deals')).toEqual([])
+    expect(writes.some((w) => w.table === 'contacts' && w.op === 'update')).toBe(true)
+    expect(triggerSequencesForDealPlacement).not.toHaveBeenCalled()
+  })
+
+  // The board claims are not read without the purchases (a claim would be
+  // judged on half the picture), so whether these credits are a trial's own
+  // is not known either: the write-once Class Pack stamp waits for a sync that
+  // can read everything, as it does when the claims themselves cannot be read.
+  it('purchases that could not be read: the write-once Class Pack stamp waits too, and no board claim is read or written', async () => {
+    const packStamps = (writes) => writes.filter((w) => w.table === 'contacts' && w.op === 'update' && w.payload && 'pack_customer_at' in w.payload)
+    const withCredits = { ...existing, trial_credits_remaining: 10 }
+    const run = async (offerPurchasesError) => {
+      const writes = []
+      const reads = []
+      await applyMemberSync(
+        fakeDb({ rowsByGlofoxId: [withCredits], rowsByEmail: [withCredits], openDeal: inTrialDone, offerPurchasesError, writes, reads }),
+        'stillorgan', member, { bookings: threeAttended, skipInteractions: true },
+      )
+      return { stamps: packStamps(writes), reads }
+    }
+    const unreadable = await run({ message: 'down' })
+    expect(unreadable.stamps).toEqual([])
+    expect(unreadable.reads).not.toContain('trial_purchases')
+    expect(unreadable.reads).not.toContain('pipeline_board_claims')
+    // readable, and nothing bought: stamped as before (10 credits, trial status, no live claim)
+    expect((await run(null)).stamps).toHaveLength(1)
+  })
+
+  it('a sync that places nobody (the detail backfill) reads no purchases', async () => {
+    const reads = []
+    await sync({ offerPurchases: [packBought], reads }, { bookings: undefined, skipBookings: true, skipReclassify: true })
+    expect(reads).not.toContain('offer_purchases')
+  })
+
+  // The board claims are loaded with the purchases attached. A programme lead
+  // whose claim is 80 days old and who has never trained would be quiet (60
+  // days), but they bought a pack 30 days ago: they are inside their Converted
+  // window, so the claim is live. Enquiring again must not start a new claim
+  // (which would date it after the purchase and put them back in the Lead
+  // column, under that column's follow-up).
+  it('a pack buyer who enquires again inside the Converted window keeps their claim', async () => {
+    const pipelines = [
+      { id: 'p-acq', key: 'acquisition', module: 'acquisition', mode: 'derived', enabled: true, is_primary: true },
+      { id: 'p-prog', key: 'programmes', module: 'programmes', mode: 'derived', enabled: true, is_primary: false },
+    ]
+    const lead = {
+      ...existing, glofox_membership_status: 'lead', created_at: ago(90), joined_at: ago(90),
+      last_lead_source: 'meta_50plus', last_lead_source_at: ago(1),
+    }
+    const run = (offerPurchases) => {
+      const writes = []
+      return applyMemberSync(
+        fakeDb({
+          rowsByGlofoxId: [lead], rowsByEmail: [lead], pipelines, writes, offerPurchases,
+          locationSettings: { pipelines: { programmes: { lead_sources: ['meta_50plus'], glofox_plan_patterns: [] } } },
+          boardClaims: [{ contact_id: 'c-buyer', claimed_at: ago(80), source: 'lead_source' }],
+        }),
+        'stillorgan', { ...member, lead_status: 'LEAD', joined_at: ago(90) }, { bookings: [], skipInteractions: true },
+      ).then((out) => ({ out, claimWrites: writes.filter((w) => w.table === 'pipeline_board_claims') }))
+    }
+    const bought = await run([{ ...packBought, paid_at: ago(30) }])
+    expect(bought.claimWrites).toEqual([])
+    expect(bought.out.deal).toMatchObject({ stage_slug: 'programme_converted' })
+    // with nothing bought the same enquiry does renew the quiet claim, as before
+    const nothing = await run([])
+    expect(nothing.claimWrites).toHaveLength(1)
+    expect(nothing.out.deal).toMatchObject({ stage_slug: 'programme_lead' })
+  })
+})
 
 // PIPEBUILD.3g — a purchase a trial_purchase offer board matches is not a €39
 // paid claim, but its credits are still the trial's: the pack guard reads the

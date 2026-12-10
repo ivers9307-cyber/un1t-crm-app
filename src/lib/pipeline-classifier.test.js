@@ -249,6 +249,84 @@ describe('classifyContact — pack customers (FUNNEL.3)', () => {
   })
 })
 
+describe('classifyContact — a class pack bought (PACKCONVERT.1)', () => {
+  // Richard, 9 Dec 2026: someone who buys a class pack moves to Converted, as
+  // someone who buys a membership does. `packs_bought_at` is the list of dated
+  // purchases the placement paths attach (never a credit balance). The win
+  // column for 60 days from the first pack, then the Class Pack pile.
+  const trialDone = {
+    glofox_membership_status: 'trial', joined_at: daysAgo(20), last_attended_at: daysAgo(3),
+    trial_credits_remaining: 0,
+    recent_bookings: [attendedBooking(3), attendedBooking(8), attendedBooking(12)],
+  }
+  it('Maeve: trial done, bought a pack two days ago, Glofox still says trial → converted', () => {
+    expect(classifyContact(trialDone, NOW)).toBe('trial_done')
+    expect(classifyContact({ ...trialDone, packs_bought_at: [daysAgo(2)] }, NOW)).toBe('converted')
+  })
+  it('the credits landing on the account do not pull her out of Converted into the pack pile', () => {
+    expect(classifyContact({
+      ...trialDone, packs_bought_at: [daysAgo(2)], trial_credits_remaining: 20, pack_customer_at: daysAgo(1),
+    }, NOW)).toBe('converted')
+  })
+  it('60 days after the first pack she rolls off to the Class Pack pile, and never back into the funnel', () => {
+    expect(classifyContact({ ...trialDone, packs_bought_at: [daysAgo(60)] }, NOW)).toBe('converted')
+    expect(classifyContact({ ...trialDone, packs_bought_at: [daysAgo(61)] }, NOW)).toBe('pack_member')
+    expect(classifyContact({
+      glofox_membership_status: 'lead', joined_at: daysAgo(300), last_attended_at: daysAgo(200),
+      trial_credits_remaining: 0, packs_bought_at: [daysAgo(250)],
+    }, NOW)).toBe('pack_member')
+  })
+  it('a second pack is not a second conversion: the window runs from the first', () => {
+    expect(classifyContact({ ...trialDone, packs_bought_at: [daysAgo(5), daysAgo(70)] }, NOW)).toBe('pack_member')
+  })
+  it('a paid trial alone converts nobody: no purchase on the list, no move', () => {
+    expect(classifyContact({ ...trialDone, packs_bought_at: [] }, NOW)).toBe('trial_done')
+    expect(classifyContact({ ...trialDone, last_payment_at: daysAgo(14) }, NOW)).toBe('trial_done')
+  })
+  it('promo credits granted (three free classes) convert nobody', () => {
+    expect(classifyContact({ ...trialDone, trial_credits_remaining: 3, packs_bought_at: [] }, NOW)).toBe('trial_done')
+  })
+  it('a purchase list that could not be read is no purchase', () => {
+    for (const unknown of [null, undefined, 'paid', 7, {}, [null], ['not a date'], [undefined]]) {
+      expect(classifyContact({ ...trialDone, packs_bought_at: unknown }, NOW)).toBe('trial_done')
+    }
+  })
+  it('a long-standing member who buys a sale pack stays a member: membership is read first', () => {
+    expect(classifyContact({
+      glofox_membership_status: 'member', converted_at: null, joined_at: daysAgo(400), packs_bought_at: [daysAgo(2)],
+    }, NOW)).toBe('member')
+    expect(classifyContact({
+      glofox_membership_status: 'credit_member', converted_at: daysAgo(200), joined_at: daysAgo(400), packs_bought_at: [daysAgo(2)],
+    }, NOW)).toBe('member')
+  })
+  it('someone who first converted long ago is not converted again by a pack: the pile, not the win column', () => {
+    expect(classifyContact({
+      glofox_membership_status: 'lead', converted_at: daysAgo(200), joined_at: daysAgo(400),
+      trial_credits_remaining: 0, packs_bought_at: [daysAgo(2)],
+    }, NOW)).toBe('pack_member')
+  })
+  it('Gympass and an ended membership are still read before a pack, as they are before the stamp', () => {
+    expect(classifyContact({ glofox_membership_status: 'ex_member', packs_bought_at: [daysAgo(2)] }, NOW)).toBe('dormant')
+    expect(classifyContact({ glofox_membership_status: 'lead', gympass_member_id: 'gp-1', packs_bought_at: [daysAgo(2)] }, NOW)).toBe('gympass')
+  })
+  it('a pack bought outranks Cold, as a pack customer does today', () => {
+    expect(classifyContact({
+      ...trialDone, pipeline_dismissed_at: daysAgo(1), packs_bought_at: [daysAgo(0)],
+    }, NOW)).toBe('converted')
+  })
+  it('someone the platform knows has held a membership is not converted by a pack (ever_member): placed as before', () => {
+    // un1t.online snapshot only: a former member who buys a pack was a customer already.
+    expect(classifyContact({ ...trialDone, ever_member: true, packs_bought_at: [daysAgo(2)] }, NOW)).toBe('trial_done')
+    expect(classifyContact({
+      ...trialDone, ever_member: true, packs_bought_at: [daysAgo(2)], pack_customer_at: daysAgo(2),
+    }, NOW)).toBe('pack_member')
+    // only a plain `true` withholds the rule: an absent or unreadable flag is "not known to be a member"
+    for (const flag of [false, null, undefined, 'true', 1]) {
+      expect(classifyContact({ ...trialDone, ever_member: flag, packs_bought_at: [daysAgo(2)] }, NOW)).toBe('converted')
+    }
+  })
+})
+
 describe('classifyContact — cold / operator-dismissed (FUNNEL.4)', () => {
   // A staffer marked the lead "not worth selling to / not interested" via the
   // Cold button (contacts.pipeline_dismissed_at). Removes them from the funnel,

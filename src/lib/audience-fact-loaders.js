@@ -30,6 +30,15 @@
 //                    pack), minus current members. An unreadable balance is
 //                    "not a holder", so the filter can miss a holder whose
 //                    credits were never read, never invent one.
+//                    Glofox studio, when the caller asks for it (PACKHOLD.2,
+//                    `offerPagePacks`: every audience does): also a person
+//                    who PAID for a class pack on the offers page at that
+//                    studio, holds a credit balance over zero, and whom Glofox
+//                    calls anything short of a member. The pack is added to
+//                    their plan by hand and Glofox can go on calling them
+//                    `trial`. The purchase is not dated against the trial, so
+//                    a buyer who has used the pack up still counts while any
+//                    other credits (a trial's, a promo's) sit on the balance.
 //   bought           a PAID purchase, never a renewal:
 //     membership     Glofox: an invoice with a SUBSCRIPTION_PAYMENT line (the
 //                    first payment of a subscription). un1t.online: a
@@ -61,8 +70,14 @@
 // no Glofox or un1t.online module (tests/un1t-online-write-guard.test.js,
 // UN1TWRITE.8). So the provider rules this file needs are the pure ones in
 // pack-purchase-rules.js, and the studio's clock is imported on demand.
-import { selectAll } from '@/lib/select-all'
-import { isPaidPack, paidTrialIdsFromSettings, packHolderIds } from '@/lib/pack-purchase-rules'
+// pipeline-pack-purchases.js is one of the pure ones: it reads the CRM's own
+// offer_purchases table and imports the log, the pager and the pack rules.
+import { selectAll, selectAllByKeys } from '@/lib/select-all'
+import { loadPackPurchasesForLocation } from '@/lib/pipeline-pack-purchases'
+import {
+  isClassPackPurchase, isClassPackOffer, paidTrialIdsFromSettings, packHolderIds,
+  MIN_PACK_CLASSES, OFFER_CLASS_PACK_CATEGORY,
+} from '@/lib/pack-purchase-rules'
 
 /** The windows the bought-within filters accept, in days. */
 export const PURCHASE_DAYS = Object.freeze(['7', '14', '21', '30', '60', '90'])
@@ -70,12 +85,10 @@ export const PURCHASE_DAYS = Object.freeze(['7', '14', '21', '30', '60', '90'])
 export const PURCHASE_KINDS = Object.freeze(['membership', 'class_pack', 'anything'])
 /** `current_member` values: this studio, or any studio of the organisation. */
 export const MEMBER_SCOPES = Object.freeze(['here', 'anywhere'])
-/**
- * PACKSIZE.1 — a class pack is this many classes or more (Richard, 30 Nov
- * 2026: "packs of 5 or more only"). A single class credit, or any pack smaller
- * than this, is a purchase ("bought anything") but not a class pack.
- */
-export const MIN_PACK_CLASSES = 5
+// PACKSIZE.1 — a class pack is MIN_PACK_CLASSES classes or more. The number
+// and the un1t.online rule live in pack-purchase-rules.js (PACKCONVERT.1: the
+// pipeline boards read the same definition); re-exported for its importers.
+export { MIN_PACK_CLASSES }
 /** The longest attended-between range, in days. */
 export const ATTENDED_MAX_DAYS = 366
 
@@ -209,7 +222,36 @@ export async function currentMemberIds(db, locationId, scope) {
   return [...ids]
 }
 
-async function packHoldersAtStudio(db, studio) {
+// PACKHOLD.2 — at a Glofox studio, the people who paid for a class pack on the
+// offers page, hold credits, and whom Glofox calls anything short of a member.
+// The status rule in packHoldersAtStudio cannot see them: the pack is added to
+// the buyer's plan in Glofox by hand, and Glofox can go on calling them a
+// trialist. The purchases come only through the pipeline boards' reader, so
+// the boards and the audiences hold one definition of "bought a class pack".
+// A person Glofox calls a member is left to the plan rule; a status that was
+// never read is no evidence either way, so it adds nobody. A purchases read
+// that fails throws, as every other read in this file does: an audience that
+// asked for both rules is never built on one of them.
+async function offerPagePackHolders(db, studio) {
+  const res = await loadPackPurchasesForLocation(db, { locationId: studio.id })
+  if (!res.ok) throw new Error(`class pack purchases read failed: ${res.err || res.reason}`)
+  // Nobody bought a pack: selectAllByKeys sends no read for an empty list.
+  const buyers = [...res.boughtAtByContact.keys()]
+  const rows = await selectAllByKeys(buyers, (keys, from, to) => db
+    .from('contact_studios')
+    .select('contact_id, contacts!inner(glofox_membership_status, trial_credits_remaining)')
+    .eq('location_id', studio.id)
+    .in('contact_id', keys)
+    .gt('contacts.trial_credits_remaining', 0)
+    .order('contact_id', { ascending: true })
+    .range(from, to))
+  return uniq(rows.filter((r) => {
+    const status = r?.contacts?.glofox_membership_status
+    return Boolean(status) && !GLOFOX_MEMBER_STATUSES.includes(status)
+  }))
+}
+
+async function packHoldersAtStudio(db, studio, { offerPagePacks = false } = {}) {
   const ids = new Set()
   if (studio.membership_source === 'glofox') {
     const rows = await selectAll((from, to) => db
@@ -222,6 +264,7 @@ async function packHoldersAtStudio(db, studio) {
       .order('contact_id', { ascending: true })
       .range(from, to))
     for (const id of uniq(rows)) ids.add(id)
+    if (offerPagePacks) for (const id of await offerPagePackHolders(db, studio)) ids.add(id)
   }
   // un1t.online: the one existing rule, packHolderIds. Subscriptions are not
   // passed in: current members are removed below with the member definition.
@@ -265,13 +308,28 @@ async function packHoldersAtStudio(db, studio) {
  * PACKHOLD.1 — contact ids holding unused class credits from a paid class
  * pack, and no membership. `scope` 'here' = at this studio; 'anywhere' = at
  * any studio of its organisation.
+ *
+ * PACKHOLD.2 — `offerPagePacks: true` also counts, at a Glofox studio, a
+ * person who paid for a class pack on the offers page and still holds credits
+ * while Glofox calls them a trialist or a lead. EVERY AUDIENCE PASSES IT (the
+ * filter and the audience check), and so does a new caller that builds or
+ * counts an audience. It is off by default for the one caller that is not an
+ * audience, the morning sales brief (sales-brief/snapshots.js), which reads
+ * the status rule here: what a pack bought on the offers page does to a
+ * trialist's place on the brief is decided in the brief's own rules, and
+ * turning this on there would change who the brief lists.
+ *
+ * @param {object} db
+ * @param {string} locationId
+ * @param {'here'|'anywhere'} scope
+ * @param {{ offerPagePacks?: boolean }} [opts]
  */
-export async function classPackHolderIds(db, locationId, scope) {
+export async function classPackHolderIds(db, locationId, scope, { offerPagePacks = false } = {}) {
   if (!locationId) throw new Error('a class-pack filter needs a studio')
   if (!MEMBER_SCOPES.includes(scope)) throw new Error('a class-pack filter needs "here" or "anywhere"')
   const studios = await studiosOfOrganisation(db, locationId)
   const wanted = scope === 'here' ? studios.filter((s) => s.id === locationId) : studios
-  const found = await Promise.all(wanted.map((studio) => packHoldersAtStudio(db, studio)))
+  const found = await Promise.all(wanted.map((studio) => packHoldersAtStudio(db, studio, { offerPagePacks })))
   return [...new Set(found.flat())]
 }
 
@@ -332,12 +390,8 @@ async function un1tBuyers(db, studioId, kind, since) {
     .range(from, to))
   const productsById = new Map(products.map((p) => [p.un1t_id, p]))
   // PACKSIZE.1 — five classes or more. A product that cannot be read (deleted
-  // upstream) or carries no finite size still counts as a pack.
-  const isSmall = (t) => {
-    const size = Number(productsById.get(t.product_id)?.credits_per_period)
-    return Number.isFinite(size) && size > 0 && size < MIN_PACK_CLASSES
-  }
-  return uniq(live.filter((t) => isPaidPack(t, productsById, paidTrialProductIds) && !isSmall(t)))
+  // upstream) or carries no finite size still counts as a pack here.
+  return uniq(live.filter((t) => isClassPackPurchase(t, productsById, paidTrialProductIds)))
 }
 
 async function offerBuyers(db, studioId, kind, since) {
@@ -351,6 +405,7 @@ async function offerBuyers(db, studioId, kind, since) {
     .order('id', { ascending: true })
     .range(from, to))
   if (kind === 'anything') return uniq(rows)
+  if (kind === OFFER_CLASS_PACK_CATEGORY) return uniq(rows.filter(isClassPackOffer))
   return uniq(rows.filter((r) => r?.sale_offers?.category === kind))
 }
 
