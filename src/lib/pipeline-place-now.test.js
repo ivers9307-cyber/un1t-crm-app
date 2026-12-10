@@ -89,4 +89,25 @@ describe('placeContactNow', () => {
     vi.mocked(triggerSequencesForDealPlacement).mockRejectedValue(new Error('sequences down'))
     expect(await placeContactNow(dbWith().db, { locationId: LOC, contactId: 'c1' })).toMatchObject({ ok: true, deal: { action: 'create' } })
   })
+  // PACKCONVERT.1 — a class pack bought on the offers page places the buyer
+  // now, and that move is the moment the Converted stage's follow-up starts,
+  // exactly as when the Glofox member sync moves a new member: the adapter is
+  // asked the way the sync asks it (its own fence decides; a create still
+  // fires on a configured board only).
+  it('moveFollowUps: the placement is passed on as the member sync passes it, not configured boards only', async () => {
+    const moved = { action: 'move', deal_id: 'd1', from_slug: 'trial_done', to_slug: 'converted', pipeline_id: 'p-acq', location_id: LOC }
+    vi.mocked(ensureDealForContact).mockResolvedValue(moved)
+    const out = await placeContactNow(dbWith().db, { locationId: LOC, contactId: 'c1', now: 5, moveFollowUps: true })
+    expect(out).toEqual({ ok: true, deal: moved })
+    expect(ensureDealForContact).toHaveBeenCalledWith(expect.anything(), LOC, 'c1', contactRow, 'Ava', { now: 5 })
+    expect(triggerSequencesForDealPlacement).toHaveBeenCalledTimes(1)
+    expect(triggerSequencesForDealPlacement).toHaveBeenCalledWith('c1', moved, { dealLocationId: LOC, pipelineId: 'p-acq', configuredBoardsOnly: false })
+  })
+  it('moveFollowUps: a leave or an error still fires nothing', async () => {
+    for (const deal of [{ action: 'leave', deal_id: 'd1', stage_slug: 'converted' }, { action: 'error', error: 'pack purchases unavailable: pack_purchases_unreadable' }]) {
+      vi.mocked(ensureDealForContact).mockResolvedValueOnce(deal)
+      expect(await placeContactNow(dbWith().db, { locationId: LOC, contactId: 'c1', moveFollowUps: true })).toEqual({ ok: true, deal })
+    }
+    expect(triggerSequencesForDealPlacement).not.toHaveBeenCalled()
+  })
 })

@@ -14,7 +14,7 @@
 // Pure, no IO. Every instant is epoch ms.
 
 import {
-  attendedSince, convertedSince, lastActivityMs, QUIET_DAYS, CONVERTED_WINDOW_DAYS, DAY_MS,
+  attendedSince, convertedSince, convertedWindowStart, lastActivityMs, QUIET_DAYS, CONVERTED_WINDOW_DAYS, DAY_MS,
 } from './paid-trial.js'
 import { requiredFields as paidTrialFields } from './paid-trial.js'
 
@@ -79,13 +79,12 @@ export function matchProgrammeSignal(contact, rules, now = Date.now()) {
  */
 export function programmeClaimLive(claim, contact, now = Date.now()) {
   if (!claim || !Number.isFinite(claim.claimedAt)) return false
-  const activity = lastActivityMs(contact)
   if (convertedSince(contact, claim.claimedAt)) {
-    // A converted_at older than the claim never counts against it (see paid-trial.js).
-    const convertedMs = parseMs(contact?.converted_at)
-    const since = convertedMs != null ? Math.max(convertedMs, claim.claimedAt) : Math.max(claim.claimedAt, activity ?? claim.claimedAt)
-    return now - since < CONVERTED_WINDOW_DAYS * DAY_MS
+    // A converted_at older than the claim never counts against it, and a class
+    // pack bought since the claim counts from its purchase (see paid-trial.js).
+    return now - convertedWindowStart(contact, claim.claimedAt) < CONVERTED_WINDOW_DAYS * DAY_MS
   }
+  const activity = lastActivityMs(contact)
   const quietFrom = Math.max(claim.claimedAt, activity ?? 0)
   return now - quietFrom < QUIET_DAYS * DAY_MS
 }

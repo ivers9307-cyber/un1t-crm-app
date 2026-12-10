@@ -144,6 +144,26 @@ describe('un1tStageEnteredAt — converted, member and pack', () => {
     expect(un1tStageEnteredAt('pack_member', ev({ pack_customer_at: ago(15) }), NOW)).toBe(ago(15))
     expect(un1tStageEnteredAt('pack_member', ev(), NOW)).toBeNull()
   })
+
+  // PACKCONVERT.1 — a class pack buyer's converted_at is the first class pack,
+  // and they spend CONVERTED_WINDOW_DAYS in 'converted' before the pile.
+  it('converted (a class pack bought, no subscription): the purchase, whether the credits are held or used up', () => {
+    expect(un1tStageEnteredAt('converted', ev({ membership_status: 'credit_member', converted_at: ago(6), pack_customer_at: ago(6) }), NOW)).toBe(ago(6))
+    expect(un1tStageEnteredAt('converted', ev({ membership_status: 'lead', converted_at: ago(6), pack_customer_at: ago(6) }), NOW)).toBe(ago(6))
+  })
+
+  it('pack_member after the converted window: the day the window closed, never the purchase itself', () => {
+    const window = PIPELINE_THRESHOLDS.CONVERTED_WINDOW_DAYS
+    expect(un1tStageEnteredAt('pack_member', ev({ converted_at: ago(75), pack_customer_at: ago(75) }), NOW)).toBe(ago(75 - window))
+    // an earlier single class credit stamped the pack date; the class pack came later
+    expect(un1tStageEnteredAt('pack_member', ev({ converted_at: ago(75), pack_customer_at: ago(200) }), NOW)).toBe(ago(75 - window))
+  })
+
+  it('pack_member for a former member: the pack, when it came after their old conversion window', () => {
+    expect(un1tStageEnteredAt('pack_member', ev({ converted_at: ago(300), pack_customer_at: ago(10) }), NOW)).toBe(ago(10))
+    // a conversion window still open does not hide the pack date (a former member skips Converted)
+    expect(un1tStageEnteredAt('pack_member', ev({ converted_at: ago(50), pack_customer_at: ago(10) }), NOW)).toBe(ago(10))
+  })
 })
 
 describe('un1tStageEnteredAt — off-funnel piles', () => {

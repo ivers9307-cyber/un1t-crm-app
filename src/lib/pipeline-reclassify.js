@@ -40,6 +40,9 @@ import {
 // parsed here and their claims loaded once per run.
 import { loadOfferClaimsForLocation, loadUn1tOfferClaims, UN1T_MEMBERSHIP_SOURCES } from './pipeline-offer-claims.js'
 import { parseOfferConfig } from '../../shared/pipelines/offer-config.js'
+// PACKCONVERT.1 — the class packs bought at a contacts-input studio (its own
+// offer_purchases rows), read once per run and attached to every row.
+import { loadPackPurchasesForLocation, withPackPurchases } from './pipeline-pack-purchases.js'
 
 // HATCHPIPE.2 — a board whose module declares this inputSource is classified
 // from the location's membership read adapter (un1tOnlineReads.pipelineInputs:
@@ -633,10 +636,26 @@ export async function reclassifyAllContacts(db, args) {
   let programmeByContact = new Map()
   let offersByContact = new Map()
   let claimsPending = 0
-  const failClaims = async (reason) => {
-    const errorMessage = `claims unavailable: ${reason}`
+  const failRun = async (errorMessage) => {
     await markRun(db, runId, { status: 'failed', error_message: errorMessage }, startedAt)
     return { ok: false, error: errorMessage, run_id: runId, input_source: inputSource, pipelines_skipped: pipelinesSkipped }
+  }
+  const failClaims = (reason) => failRun(`claims unavailable: ${reason}`)
+
+  // 3a. PACKCONVERT.1 — the class packs each person BOUGHT here (the studio's
+  //     own offer_purchases rows), attached to every row as `packs_bought_at`
+  //     BEFORE any claim is judged or anyone is placed: a pack bought is a
+  //     conversion, as a membership is. One paged read per run. Unreadable is
+  //     "cannot tell", never "bought nothing": the run stops here (audit row
+  //     failed, retried next tick) rather than moving every pack buyer back to
+  //     Trial Done and starting that stage's offer at them. The un1t.online
+  //     path reads none: its snapshot carries the purchases already.
+  if (!un1tInputs) {
+    const packs = await loadPackPurchasesForLocation(db, { locationId })
+    if (!packs.ok) return failRun(`pack purchases unavailable: ${packs.reason}`)
+    for (let i = 0; i < contacts.length; i++) {
+      contacts[i] = withPackPurchases(contacts[i], packs.boughtAtByContact.get(contacts[i].id))
+    }
   }
   let programmePending = []
   // The offer boards running here, as the claim loaders read them. Treated as

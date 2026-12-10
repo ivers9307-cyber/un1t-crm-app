@@ -5,7 +5,7 @@
 // Every instant is epoch ms; no wall-clock date parsing. Pure, no IO.
 
 import {
-  DAY_MS, attendedSince, convertedSince, lastActivityMs,
+  DAY_MS, attendedSince, convertedSince, convertedWindowStart, lastActivityMs,
   requiredFields as paidTrialFields,
 } from './paid-trial.js'
 
@@ -57,21 +57,15 @@ export function offerClaimEnd(start, config) {
   return start + config.duration_days * DAY_MS
 }
 
-const msOf = (iso) => {
-  if (iso == null) return null
-  const ms = typeof iso === 'number' ? iso : Date.parse(iso)
-  return Number.isFinite(ms) ? ms : null
-}
-
 /** paid-trial's claimLive rule with the board's own quiet and converted windows. */
 export function offerClaimLive(claim, contact, now, config) {
   if (!claim) return false
-  const activity = lastActivityMs(contact)
-  if (convertedSince(contact, claim.end)) {
-    const convertedMs = msOf(contact?.converted_at)
-    const since = convertedMs != null ? Math.max(convertedMs, claim.start) : Math.max(claim.start, activity ?? claim.start)
-    return now - since < config.converted_window_days * DAY_MS
+  // PACKCONVERT.1 — a class pack bought since the claim STARTED converts; the
+  // credit stamp still counts only from the claim's end (convertedSince).
+  if (convertedSince(contact, claim.end, claim.start)) {
+    return now - convertedWindowStart(contact, claim.start) < config.converted_window_days * DAY_MS
   }
+  const activity = lastActivityMs(contact)
   const quietFrom = Math.max(claim.end, activity ?? 0)
   return now - quietFrom < config.quiet_days * DAY_MS
 }
@@ -86,7 +80,7 @@ export function classify(contact, now, claim, config) {
   const one = (role) => byRole(role)[0]?.slug
   const attended = attendedSince(contact, claim.start)
 
-  if (convertedSince(contact, claim.end) && one('converted')) return one('converted')
+  if (convertedSince(contact, claim.end, claim.start) && one('converted')) return one('converted')
   const done = byRole('done')[0]
   // OPENWEEK.8 — a Done with a class floor takes only those who reached it.
   if (now >= claim.end && done && (done.min_classes == null || attended >= done.min_classes)) return done.slug

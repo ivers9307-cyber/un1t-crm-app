@@ -62,7 +62,10 @@
 // UN1TWRITE.8). So the provider rules this file needs are the pure ones in
 // pack-purchase-rules.js, and the studio's clock is imported on demand.
 import { selectAll } from '@/lib/select-all'
-import { isPaidPack, paidTrialIdsFromSettings, packHolderIds } from '@/lib/pack-purchase-rules'
+import {
+  isClassPackPurchase, isClassPackOffer, paidTrialIdsFromSettings, packHolderIds,
+  MIN_PACK_CLASSES, OFFER_CLASS_PACK_CATEGORY,
+} from '@/lib/pack-purchase-rules'
 
 /** The windows the bought-within filters accept, in days. */
 export const PURCHASE_DAYS = Object.freeze(['7', '14', '21', '30', '60', '90'])
@@ -70,12 +73,10 @@ export const PURCHASE_DAYS = Object.freeze(['7', '14', '21', '30', '60', '90'])
 export const PURCHASE_KINDS = Object.freeze(['membership', 'class_pack', 'anything'])
 /** `current_member` values: this studio, or any studio of the organisation. */
 export const MEMBER_SCOPES = Object.freeze(['here', 'anywhere'])
-/**
- * PACKSIZE.1 — a class pack is this many classes or more (Richard, 30 Nov
- * 2026: "packs of 5 or more only"). A single class credit, or any pack smaller
- * than this, is a purchase ("bought anything") but not a class pack.
- */
-export const MIN_PACK_CLASSES = 5
+// PACKSIZE.1 — a class pack is MIN_PACK_CLASSES classes or more. The number
+// and the un1t.online rule live in pack-purchase-rules.js (PACKCONVERT.1: the
+// pipeline boards read the same definition); re-exported for its importers.
+export { MIN_PACK_CLASSES }
 /** The longest attended-between range, in days. */
 export const ATTENDED_MAX_DAYS = 366
 
@@ -332,12 +333,8 @@ async function un1tBuyers(db, studioId, kind, since) {
     .range(from, to))
   const productsById = new Map(products.map((p) => [p.un1t_id, p]))
   // PACKSIZE.1 — five classes or more. A product that cannot be read (deleted
-  // upstream) or carries no finite size still counts as a pack.
-  const isSmall = (t) => {
-    const size = Number(productsById.get(t.product_id)?.credits_per_period)
-    return Number.isFinite(size) && size > 0 && size < MIN_PACK_CLASSES
-  }
-  return uniq(live.filter((t) => isPaidPack(t, productsById, paidTrialProductIds) && !isSmall(t)))
+  // upstream) or carries no finite size still counts as a pack here.
+  return uniq(live.filter((t) => isClassPackPurchase(t, productsById, paidTrialProductIds)))
 }
 
 async function offerBuyers(db, studioId, kind, since) {
@@ -351,6 +348,7 @@ async function offerBuyers(db, studioId, kind, since) {
     .order('id', { ascending: true })
     .range(from, to))
   if (kind === 'anything') return uniq(rows)
+  if (kind === OFFER_CLASS_PACK_CATEGORY) return uniq(rows.filter(isClassPackOffer))
   return uniq(rows.filter((r) => r?.sale_offers?.category === kind))
 }
 

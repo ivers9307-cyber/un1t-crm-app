@@ -22,6 +22,10 @@
 // Pure, no IO. Lives in shared/ so the phone can import the taxonomy.
 
 import { countAttendedBookings } from '../pipeline-classifier.js'
+import { firstPackBoughtSince, packsBoughtMs } from './pack-purchases.js'
+
+// PACKCONVERT.1 — re-exported for the boards built on this one (offer, programmes).
+export { firstPackBoughtSince, packsBoughtMs }
 
 export const DAY_MS = 86_400_000
 /** Quiet days (no class, no payment) after the trial ends before the claim lapses. */
@@ -110,12 +114,41 @@ export function attendedSince(contact, sinceMs) {
   return Math.max(counted, lastMs != null && lastMs >= sinceMs ? 1 : 0)
 }
 
-/** A member status at any time, or a Class Pack stamped at/after `packSinceMs`. */
-export function convertedSince(contact, packSinceMs) {
+/**
+ * A member status at any time, a Class Pack stamped at/after `packSinceMs`, or
+ * (PACKCONVERT.1) a class pack BOUGHT at/after `boughtSinceMs`. The two
+ * instants differ on purpose: the stamp is a credit balance, which a trial's
+ * own credits can set, so it counts only from the trial's end; a purchase is a
+ * purchase from the moment the claim starts.
+ */
+export function convertedSince(contact, packSinceMs, boughtSinceMs = packSinceMs) {
   if (!contact || typeof contact !== 'object') return false
   if (CONVERTED_MEMBER_STATUSES.includes(contact.glofox_membership_status)) return true
   const packMs = parseMs(contact.pack_customer_at)
-  return packMs != null && packMs >= packSinceMs
+  if (packMs != null && packMs >= packSinceMs) return true
+  return firstPackBoughtSince(contact, boughtSinceMs) != null
+}
+
+/**
+ * When a converted person's time in Converted starts, in this order:
+ *   1. converted_at, when it falls at or after the claim's start (joining is
+ *      the conversion; a pack bought later does not start the window again);
+ *   2. the first class pack BOUGHT since the claim started (PACKCONVERT.1; a
+ *      second pack does not restart it);
+ *   3. the claim's start, when converted_at is older than the claim (a lapsed
+ *      member who came back: the old stamp never counts against the claim);
+ *   4. with no stamp and no purchase, the later of the claim's start and the
+ *      last class or payment.
+ * With no purchase known this is exactly the rule the three claim boards used
+ * before PACKCONVERT.1.
+ */
+export function convertedWindowStart(contact, claimStartMs) {
+  const convertedMs = parseMs(contact?.converted_at)
+  if (convertedMs != null && convertedMs >= claimStartMs) return convertedMs
+  const boughtMs = firstPackBoughtSince(contact, claimStartMs)
+  if (boughtMs != null) return boughtMs
+  if (convertedMs != null) return claimStartMs
+  return Math.max(claimStartMs, lastActivityMs(contact) ?? claimStartMs)
 }
 
 /** The later of last_attended_at and last_payment_at, or null. */
@@ -129,20 +162,18 @@ export function lastActivityMs(contact) {
 
 /**
  * Is the claim still this person's board? Converted: 60 days from converted_at
- * (or the last activity when the stamp is missing). Otherwise: 60 quiet days
- * from the later of the trial's end and their last class or payment.
+ * or the class pack they bought (or the last activity when neither is known).
+ * Otherwise: 60 quiet days from the later of the trial's end and their last
+ * class or payment.
  */
 export function claimLive(claim, contact, now = Date.now()) {
   if (!claim) return false
-  const activity = lastActivityMs(contact)
-  if (convertedSince(contact, claim.end)) {
+  if (convertedSince(contact, claim.end, claim.start)) {
     // A converted_at older than the claim (a lapsed member who bought the
-    // trial and re-joined) never counts against it: the window runs from the
-    // later of the stamp and the claim's start.
-    const convertedMs = parseMs(contact?.converted_at)
-    const since = convertedMs != null ? Math.max(convertedMs, claim.start) : Math.max(claim.start, activity ?? claim.start)
-    return now - since < CONVERTED_WINDOW_DAYS * DAY_MS
+    // trial and re-joined) never counts against it (convertedWindowStart).
+    return now - convertedWindowStart(contact, claim.start) < CONVERTED_WINDOW_DAYS * DAY_MS
   }
+  const activity = lastActivityMs(contact)
   const quietFrom = Math.max(claim.end, activity ?? 0)
   return now - quietFrom < QUIET_DAYS * DAY_MS
 }
@@ -153,7 +184,7 @@ export function claimLive(claim, contact, now = Date.now()) {
  */
 export function classify(contact, now = Date.now(), claim = null) {
   if (!claim) throw new TypeError('paid-trial classify needs a live claim')
-  if (convertedSince(contact, claim.end)) return 'paid_trial_converted'
+  if (convertedSince(contact, claim.end, claim.start)) return 'paid_trial_converted'
   if (now >= claim.end) return 'paid_trial_done'
   if (now >= claim.start + 7 * DAY_MS) return 'paid_trial_day_7'
   if (attendedSince(contact, claim.start) >= 1) return 'paid_trial_first_class'
