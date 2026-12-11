@@ -130,6 +130,18 @@ export function convertedSince(contact, packSinceMs, boughtSinceMs = packSinceMs
 }
 
 /**
+ * Has this person converted ON this claim? One definition for a { start, end }
+ * claim (this board's and an offer board's), read by claimLive and classify
+ * here, by ./offer.js, and by the router's Cold check (./router.js,
+ * COLDMOVE.1), so the three can never disagree about who is in Converted.
+ * The credit stamp counts from the claim's END, a pack bought from its START
+ * (convertedSince).
+ */
+export function claimConverted(contact, claim) {
+  return convertedSince(contact, claim.end, claim.start)
+}
+
+/**
  * When a converted person's time in Converted starts, in this order:
  *   1. converted_at, when it falls at or after the claim's start (joining is
  *      the conversion; a pack bought later does not start the window again);
@@ -168,7 +180,7 @@ export function lastActivityMs(contact) {
  */
 export function claimLive(claim, contact, now = Date.now()) {
   if (!claim) return false
-  if (convertedSince(contact, claim.end, claim.start)) {
+  if (claimConverted(contact, claim)) {
     // A converted_at older than the claim (a lapsed member who bought the
     // trial and re-joined) never counts against it (convertedWindowStart).
     return now - convertedWindowStart(contact, claim.start) < CONVERTED_WINDOW_DAYS * DAY_MS
@@ -184,7 +196,7 @@ export function claimLive(claim, contact, now = Date.now()) {
  */
 export function classify(contact, now = Date.now(), claim = null) {
   if (!claim) throw new TypeError('paid-trial classify needs a live claim')
-  if (convertedSince(contact, claim.end, claim.start)) return 'paid_trial_converted'
+  if (claimConverted(contact, claim)) return 'paid_trial_converted'
   if (now >= claim.end) return 'paid_trial_done'
   if (now >= claim.start + 7 * DAY_MS) return 'paid_trial_day_7'
   if (attendedSince(contact, claim.start) >= 1) return 'paid_trial_first_class'

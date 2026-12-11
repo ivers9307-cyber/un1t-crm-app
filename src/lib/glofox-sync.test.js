@@ -3585,6 +3585,26 @@ describe('ensureDealForContact — boards by key, and offer boards (PIPEBUILD.3e
       expect(out).toMatchObject({ action: 'create', stage_slug: 'cold_lead', pipeline_id: 'p-acq' })
     })
 
+    // COLDMOVE.1 — the live case (Stillorgan, 10 Dec 2026): a trialist's card on
+    // an offer board, whose trial left 10 credits and a pack stamp. The press
+    // was saved and the deal was left where it was, because the acquisition
+    // classifier read those credits as a class pack, which outranks Cold there.
+    it('Cold pressed on an offer board card moves the deal to the Cold pile, though the trial\'s credits read as a class pack', async () => {
+      const { db, writes } = offerDb({
+        pipelines: [ACQ, CORP],
+        promos: [promo],
+        deals: [{ id: 'd1', contact_id: 'c1', location_id: LOC, pipeline_id: 'p-corp', stage_id: 's-o_corp_new', status: 'open' }],
+      })
+      const trialist = { ...lead, glofox_membership_status: 'trial', trial_credits_remaining: 10, pack_customer_at: ago(1), pipeline_dismissed_at: ago(0) }
+      const out = await ensureDealForContact(db, LOC, 'c1', trialist, 'Corp Lead')
+      expect(out).toMatchObject({
+        action: 'move', deal_id: 'd1', from_slug: 'o_corp_new', to_slug: 'cold_lead', from_board: 'o_corp', to_board: 'acquisition',
+      })
+      const updates = writes.filter((w) => w.table === 'deals' && w.op === 'update')
+      expect(updates).toHaveLength(1)
+      expect(updates[0].payload).toEqual({ stage_id: 's-cold_lead', pipeline_id: 'p-acq' })
+    })
+
     it('offers unknown (pre-loaded claims without offers): a person on the offer board is left alone, never drained', async () => {
       const { db, writes } = offerDb({
         pipelines: [ACQ, CORP],

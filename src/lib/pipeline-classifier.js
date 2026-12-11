@@ -21,5 +21,6 @@ export {
   countAttendedBookings,
   nextBookedClass,
   classifyContact,
+  dismissalLive,
   splitStagesByFunnel,
 } from '../../shared/pipeline-classifier'
