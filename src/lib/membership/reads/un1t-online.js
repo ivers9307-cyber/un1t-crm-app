@@ -495,13 +495,16 @@ const CONTACT_POINTER_COLS = 'id, un1t_user_id'
 /**
  * OPENCARD.1 — how long an account must have been missing from the COMPLETED
  * pulls before the board calls it gone. Freshness (freshCutoff) is "within ten
- * minutes of the table's newest stamp": the right test for "is this row
- * current", and the wrong one for "has this account been deleted". A row also
- * looks stale while a sync is half-written, after a sync that failed part-way,
- * for up to fifteen minutes whenever the CRM itself creates an account
- * (mirrorCreate stamps its row with the CRM's clock, ahead of every row the
- * last pull returned), and for as long as the sync is down. So "gone" is read
- * off the sync's own run log (dayAgoPullMs), never off a clock or a stamp.
+ * minutes of the studio's clock for the table": the right test for "is this
+ * row current", and the wrong one for "has this account been deleted". A row
+ * stops being fresh the moment ONE completed pull misses it (a short list from
+ * un1t.online, or a deletion too new to be sure of), and by the clock every
+ * row looks old for as long as the sync is down. Until FRESHCLOCK.1 a client
+ * row also looked stale while a sync was half-written, after a sync that
+ * failed part-way, and whenever the CRM itself had created an account since
+ * the last pull (mirrorCreate stamps its row with the CRM's clock, ahead of
+ * every row that pull returned). So "gone" is read off the sync's own run log
+ * (dayAgoPullMs), never off a clock or a stamp.
  */
 export const GONE_ACCOUNT_AFTER_MS = 24 * 60 * 60 * 1000
 

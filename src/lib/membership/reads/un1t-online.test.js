@@ -427,6 +427,95 @@ describe('freshCutoff', () => {
   })
 })
 
+// FRESHCLOCK.1 — un1t_clients is the one freshness table the CRM also writes:
+// the row of an account it creates carries the CRM's own time, later than every
+// row the last pull returned. So the clients line is drawn from the start of
+// the last COMPLETED pull (un1t_sync_runs, status 'ok') whenever the table's
+// newest stamp is later than that.
+describe('FRESHCLOCK.1 — freshCutoff: the clients line follows the last completed pull', () => {
+  const EARLIER = '2026-10-17T11:20:00.000Z'
+  const PULL = '2026-10-17T11:35:00.000Z' // the latest completed pull began here and stamped every row it returned
+  const MADE = '2026-10-17T11:47:00.000Z' // the CRM created an account twelve minutes later
+  const NEXT = '2026-10-17T11:50:00.000Z' // the pull after it
+  const tenBefore = (iso) => new Date(Date.parse(iso) - 10 * 60_000).toISOString()
+  const row = (iso, over = {}) => ({ location_id: HATCH, synced_at: iso, ...over })
+  const madeByCrm = () => row(MADE, { crm_written_at: MADE })
+  const run = (at, over = {}) => ({ location_id: HATCH, status: 'ok', started_at: at, ...over })
+  const clientsLine = (seedTables, opts) => freshCutoff(makeDb(seedTables, opts).db, 'un1t_clients', HATCH)
+
+  it('a row the CRM stamped after the last completed pull does not move the line', async () => {
+    expect(await clientsLine({
+      un1t_clients: [row(PULL), row(PULL), madeByCrm()],
+      un1t_sync_runs: [run(EARLIER), run(PULL)],
+    })).toBe(tenBefore(PULL))
+  })
+
+  it('a pull still writing, or one that failed part-way, does not move the line', async () => {
+    for (const status of ['running', 'error']) {
+      expect(await clientsLine({
+        un1t_clients: [row(PULL), row(NEXT)], // the unfinished pull has stamped one row and not the other
+        un1t_sync_runs: [run(PULL), run(NEXT, { status })],
+      }), status).toBe(tenBefore(PULL))
+    }
+  })
+
+  it('once a pull completes, the line is its own', async () => {
+    expect(await clientsLine({
+      un1t_clients: [row(PULL), row(NEXT)],
+      un1t_sync_runs: [run(PULL), run(NEXT)],
+    })).toBe(tenBefore(NEXT))
+  })
+
+  it('a completed pull that returned no client rows does not put every account behind the line', async () => {
+    expect(await clientsLine({
+      un1t_clients: [row(PULL), row(PULL)],
+      un1t_sync_runs: [run(PULL), run(NEXT)],
+    })).toBe(tenBefore(PULL))
+  })
+
+  it('with no completed pull on record the newest stamp decides, as it did before', async () => {
+    for (const runs of [[], [run(PULL, { status: 'running' })], [run(PULL, { status: 'error' })]]) {
+      expect(await clientsLine({ un1t_clients: [row(PULL), madeByCrm()], un1t_sync_runs: runs }), String(runs[0]?.status)).toBe(tenBefore(MADE))
+    }
+  })
+
+  it('another studio\'s completed pull is never this studio\'s clock', async () => {
+    expect(await clientsLine({
+      un1t_clients: [row(PULL), madeByCrm()],
+      un1t_sync_runs: [run(PULL), run(NEXT, { location_id: STILLORGAN })],
+    })).toBe(tenBefore(PULL))
+  })
+
+  it('reads the run log once: completed runs only, newest first, one row, at this studio', async () => {
+    const { db, log } = makeDb({ un1t_clients: [row(PULL)], un1t_sync_runs: [run(PULL)] })
+    await freshCutoff(db, 'un1t_clients', HATCH)
+    const runReads = log.filter((q) => q.table === 'un1t_sync_runs')
+    expect(runReads).toHaveLength(1)
+    expect(runReads[0]).toMatchObject({ cols: 'started_at', order: 'started_at', range: [0, 0] })
+    expect(runReads[0].filters).toContainEqual(['eq', 'location_id', HATCH])
+    expect(runReads[0].filters).toContainEqual(['eq', 'status', 'ok'])
+  })
+
+  it('an unreadable run log throws: unknown is never "the newest stamp will do"', async () => {
+    await expect(clientsLine({ un1t_clients: [row(PULL), madeByCrm()], un1t_sync_runs: [run(PULL)] }, { fail: ['un1t_sync_runs'] }))
+      .rejects.toThrow('un1t_sync_runs boom')
+  })
+
+  it('with no client row there is no line, and the run log is not read', async () => {
+    const { db, log } = makeDb({ un1t_sync_runs: [run(PULL)] })
+    expect(await freshCutoff(db, 'un1t_clients', HATCH)).toBeNull()
+    expect(log.some((q) => q.table === 'un1t_sync_runs')).toBe(false)
+  })
+
+  it('the other three tables never read the run log: the sync is their only writer', async () => {
+    for (const table of ['un1t_subscriptions', 'un1t_invoices', 'un1t_events']) {
+      const { db, log } = makeDb({ [table]: [row(PULL), row(MADE)], un1t_sync_runs: [run(PULL)] })
+      expect(await freshCutoff(db, table, HATCH), table).toBe(tenBefore(MADE))
+      expect(log.some((q) => q.table === 'un1t_sync_runs'), table).toBe(false)
+    }
+  })
+})
+
 // ---------------------------------------------------------------------------
 // HATCHPIPE.2 — pastDue and paymentsFor
 // ---------------------------------------------------------------------------
@@ -801,7 +890,8 @@ describe('pipelineInputs and trialEligibility', () => {
       const { db, log } = makeDb(world())
       await un1tOnlineReads.pipelineInputs(db, HATCH, { now: NOW.getTime() })
       const tables = new Set(log.map((q) => q.table))
-      expect([...tables].sort()).toEqual(['contact_pipeline_dismissals', 'contact_studios', 'contacts', 'corp_promo_claims', 'un1t_bookings', 'un1t_clients', 'un1t_events', 'un1t_products', 'un1t_subscriptions', 'un1t_transactions', 'un1t_write_events'])
+      // FRESHCLOCK.1 — and the sync's own run log, for the clients clock.
+      expect([...tables].sort()).toEqual(['contact_pipeline_dismissals', 'contact_studios', 'contacts', 'corp_promo_claims', 'un1t_bookings', 'un1t_clients', 'un1t_events', 'un1t_products', 'un1t_subscriptions', 'un1t_sync_runs', 'un1t_transactions', 'un1t_write_events'])
       for (const q of log.filter((x) => x.table !== 'contacts')) {
         expect(q.filters, q.table).toContainEqual(['eq', 'location_id', HATCH])
       }
@@ -1835,23 +1925,24 @@ describe('OPENCARD.1 — pipelineInputs: card holders on neither list', () => {
     expect(out.data.skipped_no_contact).toBe(1)
   })
 
-  it('reads one table it did not read before, the sync\'s run log; contacts by id or by studio, nothing about deals', async () => {
+  it('reads the sync\'s run log to judge a stale account, and no other new table; contacts by id or by studio, nothing about deals', async () => {
     const { db, log } = makeDb(world({ un1t_clients: [client(), goneClient()] }))
     await inputs(db, new Map([['c-away', OPENED], ['c-gone', OPENED]]))
     expect([...new Set(log.map((q) => q.table))].sort()).toEqual(['contact_pipeline_dismissals', 'contact_studios', 'contacts', 'corp_promo_claims', 'un1t_bookings', 'un1t_clients', 'un1t_events', 'un1t_products', 'un1t_subscriptions', 'un1t_sync_runs', 'un1t_transactions', 'un1t_write_events'])
     for (const q of log.filter((x) => x.table !== 'contacts')) expect(q.filters, q.table).toContainEqual(['eq', 'location_id', HATCH])
-    // the run log: completed runs only, newest first, one row a read
+    // the run log: completed runs only, newest first, one row a read. Once for
+    // the clients clock (FRESHCLOCK.1), twice to find the day-ago pull.
     const runReads = log.filter((q) => q.table === 'un1t_sync_runs')
-    expect(runReads).toHaveLength(2)
+    expect(runReads).toHaveLength(3)
     for (const q of runReads) {
       expect(q.cols).toBe('started_at')
       expect(q.filters).toContainEqual(['eq', 'status', 'ok'])
       expect(q.range).toEqual([0, 0])
     }
-    // and it is not read at all when no card holder has an account to judge
+    // and when no card holder has an account to judge, the clock's one read is all
     const none = makeDb(world())
     await inputs(none.db, new Map([['c-away', OPENED]]))
-    expect(none.log.some((q) => q.table === 'un1t_sync_runs')).toBe(false)
+    expect(none.log.filter((q) => q.table === 'un1t_sync_runs')).toHaveLength(1)
     const contactQueries = log.filter((q) => q.table === 'contacts')
     const SEVEN = 'id, name, email, location_id, pipeline_dismissed_at, last_lead_source_at, created_at'
     const POINTER = 'id, un1t_user_id'
@@ -1900,7 +1991,7 @@ describe('OPENCARD.1 — pipelineInputs: card holders on neither list', () => {
     }
     expect(await inputs(failingById((cols) => cols === 'id, un1t_user_id'), holders)).toEqual({ success: false, error: 'contacts by id boom' })
     expect(await inputs(failingById((cols) => cols !== 'id, un1t_user_id'), holders)).toEqual({ success: false, error: 'contacts by id boom' })
-    // the sync's run log, read only to judge a holder's stale account: unreadable is never "not gone"
+    // the sync's run log (the clients clock, FRESHCLOCK.1, and the judge of a holder's stale account): unreadable is never "not gone"
     const stale = makeDb(world({ un1t_clients: [client(), goneClient()] }), { fail: ['un1t_sync_runs'] })
     expect(await inputs(stale.db, new Map([['c-gone', OPENED]]))).toEqual({ success: false, error: 'un1t_sync_runs boom' })
   })
@@ -1930,37 +2021,46 @@ describe('OPENCARD.1 — pipelineInputs: card holders on neither list', () => {
     // The last completed pull was 30 hours ago. Since then the CRM created an account,
     // and that row is stamped with the CRM's own clock, ahead of every row the pull returned.
     const LAST_PULL = '2026-10-16T06:00:00.000Z'
+    const PULL_BEFORE = '2026-10-15T06:00:00.000Z'
     const MADE = '2026-10-17T11:55:00.000Z'
     const w = world({
       un1t_clients: [
         client({ synced_at: LAST_PULL }),
-        client({ un1t_user_id: 'u-mem', contact_id: 'c-gone', remote_created_at: SIGNED_UP, synced_at: LAST_PULL }),
+        // the last completed pull did not return this one: two days old by the clock, one pull by the run log
+        client({ un1t_user_id: 'u-mem', contact_id: 'c-gone', remote_created_at: SIGNED_UP, synced_at: PULL_BEFORE }),
         client({ un1t_user_id: 'u-new', contact_id: 'c-race', synced_at: MADE, crm_written_at: MADE }),
       ],
-      un1t_sync_runs: [okRun('2026-10-14T06:00:00.000Z'), okRun('2026-10-15T06:00:00.000Z'), okRun(LAST_PULL)],
+      un1t_sync_runs: [okRun('2026-10-14T06:00:00.000Z'), okRun(PULL_BEFORE), okRun(LAST_PULL)],
     })
     const out = await inputs(makeDb(w).db, new Map([['c1', OPENED], ['c-gone', OPENED], ['c-race', OPENED]]))
-    // Only the CRM-made row passes the freshness cutoff, as it did before this change,
-    expect(out.data.contacts.map((c) => c.id)).toEqual(['c-race'])
-    // and the two accounts the last completed pull returned wait for the sync: 30 hours "stale", and not gone.
+    // FRESHCLOCK.1 — the CRM-made row does not move the clients line: the account the last
+    // completed pull returned is still one of the pass's people, and so is the new one,
+    expect(out.data.contacts.map((c) => c.id).sort()).toEqual(['c-race', 'c1'])
+    // and the account that pull missed waits for the sync: not gone, however long ago that was.
     expect(out.data.account_gone).toEqual(new Set())
-    expect(out.data.card_waiting).toEqual(new Set(['c1', 'c-gone']))
+    expect(out.data.card_waiting).toEqual(new Set(['c-gone']))
     expect(out.data.card_only).toBe(0)
   })
 
-  it('a pull that has not completed (still writing, or failed part-way) makes nobody gone', async () => {
-    // The sync was down for 25 hours. The first run back has stamped Robin's row and not the other: not a completed pull.
+  it('a pull that has not completed (still writing, or failed part-way) makes nobody gone, and hides nobody the last completed pull returned', async () => {
+    // The sync was down for 25 hours. The first run back has stamped Robin's row and not the others: not a completed pull.
     const BEFORE_OUTAGE = '2026-10-16T10:45:00.000Z'
+    const PULL_BEFORE = '2026-10-15T10:30:00.000Z'
     for (const status of ['running', 'error']) {
       const w = world({
         un1t_clients: [
           client({ synced_at: SYNCED }),
-          client({ un1t_user_id: 'u-mem', contact_id: 'c-gone', remote_created_at: SIGNED_UP, synced_at: BEFORE_OUTAGE }),
+          // returned by the last completed pull; the unfinished run has not reached it
+          client({ un1t_user_id: 'u-race', contact_id: 'c-race', synced_at: BEFORE_OUTAGE }),
+          // missed by the last completed pull: two days behind the newest stamp, one pull behind by the run log
+          client({ un1t_user_id: 'u-mem', contact_id: 'c-gone', remote_created_at: SIGNED_UP, synced_at: PULL_BEFORE }),
         ],
-        un1t_sync_runs: [okRun('2026-10-15T10:30:00.000Z'), okRun(BEFORE_OUTAGE), okRun(SYNCED, { status })],
+        un1t_sync_runs: [okRun(PULL_BEFORE), okRun(BEFORE_OUTAGE), okRun(SYNCED, { status })],
       })
-      const out = await inputs(makeDb(w).db, new Map([['c-gone', OPENED]]))
-      expect(out.data.contacts.map((c) => c.id), status).toEqual(['c1'])
+      const out = await inputs(makeDb(w).db, new Map([['c-race', OPENED], ['c-gone', OPENED]]))
+      // FRESHCLOCK.1 — the unfinished run does not move the clients line,
+      expect(out.data.contacts.map((c) => c.id).sort(), status).toEqual(['c-race', 'c1'])
+      // and the account the last completed pull missed is not gone: the unfinished run is no pull to count from.
       expect(out.data.account_gone, status).toEqual(new Set())
       expect(out.data.card_waiting, status).toEqual(new Set(['c-gone']))
     }
