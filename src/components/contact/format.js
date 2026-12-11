@@ -3,7 +3,7 @@
 // (GlofoxProfileCard, the rails, the page itself) share one copy.
 // Pure formatting only — no data access.
 
-import { formatRecordTime } from '@/lib/record-time'
+import { formatRecordTime, formatRecordDay } from '@/lib/record-time'
 
 export function relativeTime(iso) {
   if (!iso) return null
@@ -32,11 +32,21 @@ export function formatMoney(cents, currency) {
   return sym + amount.toLocaleString('en-IE', { maximumFractionDigits: 0 })
 }
 
-export function formatDate(iso) {
-  if (!iso) return null
-  const d = new Date(iso)
-  if (!Number.isFinite(d.getTime())) return null
-  return d.toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' })
+// CONTACTDATES.1 — "14 Jul 2026" on the clock of the record's studio (`zone`),
+// so the day is the studio's whatever zone the server or the viewer is in. No
+// zone is the platform's clock, never the machine's; a plain calendar date
+// ("2026-07-14") is written as it is. Null for nothing or an unreadable value.
+export function formatDate(iso, zone = null) {
+  return formatRecordDay(iso, zone)
+}
+
+// CONTACTDATES.1 — "14 Jul, 23:30": a day and a time on the studio's clock (the
+// contact page's WhatsApp card), with the zone named only for a viewer in
+// another zone (TZ.16). Empty for nothing, as the card wrote before.
+const SHORT_DATE_TIME = Object.freeze({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+export function formatShortDateTime(iso, zone, viewerZone = null) {
+  if (!iso) return ''
+  return formatRecordTime(iso, zone, SHORT_DATE_TIME, 'en-IE', viewerZone)
 }
 
 // "HH:MM(:SS)" wall-clock → "H:MM AM/PM".

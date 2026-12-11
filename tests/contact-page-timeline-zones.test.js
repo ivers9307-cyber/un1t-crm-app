@@ -17,7 +17,9 @@ const timeline = read('src/components/contact/ContactTimeline.jsx')
 
 describe('TIMELINEZONE.1 — the contact page and its Timeline', () => {
   it('one batched zone read covers the home studio, the bookings and every studio a Timeline row was filed at', () => {
-    expect(page).toMatch(/const studioZonesP = getLocationZones\(db, \[ contact\.location_id, \.\.\.\(bookingsRes\.data \|\| \[\]\)\.map\(\(b\) => b\.location_id\), \.\.\.timelineStudioIds\(\{ notes: notesRes\.data, activities: activitiesRes\.data, person \}\), \]\)/)
+    // CONTACTDATES.1 wrapped the read so it also covers the cards' studios
+    // (tests/contact-page-dates-zones.test.js); the Timeline's ids are unchanged.
+    expect(page).toMatch(/const studioZonesP = \(async \(\) => \{ .* return getLocationZones\(db, \[ contact\.location_id, \.\.\.\(bookingsRes\.data \|\| \[\]\)\.map\(\(b\) => b\.location_id\), \.\.\.timelineStudioIds\(\{ notes: notesRes\.data, activities: activitiesRes\.data, person \}\),/)
     expect(page.match(/getLocationZones\(/g)).toHaveLength(1)
   })
 

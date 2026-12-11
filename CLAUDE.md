@@ -93,6 +93,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 **Timezones, routing and forms**: full text in [`docs/rules/time-routing-forms.md`](docs/rules/time-routing-forms.md).
 - A studio's clock is `locations.timezone`: do zone maths only through `@/lib/location-time` or `shared/zoned-time`, never with a `'Europe/Dublin'` literal.
 - A time in a component both the server and the browser render goes through `formatRecordTime` with `useViewerZone()`, in the record's studio zone; `toLocale…` with no zone is a hydration error.
+- A day on a staff screen goes through `formatRecordDay` in the record's studio zone (`zoneForStudio`); a `date` column is a calendar day and is never re-zoned.
 - A public page lives outside auth-gated segments and goes on **four** allowlists (proxy, AppShell, brands, tenant domains), for its whole flow.
 - `?edit=1` on `/welcome` is a staff preview; hand blocks to a client only through `clientSafeBlocks()`.
 - Every non-submit `<button>` in a `<form>` has `type="button"`.

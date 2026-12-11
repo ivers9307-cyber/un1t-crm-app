@@ -45,3 +45,54 @@ export function formatRecordTime(instant, zone, options = {}, locale = 'en-IE', 
   const text = formatInZone(d, z, options, locale)
   return text + zoneSuffix(d, z, viewerZone)
 }
+
+// CONTACTDATES.1 — a record's DAY (no time), on the same rule: the record's
+// own studio clock, so the server and the browser write the same day. A day
+// carries no zone name: "14 Jul 2026" reads the same to every viewer.
+export const RECORD_DAY = Object.freeze({ day: 'numeric', month: 'short', year: 'numeric' })
+const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/**
+ * A record's day on its studio's clock, or null for nothing or an unreadable
+ * value (each caller keeps its own fallback text). An instant is written in
+ * `zone` (null or invalid floors to the platform zone, never the machine's).
+ * A plain calendar date ("2026-07-14", a `date` column) is a wall-clock date:
+ * it is written as it is and never re-zoned.
+ * @param {Date|number|string|null|undefined} value
+ * @param {string|null|undefined} zone the record's studio zone
+ * @param {Intl.DateTimeFormatOptions} [options] the site's own options (no timeZone)
+ * @param {string} [locale='en-IE']
+ * @returns {string|null}
+ */
+export function formatRecordDay(value, zone, options = RECORD_DAY, locale = 'en-IE') {
+  if (value == null || value === '') return null
+  const cal = typeof value === 'string' ? CALENDAR_DATE.exec(value) : null
+  if (cal) {
+    const [y, m, d] = cal.slice(1).map(Number)
+    const ms = Date.UTC(y, m - 1, d)
+    const back = new Date(ms)
+    if (back.getUTCFullYear() !== y || back.getUTCMonth() !== m - 1 || back.getUTCDate() !== d) return null
+    // The date's own label: formatted at UTC midnight IN UTC, so no zone moves it.
+    return formatInZone(back, 'UTC', options, locale)
+  }
+  const d = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(d.getTime())) return null
+  return formatInZone(d, resolveZone(zone), options, locale)
+}
+
+/**
+ * The zone of the studio a record was filed at: `zones` is location id → zone,
+ * a plain object (what a client component receives) or a Map (what a server
+ * page holds). A record with no studio, or a studio whose zone was not handed
+ * over, takes `fallback` (usually the contact's home studio zone).
+ * @param {Record<string,string>|Map<string,string>|null|undefined} zones
+ * @param {string|null|undefined} locationId
+ * @param {string|null} [fallback=null]
+ * @returns {string|null}
+ */
+export function zoneForStudio(zones, locationId, fallback = null) {
+  const hit = locationId && zones
+    ? (zones instanceof Map ? zones.get(locationId) : zones[locationId])
+    : null
+  return hit || fallback || null
+}

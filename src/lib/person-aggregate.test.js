@@ -131,6 +131,7 @@ const contacts = [
     pipeline_stage_slug: 'active_member',
     last_attended_at: '2026-06-10T10:00:00Z',
     total_attended_30d: 5,
+    location_id: 'loc-1',
   },
   {
     id: SHADOW_ID,
@@ -148,6 +149,7 @@ const contacts = [
     pipeline_stage_slug: 'classpass_active',
     last_attended_at: null,
     total_attended_30d: 2,
+    location_id: 'loc-2',
   },
   {
     id: DORMANT_ID,
@@ -165,6 +167,7 @@ const contacts = [
     pipeline_stage_slug: 'dormant',
     last_attended_at: '2025-01-01T10:00:00Z',
     total_attended_30d: 0,
+    location_id: null,
   },
 ]
 
@@ -277,6 +280,15 @@ describe('aggregatePerson', () => {
     expect(result.accounts[0].isPrimary).toBe(true)
     // Other accounts must have isPrimary=false
     expect(result.accounts.slice(1).every(a => a.isPrimary === false)).toBe(true)
+  })
+
+  // CONTACTDATES.1 — the linked accounts card writes each account's "last"
+  // day on the clock of that account's own studio.
+  it('each account names the studio it belongs to (locationId), null when it has none', async () => {
+    const db = makeSeededDb()
+    const result = await aggregatePerson(db, GROUP_ID)
+    const byId = Object.fromEntries(result.accounts.map((a) => [a.contactId, a.locationId]))
+    expect(byId).toEqual({ [PRIMARY_ID]: 'loc-1', [SHADOW_ID]: 'loc-2', [DORMANT_ID]: null })
   })
 
   it('deduplicates emails by lowercased value, tags each with the right sourceContactId, marks contactable based on email_status', async () => {

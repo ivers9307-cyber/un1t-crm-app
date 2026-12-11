@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mergeTimeline, timelineFilterGroup, timelineStudioIds, deriveNeedsAttention, studioNameMap } from './contact-view'
+import { mergeTimeline, timelineFilterGroup, timelineStudioIds, cardStudioIds, deriveNeedsAttention, studioNameMap } from './contact-view'
 
 describe('mergeTimeline', () => {
   it('merges notes and activities newest-first with type tags', () => {
@@ -71,6 +71,25 @@ describe('timelineFilterGroup', () => {
 // studio the row was filed at. This is the list of studios whose zones the
 // contact page and the drawer's route read for it: one definition, so the two
 // surfaces cannot drift.
+describe('cardStudioIds (CONTACTDATES.1)', () => {
+  it('names each studio a card on the contact page dates a record at, once', () => {
+    const ids = cardStudioIds({
+      conversations: [{ location_id: 'loc-wa' }, { location_id: 'loc-a' }],
+      studioRows: [{ location_id: 'loc-a' }, { location_id: 'loc-b' }],
+      un1tStudios: [{ locationId: 'loc-b' }, { locationId: 'loc-u' }],
+      cancellationLink: { location_id: 'loc-cf' },
+      person: { accounts: [{ locationId: 'loc-p' }, { locationId: null }] },
+      consultRows: [[{ location_id: 'loc-k' }], [{ location_id: 'loc-g' }], null, [{ location_id: 'loc-a' }]],
+    })
+    expect(ids.sort()).toEqual(['loc-a', 'loc-b', 'loc-cf', 'loc-g', 'loc-k', 'loc-p', 'loc-u', 'loc-wa'])
+  })
+
+  it('nothing handed over, or rows with no studio, add nothing', () => {
+    expect(cardStudioIds()).toEqual([])
+    expect(cardStudioIds({ conversations: null, studioRows: [{ location_id: null }], un1tStudios: undefined, cancellationLink: null, person: null, consultRows: null })).toEqual([])
+  })
+})
+
 describe('timelineStudioIds (TIMELINEZONE.1)', () => {
   it('names each studio a note or an activity was filed at, once', () => {
     const notes = [{ id: 'n1', location_id: 'loc-a' }, { id: 'n2', location_id: 'loc-b' }]

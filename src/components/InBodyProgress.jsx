@@ -18,6 +18,7 @@ import dynamic from 'next/dynamic'
 import { Card } from '@/components/ui'
 import InBodySyncButton from './InBodySyncButton'
 import { latestScan, scanSeries } from '@/lib/consultations-view'
+import { formatRecordDay, zoneForStudio } from '@/lib/record-time'
 
 const InBodyCharts = dynamic(() => import('./InBodyCharts'), {
   ssr: false,
@@ -37,7 +38,9 @@ function Stat({ label, value, unit }) {
   )
 }
 
-export default function InBodyProgress({ scans = [], contactId }) {
+// CONTACTDATES.1 — `zones` is location id → zone and `timezone` the contact's
+// home studio zone: the latest scan's day is on the clock of its studio.
+export default function InBodyProgress({ scans = [], contactId, zones = null, timezone = null }) {
   if (!scans || scans.length === 0) {
     return (
       <Card title="InBody">
@@ -50,9 +53,7 @@ export default function InBodyProgress({ scans = [], contactId }) {
   }
 
   const latest = latestScan(scans)
-  const scannedOn = latest?.scanned_at
-    ? new Date(latest.scanned_at).toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' })
-    : null
+  const scannedOn = formatRecordDay(latest?.scanned_at, zoneForStudio(zones, latest?.location_id, timezone))
 
   return (
     <Card title="InBody">
