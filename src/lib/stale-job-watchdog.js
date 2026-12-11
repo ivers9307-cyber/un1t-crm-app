@@ -17,6 +17,14 @@
 //     stale episode alerts again.
 //   - once a day, at the first tick from 08:00 Dublin, one digest of every
 //     job still stale (acknowledged ones included, marked) with its age.
+//   - HBROW.1: the same digest names every row on STAMPED_HEARTBEATS
+//     (src/lib/stamped-heartbeats.js) that cron_health does not hold. The
+//     stamp only updates, so a cron whose row was never seeded stamps nothing
+//     and nothing else can see it stop. Each such name also gets one
+//     error_events row (route_type 'cron_unseeded') for Sentinel. It waits for
+//     the digest rather than the first tick that sees it, because a row
+//     seeded just after its deploy would otherwise raise a false alarm in
+//     the gap.
 // Acknowledged rows (acknowledged_until in the future) neither alert nor hold
 // the health check red; the acknowledgement simply runs out.
 
@@ -26,10 +34,14 @@ import { excludeTombstones } from '@/lib/staff-tombstone'
 import { recordErrorEvent } from '@/lib/error-events'
 import { logError, logWarn } from '@/lib/log'
 import { PLATFORM_TZ, instantToZonedParts, dayStrIn } from '@/lib/location-time'
+import { STAMPED_HEARTBEATS } from '@/lib/stamped-heartbeats'
 
 export const WATCHDOG_NAME = 'stale-job-watchdog'
 export const DIGEST_CLAIM_NAME = 'stale-job-watchdog-digest'
 export const DIGEST_HOUR = 8 // Dublin wall clock
+// A select returns at most this many rows. A read that fills it may have
+// cut rows off, and a row that was cut off is not a missing row.
+export const CRON_HEALTH_READ_CAP = 1000
 
 const HEALTH_COLUMNS =
   'name, last_ok_at, stale_seconds, max_allowed_seconds, is_stale, is_acknowledged, acknowledged_until, acknowledged_note, stale_alerted_at'
@@ -60,6 +72,17 @@ export function planWatchdog(rows) {
   return { newlyStale, recovered, stillStale }
 }
 
+/**
+ * Pure: the stamped row names the table does not hold, sorted.
+ * @param {{ name: string }[]} rows cron_health rows
+ * @param {readonly string[]} [stampedNames]
+ * @returns {string[]}
+ */
+export function missingHeartbeatRows(rows, stampedNames = STAMPED_HEARTBEATS) {
+  const present = new Set((Array.isArray(rows) ? rows : []).map((r) => r.name))
+  return stampedNames.filter((name) => !present.has(name)).sort()
+}
+
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
 /** Pure: the alert for jobs that newly went stale. */
@@ -77,8 +100,13 @@ export function newlyStaleMessage(rows) {
   return { subject, htmlBody, pushBody }
 }
 
-/** Pure: the daily digest of every job still stale. */
-export function digestMessage(rows) {
+/**
+ * Pure: the daily digest of every job still stale, and of every stamped row
+ * the table does not hold (HBROW.1). Stale jobs alone read as they always have.
+ * @param {object[]} rows cron_health rows still stale
+ * @param {string[]} [missing] stamped row names with no row
+ */
+export function digestMessage(rows, missing = []) {
   const sorted = [...rows].sort((a, b) => (b.stale_seconds || 0) - (a.stale_seconds || 0))
   const items = sorted.map((r) => {
     const ack = r.is_acknowledged
@@ -87,10 +115,35 @@ export function digestMessage(rows) {
     return `<li><strong>${esc(r.name)}</strong>: stale for ${formatAge(r.stale_seconds)}${ack}</li>`
   }).join('')
   const open = sorted.filter((r) => !r.is_acknowledged).length
+  const staleSubject = `${sorted.length} still stale (${open} not acknowledged)`
+  const staleHtml = `<p>Background jobs still not succeeding, longest first:</p><ul>${items}</ul>`
+  const stalePush = `${sorted.length} background job${sorted.length === 1 ? '' : 's'} still stale, ${open} not acknowledged`
+  if (!missing.length) return { subject: `Background jobs: ${staleSubject}`, htmlBody: staleHtml, pushBody: `${stalePush}.` }
+
+  const one = missing.length === 1
+  const missingHtml = (one
+    ? '<p>This background job has no heartbeat row, so nothing would notice if it stopped:</p>'
+    : '<p>These background jobs have no heartbeat row, so nothing would notice if they stopped:</p>')
+    + `<ul>${missing.map((name) => `<li><strong>${esc(name)}</strong></li>`).join('')}</ul>`
+    + `<p>${one ? 'It needs' : 'Each needs'} a migration that seeds its row (write one if none exists) applied to the live database; its next run then stamps it.</p>`
+  if (sorted.length) {
+    return {
+      subject: `Background jobs: ${staleSubject}, ${missing.length} with no heartbeat row`,
+      htmlBody: staleHtml + missingHtml,
+      pushBody: `${stalePush}; ${missing.length} with no heartbeat row.`,
+    }
+  }
+  if (one) {
+    return {
+      subject: `Background job with no heartbeat row: ${missing[0]}`,
+      htmlBody: missingHtml,
+      pushBody: `${missing[0]} has no heartbeat row, so nothing would notice if it stopped.`,
+    }
+  }
   return {
-    subject: `Background jobs: ${sorted.length} still stale (${open} not acknowledged)`,
-    htmlBody: `<p>Background jobs still not succeeding, longest first:</p><ul>${items}</ul>`,
-    pushBody: `${sorted.length} background job${sorted.length === 1 ? '' : 's'} still stale, ${open} not acknowledged.`,
+    subject: `Background jobs: ${missing.length} with no heartbeat row`,
+    htmlBody: missingHtml,
+    pushBody: `${missing.length} background jobs have no heartbeat row, so nothing would notice if they stopped.`,
   }
 }
 
@@ -144,9 +197,13 @@ async function claimDigest(db, day) {
 
 /**
  * One watchdog tick.
- * @returns {Promise<{ ok: boolean, newlyStale?: string[], alerted?: boolean, recovered?: string[], digest?: string, stale?: number }>}
+ * @param {object} db
+ * @param {{ nowMs?: number, alert?: Function, recordError?: Function, stampedNames?: readonly string[] }} [options]
+ * @returns {Promise<{ ok: boolean, newlyStale?: string[], alerted?: boolean, recovered?: string[], digest?: string, stale?: number, missing?: string[] }>}
  */
-export async function runStaleJobWatchdog(db, { nowMs = Date.now(), alert = alertMasters, recordError = recordErrorEvent } = {}) {
+export async function runStaleJobWatchdog(db, {
+  nowMs = Date.now(), alert = alertMasters, recordError = recordErrorEvent, stampedNames = STAMPED_HEARTBEATS,
+} = {}) {
   const { data: rows, error } = await db.from('cron_health').select(HEALTH_COLUMNS).order('name')
   if (error) {
     logError('stale-job-watchdog', 'cron_health unreadable; nothing judged this tick', { err: error })
@@ -155,6 +212,15 @@ export async function runStaleJobWatchdog(db, { nowMs = Date.now(), alert = aler
   const all = (rows || []).filter((r) => r.name !== WATCHDOG_NAME)
   const { newlyStale, recovered, stillStale } = planWatchdog(all)
   const nowIso = new Date(nowMs).toISOString()
+
+  // Judged on every row read, the watchdog's own included: its row missing
+  // means nothing outside the CRM can see the watchdog stop.
+  let missing = []
+  if ((rows || []).length >= CRON_HEALTH_READ_CAP) {
+    logWarn('stale-job-watchdog', 'cron_health filled a whole page; missing rows not judged this tick', { rows: rows.length })
+  } else {
+    missing = missingHeartbeatRows(rows, stampedNames)
+  }
 
   let alerted = false
   if (newlyStale.length) {
@@ -192,8 +258,26 @@ export async function runStaleJobWatchdog(db, { nowMs = Date.now(), alert = aler
   if (instantToZonedParts(nowMs, PLATFORM_TZ).h >= DIGEST_HOUR) {
     const won = await claimDigest(db, dayStrIn(nowMs, PLATFORM_TZ))
     if (!won) digest = 'already_sent'
-    else if (stillStale.length === 0) digest = 'nothing_stale'
-    else digest = (await alert(db, digestMessage(stillStale))) ? 'sent' : 'undelivered'
+    else if (stillStale.length === 0 && missing.length === 0) digest = 'nothing_stale'
+    else {
+      // Recorded whether or not the digest reaches anyone: Sentinel is the
+      // second way to hear of it.
+      for (const name of missing) {
+        try {
+          await recordError({
+            route_type: 'cron_unseeded',
+            route_path: `cron:${name}`,
+            method: null,
+            name: 'cron_unseeded',
+            message: `${name}: no cron_heartbeats row, so nothing watches this job`.slice(0, 500),
+            runtime: process.env.NEXT_RUNTIME || null,
+            vercel_id: null,
+            digest: null,
+          })
+        } catch { /* observability never stops the watchdog */ }
+      }
+      digest = (await alert(db, digestMessage(stillStale, missing))) ? 'sent' : 'undelivered'
+    }
   }
 
   return {
@@ -203,5 +287,6 @@ export async function runStaleJobWatchdog(db, { nowMs = Date.now(), alert = aler
     recovered: recovered.map((r) => r.name),
     digest,
     stale: stillStale.length,
+    missing,
   }
 }

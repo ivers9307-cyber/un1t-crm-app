@@ -1,7 +1,8 @@
 // STALEWATCH.1 — every 15 min: the in-CRM watchdog for background jobs
 // (src/lib/stale-job-watchdog.js). Alerts the masters once per job that newly
 // goes stale, clears the alert when it recovers, and sends one daily digest of
-// everything still stale. Stamps its own heartbeat (mig 844) only when it
+// everything still stale and every stamped row with no cron_heartbeats row
+// (HBROW.1). Stamps its own heartbeat (mig 844) only when it
 // could read cron_health; a delivery failure is logged and retried next tick,
 // never a reason to look healthy-but-silent.
 
@@ -19,7 +20,7 @@ export const GET = defineCron({ heartbeat: WATCHDOG_NAME }, async ({ db }) => {
     body: { data: result },
     outcome: {
       newly_stale: result.newlyStale.length, alerted: result.alerted, recovered: result.recovered.length,
-      digest: result.digest, stale: result.stale,
+      digest: result.digest, stale: result.stale, missing: result.missing.length,
     },
   }
 })
