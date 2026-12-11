@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest'
 import {
   splitOfferBoards, loadOfferClaimsForLocation, loadOfferClaimsForContact,
   trialPurchaseOfferConfigs, offerPurchaseEntries, withoutOfferPurchases, placementDescriptors, offerPlacementSilence,
-  un1tProductOfferClaim, loadUn1tOfferClaims, UN1T_MEMBERSHIP_SOURCES,
+  un1tProductOfferClaim, loadUn1tOfferClaims, UN1T_MEMBERSHIP_SOURCES, liveOfferClaim,
 } from './pipeline-offer-claims.js'
 import { moduleForMembershipSource } from '@shared/pipelines/offer-config.js'
 import { loadClaimsForLocation, pendingProgrammeClaims } from './pipeline-claims.js'
@@ -466,5 +466,62 @@ describe('un1t offer claims (PIPEBUILD.3b)', () => {
     const res = await loadUn1tOfferClaims(db, { locationId: LOC, boards: [b], contactIds: ['c1'], now: T0 })
     expect(res.ok).toBe(true)
     expect(res.offersByContact.get('c1').get('o_tp')).toMatchObject({ source: 'trial_purchase', start: T0 })
+  })
+})
+
+// PROMOSTAMP.1 — the Class Pack guard for every way onto an offer board. A
+// claim that is live on its own board's windows means the person's credits are
+// the offer's, never a class pack (Richard, 11 Dec 2026: "Clear false stamps").
+describe('liveOfferClaim (PROMOSTAMP.1)', () => {
+  // board(): 14 days, then the default 60 quiet days.
+  const OPEN = board('o_open', { type: 'corp_promo', values: ['open-week'] })
+  const claim = (start, source = 'corp_promo') => ({ start, end: start + 14 * DAY, source, claimedAt: iso(start) })
+  const person = { id: 'c1' }
+  const held = (start = T0) => new Map([['o_open', claim(start)]])
+
+  it('a free promo claim inside the offer is live', () => {
+    expect(liveOfferClaim(held(), [OPEN], person, T0 + DAY)).toBe(true)
+  })
+
+  it('it stays live through the quiet days after the offer ends, and lapses on the day they run out', () => {
+    expect(liveOfferClaim(held(), [OPEN], person, T0 + 73 * DAY)).toBe(true)
+    expect(liveOfferClaim(held(), [OPEN], person, T0 + 74 * DAY)).toBe(false)
+  })
+
+  it('the quiet days are the board\'s own', () => {
+    const SHORT = board('o_open', { type: 'corp_promo', values: ['open-week'] }, { quiet_days: 7 })
+    expect(liveOfferClaim(held(), [SHORT], person, T0 + 20 * DAY)).toBe(true)
+    expect(liveOfferClaim(held(), [SHORT], person, T0 + 21 * DAY)).toBe(false)
+  })
+
+  it('a class after the offer ends keeps the claim live for the quiet days after it', () => {
+    const trained = { id: 'c1', last_attended_at: iso(T0 + 40 * DAY) }
+    expect(liveOfferClaim(held(), [OPEN], trained, T0 + 99 * DAY)).toBe(true)
+    expect(liveOfferClaim(held(), [OPEN], trained, T0 + 100 * DAY)).toBe(false)
+  })
+
+  it.each([
+    ['trial_purchase', { type: 'trial_purchase', match: 'plan_code', values: ['OW'] }],
+    ['corp_promo', { type: 'corp_promo', values: ['open-week'] }],
+    ['lead_source', { type: 'lead_source', values: ['open_week_form'] }],
+    ['glofox_plan', { type: 'glofox_plan', values: ['open week'] }],
+    ['tag', { type: 'tag', values: ['open-week'] }],
+  ])('every way onto an offer board counts: %s', (source, entry) => {
+    expect(liveOfferClaim(new Map([['o_any', claim(T0, source)]]), [board('o_any', entry)], person, T0 + DAY)).toBe(true)
+  })
+
+  it('a claim is judged only on its own board, and only while that board is switched on', () => {
+    const other = board('o_other', { type: 'corp_promo', values: ['open-week'] })
+    expect(liveOfferClaim(held(), [other], person, T0 + DAY)).toBe(false)
+    expect(liveOfferClaim(held(), [{ ...OPEN, enabled: false }], person, T0 + DAY)).toBe(false)
+  })
+
+  it('a board whose settings cannot be read judges nobody', () => {
+    expect(liveOfferClaim(held(), [{ ...OPEN, config: { entry: { type: 'nope' } } }], person, T0 + DAY)).toBe(false)
+  })
+
+  it('nobody holds a claim: not live', () => {
+    expect(liveOfferClaim(new Map(), [OPEN], person, T0)).toBe(false)
+    expect(liveOfferClaim(null, [OPEN], person, T0)).toBe(false)
   })
 })

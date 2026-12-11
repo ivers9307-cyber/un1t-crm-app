@@ -1552,6 +1552,9 @@ function fakeDb({
   offerPurchases = [], offerPurchasesError = null, reads = [],
   // the studio's settings jsonb (programme rules) and its stored board claims
   locationSettings = null, boardClaims = [],
+  // PROMOSTAMP.1 — corp_promo_claims rows as the offer claim loader reads
+  // them, and an error for that read.
+  promoClaims = [], promoClaimsError = null,
 } = {}) {
   function chain(table) {
     reads.push(table)
@@ -1591,6 +1594,8 @@ function fakeDb({
       else if (table === 'trial_purchases')                     data = purchases
       else if (table === 'offer_purchases' && offerPurchasesError) return resolve({ data: null, error: offerPurchasesError })
       else if (table === 'offer_purchases')                     data = offerPurchases
+      else if (table === 'corp_promo_claims' && promoClaimsError) return resolve({ data: null, error: promoClaimsError })
+      else if (table === 'corp_promo_claims')                   data = promoClaims
       else if (table === 'locations' && membershipSourceError && selected.includes('membership_source'))
         return resolve({ data: null, error: membershipSourceError })
       else if (table === 'locations')                           data = [{ organization_id: 'org-1', ...(locationSettings ? { settings: locationSettings } : {}) }]
@@ -3298,6 +3303,93 @@ describe('applyMemberSync — pack stamp beside a trial_purchase offer board (PI
       await applyMemberSync(fakeDb({ rowsByGlofoxId: [existing], rowsByEmail: [existing], purchases: [], pipelines: onlyOffer, writes: stamped }), 'stillorgan', member, opts)
       expect(packStamps(stamped)).toHaveLength(1)
     }
+  })
+})
+
+// PROMOSTAMP.1 — an offer's free credits are the offer's, never a Class Pack
+// (Richard, 11 Dec 2026: "Clear false stamps"). A free promo's five credits
+// stamped its claimants as pack customers within a day of claiming, and the
+// write-once stamp then outranked the Cold button for good. While ANY offer
+// board's claim over the person is live the stamp waits, on both sync paths.
+describe('applyMemberSync — pack stamp beside a free-credit offer board (PROMOSTAMP.1)', () => {
+  const ago = (d) => new Date(Date.now() - d * 86_400_000).toISOString()
+  const member = { _id: 'g-claimant', email: 'claimant@x.com', first_name: 'Promo', last_name: 'Claimant', lead_status: 'TRIAL' }
+  const existing = { id: 'c-claimant', email: 'claimant@x.com', first_name: 'Promo', last_name: 'Claimant', glofox_member_id: 'g-claimant', glofox_membership_status: 'trial', trial_credits_remaining: 5, pack_customer_at: null, location_id: 'stillorgan' }
+  // 14 days, then the default 60 quiet days: a claim lapses on day 74.
+  const OPEN = {
+    id: 'p-open', key: 'o_open', module: 'offer', mode: 'derived', enabled: true, is_primary: false, board_type: 'offer', baseline_at: '2026-01-01T00:00:00Z', priority: 150,
+    config: {
+      entry: { type: 'corp_promo', values: ['open-week'] },
+      stages: [{ role: 'new', slug: 'o_open_new', name: 'Leads' }, { role: 'converted', slug: 'o_open_converted', name: 'Converted' }],
+      duration_days: 14,
+    },
+  }
+  const UNBASELINED = { ...OPEN, baseline_at: null }
+  const ACQ = { id: 'p-acq', key: 'acquisition', module: 'acquisition', mode: 'derived', enabled: true, is_primary: true }
+  const claimed = (daysAgo) => ({ id: 'cp1', location_id: 'stillorgan', contact_id: 'c-claimant', promo_key: 'open-week', status: 'granted', created_at: ago(daysAgo) })
+  const packStamps = (writes) => writes.filter((w) => w.table === 'contacts' && w.op === 'update' && w.payload && 'pack_customer_at' in w.payload)
+  // The two sync paths that reach the stamp: the one that places (a webhook,
+  // the nightly sync) and the detail backfill, which places nobody.
+  const PLACING = { bookings: [], skipInteractions: true }
+  const BACKFILL = { skipBookings: true, skipReclassify: true, skipInteractions: true }
+  const PATHS = [['the sync that places', PLACING], ['the detail backfill', BACKFILL]]
+  const sync = async (opts, dbOpts = {}, row = existing) => {
+    const writes = []
+    const reads = []
+    await applyMemberSync(fakeDb({ rowsByGlofoxId: [row], rowsByEmail: [row], pipelines: [ACQ, OPEN], writes, reads, ...dbOpts }), 'stillorgan', member, opts)
+    return { stamps: packStamps(writes), reads }
+  }
+
+  it.each(PATHS)('a promo claimant holding the offer\'s 5 credits is not stamped a Class Pack customer (%s)', async (_path, opts) => {
+    expect((await sync(opts, { promoClaims: [claimed(2)] })).stamps).toHaveLength(0)
+  })
+
+  it.each(PATHS)('the offer is over and the claim still live (day 40 of 74): still not stamped (%s)', async (_path, opts) => {
+    expect((await sync(opts, { promoClaims: [claimed(40)] })).stamps).toHaveLength(0)
+  })
+
+  it.each(PATHS)('once the claim has lapsed the same credits stamp as before (%s)', async (_path, opts) => {
+    expect((await sync(opts, { promoClaims: [claimed(75)] })).stamps).toHaveLength(1)
+  })
+
+  it.each(PATHS)('someone who claimed nothing is stamped as before (%s)', async (_path, opts) => {
+    expect((await sync(opts, { promoClaims: [] })).stamps).toHaveLength(1)
+  })
+
+  it.each(PATHS)('a board switched on and not yet baselined holds the stamp too (%s)', async (_path, opts) => {
+    expect((await sync(opts, { pipelines: [ACQ, UNBASELINED], promoClaims: [claimed(2)] })).stamps).toHaveLength(0)
+  })
+
+  // Not yet baselined, so the placement reads no offer claim of its own: the
+  // failed read is the guard's.
+  it.each(PATHS)('claims that cannot be read: no stamp this sync (%s)', async (_path, opts) => {
+    const boards = [ACQ, UNBASELINED]
+    expect((await sync(opts, { pipelines: boards, promoClaimsError: { message: 'down' } })).stamps).toHaveLength(0)
+    // readable, and nothing claimed: stamped as before
+    expect((await sync(opts, { pipelines: boards, promoClaims: [] })).stamps).toHaveLength(1)
+  })
+
+  // The detail backfill runs about every half hour over every contact, so the
+  // guard's reads fall only on someone the stamp is about to be made for.
+  it('the claims are read only when the stamp would otherwise be made', async () => {
+    const paidTrial = { id: 'tp1', location_id: 'stillorgan', contact_id: 'c-claimant', status: 'granted', payment_status: 'paid', paid_at: ago(2), granted_at: ago(2), duration_days: 14 }
+    const notDue = [
+      [{ ...existing, trial_credits_remaining: 3 }, {}],        // under 4 credits
+      [{ ...existing, pack_customer_at: ago(100) }, {}],        // stamped already
+      [existing, { purchases: [paidTrial] }],                   // a live paid trial already holds the stamp
+    ]
+    for (const [row, dbOpts] of notDue) {
+      const { reads } = await sync(BACKFILL, { promoClaims: [claimed(2)], ...dbOpts }, row)
+      expect(reads).not.toContain('corp_promo_claims')
+    }
+    // the control: 5 credits, no stamp, no paid trial
+    expect((await sync(BACKFILL, { promoClaims: [claimed(2)] })).reads).toContain('corp_promo_claims')
+  })
+
+  it('the sync that places hands the guard the boards it already read', async () => {
+    const boardReads = async (row) => (await sync(PLACING, { promoClaims: [claimed(2)] }, row)).reads.filter((t) => t === 'pipelines').length
+    // 3 credits: the guard is not asked. 5 credits: it is, and reads no boards of its own.
+    expect(await boardReads(existing)).toBe(await boardReads({ ...existing, trial_credits_remaining: 3 }))
   })
 })
 

@@ -18,7 +18,7 @@ import { PIPELINE_MODES, getBoardModule } from '../../shared/pipelines/index.js'
 // (Stillorgan's €39 Trial / Programmes) a contact is placed on ONE of several
 // boards, and the trial's own credits are never a Class Pack.
 import { routeContact, CLAIM_BOARD_MODULES, OFFER_MODULES, BOARD_KEYS } from '../../shared/pipelines/router.js'
-import { loadPlacementClaims, loadBoardsForLocation, loadPackGuardForContact, placementPackGuard } from './pipeline-claims.js'
+import { loadPlacementClaims, loadBoardsForLocation, loadPackGuardForContact, loadOfferPackGuardForContact, placementPackGuard } from './pipeline-claims.js'
 import { loadPackPurchasesForContact, withPackPurchases } from './pipeline-pack-purchases.js'
 import { placementDescriptors, offerPlacementSilence } from './pipeline-offer-claims.js'
 import { findGlofoxCrossoverContact, recordGlofoxCrossover } from './glofox-crossover.js'
@@ -2469,6 +2469,9 @@ export async function applyMemberSync(db, locationId, member, opts = {}) {
   const claimsRow = { ...(preview.existing || {}), ...(preview.mapped || {}), id: contactId }
   let placementOpts = {}
   let liveTrialClaim = false
+  // PROMOSTAMP.1 — the studio's enabled boards when this sync has read them
+  // (the offer guard at the stamp below reads them itself otherwise).
+  let boardsRead = null
   if (!opts.skipReclassify && !opts.skipBookings) {
     // PACKCONVERT.1 — the class packs this person BOUGHT here, read once for
     // the claims below (a claim in its Converted window is live, and is judged
@@ -2489,6 +2492,7 @@ export async function applyMemberSync(db, locationId, member, opts = {}) {
       logWarn('glofox-sync', 'board claims unreadable; no pack stamp, no placement this sync', { locationId, contactId, reason: placement.reason })
     } else {
       placementOpts = { packsBoughtAt: packs.boughtAt }
+      boardsRead = placement.boards
       if (placement.claimBoards) {
         // The boards ride along so ensureDealForContact reads `pipelines` no more.
         placementOpts = {
@@ -2524,12 +2528,32 @@ export async function applyMemberSync(db, locationId, member, opts = {}) {
   // non-member qualifies — so a failed stamp self-heals on the next
   // sync while the credits are still ≥4; logging stays for parity.
   let packCustomerAt = preview.existing?.pack_customer_at ?? null
-  if (shouldStampPackCustomer({
+  let stampPack = shouldStampPackCustomer({
     newStatus,
     credits: preview.mapped?.trial_credits_remaining ?? preview.existing?.trial_credits_remaining ?? null,
     existingPackCustomerAt: packCustomerAt,
     liveTrialClaim,
-  })) {
+  })
+  // PROMOSTAMP.1 (Richard, 11 Dec 2026: "Clear false stamps") — an OFFER's
+  // credits are the offer's too, whatever the way onto its board: a free
+  // promo's five credits stamped 29 Open Week claimants at Stillorgan within a
+  // day of their claim, and the write-once stamp then outranked the Cold
+  // button for good. While any enabled offer board holds a live claim over
+  // this person the stamp waits (the claim's whole life on its board, the €39
+  // trial's rule above). Asked only here, when the stamp is about to be made,
+  // so the reads fall on a non-member with 4+ credits, no stamp and no live
+  // paid trial. Unreadable is "cannot tell": no stamp this sync, and the next
+  // sync judges again.
+  if (stampPack) {
+    const offerGuard = await loadOfferPackGuardForContact(db, { locationId, contactId, contact: claimsRow, boards: boardsRead, now: syncNow })
+    if (!offerGuard.ok) {
+      stampPack = false
+      logWarn('glofox-sync', 'offer claims unreadable; no pack stamp this sync', { locationId, contactId, reason: offerGuard.reason })
+    } else if (offerGuard.live) {
+      stampPack = false
+    }
+  }
+  if (stampPack) {
     try {
       const { error: packErr } = await db.from('contacts')
         .update({ pack_customer_at: now })
