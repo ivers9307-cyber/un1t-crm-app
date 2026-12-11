@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { resolveUn1tContacts } from './un1t-online-contacts.js'
 import { ilikeMatches } from './like-escape.test-helpers.js'
+import { createFakeDb } from '../../tests/helpers/fake-db.js'
 
 const ORG = 'org-1'
 const STILLORGAN = 'loc-stillorgan'
@@ -331,5 +332,73 @@ describe('resolveUn1tContacts', () => {
     expect(r.counts.conflict).toBe(0)
     expect(log.inserts).toHaveLength(1)
     expect(r.errors).toEqual([])
+  })
+})
+
+// KEEPLINK.1 — the sync keeps the contact link a failed client's mirror rows
+// already hold, so the resolver names exactly the clients whose lookup FAILED
+// (a read or write error). A decided answer (a conflict, an ambiguous email)
+// is not a failure, and a client with no id has no rows to keep.
+describe('resolveUn1tContacts — failedUserIds (KEEPLINK.1)', () => {
+  const person = (id, over = {}) => ({ id, name: `Test ${id}`, location_id: HATCH, organization_id: ORG, ...over })
+
+  it('names every client of a lookup chunk that could not be read', async () => {
+    const db = createFakeDb({
+      tables: { contacts: [person('c-1', { un1t_user_id: 'u1', email: 'one@x.ie' })] },
+      errors: { contacts: { select: { message: 'canceling statement due to statement timeout' } } },
+    })
+    const r = await resolveUn1tContacts(db, args([{ id: 'u1', email: 'one@x.ie' }, { id: 'u2', email: 'two@x.ie' }]))
+
+    expect([...r.failedUserIds].sort()).toEqual(['u1', 'u2'])
+    expect(r.counts.failed).toBe(2)
+    expect(db.calls.filter((c) => c.op === 'insert')).toEqual([])
+  })
+
+  it('names a client whose contact write failed: a null-fill, an attach by email', async () => {
+    const db = createFakeDb({
+      tables: {
+        contacts: [
+          person('c-linked', { un1t_user_id: 'u-linked', email: 'linked@x.ie', first_name: null }),
+          person('c-mail', { email: 'mail@x.ie' }),
+        ],
+      },
+      errors: { contacts: { update: { message: 'update boom' } } },
+    })
+    const r = await resolveUn1tContacts(db, args([
+      { id: 'u-linked', email: 'linked@x.ie', first_name: 'Linked' },
+      { id: 'u-mail', email: 'mail@x.ie' },
+    ]))
+
+    expect([...r.failedUserIds].sort()).toEqual(['u-linked', 'u-mail'])
+  })
+
+  it('names a client whose new contact could not be made, and never a decided answer or a client with no id', async () => {
+    const db = createFakeDb({
+      tables: {
+        contacts: [
+          person('c-held', { un1t_user_id: 'u-other', email: 'held@x.ie' }),
+          person('c-twin-a', { email: 'twin@x.ie' }),
+          person('c-twin-b', { email: 'twin@x.ie', location_id: STILLORGAN }),
+        ],
+      },
+      errors: { contacts: { insert: { message: 'insert boom' } } },
+    })
+    const r = await resolveUn1tContacts(db, args([
+      { id: 'u-conflict', email: 'held@x.ie' },
+      { id: 'u-twin', email: 'twin@x.ie' },
+      { id: 'u-new', email: 'new@x.ie' },
+      { email: 'noid@x.ie' },
+    ]))
+
+    expect(r.counts).toMatchObject({ conflict: 1, ambiguous_email: 1, failed: 2 })
+    expect([...r.failedUserIds]).toEqual(['u-new'])
+  })
+
+  it('is empty when every client resolved', async () => {
+    const db = createFakeDb({ tables: { contacts: [person('c-1', { un1t_user_id: 'u1', email: 'one@x.ie' })] } })
+    const r = await resolveUn1tContacts(db, args([{ id: 'u1', email: 'one@x.ie' }]))
+
+    expect(r.counts.linked).toBe(1)
+    expect(r.failedUserIds).toEqual(new Set())
   })
 })

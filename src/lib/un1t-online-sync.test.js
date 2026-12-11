@@ -16,6 +16,8 @@ import { ilikeMatches } from './like-escape.test-helpers.js'
 import { tokenFingerprint } from './un1t-online-token.js'
 import { triggerSequencesForContactCreated } from './sequences/triggers.js'
 import { runUn1tDunningStep } from './un1t-dunning.js'
+import { createFakeDb } from '../../tests/helpers/fake-db.js'
+import { un1tOnlineReads } from './membership/reads/un1t-online.js'
 
 const ORG = 'org-1'
 const HATCH = 'loc-hatch'
@@ -1777,5 +1779,221 @@ describe('runUn1tSync — incremental bookings and transactions (UN1TINCR.1)', (
     const r = await runUn1tSync(db, HATCH, opts(factory))
     expect(connRow(tables).last_error).toBeNull()
     expect(r.counts.headroom).toEqual({})
+  })
+})
+
+// ---------------------------------------------------------------------------
+// KEEPLINK.1 — a client whose contact lookup FAILED (a read or write error)
+// keeps the contact its mirror rows already name. Before it, one failed lookup
+// wrote "no contact" over every row of the client for that pull (the five
+// un1t_* tables and the projected class_bookings), and the board then read a
+// member with a website form touch as a new enquiry. On createFakeDb.
+// ---------------------------------------------------------------------------
+describe('runUn1tSync — a failed contact lookup keeps the link the rows hold (KEEPLINK.1)', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const LATER = new Date(NOW.getTime() + 15 * 60 * 1000)
+  const contact = (id, userId, email, over = {}) => ({
+    id, name: `Test ${userId}`, email, location_id: HATCH, organization_id: ORG, un1t_user_id: userId, ...over,
+  })
+  const members = () => [
+    contact('c-one', 'u1', 'one@x.ie'),
+    contact('c-two', 'u2', 'two@x.ie'),
+    contact('c-three', 'u3', 'three@x.ie'),
+  ]
+  const seedTables = (contacts) => ({
+    locations: [
+      { id: HATCH, name: 'Hatch Street', slug: 'hatch-street', organization_id: ORG, membership_source: 'un1t_online' },
+      { id: STILLORGAN, name: 'Stillorgan', slug: 'stillorgan', organization_id: ORG },
+    ],
+    channel_connections: baseSeed().channel_connections,
+    contacts,
+    // u1's live membership (the database's trigger fills organization_id on a
+    // new row, which this fake does not, so the row the sync keeps is seeded).
+    contact_studios: [factsSeed('c-one')],
+  })
+  const byUserIdIn = (filters) => filters.some((f) => f.column === 'un1t_user_id' && f.op === 'in')
+  // The resolver's lookup of existing links fails; every other contacts read answers.
+  const lookupFails = ({ filters }) => (byUserIdIn(filters) ? { message: 'canceling statement due to statement timeout' } : null)
+  const rowOf = (db, table, col, value) => (db.tables[table] || []).find((r) => r[col] === value) || null
+  const contactRow = (db, id) => db.tables.contacts.find((c) => c.id === id)
+  // Every row that names u1's contact: the five mirror tables and the projected booking.
+  const linksOfU1 = (db) => ({
+    un1t_clients: rowOf(db, 'un1t_clients', 'un1t_user_id', 'u1')?.contact_id,
+    un1t_subscriptions: rowOf(db, 'un1t_subscriptions', 'un1t_id', 's1')?.contact_id,
+    un1t_transactions: rowOf(db, 'un1t_transactions', 'un1t_id', 't1')?.contact_id,
+    un1t_invoices: rowOf(db, 'un1t_invoices', 'un1t_id', 'i1')?.contact_id,
+    un1t_bookings: rowOf(db, 'un1t_bookings', 'un1t_id', 'b1')?.contact_id,
+    class_bookings: rowOf(db, 'class_bookings', 'glofox_booking_id', 'un1t:b1')?.contact_id,
+  })
+  const allLinkedTo = (contactId) => Object.fromEntries(
+    ['un1t_clients', 'un1t_subscriptions', 'un1t_transactions', 'un1t_invoices', 'un1t_bookings', 'class_bookings'].map((t) => [t, contactId]),
+  )
+  const pull = (lists = fixtureLists()) => makeClient({ self: SELF, lists }).factory
+
+  async function syncedOnce(contacts = members()) {
+    const db = createFakeDb({ tables: seedTables(contacts) })
+    const first = await runUn1tSync(db, HATCH, opts(pull()))
+    expect(first.ok).toBe(true)
+    expect(first.counts.contacts.linked).toBe(3)
+    expect(linksOfU1(db)).toEqual(allLinkedTo('c-one'))
+    return db
+  }
+
+  it('keeps every row\'s contact when the lookup by un1t user id fails, on all six tables', async () => {
+    const db = await syncedOnce()
+    db.errors.contacts = { select: lookupFails }
+    const r = await runUn1tSync(db, HATCH, opts(pull(), LATER))
+
+    expect(r.ok).toBe(true)
+    expect(r.counts.contacts.failed).toBe(3)
+    expect(linksOfU1(db)).toEqual(allLinkedTo('c-one'))
+    expect(rowOf(db, 'un1t_clients', 'un1t_user_id', 'u2').contact_id).toBe('c-two')
+    expect(rowOf(db, 'un1t_bookings', 'un1t_id', 'b2').contact_id).toBe('c-two')
+    expect(rowOf(db, 'un1t_clients', 'un1t_user_id', 'u3').contact_id).toBe('c-three')
+    // The rows are this pull's: only the link was kept.
+    expect(rowOf(db, 'un1t_clients', 'un1t_user_id', 'u1').synced_at).toBe(LATER.toISOString())
+    expect(r.counts.links_kept).toBe(3)
+    expect(logWarn).toHaveBeenCalledWith('un1t-online-sync', expect.stringContaining('lookup failed'), { locationId: HATCH, failed: 3, kept: 3 })
+  })
+
+  it('keeps the links when every contacts read fails, the booking names included', async () => {
+    const db = await syncedOnce()
+    const nameBefore = rowOf(db, 'class_bookings', 'glofox_booking_id', 'un1t:b1').member_name
+    db.errors.contacts = { select: { message: 'connection reset' } }
+    const r = await runUn1tSync(db, HATCH, opts(pull(), LATER))
+
+    expect(r.ok).toBe(true)
+    expect(linksOfU1(db)).toEqual(allLinkedTo('c-one'))
+    expect(rowOf(db, 'class_bookings', 'glofox_booking_id', 'un1t:b1').member_name).toBe(nameBefore)
+    expect(r.counts.memberships.end_skipped).toBe('contacts_unreadable')
+  })
+
+  it('a client new to this pull whose lookup failed has no earlier link to keep', async () => {
+    const db = await syncedOnce()
+    db.errors.contacts = { select: lookupFails }
+    const lists = fixtureLists()
+    lists['/users/clients'].push({ id: 'u4', email: 'four@x.ie', first_name: 'Four', studio: { id: STUDIO } })
+    const r = await runUn1tSync(db, HATCH, opts(pull(lists), LATER))
+
+    expect(r.ok).toBe(true)
+    expect(rowOf(db, 'un1t_clients', 'un1t_user_id', 'u4').contact_id).toBeNull()
+    expect(db.tables.contacts.some((c) => c.un1t_user_id === 'u4')).toBe(false)
+    expect(r.counts.links_kept).toBe(3)
+  })
+
+  it('memberships still go by this run\'s answers alone: a failed client is skipped, and spared', async () => {
+    const db = await syncedOnce()
+    expect(factsRow(db.tables, 'c-one').membership_status).toBe('active')
+    db.errors.contacts = { select: lookupFails }
+    const r = await runUn1tSync(db, HATCH, opts(pull(), LATER))
+
+    expect(r.ok).toBe(true)
+    expect(r.counts.memberships).toMatchObject({ active: 0, skipped_no_contact: 1, end_skipped_unresolved: 1 })
+    expect(r.counts.contact_studios).toMatchObject({ member: 0, client: 0 })
+    expect(factsRow(db.tables, 'c-one').membership_status).toBe('active')
+  })
+
+  it.each([
+    ['conflict', (db) => { contactRow(db, 'c-two').un1t_user_id = 'u9' }],
+    ['ambiguous_email', (db) => {
+      contactRow(db, 'c-two').un1t_user_id = null
+      db.tables.contacts.push({ id: 'c-two-b', name: 'Test twin', email: 'two@x.ie', location_id: STILLORGAN, organization_id: ORG })
+    }],
+  ])('a decided answer (%s) still writes no contact over the earlier link', async (reason, change) => {
+    const db = await syncedOnce()
+    change(db)
+    const r = await runUn1tSync(db, HATCH, opts(pull(), LATER))
+
+    expect(r.ok).toBe(true)
+    expect(r.counts.contacts[reason]).toBe(1)
+    expect(r.counts.contacts.failed).toBe(0)
+    expect(rowOf(db, 'un1t_clients', 'un1t_user_id', 'u2').contact_id).toBeNull()
+    expect(rowOf(db, 'un1t_bookings', 'un1t_id', 'b2').contact_id).toBeNull()
+    expect(linksOfU1(db)).toEqual(allLinkedTo('c-one'))
+    // With no failed lookup no link is kept, and the run row says nothing of it.
+    expect(r.counts.links_kept).toBeUndefined()
+  })
+
+  it('keeps the link of the one client that failed while the rest resolve', async () => {
+    const db = await syncedOnce()
+    // u2's name fill on its linked contact fails; u1 and u3 resolve as usual.
+    contactRow(db, 'c-two').first_name = null
+    db.errors.contacts = { update: ({ filters }) => (filters.some((f) => f.column === 'id' && f.value === 'c-two') ? { message: 'update boom' } : null) }
+    const r = await runUn1tSync(db, HATCH, opts(pull(), LATER))
+
+    expect(r.ok).toBe(true)
+    expect(r.counts.contacts).toMatchObject({ linked: 2, failed: 1 })
+    expect(rowOf(db, 'un1t_clients', 'un1t_user_id', 'u2').contact_id).toBe('c-two')
+    expect(rowOf(db, 'un1t_bookings', 'un1t_id', 'b2').contact_id).toBe('c-two')
+    expect(rowOf(db, 'class_bookings', 'glofox_booking_id', 'un1t:b2').contact_id).toBe('c-two')
+    expect(linksOfU1(db)).toEqual(allLinkedTo('c-one'))
+    expect(r.counts.links_kept).toBe(1)
+  })
+
+  it('reads the links past the first 1,000 client rows', async () => {
+    // A thousand older accounts sort ahead of this pull's three rows.
+    const older = Array.from({ length: 1000 }, (_, i) => ({
+      id: `aa-${String(i).padStart(4, '0')}`, location_id: HATCH, un1t_user_id: `gone-${i}`, contact_id: null, synced_at: '2026-10-01T00:00:00.000Z',
+    }))
+    const ours = ['u1', 'u2', 'u3'].map((u) => ({ id: `zz-${u}`, location_id: HATCH, un1t_user_id: u }))
+    const db = createFakeDb({ tables: { ...seedTables(members()), un1t_clients: [...older, ...ours] } })
+    expect((await runUn1tSync(db, HATCH, opts(pull()))).ok).toBe(true)
+    expect(linksOfU1(db)).toEqual(allLinkedTo('c-one'))
+
+    db.errors.contacts = { select: lookupFails }
+    const r = await runUn1tSync(db, HATCH, opts(pull(), LATER))
+
+    expect(r.ok).toBe(true)
+    expect(linksOfU1(db)).toEqual(allLinkedTo('c-one'))
+    expect(r.counts.links_kept).toBe(3)
+  })
+
+  it('a failed read of the stored links stops the run before any contact or mirror row is written, and the next run starts a new member\'s signup', async () => {
+    const db = await syncedOnce()
+    const lists = fixtureLists()
+    lists['/users/clients'].push({ id: 'u9', email: 'nine@x.ie', first_name: 'Nine', created_at: '2026-10-16T09:00:00.000Z', studio: { id: STUDIO } })
+    db.errors.un1t_clients = { select: { message: 'connection reset' } }
+    const callsBefore = db.calls.length
+    const r = await runUn1tSync(db, HATCH, opts(pull(lists), LATER))
+
+    expect(r.ok).toBe(false)
+    expect(r.reason).toBe('db')
+    const written = db.calls.slice(callsBefore).filter((c) => c.op && c.op !== 'select').map((c) => c.table)
+    expect(written.filter((t) => !['un1t_sync_runs', 'channel_connections'].includes(t))).toEqual([])
+    expect(db.tables.contacts.some((c) => c.un1t_user_id === 'u9')).toBe(false)
+    expect(linksOfU1(db)).toEqual(allLinkedTo('c-one'))
+    expect(rowOf(db, 'un1t_clients', 'un1t_user_id', 'u1').synced_at).toBe(NOW_ISO)
+    expect(factsRow(db.tables, 'c-one').membership_status).toBe('active')
+    expect(triggerSequencesForContactCreated).not.toHaveBeenCalled()
+
+    db.errors.un1t_clients = {}
+    const next = await runUn1tSync(db, HATCH, opts(pull(lists), new Date(LATER.getTime() + 15 * 60 * 1000)))
+    expect(next.ok).toBe(true)
+    const nine = db.tables.contacts.find((c) => c.un1t_user_id === 'u9')
+    expect(nine).toBeTruthy()
+    expect(triggerSequencesForContactCreated).toHaveBeenCalledWith(nine.id, { locationId: HATCH, sourceRef: 'un1t_online_signup' })
+  })
+
+  it('the board still reads a member with a website form touch from their account after a failed lookup', async () => {
+    const db = await syncedOnce([
+      contact('c-one', 'u1', 'one@x.ie', { last_lead_source_at: '2026-09-20T09:00:00.000Z' }),
+      contact('c-two', 'u2', 'two@x.ie'),
+      contact('c-three', 'u3', 'three@x.ie'),
+    ])
+    const before = await un1tOnlineReads.pipelineInputs(db, HATCH, { now: NOW.getTime() })
+    expect(before.success).toBe(true)
+    expect(before.data.form_only).toBe(0)
+    expect(before.data.snapshots.get('c-one').glofox_membership_status).toBe('member')
+
+    db.errors.contacts = { select: lookupFails }
+    expect((await runUn1tSync(db, HATCH, opts(pull(), LATER))).ok).toBe(true)
+    db.errors.contacts = {}
+
+    const after = await un1tOnlineReads.pipelineInputs(db, HATCH, { now: LATER.getTime() })
+    expect(after.success).toBe(true)
+    expect(after.data.form_only).toBe(0)
+    expect(after.data.unlinked).toBe(0)
+    expect(after.data.snapshots.get('c-one').glofox_membership_status).toBe('member')
   })
 })
