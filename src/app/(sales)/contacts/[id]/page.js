@@ -43,7 +43,7 @@ import ContactNextRail from '@/components/contact/ContactNextRail'
 import ContactTimeline from '@/components/contact/ContactTimeline'
 import { PastEventsCard } from '@/components/contact/EventRegistrationsCards'
 import { relativeTime } from '@/components/contact/format'
-import { mergeTimeline, deriveNeedsAttention, studioNameMap } from '@/lib/contact-view'
+import { mergeTimeline, deriveNeedsAttention, studioNameMap, timelineStudioIds } from '@/lib/contact-view'
 import StudioTag from '@/components/contact/StudioTag'
 // CONSULTATIONS SP1 — coach/web surface (mig 272 tables), permission-gated.
 import ContactGoalsCard from '@/components/ContactGoalsCard'
@@ -246,8 +246,14 @@ export default async function ContactDetailPage(props) {
     ])
     : null
   const consultZoneP = canConsultations ? getLocationZone(db, contact.location_id).catch(() => DEFAULT_TZ) : null
-  const bookingZonesP = getLocationZones(db, [contact.location_id, ...(bookingsRes.data || []).map((b) => b.location_id)])
-    .catch(() => new Map())
+  // TZ.7, TIMELINEZONE.1 — the zones this page writes days and times in, one
+  // batched read: the contact's home studio, each booking's studio, and every
+  // studio a Timeline row was filed at.
+  const studioZonesP = getLocationZones(db, [
+    contact.location_id,
+    ...(bookingsRes.data || []).map((b) => b.location_id),
+    ...timelineStudioIds({ notes: notesRes.data, activities: activitiesRes.data, person }),
+  ]).catch(() => new Map())
 
   // BOOK-ON-PROFILE.1 — bookable consultation event types for the contact's
   // studio, so the profile's Book card matches the inbox Book tab. The card
@@ -477,12 +483,12 @@ export default async function ContactDetailPage(props) {
   // TZ.7: each booking's date is its own studio's calendar day (a contact can
   // book at more than one), falling back to the contact's studio. One batched
   // zone read; display only, so an unreadable zone splits on the default day.
-  const bookingZones = await bookingZonesP
+  const studioZones = await studioZonesP
   const nowMs = Date.now()
-  const contactZone = bookingZones.get(contact.location_id) || DEFAULT_TZ
+  const contactZone = studioZones.get(contact.location_id) || DEFAULT_TZ
   // The contact's own studio day (the needs-attention chips below).
   const today = todayStrIn(contactZone, nowMs)
-  const todayFor = (b) => todayStrIn(bookingZones.get(b.location_id) || contactZone, nowMs)
+  const todayFor = (b) => todayStrIn(studioZones.get(b.location_id) || contactZone, nowMs)
   const upcomingBookings = bookings.filter(b => b.booking_date >= todayFor(b) && b.status === 'confirmed')
   const pastBookings = bookings.filter(b => b.booking_date < todayFor(b) || b.status !== 'confirmed')
 
@@ -661,7 +667,11 @@ export default async function ContactDetailPage(props) {
                 canSequence={work.canSequence}
               />
             </div>
-            <ContactTimeline timeline={timeline} person={person} showFilters studioNames={studioNames} />
+            {/* TIMELINEZONE.1 — each row's time is on the clock of the studio
+                it was filed at (`zones`); a row with no studio is on the
+                contact's home studio clock (`timezone`). The server and the
+                browser write the same text. */}
+            <ContactTimeline timeline={timeline} person={person} showFilters studioNames={studioNames} timezone={contactZone} zones={Object.fromEntries(studioZones)} />
           </div>
 
           {/* CONTACT-MSG.1 — Messages: what we've emailed / texted this

@@ -16,6 +16,8 @@
 //   - HATCHPIPE.2 — `un1t_billing` (loadUn1tBilling, Task 12) runs inside the
 //     same Promise.all, ships EUR-only `arrears_cents` and the overdue
 //     studios, and an un1t.online overdue sets churnLabel 'Payment overdue'
+//   - TIMELINEZONE.1 — ?scope=drawer carries `studio_zones`: the zone of the
+//     contact's studio and of every studio a note or activity was filed at
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
@@ -69,6 +71,7 @@ import { hasPermission } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import { loadUn1tBilling } from '@/lib/contact-un1t-billing'
 import { canViewContact } from '@/lib/contact-crossovers'
+import { resetLocationZoneCache } from '@/lib/location-time'
 
 const NO_BILLING = { studios: [], overdue: false, arrearsCentsByCurrency: {}, amountUnreported: false, amountNotEur: false }
 
@@ -79,7 +82,7 @@ const CONTACT = { id: 'c1', location_id: 'loc1', name: 'Emma Byrne' }
 // chain; awaiting it resolves the table's canned result.
 function chain(result) {
   const c = {}
-  for (const m of ['select', 'eq', 'order', 'limit', 'range']) c[m] = vi.fn(() => c)
+  for (const m of ['select', 'eq', 'in', 'order', 'limit', 'range']) c[m] = vi.fn(() => c)
   c.maybeSingle = vi.fn(() => Promise.resolve(result))
   c.then = (resolve, reject) => Promise.resolve(result).then(resolve, reject)
   return c
@@ -107,6 +110,7 @@ beforeEach(() => {
   loadUn1tBilling.mockResolvedValue(NO_BILLING)
   canViewContact.mockResolvedValue(false)
   studioRowsForTest = []
+  resetLocationZoneCache()
 })
 
 describe('GET /api/contacts/[id]/command-centre', () => {
@@ -553,6 +557,59 @@ describe('GET /api/contacts/[id]/command-centre', () => {
     // no `whatsapp` permission → template table never touched
     expect(db.__queried).not.toContain('whatsapp_templates')
     expect(j.composer_templates).toEqual([])
+  })
+
+  // TIMELINEZONE.1 — the drawer's Timeline writes each row's time on the clock
+  // of the studio the row was filed at (a row with no studio: the contact's
+  // home studio). The drawer fetches its rows in the browser, so the zones come
+  // with them: one map, location id → zone.
+  describe('TIMELINEZONE.1 — ?scope=drawer carries the zones its Timeline is written in', () => {
+    const drawerDb = (extra = {}) => mockDb({
+      contacts: { data: CONTACT, error: null },
+      activities: { data: [{ id: 'a1', location_id: 'loc-ny' }, { id: 'a2', location_id: null }], error: null },
+      notes: { data: [{ id: 'n1', location_id: 'loc1' }, { id: 'n2', location_id: 'loc-tokyo' }], error: null },
+      ...extra,
+    })
+
+    it("the contact's studio and every studio a note or an activity was filed at", async () => {
+      // The viewer's own studio answers from the session; the rest is one read.
+      getCurrentUser.mockResolvedValue({ id: 'u1', locations: [{ id: 'loc1', timezone: 'Europe/Dublin' }] })
+      const db = drawerDb({
+        locations: { data: [{ id: 'loc-ny', timezone: 'America/New_York' }, { id: 'loc-tokyo', timezone: 'Asia/Tokyo' }], error: null },
+      })
+      createServerClient.mockReturnValue(db)
+      const j = await (await GET(req('?scope=drawer'), props)).json()
+      expect(j.studio_zones).toEqual({ loc1: 'Europe/Dublin', 'loc-ny': 'America/New_York', 'loc-tokyo': 'Asia/Tokyo' })
+    })
+
+    it("a contact with no rows still gets its own studio's zone", async () => {
+      getCurrentUser.mockResolvedValue({ id: 'u1', locations: [{ id: 'loc1', timezone: 'America/New_York' }] })
+      createServerClient.mockReturnValue(mockDb({ contacts: { data: CONTACT, error: null } }))
+      const j = await (await GET(req('?scope=drawer'), props)).json()
+      expect(j.studio_zones).toEqual({ loc1: 'America/New_York' })
+    })
+
+    it("zones that cannot be read fall back to the platform's, and the drawer still gets its bundle", async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      getCurrentUser.mockResolvedValue({ id: 'u1', locations: [{ id: 'loc1', timezone: 'America/New_York' }] })
+      createServerClient.mockReturnValue(drawerDb({ locations: { data: null, error: { message: 'boom' } } }))
+      const res = await GET(req('?scope=drawer'), props)
+      const j = await res.json()
+      expect(res.status).toBe(200)
+      expect(j.notes).toHaveLength(2)
+      expect(j.studio_zones).toEqual({ loc1: 'America/New_York', 'loc-ny': 'Europe/Dublin', 'loc-tokyo': 'Europe/Dublin' })
+      expect(warn).toHaveBeenCalledTimes(1)
+      warn.mockRestore()
+    })
+
+    it('the base bundle (the inbox panel) carries no zones and reads none', async () => {
+      getCurrentUser.mockResolvedValue(USER)
+      const db = drawerDb()
+      createServerClient.mockReturnValue(db)
+      const j = await (await GET(req(), props)).json()
+      expect(j.studio_zones).toBeUndefined()
+      expect(db.__queried).not.toContain('locations')
+    })
   })
 
   // ROLEUI.1 — the staff phone's contact screen gates Send kudos on this flag:
