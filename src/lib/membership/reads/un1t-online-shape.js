@@ -809,12 +809,19 @@ export function shapePipelineSnapshot({
  * new_lead for 60 days and dormant after. Cold and the touch are lent on the
  * same ownership rule as shapePipelineSnapshot. Same keys as that snapshot.
  *
- * @param {{ contact: object, locationId: string, studioDismissedAt?: string|null }} a
+ * OPENCARD.1 — `cardOpenedAt` is a third date, given only for someone answered
+ * because they hold an open card here (pipelineInputs' cardHolders): the day
+ * that card was opened. A contact filed at another studio has an old row and a
+ * touch that is not lent, so without it a card the website form opened today
+ * would be Dormant at once. The latest of the three dates wins; a date that
+ * cannot be read counts for nothing.
+ *
+ * @param {{ contact: object, locationId: string, studioDismissedAt?: string|null, cardOpenedAt?: string|null }} a
  */
-export function shapeFormOnlySnapshot({ contact, locationId, studioDismissedAt = null } = {}) {
+export function shapeFormOnlySnapshot({ contact, locationId, studioDismissedAt = null, cardOpenedAt = null } = {}) {
   const owned = locationId != null && contact?.location_id != null && contact.location_id === locationId
   const touch = owned ? (contact?.last_lead_source_at ?? null) : null
-  const joinedAt = latestOf([contact?.created_at ?? null, touch])
+  const joinedAt = latestOf([contact?.created_at ?? null, touch, cardOpenedAt])
   return {
     glofox_membership_status: 'lead',
     glofox_membership_state: null,
