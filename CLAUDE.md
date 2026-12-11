@@ -99,7 +99,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - Every non-submit `<button>` in a `<form>` has `type="button"`.
 
 **Scheduled jobs and webhooks**: full text in [`docs/rules/crons-webhooks.md`](docs/rules/crons-webhooks.md).
-- A new cron is `export const GET = defineCron({ heartbeat }, run)` with its own `maxDuration`, a `vercel.json` entry and a `cron_heartbeats` row; it stamps only a run that did not fail.
+- A new cron is `export const GET = defineCron({ heartbeat }, run)` with its own `maxDuration`, a `vercel.json` entry, a `cron_heartbeats` row and its row name on `STAMPED_HEARTBEATS`; it stamps only a run that did not fail.
 - Webhooks are idempotent and answer 200 for unknown events; high-volume ones queue.
 - A new Revolut payment table needs a reconcile domain in `src/lib/revolut-reconcile.js`.
 - A Stripe dispute that was not recorded answers non-2xx so Stripe retries (`recordStripeDispute`); a new sale table on the Stripe rail goes in its `SOURCES`, and only `DEDUCTING_DISPUTE_STATUSES` says when a dispute comes off host earnings.

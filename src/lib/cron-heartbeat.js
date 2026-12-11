@@ -21,6 +21,13 @@
 // that stamps it, because an arm row seeded earlier goes stale after
 // interval + grace and pages (cron-arm-health.js).
 //
+// Every name the code stamps is on STAMPED_HEARTBEATS
+// (src/lib/stamped-heartbeats.js, kept in step by
+// tests/stamped-heartbeats.test.js), and the stale-job watchdog names any of
+// them that has no row on live in its 08:00 digest (HBROW.1). Before that, a
+// row that was never seeded showed only as the log line below, which Vercel
+// keeps for one day.
+//
 // stampHeartbeat() is intentionally best-effort: a failure to write the
 // heartbeat must NEVER fail the cron itself. Worst case, a transient DB
 // hiccup means one stamp is missed; the next tick covers it. We swallow
