@@ -10,16 +10,22 @@
 // has no row on live; this file keeps that list equal to what the code stamps, so
 // a new cron cannot ship without its name on it.
 //
-// How names are read: every non-test file under src/, comments stripped, and the
-// first token after `stampHeartbeat(` and after `heartbeat:` (defineCron's option,
-// an arm, any object handed on to a stamp). A token is a string literal, or a
-// constant resolved in its own file or in the module it is imported from.
-// Anything else fails "every stamped name resolves": teach the scan the new shape
-// rather than leave a name unread.
+// How names are read: every non-test file under src/ that mentions a heartbeat
+// or defineCron, through codeOf in tests/helpers/js-code.js (the TypeScript
+// parser's own comment ranges, so a '/*' in a string or in a line comment hides
+// nothing), and the first token after `stampHeartbeat(` and after a `heartbeat:`
+// key (defineCron's option, an arm, any object handed on to a stamp). A token is
+// a string literal, or a constant resolved in its own file or in the module it
+// is imported from. Anything else fails "every stamped name resolves", and so do
+// the shapes whose name the scan cannot see: a `{ heartbeat }` shorthand outside
+// SHORTHAND_ALLOWED, and a stampHeartbeat that is not called by its own name (an
+// alias, or the function handed on). Teach the scan a new shape rather than
+// leave a name unread.
 
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import path from 'node:path'
+import { codeOf } from './helpers/js-code.js'
 import { STAMPED_HEARTBEATS } from '../src/lib/stamped-heartbeats.js'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -36,6 +42,14 @@ const NEVER_STAMPED = {
 // The stamp itself, and the wrapper that hands on whatever name it is given.
 const FORWARDERS = new Set(['src/lib/cron-heartbeat.js', 'src/lib/define-cron.js'])
 
+// Files that may write the `{ heartbeat }` shorthand, whose name the scan cannot
+// see, each with the reason. An entry whose file no longer writes it fails, so
+// the list only shrinks.
+const SHORTHAND_ALLOWED = {
+  'src/app/api/cron/contract-reminders/route.js':
+    "runArmOnSlot hands on its arm's row name, and both of its callers pass that name as a `heartbeat:` key the scan reads",
+}
+
 const toRel = (full) => path.relative(root, full).split(path.sep).join('/')
 const isTestFile = (rel) => /\.test\.(js|jsx|mjs|ts|tsx)$/.test(rel) || rel.split('/').includes('__tests__')
 
@@ -48,18 +62,21 @@ function sourceFiles(dir = SRC, out = []) {
   return out
 }
 
-// Block comments, then line comments. A `//` right after `:` or a quote stays
-// (a URL, or a string that starts with one).
-const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1')
+// A file with neither word holds no stamp, no heartbeat key and no cron.
+const MENTIONS = /heartbeat|defineCron/i
 
 const codeCache = new Map()
-function codeOf(rel) {
-  if (!codeCache.has(rel)) codeCache.set(rel, stripComments(readFileSync(path.join(root, rel), 'utf8')))
+function codeIn(rel, text) {
+  if (!codeCache.has(rel)) codeCache.set(rel, codeOf(text ?? readFileSync(path.join(root, rel), 'utf8'), rel))
   return codeCache.get(rel)
 }
 
 const LITERAL = /^(['"`])([a-z0-9][a-z0-9:_.-]*)\1$/
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/
+// `{ heartbeat }` or `, heartbeat }`: a shorthand key, or the same in a
+// destructured parameter (never a template's `${heartbeat}`).
+const SHORTHAND = /(?<!\$)[{,]\s*heartbeat\s*(?=[,}])/
+const IMPORT_LIST = /\bimport\s*\{[^}]*\}\s*from\s*['"][^'"]+['"]/g
 
 function constantIn(code, name) {
   const m = code.match(new RegExp(`(?:^|[\\s;{])(?:export\\s+)?const\\s+${name}\\s*=\\s*(['"\`])([a-z0-9][a-z0-9:_.-]*)\\1`, 'm'))
@@ -77,8 +94,7 @@ function moduleFile(fromRel, spec) {
   return null
 }
 
-function resolveConstant(rel, name) {
-  const code = codeOf(rel)
+function resolveConstant(rel, code, name) {
   const local = constantIn(code, name)
   if (local) return local
   for (const [, names, spec] of code.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
@@ -86,40 +102,64 @@ function resolveConstant(rel, name) {
       const [imported, alias = imported] = part.trim().split(/\s+as\s+/)
       if (alias !== name) continue
       const mod = moduleFile(rel, spec)
-      return mod ? constantIn(codeOf(mod), imported) : null
+      return mod ? constantIn(codeIn(mod), imported) : null
     }
   }
   return null
 }
 
+/** One file's stamps: the row names it names, what it cannot resolve, and whether it writes `{ heartbeat }`. */
+function scanCode(rel, code) {
+  const names = new Set()
+  const unresolved = []
+  for (const [, options] of code.matchAll(/\bdefineCron\s*\(\s*\{([^}]*)\}/g)) {
+    if (!/\bheartbeat['"]?\s*:/.test(options)) unresolved.push(`${rel}: defineCron({${options}}) names no heartbeat:`)
+  }
+  // A stampHeartbeat that is not a call by that name (an alias, or the function
+  // handed on) stamps a name the scan cannot follow. An import under its own
+  // name is blanked first, at the same length.
+  const unimported = code.replace(IMPORT_LIST, (list) => list.replace(/\bstampHeartbeat\b(?!\s+as\b)/g, (w) => ' '.repeat(w.length)))
+  for (const m of unimported.matchAll(/\bstampHeartbeat\b(?!\s*\()/g)) {
+    const at = unimported.slice(m.index, m.index + 48).split('\n')[0].trim()
+    unresolved.push(`${rel}: stampHeartbeat is not called by its own name (${at}): call stampHeartbeat(<row name>)`)
+  }
+  const shorthand = SHORTHAND.test(code)
+  if (shorthand && !(rel in SHORTHAND_ALLOWED)) unresolved.push(`${rel}: a { heartbeat } shorthand: write heartbeat: <row name>`)
+  const tokens = [
+    ...[...code.matchAll(/\bstampHeartbeat\s*\(\s*([^,)\s]+)/g)].map((m) => m[1]),
+    ...[...code.matchAll(/\bheartbeat['"]?\s*:\s*([^,}\s]+)/g)].map((m) => m[1]),
+  ]
+  for (const token of tokens) {
+    const literal = token.match(LITERAL)
+    const name = literal ? literal[2] : IDENTIFIER.test(token) ? resolveConstant(rel, code, token) : null
+    if (name) names.add(name)
+    else unresolved.push(`${rel}: ${token}`)
+  }
+  return { names, unresolved, shorthand }
+}
+
+const scanText = (rel, text) => scanCode(rel, codeOf(text, rel))
+
 function scanStampedNames() {
   const names = new Map() // row name -> Set of the files that stamp it
   const unresolved = []
+  const shorthandFiles = new Set()
   for (const rel of sourceFiles()) {
     if (FORWARDERS.has(rel)) continue
-    const code = codeOf(rel)
-    for (const [, options] of code.matchAll(/\bdefineCron\(\s*\{([^}]*)\}/g)) {
-      if (!/\bheartbeat:/.test(options)) unresolved.push(`${rel}: defineCron({${options}}) names no heartbeat:`)
-    }
-    const tokens = [
-      ...[...code.matchAll(/\bstampHeartbeat\(\s*([^,)\s]+)/g)].map((m) => m[1]),
-      ...[...code.matchAll(/\bheartbeat:\s*([^,}\s]+)/g)].map((m) => m[1]),
-    ]
-    for (const token of tokens) {
-      const literal = token.match(LITERAL)
-      const name = literal ? literal[2] : IDENTIFIER.test(token) ? resolveConstant(rel, token) : null
-      if (!name) {
-        unresolved.push(`${rel}: ${token}`)
-        continue
-      }
+    const text = readFileSync(path.join(root, rel), 'utf8')
+    if (!MENTIONS.test(text)) continue
+    const found = scanCode(rel, codeIn(rel, text))
+    for (const name of found.names) {
       if (!names.has(name)) names.set(name, new Set())
       names.get(name).add(rel)
     }
+    unresolved.push(...found.unresolved)
+    if (found.shorthand) shorthandFiles.add(rel)
   }
-  return { names, unresolved }
+  return { names, unresolved, shorthandFiles }
 }
 
-const { names: stamped, unresolved } = scanStampedNames()
+const { names: stamped, unresolved, shorthandFiles } = scanStampedNames()
 const scheduledPaths = vercel.crons.map((c) => c.path)
 
 describe('the scan of what src/ stamps', () => {
@@ -133,6 +173,52 @@ describe('the scan of what src/ stamps', () => {
     for (const name of ['mia-purchase-intents', 'un1t-online-sync', 'stale-job-watchdog', 'shift-reminders', 'purge-event-page-views']) {
       expect(stamped.has(name), `the scan no longer finds ${name}`).toBe(true)
     }
+  })
+
+  it('keeps the shorthand allowlist to files that still write it', () => {
+    for (const file of Object.keys(SHORTHAND_ALLOWED)) {
+      expect(shorthandFiles.has(file), `${file} no longer writes { heartbeat }: take it off SHORTHAND_ALLOWED`).toBe(true)
+    }
+  })
+})
+
+describe('shapes the scan reads, or refuses', () => {
+  const rel = 'src/app/api/cron/example-shape/route.js'
+
+  it("a '/*' inside a line comment does not hide the stamp after it", () => {
+    const text = [
+      '// shares the /api/cron/* secret',
+      "arms.push({ heartbeat: 'example-arm', outcome })",
+      '/** a later doc comment */',
+      'export const maxDuration = 60',
+    ].join('\n')
+    expect([...scanText(rel, text).names]).toEqual(['example-arm'])
+  })
+
+  it('reads a quoted heartbeat key, and one with a space before its colon', () => {
+    const text = "arms.push({ 'heartbeat': 'example-quoted' })\narms.push({ heartbeat : 'example-spaced' })"
+    expect([...scanText(rel, text).names].sort()).toEqual(['example-quoted', 'example-spaced'])
+  })
+
+  it('refuses the { heartbeat } shorthand, whose name it cannot see', () => {
+    const text = 'const heartbeat = pickRow()\narms.push({ heartbeat, outcome })'
+    expect(scanText(rel, text).unresolved).toEqual([`${rel}: a { heartbeat } shorthand: write heartbeat: <row name>`])
+  })
+
+  it('refuses a stampHeartbeat that is not called by its own name', () => {
+    const aliased = "import { stampHeartbeat as stamp } from '@/lib/cron-heartbeat'\nawait stamp('example-aliased')"
+    const handedOn = "import { stampHeartbeat } from '@/lib/cron-heartbeat'\nexport async function run(db, { stamp = stampHeartbeat } = {}) { await stamp('example-injected') }"
+    for (const text of [aliased, handedOn]) {
+      const found = scanText(rel, text)
+      expect(found.unresolved).toHaveLength(1)
+      expect(found.unresolved[0]).toMatch(/stampHeartbeat is not called by its own name/)
+    }
+  })
+
+  it('takes a plain import and a direct call as they are', () => {
+    const text = "import { stampHeartbeat } from '@/lib/cron-heartbeat'\nawait stampHeartbeat('example-direct', { ok: true })"
+    const { names, unresolved: none } = scanText(rel, text)
+    expect({ names: [...names], unresolved: none }).toEqual({ names: ['example-direct'], unresolved: [] })
   })
 })
 
