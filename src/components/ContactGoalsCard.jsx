@@ -25,6 +25,7 @@ import { useRouter } from 'next/navigation'
 import { Target, AlertCircle } from 'lucide-react'
 import { Card, Button, Field } from '@/components/ui'
 import { sortGoals } from '@/lib/consultations-view'
+import { formatRecordDay } from '@/lib/record-time'
 
 const STATUS_META = {
   open:     { label: 'Open',     cls: 'bg-blue-500/10 text-blue-700' },
@@ -32,11 +33,12 @@ const STATUS_META = {
   dropped:  { label: 'Dropped',  cls: 'bg-un1t-text/[0.06] text-un1t-subtle' },
 }
 
-function formatGoalDate(iso) {
-  if (!iso) return null
-  const d = new Date(iso)
-  if (!Number.isFinite(d.getTime())) return null
-  return d.toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' })
+// CONTACTDATES.1 — `target_date` is a `date` column: a calendar day, written as
+// it is and never re-zoned. `new Date('2026-07-14')` read it as UTC midnight,
+// so any viewer west of UTC saw the day before (and the server and the
+// browser disagreed: a hydration error).
+function formatGoalDate(day) {
+  return formatRecordDay(day, null)
 }
 
 // ─── One goal row ────────────────────────────────────────────────────────────

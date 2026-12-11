@@ -23,15 +23,16 @@ import { useRouter } from 'next/navigation'
 import { MessageSquarePlus, AlertCircle } from 'lucide-react'
 import { Card, Button } from '@/components/ui'
 import ConsultationForm from '@/components/ConsultationForm'
+import { formatRecordDay, zoneForStudio } from '@/lib/record-time'
 
-function formatConsultDate(iso) {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (!Number.isFinite(d.getTime())) return ''
-  return d.toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' })
+// CONTACTDATES.1 — the day on the clock of the studio the consultation was
+// filed at, so the server and the browser write the same day (no hydration
+// error) and it is the studio's, not the machine's.
+function formatConsultDate(iso, zone) {
+  return formatRecordDay(iso, zone) ?? ''
 }
 
-export default function ConsultationsList({ contactId, consultations = [], coaches = [], currentUserId = '', zone }) {
+export default function ConsultationsList({ contactId, consultations = [], coaches = [], currentUserId = '', zone, zones = null }) {
   const router = useRouter()
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -126,7 +127,7 @@ export default function ConsultationsList({ contactId, consultations = [], coach
             <div key={c.id} className="py-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-sm font-medium text-un1t-text">{formatConsultDate(c.consulted_at)}</span>
+                  <span className="text-sm font-medium text-un1t-text">{formatConsultDate(c.consulted_at, zoneForStudio(zones, c.location_id, zone))}</span>
                   <span className="text-xs text-un1t-subtle truncate">· {name}</span>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">

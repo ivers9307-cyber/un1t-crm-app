@@ -76,14 +76,16 @@ export function lensMetrics({ memberships = [], lensId, base, deals = [] }) {
  * @param {object|null} a.glofoxChurn    the radar's at-risk chip, or null
  * @param {object|null} a.un1tBilling    loadUn1tBilling()
  * @param {Record<string,string>} a.names
+ * @param {Map<string,string>|Record<string,string>|null} [a.zones]  location id → zone,
+ *   for the un1t.online chip's "overdue since" day (CONTACTDATES.1)
  */
-export function lensRisk({ lensId, memberships = [], glofoxOverdue, glofoxChurn, un1tBilling, names = {} }) {
+export function lensRisk({ lensId, memberships = [], glofoxOverdue, glofoxChurn, un1tBilling, names = {}, zones = null }) {
   const multi = memberships.length >= 2
   const glofoxId = memberships.find((m) => m.platform === 'glofox')?.locationId || null
   const named = (risk, locationId) => (risk && multi && names[locationId] ? { ...risk, label: `${risk.label} · ${names[locationId]}` } : risk)
   const un1tAt = (locationId) => {
     const studios = (un1tBilling?.studios || []).filter((s) => s.locationId === locationId)
-    return un1tHeaderRisk({ overdue: studios.some((s) => (s.pastDues || []).length > 0), studios })
+    return un1tHeaderRisk({ overdue: studios.some((s) => (s.pastDues || []).length > 0), studios }, zones)
   }
   // One studio (or none): today's chain, unnamed.
   const target = multi && lensId && lensId !== 'all' ? memberships.find((m) => m.locationId === lensId) : null
@@ -92,6 +94,6 @@ export function lensRisk({ lensId, memberships = [], glofoxOverdue, glofoxChurn,
   if (target) return null
   if (glofoxOverdue) return named(glofoxOverdue, glofoxId)
   const overdueStudio = (un1tBilling?.studios || []).find((s) => (s.pastDues || []).length > 0)
-  if (un1tBilling?.overdue && overdueStudio) return named(un1tHeaderRisk(un1tBilling), overdueStudio.locationId)
+  if (un1tBilling?.overdue && overdueStudio) return named(un1tHeaderRisk(un1tBilling, zones), overdueStudio.locationId)
   return named(glofoxChurn || null, glofoxId)
 }

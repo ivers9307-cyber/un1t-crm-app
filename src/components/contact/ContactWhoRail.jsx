@@ -14,6 +14,7 @@ import StudioMembershipCard from './StudioMembershipCard'
 import ChangePrimaryStudio from './ChangePrimaryStudio'
 import StudioConsentCard from './StudioConsentCard'
 import { visitOriginLabel } from '@/lib/visit-origin'
+import { zoneForStudio } from '@/lib/record-time'
 
 function InfoRow({ label, value }) {
   return (
@@ -24,7 +25,10 @@ function InfoRow({ label, value }) {
   )
 }
 
-export default function ContactWhoRail({ contact, person, identityEmails, identityPhones, canEditPrefs, canLinkAccounts = false, contactStudios = [], canReadStudioCards = false, canRehome = false, un1tBilling = { studios: [] }, glofoxMode, memberships = [], actingId = null, lensAll = false, studioConsent = null }) {
+// CONTACTDATES.1 — `zones` (location id → zone, the page's one batched read),
+// `timezone` (the contact's home studio zone) and `viewerZone` (the viewer's
+// active studio) reach every card here, so each date is on its studio's clock.
+export default function ContactWhoRail({ contact, person, identityEmails, identityPhones, canEditPrefs, canLinkAccounts = false, contactStudios = [], canReadStudioCards = false, canRehome = false, un1tBilling = { studios: [] }, glofoxMode, memberships = [], actingId = null, lensAll = false, studioConsent = null, zones = null, timezone = null, viewerZone = null }) {
   // CARDLENS.8 — a person at two or more studios gets one membership card per
   // studio (the acting one, or every one under All studios) in place of the
   // Studios, un1t.online payments and Glofox cards; the strip above the page
@@ -37,7 +41,7 @@ export default function ContactWhoRail({ contact, person, identityEmails, identi
   return (
     <>
       {/* PERSON-LINK.1 — linked accounts (or "not linked" CTA when single). */}
-      <LinkedAccountsCard person={person} contactId={contact.id} locationId={contact.location_id} canManage={canLinkAccounts} />
+      <LinkedAccountsCard person={person} contactId={contact.id} locationId={contact.location_id} canManage={canLinkAccounts} zones={zones} timezone={timezone} />
 
       {/* CARDLENS.3 — one Person card: emails + phones (deduped across the
           group when linked), then the CRM-native rows the header does not
@@ -88,6 +92,8 @@ export default function ContactWhoRail({ contact, person, identityEmails, identi
               contact={contact}
               glofoxMode={glofoxMode}
               un1tStudio={billingByLoc.get(m.locationId) || null}
+              zone={zoneForStudio(zones, m.locationId, timezone)}
+              viewerZone={viewerZone}
             />
           ))}
         </>
@@ -95,13 +101,13 @@ export default function ContactWhoRail({ contact, person, identityEmails, identi
         <>
           {/* ORGCONTACTS.2 — every studio the person has a relationship with (the
               memberships card it replaced went with ORGCONTACTS.5). */}
-          <ContactStudiosCard studios={contactStudios} primaryLocationId={contact?.location_id ?? null} canRehome={canRehome} contactId={contact?.id ?? null} />
+          <ContactStudiosCard studios={contactStudios} primaryLocationId={contact?.location_id ?? null} canRehome={canRehome} contactId={contact?.id ?? null} zones={zones} timezone={timezone} />
 
           {/* HATCHPIPE.2 — what un1t.online says this contact owes and has paid. */}
-          <Un1tPaymentsCard studios={un1tBilling?.studios} />
+          <Un1tPaymentsCard studios={un1tBilling?.studios} zones={zones} timezone={timezone} />
 
           {/* CARDLENS.1 — the page's glofoxCardMode: hidden at a studio that does not use Glofox. */}
-          <GlofoxProfileCard contact={contact} mode={glofoxMode} />
+          <GlofoxProfileCard contact={contact} mode={glofoxMode} timezone={timezone} viewerZone={viewerZone} />
         </>
       )}
 

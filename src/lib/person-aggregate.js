@@ -87,7 +87,7 @@ export async function aggregatePerson(db, groupId) {
   // ── Step 2: Fetch member contact rows ────────────────────────────────────
   const { data: contactRows } = await db
     .from('contacts')
-    .select('id, name, first_name, last_name, email, email_status, phone, wa_phone, glofox_member_id, glofox_membership_status, glofox_membership_state, glofox_account_active, pipeline_stage_slug, last_attended_at, total_attended_30d')
+    .select('id, name, first_name, last_name, email, email_status, phone, wa_phone, glofox_member_id, glofox_membership_status, glofox_membership_state, glofox_account_active, pipeline_stage_slug, last_attended_at, total_attended_30d, location_id')
     .in('id', memberIds)
 
   const contacts = contactRows || []
@@ -161,6 +161,8 @@ export async function aggregatePerson(db, groupId) {
     isPrimary: c.id === primaryContactId,
     attended30d: Number(c.total_attended_30d) || 0,
     lastAttendedAt: c.last_attended_at || null,
+    // CONTACTDATES.1 — the account's studio, whose clock its "last" day is on.
+    locationId: c.location_id || null,
   }))
 
   // ── Step 5: Emails — deduped by lowercased value ─────────────────────────

@@ -24,6 +24,7 @@ import { useRouter } from 'next/navigation'
 import { Link2, AlertCircle } from 'lucide-react'
 import { Card, Button } from '@/components/ui'
 import { initials, accountStatusLabel, accountStatusTone, formatLastSeen } from '@/lib/person-view'
+import { zoneForStudio } from '@/lib/record-time'
 import dynamic from 'next/dynamic'
 
 // Lazy-load the link modal so the contact page doesn't pay its
@@ -32,7 +33,7 @@ const LinkAccountModal = dynamic(() => import('./LinkAccountModal'), { ssr: fals
 
 // ─── Row component ─────────────────────────────────────────────────────────
 
-function AccountRow({ account, onSetPrimary, onUnlink, busy, error, canManage }) {
+function AccountRow({ account, onSetPrimary, onUnlink, busy, error, canManage, zone }) {
   const { name, status, glofoxMemberId, isPrimary, attended30d, lastAttendedAt } = account
   const abbr = initials(name)
   const labelText = accountStatusLabel(status)
@@ -45,7 +46,7 @@ function AccountRow({ account, onSetPrimary, onUnlink, busy, error, canManage })
   const activityLine = hasActivity
     ? [
         attended30d > 0 ? `${attended30d} visit${attended30d === 1 ? '' : 's'}/30d` : null,
-        `last ${formatLastSeen(lastAttendedAt)}`,
+        `last ${formatLastSeen(lastAttendedAt, zone)}`,
       ].filter(Boolean).join(' · ')
     : null
 
@@ -131,7 +132,9 @@ function AccountRow({ account, onSetPrimary, onUnlink, busy, error, canManage })
 // ROLEUI.2 — canManage is POST/DELETE /api/contacts/[id]/link's own rule
 // (`contact_linking` at the contact's location; contactWorkGates.canLinkAccounts
 // in src/lib/contact-page-gates.js). Without it the card only lists accounts.
-export default function LinkedAccountsCard({ person, contactId, locationId, canManage = false }) {
+// CONTACTDATES.1 — `zones` is location id → zone and `timezone` the contact's
+// home studio zone: each account's "last" day is on its own studio's clock.
+export default function LinkedAccountsCard({ person, contactId, locationId, canManage = false, zones = null, timezone = null }) {
   const router = useRouter()
   const [modalOpen, setModalOpen] = useState(false)
   // busy: { contactId, action } or null
@@ -212,6 +215,7 @@ export default function LinkedAccountsCard({ person, contactId, locationId, canM
                 busy={busy}
                 error={rowError}
                 canManage={canManage}
+                zone={zoneForStudio(zones, account.locationId, timezone)}
               />
             ))}
           </div>

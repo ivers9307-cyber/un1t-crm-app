@@ -15,6 +15,7 @@ import AutomationsExemptToggle from '@/components/AutomationsExemptToggle'
 import MiaPaymentLinkChip from './MiaPaymentLinkChip'
 import { formatLastSeen } from '@/lib/person-view'
 import { formatMoney, formatDate, nextClassLabel } from './format'
+import { formatRecordDay, zoneForStudio } from '@/lib/record-time'
 import { arrearsTile } from '@/components/command-centre-arrears'
 
 // PULSE-90.4 — first-90-days journey status chips. Light-theme contrast
@@ -36,17 +37,21 @@ const PULSE_STATUS_LABEL = {
 
 // CANCEL-FORM.4 — the cancellation-form link chip. Hidden once the link is
 // revoked or expired; red once submitted (a request is waiting in Approvals).
-export function cancellationLinkChip(link) {
+// CONTACTDATES.1 — each date is the day on the clock of the studio the link
+// was issued at (`zone`), in the short form it always had ("14/7/2026").
+const CHIP_DAY = { day: 'numeric', month: 'numeric', year: 'numeric' }
+export function cancellationLinkChip(link, zone = null) {
   if (!link || link.revoked_at) return null
   const via = link.channel === 'whatsapp' ? 'WhatsApp' : 'email'
+  const day = (iso) => formatRecordDay(iso, zone, CHIP_DAY) ?? 'Invalid Date'
   if (link.used_at) {
-    return { label: 'Cancel form submitted', cls: 'bg-red-500/10 text-red-700', title: `Submitted ${new Date(link.used_at).toLocaleDateString('en-IE')} — see Approvals` }
+    return { label: 'Cancel form submitted', cls: 'bg-red-500/10 text-red-700', title: `Submitted ${day(link.used_at)} — see Approvals` }
   }
   if (Date.parse(link.expires_at || '') < Date.now()) return null
   if (link.opened_at) {
-    return { label: 'Cancel form opened', cls: 'bg-amber-500/10 text-amber-700', title: `Opened ${new Date(link.opened_at).toLocaleDateString('en-IE')}, not submitted yet` }
+    return { label: 'Cancel form opened', cls: 'bg-amber-500/10 text-amber-700', title: `Opened ${day(link.opened_at)}, not submitted yet` }
   }
-  return { label: `Cancel form sent`, cls: 'bg-gray-500/10 text-gray-600', title: `Sent by ${via} ${new Date(link.issued_at).toLocaleDateString('en-IE')}, not opened yet` }
+  return { label: `Cancel form sent`, cls: 'bg-gray-500/10 text-gray-600', title: `Sent by ${via} ${day(link.issued_at)}, not opened yet` }
 }
 
 const ATTENTION_CHIP = {
@@ -99,9 +104,14 @@ function StatTile({ label, value, tone = 'default' }) {
 // TZ.16 (D3 = A) — `timezone` is the contact's studio zone and `viewerZone` the
 // viewer's active studio (a server render cannot see the browser): the
 // next-class chip names the zone only when the two differ.
-export default function ContactHeaderBand({ contact, person, risk, journey, metrics, attention = [], nextClassAt = null, timezone = null, viewerZone = null, canToggleExempt = false, cancellationLink = null, manual = false, actionGates = null, actingLocationId = null }) {
+// CONTACTDATES.1 — every day the band writes is on a studio's clock, never the
+// server's: "added" and the Glofox pause on the home studio's (`timezone`), the
+// cancellation chip on its link's studio (`zones`, location id → zone), and
+// "Last attended" on the studio the page's lens reads it for (`lastAttendedZone`,
+// else the home studio's). A day names no zone.
+export default function ContactHeaderBand({ contact, person, risk, journey, metrics, attention = [], nextClassAt = null, timezone = null, viewerZone = null, zones = null, lastAttendedZone = null, canToggleExempt = false, cancellationLink = null, manual = false, actionGates = null, actingLocationId = null }) {
   // CANCEL-FORM.4 — latest issued form link → one chip (sent / opened / submitted).
-  const cancelChip = cancellationLinkChip(cancellationLink)
+  const cancelChip = cancellationLinkChip(cancellationLink, zoneForStudio(zones, cancellationLink?.location_id, timezone))
   const funnel = BADGE_SLUGS.has(contact.pipeline_stage_slug)
   // CARDLENS.9 — the page's lens decides when it says (null = that studio knows no class).
   const lastAttended = metrics && 'lastAttendedAt' in metrics
@@ -136,7 +146,7 @@ export default function ContactHeaderBand({ contact, person, risk, journey, metr
   const pauseResumeFuture = membershipPaused && contact.glofox_membership_resume_at
     ? new Date(contact.glofox_membership_resume_at).getTime() > Date.now()
     : false
-  const pauseResumeLabel = pauseResumeFuture ? formatDate(contact.glofox_membership_resume_at) : null
+  const pauseResumeLabel = pauseResumeFuture ? formatDate(contact.glofox_membership_resume_at, timezone) : null
 
   return (
     <div className="mb-6">
@@ -199,7 +209,7 @@ export default function ContactHeaderBand({ contact, person, risk, journey, metr
               <span> · {contact.lead_source || contact.source}</span>
             )}
             {contact.created_at && (
-              <span> · added {new Date(contact.created_at).toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+              <span> · added {formatRecordDay(contact.created_at, timezone) ?? 'Invalid Date'}</span>
             )}
           </p>
 
@@ -263,7 +273,7 @@ export default function ContactHeaderBand({ contact, person, risk, journey, metr
           <StatTile label="First 90 days" value={`Day ${journey.dayIndex}/${journey.windowDays} · ${journey.attended}/${journey.target}`} />
         )}
         {lastAttended && (
-          <StatTile label="Last attended" value={formatLastSeen(lastAttended)} />
+          <StatTile label="Last attended" value={formatLastSeen(lastAttended, lastAttendedZone || timezone)} />
         )}
       </div>
     </div>

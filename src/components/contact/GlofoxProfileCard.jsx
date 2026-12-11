@@ -18,6 +18,7 @@ import CreateInGlofoxButton, {
   CreateInGlofoxResultSlot,
 } from '@/components/CreateInGlofoxButton'
 import { relativeTime, formatMoney, formatDate } from './format'
+import { formatRecordTime } from '@/lib/record-time'
 
 const GLOFOX_STATUS_META = {
   cold:           { label: 'Cold',                  cls: 'bg-gray-500/20    text-gray-700    border-gray-500/30' },
@@ -93,7 +94,12 @@ function normaliseAnswer(raw) {
 // CARDLENS.1 — `mode` is glofoxCardMode() (src/lib/contact-platforms.js),
 // decided by the page from the studio's membership source. 'hidden' renders
 // nothing; omitted, the card behaves as before (linked or pushable).
-export default function GlofoxProfileCard({ contact, mode }) {
+// CONTACTDATES.1 — `timezone` is the Glofox studio's zone (the contact's home
+// studio, or the studio of the membership card it sits in) and `viewerZone` the
+// viewer's active studio: a server component, so its dates and booking times
+// are written on the studio's clock, never the server's UTC, and a booking time
+// names the zone only for a viewer in another zone (TZ.16).
+export default function GlofoxProfileCard({ contact, mode, timezone = null, viewerZone = null }) {
   if (mode === 'hidden') return null
   const linked = Boolean(contact.glofox_member_id)
   const statusMeta = GLOFOX_STATUS_META[contact.glofox_membership_status] || null
@@ -103,11 +109,11 @@ export default function GlofoxProfileCard({ contact, mode }) {
   // pause has lapsed (sync will flip state back to active), so we stop
   // showing "resumes …" once it's in the past.
   const isPaused = contact.glofox_membership_state === 'paused'
-  const resumeDate = isPaused ? formatDate(contact.glofox_membership_resume_at) : null
+  const resumeDate = isPaused ? formatDate(contact.glofox_membership_resume_at, timezone) : null
   const resumeFuture = isPaused && contact.glofox_membership_resume_at
     ? new Date(contact.glofox_membership_resume_at).getTime() > Date.now()
     : false
-  const pausedSince = isPaused ? formatDate(contact.glofox_membership_paused_at) : null
+  const pausedSince = isPaused ? formatDate(contact.glofox_membership_paused_at, timezone) : null
   const tenure = formatTenure(contact.joined_at)
   const lastAttended = relativeTime(contact.last_attended_at)
   const lastPayment = relativeTime(contact.last_payment_at)
@@ -127,7 +133,7 @@ export default function GlofoxProfileCard({ contact, mode }) {
     || humanise(contact.glofox_membership_type)
   const paymentMethod = humanise(contact.glofox_payment_method)
   const source = humanise(contact.glofox_source)
-  const expiryDate = formatDate(contact.glofox_membership_expiry)
+  const expiryDate = formatDate(contact.glofox_membership_expiry, timezone)
   const expiryRel = relativeTime(contact.glofox_membership_expiry)
   const expiryPast = contact.glofox_membership_expiry
     ? new Date(contact.glofox_membership_expiry).getTime() < Date.now()
@@ -247,7 +253,7 @@ export default function GlofoxProfileCard({ contact, mode }) {
 
           {/* Bookings sub-section */}
           {Array.isArray(contact.recent_bookings) && contact.recent_bookings.length > 0 && (
-            <BookingsSubsection bookings={contact.recent_bookings} />
+            <BookingsSubsection bookings={contact.recent_bookings} timezone={timezone} viewerZone={viewerZone} />
           )}
 
           {/* Sign-up answers (GLOFOX-PROFILE) — goals, referral
@@ -293,7 +299,7 @@ export default function GlofoxProfileCard({ contact, mode }) {
   )
 }
 
-function BookingsSubsection({ bookings }) {
+function BookingsSubsection({ bookings, timezone, viewerZone }) {
   const nowSec = Math.floor(Date.now() / 1000)
   const upcoming = bookings.filter(b => Number(b.time_start) > nowSec)
                            .sort((a, b) => Number(a.time_start) - Number(b.time_start))
@@ -306,7 +312,7 @@ function BookingsSubsection({ bookings }) {
         <div>
           <p className="text-[10px] uppercase tracking-wider text-un1t-muted mb-1.5">Upcoming</p>
           <div className="space-y-1.5">
-            {upcoming.map(b => <BookingRow key={b.glofox_id || b.time_start} b={b} when="future" />)}
+            {upcoming.map(b => <BookingRow key={b.glofox_id || b.time_start} b={b} when="future" timezone={timezone} viewerZone={viewerZone} />)}
           </div>
         </div>
       )}
@@ -314,7 +320,7 @@ function BookingsSubsection({ bookings }) {
         <div>
           <p className="text-[10px] uppercase tracking-wider text-un1t-muted mb-1.5">Recent</p>
           <div className="space-y-1.5">
-            {past.map(b => <BookingRow key={b.glofox_id || b.time_start} b={b} when="past" />)}
+            {past.map(b => <BookingRow key={b.glofox_id || b.time_start} b={b} when="past" timezone={timezone} viewerZone={viewerZone} />)}
           </div>
         </div>
       )}
@@ -322,7 +328,9 @@ function BookingsSubsection({ bookings }) {
   )
 }
 
-function BookingRow({ b, when }) {
+const BOOKING_TIME = Object.freeze({ weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+function BookingRow({ b, when, timezone, viewerZone }) {
   const status = String(b.status || '').toUpperCase()
   const isCancelled = status === 'CANCELED' || status === 'CANCELLED'
   let badge = null
@@ -339,7 +347,7 @@ function BookingRow({ b, when }) {
   }
   const ts = Number(b.time_start) ? new Date(Number(b.time_start) * 1000) : null
   const dateStr = ts
-    ? ts.toLocaleString('en-IE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    ? formatRecordTime(ts, timezone, BOOKING_TIME, 'en-IE', viewerZone)
     : ''
   return (
     <div className="flex items-start justify-between text-sm gap-2">

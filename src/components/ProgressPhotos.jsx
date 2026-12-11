@@ -18,15 +18,15 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ImagePlus, Trash2, AlertCircle } from 'lucide-react'
 import { Card, Button, Field } from '@/components/ui'
+import { formatRecordDay, zoneForStudio } from '@/lib/record-time'
 
-function formatPhotoDate(iso) {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (!Number.isFinite(d.getTime())) return ''
-  return d.toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' })
+// CONTACTDATES.1 — the day on the clock of the studio the photo was taken at.
+function formatPhotoDate(iso, zone) {
+  return formatRecordDay(iso, zone) ?? ''
 }
 
-export default function ProgressPhotos({ contactId, photos = [] }) {
+// `zones` is location id → zone; `timezone` the contact's home studio zone.
+export default function ProgressPhotos({ contactId, photos = [], zones = null, timezone = null }) {
   const router = useRouter()
   const fileInputRef = useRef(null)
 
@@ -168,7 +168,7 @@ export default function ProgressPhotos({ contactId, photos = [] }) {
                 <Trash2 size={14} />
               </button>
               <figcaption className="px-2 py-1.5">
-                <p className="text-[11px] text-un1t-muted">{formatPhotoDate(photo.taken_at)}</p>
+                <p className="text-[11px] text-un1t-muted">{formatPhotoDate(photo.taken_at, zoneForStudio(zones, photo.location_id, timezone))}</p>
                 {photo.label && <p className="text-xs font-medium text-un1t-text truncate">{photo.label}</p>}
                 {photo.caption && <p className="text-[11px] text-un1t-subtle truncate">{photo.caption}</p>}
               </figcaption>
