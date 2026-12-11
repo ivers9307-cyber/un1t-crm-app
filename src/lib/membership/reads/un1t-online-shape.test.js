@@ -1345,6 +1345,27 @@ describe('shapeFormOnlySnapshot (HATCH39 — a website enquiry with no un1t.onli
     expect(other.pipeline_dismissed_at).toBe(daysAgo(2))
     expect(other.last_lead_source_at).toBeNull()
   })
+  // OPENCARD.1 — a card with no account behind it is dated from the day it was opened.
+  it('cardOpenedAt is a third date for joined_at, whoever files the contact; not given, the answer is as before', () => {
+    // A sister studio's contact (an old row, its touch not lent) whose card here was opened 3 days ago.
+    const away = shapeFormOnlySnapshot({ contact: pcontact({ location_id: STILLORGAN, created_at: daysAgo(400), last_lead_source_at: daysAgo(1) }), locationId: HATCH, cardOpenedAt: daysAgo(3) })
+    expect(away.joined_at).toBe(daysAgo(3))
+    expect(away.last_lead_source_at).toBeNull()
+    expect(classifyContact(away, NOW)).toBe('new_lead')
+    // New for 60 days from the opening, then dormant.
+    const old = shapeFormOnlySnapshot({ contact: pcontact({ location_id: STILLORGAN, created_at: daysAgo(400) }), locationId: HATCH, cardOpenedAt: daysAgo(90) })
+    expect(classifyContact(old, NOW)).toBe('dormant')
+    // The latest of the three dates wins.
+    const late = shapeFormOnlySnapshot({ contact: pcontact({ created_at: daysAgo(2) }), locationId: HATCH, cardOpenedAt: daysAgo(30) })
+    expect(late.joined_at).toBe(daysAgo(2))
+    // A date that cannot be read is no date.
+    const bad = shapeFormOnlySnapshot({ contact: pcontact({ created_at: daysAgo(5) }), locationId: HATCH, cardOpenedAt: 'not a date' })
+    expect(bad.joined_at).toBe(daysAgo(5))
+    // Not given: exactly the HATCH39 answer, key for key.
+    const plain = shapeFormOnlySnapshot({ contact: pcontact({ created_at: daysAgo(5) }), locationId: HATCH })
+    expect(shapeFormOnlySnapshot({ contact: pcontact({ created_at: daysAgo(5) }), locationId: HATCH, cardOpenedAt: null })).toEqual(plain)
+    expect(Object.keys(away).sort()).toEqual(Object.keys(plain).sort())
+  })
 })
 
 describe('packHolderIds / shapeCounts / shapeTrialEligibility with the paid-trial set (HATCH39)', () => {
