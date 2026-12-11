@@ -39,8 +39,17 @@ const NEVER_STAMPED = {
   'health-check': 'the endpoint outside monitors poll; it only reads cron_health',
 }
 
-// The stamp itself, and the wrapper that hands on whatever name it is given.
-const FORWARDERS = new Set(['src/lib/cron-heartbeat.js', 'src/lib/define-cron.js'])
+// Files the scan skips, each with its reason: each stamps a name it is handed,
+// so its own call shows a variable, not a row. A file here is not read at all,
+// so a stamp of its own would go unseen: a new wrapper that stamps for its
+// callers should take a `heartbeat:` key the scan reads (as defineCron does),
+// or the scan should learn its call shape. Never add a file here to quiet the
+// scan. An entry that no longer hands on a name fails, so the list only shrinks.
+const FORWARDERS = {
+  'src/lib/cron-heartbeat.js': 'defines stampHeartbeat(name, outcome) itself; each caller names its own row',
+  'src/lib/define-cron.js':
+    "stamps the heartbeat: name each route gives defineCron, and each arm's heartbeat: name, which the scan reads where the route writes them",
+}
 
 // Files that may write the `{ heartbeat }` shorthand, whose name the scan cannot
 // see, each with the reason. An entry whose file no longer writes it fails, so
@@ -51,7 +60,13 @@ const SHORTHAND_ALLOWED = {
 }
 
 const toRel = (full) => path.relative(root, full).split(path.sep).join('/')
-const isTestFile = (rel) => /\.test\.(js|jsx|mjs|ts|tsx)$/.test(rel) || rel.split('/').includes('__tests__')
+// Test code under src/: tests, their helpers and their fixtures. A name in it
+// is a test's, not a cron's.
+const isTestFile = (rel) => {
+  const parts = rel.split('/')
+  return /\.(test|spec|test-helpers)\.(js|jsx|mjs|ts|tsx)$/.test(rel) || parts.at(-1).startsWith('_test-')
+    || parts.some((part) => part === '__tests__' || part === '__fixtures__' || part === '__mocks__')
+}
 
 function sourceFiles(dir = SRC, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -145,7 +160,7 @@ function scanStampedNames() {
   const unresolved = []
   const shorthandFiles = new Set()
   for (const rel of sourceFiles()) {
-    if (FORWARDERS.has(rel)) continue
+    if (rel in FORWARDERS) continue
     const text = readFileSync(path.join(root, rel), 'utf8')
     if (!MENTIONS.test(text)) continue
     const found = scanCode(rel, codeIn(rel, text))
@@ -172,6 +187,25 @@ describe('the scan of what src/ stamps', () => {
     // constant, and a stamp made from src/lib rather than a route.
     for (const name of ['mia-purchase-intents', 'un1t-online-sync', 'stale-job-watchdog', 'shift-reminders', 'purge-event-page-views']) {
       expect(stamped.has(name), `the scan no longer finds ${name}`).toBe(true)
+    }
+  })
+
+  it('reads no test code: tests, their helpers and fixtures', () => {
+    const testCode = [
+      'src/lib/a.test.js', 'src/lib/a.spec.ts', 'src/lib/a.test-helpers.js', 'src/app/api/x/_test-fixtures.js',
+      'src/lib/__tests__/a.js', 'src/lib/__fixtures__/a.js', 'src/lib/__mocks__/a.js',
+    ]
+    expect(testCode.filter((rel) => !isTestFile(rel)), 'test code the scan would read').toEqual([])
+    const appCode = ['src/lib/cron-heartbeat.js', 'src/app/api/cron/example/route.js', 'src/lib/test-mode.js']
+    expect(appCode.filter(isTestFile), 'app code the scan would skip').toEqual([])
+  })
+
+  it('skips only files that still hand on a name they are given, each with its reason', () => {
+    const entries = Object.entries(FORWARDERS)
+    expect(entries.length, 'FORWARDERS names each file the scan skips, with the reason').toBeGreaterThan(0)
+    for (const [file, why] of entries) {
+      expect(typeof why === 'string' && why.length > 20, `${file}: say why the scan skips it`).toBe(true)
+      expect(/\bstampHeartbeat\s*\(\s*[A-Za-z_$]/.test(codeIn(file)), `${file} no longer hands on a name: take it off FORWARDERS`).toBe(true)
     }
   })
 
@@ -227,7 +261,7 @@ describe('STAMPED_HEARTBEATS', () => {
     const listed = new Set(STAMPED_HEARTBEATS)
     const add = [...stamped.keys()].filter((n) => !(n in NEVER_STAMPED) && !listed.has(n)).sort()
     const remove = STAMPED_HEARTBEATS.filter((n) => !stamped.has(n) || n in NEVER_STAMPED)
-    expect({ add, remove }, "add a new cron's row name to src/lib/stamped-heartbeats.js, and take a retired one off").toEqual({ add: [], remove: [] })
+    expect({ add, remove }, "add a new cron's row name to src/lib/stamped-heartbeats.js, and take a retired one off; a name to add that is no cron_heartbeats row is some other heartbeat: key the scan read, so rename that key").toEqual({ add: [], remove: [] })
   })
 
   it('is frozen and sorted, with no duplicates', () => {

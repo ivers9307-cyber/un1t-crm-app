@@ -87,16 +87,19 @@ describe('missingHeartbeatRows (HBROW.1)', () => {
 })
 
 describe('digestMessage with jobs that have no heartbeat row (HBROW.1)', () => {
-  it('names one, and says its seed migration needs applying', () => {
+  it('names one, in the singular, and says it needs a migration that seeds its row', () => {
     const d = digestMessage([], ['mia-purchase-intents'])
     expect(d.subject).toBe('Background job with no heartbeat row: mia-purchase-intents')
     expect(d.htmlBody).toContain('<strong>mia-purchase-intents</strong>')
-    expect(d.htmlBody).toMatch(/the migration that seeds its row/)
+    expect(d.htmlBody).toContain('This background job has no heartbeat row, so nothing would notice if it stopped')
+    expect(d.htmlBody).toContain('It needs a migration that seeds its row (write one if none exists) applied to the live database')
     expect(d.pushBody).toBe('mia-purchase-intents has no heartbeat row, so nothing would notice if it stopped.')
   })
-  it('counts several', () => {
+  it('counts several, in the plural', () => {
     const d = digestMessage([], ['b', 'c'])
     expect(d.subject).toBe('Background jobs: 2 with no heartbeat row')
+    expect(d.htmlBody).toContain('These background jobs have no heartbeat row, so nothing would notice if they stopped')
+    expect(d.htmlBody).toContain('Each needs a migration that seeds its row (write one if none exists) applied to the live database')
     expect(d.pushBody).toBe('2 background jobs have no heartbeat row, so nothing would notice if they stopped.')
   })
   it('puts stale jobs and jobs with no row in one message', () => {
