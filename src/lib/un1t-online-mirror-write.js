@@ -26,7 +26,8 @@
 // - create_client: contacts.un1t_user_id only where it is null; a 23505 on the
 //   organisation's unique index (another contact holds that user) is
 //   conflict 'un1t_link_conflict', never an overwrite. Then the un1t_clients row
-//   through mapClient.
+//   through mapClient. It has no sign-up date until a pull dates it; the board
+//   reads its first_seen_at meanwhile (FIRSTPULL.1, signedUpAt).
 // - book / cancel, then (UN1TWRITE.11, spec D 6.3 and spec C §7): one
 //   class_bookings upsert on location_id,glofox_booking_id, built ONLY by C's
 //   mapUn1tBookingToClassBooking from the same answer (writtenBy 'crm'), so

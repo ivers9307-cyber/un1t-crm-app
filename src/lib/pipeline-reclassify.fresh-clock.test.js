@@ -125,7 +125,7 @@ describe('FRESHCLOCK.1 — an account the CRM creates does not hide the studio\'
     expect(out.deals_waiting).toBeUndefined()
     expect(stageOf(db, 'd-robin')).toBe('new_lead')
     // The new account is one of the pass's people. Which column its card opens
-    // in is not this rule's business: its sign-up date arrives with the next pull.
+    // in is not this rule's business (FIRSTPULL.1 dates it: first-pull.test.js).
     expect(db.tables.deals.filter((d) => d.contact_id === 'c-new')).toHaveLength(1)
   })
 })
