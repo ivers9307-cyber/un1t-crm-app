@@ -120,9 +120,12 @@ export function digestMessage(rows, missing = []) {
   const stalePush = `${sorted.length} background job${sorted.length === 1 ? '' : 's'} still stale, ${open} not acknowledged`
   if (!missing.length) return { subject: `Background jobs: ${staleSubject}`, htmlBody: staleHtml, pushBody: `${stalePush}.` }
 
-  const missingHtml = '<p>These background jobs have no heartbeat row, so nothing would notice if they stopped:</p>'
+  const one = missing.length === 1
+  const missingHtml = (one
+    ? '<p>This background job has no heartbeat row, so nothing would notice if it stopped:</p>'
+    : '<p>These background jobs have no heartbeat row, so nothing would notice if they stopped:</p>')
     + `<ul>${missing.map((name) => `<li><strong>${esc(name)}</strong></li>`).join('')}</ul>`
-    + '<p>Each needs the migration that seeds its row applied to the live database; its next run then stamps it.</p>'
+    + `<p>${one ? 'It needs' : 'Each needs'} a migration that seeds its row (write one if none exists) applied to the live database; its next run then stamps it.</p>`
   if (sorted.length) {
     return {
       subject: `Background jobs: ${staleSubject}, ${missing.length} with no heartbeat row`,
@@ -130,7 +133,7 @@ export function digestMessage(rows, missing = []) {
       pushBody: `${stalePush}; ${missing.length} with no heartbeat row.`,
     }
   }
-  if (missing.length === 1) {
+  if (one) {
     return {
       subject: `Background job with no heartbeat row: ${missing[0]}`,
       htmlBody: missingHtml,
