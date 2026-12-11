@@ -164,13 +164,7 @@ export function offerPurchaseEntries(boards) {
  * @returns {Array<{ key: string, config: object }>}
  */
 export function trialPurchaseOfferConfigs(boards) {
-  const out = []
-  for (const b of Array.isArray(boards) ? boards : []) {
-    if (!b || b.enabled !== true || b.board_type !== 'offer') continue
-    const parsed = parseOfferConfig(b.config, { boardKey: b.key, module: b.module })
-    if (parsed.ok && parsed.config.entry.type === 'trial_purchase') out.push({ key: b.key, config: parsed.config })
-  }
-  return out
+  return offerConfigs(boards).filter((d) => d.config.entry.type === 'trial_purchase')
 }
 
 /**
@@ -208,6 +202,39 @@ export function liveTrialPurchaseOfferFromPurchases(purchases, boards, contact, 
   for (const { config } of trialPurchaseOfferConfigs(boards)) {
     const c = trialPurchaseOfferClaim(purchases, config, now)
     if (c && offerClaimLive({ start: c.start, end: c.end }, contact, now, config)) return true
+  }
+  return false
+}
+
+/**
+ * The ENABLED offer boards (board_type 'offer') whose config parses, whatever
+ * their way in, as { key, config }. Pure and quiet (the loaders log a bad
+ * config; this is asked once per synced person).
+ * @returns {Array<{ key: string, config: object }>}
+ */
+function offerConfigs(boards) {
+  const out = []
+  for (const b of Array.isArray(boards) ? boards : []) {
+    if (!b || b.enabled !== true || b.board_type !== 'offer') continue
+    const parsed = parseOfferConfig(b.config, { boardKey: b.key, module: b.module })
+    if (parsed.ok) out.push({ key: b.key, config: parsed.config })
+  }
+  return out
+}
+
+/**
+ * PROMOSTAMP.1 — is ANY claim in `offers` (Map<boardKey, claim>) live on its
+ * own board's windows, whatever the way onto that board (a paid trial, a free
+ * promo, a lead source, a Glofox plan, a tag)? The Class Pack guard for an
+ * offer's credits: while the claim is live they are the offer's, and the
+ * write-once pack_customer_at stamp waits (Richard, 11 Dec 2026: "Clear false
+ * stamps"). A claim is judged only on its own board, and only while that board
+ * is switched on and its config parses. Pure.
+ */
+export function liveOfferClaim(offers, boards, contact, now = Date.now()) {
+  if (!(offers instanceof Map) || offers.size === 0) return false
+  for (const { key, config } of offerConfigs(boards)) {
+    if (offerClaimLive(offers.get(key) ?? null, contact, now, config)) return true
   }
   return false
 }

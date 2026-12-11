@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest'
 import {
   programmeRulesFromSettings, loadBoardsForLocation, loadClaimsForLocation, pendingProgrammeClaims,
   upsertProgrammeClaims, loadClaimsForContact, loadProgrammeRules, loadPlacementClaims,
-  placementPackGuard, loadPackGuardForContact,
+  placementPackGuard, loadPackGuardForContact, loadOfferPackGuardForContact,
 } from './pipeline-claims.js'
 
 vi.mock('./log.js', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.fn() }))
@@ -635,5 +635,90 @@ describe('PIPEBUILD.3h — unreadable source and the pack guard', () => {
     // a failed boards or purchases read: { ok: false } (the caller keeps the guard live)
     expect(await loadPackGuardForContact(fakeDb({ trial_purchases: [buy(T0)] }, { errors: { pipelines: 'x' } }).db, { locationId: LOC, contactId: 'c1', contact, now })).toEqual({ ok: false, reason: 'boards_unreadable' })
     expect(await loadPackGuardForContact(fakeDb({}, { errors: { trial_purchases: 'x' } }).db, { locationId: LOC, contactId: 'c1', contact, now })).toEqual({ ok: false, reason: 'purchases_unreadable' })
+  })
+})
+
+// PROMOSTAMP.1 — the Class Pack guard for an offer's credits (Richard, 11 Dec
+// 2026: "Clear false stamps"): does an enabled offer board at the studio hold a
+// live claim over this person? Asked by the member sync only when the pack
+// stamp would otherwise be made.
+describe('loadOfferPackGuardForContact (PROMOSTAMP.1)', () => {
+  const DAY = 86_400_000
+  const ACQ = { id: 'p1', location_id: LOC, key: 'acquisition', module: 'acquisition', mode: 'derived', enabled: true, is_primary: true, board_type: null }
+  const stagesOf = (k) => [{ role: 'new', slug: `${k}_new`, name: 'New' }, { role: 'converted', slug: `${k}_converted`, name: 'Converted' }]
+  // 14 days, then the default 60 quiet days.
+  const OPEN = {
+    id: 'p5', location_id: LOC, key: 'o_open', module: 'offer', mode: 'derived', enabled: true, is_primary: false, board_type: 'offer', baseline_at: '2026-01-01T00:00:00Z', priority: 150,
+    config: { entry: { type: 'corp_promo', values: ['open-week'] }, stages: stagesOf('o_open'), duration_days: 14 },
+  }
+  const promo = (at, over = {}) => ({ id: 'cp1', location_id: LOC, contact_id: 'c1', promo_key: 'open-week', status: 'granted', created_at: iso(at), ...over })
+  const contact = { id: 'c1', location_id: LOC }
+  const ask = (db, over = {}) => loadOfferPackGuardForContact(db, { locationId: LOC, contactId: 'c1', contact, now: T0 + DAY, ...over })
+
+  it('a granted free promo inside its board\'s window is a live claim', async () => {
+    const { db } = fakeDb({ pipelines: [ACQ, OPEN], corp_promo_claims: [promo(T0)] })
+    expect(await ask(db)).toEqual({ ok: true, live: true })
+  })
+
+  it('the claim runs out with the board\'s quiet days', async () => {
+    const { db } = fakeDb({ pipelines: [ACQ, OPEN], corp_promo_claims: [promo(T0)] })
+    expect(await ask(db, { now: T0 + 73 * DAY })).toEqual({ ok: true, live: true })
+    expect(await ask(db, { now: T0 + 74 * DAY })).toEqual({ ok: true, live: false })
+  })
+
+  it('someone else\'s promo, or a promo the board does not name, is not this person\'s claim', async () => {
+    const { db } = fakeDb({ pipelines: [ACQ, OPEN], corp_promo_claims: [promo(T0, { contact_id: 'c9' }), promo(T0, { id: 'cp2', promo_key: 'other-promo' })] })
+    expect(await ask(db)).toEqual({ ok: true, live: false })
+  })
+
+  it('the person is named by contactId, whatever the row handed in carries', async () => {
+    const { db } = fakeDb({ pipelines: [ACQ, OPEN], corp_promo_claims: [promo(T0)] })
+    expect(await ask(db, { contact: { location_id: LOC } })).toEqual({ ok: true, live: true })
+  })
+
+  it('a board switched on and not yet baselined holds the stamp too', async () => {
+    const { db } = fakeDb({ pipelines: [ACQ, { ...OPEN, baseline_at: null }], corp_promo_claims: [promo(T0)] })
+    expect(await ask(db)).toEqual({ ok: true, live: true })
+  })
+
+  it('a switched-off board holds nothing, and its claims are not read', async () => {
+    const { db, reads } = fakeDb({ pipelines: [ACQ, { ...OPEN, enabled: false }], corp_promo_claims: [promo(T0)] })
+    expect(await ask(db)).toEqual({ ok: true, live: false })
+    expect(reads).toEqual(['pipelines'])
+  })
+
+  it('a studio with no offer board: the boards read and nothing else', async () => {
+    const { db, reads } = fakeDb({ pipelines: [ACQ], corp_promo_claims: [promo(T0)] })
+    expect(await ask(db)).toEqual({ ok: true, live: false })
+    expect(reads).toEqual(['pipelines'])
+  })
+
+  it('a un1t.online offer board (offer_un1t) is never read here: the hourly pass owns it', async () => {
+    const { db, reads } = fakeDb({ pipelines: [ACQ, { ...OPEN, module: 'offer_un1t' }], corp_promo_claims: [promo(T0)] })
+    expect(await ask(db)).toEqual({ ok: true, live: false })
+    expect(reads).toEqual(['pipelines'])
+  })
+
+  it('boards the caller already holds are not read again', async () => {
+    const { db, reads } = fakeDb({ corp_promo_claims: [promo(T0)] }, { errors: { pipelines: 'must not be read' } })
+    expect(await ask(db, { boards: [ACQ, OPEN] })).toEqual({ ok: true, live: true })
+    expect(reads).toEqual(['corp_promo_claims'])
+  })
+
+  it('a lead-source match not yet recorded counts, and the guard records nothing', async () => {
+    const LEAD = { ...OPEN, id: 'p6', key: 'o_lead', config: { entry: { type: 'lead_source', values: ['open_week_form'] }, stages: stagesOf('o_lead'), duration_days: 14 } }
+    const { db, writes } = fakeDb({ pipelines: [ACQ, LEAD], pipeline_board_claims: [] })
+    const lead = { ...contact, last_lead_source: 'open_week_form', last_lead_source_at: iso(T0) }
+    expect(await ask(db, { contact: lead })).toEqual({ ok: true, live: true })
+    expect(writes).toEqual([])
+  })
+
+  it('boards that cannot be read: cannot tell', async () => {
+    expect(await ask(fakeDb({}, { errors: { pipelines: 'x' } }).db)).toEqual({ ok: false, reason: 'boards_unreadable' })
+  })
+
+  it('claims that cannot be read: cannot tell', async () => {
+    const { db } = fakeDb({ pipelines: [ACQ, OPEN] }, { errors: { corp_promo_claims: 'x' } })
+    expect(await ask(db)).toEqual({ ok: false, reason: 'promos_unreadable' })
   })
 })

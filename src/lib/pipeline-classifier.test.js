@@ -691,3 +691,32 @@ describe('RETURNPIPE.3 — re-entering a funnel form un-dismisses a cold lead', 
     }, later)).not.toBe('cold_lead')
   })
 })
+
+// PROMOSTAMP.1 — what the missing stamp buys (Richard, 11 Dec 2026: "Clear
+// false stamps"). A free offer's credits no longer leave pack_customer_at
+// behind, so once the offer's claim has run out and its credits are spent this
+// classifier is the only judge again and its own rules hold: Cold stays Cold,
+// and a quiet claimant goes to Dormant, never to the Class Pack pile.
+describe('classifyContact — an offer claimant after the claim runs out (PROMOSTAMP.1)', () => {
+  // Claimed a free week 75 days ago, trained twice in it, nothing since; the
+  // offer's credits are used up.
+  const claimant = {
+    glofox_membership_status: 'trial', joined_at: daysAgo(75),
+    last_attended_at: daysAgo(66), trial_credits_remaining: 0, pack_customer_at: null,
+    recent_bookings: [attendedBooking(66), attendedBooking(70)],
+  }
+
+  it('marked Cold and never stamped: Cold holds after the claim', () => {
+    expect(classifyContact({ ...claimant, pipeline_dismissed_at: daysAgo(40) }, NOW)).toBe('cold_lead')
+  })
+
+  it('not marked Cold and never stamped: Dormant, not a Class Pack customer', () => {
+    expect(classifyContact(claimant, NOW)).toBe('dormant')
+  })
+
+  it('the stamp the offer\'s credits used to leave sent both to Class Pack for good', () => {
+    const stamped = { ...claimant, pack_customer_at: daysAgo(75) }
+    expect(classifyContact({ ...stamped, pipeline_dismissed_at: daysAgo(40) }, NOW)).toBe('pack_member')
+    expect(classifyContact(stamped, NOW)).toBe('pack_member')
+  })
+})

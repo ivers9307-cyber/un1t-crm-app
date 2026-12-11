@@ -210,6 +210,38 @@ describe('routeContact — board descriptors and offer boards', () => {
 })
 
 
+// PROMOSTAMP.1 — a free offer's claimant once the claim has run out (Richard,
+// 11 Dec 2026: "Clear false stamps"). The member sync no longer stamps the
+// offer's credits as a Class Pack, so with the claim lapsed and the credits
+// spent the acquisition classifier places them by its own rules: Cold stays
+// Cold, and a quiet claimant is Dormant. The stamp is what sent both to the
+// Class Pack pile.
+describe('routeContact — an offer claimant after the claim runs out (PROMOSTAMP.1)', () => {
+  const boards = [acqD, offerBoard('o_b_one', 150)]
+  // offerClaim: day 0 to day 14, then the default 60 quiet days. Lapsed on day 74.
+  const offers = new Map([['o_b_one', { ...offerClaim, source: 'corp_promo' }]])
+  const LIVE = T0 + 30 * DAY_MS
+  const LAPSED = T0 + 80 * DAY_MS
+  const claimant = { glofox_membership_status: 'trial', joined_at: iso(T0), trial_credits_remaining: 0, pack_customer_at: null }
+  const pressed = { ...claimant, pipeline_dismissed_at: iso(T0 + 20 * DAY_MS) }
+
+  it('marked Cold and never stamped: the Cold pile while the claim lives, and after it', () => {
+    expect(routeContact(pressed, { offers }, LIVE, boards)).toEqual({ boardKey: 'acquisition', slug: 'cold_lead' })
+    expect(routeContact(pressed, { offers }, LAPSED, boards)).toEqual({ boardKey: 'acquisition', slug: 'cold_lead' })
+  })
+
+  it('not marked Cold and never stamped: the offer board while the claim lives, then Dormant', () => {
+    expect(routeContact(claimant, { offers }, LIVE, boards).boardKey).toBe('o_b_one')
+    expect(routeContact(claimant, { offers }, LAPSED, boards)).toEqual({ boardKey: 'acquisition', slug: 'dormant' })
+  })
+
+  it('a stamp left by the offer\'s own credits sent both to Class Pack once the claim ran out', () => {
+    const stamp = { pack_customer_at: iso(T0 + 60 * 60_000) }
+    expect(routeContact({ ...pressed, ...stamp }, { offers }, LAPSED, boards)).toEqual({ boardKey: 'acquisition', slug: 'pack_member' })
+    expect(routeContact({ ...claimant, ...stamp }, { offers }, LAPSED, boards)).toEqual({ boardKey: 'acquisition', slug: 'pack_member' })
+  })
+})
+
 // PIPEBUILD.3g — offer boards interleave with the €39 (200) and Programmes
 // (300) boards by priority; null or invalid priority is 100.
 describe('routeContact — offer priority against the €39 and Programmes boards', () => {
