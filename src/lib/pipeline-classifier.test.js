@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   classifyContact,
+  dismissalLive,
   countAttendedBookings,
   nextBookedClass,
   returnEpisode,
@@ -376,6 +377,27 @@ describe('classifyContact — cold / operator-dismissed (FUNNEL.4)', () => {
       glofox_membership_status: 'lead', joined_at: daysAgo(5),
       pipeline_dismissed_at: null, recent_bookings: [],
     }, NOW)).toBe('new_lead')
+  })
+})
+
+// COLDMOVE.1 — the Cold rule's own test, shared with the board router
+// (shared/pipelines/router.js), which asks it about someone on a claim board.
+describe('dismissalLive — is the Cold press still in force?', () => {
+  it.each([
+    ['never pressed', {}, false],
+    ['pressed, nothing since', { pipeline_dismissed_at: daysAgo(2) }, true],
+    ['a class attended before the press', { pipeline_dismissed_at: daysAgo(2), last_attended_at: daysAgo(10) }, true],
+    ['a class attended after the press', { pipeline_dismissed_at: daysAgo(10), last_attended_at: daysAgo(2) }, false],
+    ['a public form filled in before the press', { pipeline_dismissed_at: daysAgo(2), last_lead_source_at: daysAgo(10) }, true],
+    ['a public form filled in after the press', { pipeline_dismissed_at: daysAgo(10), last_lead_source_at: daysAgo(2) }, false],
+    ['a press that cannot be read as a date', { pipeline_dismissed_at: 'not a date' }, false],
+  ])('%s', (_what, contact, want) => {
+    expect(dismissalLive(contact)).toBe(want)
+  })
+
+  it('is false for a missing contact', () => {
+    expect(dismissalLive(null)).toBe(false)
+    expect(dismissalLive(undefined)).toBe(false)
   })
 })
 

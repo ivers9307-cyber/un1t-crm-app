@@ -17,10 +17,16 @@
 // until it is clicked, so no menu item is in the DOM either way.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, cleanup, screen, waitFor } from '@testing-library/react'
+import { render, cleanup, screen, waitFor, fireEvent } from '@testing-library/react'
 
+// COLDMOVE.1 — the stand-in also offers the one thing the real bar tells its
+// host: that a Cold press was saved.
 vi.mock('@/components/PersonActionBar', () => ({
-  default: ({ actions }) => <div data-testid="actions" data-actions={(actions || []).join(',')} />,
+  default: ({ actions, onColdToggled }) => (
+    <div data-testid="actions" data-actions={(actions || []).join(',')}>
+      <button type="button" onClick={() => onColdToggled?.(true)}>cold press saved</button>
+    </div>
+  ),
 }))
 // Not under test — the drawer's composer and timeline pull their own weight
 // (templates, filters) and would make this a test about them.
@@ -88,5 +94,18 @@ describe('ContactDrawer — Task follows Contacts at the board\'s studio (C146 T
 
   it('keeps Task when canTask is true', async () => {
     expect(await actionsFor({ canTask: true })).toContain('task')
+  })
+})
+
+// COLDMOVE.1 — a Cold press made from the panel closes it. The card has just
+// left the board the panel was opened from, and the panel's own copy of the
+// contact (read once, when it opened) would go on offering "Mark as Cold" for
+// someone who already is: the press looked like it had done nothing.
+describe('ContactDrawer — a Cold press made from the panel', () => {
+  it('closes the panel once the press is saved', async () => {
+    const onClose = vi.fn()
+    render(<ContactDrawer contactId="c-1" locationId="l-1" onNavigate={() => {}} onClose={onClose} />)
+    fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'cold press saved' })))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

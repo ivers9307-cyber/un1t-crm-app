@@ -72,6 +72,17 @@ export function matchProgrammeSignal(contact, rules, now = Date.now()) {
 }
 
 /**
+ * Has this person converted ON this claim? A programme claim has one instant
+ * (claimedAt), so a member status, a pack stamp or a pack bought at or after
+ * it all count. One definition for programmeClaimLive, classify and the
+ * router's Cold check (./router.js, COLDMOVE.1).
+ * @param {{ claimedAt: number }} claim
+ */
+export function programmeConverted(contact, claim) {
+  return convertedSince(contact, claim.claimedAt)
+}
+
+/**
  * Is the recorded claim still this person's board? Converted: 60 days from
  * converted_at (or the last activity when the stamp is missing). Otherwise 60
  * quiet days from the later of the claim and their last class or payment.
@@ -79,7 +90,7 @@ export function matchProgrammeSignal(contact, rules, now = Date.now()) {
  */
 export function programmeClaimLive(claim, contact, now = Date.now()) {
   if (!claim || !Number.isFinite(claim.claimedAt)) return false
-  if (convertedSince(contact, claim.claimedAt)) {
+  if (programmeConverted(contact, claim)) {
     // A converted_at older than the claim never counts against it, and a class
     // pack bought since the claim counts from its purchase (see paid-trial.js).
     return now - convertedWindowStart(contact, claim.claimedAt) < CONVERTED_WINDOW_DAYS * DAY_MS
@@ -95,7 +106,7 @@ export function programmeClaimLive(claim, contact, now = Date.now()) {
  */
 export function classify(contact, now = Date.now(), claim = null) {
   if (!claim || !Number.isFinite(claim.claimedAt)) throw new TypeError('programmes classify needs a live claim')
-  if (convertedSince(contact, claim.claimedAt)) return 'programme_converted'
+  if (programmeConverted(contact, claim)) return 'programme_converted'
   if (attendedSince(contact, claim.claimedAt) >= 1) return 'programme_first_class'
   return 'programme_lead'
 }

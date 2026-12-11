@@ -4,6 +4,7 @@ import { useState, useMemo, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import DealCard from './DealCard'
 import ContactDrawer from './contact/ContactDrawer'
+import { adoptServerPage } from '@/lib/pipeline-board-columns'
 
 // FUNNEL.1 — funnel taxonomy. Hexes match mig 350 stage rows.
 // WAITLIST.1 — the waitlist_* rows are mig 597's manual board at Hatch Street.
@@ -73,13 +74,39 @@ function sortColumn(deals) {
 // BOARDFILTER.1 — `filterQuery` is the board's search/stuck filter as a query
 // string (boardFilterParams); Load more carries it so the next page continues
 // the filtered column.
-export default function KanbanBoard({ initialStages, initialDeals, stageCounts = {}, view = 'active', filterQuery = '', manual = false, locationId, timezone = null, canTask = true }) {
-  // Accumulated deals per column, seeded from the server's first page.
-  const [columnDeals, setColumnDeals] = useState(() => {
-    const m = {}
-    for (const stage of initialStages) m[stage.id] = initialDeals.filter((d) => d.stage_id === stage.id)
-    return m
-  })
+
+// A caller that passes no counts gets ONE shared object, not a new `{}` on
+// every render: the board compares the page it is handed with the page it last
+// adopted (below), and a fresh default each time would read as a new page on
+// every render, for ever.
+const NO_COUNTS = Object.freeze({})
+
+export default function KanbanBoard({ initialStages, initialDeals, stageCounts = NO_COUNTS, view = 'active', filterQuery = '', manual = false, locationId, timezone = null, canTask = true }) {
+  // The cards drawn per column: the server's page, plus the pages "Load more"
+  // has added and, on a manual board, a drag not yet answered.
+  const [columnDeals, setColumnDeals] = useState(() => adoptServerPage(null, null, { stages: initialStages, deals: initialDeals, counts: stageCounts }))
+
+  // COLDMOVE.1 — THE BOARD FOLLOWS THE SERVER. The page hands this same
+  // instance a fresh page of cards after every router.refresh() (the Cold
+  // button, a task, "Log a contact", a drag) and every URL change that keeps
+  // the key (the "Not contacted" filter, the contact panel). The columns used
+  // to be seeded from the first page and never looked at again, so a lead
+  // marked Cold was saved as Cold, the column's count dropped, and the card
+  // stayed where it was until a reload (Richard, 10 Dec 2026: "they dont move
+  // they are staying in place"; the audit log shows people pressing it twice).
+  //
+  // Adjusted during render (React's "adjust state when a prop changes"), not
+  // in an effect, so no frame is painted with the old columns under the new
+  // counts. Not a remount by key (BOARDKEY.1's tool for another board, view or
+  // search): that would throw away the sideways scroll and the open contact
+  // panel on every press. How a page is taken, and what happens to the pages
+  // loaded with "Load more", is adoptServerPage's one rule.
+  const [adopted, setAdopted] = useState({ stages: initialStages, deals: initialDeals, counts: stageCounts })
+  if (adopted.deals !== initialDeals || adopted.counts !== stageCounts || adopted.stages !== initialStages) {
+    const next = { stages: initialStages, deals: initialDeals, counts: stageCounts }
+    setAdopted(next)
+    setColumnDeals(adoptServerPage(columnDeals, adopted, next))
+  }
   const [columnLoading, setColumnLoading] = useState({})
 
   // Drag state (manual boards only). dragDealId survives the drop because
@@ -119,7 +146,15 @@ export default function KanbanBoard({ initialStages, initialDeals, stageCounts =
       const res = await fetch(`/api/pipeline/deals?stage_id=${encodeURIComponent(stageId)}&offset=${offset}&view=${view}${filterQuery ? `&${filterQuery}` : ''}`)
       const json = await res.json()
       if (json.success) {
-        setColumnDeals((p) => ({ ...p, [stageId]: [...(p[stageId] || []), ...(json.deals || [])] }))
+        setColumnDeals((p) => {
+          const loaded = p[stageId] || []
+          // COLDMOVE.1 — the column was redrawn from a fresh server page while
+          // this request was out, so the page asked for at `offset` no longer
+          // follows what is drawn: adding it would repeat or skip cards. Drop
+          // it; "Load more" asks again from the right place.
+          if (loaded.length !== offset) return p
+          return { ...p, [stageId]: [...loaded, ...(json.deals || [])] }
+        })
       }
     } catch {
       // best-effort — a failed page leaves the column as-is; the operator can retry.
@@ -166,10 +201,13 @@ export default function KanbanBoard({ initialStages, initialDeals, stageCounts =
       if (!json.success) throw new Error(json.error || 'move failed')
       router.refresh()
     } catch {
+      // COLDMOVE.1 — a fresh server page may have put the card back already
+      // (it never left, as far as the server knows), so take it out of its old
+      // column before putting it there: it is drawn once, not twice.
       setColumnDeals((p) => ({
         ...p,
         [toStageId]: (p[toStageId] || []).filter((d) => d.id !== dealId),
-        [from]: [card, ...(p[from] || [])],
+        [from]: [card, ...(p[from] || []).filter((d) => d.id !== dealId)],
       }))
       setMoveError('That move did not save. The card is back where it was, so try again.')
     }

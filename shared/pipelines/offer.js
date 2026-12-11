@@ -5,7 +5,7 @@
 // Every instant is epoch ms; no wall-clock date parsing. Pure, no IO.
 
 import {
-  DAY_MS, attendedSince, convertedSince, convertedWindowStart, lastActivityMs,
+  DAY_MS, attendedSince, claimConverted, convertedWindowStart, lastActivityMs,
   requiredFields as paidTrialFields,
 } from './paid-trial.js'
 
@@ -61,8 +61,8 @@ export function offerClaimEnd(start, config) {
 export function offerClaimLive(claim, contact, now, config) {
   if (!claim) return false
   // PACKCONVERT.1 — a class pack bought since the claim STARTED converts; the
-  // credit stamp still counts only from the claim's end (convertedSince).
-  if (convertedSince(contact, claim.end, claim.start)) {
+  // credit stamp still counts only from the claim's end (claimConverted).
+  if (claimConverted(contact, claim)) {
     return now - convertedWindowStart(contact, claim.start) < config.converted_window_days * DAY_MS
   }
   const activity = lastActivityMs(contact)
@@ -80,7 +80,7 @@ export function classify(contact, now, claim, config) {
   const one = (role) => byRole(role)[0]?.slug
   const attended = attendedSince(contact, claim.start)
 
-  if (convertedSince(contact, claim.end, claim.start) && one('converted')) return one('converted')
+  if (claimConverted(contact, claim) && one('converted')) return one('converted')
   const done = byRole('done')[0]
   // OPENWEEK.8 — a Done with a class floor takes only those who reached it.
   if (now >= claim.end && done && (done.min_classes == null || attended >= done.min_classes)) return done.slug

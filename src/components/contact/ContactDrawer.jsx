@@ -162,6 +162,12 @@ export default function ContactDrawer({ contactId, columnContactIds = [], locati
                     // HATCHCOLD.2 — Cold on the board the drawer opened from.
                     isCold={(stageSlug ?? contact.pipeline_stage_slug) === 'cold_lead'}
                     boardLocationId={locationId}
+                    // COLDMOVE.1 — a saved Cold press closes the panel. The
+                    // card has just left the board this panel was opened from
+                    // (or come back to it), and the contact held here was read
+                    // once, when the panel opened: left open it would go on
+                    // offering "Mark as Cold" for someone who already is.
+                    onColdToggled={() => onClose()}
                   />
                 </PersonHeader>
                 {/* Contact line — phone + email at a glance, clickable. */}

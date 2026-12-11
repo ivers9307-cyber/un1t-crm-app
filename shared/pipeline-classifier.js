@@ -218,6 +218,58 @@ export function nextBookedClass(recentBookings, now = Date.now()) {
 // ask "is this person on a comeback?" are unaffected; it simply no longer
 // decides where the deal sits.
 
+/**
+ * FUNNEL.4 — is the Cold button's press still in force for this contact?
+ *
+ * The press stamps pipeline_dismissed_at (the contact's own row at their home
+ * studio; a un1t.online snapshot carries the studio's own stamp). It is
+ * AUTO-REVOKED the moment they come back and TRAIN: if last_attended_at is
+ * after the dismissal, the dismissal is stale (Richard, 2026-07-04).
+ *
+ * RETURNPIPE.3 — coming back through a public funnel form also revokes it
+ * (Richard, 2026-08-21): "a cold lead that comes in on the /start form gets
+ * reclassified as a lead". Being dismissed is a judgement about someone who
+ * went quiet; filling the form in again is that person answering. Attending
+ * was the only way back before, which meant we told them nothing had changed
+ * right up until they physically arrived.
+ *
+ * last_lead_source_at (mig 557) is stamped on EVERY public funnel entry —
+ * /start's class booking and the website lead form both — so it is the precise
+ * signal for "came in on the form", and it does not wait on a Glofox booking
+ * sync. It persists, so the revocation is permanent: they only go cold again
+ * if a human dismisses them a second time, which stamps a newer
+ * pipeline_dismissed_at.
+ *
+ * COLDMOVE.1 — exported because TWO callers must agree on it: the Cold rule in
+ * classifyContact() below, and the board router (./pipelines/router.js), which
+ * asks it about someone on a claim board, where the pack rule above the Cold
+ * rule would otherwise answer first. It says nothing about paying customers:
+ * each caller applies its own "a member or a pack buyer outranks Cold".
+ *
+ * @param {object|null|undefined} contact  a contacts row or a pipeline snapshot
+ * @returns {boolean}
+ */
+export function dismissalLive(contact) {
+  if (!contact || typeof contact !== 'object') return false
+  const dismissedMs = contact.pipeline_dismissed_at
+    ? new Date(contact.pipeline_dismissed_at).getTime()
+    : null
+  if (dismissedMs === null || !Number.isFinite(dismissedMs)) return false
+
+  const attendedMs = contact.last_attended_at
+    ? new Date(contact.last_attended_at).getTime()
+    : null
+  const trainedSinceDismissal = attendedMs !== null
+    && Number.isFinite(attendedMs) && attendedMs > dismissedMs
+
+  const reEnteredMs = contact.last_lead_source_at
+    ? new Date(contact.last_lead_source_at).getTime() : null
+  const reEnteredSinceDismissal = reEnteredMs !== null
+    && Number.isFinite(reEnteredMs) && reEnteredMs > dismissedMs
+
+  return !trainedSinceDismissal && !reEnteredSinceDismissal
+}
+
 export function classifyContact(contact, now = Date.now()) {
   if (!contact || typeof contact !== 'object') return 'dormant'
   const status = contact.glofox_membership_status || null
@@ -316,47 +368,17 @@ export function classifyContact(contact, now = Date.now()) {
   // A staffer marked this lead "not worth selling to / not interested"
   // with the Cold button (contacts.pipeline_dismissed_at). Removes them
   // from the funnel — but AUTO-REVOKED the moment they come back and
-  // TRAIN: if last_attended_at is after the dismissal, the dismissal is
-  // stale and they fall through to the normal funnel rules below and
-  // rejoin (Richard, 2026-07-04). Paying-customer states (member / pack /
-  // classpass) are checked above, so a cold lead who later converts or
-  // buys a pack still shows correctly.
-  const dismissedMs = contact.pipeline_dismissed_at
-    ? new Date(contact.pipeline_dismissed_at).getTime()
-    : null
-  if (dismissedMs !== null && Number.isFinite(dismissedMs)) {
-    const attendedMs = contact.last_attended_at
-      ? new Date(contact.last_attended_at).getTime()
-      : null
-    const trainedSinceDismissal = attendedMs !== null
-      && Number.isFinite(attendedMs) && attendedMs > dismissedMs
-
-    // RETURNPIPE.3 — coming back through a public funnel form also revokes it
-    // (Richard, 2026-08-21): "a cold lead that comes in on the /start form
-    // gets reclassified as a lead". Being dismissed is a judgement about
-    // someone who went quiet; filling the form in again is that person
-    // answering. Attending was the only way back before, which meant we told
-    // them nothing had changed right up until they physically arrived.
-    //
-    // last_lead_source_at (mig 557) is stamped on EVERY public funnel entry —
-    // /start's class booking and the website lead form both — so it is the
-    // precise signal for "came in on the form", and it does not wait on a
-    // Glofox booking sync. It persists, so the revocation is permanent: they
-    // only go cold again if a human dismisses them a second time, which
-    // stamps a newer pipeline_dismissed_at.
-    const reEnteredMs = contact.last_lead_source_at
-      ? new Date(contact.last_lead_source_at).getTime() : null
-    const reEnteredSinceDismissal = reEnteredMs !== null
-      && Number.isFinite(reEnteredMs) && reEnteredMs > dismissedMs
-
-    if (!trainedSinceDismissal && !reEnteredSinceDismissal) return 'cold_lead'
-    // Falling through routes them by history. RETURNPIPE.3 asked for a split
-    // — never trained -> new_lead on the acquisition board; trained before ->
-    // the returning board — and with that board parked (PIPELINES.2b) both
-    // halves now land here: a lapsed re-booker reaches 'new_lead' via FUNNEL.5
-    // below, and someone who has trained recently is placed by the attendance
-    // rules. The split itself is what re-enabling the board would restore.
-  }
+  // TRAIN, or come back through a public form (dismissalLive, above).
+  // Paying-customer states (member / pack / classpass) are checked above,
+  // so a cold lead who later converts or buys a pack still shows correctly.
+  if (dismissalLive(contact)) return 'cold_lead'
+  // Falling through routes a revoked dismissal by history. RETURNPIPE.3 asked
+  // for a split — never trained -> new_lead on the acquisition board; trained
+  // before -> the returning board — and with that board parked (PIPELINES.2b)
+  // both halves now land here: a lapsed re-booker reaches 'new_lead' via
+  // FUNNEL.5 below, and someone who has trained recently is placed by the
+  // attendance rules. The split itself is what re-enabling the board would
+  // restore.
 
   // ── The RETURNING BOARD was checked HERE (RETURNPIPE.1) ────────
   // PIPELINES.2b took it out. It sat at the top of the funnel-candidate

@@ -23,11 +23,22 @@
 // same number an offer board goes before the €39/Programmes entry, then by key.
 // With no offer board the list is exactly steps 2-3.
 //
+// COLDMOVE.1 — step 1's Cold is judged TWICE, because the acquisition
+// classifier cannot see it for a claimant: it reads a trial's own credits, and
+// the stamp they leave, as a Class Pack, and a pack outranks Cold there. So
+// the Cold button on a claim board's card saved its press and moved nobody
+// (18 people at Stillorgan carried such a press on 10 Dec 2026, every one
+// with that pack reading). For whoever a live claim is about to place, the
+// press is judged against THAT claim: still in force (dismissalLive) and not
+// converted on the claim → the Cold pile. Someone who has converted on the
+// claim keeps its Converted column, as a member or a pack buyer keeps theirs
+// on the acquisition board.
+//
 // Pure, no IO. The claims come from src/lib/pipeline-claims.js.
 
-import { classifyContact } from '../pipeline-classifier.js'
-import { claimLive as paidClaimLive, classify as classifyPaid } from './paid-trial.js'
-import { programmeClaimLive, classify as classifyProgramme } from './programmes.js'
+import { classifyContact, dismissalLive } from '../pipeline-classifier.js'
+import { claimLive as paidClaimLive, classify as classifyPaid, claimConverted } from './paid-trial.js'
+import { programmeClaimLive, programmeConverted, classify as classifyProgramme } from './programmes.js'
 import { offerClaimLive, classify as classifyOffer } from './offer.js'
 
 export const BOARD_KEYS = Object.freeze({
@@ -85,6 +96,10 @@ export function routeContact(contact, claims, now = Date.now(), boards = null, {
 
   if (OUTRANKS_CLAIMS.has(acq)) return { boardKey: BOARD_KEYS.ACQUISITION, slug: acq }
 
+  // COLDMOVE.1 — the Cold press, for a claimant (see the header).
+  const pressedCold = dismissalLive(contact)
+  const coldPile = () => ({ boardKey: BOARD_KEYS.ACQUISITION, slug: 'cold_lead' })
+
   // PIPEBUILD.3g — one ordered walk: offer boards by priority, the €39 and
   // Programmes boards as fixed entries at 200 and 300 (offer first on a tie,
   // then key). Without descriptors there are no offer entries.
@@ -109,13 +124,16 @@ export function routeContact(contact, claims, now = Date.now(), boards = null, {
       if (!offers || !d.config || !Array.isArray(d.config.stages)) continue
       const claim = offers.get(d.key) ?? null
       if (offerClaimLive(claim, contact, now, d.config)) {
+        if (pressedCold && !claimConverted(contact, claim)) return coldPile()
         return { boardKey: d.key, slug: classifyOffer(contact, now, claim, d.config) }
       }
     } else if (e.kind === 'paid') {
       if (has(BOARD_KEYS.PAID_TRIAL) && paidClaimLive(paid, contact, now)) {
+        if (pressedCold && !claimConverted(contact, paid)) return coldPile()
         return { boardKey: BOARD_KEYS.PAID_TRIAL, slug: classifyPaid(contact, now, paid) }
       }
     } else if (has(BOARD_KEYS.PROGRAMMES) && programmeClaimLive(programme, contact, now)) {
+      if (pressedCold && !programmeConverted(contact, programme)) return coldPile()
       return { boardKey: BOARD_KEYS.PROGRAMMES, slug: classifyProgramme(contact, now, programme) }
     }
   }

@@ -7,6 +7,7 @@ import {
 } from './router.js'
 import { parseOfferConfig } from './offer-config.js'
 import { paidTrialClaim, DAY_MS } from './paid-trial.js'
+import { classify as un1tClassify } from './acquisition-un1t.js'
 
 const T0 = Date.parse('2026-10-30T19:44:05Z')
 const iso = (ms) => new Date(ms).toISOString()
@@ -118,6 +119,8 @@ const goldenCases = [
   [trialer, { paid, programme: null }, T0 + DAY_MS, ALL, { classifyAcquisition: hatchStub }],
   [trialer, { paid, programme: null }, T0 + DAY_MS, new Set(['acquisition', 'paid_trial']), { classifyAcquisition: hatchStub }],
   [lead, { paid: null, programme: null }, T0 + DAY_MS, new Set(['acquisition', 'paid_trial']), { classifyAcquisition: hatchStub }],
+  // COLDMOVE.1 — Cold pressed on a trialist who still reads as a pack customer.
+  [{ ...trialer, pipeline_dismissed_at: iso(T0 + 2 * DAY_MS) }, { paid, programme }, T0 + 3 * DAY_MS, ALL],
 ]
 // The two key/module pairings in prod: Stillorgan (key = module on every
 // board) and Hatch (acquisition/acquisition_un1t, paid_trial/paid_trial_un1t).
@@ -170,6 +173,7 @@ describe('routeContact — board descriptors and offer boards', () => {
       expect.objectContaining({ boardKey: 'paid_trial' }),
       expect.objectContaining({ boardKey: 'paid_trial' }),
       { boardKey: 'acquisition', slug: 'trial_done' },
+      { boardKey: 'acquisition', slug: 'cold_lead' },
     ])
   })
   it('exports OFFER_MODULES', () => {
@@ -282,5 +286,116 @@ describe('routeContact — offer priority against the €39 and Programmes board
     // null and 100 tie: then by key
     const tie = new Map([['o_b_a', offerClaim], ['o_b_b', offerClaim]])
     expect(routeContact(trialC, { offers: tie }, T0 + DAY_MS, [acqD, offerBoard('o_b_b', null), offerBoard('o_b_a', 100)]).boardKey).toBe('o_b_a')
+  })
+})
+
+
+// COLDMOVE.1 — the Cold button on a claim board's card (Richard, 10 Dec 2026:
+// "when they are marked as cold they dont move"). The acquisition classifier
+// reads a trial's own credits and the stamp they leave as a Class Pack, and a
+// pack outranks Cold there, so the router never heard "cold" for a trialist:
+// the press saved and the card stayed. Every fixture below carries that pack
+// reading, which the older "Cold beats every claim" case zeroes out.
+describe('routeContact — Cold on a claim board', () => {
+  const PRESSED = T0 + 2 * DAY_MS
+  const pressedCold = (c) => ({ ...c, pipeline_dismissed_at: iso(PRESSED) })
+  const COLD = { boardKey: 'acquisition', slug: 'cold_lead' }
+  const offerWithConverted = (key, priority) => ({
+    key, module: 'offer', board_type: 'offer', priority,
+    config: parseOfferConfig({
+      entry: { type: 'tag', values: ['x'] },
+      stages: [
+        { role: 'new', slug: `${key}_new`, name: 'New' },
+        { role: 'done', slug: `${key}_done`, name: 'Done' },
+        { role: 'converted', slug: `${key}_converted`, name: 'Converted' },
+      ],
+    }, { boardKey: key }).config,
+  })
+
+  it('takes a €39 trialist to the Cold pile, whatever credits and stamp the trial left', () => {
+    expect(routeContact(pressedCold(trialer), { paid, programme: null }, T0 + 3 * DAY_MS, ALL)).toEqual(COLD)
+  })
+
+  it('takes an offer board claimant with the same pack reading to the Cold pile', () => {
+    const offers = new Map([['o_b_one', offerClaim]])
+    expect(routeContact(pressedCold(trialer), { offers }, T0 + 3 * DAY_MS, [acqD, offerBoard('o_b_one', 1)])).toEqual(COLD)
+  })
+
+  it('takes a programme lead who holds an older class pack to the Cold pile', () => {
+    const packHolder = { glofox_membership_status: 'trial', joined_at: iso(T0), pack_customer_at: iso(T0 - 30 * DAY_MS) }
+    expect(routeContact(pressedCold(packHolder), { paid: null, programme }, T0 + 3 * DAY_MS, ALL)).toEqual(COLD)
+  })
+
+  it('does the same on a un1t.online board, read off the studio snapshot', () => {
+    // Hatch Street's shape (shapePipelineSnapshot): a single class credit bought
+    // weeks before the offer stamps pack_customer_at, one class attended before
+    // the press, and the board's own acquisition classify.
+    const snapshot = {
+      glofox_membership_status: 'trial',
+      glofox_membership_state: null,
+      glofox_membership_expiry: null,
+      last_attended_at: iso(T0 + DAY_MS),
+      total_attended_7d: null,
+      total_attended_30d: null,
+      last_payment_at: null,
+      joined_at: iso(T0),
+      created_at: null,
+      trial_credits_remaining: 2,
+      recent_bookings: [{ attended: true, status: 'ATTENDED', time_start: Math.floor((T0 + DAY_MS) / 1000) }],
+      converted_at: null,
+      pack_customer_at: iso(T0 - 40 * DAY_MS),
+      packs_bought_at: [],
+      ever_member: false,
+      pipeline_dismissed_at: iso(PRESSED),
+      last_lead_source_at: null,
+      gympass_member_id: null,
+      trial_expires_at: null,
+      paid_trial_at: null,
+      paid_trial_expires_at: null,
+    }
+    const boards = [
+      { key: 'acquisition', module: 'acquisition_un1t', board_type: 'acquisition', priority: 0, config: null },
+      { ...offerBoard('o_b_one', 1), module: 'offer_un1t' },
+    ]
+    const offers = new Map([['o_b_one', offerClaim]])
+    expect(routeContact(snapshot, { paid: null, programme: null, offers }, T0 + 3 * DAY_MS, boards, { classifyAcquisition: un1tClassify })).toEqual(COLD)
+  })
+
+  // A paying customer outranks Cold, as on the acquisition board: someone who
+  // converted on the claim keeps its Converted column whatever an old press says.
+  it.each([
+    ['joined as a member', { glofox_membership_status: 'member', converted_at: iso(T0 + 5 * DAY_MS), joined_at: iso(T0) }, T0 + 20 * DAY_MS],
+    ['was stamped a pack customer after the trial ended', { ...trialer, pack_customer_at: iso(T0 + 15 * DAY_MS) }, T0 + 20 * DAY_MS],
+    ['bought a class pack during the trial', { ...trialer, packs_bought_at: [iso(T0 + 5 * DAY_MS)] }, T0 + 6 * DAY_MS],
+  ])('leaves a €39 buyer who %s in Converted', (_what, contact, now) => {
+    expect(routeContact(pressedCold(contact), { paid, programme: null }, now, ALL)).toEqual({ boardKey: 'paid_trial', slug: 'paid_trial_converted' })
+  })
+
+  it('leaves a converted offer claimant in the offer board\'s Converted column', () => {
+    const offers = new Map([['o_b_one', offerClaim]])
+    expect(routeContact(pressedCold(member), { offers }, T0 + 20 * DAY_MS, [acqD, offerWithConverted('o_b_one', 1)]))
+      .toEqual({ boardKey: 'o_b_one', slug: 'o_b_one_converted' })
+  })
+
+  it('leaves a programme lead who bought a pack after enquiring in Converted', () => {
+    const bought = { glofox_membership_status: 'trial', joined_at: iso(T0), pack_customer_at: iso(T0 + 3 * DAY_MS) }
+    expect(routeContact(pressedCold(bought), { paid: null, programme }, T0 + 4 * DAY_MS, ALL)).toEqual({ boardKey: 'programmes', slug: 'programme_converted' })
+  })
+
+  // The press is revoked exactly as on the acquisition board.
+  it('puts a trialist who trains after the press back on the €39 board', () => {
+    const trained = { ...pressedCold(trialer), last_attended_at: iso(PRESSED + DAY_MS) }
+    expect(routeContact(trained, { paid, programme: null }, PRESSED + 2 * DAY_MS, ALL)).toEqual({ boardKey: 'paid_trial', slug: 'paid_trial_first_class' })
+  })
+
+  it('puts a trialist who comes back through a public form after the press back on the €39 board', () => {
+    const back = { ...pressedCold(trialer), last_lead_source_at: iso(PRESSED + DAY_MS) }
+    expect(routeContact(back, { paid, programme: null }, PRESSED + 2 * DAY_MS, ALL)).toEqual({ boardKey: 'paid_trial', slug: 'paid_trial_new_lead' })
+  })
+
+  it('a press made before a class the trialist then attended stays revoked on an offer board too', () => {
+    const offers = new Map([['o_b_one', offerClaim]])
+    const trained = { ...pressedCold(trialer), last_attended_at: iso(PRESSED + DAY_MS) }
+    expect(routeContact(trained, { offers }, PRESSED + 2 * DAY_MS, [acqD, offerBoard('o_b_one', 1)]).boardKey).toBe('o_b_one')
   })
 })

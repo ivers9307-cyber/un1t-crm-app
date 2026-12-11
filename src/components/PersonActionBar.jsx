@@ -18,8 +18,8 @@
 // inside a clickable parent (e.g. a kanban card whose body navigates).
 
 import { useRouter } from 'next/navigation'
-import { useState, useRef, useEffect } from 'react'
-import { MoreVertical, MessageSquare, CheckSquare, Repeat, Snowflake, RotateCcw, FileX, UserCheck } from 'lucide-react'
+import { useState, useRef, useEffect, useTransition } from 'react'
+import { MoreVertical, MessageSquare, CheckSquare, Repeat, Snowflake, RotateCcw, FileX, UserCheck, Loader2 } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { postActivityWrite } from '@/lib/activity-write-gate'
 import { CONTACT_CHANNELS, CONTACT_OUTCOMES } from '@/lib/contact-log'
@@ -55,10 +55,17 @@ export default function PersonActionBar({
   // drawer). Cold then applies on THAT board, also for a contact whose home is
   // another studio. Unset (the contact page) = the contact's home studio.
   boardLocationId = null,
+  // COLDMOVE.1 — called with the new state (true = now Cold) once a Cold press
+  // has been SAVED, never on a refusal. The contact panel closes on it.
+  onColdToggled = null,
   align = 'right',
   className = '',
 }) {
   const router = useRouter()
+  // COLDMOVE.1 — true while the board is being read again after a Cold press
+  // (router.refresh() inside a transition stays pending until the fresh page is
+  // drawn), so the trigger is busy until the card has actually moved.
+  const [refreshing, startRefresh] = useTransition()
   const [menuOpen, setMenuOpen] = useState(false)
   const [overlay, setOverlay] = useState(null) // 'task' | 'sequence' | 'cancel_form' | null
   const [saving, setSaving] = useState(false)
@@ -110,7 +117,16 @@ export default function PersonActionBar({
         alert(msg)
         return
       }
-      router.refresh()
+      // COLDMOVE.1 — the host first, THEN the redraw. Next's router throws away
+      // a refresh that is still out when a navigation starts, and runs a
+      // refresh that starts behind a navigation once it has finished
+      // (app-router-instance.js, dispatchAction, read in 16.4.6). The contact
+      // panel closes by navigating. Today that navigation brings a fresh page
+      // by itself (a dynamic page is not kept in the browser's router cache,
+      // staleTimes.dynamic = 0), so either order redraws the board; this order
+      // does not depend on that setting.
+      onColdToggled?.(!isCold)
+      startRefresh(() => { router.refresh() })
     } catch {
       alert('Could not update pipeline status')
     } finally {
@@ -173,6 +189,11 @@ export default function PersonActionBar({
 
   const items = actions.filter((a) => ACTION_DEFS[a])
   if (!contactId || items.length === 0) return null
+  // COLDMOVE.1 — a press is answered at once: the menu has closed by the time
+  // the request goes out, and at a un1t.online studio the answer takes two to
+  // five seconds (the whole board is placed again). With nothing to see for
+  // that long, people pressed again (the audit log, Oct to Dec 2026).
+  const busy = saving || refreshing
 
   return (
     <div className={`relative ${className}`} onClick={(e) => e.stopPropagation()}>
@@ -180,12 +201,14 @@ export default function PersonActionBar({
         ref={buttonRef}
         type="button"
         onClick={(e) => { e.stopPropagation(); setMenuOpen((o) => !o) }}
-        className="shrink-0 text-un1t-subtle hover:text-un1t-text p-0.5 -m-0.5 rounded"
+        disabled={busy}
+        aria-busy={busy || undefined}
+        className="shrink-0 text-un1t-subtle hover:text-un1t-text p-0.5 -m-0.5 rounded disabled:cursor-wait"
         title="Actions"
         aria-haspopup="menu"
         aria-expanded={menuOpen}
       >
-        <MoreVertical size={14} />
+        {busy ? <Loader2 size={14} className="animate-spin" /> : <MoreVertical size={14} />}
       </button>
 
       {menuOpen && (
