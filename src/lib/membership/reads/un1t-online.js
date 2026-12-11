@@ -465,7 +465,9 @@ async function listNewestTransactions(db, loc, contactIds, limit) {
 // unknown (an attempt in flight or in doubt is a trial used); the board counts
 // only done ones. A failed ledger read is a failed read, never "no trial".
 // ---------------------------------------------------------------------------
-const CLIENT_COLS = 'un1t_user_id, contact_id, credit_balance, credit_unlimited, last_attended_at, remote_created_at'
+// FIRSTPULL.1 — crm_written_at and first_seen_at date an account the CRM has
+// just made, until a pull brings un1t.online's own date (signedUpAt).
+const CLIENT_COLS = 'un1t_user_id, contact_id, credit_balance, credit_unlimited, last_attended_at, remote_created_at, crm_written_at, first_seen_at'
 const PIPE_SUB_COLS = 'un1t_user_id, contact_id, status, paused_at, remote_created_at'
 const ELIGIBILITY_SUB_COLS = 'un1t_id, un1t_user_id, contact_id, status'
 const PIPE_TX_COLS = 'un1t_id, un1t_user_id, contact_id, product_id, product_type, type, amount_cents, refunded, remote_created_at'
@@ -656,8 +658,21 @@ function groupBy(rows, keyOf) {
   return out
 }
 
+/**
+ * FIRSTPULL.1 — when an account was made. un1t.online's own date
+ * (remote_created_at) whenever a pull has brought it. A row the CRM wrote that
+ * no pull has dated yet (an account the CRM has just made, or just found by
+ * email and linked: mirrorCreate knows only the id) is dated from the moment
+ * the CRM wrote it: first_seen_at, which the database stamps once as the row
+ * goes in. Never crm_written_at, which every later CRM write moves. Without it
+ * a pass in those minutes put someone who had signed up minutes earlier in
+ * Dormant, and they stayed there until a pass after the next sync.
+ */
+const signedUpAt = (c) => c.remote_created_at ?? (c.crm_written_at != null ? (c.first_seen_at ?? null) : null)
+
 /** One person's classifier `client` from all of their un1t accounts at the studio. */
-function mergeClients(clients) {
+function mergeClients(rows) {
+  const clients = rows.map((c) => ({ ...c, remote_created_at: signedUpAt(c) }))
   if (clients.length === 1) return clients[0]
   const balances = clients.map((c) => c.credit_balance).filter((v) => v != null)
   const pick = (key, better) => clients.map((c) => c[key]).filter((v) => Number.isFinite(Date.parse(v)))
@@ -681,6 +696,8 @@ function mergeClients(clients) {
  * `un1t_user_id`, else by its `contact_id`. If several clients link to one
  * contact they are ONE person: one snapshot over the union of their rows
  * (credits summed, unlimited if any, latest attendance, earliest sign-up).
+ * An account the CRM has just made is signed up when the CRM made it, until a
+ * pull dates it (FIRSTPULL.1, signedUpAt).
  *
  * OPENCARD.1 — `cardHolders` is the board pass's own list of who holds an open
  * card on a board it reads here (running or held): a Map of contact id → when
