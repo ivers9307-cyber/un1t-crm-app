@@ -22,9 +22,11 @@ function Row({ label, value }) {
   )
 }
 
-export default function StudioMembershipCard({ membership: m, contact = null, glofoxMode, un1tStudio = null }) {
+// CONTACTDATES.1 — `zone` is this studio's zone (the page's batched read) and
+// `viewerZone` the viewer's active studio: the card's dates are on its clock.
+export default function StudioMembershipCard({ membership: m, contact = null, glofoxMode, un1tStudio = null, zone = null, viewerZone = null }) {
   if (!m) return null
-  if (m.platform === 'glofox') return <GlofoxProfileCard contact={contact} mode={glofoxMode} />
+  if (m.platform === 'glofox') return <GlofoxProfileCard contact={contact} mode={glofoxMode} timezone={zone} viewerZone={viewerZone} />
 
   const heading = (
     <div className="flex items-center justify-between gap-2">
@@ -59,7 +61,7 @@ export default function StudioMembershipCard({ membership: m, contact = null, gl
       </div>
       {un1tStudio && (
         <div className="pt-2 border-t border-un1t-border">
-          <StudioBlock studio={{ ...un1tStudio, locationName: 'Payments' }} />
+          <StudioBlock studio={{ ...un1tStudio, locationName: 'Payments' }} zone={zone} />
         </div>
       )}
     </div>

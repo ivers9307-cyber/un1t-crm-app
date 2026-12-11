@@ -15,6 +15,8 @@ import {
   Mail, Calendar, MessageSquare, CheckSquare, Clock, BookOpen, ArrowRight, MessageCircle, UserCheck,
 } from 'lucide-react'
 import { timelineFilterGroup } from '@/lib/contact-view'
+import { formatRecordTime } from '@/lib/record-time'
+import { useViewerZone } from '@/lib/use-viewer-zone'
 import LeftByStaff, { PERSON_NOTE, leftByPerson } from './LeftByStaff'
 import StudioTag from './StudioTag'
 
@@ -42,6 +44,15 @@ const activityIcons = {
 // read on the tint; `last:rounded-b-lg` keeps the tint and the edge inside the
 // card's rounded corners when the highlighted row is the last one.
 const PERSON_ROW = `p-4 flex gap-3 ${PERSON_NOTE.surface} last:rounded-b-lg`
+
+// TIMELINEZONE.1 — a row's time is written on the clock of the studio the row
+// was filed at, the same by the server and by the browser (formatRecordTime,
+// the TZ.16 rule: the zone's abbreviation follows only for a viewer in another
+// zone, and only after the browser has taken the page over). These two lines
+// used to be `toLocaleString` with no zone, so the server wrote UTC and the
+// browser the viewer's own time: an hour apart for a summer date, which React
+// reported as a hydration error (418) before drawing the page again.
+const ROW_TIME = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -79,8 +90,17 @@ export default function ContactTimeline({
   emptyText = 'No activity yet',
   // CARDLENS.2 — studioNameMap() output; omitted (the drawer), no tags.
   studioNames = null,
+  // TIMELINEZONE.1 — `zones` is location id → zone for the studios the rows
+  // were filed at; `timezone` is the contact's home studio zone, the clock of
+  // a row with no studio. Both come from the server (the page's props, the
+  // drawer's bundle). With neither it is the platform's zone, never the machine's.
+  timezone = null,
+  zones = null,
 }) {
   const [filter, setFilter] = useState('all')
+  const viewerZone = useViewerZone()
+  const rowTime = (instant, locationId) =>
+    formatRecordTime(instant, (locationId && zones?.[locationId]) || timezone, ROW_TIME, 'en-IE', viewerZone)
   const grouped = Boolean(person && person.accounts.length > 1)
 
   if (grouped) {
@@ -120,7 +140,7 @@ export default function ContactTimeline({
                     )}
                   </div>
                   <span className={`text-xs ${byPerson ? PERSON_NOTE.date : 'text-un1t-muted'} whitespace-nowrap`}>
-                    {item.createdAt ? new Date(item.createdAt).toLocaleString('en-IE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
+                    {item.createdAt ? rowTime(item.createdAt, item.locationId) : ''}
                   </span>
                 </div>
                 {(item.body || item.title) && (
@@ -188,7 +208,7 @@ export default function ContactTimeline({
                     <StudioTag locationId={item.location_id} names={studioNames} />
                   </div>
                   <span className={`text-xs ${byPerson ? PERSON_NOTE.date : 'text-un1t-muted'}`}>
-                    {new Date(item.date).toLocaleString('en-IE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    {rowTime(item.date, item.location_id)}
                   </span>
                 </div>
                 <p className={`text-sm mt-1 whitespace-pre-wrap ${byPerson ? PERSON_NOTE.body : 'text-un1t-subtle'}`}>

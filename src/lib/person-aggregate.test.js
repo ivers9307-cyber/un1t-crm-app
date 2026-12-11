@@ -131,6 +131,7 @@ const contacts = [
     pipeline_stage_slug: 'active_member',
     last_attended_at: '2026-06-10T10:00:00Z',
     total_attended_30d: 5,
+    location_id: 'loc-1',
   },
   {
     id: SHADOW_ID,
@@ -148,6 +149,7 @@ const contacts = [
     pipeline_stage_slug: 'classpass_active',
     last_attended_at: null,
     total_attended_30d: 2,
+    location_id: 'loc-2',
   },
   {
     id: DORMANT_ID,
@@ -165,6 +167,7 @@ const contacts = [
     pipeline_stage_slug: 'dormant',
     last_attended_at: '2025-01-01T10:00:00Z',
     total_attended_30d: 0,
+    location_id: null,
   },
 ]
 
@@ -277,6 +280,15 @@ describe('aggregatePerson', () => {
     expect(result.accounts[0].isPrimary).toBe(true)
     // Other accounts must have isPrimary=false
     expect(result.accounts.slice(1).every(a => a.isPrimary === false)).toBe(true)
+  })
+
+  // CONTACTDATES.1 — the linked accounts card writes each account's "last"
+  // day on the clock of that account's own studio.
+  it('each account names the studio it belongs to (locationId), null when it has none', async () => {
+    const db = makeSeededDb()
+    const result = await aggregatePerson(db, GROUP_ID)
+    const byId = Object.fromEntries(result.accounts.map((a) => [a.contactId, a.locationId]))
+    expect(byId).toEqual({ [PRIMARY_ID]: 'loc-1', [SHADOW_ID]: 'loc-2', [DORMANT_ID]: null })
   })
 
   it('deduplicates emails by lowercased value, tags each with the right sourceContactId, marks contactable based on email_status', async () => {
@@ -484,6 +496,37 @@ describe('aggregatePerson', () => {
       '[Mia] Asked about evenings.': false,
       'A note from before the author was recorded.': false,
       'Step 2 was not sent.': false,
+    })
+  })
+
+  it('carries the studio each row was filed at, for the clock its time is written on (TIMELINEZONE.1)', async () => {
+    // PostgREST returns only the columns a read names, so the studio has to be
+    // asked for on both reads: each source here projects the select string.
+    const projected = (rows) => (state) => rows.map((r) => Object.fromEntries(
+      state.selectCols.split(',').map((c) => c.trim()).filter((c) => c in r).map((c) => [c, r[c]]),
+    ))
+    const db = makeDb({
+      person_groups: personGroups,
+      person_group_members: personGroupMembers,
+      contacts,
+      glofox_invoices: glofoxInvoices,
+      deals,
+      activities: projected([
+        { id: 'act-1', contact_id: PRIMARY_ID, type: 'call', subject: 'Rang about the trial', source: 'crm', location_id: 'loc-2', created_at: '2026-07-04T10:00:00.000Z' },
+        { id: 'act-2', contact_id: SHADOW_ID, type: 'email', subject: 'An activity with no studio', source: 'crm', location_id: null, created_at: '2026-07-03T10:00:00.000Z' },
+      ]),
+      notes: projected([
+        { id: 'note-1', contact_id: SHADOW_ID, content: 'Filed at the first studio.', author: 'staff', location_id: 'loc-1', created_at: '2026-07-02T10:00:00.000Z' },
+        { id: 'note-2', contact_id: PRIMARY_ID, content: 'A note with no studio.', author: 'mia', location_id: null, created_at: '2026-07-01T10:00:00.000Z' },
+      ]),
+    })
+    const result = await aggregatePerson(db, GROUP_ID)
+
+    expect(Object.fromEntries(result.timeline.map((e) => [e.body, e.locationId]))).toEqual({
+      'Rang about the trial': 'loc-2',
+      'An activity with no studio': null,
+      'Filed at the first studio.': 'loc-1',
+      'A note with no studio.': null,
     })
   })
 

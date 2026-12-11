@@ -26,6 +26,43 @@ export function mergeTimeline(notes, activities) {
   ].sort((a, b) => new Date(b.date) - new Date(a.date))
 }
 
+// TIMELINEZONE.1 — the studios whose clocks a contact's Timeline is written
+// on: the studio each note and activity was filed at, and each merged row of a
+// grouped person (aggregatePerson's `locationId`). The contact page and the
+// drawer's route both read zones for exactly this list, so the two surfaces
+// cannot drift. A row with no studio adds nothing: the Timeline writes it on
+// the contact's home studio clock.
+export function timelineStudioIds({ notes = [], activities = [], person = null } = {}) {
+  const ids = new Set()
+  for (const row of [...(notes || []), ...(activities || [])]) {
+    if (row?.location_id) ids.add(row.location_id)
+  }
+  for (const item of person?.timeline || []) {
+    if (item?.locationId) ids.add(item.locationId)
+  }
+  return [...ids]
+}
+
+// CONTACTDATES.1 — the studios whose clocks the contact page's cards date a
+// record on: each WhatsApp conversation, each studio the person has a
+// relationship with (the Studios and membership cards, the lens's "Last
+// attended"), each un1t.online payments studio, the cancellation form link,
+// each linked account (aggregatePerson's `locationId`), and each consultation,
+// goal, photo and InBody scan (`consultRows`, one array per read). The page
+// adds them to its one batched zone read. A record with no studio adds nothing:
+// it is written on the contact's home studio clock.
+export function cardStudioIds({ conversations = [], studioRows = [], un1tStudios = [], cancellationLink = null, person = null, consultRows = [] } = {}) {
+  const ids = new Set()
+  const add = (id) => { if (id) ids.add(id) }
+  for (const row of conversations || []) add(row?.location_id)
+  for (const row of studioRows || []) add(row?.location_id)
+  for (const s of un1tStudios || []) add(s?.locationId)
+  add(cancellationLink?.location_id)
+  for (const a of person?.accounts || []) add(a?.locationId)
+  for (const rows of consultRows || []) for (const row of rows || []) add(row?.location_id)
+  return [...ids]
+}
+
 // Filter-pill grouping for the timeline: classes / messages / notes /
 // system. Anything unrecognised lands in "system" so new activity
 // types never vanish behind the filters.

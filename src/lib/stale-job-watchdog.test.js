@@ -6,7 +6,11 @@ vi.mock('@/lib/postmark', () => ({ sendTransactionalEmail: vi.fn() }))
 vi.mock('@/lib/push', () => ({ sendPush: vi.fn() }))
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
 
-const { planWatchdog, runStaleJobWatchdog, newlyStaleMessage, digestMessage, formatAge, alertMasters } = await import('./stale-job-watchdog.js')
+const {
+  planWatchdog, runStaleJobWatchdog, newlyStaleMessage, digestMessage, formatAge, alertMasters,
+  missingHeartbeatRows, CRON_HEALTH_READ_CAP,
+} = await import('./stale-job-watchdog.js')
+const { STAMPED_HEARTBEATS } = await import('./stamped-heartbeats.js')
 const { sendTransactionalEmail } = await import('@/lib/postmark')
 const { sendPush } = await import('@/lib/push')
 
@@ -64,6 +68,50 @@ describe('messages', () => {
   it('escapes a job name in the email', () => {
     expect(newlyStaleMessage([row('<x>')]).htmlBody).toContain('&lt;x&gt;')
   })
+  it('a digest of stale jobs alone reads exactly as it always has', () => {
+    expect(digestMessage([row('a', { stale_seconds: 7200 })])).toEqual({
+      subject: 'Background jobs: 1 still stale (1 not acknowledged)',
+      htmlBody: '<p>Background jobs still not succeeding, longest first:</p><ul><li><strong>a</strong>: stale for 2h</li></ul>',
+      pushBody: '1 background job still stale, 1 not acknowledged.',
+    })
+  })
+})
+
+describe('missingHeartbeatRows (HBROW.1)', () => {
+  it('names each listed row the table does not hold, and ignores rows not on the list', () => {
+    expect(missingHeartbeatRows([{ name: 'a' }, { name: 'z' }], ['a', 'b'])).toEqual(['b'])
+  })
+  it('is empty when every listed row is there', () => {
+    expect(missingHeartbeatRows([{ name: 'b' }, { name: 'a' }], ['a', 'b'])).toEqual([])
+  })
+})
+
+describe('digestMessage with jobs that have no heartbeat row (HBROW.1)', () => {
+  it('names one, in the singular, and says it needs a migration that seeds its row', () => {
+    const d = digestMessage([], ['mia-purchase-intents'])
+    expect(d.subject).toBe('Background job with no heartbeat row: mia-purchase-intents')
+    expect(d.htmlBody).toContain('<strong>mia-purchase-intents</strong>')
+    expect(d.htmlBody).toContain('This background job has no heartbeat row, so nothing would notice if it stopped')
+    expect(d.htmlBody).toContain('It needs a migration that seeds its row (write one if none exists) applied to the live database')
+    expect(d.pushBody).toBe('mia-purchase-intents has no heartbeat row, so nothing would notice if it stopped.')
+  })
+  it('counts several, in the plural', () => {
+    const d = digestMessage([], ['b', 'c'])
+    expect(d.subject).toBe('Background jobs: 2 with no heartbeat row')
+    expect(d.htmlBody).toContain('These background jobs have no heartbeat row, so nothing would notice if they stopped')
+    expect(d.htmlBody).toContain('Each needs a migration that seeds its row (write one if none exists) applied to the live database')
+    expect(d.pushBody).toBe('2 background jobs have no heartbeat row, so nothing would notice if they stopped.')
+  })
+  it('puts stale jobs and jobs with no row in one message', () => {
+    const d = digestMessage([row('a')], ['b', 'c'])
+    expect(d.subject).toBe('Background jobs: 1 still stale (1 not acknowledged), 2 with no heartbeat row')
+    expect(d.htmlBody).toContain('<strong>a</strong>: stale for 3d')
+    expect(d.htmlBody).toContain('<strong>c</strong>')
+    expect(d.pushBody).toBe('1 background job still stale, 1 not acknowledged; 2 with no heartbeat row.')
+  })
+  it('escapes the name of a job with no row', () => {
+    expect(digestMessage([], ['<x>']).htmlBody).toContain('&lt;x&gt;')
+  })
 })
 
 describe('runStaleJobWatchdog', () => {
@@ -97,7 +145,7 @@ describe('runStaleJobWatchdog', () => {
   it('sends one digest after 08:00 Dublin when something is still stale', async () => {
     const db = fakeDb({ rows: [row('a', { stale_alerted_at: '2026-11-12T00:00:00Z' })] })
     const alert = vi.fn(async () => true)
-    const r = await runStaleJobWatchdog(db, { nowMs: NINE, alert, recordError: vi.fn() })
+    const r = await runStaleJobWatchdog(db, { nowMs: NINE, alert, recordError: vi.fn(), stampedNames: [] })
     expect(r.digest).toBe('sent')
     expect(alert.mock.calls[0][1].subject).toMatch(/still stale/)
     expect(db.writes.find((w) => w.upsert)?.upsert[0]).toMatchObject({ cron_name: 'stale-job-watchdog-digest', scope: 'none', slot_day: '2026-11-16' })
@@ -105,13 +153,73 @@ describe('runStaleJobWatchdog', () => {
 
   it('a digest already sent today is not sent again; nothing stale sends nothing', async () => {
     const alert = vi.fn(async () => true)
-    expect((await runStaleJobWatchdog(fakeDb({ rows: [row('a', { stale_alerted_at: '2026-11-12T00:00:00Z' })], claimWon: false }), { nowMs: NINE, alert, recordError: vi.fn() })).digest).toBe('already_sent')
-    expect((await runStaleJobWatchdog(fakeDb({ rows: [row('a', { is_stale: false })] }), { nowMs: NINE, alert, recordError: vi.fn() })).digest).toBe('nothing_stale')
+    expect((await runStaleJobWatchdog(fakeDb({ rows: [row('a', { stale_alerted_at: '2026-11-12T00:00:00Z' })], claimWon: false }), { nowMs: NINE, alert, recordError: vi.fn(), stampedNames: [] })).digest).toBe('already_sent')
+    expect((await runStaleJobWatchdog(fakeDb({ rows: [row('a', { is_stale: false })] }), { nowMs: NINE, alert, recordError: vi.fn(), stampedNames: ['a'] })).digest).toBe('nothing_stale')
     expect(alert).not.toHaveBeenCalled()
   })
 
   it('an unreadable cron_health judges nothing', async () => {
     expect(await runStaleJobWatchdog(fakeDb({ readError: { message: 'down' } }), { nowMs: SIX })).toEqual({ ok: false })
+  })
+})
+
+describe('runStaleJobWatchdog — a stamped row missing from cron_heartbeats (HBROW.1)', () => {
+  const fresh = (name) => row(name, { is_stale: false })
+
+  it('names it in the 08:00 digest, with one error event per name for Sentinel', async () => {
+    const alert = vi.fn(async () => true)
+    const recordError = vi.fn()
+    const r = await runStaleJobWatchdog(fakeDb({ rows: [fresh('a')] }), { nowMs: NINE, alert, recordError, stampedNames: ['a', 'b'] })
+    expect(r).toMatchObject({ ok: true, digest: 'sent', missing: ['b'] })
+    expect(alert).toHaveBeenCalledTimes(1)
+    expect(alert.mock.calls[0][1].subject).toBe('Background job with no heartbeat row: b')
+    expect(recordError).toHaveBeenCalledTimes(1)
+    expect(recordError.mock.calls[0][0]).toMatchObject({ route_type: 'cron_unseeded', route_path: 'cron:b', name: 'cron_unseeded' })
+  })
+
+  it('a missing row before 08:00 alerts nobody', async () => {
+    const alert = vi.fn(async () => true)
+    const recordError = vi.fn()
+    const r = await runStaleJobWatchdog(fakeDb({ rows: [fresh('a')] }), { nowMs: SIX, alert, recordError, stampedNames: ['a', 'b'] })
+    expect(r).toMatchObject({ digest: 'not_due', missing: ['b'] })
+    expect(alert).not.toHaveBeenCalled()
+    expect(recordError).not.toHaveBeenCalled()
+  })
+
+  it('once the day’s digest has gone, it is not sent again', async () => {
+    const alert = vi.fn(async () => true)
+    const recordError = vi.fn()
+    const r = await runStaleJobWatchdog(fakeDb({ rows: [fresh('a')], claimWon: false }), { nowMs: NINE, alert, recordError, stampedNames: ['a', 'b'] })
+    expect(r.digest).toBe('already_sent')
+    expect(alert).not.toHaveBeenCalled()
+    expect(recordError).not.toHaveBeenCalled()
+  })
+
+  it('records the error events even when the digest reaches nobody', async () => {
+    const recordError = vi.fn()
+    const r = await runStaleJobWatchdog(fakeDb({ rows: [] }), { nowMs: NINE, alert: async () => false, recordError, stampedNames: ['b'] })
+    expect(r.digest).toBe('undelivered')
+    expect(recordError).toHaveBeenCalledTimes(1)
+  })
+
+  it('judges the watchdog’s own row like any other', async () => {
+    const run = (rows) => runStaleJobWatchdog(fakeDb({ rows }), { nowMs: SIX, alert: vi.fn(), recordError: vi.fn(), stampedNames: ['stale-job-watchdog'] })
+    expect((await run([fresh('stale-job-watchdog')])).missing).toEqual([])
+    expect((await run([])).missing).toEqual(['stale-job-watchdog'])
+  })
+
+  it('a full page judges no row missing: a row cut off by the read cap is not a missing row', async () => {
+    const rows = Array.from({ length: CRON_HEALTH_READ_CAP }, (_, i) => fresh(`job-${i}`))
+    const alert = vi.fn(async () => true)
+    const r = await runStaleJobWatchdog(fakeDb({ rows }), { nowMs: NINE, alert, recordError: vi.fn(), stampedNames: ['x'] })
+    expect(r).toMatchObject({ missing: [], digest: 'nothing_stale' })
+    expect(alert).not.toHaveBeenCalled()
+  })
+
+  it('judges STAMPED_HEARTBEATS when no list is given', async () => {
+    const [left, ...rest] = STAMPED_HEARTBEATS
+    const r = await runStaleJobWatchdog(fakeDb({ rows: rest.map(fresh) }), { nowMs: SIX, alert: vi.fn(), recordError: vi.fn() })
+    expect(r.missing).toEqual([left])
   })
 })
 

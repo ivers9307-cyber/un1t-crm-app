@@ -281,7 +281,16 @@ export default function ContactDrawer({ contactId, columnContactIds = [], locati
                 <div className="p-4 pb-0">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Timeline</h3>
                 </div>
-                <ContactTimeline timeline={timeline} showFilters />
+                {/* TIMELINEZONE.1 — each row on the clock of the studio it
+                    was filed at, from the zones the bundle carries; a row
+                    with no studio on the contact's home studio clock (not
+                    the board's: the profile page shows the same row). */}
+                <ContactTimeline
+                  timeline={timeline}
+                  showFilters
+                  zones={bundle.studio_zones}
+                  timezone={bundle.studio_zones?.[contact.location_id]}
+                />
               </div>
             </>
           )}

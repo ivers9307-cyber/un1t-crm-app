@@ -4,7 +4,8 @@ import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Mail, MessageCircle } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth'
-import { todayStrIn, getLocationZone, getLocationZones, DEFAULT_TZ } from '@/lib/location-time'
+import { todayStrIn, getLocationZones, DEFAULT_TZ } from '@/lib/location-time'
+import { zoneForStudio } from '@/lib/record-time'
 import { canViewContact, contactStudioIds } from '@/lib/contact-crossovers'
 import { canLoadContactConsultations, contactChannelFlags, contactActionGates, contactWorkGates, un1tBookingStudios } from '@/lib/contact-page-gates'
 import { classifyContact, scoreMember } from '@/lib/churn-radar'
@@ -42,8 +43,8 @@ import { loadUn1tBilling, mergeArrearsCents } from '@/lib/contact-un1t-billing'
 import ContactNextRail from '@/components/contact/ContactNextRail'
 import ContactTimeline from '@/components/contact/ContactTimeline'
 import { PastEventsCard } from '@/components/contact/EventRegistrationsCards'
-import { relativeTime } from '@/components/contact/format'
-import { mergeTimeline, deriveNeedsAttention, studioNameMap } from '@/lib/contact-view'
+import { relativeTime, formatShortDateTime } from '@/components/contact/format'
+import { mergeTimeline, deriveNeedsAttention, studioNameMap, timelineStudioIds, cardStudioIds } from '@/lib/contact-view'
 import StudioTag from '@/components/contact/StudioTag'
 // CONSULTATIONS SP1 — coach/web surface (mig 272 tables), permission-gated.
 import ContactGoalsCard from '@/components/ContactGoalsCard'
@@ -245,9 +246,22 @@ export default async function ContactDetailPage(props) {
         .eq('location_id', contact.location_id),
     ])
     : null
-  const consultZoneP = canConsultations ? getLocationZone(db, contact.location_id).catch(() => DEFAULT_TZ) : null
-  const bookingZonesP = getLocationZones(db, [contact.location_id, ...(bookingsRes.data || []).map((b) => b.location_id)])
-    .catch(() => new Map())
+  // TZ.7, TIMELINEZONE.1, CONTACTDATES.1 — the zones this page writes days and
+  // times in, one batched read: the contact's home studio, each booking's
+  // studio, every studio a Timeline row was filed at, and every studio a card
+  // dates a record at (cardStudioIds: WhatsApp, studios, un1t.online payments,
+  // the cancellation form, linked accounts, consultations). It waits for the
+  // consultation reads (already in flight) so their studios are in the same
+  // read; the zones are cached, and the page awaits those reads first anyway.
+  const studioZonesP = (async () => {
+    const consultRows = canConsultations ? (await consultReadsP).slice(0, 4).map((r) => r?.data) : []
+    return getLocationZones(db, [
+      contact.location_id,
+      ...(bookingsRes.data || []).map((b) => b.location_id),
+      ...timelineStudioIds({ notes: notesRes.data, activities: activitiesRes.data, person }),
+      ...cardStudioIds({ conversations: waConvRes.data, studioRows: contactStudios.rows, un1tStudios: un1tBilling.studios, cancellationLink, person, consultRows: consultRows }),
+    ])
+  })().catch(() => new Map())
 
   // BOOK-ON-PROFILE.1 — bookable consultation event types for the contact's
   // studio, so the profile's Book card matches the inbox Book tab. The card
@@ -419,6 +433,17 @@ export default async function ContactDetailPage(props) {
   // CARDLENS.10 — All studios acts nowhere (Richard 2026-10-27): every write
   // the page offers is off until a studio is picked.
   const work = lensAll ? { ...actingWork, canNote: false, canTask: false, canSequence: false, canCancelForm: false, canCold: false, canLinkAccounts: false, canStartWhatsApp: false } : actingWork
+  // TZ.7: each booking's date is its own studio's calendar day (a contact can
+  // book at more than one), falling back to the contact's studio. One batched
+  // zone read; display only, so an unreadable zone splits on the default day.
+  const studioZones = await studioZonesP
+  const nowMs = Date.now()
+  const contactZone = studioZones.get(contact.location_id) || DEFAULT_TZ
+  // CONTACTDATES.1 — the same zones as a plain object, for the client
+  // components (a Map does not cross to the browser); and the viewer's active
+  // studio, which decides when a server-written time names its zone (TZ.16).
+  const zoneObject = Object.fromEntries(studioZones)
+  const viewerZone = viewerZoneOf(user)
   let consultationsTab = null
   if (canConsultations) {
     const [consultsRes, goalsRes, photosRes, scansRes, coachLinksRes] = await consultReadsP
@@ -450,13 +475,14 @@ export default async function ContactDetailPage(props) {
       } catch {
         url = null
       }
-      return { id: p.id, url, taken_at: p.taken_at, label: p.label, caption: p.caption }
+      return { id: p.id, url, taken_at: p.taken_at, label: p.label, caption: p.caption, location_id: p.location_id }
     }))
     const signedPhotos = photos.filter((p) => p.url)
 
     // TZ.13 — a new consultation defaults to today in the contact's home
-    // studio zone. Display default only, so an unreadable zone falls back.
-    const consultZone = await consultZoneP
+    // studio zone (`zone`). Display default only, so an unreadable zone falls
+    // back. CONTACTDATES.1 — each row's day is on its own studio's clock
+    // (`zones`), else the home studio's; a goal's target date is a calendar day.
     consultationsTab = (
       <div className="space-y-5">
         <SendKudosCard contactId={contact.id} />
@@ -466,23 +492,18 @@ export default async function ContactDetailPage(props) {
           consultations={consultations}
           coaches={coaches}
           currentUserId={user.id}
-          zone={consultZone}
+          zone={contactZone}
+          zones={zoneObject}
         />
-        <ProgressPhotos contactId={contact.id} photos={signedPhotos} />
-        <InBodyProgress scans={inbodyScans} contactId={contact.id} />
+        <ProgressPhotos contactId={contact.id} photos={signedPhotos} zones={zoneObject} timezone={contactZone} />
+        <InBodyProgress scans={inbodyScans} contactId={contact.id} zones={zoneObject} timezone={contactZone} />
       </div>
     )
   }
 
-  // TZ.7: each booking's date is its own studio's calendar day (a contact can
-  // book at more than one), falling back to the contact's studio. One batched
-  // zone read; display only, so an unreadable zone splits on the default day.
-  const bookingZones = await bookingZonesP
-  const nowMs = Date.now()
-  const contactZone = bookingZones.get(contact.location_id) || DEFAULT_TZ
   // The contact's own studio day (the needs-attention chips below).
   const today = todayStrIn(contactZone, nowMs)
-  const todayFor = (b) => todayStrIn(bookingZones.get(b.location_id) || contactZone, nowMs)
+  const todayFor = (b) => todayStrIn(studioZones.get(b.location_id) || contactZone, nowMs)
   const upcomingBookings = bookings.filter(b => b.booking_date >= todayFor(b) && b.status === 'confirmed')
   const pastBookings = bookings.filter(b => b.booking_date < todayFor(b) || b.status !== 'confirmed')
 
@@ -521,7 +542,11 @@ export default async function ContactDetailPage(props) {
     lastAttendedAt: person?.lastAttendedAt || contact.last_attended_at || null,
     deals: metricDeals,
   }, deals })
-  const risk = lensRisk({ lensId, memberships, glofoxOverdue, glofoxChurn, un1tBilling, names: studioNames })
+  const risk = lensRisk({ lensId, memberships, glofoxOverdue, glofoxChurn, un1tBilling, names: studioNames, zones: studioZones })
+  // CONTACTDATES.1 — "Last attended" is on the clock of the studio the lens
+  // reads it for; under All studios (the latest across them) or with no
+  // memberships, the home studio's.
+  const lastAttendedZone = lensId !== 'all' && memberships.some((m) => m.locationId === lensId) ? zoneForStudio(studioZones, lensId, contactZone) : contactZone
 
   // Identity contact rows (emails + phones). When grouped, render the
   // deduped cross-account lists from the aggregate; else the contact's
@@ -574,7 +599,11 @@ export default async function ContactDetailPage(props) {
         // TZ.16 — the contact's studio zone (TZ.7's read above) for the
         // next-class chip; the viewer's active studio decides the suffix.
         timezone={contactZone}
-        viewerZone={viewerZoneOf(user)}
+        viewerZone={viewerZone}
+        // CONTACTDATES.1 — each studio's zone (the cancellation chip) and the
+        // zone of the studio "Last attended" is read for.
+        zones={zoneObject}
+        lastAttendedZone={lastAttendedZone}
         canToggleExempt={actions.canToggleExempt}
         actionGates={work}
         cancellationLink={cancellationLink}
@@ -607,6 +636,9 @@ export default async function ContactDetailPage(props) {
             actingId={actingId}
             lensAll={lensAll}
             studioConsent={studioConsent}
+            zones={zoneObject}
+            timezone={contactZone}
+            viewerZone={viewerZone}
           />
           {/* CONTACTTAGS.1 — manual tags (editable with the Edit button's gate)
               and the automatic ones (read-only). Named fields only. */}
@@ -661,7 +693,11 @@ export default async function ContactDetailPage(props) {
                 canSequence={work.canSequence}
               />
             </div>
-            <ContactTimeline timeline={timeline} person={person} showFilters studioNames={studioNames} />
+            {/* TIMELINEZONE.1 — each row's time is on the clock of the studio
+                it was filed at (`zones`); a row with no studio is on the
+                contact's home studio clock (`timezone`). The server and the
+                browser write the same text. */}
+            <ContactTimeline timeline={timeline} person={person} showFilters studioNames={studioNames} timezone={contactZone} zones={Object.fromEntries(studioZones)} />
           </div>
 
           {/* CONTACT-MSG.1 — Messages: what we've emailed / texted this
@@ -724,7 +760,7 @@ export default async function ContactDetailPage(props) {
                     )}
                   </div>
                   <p className="text-xs text-un1t-muted mt-0.5">
-                    {conv.last_message_at ? new Date(conv.last_message_at).toLocaleString('en-IE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
+                    {formatShortDateTime(conv.last_message_at, zoneForStudio(studioZones, conv.location_id, contactZone), viewerZone)}
                   </p>
                 </Link>
               ))}

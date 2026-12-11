@@ -18,6 +18,7 @@ import { contactStudioIds } from '@/lib/contact-crossovers'
 import { membershipReadsFor, supportsRead } from '@/lib/membership/reads'
 import { logWarn } from '@/lib/log'
 import { formatDate } from '@/components/contact/format'
+import { zoneForStudio } from '@/lib/record-time'
 import { overdueAmountKind } from '@/components/command-centre-arrears'
 
 const TX_LIMIT = 10
@@ -135,17 +136,19 @@ export async function loadUn1tBilling(db, user, contactId) {
  * The header-band risk chip for an un1t.online overdue, or null. The title
  * names the studio with the earliest `since`.
  */
-export function un1tHeaderRisk(billing) {
+export function un1tHeaderRisk(billing, zones = null) {
   if (!billing?.overdue) return null
   // Earliest `since` across every studio's every overdue row.
   let pick = null
   for (const s of billing.studios || []) {
     for (const p of s.pastDues || []) {
-      if (!pick || sinceMs(p.since) < sinceMs(pick.since)) pick = { locationName: s.locationName, since: p.since }
+      if (!pick || sinceMs(p.since) < sinceMs(pick.since)) pick = { locationId: s.locationId, locationName: s.locationName, since: p.since }
     }
   }
   if (!pick) return null
-  const since = formatDate(pick.since)
+  // CONTACTDATES.1 — the day on the overdue studio's clock (`zones` is
+  // location id → zone); without it, the platform's clock.
+  const since = formatDate(pick.since, zoneForStudio(zones, pick.locationId))
   return {
     label: 'Payment overdue',
     cls: 'bg-red-50 text-red-700 border-red-200',

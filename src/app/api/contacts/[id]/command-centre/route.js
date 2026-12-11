@@ -10,8 +10,8 @@
 // shape is untouched for CommandCentre.jsx) with what the pipeline
 // contact drawer needs in one round trip: recent notes, active
 // sequence enrollments, the latest WhatsApp window state, the
-// composer's sendable UTILITY templates, and the caller's channel
-// permissions.
+// composer's sendable UTILITY templates, the caller's channel
+// permissions, and the zones its Timeline writes its times in.
 //
 // IDOR gate: the contact page's rule (canViewContact: a member of the
 // contact's studio, a crossover viewer whose studio holds a contact_studios
@@ -38,6 +38,8 @@ import { loadContactArrears } from '@/lib/churn-radar-data'
 import { loadUn1tBilling } from '@/lib/contact-un1t-billing'
 import { loadPhoneContactExtras, phoneActingLens } from '@/lib/contact-phone-extras'
 import { noteLeftByPerson } from '@/lib/note-author'
+import { timelineStudioIds } from '@/lib/contact-view'
+import { displayZonesFor } from '@/lib/display-zone'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -195,6 +197,19 @@ export async function GET(request, props) {
       loadPhoneContactExtras(db, contact),
     ])
 
+    // TIMELINEZONE.1 — the zones the drawer's Timeline writes its times in:
+    // the contact's home studio and every studio a note or an activity was
+    // filed at. Display only: the viewer's own studios answer from the
+    // session, the rest is one cached read, and a failed read falls back to
+    // the platform zone (displayZonesFor never rejects), so the read is
+    // started here and awaited with the bundle.
+    const studioZonesP = displayZonesFor(
+      db,
+      user,
+      [contact.location_id, ...timelineStudioIds({ notes: notesRes.data, activities: actRes.data })],
+      'contact-command-centre',
+    )
+
     // CARDLENS-M.6 — the ACTING studio (`?studio=`, sent by the staff phone
     // since M-B): the studio its buttons are judged at and its composer sends
     // for, the web contact page's rule. No `studio` param (the pipeline
@@ -289,6 +304,10 @@ export async function GET(request, props) {
         ? { location_id: actingId, name: lens.options.find((o) => o.locationId === actingId)?.name || null, platform: lens.options.find((o) => o.locationId === actingId)?.source || null }
         : null,
       studio_options: lens.options.map((o) => ({ location_id: o.locationId, name: o.name, platform: o.source, primary: o.primary })),
+      // TIMELINEZONE.1 — location id → zone (the read started above): each
+      // Timeline row is written on the clock of the studio it was filed at, a
+      // row with no studio on the contact's home studio clock.
+      studio_zones: Object.fromEntries(await studioZonesP),
     }
   }
 

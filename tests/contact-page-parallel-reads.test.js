@@ -32,8 +32,10 @@ describe('contact profile page reads (PROFILEFAST.1)', () => {
     expect(inPlace.sort()).toEqual(['contact_location_preferences', 'locations', 'un1t_clients'])
   })
 
+  // CONTACTDATES.1 folded the consultations' own zone read (consultZoneP) into
+  // the page's one batched zone read (studioZonesP).
   it('each started read is awaited where it is used', () => {
-    for (const p of ['eventTypesP', 'catalogP', 'un1tP', 'tagRowsP', 'journeyP', 'seqEmailP', 'templatesP', 'consultReadsP', 'consultZoneP', 'bookingZonesP']) {
+    for (const p of ['eventTypesP', 'catalogP', 'un1tP', 'tagRowsP', 'journeyP', 'seqEmailP', 'templatesP', 'consultReadsP', 'studioZonesP']) {
       expect(afterActing).toContain(`await ${p}`)
     }
   })

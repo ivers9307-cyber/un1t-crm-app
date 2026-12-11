@@ -38,7 +38,8 @@ describe('CARDLENS.8 — per-studio memberships on the contact page', () => {
 describe('CARDLENS.9 — the header follows the lens', () => {
   it('splits the Glofox chips and lets lensRisk pick', () => {
     expect(src).toContain('const glofoxOverdue = churnClass === \'overdue\'')
-    expect(src).toContain('const risk = lensRisk({ lensId, memberships, glofoxOverdue, glofoxChurn, un1tBilling, names: studioNames })')
+    // CONTACTDATES.1 — the zones date the un1t.online chip's "overdue since".
+    expect(src).toContain('const risk = lensRisk({ lensId, memberships, glofoxOverdue, glofoxChurn, un1tBilling, names: studioNames, zones: studioZones })')
     expect(src).not.toMatch(/let risk = null/)
   })
 

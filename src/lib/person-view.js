@@ -5,6 +5,8 @@
 // it's unit-testable; the .jsx shells stay thin and call these helpers.
 // Tested in person-view.test.js.
 
+import { formatRecordDay } from './record-time'
+
 // ─── Initials ──────────────────────────────────────────────────────────────
 
 /**
@@ -61,19 +63,18 @@ export function accountStatusLabel(status) {
 
 /**
  * Format an ISO date string as a short human date: "12 Jun 2026".
- * Returns 'Never' for null/undefined/empty.
+ * Returns 'Never' for null/undefined/empty or unreadable.
  *
- * Dependency-free: uses Intl.DateTimeFormat with en-IE locale so the
- * format stays consistent regardless of the server/browser timezone.
+ * CONTACTDATES.1 — the day is the one on the clock of the record's studio
+ * (`zone`), so the server and the browser write the same day; no zone is the
+ * platform's clock, never the machine's (formatRecordDay, src/lib/record-time).
  *
  * @param {string|null|undefined} iso  ISO 8601 date/datetime string
+ * @param {string|null} [zone]  the record's studio zone
  * @returns {string}
  */
-export function formatLastSeen(iso) {
-  if (!iso) return 'Never'
-  const d = new Date(iso)
-  if (!Number.isFinite(d.getTime())) return 'Never'
-  return d.toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' })
+export function formatLastSeen(iso, zone = null) {
+  return formatRecordDay(iso, zone) ?? 'Never'
 }
 
 // ─── Account status tone ───────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mergeTimeline, timelineFilterGroup, deriveNeedsAttention, studioNameMap } from './contact-view'
+import { mergeTimeline, timelineFilterGroup, timelineStudioIds, cardStudioIds, deriveNeedsAttention, studioNameMap } from './contact-view'
 
 describe('mergeTimeline', () => {
   it('merges notes and activities newest-first with type tags', () => {
@@ -64,6 +64,48 @@ describe('timelineFilterGroup', () => {
     expect(timelineFilterGroup({ activityType: 'pipeline' })).toBe('system')
     expect(timelineFilterGroup({ activityType: 'task' })).toBe('system')
     expect(timelineFilterGroup({ activityType: 'call' })).toBe('system')
+  })
+})
+
+// TIMELINEZONE.1 — the Timeline writes each row's time on the clock of the
+// studio the row was filed at. This is the list of studios whose zones the
+// contact page and the drawer's route read for it: one definition, so the two
+// surfaces cannot drift.
+describe('cardStudioIds (CONTACTDATES.1)', () => {
+  it('names each studio a card on the contact page dates a record at, once', () => {
+    const ids = cardStudioIds({
+      conversations: [{ location_id: 'loc-wa' }, { location_id: 'loc-a' }],
+      studioRows: [{ location_id: 'loc-a' }, { location_id: 'loc-b' }],
+      un1tStudios: [{ locationId: 'loc-b' }, { locationId: 'loc-u' }],
+      cancellationLink: { location_id: 'loc-cf' },
+      person: { accounts: [{ locationId: 'loc-p' }, { locationId: null }] },
+      consultRows: [[{ location_id: 'loc-k' }], [{ location_id: 'loc-g' }], null, [{ location_id: 'loc-a' }]],
+    })
+    expect(ids.sort()).toEqual(['loc-a', 'loc-b', 'loc-cf', 'loc-g', 'loc-k', 'loc-p', 'loc-u', 'loc-wa'])
+  })
+
+  it('nothing handed over, or rows with no studio, add nothing', () => {
+    expect(cardStudioIds()).toEqual([])
+    expect(cardStudioIds({ conversations: null, studioRows: [{ location_id: null }], un1tStudios: undefined, cancellationLink: null, person: null, consultRows: null })).toEqual([])
+  })
+})
+
+describe('timelineStudioIds (TIMELINEZONE.1)', () => {
+  it('names each studio a note or an activity was filed at, once', () => {
+    const notes = [{ id: 'n1', location_id: 'loc-a' }, { id: 'n2', location_id: 'loc-b' }]
+    const activities = [{ id: 'a1', location_id: 'loc-b' }, { id: 'a2', location_id: 'loc-c' }]
+    expect(timelineStudioIds({ notes, activities }).sort()).toEqual(['loc-a', 'loc-b', 'loc-c'])
+  })
+
+  it("adds the studios of a grouped person's merged rows", () => {
+    const person = { timeline: [{ locationId: 'loc-d' }, { locationId: 'loc-a' }, { locationId: null }] }
+    expect(timelineStudioIds({ notes: [{ id: 'n1', location_id: 'loc-a' }], activities: [], person }).sort()).toEqual(['loc-a', 'loc-d'])
+  })
+
+  it('a row with no studio adds nothing, and no rows means no studios', () => {
+    expect(timelineStudioIds({ notes: [{ id: 'n1', location_id: null }], activities: [{ id: 'a1' }] })).toEqual([])
+    expect(timelineStudioIds({ notes: null, activities: undefined, person: null })).toEqual([])
+    expect(timelineStudioIds()).toEqual([])
   })
 })
 
