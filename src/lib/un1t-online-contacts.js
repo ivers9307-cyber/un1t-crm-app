@@ -43,9 +43,14 @@ function reasonOf(error) {
  * @param {string} args.organizationId
  * @param {Array<object>} args.clients  raw un1t.online client rows
  * @param {string} args.now          ISO timestamp for un1t_synced_at
- * @returns {Promise<{contactIdByUserId: Map<string,string>, contactLocationByUserId: Map<string,string|null>, newlyLinked: Array<{userId: string, contactId: string, how: 'created'|'attached', homeLocationId: string|null, remoteCreatedAt: string|null}>, counts: object, errors: Array}>}
+ * @returns {Promise<{contactIdByUserId: Map<string,string>, contactLocationByUserId: Map<string,string|null>, newlyLinked: Array<{userId: string, contactId: string, how: 'created'|'attached', homeLocationId: string|null, remoteCreatedAt: string|null}>, counts: object, errors: Array, failedUserIds: Set<string>}>}
  *   contactLocationByUserId is the resolved contact's OWN location_id, which
  *   differs from `locationId` when the client was linked to another studio's contact.
+ *   failedUserIds (KEEPLINK.1) names the clients whose lookup FAILED: a contacts
+ *   read or write error, counted in counts.failed. Their contact is unknown this
+ *   run, never "none", so the sync keeps the link their mirror rows already hold.
+ *   A decided answer (a conflict, an ambiguous email) is not a failure, and a
+ *   client with no id is not named (it has no rows to keep).
  */
 export async function resolveUn1tContacts(db, { locationId, organizationId, clients, now }) {
   const contactIdByUserId = new Map()
@@ -68,8 +73,10 @@ export async function resolveUn1tContacts(db, { locationId, organizationId, clie
   // `extra` carries the candidate contact(s) when the resolver knew them
   // (contact_id, or contact_ids for an ambiguous email), so the sync can
   // spare that contact's membership even when its un1t_user_id is not set.
+  const failedUserIds = new Set()
   const fail = (userId, reason, extra = {}) => {
     counts.failed += 1
+    if (userId != null) failedUserIds.add(String(userId))
     errors.push({ un1t_user_id: userId, reason, ...extra })
   }
 
@@ -213,7 +220,7 @@ export async function resolveUn1tContacts(db, { locationId, organizationId, clie
     contactLocationByUserId.set(userId, locationId)
   }
 
-  return { contactIdByUserId, contactLocationByUserId, newlyLinked, counts, errors }
+  return { contactIdByUserId, contactLocationByUserId, newlyLinked, counts, errors, failedUserIds }
 }
 
 async function updateContact(db, contact, fields, { now, attach, userId }) {

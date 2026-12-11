@@ -26,7 +26,13 @@
 //      off by the page cap, or a row from another studio refuses the whole
 //      run with nothing written (the mirror is never half one pull and half
 //      the last).
-//   5. Resolve un1t.online clients to org-scoped contacts (Task 4).
+//   5. Resolve un1t.online clients to org-scoped contacts (Task 4). A client
+//      whose lookup FAILED (a contacts read or write error, never a decided
+//      conflict or ambiguous email) keeps, on every mirror row, the contact
+//      its un1t_clients row named just before the lookup (KEEPLINK.1).
+//      Those links are read before any contact or mirror row is written,
+//      and a failed read stops the run ('db'). Step 7 acts on this run's
+//      answers alone, never on a kept link.
 //   6. Upsert the seven un1t_* tables in chunks of 200. The first failed
 //      upsert stops the run ('db'); later tables wait for the next run.
 //      The events are then projected into class_occurrences (UN1TCLASS.2;
@@ -403,6 +409,20 @@ export async function runUn1tSync(db, locationId, { clientFactory = createUn1tCl
     }
     const organizationId = loc.organization_id
 
+    // KEEPLINK.1 — the contact each client row at this studio names now, read
+    // before any contact or mirror row is written. The lookup below writes
+    // contacts (a new member's contact, an attach by email), and the signups
+    // step (7c) starts a new member's sequences only on the run that made
+    // their contact, so this read must not add a stop between the two. A
+    // failed read stops the run here, before the lookup; the next run
+    // retries. (A failed write in step 6 or read in step 7 still stops a run
+    // between them: an older gap.)
+    const stored = await readStoredLinks(db, locationId)
+    if (stored.error) {
+      const msg = `un1t.online sync failed reading the contact links the mirror holds: ${stored.error}`
+      return failure('db', msg, errorPatch(msg, tokenFields))
+    }
+
     const resolved = await resolveUn1tContacts(db, {
       locationId,
       organizationId,
@@ -412,7 +432,32 @@ export async function runUn1tSync(db, locationId, { clientFactory = createUn1tCl
     counts.contacts = resolved.counts
     // un1t user ids and reasons only: no names or emails in the run row.
     counts.contact_errors = (resolved.errors || []).slice(0, 20)
+    // This run's answers alone: memberships and the relationship rows (step 7)
+    // read contacts through contactIdOf, the marketing preferences (5b) and the
+    // signups (7c) the resolver's own maps. None of them sees a kept link.
     const contactIdOf = (userId) => (userId == null ? null : resolved.contactIdByUserId.get(String(userId)) ?? null)
+
+    // KEEPLINK.1 — the contact a MIRROR row names. A client whose lookup failed
+    // this run (a contacts read or write error) has an unknown contact, not
+    // "no contact": every mirror row of it keeps the contact its un1t_clients
+    // row named just before the lookup (read above). Only a client the run decided
+    // has no contact (a conflict, an ambiguous email) is written with none, and
+    // a client new to the mirror has no link to keep. Before this, one failed
+    // lookup unlinked all of a member's rows for a pull, and the pipeline board
+    // read a member who had once filled in the website form as a new enquiry.
+    const failedUserIds = resolved.failedUserIds instanceof Set ? resolved.failedUserIds : new Set()
+    if (failedUserIds.size > 0) {
+      const kept = [...failedUserIds].filter((key) => stored.byUserId.has(key)).length
+      counts.links_kept = kept
+      logWarn('un1t-online-sync', 'contact lookup failed for some clients; their mirror rows keep the links they held', {
+        locationId, failed: failedUserIds.size, kept,
+      })
+    }
+    const mirrorContactIdOf = (userId) => {
+      if (userId == null) return null
+      const key = String(userId)
+      return resolved.contactIdByUserId.get(key) ?? (failedUserIds.has(key) ? stored.byUserId.get(key) ?? null : null)
+    }
 
     // 5b. A client linked to ANOTHER studio's contact has no marketing-
     // preferences row here, and a missing row means no send (UN1TDUAL.3).
@@ -440,7 +485,7 @@ export async function runUn1tSync(db, locationId, { clientFactory = createUn1tCl
       for (const apiRow of pulled[spec.list]) {
         const row = spec.map(apiRow, { locationId, now: nowIso })
         if (!row) continue
-        if (spec.contact) row.contact_id = contactIdOf(row.un1t_user_id)
+        if (spec.contact) row.contact_id = mirrorContactIdOf(row.un1t_user_id)
         rows.push(row)
       }
       const unique = dedupeBy(rows, spec.key)
@@ -598,6 +643,31 @@ export async function runUn1tSync(db, locationId, { clientFactory = createUn1tCl
     firstError: null,
     connectionPatch: { status: 'connected', last_ok_at: nowIso, last_error: warning, ...tokenFields },
   })
+}
+
+/**
+ * KEEPLINK.1 — the contact every client row at this studio names now
+ * (un1t_clients.contact_id), by un1t user id, read in 1,000-row pages. A row
+ * with no contact is left out. Returns
+ * { byUserId: Map<string, string>, error: string|null }.
+ */
+async function readStoredLinks(db, locationId) {
+  const byUserId = new Map()
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db
+      .from('un1t_clients')
+      .select('un1t_user_id, contact_id')
+      .eq('location_id', locationId)
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1)
+    if (error) return { byUserId, error: messageOf(error) }
+    const rows = Array.isArray(data) ? data : []
+    for (const row of rows) {
+      if (row?.un1t_user_id != null && row.contact_id != null) byUserId.set(String(row.un1t_user_id), row.contact_id)
+    }
+    if (rows.length < PAGE) break
+  }
+  return { byUserId, error: null }
 }
 
 /**

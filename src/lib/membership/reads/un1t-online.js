@@ -724,10 +724,11 @@ function mergeClients(rows) {
  *   - an account missing from the latest pull, but not yet from a day of
  *     completed pulls;
  *   - a holder whose own pointer (contacts.un1t_user_id) names a client row
- *     here that is not linked to them: the sync writes a row with no contact
- *     for one pull when its contact lookup fails, and a member must never be
- *     read as a new enquiry, or judged from an older dead account, because of
- *     it.
+ *     here that is not linked to them: when its contact lookup fails, the
+ *     sync keeps the link the row held (KEEPLINK.1), but a row with none to
+ *     keep is written with no contact for that pull, and a member must never
+ *     be read as a new enquiry, or judged from an older dead account, because
+ *     of it.
  * Nobody is answered because of a card they do not hold, and a caller that
  * passes no cardHolders (the trial-done runner, the board's date restamp) gets
  * the answer it always had. Anything but a Map is refused: read as "nobody
