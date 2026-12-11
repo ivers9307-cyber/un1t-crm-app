@@ -40,6 +40,38 @@ export function isPaidPack(t, productsById, paidTrialProductIds = EMPTY_IDS) {
     && !isPaidTrialTx(t, paidTrialProductIds)
 }
 
+/**
+ * PACKSIZE.1 — a class pack is this many classes or more (Richard, 30 Nov
+ * 2026: "packs of 5 or more only"). A single class credit, or any pack smaller
+ * than this, is a purchase ("bought anything") but not a class pack.
+ */
+export const MIN_PACK_CLASSES = 5
+
+/**
+ * A class pack BOUGHT on un1t.online: a paid pack (isPaidPack: never a free or
+ * paid trial, never free credits, never refunded) of MIN_PACK_CLASSES classes
+ * or more. The one definition, read by the audience filter
+ * (audience-fact-loaders.js) and by the pipeline boards (PACKCONVERT.1).
+ *
+ * When the size cannot be read (the product was deleted upstream, or carries
+ * no finite positive credits_per_period) the caller says which way the doubt
+ * goes: `unknownSizeCounts` true (the default) for the audience filter, which
+ * exists to keep a recent buyer OUT of a send; false for a board, which never
+ * moves anyone on an unknown.
+ */
+export function isClassPackPurchase(t, productsById, paidTrialProductIds = EMPTY_IDS, { unknownSizeCounts = true } = {}) {
+  if (!isPaidPack(t, productsById, paidTrialProductIds)) return false
+  const size = Number(productOf(productsById, t.product_id)?.credits_per_period)
+  if (!Number.isFinite(size) || size <= 0) return unknownSizeCounts === true
+  return size >= MIN_PACK_CLASSES
+}
+
+/** The offers page's category for a class pack (sale_offers.category). */
+export const OFFER_CLASS_PACK_CATEGORY = 'class_pack'
+
+/** An offer_purchases row, read with its `sale_offers(category)`, that sold a class pack. */
+export const isClassPackOffer = (row) => row?.sale_offers?.category === OFFER_CLASS_PACK_CATEGORY
+
 /** The paid-trial product ids in a location's settings jsonb (strings, trimmed, non-empty). Pure. */
 export function paidTrialIdsFromSettings(settings) {
   const list = settings?.pipelines?.paid_trial?.un1t_product_ids

@@ -427,6 +427,95 @@ describe('freshCutoff', () => {
   })
 })
 
+// FRESHCLOCK.1 — un1t_clients is the one freshness table the CRM also writes:
+// the row of an account it creates carries the CRM's own time, later than every
+// row the last pull returned. So the clients line is drawn from the start of
+// the last COMPLETED pull (un1t_sync_runs, status 'ok') whenever the table's
+// newest stamp is later than that.
+describe('FRESHCLOCK.1 — freshCutoff: the clients line follows the last completed pull', () => {
+  const EARLIER = '2026-10-17T11:20:00.000Z'
+  const PULL = '2026-10-17T11:35:00.000Z' // the latest completed pull began here and stamped every row it returned
+  const MADE = '2026-10-17T11:47:00.000Z' // the CRM created an account twelve minutes later
+  const NEXT = '2026-10-17T11:50:00.000Z' // the pull after it
+  const tenBefore = (iso) => new Date(Date.parse(iso) - 10 * 60_000).toISOString()
+  const row = (iso, over = {}) => ({ location_id: HATCH, synced_at: iso, ...over })
+  const madeByCrm = () => row(MADE, { crm_written_at: MADE })
+  const run = (at, over = {}) => ({ location_id: HATCH, status: 'ok', started_at: at, ...over })
+  const clientsLine = (seedTables, opts) => freshCutoff(makeDb(seedTables, opts).db, 'un1t_clients', HATCH)
+
+  it('a row the CRM stamped after the last completed pull does not move the line', async () => {
+    expect(await clientsLine({
+      un1t_clients: [row(PULL), row(PULL), madeByCrm()],
+      un1t_sync_runs: [run(EARLIER), run(PULL)],
+    })).toBe(tenBefore(PULL))
+  })
+
+  it('a pull still writing, or one that failed part-way, does not move the line', async () => {
+    for (const status of ['running', 'error']) {
+      expect(await clientsLine({
+        un1t_clients: [row(PULL), row(NEXT)], // the unfinished pull has stamped one row and not the other
+        un1t_sync_runs: [run(PULL), run(NEXT, { status })],
+      }), status).toBe(tenBefore(PULL))
+    }
+  })
+
+  it('once a pull completes, the line is its own', async () => {
+    expect(await clientsLine({
+      un1t_clients: [row(PULL), row(NEXT)],
+      un1t_sync_runs: [run(PULL), run(NEXT)],
+    })).toBe(tenBefore(NEXT))
+  })
+
+  it('a completed pull that returned no client rows does not put every account behind the line', async () => {
+    expect(await clientsLine({
+      un1t_clients: [row(PULL), row(PULL)],
+      un1t_sync_runs: [run(PULL), run(NEXT)],
+    })).toBe(tenBefore(PULL))
+  })
+
+  it('with no completed pull on record the newest stamp decides, as it did before', async () => {
+    for (const runs of [[], [run(PULL, { status: 'running' })], [run(PULL, { status: 'error' })]]) {
+      expect(await clientsLine({ un1t_clients: [row(PULL), madeByCrm()], un1t_sync_runs: runs }), String(runs[0]?.status)).toBe(tenBefore(MADE))
+    }
+  })
+
+  it('another studio\'s completed pull is never this studio\'s clock', async () => {
+    expect(await clientsLine({
+      un1t_clients: [row(PULL), madeByCrm()],
+      un1t_sync_runs: [run(PULL), run(NEXT, { location_id: STILLORGAN })],
+    })).toBe(tenBefore(PULL))
+  })
+
+  it('reads the run log once: completed runs only, newest first, one row, at this studio', async () => {
+    const { db, log } = makeDb({ un1t_clients: [row(PULL)], un1t_sync_runs: [run(PULL)] })
+    await freshCutoff(db, 'un1t_clients', HATCH)
+    const runReads = log.filter((q) => q.table === 'un1t_sync_runs')
+    expect(runReads).toHaveLength(1)
+    expect(runReads[0]).toMatchObject({ cols: 'started_at', order: 'started_at', range: [0, 0] })
+    expect(runReads[0].filters).toContainEqual(['eq', 'location_id', HATCH])
+    expect(runReads[0].filters).toContainEqual(['eq', 'status', 'ok'])
+  })
+
+  it('an unreadable run log throws: unknown is never "the newest stamp will do"', async () => {
+    await expect(clientsLine({ un1t_clients: [row(PULL), madeByCrm()], un1t_sync_runs: [run(PULL)] }, { fail: ['un1t_sync_runs'] }))
+      .rejects.toThrow('un1t_sync_runs boom')
+  })
+
+  it('with no client row there is no line, and the run log is not read', async () => {
+    const { db, log } = makeDb({ un1t_sync_runs: [run(PULL)] })
+    expect(await freshCutoff(db, 'un1t_clients', HATCH)).toBeNull()
+    expect(log.some((q) => q.table === 'un1t_sync_runs')).toBe(false)
+  })
+
+  it('the other three tables never read the run log: the sync is their only writer', async () => {
+    for (const table of ['un1t_subscriptions', 'un1t_invoices', 'un1t_events']) {
+      const { db, log } = makeDb({ [table]: [row(PULL), row(MADE)], un1t_sync_runs: [run(PULL)] })
+      expect(await freshCutoff(db, table, HATCH), table).toBe(tenBefore(MADE))
+      expect(log.some((q) => q.table === 'un1t_sync_runs'), table).toBe(false)
+    }
+  })
+})
+
 // ---------------------------------------------------------------------------
 // HATCHPIPE.2 — pastDue and paymentsFor
 // ---------------------------------------------------------------------------
@@ -801,7 +890,8 @@ describe('pipelineInputs and trialEligibility', () => {
       const { db, log } = makeDb(world())
       await un1tOnlineReads.pipelineInputs(db, HATCH, { now: NOW.getTime() })
       const tables = new Set(log.map((q) => q.table))
-      expect([...tables].sort()).toEqual(['contact_pipeline_dismissals', 'contact_studios', 'contacts', 'corp_promo_claims', 'un1t_bookings', 'un1t_clients', 'un1t_events', 'un1t_products', 'un1t_subscriptions', 'un1t_transactions', 'un1t_write_events'])
+      // FRESHCLOCK.1 — and the sync's own run log, for the clients clock.
+      expect([...tables].sort()).toEqual(['contact_pipeline_dismissals', 'contact_studios', 'contacts', 'corp_promo_claims', 'un1t_bookings', 'un1t_clients', 'un1t_events', 'un1t_products', 'un1t_subscriptions', 'un1t_sync_runs', 'un1t_transactions', 'un1t_write_events'])
       for (const q of log.filter((x) => x.table !== 'contacts')) {
         expect(q.filters, q.table).toContainEqual(['eq', 'location_id', HATCH])
       }
@@ -918,7 +1008,8 @@ describe('pipelineInputs and trialEligibility', () => {
     it('a studio with no client rows is an empty answer', async () => {
       const { db } = makeDb({})
       // HATCH39 — an empty studio (no contacts either) is an empty answer with form_only 0.
-      expect(await un1tOnlineReads.pipelineInputs(db, HATCH)).toEqual({ success: true, data: { contacts: [], snapshots: new Map(), evidence: new Map(), unlinked: 0, skipped_no_contact: 0, form_only: 0 } })
+      // OPENCARD.1 — and card_only 0 (nobody answered only because they hold a card), nobody in account_gone or card_waiting.
+      expect(await un1tOnlineReads.pipelineInputs(db, HATCH)).toEqual({ success: true, data: { contacts: [], snapshots: new Map(), evidence: new Map(), unlinked: 0, skipped_no_contact: 0, form_only: 0, card_only: 0, account_gone: new Set(), card_waiting: new Set() } })
     })
 
     it('refuses a missing location without querying', async () => {
@@ -1682,6 +1773,385 @@ describe('HATCH39 — form-only requires a public-form touch', () => {
     const out = await un1tOnlineReads.pipelineInputs(db, HATCH, { now: NOW.getTime() })
     expect(out.data.contacts.map((c) => c.id)).toEqual(['c-form'])
     expect(out.data.form_only).toBe(1)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// OPENCARD.1 — the holders of open cards. The board pass hands pipelineInputs
+// every contact holding an open card on a running board (`cardHolders`:
+// contact id → when their newest card was opened). A holder who is on neither
+// of the two lists above joins the people it answers, so the pass places the
+// card instead of skipping it for ever.
+// ---------------------------------------------------------------------------
+describe('OPENCARD.1 — pipelineInputs: card holders on neither list', () => {
+  const GONE = '2026-09-01T10:00:00.000Z' // a row no pull has returned since: gone from un1t.online
+  const OPENED = '2026-10-14T09:00:00.000Z' // the card was opened three days ago
+  const SIGNED_UP = '2026-03-01T10:00:00.000Z'
+  const client = (over = {}) => ({
+    id: over.un1t_user_id ?? 'u1', location_id: HATCH, un1t_user_id: 'u1', contact_id: 'c1', credit_balance: 0,
+    credit_unlimited: false, last_attended_at: null, remote_created_at: '2026-01-05T10:00:00Z', synced_at: SYNCED, ...over,
+  })
+  const goneClient = (over = {}) => client({ un1t_user_id: 'u-gone', contact_id: 'c-gone', remote_created_at: SIGNED_UP, synced_at: GONE, ...over })
+  const contact = (over = {}) => ({ id: 'c1', name: 'Robin', email: 'robin@example.test', location_id: HATCH, pipeline_dismissed_at: null, last_lead_source_at: null, created_at: '2025-06-01T10:00:00Z', ...over })
+  const world = (over = {}) => ({
+    un1t_clients: [client()],
+    un1t_subscriptions: [], un1t_transactions: [], un1t_products: [], un1t_events: [], un1t_bookings: [], contact_studios: [],
+    un1t_sync_runs: RUNS,
+    contacts: [
+      contact(),
+      // filed at the sister studio (which has its own Cold press and touch on the row), no account here
+      contact({ id: 'c-away', name: 'Casey', email: 'casey@example.test', location_id: STILLORGAN, pipeline_dismissed_at: '2026-10-01T00:00:00Z', last_lead_source_at: '2026-10-16T00:00:00Z' }),
+      // this studio's own contact with no account and no public-form touch (a race signup)
+      contact({ id: 'c-race', name: 'Morgan', email: 'morgan@example.test' }),
+      // an account here that un1t.online no longer returns
+      contact({ id: 'c-gone', name: 'Jamie', email: 'jamie@example.test' }),
+    ],
+    ...over,
+  })
+  const HERE_COLD = { contact_id: 'c-away', location_id: HATCH, dismissed_at: '2026-10-15T08:00:00Z' }
+  // The sync's own run log. A completed pull stamps every row it returned with its start, so
+  // "missing from the pulls for a day" is read off the completed runs, never off a clock.
+  const DAY_AGO_PULL = '2026-10-16T11:35:00.000Z' // the newest completed pull that is a day older than the latest (SYNCED)
+  const okRun = (at, over = {}) => ({ id: `run-${at}`, location_id: HATCH, status: 'ok', started_at: at, ...over })
+  const RUNS = [okRun('2026-10-15T11:35:00.000Z'), okRun('2026-10-16T11:20:00.000Z'), okRun(DAY_AGO_PULL), okRun(SYNCED)]
+  const inputs = (db, cardHolders) => un1tOnlineReads.pipelineInputs(db, HATCH, { now: NOW.getTime(), cardHolders })
+  beforeEach(() => { vi.mocked(paidTrialProductIdsFor).mockReset(); vi.mocked(paidTrialProductIdsFor).mockResolvedValue(new Set(['paid39'])) })
+
+  it('without cardHolders nobody on neither list is added: every other caller gets the answer it had', async () => {
+    const { db } = makeDb(world({ un1t_clients: [client(), goneClient()] }))
+    const out = await un1tOnlineReads.pipelineInputs(db, HATCH, { now: NOW.getTime() })
+    expect(out.data.contacts.map((c) => c.id)).toEqual(['c1'])
+    expect(out.data.card_only).toBe(0)
+  })
+
+  it('a card holder with no account here joins as an enquiry dated from the card, whichever studio files the contact', async () => {
+    const { db } = makeDb(world({ contact_pipeline_dismissals: [HERE_COLD] }))
+    const out = await inputs(db, new Map([['c-away', OPENED], ['c-race', OPENED]]))
+    expect(out.success).toBe(true)
+    expect(out.data.contacts.map((c) => c.id).sort()).toEqual(['c-away', 'c-race', 'c1'])
+    expect(out.data.contacts.find((c) => c.id === 'c-away')).toEqual({ id: 'c-away', name: 'Casey', email: 'casey@example.test', location_id: STILLORGAN })
+    expect(out.data.card_only).toBe(2)
+    expect(out.data.form_only).toBe(0)
+    const away = out.data.snapshots.get('c-away')
+    expect(away).toMatchObject({ glofox_membership_status: 'lead', joined_at: OPENED, recent_bookings: [], last_attended_at: null })
+    // Cold is THIS studio's own press, never the home studio's; the home studio's touch is not lent.
+    expect(away.pipeline_dismissed_at).toBe('2026-10-15T08:00:00Z')
+    expect(away.last_lead_source_at).toBeNull()
+    expect(out.data.snapshots.get('c-race')).toMatchObject({ glofox_membership_status: 'lead', joined_at: OPENED, pipeline_dismissed_at: null })
+    expect(out.data.evidence.get('c-away')).toMatchObject({ client_created_at: OPENED, attended_starts: [], dismissed_at: '2026-10-15T08:00:00Z' })
+  })
+
+  it('a form-only enquiry stays one: its card does not re-date it', async () => {
+    const w = world()
+    w.contacts.push(contact({ id: 'c-form', name: 'Alex', email: 'alex@example.test', created_at: '2026-10-10T09:00:00Z', last_lead_source_at: '2026-10-10T09:00:00Z' }))
+    const out = await inputs(makeDb(w).db, new Map([['c-form', OPENED]]))
+    expect(out.data.form_only).toBe(1)
+    expect(out.data.card_only).toBe(0)
+    expect(out.data.snapshots.get('c-form').joined_at).toBe('2026-10-10T09:00:00Z')
+  })
+
+  it('a card holder whose account un1t.online no longer returns is shaped from the last rows it gave', async () => {
+    const w = world({
+      un1t_clients: [client(), goneClient({ last_attended_at: '2026-08-10T18:00:00Z' })],
+      un1t_events: [{ id: 'e1', location_id: HATCH, un1t_id: 'e1', starts_at: '2026-08-10T18:00:00Z', ends_at: '2026-08-10T19:00:00Z' }],
+      // found by its un1t user: the row carries no contact_id
+      un1t_bookings: [{ id: 'b1', location_id: HATCH, un1t_id: 'b1', un1t_user_id: 'u-gone', contact_id: null, event_id: 'e1', status: 'attended', source: 'direct', credit_charged: true, external_member_ref: null, remote_created_at: '2026-08-09T10:00:00Z' }],
+      un1t_subscriptions: [
+        // went with the account: the latest pull did not return it, so it makes no member
+        { id: 's-gone', location_id: HATCH, un1t_id: 's-gone', un1t_user_id: 'u-gone', contact_id: 'c-gone', status: 'active', paused_at: null, synced_at: GONE },
+        { id: 's-live', location_id: HATCH, un1t_id: 's-live', un1t_user_id: 'u-someone', contact_id: null, status: 'active', paused_at: null, synced_at: SYNCED },
+      ],
+      contact_studios: [{ id: 'cs1', location_id: HATCH, contact_id: 'c-gone', membership_plan: 'Monthly', membership_status: 'ended', membership_since: SIGNED_UP, membership_ended_at: '2026-08-20T00:00:00Z' }],
+    })
+    const out = await inputs(makeDb(w).db, new Map([['c-gone', OPENED]]))
+    expect(out.data.contacts.map((c) => c.id).sort()).toEqual(['c-gone', 'c1'])
+    expect(out.data.card_only).toBe(1)
+    expect(out.data.skipped_no_contact).toBe(0)
+    const s = out.data.snapshots.get('c-gone')
+    expect(s.glofox_membership_status).toBe('ex_member')
+    expect(s.joined_at).toBe(SIGNED_UP) // the account's own sign-up, never the card's date
+    expect(s.last_attended_at).toBe('2026-08-10T18:00:00Z')
+    expect(s.recent_bookings).toHaveLength(1)
+    expect(out.data.evidence.get('c-gone')).toMatchObject({ client_created_at: SIGNED_UP })
+  })
+
+  it('a gone account with no card stays out; someone with a live account is shaped from the live one alone, card or no card', async () => {
+    const w = world({
+      un1t_clients: [
+        client(),
+        // c1's older account, gone from un1t.online: left out of c1's snapshot as it is today
+        client({ un1t_user_id: 'u1-old', contact_id: 'c1', remote_created_at: '2025-01-01T00:00:00Z', synced_at: GONE }),
+        goneClient(),
+      ],
+    })
+    const out = await inputs(makeDb(w).db, new Map([['c1', OPENED]]))
+    expect(out.data.contacts.map((c) => c.id)).toEqual(['c1'])
+    expect(out.data.card_only).toBe(0)
+    expect(out.data.snapshots.get('c1').joined_at).toBe('2026-01-05T10:00:00Z')
+  })
+
+  it('a studio with no live linked account still answers its card holders, gone account and no account alike', async () => {
+    const w = world({
+      // the one live account is linked to nobody, so no one is on the first list
+      un1t_clients: [client({ un1t_user_id: 'u-nolink', contact_id: null }), goneClient()],
+      contact_pipeline_dismissals: [HERE_COLD],
+    })
+    const out = await inputs(makeDb(w).db, new Map([['c-away', OPENED], ['c-gone', OPENED]]))
+    expect(out.success).toBe(true)
+    expect(out.data.contacts.map((c) => c.id).sort()).toEqual(['c-away', 'c-gone'])
+    expect(out.data).toMatchObject({ card_only: 2, form_only: 0, unlinked: 1, skipped_no_contact: 0 })
+    expect(out.data.snapshots.get('c-away').pipeline_dismissed_at).toBe('2026-10-15T08:00:00Z')
+    expect(out.data.snapshots.get('c-gone').joined_at).toBe(SIGNED_UP)
+  })
+
+  it('with no client row anywhere, a no-account card holder costs reads of contacts and of the studio\'s Cold rows, and none of the un1t tables', async () => {
+    const { db, log } = makeDb({ contacts: world().contacts, contact_pipeline_dismissals: [HERE_COLD] })
+    const out = await inputs(db, new Map([['c-away', OPENED]]))
+    expect(out.data.contacts.map((c) => c.id)).toEqual(['c-away'])
+    expect(out.data.snapshots.get('c-away')).toMatchObject({ joined_at: OPENED, pipeline_dismissed_at: '2026-10-15T08:00:00Z' })
+    expect([...new Set(log.map((q) => q.table))].sort()).toEqual(['contact_pipeline_dismissals', 'contacts', 'un1t_clients'])
+    // and with no card holder to answer, exactly the reads it made before
+    const plain = makeDb({ contacts: world().contacts, contact_pipeline_dismissals: [HERE_COLD] })
+    await inputs(plain.db, new Map())
+    expect([...new Set(plain.log.map((q) => q.table))].sort()).toEqual(['contacts', 'un1t_clients'])
+  })
+
+  it('a card holder whose contact row cannot be read is left out; a gone account is counted with the clients that have no contact', async () => {
+    const w = world({ un1t_clients: [client(), goneClient({ contact_id: 'c-missing' })] })
+    const out = await inputs(makeDb(w).db, new Map([['c-missing', OPENED], ['c-nowhere', OPENED], [null, OPENED]]))
+    expect(out.success).toBe(true)
+    expect(out.data.contacts.map((c) => c.id)).toEqual(['c1'])
+    expect(out.data.card_only).toBe(0)
+    expect(out.data.skipped_no_contact).toBe(1)
+  })
+
+  it('reads the sync\'s run log to judge a stale account, and no other new table; contacts by id or by studio, nothing about deals', async () => {
+    const { db, log } = makeDb(world({ un1t_clients: [client(), goneClient()] }))
+    await inputs(db, new Map([['c-away', OPENED], ['c-gone', OPENED]]))
+    expect([...new Set(log.map((q) => q.table))].sort()).toEqual(['contact_pipeline_dismissals', 'contact_studios', 'contacts', 'corp_promo_claims', 'un1t_bookings', 'un1t_clients', 'un1t_events', 'un1t_products', 'un1t_subscriptions', 'un1t_sync_runs', 'un1t_transactions', 'un1t_write_events'])
+    for (const q of log.filter((x) => x.table !== 'contacts')) expect(q.filters, q.table).toContainEqual(['eq', 'location_id', HATCH])
+    // the run log: completed runs only, newest first, one row a read. Once for
+    // the clients clock (FRESHCLOCK.1), twice to find the day-ago pull.
+    const runReads = log.filter((q) => q.table === 'un1t_sync_runs')
+    expect(runReads).toHaveLength(3)
+    for (const q of runReads) {
+      expect(q.cols).toBe('started_at')
+      expect(q.filters).toContainEqual(['eq', 'status', 'ok'])
+      expect(q.range).toEqual([0, 0])
+    }
+    // and when no card holder has an account to judge, the clock's one read is all
+    const none = makeDb(world())
+    await inputs(none.db, new Map([['c-away', OPENED]]))
+    expect(none.log.filter((q) => q.table === 'un1t_sync_runs')).toHaveLength(1)
+    const contactQueries = log.filter((q) => q.table === 'contacts')
+    const SEVEN = 'id, name, email, location_id, pipeline_dismissed_at, last_lead_source_at, created_at'
+    const POINTER = 'id, un1t_user_id'
+    for (const q of contactQueries) {
+      const shape = q.filters.map((f) => [f[0], f[1]])
+      const byId = shape.length === 1 && shape[0][0] === 'in' && shape[0][1] === 'id'
+      const byStudio = shape.length === 1 && shape[0][0] === 'eq' && shape[0][1] === 'location_id'
+      expect(byId || byStudio).toBe(true)
+      // the seven named columns; or, by id only, a holder's own pointer to its un1t.online user
+      expect([SEVEN, POINTER]).toContain(q.cols)
+      if (q.cols === POINTER) expect(byId).toBe(true)
+    }
+    // by id: the people with an account, live or gone, and the one card holder filed elsewhere
+    const askedById = contactQueries.filter((q) => q.cols === SEVEN && q.filters[0][0] === 'in').flatMap((q) => q.filters[0][2])
+    expect(askedById.sort()).toEqual(['c-away', 'c-gone', 'c1'])
+    // the pointer is read only for the holders being judged: one with no linked row, one with a stale one
+    expect(contactQueries.filter((q) => q.cols === POINTER).flatMap((q) => q.filters[0][2]).sort()).toEqual(['c-away', 'c-gone'])
+  })
+
+  it('a failed read for a card holder fails the pass: the studio\'s Cold rows, the holder\'s pointer and the holder\'s own row', async () => {
+    const holders = new Map([['c-away', OPENED]])
+    const seedOnly = { contacts: world().contacts }
+    // the studio's Cold rows (on the short path they are read only for a holder filed elsewhere)
+    expect(await inputs(makeDb(seedOnly, { fail: ['contact_pipeline_dismissals'] }).db, holders))
+      .toEqual({ success: false, error: 'contact_pipeline_dismissals boom' })
+    // A contacts read BY ID that fails while the studio's own contacts read answers:
+    // `which(cols)` picks the read to fail by the columns it asked for.
+    const failingById = (which) => {
+      const { db } = makeDb(seedOnly)
+      return {
+        from: (table) => {
+          const b = db.from(table)
+          if (table !== 'contacts') return b
+          let cols = null
+          const select = b.select
+          const byIn = b.in
+          b.select = (c, o) => { cols = c; return select(c, o) }
+          b.in = (c, v) => {
+            const q = byIn(c, v)
+            if (c === 'id' && which(cols)) q.then = (res, rej) => Promise.resolve({ data: null, error: { message: 'contacts by id boom' } }).then(res, rej)
+            return q
+          }
+          return b
+        },
+      }
+    }
+    expect(await inputs(failingById((cols) => cols === 'id, un1t_user_id'), holders)).toEqual({ success: false, error: 'contacts by id boom' })
+    expect(await inputs(failingById((cols) => cols !== 'id, un1t_user_id'), holders)).toEqual({ success: false, error: 'contacts by id boom' })
+    // the sync's run log (the clients clock, FRESHCLOCK.1, and the judge of a holder's stale account): unreadable is never "not gone"
+    const stale = makeDb(world({ un1t_clients: [client(), goneClient()] }), { fail: ['un1t_sync_runs'] })
+    expect(await inputs(stale.db, new Map([['c-gone', OPENED]]))).toEqual({ success: false, error: 'un1t_sync_runs boom' })
+  })
+
+  // An account is "gone" only when it has been missing from the COMPLETED pulls for a day.
+  it('an account is gone only when a completed pull a day before the latest one had already not returned it', async () => {
+    const holders = new Map([['c-gone', OPENED]])
+    const answer = async (syncedAt) => (await inputs(makeDb(world({ un1t_clients: [client(), goneClient({ synced_at: syncedAt })] })).db, holders)).data
+    // last returned three hours before the latest pull: a hiccup, or a deletion too new to be sure of
+    let d = await answer('2026-10-17T08:50:00.000Z')
+    expect(d.contacts.map((c) => c.id)).toEqual(['c1'])
+    expect(d.account_gone).toEqual(new Set())
+    expect(d.card_waiting).toEqual(new Set(['c-gone']))
+    expect(d.card_only).toBe(0)
+    // last returned BY the day-ago pull itself: missing for a day less one pull, still waits
+    d = await answer(DAY_AGO_PULL)
+    expect(d.account_gone).toEqual(new Set())
+    expect(d.card_waiting).toEqual(new Set(['c-gone']))
+    // last returned by the pull before it: the day-ago pull and every completed pull since missed it. Gone, and answered.
+    d = await answer('2026-10-16T11:20:00.000Z')
+    expect(d.contacts.map((c) => c.id).sort()).toEqual(['c-gone', 'c1'])
+    expect(d.account_gone).toEqual(new Set(['c-gone']))
+    expect(d.card_waiting).toEqual(new Set())
+  })
+
+  it('when the sync has stopped nobody becomes gone, whatever the clock says and whatever stamp a CRM-made row carries', async () => {
+    // The last completed pull was 30 hours ago. Since then the CRM created an account,
+    // and that row is stamped with the CRM's own clock, ahead of every row the pull returned.
+    const LAST_PULL = '2026-10-16T06:00:00.000Z'
+    const PULL_BEFORE = '2026-10-15T06:00:00.000Z'
+    const MADE = '2026-10-17T11:55:00.000Z'
+    const w = world({
+      un1t_clients: [
+        client({ synced_at: LAST_PULL }),
+        // the last completed pull did not return this one: two days old by the clock, one pull by the run log
+        client({ un1t_user_id: 'u-mem', contact_id: 'c-gone', remote_created_at: SIGNED_UP, synced_at: PULL_BEFORE }),
+        client({ un1t_user_id: 'u-new', contact_id: 'c-race', synced_at: MADE, crm_written_at: MADE }),
+      ],
+      un1t_sync_runs: [okRun('2026-10-14T06:00:00.000Z'), okRun(PULL_BEFORE), okRun(LAST_PULL)],
+    })
+    const out = await inputs(makeDb(w).db, new Map([['c1', OPENED], ['c-gone', OPENED], ['c-race', OPENED]]))
+    // FRESHCLOCK.1 — the CRM-made row does not move the clients line: the account the last
+    // completed pull returned is still one of the pass's people, and so is the new one,
+    expect(out.data.contacts.map((c) => c.id).sort()).toEqual(['c-race', 'c1'])
+    // and the account that pull missed waits for the sync: not gone, however long ago that was.
+    expect(out.data.account_gone).toEqual(new Set())
+    expect(out.data.card_waiting).toEqual(new Set(['c-gone']))
+    expect(out.data.card_only).toBe(0)
+  })
+
+  it('a pull that has not completed (still writing, or failed part-way) makes nobody gone, and hides nobody the last completed pull returned', async () => {
+    // The sync was down for 25 hours. The first run back has stamped Robin's row and not the others: not a completed pull.
+    const BEFORE_OUTAGE = '2026-10-16T10:45:00.000Z'
+    const PULL_BEFORE = '2026-10-15T10:30:00.000Z'
+    for (const status of ['running', 'error']) {
+      const w = world({
+        un1t_clients: [
+          client({ synced_at: SYNCED }),
+          // returned by the last completed pull; the unfinished run has not reached it
+          client({ un1t_user_id: 'u-race', contact_id: 'c-race', synced_at: BEFORE_OUTAGE }),
+          // missed by the last completed pull: two days behind the newest stamp, one pull behind by the run log
+          client({ un1t_user_id: 'u-mem', contact_id: 'c-gone', remote_created_at: SIGNED_UP, synced_at: PULL_BEFORE }),
+        ],
+        un1t_sync_runs: [okRun(PULL_BEFORE), okRun(BEFORE_OUTAGE), okRun(SYNCED, { status })],
+      })
+      const out = await inputs(makeDb(w).db, new Map([['c-race', OPENED], ['c-gone', OPENED]]))
+      // FRESHCLOCK.1 — the unfinished run does not move the clients line,
+      expect(out.data.contacts.map((c) => c.id).sort(), status).toEqual(['c-race', 'c1'])
+      // and the account the last completed pull missed is not gone: the unfinished run is no pull to count from.
+      expect(out.data.account_gone, status).toEqual(new Set())
+      expect(out.data.card_waiting, status).toEqual(new Set(['c-gone']))
+    }
+  })
+
+  it('with no completed pull on record, or less than a day of them, nobody is gone', async () => {
+    for (const runs of [[], [okRun(SYNCED)], [okRun('2026-10-17T06:00:00.000Z'), okRun(SYNCED)]]) {
+      const w = world({ un1t_clients: [client(), goneClient()], un1t_sync_runs: runs })
+      const out = await inputs(makeDb(w).db, new Map([['c-gone', OPENED]]))
+      expect(out.data.account_gone, String(runs.length)).toEqual(new Set())
+      expect(out.data.card_waiting, String(runs.length)).toEqual(new Set(['c-gone']))
+    }
+  })
+
+  it('a holder with two accounts is gone only when both are', async () => {
+    const w = world({
+      un1t_clients: [
+        client(),
+        goneClient(), // long gone
+        goneClient({ un1t_user_id: 'u-gone-2', synced_at: '2026-10-17T08:50:00.000Z' }), // three hours behind the latest pull
+      ],
+    })
+    const out = await inputs(makeDb(w).db, new Map([['c-gone', OPENED]]))
+    expect(out.data.account_gone).toEqual(new Set())
+    expect(out.data.card_waiting).toEqual(new Set(['c-gone']))
+    // both long gone: one person, answered once
+    w.un1t_clients[2] = goneClient({ un1t_user_id: 'u-gone-2', synced_at: '2026-09-15T10:00:00.000Z' })
+    const both = await inputs(makeDb(w).db, new Map([['c-gone', OPENED]]))
+    expect(both.data.account_gone).toEqual(new Set(['c-gone']))
+    expect(both.data.contacts.filter((c) => c.id === 'c-gone')).toHaveLength(1)
+  })
+
+  it('an old dead account beside a live one whose link was dropped for a pull: the holder waits, never judged from the dead account', async () => {
+    const w = world({
+      un1t_clients: [
+        client(),
+        goneClient(), // the holder's old account: long gone, still linked to them
+        client({ un1t_user_id: 'u-live', contact_id: null }), // their live account: this pull could not look its contact up
+      ],
+    })
+    // the contact's own pointer names the live account
+    w.contacts = w.contacts.map((c) => (c.id === 'c-gone' ? { ...c, un1t_user_id: 'u-live' } : c))
+    const out = await inputs(makeDb(w).db, new Map([['c-gone', OPENED]]))
+    expect(out.data.contacts.map((c) => c.id)).toEqual(['c1'])
+    expect(out.data.account_gone).toEqual(new Set())
+    expect(out.data.card_waiting).toEqual(new Set(['c-gone']))
+    // a pointer that names the dead account itself is no second account: gone
+    w.contacts = w.contacts.map((c) => (c.id === 'c-gone' ? { ...c, un1t_user_id: 'u-gone' } : c))
+    const gone = await inputs(makeDb(w).db, new Map([['c-gone', OPENED]]))
+    expect(gone.data.account_gone).toEqual(new Set(['c-gone']))
+    expect(gone.data.card_waiting).toEqual(new Set())
+  })
+
+  it('a client row that lost its contact link for one pull is still an account: its holder waits, and is never made an enquiry', async () => {
+    const w = world({
+      // the sync could not look this client's contact up, so this pull wrote the row with no contact
+      un1t_clients: [client(), client({ un1t_user_id: 'u-mem', contact_id: null })],
+    })
+    w.contacts = w.contacts.map((c) => {
+      // the contact's own pointer still names that account
+      if (c.id === 'c-race') return { ...c, un1t_user_id: 'u-mem' }
+      // this pointer names a un1t.online user with no client row at THIS studio: no account here
+      if (c.id === 'c-away') return { ...c, un1t_user_id: 'u-elsewhere' }
+      return c
+    })
+    const out = await inputs(makeDb(w).db, new Map([['c-race', OPENED], ['c-away', OPENED]]))
+    expect(out.data.contacts.map((c) => c.id).sort()).toEqual(['c-away', 'c1'])
+    expect(out.data.card_waiting).toEqual(new Set(['c-race']))
+    expect(out.data.card_only).toBe(1)
+    expect(out.data.unlinked).toBe(1)
+  })
+
+  it('names the people it answered from a gone account (account_gone), and nobody else', async () => {
+    const w = world({ un1t_clients: [client(), goneClient()], contact_pipeline_dismissals: [HERE_COLD] })
+    const out = await inputs(makeDb(w).db, new Map([['c1', OPENED], ['c-away', OPENED], ['c-gone', OPENED]]))
+    expect(out.data.contacts.map((c) => c.id).sort()).toEqual(['c-away', 'c-gone', 'c1'])
+    // not the live account, and not the card holder with no account at all
+    expect(out.data.account_gone).toEqual(new Set(['c-gone']))
+    expect(out.data.card_waiting).toEqual(new Set())
+    // nobody, when nobody holds a card: on the long path and on the short one
+    expect((await inputs(makeDb(w).db, new Map())).data.account_gone).toEqual(new Set())
+    expect((await inputs(makeDb({ contacts: world().contacts }).db, new Map([['c-away', OPENED]]))).data.account_gone).toEqual(new Set())
+    // and a gone account whose contact row cannot be read is not named: nobody was answered
+    const missing = world({ un1t_clients: [client(), goneClient({ contact_id: 'c-missing' })] })
+    expect((await inputs(makeDb(missing).db, new Map([['c-missing', OPENED]]))).data.account_gone).toEqual(new Set())
+  })
+
+  it('refuses a cardHolders that is not a Map rather than answer as if nobody held a card', async () => {
+    const { db, log } = makeDb(world())
+    expect(await inputs(db, ['c-away'])).toEqual({ success: false, error: 'cardHolders must be a Map' })
+    expect(log).toHaveLength(0)
   })
 })
 

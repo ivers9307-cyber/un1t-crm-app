@@ -23,7 +23,7 @@ import { matchProgrammeSignal, programmeClaimLive } from '../../shared/pipelines
 import { BOARD_KEYS, CLAIM_BOARD_MODULES, OFFER_MODULES } from '../../shared/pipelines/router.js'
 import {
   loadOfferClaimsForContact, readMembershipSource, UN1T_MEMBERSHIP_SOURCES,
-  offerPurchaseEntries, withoutOfferPurchases, liveTrialPurchaseOffer, liveTrialPurchaseOfferFromPurchases,
+  offerPurchaseEntries, withoutOfferPurchases, liveTrialPurchaseOffer, liveTrialPurchaseOfferFromPurchases, liveOfferClaim,
 } from './pipeline-offer-claims.js'
 
 export const PROGRAMME_RULES_PATH = Object.freeze(['pipelines', 'programmes'])
@@ -473,4 +473,44 @@ export async function loadPackGuardForContact(db, { locationId, contactId, conta
   const boardsRes = await loadBoardsForLocation(db, locationId)
   if (!boardsRes.ok) return { ok: false, reason: boardsRes.reason }
   return { ok: true, live: liveTrialPurchaseOfferFromPurchases(res.purchases, offerBoardRows(boardsRes.boards), contact, now) }
+}
+
+/**
+ * PROMOSTAMP.1 — the Class Pack guard for an OFFER's credits, on both sync
+ * paths (Richard, 11 Dec 2026: "Clear false stamps"). Does an enabled `offer`
+ * board at the studio hold a LIVE claim over this person, whatever its way in
+ * (a free promo, a lead source, a Glofox plan, a tag, a paid trial), baselined
+ * or not? While it does, the person's credits are the offer's and the
+ * write-once pack_customer_at stamp waits: a free promo's five credits stamped
+ * 29 Open Week claimants at Stillorgan within a day of their claim, and a
+ * stamp outranks the Cold button for good.
+ *
+ * The window is the claim's whole life on its board (the offer's days, then
+ * the board's quiet days from the last class or payment), the rule the €39
+ * trial already has. It is not the promo's own expiry: Glofox kept Open Week
+ * credits active past it.
+ *
+ * Asked only when the stamp would otherwise be made, so the extra reads fall
+ * on a non-member holding 4 or more credits with no stamp and no live paid
+ * trial. `boards` is the studio's enabled boards when the caller already holds
+ * them (a placement's), else they are read here. An `offer_un1t` board is the
+ * hourly un1t.online pass's alone, as in loadPlacementClaims. Never records a
+ * claim (the placement paths do). Any failed read is { ok: false } and the
+ * caller makes no stamp this sync.
+ *
+ * @returns {Promise<{ ok: true, live: boolean } | { ok: false, reason: string }>}
+ */
+export async function loadOfferPackGuardForContact(db, { locationId, contactId, contact, boards = null, now = Date.now() }) {
+  let rows = boards
+  if (!Array.isArray(rows)) {
+    const boardsRes = await loadBoardsForLocation(db, locationId)
+    if (!boardsRes.ok) return { ok: false, reason: boardsRes.reason }
+    rows = boardsRes.boards
+  }
+  const offerRows = offerBoardRows(rows).filter((b) => b.module !== 'offer_un1t')
+  if (offerRows.length === 0) return { ok: true, live: false }
+  const person = { ...(contact || {}), id: contactId }
+  const res = await loadOfferClaimsForContact(db, { locationId, boards: offerRows, contact: person, now, write: false })
+  if (!res.ok) return { ok: false, reason: res.reason }
+  return { ok: true, live: liveOfferClaim(res.offers, offerRows, person, now) }
 }

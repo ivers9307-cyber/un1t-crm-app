@@ -8,7 +8,7 @@ import { computeMrr } from '@shared/studio-kpi-math'
 import { pctDelta } from '@shared/dashboard-metrics'
 import { dayStrIn } from '@/lib/location-time'
 import { RETRY_NET_WINDOW_DAYS } from '@/lib/glofox-arrears'
-import { isTrialProduct, isPaidTrialTx, isPaidPack, UN1T_MEMBER_STATUSES, isActiveSub, packHolderIds } from '@/lib/pack-purchase-rules'
+import { isTrialProduct, isPaidTrialTx, isPaidPack, isClassPackPurchase, UN1T_MEMBER_STATUSES, isActiveSub, packHolderIds } from '@/lib/pack-purchase-rules'
 
 // The first un1t.online sync (UN1TSYNC.1). The sync only learned to END a
 // membership from this day, so an earlier month has no cancellation
@@ -744,6 +744,35 @@ export function shapePipelineSnapshot({
 
   const owned = locationId != null && contact?.location_id != null && contact.location_id === locationId
 
+  // PACKCONVERT.1 — the class packs this person BOUGHT here, oldest first: the
+  // audience filter's definition (isClassPackPurchase: paid, not refunded,
+  // never a free or paid trial, five classes or more), except that a pack
+  // whose size cannot be read is left out: a board never moves anyone to
+  // Converted on an unknown. Free promo credits are not transactions at all.
+  const packsBoughtAt = transactions
+    .filter((t) => isClassPackPurchase(t, productsById, paidTrialProductIds, { unknownSizeCounts: false })
+      && msOf(t.remote_created_at) != null)
+    .map((t) => t.remote_created_at)
+    .sort((a, b) => msOf(a) - msOf(b))
+  // The conversion date classifyContact reads. A subscriber's is their first
+  // sub_initial sale, as before. Someone who never subscribed converted when
+  // they bought their first class pack, so a pack buyer holding credits
+  // (credit_member) passes through Converted as a new member does, instead of
+  // going straight to the Member pile.
+  //
+  // Only for someone who has NEVER held a membership here. A member who buys a
+  // pack, a member with no first sale on file who later cancels, and an
+  // ex-member who comes back and buys one were customers already ("a member
+  // who rejoins is not a second sale", firstSales): for them nothing changes,
+  // and classifyContact reads ever_member to leave its pack rule out. The
+  // boards that judge ONE trial (paid-trial.js, offer.js) still read the list.
+  const everMember = status === 'member'
+    || freshSubs.some((s) => s && lower(s.status) !== 'trialing')
+    || memberships.some((m) => m && (m.source == null || m.source === 'un1t_online_api'))
+    || transactions.some((t) => typeof t?.type === 'string' && t.type.startsWith('sub_'))
+  const firstSaleAt = firstSales(transactions.filter(Boolean))[0]?.remote_created_at ?? null
+  const convertedAt = firstSaleAt ?? (everMember ? null : (packsBoughtAt[0] ?? null))
+
   return {
     glofox_membership_status: status,
     glofox_membership_state: null,
@@ -756,8 +785,10 @@ export function shapePipelineSnapshot({
     created_at: null,
     trial_credits_remaining: trialCreditsRemaining,
     recent_bookings: recentBookings,
-    converted_at: firstSales(transactions.filter(Boolean))[0]?.remote_created_at ?? null,
+    converted_at: convertedAt,
     pack_customer_at: earliestOf(transactions.filter((t) => isPaidPack(t, productsById, paidTrialProductIds)).map((t) => t.remote_created_at)),
+    packs_bought_at: packsBoughtAt,
+    ever_member: everMember,
     pipeline_dismissed_at: dismissalAtStudio(contact, locationId, studioDismissedAt),
     last_lead_source_at: owned ? (contact.last_lead_source_at ?? null) : null,
     gympass_member_id: aggregator.gympassMemberId,
@@ -778,12 +809,19 @@ export function shapePipelineSnapshot({
  * new_lead for 60 days and dormant after. Cold and the touch are lent on the
  * same ownership rule as shapePipelineSnapshot. Same keys as that snapshot.
  *
- * @param {{ contact: object, locationId: string, studioDismissedAt?: string|null }} a
+ * OPENCARD.1 — `cardOpenedAt` is a third date, given only for someone answered
+ * because they hold an open card here (pipelineInputs' cardHolders): the day
+ * that card was opened. A contact filed at another studio has an old row and a
+ * touch that is not lent, so without it a card the website form opened today
+ * would be Dormant at once. The latest of the three dates wins; a date that
+ * cannot be read counts for nothing.
+ *
+ * @param {{ contact: object, locationId: string, studioDismissedAt?: string|null, cardOpenedAt?: string|null }} a
  */
-export function shapeFormOnlySnapshot({ contact, locationId, studioDismissedAt = null } = {}) {
+export function shapeFormOnlySnapshot({ contact, locationId, studioDismissedAt = null, cardOpenedAt = null } = {}) {
   const owned = locationId != null && contact?.location_id != null && contact.location_id === locationId
   const touch = owned ? (contact?.last_lead_source_at ?? null) : null
-  const joinedAt = latestOf([contact?.created_at ?? null, touch])
+  const joinedAt = latestOf([contact?.created_at ?? null, touch, cardOpenedAt])
   return {
     glofox_membership_status: 'lead',
     glofox_membership_state: null,
@@ -798,6 +836,8 @@ export function shapeFormOnlySnapshot({ contact, locationId, studioDismissedAt =
     recent_bookings: [],
     converted_at: null,
     pack_customer_at: null,
+    packs_bought_at: [],
+    ever_member: false,
     pipeline_dismissed_at: dismissalAtStudio(contact, locationId, studioDismissedAt),
     last_lead_source_at: touch,
     gympass_member_id: null,

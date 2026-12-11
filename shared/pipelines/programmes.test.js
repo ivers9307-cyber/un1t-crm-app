@@ -93,3 +93,19 @@ describe('programmeClaimLive — a re-joining ex-member', () => {
     expect(programmeClaimLive(claim, c, T0 + 60 * DAY_MS)).toBe(false)
   })
 })
+
+// PACKCONVERT.1 — a class pack BOUGHT since the programme claim is a
+// conversion, whatever Glofox's status says.
+describe('a class pack bought (PACKCONVERT.1)', () => {
+  const lead = { glofox_membership_status: 'lead' }
+  it('bought since the claim: Converted; bought before it: not', () => {
+    expect(classify({ ...lead, packs_bought_at: [iso(T0 + 3 * DAY_MS)] }, T0 + 4 * DAY_MS, claim)).toBe('programme_converted')
+    expect(classify({ ...lead, packs_bought_at: [iso(T0 - 3 * DAY_MS)] }, T0 + 4 * DAY_MS, claim)).toBe('programme_lead')
+  })
+  it('the claim stays live 60 days from the purchase, then lapses', () => {
+    const boughtAt = T0 + 3 * DAY_MS
+    const c = { ...lead, packs_bought_at: [iso(boughtAt)], last_attended_at: iso(boughtAt + 55 * DAY_MS) }
+    expect(programmeClaimLive(claim, c, boughtAt + 60 * DAY_MS - 1)).toBe(true)
+    expect(programmeClaimLive(claim, c, boughtAt + 60 * DAY_MS)).toBe(false)
+  })
+})

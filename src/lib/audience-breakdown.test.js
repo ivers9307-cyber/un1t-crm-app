@@ -55,6 +55,17 @@ describe('emailAudienceBreakdown', () => {
     })
   })
 
+  // PACKHOLD.2 — the check counts pack holders as the filter does, the class
+  // packs bought on the offers page included, or the two would disagree.
+  it('asks for class pack holders the way the filter does, offers page packs included', async () => {
+    audience([row('c1', null)])
+    await emailAudienceBreakdown('db', { filter: FILTER, locationId: 'loc' })
+    expect(classPackHolderIds.mock.calls).toEqual([
+      ['db', 'loc', 'here', { offerPagePacks: true }],
+      ['db', 'loc', 'anywhere', { offerPagePacks: true }],
+    ])
+  })
+
   it('reads the audience through the send path, with the stage at this studio, resolving the filter once', async () => {
     const full = Array.from({ length: 1000 }, (_, i) => row(`p${i}`, 'cold_lead'))
     const ranges = audience(full, [row('last', 'dormant')])

@@ -205,7 +205,8 @@ export async function GET(request) {
     }
   }
 
-  // HATCHPIPE.2 — a good sync is followed by an hourly board pass. It runs only
+  // HATCHPIPE.2 — a good sync is followed by an hourly board pass (brought
+  // forward to this tick when a class pack was bought, PACKCONVERT.1). It runs only
   // AFTER the heartbeat and the payload are settled, each call in its own
   // try/catch and raced against a deadline, so a slow or hung pass can neither
   // change this run's outcome nor keep the heartbeat from stamping.

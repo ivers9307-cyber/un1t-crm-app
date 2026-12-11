@@ -40,6 +40,9 @@ import {
 // parsed here and their claims loaded once per run.
 import { loadOfferClaimsForLocation, loadUn1tOfferClaims, UN1T_MEMBERSHIP_SOURCES } from './pipeline-offer-claims.js'
 import { parseOfferConfig } from '../../shared/pipelines/offer-config.js'
+// PACKCONVERT.1 — the class packs bought at a contacts-input studio (its own
+// offer_purchases rows), read once per run and attached to every row.
+import { loadPackPurchasesForLocation, withPackPurchases } from './pipeline-pack-purchases.js'
 
 // HATCHPIPE.2 — a board whose module declares this inputSource is classified
 // from the location's membership read adapter (un1tOnlineReads.pipelineInputs:
@@ -132,6 +135,15 @@ function selectColsFor(modules) {
  *   input_source?: 'contacts'|'un1t_online',
  *   unlinked?: number,             un1t path: clients with no contact
  *   skipped_no_contact?: number,   un1t path: clients whose contact is gone
+ *   deals_waiting?: number,        un1t path, OPENCARD.1, only when not zero: open
+ *                                  deals whose holder the read left for a later
+ *                                  pass (an account missing from the latest pull
+ *                                  but not yet for a day, or a client row unlinked
+ *                                  for one pull); left where they are, not logged
+ *   deals_unplaced?: number,       un1t path, OPENCARD.1, only when not zero: open
+ *                                  deals on its boards whose holder could not be
+ *                                  read (no contact on the deal, or no contact row);
+ *                                  left where they are and logged by count
  *   stage_histogram?: object,      dry runs only: { [target slug]: n }
  *   board_overlap?: object,        dry runs only, PIPEBUILD.5c: the planned moves
  *                                  INTO an offer board FROM ANOTHER board (cross-
@@ -426,11 +438,54 @@ export async function reclassifyAllContacts(db, args) {
   // fallback to contacts columns, which at a dual-studio contact hold
   // Stillorgan's Glofox state.
   const nowMs = startedAt.getTime()
+  // The 1,000-row page and the 20k ceiling of every paged read below (the
+  // contacts read at step 3 says why).
+  const PAGE_SIZE = 1000
+  const HARD_LIMIT = 20_000
   let un1tInputs = null
   let un1tClassify = null
   let un1tOffersByContact = new Map() // PIPEBUILD.3b: Map<contactId, Map<boardKey, claim>>
+  // OPENCARD.1 — on the un1t path the open deals are read FIRST, and the read
+  // is told who holds a card (cardHolders: contact id → when their newest open
+  // card was opened). pipelineInputs used to answer two lists only (un1t.online
+  // clients the latest pull returned; the studio's own website enquiries), and
+  // step 4 dropped, without a word, every deal whose contact was on neither: a
+  // card the website form opened for a contact filed at the sister studio, or
+  // one whose un1t.online account had since gone, never moved again, not by
+  // time and not by the Cold button (Richard, 10 Dec 2026). The holders are
+  // now people the read must answer, so every open card on a running board is
+  // placed on every pass. The same rows are the deals of step 4 (one read: a
+  // card closed between two reads would come back as a brand-new deal), and
+  // they are read before the offer claims below, which take their people from
+  // the snapshots. The boards are the ones step 4 reads: running and held (a
+  // refusal below only moves a board from one to the other). A failed read
+  // fails the run before any input is read.
+  let un1tDealRead = null
+  let dealsUnplaced = 0
+  let dealsWaiting = 0
   if (inputSource === UN1T_INPUT) {
-    const loaded = await loadUn1tInputs(db, locationId, nowMs)
+    un1tDealRead = await readOpenDeals(db, {
+      locationId,
+      pipelineIds: [...new Set([...activePipelines, ...heldPipelines].map((p) => p.id))],
+      cols: UN1T_DEAL_COLS,
+      pageSize: PAGE_SIZE,
+      hardLimit: HARD_LIMIT,
+    })
+    if (un1tDealRead.error) {
+      await markRun(db, runId, { status: 'failed', error_message: `deal load: ${un1tDealRead.error.message}` }, startedAt)
+      return { ok: false, error: `deal load: ${un1tDealRead.error.message}`, run_id: runId }
+    }
+    const cardHolders = new Map()
+    for (const d of un1tDealRead.rows) {
+      if (!d?.contact_id) continue
+      const openedMs = msOrNull(d.created_at)
+      const have = cardHolders.get(d.contact_id)
+      // The newest card's opening; a date that cannot be read never replaces one that can.
+      if (!cardHolders.has(d.contact_id) || (openedMs != null && (msOrNull(have) == null || openedMs > msOrNull(have)))) {
+        cardHolders.set(d.contact_id, d.created_at ?? null)
+      }
+    }
+    const loaded = await loadUn1tInputs(db, locationId, nowMs, { cardHolders })
     if (!loaded.ok) {
       const errorMessage = `un1t inputs unavailable: ${loaded.reason}`
       logWarn('pipeline-reclassify', 'inputs unavailable', {
@@ -445,6 +500,25 @@ export async function reclassifyAllContacts(db, args) {
       }
     }
     un1tInputs = loaded.data
+    // OPENCARD.1 — a card whose holder the read STILL did not answer is left
+    // where it is, as before, but no longer in silence. Two kinds, counted
+    // apart on the result:
+    //   deals_waiting  — the read named the holder in card_waiting: an account
+    //                    missing from the latest pull but not yet for a day, or
+    //                    a client row unlinked for one pull. Expected, and it
+    //                    settles itself at a later pass: no log line.
+    //   deals_unplaced — anything else (no contact on the deal, a contact row
+    //                    that could not be read): logged by count alone. Not an
+    //                    error (the cards that could be placed are placed); a
+    //                    number here is the next gap to look into.
+    const answered = new Set(un1tInputs.contacts.map((c) => c?.id))
+    const waiting = un1tInputs.card_waiting instanceof Set ? un1tInputs.card_waiting : new Set()
+    for (const d of un1tDealRead.rows) {
+      if (answered.has(d?.contact_id)) continue
+      if (waiting.has(d?.contact_id)) dealsWaiting++
+      else dealsUnplaced++
+    }
+    if (dealsUnplaced > 0) logWarn('pipeline-reclassify', 'open deals outside the pass', { locationId, count: dealsUnplaced })
     // PIPEBUILD.3b — the offer_un1t boards' claims, read once per pass from
     // this studio's un1t rows (and the trial / promo tables). A failed read is
     // "cannot tell" for those boards only: they are HELD this run (nobody
@@ -564,9 +638,10 @@ export async function reclassifyAllContacts(db, args) {
   //
   //    HATCHPIPE.2 — on the un1t path the people are pipelineInputs' list
   //    (every contact a un1t client row at this studio links to, whoever owns
-  //    the contact) and contacts is not read here at all.
-  const PAGE_SIZE = 1000
-  const HARD_LIMIT = 20_000
+  //    the contact; OPENCARD.1: and the holder of every open card on a running
+  //    board) and contacts is not read here at all.
+  //    PAGE_SIZE and HARD_LIMIT are declared above the un1t inputs, whose deal
+  //    read pages the same way.
   const contacts = un1tInputs ? un1tInputs.contacts.slice() : []
   let pageErr = null
 
@@ -615,7 +690,7 @@ export async function reclassifyAllContacts(db, args) {
     }, startedAt)
     // PIPEBUILD.5c — nobody to place is still a classified board: stamp it.
     const baselined = !dryRun && unbaselinedOffers.length > 0 ? await stampBaselines(db, locationId, unbaselinedOffers) : null
-    return { ok: true, run_id: runId, contacts_seen: 0, deals_moved: 0, deals_unchanged: 0, deals_created: 0, errors: 0, movement_matrix: {}, samples: [], pipelines_skipped: pipelinesSkipped, ...un1tCounts(inputSource, un1tInputs), ...(baselined ? { boards_baselined: baselined } : {}), ...(dryRun ? { board_overlap: {} } : {}) }
+    return { ok: true, run_id: runId, contacts_seen: 0, deals_moved: 0, deals_unchanged: 0, deals_created: 0, errors: 0, movement_matrix: {}, samples: [], pipelines_skipped: pipelinesSkipped, ...un1tCounts(inputSource, un1tInputs, { dealsUnplaced, dealsWaiting }), ...(baselined ? { boards_baselined: baselined } : {}), ...(dryRun ? { board_overlap: {} } : {}) }
   }
 
   // 3b. PIPE3 — the claims the router needs: the paid-trial rows and the
@@ -633,10 +708,26 @@ export async function reclassifyAllContacts(db, args) {
   let programmeByContact = new Map()
   let offersByContact = new Map()
   let claimsPending = 0
-  const failClaims = async (reason) => {
-    const errorMessage = `claims unavailable: ${reason}`
+  const failRun = async (errorMessage) => {
     await markRun(db, runId, { status: 'failed', error_message: errorMessage }, startedAt)
     return { ok: false, error: errorMessage, run_id: runId, input_source: inputSource, pipelines_skipped: pipelinesSkipped }
+  }
+  const failClaims = (reason) => failRun(`claims unavailable: ${reason}`)
+
+  // 3a. PACKCONVERT.1 — the class packs each person BOUGHT here (the studio's
+  //     own offer_purchases rows), attached to every row as `packs_bought_at`
+  //     BEFORE any claim is judged or anyone is placed: a pack bought is a
+  //     conversion, as a membership is. One paged read per run. Unreadable is
+  //     "cannot tell", never "bought nothing": the run stops here (audit row
+  //     failed, retried next tick) rather than moving every pack buyer back to
+  //     Trial Done and starting that stage's offer at them. The un1t.online
+  //     path reads none: its snapshot carries the purchases already.
+  if (!un1tInputs) {
+    const packs = await loadPackPurchasesForLocation(db, { locationId })
+    if (!packs.ok) return failRun(`pack purchases unavailable: ${packs.reason}`)
+    for (let i = 0; i < contacts.length; i++) {
+      contacts[i] = withPackPurchases(contacts[i], packs.boughtAtByContact.get(contacts[i].id))
+    }
   }
   let programmePending = []
   // The offer boards running here, as the claim loaders read them. Treated as
@@ -713,33 +804,23 @@ export async function reclassifyAllContacts(db, args) {
   // Same .range() paging as contacts — db-max-rows caps any single
   // response at 1000 even when we ask for more. Deals are roughly 1:1
   // with contacts at this scale (~8k each).
+  //
+  // OPENCARD.1 — on the un1t path these are the rows read before the inputs
+  // (above): the deals that named the card holders are the deals placed here.
+  // There the holders are on the list by construction, so "a contact we
+  // didn't load" is only a deal with no contact or an unreadable contact row,
+  // and those were counted and logged where the inputs were read. The
+  // contacts path reads here, as it always has.
   const contactIdSet = new Set(contacts.map((c) => c.id))
-  const dealRows = []
-  let dealsErr = null
-  let dealStart = 0
-   
-  while (true) {
-    const dealEnd = Math.min(dealStart + PAGE_SIZE - 1, HARD_LIMIT - 1)
-    const { data: page, error } = await db
-      .from('deals')
-      // PIPE3 — pipeline_id too: a move across boards must know the board it leaves.
-      .select('id, contact_id, stage_id, pipeline_id')
-      .eq('location_id', locationId)
-      .eq('status', 'open')
-      .in('pipeline_id', dealPipelineIds)
-      .order('id', { ascending: true })
-      .range(dealStart, dealEnd)
-    if (error) { dealsErr = error; break }
-    if (!Array.isArray(page) || page.length === 0) break
-    dealRows.push(...page)
-    if (page.length < PAGE_SIZE) break
-    if (dealRows.length >= HARD_LIMIT) break
-    dealStart += PAGE_SIZE
-  }
+  const dealRead = un1tDealRead ?? await readOpenDeals(db, {
+    locationId, pipelineIds: dealPipelineIds, cols: DEAL_COLS, pageSize: PAGE_SIZE, hardLimit: HARD_LIMIT,
+  })
+  const dealsErr = dealRead.error
   if (dealsErr) {
     await markRun(db, runId, { status: 'failed', error_message: `deal load: ${dealsErr.message}` }, startedAt)
     return { ok: false, error: `deal load: ${dealsErr.message}`, run_id: runId }
   }
+  const dealRows = dealRead.rows
   // PIPE3 fix pass — EVERY open deal per contact. One is the rule (one open
   // deal per contact per board, mig 598, and the router keeps a person on one
   // board), but a public form racing a move can leave two: the loop below
@@ -1200,7 +1281,15 @@ export async function reclassifyAllContacts(db, args) {
   // or hold up the run.
   // PIPEBUILD.3d — and a landed create on an offer board, counted per stage
   // with the moves for the mass guard. A silent board fires neither.
-  const firing = [...movesLanded, ...createsLanded].filter((m) => !silentIds.has(m.target_pipeline_id))
+  // OPENCARD.1 — and never for someone answered from an account un1t.online
+  // no longer returns (the read's account_gone): their card is placed from
+  // what the mirror last held, so time and the Cold button still move it, but
+  // the CRM can no longer see what they do, and a Rebook, Trial Done or €39
+  // Day 7 message about a class or a trial it cannot see is not one to send.
+  // Exactly as quiet as the card was while the pass skipped it.
+  const accountGone = un1tInputs?.account_gone instanceof Set ? un1tInputs.account_gone : new Set()
+  const firing = [...movesLanded, ...createsLanded]
+    .filter((m) => !silentIds.has(m.target_pipeline_id) && !accountGone.has(m.contact_id))
   if (firing.length > 0) await fireStageTriggers(firing, locationId)
 
   // REBOOK.1 — a card that landed in Rebook gets a timeline note naming the
@@ -1255,7 +1344,7 @@ export async function reclassifyAllContacts(db, args) {
       other_studio_check: activeElsewhere ? 'ok' : 'unavailable',
       ...(activeElsewhere ? {} : { creates_held: createsHeld }),
     } : {}),
-    ...un1tCounts(inputSource, un1tInputs),
+    ...un1tCounts(inputSource, un1tInputs, { dealsUnplaced, dealsWaiting }),
     ...(dryRun ? { stage_histogram: stageHistogram } : {}),
     // PIPE3 / HATCH39
     boards_moved: boardsMoved,
@@ -1543,13 +1632,54 @@ const LEFT_BOARD_ACTIVITY = Object.freeze({
 
 // HATCHPIPE.2 — the input fields a run result carries: always input_source,
 // and on the un1t path the clients pipelineInputs could not place.
-function un1tCounts(inputSource, un1tInputs) {
+// OPENCARD.1 — and, only when there are any, the open deals on its boards
+// whose holder the read did not answer: left for a later pass (deals_waiting)
+// or unreadable (deals_unplaced).
+function un1tCounts(inputSource, un1tInputs, { dealsUnplaced = 0, dealsWaiting = 0 } = {}) {
   if (!un1tInputs) return { input_source: inputSource }
   return {
     input_source: inputSource,
     unlinked: un1tInputs.unlinked ?? 0,
     skipped_no_contact: un1tInputs.skipped_no_contact ?? 0,
+    ...(dealsWaiting > 0 ? { deals_waiting: dealsWaiting } : {}),
+    ...(dealsUnplaced > 0 ? { deals_unplaced: dealsUnplaced } : {}),
   }
+}
+
+// The open-deal read. PIPE3 — pipeline_id too: a move across boards must know
+// the board it leaves. OPENCARD.1 — on the un1t path created_at as well: a
+// card with no account behind it is dated from the day it was opened.
+const DEAL_COLS = 'id, contact_id, stage_id, pipeline_id'
+const UN1T_DEAL_COLS = `${DEAL_COLS}, created_at`
+
+/**
+ * Every OPEN deal at the location on the given boards, paged (db-max-rows caps
+ * any one response at 1,000 whatever is asked for) up to `hardLimit`.
+ * PIPELINE5.8 — filtered by location and board, never by a contact id list:
+ * 8k UUIDs in a query string is past PostgREST's URL limit.
+ * @returns {Promise<{ rows: object[], error: object|null }>}
+ */
+async function readOpenDeals(db, { locationId, pipelineIds, cols, pageSize, hardLimit }) {
+  const rows = []
+  let start = 0
+  while (true) {
+    const end = Math.min(start + pageSize - 1, hardLimit - 1)
+    const { data: page, error } = await db
+      .from('deals')
+      .select(cols)
+      .eq('location_id', locationId)
+      .eq('status', 'open')
+      .in('pipeline_id', pipelineIds)
+      .order('id', { ascending: true })
+      .range(start, end)
+    if (error) return { rows: [], error }
+    if (!Array.isArray(page) || page.length === 0) break
+    rows.push(...page)
+    if (page.length < pageSize) break
+    if (rows.length >= hardLimit) break
+    start += pageSize
+  }
+  return { rows, error: null }
 }
 
 // Free text from an adapter or a thrown error, capped before it reaches a log.
@@ -1565,10 +1695,14 @@ const boundedErr = (v) => String(v).slice(0, ERR_LOG_MAX)
  * 'source_mismatch' (configured, but another source), 'read_unsupported', or
  * 'read_failed' (the read answered success:false or threw).
  *
+ * OPENCARD.1 — `cardHolders` (the board pass only) is handed to the read, which
+ * then answers the holder of every open card on a running board as well. The
+ * date restamp passes none and gets the two lists alone, as before.
+ *
  * @returns {Promise<{ ok: true, data: { contacts, snapshots, unlinked, skipped_no_contact } }
  *   | { ok: false, source: string|null, state: string, reason: string, err?: string }>}
  */
-async function loadUn1tInputs(db, locationId, now) {
+async function loadUn1tInputs(db, locationId, now, { cardHolders = null } = {}) {
   let r
   try {
     r = await membershipReadsFor(db, locationId)
@@ -1583,7 +1717,7 @@ async function loadUn1tInputs(db, locationId, now) {
   if (!supportsRead(r, 'pipelineInputs')) return { ok: false, source, state, reason: 'read_unsupported' }
   let res
   try {
-    res = await r.reads.pipelineInputs(db, locationId, { now })
+    res = await r.reads.pipelineInputs(db, locationId, cardHolders ? { now, cardHolders } : { now })
   } catch (e) {
     res = { success: false, error: e?.message || String(e) }
   }

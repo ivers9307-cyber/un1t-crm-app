@@ -98,3 +98,31 @@ describe('OPENWEEK.8 — Done only for people who trained enough', () => {
     expect(offerClaimEnd(START, past)).toBe(START + 14 * DAY)
   })
 })
+
+// PACKCONVERT.1 — a class pack BOUGHT since the offer's claim started is a
+// conversion on an offer board too. A Class Pack stamp (pack_customer_at)
+// inside the claim never counts, because the offer's own credits can set it;
+// so before this, paying for a pack while the offer ran moved nobody to
+// Converted. `promoHolder` below carries such a stamp.
+describe('a class pack bought (PACKCONVERT.1)', () => {
+  const iso = (ms) => new Date(ms).toISOString()
+  const promoHolder = { glofox_membership_status: 'trial', trial_credits_remaining: 3, pack_customer_at: iso(START + 60_000) }
+
+  it('bought since the claim started: the Converted column; bought before it: not', () => {
+    expect(classify({ ...promoHolder, packs_bought_at: [iso(START + 5 * DAY)] }, START + 6 * DAY, claim, full)).toBe('o_b_converted')
+    expect(classify({ ...promoHolder, packs_bought_at: [iso(START + 20 * DAY)] }, START + 21 * DAY, claim, full)).toBe('o_b_converted')
+    expect(classify({ ...promoHolder, packs_bought_at: [iso(START - DAY)] }, START + 21 * DAY, claim, full)).toBe('o_b_done')
+  })
+  it('the promo credits alone convert nobody (the stamp inside the claim is the offer\'s own credits)', () => {
+    expect(classify({ ...promoHolder, packs_bought_at: [iso(START + 20 * DAY)] }, START + 21 * DAY, claim, full)).toBe('o_b_converted')
+    expect(classify({ ...promoHolder, packs_bought_at: [] }, START + 21 * DAY, claim, full)).toBe('o_b_done')
+    expect(classify(promoHolder, START + 21 * DAY, claim, full)).toBe('o_b_done')
+  })
+  it('the claim stays live for the board\'s converted window from the purchase', () => {
+    const boughtAt = START + 20 * DAY
+    const c = { ...promoHolder, packs_bought_at: [iso(boughtAt)], last_attended_at: iso(boughtAt + 50 * DAY) }
+    const days = full.converted_window_days
+    expect(offerClaimLive(claim, c, boughtAt + days * DAY - 1, full)).toBe(true)
+    expect(offerClaimLive(claim, c, boughtAt + days * DAY, full)).toBe(false)
+  })
+})

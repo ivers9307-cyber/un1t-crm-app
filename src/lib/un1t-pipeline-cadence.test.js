@@ -12,23 +12,36 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('./pipeline-reclassify.js', () => ({ reclassifyAllContacts: vi.fn() }))
 vi.mock('./log.js', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.fn() }))
+// PACKCONVERT.1 — the studio's paid-trial products (its own module's tests cover the read).
+vi.mock('./paid-trial-products.js', () => ({ paidTrialProductIdsFor: vi.fn() }))
 
-import { maybeReclassifyAfterSync, reclassifyUn1tBoardNow, RECLASSIFY_MIN_GAP_MS, RECLASSIFY_IN_FLIGHT_MS } from './un1t-pipeline-cadence.js'
+import {
+  maybeReclassifyAfterSync, reclassifyUn1tBoardNow, RECLASSIFY_MIN_GAP_MS, RECLASSIFY_IN_FLIGHT_MS, PACK_PURCHASE_LOOKBACK_MS,
+} from './un1t-pipeline-cadence.js'
 import { reclassifyAllContacts } from './pipeline-reclassify.js'
-import { logError } from './log.js'
+import { paidTrialProductIdsFor } from './paid-trial-products.js'
+import { logError, logWarn } from './log.js'
 
 const LOC = 'loc-hatch'
 const NOW = Date.parse('2026-10-18T12:00:00Z')
 const minAgo = (m) => new Date(NOW - m * 60_000).toISOString()
 
 // Records each table read; a thenable chain resolves to the table's canned answer.
-function fakeDb({ pipelines = [], runs = [], pipelinesError = null, runsError = null } = {}) {
+// PACKCONVERT.1 — `transactions` / `products` answer the un1t.online mirror
+// tables (a `...Error` fails that read).
+function fakeDb({
+  pipelines = [], runs = [], pipelinesError = null, runsError = null,
+  transactions = [], products = [], transactionsError = null, productsError = null,
+} = {}) {
   const reads = []
   const db = {
     from(table) {
-      const answer = table === 'pipelines'
-        ? { data: pipelinesError ? null : pipelines, error: pipelinesError }
-        : { data: runsError ? null : runs, error: runsError }
+      const answers = {
+        pipelines: { data: pipelinesError ? null : pipelines, error: pipelinesError },
+        un1t_transactions: { data: transactionsError ? null : transactions, error: transactionsError },
+        un1t_products: { data: productsError ? null : products, error: productsError },
+      }
+      const answer = answers[table] ?? { data: runsError ? null : runs, error: runsError }
       const chain = { table, calls: [] }
       reads.push(chain)
       const proxy = new Proxy({}, {
@@ -48,6 +61,7 @@ const UN1T_BOARD = [{ id: 'p1', module: 'acquisition_un1t' }]
 beforeEach(() => {
   vi.clearAllMocks()
   reclassifyAllContacts.mockResolvedValue({ ok: true, run_id: 'r1' })
+  paidTrialProductIdsFor.mockResolvedValue(new Set(['prod-paid-trial']))
 })
 
 describe('maybeReclassifyAfterSync', () => {
@@ -148,6 +162,128 @@ describe('maybeReclassifyAfterSync', () => {
     expect(await maybeReclassifyAfterSync(b.db, LOC, { now: NOW })).toEqual({ ran: false, reason: 'error' })
     expect(reclassifyAllContacts).not.toHaveBeenCalled()
     expect(logError).toHaveBeenCalledTimes(2)
+  })
+})
+
+// PACKCONVERT.1 (Richard, 9 Dec 2026) — someone who buys a class pack moves to
+// Converted. un1t.online has no webhook: the 15-minute sync is when the CRM
+// learns of a purchase, and the board re-sorts at most hourly. So a class pack
+// bought since the last pass re-sorts the board at THIS tick, instead of
+// leaving the buyer in Trial Done (under that column's follow-ups) for up to
+// an hour. Best-effort: when it cannot tell, the hourly gate stands as before.
+describe('maybeReclassifyAfterSync — a class pack bought since the last pass (PACKCONVERT.1)', () => {
+  // The last pass started 11 and finished 10 minutes ago: inside the hourly gap.
+  const gated = [{ started_at: minAgo(11), finished_at: minAgo(10), status: 'success' }]
+  const PRODUCTS = [
+    { un1t_id: 'prod-pack20', type: 'one_time', price_cents: 20000, credits_per_period: 20 },
+    { un1t_id: 'prod-single', type: 'one_time', price_cents: 2600, credits_per_period: 1 },
+    { un1t_id: 'prod-free-trial', type: 'one_time', price_cents: 0, credits_per_period: 3 },
+    { un1t_id: 'prod-paid-trial', type: 'one_time', price_cents: 3900, credits_per_period: 10 },
+  ]
+  const tx = (over = {}) => ({
+    id: 't1', product_id: 'prod-pack20', product_type: 'pack', type: 'one_time', amount_cents: 20000, refunded: false,
+    remote_created_at: minAgo(5), ...over,
+  })
+  const run = (transactions, over = {}) => {
+    const fake = fakeDb({ pipelines: UN1T_BOARD, runs: gated, transactions, products: PRODUCTS, ...over })
+    return maybeReclassifyAfterSync(fake.db, LOC, { now: NOW }).then((out) => ({ out, ...fake }))
+  }
+  const tables = (reads) => reads.map((r) => r.table)
+
+  it('exposes a 20-minute look-back (one sync interval and its jitter)', () => {
+    expect(PACK_PURCHASE_LOOKBACK_MS).toBe(20 * 60 * 1000)
+  })
+
+  it('a class pack bought since the last pass: the board is re-sorted now, as a cron pass', async () => {
+    const { out, db } = await run([tx()])
+    expect(out).toEqual({ ran: true, result: { ok: true, run_id: 'r1' } })
+    expect(reclassifyAllContacts).toHaveBeenCalledTimes(1)
+    expect(reclassifyAllContacts).toHaveBeenCalledWith(db, { locationId: LOC, source: 'cron' })
+  })
+
+  it('nothing bought: the hourly gap stands, and nothing past the transactions is read', async () => {
+    const { out, reads } = await run([])
+    expect(out).toEqual({ ran: false, reason: 'recent_run' })
+    expect(tables(reads)).toEqual(['pipelines', 'pipeline_classification_runs', 'un1t_transactions'])
+    expect(paidTrialProductIdsFor).not.toHaveBeenCalled()
+    expect(reclassifyAllContacts).not.toHaveBeenCalled()
+  })
+
+  it('reads only this studio\'s transactions dated since 20 minutes before the last pass started', async () => {
+    const { reads } = await run([])
+    const read = reads.find((r) => r.table === 'un1t_transactions')
+    expect(read.calls).toEqual(expect.arrayContaining([
+      ['eq', ['location_id', LOC]],
+      ['gte', ['remote_created_at', minAgo(31)]],
+    ]))
+  })
+
+  it('a pack bought before the last pass started, but inside the look-back, still counts (the sync may have mirrored it after)', async () => {
+    expect((await run([tx({ remote_created_at: minAgo(25) })])).out.ran).toBe(true)
+  })
+
+  it('a paid trial is never a pack: the gap stands', async () => {
+    const { out } = await run([tx({ product_id: 'prod-paid-trial', amount_cents: 3900 })])
+    expect(out).toEqual({ ran: false, reason: 'recent_run' })
+    expect(paidTrialProductIdsFor).toHaveBeenCalledWith(expect.anything(), LOC)
+  })
+
+  it('a free trial, a single class credit, a refunded pack, a membership payment or a pack whose size cannot be read moves the pass for nobody', async () => {
+    const notAPack = [
+      tx({ product_id: 'prod-free-trial', amount_cents: 0 }),
+      tx({ product_id: 'prod-single', amount_cents: 2600 }),
+      tx({ refunded: true }),
+      tx({ product_type: 'subscription', type: 'sub_initial', product_id: 'prod-membership', amount_cents: 15900 }),
+      tx({ product_id: 'prod-deleted-upstream' }),
+    ]
+    for (const t of notAPack) {
+      expect((await run([t])).out).toEqual({ ran: false, reason: 'recent_run' })
+    }
+    expect((await run(notAPack)).out).toEqual({ ran: false, reason: 'recent_run' })
+    expect(reclassifyAllContacts).not.toHaveBeenCalled()
+  })
+
+  it('could not tell (a failed read, or the paid-trial products unreadable): the gap stands, logged by name only, never an error', async () => {
+    expect((await run([tx()], { transactionsError: { message: 'secret-token-abc' } })).out).toEqual({ ran: false, reason: 'recent_run' })
+    expect((await run([tx()], { productsError: { message: 'secret-token-abc' } })).out).toEqual({ ran: false, reason: 'recent_run' })
+    paidTrialProductIdsFor.mockRejectedValueOnce(new Error('secret-token-abc'))
+    expect((await run([tx()])).out).toEqual({ ran: false, reason: 'recent_run' })
+    expect(reclassifyAllContacts).not.toHaveBeenCalled()
+    expect(logError).not.toHaveBeenCalled()
+    expect(logWarn).toHaveBeenCalledTimes(3)
+    expect(JSON.stringify(logWarn.mock.calls)).not.toContain('secret-token')
+  })
+
+  it('more transactions than one read holds: a pack among those read still counts; none among them cannot be told, so the gap stands', async () => {
+    const renewals = Array.from({ length: 500 }, (_, i) => tx({ id: `r${i}`, product_type: 'subscription', type: 'sub_renewal', product_id: 'prod-membership' }))
+    expect((await run(renewals)).out).toEqual({ ran: false, reason: 'recent_run' })
+    expect(logWarn).toHaveBeenCalledTimes(1)
+    expect((await run([...renewals.slice(1), tx()])).out.ran).toBe(true)
+  })
+
+  it('a pack whose product is not named has no size to read: the gap stands, and no product is read', async () => {
+    const { out, reads } = await run([tx({ product_id: null })])
+    expect(out).toEqual({ ran: false, reason: 'recent_run' })
+    expect(tables(reads)).not.toContain('un1t_products')
+  })
+
+  it('a finished pass whose start cannot be read: the gap stands, no transactions read, never an error', async () => {
+    const fake = fakeDb({ pipelines: UN1T_BOARD, runs: [{ started_at: null, finished_at: minAgo(10), status: 'success' }], transactions: [tx()], products: PRODUCTS })
+    expect(await maybeReclassifyAfterSync(fake.db, LOC, { now: NOW })).toEqual({ ran: false, reason: 'recent_run' })
+    expect(tables(fake.reads)).not.toContain('un1t_transactions')
+    expect(logError).not.toHaveBeenCalled()
+  })
+
+  it('a pass in flight is never stacked behind, whatever was bought: no transactions read', async () => {
+    const fake = fakeDb({ pipelines: UN1T_BOARD, runs: [{ started_at: minAgo(2), finished_at: null, status: 'running' }], transactions: [tx()], products: PRODUCTS })
+    expect(await maybeReclassifyAfterSync(fake.db, LOC, { now: NOW })).toEqual({ ran: false, reason: 'recent_run' })
+    expect(tables(fake.reads)).not.toContain('un1t_transactions')
+  })
+
+  it('outside the gap the pass runs as before, with no transactions read', async () => {
+    const fake = fakeDb({ pipelines: UN1T_BOARD, runs: [{ started_at: minAgo(57), finished_at: minAgo(56), status: 'success' }], transactions: [tx()], products: PRODUCTS })
+    expect((await maybeReclassifyAfterSync(fake.db, LOC, { now: NOW })).ran).toBe(true)
+    expect(tables(fake.reads)).not.toContain('un1t_transactions')
   })
 })
 

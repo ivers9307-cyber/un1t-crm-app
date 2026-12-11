@@ -35,7 +35,9 @@
 // at Stillorgan with an active Hatch subscription counts at Hatch (and still
 // counts at Stillorgan if they are a Glofox member there). The one exception is
 // `pipelineInputs`, which reads `contacts` BY ID (never by location) for exactly
-// the people this studio's clients link to, and only six named columns. The
+// the people this studio's clients link to, and only six named columns
+// (OPENCARD.1: and for the holders of open cards the board pass names, where
+// they are filed at another studio; it never reads `deals` itself). The
 // radar reads (./un1t-online-radar.js) also read `contacts` by id (name).
 // `pipelineInputs` and `trialEligibility` also read the CRM's own write ledger,
 // `un1t_write_events` (op 'trial' rows, via listLedgerTrials; `trialEligibility`
@@ -485,6 +487,59 @@ const PIPE_CONTACT_COLS = 'id, name, email, location_id, pipeline_dismissed_at, 
 // HATCH39 — the studio's own contacts read for form-only enquiries is bounded
 // like the contacts path (pipeline-reclassify.js HARD_LIMIT); the cap is logged.
 const HOME_CONTACTS_CAP = 20_000
+// OPENCARD.1 — every client row at the studio, with the stamp of the pull that
+// last returned it.
+const PIPE_ALL_CLIENT_COLS = `${CLIENT_COLS}, synced_at`
+// OPENCARD.1 — a card holder's own pointer to their un1t.online user.
+const CONTACT_POINTER_COLS = 'id, un1t_user_id'
+/**
+ * OPENCARD.1 — how long an account must have been missing from the COMPLETED
+ * pulls before the board calls it gone. Freshness (freshCutoff) is "within ten
+ * minutes of the studio's clock for the table": the right test for "is this
+ * row current", and the wrong one for "has this account been deleted". A row
+ * stops being fresh the moment ONE completed pull misses it (a short list from
+ * un1t.online, or a deletion too new to be sure of), and by the clock every
+ * row looks old for as long as the sync is down. Until FRESHCLOCK.1 a client
+ * row also looked stale while a sync was half-written, after a sync that
+ * failed part-way, and whenever the CRM itself had created an account since
+ * the last pull (mirrorCreate stamps its row with the CRM's clock, ahead of
+ * every row that pull returned). So "gone" is read off the sync's own run log
+ * (dayAgoPullMs), never off a clock or a stamp.
+ */
+export const GONE_ACCOUNT_AFTER_MS = 24 * 60 * 60 * 1000
+
+const stampMs = (v) => {
+  const n = Date.parse(v)
+  return Number.isFinite(n) ? n : null
+}
+
+/**
+ * OPENCARD.1 — the start of "the day-ago pull": the newest COMPLETED sync run
+ * here (un1t_sync_runs, status 'ok') that began more than GONE_ACCOUNT_AFTER_MS
+ * before the latest completed one. null when there is none (no completed run
+ * on record, or less than a day of them).
+ *
+ * A run stamps every client row it returns with its own start, and a row is
+ * never stamped backwards. So a row stamped BEFORE the day-ago pull was not
+ * returned by it, nor by any run since, through a completed pull a day later:
+ * missing from the completed pulls for a day. A run still writing, or one that
+ * failed part-way, is not a completed pull and moves nothing here; if the sync
+ * stops, both runs stand still and nobody becomes gone. Throws on a failed
+ * read (unreadable is never "not gone": the caller's catch fails the pass).
+ */
+async function dayAgoPullMs(db, locationId) {
+  const completed = () => db.from('un1t_sync_runs').select('started_at').eq('location_id', locationId).eq('status', 'ok')
+  const { data: latest, error: latestErr } = await completed().order('started_at', { ascending: false }).range(0, 0)
+  if (latestErr) throw new Error(latestErr.message)
+  const latestMs = stampMs(latest?.[0]?.started_at)
+  if (latestMs == null) return null
+  const { data: older, error: olderErr } = await completed()
+    .lt('started_at', new Date(latestMs - GONE_ACCOUNT_AFTER_MS).toISOString())
+    .order('started_at', { ascending: false })
+    .range(0, 0)
+  if (olderErr) throw new Error(olderErr.message)
+  return stampMs(older?.[0]?.started_at)
+}
 
 /** Every row of one un1t table at a studio, paginated (not freshness-gated). */
 const listAtStudio = (db, loc, table, cols) => selectAll((from, to) => db
@@ -626,9 +681,45 @@ function mergeClients(clients) {
  * `un1t_user_id`, else by its `contact_id`. If several clients link to one
  * contact they are ONE person: one snapshot over the union of their rows
  * (credits summed, unlimited if any, latest attendance, earliest sign-up).
+ *
+ * OPENCARD.1 — `cardHolders` is the board pass's own list of who holds an open
+ * card on a board it reads here (running or held): a Map of contact id → when
+ * their newest such card was opened. A holder who is on neither list above (not linked to a
+ * fresh client, not a form-only enquiry) is answered too, or the pass would
+ * read their card and skip it for ever:
+ *   - an account here that has been missing from the completed pulls for a
+ *     day (GONE_ACCOUNT_AFTER_MS, dayAgoPullMs: gone from un1t.online): shaped
+ *     from that account's last mirrored rows, exactly as a live one is, so what
+ *     the board knew still stands and time and the Cold button move the card
+ *     again;
+ *   - no account here at all (a contact filed at another studio whose card the
+ *     website form opened, or this studio's own contact with no public-form
+ *     touch): an enquiry from the contact row, dated from the card
+ *     (shapeFormOnlySnapshot's cardOpenedAt).
+ * `card_only` counts them, and `account_gone` (a Set of contact ids) names the
+ * first kind: un1t.online no longer tells the CRM what those people do, so the
+ * pass places their card and starts no follow-up from its moves.
+ *
+ * Both are inferences from the mirror, and the mirror can be wrong for a
+ * moment, so a holder it cannot be SURE about is left exactly as the pass left
+ * them before, and named in `card_waiting` (a Set) so the pass does not count
+ * their card as unreadable:
+ *   - an account missing from the latest pull, but not yet from a day of
+ *     completed pulls;
+ *   - a holder whose own pointer (contacts.un1t_user_id) names a client row
+ *     here that is not linked to them: the sync writes a row with no contact
+ *     for one pull when its contact lookup fails, and a member must never be
+ *     read as a new enquiry, or judged from an older dead account, because of
+ *     it.
+ * Nobody is answered because of a card they do not hold, and a caller that
+ * passes no cardHolders (the trial-done runner, the board's date restamp) gets
+ * the answer it always had. Anything but a Map is refused: read as "nobody
+ * holds a card" it would bring the silent skip back.
  */
-async function pipelineInputs(db, locationId, { now = Date.now() } = {}) {
+async function pipelineInputs(db, locationId, { now = Date.now(), cardHolders = null } = {}) {
   if (!locationId) return { success: false, error: 'No location' }
+  if (cardHolders != null && !(cardHolders instanceof Map)) return { success: false, error: 'cardHolders must be a Map' }
+  const cardOpenedAt = cardHolders ?? new Map()
   try {
     const clients = await listFresh(db, locationId, 'un1t_clients', CLIENT_COLS)
     const linked = clients.filter((c) => c.contact_id != null)
@@ -648,26 +739,73 @@ async function pipelineInputs(db, locationId, { now = Date.now() } = {}) {
         .range(from, to), { pageSize: PAGE, hardCap: HOME_CONTACTS_CAP }),
       // Every client row at the studio, fresh or stale: a contact with ANY
       // account is not a form-only enquiry (a stale account is still an account).
-      listAtStudio(db, locationId, 'un1t_clients', 'contact_id'),
+      // OPENCARD.1 — with the client columns and the stamp of the pull that
+      // last returned each row, so a card holder's gone account can be told
+      // from a lagging one and shaped from its own row.
+      listAtStudio(db, locationId, 'un1t_clients', PIPE_ALL_CLIENT_COLS),
     ])
     if (homeContacts.length >= HOME_CONTACTS_CAP) logWarn('un1t-pipeline', 'home contacts read hit its cap', { locationId, cap: HOME_CONTACTS_CAP })
     const hasAccount = new Set(anyClientRows.map((c) => c.contact_id).filter((id) => id != null))
-    const formOnlyOf = (studioDismissalBy) => {
-      const contacts = []
-      const snapshots = new Map()
-      const evidence = new Map()
-      for (const contact of homeContacts) {
-        if (!contact?.id || hasAccount.has(contact.id)) continue
-        // A form-only LEAD needs positive evidence of an enquiry: a public-form
-        // touch (last_lead_source_at, stamped by the website lead form and the
-        // class funnel). A contact row with no account and no touch (a race
-        // signup, a WhatsApp-only chat) is not a lead by existing — the same
-        // rule CROSSOVERDEAL.1 applies to a race entry at Stillorgan.
-        if (contact.last_lead_source_at == null) continue
-        contacts.push({ id: contact.id, name: contact.name ?? null, email: contact.email ?? null, location_id: contact.location_id ?? null })
-        const snapshot = shapeFormOnlySnapshot({ contact, locationId, studioDismissedAt: studioDismissalBy.get(contact.id) ?? null })
-        snapshots.set(contact.id, snapshot)
-        evidence.set(contact.id, {
+
+    // OPENCARD.1 — the card holders on neither list. `cardWaiting` collects
+    // the ones the mirror cannot be sure about: left as they are this pass.
+    const cardWaiting = new Set()
+    const liveContactIds = new Set(linked.map((c) => c.contact_id))
+    // Holders with client rows linked to them, none of them fresh.
+    const staleRowsBy = groupBy(
+      anyClientRows.filter((c) => c.contact_id != null && cardOpenedAt.has(c.contact_id) && !liveContactIds.has(c.contact_id)),
+      (c) => c.contact_id,
+    )
+    // Holders no client row links to, who are not already a form-only enquiry.
+    const homeById = new Map(homeContacts.filter((c) => c?.id).map((c) => [c.id, c]))
+    const unlinkedHolderIds = cleanIds([...cardOpenedAt.keys()])
+      .filter((id) => !hasAccount.has(id) && homeById.get(id)?.last_lead_source_at == null)
+    // Both are judged from the rows linked to them, and a link can be missing
+    // for a pull (see the note above the function). The contact's own pointer
+    // still names the account: a holder whose pointer names a client row here
+    // that is NOT linked to them has an account this pass cannot see, and waits.
+    const judgedIds = [...staleRowsBy.keys(), ...unlinkedHolderIds]
+    const clientUserIds = new Set(anyClientRows.map((c) => String(c.un1t_user_id)))
+    const pointers = judgedIds.length === 0 ? [] : await selectAllByKeys(
+      judgedIds,
+      (keys, from, to) => db.from('contacts').select(CONTACT_POINTER_COLS).in('id', keys).order('id', { ascending: true }).range(from, to),
+      { chunkSize: KEY_CHUNK, pageSize: PAGE },
+    )
+    for (const c of pointers) {
+      if (!c?.id || c.un1t_user_id == null) continue
+      const pointer = String(c.un1t_user_id)
+      const linkedToThem = (staleRowsBy.get(c.id) ?? []).some((r) => String(r.un1t_user_id) === pointer)
+      if (clientUserIds.has(pointer) && !linkedToThem) cardWaiting.add(c.id)
+    }
+    // `gone`: the client rows of a holder whose EVERY account here has been
+    // missing from the completed pulls for a day. They are shaped with the
+    // fresh ones below. A holder whose rows are merely not fresh waits. The
+    // run log is read only when there is such a holder to judge.
+    const toJudge = [...staleRowsBy].filter(([contactId]) => !cardWaiting.has(contactId))
+    const dayAgoMs = toJudge.length === 0 ? null : await dayAgoPullMs(db, locationId)
+    const gone = []
+    for (const [contactId, rows] of toJudge) {
+      const isGone = dayAgoMs != null && rows.every((r) => {
+        const stamped = stampMs(r.synced_at)
+        return stamped != null && stamped < dayAgoMs
+      })
+      if (isGone) gone.push(...rows)
+      else cardWaiting.add(contactId)
+    }
+    const accounts = gone.length > 0 ? [...linked, ...gone] : linked
+    // `cardOnlyIds`: the holders with no account here. `awayIds` are the ones
+    // this studio's own contacts read did not return (filed at another studio,
+    // or past its cap): read by id.
+    const cardOnlyIds = unlinkedHolderIds.filter((id) => !cardWaiting.has(id))
+    const awayIds = cardOnlyIds.filter((id) => !homeById.has(id))
+
+    // One enquiry (a person with no account here), from the contact row alone.
+    const enquiryOf = (contact, studioDismissedAt, openedAt = null) => {
+      const snapshot = shapeFormOnlySnapshot({ contact, locationId, studioDismissedAt, cardOpenedAt: openedAt })
+      return {
+        row: { id: contact.id, name: contact.name ?? null, email: contact.email ?? null, location_id: contact.location_id ?? null },
+        snapshot,
+        evidence: {
           client_created_at: snapshot.joined_at,
           attended_starts: [],
           attended_ends: [],
@@ -677,15 +815,73 @@ async function pipelineInputs(db, locationId, { now = Date.now() } = {}) {
           membership_ended_at: null,
           dismissed_at: snapshot.pipeline_dismissed_at,
           trial_expires_at: null,
-        })
+        },
+      }
+    }
+    const collect = (entries) => {
+      const contacts = []
+      const snapshots = new Map()
+      const evidence = new Map()
+      for (const e of entries) {
+        contacts.push(e.row)
+        snapshots.set(e.row.id, e.snapshot)
+        evidence.set(e.row.id, e.evidence)
       }
       return { contacts, snapshots, evidence }
     }
-    // No linked account at the studio: the population is the form-only
-    // enquiries alone, and none of the un1t tables (or the ledger) is read.
-    if (linked.length === 0) {
-      const formOnly = formOnlyOf(new Map())
-      return { success: true, data: { ...formOnly, unlinked, skipped_no_contact: 0, form_only: formOnly.contacts.length } }
+    const formOnlyOf = (studioDismissalBy) => collect(homeContacts
+      // A form-only LEAD needs positive evidence of an enquiry: a public-form
+      // touch (last_lead_source_at, stamped by the website lead form and the
+      // class funnel). A contact row with no account and no touch (a race
+      // signup, a WhatsApp-only chat) is not a lead by existing — the same
+      // rule CROSSOVERDEAL.1 applies to a race entry at Stillorgan.
+      .filter((contact) => contact?.id && !hasAccount.has(contact.id) && contact.last_lead_source_at != null)
+      .map((contact) => enquiryOf(contact, studioDismissalBy.get(contact.id) ?? null)))
+    // OPENCARD.1 — the open card is the evidence here, and its opening the
+    // date. A holder whose contact row could not be read is left out (there is
+    // nobody to place; the pass counts the card it could not place).
+    const cardOnlyOf = (studioDismissalBy, awayById) => collect(cardOnlyIds
+      .map((id) => [id, homeById.get(id) ?? awayById.get(id)])
+      .filter(([, contact]) => contact?.id)
+      .map(([id, contact]) => enquiryOf(contact, studioDismissalBy.get(id) ?? null, cardOpenedAt.get(id) ?? null)))
+
+    const readStudioDismissals = () => selectAll((from, to) => db
+      .from('contact_pipeline_dismissals')
+      .select('contact_id, dismissed_at')
+      .eq('location_id', locationId)
+      .order('contact_id', { ascending: true })
+      .range(from, to), { pageSize: PAGE })
+    const readContactsById = (ids) => selectAllByKeys(
+      ids,
+      (keys, from, to) => db.from('contacts').select(PIPE_CONTACT_COLS).in('id', keys).order('id', { ascending: true }).range(from, to),
+      { chunkSize: KEY_CHUNK, pageSize: PAGE },
+    )
+
+    // Nobody with an account to place: the people are the enquiries alone, and
+    // none of the un1t tables (or the ledger) is read. OPENCARD.1 — a card
+    // holder filed at another studio needs their contact row and this studio's
+    // own Cold rows; with none, the reads are exactly the ones made before.
+    if (accounts.length === 0) {
+      const [studioDismissals, awayRows] = awayIds.length === 0
+        ? [[], []]
+        : await Promise.all([readStudioDismissals(), readContactsById(awayIds)])
+      const studioDismissalBy = new Map(studioDismissals.map((d) => [d.contact_id, d.dismissed_at]))
+      const formOnly = formOnlyOf(studioDismissalBy)
+      const cardOnly = cardOnlyOf(studioDismissalBy, new Map(awayRows.map((c) => [c.id, c])))
+      return {
+        success: true,
+        data: {
+          contacts: [...formOnly.contacts, ...cardOnly.contacts],
+          snapshots: new Map([...formOnly.snapshots, ...cardOnly.snapshots]),
+          evidence: new Map([...formOnly.evidence, ...cardOnly.evidence]),
+          unlinked,
+          skipped_no_contact: 0,
+          form_only: formOnly.contacts.length,
+          card_only: cardOnly.contacts.length,
+          account_gone: new Set(),
+          card_waiting: cardWaiting,
+        },
+      }
     }
 
     const [subs, txs, products, bookings, events, memberships, contactRows, ledger, studioDismissals, promoClaims] = await Promise.all([
@@ -701,23 +897,16 @@ async function pipelineInputs(db, locationId, { now = Date.now() } = {}) {
         .in('membership_status', ['active', 'ended'])
         .order('contact_id', { ascending: true })
         .range(from, to), { pageSize: PAGE }).then(membershipRowsFromStudioRows),
-      selectAllByKeys(
-        cleanIds(linked.map((c) => c.contact_id)),
-        (keys, from, to) => db.from('contacts').select(PIPE_CONTACT_COLS).in('id', keys).order('id', { ascending: true }).range(from, to),
-        { chunkSize: KEY_CHUNK, pageSize: PAGE },
-      ),
+      // OPENCARD.1 — everyone with an account here, live or gone, and the card
+      // holders filed at another studio: one read by id.
+      readContactsById(cleanIds([...accounts.map((c) => c.contact_id), ...awayIds])),
       // The board counts a trial only once it is done: a sent or unknown row is
       // not yet a trial the person has (eligibility is the stricter read).
       ledgerTrialsOrThrow(db, locationId, { stages: ['done'] }),
       // HATCHCOLD.2 — Cold pressed on THIS board for contacts whose home is
       // another studio (mig 777). A failed read fails the pass, like every
       // read above: the board is never placed on a missing input.
-      selectAll((from, to) => db
-        .from('contact_pipeline_dismissals')
-        .select('contact_id, dismissed_at')
-        .eq('location_id', locationId)
-        .order('contact_id', { ascending: true })
-        .range(from, to), { pageSize: PAGE }),
+      readStudioDismissals(),
       // PROMOCREDITS.1 — the free promo grants (Open Week, a /corp promo): their
       // credits sit on the same balance as a paid pack's and are never paid.
       selectAll((from, to) => db
@@ -730,8 +919,10 @@ async function pipelineInputs(db, locationId, { now = Date.now() } = {}) {
         .range(from, to), { pageSize: PAGE }),
     ])
 
-    const clientsByContact = groupBy(linked, (c) => c.contact_id)
-    const contactOfUser = new Map(linked.map((c) => [c.un1t_user_id, c.contact_id]))
+    // OPENCARD.1 — a card holder's gone account is one of the accounts here:
+    // its bookings and payments are filed under its un1t user like a live one's.
+    const clientsByContact = groupBy(accounts, (c) => c.contact_id)
+    const contactOfUser = new Map(accounts.map((c) => [c.un1t_user_id, c.contact_id]))
     // a row's person: its un1t user's contact, else its own contact_id
     const owner = (r) => (r.un1t_user_id != null ? contactOfUser.get(r.un1t_user_id) : null) ?? r.contact_id ?? null
 
@@ -756,9 +947,11 @@ async function pipelineInputs(db, locationId, { now = Date.now() } = {}) {
     const snapshots = new Map()
     const evidence = new Map()
     let skipped = 0
+    const accountGone = new Set() // OPENCARD.1: the people answered from an account the latest pull did not return
     for (const [contactId, theirClients] of clientsByContact) {
       const contact = contactById.get(contactId)
       if (!contact) { skipped += theirClients.length; continue }
+      if (!liveContactIds.has(contactId)) accountGone.add(contactId)
       contacts.push({ id: contact.id, name: contact.name ?? null, email: contact.email ?? null, location_id: contact.location_id ?? null })
       const rows = {
         client: mergeClients(theirClients),
@@ -786,11 +979,25 @@ async function pipelineInputs(db, locationId, { now = Date.now() } = {}) {
     // the contact row alone, dated at the enquiry; the moment a client row
     // links them, the loop above owns them instead.
     const formOnly = formOnlyOf(studioDismissalBy)
-    contacts.push(...formOnly.contacts)
-    for (const [id, snapshot] of formOnly.snapshots) snapshots.set(id, snapshot)
-    for (const [id, ev] of formOnly.evidence) evidence.set(id, ev)
+    // OPENCARD.1 — and the card holders with no client row who are not one of
+    // those: an enquiry too, dated from their card.
+    const cardOnly = cardOnlyOf(studioDismissalBy, contactById)
+    for (const more of [formOnly, cardOnly]) {
+      contacts.push(...more.contacts)
+      for (const [id, snapshot] of more.snapshots) snapshots.set(id, snapshot)
+      for (const [id, ev] of more.evidence) evidence.set(id, ev)
+    }
     if (skipped > 0) logWarn('un1t-pipeline', 'client contact missing', { locationId, count: skipped })
-    return { success: true, data: { contacts, snapshots, evidence, unlinked, skipped_no_contact: skipped, form_only: formOnly.contacts.length } }
+    return {
+      success: true,
+      data: {
+        contacts, snapshots, evidence, unlinked, skipped_no_contact: skipped,
+        form_only: formOnly.contacts.length,
+        card_only: accountGone.size + cardOnly.contacts.length,
+        account_gone: accountGone,
+        card_waiting: cardWaiting,
+      },
+    }
   } catch (e) {
     return { success: false, error: errMessage(e) }
   }

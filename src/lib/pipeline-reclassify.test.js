@@ -486,7 +486,8 @@ describe('HATCHPIPE.2 — contacts-input path is unchanged', () => {
 
   it('Stillorgan (contacts-input board): exact from() call sequence and writes unchanged; membershipReadsFor never called; result has input_source "contacts"', async () => {
     // Recorded against the orchestrator BEFORE HATCHPIPE.2 (b31dd1fd): the
-    // same fixture, the same calls in the same order, the same payloads.
+    // same fixture, the same calls in the same order, the same payloads
+    // (PACKCONVERT.1 added the one offer_purchases read after the contacts).
     const { db, calls } = recordingDb({
       pipelines: [
         { id: 'p-acq', location_id: 'loc-st', key: 'acquisition', module: 'acquisition', mode: 'derived', enabled: true, is_primary: true },
@@ -521,6 +522,8 @@ describe('HATCHPIPE.2 — contacts-input path is unchanged', () => {
         ['eq', 'location_id', 'loc-st'], ['order', 'id', { ascending: true }], ['range', 0, 999]],
       // STUDIOLINKED.1 — the links that bring in contacts filed at another studio (none here).
       ['contact_studios', ['select', 'contact_id'], ['eq', 'location_id', 'loc-st'], ['eq', 'status', 'active'], ['order', 'contact_id', { ascending: true }], ['range', 0, 999]],
+      // PACKCONVERT.1 — the class packs bought here, one read per run (none here).
+      ['offer_purchases', ['select', 'id, contact_id, paid_at, sale_offers!inner(category)'], ['eq', 'location_id', 'loc-st'], ['eq', 'state', 'paid'], ['order', 'id', { ascending: true }], ['range', 0, 999]],
       ['deals',
         // PIPE3 — pipeline_id joined the read (a cross-board move must know the board it leaves).
         ['select', 'id, contact_id, stage_id, pipeline_id'],
@@ -833,6 +836,215 @@ describe('HATCHPIPE.2 — un1t.online-input boards', () => {
     expect(argOf(dealWrites[0], 'in')).toEqual(['in', 'id', ['d-acq']])
     expect(out).toMatchObject({ ok: true, deals_moved: 1, deals_created: 0 })
     expect(out.pipelines_skipped).toContain('waitlist')
+  })
+})
+
+// OPENCARD.1 — every open card on a un1t.online studio's running boards is
+// placed. The pass reads the open deals FIRST and tells the read who holds a
+// card, so the people it answers include them all (the read's half is in
+// un1t-online.test.js; both halves together in pipeline-reclassify.open-cards.test.js).
+describe('OPENCARD.1 — the un1t.online pass names its card holders', () => {
+  beforeEach(() => { vi.mocked(membershipReadsFor).mockReset(); vi.mocked(logWarn).mockClear() })
+
+  const robin = () => hatchInputs({
+    contacts: [{ id: 'c-robin', name: 'Robin', email: null, location_id: HATCH }],
+    snapshots: [['c-robin', leadSnap()]],
+  })
+  const card = (id, contactId, over = {}) => ({
+    id, contact_id: contactId, stage_id: 'h-new', pipeline_id: 'p-h-acq', location_id: HATCH, status: 'open',
+    created_at: '2026-12-01T10:00:00.000Z', ...over,
+  })
+  const dealReads = (rec) => rec.calls.filter((e) => e[0] === 'deals' && !e.some((x) => Array.isArray(x) && (x[0] === 'update' || x[0] === 'insert')))
+
+  it('reads the open deals once, before the inputs, and hands the read every holder with their newest card\'s opening', async () => {
+    const pipelineInputs = vi.fn().mockResolvedValue(robin())
+    seamWith(pipelineInputs)
+    const rec = recordingDb({
+      pipelines: HATCH_PIPELINES,
+      pipeline_stages: HATCH_STAGES,
+      deals: [
+        card('d-robin', 'c-robin'),
+        // two open cards of one person: the newest opening is the one handed over
+        card('d-casey-old', 'c-casey', { created_at: '2026-11-01T10:00:00.000Z' }),
+        card('d-casey-new', 'c-casey', { created_at: '2026-12-07T10:00:00.000Z' }),
+        card('d-morgan', 'c-morgan', { created_at: null }),
+        // no contact on the card: nobody to name
+        card('d-nobody', null),
+        // a manual board's card is never read, so its holder is never named
+        card('d-kit', 'c-kit', { stage_id: 'h-wait-new', pipeline_id: 'p-h-wait' }),
+      ],
+    })
+
+    await reclassifyAllContacts(rec.db, { locationId: HATCH })
+
+    expect(pipelineInputs).toHaveBeenCalledTimes(1)
+    const { cardHolders } = pipelineInputs.mock.calls[0][2]
+    expect(cardHolders).toBeInstanceOf(Map)
+    expect([...cardHolders]).toEqual([
+      ['c-robin', '2026-12-01T10:00:00.000Z'],
+      ['c-casey', '2026-12-07T10:00:00.000Z'],
+      ['c-morgan', null],
+    ])
+    // ONE read of deals: the rows that named the holders are the rows that place
+    // the cards, so a card closed in between can never come back as a new deal.
+    const reads = dealReads(rec)
+    expect(reads).toHaveLength(1)
+    expect(rec.argOf(reads[0], 'select')).toEqual(['select', 'id, contact_id, stage_id, pipeline_id, created_at'])
+    expect(rec.argOf(reads[0], 'in')).toEqual(['in', 'pipeline_id', ['p-h-acq']])
+    expect(rec.tables().indexOf('deals')).toBeLessThan(rec.tables().indexOf('pipeline_stages'))
+  })
+
+  it('a dry run names them too', async () => {
+    const pipelineInputs = vi.fn().mockResolvedValue(robin())
+    seamWith(pipelineInputs)
+    const rec = recordingDb({ pipelines: HATCH_PIPELINES, pipeline_stages: HATCH_STAGES, deals: [card('d-robin', 'c-robin'), card('d-casey', 'c-casey')] })
+    await reclassifyAllContacts(rec.db, { locationId: HATCH, dryRun: true })
+    expect([...pipelineInputs.mock.calls[0][2].cardHolders.keys()]).toEqual(['c-robin', 'c-casey'])
+    expect(rec.writesTo('deals')).toHaveLength(0)
+  })
+
+  it('a card holder the read answers is placed like anyone else, and is never given a second deal', async () => {
+    // The read answers whoever it was told holds a card (here: both), Casey Cold.
+    seamWith(vi.fn().mockImplementation(async (_db, _loc, { cardHolders }) => hatchInputs({
+      contacts: [...cardHolders.keys()].map((id) => ({ id, name: id, email: null, location_id: id === 'c-casey' ? 'loc-st' : HATCH })),
+      snapshots: [...cardHolders.keys()].map((id) => [id, id === 'c-casey' ? { ...leadSnap(), pipeline_dismissed_at: new Date().toISOString() } : leadSnap()]),
+    })))
+    const rec = recordingDb({
+      pipelines: HATCH_PIPELINES,
+      pipeline_stages: [...HATCH_STAGES, { id: 'h-cold', slug: 'cold_lead', pipeline_id: 'p-h-acq', location_id: HATCH }],
+      deals: [card('d-robin', 'c-robin'), card('d-casey', 'c-casey')],
+    })
+    const out = await reclassifyAllContacts(rec.db, { locationId: HATCH })
+    expect(out).toMatchObject({ ok: true, errors: 0, contacts_seen: 2, deals_moved: 1, deals_unchanged: 1, deals_created: 0 })
+    expect(out.deals_unplaced).toBeUndefined()
+    const writes = rec.writesTo('deals')
+    expect(writes).toHaveLength(1)
+    expect(rec.argOf(writes[0], 'update')[1]).toEqual({ stage_id: 'h-cold' })
+    expect(rec.argOf(writes[0], 'in')).toEqual(['in', 'id', ['d-casey']])
+    expect(logWarn).not.toHaveBeenCalledWith('pipeline-reclassify', 'open deals outside the pass', expect.anything())
+  })
+
+  it('a move of someone answered from a gone account starts no follow-up; the same move by anyone else does', async () => {
+    vi.mocked(triggerSequencesForPipelineStageChange).mockReset()
+    seamWith(vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        contacts: [
+          { id: 'c-jamie', name: 'Jamie', email: null, location_id: HATCH },
+          { id: 'c-alex', name: 'Alex', email: null, location_id: HATCH },
+        ],
+        snapshots: new Map([['c-jamie', memberSnap()], ['c-alex', memberSnap()]]),
+        unlinked: 0,
+        skipped_no_contact: 0,
+        // un1t.online no longer returns Jamie's account
+        account_gone: new Set(['c-jamie']),
+      },
+    }))
+    const rec = recordingDb({ pipelines: HATCH_PIPELINES, pipeline_stages: HATCH_STAGES, deals: [card('d-jamie', 'c-jamie'), card('d-alex', 'c-alex')] })
+    const out = await reclassifyAllContacts(rec.db, { locationId: HATCH })
+    // both cards are placed (one write, both ids)
+    expect(out).toMatchObject({ ok: true, errors: 0, deals_moved: 2 })
+    const writes = rec.writesTo('deals')
+    expect(writes).toHaveLength(1)
+    expect(rec.argOf(writes[0], 'in')).toEqual(['in', 'id', ['d-jamie', 'd-alex']])
+    // one follow-up starts
+    expect(vi.mocked(triggerSequencesForPipelineStageChange).mock.calls).toEqual([['c-alex', 'new_lead', 'member', { locationId: HATCH }]])
+  })
+
+  it('an answer that names nobody in account_gone (or carries none) fires as before', async () => {
+    vi.mocked(triggerSequencesForPipelineStageChange).mockReset()
+    seamWith(vi.fn().mockResolvedValue(hatchInputs({
+      contacts: [{ id: 'c-alex', name: 'Alex', email: null, location_id: HATCH }],
+      snapshots: [['c-alex', memberSnap()]],
+    })))
+    const rec = recordingDb({ pipelines: HATCH_PIPELINES, pipeline_stages: HATCH_STAGES, deals: [card('d-alex', 'c-alex')] })
+    await reclassifyAllContacts(rec.db, { locationId: HATCH })
+    expect(vi.mocked(triggerSequencesForPipelineStageChange).mock.calls).toEqual([['c-alex', 'new_lead', 'member', { locationId: HATCH }]])
+  })
+
+  it('a failed deal read fails the run before the inputs are read: nobody is placed from half a list', async () => {
+    const pipelineInputs = vi.fn().mockResolvedValue(robin())
+    seamWith(pipelineInputs)
+    const rec = recordingDb({ pipelines: HATCH_PIPELINES, pipeline_stages: HATCH_STAGES, deals: [] }, { errors: { deals: 'deals boom' } })
+    const out = await reclassifyAllContacts(rec.db, { locationId: HATCH })
+    expect(out).toMatchObject({ ok: false, error: 'deal load: deals boom' })
+    expect(pipelineInputs).not.toHaveBeenCalled()
+    expect(rec.writesTo('deals')).toHaveLength(0)
+    const close = rec.calls.filter((e) => e[0] === 'pipeline_classification_runs').at(-1)
+    expect(rec.argOf(close, 'update')[1]).toMatchObject({ status: 'failed', error_message: 'deal load: deals boom' })
+  })
+
+  it('a card whose holder the read still could not answer stays where it is, counted and logged by count alone', async () => {
+    seamWith(vi.fn().mockResolvedValue(robin()))
+    const rec = recordingDb({
+      pipelines: HATCH_PIPELINES,
+      pipeline_stages: HATCH_STAGES,
+      deals: [card('d-robin', 'c-robin'), card('d-unreadable', 'c-unreadable'), card('d-nobody', null)],
+    })
+    const out = await reclassifyAllContacts(rec.db, { locationId: HATCH })
+    expect(out).toMatchObject({ ok: true, errors: 0, deals_unchanged: 1, deals_created: 0, deals_unplaced: 2 })
+    expect(rec.writesTo('deals')).toHaveLength(0)
+    expect(logWarn).toHaveBeenCalledWith('pipeline-reclassify', 'open deals outside the pass', { locationId: HATCH, count: 2 })
+  })
+
+  it('a card the read left for a later pass (card_waiting) is counted as waiting: not unplaced, not logged, not touched', async () => {
+    seamWith(vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        contacts: [{ id: 'c-robin', name: 'Robin', email: null, location_id: HATCH }],
+        snapshots: new Map([['c-robin', leadSnap()]]),
+        unlinked: 0,
+        skipped_no_contact: 0,
+        // an account missing from the latest pull, or unlinked for one pull: the read is not sure yet
+        card_waiting: new Set(['c-quinn', 'c-ash']),
+      },
+    }))
+    const rec = recordingDb({
+      pipelines: HATCH_PIPELINES,
+      pipeline_stages: HATCH_STAGES,
+      deals: [card('d-robin', 'c-robin'), card('d-quinn', 'c-quinn'), card('d-ash', 'c-ash'), card('d-unreadable', 'c-unreadable')],
+    })
+    const out = await reclassifyAllContacts(rec.db, { locationId: HATCH })
+    expect(out).toMatchObject({ ok: true, errors: 0, deals_unchanged: 1, deals_created: 0, deals_waiting: 2, deals_unplaced: 1 })
+    expect(rec.writesTo('deals')).toHaveLength(0)
+    expect(logWarn).toHaveBeenCalledWith('pipeline-reclassify', 'open deals outside the pass', { locationId: HATCH, count: 1 })
+  })
+
+  it('with nobody waiting there is no deals_waiting on the result', async () => {
+    seamWith(vi.fn().mockResolvedValue(robin()))
+    const rec = recordingDb({ pipelines: HATCH_PIPELINES, pipeline_stages: HATCH_STAGES, deals: [card('d-robin', 'c-robin')] })
+    const out = await reclassifyAllContacts(rec.db, { locationId: HATCH })
+    expect(out.deals_waiting).toBeUndefined()
+    expect(out.deals_unplaced).toBeUndefined()
+  })
+
+  it('counts them when the read answers nobody at all', async () => {
+    seamWith(vi.fn().mockResolvedValue(hatchInputs({ contacts: [], snapshots: [] })))
+    const rec = recordingDb({ pipelines: HATCH_PIPELINES, pipeline_stages: HATCH_STAGES, deals: [card('d-unreadable', 'c-unreadable')] })
+    const out = await reclassifyAllContacts(rec.db, { locationId: HATCH })
+    expect(out).toMatchObject({ ok: true, contacts_seen: 0, deals_unplaced: 1 })
+    expect(logWarn).toHaveBeenCalledWith('pipeline-reclassify', 'open deals outside the pass', { locationId: HATCH, count: 1 })
+  })
+
+  it('the contacts (Glofox) path reads its deals where and as it always did, and names nobody', async () => {
+    const rec = recordingDb({
+      pipelines: DEFAULT_PIPELINES,
+      pipeline_stages: STAGES,
+      contacts: [{ id: 'c-1', name: 'Robin', email: null, glofox_membership_status: 'lead', recent_bookings: [], joined_at: isoDaysAgo(2) }],
+      deals: [
+        { id: 'd-1', contact_id: 'c-1', stage_id: 'stage-new', pipeline_id: 'p-acq' },
+        { id: 'd-2', contact_id: 'c-not-read', stage_id: 'stage-new', pipeline_id: 'p-acq' },
+      ],
+    })
+    const out = await reclassifyAllContacts(rec.db, { locationId: 'loc-1' })
+    expect(out).toMatchObject({ ok: true, input_source: 'contacts', deals_unchanged: 1 })
+    expect(out.deals_unplaced).toBeUndefined()
+    expect(membershipReadsFor).not.toHaveBeenCalled()
+    const reads = dealReads(rec)
+    expect(reads).toHaveLength(1)
+    expect(rec.argOf(reads[0], 'select')).toEqual(['select', 'id, contact_id, stage_id, pipeline_id'])
+    expect(rec.tables().indexOf('deals')).toBeGreaterThan(rec.tables().indexOf('contacts'))
+    expect(logWarn).not.toHaveBeenCalledWith('pipeline-reclassify', 'open deals outside the pass', expect.anything())
   })
 })
 
@@ -1843,6 +2055,192 @@ describe('STILL39SEQ.1 — €39 board moves on the contacts path fire the stage
 
 
 // ---------------------------------------------------------------------------
+// PACKCONVERT.1 (Richard, 9 Dec 2026) — someone who buys a class pack moves to
+// Converted, as someone who buys a membership does. On the contacts path the
+// purchases are the studio's own offer_purchases rows, read once per run and
+// attached to every row before a claim or a placement is judged. A run that
+// cannot read them places nobody.
+// ---------------------------------------------------------------------------
+describe('PACKCONVERT.1 — class packs bought, on the nightly pass (contacts path)', () => {
+  beforeEach(() => {
+    vi.mocked(membershipReadsFor).mockReset()
+    vi.mocked(logWarn).mockClear()
+    vi.mocked(triggerSequencesForPipelineStageChange).mockReset()
+    vi.mocked(triggerSequencesForPipelineStageChange).mockResolvedValue(undefined)
+  })
+
+  const STILL = 'loc-st'
+  const NOW = Date.now()
+  const ago = (d) => new Date(NOW - d * 86_400_000).toISOString()
+  const BOARDS = [
+    { id: 'p-acq', location_id: STILL, key: 'acquisition', module: 'acquisition', mode: 'derived', enabled: true, is_primary: true },
+    { id: 'p-paid', location_id: STILL, key: 'paid_trial', module: 'paid_trial', mode: 'derived', enabled: true, is_primary: false },
+    { id: 'p-prog', location_id: STILL, key: 'programmes', module: 'programmes', mode: 'derived', enabled: true, is_primary: false },
+  ]
+  const STAGES_ALL = [
+    ...['new_lead', 'first_class', 'second_class', 'trial_done', 'converted', 'member', 'pack_member', 'classpass', 'gympass', 'cold_lead', 'dormant']
+      .map((slug) => ({ id: `s-${slug}`, slug, pipeline_id: 'p-acq', location_id: STILL })),
+    ...['paid_trial_new_lead', 'paid_trial_first_class', 'paid_trial_day_7', 'paid_trial_done', 'paid_trial_converted']
+      .map((slug) => ({ id: `s-${slug}`, slug, pipeline_id: 'p-paid', location_id: STILL })),
+    ...['programme_lead', 'programme_first_class', 'programme_converted']
+      .map((slug) => ({ id: `s-${slug}`, slug, pipeline_id: 'p-prog', location_id: STILL })),
+  ]
+  const threeClasses = [attendedBooking(3), attendedBooking(6), attendedBooking(9)]
+  // The €39 trial bought 20 days ago (its 14 days ended 6 days ago), three classes done.
+  const paidTrialist = {
+    id: 'c-paid', name: 'Paid Trialist', email: null, glofox_membership_status: 'trial', trial_credits_remaining: 0,
+    joined_at: ago(20), created_at: ago(20), last_attended_at: ago(3), recent_bookings: threeClasses,
+  }
+  const paidTrial = { id: 'tp-1', location_id: STILL, contact_id: 'c-paid', status: 'granted', payment_status: 'paid', paid_at: ago(20), granted_at: ago(20), duration_days: 14 }
+  // A free trialist with three classes done and no credits left.
+  const freeTrialist = { ...paidTrialist, id: 'c-free', name: 'Free Trialist' }
+  const packBought = (contactId, over = {}) => ({
+    id: `op-${contactId}`, location_id: STILL, contact_id: contactId, state: 'paid', paid_at: ago(1), sale_offers: { category: 'class_pack' }, ...over,
+  })
+  const dealAt = (contactId, stage, pipeline) => ({ id: `d-${contactId}`, contact_id: contactId, stage_id: `s-${stage}`, pipeline_id: pipeline, location_id: STILL, status: 'open' })
+  const fixtures = (over = {}) => ({
+    pipelines: BOARDS, pipeline_stages: STAGES_ALL,
+    contacts: [paidTrialist, freeTrialist],
+    deals: [dealAt('c-paid', 'paid_trial_done', 'p-paid'), dealAt('c-free', 'trial_done', 'p-acq')],
+    trial_purchases: [paidTrial], pipeline_board_claims: [],
+    locations: [{ id: STILL, settings: { pipelines: { programmes: { lead_sources: ['meta_50plus'], glofox_plan_patterns: [] } } } }],
+    offer_purchases: [], ...over,
+  })
+  const stageMoves = (rec) => rec.writesTo('deals').filter((e) => rec.argOf(e, 'update')).map((e) => [rec.argOf(e, 'in')?.[2], rec.argOf(e, 'update')[1]])
+
+  it('nothing bought: both trialists stay in Trial Done', async () => {
+    const rec = recordingDb(fixtures())
+    const out = await reclassifyAllContacts(rec.db, { locationId: STILL })
+    expect(out).toMatchObject({ ok: true, input_source: 'contacts', contacts_seen: 2, deals_moved: 0, deals_unchanged: 2, errors: 0 })
+    expect(rec.writesTo('deals')).toHaveLength(0)
+  })
+
+  it('a class pack bought: the €39 trialist moves to that board\'s Converted and the free trialist to the funnel\'s', async () => {
+    const rec = recordingDb(fixtures({ offer_purchases: [packBought('c-paid'), packBought('c-free')] }))
+    const out = await reclassifyAllContacts(rec.db, { locationId: STILL })
+    expect(out).toMatchObject({
+      ok: true, deals_moved: 2, deals_unchanged: 0, boards_moved: 0, errors: 0,
+      movement_matrix: { paid_trial_done: { paid_trial_converted: 1 }, trial_done: { converted: 1 } },
+    })
+    expect(stageMoves(rec)).toEqual(expect.arrayContaining([
+      [['d-c-paid'], { stage_id: 's-paid_trial_converted' }],
+      [['d-c-free'], { stage_id: 's-converted' }],
+    ]))
+    expect(stageMoves(rec)).toHaveLength(2)
+  })
+
+  it('the €39 board\'s Converted move fires its follow-up once; the funnel\'s nightly move fires none, as a new member\'s does not', async () => {
+    const rec = recordingDb(fixtures({ offer_purchases: [packBought('c-paid'), packBought('c-free')] }))
+    await reclassifyAllContacts(rec.db, { locationId: STILL })
+    expect(vi.mocked(triggerSequencesForPipelineStageChange).mock.calls).toEqual([
+      ['c-paid', 'paid_trial_done', 'paid_trial_converted', { locationId: STILL }],
+    ])
+  })
+
+  it('reads offer_purchases once per run, scoped to the studio and to paid rows', async () => {
+    const rec = recordingDb(fixtures({ offer_purchases: [packBought('c-paid')] }))
+    await reclassifyAllContacts(rec.db, { locationId: STILL })
+    const reads = rec.calls.filter((e) => e[0] === 'offer_purchases')
+    expect(reads).toHaveLength(1)
+    expect(reads[0]).toEqual(expect.arrayContaining([['eq', 'location_id', STILL], ['eq', 'state', 'paid']]))
+  })
+
+  it('a membership offer, a gift card, an unpaid checkout or another studio\'s pack moves nobody', async () => {
+    const rec = recordingDb(fixtures({
+      offer_purchases: [
+        packBought('c-paid', { sale_offers: { category: 'membership' } }),
+        packBought('c-free', { sale_offers: { category: 'gift_card' } }),
+        packBought('c-free', { id: 'op-unpaid', state: 'created', paid_at: null }),
+        packBought('c-free', { id: 'op-elsewhere', location_id: 'loc-other' }),
+      ],
+    }))
+    const out = await reclassifyAllContacts(rec.db, { locationId: STILL })
+    expect(out).toMatchObject({ ok: true, deals_moved: 0, deals_unchanged: 2 })
+    expect(rec.writesTo('deals')).toHaveLength(0)
+  })
+
+  it('purchases that could not be read fail the run: audit row failed, no claim, no deal, nobody moved', async () => {
+    const rec = recordingDb(fixtures({ offer_purchases: [packBought('c-paid')] }), { errors: { offer_purchases: 'op down' } })
+    const out = await reclassifyAllContacts(rec.db, { locationId: STILL })
+    expect(out).toMatchObject({ ok: false, error: 'pack purchases unavailable: pack_purchases_unreadable', run_id: 'run-1' })
+    expect(rec.writesTo('deals')).toHaveLength(0)
+    expect(rec.writesTo('pipeline_board_claims')).toHaveLength(0)
+    const close = rec.writesTo('pipeline_classification_runs').find((e) => rec.argOf(e, 'update'))
+    expect(rec.argOf(close, 'update')[1]).toMatchObject({ status: 'failed', error_message: 'pack purchases unavailable: pack_purchases_unreadable' })
+    expect(triggerSequencesForPipelineStageChange).not.toHaveBeenCalled()
+  })
+
+  it('a studio with the funnel alone fails the same way: a pack buyer is never put back in Trial Done on a guess', async () => {
+    const rec = recordingDb(
+      fixtures({ pipelines: [BOARDS[0]], contacts: [freeTrialist], deals: [dealAt('c-free', 'converted', 'p-acq')], trial_purchases: [], offer_purchases: [packBought('c-free')] }),
+      { errors: { offer_purchases: 'op down' } },
+    )
+    const out = await reclassifyAllContacts(rec.db, { locationId: STILL })
+    expect(out).toMatchObject({ ok: false, error: 'pack purchases unavailable: pack_purchases_unreadable' })
+    expect(rec.writesTo('deals')).toHaveLength(0)
+  })
+
+  it('already in Converted: left there, nothing written, nothing fired', async () => {
+    const rec = recordingDb(fixtures({
+      deals: [dealAt('c-paid', 'paid_trial_converted', 'p-paid'), dealAt('c-free', 'converted', 'p-acq')],
+      offer_purchases: [packBought('c-paid'), packBought('c-free')],
+    }))
+    const out = await reclassifyAllContacts(rec.db, { locationId: STILL })
+    expect(out).toMatchObject({ ok: true, deals_moved: 0, deals_unchanged: 2 })
+    expect(rec.writesTo('deals')).toHaveLength(0)
+    expect(triggerSequencesForPipelineStageChange).not.toHaveBeenCalled()
+  })
+
+  it('a dry run shows the pack buyers in Converted and writes nothing', async () => {
+    const rec = recordingDb(fixtures({ offer_purchases: [packBought('c-paid'), packBought('c-free')] }))
+    const out = await reclassifyAllContacts(rec.db, { locationId: STILL, dryRun: true })
+    expect(out).toMatchObject({ ok: true, deals_moved: 2, stage_histogram: { paid_trial_converted: 1, converted: 1 } })
+    expect(rec.calls.filter((e) => e.some((x) => Array.isArray(x) && ['update', 'insert', 'upsert'].includes(x[0])))).toHaveLength(0)
+    expect(triggerSequencesForPipelineStageChange).not.toHaveBeenCalled()
+  })
+
+  // The claims are judged with the purchases attached. A programme lead whose
+  // claim is 80 days old and who never trained would be quiet (60 days), but a
+  // pack bought 30 days ago puts them inside their Converted window: the claim
+  // is live, so enquiring again must not start a new claim (dated after the
+  // purchase, it would put them back in the Lead column).
+  it('a pack buyer who enquires again inside the Converted window keeps their programme claim', async () => {
+    const lead = {
+      id: 'c-prog', name: 'Programme Lead', email: null, glofox_membership_status: 'lead', joined_at: ago(90), created_at: ago(90),
+      recent_bookings: [], last_lead_source: 'meta_50plus', last_lead_source_at: ago(1),
+    }
+    const run = async (offerPurchases) => {
+      const rec = recordingDb(fixtures({
+        contacts: [lead], deals: [dealAt('c-prog', 'programme_converted', 'p-prog')], trial_purchases: [],
+        pipeline_board_claims: [{ contact_id: 'c-prog', location_id: STILL, board_key: 'programmes', claimed_at: ago(80), source: 'lead_source' }],
+        offer_purchases: offerPurchases,
+      }))
+      const out = await reclassifyAllContacts(rec.db, { locationId: STILL })
+      return { out, rec }
+    }
+    const bought = await run([packBought('c-prog', { paid_at: ago(30) })])
+    expect(bought.rec.writesTo('pipeline_board_claims')).toHaveLength(0)
+    expect(bought.out).toMatchObject({ ok: true, deals_moved: 0, deals_unchanged: 1 })
+    // with nothing bought the same enquiry does renew the quiet claim, as before
+    const nothing = await run([])
+    expect(nothing.rec.writesTo('pipeline_board_claims')).toHaveLength(1)
+    expect(nothing.out).toMatchObject({ ok: true, movement_matrix: { programme_converted: { programme_lead: 1 } } })
+  })
+
+  it('a un1t.online studio reads no offer_purchases: its snapshot carries the purchases', async () => {
+    seamWith(vi.fn().mockResolvedValue(hatchInputs({
+      contacts: [{ id: 'c-bea', name: 'Bea', email: null, location_id: HATCH }],
+      snapshots: [['c-bea', leadSnap()]],
+    })))
+    const { db, tables } = recordingDb({ pipelines: HATCH_PIPELINES, pipeline_stages: HATCH_STAGES, deals: [] })
+    const out = await reclassifyAllContacts(db, { locationId: HATCH })
+    expect(out).toMatchObject({ ok: true, input_source: 'un1t_online' })
+    expect(tables()).not.toContain('offer_purchases')
+  })
+})
+
+
+// ---------------------------------------------------------------------------
 // PIPEBUILD.3d — configured offer boards (module `offer`) on the nightly pass:
 // their config and claims are loaded, the router places by descriptor, their
 // moves AND creates fire the stage follow-ups (one mass guard per stage), a
@@ -1912,7 +2310,8 @@ describe('PIPEBUILD.3d — offer boards on the nightly pass', () => {
     // Recorded against the orchestrator BEFORE PIPEBUILD.3d (ff83a44e1), same
     // fixture: identical calls, order and payloads, except that the pipelines
     // select names the three board-settings columns and (PIPEBUILD.5o) reads
-    // every board at the studio, the switched-on ones kept in memory.
+    // every board at the studio, the switched-on ones kept in memory; and
+    // (PACKCONVERT.1) the one offer_purchases read after the contacts.
     expect(rec.calls).toEqual([
       ['pipeline_classification_runs',
         ['insert', { location_id: STILL, source: 'cron', dry_run: false, status: 'running', created_by: 'u-1' }],
@@ -1926,6 +2325,8 @@ describe('PIPEBUILD.3d — offer boards on the nightly pass', () => {
         ['eq', 'location_id', STILL], ['order', 'id', { ascending: true }], ['range', 0, 999]],
       // STUDIOLINKED.1 — the links that bring in contacts filed at another studio (none here).
       ['contact_studios', ['select', 'contact_id'], ['eq', 'location_id', STILL], ['eq', 'status', 'active'], ['order', 'contact_id', { ascending: true }], ['range', 0, 999]],
+      // PACKCONVERT.1 — the class packs bought here, one read per run, before any claim is judged (none here).
+      ['offer_purchases', ['select', 'id, contact_id, paid_at, sale_offers!inner(category)'], ['eq', 'location_id', STILL], ['eq', 'state', 'paid'], ['order', 'id', { ascending: true }], ['range', 0, 999]],
       ['locations', ['select', 'settings'], ['eq', 'id', STILL], ['maybeSingle']],
       ['trial_purchases',
         ['select', 'id, contact_id, status, payment_status, paid_at, granted_at, duration_days, plan_code, landing_path, page_id'],
@@ -2565,6 +2966,10 @@ describe('offer_un1t on the un1t path (PIPEBUILD.3b)', () => {
     ],
   })
 
+  // OPENCARD.1 re-captured the calls with ONE deliberate difference: the deals
+  // read now comes before the stages read (it names the card holders for the
+  // inputs) and selects created_at too. The result, every other call and the
+  // fires are as captured before PIPEBUILD.3b.
   it('existingUn1tBoardsUnchanged: the Hatch fixture with no offer_un1t board gives the result, calls and fires captured before PIPEBUILD.3b', async () => {
     const fx = hatchFixture()
     seamWith(vi.fn().mockResolvedValue(fx.inputs))
@@ -2606,30 +3011,10 @@ describe('offer_un1t on the un1t path (PIPEBUILD.3b)', () => {
             ],
           ],
           [
-            "pipeline_stages",
-            [
-              "select",
-              "id, slug, pipeline_id",
-            ],
-            [
-              "eq",
-              "location_id",
-              "loc-hatch",
-            ],
-            [
-              "in",
-              "pipeline_id",
-              [
-                "p-h-acq",
-                "p-h-paid",
-              ],
-            ],
-          ],
-          [
             "deals",
             [
               "select",
-              "id, contact_id, stage_id, pipeline_id",
+              "id, contact_id, stage_id, pipeline_id, created_at",
             ],
             [
               "eq",
@@ -2660,6 +3045,26 @@ describe('offer_un1t on the un1t path (PIPEBUILD.3b)', () => {
               "range",
               0,
               999,
+            ],
+          ],
+          [
+            "pipeline_stages",
+            [
+              "select",
+              "id, slug, pipeline_id",
+            ],
+            [
+              "eq",
+              "location_id",
+              "loc-hatch",
+            ],
+            [
+              "in",
+              "pipeline_id",
+              [
+                "p-h-acq",
+                "p-h-paid",
+              ],
             ],
           ],
           [

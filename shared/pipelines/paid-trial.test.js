@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   stages, requiredFields, paidTrialClaim, claimLive, classify, attendedSince, convertedSince, lastActivityMs, DAY_MS,
-  paidClaimFromSnapshot,
+  paidClaimFromSnapshot, firstPackBoughtSince,
 } from './paid-trial.js'
 
 const T0 = Date.parse('2026-10-24T08:19:21Z')
@@ -178,5 +178,75 @@ describe('paidClaimFromSnapshot', () => {
     const c = paidClaimFromSnapshot({ paid_trial_at: iso(T0), paid_trial_expires_at: iso(T0 + 14 * DAY_MS) })
     expect(classify({ glofox_membership_status: 'lead' }, T0 + 8 * DAY_MS, c)).toBe('paid_trial_day_7')
     expect(claimLive(c, { glofox_membership_status: 'lead' }, T0 + 14 * DAY_MS + 60 * DAY_MS)).toBe(false)
+  })
+})
+
+// PACKCONVERT.1 — a class pack BOUGHT (a dated purchase record, never a credit
+// balance) since the trial started is a conversion, whatever Glofox's status
+// says. The buyer this was written for: €39 trial from 13 Nov 2026, a 20 class
+// pack paid for on the offers page on day 15, Glofox still "trial" with 24
+// credits, and the card sat in Trial Done. `packs_bought_at` is the list of
+// those purchase times at the board's studio (never a contacts column).
+describe('a class pack bought (PACKCONVERT.1)', () => {
+  const claim = paidTrialClaim([granted()], T0)
+  const trialist = { glofox_membership_status: 'trial', trial_credits_remaining: 24 }
+
+  it('bought after the trial ended: Converted, though Glofox still says trial', () => {
+    expect(classify({ ...trialist, packs_bought_at: [iso(T0 + 15 * DAY_MS)] }, T0 + 16 * DAY_MS, claim)).toBe('paid_trial_converted')
+  })
+  it('bought inside the trial: Converted at once; bought before it started: not this trial\'s conversion', () => {
+    expect(classify({ ...trialist, packs_bought_at: [iso(T0 + 3 * DAY_MS)] }, T0 + 4 * DAY_MS, claim)).toBe('paid_trial_converted')
+    expect(classify({ ...trialist, packs_bought_at: [iso(T0)] }, T0 + 4 * DAY_MS, claim)).toBe('paid_trial_converted')
+    const before = { ...trialist, packs_bought_at: [iso(T0 - 1)] }
+    expect(classify(before, T0 + 4 * DAY_MS, claim)).toBe('paid_trial_new_lead')
+    expect(classify(before, T0 + 15 * DAY_MS, claim)).toBe('paid_trial_done')
+  })
+  it('a purchase list that cannot be read converts nobody', () => {
+    expect(classify({ ...trialist, packs_bought_at: [iso(T0 + 15 * DAY_MS)] }, T0 + 16 * DAY_MS, claim)).toBe('paid_trial_converted')
+    for (const unknown of [null, undefined, '', 'not a list', [], [null], ['not a date']]) {
+      expect(classify({ ...trialist, packs_bought_at: unknown }, T0 + 16 * DAY_MS, claim)).toBe('paid_trial_done')
+    }
+  })
+  it('the Converted window runs 60 days from the purchase, however much they train', () => {
+    const boughtAt = T0 + 15 * DAY_MS
+    const c = { ...trialist, packs_bought_at: [iso(boughtAt)], last_attended_at: iso(boughtAt + 55 * DAY_MS) }
+    expect(claimLive(claim, c, boughtAt + 60 * DAY_MS - 1)).toBe(true)
+    expect(claimLive(claim, c, boughtAt + 60 * DAY_MS)).toBe(false)
+  })
+  it('a second pack does not restart the window: the first one bought in the trial is the conversion', () => {
+    const first = T0 + 15 * DAY_MS
+    const c = { ...trialist, packs_bought_at: [iso(T0 - 400 * DAY_MS), iso(first), iso(first + 45 * DAY_MS)] }
+    expect(claimLive(claim, c, first + 60 * DAY_MS - 1)).toBe(true)
+    expect(claimLive(claim, c, first + 60 * DAY_MS)).toBe(false)
+  })
+  it('a pack bought, then a membership: the window runs from the membership, as it does today', () => {
+    const c = { glofox_membership_status: 'member', converted_at: iso(T0 + 40 * DAY_MS), packs_bought_at: [iso(T0 + 15 * DAY_MS)] }
+    expect(claimLive(claim, c, T0 + 40 * DAY_MS + 60 * DAY_MS - 1)).toBe(true)
+    expect(claimLive(claim, c, T0 + 40 * DAY_MS + 60 * DAY_MS)).toBe(false)
+  })
+  it('a member who buys a pack later is not Converted a second time: the window stays on converted_at', () => {
+    const c = { glofox_membership_status: 'member', converted_at: iso(T0 + 5 * DAY_MS), packs_bought_at: [iso(T0 + 40 * DAY_MS)] }
+    expect(claimLive(claim, c, T0 + 5 * DAY_MS + 60 * DAY_MS - 1)).toBe(true)
+    expect(claimLive(claim, c, T0 + 5 * DAY_MS + 60 * DAY_MS)).toBe(false)
+  })
+  it('a membership stamp from before the trial, then a pack in it: the window runs from the pack', () => {
+    const lapsed = { glofox_membership_status: 'trial', converted_at: iso(T0 - 300 * DAY_MS), packs_bought_at: [iso(T0 + 20 * DAY_MS)] }
+    expect(claimLive(claim, lapsed, T0 + 20 * DAY_MS + 60 * DAY_MS - 1)).toBe(true)
+    expect(claimLive(claim, lapsed, T0 + 20 * DAY_MS + 60 * DAY_MS)).toBe(false)
+  })
+  it('convertedSince takes a purchase from its own instant: the claim\'s start, not its end', () => {
+    const c = { glofox_membership_status: 'trial', packs_bought_at: [iso(T0 + DAY_MS)] }
+    expect(convertedSince(c, claim.end, claim.start)).toBe(true)
+    expect(convertedSince(c, claim.end)).toBe(false)
+    expect(convertedSince({ glofox_membership_status: 'trial', packs_bought_at: [iso(T0 - 1)] }, claim.end, claim.start)).toBe(false)
+  })
+  it('firstPackBoughtSince: the earliest readable purchase at or after the instant, in any order', () => {
+    const c = { packs_bought_at: [iso(T0 + 9 * DAY_MS), 'nope', iso(T0 - DAY_MS), iso(T0 + 2 * DAY_MS)] }
+    expect(firstPackBoughtSince(c, T0)).toBe(T0 + 2 * DAY_MS)
+    expect(firstPackBoughtSince(c, T0 + 3 * DAY_MS)).toBe(T0 + 9 * DAY_MS)
+    expect(firstPackBoughtSince(c, T0 + 10 * DAY_MS)).toBeNull()
+    expect(firstPackBoughtSince(c, -Infinity)).toBe(T0 - DAY_MS)
+    expect(firstPackBoughtSince({}, T0)).toBeNull()
+    expect(firstPackBoughtSince(null, T0)).toBeNull()
   })
 })
