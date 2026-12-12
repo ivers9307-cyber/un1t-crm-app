@@ -203,6 +203,7 @@ npm test && npm run lint && npm run check:mobile-parity && npm run check:mobile-
 - This repository began on 4 Dec 2026 as one commit of `ivers9307-cyber/un1t-crm` (private, kept as the archive), and PR numbers restarted at #1: a PR number from before that date, in the docs, `docs/changelog/archive/` or memory, is a PR on the old repository.
 - Run `npm run build` locally for a change that adds an import, route or page. `check:mobile-lint` lints `mobile/`; `npm run lint` does not.
 - `check:dependency-audit` runs on its own workflow, not in the mirror.
+- A fixable advisory in `mobile/` is fixed, not accepted: when the app does not import the package, take the lockfile-only bump once the bundle exports byte-identical before and after it.
 
 ```bash
 git fetch origin main && git checkout -b descriptive-kebab-branch origin/main
