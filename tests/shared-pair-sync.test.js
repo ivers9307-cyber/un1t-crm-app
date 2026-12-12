@@ -459,6 +459,8 @@ const COINCIDENTAL = {
     'not a drive-by in a guard. Both live in shared/, so the champ-app leg would see it too.',
   'shared/live-view.js::src/lib/hr-session-lifecycle.js':
     '`STALE_AFTER_MS` twice, different subjects: live-view staleness for the in-class board, hr-session-lifecycle staleness for a session record. Coupling them would be wrong.',
+  'shared/studio-kpi-math.js::src/lib/membership/billing-interval.js':
+    '`intervalMonths` twice, and not by chance: both read a Glofox billing interval ("3 months", "1 year") into months with the same parse. They differ on one input only: the scorecard\'s copy (shared) counts an unreadable interval as monthly, so its price is still counted; the member record\'s (moved out of churn-radar.js by RETAIN.2) answers null, so the record can say "unknown". src/lib/membership/billing-interval.test.js holds the two to the same answer on every readable interval and pins that one difference.',
   'shared/pipeline-classifier.js::src/lib/churn-radar.js':
     '`classifyContact` twice. pipeline-classifier is the funnel-stage classifier (guarded as a `reexport` pair); churn-radar classifies arrears/churn risk. Different outputs entirely.',
   'shared/dashboard-data.js::src/lib/dates.js':
