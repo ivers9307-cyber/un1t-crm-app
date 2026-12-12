@@ -29,7 +29,7 @@ VALUES (
   now(),
   86400,
   43200,
-  'RETAIN.2 — daily write of each studio''s member record (one row a member for the studio''s day, and the changes since the day before). Stamps when at least one studio was written or no studio has a membership platform, with success false when a studio failed among others (and also when one studio was written and another''s source could not be read); a failed studio list, every studio failing, or every source unreadable answers 500 and does not stamp. last_outcome carries { studios_ok, studios_failed, skipped_unknown }.'
+  'RETAIN.2 — daily write of each studio''s member record (one row a member for the studio''s day, and the changes since the day before). Stamps when at least one studio was written (also when another studio''s source could not be read: success stays true then) or no studio has a membership platform, with success false when a studio failed among others; a failed studio list, every studio failing, or every source unreadable answers 500 and does not stamp. last_outcome carries { studios_ok, studios_failed, skipped_unknown }.'
 )
 ON CONFLICT (name) DO UPDATE
   SET last_ok_at = now(),
