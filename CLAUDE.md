@@ -48,6 +48,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A studio agent's job is a fixed kind in `src/lib/studio-agents/jobs/`: its facts come from the kind's `gather`, its recipients from `agent_job_recipients`, and the model supplies only an order and advice; a tool that returns pay declares `readsPay`, one that needs a named person `needsPerson`.
 - A studio agent (`studio_agents`) is never staff: its `profiles` row is identity only (`is_service_account`, always inactive, no `profile_locations` row), by-id staff code refuses `isServiceAccount()`, and only organisation admins manage agents.
 - A table that refuses a change of `contact_id` needs its own fold in `merge_contacts` (`c_folded`), or every contact merge rolls back.
+- The daily member record (`member_days`, written only by `writeMemberDay`) is read only on a day whose `member_day_runs` row is `ok`: a count named in the row's `unknown` is unknown, never zero, a failed read writes no rows, and a join or a leave is believed only after two `ok` days running (`diffMemberDays`). A new membership platform adds `memberDayRows` to its adapter, never a second writer.
 - Views use `WITH (security_invoker = on)`; policies wrap `auth.uid()` as `(SELECT auth.uid())`.
 - Phone-direct RLS uses the `(SELECT …)::uuid[]` permission form, never a per-row function call.
 - A restrictive `FOR ALL` policy denies SELECT too; deny writes per command. Keep one permissive policy per table and command.
