@@ -3930,7 +3930,8 @@ describe('applyMemberSync — the plan purchase record (TRIALPRODUCTS.1)', () =>
         location_id: 'stillorgan', contact_id: 'c-new', glofox_member_id: 'g1',
         user_membership_id: 'um-1', glofox_membership_id: 'mship-1',
         plan_code: null, plan_name: 'Two Week Plan',
-        started_at: null, expires_at: '2026-12-16T00:00:00.000Z', cancelled_at: null, is_cancelled: false, source: 'sync',
+        started_at: null, expires_at: '2026-12-16T00:00:00.000Z', cancelled_at: null, is_cancelled: false,
+        contract_end_at: null, contract_end_known: false, source: 'sync',
       }] },
     }])
     expect(out.plan_purchase).toEqual({ ok: true, written: 1 })

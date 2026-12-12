@@ -39,6 +39,16 @@
 //     not a column): true keeps the first cancellation time, false clears it
 //     (a reinstated membership), null says nothing.
 //
+// The contract end date (mig 911) is the one thing a webhook says that the
+// member read does not: Payload.contract.end_date is when a live membership is
+// due to end. Two answers are kept apart on the row:
+//   - the event carried a contract object with an end date (a readable one) or
+//     with a null / empty one: it SAID something (contract_end_known true;
+//     null is "Glofox says there is no end date");
+//   - the event carried no contract object, or a date outside the accepted
+//     range or not a date at all: it said NOTHING (contract_end_known false);
+//     the stored value stays as it was. The member read always says nothing.
+//
 // The parsers never throw: a date outside 1 Jan 2000 to 1 Jan 2100 (an expiry
 // in microseconds, a "never" sentinel) is stored as NULL, and anything else
 // unexpected gives no row.
@@ -49,7 +59,7 @@ export const PLAN_PURCHASE_WRITE_BATCH = 200
 const READ_ID_CHUNK = 100
 const READ_PAGE = 1000
 
-export const PLAN_PURCHASE_COLUMNS = 'id, location_id, contact_id, glofox_member_id, user_membership_id, glofox_membership_id, plan_code, plan_name, started_at, expires_at, cancelled_at, source, first_seen_at, updated_at'
+export const PLAN_PURCHASE_COLUMNS = 'id, location_id, contact_id, glofox_member_id, user_membership_id, glofox_membership_id, plan_code, plan_name, started_at, expires_at, cancelled_at, contract_end_at, contract_end_seen_at, source, first_seen_at, updated_at'
 
 const REQUIRED = ['location_id', 'glofox_member_id', 'user_membership_id', 'glofox_membership_id', 'source']
 
@@ -126,6 +136,8 @@ function memberPurchase(member, { locationId, contactId = null, now } = {}) {
     expires_at: unixToIso(mem.expiry_date),
     cancelled_at: cancelled === true ? nowIso(now) : null,
     is_cancelled: cancelled,
+    contract_end_at: null,
+    contract_end_known: false,
     source: 'sync',
   }
 }
@@ -151,13 +163,55 @@ export function planPurchaseFromWebhook(payload, opts) {
   }
 }
 
-function webhookPurchase(payload, { locationId, contactId = null, now } = {}) {
+// The event type and Payload of a MEMBERSHIP_* delivery, or null for any other
+// event or a delivery with no Payload.
+function membershipEvent(payload) {
   const ev = obj(payload)
-  if (!ev || !locationId) return null
+  if (!ev) return null
   const type = webhookEventType(ev)
   if (!['MEMBERSHIP_CREATED', 'MEMBERSHIP_UPDATED', 'MEMBERSHIP_DELETED'].includes(type)) return null
   const p = obj(ev.Payload) || obj(ev.payload)
-  if (!p) return null
+  return p ? { type, p } : null
+}
+
+// What a Payload says of the contract end: { contract_end_at, contract_end_known }.
+// Known only when Payload.contract is an object that carries end_date as null,
+// an empty string or a date inside the accepted range.
+function contractEndOf(p) {
+  const contract = obj(p.contract)
+  const none = { contract_end_at: null, contract_end_known: false }
+  if (!contract || !('end_date' in contract)) return none
+  const v = contract.end_date
+  if (v == null || (typeof v === 'string' && !v.trim())) return { contract_end_at: null, contract_end_known: true }
+  const at = isoText(v)
+  return at ? { contract_end_at: at, contract_end_known: true } : none
+}
+
+/**
+ * What a MEMBERSHIP_* delivery says of the contract end date, or null when it
+ * is not a membership delivery with an entity id or says nothing about the
+ * contract (see contractEndOf). Pure; never throws.
+ *
+ * @param {object} payload  the whole delivery ({ Type, Payload, Metadata })
+ * @returns {{ user_membership_id: string, contract_end_at: string|null }|null}
+ */
+export function contractEndFromWebhook(payload) {
+  try {
+    const m = membershipEvent(payload)
+    const userMembershipId = m ? idText(m.p.id) : null
+    if (!m || !userMembershipId) return null
+    const { contract_end_at, contract_end_known } = contractEndOf(m.p)
+    return contract_end_known ? { user_membership_id: userMembershipId, contract_end_at } : null
+  } catch (e) {
+    return parserThrew('contract end', e)
+  }
+}
+
+function webhookPurchase(payload, { locationId, contactId = null, now } = {}) {
+  if (!obj(payload) || !locationId) return null
+  const m = membershipEvent(payload)
+  if (!m) return null
+  const { type, p } = m
   const userMembershipId = idText(p.id)
   const membershipId = idText(obj(p.membership_definition)?.id)
   const memberId = idText(p.user_id) || idText(obj(p.user)?.id)
@@ -176,6 +230,7 @@ function webhookPurchase(payload, { locationId, contactId = null, now } = {}) {
     expires_at: null,
     cancelled_at: cancelled === true ? (isoText(p.modified) || nowIso(now)) : null,
     is_cancelled: cancelled,
+    ...contractEndOf(p),
     source: 'webhook',
   }
 }
@@ -267,6 +322,9 @@ function mergeBatch(rows) {
         : r.is_cancelled === true ? (prev.cancelled_at ?? r.cancelled_at ?? null)
           : prev.cancelled_at,
       is_cancelled: r.is_cancelled ?? prev.is_cancelled,
+      // The later record that SAID something about the contract wins both fields.
+      contract_end_at: r.contract_end_known === true ? (r.contract_end_at ?? null) : (prev.contract_end_at ?? null),
+      contract_end_known: r.contract_end_known === true || prev.contract_end_known === true,
     })
   }
   return [...byKey.values()]
@@ -287,6 +345,8 @@ const toRow = (r) => {
     // A record that says "not cancelled" never carries a time.
     cancelled_at: cancelled === false ? null : (r.cancelled_at || null),
     is_cancelled: cancelled,
+    contract_end_at: r.contract_end_known === true ? (r.contract_end_at || null) : null,
+    contract_end_known: r.contract_end_known === true,
     source: r.source,
   }
 }
