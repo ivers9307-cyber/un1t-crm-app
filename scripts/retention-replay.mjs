@@ -10,7 +10,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createClient } from '@supabase/supabase-js'
-import { replay, renderReport } from '../src/lib/retention/replay.js'
+import { FOLLOW_DAYS, replay, renderReport } from '../src/lib/retention/replay.js'
 import { readReplayInput } from '../src/lib/retention/replay-read.js'
 
 function fail(message) {
@@ -44,15 +44,11 @@ try {
 }
 
 const result = replay(input)
-if (result.mondays.length === 0) fail('no Monday has 60 days of record after it')
+// A Monday is judged when it is an ok day and the record runs through day FOLLOW_DAYS + 1 after it.
+if (result.mondays.length === 0) fail(`no ok Monday has record through day ${FOLLOW_DAYS + 1} after it`)
 
 const generatedOn = new Date().toISOString().slice(0, 10)
-const markdown = renderReport(result, {
-  studioName: studio.name,
-  from: result.mondays[0],
-  to: result.mondays[result.mondays.length - 1],
-  generatedOn,
-})
+const markdown = renderReport(result, { studioName: studio.name, generatedOn })
 const slug = String(studio.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 const out = argOf('--out') ?? path.join('docs', 'superpowers', 'reports', `${generatedOn}-retention-replay-${slug}.md`)
 mkdirSync(path.dirname(out), { recursive: true })
@@ -62,5 +58,9 @@ console.log(`database host: ${new URL(url).hostname}`)
 console.log(`studio: ${studio.id}`)
 console.log(`report written: ${out}`)
 console.log('')
-const table = markdown.split('\n').filter((l) => l.startsWith('|'))
-console.log(table.join('\n'))
+// The warning-signs table only (section 4): the lines of the table that follow its heading.
+const lines = markdown.split('\n')
+const start = lines.indexOf('## The warning signs')
+const tableStart = lines.findIndex((l, i) => i > start && l.startsWith('|'))
+const tableEnd = lines.findIndex((l, i) => i > tableStart && !l.startsWith('|'))
+console.log(lines.slice(tableStart, tableEnd === -1 ? lines.length : tableEnd).join('\n'))

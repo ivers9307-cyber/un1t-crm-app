@@ -7,7 +7,7 @@ const OTHER = '00000000-0000-4000-8000-0000000000b2'
 const cid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const run = (day, o = {}) => ({ location_id: LOC, day, status: 'ok', ...o })
 const md = (n, day, o = {}) => ({ location_id: LOC, contact_id: cid(n), day, platform: 'glofox', standing: 'active', ...o })
-const change = (n, day, o = {}) => ({ location_id: LOC, contact_id: cid(n), occurred_on: day, kind: 'left', run_day: day, ...o })
+const change = (n, day, o = {}) => ({ location_id: LOC, contact_id: cid(n), occurred_on: day, kind: 'left', run_day: '2026-08-03', ...o })
 
 describe('readReplayInput', () => {
   it('brings back more than 1,000 member_days rows whole', async () => {
@@ -60,6 +60,20 @@ describe('readReplayInput', () => {
     } })
     const out = await readReplayInput(db, LOC)
     expect([...out.leftOn.entries()]).toEqual([[cid(1), ['2026-08-20', '2026-09-02']]])
+  })
+
+  it('keeps a left change only when the run that wrote it is an ok day', async () => {
+    const db = createFakeDb({ tables: {
+      member_day_runs: [run('2026-08-03'), run('2026-08-11'), run('2026-08-12', { status: 'failed' })],
+      member_days: [],
+      member_changes: [
+        change(1, '2026-08-10', { run_day: '2026-08-11' }),
+        change(2, '2026-08-11', { run_day: '2026-08-12' }), // written by a run that failed
+        change(3, '2026-08-12', { run_day: '2026-08-13' }), // written by a run with no row at all
+      ],
+    } })
+    const out = await readReplayInput(db, LOC)
+    expect([...out.leftOn.entries()]).toEqual([[cid(1), ['2026-08-10']]])
   })
 
   it('throws, naming the table, when a read fails', async () => {
