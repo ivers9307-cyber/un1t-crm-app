@@ -132,7 +132,7 @@ export function crossCheck(facts, { ownAttended30d, platformAttended30d, platfor
 
 /**
  * class_bookings rows for these contacts at the studio, from 365 days before `day` to 60 days after.
- * Throws as loadBookingsBetween does.
+ * No contacts is an empty Map, whatever the day. Throws as loadBookingsBetween does.
  * @param {import('@/lib/supabase').Db} db
  * @param {string} locationId
  * @param {string[]} contactIds
@@ -141,6 +141,7 @@ export function crossCheck(facts, { ownAttended30d, platformAttended30d, platfor
  * @returns {Promise<Map<string, BookingRow[]>>}
  */
 export async function loadBookings(db, locationId, contactIds, { day, zone }, limits) {
+  if (!contactIds || contactIds.length === 0) return new Map()
   const fromIso = new Date(dayStartMsIn(addDaysIn(day, -365, zone), zone)).toISOString()
   const toIso = new Date(dayStartMsIn(addDaysIn(day, 60, zone), zone)).toISOString()
   return loadBookingsBetween(db, locationId, contactIds, { fromIso, toIso }, limits)

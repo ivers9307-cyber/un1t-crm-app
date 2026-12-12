@@ -36,7 +36,7 @@ import { freshCutoff } from '@/lib/un1t-online-freshness'
 import { loadPersonGroups, rollUpPeople } from './person-rollup'
 import { loadBookingsBetween } from './attendance-facts'
 import { CHANGE_LOOKBACK_OK_DAYS, diffMemberDays, lookbackOf } from './member-changes'
-import { OPEN_CANCEL_STATUSES, PREV_COLUMNS, shapeMemberDayRows, sinceCarry } from './member-day-write'
+import { OPEN_CANCEL_STATUSES, PREV_COLUMNS, chunks, must, shapeMemberDayRows, sinceCarry } from './member-day-write'
 
 /** @typedef {import('./person-rollup.js').MemberBase} MemberBase */
 /** @typedef {{ status: string | null, type: string | null, state: string | null }} GlofoxTriple */
@@ -236,10 +236,11 @@ function un1tDayOn(day, input) {
   const firstStart = new Map()
   let unrecognised = 0
   for (const { sub, contactId, start, end } of intervals) {
-    if (start > day) continue
-    if (contactId != null && (!firstStart.has(contactId) || start < /** @type {string} */ (firstStart.get(contactId)))) firstStart.set(contactId, start)
-    if (end != null && day >= end) continue
+    if (start > day || (end != null && day >= end)) continue
     if (contactId == null) { unrecognised += 1; continue }
+    // member_since: the earliest start among the subscriptions that cover the day, as the live
+    // adapter takes it over the live ones, so a re-join starts a new run.
+    if (!firstStart.has(contactId) || start < /** @type {string} */ (firstStart.get(contactId))) firstStart.set(contactId, start)
     const list = covering.get(contactId)
     if (list) list.push(sub)
     else covering.set(contactId, [sub])
@@ -367,19 +368,6 @@ async function readUn1tHistory(db, locationId, zone) {
 }
 
 // ── Writes ──────────────────────────────────────────────────────────────────
-
-/** @template T @param {T[]} list @param {number} size @returns {T[][]} */
-function chunks(list, size) {
-  /** @type {T[][]} */
-  const out = []
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size))
-  return out
-}
-
-/** Throws when a write answered an error. @param {{ error?: any }} result */
-function must(result) {
-  if (result?.error) throw new Error(result.error.message || String(result.error))
-}
 
 /**
  * Replaces the studio's member_changes filed under one run day.

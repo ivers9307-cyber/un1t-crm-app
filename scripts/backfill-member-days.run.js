@@ -10,6 +10,10 @@
 // live database needs the owner's say-so first. It reads NEXT_PUBLIC_SUPABASE_URL and
 // SUPABASE_SERVICE_ROLE_KEY (loaded from .env.local by evals/setup-env.js), and prints ids
 // and counts only, never a name.
+//
+// Do not run it with BACKFILL_APPLY=1 while the daily member-days cron is writing (04:37 UTC):
+// the live days are read once at the start, so a day the cron writes during the run is not
+// worked out again.
 import { it } from 'vitest'
 import { createServerClient } from '@/lib/supabase'
 import { membershipStateForPage } from '@/lib/membership/state-for-page'

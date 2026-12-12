@@ -143,9 +143,10 @@ describe('un1tBasesOn', () => {
         sub('a1', { contact_id: 'p1', status: 'canceled', remote_created_at: '2026-08-01T09:00:00Z', remote_updated_at: '2026-09-15T09:00:00Z' }),
         sub('a2', { contact_id: 'p1', status: 'canceled', remote_created_at: '2026-10-10T09:00:00Z', remote_updated_at: '2026-12-05T10:00:00Z' }),
       ], [['p1', '2026-12-05T10:00:00Z']], ['a1', 'a2'])
-      expect(member(input, '2026-09-10', 'p1')).toBeDefined()
+      expect(member(input, '2026-09-10', 'p1')).toMatchObject({ member_since: '2026-08-01' })
       expect(member(input, '2026-09-20', 'p1')).toBeUndefined()
-      expect(member(input, '2026-10-10', 'p1')).toBeDefined()
+      // the re-join starts a new run: its start is the covering subscription's, not the one they left
+      expect(member(input, '2026-10-10', 'p1').member_since).toBe('2026-10-10')
       expect(member(input, '2026-12-04', 'p1')).toBeDefined()
       expect(member(input, '2026-12-06', 'p1')).toBeUndefined()
     })

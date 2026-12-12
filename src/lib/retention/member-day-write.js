@@ -27,7 +27,7 @@ export const OPEN_CANCEL_STATUSES = Object.freeze(['pending', 'approved'])
 const UNKNOWN_ORDER = ['leaving_on', 'period_end', 'attended_7d', 'attended_30d', 'attended_prev_30d', 'attended_90d', 'noshow_30d', 'next_booking_on']
 
 /** @template T @param {T[]} list @param {number} size @returns {T[][]} */
-function chunks(list, size) {
+export function chunks(list, size) {
   /** @type {T[][]} */
   const out = []
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size))
@@ -35,7 +35,7 @@ function chunks(list, size) {
 }
 
 /** Throws when a write answered an error. @param {{ error?: any }} result */
-function must(result) {
+export function must(result) {
   if (result?.error) throw new Error(result.error.message || String(result.error))
 }
 

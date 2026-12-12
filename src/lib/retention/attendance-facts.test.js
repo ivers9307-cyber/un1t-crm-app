@@ -267,6 +267,13 @@ describe('loadBookings', () => {
     await expect(run(db)).rejects.toThrow('boom')
   })
 
+  it('answers an empty Map for no contacts, whatever the day, before working out a window', async () => {
+    const db = createFakeDb({ tables: { class_bookings: [] } })
+    const map = await loadBookings(db, 'loc-a', [], { day: 'not-a-day', zone: DEFAULT_TZ })
+    expect(map).toEqual(new Map())
+    expect(db.calls).toEqual([])
+  })
+
   it('answers an empty Map without a query for no contacts', async () => {
     const db = createFakeDb({ tables: { class_bookings: [row(1)] }, errors: { class_bookings: { select: { message: 'boom' } } } })
     const map = await run(db, [])
