@@ -459,6 +459,8 @@ const COINCIDENTAL = {
     'not a drive-by in a guard. Both live in shared/, so the champ-app leg would see it too.',
   'shared/live-view.js::src/lib/hr-session-lifecycle.js':
     '`STALE_AFTER_MS` twice, different subjects: live-view staleness for the in-class board, hr-session-lifecycle staleness for a session record. Coupling them would be wrong.',
+  'shared/studio-kpi-math.js::src/lib/membership/billing-interval.js':
+    '`intervalMonths` twice, and not by chance: the member record\'s decides only whether a billing interval can be read and hands the conversion to the shared one, so there is one unit ladder. They differ on one input only: an unreadable interval is monthly in the shared copy (the scorecard\'s price is still counted) and null in the member record\'s (so the record can say "unknown"). src/lib/membership/billing-interval.test.js pins that difference.',
   'shared/pipeline-classifier.js::src/lib/churn-radar.js':
     '`classifyContact` twice. pipeline-classifier is the funnel-stage classifier (guarded as a `reexport` pair); churn-radar classifies arrears/churn risk. Different outputs entirely.',
   'shared/dashboard-data.js::src/lib/dates.js':

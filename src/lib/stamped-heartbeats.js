@@ -55,6 +55,7 @@ export const STAMPED_HEARTBEATS = Object.freeze([
   'instagram-token-refresh',
   'invoice-weekly-summary',
   'lieu-credits',
+  'member-days',
   'membership-snapshot',
   'mia-purchase-intents',
   'mia-unanswered',

@@ -79,6 +79,24 @@ export function expiryFor(sub, rule = RENEWAL_EXPIRY_RULE) {
 }
 
 /**
+ * The dearest subscription by monthly-normalised price; a tie goes to the
+ * newest subscription, then the highest un1t_id, so the pick never depends on
+ * query order. Null for an empty list.
+ * @param {object[]} subs
+ * @returns {object|null}
+ */
+export function dearestSub(subs = []) {
+  if (subs.length === 0) return null
+  const rank = (s) => [monthlyPrice(s), msOf(s.remote_created_at) ?? -Infinity, String(s.un1t_id ?? '')]
+  const better = (a, b) => {
+    const [pa, ta, ia] = rank(a)
+    const [pb, tb, ib] = rank(b)
+    return pa !== pb ? pa > pb : ta !== tb ? ta > tb : ia > ib
+  }
+  return subs.reduce((best, s) => (better(s, best) ? s : best))
+}
+
+/**
  * One person's membership from their subscriptions. Live = status in
  * MEMBER_STATUSES. Plan and value come from the live subscription with the
  * highest monthly-normalised price (spec B Claude's call 2); `cancelling` only
@@ -91,15 +109,7 @@ export function expiryFor(sub, rule = RENEWAL_EXPIRY_RULE) {
 export function pickLiveMembership(subsForUser = [], nowMs) {
   const live = subsForUser.filter(isLiveSub)
   if (live.length === 0) return null
-  // Dearest monthly price; a tie goes to the newest subscription, then the
-  // highest un1t_id, so the plan never depends on query order.
-  const rank = (s) => [monthlyPrice(s), msOf(s.remote_created_at) ?? -Infinity, String(s.un1t_id ?? '')]
-  const better = (a, b) => {
-    const [pa, ta, ia] = rank(a)
-    const [pb, tb, ib] = rank(b)
-    return pa !== pb ? pa > pb : ta !== tb ? ta > tb : ia > ib
-  }
-  const sub = live.reduce((best, s) => (better(s, best) ? s : best))
+  const sub = dearestSub(live)
   const pausedNow = (s) => s.paused_at != null && (s.paused_until == null || (msOf(s.paused_until) ?? -Infinity) > nowMs)
   return {
     sub,
