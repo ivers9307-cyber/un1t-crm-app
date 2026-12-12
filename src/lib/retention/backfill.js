@@ -9,7 +9,7 @@
 // test on a past day: the studio lists none today, and most purchase rows carry no start
 // date, so a past day's membership cannot be matched to a product.
 // A past un1t.online day (un1tBasesOn): each subscription is an interval, from the day it
-// was created to the day it ended.
+// was created to the earlier of its own end and the person's studio row end (un1tIntervals).
 // Neither platform keeps a history of end dates or charges, so leaving_on and period_end are
 // unknown on every rebuilt row; at un1t.online standing is too (a pause or a debt that has
 // since ended is not on record). next_booking_on is unknown and no cross-check runs
@@ -181,7 +181,7 @@ export function glofoxBasesOn(day, input) {
  * @typedef {object} Un1tPastInput
  * @property {string} zone
  * @property {any[]} subscriptions                 every un1t_subscriptions row of the studio
- * @property {Map<string, string|null>} endedByContact  contact_studios.membership_ended_at
+ * @property {Map<string, string|null>} endedByContact  contact_studios.membership_ended_at: can only bring a subscription's end earlier
  * @property {Set<string>} freshIds                ids of the rows the latest pull saw (freshCutoff)
  * @property {Set<string>} trialProductIds
  * @property {Map<string, string|null>} groupOf     contact id -> person_group_id
@@ -190,9 +190,13 @@ export function glofoxBasesOn(day, input) {
 /**
  * Each subscription that is not a Trial product and has a start, as an interval of studio
  * days: from the day it was created to the day it ended (not a member on the end day). A row
- * the latest pull saw in a status that holds a membership has no end. Otherwise it ends on the
- * day the contact's studio row says their membership ended, when that is set and not before
- * the start, else on the day of the row's last update, else of its last pull.
+ * the latest pull saw in a status that holds a membership has no end. Any other row ends on
+ * the EARLIER of its own last word (a row in another status: its last update, else its last
+ * pull; a row still in a holding status that the pull stopped returning: the last pull that
+ * saw it, else its last update) and the day the contact's studio row says their membership
+ * ended, when that is set and not before the start. The studio row is one date per person,
+ * so it can only bring an end earlier, never stretch an older subscription to a later end.
+ * With neither date the row covers no day.
  * @param {Un1tPastInput} input
  */
 function un1tIntervals({ zone, subscriptions, endedByContact, freshIds, trialProductIds }) {
@@ -202,10 +206,15 @@ function un1tIntervals({ zone, subscriptions, endedByContact, freshIds, trialPro
     const start = dayOf(sub.remote_created_at, zone)
     if (start == null) continue
     const contactId = present(sub.contact_id)
+    const holding = standingStatuses.includes(sub.status)
     let end = null
-    if (!(freshIds.has(String(sub.id)) && standingStatuses.includes(sub.status))) {
+    if (!(freshIds.has(String(sub.id)) && holding)) {
+      const ownEnd = holding
+        ? dayOf(sub.synced_at, zone) ?? dayOf(sub.remote_updated_at, zone)
+        : dayOf(sub.remote_updated_at, zone) ?? dayOf(sub.synced_at, zone)
       const ended = contactId == null ? null : dayOf(endedByContact.get(contactId), zone)
-      end = ended != null && ended >= start ? ended : dayOf(sub.remote_updated_at, zone) ?? dayOf(sub.synced_at, zone) ?? start
+      const studioEnd = ended != null && ended >= start ? ended : null
+      end = ownEnd != null && studioEnd != null ? (ownEnd < studioEnd ? ownEnd : studioEnd) : ownEnd ?? studioEnd ?? start
     }
     out.push({ sub, contactId, start, end })
   }

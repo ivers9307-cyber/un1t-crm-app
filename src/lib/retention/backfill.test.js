@@ -129,9 +129,48 @@ describe('un1tBasesOn', () => {
     expect(on('2026-11-05').u2).toBeUndefined()
   })
 
-  it('a row the latest pull did not see ends on its last update', () => {
+  it('a live row the latest pull did not see ends on the last pull that saw it', () => {
     expect(on('2026-11-19').u3).toBeDefined()
     expect(on('2026-11-20').u3).toBeUndefined()
+  })
+
+  describe('a subscription ends on its own date, never on a later one of the same person', () => {
+    const own = (subscriptions, ended, fresh) => ({ ...un1tInput, subscriptions, endedByContact: new Map(ended), freshIds: new Set(fresh) })
+    const member = (input, day, id) => un1tBasesOn(day, input).find((b) => b.contact_id === id)
+
+    it('an older plan cancelled in September is not stretched to the newer plan\'s end in December', () => {
+      const input = own([
+        sub('a1', { contact_id: 'p1', status: 'canceled', remote_created_at: '2026-08-01T09:00:00Z', remote_updated_at: '2026-09-15T09:00:00Z' }),
+        sub('a2', { contact_id: 'p1', status: 'canceled', remote_created_at: '2026-10-10T09:00:00Z', remote_updated_at: '2026-12-05T10:00:00Z' }),
+      ], [['p1', '2026-12-05T10:00:00Z']], ['a1', 'a2'])
+      expect(member(input, '2026-09-10', 'p1')).toBeDefined()
+      expect(member(input, '2026-09-20', 'p1')).toBeUndefined()
+      expect(member(input, '2026-10-10', 'p1')).toBeDefined()
+      expect(member(input, '2026-12-04', 'p1')).toBeDefined()
+      expect(member(input, '2026-12-06', 'p1')).toBeUndefined()
+    })
+
+    it('an older cancelled plan stays ended when the newer one is paused and the studio row ends at the pause', () => {
+      const input = own([
+        sub('b1', { contact_id: 'p2', status: 'canceled', remote_created_at: '2026-08-01T09:00:00Z', remote_updated_at: '2026-09-15T09:00:00Z' }),
+        sub('b2', { contact_id: 'p2', status: 'paused', paused_at: '2026-11-10T09:00:00Z', remote_created_at: '2026-10-10T09:00:00Z' }),
+      ], [['p2', '2026-11-10T09:00:00Z']], ['b1', 'b2'])
+      expect(member(input, '2026-09-20', 'p2')).toBeUndefined()
+      expect(member(input, '2026-10-20', 'p2').standing).toBe('active')
+      expect(member(input, '2026-11-10', 'p2').standing).toBe('paused')
+      expect(member(input, '2026-12-01', 'p2').standing).toBe('paused')
+    })
+
+    it('a live row the latest pull did not see ends on its last pull, not an older update; a cancelled one on its update', () => {
+      const input = own([
+        sub('c1', { contact_id: 'p3', remote_updated_at: '2026-10-25T09:00:00Z', synced_at: '2026-11-20T10:05:00Z' }),
+        sub('c2', { contact_id: 'p4', status: 'canceled', remote_updated_at: '2026-10-25T09:00:00Z', synced_at: '2026-11-20T10:05:00Z' }),
+      ], [], [])
+      expect(member(input, '2026-11-19', 'p3')).toBeDefined()
+      expect(member(input, '2026-11-20', 'p3')).toBeUndefined()
+      expect(member(input, '2026-10-24', 'p4')).toBeDefined()
+      expect(member(input, '2026-10-25', 'p4')).toBeUndefined()
+    })
   })
 
   it('a trial is no membership, and nobody is a member before their subscription began', () => {
