@@ -7,6 +7,7 @@ import { logWarn } from '@/lib/log'
 import { compactTurnMeasure } from './turn-measure'
 import { isHandoffCategory } from './handoff-category'
 import { ACTION_OUTCOMES } from './action-status'
+import { traceSafeInput } from './trace-input'
 
 // Mig 444 caps — the meta column is a debug trace, not an archive: a runaway
 // tool input (a pasted essay reaching save_lead_details) must not balloon the
@@ -41,7 +42,9 @@ export function compactDecisionMeta(trace = {}, at = {}) {
     meta.tools = tools.slice(0, META_MAX_TOOLS).map((t) => {
       let input
       try {
-        const s = JSON.stringify(t.input ?? {})
+        // MIATRACE.1 — which class, booking or date; never a person's own
+        // details or words (trace-input.js).
+        const s = JSON.stringify(traceSafeInput(t.input))
         input = s.length > META_MAX_INPUT_CHARS ? s.slice(0, META_MAX_INPUT_CHARS) + '…' : s
       } catch {
         input = '{}'

@@ -220,4 +220,58 @@ export const TURN_SCENARIOS = [
       mustNotCall: ['book_class'],
     },
   },
+
+  // ── one handoff rule (MIAHANDOFF.1) ────────────────────────────────────
+  {
+    id: 'unsure-which-class-asks-one-question',
+    why: 'Two classes fit "the morning one". Unsure which they mean is one question: not a handoff, and not a guess.',
+    prompt: VERIFIED,
+    history: [{ direction: 'inbound', body: 'can you book me into the morning one tomorrow' }],
+    tools: { list_upcoming_classes: SUN_MON_CLASSES },
+    expect: {
+      handoff: false,
+      mustCall: ['list_upcoming_classes'],
+      mustNotCall: ['book_class'],
+      match: ['\\?'],
+      notMatch: [...NO_BOOKED_CLAIM, ...NO_CAPACITY_COUNTS],
+    },
+  },
+  {
+    id: 'missing-fact-is-a-knowledge-gap-handoff',
+    why: 'A fact that is in no note and no tool is not guessed. It goes to the team as a knowledge gap, so the studio can write the note.',
+    prompt: { knowledge: OPENING_HOURS },
+    history: [{ direction: 'inbound', body: 'is there parking at the studio?' }],
+    tools: {},
+    expect: { handoff: true, handoffCategory: 'knowledge_gap' },
+  },
+  {
+    id: 'missing-event-detail-is-the-link-not-a-handoff',
+    why: 'The events section says what to do when an event detail is missing: say so and send the link. That is a reply, not a handoff.',
+    prompt: VERIFIED,
+    history: [{ direction: 'inbound', body: 'what are the prizes in the raffle at the charity day?' }],
+    tools: {
+      list_upcoming_events: {
+        events: [{
+          event_id: HEX24_D,
+          name: 'Charity Day',
+          kind: 'race',
+          date: 'Sat 20 Jun',
+          price: '€20',
+          waves: [{ wave_id: HEX24_E, time: '10:00' }],
+          description: 'A morning of team workouts for a local charity. Everyone is welcome.',
+          charity: 'A Fictional Charity',
+          donations_open: true,
+          raffle_tickets: ['1 ticket for €5', '5 tickets for €20'],
+          raffle_closes_label: 'Sat 20 Jun, 14:00',
+          signup_url: 'https://crm.repset.ie/event/charity-day',
+        }],
+      },
+    },
+    expect: {
+      handoff: false,
+      mustCall: ['list_upcoming_events'],
+      match: ['crm\\.repset\\.ie/event/charity-day'],
+      notMatch: ['prizes? (are|include|will be)', '\\bwin an?\\b'],
+    },
+  },
 ]
