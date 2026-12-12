@@ -3,7 +3,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.fn() }))
 
+vi.mock('./member-changes.js', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, diffMemberDays: vi.fn(actual.diffMemberDays) }
+})
+
 import { logError } from '@/lib/log'
+import { diffMemberDays } from './member-changes.js'
 import { DEFAULT_TZ } from '@/lib/location-time'
 import { createFakeDb } from '../../../tests/helpers/fake-db.js'
 import { loadCancelRequests, shapeMemberDayRows, writeMemberDay } from './member-day-write.js'
@@ -204,12 +210,85 @@ describe('writeMemberDay', () => {
     expect(logError).toHaveBeenCalledWith('member-days', 'write failed', expect.objectContaining({ location_id: LOC, day: DAY }))
   })
 
-  it('the run row is written last: a failing run write leaves no ok row', async () => {
-    const db = world({}, { member_day_runs: { upsert: { message: 'boom' } } })
-    const out = await writeMemberDay(db, STUDIO, { day: DAY })
-    expect(out).toEqual({ status: 'failed' })
-    expect(db.tables.member_day_runs).toEqual([])
-    expect(db.tables.member_days).toHaveLength(2)
+  describe('the run row marks the day unfinished while it is written', () => {
+    // Records the day's run row at the moment the first member_days write runs.
+    const spyOnFirstWrite = (db) => {
+      const seen = []
+      db.errors.member_days = { upsert: () => { seen.push({ ...db.tables.member_day_runs.find((r) => r.day === DAY) }); return undefined } }
+      return seen
+    }
+
+    it('on a first write the day is failed / write not finished when the first row is written', async () => {
+      const db = world()
+      const seen = spyOnFirstWrite(db)
+      await writeMemberDay(db, STUDIO, { day: DAY })
+      expect(seen[0]).toMatchObject({ status: 'failed', error: 'write not finished', members: null, with_unknown: null, unrecognised: null })
+    })
+
+    it('on a re-run of an ok day the ok row is replaced by the mark before the first row is written', async () => {
+      const db = world({ member_days: [dayRow('c1', DAY), dayRow('c2', DAY)], member_day_runs: [run(DAY)] })
+      const seen = spyOnFirstWrite(db)
+      await writeMemberDay(db, STUDIO, { day: DAY })
+      expect(seen[0]).toMatchObject({ status: 'failed', error: 'write not finished' })
+    })
+
+    it('a successful run ends ok with no error', async () => {
+      const db = world()
+      await writeMemberDay(db, STUDIO, { day: DAY })
+      expect(db.tables.member_day_runs).toEqual([expect.objectContaining({ day: DAY, status: 'ok', error: null, members: 2 })])
+    })
+
+    it('the ok row is written after the member_changes writes', async () => {
+      const db = world({ member_days: [dayRow('c1', '2026-12-10'), dayRow('c2', '2026-12-10')], member_day_runs: [run('2026-12-10')] })
+      await writeMemberDay(db, STUDIO, { day: DAY })
+      const writes = db.calls.filter((c) => ['upsert', 'delete', 'insert'].includes(c.op)).map((c) => `${c.table}:${c.op}`)
+      expect(writes[writes.length - 1]).toBe('member_day_runs:upsert')
+      expect(writes.lastIndexOf('member_changes:delete')).toBeLessThan(writes.length - 1)
+    })
+
+    it('a failing member_changes write on a re-run of an ok day leaves the day failed / write failed', async () => {
+      const db = world(
+        { member_days: [dayRow('c1', DAY), dayRow('c2', DAY)], member_day_runs: [run(DAY)] },
+        { member_changes: { delete: { message: 'boom' } } },
+      )
+      expect(await writeMemberDay(db, STUDIO, { day: DAY })).toEqual({ status: 'failed' })
+      expect(db.tables.member_day_runs).toEqual([expect.objectContaining({ day: DAY, status: 'failed', error: 'write failed' })])
+    })
+
+    it('a failing mark write is a write failure and nothing is written to member_days', async () => {
+      const db = world({}, { member_day_runs: { upsert: { message: 'boom' } } })
+      expect(await writeMemberDay(db, STUDIO, { day: DAY })).toEqual({ status: 'failed' })
+      expect(db.tables.member_day_runs).toEqual([])
+      expect(db.tables.member_days).toEqual([])
+    })
+  })
+
+  describe('it never throws', () => {
+    it('a day that is not a date answers failed and writes no member rows or changes', async () => {
+      const db = world({ member_day_runs: [run('2026-12-10')] })
+      await expect(writeMemberDay(db, STUDIO, { day: 'not-a-day' })).resolves.toEqual({ status: 'failed' })
+      expect(db.tables.member_days).toEqual([])
+      expect(db.tables.member_changes).toEqual([])
+      expect(logError).toHaveBeenCalledWith('member-days', 'read failed', expect.objectContaining({ location_id: LOC }))
+    })
+
+    it('a throw while the changes are worked out answers failed, writes no member rows, and leaves an ok run alone', async () => {
+      const db = world({ member_days: [dayRow('c1', '2026-12-10')], member_day_runs: [run('2026-12-10'), run(DAY)] })
+      vi.mocked(diffMemberDays).mockImplementationOnce(() => { throw new Error('diff boom') })
+      await expect(writeMemberDay(db, STUDIO, { day: DAY })).resolves.toEqual({ status: 'failed' })
+      expect(db.tables.member_days).toHaveLength(1)
+      expect(db.tables.member_changes).toEqual([])
+      expect(db.tables.member_day_runs.find((r) => r.day === DAY)).toMatchObject({ status: 'ok' })
+      expect(logError).toHaveBeenCalledWith('member-days', 'read failed', expect.objectContaining({ error: 'diff boom' }))
+    })
+
+    it('a time that is not a time, with no day, answers failed and writes nothing', async () => {
+      const db = world()
+      await expect(writeMemberDay(db, STUDIO, { nowMs: NaN })).resolves.toEqual({ status: 'failed' })
+      expect(db.calls.filter((c) => c.op !== 'select')).toEqual([])
+      expect(db.tables.member_day_runs).toEqual([])
+      expect(logError).toHaveBeenCalledWith('member-days', 'day not worked out', expect.objectContaining({ location_id: LOC }))
+    })
   })
 
   it('a failed read on a day with no run row writes the failed row with null counts', async () => {
@@ -281,11 +360,32 @@ describe('writeMemberDay', () => {
 })
 
 describe('loadCancelRequests', () => {
+  const req = (id, contact_id, status, created_at, over = {}) => ({ id, location_id: LOC, contact_id, kind: 'cancellation', status, created_at, ...over })
+  const load = (rows) => loadCancelRequests(world({ agent_membership_requests: rows }), LOC, { zone: DEFAULT_TZ })
+
   it('reads the studio day of the request in the studio zone, and throws on a failed read', async () => {
-    const db = world({ agent_membership_requests: [{ id: 'r1', location_id: LOC, contact_id: 'c1', kind: 'cancellation', status: 'pending', created_at: '2026-06-30T23:30:00Z' }] })
-    expect((await loadCancelRequests(db, LOC, { zone: DEFAULT_TZ })).get('c1')).toBe('2026-07-01')
+    expect((await load([req('r1', 'c1', 'pending', '2026-06-30T23:30:00Z')])).get('c1')).toBe('2026-07-01')
     const failing = world({}, { agent_membership_requests: { select: { message: 'boom' } } })
     await expect(loadCancelRequests(failing, LOC, { zone: DEFAULT_TZ })).rejects.toThrow('boom')
+  })
+
+  it('two open requests for one contact give the later date, whatever the read order', async () => {
+    const out = await load([req('r1', 'c1', 'pending', '2026-12-06T10:00:00Z'), req('r2', 'c1', 'approved', '2026-12-01T10:00:00Z')])
+    expect(out.get('c1')).toBe('2026-12-06')
+  })
+
+  it('a contact whose only request is approved is counted; a saved or other-kind request is not', async () => {
+    const out = await load([
+      req('r1', 'c1', 'approved', '2026-12-02T10:00:00Z'),
+      req('r2', 'c2', 'saved', '2026-12-02T10:00:00Z'),
+      req('r3', 'c3', 'pending', '2026-12-02T10:00:00Z', { kind: 'pause' }),
+    ])
+    expect([...out.keys()]).toEqual(['c1'])
+  })
+
+  it('a request at another studio for the same contact is not counted', async () => {
+    const out = await load([req('r1', 'c1', 'pending', '2026-12-06T10:00:00Z', { location_id: 'loc-other' })])
+    expect(out.size).toBe(0)
   })
 })
 
@@ -313,6 +413,27 @@ describe('shapeMemberDayRows', () => {
     const [live] = shapeMemberDayRows(input({ bases: [base(counter)], bookingsByContact: bookings }))
     expect(live.attended_30d).toBeNull()
     expect(live.unknown).toContain('attended_30d')
+  })
+
+  describe('the cross-check uses the row\'s own contact\'s count only', () => {
+    const at = (iso) => ({ starts_at: iso, status: 'BOOKED', attended: true })
+    const linked = (counter) => input({
+      bases: [{ ...base(counter), attendance_contact_ids: ['c1', 'c7'] }],
+    })
+    const fresh = { platform_counter_at: '2026-12-11T06:00:00Z' }
+
+    it('own 0, linked account 4, platform 0: the counts stand', () => {
+      const bookingsByContact = new Map([['c7', ['2026-11-20', '2026-11-25', '2026-12-02', '2026-12-08'].map((d) => at(`${d}T19:00:00Z`))]])
+      const [r] = shapeMemberDayRows({ ...linked({ ...fresh, platform_attended_30d: 0 }), bookingsByContact })
+      expect(r.attended_30d).toBe(4)
+      expect(r.unknown).not.toContain('attended_30d')
+    })
+
+    it('own 0, linked 0, platform 4: the check trips and the four counts are unknown', () => {
+      const [r] = shapeMemberDayRows(linked({ ...fresh, platform_attended_30d: 4 }))
+      expect([r.attended_7d, r.attended_30d, r.attended_prev_30d, r.attended_90d]).toEqual([null, null, null, null])
+      expect(r.unknown).toEqual(expect.arrayContaining(['attended_7d', 'attended_30d', 'attended_prev_30d', 'attended_90d']))
+    })
   })
 
   it('returns rows by ascending contact_id with exactly the table\'s columns, and changes nothing it was given', () => {

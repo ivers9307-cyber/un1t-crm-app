@@ -198,15 +198,47 @@ export async function writeMemberDay(db, location, { day, nowMs = Date.now() } =
   const adapter = Object.hasOwn(READS_BY_SOURCE, location.source) ? /** @type {any} */ (READS_BY_SOURCE)[location.source] : null
   if (typeof adapter?.memberDayRows !== 'function') return { status: 'skipped' }
 
-  const zone = zoneOfLocation(location)
-  const studioDay = day ?? dayStrIn(nowMs, zone)
-  const ranAt = new Date(nowMs).toISOString()
+  /** @type {string} */
+  let zone
+  /** @type {string} */
+  let studioDay
+  /** @type {string} */
+  let ranAt
+  try {
+    zone = zoneOfLocation(location)
+    studioDay = day ?? dayStrIn(nowMs, zone)
+    ranAt = new Date(nowMs).toISOString()
+  } catch (e) {
+    // No day to write a run row for.
+    logError('member-days', 'day not worked out', { location_id: location.id, error: messageOf(e) })
+    return { status: 'failed' }
+  }
   const failedRun = (/** @type {string} */ error) => ({ location_id: location.id, day: studioDay, status: 'failed', members: null, with_unknown: null, unrecognised: null, backfilled: false, error, ran_at: ranAt })
 
   /** @type {Awaited<ReturnType<typeof readDay>>} */
   let read
+  /** @type {ReturnType<typeof shapeMemberDayRows>} */
+  let rows
+  /** @type {ReturnType<typeof diffMemberDays>} */
+  let changes
   try {
     read = await readDay(db, location, { day: studioDay, zone, nowMs })
+    const prevDay = read.okDays[0] ?? null
+    const prev2Day = read.okDays[1] ?? null
+    const prev = prevDay ? read.prevRows.filter((/** @type {any} */ r) => r.day === prevDay) : null
+    const prev2 = prev2Day ? read.prevRows.filter((/** @type {any} */ r) => r.day === prev2Day) : null
+    const prevRowsByContact = new Map((prev ?? []).map((/** @type {any} */ r) => [r.contact_id, r]))
+    rows = shapeMemberDayRows({
+      bases: read.people,
+      bookingsByContact: read.bookingsByContact,
+      cancelRequests: read.cancelRequests,
+      prevRowsByContact,
+      locationId: location.id,
+      zone,
+      platform: location.source,
+      day: studioDay,
+    })
+    changes = prevDay ? diffMemberDays({ day: studioDay, today: rows, prevDay, prev: prev ?? [], prev2 }) : []
   } catch (e) {
     logError('member-days', 'read failed', { location_id: location.id, day: studioDay, error: messageOf(e) })
     try {
@@ -217,28 +249,11 @@ export async function writeMemberDay(db, location, { day, nowMs = Date.now() } =
     }
     return { status: 'failed' }
   }
-
-  const prevDay = read.okDays[0] ?? null
-  const prev2Day = read.okDays[1] ?? null
-  const prevAll = read.prevRows
-  const prev = prevDay ? prevAll.filter((/** @type {any} */ r) => r.day === prevDay) : null
-  const prev2 = prev2Day ? prevAll.filter((/** @type {any} */ r) => r.day === prev2Day) : null
-  const prevRowsByContact = new Map((prev ?? []).map((/** @type {any} */ r) => [r.contact_id, r]))
-
-  const rows = shapeMemberDayRows({
-    bases: read.people,
-    bookingsByContact: read.bookingsByContact,
-    cancelRequests: read.cancelRequests,
-    prevRowsByContact,
-    locationId: location.id,
-    zone,
-    platform: location.source,
-    day: studioDay,
-  })
-  const changes = prevDay ? diffMemberDays({ day: studioDay, today: rows, prevDay, prev: prev ?? [], prev2 }) : []
   const withUnknown = rows.filter((r) => r.unknown.length > 0).length
 
   try {
+    // The day is marked unfinished before anything is written, so a run cut off part way never leaves an ok day over partial rows.
+    must(await db.from('member_day_runs').upsert(failedRun('write not finished'), { onConflict: 'location_id,day' }))
     for (const part of chunks(rows, UPSERT_CHUNK)) {
       must(await db.from('member_days').upsert(part, { onConflict: 'location_id,contact_id,day' }))
     }
