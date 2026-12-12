@@ -76,6 +76,10 @@ const MANIFEST = Object.freeze({
     kind: 'audience',
     reason: 'AUDFACTS.1: the "attended a class between two dates" audience filter. It answers WHO attended at the audience studio (contact ids only: never a class, a time or a platform) so a person can build or narrow a send they then approve. It is not a reminder, a reward or a push about a booking, so a un1t.online row counts exactly as a Glofox one, on the same footing as the un1t_visited_within filter (HATCHVISIT.1). It reads attended rows only and writes nothing.',
   },
+  'src/lib/retention/attendance-facts.js': {
+    kind: 'data-writing',
+    reason: "RETAIN.2: loadBookings reads the studio's OWN bookings of its current members and their linked contact records (both platforms: a un1t.online studio's attendance IS its un1t.online rows, so such a row counts exactly as a Glofox one; contact_id + starts_at + status + attended only) so writeMemberDay can store each member's attended and no-show counts, last attended day and next booked day in member_days. It sends nothing, reminds nobody and credits nothing, and carries no class name or platform into the record.",
+  },
   'src/lib/open-week-reminder-send.js': {
     kind: 'open-week-messaging',
     reason: 'OPENWEEK.7: the WhatsApp class reminder for open week signups, at BOTH studios (Richard, 19 Nov 2026, the one exception to Decision 1). Reads only BOOKED rows of granted open week claimants at the promo studio inside the promo window.',

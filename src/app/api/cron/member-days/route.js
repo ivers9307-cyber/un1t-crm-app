@@ -1,10 +1,13 @@
 // Vercel cron — the daily member record (RETAIN.2).
 //
-// Runs daily at 04:30 UTC. For every active studio it asks which membership
-// platform the studio has (membershipStateForPage) and has writeMemberDay
-// record that studio's member day: one row a member, and the changes since the
-// day before. Which sources have a member read is writeMemberDay's rule alone;
-// a studio it answers 'skipped' for is counted, never written.
+// Runs daily at 04:37 UTC: off the quarter hours, clear of the un1t.online pull
+// (every 15 minutes, up to about 5 minutes long), so it does not read a pull's
+// rows while they are half written; its own few minutes end before the 04:45
+// pull. For every active studio it asks which membership platform the studio
+// has (membershipStateForPage) and has writeMemberDay record that studio's
+// member day: one row a member, and the changes since the day before. Which
+// sources have a member read is writeMemberDay's rule alone; a studio it
+// answers 'skipped' for is counted, never written.
 //
 // A studio whose source could not be read is logged, counted skipped_unknown
 // and never written. What this answers:

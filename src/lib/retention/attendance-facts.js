@@ -4,7 +4,7 @@
 //
 // A count that the booking history cannot answer is null and its name is in
 // `unknown`: "we could not tell" is never recorded as zero.
-import { selectAllByKeys } from '@/lib/select-all'
+import { selectAll } from '@/lib/select-all'
 import { addDaysIn, dateKeyIn, dayStartMsIn } from '@/lib/location-time'
 
 /** First studio day each platform's bookings are trusted from. */
@@ -16,6 +16,10 @@ export const ATTENDANCE_COUNTS = Object.freeze(['attended_7d', 'attended_30d', '
 const UNKNOWN_ORDER = [...ATTENDANCE_COUNTS, 'noshow_30d', 'next_booking_on']
 const COUNTER_FRESH_MS = 48 * 3600 * 1000
 const CROSS_CHECK_GAP = 2
+/** Contact ids a class_bookings read asks for at once. */
+export const BOOKING_CONTACT_CHUNK = 50
+/** Rows one chunk may return; a chunk that reaches it fails the read rather than come back short. */
+export const BOOKING_ROW_CAP = 50000
 
 /** @typedef {{ starts_at: string, status: string, attended: boolean }} BookingRow */
 
@@ -114,7 +118,7 @@ export function crossCheck(facts, { ownAttended30d, platformAttended30d, platfor
   if (typeof platformAttended30d !== 'number' || typeof ownAttended30d !== 'number' || !platformCounterAt) return facts
   const counterMs = Date.parse(platformCounterAt)
   if (!Number.isFinite(counterMs)) return facts
-  // The record runs at 04:30 for the studio day that has just begun, and the platform
+  // The record runs at 04:37 for the studio day that has just begun, and the platform
   // counters are refreshed after midnight (04:00 Glofox, every 15 minutes un1t.online), so
   // a stamp after the day began is the normal case. No class runs between midnight and the
   // run, so such a counter covers the same classes; compare within 48 hours on either side.
@@ -127,14 +131,17 @@ export function crossCheck(facts, { ownAttended30d, platformAttended30d, platfor
 }
 
 /**
- * class_bookings rows for these contacts at the studio, from 365 days before `day` to 60 days after. Throws on a failed read.
+ * class_bookings rows for these contacts at the studio, from 365 days before `day` to 60 days after.
+ * Throws on a failed read, and when a chunk of contacts reaches its row cap, so the day fails
+ * instead of counting from a short read.
  * @param {import('@/lib/supabase').Db} db
  * @param {string} locationId
  * @param {string[]} contactIds
  * @param {{ day: string, zone: string }} when
+ * @param {{ contactChunk: number, rowCap: number }} [limits]  for tests only; no caller passes it
  * @returns {Promise<Map<string, BookingRow[]>>}
  */
-export async function loadBookings(db, locationId, contactIds, { day, zone }) {
+export async function loadBookings(db, locationId, contactIds, { day, zone }, limits = { contactChunk: BOOKING_CONTACT_CHUNK, rowCap: BOOKING_ROW_CAP }) {
   /** @type {Map<string, BookingRow[]>} */
   const byContact = new Map()
   if (!contactIds || contactIds.length === 0) return byContact
@@ -142,18 +149,27 @@ export async function loadBookings(db, locationId, contactIds, { day, zone }) {
   const fromIso = new Date(dayStartMsIn(addDaysIn(day, -365, zone), zone)).toISOString()
   const toIso = new Date(dayStartMsIn(addDaysIn(day, 60, zone), zone)).toISOString()
 
-  // selectAllByKeys throws on a failed page, so a partial map is never returned.
-  const rows = await selectAllByKeys(contactIds, (keys, from, to) =>
-    db
-      .from('class_bookings')
-      .select('contact_id, starts_at, status, attended')
-      .eq('location_id', locationId)
-      .in('contact_id', keys)
-      .gte('starts_at', fromIso)
-      .lt('starts_at', toIso)
-      .order('id')
-      .range(from, to),
-  )
+  // selectAll throws on a failed page and stops quietly at its cap, so a chunk that reaches
+  // the cap is thrown here: a partial map is never returned.
+  /** @type {any[]} */
+  const rows = []
+  for (let i = 0; i < contactIds.length; i += limits.contactChunk) {
+    const keys = contactIds.slice(i, i + limits.contactChunk)
+    const chunk = await selectAll((from, to) =>
+      db
+        .from('class_bookings')
+        .select('contact_id, starts_at, status, attended')
+        .eq('location_id', locationId)
+        .in('contact_id', keys)
+        .gte('starts_at', fromIso)
+        .lt('starts_at', toIso)
+        .order('id')
+        .range(from, to),
+      { hardCap: limits.rowCap },
+    )
+    if (chunk.length >= limits.rowCap) throw new Error('class_bookings read hit its row cap')
+    rows.push(...chunk)
+  }
 
   for (const r of rows) {
     if (!r.contact_id || !r.starts_at) continue

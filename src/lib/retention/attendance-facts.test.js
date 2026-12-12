@@ -195,7 +195,7 @@ describe('crossCheck', () => {
     expect(crossCheck(base, { ...own, platformCounterAt: new Date(dayStartMs - 48 * 3600e3 - 1000).toISOString() }).attended_30d).toBe(5)
   })
 
-  it('compares a counter stamped after the day began (the run is at 04:30, counters refresh after midnight)', () => {
+  it('compares a counter stamped after the day began (the run is at 04:37, counters refresh after midnight)', () => {
     const hrs = (h) => new Date(dayStartMs + h * 3600e3).toISOString()
     const off = crossCheck(base, { ownAttended30d: 5, platformAttended30d: 8, platformCounterAt: hrs(4), dayStartMs })
     for (const n of ATTENDANCE_COUNTS) expect(off[n]).toBeNull()
@@ -275,5 +275,22 @@ describe('loadBookings', () => {
   it('has no entry for a contact with no rows', async () => {
     const db = createFakeDb({ tables: { class_bookings: [row(1)] } })
     expect((await run(db)).has('c2')).toBe(false)
+  })
+
+  it('throws when a chunk\'s read reaches its row cap, and resolves with every row one under it', async () => {
+    const limits = { contactChunk: 50, rowCap: 5 }
+    const over = createFakeDb({ tables: { class_bookings: Array.from({ length: 7 }, (_, i) => row(i)) } })
+    await expect(loadBookings(over, 'loc-a', ['c1', 'c2'], { day, zone: DEFAULT_TZ }, limits)).rejects.toThrow('class_bookings read hit its row cap')
+    const under = createFakeDb({ tables: { class_bookings: Array.from({ length: 4 }, (_, i) => row(i)) } })
+    const map = await loadBookings(under, 'loc-a', ['c1', 'c2'], { day, zone: DEFAULT_TZ }, limits)
+    expect(map.get('c1')).toHaveLength(4)
+  })
+
+  it('reads the contacts in chunks', async () => {
+    const ids = ['c1', 'c2', 'c3', 'c4', 'c5']
+    const db = createFakeDb({ tables: { class_bookings: ids.map((id, i) => row(i, { contact_id: id })) } })
+    const map = await loadBookings(db, 'loc-a', ids, { day, zone: DEFAULT_TZ }, { contactChunk: 2, rowCap: 50000 })
+    expect(ids.map((id) => map.get(id)?.length)).toEqual([1, 1, 1, 1, 1])
+    expect(db.calls.filter((c) => c.table === 'class_bookings')).toHaveLength(3)
   })
 })

@@ -230,7 +230,7 @@
     { "path": "/api/cron/purge-mcp-tool-calls", "schedule": "35 4 * * *" },
     { "path": "/api/cron/purge-agent-runs", "schedule": "45 4 * * *" },
     { "path": "/api/cron/purge-agent-decisions", "schedule": "55 4 * * *" },
-    { "path": "/api/cron/member-days", "schedule": "30 4 * * *" },
+    { "path": "/api/cron/member-days", "schedule": "37 4 * * *" },
     { "path": "/api/cron/sweep-car-document-orphans", "schedule": "25 4 * * *" },
     { "path": "/api/cron/mia-purchase-intents", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/mia-unanswered", "schedule": "*/5 * * * *" },
