@@ -59,6 +59,7 @@ import {
   shapePipelineSnapshot, shapePipelineDateEvidence, shapeTrialEligibility, shapeTrialRegrant, shapeFormOnlySnapshot,
 } from './un1t-online-shape'
 import { radarMembers, winbackContacts, radarPastDue, arrears } from './un1t-online-radar'
+import { un1tOnlineMemberDayRows } from './un1t-online-member-days'
 import { freshCutoff } from '@/lib/un1t-online-freshness'
 // HATCH39 — the studio's paid-trial products (settings ∪ the /trial page), the one source.
 import { paidTrialProductIdsFor } from '@/lib/paid-trial-products'
@@ -169,7 +170,7 @@ const DEFAULT_PAYMENTS_LIMIT = 25
 const MAX_PAYMENTS_LIMIT = 1000
 
 /** Fresh rows of one sync-stamped table at a studio; `contactIds` (array) narrows to those contacts. */
-async function listFresh(db, loc, table, cols, contactIds) {
+export async function listFresh(db, loc, table, cols, contactIds) {
   const cutoffIso = await freshCutoff(db, table, loc)
   if (cutoffIso === null) return []
   const page = (q, from, to) => q
@@ -200,7 +201,7 @@ function warnUnknownStatuses(locationId, invoices) {
   }
 }
 
-async function loadBilling(db, locationId, contactIds) {
+export async function loadBilling(db, locationId, contactIds) {
   const [subs, invoices] = await Promise.all([
     listFresh(db, locationId, 'un1t_subscriptions', SUB_COLS, contactIds),
     listFresh(db, locationId, 'un1t_invoices', INVOICE_COLS, contactIds),
@@ -1291,6 +1292,8 @@ export const un1tOnlineReads = Object.freeze({
   // UN1TRADAR.2 — arrears on spec A's pastDue (./un1t-online-radar.js)
   radarPastDue,
   arrears,
+  // RETAIN.2 — who is a member today and on what terms (./un1t-online-member-days.js)
+  memberDayRows: un1tOnlineMemberDayRows,
   // BIZBRIEF.1 — active / paused / behind now, and what moved in a window
   memberStanding,
   memberWeekFlows,
