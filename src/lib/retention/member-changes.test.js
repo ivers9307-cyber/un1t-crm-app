@@ -266,6 +266,21 @@ describe('diffMemberDays: shape and order', () => {
   })
 })
 
+describe('diffMemberDays: a row whose standing is unknown', () => {
+  it('files no standing change when the earlier row names standing unknown', () => {
+    expect(kinds([r('a', { standing: 'paused' })], [r('a', { unknown: ['standing'] })], [r('a')])).toEqual([])
+    expect(kinds([r('a')], [r('a', { standing: 'behind', unknown: ['standing'] })], [r('a')])).toEqual([])
+  })
+
+  it('files no standing change when the later row names standing unknown', () => {
+    expect(kinds([r('a', { standing: 'behind', unknown: ['standing'] })], [r('a')], [r('a')])).toEqual([])
+  })
+
+  it('still files notice across such a row', () => {
+    expect(kinds([r('a', { cancel_requested_on: '2026-12-11', unknown: ['standing'] })], [r('a', { unknown: ['standing'] })], [r('a')])).toEqual(['notice_given'])
+  })
+})
+
 describe('lookbackOf', () => {
   const rowsByDay = new Map([
     ['2026-12-10', [r('a')]], ['2026-12-09', [r('b')]], ['2026-12-08', [r('c')]],

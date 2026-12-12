@@ -5,7 +5,8 @@
 // was the other one: a person gone one day and back the next, or seen one day only,
 // is neither. A standing or notice change compares today's row with the person's row
 // on the last ok day, or on the ok day before it when they have no row on the last
-// (a one-day gap), and is dated today.
+// (a one-day gap), and is dated today. No standing change is filed across a row that names
+// `standing` in its `unknown` (a rebuilt un1t.online day cannot know it), as no end date is.
 // Pure: the caller hands over the days and their rows; nothing here reads a
 // database or does date arithmetic.
 
@@ -31,6 +32,9 @@ const hasRequest = (row) => row.cancel_requested_on != null
 
 /** Whether the row holds an end date: true, false, or null when it could not be read. @param {MemberDayRow} row */
 const endDate = (row) => ((row.unknown ?? []).includes('leaving_on') ? null : row.leaving_on != null)
+
+/** Whether the row's standing was read. @param {MemberDayRow} row */
+const standingKnown = (row) => !(row.unknown ?? []).includes('standing')
 
 /** The one standing change a move makes, or null. @param {string} from @param {string} to */
 function standingKind(from, to) {
@@ -124,7 +128,7 @@ export function diffMemberDays({ day, today, prevDay, prev, prev2, earlier = [] 
       }
     }
     if (t && p) {
-      const kind = standingKind(p.standing, t.standing)
+      const kind = standingKnown(t) && standingKnown(p) ? standingKind(p.standing, t.standing) : null
       if (kind) add(kind, day)
       const notice = noticeKind(t, p)
       if (notice) add(notice, day)
