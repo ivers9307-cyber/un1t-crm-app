@@ -8,8 +8,10 @@
 // BACKFILL_FROM and BACKFILL_TO (YYYY-MM-DD) narrow the days; by default the rebuild runs from
 // the platform's agreed start to the day before the studio's first live run. Writing to the
 // live database needs the owner's say-so first. It reads NEXT_PUBLIC_SUPABASE_URL and
-// SUPABASE_SERVICE_ROLE_KEY (loaded from .env.local by evals/setup-env.js), and prints ids
-// and counts only, never a name.
+// SUPABASE_SERVICE_ROLE_KEY (loaded from .env.local by evals/setup-env.js). It prints the
+// database host, the days used, each day's member count and the changes by kind week by week,
+// then the totals, the unrecognised rows and the history checks (formatBackfillReport): ids,
+// dates and counts only, never a name.
 //
 // Do not run it with BACKFILL_APPLY=1 while the daily member-days cron is writing (04:37 UTC):
 // the live days are read once at the start, so a day the cron writes during the run is not
@@ -18,6 +20,7 @@ import { it } from 'vitest'
 import { createServerClient } from '@/lib/supabase'
 import { membershipStateForPage } from '@/lib/membership/state-for-page'
 import { backfillMemberDays } from '@/lib/retention/backfill'
+import { formatBackfillReport } from './lib/backfill-member-days-report.mjs'
 
 /** @param {string} name */
 function need(name) {
@@ -28,7 +31,8 @@ function need(name) {
 
 it('backfills the daily member record for one studio', async () => {
   const locationId = need('BACKFILL_LOCATION')
-  need('NEXT_PUBLIC_SUPABASE_URL')
+  // The host only (never the key), so the output says which project it read.
+  const host = new URL(need('NEXT_PUBLIC_SUPABASE_URL')).hostname
   need('SUPABASE_SERVICE_ROLE_KEY')
   const apply = process.env.BACKFILL_APPLY === '1'
   const db = createServerClient()
@@ -45,13 +49,5 @@ it('backfills the daily member record for one studio', async () => {
     apply,
   })
 
-  const lines = [`${apply ? 'APPLIED' : 'DRY RUN'} studio ${loc.id} (${st.source})`]
-  for (let i = 0; i < out.byDay.length; i += 7) {
-    const week = out.byDay.slice(i, i + 7)
-    const rows = week.reduce((n, d) => n + d.rows, 0)
-    const changes = week.reduce((n, d) => n + d.changes, 0)
-    lines.push(`${week[0].day}..${week[week.length - 1].day}  days ${week.length}  rows ${rows}  changes ${changes}`)
-  }
-  lines.push(`total  days ${out.days}  rows ${out.rows}  changes ${out.changes} (with the live days worked out again)  skipped ${out.skipped}`)
-  console.log(lines.join('\n'))
+  console.log(formatBackfillReport(out, { host, apply, locationId: loc.id, source: st.source }))
 })

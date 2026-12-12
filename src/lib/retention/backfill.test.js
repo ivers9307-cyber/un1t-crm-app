@@ -5,7 +5,7 @@ vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.f
 
 import { DEFAULT_TZ } from '@/lib/location-time'
 import { createFakeDb } from '../../../tests/helpers/fake-db.js'
-import { BACKFILL_START, backfillMemberDays, cancelRequestsOn, glofoxBasesOn, glofoxTripleAt, un1tBasesOn } from './backfill.js'
+import { BACKFILL_START, backfillMemberDays, cancelRequestsOn, glofoxBasesOn, glofoxChainBroken, glofoxTripleAt, un1tBasesOn } from './backfill.js'
 
 const ZONE = DEFAULT_TZ
 const LOC = 'loc-stillorgan'
@@ -79,8 +79,31 @@ describe('glofoxBasesOn', () => {
     expect(rows.find((b) => b.contact_id === 'pauser').member_since).toBeNull()
   })
 
+  it('a contact created already holding a membership has no row before the day their record was created', () => {
+    const created = { ...input, contacts: [...input.contacts, contact('newbie', MEMBER, { created_at: '2026-09-05T10:00:00Z' })] }
+    expect(glofoxBasesOn('2026-09-04', created).map((b) => b.contact_id)).not.toContain('newbie')
+    expect(glofoxBasesOn('2026-09-05', created).map((b) => b.contact_id)).toContain('newbie')
+  })
+
   it('before their start a member has no row', () => {
     expect(glofoxBasesOn('2026-06-30', input).map((b) => b.contact_id)).not.toContain('c1')
+  })
+})
+
+describe('glofoxChainBroken', () => {
+  const now = { status: 'member', type: 'time', state: 'active' }
+
+  it('a history with no transitions, or one that chains to today\'s values, is not broken', () => {
+    expect(glofoxChainBroken(now, [])).toBe(false)
+    expect(glofoxChainBroken(now, [t('2026-09-20T08:00:00Z', PAUSED, MEMBER), t('2026-09-10T08:00:00Z', MEMBER, PAUSED)])).toBe(false)
+  })
+
+  it('a change whose "before" is not the last change\'s "after" is broken', () => {
+    expect(glofoxChainBroken(now, [t('2026-09-10T08:00:00Z', MEMBER, PAUSED), t('2026-09-20T08:00:00Z', GONE, MEMBER)])).toBe(true)
+  })
+
+  it('a last change that is not today\'s values is broken', () => {
+    expect(glofoxChainBroken(now, [t('2026-09-10T08:00:00Z', MEMBER, PAUSED)])).toBe(true)
   })
 })
 
@@ -291,6 +314,56 @@ describe('backfillMemberDays', () => {
     expect(dry).toEqual(applied)
     expect(applied.changes).toBe(db.tables.member_changes.length)
     expect(applied.changes).toBeGreaterThan(0)
+    expect(applied).toMatchObject({
+      from: '2026-12-09', to: '2026-12-10',
+      changesByKind: { left: 1 }, unrecognised: 0, rowsPerDay: { min: 3, max: 3 }, checks: { chain_breaks: 0, cut_at_creation: 0 },
+    })
+    expect(applied.byDay).toEqual([
+      { day: '2026-12-09', rows: 3, changes: 0, changesByKind: {} },
+      { day: '2026-12-10', rows: 3, changes: 0, changesByKind: {} },
+    ])
+  })
+
+  it('a contact created inside the range is a join, not a member back to the start, and is counted as cut', async () => {
+    const db = world({
+      contacts: [gContact('c1'), gContact('c2'), gContact('c7', MEMBER, { created_at: '2026-12-09T10:00:00Z' })],
+      contact_studios: [studioRow('c1'), studioRow('c2'), studioRow('c7')],
+    })
+    const out = await backfillMemberDays(db, STUDIO, { from: '2026-12-07', to: '2026-12-10', apply: true })
+    expect(db.tables.member_days.filter((r) => r.contact_id === 'c7').map((r) => [r.day, r.member_since])).toEqual([['2026-12-09', '2026-12-09'], ['2026-12-10', '2026-12-09']])
+    expect(db.tables.member_changes).toEqual([expect.objectContaining({ contact_id: 'c7', kind: 'joined', occurred_on: '2026-12-09', run_day: '2026-12-10' })])
+    expect(out).toMatchObject({ changesByKind: { joined: 1 }, rowsPerDay: { min: 2, max: 3 }, checks: { chain_breaks: 0, cut_at_creation: 1 } })
+  })
+
+  it('counts the contacts whose history does not chain, and changes none of their rows for it', async () => {
+    const db = world({ membership_transitions: [{ id: 't-c2', contact_id: 'c2', location_id: LOC, ...t('2026-11-01T08:00:00Z', GONE, PAUSED) }] })
+    const out = await backfillMemberDays(db, STUDIO, { from: '2026-12-09', to: '2026-12-10' })
+    expect(out.checks).toEqual({ chain_breaks: 1, cut_at_creation: 0 })
+    expect(out.rows).toBe(4)
+  })
+
+  describe('refuses a day it cannot know, before reading anything', () => {
+    const NOW = Date.parse('2026-12-12T12:00:00Z')
+    const cases = [
+      ['a to of today', { from: '2026-12-09', to: '2026-12-12' }, /today/],
+      ['a to in the future', { from: '2026-12-09', to: '2027-01-05' }, /today/],
+      ['a from before the platform\'s history', { from: '2026-07-31', to: '2026-12-10' }, /2026-08-01/],
+      ['an impossible date', { from: '2026-12-09', to: '2026-13-45' }, /not a real day/],
+      ['a from after the to', { from: '2026-12-10', to: '2026-12-09' }, /after/],
+    ]
+    for (const [name, range, message] of cases) {
+      it(name, async () => {
+        const db = world()
+        await expect(backfillMemberDays(db, STUDIO, { ...range, nowMs: NOW })).rejects.toThrow(message)
+        expect(db.calls).toEqual([])
+      })
+    }
+  })
+
+  it('a read of stored rows by day that reaches its cap throws, and nothing is written', async () => {
+    const db = world({ member_days: liveDays(['2026-12-11', '2026-12-12'], ['c1', 'c2']), member_day_runs: [liveRun('2026-12-11'), liveRun('2026-12-12')] })
+    await expect(backfillMemberDays(db, STUDIO, { from: '2026-12-09', to: '2026-12-10', apply: true, limits: { dayChunk: 1, rowCap: 2 } })).rejects.toThrow('member_days read hit its row cap')
+    expect(writes(db)).toEqual([])
   })
 
   it('someone in the rebuilt days and missing from the first two live days is recorded as leaving', async () => {
@@ -479,6 +552,7 @@ describe('backfillMemberDays', () => {
       expect(ids('2026-11-05')).toEqual(['u1'])
       expect(db.tables.member_days.every((r) => r.platform === 'un1t_online' && r.unknown.includes('standing'))).toBe(true)
       expect(db.tables.member_day_runs.map((r) => r.unrecognised)).toEqual([1, 1])
+      expect(out).toMatchObject({ unrecognised: 2, checks: { chain_breaks: 0, cut_at_creation: 0 } })
     })
   })
 })

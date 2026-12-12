@@ -5,7 +5,10 @@
 //
 // A past Glofox day (glofoxBasesOn): who held a time membership at the start of that studio
 // day. The contact's status, type and state today, wound back through their
-// membership_transitions (each change's "before" held until it). There is no Trial products
+// membership_transitions (each change's "before" held until it), and never a day before the
+// contact's own record was created: the transitions trigger fires on an update only, so a
+// contact inserted already holding a membership has no transition. Contacts whose history
+// does not chain (glofoxChainBroken) are counted, not changed. There is no Trial products
 // test on a past day: the studio lists none today, and most purchase rows carry no start
 // date, so a past day's membership cannot be matched to a product.
 // A past un1t.online day (un1tBasesOn): each subscription is an interval, from the day it
@@ -18,13 +21,14 @@
 // Days are rebuilt oldest first, so member_since carries and each day's changes look back
 // over the ok days before it, and each is written as the cron writes a day: the run row
 // marked unfinished first, ok last, both with backfilled true. A day that holds a run the
-// cron wrote is never touched. Then the live days that look back into rebuilt days have
+// cron wrote is never touched, and a day of today or later, or before the platform's history
+// (BACKFILL_START), is refused. Then the live days that look back into rebuilt days have
 // their changes worked out again, and every live row's inexact member_since is carried
 // again (sinceCarry). Every read happens before the first write, and any failed read
 // throws; a failed write throws and leaves its day marked unfinished, and a re-run
 // finishes the job. Running twice gives what running once gives. Nothing logged or
 // returned names a person: ids, dates and counts only.
-import { addDaysIn, dayStartMsIn, dayStrIn, zoneOfLocation } from '@/lib/location-time'
+import { addDaysIn, dayStartMsIn, dayStrIn, strictDayStartMsIn, zoneOfLocation } from '@/lib/location-time'
 import { selectAll, selectAllByKeys } from '@/lib/select-all'
 import { contactsAtStudio } from '@/lib/contact-studios'
 import { GLOFOX_MEMBER_STATUSES } from '@/lib/audience-fact-loaders'
@@ -41,6 +45,7 @@ import { OPEN_CANCEL_STATUSES, PREV_COLUMNS, chunks, must, shapeMemberDayRows, s
 /** @typedef {import('./person-rollup.js').MemberBase} MemberBase */
 /** @typedef {{ status: string | null, type: string | null, state: string | null }} GlofoxTriple */
 /** @typedef {{ rows: MemberBase[], unrecognised: number }} PastDay */
+/** @typedef {{ chain_breaks: number | null, cut_at_creation: number | null }} HistoryChecks */
 
 /** The first day each platform's record is rebuilt from. */
 export const BACKFILL_START = Object.freeze({ glofox: '2026-08-01', un1t_online: '2026-10-16' })
@@ -48,7 +53,10 @@ export const BACKFILL_START = Object.freeze({ glofox: '2026-08-01', un1t_online:
 const SOURCES = Object.keys(BACKFILL_START)
 const UPSERT_CHUNK = 500
 const DELETE_CHUNK = 200
-const GLOFOX_CONTACT_COLS = 'id, glofox_membership_status, glofox_membership_type, glofox_membership_state, glofox_membership_plan, glofox_membership_price_cents, glofox_billing_interval, person_group_id'
+/** Days a read of stored member_days rows asks for at once, and the rows it may return. */
+const DAY_CHUNK = 7
+const DAY_ROW_CAP = 50000
+const GLOFOX_CONTACT_COLS = 'id, created_at, glofox_membership_status, glofox_membership_type, glofox_membership_state, glofox_membership_plan, glofox_membership_price_cents, glofox_billing_interval, person_group_id'
 const TRANSITION_COLS = 'id, contact_id, occurred_at, prev_status, new_status, prev_type, new_type, prev_state, new_state, kind, price_cents, billing_interval'
 const UN1T_SUB_COLS = 'id, un1t_id, contact_id, product_id, product_title, status, price_cents, billing_interval, billing_interval_count, paused_at, past_due_at, remote_created_at, remote_updated_at, synced_at'
 const memberStatuses = /** @type {readonly unknown[]} */ (GLOFOX_MEMBER_STATUSES)
@@ -95,6 +103,36 @@ export function glofoxTripleAt(atIso, current, transitions) {
   return { status: next.prev_status ?? null, type: next.prev_type ?? null, state: next.prev_state ?? null }
 }
 
+/** The contact's status, type and state today. @param {any} c @returns {GlofoxTriple} */
+const currentTriple = (c) => ({ status: c.glofox_membership_status ?? null, type: c.glofox_membership_type ?? null, state: c.glofox_membership_state ?? null })
+
+/** @param {any} t */
+const byOccurred = (t) => [msOf(t.occurred_at) ?? -Infinity, String(t.id ?? '')]
+
+/**
+ * Pure. Whether a contact's membership_transitions fail to chain: a change whose
+ * `prev_status/prev_type/prev_state` is not the change before's `new_*`, or a last change whose
+ * `new_*` is not the contact's current values. No transitions at all is not broken.
+ * @param {{ status?: string | null, type?: string | null, state?: string | null }} current
+ * @param {any[]} transitions  in any order
+ */
+export function glofoxChainBroken(current, transitions) {
+  const list = [...(transitions ?? [])].sort((a, b) => {
+    const [am, ai] = byOccurred(a)
+    const [bm, bi] = byOccurred(b)
+    return am !== bm ? /** @type {number} */ (am) - /** @type {number} */ (bm) : cmp(/** @type {string} */ (ai), /** @type {string} */ (bi))
+  })
+  /** @param {unknown} x @param {unknown} y */
+  const same = (x, y) => (x ?? null) === (y ?? null)
+  for (let i = 1; i < list.length; i++) {
+    const [was, now] = [list[i - 1], list[i]]
+    if (!same(now.prev_status, was.new_status) || !same(now.prev_type, was.new_type) || !same(now.prev_state, was.new_state)) return true
+  }
+  const last = list[list.length - 1]
+  if (!last) return false
+  return !same(last.new_status, current.status) || !same(last.new_type, current.type) || !same(last.new_state, current.state)
+}
+
 /**
  * The latest recurring_start on or before `day` with no recurring_cancel after it on or before
  * `day`, as a studio day; else null.
@@ -125,8 +163,11 @@ function glofoxDayOn(day, { zone, contacts, transitionsByContact }) {
   const rows = []
   let unrecognised = 0
   for (const c of [...contacts].sort((a, b) => cmp(String(a.id), String(b.id)))) {
+    // No row before the day the contact's own record was created (null: always there).
+    const created = dayOf(c.created_at, zone)
+    if (created != null && day < created) continue
     const own = transitionsByContact.get(String(c.id)) ?? []
-    const current = { status: c.glofox_membership_status ?? null, type: c.glofox_membership_type ?? null, state: c.glofox_membership_state ?? null }
+    const current = currentTriple(c)
     const then = glofoxTripleAt(atIso, current, own)
     if (!holdsTimeMembership(then)) continue
     const state = then.state
@@ -318,13 +359,16 @@ function studioRows(result) {
 /**
  * Everything a past Glofox day is worked out from: the studio's relationship contacts and
  * every transition of theirs (read by contact, never by the transition's location_id, which
- * is the contact's home studio).
+ * is the contact's home studio), and the checks on them for a rebuild from `start`: how many
+ * histories do not chain, and how many contacts held a membership at the start of the day
+ * their record was created, after `start`, and so lose the rebuilt days before it.
  * @param {import('@/lib/supabase').Db} db
  * @param {string} locationId
  * @param {string} zone
- * @returns {Promise<(day: string) => PastDay>}
+ * @param {string} start
+ * @returns {Promise<{ dayOn: (day: string) => PastDay, checks: HistoryChecks }>}
  */
-async function readGlofoxHistory(db, locationId, zone) {
+async function readGlofoxHistory(db, locationId, zone, start) {
   const ids = [...new Set(studioRows(await contactsAtStudio(db, locationId)).map((r) => String(r.contact_id)))].sort(cmp)
   const contacts = await selectAllByKeys(ids, (keys, from, to) => db
     .from('contacts').select(GLOFOX_CONTACT_COLS).in('id', keys).order('id').range(from, to))
@@ -337,7 +381,19 @@ async function readGlofoxHistory(db, locationId, zone) {
     if (list) list.push(t)
     else transitionsByContact.set(String(t.contact_id), [t])
   }
-  return (day) => glofoxDayOn(day, { zone, contacts, transitionsByContact })
+  let chainBreaks = 0
+  let cutAtCreation = 0
+  for (const c of contacts) {
+    const own = transitionsByContact.get(String(c.id)) ?? []
+    if (glofoxChainBroken(currentTriple(c), own)) chainBreaks += 1
+    const created = dayOf(c.created_at, zone)
+    if (created != null && created > start
+      && holdsTimeMembership(glofoxTripleAt(new Date(dayStartMsIn(created, zone)).toISOString(), currentTriple(c), own))) cutAtCreation += 1
+  }
+  return {
+    dayOn: (day) => glofoxDayOn(day, { zone, contacts, transitionsByContact }),
+    checks: { chain_breaks: chainBreaks, cut_at_creation: cutAtCreation },
+  }
 }
 
 /**
@@ -346,7 +402,7 @@ async function readGlofoxHistory(db, locationId, zone) {
  * @param {import('@/lib/supabase').Db} db
  * @param {string} locationId
  * @param {string} zone
- * @returns {Promise<(day: string) => PastDay>}
+ * @returns {Promise<{ dayOn: (day: string) => PastDay, checks: HistoryChecks }>}
  */
 async function readUn1tHistory(db, locationId, zone) {
   const cutoffIso = await freshCutoff(db, 'un1t_subscriptions', locationId)
@@ -364,7 +420,29 @@ async function readUn1tHistory(db, locationId, zone) {
     .from('contacts').select('id, person_group_id').in('id', keys).order('id').range(from, to))
   const groupOf = new Map(contacts.map((c) => [String(c.id), c.person_group_id ?? null]))
   const input = { zone, subscriptions, endedByContact, freshIds, trialProductIds, groupOf }
-  return (day) => un1tDayOn(day, input)
+  return { dayOn: (day) => un1tDayOn(day, input), checks: { chain_breaks: 0, cut_at_creation: 0 } }
+}
+
+/**
+ * Stored member_days rows of the studio on these days. Throws on a failed read, and when a
+ * chunk of days reaches its row cap, so a read never comes back short without an error.
+ * @param {import('@/lib/supabase').Db} db
+ * @param {string} locationId
+ * @param {string[]} days
+ * @param {string} columns
+ * @param {{ dayChunk: number, rowCap: number }} limits
+ * @returns {Promise<any[]>}
+ */
+async function readStoredDays(db, locationId, days, columns, limits) {
+  const rows = []
+  for (const part of chunks(days, limits.dayChunk)) {
+    const got = await selectAll((lo, hi) => db
+      .from('member_days').select(columns).eq('location_id', locationId).in('day', part).order('day').order('contact_id').range(lo, hi),
+    { hardCap: limits.rowCap })
+    if (got.length >= limits.rowCap) throw new Error('member_days read hit its row cap')
+    rows.push(...got)
+  }
+  return rows
 }
 
 // ── Writes ──────────────────────────────────────────────────────────────────
@@ -414,33 +492,48 @@ async function writeRebuiltDay(db, locationId, { day, rows, changes, unrecognise
 
 // ── The rebuild ─────────────────────────────────────────────────────────────
 
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
+/** kind → count, keys in alphabetical order. @param {Array<{ kind: string }>} changes */
+function countByKind(changes) {
+  /** @type {Record<string, number>} */
+  const counts = {}
+  for (const c of changes) counts[c.kind] = (counts[c.kind] ?? 0) + 1
+  return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => cmp(a, b)))
+}
 
 /**
  * Rebuilds [from, to] for one studio. Skips any day that already has a run that is not backfilled.
  * `from` defaults to BACKFILL_START for the studio's platform; `to` to the day before the
  * studio's first run that is not backfilled, else yesterday on the studio's clock (`nowMs`).
+ * Refused before anything is read: a day that is not a real date, a `to` of today or later on
+ * the studio's clock, a `from` before BACKFILL_START, and a `from` after the `to`.
  * With `apply` false nothing is written, and the counts are what an apply would write
- * (`changes` counts the rebuilt days' changes and the re-worked live days').
+ * (`changes` and `changesByKind` count the rebuilt days' changes and the re-worked live days').
  * @param {import('@/lib/supabase').Db} db
  * @param {{ id: string, timezone: string | null, source: string }} location
- * @param {{ from?: string, to?: string, apply?: boolean, nowMs?: number }} [opts]
- * @returns {Promise<{ days: number, rows: number, changes: number, skipped: number, byDay: Array<{ day: string, rows: number, changes: number }> }>}
+ * @param {{ from?: string, to?: string, apply?: boolean, nowMs?: number, limits?: { dayChunk: number, rowCap: number } }} [opts]  limits: for tests only
  */
-export async function backfillMemberDays(db, location, { from, to, apply = false, nowMs = Date.now() } = {}) {
+export async function backfillMemberDays(db, location, { from, to, apply = false, nowMs = Date.now(), limits = { dayChunk: DAY_CHUNK, rowCap: DAY_ROW_CAP } } = {}) {
   const source = location?.source
   if (!location?.id) throw new Error('backfill: no studio')
   if (!SOURCES.includes(source)) throw new Error('backfill: the studio has no membership platform the record knows')
   const locationId = location.id
   const zone = zoneOfLocation(location)
+  const firstDay = /** @type {Record<string, string>} */ (BACKFILL_START)[source]
+  const today = dayStrIn(nowMs, zone)
+  for (const [name, d] of /** @type {Array<[string, string | undefined]>} */ ([['from', from], ['to', to]])) {
+    if (d != null && strictDayStartMsIn(d, zone) == null) throw new Error(`backfill: ${name} ${d} is not a real day (YYYY-MM-DD)`)
+  }
+  if (to != null && to >= today) throw new Error(`backfill: to must be before today (${today} on the studio's clock)`)
+  if (from != null && from < firstDay) throw new Error(`backfill: from must be on or after ${firstDay}, the first day of the platform's history`)
+  if (from != null && to != null && from > to) throw new Error('backfill: from is after to')
 
   const runs = await selectAll((lo, hi) => db
     .from('member_day_runs').select('day, status, backfilled').eq('location_id', locationId).order('day').range(lo, hi))
   // A run row that is not marked backfilled is the cron's, whatever its status.
   const liveRunDays = runs.filter((r) => r.backfilled !== true).map((r) => r.day).sort(cmp)
-  const start = from ?? /** @type {Record<string, string>} */ (BACKFILL_START)[source]
-  const end = to ?? (liveRunDays.length ? addDaysIn(liveRunDays[0], -1, zone) : addDaysIn(dayStrIn(nowMs, zone), -1, zone))
-  if (!DAY_RE.test(start) || !DAY_RE.test(end)) throw new Error('backfill: from and to are YYYY-MM-DD')
+  const start = from ?? firstDay
+  const end = to ?? (liveRunDays.length ? addDaysIn(liveRunDays[0], -1, zone) : addDaysIn(today, -1, zone))
+  if (start > end) throw new Error(`backfill: from ${start} is after to ${end} (the day before the first live run)`)
 
   /** @type {string[]} */
   const days = []
@@ -448,7 +541,12 @@ export async function backfillMemberDays(db, location, { from, to, apply = false
   const liveSet = new Set(liveRunDays)
   const rebuild = days.filter((d) => !liveSet.has(d))
   const skipped = days.length - rebuild.length
-  if (rebuild.length === 0) return { days: 0, rows: 0, changes: 0, skipped, byDay: [] }
+  if (rebuild.length === 0) {
+    return {
+      from: start, to: end, days: 0, rows: 0, changes: 0, changesByKind: {}, unrecognised: 0,
+      rowsPerDay: { min: null, max: null }, checks: { chain_breaks: null, cut_at_creation: null }, skipped, byDay: [],
+    }
+  }
   const rebuildSet = new Set(rebuild)
 
   // The ok days once the rebuild is written: every rebuilt day, and every other day already ok.
@@ -471,7 +569,7 @@ export async function backfillMemberDays(db, location, { from, to, apply = false
   for (const d of rebuild) stored.delete(d)
 
   // ── Every read, before anything is written ──
-  const dayOn = source === 'glofox' ? await readGlofoxHistory(db, locationId, zone) : await readUn1tHistory(db, locationId, zone)
+  const { dayOn, checks } = source === 'glofox' ? await readGlofoxHistory(db, locationId, zone, start) : await readUn1tHistory(db, locationId, zone)
   const past = rebuild.map((day) => ({ day, ...dayOn(day) }))
   const groups = await loadPersonGroups(db, past.flatMap((p) => p.rows.map((b) => b.person_group_id)))
   const people = past.map((p) => ({ ...p, people: rollUpPeople(p.rows, groups) }))
@@ -487,12 +585,8 @@ export async function backfillMemberDays(db, location, { from, to, apply = false
     .eq('kind', 'cancellation')
     .order('id')
     .range(lo, hi))
-  const storedRows = await selectAllByKeys([...stored].sort(cmp), (keys, lo, hi) => db
-    .from('member_days').select(PREV_COLUMNS).eq('location_id', locationId).in('day', keys).order('day').order('contact_id').range(lo, hi))
-  const rebuiltStored = apply
-    ? await selectAllByKeys(rebuild, (keys, lo, hi) => db
-      .from('member_days').select('contact_id, day').eq('location_id', locationId).in('day', keys).order('day').order('contact_id').range(lo, hi))
-    : []
+  const storedRows = await readStoredDays(db, locationId, [...stored].sort(cmp), PREV_COLUMNS, limits)
+  const rebuiltStored = apply ? await readStoredDays(db, locationId, rebuild, 'contact_id, day', limits) : []
 
   /** @type {Map<string, any[]>} */
   const rowsByDay = new Map()
@@ -575,12 +669,19 @@ export async function backfillMemberDays(db, location, { from, to, apply = false
     }
   }
 
-  const count = (/** @type {Array<{ changes: unknown[] }>} */ list) => list.reduce((n, x) => n + x.changes.length, 0)
+  const allChanges = [...built, ...reworked].flatMap((x) => x.changes)
+  const perDay = built.map((b) => b.rows.length)
   return {
+    from: start,
+    to: end,
     days: built.length,
-    rows: built.reduce((n, b) => n + b.rows.length, 0),
-    changes: count(built) + count(reworked),
+    rows: perDay.reduce((n, x) => n + x, 0),
+    changes: allChanges.length,
+    changesByKind: countByKind(allChanges),
+    unrecognised: built.reduce((n, b) => n + b.unrecognised, 0),
+    rowsPerDay: { min: Math.min(...perDay), max: Math.max(...perDay) },
+    checks,
     skipped,
-    byDay: built.map((b) => ({ day: b.day, rows: b.rows.length, changes: b.changes.length })),
+    byDay: built.map((b) => ({ day: b.day, rows: b.rows.length, changes: b.changes.length, changesByKind: countByKind(b.changes) })),
   }
 }
