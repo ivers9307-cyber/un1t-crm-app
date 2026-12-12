@@ -36,6 +36,7 @@
     "check:secrets": "node scripts/check-secrets.mjs",
     "postinstall": "node scripts/copy-ffmpeg-core.mjs",
     "eval:agent": "vitest run --config vitest.evals.config.mjs",
+    "backfill:member-days": "vitest run --config vitest.backfill.config.mjs",
     "eval:mia": "vitest run --config vitest.evals.config.mjs evals/agent/",
     "test:e2e": "playwright test"
   },

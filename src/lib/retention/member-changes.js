@@ -5,7 +5,8 @@
 // was the other one: a person gone one day and back the next, or seen one day only,
 // is neither. A standing or notice change compares today's row with the person's row
 // on the last ok day, or on the ok day before it when they have no row on the last
-// (a one-day gap), and is dated today.
+// (a one-day gap), and is dated today. No standing change is filed across a row that names
+// `standing` in its `unknown` (a rebuilt un1t.online day cannot know it), as no end date is.
 // Pure: the caller hands over the days and their rows; nothing here reads a
 // database or does date arithmetic.
 
@@ -32,6 +33,9 @@ const hasRequest = (row) => row.cancel_requested_on != null
 /** Whether the row holds an end date: true, false, or null when it could not be read. @param {MemberDayRow} row */
 const endDate = (row) => ((row.unknown ?? []).includes('leaving_on') ? null : row.leaving_on != null)
 
+/** Whether the row's standing was read. @param {MemberDayRow} row */
+const standingKnown = (row) => !(row.unknown ?? []).includes('standing')
+
 /** The one standing change a move makes, or null. @param {string} from @param {string} to */
 function standingKind(from, to) {
   const known = ['active', 'paused', 'behind']
@@ -57,6 +61,27 @@ function noticeKind(t, p) {
     (hasRequest(p) && !hasRequest(t) && endDate(t) !== true) ||
     (endDate(p) === true && endDate(t) === false && !hasRequest(t))
   return withdrawn ? 'notice_withdrawn' : null
+}
+
+/**
+ * The look-back diffMemberDays takes, from the ok days before a day (newest first) and their
+ * rows: the last ok day and its rows, the ok day before it, and the rest of the look-back. An
+ * ok day with no rows in `rowsByDay` is an empty day. The writer and the backfill both build
+ * their look-back here.
+ * @template {MemberDayRow} R
+ * @param {string[]} okDaysNewestFirst
+ * @param {Map<string, R[]>} rowsByDay
+ * @returns {{ prevDay: string | null, prev: R[] | null, prev2: R[] | null, earlier: R[][] }}
+ */
+export function lookbackOf(okDaysNewestFirst, rowsByDay) {
+  const rowsOf = (/** @type {string} */ d) => rowsByDay.get(d) ?? []
+  const [prevDay = null, secondDay = null] = okDaysNewestFirst
+  return {
+    prevDay,
+    prev: prevDay ? rowsOf(prevDay) : null,
+    prev2: secondDay ? rowsOf(secondDay) : null,
+    earlier: okDaysNewestFirst.slice(2, CHANGE_LOOKBACK_OK_DAYS).map(rowsOf),
+  }
 }
 
 /**
@@ -103,7 +128,7 @@ export function diffMemberDays({ day, today, prevDay, prev, prev2, earlier = [] 
       }
     }
     if (t && p) {
-      const kind = standingKind(p.standing, t.standing)
+      const kind = standingKnown(t) && standingKnown(p) ? standingKind(p.standing, t.standing) : null
       if (kind) add(kind, day)
       const notice = noticeKind(t, p)
       if (notice) add(notice, day)

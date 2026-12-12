@@ -12,7 +12,7 @@ import { logError } from '@/lib/log'
 import { diffMemberDays } from './member-changes.js'
 import { DEFAULT_TZ } from '@/lib/location-time'
 import { createFakeDb } from '../../../tests/helpers/fake-db.js'
-import { loadCancelRequests, shapeMemberDayRows, writeMemberDay } from './member-day-write.js'
+import { loadCancelRequests, shapeMemberDayRows, sinceCarry, writeMemberDay } from './member-day-write.js'
 
 const LOC = 'loc-stillorgan'
 const STUDIO = { id: LOC, timezone: DEFAULT_TZ, source: 'glofox' }
@@ -189,6 +189,26 @@ describe('writeMemberDay', () => {
     expect(row(db, 'c1')).toMatchObject({ member_since: '2026-08-01', member_since_exact: false })
     expect(row(db, 'c3')).toMatchObject({ member_since: DAY, member_since_exact: false })
     expect(row(db, 'c2')).toMatchObject({ member_since: '2026-09-02', member_since_exact: true })
+  })
+
+  describe('member_since carries across a one-day gap', () => {
+    const days = ['2026-12-08', '2026-12-09', '2026-12-10']
+    const stored = (presence) => ({
+      member_days: days.flatMap((d, i) => [dayRow('c2', d), ...(presence[i] === 'P' ? [dayRow('c1', d)] : [])]),
+      member_day_runs: days.map((d) => run(d)),
+    })
+
+    it('present, present, absent, present keeps the first day\'s inexact start', async () => {
+      const db = world(stored('PPA'))
+      expect(await writeMemberDay(db, STUDIO, { day: DAY })).toMatchObject({ status: 'ok' })
+      expect(row(db, 'c1')).toMatchObject({ member_since: '2026-08-01', member_since_exact: false })
+    })
+
+    it('absent two ok days running starts again on the day they are back', async () => {
+      const db = world(stored('PAA'))
+      expect(await writeMemberDay(db, STUDIO, { day: DAY })).toMatchObject({ status: 'ok' })
+      expect(row(db, 'c1')).toMatchObject({ member_since: DAY, member_since_exact: false })
+    })
   })
 
   it('a studio with no membership platform is skipped, and nothing is written', async () => {
@@ -520,5 +540,21 @@ describe('shapeMemberDayRows', () => {
       'noshow_30d', 'period_end', 'plan_name', 'platform', 'standing', 'unknown',
     ])
     expect(bases).toEqual(copy)
+  })
+})
+
+describe('sinceCarry', () => {
+  const r = (contact_id, member_since) => ({ contact_id, member_since, member_since_exact: false })
+
+  it('takes the last ok day\'s row, else the row of the ok day before it', () => {
+    const out = sinceCarry([r('a', '2026-12-10')], [r('a', '2026-08-01'), r('b', '2026-09-01')])
+    expect(out.get('a')).toEqual(r('a', '2026-12-10'))
+    expect(out.get('b')).toEqual(r('b', '2026-09-01'))
+    expect(out.has('c')).toBe(false)
+  })
+
+  it('answers an empty map with no days to carry from', () => {
+    expect(sinceCarry(null, null).size).toBe(0)
+    expect(sinceCarry([r('a', '2026-12-10')], null).get('a')).toEqual(r('a', '2026-12-10'))
   })
 })

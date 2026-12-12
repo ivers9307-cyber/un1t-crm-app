@@ -23,7 +23,8 @@ import { listFresh, loadBilling } from './un1t-online'
 
 /** @typedef {import('@/lib/retention/person-rollup.js').MemberBase} MemberBase */
 
-const STANDING_STATUSES = ['active', 'past_due', 'paused']
+/** The subscription statuses that hold a membership in the record. */
+export const STANDING_STATUSES = Object.freeze(['active', 'past_due', 'paused'])
 const CONTACT_CHUNK = 300
 const SUB_COLS = 'un1t_id, un1t_user_id, contact_id, product_id, product_title, status, price_cents, billing_interval, billing_interval_count, current_period_end, cancel_at_period_end, paused_at, paused_until, past_due_at, remote_created_at'
 const CLIENT_COLS = 'contact_id, bookings_30d_attended, synced_at'
@@ -39,7 +40,7 @@ const present = (/** @type {unknown} */ v) => (v == null || v === '' ? null : St
  * Months in a billing cycle, or null when the subscription does not say.
  * @param {any} sub
  */
-function cycleMonthsOf(sub) {
+export function cycleMonthsOf(sub) {
   const count = Number(sub?.billing_interval_count)
   if (!Number.isFinite(count) || count <= 0) return null
   const unit = String(sub?.billing_interval ?? '').trim().toLowerCase()
@@ -47,6 +48,25 @@ function cycleMonthsOf(sub) {
   if (unit === 'year') return count * 12
   return null
 }
+
+/**
+ * The studio's un1t.online Trial products, as product ids. Throws on a failed read.
+ * @param {import('@/lib/supabase').Db} db
+ * @param {string} locationId
+ * @returns {Promise<Set<string>>}
+ */
+export async function loadUn1tTrialProductIds(db, locationId) {
+  return new Set(
+    (await loadTrialProducts(db, locationId)).filter((t) => t.platform === 'un1t_online').map((t) => String(t.product_id)),
+  )
+}
+
+/**
+ * Whether a subscription is for one of the studio's Trial products: no membership.
+ * @param {{ product_id?: unknown }} sub
+ * @param {Set<string>} trialProductIds
+ */
+export const isTrialSub = (sub, trialProductIds) => sub.product_id != null && trialProductIds.has(String(sub.product_id))
 
 /**
  * One contact's platform counter: the sum over its client rows and the newest
@@ -157,11 +177,8 @@ export function shapeMemberDays({ subs, pastDue, clients, groupOf, zone, nowMs }
 export async function un1tOnlineMemberDayRows(db, locationId, { zone, nowMs = Date.now() }) {
   if (!locationId) throw new Error('member days: no location')
   const all = await listFresh(db, locationId, 'un1t_subscriptions', SUB_COLS)
-  const trialProducts = new Set(
-    (await loadTrialProducts(db, locationId)).filter((t) => t.platform === 'un1t_online').map((t) => String(t.product_id)),
-  )
-  const live = all.filter((s) => STANDING_STATUSES.includes(s.status)
-    && !(s.product_id != null && trialProducts.has(String(s.product_id))))
+  const trialProducts = await loadUn1tTrialProductIds(db, locationId)
+  const live = all.filter((s) => STANDING_STATUSES.includes(s.status) && !isTrialSub(s, trialProducts))
   const subs = live.filter((s) => present(s.contact_id) != null)
   const unrecognised = live.length - subs.length
   if (subs.length === 0) return { rows: [], unrecognised }

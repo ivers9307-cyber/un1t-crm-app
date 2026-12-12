@@ -132,8 +132,7 @@ export function crossCheck(facts, { ownAttended30d, platformAttended30d, platfor
 
 /**
  * class_bookings rows for these contacts at the studio, from 365 days before `day` to 60 days after.
- * Throws on a failed read, and when a chunk of contacts reaches its row cap, so the day fails
- * instead of counting from a short read.
+ * No contacts is an empty Map, whatever the day. Throws as loadBookingsBetween does.
  * @param {import('@/lib/supabase').Db} db
  * @param {string} locationId
  * @param {string[]} contactIds
@@ -141,13 +140,28 @@ export function crossCheck(facts, { ownAttended30d, platformAttended30d, platfor
  * @param {{ contactChunk: number, rowCap: number }} [limits]  for tests only; no caller passes it
  * @returns {Promise<Map<string, BookingRow[]>>}
  */
-export async function loadBookings(db, locationId, contactIds, { day, zone }, limits = { contactChunk: BOOKING_CONTACT_CHUNK, rowCap: BOOKING_ROW_CAP }) {
+export async function loadBookings(db, locationId, contactIds, { day, zone }, limits) {
+  if (!contactIds || contactIds.length === 0) return new Map()
+  const fromIso = new Date(dayStartMsIn(addDaysIn(day, -365, zone), zone)).toISOString()
+  const toIso = new Date(dayStartMsIn(addDaysIn(day, 60, zone), zone)).toISOString()
+  return loadBookingsBetween(db, locationId, contactIds, { fromIso, toIso }, limits)
+}
+
+/**
+ * class_bookings rows for these contacts at the studio that start in [fromIso, toIso).
+ * Throws on a failed read, and when a chunk of contacts reaches its row cap, so the day fails
+ * instead of counting from a short read.
+ * @param {import('@/lib/supabase').Db} db
+ * @param {string} locationId
+ * @param {string[]} contactIds
+ * @param {{ fromIso: string, toIso: string }} window
+ * @param {{ contactChunk: number, rowCap: number }} [limits]  for tests only; no caller passes it
+ * @returns {Promise<Map<string, BookingRow[]>>}
+ */
+export async function loadBookingsBetween(db, locationId, contactIds, { fromIso, toIso }, limits = { contactChunk: BOOKING_CONTACT_CHUNK, rowCap: BOOKING_ROW_CAP }) {
   /** @type {Map<string, BookingRow[]>} */
   const byContact = new Map()
   if (!contactIds || contactIds.length === 0) return byContact
-
-  const fromIso = new Date(dayStartMsIn(addDaysIn(day, -365, zone), zone)).toISOString()
-  const toIso = new Date(dayStartMsIn(addDaysIn(day, 60, zone), zone)).toISOString()
 
   // selectAll throws on a failed page and stops quietly at its cap, so a chunk that reaches
   // the cap is thrown here: a partial map is never returned.

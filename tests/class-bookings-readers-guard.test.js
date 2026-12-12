@@ -78,7 +78,7 @@ const MANIFEST = Object.freeze({
   },
   'src/lib/retention/attendance-facts.js': {
     kind: 'data-writing',
-    reason: "RETAIN.2: loadBookings reads the studio's OWN bookings of its current members and their linked contact records (both platforms: a un1t.online studio's attendance IS its un1t.online rows, so such a row counts exactly as a Glofox one; contact_id + starts_at + status + attended only) so writeMemberDay can store each member's attended and no-show counts, last attended day and next booked day in member_days. It sends nothing, reminds nobody and credits nothing, and no class name reaches the record (the record's platform column is the studio's membership platform, never a booking's).",
+    reason: "RETAIN.2: loadBookings reads the studio's OWN bookings of its current members and their linked contact records (both platforms: a un1t.online studio's attendance IS its un1t.online rows, so such a row counts exactly as a Glofox one; contact_id + starts_at + status + attended only) so writeMemberDay can store each member's attended and no-show counts, last attended day and next booked day in member_days; RETAIN.4: the backfill reads them the same way through loadBookingsBetween, once for the whole range it rebuilds, at the same studio. It sends nothing, reminds nobody and credits nothing, and no class name reaches the record (the record's platform column is the studio's membership platform, never a booking's).",
   },
   'src/lib/open-week-reminder-send.js': {
     kind: 'open-week-messaging',
