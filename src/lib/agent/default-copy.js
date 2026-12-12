@@ -19,6 +19,20 @@ export function defaultHoldingMessage(brand) {
 }
 
 /**
+ * MIACARE.1 — sent when the customer sends something the agent cannot open
+ * (a picture, a file, a location, or a voice note at a studio that does not
+ * transcribe them). The general hand-off message reads as if the picture had
+ * been seen; this says it was not, that a person has it, and that a text
+ * still works (the agent stays on duty). It names no kind of attachment: a
+ * studio that does read voice notes must not be told it cannot. The
+ * operator's attachment_holding_message overrides it.
+ */
+export function defaultAttachmentHoldingMessage(brand) {
+  const b = String(brand || '').trim()
+  return `Thanks for sending that. I can't open that kind of message here, so I've passed it to the ${b ? `${b} ` : ''}team and they'll get back to you shortly. If it's quicker, you can tell me in a text what you need.`
+}
+
+/**
  * The instant greeting on a request_welcome thread (click-to-WhatsApp ad).
  * Names the agent when the studio set one (settings.customer_agent.agent_name).
  */

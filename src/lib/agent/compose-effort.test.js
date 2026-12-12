@@ -62,6 +62,53 @@ describe('proactive compose paths send an explicit effort', () => {
     expect(bodyOfLastCall().output_config).toEqual({ effort: 'low' })
   })
 
+  // MIAVIEW.1 — both paths say who sent each studio message when the caller
+  // names the channel its rows came from, and mark nothing when it does not.
+  describe('who sent the studio\'s messages', () => {
+    const ROWS = [
+      { direction: 'inbound', body: 'is the 7pm on?' },
+      { direction: 'outbound', source: 'api', sent_by: 'u1', body: 'Yes it is' },
+      { direction: 'inbound', body: 'great' },
+      { direction: 'outbound', source: 'api', broadcast_id: 'b1', body: 'Open week starts Monday' },
+      { direction: 'inbound', body: 'ok' },
+      { direction: 'outbound', source: 'agent', body: 'See you then.' },
+    ]
+    const studioLines = () => bodyOfLastCall().messages.filter((m) => m.role === 'assistant').map((m) => m.content)
+
+    it('a follow-up marks them on WhatsApp', async () => {
+      await composeFollowupText({ location: LOCATION, settings: SETTINGS, historyRows: ROWS, instruction: 'x', companyName: 'UN1T', knowledge: [], channel: 'whatsapp' })
+      expect(studioLines()).toEqual(['[from the team] Yes it is', '[broadcast] Open week starts Monday', 'See you then.'])
+    })
+
+    it('an approval suggestion marks them on the request\'s own channel', async () => {
+      await composeSuggestionText(LOCATION, SETTINGS, ROWS, 'x', 'UN1T', undefined, null, { channel: 'whatsapp' })
+      expect(studioLines()).toEqual(['[from the team] Yes it is', '[broadcast] Open week starts Monday', 'See you then.'])
+      await composeSuggestionText(LOCATION, SETTINGS, ROWS, 'x', 'UN1T', undefined, null, { channel: 'instagram' })
+      expect(studioLines()).toEqual(['[from the team] Yes it is', '[from the team] Open week starts Monday', 'See you then.'])
+    })
+
+    it('a caller that names no channel marks nothing', async () => {
+      await composeFollowupText({ location: LOCATION, settings: SETTINGS, historyRows: ROWS, instruction: 'x', companyName: 'UN1T', knowledge: [] })
+      expect(studioLines()).toEqual(['Yes it is', 'Open week starts Monday', 'See you then.'])
+      await composeSuggestionText(LOCATION, SETTINGS, ROWS, 'x', 'UN1T', undefined)
+      expect(studioLines()).toEqual(['Yes it is', 'Open week starts Monday', 'See you then.'])
+    })
+  })
+
+  // MIATRACE.1 — neither path's prompt is read again an hour later: a sweep's
+  // next nudge follows within minutes or not at all (18 of 22 cache reads in
+  // 60 days came inside five minutes), so the one-hour write price bought
+  // nothing. Both ask for the five-minute cache.
+  it('both paths write the five-minute cache, not the one-hour one', async () => {
+    await composeFollowupText({
+      location: LOCATION, settings: SETTINGS, historyRows: [],
+      instruction: 'x', companyName: 'UN1T', knowledge: [],
+    })
+    expect(bodyOfLastCall().system[0].cache_control).toEqual({ type: 'ephemeral' })
+    await composeSuggestionText(LOCATION, SETTINGS, [], 'x', 'UN1T', undefined)
+    expect(bodyOfLastCall().system[0].cache_control).toEqual({ type: 'ephemeral' })
+  })
+
   // MIA-SONNET5 — the cap moved 300 → 600 on both paths: Sonnet 5's tokenizer
   // adds ~31% and adaptive thinking shares the same ceiling, and a truncated
   // nudge would go out as a real customer message.

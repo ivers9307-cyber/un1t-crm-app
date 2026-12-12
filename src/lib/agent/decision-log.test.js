@@ -82,8 +82,24 @@ describe('compactDecisionMeta', () => {
     })
   })
 
+  it('MIATRACE.1: keeps that a person\'s details were given, never the details', () => {
+    const meta = compactDecisionMeta({
+      tools: [
+        { name: 'verify_identity', input: { email: 'ada@example.com', last_name: 'Lovelace' } },
+        { name: 'request_pause', input: { start_date: '2026-12-10', reason: 'My knee is injured' } },
+        { name: 'list_consultation_slots', input: { date: '2026-12-10' } },
+      ],
+    })
+    expect(meta.tools.map((t) => t.input)).toEqual([
+      '{"email":"[given]","last_name":"[given]"}',
+      '{"start_date":"2026-12-10","reason":"[text, 18 chars]"}',
+      '{"date":"2026-12-10"}',
+    ])
+    expect(JSON.stringify(meta)).not.toMatch(/ada@example|Lovelace|knee/)
+  })
+
   it('clips oversized inputs and caps the tool list', () => {
-    const big = { note: 'x'.repeat(1000) }
+    const big = { class_name: 'x'.repeat(1000) }
     const tools = Array.from({ length: 20 }, (_, i) => ({ name: `t${i}`, input: big }))
     const meta = compactDecisionMeta({ tools, stopReason: 'tool_use', iterations: 6 })
     expect(meta.tools).toHaveLength(12)
@@ -92,9 +108,11 @@ describe('compactDecisionMeta', () => {
   })
 
   it('survives an unserialisable input', () => {
+    // Under a field the trace keeps as it is (MIATRACE.1): a field it does
+    // not know is replaced before it is ever serialised.
     const loop = {}
-    loop.self = loop
-    const meta = compactDecisionMeta({ tools: [{ name: 'save_lead_details', input: loop }] })
+    loop.event_id = loop
+    const meta = compactDecisionMeta({ tools: [{ name: 'book_class', input: loop }] })
     expect(meta.tools[0].input).toBe('{}')
   })
 
@@ -172,6 +190,17 @@ describe('compactDecisionMeta handoff_category (MIAGAPS.1)', () => {
   it('sits beside the rest of the trace', () => {
     const meta = compactDecisionMeta({ stopReason: 'end_turn', iterations: 1, handoffCategory: 'account' })
     expect(meta).toEqual({ stop_reason: 'end_turn', iterations: 1, handoff_category: 'account' })
+  })
+})
+
+describe('compactDecisionMeta bookings_in_view (MIAVIEW.1)', () => {
+  it('records that the list was shown, as a flag and nothing else', () => {
+    expect(compactDecisionMeta({ bookingsInView: true })).toEqual({ bookings_in_view: true })
+  })
+  it('omits it otherwise', () => {
+    expect(compactDecisionMeta({ bookingsInView: false })).toBeNull()
+    expect(compactDecisionMeta({ bookingsInView: '{"bookings":[]}' })).toBeNull()
+    expect(compactDecisionMeta({})).toBeNull()
   })
 })
 

@@ -382,6 +382,39 @@ describe('a scenario turn sends what production sends for it (studios.js)', () =
     expect(hatch).toContain('- Time now: 14:30')
   })
 
+  // MIAVIEW.1 — history is rendered as the live WhatsApp turn renders it,
+  // and a scenario's bookings are rendered by the live turn's own function.
+  it('a studio message that was not hers says who sent it; a row with no source is hers', () => {
+    const { messages } = buildScenarioRequest({ history: [
+      { direction: 'inbound', body: 'hi' },
+      { direction: 'outbound', body: 'Hi, how can I help?' },
+      { direction: 'inbound', body: 'is the 7pm on?' },
+      { direction: 'outbound', source: 'api', sent_by: 'staff-1', body: 'Yes it is' },
+      { direction: 'inbound', body: 'ok' },
+      { direction: 'outbound', source: 'api', broadcast_id: 'bc-1', body: 'Open week starts Monday' },
+      { direction: 'inbound', body: 'nice' },
+      { direction: 'outbound', source: 'api', body: 'Reminder: 07:00 tomorrow' },
+      { direction: 'inbound', body: 'thanks' },
+    ] })
+    expect(messages.filter((m) => m.role === 'assistant').map((m) => m.content)).toEqual([
+      'Hi, how can I help?',
+      '[from the team] Yes it is',
+      '[broadcast] Open week starts Monday',
+      '[automatic message] Reminder: 07:00 tomorrow',
+    ])
+  })
+
+  it('a scenario\'s bookings in view ride the uncached part of the prompt, and an uncertain answer shows nothing', () => {
+    const HEADING = '## What this member is booked into, read when this message arrived'
+    const list = { bookings: [{ booking_id: '64aa00000000000000000005', class_name: 'SWEAT45', time: 'Sun 14 Jun, 09:15', day: 'tomorrow' }] }
+    const { system } = buildScenarioRequest({ prompt: { identityPreverified: true }, bookingsInView: list, history: HI })
+    const uncached = system.filter((b) => !b.cache_control).map((b) => b.text).join('\n')
+    expect(uncached).toContain(`${HEADING}\n${JSON.stringify(list)}\n`)
+    expect(system.filter((b) => b.cache_control).map((b) => b.text).join('\n')).not.toContain(HEADING)
+    expect(systemText(buildScenarioRequest({ history: HI }).system)).not.toContain(HEADING)
+    expect(systemText(buildScenarioRequest({ bookingsInView: { error: 'list_failed' }, history: HI }).system)).not.toContain(HEADING)
+  })
+
   it('a Hatch member with the chat switch on gets the un1t_full block and its prompt', () => {
     const { system, tools, block } = buildScenarioRequest({ turn: { studio: 'hatch', memberOf: ['hatch'], chatActions: true }, history: HI })
     expect(block).toBe('un1t_full')

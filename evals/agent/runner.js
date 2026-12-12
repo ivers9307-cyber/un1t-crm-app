@@ -25,6 +25,7 @@ import { DEFAULT_TZ, dayStrIn } from '@/lib/location-time'
 import { planScenarioTurn } from './studios'
 import { withActionOutcome } from '@/lib/agent/action-status'
 import { openRequestsBlock, shapeOpenRequests } from '@/lib/agent/open-requests'
+import { bookingsInViewBlock } from '@/lib/agent/bookings-in-view'
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages'
 
@@ -93,13 +94,23 @@ export function buildScenarioRequest(scenario) {
     // rows (kind, details, created_at) still pending in this chat. They are
     // rendered by the function the live turn renders them with.
     openRequestsBlock: openRequestsBlock(shapeOpenRequests(scenario.openRequests, { nowMs, zone: DEFAULT_TZ })),
+    // MIAVIEW.1: a scenario's `bookingsInView` is what list_my_upcoming_bookings
+    // returned as the turn started, rendered by the function the live turn
+    // renders it with (which shows nothing for an answer that is not certain).
+    bookingsInViewBlock: bookingsInViewBlock(scenario.bookingsInView),
   })
   // MIAPREFILL.1 — the same builder production uses, so a scenario can never
   // send a shape production would refuse (the MIA-HYGIENE.7 drift lesson).
   // MIAHISTORYDATES.1 — the zone and the clock production passes, so a row
   // with a created_at on an earlier day carries its date. A history with no
   // created_at (the first scenario set) is rendered exactly as before.
-  const { messages, reason } = buildReplyTurnMessages(scenario.history || [], { maxMessages: 20, zone: DEFAULT_TZ, nowMs })
+  // MIAVIEW.1 — the channel production passes, so a studio message that was
+  // not hers opens with who sent it. A scenario's outbound row that names no
+  // source is hers, as every such row has always read; one that is a
+  // person's, a reminder or a broadcast says so with the columns the real
+  // row carries (source 'api', and sent_by or broadcast_id).
+  const history = (scenario.history || []).map((row) => (row?.direction === 'outbound' && row.source == null ? { ...row, source: 'agent' } : row))
+  const { messages, reason } = buildReplyTurnMessages(history, { maxMessages: 20, zone: DEFAULT_TZ, nowMs, channel: 'whatsapp' })
   if (reason) throw new Error(`scenario ${scenario.id || '(unnamed)'} has no turn to answer: ${reason}`)
   return { system, messages, tools, block: plan.block }
 }

@@ -147,6 +147,7 @@ export function buildSavePayload(settings, overridden) {
     tone: settings.tone || null,
     extra_rules: settings.extra_rules || null,
     holding_message: settings.holding_message || null,
+    attachment_holding_message: settings.attachment_holding_message || null,
     booking_confirmation_text: settings.booking_confirmation_text || null,
     cancellation_confirmation_text: settings.cancellation_confirmation_text || null,
     class_move_confirmation_text: settings.class_move_confirmation_text || null,

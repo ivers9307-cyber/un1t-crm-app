@@ -90,6 +90,16 @@ describe('turnLine', () => {
     expect(turnLine(reply(at('09:00:12'))).text).toBe('replied. No tool was called.')
   })
 
+  // MIAVIEW.1 — a reply that names a booking with no tool call is not a guess
+  // when the list was put in front of her before the turn's first model call.
+  it('says when the member\'s bookings were in front of her from the start', () => {
+    expect(turnLine(reply(at('09:00:12'), { bookings_in_view: true })).text)
+      .toBe('replied. No tool was called. The member\'s upcoming bookings had been read and were in front of her from the start of this turn, so naming them needed no tool.')
+    expect(turnLine(reply(at('09:00:12'), { bookings_in_view: 'yes' })).text).toBe('replied. No tool was called.')
+    expect(turnLine(reply(at('09:00:12'), { bookings_in_view: true, tools: [{ name: 'cancel_class_booking', input: '{}', outcome: 'done' }] })).text)
+      .toMatch(/^replied\. Tools: cancel_class_booking -> done\. The member's upcoming bookings had been read/)
+  })
+
   it('a handoff shows its category and never the free-text reason', () => {
     const line = turnLine({ created_at: at('09:00:12'), decision: 'silent', reason: 'Asked about Jane Example\'s refund', meta: { handoff_category: 'account' } })
     expect(line.text).toBe('handed off to the team (account). No tool was called.')
