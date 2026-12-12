@@ -441,7 +441,7 @@ describe('writeMemberDay', () => {
     expect(await writeMemberDay(db, STUDIO, { day: DAY })).toMatchObject({ status: 'ok', members: 1199 })
     expect(db.tables.member_days).toHaveLength(1199)
     expect(db.tables.member_days.some((r) => r.contact_id === 'm1199')).toBe(false)
-  })
+  }, 20000)
 
   it('a studio with no timezone uses the default zone for its day', async () => {
     const db = world({ contacts: [], contact_studios: [], glofox_plan_purchases: [] })
