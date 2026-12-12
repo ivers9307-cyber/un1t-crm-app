@@ -339,29 +339,33 @@ describe('the shipped allowlist files', () => {
   // sits in App Review. Both expire 2026-12-15: take the bump with the next
   // native release and drop every node-forge id here.
   //
+  // DEPAUDIT.10 (2026-12-12) took that bump and dropped all ten fixable
+  // accepts (two brace-expansion, eight node-forge), three days before they
+  // expired: `npm update cross-spawn node-forge ws brace-expansion
+  // --package-lock-only` in mobile/, which also closed five advisories
+  // published since and never accepted (cross-spawn x3, one more node-forge,
+  // ws). It did not need the native release the notes above waited for:
+  // `expo export` for iOS and for Android, run from the lockfile before and
+  // after the bump, gives byte-identical output, because the bundle holds no
+  // module from any of the four packages.
+  // The OTA the merge publishes carries the code phones already run. What is
+  // left is what cannot be fixed by a bump: image-size (no patched release),
+  // zod under @expo/cli (pins ^3) and decode-uri-component (needs SDK 58).
+  //
   // Exact-match on sorted ids, so ANY additional accept — or a swap to a
   // different id — still fails here and forces a reviewed decision.
-  it('mobile accepts exactly the image-size, build-time brace-expansion, node-forge, dev-server zod and expo-router decode-uri-component advisories', () => {
+  it('mobile accepts exactly the image-size, dev-server zod and expo-router decode-uri-component advisories', () => {
     const ids = load('../mobile/.audit-allowlist.json')
       .accepted.map((e) => e.id)
       .sort()
     expect(ids).toEqual([
       'GHSA-5p2g-fcmc-qvqq', // image-size
-      'GHSA-5x38-2vff-x55p', // node-forge X.509 basicConstraints (DEPAUDIT.8)
-      'GHSA-6j4f-fj2g-mc7p', // brace-expansion (DEPAUDIT.5)
-      'GHSA-6qrw-m8cv-hcxf', // node-forge PKCS#1 v1.5 verify forgery (DEPAUDIT.9)
-      'GHSA-7wch-p9px-956x', // node-forge PEM ReDoS (DEPAUDIT.8)
-      'GHSA-86w9-cpqp-85rv', // node-forge (DEPAUDIT.6)
-      'GHSA-8hrf-8g6f-7xwp', // node-forge TLS record DoS (DEPAUDIT.8)
-      'GHSA-hqq3-7jhf-c5jx', // node-forge TLS stack exhaustion (DEPAUDIT.8)
-      'GHSA-jc66-7q78-782g', // node-forge PKCS#12 MAC forgery (DEPAUDIT.8)
       'GHSA-mrhx-c7xc-m3w5', // zod under @expo/cli (DEPAUDIT.7)
-      'GHSA-qhr7-859c-m2p7', // brace-expansion (DEPAUDIT.5)
       'GHSA-qr28-fpjm-wq7f', // decode-uri-component under expo-router@57 (DEPAUDIT.8)
-      'GHSA-rhr8-3pm8-cq29', // node-forge asn1.fromDer exhaustion (DEPAUDIT.9)
       'GHSA-w3rx-r6r6-pgpr', // image-size
     ])
   })
+
 })
 
 // The override is the whole reason mobile's allowlist is empty, and it lives in

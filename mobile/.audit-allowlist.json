@@ -20,23 +20,6 @@
     "`npm view image-size versions` at expiry; the moment a patched release lands, fix via override on",
     "metro's `image-size` dep and delete both entries.",
     "",
-    "The brace-expansion accepts (DEPAUDIT.5, 2026-09-30) ARE fixable, unlike image-size. TWO vulnerable copies sit in",
-    "mobile/package-lock.json and both accepts cover both (the allowlist gates by advisory id, not by copy): 2.1.4 via",
-    "@bacons/apple-targets > glob@10 > minimatch@9 (declares ^2.0.2, admits 2.1.7), and the root 5.0.9 via expo's",
-    "build tooling (@expo/cli, @expo/metro-config, @expo/fingerprint, @expo/config, expo-updates) > glob@13 > minimatch@10",
-    "(admits 5.0.12). `cd mobile && npm update brace-expansion --package-lock-only` moves both (a 12-line lockfile diff,",
-    "verified 30 Sep). They are accepted instead because mobile/package-lock.json is an OTA publish path and neither copy",
-    "is imported by app code (nothing under mobile/app, components or lib imports glob, minimatch or brace-expansion).",
-    "Take the lockfile bump with the next native release and delete both entries then.",
-    "",
-    "The node-forge accept (DEPAUDIT.6, 2026-10-03) is NOT fixable, like image-size: its range is <= 1.4.0, the LATEST",
-    "published version (checked `npm view node-forge versions` and the GitHub advisory 3 Oct: no first_patched_version).",
-    "It was proven absent from the shipped app the strong way: a local `expo export --platform ios --source-maps` (the same",
-    "Metro bundle eas update ships) lists 2666 source modules and NONE of them is node-forge or @expo/code-signing-certificates.",
-    "Re-check at expiry; the moment a patched release lands, `npm update node-forge --package-lock-only` with the next native",
-    "release and delete the entry. (Its sibling braces accept, GHSA-vfj7-8cjw-p6xm, was deleted 2026-10-25 as stale: the",
-    "gate stopped reporting braces at high/critical.)",
-    "",
     "DEPAUDIT.7 (2026-10-25). markdown-it GHSA-r7fv-28h4-cvq7 is FIXED, not accepted, by the `markdown-it: ^14.3.2` override:",
     "react-native-markdown-display@7.0.2 (its latest) pins ^10.0.0 and builds MarkdownIt({ typographer: true }), so the",
     "vulnerable smartquotes rule was live on the staff contracts page. Verified before landing: the parser pipeline",
@@ -45,17 +28,25 @@
     "bundles 14's index.mjs. zod GHSA-mrhx-c7xc-m3w5 is accepted below: only the copy nested under expo/@expo/cli is vulnerable",
     "(the app's own zod is 4.6.7), and no @expo/cli release, up to 58.1.15, declares anything but zod ^3.25.76.",
     "",
-    "DEPAUDIT.8 (2026-11-01, on the MCP.1 branch #2275, which touches nothing under mobile/: these advisories were published",
-    "after main's last green audit). FIVE more node-forge ids (TLS record DoS x2, PEM ReDoS, PKCS#12 MAC forgery, X.509",
-    "basicConstraints bypass) on the same single copy, same code paths and same bundle absence as GHSA-86w9-cpqp-85rv. A patched",
-    "release NOW EXISTS (1.4.1 and 1.4.2, 27 Oct 2026; both parents declare ^1.3.3, so `cd mobile && npm update node-forge",
-    "--package-lock-only` moves it, verified 1 Nov). It is still accepted rather than bumped for the brace-expansion reason:",
-    "mobile/package-lock.json is an OTA publish path. Take the bump with the next native release and delete all six entries.",
-    "decode-uri-component GHSA-qr28-fpjm-wq7f is the one RUNTIME-reachable accept here: expo-router@57 > query-string@7.1.3",
+    "DEPAUDIT.8 (2026-11-01). decode-uri-component GHSA-qr28-fpjm-wq7f is the one RUNTIME-reachable accept here: expo-router@57 > query-string@7.1.3",
     "(pins ^0.2.2) parses the query string of a deep link opened on the phone. The patched 0.5.1 is ESM-only (type: module,",
     "default export) while query-string 7 does require('decode-uri-component')() — an override would make every route parse",
     "call an object and crash the router at launch (the linkify-it 6.x white-screen class). npm's only fix is expo-router 58,",
-    "an Expo SDK bump. Re-decide with the SDK 58 upgrade."
+    "an Expo SDK bump. Re-decide with the SDK 58 upgrade.",
+    "",
+    "DEPAUDIT.10 (2026-12-12). The brace-expansion and node-forge accepts are gone: FIXED by the lockfile bump the notes that",
+    "stood here had deferred since 30 Sep, together with five advisories published since and never accepted (cross-spawn x3,",
+    "node-forge GHSA-2g46-22mc-6gwp, ws GHSA-37g9-w4hg-h9qr). One command, lockfile only; mobile/package.json is untouched",
+    "because every parent already admitted the patched version: `cd mobile && npm update cross-spawn node-forge ws",
+    "brace-expansion --package-lock-only` (cross-spawn 7.0.6 > 7.1.2, node-forge 1.4.0 > 1.4.4, ws 7.5.13 > 7.5.15 and",
+    "8.21.1 > 8.23.2, brace-expansion 2.1.4 > 2.1.8 and 5.0.9 > 5.1.4).",
+    "The bump had waited because mobile/package-lock.json is an OTA publish path. That was settled by measuring, not by",
+    "waiting for a native release: `npx expo export --platform ios` and `--platform android`, each run from the lockfile",
+    "before and after the bump (a plain `npm ci` both times), give byte-identical output: the same .hbc checksum and every",
+    "exported file equal, because none of the four packages is among the bundle source modules (2715 on iOS, 2768 on",
+    "Android). The publish this merge triggers therefore carries the code phones already run.",
+    "Do the same the next time a fixable advisory lands on a package the app does not import: export before and after, and",
+    "take the bump when the two are identical, rather than accepting it."
   ],
   "accepted": [
     {
@@ -71,70 +62,10 @@
       "expires": "2027-02-15"
     },
     {
-      "id": "GHSA-6j4f-fj2g-mc7p",
-      "package": "brace-expansion",
-      "reason": "Build-time only, first-party input only. Two vulnerable copies, both covered: (a) 2.1.4 via @bacons/apple-targets (the WIDGET.1 Expo config plugin) > glob@10 > minimatch@9, whose only globSync calls use patterns hard-coded in the plugin (`./targets/*/expo-target.config.@(json|js)`, `preview/*.xcassets`, `_shared/*`, `*.entitlements`; app.config.js passes no root/match options); (b) the root 5.0.9 via expo's build tooling (@expo/cli, @expo/metro-config, @expo/fingerprint, @expo/config, expo-updates) > glob@13 > minimatch@10, globbing repo paths with patterns the tooling and this repo write. Both run on the build machine (config evaluation, prebuild, bundling, fingerprinting); nothing under mobile/app, mobile/components or mobile/lib imports glob, minimatch or brace-expansion, so no attacker-supplied pattern ever reaches brace expansion; the worst case is a hung build from a pattern we wrote ourselves. Variant: recursion in parseCommaParts (fixed in 2.1.5 / 5.0.10).",
-      "expires": "2026-12-15"
-    },
-    {
-      "id": "GHSA-qhr7-859c-m2p7",
-      "package": "brace-expansion",
-      "reason": "Build-time only, first-party input only. Two vulnerable copies, both covered: (a) 2.1.4 via @bacons/apple-targets (the WIDGET.1 Expo config plugin) > glob@10 > minimatch@9, whose only globSync calls use patterns hard-coded in the plugin (`./targets/*/expo-target.config.@(json|js)`, `preview/*.xcassets`, `_shared/*`, `*.entitlements`; app.config.js passes no root/match options); (b) the root 5.0.9 via expo's build tooling (@expo/cli, @expo/metro-config, @expo/fingerprint, @expo/config, expo-updates) > glob@13 > minimatch@10, globbing repo paths with patterns the tooling and this repo write. Both run on the build machine (config evaluation, prebuild, bundling, fingerprinting); nothing under mobile/app, mobile/components or mobile/lib imports glob, minimatch or brace-expansion, so no attacker-supplied pattern ever reaches brace expansion; the worst case is a hung build from a pattern we wrote ourselves. Variant: recursion on nested brace groups (fixed in 2.1.6 / 5.0.11).",
-      "expires": "2026-12-15"
-    },
-    {
-      "id": "GHSA-86w9-cpqp-85rv",
-      "package": "node-forge",
-      "reason": "Build-time/CLI only, never verifies an attacker's signature. One copy, node-forge 1.4.0, reached via (a) expo > @expo/cli (utils/codesigning.js: signs dev-server manifests with the developer's own key, `signBufferRSASHA256AndVerify` re-verifies the signature it JUST made, `validateSelfSignedCertificate` checks a cert we generated against our own key pair; run/ios/codeSigning/Security.js only PARSES certs from the local macOS keychain) and (b) expo-updates > @expo/code-signing-certificates, imported ONLY by expo-updates/cli (generate/configure code-signing commands), not by expo-updates/build. The flaw is a forgery-acceptance bug in RSA PKCS#1 v1.5 VERIFY; none of these paths verifies a signature produced by anyone else. On the phone, update code signing (not even configured in app.config.js) would be verified natively by expo-updates' Swift/Kotlin, not JS. A local `expo export --platform ios --source-maps` shows neither node-forge nor @expo/code-signing-certificates in the shipped bundle (expo-updates contributes only its build/ runtime modules). No patched version exists (vulnerable range <= 1.4.0 = every published release).",
-      "expires": "2026-12-15"
-    },
-    {
       "id": "GHSA-mrhx-c7xc-m3w5",
       "package": "zod",
       "reason": "Dev-server only, first-party input only, and not in the shipped app. The vulnerable copy is zod 3.25.76 at node_modules/expo/node_modules/zod, required only by expo > @expo/cli (declares ^3.25.76; so does every @expo/cli up to 58.1.15, and zod has no patched 3.x, so neither `npm update` nor an override to 4.x, whose root export is a different API, is open). @expo/cli uses it in three files under build/src/start/server, all run by `expo start` on a developer's machine: DevToolsPlugin.js validates the dev-tools plugin manifests of packages installed in our own node_modules, DevToolsPluginCliExtensionResults.js validates the stdout of those plugins' own CLI commands, and createMCPDevToolsExtensionSchema.js builds the schema for the local MCP dev-tools bridge. None of it runs in a build, an export or on a phone: a local `expo export --platform ios --source-maps` (2689 modules, 25 Oct 2026) contains no module under expo/node_modules/zod; the 94 zod modules in it are the app's own root zod 4.6.7, which is patched. Worst case is our own dev server running out of memory on a manifest we installed. The app's direct zod dependency stays on ^4.6.7, outside the vulnerable range.",
       "expires": "2027-01-15"
-    },
-    {
-      "id": "GHSA-7wch-p9px-956x",
-      "package": "node-forge",
-      "reason": "Build-time/CLI only, not in the shipped bundle: the same single node-forge 1.4.0 copy and code paths as GHSA-86w9-cpqp-85rv (expo > @expo/cli dev-server manifest signing of the developer's OWN key, and expo-updates > @expo/code-signing-certificates imported only by expo-updates/cli; a local `expo export` lists neither module). Variant: ReDoS in pem.decode; the only PEM decoded is our own dev certificate on the developer's machine. A patched 1.4.2 exists and both parents admit it; the bump waits for the next native release because mobile/package-lock.json publishes an OTA (DEPAUDIT.8).",
-      "expires": "2026-12-15"
-    },
-    {
-      "id": "GHSA-jc66-7q78-782g",
-      "package": "node-forge",
-      "reason": "Build-time/CLI only, not in the shipped bundle: the same single node-forge 1.4.0 copy and code paths as GHSA-86w9-cpqp-85rv (expo > @expo/cli dev-server manifest signing of the developer's OWN key, and expo-updates > @expo/code-signing-certificates imported only by expo-updates/cli; a local `expo export` lists neither module). Variant: PKCS#12 MAC forgery / constant-key PBE via a zero iteration count; nothing here opens a PKCS#12 file from anyone else. A patched 1.4.2 exists and both parents admit it; the bump waits for the next native release because mobile/package-lock.json publishes an OTA (DEPAUDIT.8).",
-      "expires": "2026-12-15"
-    },
-    {
-      "id": "GHSA-8hrf-8g6f-7xwp",
-      "package": "node-forge",
-      "reason": "Build-time/CLI only, not in the shipped bundle: the same single node-forge 1.4.0 copy and code paths as GHSA-86w9-cpqp-85rv (expo > @expo/cli dev-server manifest signing of the developer's OWN key, and expo-updates > @expo/code-signing-certificates imported only by expo-updates/cli; a local `expo export` lists neither module). Variant: DoS in TLS record processing; node-forge's TLS stack is never used, the dev server and the app speak TLS through Node and the OS. A patched 1.4.2 exists and both parents admit it; the bump waits for the next native release because mobile/package-lock.json publishes an OTA (DEPAUDIT.8).",
-      "expires": "2026-12-15"
-    },
-    {
-      "id": "GHSA-hqq3-7jhf-c5jx",
-      "package": "node-forge",
-      "reason": "Build-time/CLI only, not in the shipped bundle: the same single node-forge 1.4.0 copy and code paths as GHSA-86w9-cpqp-85rv (expo > @expo/cli dev-server manifest signing of the developer's OWN key, and expo-updates > @expo/code-signing-certificates imported only by expo-updates/cli; a local `expo export` lists neither module). Variant: DoS in TLS record processing via call stack exhaustion; node-forge's TLS is not used anywhere in these paths. A patched 1.4.2 exists and both parents admit it; the bump waits for the next native release because mobile/package-lock.json publishes an OTA (DEPAUDIT.8).",
-      "expires": "2026-12-15"
-    },
-    {
-      "id": "GHSA-5x38-2vff-x55p",
-      "package": "node-forge",
-      "reason": "Build-time/CLI only, not in the shipped bundle: the same single node-forge 1.4.0 copy and code paths as GHSA-86w9-cpqp-85rv (expo > @expo/cli dev-server manifest signing of the developer's OWN key, and expo-updates > @expo/code-signing-certificates imported only by expo-updates/cli; a local `expo export` lists neither module). Variant: X.509 basicConstraints bypass in verifyCertificateChain; the only chain verified is the self-signed dev certificate against our own key pair. A patched 1.4.2 exists and both parents admit it; the bump waits for the next native release because mobile/package-lock.json publishes an OTA (DEPAUDIT.8).",
-      "expires": "2026-12-15"
-    },
-    {
-      "id": "GHSA-rhr8-3pm8-cq29",
-      "package": "node-forge",
-      "reason": "Build-time/CLI only, first-party input only, not in the shipped bundle. Verified 11 Nov 2026 against the installed tree: one node-forge copy (1.4.0) with exactly two parents, @expo/code-signing-certificates and expo > @expo/cli 57.0.10, both declaring ^1.3.3; the certs package is required only from expo-updates/cli/** (generateCodeSigningAsync, configureCodeSigningAsync), never from expo-updates/build/**. Variant: resource exhaustion in asn1.fromDer on a crafted BIT STRING, reachable here only through forge.pki.certificateFromPem, whose one call site is @expo/cli src/run/ios/codeSigning/Security.js:70 — the PEM it parses is the stdout of the macOS `security` binary (find-certificate / find-identity), i.e. the developer's own keychain on the developer's own machine, so the worst case is their local `expo start` or `run:ios` hanging on a certificate they installed themselves. Fix is open and deferred, not unavailable: ^1.3.3 already admits the patched 1.4.3, so `npm update node-forge --package-lock-only` closes this and the other seven node-forge accepts at once; it edits mobile/package-lock.json, which publishes an OTA (DEPAUDIT.8) while the fleet is frozen on 2.3.x. Take the bump with the next native release instead of re-accepting.",
-      "expires": "2026-12-15"
-    },
-    {
-      "id": "GHSA-6qrw-m8cv-hcxf",
-      "package": "node-forge",
-      "reason": "Build-time/CLI only, not in the shipped bundle: the same single node-forge 1.4.0 copy and the same two ^1.3.3 parents as GHSA-rhr8-3pm8-cq29, verified 11 Nov 2026. Variant: the same PKCS#1 v1.5 VERIFY forgery-acceptance class as GHSA-86w9-cpqp-85rv, via a non-canonical DigestInfo encoding, and it has the same answer — none of these paths verifies a signature produced by anyone else. @expo/cli signs dev-server manifests with the developer's own key and re-verifies the signature it just made, and the certificate work checks a self-signed certificate against the key pair that generated it; neither file calls a pkcs12 or tls API at all. On the phone, update code signing is not configured in app.config.js and would be verified by expo-updates' native Swift/Kotlin, never by this JS. Deferred on the same terms: ^1.3.3 admits the patched 1.4.3, but the lockfile edit publishes an OTA (DEPAUDIT.8), so take it with the next native release rather than re-accepting.",
-      "expires": "2026-12-15"
     },
     {
       "id": "GHSA-qr28-fpjm-wq7f",
