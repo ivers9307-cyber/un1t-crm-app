@@ -195,6 +195,21 @@ describe('crossCheck', () => {
     expect(crossCheck(base, { ...own, platformCounterAt: new Date(dayStartMs - 48 * 3600e3 - 1000).toISOString() }).attended_30d).toBe(5)
   })
 
+  it('compares a counter stamped after the day began (the run is at 04:30, counters refresh after midnight)', () => {
+    const hrs = (h) => new Date(dayStartMs + h * 3600e3).toISOString()
+    const off = crossCheck(base, { ownAttended30d: 5, platformAttended30d: 8, platformCounterAt: hrs(4), dayStartMs })
+    for (const n of ATTENDANCE_COUNTS) expect(off[n]).toBeNull()
+    expect(off.unknown).toEqual(expect.arrayContaining(ATTENDANCE_COUNTS))
+    expect(crossCheck(base, { ownAttended30d: 5, platformAttended30d: 6, platformCounterAt: hrs(8), dayStartMs })).toEqual(base)
+    expect(crossCheck(base, { ownAttended30d: 5, platformAttended30d: 9, platformCounterAt: hrs(49), dayStartMs }).attended_30d).toBe(5)
+  })
+
+  it('treats 48 hours before as fresh and 48 hours and a millisecond before as stale', () => {
+    const own = { ownAttended30d: 5, platformAttended30d: 9, dayStartMs }
+    expect(crossCheck(base, { ...own, platformCounterAt: new Date(dayStartMs - 48 * 3600e3).toISOString() }).attended_30d).toBeNull()
+    expect(crossCheck(base, { ...own, platformCounterAt: new Date(dayStartMs - 48 * 3600e3 - 1).toISOString() }).attended_30d).toBe(5)
+  })
+
   it('does not compare when our own count is not a number', () => {
     expect(crossCheck(base, { ownAttended30d: null, platformAttended30d: 9, platformCounterAt: '2026-12-10T04:00:00Z', dayStartMs }).attended_30d).toBe(5)
   })

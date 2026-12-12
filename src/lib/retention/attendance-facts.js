@@ -114,9 +114,11 @@ export function crossCheck(facts, { ownAttended30d, platformAttended30d, platfor
   if (typeof platformAttended30d !== 'number' || typeof ownAttended30d !== 'number' || !platformCounterAt) return facts
   const counterMs = Date.parse(platformCounterAt)
   if (!Number.isFinite(counterMs)) return facts
-  const age = dayStartMs - counterMs
-  // A counter read after the day began describes a different window: not compared.
-  if (age < 0 || age > COUNTER_FRESH_MS) return facts
+  // The record runs at 04:30 for the studio day that has just begun, and the platform
+  // counters are refreshed after midnight (04:00 Glofox, every 15 minutes un1t.online), so
+  // a stamp after the day began is the normal case. No class runs between midnight and the
+  // run, so such a counter covers the same classes; compare within 48 hours on either side.
+  if (Math.abs(dayStartMs - counterMs) > COUNTER_FRESH_MS) return facts
   if (Math.abs(platformAttended30d - ownAttended30d) < CROSS_CHECK_GAP) return facts
 
   const unknown = [...facts.unknown]
