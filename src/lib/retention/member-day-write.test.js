@@ -316,6 +316,79 @@ describe('writeMemberDay', () => {
     expect(db.tables.member_changes.find((c) => c.kind === 'paused' && c.contact_id === 'c1')).toMatchObject({ run_day: DAY })
   })
 
+  describe('a failed day\'s changes are removed by the next good run', () => {
+    const change = (id, contact_id, occurred_on, kind, run_day) => ({ id, location_id: LOC, contact_id, occurred_on, kind, run_day })
+    const failedDay = (day) => run(day, { status: 'failed', members: null, with_unknown: null, unrecognised: null, error: 'write failed' })
+
+    it('a change left behind by a failed day is not written twice', async () => {
+      const db = world({
+        contacts: [member('c1', { glofox_membership_state: 'paused' }), member('c2')],
+        member_days: [dayRow('c1', '2026-12-09'), dayRow('c2', '2026-12-09')],
+        member_day_runs: [run('2026-12-09'), failedDay('2026-12-10')],
+        member_changes: [change('x1', 'c1', '2026-12-10', 'paused', '2026-12-10')],
+      })
+      expect(await writeMemberDay(db, STUDIO, { day: DAY })).toMatchObject({ status: 'ok' })
+      const paused = db.tables.member_changes.filter((c) => c.contact_id === 'c1' && c.kind === 'paused')
+      expect(paused).toEqual([expect.objectContaining({ occurred_on: DAY, run_day: DAY })])
+    })
+
+    it('a change whose run day is the last ok day or earlier is kept untouched', async () => {
+      const kept = [change('x1', 'c2', '2026-12-08', 'behind', '2026-12-08'), change('x2', 'c2', '2026-12-09', 'cleared', '2026-12-09')]
+      const db = world({
+        member_days: ['2026-12-08', '2026-12-09'].flatMap((d) => [dayRow('c1', d), dayRow('c2', d)]),
+        member_day_runs: [run('2026-12-08'), run('2026-12-09'), failedDay('2026-12-10')],
+        member_changes: kept.map((c) => ({ ...c })),
+      })
+      expect(await writeMemberDay(db, STUDIO, { day: DAY })).toMatchObject({ status: 'ok' })
+      expect(db.tables.member_changes).toEqual(kept)
+    })
+
+    it('a change already stored under an earlier ok run day keeps that run day', async () => {
+      const db = world({
+        member_days: [dayRow('c2', '2026-12-09'), dayRow('c1', '2026-12-10'), dayRow('c2', '2026-12-10')],
+        member_day_runs: [run('2026-12-09'), run('2026-12-10')],
+        member_changes: [change('x1', 'c1', '2026-12-10', 'joined', '2026-12-10')],
+      })
+      expect(await writeMemberDay(db, STUDIO, { day: DAY })).toMatchObject({ status: 'ok', changes: 1 })
+      expect(db.tables.member_changes).toEqual([change('x1', 'c1', '2026-12-10', 'joined', '2026-12-10')])
+    })
+  })
+
+  describe('joins and leaves look back over the earlier ok days', () => {
+    const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10']
+    const stored = (presence) => ({
+      member_days: days.flatMap((d, i) => [dayRow('c2', d), ...(presence[i] === 'P' ? [dayRow('c1', d)] : [])]),
+      member_day_runs: days.map((d) => run(d)),
+    })
+
+    it('gone one day and back the next is no join', async () => {
+      const db = world(stored('PPAP'))
+      expect(await writeMemberDay(db, STUDIO, { day: DAY })).toMatchObject({ status: 'ok' })
+      expect(db.tables.member_changes.filter((c) => c.contact_id === 'c1' && ['joined', 'left'].includes(c.kind))).toEqual([])
+    })
+
+    it('seen one day only is no leave', async () => {
+      const db = world({ ...stored('AAPA'), contacts: [member('c2')], contact_studios: [studioRow('c2')], glofox_plan_purchases: [purchase('c2')] })
+      expect(await writeMemberDay(db, STUDIO, { day: DAY })).toMatchObject({ status: 'ok' })
+      expect(db.tables.member_changes.filter((c) => c.contact_id === 'c1' && ['joined', 'left'].includes(c.kind))).toEqual([])
+    })
+
+    it('reads every earlier row when the ok days hold more than 1,000', async () => {
+      const ids = Array.from({ length: 600 }, (_, i) => `m${String(i).padStart(4, '0')}`)
+      const db = world({
+        contacts: ids.map((id) => member(id)),
+        contact_studios: ids.map(studioRow),
+        glofox_plan_purchases: ids.map(purchase),
+        member_days: ['2026-12-09', '2026-12-10'].flatMap((d) => ids.map((id) => dayRow(id, d))),
+        member_day_runs: [run('2026-12-09'), run('2026-12-10')],
+      })
+      expect(await writeMemberDay(db, STUDIO, { day: DAY })).toMatchObject({ status: 'ok', members: 600 })
+      expect(db.tables.member_changes.filter((c) => ['joined', 'left'].includes(c.kind))).toEqual([])
+      // Every member's start carries from the earlier day, which only a whole read finds.
+      expect(db.tables.member_days.filter((r) => r.day === DAY && r.member_since !== '2026-08-01')).toEqual([])
+    })
+  })
+
   it('with no day before it, and then one ok day, standing changes still show', async () => {
     const db = world({
       contacts: [member('c1', { glofox_membership_state: 'locked' }), member('c2')],

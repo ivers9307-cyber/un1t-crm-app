@@ -12,7 +12,7 @@ import { logError } from '@/lib/log'
 import { selectAll } from '@/lib/select-all'
 import { loadPersonGroups, rollUpPeople } from './person-rollup'
 import { attendanceFacts, crossCheck, loadBookings } from './attendance-facts'
-import { diffMemberDays } from './member-changes'
+import { CHANGE_LOOKBACK_OK_DAYS, diffMemberDays } from './member-changes'
 
 /** @typedef {import('./person-rollup.js').MemberBase} MemberBase */
 /** @typedef {import('./attendance-facts.js').BookingRow} BookingRow */
@@ -54,6 +54,10 @@ export async function loadCancelRequests(db, locationId, { zone }) {
       .select('id, contact_id, created_at')
       .eq('location_id', locationId)
       .eq('kind', 'cancellation')
+      // With locations.glofox_auto_cancel_memberships on, an approved cancellation moves on to
+      // 'actioned' or 'failed', and neither is counted here. The setting is off at every studio
+      // (Dec 2026). Before it is switched on, count them, bounded to the membership the request
+      // was made on: an old sent cancellation must not mark a later membership.
       .in('status', ['pending', 'approved'])
       .order('id')
       .range(from, to),
@@ -170,7 +174,7 @@ async function readDay(db, location, { day, zone, nowMs }) {
     .eq('status', 'ok')
     .lt('day', day)
     .order('day', { ascending: false })
-    .limit(2)
+    .limit(CHANGE_LOOKBACK_OK_DAYS)
   must(runs)
   /** @type {string[]} */
   const okDays = (runs.data ?? []).map((/** @type {{ day: string }} */ r) => r.day)
@@ -188,7 +192,9 @@ async function readDay(db, location, { day, zone, nowMs }) {
 }
 
 /**
- * Writes one studio's day. Never throws.
+ * Writes one studio's day. Never throws. The rows are always the platform as it stands NOW
+ * (at `nowMs`): `day` only names the day they are filed under, and exists for tests; the cron
+ * never passes it.
  * @param {import('@/lib/supabase').Db} db
  * @param {{ id: string, timezone: string|null, source: string }} location  source: the membership source key, as READS_BY_SOURCE names it
  * @param {{ day?: string, nowMs?: number }} [opts]
@@ -221,12 +227,17 @@ export async function writeMemberDay(db, location, { day, nowMs = Date.now() } =
   let rows
   /** @type {ReturnType<typeof diffMemberDays>} */
   let changes
+  /** The last ok day before this one, or null. @type {string | null} */
+  let prevDay = null
   try {
     read = await readDay(db, location, { day: studioDay, zone, nowMs })
-    const prevDay = read.okDays[0] ?? null
-    const prev2Day = read.okDays[1] ?? null
-    const prev = prevDay ? read.prevRows.filter((/** @type {any} */ r) => r.day === prevDay) : null
-    const prev2 = prev2Day ? read.prevRows.filter((/** @type {any} */ r) => r.day === prev2Day) : null
+    /** @type {Map<string, any[]>} */
+    const rowsByDay = new Map(read.okDays.map((d) => [d, []]))
+    for (const r of read.prevRows) rowsByDay.get(r.day)?.push(r)
+    prevDay = read.okDays[0] ?? null
+    const prev = prevDay ? rowsByDay.get(prevDay) ?? [] : null
+    const prev2 = read.okDays[1] ? rowsByDay.get(read.okDays[1]) ?? [] : null
+    const earlier = read.okDays.slice(2).map((d) => rowsByDay.get(d) ?? [])
     const prevRowsByContact = new Map((prev ?? []).map((/** @type {any} */ r) => [r.contact_id, r]))
     rows = shapeMemberDayRows({
       bases: read.people,
@@ -238,7 +249,7 @@ export async function writeMemberDay(db, location, { day, nowMs = Date.now() } =
       platform: location.source,
       day: studioDay,
     })
-    changes = prevDay ? diffMemberDays({ day: studioDay, today: rows, prevDay, prev: prev ?? [], prev2 }) : []
+    changes = prevDay ? diffMemberDays({ day: studioDay, today: rows, prevDay, prev: prev ?? [], prev2, earlier }) : []
   } catch (e) {
     logError('member-days', 'read failed', { location_id: location.id, day: studioDay, error: messageOf(e) })
     try {
@@ -267,7 +278,10 @@ export async function writeMemberDay(db, location, { day, nowMs = Date.now() } =
       must(await db.from('member_days').delete().eq('location_id', location.id).eq('day', studioDay).in('contact_id', part))
     }
 
-    must(await db.from('member_changes').delete().eq('location_id', location.id).eq('run_day', studioDay))
+    // Every run day after the last ok day is by definition not ok, so the changes a failed day
+    // left behind go too, and this run's changes are not written a second time a day later.
+    const stale = db.from('member_changes').delete().eq('location_id', location.id)
+    must(await (prevDay ? stale.gt('run_day', prevDay) : stale).lte('run_day', studioDay))
     for (const part of chunks(changes, UPSERT_CHUNK)) {
       must(await db.from('member_changes').upsert(
         part.map((c) => ({ location_id: location.id, contact_id: c.contact_id, occurred_on: c.occurred_on, kind: c.kind, run_day: studioDay })),

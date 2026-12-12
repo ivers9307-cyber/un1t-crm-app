@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { diffMemberDays } from './member-changes.js'
+import { CHANGE_LOOKBACK_OK_DAYS, diffMemberDays } from './member-changes.js'
 
 const r = (id, o = {}) => ({ contact_id: id, standing: 'active', leaving_on: null, cancel_requested_on: null, unknown: [], ...o })
 const days = { day: '2026-12-11', prevDay: '2026-12-10' }
@@ -37,9 +37,86 @@ describe('diffMemberDays: joined and left', () => {
     expect(diff([], [r('a')], [r('a')])).toEqual([])
   })
 
-  it('a member in today only gets nothing, even when their standing differs from the earlier day', () => {
-    expect(diff([r('a', { standing: 'paused' })], [], [r('a')])).toEqual([])
+  it('a member missing from prev only has their standing compared with prev2, dated today', () => {
+    expect(diff([r('a', { standing: 'paused' })], [], [r('a')])).toEqual([{ contact_id: 'a', occurred_on: '2026-12-11', kind: 'paused' }])
+  })
+
+  it('a member in today with no row on prev or prev2 gets nothing', () => {
     expect(diff([r('a', { standing: 'paused' })], [], [])).toEqual([])
+    expect(diff([r('a', { leaving_on: '2027-01-14' })], [], [])).toEqual([])
+  })
+
+  it('with only prev2 given, absent then present twice is still a join', () => {
+    expect(diffMemberDays({ ...days, today: [r('a')], prev: [r('a')], prev2: [] })).toEqual([{ contact_id: 'a', occurred_on: '2026-12-10', kind: 'joined' }])
+  })
+})
+
+// Replays a presence string (P = has a row, A = no row; day n is 2026-12-0n) the way the
+// writer does: each day from the second is compared with up to CHANGE_LOOKBACK_OK_DAYS
+// days before it, newest first. Answers every change as 'kind@day'.
+function replay(presence, rowOf = () => r('a')) {
+  const seq = presence.split(' ')
+  const dateOf = (i) => `2026-12-${String(i + 1).padStart(2, '0')}`
+  const rowsOf = (i) => (seq[i] === 'P' ? [rowOf(i)] : [])
+  const out = []
+  for (let d = 1; d < seq.length; d++) {
+    const before = []
+    for (let k = d - 1; k >= 0 && before.length < CHANGE_LOOKBACK_OK_DAYS; k--) before.push(k)
+    out.push(...diffMemberDays({
+      day: dateOf(d),
+      today: rowsOf(d),
+      prevDay: dateOf(before[0]),
+      prev: rowsOf(before[0]),
+      prev2: before.length > 1 ? rowsOf(before[1]) : null,
+      earlier: before.slice(2).map(rowsOf),
+    }))
+  }
+  return out.map((c) => `${c.kind}@${Number(c.occurred_on.slice(-2))}`)
+}
+
+describe('diffMemberDays: a sequence of days', () => {
+  it('looks back six ok days', () => {
+    expect(CHANGE_LOOKBACK_OK_DAYS).toBe(6)
+  })
+
+  it('gone one day and back the next is neither a leave nor a join', () => {
+    expect(replay('P P A P P')).toEqual([])
+  })
+
+  it('seen one day only is neither a join nor a leave', () => {
+    expect(replay('A A P A A')).toEqual([])
+  })
+
+  it('back for one day between absences is one leave, dated the first day of the second absence', () => {
+    expect(replay('P P A P A A')).toEqual(['left@5'])
+  })
+
+  it('a join and a leave are dated the first of the two days', () => {
+    expect(replay('A A P P')).toEqual(['joined@3'])
+    expect(replay('P P A A')).toEqual(['left@3'])
+  })
+
+  it('a leave and a later return are both written', () => {
+    expect(replay('P P A A P P')).toEqual(['left@3', 'joined@5'])
+    expect(replay('P P A A A P P')).toEqual(['left@3', 'joined@6'])
+  })
+
+  it('a standing change across a one-day gap is dated the day it is seen, once', () => {
+    const at = (i) => r('a', { standing: i === 0 ? 'active' : 'paused' })
+    const d3 = diffMemberDays({ day: '2026-12-03', today: [at(2)], prevDay: '2026-12-02', prev: [], prev2: [at(0)] })
+    expect(d3).toEqual([{ contact_id: 'a', occurred_on: '2026-12-03', kind: 'paused' }])
+    const d4 = diffMemberDays({ day: '2026-12-04', today: [at(3)], prevDay: '2026-12-03', prev: [at(2)], prev2: [], earlier: [[at(0)]] })
+    expect(d4).toEqual([])
+    expect(replay('P A P P', at)).toEqual(['paused@3'])
+  })
+
+  it('a notice change across a one-day gap is dated the day it is seen, once', () => {
+    const at = (i) => r('a', i === 0 ? {} : { cancel_requested_on: '2026-12-02' })
+    const d3 = diffMemberDays({ day: '2026-12-03', today: [at(2)], prevDay: '2026-12-02', prev: [], prev2: [at(0)] })
+    expect(d3).toEqual([{ contact_id: 'a', occurred_on: '2026-12-03', kind: 'notice_given' }])
+    const d4 = diffMemberDays({ day: '2026-12-04', today: [at(3)], prevDay: '2026-12-03', prev: [at(2)], prev2: [], earlier: [[at(0)]] })
+    expect(d4).toEqual([])
+    expect(replay('P A P P', at)).toEqual(['notice_given@3'])
   })
 })
 
@@ -95,13 +172,47 @@ describe('diffMemberDays: notice', () => {
     expect(diff([r('a', { leaving_on: '2027-01-14' })], [r('a')], [r('a')])).toEqual([{ contact_id: 'a', occurred_on: '2026-12-11', kind: 'notice_given' }])
   })
 
-  it('leaving_on unknown on today row blocks both notice kinds', () => {
+  it('an end date seen with today\'s date unknown gives nothing', () => {
     expect(run({ leaving_on: '2027-01-14', unknown: ['leaving_on'] }, {})).toEqual([])
-    expect(run({ unknown: ['leaving_on'] }, { cancel_requested_on: '2026-12-05' })).toEqual([])
   })
 
-  it('leaving_on unknown on the earlier row blocks notice withdrawn', () => {
+  it('an end date read as unknown on the earlier row and none today gives nothing', () => {
     expect(run({}, { leaving_on: '2027-01-14', unknown: ['leaving_on'] })).toEqual([])
+  })
+
+  it('a request appearing while both days\' end dates are unknown is notice given', () => {
+    const unknown = ['leaving_on']
+    expect(run({ cancel_requested_on: '2026-12-10', unknown }, { unknown })).toEqual(['notice_given'])
+  })
+
+  it('an end date counts only when both days\' dates were read', () => {
+    expect(run({ leaving_on: '2027-01-14' }, { unknown: ['leaving_on'] })).toEqual([])
+    expect(run({ leaving_on: '2027-01-14' }, {})).toEqual(['notice_given'])
+  })
+
+  it('a request or an end date appearing where the other already stood gives nothing', () => {
+    expect(run({ leaving_on: '2027-01-14', cancel_requested_on: '2026-12-10' }, { leaving_on: '2027-01-14' })).toEqual([])
+    expect(run({ leaving_on: '2027-01-14', cancel_requested_on: '2026-12-05' }, { cancel_requested_on: '2026-12-05' })).toEqual([])
+  })
+
+  it('a request clearing is withdrawn unless a known end date holds', () => {
+    expect(run({ leaving_on: '2027-01-14' }, { leaving_on: '2027-01-14', cancel_requested_on: '2026-12-05' })).toEqual([])
+    expect(run({}, { cancel_requested_on: '2026-12-05' })).toEqual(['notice_withdrawn'])
+    expect(run({ unknown: ['leaving_on'] }, { cancel_requested_on: '2026-12-05' })).toEqual(['notice_withdrawn'])
+  })
+
+  it('an end date clearing, both days read, is withdrawn unless a request holds', () => {
+    expect(run({ cancel_requested_on: '2026-12-05' }, { leaving_on: '2027-01-14', cancel_requested_on: '2026-12-05' })).toEqual([])
+    expect(run({}, { leaving_on: '2027-01-14' })).toEqual(['notice_withdrawn'])
+  })
+
+  it('a request and an end date trading places on one day gives nothing (notice is continuous)', () => {
+    expect(run({ cancel_requested_on: '2026-12-10' }, { leaving_on: '2027-01-14' })).toEqual([])
+    expect(run({ leaving_on: '2027-01-14' }, { cancel_requested_on: '2026-12-05' })).toEqual([])
+  })
+
+  it('a request and an end date appearing on one day give one notice given', () => {
+    expect(run({ leaving_on: '2027-01-14', cancel_requested_on: '2026-12-10' }, {})).toEqual(['notice_given'])
   })
 
   it('works with prev2 null', () => {
