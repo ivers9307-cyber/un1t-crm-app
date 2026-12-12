@@ -59,6 +59,33 @@ describe('glofoxMemberDayRows', () => {
     expect(rows.map((r) => r.contact_id)).toEqual(['c1'])
   })
 
+  describe('its own filter on status and type', () => {
+    // These contacts reach the read only through contact_studios.membership_status = 'active',
+    // which currentMemberIds takes whatever the Glofox type or status is.
+    const viaActiveStudioRow = (c) => ({ contacts: c, contact_studios: c.map((x) => ({ contact_id: x.id, location_id: STILLORGAN, membership_status: 'active' })) })
+
+    it('a class pack holder with a member status holds no row and is not counted', async () => {
+      const db = world(viaActiveStudioRow([member('c1', { glofox_membership_type: 'num_classes' })]))
+      expect(await glofoxMemberDayRows(db, STILLORGAN, opts)).toEqual({ rows: [], unrecognised: 0 })
+    })
+
+    it('a time membership with a status outside the member statuses holds no row and is not counted', async () => {
+      const db = world(viaActiveStudioRow([member('c1', { glofox_membership_status: 'trial_member' })]))
+      expect(await glofoxMemberDayRows(db, STILLORGAN, opts)).toEqual({ rows: [], unrecognised: 0 })
+    })
+
+    it('with a real member beside them, only the member has a row', async () => {
+      const db = world(viaActiveStudioRow([
+        member('c1', { glofox_membership_type: 'num_classes' }),
+        member('c2'),
+        member('c3', { glofox_membership_status: 'trial_member' }),
+      ]))
+      const { rows, unrecognised } = await glofoxMemberDayRows(db, STILLORGAN, opts)
+      expect(rows.map((r) => r.contact_id)).toEqual(['c2'])
+      expect(unrecognised).toBe(0)
+    })
+  })
+
   it('maps the state to a standing, and counts a state it does not know', async () => {
     const db = world({
       contacts: [
