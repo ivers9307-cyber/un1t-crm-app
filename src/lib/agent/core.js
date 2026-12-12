@@ -15,7 +15,7 @@ export const AGENT_MESSAGE_SOURCE = 'agent'
 // W1.S3 — the holding message is a function of the location's brand
 // (src/lib/agent/default-copy.js); auto-reply.js resolves the brand once per
 // turn (getLocationBranding) and passes it down to every hand-off.
-export { defaultHoldingMessage } from './default-copy'
+export { defaultHoldingMessage, defaultAttachmentHoldingMessage } from './default-copy'
 
 // MIA-CREDITS.1 — sent (verbatim, operator-editable via
 // settings.no_credits_handoff_text) when a booking pre-flight finds no
@@ -361,13 +361,15 @@ export function shouldAgentReply({ settings, conversation, message, senderPhone,
 // authority in this protocol and a customer can type both: the
 // "[STUDIO SYSTEM …]" prefix the proactive paths use to address the model
 // (followups.js / approval-suggest.js inject it as a user-role turn), and the
-// [[HANDOFF]] / [[OPTIONS]] / [[SKIP]] control sentinels. Neutralise them on
+// [[HANDOFF]] / [[OPTIONS]] / [[SKIP]] / [[NO_REPLY]] control sentinels
+// (MIATRACE.1 added the last: it was the one a customer could still type, in
+// every spelling isNoReplyResponse accepts). Neutralise them on
 // the way in so only the studio can ever issue one — the prompt's
 // untrusted-input rule is the second line of defence, not the only one. The
 // words survive (the model still reads what the customer wrote); the syntax
 // that makes them instructions does not. Pure.
 const SPOOFED_SYSTEM_MARKER = /\[\s*studio\s+system[^\]\n]*\]?/gi
-const SPOOFED_SENTINEL = /\[\[?\s*(?:handoff|options|skip)\s*\]?\]?/gi
+const SPOOFED_SENTINEL = /\[\[?\s*(?:handoff|options|skip|no[_ ]?reply)\s*\]?\]?/gi
 // MIAHISTORYDATES.1 — the date stamp the history formatter puts on a message
 // from an earlier day ("[sent Sun 22 Nov] …"). Ours alone: a customer's own
 // "[sent …]" loses its brackets, and one the model copies into a reply is cut.
@@ -967,6 +969,13 @@ export function isVerificationFresh(verifiedAt, now = new Date(), ttlMs = VERIFY
 // default to a balanced `medium` (one notch below the API default — `low` is
 // the chat-recommended floor for max savings). Pure, so the request can never
 // carry an effort value the API would 400 on.
+//
+// MIAMODEL.1 — the levels mean something else on each model: `medium` on
+// Claude Sonnet 5.5 is not the amount of thinking `medium` was on Sonnet 5.
+// The default stays `medium` because her turns chain tools (verify, list,
+// book) and a wrong booking costs more than a second's wait. Whether `low`
+// answers as well is a question for the scenario set, not for a guess:
+//   AGENT_EFFORT=low npm run eval:mia
 const AGENT_EFFORT_LEVELS = ['low', 'medium', 'high', 'max']
 export const DEFAULT_AGENT_EFFORT = 'medium'
 export function resolveAgentEffort(raw) {

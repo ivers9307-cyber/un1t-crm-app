@@ -47,6 +47,7 @@ import { notifyAgentApprovalRequest } from './approval-notify'
 import { DEFAULT_BOOKING_ISSUE_HANDOFF_TEXT } from './notify'
 import { DEFAULT_PURCHASE_OFFER_INTRO_TEXT, DEFAULT_CHAT_BOOKING_UNAVAILABLE_TEXT, DEFAULT_REFUND_REQUEST_TEXT } from './default-copy'
 import { formatClassTime } from './dublin-format'
+import { REBOOK_NOTE } from './rebook-options'
 import {
   un1tBookClass, un1tBookOutcome, relayedStartMatches, un1tStudioForEvent,
   un1tCancelBooking, un1tCancelOutcome, un1tStudioForBooking, requestRefund, refundOriginRef,
@@ -829,6 +830,79 @@ describe('un1tCancelBooking', () => {
       })
     }
     expect(notifyAgentApprovalRequest).not.toHaveBeenCalled()
+  })
+
+  // MIACARE.1 — a cancellation that went through carries the next sessions of
+  // the same class from the studio's own timetable.
+  describe('MIACARE.1: the next sessions of the same class', () => {
+    const E2 = 'e0000000-0000-4000-8000-000000000002'
+    const E3 = 'e0000000-0000-4000-8000-000000000003'
+    const E4 = 'e0000000-0000-4000-8000-000000000004'
+    const E5 = 'e0000000-0000-4000-8000-000000000005'
+    const week = (over = {}) => [
+      event(),
+      event({ un1t_id: E2, starts_at: '2026-10-24T09:00:00Z', ...over[E2] }),
+      event({ un1t_id: E5, title: 'Fictional Hatch Strength', starts_at: '2026-10-24T10:00:00Z' }),
+      event({ un1t_id: E3, starts_at: '2026-10-25T09:00:00Z' }),
+      event({ un1t_id: E4, starts_at: '2026-10-26T18:30:00Z' }),
+    ]
+    const at = (db) => ({ ...ctxFor(db), nowMs: NOW })
+    const ids = (r) => r.other_sessions.classes.map((c) => c.event_id)
+
+    it('the next two, with the ids the booking tool takes, never the one cancelled or another class', async () => {
+      const { db } = fakeDb({ un1t_events: week() })
+      const r = await un1tCancelBooking(at(db), cinput(), hatch())
+      expect(r).toMatchObject({ cancelled: true, class_name: 'Fictional Hatch HIIT', class_time: LABEL })
+      expect(r.other_sessions.note).toBe(REBOOK_NOTE)
+      expect(ids(r)).toEqual([`un1t:${E2}`, `un1t:${E3}`])
+      expect(r.other_sessions.classes[0]).toMatchObject({ name: 'Fictional Hatch HIIT', full: false })
+    })
+
+    it('never a full session, and never one the member already holds', async () => {
+      h.reader = fakeUn1tReader({ bookings: [bookedRow(), bookedRow({ id: 'bk-2', event_id: E3 })] })
+      const { db } = fakeDb({ un1t_events: week({ [E2]: { capacity: 12, bookings_count: 12 } }) })
+      const r = await un1tCancelBooking(at(db), cinput(), hatch())
+      expect(ids(r)).toEqual([`un1t:${E4}`])
+    })
+
+    it('no other session of that class: the answer is as it was', async () => {
+      const { db } = fakeDb()
+      expect(await un1tCancelBooking(at(db), cinput(), hatch())).toEqual({ cancelled: true, class_name: 'Fictional Hatch HIIT', class_time: LABEL })
+    })
+
+    it('a timetable that cannot be read never changes the answer', async () => {
+      // The class is named from the booking's own row; every read of the mirror fails.
+      h.reader = fakeUn1tReader({ bookings: [bookedRow({ event: { id: EVENT, title: 'Fictional Hatch HIIT', starts_at: STARTS } })] })
+      const { db } = fakeDb({ un1t_events: week() }, { fail: { un1t_events: { select: true } } })
+      const r = await un1tCancelBooking(at(db), cinput(), hatch())
+      expect(r).toEqual({ cancelled: true, class_name: 'Fictional Hatch HIIT', class_time: LABEL })
+    })
+
+    it('a class named only by the words passed in: nothing is offered', async () => {
+      // The mirror does not hold the cancelled class, so its name is the relay's.
+      const { db } = fakeDb({ un1t_events: week().slice(1) })
+      const r = await un1tCancelBooking(at(db), cinput(), hatch())
+      expect(r).toMatchObject({ cancelled: true })
+      expect(r).not.toHaveProperty('other_sessions')
+    })
+
+    it('a booking the live list did not hold (cut short): nothing is offered', async () => {
+      h.reader = fakeUn1tReader({ bookings: [bookedRow({ id: 'bk-other', event_id: E5 })], truncated: true })
+      const { db } = fakeDb({ un1t_events: week() })
+      const r = await un1tCancelBooking(at(db), cinput(), hatch())
+      expect(r).toMatchObject({ cancelled: true })
+      expect(r).not.toHaveProperty('other_sessions')
+    })
+
+    it('a cancellation that did not go through, or went to the team, carries none', async () => {
+      const { db } = fakeDb({ un1t_events: week() })
+      h.cancel.mockResolvedValueOnce(refused(C.ALREADY_HAPPENED, 'attended'))
+      expect(await un1tCancelBooking(at(db), cinput(), hatch())).not.toHaveProperty('other_sessions')
+      const draft = { ...at(db), ...ctxFor(db, { settings: { ...HATCH_SETTINGS, booking_mode: 'draft' } }), nowMs: NOW }
+      const queued = await un1tCancelBooking(draft, cinput(), hatch())
+      expect(queued).toMatchObject({ cancelled: false })
+      expect(queued).not.toHaveProperty('other_sessions')
+    })
   })
 
   it('a class the mirror does not hold: the relayed name and time, starts_at null', async () => {
