@@ -23,7 +23,7 @@ const ORG_LAYOUT = [
     'handoff_after_verify_failures', 'agent_name', 'tone', 'extra_rules', 'quiet_hours',
   ]],
   ['messages', 'Messages to customers', [
-    'holding_message', 'booking_confirmation_text', 'cancellation_confirmation_text', 'class_move_confirmation_text',
+    'holding_message', 'attachment_holding_message', 'booking_confirmation_text', 'cancellation_confirmation_text', 'class_move_confirmation_text',
     'comp_credits_confirmation_text', 'event_move_confirmation_text', 'event_move_failed_text',
     'booking_issue_handoff_text', 'no_credits_handoff_text', 'account_conflict_handoff_text',
     // MIAHATCH.2 — the studio editor shows this one under Payments at Hatch.

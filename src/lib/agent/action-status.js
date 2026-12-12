@@ -59,6 +59,9 @@ export const UNSTAMPED_TOOLS = Object.freeze(new Set([
   // Sends a payment link and has its own result words (link_sent, intent
   // states). "done" beside a link would read as "the purchase is done".
   'send_purchase_link',
+  // MIASTOP.1: its result says what was stopped and what to tell them. The
+  // "done" sentence speaks of a class, an event, a date and a time.
+  'stop_marketing_messages',
 ]))
 
 // A code that says the system could not complete or confirm the action, as

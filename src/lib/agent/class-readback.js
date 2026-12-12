@@ -50,7 +50,8 @@ export function classFromEvents(events, eventId) {
   return null
 }
 
-const bookingEventId = (b) => {
+/** The session (timetable id) a member's booking row is for, or null. Pure. */
+export const bookingEventId = (b) => {
   const id = b?.model_id ?? b?.event_id
   return id == null ? null : String(id)
 }

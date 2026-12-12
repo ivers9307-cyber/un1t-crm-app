@@ -32,7 +32,8 @@ import {
 import { DEFAULT_BOOKING_ISSUE_HANDOFF_TEXT } from './notify'
 import { notifyAgentApprovalRequest } from './approval-notify'
 import { classDayMark, formatClassTime, turnNowMs } from './dublin-format'
-import { classFields, classFromBookings, readGlofoxClass, suppliedTimeDisagrees } from './class-readback'
+import { bookingEventId, classFields, classFromBookings, readGlofoxClass, suppliedTimeDisagrees } from './class-readback'
+import { addRebookOptions } from './rebook-options'
 import { DEFAULT_TZ, zonedWallClockToInstant } from '@/lib/location-time'
 import { logError, logWarn } from '@/lib/log'
 import { freshCutoff, onlyFreshEvents } from '@/lib/un1t-online-freshness'
@@ -255,6 +256,9 @@ export function classBookingGuard({ verifiedContactId, glofoxMemberId, eventId }
 // Mia told a customer "the schedule only goes up to Thursday" on a Monday
 // (Dean, 2026-06-30). 60 rows covers 7 days of a full timetable.
 const MAX_CLASS_LIST = 60
+// MIACARE.1 — how far ahead a cancellation looks for the same class: the days
+// list_upcoming_classes covers, so anything offered is something she can list.
+const REBOOK_WINDOW_DAYS = 7
 
 // MIA-REVIEW.3 — the formatter moved to ./dublin-format so account-tools
 // (which can't import this module: it statically pulls @/lib/glofox) shares
@@ -1466,7 +1470,7 @@ export async function executeBookingTool(toolName, input, ctx) {
 
     const mode = bookingMode(settings)
 
-    const { glofoxCredentialsForLocation, missingGlofoxCredentialsForLocation, fetchUserBookingsResult } =
+    const { glofoxCredentialsForLocation, missingGlofoxCredentialsForLocation, fetchUserBookingsResult, fetchUpcomingEvents } =
       await import('@/lib/glofox')
     const creds = await glofoxCredentialsForLocation(db, locationId)
     // Resolved here rather than returned on, because draft mode has never
@@ -1598,7 +1602,19 @@ export async function executeBookingTool(toolName, input, ctx) {
         message: 'The cancellation did not go through — relay the reason honestly (studios often block late cancellations) and offer a handoff.',
       }
     }
-    return { cancelled: true, ...klass, ...(held ? {} : { message: NOT_READ_BACK_NOTE }) }
+    const done = { cancelled: true, ...klass, ...(held ? {} : { message: NOT_READ_BACK_NOTE }) }
+    // MIACARE.1 — the next sessions of the same class, for the agent to offer
+    // once. Only when the booking's own row named the class and its session:
+    // a name the model passed is nothing to match a timetable on. The read is
+    // best effort (addRebookOptions): the cancellation is already done and
+    // recorded, and nothing here can change how it is reported.
+    if (!held?.name) return done
+    return addRebookOptions(done, { className: held.name, cancelledEventId: bookingEventId(heldRow) }, async () => {
+      const start = Math.floor(nowMs / 1000)
+      const { ok, events } = await fetchUpcomingEvents(creds, { start, end: start + REBOOK_WINDOW_DAYS * 86400, limit: 100 })
+      // The whole window, not the list tool's cap: the class may sit late in it.
+      return ok ? shapeClassListForAgent(events, nowMs, events.length, zone) : null
+    })
   }
 
   if (toolName === 'save_lead_details') {

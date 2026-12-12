@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('./log', async (importOriginal) => ({ ...(await importOriginal()), logError: vi.fn() }))
 import { logError } from './log'
-import { applyWhatsappConsentKeyword, applyMetaUserPreference, consentAckText } from './whatsapp-consent.js'
+import { applyWhatsappConsentKeyword, applyWhatsappStopRequest, applyMetaUserPreference, consentAckText } from './whatsapp-consent.js'
 
 vi.mock('./whatsapp', () => ({
   sendTextMessage: vi.fn().mockResolvedValue({ messageId: 'wamid.ack' }),
@@ -828,5 +828,122 @@ describe('consentTextOf', () => {
     expect(consentTextOf({ type: 'interactive', interactive: { list_reply: { id: 'a', title: 'Start' } } })).toBe('Start')
     expect(consentTextOf({ type: 'image', image: {} })).toBeNull()
     expect(consentTextOf({ type: 'reaction', reaction: { emoji: '👍' } })).toBeNull()
+  })
+})
+
+// MIASTOP.1: an opt-out asked for in a sentence, applied by the customer
+// agent's stop_marketing_messages tool. The same writes as the STOP keyword,
+// under its own source, and no acknowledgement: the agent's reply is that.
+describe('applyWhatsappStopRequest (MIASTOP.1)', () => {
+  const HATCH = 'loc-hatch'
+  const STILL = 'loc-still'
+  const hatch = { name: 'UN1T Hatch Street', settings: {}, organization_id: 'org-1' }
+  const stopAt = (db, extra = {}) => applyWhatsappStopRequest({ db, contactId: 'c1', locationId: HATCH, waPhone: '353871234567', ...extra })
+
+  it('closes the thread studio\'s row and logs it under its own source', async () => {
+    const writes = []
+    const r = await stopAt(stubDb({ writes, studioRows: ['c1|loc-hatch'], location: hatch }))
+    expect(r).toEqual({ applied: true, scope: 'studio' })
+
+    // Nothing contact-wide, exactly as the keyword at a studio.
+    expect(writes.some((w) => w.table === 'contact_preferences')).toBe(false)
+    expect(writes.some((w) => w.table === 'contacts')).toBe(false)
+
+    const update = writes.find((w) => w.table === 'contact_location_preferences' && w.op === 'update')
+    expect(update).toMatchObject({ filters: { contact_id: 'c1', location_id: HATCH } })
+    expect(Object.keys(update.patch).sort()).toEqual(['updated_at', 'whatsapp_marketing'])
+    expect(update.patch.whatsapp_marketing).toBe(false)
+
+    expect(writes.find((w) => w.table === 'consent_log').row).toEqual({
+      contact_id: 'c1', channel: 'whatsapp_marketing', action: 'opt_out', source: 'whatsapp_message', location_id: HATCH,
+    })
+  })
+
+  it('sends no acknowledgement and records no message: the agent\'s own reply is the answer', async () => {
+    const writes = []
+    await stopAt(stubDb({ writes, studioRows: ['c1|loc-hatch'], location: hatch }))
+    expect(sendTextMessage).not.toHaveBeenCalled()
+    expect(writes.some((w) => w.table === 'whatsapp_messages')).toBe(false)
+    expect(writes.some((w) => w.table === 'whatsapp_conversations')).toBe(false)
+  })
+
+  it('a row it has to create is all three channels off and says where it came from', async () => {
+    const writes = []
+    const r = await stopAt(stubDb({ writes, location: hatch }))
+    expect(r).toEqual({ applied: true, scope: 'studio' })
+    const created = writes.find((w) => w.table === 'contact_location_preferences' && w.op === 'upsert')
+    expect(created.row).toMatchObject({
+      contact_id: 'c1', location_id: HATCH,
+      whatsapp_marketing: false, email_marketing: false, sms_marketing: false,
+      source: 'whatsapp_message',
+    })
+  })
+
+  it('the keyword\'s own rows still say whatsapp_keyword', async () => {
+    const writes = []
+    await applyWhatsappConsentKeyword({ db: stubDb({ writes, location: hatch }), contact: { id: 'c1' }, waPhone: '353871234567', locationId: HATCH, conversationId: 'conv1', keyword: 'stop' })
+    expect(writes.find((w) => w.table === 'contact_location_preferences' && w.op === 'upsert').row.source).toBe('whatsapp_keyword')
+    expect(writes.find((w) => w.table === 'consent_log').row.source).toBe('whatsapp_keyword')
+  })
+
+  it('also closes the studio\'s row for every other contact with the same number, logged under the same source', async () => {
+    const writes = []
+    const db = stubDb({
+      writes, location: hatch, orgLocations: [HATCH, STILL],
+      contacts: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }],
+      studioRows: ['c1|loc-hatch', 'c2|loc-hatch', 'c3|loc-still'],
+    })
+    const r = await stopAt(db)
+    expect(r).toEqual({ applied: true, scope: 'studio' })
+    const closes = writes.filter((w) => w.table === 'contact_location_preferences' && w.op === 'update' && Array.isArray(w.filters.contact_id))
+    expect(closes).toHaveLength(1)
+    expect(closes[0].filters.contact_id.sort()).toEqual(['c2', 'c3'])
+    expect(closes[0].filters).toMatchObject({ location_id: HATCH, whatsapp_marketing: true })
+    const audit = writes.filter((w) => w.table === 'consent_log').flatMap((w) => (Array.isArray(w.row) ? w.row : [w.row]))
+    expect(audit.map((row) => row.source)).toEqual(['whatsapp_message', 'whatsapp_message'])
+    expect(audit.map((row) => row.contact_id)).toEqual(['c1', 'c2'])
+  })
+
+  it('with no studio it is the contact-wide STOP: the flag, the status and a log row', async () => {
+    const writes = []
+    const r = await applyWhatsappStopRequest({ db: stubDb({ writes }), contactId: 'c1', locationId: null })
+    expect(r).toEqual({ applied: true, scope: 'contact' })
+    expect(writes.find((w) => w.table === 'contact_preferences').row).toMatchObject({ contact_id: 'c1', whatsapp_marketing: false })
+    expect(writes.find((w) => w.table === 'contacts').patch).toEqual({ wa_status: 'opted_out' })
+    expect(writes.find((w) => w.table === 'consent_log').row).toEqual({
+      contact_id: 'c1', channel: 'whatsapp_marketing', action: 'opt_out', source: 'whatsapp_message',
+    })
+  })
+
+  it('says so when nothing was suppressed, and never throws', async () => {
+    const writes = []
+    const db = stubDb({ writes, location: hatch, failOn: { contact_location_preferences: 'boom' } })
+    const r = await stopAt(db)
+    expect(r.applied).toBe(false)
+    expect(r.reason).toBe('no_suppression_signal_landed')
+    expect(r.failures.length).toBeGreaterThan(0)
+    expect(logError).toHaveBeenCalled()
+    expect(sendTextMessage).not.toHaveBeenCalled()
+  })
+
+  it('a lost audit row is a partial success: the opt-out stands', async () => {
+    const writes = []
+    const r = await stopAt(stubDb({ writes, studioRows: ['c1|loc-hatch'], location: hatch, failOn: { consent_log: 'log down' } }))
+    expect(r).toMatchObject({ applied: true, scope: 'studio', partial: true })
+    expect(r.failures.join(' ')).toMatch(/consent_log/)
+  })
+
+  it('does nothing without a contact', async () => {
+    const writes = []
+    expect(await applyWhatsappStopRequest({ db: stubDb({ writes }), contactId: null, locationId: HATCH })).toEqual({ applied: false, reason: 'no_contact' })
+    expect(writes).toHaveLength(0)
+  })
+
+  it('can only ever opt out: nothing a caller passes switches marketing on', async () => {
+    const writes = []
+    await stopAt(stubDb({ writes, studioRows: ['c1|loc-hatch'], location: hatch }), { optingOut: false, keyword: 'start' })
+    const flags = writes.filter((w) => w.table === 'contact_location_preferences').map((w) => (w.patch || w.row).whatsapp_marketing)
+    expect(flags.every((f) => f === false)).toBe(true)
+    expect(writes.find((w) => w.table === 'consent_log').row.action).toBe('opt_out')
   })
 })

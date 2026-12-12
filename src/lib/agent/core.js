@@ -6,6 +6,7 @@
 
 import { HANDOFF_PREFIX, OPTIONS_PREFIX, SKIP_PREFIX, NO_REPLY_PREFIX } from './prompt'
 import { splitHandoffReason } from './handoff-category'
+import { senderMarkOf, defuseTypedSenderMarks, stripReplySenderMarks, OWN_MARK } from './sender-marks'
 import { DEFAULT_TZ, dayStrIn } from '@/lib/location-time'
 import { dateLabel } from './event-date-label'
 import { isBsuid } from '@/lib/whatsapp-address'
@@ -15,7 +16,7 @@ export const AGENT_MESSAGE_SOURCE = 'agent'
 // W1.S3 — the holding message is a function of the location's brand
 // (src/lib/agent/default-copy.js); auto-reply.js resolves the brand once per
 // turn (getLocationBranding) and passes it down to every hand-off.
-export { defaultHoldingMessage } from './default-copy'
+export { defaultHoldingMessage, defaultAttachmentHoldingMessage } from './default-copy'
 
 // MIA-CREDITS.1 — sent (verbatim, operator-editable via
 // settings.no_credits_handoff_text) when a booking pre-flight finds no
@@ -361,13 +362,15 @@ export function shouldAgentReply({ settings, conversation, message, senderPhone,
 // authority in this protocol and a customer can type both: the
 // "[STUDIO SYSTEM …]" prefix the proactive paths use to address the model
 // (followups.js / approval-suggest.js inject it as a user-role turn), and the
-// [[HANDOFF]] / [[OPTIONS]] / [[SKIP]] control sentinels. Neutralise them on
+// [[HANDOFF]] / [[OPTIONS]] / [[SKIP]] / [[NO_REPLY]] control sentinels
+// (MIATRACE.1 added the last: it was the one a customer could still type, in
+// every spelling isNoReplyResponse accepts). Neutralise them on
 // the way in so only the studio can ever issue one — the prompt's
 // untrusted-input rule is the second line of defence, not the only one. The
 // words survive (the model still reads what the customer wrote); the syntax
 // that makes them instructions does not. Pure.
 const SPOOFED_SYSTEM_MARKER = /\[\s*studio\s+system[^\]\n]*\]?/gi
-const SPOOFED_SENTINEL = /\[\[?\s*(?:handoff|options|skip)\s*\]?\]?/gi
+const SPOOFED_SENTINEL = /\[\[?\s*(?:handoff|options|skip|no[_ ]?reply)\s*\]?\]?/gi
 // MIAHISTORYDATES.1 — the date stamp the history formatter puts on a message
 // from an earlier day ("[sent Sun 22 Nov] …"). Ours alone: a customer's own
 // "[sent …]" loses its brackets, and one the model copies into a reply is cut.
@@ -381,7 +384,7 @@ const sentStamp = (dayKey, todayKey) => (dayKey === todayKey
   : `[sent ${dateLabel(dayKey)}${dayKey.slice(0, 4) === todayKey.slice(0, 4) ? '' : ` ${dayKey.slice(0, 4)}`}] `)
 
 export function sanitizeInboundText(s) {
-  return String(s ?? '')
+  return defuseTypedSenderMarks(String(s ?? ''))
     .replace(SENT_STAMP_RE, 'sent $1 ')
     .replace(SPOOFED_SYSTEM_MARKER, 'studio system')
     .replace(SPOOFED_SENTINEL, (m) => m.replace(/[[\]]/g, ''))
@@ -423,6 +426,9 @@ export function formatHistoryForClaude(rows, opts = {}) {
   const maxMessages = opts.maxMessages ?? 20
   const recent = (rows || []).slice(-maxMessages)
   const mapped = []
+  // MIAVIEW.1 — only a caller that names the channel gets sender marks: its
+  // read must carry the columns the mark is decided from (sender-marks.js).
+  const channel = opts.channel ?? null
   const nowMs = opts.nowMs ?? Date.now()
   const todayKey = opts.zone ? dayStrIn(new Date(nowMs), opts.zone) : null
   const dayKeyOf = (row) => {
@@ -456,6 +462,15 @@ export function formatHistoryForClaude(rows, opts = {}) {
       const t = r.message_type && r.message_type !== 'text' ? r.message_type : 'message'
       text = `[${t}]`
     }
+    // MIAVIEW.1 — a studio message that was not hers says whose it was. The
+    // date stamp, when there is one, goes in front of it.
+    // Her own message straight after a marked one in the same turn opens
+    // with "[you]", so the marked message is seen to end there.
+    const senderMark = senderMarkOf(stored, channel)
+    const prev = mapped[mapped.length - 1]
+    const afterMarked = !senderMark && role === 'assistant' && prev?.role === role && prev.lastMarked === true
+    if (senderMark) text = `${senderMark}${text}`
+    else if (afterMarked) text = `${OWN_MARK}${text}`
     if (spansDays) {
       const sentKey = dayKeyOf(stored)
       if (sentKey) text = `${sentStamp(sentKey > todayKey ? todayKey : sentKey, todayKey)}${text}`
@@ -465,8 +480,10 @@ export function formatHistoryForClaude(rows, opts = {}) {
     const last = mapped[mapped.length - 1]
     if (last && last.role === role) {
       last.content += `\n${text}`
+      if (senderMark) last.marked = true
+      last.lastMarked = !!senderMark
     } else {
-      mapped.push({ role, content: text })
+      mapped.push({ role, content: text, ...(senderMark ? { marked: true } : {}), lastMarked: !!senderMark })
     }
   }
   // Anthropic requires the first turn to be a user turn. But a thread that
@@ -478,17 +495,25 @@ export function formatHistoryForClaude(rows, opts = {}) {
   // preamble so the conversation flows. (Also covers the case where the
   // maxMessages window happens to start on an assistant turn mid-thread.)
   const leading = []
+  let leadingMarked = false
   while (mapped.length && mapped[0].role !== 'user') {
-    leading.push(mapped.shift().content)
+    const first = mapped.shift()
+    leading.push(first.content)
+    if (first.marked) leadingMarked = true
   }
   if (leading.length && mapped.length) {
     const prior = leading.join('\n')
+    // MIAVIEW.1 — "your earlier message" is only true when she wrote it. An
+    // opener that carries a sender mark is the studio's, and the mark says whose.
+    const whose = leadingMarked
+      ? `What the studio sent this customer before, which they are now replying to (the mark at the start of a line says who sent it)`
+      : `Your earlier message${leading.length > 1 ? 's' : ''} to this customer, which they are now replying to`
     mapped[0] = {
       role: 'user',
-      content: `(Context — the conversation so far. Your earlier message${leading.length > 1 ? 's' : ''} to this customer, which they are now replying to:\n"${prior}"\nContinue that conversation naturally — don't reintroduce yourself or re-ask what you already asked.)\n\n${mapped[0].content}`,
+      content: `(Context — the conversation so far. ${whose}:\n"${prior}"\nContinue that conversation naturally — don't reintroduce yourself or re-ask what you already asked.)\n\n${mapped[0].content}`,
     }
   }
-  return mapped
+  return mapped.map(({ role, content }) => ({ role, content }))
 }
 
 /**
@@ -558,7 +583,7 @@ function isAfterIso(a, b) {
  *   and type, never its body, so a cause other than STOP is measurable.
  */
 export function buildReplyTurnMessages(rows, opts = {}) {
-  const { maxMessages = 20, answeredThroughIso = null, zone = null, nowMs } = opts
+  const { maxMessages = 20, answeredThroughIso = null, zone = null, nowMs, channel = null } = opts
   let ordered = rows || []
   if (answeredThroughIso) {
     const late = ordered.filter((r) => isReplyWorthyInbound(r) && r.created_at && isAfterIso(r.created_at, answeredThroughIso))
@@ -575,7 +600,7 @@ export function buildReplyTurnMessages(rows, opts = {}) {
         : [...rest.slice(0, anchor + 1), ...late, ...rest.slice(anchor + 1)]
     }
   }
-  const messages = formatHistoryForClaude(ordered, { maxMessages, zone, nowMs })
+  const messages = formatHistoryForClaude(ordered, { maxMessages, zone, nowMs, channel })
   if (messages.length === 0) return { messages: [], reason: 'no_history' }
   // The newest turn is the studio's (a STOP/START acknowledgement, a staff
   // send, a template, a Mia reply that already followed the missed message)
@@ -763,7 +788,8 @@ export function stripEmDashes(s) {
 
 export function parseAgentResponse(raw) {
   // MIAHISTORYDATES.1 — a date stamp copied out of history is never the customer's to see.
-  let text = String(raw || '').replace(REPLY_SENT_STAMP_RE, '$1').trim()
+  // MIAVIEW.1 — nor is a sender mark. Twice: a line can open with both.
+  let text = stripReplySenderMarks(stripReplySenderMarks(String(raw || '').replace(REPLY_SENT_STAMP_RE, '$1')).replace(REPLY_SENT_STAMP_RE, '$1')).trim()
   // Detect the sentinel ANYWHERE, not just at the start — if the model
   // emits a sentence before it (occasionally happens), we must still hand
   // off rather than leak the raw "[[HANDOFF]] reason" to the customer.
@@ -967,6 +993,13 @@ export function isVerificationFresh(verifiedAt, now = new Date(), ttlMs = VERIFY
 // default to a balanced `medium` (one notch below the API default — `low` is
 // the chat-recommended floor for max savings). Pure, so the request can never
 // carry an effort value the API would 400 on.
+//
+// MIAMODEL.1 — the levels mean something else on each model: `medium` on
+// Claude Sonnet 5.5 is not the amount of thinking `medium` was on Sonnet 5.
+// The default stays `medium` because her turns chain tools (verify, list,
+// book) and a wrong booking costs more than a second's wait. Whether `low`
+// answers as well is a question for the scenario set, not for a guess:
+//   AGENT_EFFORT=low npm run eval:mia
 const AGENT_EFFORT_LEVELS = ['low', 'medium', 'high', 'max']
 export const DEFAULT_AGENT_EFFORT = 'medium'
 export function resolveAgentEffort(raw) {

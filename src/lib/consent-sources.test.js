@@ -172,6 +172,7 @@ describe('which opt-outs stand against a public form', () => {
       'unsub_click_recovery',
       'whatsapp_flow',
       'whatsapp_keyword',
+      'whatsapp_message',
     ])
   })
 

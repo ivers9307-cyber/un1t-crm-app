@@ -138,9 +138,34 @@ export const ACCOUNT_TOOLS = [
       },
     },
   },
+  {
+    // MIASTOP.1: the exact words STOP and UNSUBSCRIBE never reach the model
+    // (the webhook applies them first). This is for the same wish written as
+    // a sentence, which used to go to a person.
+    name: 'stop_marketing_messages',
+    description:
+      "Stop this studio's marketing messages on WhatsApp (offers, promotions, broadcasts) for the " +
+      'person writing. Call it when they clearly ask, in their own words, not to be sent these any ' +
+      'more ("take me off your list", "stop sending me offers", "unsubscribe me"). No verification ' +
+      'is needed: it acts for the number that is writing, at this studio. It does not cancel a ' +
+      'class, a booking or a membership, and it does not stop booking confirmations, reminders or ' +
+      'answers to their own messages. Do NOT call it when what they want stopped is a class, a ' +
+      'booking, a membership or a payment, or when it is not clear what they mean: ask first. It ' +
+      'cannot switch marketing back on: to get the messages again the person replies START. When ' +
+      'the result says stopped: true, tell them once, plainly, that they will get no more marketing ' +
+      'messages from the studio on WhatsApp and that replying START brings them back. When it says ' +
+      'stopped: false, never say they are unsubscribed: follow the message in the result.',
+    input_schema: { type: 'object', properties: {} },
+  },
 ]
 
 export const ACCOUNT_TOOL_NAMES = new Set(ACCOUNT_TOOLS.map(t => t.name))
+export const STOP_MARKETING_TOOL = 'stop_marketing_messages'
+
+// MIASTOP.1: what the model is told when the opt-out did not happen. The
+// reason is a code; the database's own words stay in the server log.
+const stopNotDone = (reason, message) => ({ stopped: false, reason, message })
+const STOP_NOT_SAVED = 'The change could not be saved, so nothing has been stopped. Never say they are unsubscribed. Tell them you have passed their request to the team, and hand off.'
 
 // ── pure helpers ────────────────────────────────────────────────────
 export function normEmail(e) {
@@ -688,6 +713,32 @@ export async function executeAccountTool(toolName, input, ctx) {
       agent_verified_at: new Date().toISOString(),
     }).eq('id', conversationId)
     return { verified: true }
+  }
+
+  // MIASTOP.1: deliberately unverified, like the STOP keyword. The request is
+  // about the number that is writing, so it acts on the THREAD's contact (never
+  // the verified account, which can be another record) at the thread's studio,
+  // and the only thing it can do is send this person less. Every write is the
+  // lib's (applyWhatsappStopRequest); the tool takes nothing from the model.
+  if (toolName === STOP_MARKETING_TOOL) {
+    if (ctx.channel !== 'whatsapp') {
+      return stopNotDone('whatsapp_only', 'This can only be done on WhatsApp. Tell them you have passed their request to the team, and hand off.')
+    }
+    if (!contactId) {
+      return stopNotDone('no_contact', 'There is no contact record for this number, so there is nothing to change here. Tell them you have passed their request to the team, and hand off.')
+    }
+    let applied = null
+    try {
+      const { applyWhatsappStopRequest } = await import('@/lib/whatsapp-consent')
+      applied = await applyWhatsappStopRequest({ db, contactId, locationId, waPhone: ctx.senderPhone || null })
+    } catch (err) {
+      console.error('[agent][account] stop_marketing_messages failed:', err?.message || err)
+    }
+    if (!applied?.applied) return stopNotDone('not_saved', STOP_NOT_SAVED)
+    return {
+      stopped: true,
+      message: 'Done: this number will get no more marketing messages from this studio on WhatsApp. Tell them once, and that replying START at any time brings them back. Booking confirmations, reminders and answers to their own messages still arrive. Nothing was cancelled.',
+    }
   }
 
   // Deliberately unverified — a lead accepting a sales offer has no account
