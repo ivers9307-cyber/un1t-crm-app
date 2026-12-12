@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.fn() }))
 
+import { DEFAULT_TZ } from '@/lib/location-time'
 import { createFakeDb } from '../../../../tests/helpers/fake-db.js'
 import { un1tOnlineMemberDayRows } from './un1t-online-member-days'
 import { un1tOnlineReads } from './un1t-online'
@@ -13,7 +14,7 @@ const OTHER = 'loc-other'
 const NOW = Date.parse('2026-12-12T12:00:00.000Z')
 const FRESH = '2026-12-12T11:55:00.000Z'
 const STALE = '2026-11-01T00:00:00.000Z'
-const ZONE = 'Europe/Dublin'
+const ZONE = DEFAULT_TZ
 
 let n = 0
 const sub = (over = {}) => ({
