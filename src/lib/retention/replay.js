@@ -22,6 +22,7 @@ export const MIN_LEAVERS = 5
 const DAY_MS = 86400000
 const OPENS = 'opens a flag'
 const LEAVING_VERDICT = 'opens a flag (not subject to the bar)'
+const LEAVING_UNJUDGED_VERDICT = 'opens a flag (not subject to the bar; not judged in this run)'
 
 /** @param {string} day @param {number} n @returns {string} */
 function addDays(day, n) {
@@ -37,8 +38,13 @@ const isMonday = (day) => new Date(`${day}T00:00:00Z`).getUTCDay() === 1
 /** @param {number} a @param {number|null} b @returns {number|null} a / b, or null when b is 0 or null */
 const ratio = (a, b) => (b ? a / b : null)
 
-/** @param {number|null} hit @param {number|null} base @returns {number|null} */
-const timesOf = (hit, base) => (hit === null || base === null || base === 0 ? null : hit / base)
+/**
+ * (left / flagged) / (baseLeft / weeks), as one division of whole numbers so that a ratio of
+ * exactly BAR is exactly BAR; null when either rate is missing or the base is 0.
+ * @param {number} left @param {number} flagged @param {number} baseLeft @param {number} weeks
+ * @returns {number|null}
+ */
+const timesOf = (left, flagged, baseLeft, weeks) => (flagged === 0 || weeks === 0 || baseLeft === 0 ? null : (left * weeks) / (flagged * baseLeft))
 
 /** @param {any} row @param {string} column */
 const namesUnknown = (row, column) => Array.isArray(row.unknown) && row.unknown.includes(column)
@@ -96,7 +102,7 @@ export function replay(input) {
     memberWeeks: 0, baseLeft: 0,
     flagged: 0, left: 0, left30: 0, lost: 0,
     members: new Set(), leavers: new Set(),
-    aloneFlagged: 0, aloneLeft: 0,
+    aloneFlagged: 0, aloneLeft: 0, unjudgeable: 0,
   }]))
   /** per judged Monday, for each sign judged on it, the members it flagged */
   /** @type {Map<string, Map<string, Set<string>>>} */
@@ -134,7 +140,8 @@ export function replay(input) {
       if (s.left30) base.left30 += 1
       if (s.lost) { base.lost += 1; lostHere += 1 }
       if (namesUnknown(s.row, 'standing')) base.standingUnknownWeeks += 1
-      if (namesUnknown(s.row, 'next_booking_on')) base.bookingUnknownWeeks += 1
+      // only where absent is judged: the sentence it backs says absent was judged without the clause
+      if (judgedHere.has('absent') && namesUnknown(s.row, 'next_booking_on')) base.bookingUnknownWeeks += 1
     }
 
     for (const [key, flaggedSet] of judgedHere) {
@@ -143,6 +150,7 @@ export function replay(input) {
       for (const s of seen) {
         t.memberWeeks += 1
         if (s.left) t.baseLeft += 1
+        if (!s.judgeable.includes(key)) t.unjudgeable += 1
         if (!s.keys.includes(key)) continue
         flaggedSet.add(s.id)
         t.flagged += 1
@@ -197,18 +205,19 @@ export function replay(input) {
     const t = tally[key]
     const baseRate = ratio(t.baseLeft, t.memberWeeks)
     const hitRate = ratio(t.left, t.flagged)
-    const timesBase = timesOf(hitRate, baseRate)
+    const timesBase = timesOf(t.left, t.flagged, t.baseLeft, t.memberWeeks)
     const aloneHit = ratio(t.aloneLeft, t.aloneFlagged)
-    const alone = key === 'leaving' ? null : { flagged: t.aloneFlagged, left: t.aloneLeft, hitRate: aloneHit, timesBase: timesOf(aloneHit, baseRate) }
+    const alone = key === 'leaving' ? null : { flagged: t.aloneFlagged, left: t.aloneLeft, hitRate: aloneHit, timesBase: timesOf(t.aloneLeft, t.aloneFlagged, t.baseLeft, t.memberWeeks) }
     const members = t.members.size
     const leavers = t.leavers.size
     let verdict
-    if (key === 'leaving') verdict = LEAVING_VERDICT
+    if (key === 'leaving') verdict = t.judged.length ? LEAVING_VERDICT : LEAVING_UNJUDGED_VERDICT
     else if (t.judged.length === 0) verdict = 'not judged'
     else if (members < MIN_MEMBERS) verdict = 'too few to judge'
     else if (timesBase !== null && timesBase >= BAR) verdict = leavers >= MIN_LEAVERS ? OPENS : 'too few to judge'
     else verdict = 'second reason'
-    const leansOnOthers = verdict === OPENS && typeof alone?.timesBase === 'number' && alone.timesBase < BAR
+    // null with this verdict: every member-week it flagged, absent or leaving flagged too
+    const leansOnOthers = verdict === OPENS && alone !== null && (alone.timesBase === null || alone.timesBase < BAR)
     return {
       key,
       judgedMondays: t.judged.length,
@@ -223,6 +232,7 @@ export function replay(input) {
       left30: t.left30,
       lost: t.lost,
       leavers,
+      unjudgeableWeeks: t.unjudgeable,
       hitRate,
       timesBase,
       alone,
@@ -232,14 +242,26 @@ export function replay(input) {
     }
   })
 
-  const openingKeys = signals.filter((s) => s.verdict.startsWith(OPENS)).map((s) => s.key)
   /** @param {string[]} keys @returns {(m: string, id: string) => boolean} */
   const flaggedByAny = (keys) => (m, id) => keys.some((key) => Boolean(flaggedOn.get(m)?.get(key)?.has(id)))
+  /**
+   * Reach for a set of signs, over the Mondays that serve it: judged Mondays on which at least one
+   * sign of the set was judged. A leaver no such Monday could cover is in neither count.
+   * @param {string[]} keys
+   */
+  function reachForSet(keys) {
+    const serving = mondays.filter((m) => keys.some((key) => flaggedOn.get(m)?.has(key)))
+    return {
+      ...reachOver(serving, flaggedByAny(keys)),
+      from: serving.length ? addDays(serving[0], LEAD_MIN_DAYS) : null,
+      to: serving.length ? addDays(serving[serving.length - 1], FOLLOW_DAYS) : null,
+    }
+  }
+  // A sign that opens a flag counts toward opening reach only when it was judged on some Monday.
+  const openingKeys = signals.filter((s) => s.verdict.startsWith(OPENS) && s.judgedMondays > 0).map((s) => s.key)
   const reach = {
-    from: mondays.length ? addDays(mondays[0], LEAD_MIN_DAYS) : null,
-    to: mondays.length ? addDays(mondays[mondays.length - 1], FOLLOW_DAYS) : null,
-    any: reachOver(mondays, flaggedByAny([...SIGNAL_KEYS])),
-    opening: { keys: openingKeys, ...reachOver(mondays, flaggedByAny(openingKeys)) },
+    any: reachForSet([...SIGNAL_KEYS]),
+    opening: { keys: openingKeys, ...reachForSet(openingKeys) },
   }
 
   return {
@@ -285,8 +307,16 @@ export function signNeeds(t) {
 const pct = (n) => (n === null ? '-' : `${(n * 100).toFixed(1)}%`)
 /** @param {number|null} n @returns {string} */
 const one = (n) => (n === null ? '-' : n.toFixed(1))
-/** @param {number|null} n @returns {string} */
-const two = (n) => (n === null ? '-' : n.toFixed(2))
+/**
+ * Cut (never rounded) to two places, so a figure under BAR never prints as BAR or more. toFixed(12)
+ * first absorbs binary error (1.15 is stored as 1.1499999...), far below any real difference.
+ * @param {number|null} n @returns {string}
+ */
+const two = (n) => {
+  if (n === null) return '-'
+  const [whole, frac = ''] = n.toFixed(12).split('.')
+  return `${whole}.${(frac + '00').slice(0, 2)}`
+}
 /** @param {string|null} s @returns {string} */
 const dash = (s) => (s === null ? '-' : s)
 /** @param {number} n @param {string} word @returns {string} */
@@ -304,13 +334,22 @@ export function renderReport(result, { studioName, generatedOn }) {
   const lost = `left, or behind on payment on every ok day of a ${LOST_SPAN_DAYS}-day span (at least ${LOST_SPAN_MIN_OK_DAYS} ok days) starting in the first ${LOST_SPAN_DAYS} days`
 
   const signRows = signals.map((s) => `| ${s.key} | ${s.judgedMondays} of ${judged} | ${one(s.perMonday)} | ${s.members} | ${s.left} of ${s.flagged} (${pct(s.hitRate)}) | ${s.leavers} | ${pct(s.baseRate)} | ${two(s.timesBase)} | ${s.verdict} |`)
-  const leaning = signals.filter((s) => s.leansOnOthers).map((s) =>
-    `- ${s.key} opens a flag, but on the member-weeks where ${s.key === 'absent' ? 'leaving' : 'absent or leaving'} did not also trip it is ${two(s.alone?.timesBase ?? null)} times the base rate: it leans on ${s.key === 'absent' ? 'that sign' : 'those signs'}.`)
+  const leaning = signals.filter((s) => s.leansOnOthers).map((s) => {
+    const others = s.key === 'absent' ? 'leaving' : 'absent or leaving'
+    const them = s.key === 'absent' ? 'that sign' : 'those signs'
+    const timesAlone = s.alone ? s.alone.timesBase : null
+    return timesAlone === null
+      ? `- ${s.key} opens a flag, but it flagged nobody on a member-week where ${others} did not also trip: it leans on ${them}.`
+      : `- ${s.key} opens a flag, but on the member-weeks where ${others} did not also trip it is ${two(timesAlone)} times the base rate: it leans on ${them}.`
+  })
   const moreRows = signals.map((s) => {
     const without = s.alone ? `${s.alone.left} of ${s.alone.flagged} (${pct(s.alone.hitRate)})` : '-'
-    return `| ${s.key} | ${s.left30} | ${s.lost} | ${without} | ${two(s.alone ? s.alone.timesBase : null)} | ${s.reach.flaggedInTime} of ${s.reach.leavers} |`
+    return `| ${s.key} | ${s.left30} | ${s.lost} | ${without} | ${two(s.alone ? s.alone.timesBase : null)} | ${s.reach.flaggedInTime} of ${s.reach.leavers} | ${s.unjudgeableWeeks} |`
   })
   const mondayRows = perMonday.map((m) => `| ${m.monday} | ${m.members} | ${m.left} | ${m.lost} | ${SIGNAL_KEYS.map((k) => (m.flagged[k] === null ? '-' : String(m.flagged[k]))).join(' | ')} |`)
+
+  /** @param {{ leavers: number, flaggedInTime: number, from: string|null, to: string|null }} r */
+  const reachLine = (r) => `${r.flaggedInTime} of ${r.leavers} leavers flagged in time (${pct(ratio(r.flaggedInTime, r.leavers))}); leaves from ${dash(r.from)} to ${dash(r.to)}.`
 
   const cannot = []
   for (const s of signals) {
@@ -319,15 +358,15 @@ export function renderReport(result, { studioName, generatedOn }) {
     }
   }
   if (base.standingUnknownWeeks > 0) {
-    cannot.push(`- On ${plural(base.standingUnknownWeeks, 'member-week')} the standing was not on record: the stored standing was taken, so a paused or behind member could not be left out, and none was counted as lost through being behind.`)
+    cannot.push(`- On ${plural(base.standingUnknownWeeks, 'member-week')} the standing was not on record: the stored standing was taken, so a paused or behind member could not be left out, and a day whose standing was not on record never counts toward "behind for ${LOST_SPAN_DAYS} days running".`)
   }
   if (base.bookingUnknownWeeks > 0) {
-    cannot.push(`- On ${plural(base.bookingUnknownWeeks, 'member-week')} the next booking was not on record, so absent was judged without its no-upcoming-booking clause.`)
+    cannot.push(`- On ${plural(base.bookingUnknownWeeks, 'member-week')} of the Mondays absent was judged on, the next booking was not on record, so absent was judged there without its no-upcoming-booking clause.`)
   }
   if (record.missingDays > 0) {
     cannot.push(`- ${plural(record.missingDays, 'day')} between the first and last day ${record.missingDays === 1 ? 'is' : 'are'} missing from the record (no ok run): no row and no leave is read from ${record.missingDays === 1 ? 'it' : 'them'}.`)
   }
-  cannot.push(`- The verdict is a recommendation, not a finding. A sign opens a flag when the members it flagged left at ${BAR} or more times the base rate of its own Mondays, and it flagged at least ${MIN_MEMBERS} members of whom at least ${MIN_LEAVERS} left; with fewer it is too few to judge. leaving opens a flag whatever its numbers.`)
+  cannot.push(`- The verdict is a recommendation, not a finding. Under ${MIN_MEMBERS} members flagged, or at ${BAR} or more times the base rate of its own Mondays with fewer than ${MIN_LEAVERS} members who left, a sign is too few to judge; at ${BAR} or more times with both, it opens a flag; anything else is a second reason. leaving opens a flag whatever its numbers.`)
 
   return [
     `# Retention replay: ${studioName}`,
@@ -366,18 +405,20 @@ export function renderReport(result, { studioName, generatedOn }) {
     '',
     '## More on each sign',
     '',
-    `| Signal | Left within ${SHORT_FOLLOW_DAYS} days | Lost | Without absent or leaving: left within ${FOLLOW_DAYS} days | Times the base rate without them | Leavers it flagged in time |`,
-    '|---|---|---|---|---|---|',
+    `| Signal | Left within ${SHORT_FOLLOW_DAYS} days | Lost | Without absent or leaving: left within ${FOLLOW_DAYS} days | Times the base rate without them | Leavers it flagged in time | Member-weeks it could not judge |`,
+    '|---|---|---|---|---|---|---|',
     ...moreRows,
     '',
-    `Every count in this table but the last is of member-weeks. "Without absent or leaving" leaves out the member-weeks where absent or leaving also tripped (for absent, where leaving did). "Leavers it flagged in time": of the members whose leave came ${LEAD_MIN_DAYS} to ${FOLLOW_DAYS} days after a Monday the sign was judged on, how many it flagged on such a Monday.`,
+    `Every count in this table except "Leavers it flagged in time" is of member-weeks. "Without absent or leaving" leaves out the member-weeks where absent or leaving also tripped (for absent, where leaving did). "Leavers it flagged in time": of the members whose leave came ${LEAD_MIN_DAYS} to ${FOLLOW_DAYS} days after a Monday the sign was judged on, how many it flagged on such a Monday. "Member-weeks it could not judge": on the Mondays the sign was judged on, the active members whose row did not hold what it needs; it could not have flagged them.`,
     '',
     '## Reach',
     '',
-    `Of the members whose leave falls between ${dash(reach.from)} and ${dash(reach.to)} and came ${LEAD_MIN_DAYS} to ${FOLLOW_DAYS} days after a judged Monday (${reach.any.leavers}):`,
+    `Each line counts only the members whose leave came ${LEAD_MIN_DAYS} to ${FOLLOW_DAYS} days after a Monday on which at least one sign of its set was judged, over its own window of leave days.`,
     '',
-    `- flagged in time by any sign: ${reach.any.flaggedInTime} (${pct(ratio(reach.any.flaggedInTime, reach.any.leavers))})`,
-    `- flagged in time by the signs that open a flag (${reach.opening.keys.join(', ')}): ${reach.opening.flaggedInTime} (${pct(ratio(reach.opening.flaggedInTime, reach.opening.leavers))})`,
+    `- Any sign: ${reachLine(reach.any)}`,
+    reach.opening.keys.length
+      ? `- The signs that open a flag (${reach.opening.keys.join(', ')}): ${reachLine(reach.opening)}`
+      : '- No sign that opens a flag was judged in this run.',
     '',
     '## Each Monday',
     '',

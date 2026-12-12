@@ -269,7 +269,8 @@ describe('replay: verdicts', () => {
 describe('replay: reach', () => {
   const reachWhenLeaving = (day) => {
     const res = replay(record([...crowd(1, { o: ABSENT, leaving: 1, leave: day }), ...crowd(20)]))
-    return { absent: signal(res, 'absent').reach, any: res.reach.any }
+    const { leavers, flaggedInTime } = res.reach.any
+    return { absent: signal(res, 'absent').reach, any: { leavers, flaggedInTime } }
   }
   it('a flag exactly 14 days before the leave counts; 13 days is no Monday in time at all', () => {
     expect(reachWhenLeaving(d(14))).toEqual({ absent: { leavers: 1, flaggedInTime: 1 }, any: { leavers: 1, flaggedInTime: 1 } })
@@ -281,7 +282,7 @@ describe('replay: reach', () => {
   })
   it('a leaver need not have been in any population', () => {
     const res = replay(record([...crowd(20), person(() => null, [d(30)])]))
-    expect(res.reach.any).toEqual({ leavers: 1, flaggedInTime: 0 })
+    expect(res.reach.any).toMatchObject({ leavers: 1, flaggedInTime: 0 })
   })
   it("a sign's reach uses its own judged Mondays", () => {
     const M1 = d(7)
@@ -289,16 +290,15 @@ describe('replay: reach', () => {
     const res = replay(record([...z, ...crowd(10, { on: [M0, M1], o: (x) => (x === M0 ? NO_SHOW_UNKNOWN : {}) })], { through: d(68) }))
     expect(signal(res, 'no_show')).toMatchObject({ judgedMondays: 1, firstJudged: M1 })
     expect(signal(res, 'no_show').reach).toEqual({ leavers: 0, flaggedInTime: 0 }) // d(20) is 13 days after M1
-    expect(res.reach.any).toEqual({ leavers: 1, flaggedInTime: 0 })
+    expect(res.reach.any).toMatchObject({ leavers: 1, flaggedInTime: 0 })
   })
   it('opening counts only the signs that open a flag', () => {
     const res = replay(record([...crowd(10, { o: ABSENT, leaving: 5 }), ...crowd(10, { o: LOW, leaving: 1 }), ...crowd(20)]))
     expect(signal(res, 'absent').verdict).toBe('opens a flag')
     expect(signal(res, 'low_use').verdict).toBe('second reason')
     expect(res.reach).toEqual({
-      from: d(14), to: d(60),
-      any: { leavers: 6, flaggedInTime: 6 },
-      opening: { keys: ['leaving', 'absent'], leavers: 6, flaggedInTime: 5 },
+      any: { leavers: 6, flaggedInTime: 6, from: d(14), to: d(60) },
+      opening: { keys: ['leaving', 'absent'], leavers: 6, flaggedInTime: 5, from: d(14), to: d(60) },
     })
     expect(signal(res, 'low_use').reach).toEqual({ leavers: 6, flaggedInTime: 1 })
   })
@@ -322,7 +322,8 @@ describe('replay: the result', () => {
     expect(empty.perMonday).toEqual([])
     expect(empty.record).toEqual({ firstOk: null, lastOk: null, okDays: 0, missingDays: 0 })
     expect(empty.base).toMatchObject({ memberWeeks: 0, members: 0, left: 0, rate: null, lostRate: null })
-    expect(empty.reach).toEqual({ from: null, to: null, any: { leavers: 0, flaggedInTime: 0 }, opening: { keys: ['leaving'], leavers: 0, flaggedInTime: 0 } })
+    expect(empty.reach).toEqual({ any: { leavers: 0, flaggedInTime: 0, from: null, to: null }, opening: { keys: [], leavers: 0, flaggedInTime: 0, from: null, to: null } })
+    expect(signal(empty, 'leaving').verdict).toBe('opens a flag (not subject to the bar; not judged in this run)')
     expect(JSON.stringify(empty)).not.toMatch(/NaN/)
     const walk = (v) => (typeof v === 'number' ? expect(Number.isNaN(v)).toBe(false) : v && typeof v === 'object' ? Object.values(v).forEach(walk) : null)
     walk(empty)
@@ -389,7 +390,204 @@ describe('renderReport', () => {
     const gaps = replay(record([...crowd(2, { o: { unknown: ['standing', 'next_booking_on'] } }), ...crowd(1)], { missing: [d(3)] }))
     const out = renderReport(gaps, { studioName: 'Studio A', generatedOn: '2026-12-20' })
     expect(out).toMatch(/On 2 member-weeks the standing was not on record/)
-    expect(out).toMatch(/On 2 member-weeks the next booking was not on record/)
+    expect(out).toMatch(/On 2 member-weeks of the Mondays absent was judged on, the next booking was not on record/)
     expect(out).toMatch(/1 day between the first and last day is missing from the record/)
+  })
+})
+
+// ---- Second pass ----
+
+const md = (res) => renderReport(res, { studioName: 'Studio A', generatedOn: '2026-12-20' })
+const lineOf = (text, start) => text.split('\n').find((l) => l.startsWith(start))
+const behindDays = (a, b, first = {}) => (x) => {
+  const k = Math.round((Date.parse(x) - Date.parse(M0)) / 86400000)
+  return k === 0 ? first : k >= a && k <= b ? { standing: 'behind' } : null
+}
+
+describe('second pass: what a sign is measured against', () => {
+  it("a sign's own base rate is from those who left, never from those lost", () => {
+    const res = replay(record([
+      ...crowd(10, { o: ABSENT, leaving: 5 }),
+      ...Array.from({ length: 5 }, () => person(behindDays(1, 30))), // lost, not left, on absent's Monday
+      ...crowd(25),
+    ]))
+    expect(res.base).toMatchObject({ memberWeeks: 40, left: 5, lost: 10 })
+    expect(signal(res, 'absent')).toMatchObject({ baseRate: 5 / 40, timesBase: 4 })
+  })
+
+  it("alone's times divides by the sign's own base, not the overall one", () => {
+    const M1 = d(7)
+    const res = replay(record([
+      ...crowd(10, { o: NO_SHOW, leaving: 5 }),
+      ...crowd(10),
+      ...crowd(20, { on: [M1], o: NO_SHOW_UNKNOWN, leaving: 15, leave: d(27) }),
+    ], { through: d(68) }))
+    expect(res.base.rate).toBe(0.5)
+    expect(signal(res, 'no_show').alone).toEqual({ flagged: 10, left: 5, hitRate: 0.5, timesBase: 2 })
+  })
+
+  it('a base of zero gives null, never NaN or Infinity, and prints a dash', () => {
+    const res = replay(record([...crowd(10, { o: ABSENT }), ...crowd(10)]))
+    const absent = signal(res, 'absent')
+    expect(absent).toMatchObject({ baseRate: 0, hitRate: 0, timesBase: null, verdict: 'second reason' })
+    expect(absent.alone.timesBase).toBeNull()
+    expect(md(res)).toContain('| absent | 1 of 1 | 10.0 | 10 | 0 of 10 (0.0%) | 0 | 0.0% | - | second reason |')
+  })
+
+  it("a sign's left within 30 days is not its left within 60", () => {
+    const res = replay(record([...crowd(1, { o: ABSENT, leaving: 1, leave: d(45) }), ...crowd(10)]))
+    expect(signal(res, 'absent')).toMatchObject({ left: 1, left30: 0 })
+  })
+
+  it("each Monday's left and lost are its own, and the lost rate is from lost", () => {
+    const res = replay(record([person(behindDays(1, 30)), ...crowd(3)]))
+    expect(res.perMonday[0]).toMatchObject({ members: 4, left: 0, lost: 1 })
+    expect(res.base).toMatchObject({ left: 0, lost: 1, rate: 0, lostRate: 0.25 })
+  })
+})
+
+describe('second pass: leaning on absent or leaving', () => {
+  const droppedWith = ({ both, bothLeaving, own, ownLeaving, regulars }) => {
+    const res = replay(record([
+      ...crowd(both, { o: { attended_30d: 0, attended_prev_30d: 8 }, leaving: bothLeaving }), // absent and dropped
+      ...crowd(own, { o: { attended_30d: 3, attended_prev_30d: 8 }, leaving: ownLeaving }), // dropped (and low_use)
+      ...crowd(regulars),
+    ]))
+    return { res, dropped: signal(res, 'dropped') }
+  }
+  it('alone exactly at the bar does not lean', () => {
+    const { dropped } = droppedWith({ both: 10, bothLeaving: 5, own: 10, ownLeaving: 5, regulars: 20 })
+    expect(dropped).toMatchObject({ verdict: 'opens a flag', timesBase: 2, alone: { timesBase: 2 }, leansOnOthers: false })
+  })
+  it('alone under the bar leans, and the report gives the figure', () => {
+    const { res, dropped } = droppedWith({ both: 10, bothLeaving: 6, own: 10, ownLeaving: 4, regulars: 20 })
+    expect(dropped).toMatchObject({ verdict: 'opens a flag', leansOnOthers: true })
+    expect(dropped.alone.timesBase).toBeCloseTo(1.6)
+    expect(md(res)).toContain('- dropped opens a flag, but on the member-weeks where absent or leaving did not also trip it is 1.60 times the base rate: it leans on those signs.')
+  })
+  it('flagging nobody on its own leans, and the report says so', () => {
+    const { res, dropped } = droppedWith({ both: 10, bothLeaving: 10, own: 0, ownLeaving: 0, regulars: 30 })
+    expect(dropped).toMatchObject({ verdict: 'opens a flag', alone: { flagged: 0, timesBase: null }, leansOnOthers: true })
+    expect(md(res)).toContain('- dropped opens a flag, but it flagged nobody on a member-week where absent or leaving did not also trip: it leans on those signs.')
+  })
+})
+
+describe('second pass: reach for a set of signs', () => {
+  it('a leaver covered only by Mondays on which no sign of the set is judged is not counted', () => {
+    const M1 = d(7)
+    const blind = { member_since: d(-5), member_since_exact: false, leaving_on: null, unknown: ['leaving_on'] } // absent and leaving cannot answer
+    const res = replay(record([
+      ...crowd(1, { o: { ...blind, ...LOW }, leaving: 1, leave: d(20) }), // covered by M0 only
+      ...crowd(9, { o: blind }),
+      ...crowd(10, { on: [M1], o: ABSENT, leaving: 5, leave: d(30) }),
+      ...crowd(20, { on: [M1] }),
+    ], { through: d(68) }))
+    expect(signal(res, 'absent')).toMatchObject({ judgedMondays: 1, firstJudged: M1, verdict: 'opens a flag' })
+    expect(signal(res, 'leaving')).toMatchObject({ judgedMondays: 1, firstJudged: M1 })
+    expect(res.reach.any).toEqual({ leavers: 6, flaggedInTime: 6, from: d(14), to: d(67) })
+    expect(res.reach.opening).toEqual({ keys: ['leaving', 'absent'], leavers: 5, flaggedInTime: 5, from: d(21), to: d(67) })
+  })
+  it('a Monday on which no sign at all is judged serves no set', () => {
+    const M1 = d(7)
+    const nothing = { member_since: null, attended_30d: null, attended_prev_30d: null, noshow_30d: null, leaving_on: null, period_end: null,
+      unknown: ['leaving_on', 'period_end', 'attended_30d', 'attended_prev_30d', 'noshow_30d'] }
+    const res = replay(record([...crowd(5, { o: nothing }), ...crowd(10, { on: [M1] }), person(() => null, [d(20)])], { through: d(68) }))
+    expect(res.mondays).toEqual([M0, M1])
+    expect(res.perMonday[0].flagged).toEqual(Object.fromEntries(SIGNAL_KEYS.map((k) => [k, null])))
+    expect(res.reach.any).toEqual({ leavers: 0, flaggedInTime: 0, from: d(21), to: d(67) })
+  })
+  it('a last Monday that serves no set ends the window at the last Monday that does', () => {
+    const M1 = d(7)
+    const nothing = { member_since: null, attended_30d: null, attended_prev_30d: null, noshow_30d: null, leaving_on: null, period_end: null,
+      unknown: ['leaving_on', 'period_end', 'attended_30d', 'attended_prev_30d', 'noshow_30d'] }
+    const res = replay(record([...crowd(10), ...crowd(5, { on: [M1], o: nothing })], { through: d(68) }))
+    expect(res.mondays).toEqual([M0, M1])
+    expect(res.reach.any).toMatchObject({ from: d(14), to: d(60) })
+    expect(res.reach.opening).toMatchObject({ keys: ['leaving'], from: d(14), to: d(60) })
+  })
+  it('opening leaves out a sign that opens a flag but was never judged; with none, it is empty and says so', () => {
+    const res = replay(record(crowd(12, { o: { leaving_on: null, unknown: ['leaving_on'] } })))
+    expect(signal(res, 'leaving')).toMatchObject({ judgedMondays: 0, verdict: 'opens a flag (not subject to the bar; not judged in this run)' })
+    expect(res.reach.opening).toEqual({ keys: [], leavers: 0, flaggedInTime: 0, from: null, to: null })
+    expect(md(res)).toContain('- No sign that opens a flag was judged in this run.')
+  })
+  it('leaving judged on one Monday keeps its plain verdict', () => {
+    const res = replay(record(crowd(12)))
+    expect(signal(res, 'leaving')).toMatchObject({ judgedMondays: 1, verdict: 'opens a flag (not subject to the bar)' })
+    expect(res.reach.opening.keys).toEqual(['leaving'])
+  })
+})
+
+describe('second pass: counts and sentences', () => {
+  it('the next booking is counted only on the Mondays absent is judged on', () => {
+    const M1 = d(7)
+    const res = replay(record([
+      ...crowd(4, { on: [M0, M1], o: (x) => (x === M0 ? { unknown: ['next_booking_on'] } : { unknown: ['next_booking_on'], member_since: d(-5), member_since_exact: false }) }),
+    ], { through: d(68) }))
+    expect(signal(res, 'absent').judgedMondays).toBe(1)
+    expect(res.base.bookingUnknownWeeks).toBe(4)
+  })
+  it('a sign counts the member-weeks it could not judge on its own Mondays only', () => {
+    const half = replay(record([...crowd(5), ...crowd(5, { o: NO_SHOW_UNKNOWN })]))
+    expect(signal(half, 'no_show')).toMatchObject({ judgedMondays: 1, unjudgeableWeeks: 5 })
+    expect(signal(half, 'absent').unjudgeableWeeks).toBe(0)
+    const under = replay(record([...crowd(4), ...crowd(6, { o: NO_SHOW_UNKNOWN })]))
+    expect(signal(under, 'no_show')).toMatchObject({ judgedMondays: 0, unjudgeableWeeks: 0 })
+    expect(md(half)).toContain('| no_show | 0 | 0 | 0 of 0 (-) | - | 0 of 0 | 5 |')
+  })
+  it('the standing line says what the code does', () => {
+    const out = md(replay(record([...crowd(2, { o: { unknown: ['standing'] } }), ...crowd(1)])))
+    expect(out).toContain('- On 2 member-weeks the standing was not on record: the stored standing was taken, so a paused or behind member could not be left out, and a day whose standing was not on record never counts toward "behind for 30 days running".')
+  })
+  it('the closing line gives the three outcomes of the verdict', () => {
+    expect(md(replay(record(crowd(3))))).toContain('- The verdict is a recommendation, not a finding. Under 10 members flagged, or at 2 or more times the base rate of its own Mondays with fewer than 5 members who left, a sign is too few to judge; at 2 or more times with both, it opens a flag; anything else is a second reason. leaving opens a flag whatever its numbers.')
+  })
+  it('times is cut to two places, never rounded up to the bar', () => {
+    const res = replay(record(crowd(12)))
+    const at = (v) => lineOf(md({ ...res, signals: res.signals.map((s) => (s.key === 'low_use' ? { ...s, timesBase: v } : s)) }), '| low_use |').split(' | ')[7]
+    expect([1.996, 1.9999, 2, 3.31, 0.77, 1.15, 2.675, 0.29].map(at)).toEqual(['1.99', '1.99', '2.00', '3.31', '0.77', '1.15', '2.67', '0.29'])
+  })
+})
+
+describe('second pass: the report cells', () => {
+  // Three Mondays. Every figure in each asserted row differs from the others in it.
+  const M1 = d(7)
+  const M2 = d(14)
+  const young = { member_since: d(-10), member_since_exact: false } // absent cannot answer on M0 or M1
+  const people = [
+    ...crowd(3, { on: [M0, M1], o: ABSENT, leaving: 1, leave: d(45) }), // absent on both; one leaves on day 45 (left, not left30)
+    ...crowd(2, { o: ABSENT, leaving: 1, leave: d(20) }), // absent on M0; one leaves on day 20
+    person(behindDays(1, 30, { ...ABSENT, leaving_on: d(40) })), // absent and leaving on M0, then behind: lost, not left
+    ...crowd(6, { on: [M0, M1] }),
+    ...crowd(3, { on: [M0, M1], o: young }),
+    ...crowd(4, { on: [M2], o: { member_since: d(4), member_since_exact: false }, leaving: 3, leave: d(30) }),
+  ]
+  const res = replay(record(people, { through: d(75) }))
+  const out = md(res)
+
+  it('the base-rate lines', () => {
+    for (const l of [
+      '- Member-weeks: 31',
+      '- Members: 19',
+      '- Left within 30 days (member-weeks): 4',
+      '- Left within 60 days (member-weeks): 6 (19.4%, the base rate)',
+      '- Lost (member-weeks): 7 (22.6%)',
+      '- Members who left within 60 days: 5',
+    ]) expect(out.split('\n')).toContain(l)
+  })
+  it('a row of the warning-signs table', () => {
+    expect(lineOf(out, '| absent |')).toBe('| absent | 2 of 3 | 4.5 | 6 | 3 of 9 (33.3%) | 2 | 11.1% | 3.00 | too few to judge |')
+  })
+  it('a row of the second table', () => {
+    const rows = out.split('\n').filter((l) => l.startsWith('| absent |'))
+    expect(rows[1]).toBe('| absent | 1 | 4 | 3 of 8 (37.5%) | 3.37 | 2 of 5 | 6 |')
+  })
+  it('a row of the Monday table', () => {
+    expect(lineOf(out, `| ${M0} |`)).toBe(`| ${M0} | 15 | 2 | 3 | 1 | 6 | 0 | 0 | 0 | 0 | 0 |`)
+    expect(lineOf(out, `| ${M2} |`)).toBe(`| ${M2} | 4 | 3 | 3 | 0 | - | 0 | 0 | - | 0 | 0 |`)
+  })
+  it('both reach lines', () => {
+    expect(out.split('\n')).toContain(`- Any sign: 2 of 5 leavers flagged in time (40.0%); leaves from ${d(14)} to ${d(74)}.`)
+    expect(out.split('\n')).toContain(`- The signs that open a flag (leaving): 0 of 5 leavers flagged in time (0.0%); leaves from ${d(14)} to ${d(74)}.`)
   })
 })
