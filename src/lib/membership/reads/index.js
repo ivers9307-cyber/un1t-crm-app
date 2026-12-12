@@ -28,6 +28,8 @@ export const READ_KEYS = Object.freeze([
   'activeMemberContactIds',
   // BIZBRIEF.1 — active / paused / behind now, and what moved in a window
   'memberStanding', 'memberWeekFlows',
+  // RETAIN.2 — who is a member today and on what terms, for the daily member record
+  'memberDayRows',
 ])
 
 export { READS_BY_SOURCE }

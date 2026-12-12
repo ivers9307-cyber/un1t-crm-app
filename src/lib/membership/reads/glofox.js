@@ -11,6 +11,7 @@ import { fetchMrr, fetchGrowth, fetchEngagement } from '@shared/studio-kpis'
 import { fetchRevenueMTD, fetchArrearsSummary } from '@shared/dashboard-data'
 import { fetchGlofoxActiveMemberContactIds } from '@/lib/membership/glofox-active-members'
 import { glofoxMemberStanding, glofoxMemberWeekFlows } from '@/lib/membership/member-standing'
+import { glofoxMemberDayRows } from './glofox-member-days'
 // UN1TRADAR.1 — the radar reads load churn-radar-data at
 // CALL time: those modules import the seam (reads/index → state-for-page →
 // registry → this file), so a static import would close a module cycle.
@@ -33,4 +34,6 @@ export const glofoxReads = Object.freeze({
   // BIZBRIEF.1 — active / paused / behind now, and what moved in a window
   memberStanding: (...args) => glofoxMemberStanding(...args),
   memberWeekFlows: (...args) => glofoxMemberWeekFlows(...args),
+  // RETAIN.2 — who is a member today and on what terms, for the daily member record
+  memberDayRows: (...args) => glofoxMemberDayRows(...args),
 })
