@@ -326,7 +326,8 @@ describe('GET /api/cron/glofox-attendance-refresh — plan purchases (TRIALPRODU
       location_id: 'loc-1', contact_id: 'c-good', glofox_member_id: GOOD,
       user_membership_id: 'um-good', glofox_membership_id: 'mship-monthly',
       plan_code: null, plan_name: 'Monthly Membership',
-      started_at: null, expires_at: '2026-12-16T00:00:00.000Z', cancelled_at: null, is_cancelled: false, source: 'sync',
+      started_at: null, expires_at: '2026-12-16T00:00:00.000Z', cancelled_at: null, is_cancelled: false,
+        contract_end_at: null, contract_end_known: false, source: 'sync',
     }]])
     // A NEW instance with no plan code: the write, then one catalogue read (which names no code here).
     expect(h.order).toEqual(['contact:c-good', 'contact:c-refused', 'contact:c-gone', 'plans', 'catalogue'])

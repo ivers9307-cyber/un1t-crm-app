@@ -10,7 +10,7 @@ import { PGlite } from '@electric-sql/pglite'
 vi.mock('./log.js', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.fn() }))
 
 import {
-  planPurchaseFromMember, planPurchaseFromWebhook, planCodeFromCatalogue, fillPlanCodes,
+  planPurchaseFromMember, planPurchaseFromWebhook, contractEndFromWebhook, planCodeFromCatalogue, fillPlanCodes,
   recordPlanPurchases, recordPlanPurchasesSafely, readPlanPurchases,
   PLAN_PURCHASE_WRITE_BATCH, PLAN_PURCHASE_COLUMNS,
 } from './glofox-plan-purchases.js'
@@ -60,6 +60,7 @@ describe('planPurchaseFromMember', () => {
       glofox_membership_id: '0000000000000000000000b1',
       plan_code: null, plan_name: 'Two Week Plan',
       started_at: null, expires_at: '2026-12-16T00:00:00.000Z', cancelled_at: null, is_cancelled: false,
+      contract_end_at: null, contract_end_known: false,
       source: 'sync',
     })
   })
@@ -174,8 +175,31 @@ describe('planPurchaseFromWebhook', () => {
       glofox_membership_id: '0000000000000000000000b1',
       plan_code: null, plan_name: null,
       started_at: '2026-12-02T07:59:00.000Z', expires_at: null, cancelled_at: null, is_cancelled: false,
+      contract_end_at: null, contract_end_known: false,
       source: 'webhook',
     })
+  })
+
+  const hook = (contract) => ({ ...HOOK, Payload: { ...HOOK.Payload, ...(contract === undefined ? {} : { contract }) } })
+
+  it('reads the contract end date from a membership event', () => {
+    const row = planPurchaseFromWebhook(hook({ end_date: '2027-01-14T00:00:00Z', start_date: '2026-10-14T00:00:00Z' }), { locationId: LOC })
+    expect(row.contract_end_at).toBe('2027-01-14T00:00:00.000Z')
+    expect(row.contract_end_known).toBe(true)
+  })
+  it('says "no end date" when the event carries a contract with none', () => {
+    for (const end_date of [null, '']) {
+      expect(planPurchaseFromWebhook(hook({ end_date }), { locationId: LOC })).toMatchObject({ contract_end_at: null, contract_end_known: true })
+    }
+  })
+  it('says nothing when the event has no contract object or a date outside 2000 to 2100', () => {
+    expect(planPurchaseFromWebhook(hook(), { locationId: LOC }).contract_end_known).toBe(false)
+    expect(planPurchaseFromWebhook(hook({}), { locationId: LOC }).contract_end_known).toBe(false)
+    expect(planPurchaseFromWebhook(hook({ end_date: '9999-12-31T00:00:00Z' }), { locationId: LOC }).contract_end_known).toBe(false)
+    expect(planPurchaseFromWebhook(hook({ end_date: 'soon' }), { locationId: LOC }).contract_end_known).toBe(false)
+  })
+  it('a member read says nothing about the contract', () => {
+    expect(planPurchaseFromMember(MEMBER, { locationId: LOC }).contract_end_known).toBe(false)
   })
 
   it('gives the same key as the member read of the same purchase', () => {
@@ -246,6 +270,25 @@ describe('planPurchaseFromWebhook', () => {
 
   it('answers null without a studio', () => {
     expect(planPurchaseFromWebhook(HOOK, {})).toBeNull()
+  })
+})
+
+describe('contractEndFromWebhook', () => {
+  const hook = (contract, over = {}) => ({ ...HOOK, ...over, Payload: { ...HOOK.Payload, ...(contract === undefined ? {} : { contract }) } })
+  it('an event with an end date gives the instance and the date', () => {
+    expect(contractEndFromWebhook(hook({ end_date: '2027-01-14T00:00:00Z' }))).toEqual({ user_membership_id: '0000000000000000000000c1', contract_end_at: '2027-01-14T00:00:00.000Z' })
+  })
+  it('an event whose contract has no end date gives a null date', () => {
+    expect(contractEndFromWebhook(hook({ end_date: null }))).toEqual({ user_membership_id: '0000000000000000000000c1', contract_end_at: null })
+  })
+  it('says nothing for an event with no contract object or a date outside the accepted range', () => {
+    expect(contractEndFromWebhook(hook())).toBeNull()
+    expect(contractEndFromWebhook(hook({ end_date: '9999-12-31T00:00:00Z' }))).toBeNull()
+  })
+  it('answers null for a payload with no id, another event type, or not an object', () => {
+    expect(contractEndFromWebhook({ ...hook({ end_date: '2027-01-14T00:00:00Z' }), Payload: { contract: { end_date: '2027-01-14T00:00:00Z' } } })).toBeNull()
+    expect(contractEndFromWebhook(hook({ end_date: '2027-01-14T00:00:00Z' }, { Type: 'BOOKING_CREATED' }))).toBeNull()
+    expect(contractEndFromWebhook(null)).toBeNull()
   })
 })
 
@@ -323,7 +366,7 @@ describe('fillPlanCodes', () => {
   })
 })
 
-describe('recordPlanPurchases (against migration 892)', () => {
+describe('recordPlanPurchases (against migrations 892 and 911)', () => {
   let pg
   let db
   beforeAll(async () => {
@@ -336,6 +379,7 @@ describe('recordPlanPurchases (against migration 892)', () => {
       INSERT INTO public.contacts VALUES ('${CONTACT}');
     `)
     await pg['exec'](readFileSync(path.resolve(import.meta.dirname, '../../supabase/migrations/892_glofox_plan_purchases.sql'), 'utf8'))
+    await pg['exec'](readFileSync(path.resolve(import.meta.dirname, '../../supabase/migrations/911_plan_purchase_contract_end.sql'), 'utf8'))
     // The service-role client's rpc, as supabase-js answers it: it resolves
     // with { data, error } and never throws.
     db = {
@@ -449,6 +493,51 @@ describe('recordPlanPurchases (against migration 892)', () => {
     await pg['exec']('DELETE FROM public.glofox_plan_purchases')
     await recordPlanPurchases(db, [planPurchaseFromMember(MEMBER, { locationId: LOC, now: NOW }), planPurchaseFromMember(renewed, { locationId: LOC, now: NOW })])
     expect(iso((await stored())[0].expires_at)).toBe('2026-12-16T00:00:00.000Z')
+  })
+
+  // RETAIN.1: the contract end date, said-nothing versus said-none.
+  const contractHook = (contract) => planPurchaseFromWebhook({ ...HOOK, Payload: { ...HOOK.Payload, ...(contract === undefined ? {} : { contract }) } }, { locationId: LOC, now: NOW })
+  const contractCols = async () => { const [r] = await stored(); return [iso(r.contract_end_at), iso(r.contract_end_seen_at)] }
+
+  it('a new instance with no word about the contract has both columns null (unknown)', async () => {
+    await recordPlanPurchases(db, [planPurchaseFromMember(MEMBER, { locationId: LOC, now: NOW })])
+    expect(await contractCols()).toEqual([null, null])
+  })
+
+  it('an event with an end date stores it and when it was seen; a later silent record leaves both; a later "no end date" clears the date but keeps it seen', async () => {
+    await recordPlanPurchases(db, [contractHook({ end_date: '2027-01-14T00:00:00Z' })])
+    const [at, seen] = await contractCols()
+    expect(at).toBe('2027-01-14T00:00:00.000Z')
+    expect(seen).toMatch(/^\d{4}-/)
+    await recordPlanPurchases(db, [planPurchaseFromMember(MEMBER, { locationId: LOC, now: NOW })])
+    await recordPlanPurchases(db, [contractHook()])
+    expect(await contractCols()).toEqual([at, seen])
+    await recordPlanPurchases(db, [contractHook({ end_date: null })])
+    const [clearedAt, clearedSeen] = await contractCols()
+    expect(clearedAt).toBeNull()
+    expect(clearedSeen).not.toBeNull()
+    expect(new Date(clearedSeen) >= new Date(seen)).toBe(true)
+  })
+
+  it('a record that does not carry contract_end_known (the code deployed before 911) leaves both columns as stored', async () => {
+    await recordPlanPurchases(db, [contractHook({ end_date: '2027-01-14T00:00:00Z' })])
+    const before = await contractCols()
+    const { rows } = await pg.query(`SELECT public.record_glofox_plan_purchases($1::jsonb) AS n`, [JSON.stringify([{
+      location_id: LOC, glofox_member_id: 'm', user_membership_id: MEMBER.membership.user_membership_id,
+      glofox_membership_id: MEMBER.membership._id, source: 'sync',
+    }])])
+    expect(rows[0].n.written).toBe(1)
+    expect(await contractCols()).toEqual(before)
+  })
+
+  it('in one batch the later record that said something wins both fields, and a later silent one does not undo it', async () => {
+    const early = contractHook({ end_date: '2027-01-14T00:00:00Z' })
+    const late = contractHook({ end_date: '2027-03-14T00:00:00Z' })
+    const silent = planPurchaseFromMember(MEMBER, { locationId: LOC, now: NOW })
+    await recordPlanPurchases(db, [early, late, silent])
+    expect(db.rpcCalls[0].args.p_rows).toHaveLength(1)
+    expect(db.rpcCalls[0].args.p_rows[0]).toMatchObject({ contract_end_at: '2027-03-14T00:00:00.000Z', contract_end_known: true })
+    expect((await contractCols())[0]).toBe('2027-03-14T00:00:00.000Z')
   })
 
   it('drops nulls and half rows, and makes no call for nothing', async () => {

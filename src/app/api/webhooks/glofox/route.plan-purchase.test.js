@@ -113,7 +113,8 @@ describe('POST /api/webhooks/glofox — the plan purchase record (TRIALPRODUCTS.
       location_id: LOC, contact_id: 'c1', glofox_member_id: MEMBER_ID,
       user_membership_id: INSTANCE, glofox_membership_id: CATALOGUE,
       plan_code: null, plan_name: null,
-      started_at: '2026-12-02T07:59:00.000Z', expires_at: null, cancelled_at: null, is_cancelled: false, source: 'webhook',
+      started_at: '2026-12-02T07:59:00.000Z', expires_at: null, cancelled_at: null, is_cancelled: false,
+      contract_end_at: null, contract_end_known: false, source: 'webhook',
     }] } }])
     // A new instance: the write, one catalogue read (no code on file here), then the member re-fetch.
     expect(db.order).toEqual(['rpc:record_glofox_plan_purchases', 'catalogue', 'member_sync'])

@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "through_migration": 903,
-  "latest_applied_version": "20261204094600",
+  "through_migration": 911,
+  "latest_applied_version": "20261212002035",
   "policies": [
     ["ac_sessions","no_anon_or_authenticated_access",false,["anon","authenticated"],"*","false","false"],
     ["achievement_rules","Anyone signed in reads active rules",true,["authenticated"],"r","(is_active OR private.auth_is_master())",null],
@@ -1169,7 +1169,6 @@
   "permission_key_bundles": [
     {"key":"accounting_hub","bundle":"bundle_money"},
     {"key":"activities","bundle":"bundle_sales"},
-    {"key":"assistant","bundle":"bundle_sales"},
     {"key":"attendance_reports","bundle":"bundle_team"},
     {"key":"automations","bundle":"bundle_marketing"},
     {"key":"bookings","bundle":"bundle_members"},
