@@ -5,6 +5,7 @@ import {
   attendanceFacts,
   crossCheck,
   loadBookings,
+  loadBookingsBetween,
   ATTENDANCE_COUNTS,
   BOOKING_HISTORY_START,
   GLOFOX_NOSHOW_CLEAN_FROM,
@@ -292,5 +293,29 @@ describe('loadBookings', () => {
     const map = await loadBookings(db, 'loc-a', ids, { day, zone: DEFAULT_TZ }, { contactChunk: 2, rowCap: 50000 })
     expect(ids.map((id) => map.get(id)?.length)).toEqual([1, 1, 1, 1, 1])
     expect(db.calls.filter((c) => c.table === 'class_bookings')).toHaveLength(3)
+  })
+})
+
+describe('loadBookingsBetween', () => {
+  const row = (n, o = {}) => ({ id: `b${String(n).padStart(5, '0')}`, location_id: 'loc-a', contact_id: 'c1', starts_at: '2026-12-01T19:00:00Z', status: 'BOOKED', attended: true, ...o })
+  const window = { fromIso: '2026-11-01T00:00:00.000Z', toIso: '2026-12-01T00:00:00.000Z' }
+
+  it('reads from the start, inclusive, to the end, exclusive, at the studio only', async () => {
+    const db = createFakeDb({ tables: { class_bookings: [
+      row(1, { starts_at: '2026-10-31T23:59:00Z' }),
+      row(2, { starts_at: '2026-11-01T00:00:00Z' }),
+      row(3, { starts_at: '2026-11-30T23:59:00Z' }),
+      row(4, { starts_at: '2026-12-01T00:00:00Z' }),
+      row(5, { starts_at: '2026-11-10T10:00:00Z', location_id: 'loc-b' }),
+    ] } })
+    const map = await loadBookingsBetween(db, 'loc-a', ['c1'], window)
+    expect(map.get('c1').map((b) => b.starts_at).sort()).toEqual(['2026-11-01T00:00:00Z', '2026-11-30T23:59:00Z'])
+  })
+
+  it('throws on a failed read and when a chunk reaches its row cap', async () => {
+    const failing = createFakeDb({ tables: { class_bookings: [] }, errors: { class_bookings: { select: { message: 'boom' } } } })
+    await expect(loadBookingsBetween(failing, 'loc-a', ['c1'], window)).rejects.toThrow('boom')
+    const over = createFakeDb({ tables: { class_bookings: Array.from({ length: 5 }, (_, i) => row(i, { starts_at: '2026-11-15T10:00:00Z' })) } })
+    await expect(loadBookingsBetween(over, 'loc-a', ['c1'], window, { contactChunk: 50, rowCap: 5 })).rejects.toThrow('class_bookings read hit its row cap')
   })
 })

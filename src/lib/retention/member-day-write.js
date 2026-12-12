@@ -12,7 +12,7 @@ import { logError } from '@/lib/log'
 import { selectAll } from '@/lib/select-all'
 import { loadPersonGroups, rollUpPeople } from './person-rollup'
 import { attendanceFacts, crossCheck, loadBookings } from './attendance-facts'
-import { CHANGE_LOOKBACK_OK_DAYS, diffMemberDays } from './member-changes'
+import { CHANGE_LOOKBACK_OK_DAYS, diffMemberDays, lookbackOf } from './member-changes'
 
 /** @typedef {import('./person-rollup.js').MemberBase} MemberBase */
 /** @typedef {import('./attendance-facts.js').BookingRow} BookingRow */
@@ -20,7 +20,10 @@ import { CHANGE_LOOKBACK_OK_DAYS, diffMemberDays } from './member-changes'
 
 const UPSERT_CHUNK = 500
 const DELETE_CHUNK = 200
-const PREV_COLUMNS = 'contact_id, day, standing, leaving_on, cancel_requested_on, unknown, member_since, member_since_exact'
+/** The columns of an earlier day's rows that the changes and the member_since carry read. */
+export const PREV_COLUMNS = 'contact_id, day, standing, leaving_on, cancel_requested_on, unknown, member_since, member_since_exact'
+/** A cancellation request in one of these statuses is open (see loadCancelRequests). */
+export const OPEN_CANCEL_STATUSES = Object.freeze(['pending', 'approved'])
 const UNKNOWN_ORDER = ['leaving_on', 'period_end', 'attended_7d', 'attended_30d', 'attended_prev_30d', 'attended_90d', 'noshow_30d', 'next_booking_on']
 
 /** @template T @param {T[]} list @param {number} size @returns {T[][]} */
@@ -58,7 +61,7 @@ export async function loadCancelRequests(db, locationId, { zone }) {
       // 'actioned' or 'failed', and neither is counted here. The setting is off at every studio
       // (Dec 2026). Before it is switched on, count them, bounded to the membership the request
       // was made on: an old sent cancellation must not mark a later membership.
-      .in('status', ['pending', 'approved'])
+      .in('status', OPEN_CANCEL_STATUSES)
       .order('id')
       .range(from, to),
   )
@@ -72,6 +75,21 @@ export async function loadCancelRequests(db, locationId, { zone }) {
     const had = out.get(r.contact_id)
     if (!had || on > had) out.set(r.contact_id, on)
   }
+  return out
+}
+
+/**
+ * Pure. The row each person's inexact member_since carries from: their row on the last ok day,
+ * else their row on the ok day before it. So a run of rows is unbroken across one missing ok
+ * day (neither a leave nor a join) and broken by two.
+ * @template {{ contact_id: string }} R
+ * @param {R[] | null} prev
+ * @param {R[] | null} prev2
+ * @returns {Map<string, R>}
+ */
+export function sinceCarry(prev, prev2) {
+  const out = new Map((prev2 ?? []).map((r) => [r.contact_id, r]))
+  for (const r of prev ?? []) out.set(r.contact_id, r)
   return out
 }
 
@@ -234,16 +252,14 @@ export async function writeMemberDay(db, location, { day, nowMs = Date.now() } =
     /** @type {Map<string, any[]>} */
     const rowsByDay = new Map(read.okDays.map((d) => [d, []]))
     for (const r of read.prevRows) rowsByDay.get(r.day)?.push(r)
-    prevDay = read.okDays[0] ?? null
-    const prev = prevDay ? rowsByDay.get(prevDay) ?? [] : null
-    const prev2 = read.okDays[1] ? rowsByDay.get(read.okDays[1]) ?? [] : null
-    const earlier = read.okDays.slice(2).map((d) => rowsByDay.get(d) ?? [])
-    const prevRowsByContact = new Map((prev ?? []).map((/** @type {any} */ r) => [r.contact_id, r]))
+    const lookback = lookbackOf(read.okDays, rowsByDay)
+    const { prev, prev2, earlier } = lookback
+    prevDay = lookback.prevDay
     rows = shapeMemberDayRows({
       bases: read.people,
       bookingsByContact: read.bookingsByContact,
       cancelRequests: read.cancelRequests,
-      prevRowsByContact,
+      prevRowsByContact: sinceCarry(prev, prev2),
       locationId: location.id,
       zone,
       platform: location.source,

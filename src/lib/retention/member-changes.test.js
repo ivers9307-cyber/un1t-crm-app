@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { CHANGE_LOOKBACK_OK_DAYS, diffMemberDays } from './member-changes.js'
+import { CHANGE_LOOKBACK_OK_DAYS, diffMemberDays, lookbackOf } from './member-changes.js'
 
 const r = (id, o = {}) => ({ contact_id: id, standing: 'active', leaving_on: null, cancel_requested_on: null, unknown: [], ...o })
 const days = { day: '2026-12-11', prevDay: '2026-12-10' }
@@ -263,5 +263,37 @@ describe('diffMemberDays: shape and order', () => {
     const out = diffMemberDays({ ...days, today, prev, prev2 })
     expect(out.length).toBeGreaterThan(0)
     expect(JSON.parse(JSON.stringify({ today, prev, prev2 }))).toEqual(copy)
+  })
+})
+
+describe('lookbackOf', () => {
+  const rowsByDay = new Map([
+    ['2026-12-10', [r('a')]], ['2026-12-09', [r('b')]], ['2026-12-08', [r('c')]],
+    ['2026-12-07', []], ['2026-12-06', [r('d')]], ['2026-12-05', [r('e')]], ['2026-12-04', [r('f')]],
+  ])
+
+  it('splits the ok days, newest first, into prev, prev2 and the earlier days', () => {
+    const okDays = ['2026-12-10', '2026-12-09', '2026-12-08', '2026-12-07', '2026-12-06', '2026-12-05']
+    expect(lookbackOf(okDays, rowsByDay)).toEqual({
+      prevDay: '2026-12-10',
+      prev: [r('a')],
+      prev2: [r('b')],
+      earlier: [[r('c')], [], [r('d')], [r('e')]],
+    })
+  })
+
+  it('reads no further back than the look-back, however many days it is handed', () => {
+    const okDays = [...rowsByDay.keys()]
+    expect(okDays.length).toBeGreaterThan(CHANGE_LOOKBACK_OK_DAYS)
+    expect(lookbackOf(okDays, rowsByDay).earlier).toHaveLength(CHANGE_LOOKBACK_OK_DAYS - 2)
+  })
+
+  it('with no ok day there is no prev, and with one there is no prev2', () => {
+    expect(lookbackOf([], rowsByDay)).toEqual({ prevDay: null, prev: null, prev2: null, earlier: [] })
+    expect(lookbackOf(['2026-12-10'], rowsByDay)).toEqual({ prevDay: '2026-12-10', prev: [r('a')], prev2: null, earlier: [] })
+  })
+
+  it('an ok day with no rows handed over is an empty day', () => {
+    expect(lookbackOf(['2026-11-30', '2026-11-29'], rowsByDay)).toMatchObject({ prev: [], prev2: [] })
   })
 })

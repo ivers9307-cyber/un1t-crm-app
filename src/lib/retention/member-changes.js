@@ -60,6 +60,27 @@ function noticeKind(t, p) {
 }
 
 /**
+ * The look-back diffMemberDays takes, from the ok days before a day (newest first) and their
+ * rows: the last ok day and its rows, the ok day before it, and the rest of the look-back. An
+ * ok day with no rows in `rowsByDay` is an empty day. The writer and the backfill both build
+ * their look-back here.
+ * @template {MemberDayRow} R
+ * @param {string[]} okDaysNewestFirst
+ * @param {Map<string, R[]>} rowsByDay
+ * @returns {{ prevDay: string | null, prev: R[] | null, prev2: R[] | null, earlier: R[][] }}
+ */
+export function lookbackOf(okDaysNewestFirst, rowsByDay) {
+  const rowsOf = (/** @type {string} */ d) => rowsByDay.get(d) ?? []
+  const [prevDay = null, secondDay = null] = okDaysNewestFirst
+  return {
+    prevDay,
+    prev: prevDay ? rowsOf(prevDay) : null,
+    prev2: secondDay ? rowsOf(secondDay) : null,
+    earlier: okDaysNewestFirst.slice(2, CHANGE_LOOKBACK_OK_DAYS).map(rowsOf),
+  }
+}
+
+/**
  * `today`, `prev` and `prev2` are the rows of `day`, of the last ok day before it (`prevDay`),
  * and of the ok day before that (null when there is none). `earlier` holds the rows of the ok
  * days before `prev2`, newest first; only their contact ids are read.
