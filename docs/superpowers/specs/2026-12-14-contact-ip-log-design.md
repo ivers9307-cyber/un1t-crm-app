@@ -14,6 +14,15 @@
 - **Kept for 12 months.** A daily cron, `purge-contact-ip-log`, deletes rows older than 365 days.
 - **Starts from launch.** Nothing is copied in from the past.
 
+## Changes after the review (14 Dec 2026)
+An independent review of the finished branch found six things worth changing. Each is in the rule (`docs/rules/conventions.md`, IPLOG.1) and pinned by a test.
+- **Only the person's own browser is recorded.** A mail provider's one-click unsubscribe is sent from the provider's servers, so it writes no row (the studio unsubscribe's `header` path; a host unsubscribe without `redirect=1`).
+- **A label says what the person did, not how it turned out.** A form route records as soon as it knows who sent the form, before it decides, so a refused attempt is on the log too: "Submitted a class booking form", "Submitted an event entry form", "Submitted a promo claim form".
+- **A donation is recorded whoever confirms the payment.** The donor's own read of the donation's status records it, even when a webhook linked the contact first. One row per donation (a unique index on `source_type, source_id`), and only for a read within 30 minutes of the payment, because the status link carries no secret and a later reader must never be recorded as the donor.
+- **More public forms are covered:** the membership cancel or pause form, a class fee appeal, an event waitlist, a customer's own booking cancel or move, an event entry change, a host mailing-list unsubscribe and the heart-rate email opt-out.
+- **The subject-access export carries the log** as an `ip_log` section, behind the card's own gate: an owner or manager gets the rows (and a count of any held at studios they cannot read), anyone else gets a section that says it was withheld.
+- **Not changed, for Richard to decide:** the consent history on the same page already shows the address recorded with each consent change to any staff member who can open the contact. That screen is older than this work and was left as it is.
+
 ## Approaches
 - **Chosen: a separate log with its own card.** It keeps the history, has one retention rule, and can be shown to owners and managers only.
 - **A "last IP" column on the contact:** it loses the history, and `contacts` is read by many screens and by the phone, so the address would travel far further than intended.

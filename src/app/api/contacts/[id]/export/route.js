@@ -50,7 +50,8 @@ export async function GET(request, props) {
 
   let bundle
   try {
-    bundle = await buildContactExport(db, contact)
+    // IPLOG.1 — who is exporting decides whether the bundle carries the IP log.
+    bundle = await buildContactExport(db, contact, { viewer: user })
   } catch (e) {
     // An incomplete DSAR bundle must fail loudly, never ship with a
     // silently missing section. The detail goes to the log, not the response.

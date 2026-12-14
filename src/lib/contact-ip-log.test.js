@@ -16,7 +16,7 @@ vi.mock('./log', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.fn() 
 
 import {
   IP_LOG_ACTIONS, IP_LOG_ACTION, IP_LOG_RETENTION_DAYS, IP_LOG_CARD_ROWS,
-  requestAddress, ipLogRow, recordContactIp, ipLogStudiosFor, loadContactIpLog, loadContactIpLogFor, ipLogLabel,
+  requestAddress, ipLogRow, recordContactIp, ipLogStudiosFor, loadContactIpLog, loadContactIpLogFor, ipLogLabel, ipLogExportSection,
 } from './contact-ip-log'
 
 const C1 = 'cccccccc-0000-4000-8000-000000000001'
@@ -260,6 +260,65 @@ describe('loadContactIpLogFor', () => {
 
   it('gives an allowed viewer an empty card, not nothing, for a person with no rows', async () => {
     expect(await loadContactIpLogFor(seed(), { rolesByLocation: { [S1]: 'owner' } }, C2)).toEqual({ rows: [], error: false })
+  })
+})
+
+// The subject-access export (src/lib/contact-export.js) holds the person's own
+// data, so it carries their IP log too: behind the card's gate, every row and
+// not only the latest 50, and never a silent hole.
+describe('ipLogExportSection', () => {
+  const seed = (extra = {}) => createFakeDb({
+    tables: {
+      contact_ip_log: [
+        { id: 'r1', contact_id: C1, location_id: S1, action: 'lead_form', detail: null, ip_address: IP, user_agent: 'UA/1', source_type: null, source_id: null, created_at: '2026-12-01T10:00:00Z' },
+        { id: 'r2', contact_id: C1, location_id: S2, action: 'purchase', detail: '14 day trial', ip_address: '198.51.100.24', user_agent: null, source_type: 'trial_purchase', source_id: P1, created_at: '2026-12-02T10:00:00Z' },
+        { id: 'r3', contact_id: C2, location_id: S1, action: 'lead_form', detail: null, ip_address: '198.51.100.99', user_agent: null, source_type: null, source_id: null, created_at: '2026-12-03T10:00:00Z' },
+      ],
+    },
+    ...extra,
+  })
+
+  it('is withheld, and reads nothing, when the person exporting is not an owner or manager', async () => {
+    for (const user of [null, undefined, { rolesByLocation: { [S1]: 'head_coach', [S2]: 'staff' } }]) {
+      const db = seed()
+      expect(await ipLogExportSection(db, user, C1)).toEqual({ withheld: 'owner_or_manager_only' })
+      expect(db.calls).toHaveLength(0)
+    }
+  })
+
+  it('gives a master every row the person has, oldest first, in words, with the browser', async () => {
+    const out = await ipLogExportSection(seed(), { profileRole: 'master', rolesByLocation: {} }, C1)
+    expect(out).toEqual({
+      count: 2,
+      truncated: false,
+      not_included_other_studios: 0,
+      rows: [
+        { created_at: '2026-12-01T10:00:00Z', action: 'lead_form', what: 'Submitted a lead form', detail: null, ip_address: IP, user_agent: 'UA/1', location_id: S1 },
+        { created_at: '2026-12-02T10:00:00Z', action: 'purchase', what: 'Started checkout', detail: '14 day trial', ip_address: '198.51.100.24', user_agent: null, location_id: S2 },
+      ],
+    })
+  })
+
+  it('gives a manager their own studio\'s rows and says how many are held at other studios', async () => {
+    const out = await ipLogExportSection(seed(), { rolesByLocation: { [S1]: 'manager', [S2]: 'staff' } }, C1)
+    expect(out.rows.map((r) => r.ip_address)).toEqual([IP])
+    expect(out).toMatchObject({ count: 1, truncated: false, not_included_other_studios: 1 })
+  })
+
+  it('says unavailable, never an empty list, when the log cannot be read', async () => {
+    const db = seed({ errors: { contact_ip_log: { select: { message: 'boom' } } } })
+    expect(await ipLogExportSection(db, { profileRole: 'master' }, C1)).toEqual({ error: 'unavailable' })
+    expect(await ipLogExportSection({ from() { throw new Error('no client') } }, { profileRole: 'master' }, C1)).toEqual({ error: 'unavailable' })
+  })
+
+  it('reads past one page', async () => {
+    const many = Array.from({ length: 1001 }, (_, i) => ({
+      id: `m${String(i).padStart(4, '0')}`, contact_id: C1, location_id: S1, action: 'lead_form', detail: null, ip_address: IP, user_agent: null,
+      source_type: null, source_id: null, created_at: new Date(Date.UTC(2026, 0, 1) + i * 60_000).toISOString(),
+    }))
+    const out = await ipLogExportSection(createFakeDb({ tables: { contact_ip_log: many } }), { profileRole: 'master' }, C1)
+    expect(out.count).toBe(1001)
+    expect(out.truncated).toBe(false)
   })
 })
 

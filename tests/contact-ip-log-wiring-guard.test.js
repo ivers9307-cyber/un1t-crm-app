@@ -14,9 +14,13 @@
 //      dropped by ipLogRow).
 //   3. The table is named in src/ only by its module and its purge cron: one
 //      writer, one reader, one deleter.
-//   4. No agent tool, and nothing in mobile/ or shared/, names the table or
-//      the module: an IP address is shown on the contact page only, to a
-//      master or an owner or manager at the row's studio.
+//   4. The module's rows leave it through two doors only: the contact page's
+//      card (loadContactIpLogFor) and the subject-access export's section
+//      (ipLogExportSection, called by src/lib/contact-export.js). Both sit
+//      behind the same gate: a master, or an owner or manager at the row's
+//      studio. A third caller is a new place an IP address is shown.
+//   5. No agent tool or studio agent, and nothing in mobile/ or shared/, names
+//      the table or the module.
 //
 // A new public form or payment: add its call, then its line in WIRED.
 //
@@ -105,9 +109,21 @@ describe('IPLOG.1 — who may touch the table', () => {
     expect(named.filter((rel) => !TABLE_OWNERS.has(rel))).toEqual([])
   })
 
-  it('no agent tool, phone screen or shared module reads it', () => {
-    const outside = [...walk('src/lib/agent-tools'), ...walk('src/lib/mcp'), ...walk('mobile'), ...walk('shared')]
-      .filter((rel) => /contact_ip_log|contact-ip-log/.test(read(rel)))
+  it('its rows leave the module only for the contact page and the subject-access export', () => {
+    // A caller is a file that imports the name from the module.
+    const callers = (name) => walk('src').filter((rel) => !isTest(rel)
+      && new RegExp(`import\\s*\\{[^}]*\\b${name}\\b[^}]*\\}\\s*from\\s*'[^']*contact-ip-log(?:\\.js)?'`).test(read(rel)))
+    expect(callers('loadContactIpLogFor')).toEqual(['src/app/(sales)/contacts/[id]/page.js'])
+    expect(callers('ipLogExportSection')).toEqual(['src/lib/contact-export.js'])
+    // The ungated read is the module's own business.
+    expect(callers('loadContactIpLog')).toEqual([])
+  })
+
+  it('no agent tool, studio agent, phone screen or shared module reads it', () => {
+    const outside = [
+      ...walk('src/lib/agent-tools'), ...walk('src/lib/mcp'), ...walk('src/lib/agent'), ...walk('src/lib/studio-agents'),
+      ...walk('mobile'), ...walk('shared'),
+    ].filter((rel) => /contact_ip_log|contact-ip-log/.test(read(rel)))
     expect(outside).toEqual([])
   })
 })

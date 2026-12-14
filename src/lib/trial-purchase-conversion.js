@@ -15,7 +15,10 @@
 //
 // That is personal data at rest. The rules that go with it:
 //   - nothing but the Purchase reads them (the Schedule / Subscribe follow-ups
-//     days later never do);
+//     days later never do). One exception, on an OFFER's row only (IPLOG.1):
+//     `heldAddress` in offer-purchase-paid.js reads the pair through
+//     `heldClientData` below, before the Purchase step strips it, and copies
+//     the address to the buyer's contact IP log;
 //   - they leave the row IN THE SAME WRITE that marks it granted (the
 //     Purchase is then sent from the row the worker already holds in memory),
 //     and in the write that marks an unpaid checkout failed or expired. Never

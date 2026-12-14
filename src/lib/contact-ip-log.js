@@ -269,6 +269,76 @@ export async function loadContactIpLogFor(db, user, contactId) {
   return loadContactIpLog(db, { contactId, studioIds })
 }
 
+/** The most rows one subject-access export carries (the export's own section cap). */
+export const IP_LOG_EXPORT_MAX_ROWS = 5000
+const EXPORT_PAGE = 1000
+
+/**
+ * The IP log section of a subject-access export (src/lib/contact-export.js),
+ * the only other reader: the person's own data, so every row kept and the
+ * browser string, oldest first. Behind the card's gate (ipLogStudiosFor): a
+ * person who may not read the log gets a section that says so, and one who
+ * reads only some studios is told how many rows are held at the others.
+ * Never throws, and never answers an unreadable log as an empty one.
+ * @param {import('@/lib/supabase').Db} db  service-role client
+ * @param {Parameters<typeof ipLogStudiosFor>[0]} user  the person exporting
+ * @param {string} contactId
+ * @returns {Promise<{ withheld: 'owner_or_manager_only' } | { error: 'unavailable' }
+ *   | { count: number, truncated: boolean, not_included_other_studios: number|null, rows: object[] }>}
+ */
+export async function ipLogExportSection(db, user, contactId) {
+  const studioIds = ipLogStudiosFor(user)
+  if (!contactId || (Array.isArray(studioIds) && studioIds.length === 0)) return { withheld: 'owner_or_manager_only' }
+  const unavailable = /** @type {{ error: 'unavailable' }} */ ({ error: 'unavailable' })
+  try {
+    /** @type {any[]} */
+    const stored = []
+    let truncated = false
+    for (let from = 0; ; from += EXPORT_PAGE) {
+      if (stored.length >= IP_LOG_EXPORT_MAX_ROWS) { truncated = true; break }
+      let query = db.from('contact_ip_log')
+        .select('created_at, action, detail, ip_address, user_agent, location_id')
+        .eq('contact_id', contactId)
+      if (Array.isArray(studioIds)) query = query.in('location_id', studioIds)
+      const { data, error } = await query
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + EXPORT_PAGE - 1)
+      if (error) {
+        logWarn(LOG, 'addresses unreadable for export', { contactId, code: error.code ?? null })
+        return unavailable
+      }
+      stored.push(...(data || []))
+      if (!data || data.length < EXPORT_PAGE) break
+    }
+
+    // A master reads every studio. Anyone else is told what they were not given.
+    /** @type {number|null} */
+    let elsewhere = 0
+    if (Array.isArray(studioIds)) {
+      const { count, error } = await db.from('contact_ip_log')
+        .select('id', { count: 'exact', head: true })
+        .eq('contact_id', contactId)
+        .not('location_id', 'in', `(${studioIds.join(',')})`)
+      elsewhere = error || typeof count !== 'number' ? null : count
+    }
+
+    const rows = stored.slice(0, IP_LOG_EXPORT_MAX_ROWS).map((r) => ({
+      created_at: r.created_at,
+      action: r.action,
+      what: Object.hasOwn(IP_LOG_ACTIONS, r.action) ? IP_LOG_ACTIONS[/** @type {keyof typeof IP_LOG_ACTIONS} */ (r.action)] : r.action,
+      detail: r.detail ?? null,
+      ip_address: r.ip_address,
+      user_agent: r.user_agent ?? null,
+      location_id: r.location_id,
+    }))
+    return { count: rows.length, truncated, not_included_other_studios: elsewhere, rows }
+  } catch (err) {
+    logWarn(LOG, 'addresses unreadable for export', { contactId, errName: /** @type {any} */ (err)?.name ?? null })
+    return unavailable
+  }
+}
+
 /**
  * What the contact page calls a row: "Paid: 14 day trial", "Submitted a lead form".
  * @param {{ action: string, detail?: string|null, paid?: boolean|null }} row

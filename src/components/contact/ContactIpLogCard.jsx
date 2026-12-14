@@ -1,5 +1,5 @@
 // IPLOG.1 — the addresses a person used on the public site, on their contact
-// page. Server component, display only: the rows come from loadContactIpLog()
+// page. Server component, display only: the rows come from loadContactIpLogFor()
 // (src/lib/contact-ip-log.js), already limited to the studios where the viewer
 // is an owner or manager, and the page renders this card for nobody else.
 //

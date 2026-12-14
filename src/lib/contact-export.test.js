@@ -136,6 +136,30 @@ describe('buildContactExport — consent_log action vocabulary (DSAR-CONSENT.1)'
   })
 })
 
+// IPLOG.1 — the IP addresses a person used are their own personal data, so a
+// subject-access bundle carries them: read through the IP log's own module and
+// its gate (an owner or manager), and marked withheld, never missing, when the
+// person exporting may not read them.
+describe('buildContactExport — the IP log (IPLOG.1)', () => {
+  it('marks the section withheld when the person exporting may not read it', async () => {
+    const { buildContactExport } = await import('./contact-export.js')
+    const bundle = await buildContactExport(exportDb({ contact_ip_log: [{ created_at: '2026-12-01T10:00:00Z', action: 'lead_form', detail: null, ip_address: '203.0.113.7', user_agent: null, location_id: 'loc-1' }] }), CONTACT)
+    expect(bundle.sections.ip_log).toEqual({ withheld: 'owner_or_manager_only' })
+    const asCoach = await buildContactExport(exportDb({}), CONTACT, { viewer: { rolesByLocation: { 'loc-1': 'head_coach' } } })
+    expect(asCoach.sections.ip_log).toEqual({ withheld: 'owner_or_manager_only' })
+  })
+
+  it('carries the log for an owner or manager', async () => {
+    const { buildContactExport } = await import('./contact-export.js')
+    const db = exportDb({ contact_ip_log: [{ created_at: '2026-12-01T10:00:00Z', action: 'lead_form', detail: null, ip_address: '203.0.113.7', user_agent: 'UA/1', location_id: 'loc-1' }] })
+    const bundle = await buildContactExport(db, CONTACT, { viewer: { profileRole: 'master', rolesByLocation: {} } })
+    expect(bundle.sections.ip_log).toMatchObject({
+      count: 1, truncated: false,
+      rows: [{ created_at: '2026-12-01T10:00:00Z', what: 'Submitted a lead form', ip_address: '203.0.113.7', user_agent: 'UA/1' }],
+    })
+  })
+})
+
 // MAIL-GDPR.1 — the bundle omitted mail entirely. A subject access request
 // answered without the person's own email correspondence is an incomplete
 // answer, so the section is built from the same three tables the erasure

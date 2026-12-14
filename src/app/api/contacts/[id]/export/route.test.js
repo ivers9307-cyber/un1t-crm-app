@@ -44,6 +44,14 @@ describe('GET /api/contacts/[id]/export', () => {
     expect(['auth', 'business', 'mutation', 'assignment']).toContain(event.category)
   })
 
+  // IPLOG.1 — the bundle's IP log section is gated on who is exporting.
+  it('tells the bundle who is exporting', async () => {
+    const user = userAs('owner')
+    getCurrentUser.mockResolvedValue(user)
+    await get()
+    expect(buildContactExport).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: C }), { viewer: user })
+  })
+
   it('an export the audit log did not take is withheld (503), never sent unrecorded', async () => {
     getCurrentUser.mockResolvedValue(userAs('owner'))
     logAuditEvent.mockResolvedValue({ logged: false, error: 'violates check constraint' })
