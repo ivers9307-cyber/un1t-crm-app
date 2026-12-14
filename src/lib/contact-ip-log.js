@@ -226,6 +226,20 @@ export async function loadContactIpLog(db, { contactId, studioIds }) {
 }
 
 /**
+ * The contact page's one call: null when this viewer may not see the card at
+ * all (nothing is read), otherwise the rows of the studios they may read.
+ * @param {import('@/lib/supabase').Db} db  service-role client
+ * @param {Parameters<typeof ipLogStudiosFor>[0]} user
+ * @param {string} contactId
+ * @returns {Promise<{ rows: IpLogCardRow[], error: boolean } | null>}
+ */
+export async function loadContactIpLogFor(db, user, contactId) {
+  const studioIds = ipLogStudiosFor(user)
+  if (Array.isArray(studioIds) && studioIds.length === 0) return null
+  return loadContactIpLog(db, { contactId, studioIds })
+}
+
+/**
  * What the contact page calls a row: "Paid: 14 day trial", "Booked a class".
  * @param {{ action: string, detail?: string|null, paid?: boolean|null }} row
  */

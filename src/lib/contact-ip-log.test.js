@@ -16,7 +16,7 @@ vi.mock('./log', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.fn() 
 
 import {
   IP_LOG_ACTIONS, IP_LOG_RETENTION_DAYS, IP_LOG_CARD_ROWS,
-  requestAddress, ipLogRow, recordContactIp, ipLogStudiosFor, loadContactIpLog, ipLogLabel,
+  requestAddress, ipLogRow, recordContactIp, ipLogStudiosFor, loadContactIpLog, loadContactIpLogFor, ipLogLabel,
 } from './contact-ip-log'
 
 const C1 = 'cccccccc-0000-4000-8000-000000000001'
@@ -188,6 +188,40 @@ describe('loadContactIpLog', () => {
     })
     const out = await loadContactIpLog(db, { contactId: C1, studioIds: [S1] })
     expect(out.rows.find((r) => r.id === 'r3').paid).toBeNull()
+  })
+})
+
+// The contact page's one call: the gate and the read together.
+describe('loadContactIpLogFor', () => {
+  const seed = () => createFakeDb({
+    tables: {
+      contact_ip_log: [
+        { id: 'r1', contact_id: C1, location_id: S1, action: 'lead_form', ip_address: IP, created_at: '2026-12-01T10:00:00Z' },
+        { id: 'r2', contact_id: C1, location_id: S2, action: 'class_booking', ip_address: '198.51.100.24', created_at: '2026-12-02T10:00:00Z' },
+      ],
+    },
+  })
+
+  it('answers null, and reads nothing, for a viewer who is not an owner or manager anywhere', async () => {
+    for (const user of [null, { rolesByLocation: {} }, { rolesByLocation: { [S1]: 'staff', [S2]: 'head_coach' } }]) {
+      const db = seed()
+      expect(await loadContactIpLogFor(db, user, C1)).toBeNull()
+      expect(db.calls).toHaveLength(0)
+    }
+  })
+
+  it('gives a manager only the rows recorded at their own studio, for a person at two', async () => {
+    const out = await loadContactIpLogFor(seed(), { rolesByLocation: { [S1]: 'manager', [S2]: 'staff' } }, C1)
+    expect(out.rows.map((r) => r.id)).toEqual(['r1'])
+  })
+
+  it('gives a master every row', async () => {
+    const out = await loadContactIpLogFor(seed(), { profileRole: 'master', rolesByLocation: {} }, C1)
+    expect(out.rows.map((r) => r.id)).toEqual(['r2', 'r1'])
+  })
+
+  it('gives an allowed viewer an empty card, not nothing, for a person with no rows', async () => {
+    expect(await loadContactIpLogFor(seed(), { rolesByLocation: { [S1]: 'owner' } }, C2)).toEqual({ rows: [], error: false })
   })
 })
 

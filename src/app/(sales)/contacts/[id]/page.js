@@ -26,6 +26,8 @@ import { canUseClassFees } from '@/lib/class-fees-access'
 import { extractTemplateBody, isSendableUtilityTemplate } from '@/lib/radar-outreach'
 import StartWhatsAppButton from '@/components/StartWhatsAppButton'
 import ContactConsentHistoryCard from '@/components/ContactConsentHistoryCard'
+import ContactIpLogCard from '@/components/contact/ContactIpLogCard'
+import { loadContactIpLogFor } from '@/lib/contact-ip-log'
 // PERSON-LINK.1 — unified person identity view (mig 270 tables).
 import { getPersonGroup } from '@/lib/person-links'
 import { aggregatePerson } from '@/lib/person-aggregate'
@@ -106,7 +108,7 @@ export default async function ContactDetailPage(props) {
     } catch { return null }
   })()
 
-  const [dealsRes, notesRes, activitiesRes, bookingsRes, waConvRes, contactArrears, cancellationLink, primaryPipeline, un1tBilling, contactStudios, primarySourceState] = await Promise.all([
+  const [dealsRes, notesRes, activitiesRes, bookingsRes, waConvRes, contactArrears, cancellationLink, primaryPipeline, un1tBilling, contactStudios, primarySourceState, ipLog] = await Promise.all([
     db.from('deals').select('*, pipeline_stages(name, color)').eq('contact_id', id).order('created_at', { ascending: false }),
     db.from('notes').select('*').eq('contact_id', id).order('created_at', { ascending: false }),
     db.from('activities').select('*').eq('contact_id', id).order('created_at', { ascending: false }),
@@ -140,6 +142,10 @@ export default async function ContactDetailPage(props) {
     // CARDLENS.1 — which membership system the primary studio runs, for the
     // Glofox card's mode. A failed read is null: the card behaves as before.
     membershipSourceState(db, contact.location_id).catch(() => null),
+    // IPLOG.1 — the addresses this person used on the public site, for an
+    // owner or manager only and only at the studios they hold that role at:
+    // null for anyone else (nothing is read, no card). Never throws.
+    loadContactIpLogFor(db, user, id),
   ])
   const person = await personP
   // CARDLENS.2 — short studio names for the tags; empty for a one-studio person.
@@ -260,6 +266,7 @@ export default async function ContactDetailPage(props) {
       ...(bookingsRes.data || []).map((b) => b.location_id),
       ...timelineStudioIds({ notes: notesRes.data, activities: activitiesRes.data, person }),
       ...cardStudioIds({ conversations: waConvRes.data, studioRows: contactStudios.rows, un1tStudios: un1tBilling.studios, cancellationLink, person, consultRows: consultRows }),
+      ...(ipLog?.rows || []).map((r) => r.location_id),
     ])
   })().catch(() => new Map())
 
@@ -830,6 +837,15 @@ export default async function ContactDetailPage(props) {
       {work.canReadConsent && (
         <div className="mt-8">
           <ContactConsentHistoryCard contactId={contact.id} />
+        </div>
+      )}
+
+      {/* IPLOG.1 — the addresses this person used on the public site. Only an
+          owner or manager is handed rows (loadContactIpLogFor), and only
+          those recorded at their own studios. */}
+      {ipLog && (
+        <div className="mt-4">
+          <ContactIpLogCard rows={ipLog.rows} error={ipLog.error} studioNames={studioNames} zones={zoneObject} timezone={contactZone} viewerZone={viewerZone} />
         </div>
       )}
     </div>
