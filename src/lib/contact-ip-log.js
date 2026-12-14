@@ -96,7 +96,7 @@ export function requestAddress(request) {
  * @property {string|null|undefined} ip
  * @property {string|null} [userAgent]
  * @property {string|null} [detail]             operator copy only
- * @property {string|null} [sourceType]         'trial_purchase' | 'offer_purchase'
+ * @property {string|null} [sourceType]         'trial_purchase' | 'offer_purchase' | 'donation'
  * @property {string|null} [sourceId]
  */
 
@@ -124,14 +124,21 @@ export function ipLogRow({ contactId, locationId, action, ip, userAgent = null, 
  * Record the address a person used. Best-effort: never throws.
  * @param {import('@/lib/supabase').Db} db  service-role client
  * @param {IpLogEntry} entry
- * @returns {Promise<boolean>} true when a row was written
+ * @returns {Promise<boolean>} true when the row is on the log (written now, or
+ *   already there for this source)
  */
 export async function recordContactIp(db, entry) {
   const row = ipLogRow(entry || /** @type {IpLogEntry} */ ({}))
   if (!row) return false
   const ids = { contactId: row.contact_id, locationId: row.location_id, action: row.action }
   try {
-    const { error } = await db.from('contact_ip_log').insert(row)
+    // A row that names its source (a purchase, a donation) is written once: the
+    // table's unique index on (source_type, source_id) and an insert that
+    // ignores a duplicate, so a caller that meets the same paid donation on
+    // every read of its status adds nothing. A row with no source is always new.
+    const { error } = row.source_type && row.source_id
+      ? await db.from('contact_ip_log').upsert(row, { onConflict: 'source_type,source_id', ignoreDuplicates: true })
+      : await db.from('contact_ip_log').insert(row)
     if (error) {
       logWarn(LOG, 'address not recorded', { ...ids, code: error.code ?? null })
       return false

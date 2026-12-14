@@ -286,16 +286,33 @@ describe('runPaidDonationSideEffects', () => {
     })
     expect(r.contact).toBe('linked')
   })
-  it('IPLOG.1: the observer that won the stamp records the address it was handed, at the event\'s studio', async () => {
+  // IPLOG.1 — the donor's address goes on their contact's IP log from the
+  // donor's own request (the thank-you page's status read), whoever linked the
+  // contact: a webhook or the reconcile cron often gets there first, and has
+  // no address of the donor's to give. The table keeps one row per donation.
+  const IP_ROW = { locationId: 'L1', action: 'donation', detail: 'Hatch 5K', sourceType: 'donation', sourceId: 'd1', ip: '203.0.113.7' }
+  it('IPLOG.1: the donor\'s own request records their address when it links the contact itself', async () => {
     const db = fakeDb()
     await runPaidDonationSideEffects({ db, donation: PAID, race: RACE, ipAddress: '203.0.113.7' })
     expect(recordContactIp).toHaveBeenCalledTimes(1)
-    expect(recordContactIp).toHaveBeenCalledWith(db, { contactId: 'c-new', locationId: 'L1', action: 'donation', detail: 'Hatch 5K', ip: '203.0.113.7' })
+    expect(recordContactIp).toHaveBeenCalledWith(db, { contactId: 'c-new', ...IP_ROW })
   })
-  it('IPLOG.1: nothing is recorded with no address (the webhook), when another observer won the stamp, or when the contact was already linked', async () => {
+  it('IPLOG.1: and when the webhook linked the contact first', async () => {
+    const db = fakeDb()
+    await runPaidDonationSideEffects({ db, donation: { ...PAID, contact_id: 'c1' }, race: RACE, ipAddress: '203.0.113.7' })
+    expect(recordContactIp).toHaveBeenCalledTimes(1)
+    expect(recordContactIp).toHaveBeenCalledWith(db, { contactId: 'c1', ...IP_ROW })
+  })
+  it('IPLOG.1: and when another observer won the contact stamp a moment before', async () => {
+    const db = fakeDb({ updateRows: [] })
+    await runPaidDonationSideEffects({ db, donation: PAID, race: RACE, ipAddress: '203.0.113.7' })
+    expect(recordContactIp).toHaveBeenCalledWith(db, { contactId: 'c-new', ...IP_ROW })
+  })
+  it('IPLOG.1: nothing is recorded with no address (a webhook, the reconcile cron) or with no contact', async () => {
     await runPaidDonationSideEffects({ db: fakeDb(), donation: PAID, race: RACE, ipAddress: null })
-    await runPaidDonationSideEffects({ db: fakeDb({ updateRows: [] }), donation: PAID, race: RACE, ipAddress: '203.0.113.7' })
-    await runPaidDonationSideEffects({ db: fakeDb(), donation: { ...PAID, contact_id: 'c1' }, race: RACE, ipAddress: '203.0.113.7' })
+    await runPaidDonationSideEffects({ db: fakeDb(), donation: { ...PAID, contact_id: 'c1' }, race: RACE })
+    findOrCreateRaceContact.mockResolvedValueOnce(null)
+    await runPaidDonationSideEffects({ db: fakeDb(), donation: PAID, race: RACE, ipAddress: '203.0.113.7' })
     expect(recordContactIp).not.toHaveBeenCalled()
   })
   it('IPLOG.1: a record that fails never costs the donor their timeline event or receipt', async () => {

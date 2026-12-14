@@ -19,8 +19,13 @@
 --     lost to a constraint nobody remembered to widen. `detail` is a short
 --     label the operator wrote (a product, offer or event name), never
 --     anything the customer typed. `source_type` and `source_id` point at the
---     row the action belongs to (a trial or offer purchase), so the contact
---     page can say whether that purchase was paid.
+--     row the action belongs to (a trial or offer purchase, a donation), so
+--     the contact page can say whether that purchase was paid. A source is on
+--     the log ONCE: the unique index on (source_type, source_id) is what the
+--     writer's "insert, ignore a duplicate" lands on, so a paid donation whose
+--     status page is read many times keeps one row. Rows with no source are
+--     not held to it (NULLs are distinct), and the index is whole, not
+--     partial, because PostgREST's on_conflict can name columns only.
 --   * Rows are deleted 365 days after `created_at` by the purge-contact-ip-log
 --     cron (its heartbeat row is migration 916).
 --
@@ -55,6 +60,7 @@ create table if not exists public.contact_ip_log (
 create index if not exists idx_contact_ip_log_contact on public.contact_ip_log (contact_id, created_at desc);
 create index if not exists idx_contact_ip_log_created on public.contact_ip_log (created_at);
 create index if not exists idx_contact_ip_log_location on public.contact_ip_log (location_id);
+create unique index if not exists uq_contact_ip_log_source on public.contact_ip_log (source_type, source_id);
 
 alter table public.contact_ip_log enable row level security;
 revoke all on public.contact_ip_log from anon, authenticated;

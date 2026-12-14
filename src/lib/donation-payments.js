@@ -241,16 +241,6 @@ async function linkDonorContact({ db, donation, race, settings, ipAddress, out }
   out.contact = 'linked'
   // Another observer stamped first and owns the event.
   if (!wonStamp) return contactId
-  // IPLOG.1 — the donor's address, on their contact's IP log: only from the
-  // observer that was handed one (the donor's own browser on the thank-you
-  // page; the provider's webhook has none) and won the stamp, so once.
-  if (ipAddress) {
-    try {
-      await recordContactIp(db, { contactId, locationId: race.location_id, action: 'donation', detail: race.name, ip: ipAddress })
-    } catch (e) {
-      logError('donation-payments', 'donor address not recorded', { errName: e?.name ?? null, donationId: donation.id })
-    }
-  }
   try {
     await emitEvent({
       db,
@@ -320,6 +310,22 @@ export async function runPaidDonationSideEffects({ db, donation, race, ipAddress
     } catch (e) {
       out.contact = 'failed'
       logError('donation-payments', 'donor contact step crashed', { err: e, donationId: donation.id })
+    }
+  }
+
+  // IPLOG.1 — the donor's address, on their contact's IP log. Only the donor's
+  // own request carries one (the thank-you page's status read: a webhook or
+  // the reconcile cron has none of theirs), and it is recorded whoever linked
+  // the contact: this read, or an observer that got there first. The log keeps
+  // one row per donation, so the page's repeated reads add nothing.
+  if (ipAddress && contactId) {
+    try {
+      await recordContactIp(db, {
+        contactId, locationId: race.location_id, action: 'donation', detail: race.name,
+        sourceType: 'donation', sourceId: donation.id, ip: ipAddress,
+      })
+    } catch (e) {
+      logError('donation-payments', 'donor address not recorded', { errName: e?.name ?? null, donationId: donation.id })
     }
   }
 

@@ -114,6 +114,33 @@ describe('recordContactIp', () => {
     expect(db.calls).toHaveLength(0)
   })
 
+  // One row per source (a purchase, a donation): the table's unique index on
+  // (source_type, source_id) and an insert that ignores a duplicate, so a
+  // caller that sees the same paid donation on every poll records it once.
+  it('records a source once, however many times it is asked', async () => {
+    const db = createFakeDb({ tables: { contact_ip_log: [] } })
+    const entry = { ...good, action: 'donation', sourceType: 'donation', sourceId: P1 }
+    expect(await recordContactIp(db, entry)).toBe(true)
+    expect(await recordContactIp(db, { ...entry, ip: '198.51.100.24' })).toBe(true)
+    expect(db.tables.contact_ip_log).toHaveLength(1)
+    expect(db.tables.contact_ip_log[0].ip_address).toBe(IP)
+  })
+
+  it('keeps every row that names no source', async () => {
+    const db = createFakeDb({ tables: { contact_ip_log: [] } })
+    await recordContactIp(db, good)
+    await recordContactIp(db, good)
+    expect(db.tables.contact_ip_log).toHaveLength(2)
+  })
+
+  it('keeps a row for each different source', async () => {
+    const db = createFakeDb({ tables: { contact_ip_log: [] } })
+    await recordContactIp(db, { ...good, action: 'purchase', sourceType: 'trial_purchase', sourceId: P1 })
+    await recordContactIp(db, { ...good, action: 'purchase', sourceType: 'trial_purchase', sourceId: P2 })
+    await recordContactIp(db, { ...good, action: 'purchase', sourceType: 'offer_purchase', sourceId: P1 })
+    expect(db.tables.contact_ip_log).toHaveLength(3)
+  })
+
   it('answers false, without throwing, when the insert fails', async () => {
     const db = createFakeDb({ tables: { contact_ip_log: [] }, errors: { contact_ip_log: { insert: { message: 'boom' } } } })
     await expect(recordContactIp(db, good)).resolves.toBe(false)
