@@ -34,6 +34,7 @@ import { emitEvent, EVENT_TYPES } from '@/lib/contact-events'
 import { resolveCharitySettings, formatCents } from '@/lib/charity-donations'
 import { sendDonationReceipt } from '@/lib/donation-receipt'
 import { logError, logWarn } from '@/lib/log'
+import { recordContactIp } from '@/lib/contact-ip-log'
 import { NOTE_AUTHOR } from '@/lib/note-author'
 
 const STRIPE_CONNECT = 'stripe_connect'
@@ -240,6 +241,16 @@ async function linkDonorContact({ db, donation, race, settings, ipAddress, out }
   out.contact = 'linked'
   // Another observer stamped first and owns the event.
   if (!wonStamp) return contactId
+  // IPLOG.1 — the donor's address, on their contact's IP log: only from the
+  // observer that was handed one (the donor's own browser on the thank-you
+  // page; the provider's webhook has none) and won the stamp, so once.
+  if (ipAddress) {
+    try {
+      await recordContactIp(db, { contactId, locationId: race.location_id, action: 'donation', detail: race.name, ip: ipAddress })
+    } catch (e) {
+      logError('donation-payments', 'donor address not recorded', { errName: e?.name ?? null, donationId: donation.id })
+    }
+  }
   try {
     await emitEvent({
       db,

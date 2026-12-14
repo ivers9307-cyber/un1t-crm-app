@@ -8,7 +8,7 @@ vi.mock('@/lib/log', () => ({ logWarn: mocks.warn, logError: vi.fn() }))
 
 import {
   TRIAL_CLIENT_DATA_KEYS, clientDataForAttribution, withoutClientData, inheritAttribution,
-  trialPurchaseConversionArgs, sendTrialPurchaseConversion, clientDataRemoval,
+  trialPurchaseConversionArgs, sendTrialPurchaseConversion, clientDataRemoval, heldClientData,
 } from './trial-purchase-conversion'
 
 const ROW = {
@@ -118,5 +118,22 @@ describe('clientDataRemoval', () => {
   })
   it('adds nothing to the stamp for a row that holds none (no attribution write at all)', () => {
     for (const row of [null, {}, { attribution: null }, { attribution: { fbc: 'x' } }]) expect(clientDataRemoval(row)).toEqual({})
+  })
+})
+
+// IPLOG.1 — the address a row still holds, for the contact's IP log.
+describe('heldClientData', () => {
+  it('reads the address and browser a row still holds', () => {
+    expect(heldClientData({ fbc: 'fb.1.1.CLICK', client_ip: '203.0.113.7', client_user_agent: 'UA' })).toEqual({ ip: '203.0.113.7', userAgent: 'UA' })
+  })
+
+  it('answers an address with no browser', () => {
+    expect(heldClientData({ client_ip: '203.0.113.7' })).toEqual({ ip: '203.0.113.7', userAgent: null })
+  })
+
+  it('answers null when the row holds no address', () => {
+    for (const attribution of [null, undefined, 'x', [], {}, { fbc: 'fb.1.1.CLICK' }, { client_user_agent: 'UA' }, { client_ip: '' }, { client_ip: 7 }]) {
+      expect(heldClientData(attribution)).toBeNull()
+    }
   })
 })

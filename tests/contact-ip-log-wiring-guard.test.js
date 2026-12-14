@@ -1,0 +1,100 @@
+// IPLOG.1 guard — which public surfaces record the address a person used, and
+// who may touch the table that holds it.
+//
+// The contact IP log (public.contact_ip_log, mig 915) is written by one
+// function, recordContactIp (src/lib/contact-ip-log.js), called once from each
+// public form and payment where the site knows who the person is. Nothing
+// fails when a call is missing: the form still works and the contact page
+// simply has no row, which nobody notices. So the list lives here.
+//
+// THE RULES
+//   1. Every surface in WIRED calls recordContactIp with its own action.
+//   2. Every action in IP_LOG_ACTIONS is used by a surface, and every action a
+//      surface uses is in IP_LOG_ACTIONS (an unlisted action is silently
+//      dropped by ipLogRow).
+//   3. The table is named in src/ only by its module and its purge cron: one
+//      writer, one reader, one deleter.
+//   4. No agent tool, and nothing in mobile/ or shared/, names the table or
+//      the module: an IP address is shown on the contact page only, to a
+//      master or an owner or manager at the row's studio.
+//
+// A new public form or payment: add its call, then its line in WIRED.
+
+import { describe, it, expect } from 'vitest'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import path from 'node:path'
+import { IP_LOG_ACTIONS } from '../src/lib/contact-ip-log.js'
+
+const ROOT = path.resolve(import.meta.dirname, '..')
+const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8')
+
+/** [file, action] — each public surface that records an address. */
+const WIRED = [
+  ['src/app/api/public/leads/route.js', 'lead_form'],
+  ['src/app/api/public/book/route.js', 'booking'],
+  ['src/app/api/public/class-booking/route.js', 'class_booking'],
+  ['src/app/api/public/events/[slug]/register/route.js', 'event_entry'],
+  ['src/app/api/public/host-list/[slug]/subscribe/route.js', 'host_list_signup'],
+  ['src/app/api/public/corp-claims/route.js', 'promo_claim'],
+  ['src/app/api/public/trial-purchases/help/route.js', 'trial_help'],
+  ['src/app/api/preferences/[token]/route.js', 'preferences'],
+  ['src/app/api/unsubscribe/[token]/route.js', 'unsubscribe'],
+  ['src/app/api/public/trial-purchases/route.js', 'purchase'],
+  ['src/lib/offer-checkout.js', 'purchase'],
+  ['src/lib/offer-purchase-paid.js', 'purchase'],
+  ['src/lib/donation-payments.js', 'donation'],
+]
+
+/** The files in src/ that may name the table. */
+const TABLE_OWNERS = new Set([
+  'src/lib/contact-ip-log.js',
+  'src/app/api/cron/purge-contact-ip-log/route.js',
+])
+
+function walk(dir, out = []) {
+  let entries
+  try { entries = readdirSync(path.join(ROOT, dir)) } catch { return out }
+  for (const name of entries) {
+    if (name === 'node_modules' || name.startsWith('.')) continue
+    const rel = `${dir}/${name}`
+    if (statSync(path.join(ROOT, rel)).isDirectory()) walk(rel, out)
+    else if (/\.(js|jsx|mjs|ts|tsx)$/.test(name)) out.push(rel)
+  }
+  return out
+}
+
+const isTest = (rel) => /\.test\.(js|jsx)$/.test(rel)
+
+describe('IPLOG.1 — every public surface records the address', () => {
+  it.each(WIRED)('%s records "%s"', (file, action) => {
+    const src = read(file)
+    expect(src, `${file} must import recordContactIp`).toMatch(/import\s*\{[^}]*\brecordContactIp\b[^}]*\}\s*from\s*'(@\/lib|\.)\/contact-ip-log'/)
+    const call = new RegExp(`recordContactIp\\(\\s*db\\s*,\\s*\\{[^}]*\\baction:\\s*'${action}'`)
+    expect(src, `${file} must call recordContactIp(db, { …, action: '${action}' })`).toMatch(call)
+  })
+
+  it('uses only listed actions, and leaves no listed action unused', () => {
+    const used = new Set(WIRED.map(([, action]) => action))
+    expect([...used].filter((a) => !Object.hasOwn(IP_LOG_ACTIONS, a))).toEqual([])
+    expect(Object.keys(IP_LOG_ACTIONS).filter((a) => !used.has(a))).toEqual([])
+  })
+
+  it('no other file in src/ calls recordContactIp without a line here', () => {
+    const listed = new Set(WIRED.map(([file]) => file))
+    const callers = walk('src').filter((rel) => !isTest(rel) && rel !== 'src/lib/contact-ip-log.js' && /\brecordContactIp\(/.test(read(rel)))
+    expect(callers.filter((rel) => !listed.has(rel))).toEqual([])
+  })
+})
+
+describe('IPLOG.1 — who may touch the table', () => {
+  it('only the module and its purge cron name contact_ip_log in src/', () => {
+    const named = walk('src').filter((rel) => !isTest(rel) && /contact_ip_log/.test(read(rel)))
+    expect(named.filter((rel) => !TABLE_OWNERS.has(rel))).toEqual([])
+  })
+
+  it('no agent tool, phone screen or shared module reads it', () => {
+    const outside = [...walk('src/lib/agent-tools'), ...walk('src/lib/mcp'), ...walk('mobile'), ...walk('shared')]
+      .filter((rel) => /contact_ip_log|contact-ip-log/.test(read(rel)))
+    expect(outside).toEqual([])
+  })
+})

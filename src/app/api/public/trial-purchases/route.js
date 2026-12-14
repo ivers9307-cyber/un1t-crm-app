@@ -29,6 +29,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { validateBody } from '@/lib/validate'
 import { findOrCreateRaceContact } from '@/lib/race-contact-linking'
 import { sanitiseVisitOrigin } from '@/lib/visit-origin'
@@ -443,6 +444,10 @@ export async function POST(request) {
     logError('trialbuy', 'purchase insert failed', { code: insErr?.code ?? null, contactId })
     return NextResponse.json({ success: false, code: 'unavailable', error: 'Could not start your purchase. Please try again.' }, { status: 500 })
   }
+  // IPLOG.1 — the address this buyer started the checkout from, on their
+  // contact's IP log, tied to the row so the contact page can say whether it
+  // was paid. Its own copy: when the row's browser details leave is unchanged. Never throws.
+  await recordContactIp(db, { contactId, locationId, action: 'purchase', detail: product.productName, sourceType: 'trial_purchase', sourceId: row.id, ...requestAddress(request) })
 
   let payment = null
   let redirectUrl = null

@@ -13,17 +13,27 @@
 // PACKCONVERT.1 — last, a class pack moves the buyer's pipeline card to
 // Converted now (placePackBuyerNow below). It runs after the receipt and never
 // throws: the board must never cost a buyer their receipt.
+//
+// IPLOG.1 — the buyer's address goes on their contact's IP log. A buyer on this
+// rail has no contact until they have paid, and the Purchase step removes the
+// address from the row, so it is read first (heldAddress) and recorded once the
+// contact is linked. Neither step throws: the log never costs a buyer anything.
 import { linkOrCreateContactForPurchase, notifyStaffOfPaidPurchase } from './sale-offers'
 import { sendOfferPurchaseEmail } from './offer-purchase-emails'
 import { sendOfferPurchaseConversion } from './offer-purchase-conversion'
 import { OFFER_CLASS_PACK_CATEGORY } from './pack-purchase-rules'
 import { placeContactNow } from './pipeline-place-now'
+import { heldClientData } from './trial-purchase-conversion'
+import { recordContactIp } from './contact-ip-log'
 import { logWarn } from './log'
 
 export async function runOfferPaidSideEffects(db, purchase) {
+  // IPLOG.1 — before the Purchase step below takes the address off the row.
+  const held = await heldAddress(db, purchase.id)
   // OFFERTRACK.1 — the Meta Purchase, once, here at the paid transition. Never throws.
   await sendOfferPurchaseConversion(db, purchase.id)
   const { contactId } = await linkOrCreateContactForPurchase(db, purchase)
+  await recordBuyerAddress(db, purchase, contactId, held)
   await notifyStaffOfPaidPurchase(db, purchase, purchase.offer || {})
   await sendOfferPurchaseEmail(db, {
     purchase: { ...purchase, contact_id: purchase.contact_id || contactId || null },
@@ -31,6 +41,33 @@ export async function runOfferPaidSideEffects(db, purchase) {
     kind: 'paid',
   })
   await placePackBuyerNow(db, purchase, contactId)
+}
+
+// IPLOG.1 — the address the buyer's row still holds, or null. Never throws: a
+// row that cannot be read records nothing and the sale carries on.
+async function heldAddress(db, purchaseId) {
+  try {
+    const { data, error } = await db.from('offer_purchases').select('attribution').eq('id', purchaseId).maybeSingle()
+    if (error) {
+      logWarn('offer-purchase-paid', 'buyer address unread; nothing goes on the IP log', { purchaseId, code: error.code ?? null })
+      return null
+    }
+    return heldClientData(data?.attribution)
+  } catch (e) {
+    logWarn('offer-purchase-paid', 'buyer address unread; nothing goes on the IP log', { purchaseId, errName: e?.name ?? null })
+    return null
+  }
+}
+
+// IPLOG.1 — one row on the buyer's IP log, tied to this purchase. Never throws.
+async function recordBuyerAddress(db, purchase, linkedContactId, held) {
+  const contactId = linkedContactId || purchase?.contact_id || null
+  if (!held || !contactId) return
+  try {
+    await recordContactIp(db, { contactId, locationId: purchase.location_id, action: 'purchase', detail: purchase.offer?.name, sourceType: 'offer_purchase', sourceId: purchase.id, ...held })
+  } catch (e) {
+    logWarn('offer-purchase-paid', 'buyer address not recorded', { purchaseId: purchase.id, errName: e?.name ?? null })
+  }
 }
 
 // PACKCONVERT.1 (Richard, 9 Dec 2026) — someone who buys a class pack moves to

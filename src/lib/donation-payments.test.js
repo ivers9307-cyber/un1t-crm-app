@@ -25,6 +25,8 @@ vi.mock('@/lib/event-comms-location', () => ({ resolveEventCommsLocation: vi.fn(
 vi.mock('@/lib/transactional-consent', () => ({ checkTransactionalConsent: vi.fn(async () => ({ allowed: true, reason: null })) }))
 vi.mock('@/lib/postmark', () => ({ sendTransactionalEmail: vi.fn(async () => ({ messageId: 'm1' })) }))
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn() }))
+// IPLOG.1 — the donor's address goes on their contact's IP log (its module is tested beside it).
+vi.mock('@/lib/contact-ip-log', () => ({ recordContactIp: vi.fn(async () => true) }))
 
 const { paymentsFor } = await import('@/lib/payments')
 const { resolvePaymentProvider, hostCanTakePayments } = await import('@/lib/event-hosts')
@@ -34,6 +36,7 @@ const { applyFormMarketingConsent } = await import('@/lib/marketing-consent')
 const { emitEvent } = await import('@/lib/contact-events')
 const { sendTransactionalEmail } = await import('@/lib/postmark')
 const { logError, logWarn } = await import('@/lib/log')
+const { recordContactIp } = await import('@/lib/contact-ip-log')
 const {
   DONATION_COLS, createDonationPayment, resolveDonationByRef, markDonationPaymentStatus,
   markDonationRefunded, runPaidDonationSideEffects,
@@ -282,6 +285,25 @@ describe('runPaidDonationSideEffects', () => {
       metadata: { amount_cents: 2500, currency: 'EUR', charity: 'MS Ireland', event_name: 'Hatch 5K' },
     })
     expect(r.contact).toBe('linked')
+  })
+  it('IPLOG.1: the observer that won the stamp records the address it was handed, at the event\'s studio', async () => {
+    const db = fakeDb()
+    await runPaidDonationSideEffects({ db, donation: PAID, race: RACE, ipAddress: '203.0.113.7' })
+    expect(recordContactIp).toHaveBeenCalledTimes(1)
+    expect(recordContactIp).toHaveBeenCalledWith(db, { contactId: 'c-new', locationId: 'L1', action: 'donation', detail: 'Hatch 5K', ip: '203.0.113.7' })
+  })
+  it('IPLOG.1: nothing is recorded with no address (the webhook), when another observer won the stamp, or when the contact was already linked', async () => {
+    await runPaidDonationSideEffects({ db: fakeDb(), donation: PAID, race: RACE, ipAddress: null })
+    await runPaidDonationSideEffects({ db: fakeDb({ updateRows: [] }), donation: PAID, race: RACE, ipAddress: '203.0.113.7' })
+    await runPaidDonationSideEffects({ db: fakeDb(), donation: { ...PAID, contact_id: 'c1' }, race: RACE, ipAddress: '203.0.113.7' })
+    expect(recordContactIp).not.toHaveBeenCalled()
+  })
+  it('IPLOG.1: a record that fails never costs the donor their timeline event or receipt', async () => {
+    recordContactIp.mockRejectedValueOnce(new Error('boom'))
+    const r = await runPaidDonationSideEffects({ db: fakeDb(), donation: PAID, race: RACE, ipAddress: '203.0.113.7' })
+    expect(r.contact).toBe('linked')
+    expect(emitEvent).toHaveBeenCalledTimes(1)
+    expect(sendTransactionalEmail).toHaveBeenCalledTimes(1)
   })
   it('winning the contact stamp writes one timeline note: amount, charity and event name', async () => {
     const db = fakeDb()

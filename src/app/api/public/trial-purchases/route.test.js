@@ -18,9 +18,11 @@ const mocks = vi.hoisted(() => ({
   rateLimit: vi.fn(), contact: vi.fn(), payment: vi.fn(), capi: vi.fn(), consent: vi.fn(), deal: vi.fn(), tag: vi.fn(),
   read: vi.fn(), inserted: vi.fn(), updated: vi.fn(),
   ensureAccount: vi.fn(), checkout: vi.fn(), legal: vi.fn(), baseUrl: vi.fn(), alert: vi.fn(),
-  chosen: vi.fn(), reuse: vi.fn(),
+  chosen: vi.fn(), reuse: vi.fn(), ipLog: vi.fn(),
   state: null,
 }))
+// IPLOG.1 — the buyer's address goes on their contact's IP log (its module is tested beside it).
+vi.mock('@/lib/contact-ip-log', () => ({ recordContactIp: mocks.ipLog, requestAddress: () => ({ ip: '203.0.113.7', userAgent: 'UA/1' }) }))
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: mocks.rateLimit, getClientIp: () => '1.2.3.4', rateLimitResponse: () => new Response('rate', { status: 429 }) }))
 vi.mock('@/lib/race-contact-linking', () => ({ findOrCreateRaceContact: mocks.contact }))
 vi.mock('@/lib/trial-purchase-payments', () => ({ createTrialPurchasePayment: mocks.payment, findReusableTrialCheckout: mocks.reuse }))
@@ -300,6 +302,23 @@ describe('POST /api/public/trial-purchases', () => {
       eventName: 'InitiateCheckout', eventId: 'trialcheckout-lead-abcdefgh', locationId: 'loc1', value: 39, currency: 'EUR', contentType: 'product', externalId: 'c1',
     }))
     expect(mocks.capi).toHaveBeenCalledTimes(2)
+  })
+  it('IPLOG.1: a started checkout records the address against the new purchase row; a failed insert records nothing', async () => {
+    expect((await POST(req(BODY))).status).toBe(200)
+    expect(mocks.ipLog).toHaveBeenCalledTimes(1)
+    expect(mocks.ipLog).toHaveBeenCalledWith(expect.anything(), {
+      contactId: 'c1', locationId: 'loc1', action: 'purchase', detail: '2 Week Trial',
+      sourceType: 'trial_purchase', sourceId: 'tp1', ip: '203.0.113.7', userAgent: 'UA/1',
+    })
+    mocks.ipLog.mockClear()
+    mocks.inserted.mockResolvedValueOnce({ data: null, error: { code: '23505', message: 'x' } })
+    expect((await POST(req(BODY))).status).toBe(500)
+    expect(mocks.ipLog).not.toHaveBeenCalled()
+  })
+  it('IPLOG.1: the checkout still opens when the record fails', async () => {
+    mocks.ipLog.mockResolvedValueOnce(false)
+    expect((await POST(req(BODY))).status).toBe(200)
+    expect(mocks.payment).toHaveBeenCalledTimes(1)
   })
   it('502s when the provider checkout cannot be opened, and a failed lead capture is a 500', async () => {
     mocks.payment.mockRejectedValue(new Error('revolut down'))

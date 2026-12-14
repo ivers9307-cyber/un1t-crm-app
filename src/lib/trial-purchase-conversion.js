@@ -48,6 +48,20 @@ export function withoutClientData(attribution) {
   return out
 }
 
+/**
+ * IPLOG.1 — the address and browser a row still holds, for the contact's IP
+ * log (src/lib/contact-ip-log.js); null when it holds no address. A reader
+ * only: when the details leave the row is unchanged.
+ * @param {unknown} attribution
+ * @returns {{ ip: string, userAgent: string|null } | null}
+ */
+export function heldClientData(attribution) {
+  if (!attribution || typeof attribution !== 'object' || Array.isArray(attribution)) return null
+  const { client_ip: ip, client_user_agent: userAgent } = /** @type {Record<string, unknown>} */ (attribution)
+  if (typeof ip !== 'string' || !ip) return null
+  return { ip, userAgent: typeof userAgent === 'string' && userAgent ? userAgent : null }
+}
+
 // The first-touch values a later attempt takes from the buyer's earlier row
 // when it arrived without them (a retry after a cancelled checkout has no
 // fbclid in its URL). Never the browser details: those are the request's own.
