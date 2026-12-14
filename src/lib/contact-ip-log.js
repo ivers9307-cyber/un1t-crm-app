@@ -45,6 +45,16 @@ export const IP_LOG_ACTIONS = Object.freeze({
   donation: 'Made a donation',
 })
 
+/**
+ * The same actions by name (IP_LOG_ACTION.PREFERENCES === 'preferences'), for
+ * a file that also writes consent_log: no bare `action:` word is allowed there
+ * (src/lib/consent-actions.test.js), so it names its action through this.
+ * @type {Readonly<Record<Uppercase<keyof typeof IP_LOG_ACTIONS>, keyof typeof IP_LOG_ACTIONS>>}
+ */
+export const IP_LOG_ACTION = /** @type {any} */ (Object.freeze(
+  Object.fromEntries(Object.keys(IP_LOG_ACTIONS).map((key) => [key.toUpperCase(), key])),
+))
+
 /** How long a row is kept (the owner's call, 14 Dec 2026). */
 export const IP_LOG_RETENTION_DAYS = 365
 /** Rows the contact page shows, newest first. */

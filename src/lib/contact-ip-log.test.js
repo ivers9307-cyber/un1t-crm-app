@@ -15,7 +15,7 @@ import { createFakeDb } from '../../tests/helpers/fake-db.js'
 vi.mock('./log', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.fn() }))
 
 import {
-  IP_LOG_ACTIONS, IP_LOG_RETENTION_DAYS, IP_LOG_CARD_ROWS,
+  IP_LOG_ACTIONS, IP_LOG_ACTION, IP_LOG_RETENTION_DAYS, IP_LOG_CARD_ROWS,
   requestAddress, ipLogRow, recordContactIp, ipLogStudiosFor, loadContactIpLog, loadContactIpLogFor, ipLogLabel,
 } from './contact-ip-log'
 
@@ -40,6 +40,16 @@ describe('the fixed values', () => {
       'booking', 'class_booking', 'donation', 'event_entry', 'host_list_signup', 'lead_form',
       'preferences', 'promo_claim', 'purchase', 'trial_help', 'unsubscribe',
     ])
+  })
+})
+
+describe('IP_LOG_ACTION', () => {
+  it('names every action once, in capitals, for a file that may not write a bare action word', () => {
+    expect(IP_LOG_ACTION.PREFERENCES).toBe('preferences')
+    expect(IP_LOG_ACTION.UNSUBSCRIBE).toBe('unsubscribe')
+    expect(Object.values(IP_LOG_ACTION).sort()).toEqual(Object.keys(IP_LOG_ACTIONS).sort())
+    for (const [name, key] of Object.entries(IP_LOG_ACTION)) expect(name).toBe(key.toUpperCase())
+    expect(Object.isFrozen(IP_LOG_ACTION)).toBe(true)
   })
 })
 

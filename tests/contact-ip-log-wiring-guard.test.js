@@ -19,6 +19,11 @@
 //      master or an owner or manager at the row's studio.
 //
 // A new public form or payment: add its call, then its line in WIRED.
+//
+// A call names its action as the word itself (action: 'lead_form') or through
+// the module's constant (action: IP_LOG_ACTION.LEAD_FORM). The constant is for
+// a file that also writes consent_log: src/lib/consent-actions.test.js allows
+// no bare `action:` word there, and that guard is not relaxed for this one.
 
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -69,7 +74,7 @@ describe('IPLOG.1 — every public surface records the address', () => {
   it.each(WIRED)('%s records "%s"', (file, action) => {
     const src = read(file)
     expect(src, `${file} must import recordContactIp`).toMatch(/import\s*\{[^}]*\brecordContactIp\b[^}]*\}\s*from\s*'(@\/lib|\.)\/contact-ip-log'/)
-    const call = new RegExp(`recordContactIp\\(\\s*db\\s*,\\s*\\{[^}]*\\baction:\\s*'${action}'`)
+    const call = new RegExp(`recordContactIp\\(\\s*db\\s*,\\s*\\{[^}]*\\baction:\\s*(?:'${action}'|IP_LOG_ACTION\\.${action.toUpperCase()}\\b)`)
     expect(src, `${file} must call recordContactIp(db, { …, action: '${action}' })`).toMatch(call)
   })
 
