@@ -39,6 +39,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { validateBody } from '@/lib/validate'
 import { uuidLike } from '@/lib/schemas'
 import { verifyEntryManageTokenFromEnv } from '@/lib/entry-manage-tokens'
@@ -115,6 +116,11 @@ export async function POST(request, props) {
     customer: true,
   })
   if (!checked.ok) return refusal(checked.error)
+
+  // IPLOG.1 — the address the change was asked from, on the entry holder's IP
+  // log, once the rules accept it: the move is then made here, or after the
+  // difference is paid, so the row says what was asked. Never throws.
+  await recordContactIp(db, { contactId: reg.contact_id, locationId: reg.race?.location_id, action: 'entry_move', detail: reg.race?.name, ...requestAddress(request) })
 
   const actor = { type: 'customer', id: reg.contact_id || null, name: entryLeadName({ registration: reg }) || 'Customer' }
 

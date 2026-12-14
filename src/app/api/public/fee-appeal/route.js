@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase'
 import { validateBody } from '@/lib/validate'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { submitAppeal, hashAppealToken, APPEAL_REASONS } from '@/lib/class-fees-member'
 import { logError } from '@/lib/log'
 
@@ -35,6 +36,10 @@ export async function POST(request) {
   try {
     const r = await submitAppeal(db, { token, reason, text })
     if (!r.ok) return NextResponse.json({ success: false, error: CLOSED }, { status: 404 })
+    // IPLOG.1 — the address the appeal was sent from, on the member's IP log:
+    // once, for the appeal that held the fee (a repeat of one already made
+    // names nobody, so it writes nothing). Never throws.
+    await recordContactIp(db, { contactId: r.contactId, locationId: r.locationId, action: 'fee_appeal', ...requestAddress(request) })
     return NextResponse.json({ success: true, data: { appealed: true } })
   } catch (err) {
     logError('class-fees', 'appeal submit failed', { code: err?.code ?? null })

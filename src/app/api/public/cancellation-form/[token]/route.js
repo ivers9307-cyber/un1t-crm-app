@@ -20,6 +20,7 @@
 import { NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
 import { getClientIp, checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { validateBody } from '@/lib/validate'
 import { guardBeforeTokenLookup, penaliseInvalidToken, guardResolvedToken } from '@/lib/consent-token-guard'
 import { getLocationBranding } from '@/lib/location-branding'
@@ -171,6 +172,9 @@ export async function POST(request, props) {
   }
 
   await attachRequest(db, link.id, row.id)
+  // IPLOG.1 — the address the request was sent from, on the contact's IP log,
+  // once it is filed. Never throws.
+  await recordContactIp(db, { contactId: contact.id, locationId: link.location_id, action: 'membership_form', ...requestAddress(request) })
   await notifyAgentApprovalRequest(db, {
     requestId: row.id,
     locationId: link.location_id,

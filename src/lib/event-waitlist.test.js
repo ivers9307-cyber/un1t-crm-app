@@ -122,6 +122,8 @@ describe('joinWaitlist', () => {
     const db = joinDb()
     const r = await joinWaitlist(db, { race: RACE, name: ' Ann Example ', email: ' Ann@Example.TEST ', phone: '0870000000', headcount: 2, consent: true, ip: '1.2.3.4' })
     expect(r.created).toBe(true)
+    // IPLOG.1: the answer names the contact and their studio, for the route's IP log.
+    expect(r).toMatchObject({ contactId: 'c1', contactLocationId: 'L1' })
     const ins = db.queries.find((q) => q.action === 'insert')
     expect(ins.payload).toMatchObject({ race_event_id: 'e1', location_id: 'L1', email: 'ann@example.test', name: 'Ann Example', phone: '0870000000', headcount: 2, contact_id: 'c1', marketing_consent: true, source: 'public' })
     expect(findOrCreateRaceContact).toHaveBeenCalledWith(expect.objectContaining({ locationId: 'L1', email: 'ann@example.test', insertFields: {} }))
@@ -133,8 +135,9 @@ describe('joinWaitlist', () => {
 
   it('a host event places the contact at the org master, exempt from automations (the register route\'s flags)', async () => {
     const db = joinDb({ host: { id: 'h1', organization_id: 'o1', anchor_location_id: 'L-anchor' } })
-    await joinWaitlist(db, { race: { ...RACE, host_id: 'h1' }, name: 'Ann', email: 'ann@example.test' })
+    const r = await joinWaitlist(db, { race: { ...RACE, host_id: 'h1' }, name: 'Ann', email: 'ann@example.test' })
     expect(findOrCreateRaceContact).toHaveBeenCalledWith(expect.objectContaining({ locationId: 'L-master', insertFields: { automations_exempt: true } }))
+    expect(r).toMatchObject({ contactId: 'c1', contactLocationId: 'L-master' })
   })
 
   it('no consent answer means no consent write', async () => {

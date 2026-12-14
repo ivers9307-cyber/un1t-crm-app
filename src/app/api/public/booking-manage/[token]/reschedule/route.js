@@ -24,6 +24,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { validateBody } from '@/lib/validate'
 import { bookingChangeState, rescheduleBookingByCustomer } from '@/lib/booking-self-service'
 import { refusal, resolveManagedBooking } from '../_shared'
@@ -58,6 +59,8 @@ export async function POST(request, props) {
     booking, date: validation.data.booking_date, startTime: validation.data.start_time, zone,
   })
   if (!moved.ok) return refusal(moved.code, { studioName })
+  // IPLOG.1 — the address the booking was moved from, on the contact's IP log. Never throws.
+  await recordContactIp(db, { contactId: booking.contact_id, locationId: booking.location_id, action: 'booking_move', detail: booking.event_types?.name, ...requestAddress(request) })
 
   const sent = Array.isArray(moved.confirmation?.sent) ? moved.confirmation.sent : []
   return NextResponse.json({

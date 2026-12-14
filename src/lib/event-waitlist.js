@@ -405,7 +405,8 @@ export async function joinWaitlist(db, { race, name, email, phone = null, headco
   }
 
   if (created || rejoined) await sendWaitlistJoinedEmail(db, { race, row })
-  return { row, created, rejoined }
+  // IPLOG.1: the contact and their studio, for the public route's IP log.
+  return { row, created, rejoined, contactId, contactLocationId }
 }
 
 /**

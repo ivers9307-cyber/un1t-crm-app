@@ -35,9 +35,10 @@ describe('the fixed values', () => {
     expect(IP_LOG_CARD_ROWS).toBe(50)
   })
 
-  it('names every action the plan lists', () => {
+  it('names every action, and nothing else', () => {
     expect(Object.keys(IP_LOG_ACTIONS).sort()).toEqual([
-      'booking', 'class_booking', 'donation', 'event_entry', 'host_list_signup', 'lead_form',
+      'booking', 'booking_cancel', 'booking_move', 'class_booking', 'donation', 'entry_move', 'event_entry',
+      'event_waitlist', 'fee_appeal', 'host_list_signup', 'host_list_unsubscribe', 'lead_form', 'membership_form',
       'preferences', 'promo_claim', 'purchase', 'trial_help', 'unsubscribe',
     ])
   })
@@ -274,6 +275,18 @@ describe('ipLogLabel', () => {
   // These three are recorded when the form arrives and the person is known,
   // before the route decides (a full class, a used promo code, an entry already
   // made): the label says what the person did, never an outcome it cannot know.
+  it('names every public form a person can send', () => {
+    expect(IP_LOG_ACTIONS).toMatchObject({
+      membership_form: 'Submitted a cancel or pause form',
+      fee_appeal: 'Appealed a class fee',
+      event_waitlist: 'Joined an event waitlist',
+      booking_cancel: 'Cancelled a booking',
+      booking_move: 'Moved a booking',
+      entry_move: 'Submitted an event entry change',
+      host_list_unsubscribe: 'Left a mailing list',
+    })
+  })
+
   it('calls a form a form, not its outcome', () => {
     expect(IP_LOG_ACTIONS.class_booking).toBe('Submitted a class booking form')
     expect(IP_LOG_ACTIONS.event_entry).toBe('Submitted an event entry form')

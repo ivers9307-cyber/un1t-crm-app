@@ -47,6 +47,13 @@ export const IP_LOG_ACTIONS = Object.freeze({
   trial_help: 'Asked for help with a trial',
   preferences: 'Changed their preferences',
   unsubscribe: 'Unsubscribed',
+  host_list_unsubscribe: 'Left a mailing list',
+  membership_form: 'Submitted a cancel or pause form',
+  fee_appeal: 'Appealed a class fee',
+  event_waitlist: 'Joined an event waitlist',
+  booking_cancel: 'Cancelled a booking',
+  booking_move: 'Moved a booking',
+  entry_move: 'Submitted an event entry change',
   purchase: 'Started checkout',
   donation: 'Made a donation',
 })
