@@ -2,6 +2,7 @@ import { createServerClient } from '@/lib/supabase'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { validateBody } from '@/lib/validate'
 import { consentActionFor } from '@/lib/consent-actions'
 import { propagateOptOut } from '@/lib/consent-propagation'
@@ -204,6 +205,8 @@ export async function PUT(request, props) {
     if (result.changed.length === 0) {
       return NextResponse.json({ success: true, message: 'No changes' })
     }
+    // IPLOG.1 — the address the person changed this studio's preferences from. Never throws.
+    await recordContactIp(db, { contactId: pref.contact_id, locationId: body.locationId, action: 'preferences', ...requestAddress(request) })
     return NextResponse.json({ success: true, message: 'Preferences updated' })
   }
 
@@ -285,6 +288,10 @@ export async function PUT(request, props) {
       })
     }
   }
+
+  // IPLOG.1 — the address the person changed their preferences from, on their
+  // contact's IP log at the contact's own studio. Never throws.
+  await recordContactIp(db, { contactId: pref.contact_id, locationId: pref.contacts?.location_id, action: 'preferences', ...requestAddress(request) })
 
   // DUPEUNSUB.1 — best-effort, after the person's own change is durable.
   // Only the channels that went FALSE: an opt-IN must never propagate — it

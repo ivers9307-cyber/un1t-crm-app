@@ -20,6 +20,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { validateBody } from '@/lib/validate'
 import { findOrCreateRaceContactWithOutcome } from '@/lib/race-contact-linking'
 import { applyOfferFormConsent } from '@/lib/offer-form-consent'
@@ -338,6 +339,8 @@ export async function POST(request) {
   // whatever source it already has.
   const { contactId, created: contactCreated } = await findOrCreateRaceContactWithOutcome({ db, locationId, email: b.email.toLowerCase(), name, phone: b.phone, restrictToOrg: true, insertFields: { source: 'class_booking' } })
   if (!contactId) return NextResponse.json({ success: false, error: 'Could not capture your details. Please try again.' }, { status: 500 })
+  // IPLOG.1 — the address this person used, on their contact's IP log. Never throws.
+  await recordContactIp(db, { contactId, locationId, action: 'class_booking', detail: chosen?.name, ...requestAddress(request) })
 
   try { await db.from('contacts').update({ lead_source: leadSource }).eq('id', contactId).is('lead_source', null) } catch (e) { logWarn('classbook', 'lead_source failed', { err: e }) }
   // FUNNEL.5 — LAST-touch alongside first-touch. The line above is

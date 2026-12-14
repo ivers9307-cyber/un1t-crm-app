@@ -10,8 +10,11 @@ const m = vi.hoisted(() => ({
   reads: {}, readErrors: {}, inserted: vi.fn(), updates: [],
   creditLast: vi.fn(),
   gElig: vi.fn(), gFulfil: vi.fn(), gPlan: vi.fn(), gCreds: vi.fn(), promoRead: vi.fn(), promoRows: [],
-  owPicks: vi.fn(), owInsert: vi.fn(), promoList: vi.fn(),
+  owPicks: vi.fn(), owInsert: vi.fn(), promoList: vi.fn(), ipLog: vi.fn(),
 }))
+// IPLOG.1 — the address goes on the contact's IP log through its own module
+// (tested beside it); here it is a stand-in, so `m.inserted` sees claim rows only.
+vi.mock('@/lib/contact-ip-log', () => ({ recordContactIp: m.ipLog, requestAddress: () => ({ ip: '203.0.113.7', userAgent: 'UA/1' }) }))
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: m.rateLimit, getClientIp: () => '1.2.3.4', rateLimitResponse: () => new Response('rate', { status: 429 }) }))
 // MOBILEFUNNEL.1 — the route reads the outcome form; `m.created` says whether this POST made the contact.
 vi.mock('@/lib/race-contact-linking', () => ({ findOrCreateRaceContact: m.contact, findOrCreateRaceContactWithOutcome: async (a) => ({ contactId: await m.contact(a), created: m.created === true }) }))
@@ -204,6 +207,15 @@ describe('POST /api/public/corp-claims', () => {
     const { status, json } = await call({ ...BODY, promo: 'nope' })
     expect([status, json.code]).toEqual([400, 'not_available'])
     expect(m.contact).not.toHaveBeenCalled()
+  })
+
+  it('IPLOG.1: a claim records the address the person used, at the promo\'s studio; a refused one records nothing', async () => {
+    await call()
+    expect(m.ipLog).toHaveBeenCalledTimes(1)
+    expect(m.ipLog).toHaveBeenCalledWith(expect.anything(), { contactId: 'c-1', locationId: LOC, action: 'promo_claim', ip: '203.0.113.7', userAgent: 'UA/1' })
+    m.ipLog.mockClear()
+    await call({ ...BODY, promo: 'nope' })
+    expect(m.ipLog).not.toHaveBeenCalled()
   })
 
   it('writes off at the studio: 400 not_available, nothing captured', async () => {

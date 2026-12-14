@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { validateBody, uuidLike } from '@/lib/validate'
 import { validateCustomResponses } from '@/lib/booking-validation'
 import { logWarn, logError } from '@/lib/log'
@@ -215,6 +216,9 @@ export async function POST(request) {
   // UTMSOURCE.1 — first-touch utm_source / utm_medium (mig 837). Before the ad
   // stamp below, which sets attributed_at for this same visit. Never throws.
   if (data?.contact_id) await stampFirstTouchSource(db, data.contact_id, body.attribution, { module: 'book' })
+
+  // IPLOG.1 — the address this person used, on their contact's IP log. Never throws.
+  if (data?.contact_id) await recordContactIp(db, { contactId: data.contact_id, locationId: event.location_id, action: 'booking', detail: event.name, ...requestAddress(request) })
 
   // ADS-REPORT.2 — first-touch ad-click attribution (stamp-if-null). Marketing
   // params are low-trust: sanitised + length-capped. Only stamp when a real ad

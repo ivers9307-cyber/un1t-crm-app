@@ -37,6 +37,7 @@ import { getLocationOrgBrandName } from '@/lib/location-branding'
 import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { validateBody } from '@/lib/validate'
 import { validateTeamRoster, computeTeamPricing } from '@/lib/member-validation'
 import { applyTierPricing } from '@/lib/pricing-tiers'
@@ -334,6 +335,8 @@ export async function POST(request, props) {
     if (!contactId) {
       return NextResponse.json({ success: false, error: 'Could not capture your details. Please try again.' }, { status: 500 })
     }
+    // IPLOG.1 — the address this person used, on their contact's IP log. Never throws.
+    await recordContactIp(db, { contactId, locationId: contactLocationId, action: 'event_entry', detail: race.name, ...requestAddress(request) })
 
     // Marketing consent (best-effort, same as the main path).
     try {
@@ -556,6 +559,9 @@ export async function POST(request, props) {
       error: 'Could not create captain contact.',
     }, { status: 500 })
   }
+  // IPLOG.1 — the address the person entering used, on their contact's IP log
+  // (the captain: a roster member someone else typed in is never recorded). Never throws.
+  await recordContactIp(db, { contactId: captainContactId, locationId: contactLocationId, action: 'event_entry', detail: race.name, ...requestAddress(request) })
 
   // Re-book handling moved BELOW, after the team is resolved — the real
   // uniqueness is (race_event_id, team_id), so we key the resume/replace
