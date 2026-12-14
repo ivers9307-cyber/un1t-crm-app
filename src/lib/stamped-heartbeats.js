@@ -79,6 +79,7 @@ export const STAMPED_HEARTBEATS = Object.freeze([
   'publish-hyrox-board',
   'purge-agent-decisions',
   'purge-agent-runs',
+  'purge-contact-ip-log',
   'purge-event-page-views',
   'purge-glofox-webhook-events',
   'purge-mcp-tool-calls',
