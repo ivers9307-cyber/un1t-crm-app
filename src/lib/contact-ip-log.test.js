@@ -1,0 +1,212 @@
+// IPLOG.1 — the contact IP log: what is written, what is refused, who may
+// read which studio's rows, and what the card calls a row.
+//
+// WHAT IT MUST DO:
+//   • write nothing for an address that is missing, 'unknown' or too long, for
+//     a missing contact or studio, or for an action that is not on the list;
+//   • never throw and never fail its caller, whatever the database does;
+//   • hand a viewer only the rows of the studios they are an owner or manager
+//     at (a master: every studio; anyone else: nothing is read);
+//   • call a purchase "Paid" only when its own row says it was paid.
+
+import { describe, it, expect, vi } from 'vitest'
+import { createFakeDb } from '../../tests/helpers/fake-db.js'
+
+vi.mock('./log', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.fn() }))
+
+import {
+  IP_LOG_ACTIONS, IP_LOG_RETENTION_DAYS, IP_LOG_CARD_ROWS,
+  requestAddress, ipLogRow, recordContactIp, ipLogStudiosFor, loadContactIpLog, ipLogLabel,
+} from './contact-ip-log'
+
+const C1 = 'cccccccc-0000-4000-8000-000000000001'
+const C2 = 'cccccccc-0000-4000-8000-000000000002'
+const S1 = 'a0000000-0000-4000-8000-00000000000a'
+const S2 = 'd0000000-0000-4000-8000-00000000000d'
+const P1 = 'bbbbbbbb-0000-4000-8000-000000000001'
+const P2 = 'bbbbbbbb-0000-4000-8000-000000000002'
+const IP = '203.0.113.7'
+
+const good = { contactId: C1, locationId: S1, action: 'lead_form', ip: IP }
+
+describe('the fixed values', () => {
+  it('keeps a row for 365 days and shows 50 on the card', () => {
+    expect(IP_LOG_RETENTION_DAYS).toBe(365)
+    expect(IP_LOG_CARD_ROWS).toBe(50)
+  })
+
+  it('names every action the plan lists', () => {
+    expect(Object.keys(IP_LOG_ACTIONS).sort()).toEqual([
+      'booking', 'class_booking', 'donation', 'event_entry', 'host_list_signup', 'lead_form',
+      'preferences', 'promo_claim', 'purchase', 'trial_help', 'unsubscribe',
+    ])
+  })
+})
+
+describe('requestAddress', () => {
+  it('reads the address the hosting platform saw, and the browser', () => {
+    const request = new Request('https://x.test/', {
+      headers: { 'x-vercel-forwarded-for': IP, 'x-forwarded-for': '198.51.100.24', 'user-agent': 'UA/1' },
+    })
+    expect(requestAddress(request)).toEqual({ ip: IP, userAgent: 'UA/1' })
+  })
+
+  it('says unknown and no browser when the request carries neither', () => {
+    expect(requestAddress(new Request('https://x.test/'))).toEqual({ ip: 'unknown', userAgent: null })
+  })
+})
+
+describe('ipLogRow', () => {
+  it('builds the row for a known person, studio, action and address', () => {
+    expect(ipLogRow({ ...good, userAgent: 'UA/1', detail: '14 day trial', sourceType: 'trial_purchase', sourceId: P1 })).toEqual({
+      contact_id: C1, location_id: S1, action: 'lead_form', ip_address: IP,
+      user_agent: 'UA/1', detail: '14 day trial', source_type: 'trial_purchase', source_id: P1,
+    })
+  })
+
+  it.each([
+    ['an unknown address', { ip: 'unknown' }],
+    ['an empty address', { ip: '' }],
+    ['no address', { ip: null }],
+    ['an address over 64 characters', { ip: '1'.repeat(65) }],
+    ['text that is not an address', { ip: '<b>203.0.113.7</b>' }],
+    ['no contact', { contactId: null }],
+    ['no studio', { locationId: null }],
+    ['an action that is not on the list', { action: 'nope' }],
+  ])('writes nothing for %s', (_name, patch) => {
+    expect(ipLogRow({ ...good, ...patch })).toBeNull()
+  })
+
+  it('cuts a long browser string to 512 characters and a long label to 200', () => {
+    const row = ipLogRow({ ...good, userAgent: 'u'.repeat(600), detail: 'd'.repeat(300) })
+    expect(row.user_agent).toHaveLength(512)
+    expect(row.detail).toHaveLength(200)
+  })
+
+  it('stores no browser and no label when it is given blank ones', () => {
+    const row = ipLogRow({ ...good, userAgent: '   ', detail: '' })
+    expect(row.user_agent).toBeNull()
+    expect(row.detail).toBeNull()
+  })
+})
+
+describe('recordContactIp', () => {
+  it('writes one row and says so', async () => {
+    const db = createFakeDb({ tables: { contact_ip_log: [] } })
+    expect(await recordContactIp(db, { ...good, userAgent: 'UA/1' })).toBe(true)
+    expect(db.tables.contact_ip_log).toHaveLength(1)
+    expect(db.tables.contact_ip_log[0]).toMatchObject({ contact_id: C1, location_id: S1, action: 'lead_form', ip_address: IP, user_agent: 'UA/1' })
+  })
+
+  it('writes nothing, and asks the database nothing, for an unknown address', async () => {
+    const db = createFakeDb({ tables: { contact_ip_log: [] } })
+    expect(await recordContactIp(db, { ...good, ip: 'unknown' })).toBe(false)
+    expect(db.calls).toHaveLength(0)
+  })
+
+  it('answers false, without throwing, when the insert fails', async () => {
+    const db = createFakeDb({ tables: { contact_ip_log: [] }, errors: { contact_ip_log: { insert: { message: 'boom' } } } })
+    await expect(recordContactIp(db, good)).resolves.toBe(false)
+  })
+
+  it('answers false, without throwing, when the client itself throws', async () => {
+    const db = { from() { throw new Error('no client') } }
+    await expect(recordContactIp(db, good)).resolves.toBe(false)
+  })
+})
+
+describe('ipLogStudiosFor', () => {
+  it('lets a master read every studio', () => {
+    expect(ipLogStudiosFor({ profileRole: 'master', rolesByLocation: {} })).toBeNull()
+  })
+
+  it('gives an owner or manager only the studios they hold that role at', () => {
+    expect(ipLogStudiosFor({ rolesByLocation: { [S1]: 'manager', [S2]: 'staff', s3: 'head_coach', s4: 'owner' } }).sort())
+      .toEqual([S1, 's4'].sort())
+  })
+
+  it('gives staff, a head coach and a signed-out viewer nothing', () => {
+    expect(ipLogStudiosFor({ rolesByLocation: { [S1]: 'staff', [S2]: 'head_coach' } })).toEqual([])
+    expect(ipLogStudiosFor(null)).toEqual([])
+  })
+})
+
+describe('loadContactIpLog', () => {
+  const rows = [
+    { id: 'r1', contact_id: C1, location_id: S1, action: 'lead_form', ip_address: IP, created_at: '2026-12-01T10:00:00Z' },
+    { id: 'r2', contact_id: C1, location_id: S2, action: 'class_booking', ip_address: '198.51.100.24', created_at: '2026-12-02T10:00:00Z' },
+    { id: 'r3', contact_id: C1, location_id: S1, action: 'purchase', detail: '14 day trial', ip_address: IP, source_type: 'trial_purchase', source_id: P1, created_at: '2026-12-03T10:00:00Z' },
+    { id: 'r4', contact_id: C1, location_id: S1, action: 'purchase', detail: '14 day trial', ip_address: IP, source_type: 'trial_purchase', source_id: P2, created_at: '2026-12-04T10:00:00Z' },
+    { id: 'r5', contact_id: C2, location_id: S1, action: 'lead_form', ip_address: '198.51.100.99', created_at: '2026-12-05T10:00:00Z' },
+  ]
+  const seed = () => createFakeDb({
+    tables: {
+      contact_ip_log: rows.map((r) => ({ ...r })),
+      trial_purchases: [{ id: P1, paid_at: '2026-12-03T10:05:00Z' }, { id: P2, paid_at: null }],
+      offer_purchases: [],
+    },
+  })
+
+  it('gives a studio\'s manager that studio\'s rows for the contact, newest first', async () => {
+    const out = await loadContactIpLog(seed(), { contactId: C1, studioIds: [S1] })
+    expect(out.error).toBe(false)
+    expect(out.rows.map((r) => r.id)).toEqual(['r4', 'r3', 'r1'])
+  })
+
+  it('gives a master every studio\'s rows for the contact', async () => {
+    const out = await loadContactIpLog(seed(), { contactId: C1, studioIds: null })
+    expect(out.rows.map((r) => r.id)).toEqual(['r4', 'r3', 'r2', 'r1'])
+  })
+
+  it('reads nothing at all for a viewer with no studio', async () => {
+    const db = seed()
+    const out = await loadContactIpLog(db, { contactId: C1, studioIds: [] })
+    expect(out).toEqual({ rows: [], error: false })
+    expect(db.calls).toHaveLength(0)
+  })
+
+  it('calls a purchase paid only when its own row has a paid time', async () => {
+    const out = await loadContactIpLog(seed(), { contactId: C1, studioIds: [S1] })
+    const paid = Object.fromEntries(out.rows.map((r) => [r.id, r.paid]))
+    expect(paid).toEqual({ r4: false, r3: true, r1: null })
+  })
+
+  it('hands back no browser string and no source pointer', async () => {
+    const out = await loadContactIpLog(seed(), { contactId: C1, studioIds: [S1] })
+    expect(Object.keys(out.rows[0]).sort()).toEqual(['action', 'created_at', 'detail', 'id', 'ip_address', 'location_id', 'paid'])
+  })
+
+  it('says so, with no rows, when the read fails', async () => {
+    const db = createFakeDb({ tables: { contact_ip_log: [] }, errors: { contact_ip_log: { select: { message: 'boom' } } } })
+    expect(await loadContactIpLog(db, { contactId: C1, studioIds: [S1] })).toEqual({ rows: [], error: true })
+  })
+
+  it('leaves a purchase unlabelled (never "paid") when its row could not be read', async () => {
+    const db = createFakeDb({
+      tables: { contact_ip_log: rows.map((r) => ({ ...r })), trial_purchases: [] },
+      errors: { trial_purchases: { select: { message: 'boom' } } },
+    })
+    const out = await loadContactIpLog(db, { contactId: C1, studioIds: [S1] })
+    expect(out.rows.find((r) => r.id === 'r3').paid).toBeNull()
+  })
+})
+
+describe('ipLogLabel', () => {
+  it('names the action', () => {
+    expect(ipLogLabel({ action: 'lead_form', detail: null, paid: null })).toBe('Submitted a lead form')
+  })
+
+  it('adds the label the row carries', () => {
+    expect(ipLogLabel({ action: 'event_entry', detail: 'Winter games', paid: null })).toBe('Entered an event: Winter games')
+  })
+
+  it('says Paid for a purchase that was paid, Started checkout for one that was not', () => {
+    expect(ipLogLabel({ action: 'purchase', detail: '14 day trial', paid: true })).toBe('Paid: 14 day trial')
+    expect(ipLogLabel({ action: 'purchase', detail: '14 day trial', paid: false })).toBe('Started checkout: 14 day trial')
+    expect(ipLogLabel({ action: 'purchase', detail: '14 day trial', paid: null })).toBe('Started checkout: 14 day trial')
+  })
+
+  it('falls back to the stored word for an action no longer on the list', () => {
+    expect(ipLogLabel({ action: 'retired_action', detail: null, paid: null })).toBe('retired_action')
+  })
+})

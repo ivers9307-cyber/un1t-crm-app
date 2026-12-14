@@ -1,0 +1,238 @@
+// @ts-check
+// IPLOG.1 — the contact IP log (public.contact_ip_log, mig 915).
+//
+// Richard's decision (14 Dec 2026): the address a person used is recorded each
+// time they submit a public form or make a payment, and shown on their contact
+// page. This module is the ONE writer and the ONE reader of the table.
+//
+// THE RULES THIS FILE HOLDS
+//   - The address comes from getClientIp() (the one reader of the client
+//     address, PUBLICFORMS.1). 'unknown', an empty value, anything over 64
+//     characters and anything that is not shaped like an address is never
+//     stored.
+//   - A write is best-effort: recordContactIp never throws and never fails
+//     the form or payment it rides on. A failure is logged with ids only.
+//   - `detail` is operator copy (a product, offer or event name), never
+//     anything a customer typed.
+//   - Only a master, or an owner or manager (ADMIN_ROLES) at the row's own
+//     studio, is handed rows: ipLogStudiosFor says which studios a viewer may
+//     read and loadContactIpLog reads nothing else. The browser string and the
+//     source pointer are stored but never handed to a screen.
+//   - Rows are kept IP_LOG_RETENTION_DAYS (the purge-contact-ip-log cron).
+//
+// A new public form or payment adds one recordContactIp call and one line in
+// tests/contact-ip-log-wiring-guard.test.js. No agent tool, and nothing in
+// mobile/ or shared/, reads this table (the same guard).
+
+import { getClientIp } from '@/lib/rate-limit'
+import { ADMIN_ROLES } from '@/lib/schemas'
+import { logWarn } from './log'
+
+const LOG = 'contact-ip-log'
+
+/** What a person did, and what the contact page calls it. */
+export const IP_LOG_ACTIONS = Object.freeze({
+  lead_form: 'Submitted a lead form',
+  booking: 'Made a booking',
+  class_booking: 'Booked a class',
+  event_entry: 'Entered an event',
+  host_list_signup: 'Joined a mailing list',
+  promo_claim: 'Claimed a promo',
+  trial_help: 'Asked for help with a trial',
+  preferences: 'Changed their preferences',
+  unsubscribe: 'Unsubscribed',
+  purchase: 'Started checkout',
+  donation: 'Made a donation',
+})
+
+/** How long a row is kept (the owner's call, 14 Dec 2026). */
+export const IP_LOG_RETENTION_DAYS = 365
+/** Rows the contact page shows, newest first. */
+export const IP_LOG_CARD_ROWS = 50
+
+const MAX_IP = 64
+const MAX_USER_AGENT = 512
+const MAX_DETAIL = 200
+/** An IPv4 or IPv6 address, loosely: digits, hex letters, dots and colons. */
+const ADDRESS_SHAPE = /^[0-9a-fA-F.:]+$/
+
+/** @param {unknown} value @param {number} max @returns {string|null} */
+const clean = (value, max) => {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed ? trimmed.slice(0, max) : null
+}
+
+/**
+ * The address and browser a request came from.
+ * @param {Request} request
+ * @returns {{ ip: string, userAgent: string|null }}
+ */
+export function requestAddress(request) {
+  return { ip: getClientIp(request), userAgent: clean(request.headers.get('user-agent'), MAX_USER_AGENT) }
+}
+
+/**
+ * @typedef {object} IpLogEntry
+ * @property {string|null|undefined} contactId
+ * @property {string|null|undefined} locationId
+ * @property {string} action                    a key of IP_LOG_ACTIONS
+ * @property {string|null|undefined} ip
+ * @property {string|null} [userAgent]
+ * @property {string|null} [detail]             operator copy only
+ * @property {string|null} [sourceType]         'trial_purchase' | 'offer_purchase'
+ * @property {string|null} [sourceId]
+ */
+
+/**
+ * The row for one action, or null when there is nothing safe to store.
+ * @param {IpLogEntry} entry
+ */
+export function ipLogRow({ contactId, locationId, action, ip, userAgent = null, detail = null, sourceType = null, sourceId = null }) {
+  if (!contactId || !locationId) return null
+  if (!Object.hasOwn(IP_LOG_ACTIONS, action)) return null
+  if (typeof ip !== 'string' || !ip || ip === 'unknown' || ip.length > MAX_IP || !ADDRESS_SHAPE.test(ip)) return null
+  return {
+    contact_id: contactId,
+    location_id: locationId,
+    action,
+    ip_address: ip,
+    user_agent: clean(userAgent, MAX_USER_AGENT),
+    detail: clean(detail, MAX_DETAIL),
+    source_type: sourceType || null,
+    source_id: sourceId || null,
+  }
+}
+
+/**
+ * Record the address a person used. Best-effort: never throws.
+ * @param {import('@/lib/supabase').Db} db  service-role client
+ * @param {IpLogEntry} entry
+ * @returns {Promise<boolean>} true when a row was written
+ */
+export async function recordContactIp(db, entry) {
+  const row = ipLogRow(entry || /** @type {IpLogEntry} */ ({}))
+  if (!row) return false
+  const ids = { contactId: row.contact_id, locationId: row.location_id, action: row.action }
+  try {
+    const { error } = await db.from('contact_ip_log').insert(row)
+    if (error) {
+      logWarn(LOG, 'address not recorded', { ...ids, code: error.code ?? null })
+      return false
+    }
+    return true
+  } catch (err) {
+    logWarn(LOG, 'address not recorded', { ...ids, errName: /** @type {any} */ (err)?.name ?? null })
+    return false
+  }
+}
+
+/**
+ * The studios whose rows a viewer may read: null for every studio (a master),
+ * otherwise the studios where they are an owner or manager. An empty list
+ * means nothing is read.
+ * @param {{ isMaster?: boolean, profileRole?: string|null, rolesByLocation?: Record<string, string>|null }|null|undefined} user
+ * @returns {string[]|null}
+ */
+export function ipLogStudiosFor(user) {
+  if (!user) return []
+  if (user.isMaster === true || user.profileRole === 'master') return null
+  return Object.entries(user.rolesByLocation || {})
+    .filter(([, role]) => ADMIN_ROLES.includes(role))
+    .map(([locationId]) => locationId)
+}
+
+/**
+ * @typedef {object} IpLogCardRow
+ * @property {string} id
+ * @property {string} created_at
+ * @property {string} action
+ * @property {string|null} detail
+ * @property {string} ip_address
+ * @property {string} location_id
+ * @property {boolean|null} paid  for a purchase: was its row paid; null when it is not a purchase or could not be read
+ */
+
+/**
+ * Which of these purchase ids are paid. An id that could not be read is left
+ * out, so its row says nothing about payment.
+ * @param {string[]} ids
+ * @param {(ids: string[]) => PromiseLike<{ data: Array<{ id: string, paid_at: string|null }>|null, error: unknown }>} read
+ * @returns {Promise<Map<string, boolean>>}
+ */
+async function paidById(ids, read) {
+  const out = new Map()
+  if (ids.length === 0) return out
+  try {
+    const { data, error } = await read(ids)
+    if (error) return out
+    for (const r of data || []) out.set(r.id, Boolean(r.paid_at))
+  } catch {
+    return out
+  }
+  return out
+}
+
+/**
+ * A contact's recorded addresses for the contact page, newest first.
+ * @param {import('@/lib/supabase').Db} db  service-role client
+ * @param {{ contactId: string, studioIds: string[]|null }} args  studioIds from ipLogStudiosFor
+ * @returns {Promise<{ rows: IpLogCardRow[], error: boolean }>}
+ */
+export async function loadContactIpLog(db, { contactId, studioIds }) {
+  if (!contactId || (Array.isArray(studioIds) && studioIds.length === 0)) return { rows: [], error: false }
+  let stored
+  try {
+    let query = db.from('contact_ip_log')
+      .select('id, created_at, action, detail, ip_address, location_id, source_type, source_id')
+      .eq('contact_id', contactId)
+    if (Array.isArray(studioIds)) query = query.in('location_id', studioIds)
+    const { data, error } = await query
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(IP_LOG_CARD_ROWS)
+    if (error) {
+      logWarn(LOG, 'addresses unreadable', { contactId, code: error.code ?? null })
+      return { rows: [], error: true }
+    }
+    stored = data || []
+  } catch (err) {
+    logWarn(LOG, 'addresses unreadable', { contactId, errName: /** @type {any} */ (err)?.name ?? null })
+    return { rows: [], error: true }
+  }
+
+  /** @param {string} type */
+  const sourceIds = (type) => [...new Set(stored.filter((r) => r.source_type === type && r.source_id).map((r) => /** @type {string} */ (r.source_id)))]
+  const [trialPaid, offerPaid] = await Promise.all([
+    paidById(sourceIds('trial_purchase'), (ids) => db.from('trial_purchases').select('id, paid_at').in('id', ids)),
+    paidById(sourceIds('offer_purchase'), (ids) => db.from('offer_purchases').select('id, paid_at').in('id', ids)),
+  ])
+  const paidOf = { trial_purchase: trialPaid, offer_purchase: offerPaid }
+
+  return {
+    error: false,
+    rows: stored.map((r) => ({
+      id: r.id,
+      created_at: r.created_at,
+      action: r.action,
+      detail: r.detail,
+      ip_address: r.ip_address,
+      location_id: r.location_id,
+      paid: (r.source_id && Object.hasOwn(paidOf, r.source_type || '')
+        ? paidOf[/** @type {keyof typeof paidOf} */ (r.source_type)].get(r.source_id)
+        : null) ?? null,
+    })),
+  }
+}
+
+/**
+ * What the contact page calls a row: "Paid: 14 day trial", "Booked a class".
+ * @param {{ action: string, detail?: string|null, paid?: boolean|null }} row
+ */
+export function ipLogLabel(row) {
+  const known = Object.hasOwn(IP_LOG_ACTIONS, row.action)
+    ? IP_LOG_ACTIONS[/** @type {keyof typeof IP_LOG_ACTIONS} */ (row.action)]
+    : row.action
+  const what = row.action === 'purchase' && row.paid === true ? 'Paid' : known
+  return row.detail ? `${what}: ${row.detail}` : what
+}
