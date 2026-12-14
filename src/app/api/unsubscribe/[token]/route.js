@@ -318,9 +318,13 @@ export async function POST(request, props) {
     }
 
     // IPLOG.1 — the address the opt-out came from, on the contact's IP log (the
-    // studio unsubscribed from, else the contact's own). A one-click opt-out a
-    // mail provider sends for the person carries the provider's address. Never throws.
-    await recordContactIp(db, { contactId: pref.contact_id, locationId: scopeLocationId || pref.contacts?.location_id, action: IP_LOG_ACTION.UNSUBSCRIBE, ...requestAddress(request) })
+    // studio unsubscribed from, else the contact's own): only when the person's
+    // own browser sent it. A one-click POST a mail provider sends for them
+    // (`header`, RFC 8058) comes from the provider's servers, so its address is
+    // not the person's and is not recorded. Never throws.
+    if (path !== 'header') {
+      await recordContactIp(db, { contactId: pref.contact_id, locationId: scopeLocationId || pref.contacts?.location_id, action: IP_LOG_ACTION.UNSUBSCRIBE, ...requestAddress(request) })
+    }
 
     // DUPEUNSUB.1 — best-effort, after the person's own opt-out is durable.
     await propagateOptOut(db, {
