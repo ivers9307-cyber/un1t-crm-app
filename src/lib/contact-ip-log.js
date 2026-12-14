@@ -30,14 +30,20 @@ import { logWarn } from './log'
 
 const LOG = 'contact-ip-log'
 
-/** What a person did, and what the contact page calls it. */
+/**
+ * What a person did, and what the contact page calls it. A label says what the
+ * person DID, never how it turned out: a form route records as soon as it knows
+ * who sent the form, before it decides (a full class, a used promo code, an
+ * entry already made), so a refused attempt is on the log too. Only `purchase`
+ * learns an outcome, read from its own purchase row when the card is shown.
+ */
 export const IP_LOG_ACTIONS = Object.freeze({
   lead_form: 'Submitted a lead form',
   booking: 'Made a booking',
-  class_booking: 'Booked a class',
-  event_entry: 'Entered an event',
+  class_booking: 'Submitted a class booking form',
+  event_entry: 'Submitted an event entry form',
   host_list_signup: 'Joined a mailing list',
-  promo_claim: 'Claimed a promo',
+  promo_claim: 'Submitted a promo claim form',
   trial_help: 'Asked for help with a trial',
   preferences: 'Changed their preferences',
   unsubscribe: 'Unsubscribed',
@@ -250,7 +256,7 @@ export async function loadContactIpLogFor(db, user, contactId) {
 }
 
 /**
- * What the contact page calls a row: "Paid: 14 day trial", "Booked a class".
+ * What the contact page calls a row: "Paid: 14 day trial", "Submitted a lead form".
  * @param {{ action: string, detail?: string|null, paid?: boolean|null }} row
  */
 export function ipLogLabel(row) {

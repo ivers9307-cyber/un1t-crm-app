@@ -241,7 +241,17 @@ describe('ipLogLabel', () => {
   })
 
   it('adds the label the row carries', () => {
-    expect(ipLogLabel({ action: 'event_entry', detail: 'Winter games', paid: null })).toBe('Entered an event: Winter games')
+    expect(ipLogLabel({ action: 'event_entry', detail: 'Winter games', paid: null })).toBe('Submitted an event entry form: Winter games')
+  })
+
+  // These three are recorded when the form arrives and the person is known,
+  // before the route decides (a full class, a used promo code, an entry already
+  // made): the label says what the person did, never an outcome it cannot know.
+  it('calls a form a form, not its outcome', () => {
+    expect(IP_LOG_ACTIONS.class_booking).toBe('Submitted a class booking form')
+    expect(IP_LOG_ACTIONS.event_entry).toBe('Submitted an event entry form')
+    expect(IP_LOG_ACTIONS.promo_claim).toBe('Submitted a promo claim form')
+    for (const label of Object.values(IP_LOG_ACTIONS)) expect(label).not.toMatch(/^(Booked|Entered|Claimed)\b/)
   })
 
   it('says Paid for a purchase that was paid, Started checkout for one that was not', () => {

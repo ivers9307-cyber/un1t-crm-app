@@ -209,13 +209,26 @@ describe('POST /api/public/corp-claims', () => {
     expect(m.contact).not.toHaveBeenCalled()
   })
 
-  it('IPLOG.1: a claim records the address the person used, at the promo\'s studio; a refused one records nothing', async () => {
+  it('IPLOG.1: a claim form records the address the person used, at the promo\'s studio', async () => {
     await call()
     expect(m.ipLog).toHaveBeenCalledTimes(1)
     expect(m.ipLog).toHaveBeenCalledWith(expect.anything(), { contactId: 'c-1', locationId: LOC, action: 'promo_claim', ip: '203.0.113.7', userAgent: 'UA/1' })
-    m.ipLog.mockClear()
+  })
+
+  it('IPLOG.1: a form refused before anyone is captured (an unknown promo) records nothing', async () => {
     await call({ ...BODY, promo: 'nope' })
+    expect(m.contact).not.toHaveBeenCalled()
     expect(m.ipLog).not.toHaveBeenCalled()
+  })
+
+  // The row says "Submitted a promo claim form", not that a promo was claimed:
+  // who tried, and from where, is what a studio looks for when a promo is misused.
+  it('IPLOG.1: a form from a person who is then found not eligible is still recorded', async () => {
+    m.eligibility.mockResolvedValue({ ok: true, eligible: false, reason: 'already_claimed' })
+    await call()
+    expect(m.inserted).not.toHaveBeenCalled()
+    expect(m.ipLog).toHaveBeenCalledTimes(1)
+    expect(m.ipLog).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ contactId: 'c-1', action: 'promo_claim' }))
   })
 
   it('writes off at the studio: 400 not_available, nothing captured', async () => {
