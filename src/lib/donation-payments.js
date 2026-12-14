@@ -41,6 +41,12 @@ const STRIPE_CONNECT = 'stripe_connect'
 // How long after paid_at an observer that did not flip the row leaves the
 // receipt to the one that did.
 const SINGLE_OBSERVER_WINDOW_MS = 60_000
+// IPLOG.1 — how long after a donation is paid a read of its status still counts
+// as the donor's own checkout. The status link carries no secret but the
+// donation's id, and the IP log keeps the first address it is given for a
+// donation, so a link opened later (forwarded, reopened, checked by staff) must
+// not be recorded as the donor. Their own page reads the status within seconds.
+const DONOR_ADDRESS_WINDOW_MS = 30 * 60_000
 
 /** Every donations column the routes select. */
 export const DONATION_COLS = [
@@ -313,12 +319,17 @@ export async function runPaidDonationSideEffects({ db, donation, race, ipAddress
     }
   }
 
+  const paidMs = Date.parse(donation.paid_at || '')
+
   // IPLOG.1 — the donor's address, on their contact's IP log. Only the donor's
   // own request carries one (the thank-you page's status read: a webhook or
   // the reconcile cron has none of theirs), and it is recorded whoever linked
-  // the contact: this read, or an observer that got there first. The log keeps
-  // one row per donation, so the page's repeated reads add nothing.
-  if (ipAddress && contactId) {
+  // the contact: this read, or an observer that got there first. Only a read
+  // made while the donor is still at the checkout counts (see
+  // DONOR_ADDRESS_WINDOW_MS; an unreadable payment time records nothing), and
+  // the log keeps one row per donation, so the page's repeated reads add nothing.
+  const donorStillPaying = Number.isFinite(paidMs) && now() - paidMs < DONOR_ADDRESS_WINDOW_MS
+  if (ipAddress && contactId && donorStillPaying) {
     try {
       await recordContactIp(db, {
         contactId, locationId: race.location_id, action: 'donation', detail: race.name,
@@ -329,7 +340,6 @@ export async function runPaidDonationSideEffects({ db, donation, race, ipAddress
     }
   }
 
-  const paidMs = Date.parse(donation.paid_at || '')
   const receiptDeferred = !observerWon && Number.isFinite(paidMs) && now() - paidMs < SINGLE_OBSERVER_WINDOW_MS
   if (!donation.receipt_email_sent_at && hasEmail && receiptDeferred) {
     out.receipt = 'deferred'
