@@ -29,6 +29,13 @@ import { normaliseConsentAction } from './consent-actions'
 // CRLF, because that is what RFC 4180 specifies and what Excel expects.
 const EOL = '\r\n'
 
+// IPLOG.1 — what the address cell says when an address is held and the person
+// downloading may not be shown it (the route decides, mayReadAddressesAt, and
+// hands such a row as `ip_withheld: true` with no address on it). The column
+// stays, and the cell says so: a file that dropped it would read as "none
+// recorded" to the person it is about.
+export const CONSENT_CSV_WITHHELD = 'withheld (owner or manager only)'
+
 export const CONSENT_CSV_HEADER = Object.freeze([
   'recorded_at',
   'channel',
@@ -49,7 +56,7 @@ export const CONSENT_CSV_HEADER = Object.freeze([
  *   only add PII to a file that is already about exactly one person.
  * @param {Array<{created_at?:string, channel?:string, action?:string, source?:string,
  *                location_name?:string|null, performed_by_name?:string|null,
- *                performed_by_email?:string|null, ip_address?:string|null}>} rows
+ *                performed_by_email?:string|null, ip_address?:string|null, ip_withheld?:boolean}>} rows
  * @returns {string} CSV text, header first, CRLF line endings
  */
 export function buildConsentCsv(_contact, rows) {
@@ -63,7 +70,7 @@ export function buildConsentCsv(_contact, rows) {
       csvCell(r?.location_name),
       csvCell(r?.performed_by_name),
       csvCell(r?.performed_by_email),
-      csvCell(r?.ip_address),
+      csvCell(r?.ip_withheld ? CONSENT_CSV_WITHHELD : r?.ip_address),
     ].join(','))
   }
   return lines.join(EOL) + EOL

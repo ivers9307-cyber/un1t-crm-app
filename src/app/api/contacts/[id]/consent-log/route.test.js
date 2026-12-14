@@ -70,7 +70,14 @@ function mockDb({ contact, contactError = null, rows = [], rowsError = null, ran
 const userAtA = {
   id: 'u1', isMaster: false, role: 'manager',
   locations: [{ id: LOC_A, name: 'A' }],
+  rolesByLocation: { [LOC_A]: 'manager' },
 }
+/** The same studio, another role there (and whatever they hold elsewhere). */
+const atA = (role, elsewhere = {}) => ({
+  id: 'u2', isMaster: false, role,
+  locations: [{ id: LOC_A, name: 'A' }, ...Object.keys(elsewhere).map((id) => ({ id }))],
+  rolesByLocation: { [LOC_A]: role, ...elsewhere },
+})
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -310,5 +317,72 @@ describe('the JSON feed keeps working after the paging refactor', () => {
     const res = await GET(FAKE_REQUEST, { params: { id: 'c1' } })
     const body = await res.json()
     expect(body.rows[0].action).toBe('opt_in')
+  })
+})
+
+// IPLOG.1 — the address recorded with a consent change is shown to a master,
+// or to an owner or manager at the contact's studio, and to nobody else: the
+// same rule as the contact page's IP addresses card (mayReadAddressesAt). The
+// rest of the history is unchanged for everyone who can open the contact.
+describe('who is sent the address recorded with a consent change (IPLOG.1)', () => {
+  const ADDRESS = '203.0.113.7'
+  const history = () => mockDb({
+    contact: { location_id: LOC_A, first_name: 'Ada', last_name: 'Example' },
+    rows: [
+      consentRow(1, { ip_address: ADDRESS }),
+      consentRow(2, { ip_address: null }),
+    ],
+  })
+  const feed = async (user) => {
+    getCurrentUser.mockResolvedValue(user)
+    createServerClient.mockReturnValue(history())
+    const res = await GET(FAKE_REQUEST, { params: { id: 'c1' } })
+    return { status: res.status, text: await res.text() }
+  }
+  const file = async (user) => {
+    getCurrentUser.mockResolvedValue(user)
+    createServerClient.mockReturnValue(history())
+    const res = await GET(CSV_REQUEST, { params: { id: 'c1' } })
+    return { status: res.status, text: await res.text() }
+  }
+
+  it.each([
+    ['staff', atA('staff')],
+    ['a head coach', atA('head_coach')],
+    ['a manager of another studio who is staff here', atA('staff', { [LOC_B]: 'manager' })],
+  ])('%s gets the history without the address, and is told one is held', async (_who, user) => {
+    const { status, text } = await feed(user)
+    expect(status).toBe(200)
+    expect(text).not.toContain(ADDRESS)
+    const body = JSON.parse(text)
+    expect(body.rows).toHaveLength(2)
+    expect(body.rows[0]).not.toHaveProperty('ip_address')
+    expect(body.rows.map((r) => r.ip_withheld)).toEqual([true, false])
+    expect(body.rows[0]).toMatchObject({ channel: 'email_marketing', action: 'opt_out', source: 'one_click_unsubscribe' })
+  })
+
+  it.each([
+    ['staff', atA('staff')],
+    ['a head coach', atA('head_coach')],
+  ])('%s downloads a file that says withheld, never the address', async (_who, user) => {
+    const { status, text } = await file(user)
+    expect(status).toBe(200)
+    expect(text).not.toContain(ADDRESS)
+    expect(text).toContain('withheld (owner or manager only)')
+    expect(text).toContain('recorded_at,channel,action,source,location,performed_by_name,performed_by_email,ip_address')
+  })
+
+  it.each([
+    ['a manager at the contact\'s studio', atA('manager')],
+    ['an owner at the contact\'s studio', atA('owner')],
+    ['a master', { id: 'm1', isMaster: true, role: 'master', profileRole: 'master', locations: [{ id: LOC_A }, { id: LOC_B }], rolesByLocation: {} }],
+  ])('%s gets the address, on screen and in the file', async (_who, user) => {
+    const onScreen = await feed(user)
+    const body = JSON.parse(onScreen.text)
+    expect(body.rows[0].ip_address).toBe(ADDRESS)
+    expect(body.rows[0]).not.toHaveProperty('ip_withheld')
+    const inFile = await file(user)
+    expect(inFile.text).toContain(ADDRESS)
+    expect(inFile.text).not.toContain('withheld')
   })
 })

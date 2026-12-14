@@ -16,7 +16,7 @@ vi.mock('./log', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.fn() 
 
 import {
   IP_LOG_ACTIONS, IP_LOG_ACTION, IP_LOG_RETENTION_DAYS, IP_LOG_CARD_ROWS,
-  requestAddress, ipLogRow, recordContactIp, ipLogStudiosFor, loadContactIpLog, loadContactIpLogFor, ipLogLabel, ipLogExportSection,
+  requestAddress, ipLogRow, recordContactIp, ipLogStudiosFor, loadContactIpLog, loadContactIpLogFor, ipLogLabel, ipLogExportSection, mayReadAddressesAt,
 } from './contact-ip-log'
 
 const C1 = 'cccccccc-0000-4000-8000-000000000001'
@@ -230,6 +230,27 @@ describe('loadContactIpLog', () => {
 })
 
 // The contact page's one call: the gate and the read together.
+// One answer to "may this person be shown an address recorded at this studio",
+// for every screen and file that carries one (the card, the export, and the
+// consent history's own consent_log.ip_address).
+describe('mayReadAddressesAt', () => {
+  it('says yes to a master anywhere, and to an owner or manager at that studio', () => {
+    expect(mayReadAddressesAt({ profileRole: 'master', rolesByLocation: {} }, S1)).toBe(true)
+    expect(mayReadAddressesAt({ isMaster: true }, S2)).toBe(true)
+    expect(mayReadAddressesAt({ rolesByLocation: { [S1]: 'owner' } }, S1)).toBe(true)
+    expect(mayReadAddressesAt({ rolesByLocation: { [S1]: 'manager' } }, S1)).toBe(true)
+  })
+
+  it('says no to everyone else: staff, a head coach, a manager of another studio, nobody', () => {
+    expect(mayReadAddressesAt({ rolesByLocation: { [S1]: 'staff' } }, S1)).toBe(false)
+    expect(mayReadAddressesAt({ rolesByLocation: { [S1]: 'head_coach' } }, S1)).toBe(false)
+    expect(mayReadAddressesAt({ rolesByLocation: { [S2]: 'manager', [S1]: 'staff' } }, S1)).toBe(false)
+    expect(mayReadAddressesAt({ rolesByLocation: { [S1]: 'manager' } }, null)).toBe(false)
+    expect(mayReadAddressesAt(null, S1)).toBe(false)
+    expect(mayReadAddressesAt({}, S1)).toBe(false)
+  })
+})
+
 describe('loadContactIpLogFor', () => {
   const seed = () => createFakeDb({
     tables: {

@@ -18,7 +18,7 @@
 //    83 real withdrawals of consent.
 
 import { describe, it, expect } from 'vitest'
-import { buildConsentCsv, CONSENT_CSV_HEADER } from './consent-csv.js'
+import { buildConsentCsv, CONSENT_CSV_HEADER, CONSENT_CSV_WITHHELD } from './consent-csv.js'
 
 const CONTACT = { id: 'c1', first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com' }
 
@@ -72,6 +72,28 @@ describe('buildConsentCsv — shape', () => {
       { created_at: '2026-01-01T00:00:00Z', channel: 'sms_marketing', action: 'opt_out', source: 'admin_panel', location_name: null },
     ])
     expect(parse(csv)[1]).toBe('2026-01-01T00:00:00Z,sms_marketing,opt_out,admin_panel,,,,')
+  })
+})
+
+// IPLOG.1 — an address is shown to an owner or manager only. For anyone else
+// the route hands rows that say an address is held without carrying it, and
+// the file says so in the cell: a subject-access file that silently lacked the
+// addresses would read as "none recorded".
+describe('buildConsentCsv — a withheld address', () => {
+  it('says withheld where an address is held and the reader may not see it, and stays blank where none is', () => {
+    const lines = parse(buildConsentCsv(CONTACT, [
+      { created_at: '2026-01-01T00:00:00.000Z', channel: 'email_marketing', action: 'opt_out', source: 'preference_centre', ip_withheld: true },
+      { created_at: '2026-01-02T00:00:00.000Z', channel: 'email_marketing', action: 'opt_in', source: 'staff', ip_withheld: false },
+    ]))
+    expect(lines[0]).toBe(CONSENT_CSV_HEADER.join(','))
+    expect(lines[1].split(',').at(-1)).toBe(CONSENT_CSV_WITHHELD)
+    expect(lines[2].split(',').at(-1)).toBe('')
+    expect(CONSENT_CSV_WITHHELD).toBe('withheld (owner or manager only)')
+  })
+
+  it('never prints an address beside the word', () => {
+    const csv = buildConsentCsv(CONTACT, [{ created_at: '2026-01-01T00:00:00.000Z', channel: 'email_marketing', action: 'opt_out', source: 'x', ip_withheld: true, ip_address: '203.0.113.7' }])
+    expect(csv).not.toContain('203.0.113.7')
   })
 })
 

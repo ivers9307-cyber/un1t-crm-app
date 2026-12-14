@@ -173,6 +173,21 @@ export function ipLogStudiosFor(user) {
 }
 
 /**
+ * Whether a viewer may be shown an address recorded at one studio: a master,
+ * or an owner or manager there. The one answer for every screen and file that
+ * carries a person's IP address: this log's card and export section, and the
+ * consent history's own `consent_log.ip_address`
+ * (`/api/contacts/[id]/consent-log`).
+ * @param {Parameters<typeof ipLogStudiosFor>[0]} user
+ * @param {string|null|undefined} locationId
+ * @returns {boolean}
+ */
+export function mayReadAddressesAt(user, locationId) {
+  const studios = ipLogStudiosFor(user)
+  return studios === null || (!!locationId && studios.includes(locationId))
+}
+
+/**
  * @typedef {object} IpLogCardRow
  * @property {string} id
  * @property {string} created_at
