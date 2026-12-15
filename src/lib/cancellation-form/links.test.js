@@ -59,16 +59,21 @@ describe('issueLink', () => {
   it('inserts one row with a client-minted id and the token fingerprint, and returns the signed URL', async () => {
     const db = makeDb()
     const now = Date.UTC(2026, 8, 5, 10)
-    const out = await issueLink(db, { contactId: 'c-1', locationId: 'loc-1', issuedBy: 'u-1', channel: 'email', baseUrl: 'https://crm.example', now })
+    // A contact id shaped like a real one. The link id is random, so the token
+    // is different on every run, and 'c', '-' and '1' are all base64url
+    // letters: about 1 run in 5,000 the short id 'c-1' turned up in the
+    // signature by chance and failed the "not in the URL" check below.
+    const contactId = '00000000-0000-4000-8000-0000000000c1'
+    const out = await issueLink(db, { contactId, locationId: 'loc-1', issuedBy: 'u-1', channel: 'email', baseUrl: 'https://crm.example', now })
     expect(out.ok).toBe(true)
     const row = db._tables.cancellation_form_links[0]
     expect(row.id).toBe(out.linkId)
-    expect(row).toMatchObject({ contact_id: 'c-1', location_id: 'loc-1', issued_by: 'u-1', channel: 'email', conversation_id: null })
+    expect(row).toMatchObject({ contact_id: contactId, location_id: 'loc-1', issued_by: 'u-1', channel: 'email', conversation_id: null })
     expect(row.token_fingerprint).toBe(tokenFingerprint(out.token))
     expect(new Date(row.expires_at).getTime()).toBe(now + 30 * 86400_000)
     expect(verifyCancellationFormToken(out.token, { now }).linkId).toBe(out.linkId)
     expect(out.url).toBe(`https://crm.example/cancel/${out.token}`)
-    expect(out.url).not.toContain('c-1')
+    expect(out.url).not.toContain(contactId)
   })
 
   it('reports a failed insert instead of returning a URL nobody can use', async () => {
