@@ -34,7 +34,7 @@ function Cell({ kpi, value, level }) {
 export default function KpiTable({ kpis, terms, studios, captionId = 'kpi-table-caption' }) {
   const termsByKey = new Map((terms?.kpis || []).map((k) => [k.key, k]))
   return (
-    <section aria-labelledby={captionId}>
+    <div>
       <div role="region" aria-labelledby={captionId} tabIndex={0} className="overflow-x-auto rounded-xl border border-un1t-border bg-white">
         <table className="w-full border-collapse text-sm">
           <caption id={captionId} className="px-4 py-3 text-left text-sm font-semibold text-un1t-text">
@@ -75,6 +75,6 @@ export default function KpiTable({ kpis, terms, studios, captionId = 'kpi-table-
           </tbody>
         </table>
       </div>
-    </section>
+    </div>
   )
 }

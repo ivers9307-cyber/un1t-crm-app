@@ -17,13 +17,14 @@ function StudioBar({ terms, studio, entry, ladderTop }) {
   const known = typeof count === 'number'
   const next = known ? nextTierFor(terms, studio.id, count) : null
   const labelId = `ladder-${studio.id}`
+  const descId = `ladder-${studio.id}-desc`
   return (
     <div className="grid gap-1 sm:grid-cols-[10rem_1fr_16rem] sm:items-center sm:gap-3">
       <span id={labelId} className="text-sm font-medium text-un1t-text">{studio.name}</span>
       {known
-        ? <progress aria-labelledby={labelId} value={Math.min(count, ladderTop)} max={ladderTop} className="incentive-progress w-full" />
+        ? <progress aria-labelledby={labelId} aria-describedby={descId} value={Math.min(count, ladderTop)} max={ladderTop} className="incentive-progress w-full" />
         : <span className="text-sm text-un1t-subtle">{NOT_TRACKED}</span>}
-      <span className="text-sm text-un1t-subtle">
+      <span id={descId} className="text-sm text-un1t-subtle">
         {known && (
           <>
             {count} {count === 1 ? 'member' : 'members'}{entry?.provisional ? ' (provisional)' : ''}

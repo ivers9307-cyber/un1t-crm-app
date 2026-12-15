@@ -33,3 +33,21 @@ describe('terms draft', () => {
     expect(out.debt).toEqual(t.debt)
   })
 })
+
+describe('terms draft: base rise and debt', () => {
+  const full = { ...TERMS, base_rise: { amount: 200, condition: 'Debt cleared' }, debt: { per_milestone: 500, milestones: 10 } }
+  it('edits base rise and debt as typed fields and posts them', () => {
+    const draft = termsToDraft(full, IDS)
+    expect(draft.base_rise).toEqual({ amount: '200', condition: 'Debt cleared' })
+    expect(draft.debt).toEqual({ per_milestone: '500', milestones: '10' })
+    draft.debt.milestones = '8'
+    expect(draftToTerms(draft, IDS).debt).toEqual({ per_milestone: 500, milestones: 8 })
+    expect(draftToTerms(termsToDraft(full, IDS), IDS)).toEqual(full)
+  })
+  it('a blank base rise or debt is left out', () => {
+    const draft = termsToDraft(TERMS, IDS)
+    const out = draftToTerms(draft, IDS)
+    expect('base_rise' in out).toBe(false)
+    expect('debt' in out).toBe(false)
+  })
+})

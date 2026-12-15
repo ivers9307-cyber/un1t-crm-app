@@ -33,7 +33,8 @@ export function termsToDraft(terms, locationIds) {
       target: text(k.target),
       stretch: text(k.stretch),
     })),
-    extras: { base_rise: terms?.base_rise, debt: terms?.debt },
+    base_rise: { amount: text(terms?.base_rise?.amount), condition: text(terms?.base_rise?.condition) },
+    debt: { per_milestone: text(terms?.debt?.per_milestone), milestones: text(terms?.debt?.milestones) },
   }
 }
 
@@ -57,7 +58,15 @@ export function draftToTerms(draft, locationIds) {
     return out
   })
   const terms = { base: num(draft.base), tiers, kpi_max: num(draft.kpi_max), kpis }
-  if (draft.extras?.base_rise) terms.base_rise = draft.extras.base_rise
-  if (draft.extras?.debt) terms.debt = draft.extras.debt
+  // Both are optional: left entirely blank they are omitted; part-filled they go as typed and the
+  // route's schema says what is missing.
+  const br = draft.base_rise
+  if (br && (String(br.amount).trim() !== '' || String(br.condition).trim() !== '')) {
+    terms.base_rise = { amount: num(br.amount), condition: br.condition }
+  }
+  const d = draft.debt
+  if (d && (String(d.per_milestone).trim() !== '' || String(d.milestones).trim() !== '')) {
+    terms.debt = { per_milestone: num(d.per_milestone), milestones: num(d.milestones) }
+  }
   return terms
 }

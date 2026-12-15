@@ -76,6 +76,10 @@ const MANIFEST = Object.freeze({
     kind: 'audience',
     reason: 'AUDFACTS.1: the "attended a class between two dates" audience filter. It answers WHO attended at the audience studio (contact ids only: never a class, a time or a platform) so a person can build or narrow a send they then approve. It is not a reminder, a reward or a push about a booking, so a un1t.online row counts exactly as a Glofox one, on the same footing as the un1t_visited_within filter (HATCHVISIT.1). It reads attended rows only and writes nothing.',
   },
+  'src/lib/incentive-measures.js': {
+    kind: 'display',
+    reason: "INCPLAN.1: a staff-only pay figure. It counts attended rows per studio (class attendance for an incentive plan) and sends, rewards, reminds and writes nothing. Both platforms count on purpose: Hatch Street's attendance is its un1t_online rows only, and ids are keyed by source_platform so the two cannot collide.",
+  },
   'src/lib/retention/attendance-facts.js': {
     kind: 'data-writing',
     reason: "RETAIN.2: loadBookings reads the studio's OWN bookings of its current members and their linked contact records (both platforms: a un1t.online studio's attendance IS its un1t.online rows, so such a row counts exactly as a Glofox one; contact_id + starts_at + status + attended only) so writeMemberDay can store each member's attended and no-show counts, last attended day and next booked day in member_days; RETAIN.4: the backfill reads them the same way through loadBookingsBetween, once for the whole range it rebuilds, at the same studio. It sends nothing, reminds nobody and credits nothing, and no class name reaches the record (the record's platform column is the studio's membership platform, never a booking's).",

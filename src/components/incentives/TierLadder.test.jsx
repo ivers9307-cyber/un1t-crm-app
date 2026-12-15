@@ -39,3 +39,12 @@ describe('TierLadder', () => {
     expect(screen.getAllByText(/provisional/i).length).toBeGreaterThan(0)
   })
 })
+
+describe('TierLadder accessibility', () => {
+  it('ties the members text to its progress bar', () => {
+    render(<TierLadder terms={TERMS} studios={STUDIOS} counts={{ 'loc-a': { qualifying: 7 }, 'loc-b': { qualifying: 8 } }} paidTier={0} />)
+    const bar = screen.getAllByRole('progressbar')[0]
+    const ids = bar.getAttribute('aria-describedby').split(' ')
+    expect(ids.map((i) => document.getElementById(i)?.textContent).join(' ')).toMatch(/3 to Tier 1/)
+  })
+})

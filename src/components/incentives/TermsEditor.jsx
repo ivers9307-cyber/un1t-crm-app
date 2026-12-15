@@ -55,6 +55,32 @@ export default function TermsEditor({ draft, onChange, studios, idPrefix }) {
       </fieldset>
 
       <fieldset className="space-y-3">
+        <legend className="text-sm font-semibold text-un1t-text">Base rise (optional)</legend>
+        <p className="text-xs text-un1t-subtle">Leave both blank for no base rise.</p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field id={`${idPrefix}-br-amount`} label="Rise (€ a month)">
+            {(p) => <input {...p} type="number" min="0" step="0.01" className={input} value={draft.base_rise.amount} onChange={(e) => set({ base_rise: { ...draft.base_rise, amount: e.target.value } })} />}
+          </Field>
+          <Field id={`${idPrefix}-br-cond`} label="Condition" className="sm:col-span-2">
+            {(p) => <input {...p} maxLength={500} className={input} value={draft.base_rise.condition} onChange={(e) => set({ base_rise: { ...draft.base_rise, condition: e.target.value } })} />}
+          </Field>
+        </div>
+      </fieldset>
+
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-semibold text-un1t-text">Debt milestones (optional)</legend>
+        <p className="text-xs text-un1t-subtle">Leave both blank for no debt target.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field id={`${idPrefix}-debt-per`} label="Paid per milestone (€)">
+            {(p) => <input {...p} type="number" min="0" step="0.01" className={input} value={draft.debt.per_milestone} onChange={(e) => set({ debt: { ...draft.debt, per_milestone: e.target.value } })} />}
+          </Field>
+          <Field id={`${idPrefix}-debt-n`} label="Number of milestones">
+            {(p) => <input {...p} type="number" min="1" max="100" step="1" className={input} value={draft.debt.milestones} onChange={(e) => set({ debt: { ...draft.debt, milestones: e.target.value } })} />}
+          </Field>
+        </div>
+      </fieldset>
+
+      <fieldset className="space-y-3">
         <legend className="text-sm font-semibold text-un1t-text">KPIs</legend>
         <p className="text-xs text-un1t-subtle">
           Weights must add up to 100%. Now {Math.round(weightTotal * 10) / 10}%. Pass or fail KPIs have no bars.

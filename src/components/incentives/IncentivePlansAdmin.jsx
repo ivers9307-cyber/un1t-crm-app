@@ -2,7 +2,7 @@
 // INCPLAN.1 — the organisation admin's screen: create a plan, give it new terms from a date, end it.
 // It posts to the plan routes and shows their 422 / 409 messages as given (the route's rules are the
 // judge; nothing here repeats them).
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button, Modal, Field, EmptyState } from '@/components/ui'
 import TermsEditor from './TermsEditor'
@@ -112,18 +112,21 @@ function NewTermsDialog({ plan, studios, onClose, onDone }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const covered = studios.filter((s) => plan.location_ids.includes(s.id))
-  const [loadedFor, setLoadedFor] = useState(null)
 
-  if (loadedFor !== plan.id) {
-    setLoadedFor(plan.id)
-    fetch(`/api/incentive-plans/${plan.id}`)
+  useEffect(() => {
+    const ctl = new AbortController()
+    fetch(`/api/incentive-plans/${plan.id}`, { signal: ctl.signal })
       .then((r) => r.json())
       .then((json) => {
         if (!json?.success) { setState({ loading: false, draft: null, error: { error: json?.error || 'Could not load the current terms.' } }); return }
         setState({ loading: false, draft: termsToDraft(json.data.version.terms, plan.location_ids), error: null })
       })
-      .catch(() => setState({ loading: false, draft: null, error: { error: 'Could not load the current terms.' } }))
-  }
+      .catch((err) => {
+        if (err?.name === 'AbortError') return
+        setState({ loading: false, draft: null, error: { error: 'Could not load the current terms.' } })
+      })
+    return () => ctl.abort()
+  }, [plan.id, plan.location_ids])
 
   const submit = async (e) => {
     e.preventDefault()

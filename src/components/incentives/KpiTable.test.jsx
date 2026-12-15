@@ -46,3 +46,10 @@ describe('KpiTable', () => {
     expect(screen.getByText(/provisional/i)).toBeTruthy()
   })
 })
+
+describe('KpiTable landmarks', () => {
+  it('has one region, with one name', () => {
+    render(<KpiTable kpis={[kpi({ values: { 'loc-a': 1, 'loc-b': 1 }, level: { 'loc-a': 'none', 'loc-b': 'none' } })]} terms={TERMS} studios={STUDIOS} />)
+    expect(screen.getAllByRole('region').length).toBe(1)
+  })
+})
