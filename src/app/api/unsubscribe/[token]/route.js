@@ -1,6 +1,7 @@
 import { createServerClient } from '@/lib/supabase'
 import { NextResponse } from 'next/server'
 import { getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress, IP_LOG_ACTION } from '@/lib/contact-ip-log'
 import { getRequestOrigin } from '@/lib/app-url'
 import { CONSENT_ACTIONS } from '@/lib/consent-actions'
 import { propagateOptOut } from '@/lib/consent-propagation'
@@ -314,6 +315,15 @@ export async function POST(request, props) {
           message: logErr.message,
         })
       }
+    }
+
+    // IPLOG.1 — the address the opt-out came from, on the contact's IP log (the
+    // studio unsubscribed from, else the contact's own): only when the person's
+    // own browser sent it. A one-click POST a mail provider sends for them
+    // (`header`, RFC 8058) comes from the provider's servers, so its address is
+    // not the person's and is not recorded. Never throws.
+    if (path !== 'header') {
+      await recordContactIp(db, { contactId: pref.contact_id, locationId: scopeLocationId || pref.contacts?.location_id, action: IP_LOG_ACTION.UNSUBSCRIBE, ...requestAddress(request) })
     }
 
     // DUPEUNSUB.1 — best-effort, after the person's own opt-out is durable.

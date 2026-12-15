@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { validateBody } from '@/lib/validate'
 import { eventIsPublic } from '@/lib/host-events'
 import { eventToday } from '@/lib/event-day'
@@ -107,5 +108,8 @@ export async function POST(request, props) {
   if (joined.error) {
     return refuse(500, 'write_failed', 'Could not add you to the waitlist. Please try again.')
   }
+  // IPLOG.1 — the address the person joined from, on their contact's IP log
+  // (at the studio their contact was placed at). Never throws.
+  await recordContactIp(db, { contactId: joined.contactId, locationId: joined.contactLocationId, action: 'event_waitlist', detail: race.name, ...requestAddress(request) })
   return NextResponse.json({ success: true, data: { id: joined.row.id } })
 }

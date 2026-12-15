@@ -102,7 +102,8 @@ describe('appeals', () => {
 
   it('an appeal holds the fee, so the 17:00 run never picks it up; appealing twice is fine', async () => {
     const { db, token } = await withToken()
-    expect(await submitAppeal(db, { token, reason: 'illness', text: ' Flu ', nowMs: NOW })).toEqual({ ok: true })
+    // IPLOG.1: the answer names whose fee it was and where, for the route's IP log.
+    expect(await submitAppeal(db, { token, reason: 'illness', text: ' Flu ', nowMs: NOW })).toEqual({ ok: true, contactId: 'c1', locationId: LOC })
     expect(db.store.class_fees[0]).toMatchObject({ status: 'appealed', appeal_reason: 'illness', appeal_text: 'Flu' })
     expect(await submitAppeal(db, { token, reason: 'illness' })).toEqual({ ok: true, already: true })
     expect((await loadAppeal(db, token)).state).toBe('appealed')
@@ -133,7 +134,7 @@ describe('appeals', () => {
   // same link must not put the fee back on hold, at any later status.
   it('once staff have chosen charge anyway, the link is closed and cannot hold the fee again', async () => {
     const { db, token } = await withToken()
-    expect(await submitAppeal(db, { token, reason: 'illness', nowMs: NOW })).toEqual({ ok: true })
+    expect(await submitAppeal(db, { token, reason: 'illness', nowMs: NOW })).toMatchObject({ ok: true })
     expect(await chargeAppealedFee(db, { locationId: LOC, feeId: 'f1', nowMs: NOW })).toEqual({ ok: true })
     expect((await loadAppeal(db, token)).state).toBe('closed')
     expect(await submitAppeal(db, { token, reason: 'injury', text: 'again', nowMs: NOW + 60_000 })).toEqual({ ok: false, reason: 'closed' })

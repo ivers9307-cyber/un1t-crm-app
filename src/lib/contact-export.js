@@ -12,6 +12,7 @@
 // meta rather than silently dropping rows.
 
 import { normaliseConsentAction } from './consent-actions.js'
+import { ipLogExportSection } from './contact-ip-log.js'
 
 export const MAX_ROWS_PER_SECTION = 5000
 const PAGE = 1000
@@ -131,8 +132,13 @@ async function mailSection(db, contactId) {
 /**
  * Build the full DSAR bundle for a contact row (caller has already
  * loaded + location-authorised the contact).
+ *
+ * `viewer` is the person exporting. It decides one section only: the IP log
+ * (IPLOG.1) is read through its own module and gate, so the bundle carries it
+ * for an owner or manager and says `withheld` for anyone else, or with no
+ * viewer at all.
  */
-export async function buildContactExport(db, contact) {
+export async function buildContactExport(db, contact, { viewer = null } = {}) {
   const byContact = (table, select, orderCol = 'created_at') =>
     section(db, { table, select, eq: { contact_id: contact.id }, orderCol })
 
@@ -222,6 +228,10 @@ export async function buildContactExport(db, contact) {
     mail = { error: 'unavailable' }
   }
 
+  // IPLOG.1 — the addresses the person used. ipLogExportSection never throws:
+  // it answers withheld, unavailable, or the rows.
+  const ipLog = await ipLogExportSection(db, viewer, contact.id)
+
   return {
     format: 'un1t-crm contact export v1',
     generated_at: new Date().toISOString(),
@@ -242,6 +252,7 @@ export async function buildContactExport(db, contact) {
       notes,
       messages,
       mail,
+      ip_log: ipLog,
     },
   }
 }

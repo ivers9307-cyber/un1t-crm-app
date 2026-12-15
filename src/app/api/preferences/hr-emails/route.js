@@ -99,6 +99,7 @@
 import { NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
 import { getClientIp } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress, IP_LOG_ACTION } from '@/lib/contact-ip-log'
 import { logInfo, logWarn } from '@/lib/log'
 import { resolveSiteNameForHost } from '@/lib/default-site-name'
 import {
@@ -270,7 +271,7 @@ export async function POST(request) {
 
   const { data: contact } = await db
     .from('contacts')
-    .select('id, hr_post_class_emails_enabled')
+    .select('id, hr_post_class_emails_enabled, location_id')
     .eq('id', contactId)
     .maybeSingle()
 
@@ -296,6 +297,9 @@ export async function POST(request) {
       )
     }
     logInfo('hr-pref', 'unsubscribed from hr emails', { contactId })
+    // IPLOG.1 — the address the emails were stopped from, on the contact's IP
+    // log: only for the press that changed something. Never throws.
+    await recordContactIp(db, { contactId, locationId: contact.location_id, action: IP_LOG_ACTION.PREFERENCES, ...requestAddress(request) })
   }
 
   return alreadyDonePage(brand)

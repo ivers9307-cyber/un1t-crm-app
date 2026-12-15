@@ -213,7 +213,9 @@ export async function loadAppeal(db, token) {
  * The member's appeal: holds the fee (compare-and-set from a status still
  * appealable, and only a fee never appealed before: the hold lasts until staff
  * decide, and their decision is not undone from the link).
- * → { ok: true } | { ok: false, reason }
+ * → { ok: true, contactId, locationId } (the member and the studio, for the
+ *   route's IP log; never sent to the browser) | { ok: true, already: true }
+ *   | { ok: false, reason }
  */
 export async function submitAppeal(db, { token, reason, text, nowMs = Date.now() }) {
   if (!APPEAL_REASONS.includes(reason)) return { ok: false, reason: 'bad_reason' }
@@ -237,11 +239,11 @@ export async function submitAppeal(db, { token, reason, text, nowMs = Date.now()
     .eq('location_id', fee.location_id)
     .eq('status', fee.status)
     .is('appealed_at', null)
-    .select('id')
+    .select('id, contact_id')
   if (error) throw dbError('appeal write', error)
   if (!data?.length) return { ok: false, reason: 'closed' }
   logInfo(LOG_MODULE, 'fee appealed', { locationId: fee.location_id, feeId: fee.id })
-  return { ok: true }
+  return { ok: true, contactId: data[0].contact_id ?? null, locationId: fee.location_id }
 }
 
 /**

@@ -38,6 +38,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { validateBody } from '@/lib/validate'
 import { findOrCreateRaceContact } from '@/lib/race-contact-linking'
 import { ensureAnchorLocation, resolveMasterLocationId } from '@/lib/host-events'
@@ -120,6 +121,8 @@ export async function POST(request, props) {
       logError('host-list-subscribe', 'contact find-or-create failed', { slug: params.slug })
       return NextResponse.json({ success: true })
     }
+    // IPLOG.1 — the address this person used, on their contact's IP log. Never throws.
+    await recordContactIp(db, { contactId, locationId, action: 'host_list_signup', ...requestAddress(request) })
 
     // Explicit opt-in — best-effort, same as the register route's consent
     // write (a consent-log hiccup must not fail the signup).

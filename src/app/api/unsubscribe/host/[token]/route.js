@@ -30,6 +30,8 @@ import { revokeHostConsent } from '@/lib/host-consent'
 import { suppressAtPostmark } from '@/lib/postmark-suppressions'
 import { hostServerToken } from '@/lib/postmark-server-for-location'
 import { getClientIp, checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress, IP_LOG_ACTION } from '@/lib/contact-ip-log'
+import { resolveMasterLocationId } from '@/lib/host-events'
 import { logError, logWarn } from '@/lib/log'
 import { getRequestOrigin } from '@/lib/app-url'
 
@@ -74,7 +76,7 @@ export async function POST(request, props) {
 
   const { data: host } = await db
     .from('event_hosts')
-    .select('id, postmark_stream_id, anchor_location_id')
+    .select('id, organization_id, postmark_stream_id, anchor_location_id')
     .eq('id', ids.hostId)
     .maybeSingle()
   if (!host) {
@@ -96,6 +98,16 @@ export async function POST(request, props) {
     // The person pressed the button; do not report success on a failed write.
     logError('host-unsubscribe', 'one-click revoke failed', { err: result.error, host_id: host.id })
     return fail(NextResponse.json({ success: false, error: 'Could not unsubscribe, please try again.' }, { status: 500 }))
+  }
+
+  // IPLOG.1 — the address the person left the list from, on their contact's
+  // IP log (at the studio the list's sign-up records at): only for their own
+  // press on the page (redirect=1) that changed something. A mail provider's
+  // one-click POST comes from the provider's servers, so its address is not
+  // the person's and is not recorded. Never throws.
+  if (wantsRedirect && result.changed) {
+    const locationId = await resolveMasterLocationId(db, host) || host.anchor_location_id
+    await recordContactIp(db, { contactId: ids.contactId, locationId, action: IP_LOG_ACTION.HOST_LIST_UNSUBSCRIBE, ...requestAddress(request) })
   }
 
   // Pushed on every click, not only when the row flipped: the consent-drift

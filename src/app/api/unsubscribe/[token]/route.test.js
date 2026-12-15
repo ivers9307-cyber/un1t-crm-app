@@ -205,3 +205,37 @@ describe('POST /api/unsubscribe/[token] — records the path and user agent (UNS
     expect(logRows(db)[0]).toMatchObject({ note: 'path=page_click', user_agent: null })
   })
 })
+
+// IPLOG.1 — the address goes on the contact's IP log only when the person's
+// own browser made the request. A mail provider's one-click POST (RFC 8058)
+// comes from the provider's servers: its address is not the person's.
+describe('POST /api/unsubscribe/[token] — the IP log (IPLOG.1)', () => {
+  const ipRows = (db) => db.statements
+    .filter((s) => s.table === 'contact_ip_log' && s.op === 'insert')
+    .map((s) => s.payload)
+  const press = JSON.stringify({ channels: ['email_marketing'] })
+
+  it('records the address of a person who pressed the button on the page, at their own studio', async () => {
+    const db = makeDb()
+    createServerClient.mockReturnValue(db)
+    await call({ body: press })
+    expect(ipRows(db)).toHaveLength(1)
+    expect(ipRows(db)[0]).toMatchObject({ contact_id: 'contact-1', location_id: LOCATION, action: 'unsubscribe', ip_address: '203.0.113.9' })
+  })
+
+  it('records nothing for a mail provider\'s one-click POST: the opt-out is still applied', async () => {
+    const db = makeDb()
+    createServerClient.mockReturnValue(db)
+    const res = await call({ body: '' })
+    expect((await res.json()).success).toBe(true)
+    expect(db.statements.some((s) => s.table === 'contact_preferences' && s.op === 'update')).toBe(true)
+    expect(ipRows(db)).toEqual([])
+  })
+
+  it('records nothing when the press changed nothing (already unsubscribed)', async () => {
+    const db = makeDb({ pref: { ...PREF, email_marketing: false } })
+    createServerClient.mockReturnValue(db)
+    await call({ body: press })
+    expect(ipRows(db)).toEqual([])
+  })
+})

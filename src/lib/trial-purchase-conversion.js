@@ -15,7 +15,10 @@
 //
 // That is personal data at rest. The rules that go with it:
 //   - nothing but the Purchase reads them (the Schedule / Subscribe follow-ups
-//     days later never do);
+//     days later never do). One exception, on an OFFER's row only (IPLOG.1):
+//     `heldAddress` in offer-purchase-paid.js reads the pair through
+//     `heldClientData` below, before the Purchase step strips it, and copies
+//     the address to the buyer's contact IP log;
 //   - they leave the row IN THE SAME WRITE that marks it granted (the
 //     Purchase is then sent from the row the worker already holds in memory),
 //     and in the write that marks an unpaid checkout failed or expired. Never
@@ -46,6 +49,20 @@ export function withoutClientData(attribution) {
   const out = { ...attribution }
   for (const k of TRIAL_CLIENT_DATA_KEYS) delete out[k]
   return out
+}
+
+/**
+ * IPLOG.1 — the address and browser a row still holds, for the contact's IP
+ * log (src/lib/contact-ip-log.js); null when it holds no address. A reader
+ * only: when the details leave the row is unchanged.
+ * @param {unknown} attribution
+ * @returns {{ ip: string, userAgent: string|null } | null}
+ */
+export function heldClientData(attribution) {
+  if (!attribution || typeof attribution !== 'object' || Array.isArray(attribution)) return null
+  const { client_ip: ip, client_user_agent: userAgent } = /** @type {Record<string, unknown>} */ (attribution)
+  if (typeof ip !== 'string' || !ip) return null
+  return { ip, userAgent: typeof userAgent === 'string' && userAgent ? userAgent : null }
 }
 
 // The first-touch values a later attempt takes from the buyer's earlier row

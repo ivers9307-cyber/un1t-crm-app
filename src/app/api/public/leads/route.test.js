@@ -7,7 +7,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const m = vi.hoisted(() => ({
   rateLimit: vi.fn(), contact: vi.fn(), offerConsent: vi.fn(), stamp: vi.fn(), tag: vi.fn(), deal: vi.fn(), capi: vi.fn(), consent: vi.fn(),
-  resolve: vi.fn(),
+  resolve: vi.fn(), ipLog: vi.fn(),
+}))
+// IPLOG.1 — the address the person used goes on their contact's IP log.
+vi.mock('@/lib/contact-ip-log', () => ({
+  recordContactIp: m.ipLog,
+  requestAddress: () => ({ ip: '203.0.113.7', userAgent: 'UA/1' }),
 }))
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: m.rateLimit, getClientIp: () => '1.2.3.4', rateLimitResponse: () => new Response('rate', { status: 429 }) }))
 // EMBEDFORM.1 — the route reads whether THIS call created the contact.
@@ -183,5 +188,40 @@ describe('POST /api/public/leads — embed form (EMBEDFORM.1)', () => {
     const res = await post({ ...embedBody(false), form: undefined })
     expect(res.status).toBe(400)
     expect(m.contact).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/public/leads — the IP log (IPLOG.1)', () => {
+  it('records the address a captured lead used, at the form\'s studio', async () => {
+    m.resolve.mockResolvedValueOnce(pageOk())
+    const r = await POST(req({ ...BODY, page: 'founders', studio: 'hatch-street' }))
+    expect(r.status).toBe(200)
+    expect(m.ipLog).toHaveBeenCalledTimes(1)
+    expect(m.ipLog).toHaveBeenCalledWith(expect.anything(), {
+      contactId: 'c1', locationId: 'loc-h', action: 'lead_form', ip: '203.0.113.7', userAgent: 'UA/1',
+    })
+  })
+
+  it('records nothing for a submission the limiter refused', async () => {
+    m.resolve.mockResolvedValueOnce(pageOk())
+    m.rateLimit.mockResolvedValueOnce({ allowed: false })
+    const r = await POST(req({ ...BODY, page: 'founders', studio: 'hatch-street' }))
+    expect(r.status).toBe(429)
+    expect(m.ipLog).not.toHaveBeenCalled()
+  })
+
+  it('records nothing when the contact could not be captured', async () => {
+    m.resolve.mockResolvedValueOnce(pageOk())
+    m.contact.mockResolvedValueOnce(null)
+    const r = await POST(req({ ...BODY, page: 'founders', studio: 'hatch-street' }))
+    expect(r.status).toBe(500)
+    expect(m.ipLog).not.toHaveBeenCalled()
+  })
+
+  it('still answers 200 when the record itself fails', async () => {
+    m.resolve.mockResolvedValueOnce(pageOk())
+    m.ipLog.mockResolvedValueOnce(false)
+    const r = await POST(req({ ...BODY, page: 'founders', studio: 'hatch-street' }))
+    expect(r.status).toBe(200)
   })
 })

@@ -24,12 +24,19 @@
 // authenticated user could read any contact's consent history (incl.
 // ip_address) by enumerating contact IDs. 404, not 403, so a contact
 // id in another tenant is not confirmable by probing.
+//
+// The address (IPLOG.1): everyone who passes that gate reads the history, but
+// `ip_address` is sent only to a master, or to an owner or manager at the
+// contact's studio (mayReadAddressesAt, the contact page's IP addresses card
+// rule). Anyone else gets each row with `ip_withheld` (whether an address is
+// held) and never the address, in the feed and in the CSV alike.
 
 import { NextResponse } from 'next/server'
 import { getCurrentUser, assertLocationAccessOr404 } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { normaliseConsentAction } from '@/lib/consent-actions'
 import { buildConsentCsv, consentCsvFilename } from '@/lib/consent-csv'
+import { mayReadAddressesAt } from '@/lib/contact-ip-log'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -88,14 +95,18 @@ async function fetchConsentRows(db, contactId, max) {
 // onto the canonical vocabulary (GAPS-P6): rows written before mig 516 spell
 // an opt-out 'opted_out', and a reader that does not fold those shows a
 // withdrawal of consent as if it were something else.
-function flatten(r) {
+//
+// `showAddress` (IPLOG.1) decides the one field that is not for everyone: with
+// it the row carries `ip_address`; without it the row carries `ip_withheld`
+// (an address is held, and this reader is not shown it) and no address at all.
+function flatten(r, showAddress) {
   return {
     id: r.id,
     created_at: r.created_at,
     channel: r.channel,
     action: normaliseConsentAction(r.action),
     source: r.source,
-    ip_address: r.ip_address,
+    ...(showAddress ? { ip_address: r.ip_address } : { ip_withheld: Boolean(r.ip_address) }),
     location_name: r.locations?.name || null,
     performed_by_name: r.profiles?.full_name || null,
     performed_by_email: r.profiles?.email || null,
@@ -140,7 +151,8 @@ export async function GET(request, props) {
     return NextResponse.json({ success: false, error }, { status: 500 })
   }
 
-  const rows = raw.map(flatten)
+  const showAddress = mayReadAddressesAt(user, contact.location_id)
+  const rows = raw.map((r) => flatten(r, showAddress))
 
   if (wantsCsv) {
     if (overflow) {

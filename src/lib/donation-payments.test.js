@@ -25,6 +25,8 @@ vi.mock('@/lib/event-comms-location', () => ({ resolveEventCommsLocation: vi.fn(
 vi.mock('@/lib/transactional-consent', () => ({ checkTransactionalConsent: vi.fn(async () => ({ allowed: true, reason: null })) }))
 vi.mock('@/lib/postmark', () => ({ sendTransactionalEmail: vi.fn(async () => ({ messageId: 'm1' })) }))
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn() }))
+// IPLOG.1 — the donor's address goes on their contact's IP log (its module is tested beside it).
+vi.mock('@/lib/contact-ip-log', () => ({ recordContactIp: vi.fn(async () => true) }))
 
 const { paymentsFor } = await import('@/lib/payments')
 const { resolvePaymentProvider, hostCanTakePayments } = await import('@/lib/event-hosts')
@@ -34,6 +36,7 @@ const { applyFormMarketingConsent } = await import('@/lib/marketing-consent')
 const { emitEvent } = await import('@/lib/contact-events')
 const { sendTransactionalEmail } = await import('@/lib/postmark')
 const { logError, logWarn } = await import('@/lib/log')
+const { recordContactIp } = await import('@/lib/contact-ip-log')
 const {
   DONATION_COLS, createDonationPayment, resolveDonationByRef, markDonationPaymentStatus,
   markDonationRefunded, runPaidDonationSideEffects,
@@ -282,6 +285,60 @@ describe('runPaidDonationSideEffects', () => {
       metadata: { amount_cents: 2500, currency: 'EUR', charity: 'MS Ireland', event_name: 'Hatch 5K' },
     })
     expect(r.contact).toBe('linked')
+  })
+  // IPLOG.1 — the donor's address goes on their contact's IP log from the
+  // donor's own request (the thank-you page's status read), whoever linked the
+  // contact: a webhook or the reconcile cron often gets there first, and has
+  // no address of the donor's to give. The table keeps one row per donation.
+  const IP_ROW = { locationId: 'L1', action: 'donation', detail: 'Hatch 5K', sourceType: 'donation', sourceId: 'd1', ip: '203.0.113.7' }
+  // The donor's page reads the status every few seconds while they pay.
+  const justPaid = () => Date.parse(PAID.paid_at) + 5_000
+  const donorRead = { race: RACE, ipAddress: '203.0.113.7', now: justPaid }
+  it('IPLOG.1: the donor\'s own request records their address when it links the contact itself', async () => {
+    const db = fakeDb()
+    await runPaidDonationSideEffects({ db, donation: PAID, ...donorRead })
+    expect(recordContactIp).toHaveBeenCalledTimes(1)
+    expect(recordContactIp).toHaveBeenCalledWith(db, { contactId: 'c-new', ...IP_ROW })
+  })
+  it('IPLOG.1: and when the webhook linked the contact first', async () => {
+    const db = fakeDb()
+    await runPaidDonationSideEffects({ db, donation: { ...PAID, contact_id: 'c1' }, ...donorRead })
+    expect(recordContactIp).toHaveBeenCalledTimes(1)
+    expect(recordContactIp).toHaveBeenCalledWith(db, { contactId: 'c1', ...IP_ROW })
+  })
+  it('IPLOG.1: and when another observer won the contact stamp a moment before', async () => {
+    const db = fakeDb({ updateRows: [] })
+    await runPaidDonationSideEffects({ db, donation: PAID, ...donorRead })
+    expect(recordContactIp).toHaveBeenCalledWith(db, { contactId: 'c-new', ...IP_ROW })
+  })
+  it('IPLOG.1: nothing is recorded with no address (a webhook, the reconcile cron) or with no contact', async () => {
+    await runPaidDonationSideEffects({ db: fakeDb(), donation: PAID, race: RACE, ipAddress: null, now: justPaid })
+    await runPaidDonationSideEffects({ db: fakeDb(), donation: { ...PAID, contact_id: 'c1' }, race: RACE, now: justPaid })
+    findOrCreateRaceContact.mockResolvedValueOnce(null)
+    await runPaidDonationSideEffects({ db: fakeDb(), donation: PAID, ...donorRead })
+    expect(recordContactIp).not.toHaveBeenCalled()
+  })
+  // The status link carries no secret but the donation's id, and the log keeps
+  // the first address it is given: so only a read made while the donor is still
+  // paying counts. A link opened later (forwarded, reopened, a member of staff
+  // checking) is not the donor's checkout and must never be recorded as theirs.
+  it('IPLOG.1: a read of the status link long after the payment records nothing', async () => {
+    const later = () => Date.parse(PAID.paid_at) + 31 * 60_000
+    await runPaidDonationSideEffects({ db: fakeDb(), donation: { ...PAID, contact_id: 'c1' }, race: RACE, ipAddress: '198.51.100.9', now: later })
+    await runPaidDonationSideEffects({ db: fakeDb(), donation: PAID, race: RACE, ipAddress: '198.51.100.9', now: later })
+    expect(recordContactIp).not.toHaveBeenCalled()
+  })
+  it('IPLOG.1: nor one whose payment time cannot be read', async () => {
+    await runPaidDonationSideEffects({ db: fakeDb(), donation: { ...PAID, contact_id: 'c1', paid_at: null }, ...donorRead })
+    expect(recordContactIp).not.toHaveBeenCalled()
+  })
+  it('IPLOG.1: a record that fails never costs the donor their timeline event or receipt', async () => {
+    recordContactIp.mockRejectedValueOnce(new Error('boom'))
+    const r = await runPaidDonationSideEffects({ db: fakeDb(), donation: PAID, ...donorRead, observerWon: true })
+    expect(recordContactIp).toHaveBeenCalledTimes(1)
+    expect(r.contact).toBe('linked')
+    expect(emitEvent).toHaveBeenCalledTimes(1)
+    expect(sendTransactionalEmail).toHaveBeenCalledTimes(1)
   })
   it('winning the contact stamp writes one timeline note: amount, charity and event name', async () => {
     const db = fakeDb()

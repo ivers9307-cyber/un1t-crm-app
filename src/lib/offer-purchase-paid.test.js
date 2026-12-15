@@ -11,16 +11,27 @@ vi.mock('./offer-purchase-emails', () => ({ sendOfferPurchaseEmail: vi.fn() }))
 vi.mock('./offer-purchase-conversion', () => ({ sendOfferPurchaseConversion: vi.fn() }))
 vi.mock('./pipeline-place-now', () => ({ placeContactNow: vi.fn() }))
 vi.mock('./log', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.fn() }))
+// IPLOG.1 — the buyer's address goes on their contact's IP log (its module is tested beside it).
+vi.mock('./contact-ip-log', () => ({ recordContactIp: vi.fn() }))
 
 import { linkOrCreateContactForPurchase, notifyStaffOfPaidPurchase } from './sale-offers'
 import { sendOfferPurchaseEmail } from './offer-purchase-emails'
 import { sendOfferPurchaseConversion } from './offer-purchase-conversion'
 import { placeContactNow } from './pipeline-place-now'
 import { logWarn } from './log'
+import { recordContactIp } from './contact-ip-log'
 import { runOfferPaidSideEffects } from './offer-purchase-paid'
 
 const STUDIO = 'loc-studio'
-const db = { marker: 'db' }
+// The one read this function makes itself (IPLOG.1): the row's attribution.
+// Here the row holds no address; the IP log cases below use their own.
+const db = {
+  marker: 'db',
+  from: () => {
+    const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: { attribution: null }, error: null }) }
+    return q
+  },
+}
 const purchase = (category = 'class_pack', over = {}) => ({
   id: 'op-1', location_id: STUDIO, buyer_name: 'Maeve Example', buyer_email: 'maeve@example.test', buyer_phone: null,
   amount_cents: 20000, contact_id: null, offer: { id: 'offer-1', name: '20 class pack', bonus_headline: '5 extra classes', category }, ...over,
@@ -38,6 +49,7 @@ beforeEach(() => {
     return { ok: true, deal: { action: 'move', deal_id: 'd1', from_slug: 'trial_done', to_slug: 'converted' } }
   })
   vi.mocked(logWarn).mockClear()
+  vi.mocked(recordContactIp).mockReset().mockImplementation(async () => { order.push('record'); return true })
 })
 
 describe('runOfferPaidSideEffects', () => {
@@ -97,5 +109,71 @@ describe('runOfferPaidSideEffects', () => {
     vi.mocked(linkOrCreateContactForPurchase).mockRejectedValue(new Error('contacts down'))
     await expect(runOfferPaidSideEffects(db, purchase())).rejects.toThrow('contacts down')
     expect(placeContactNow).not.toHaveBeenCalled()
+  })
+})
+
+// IPLOG.1 — a Revolut-rail buyer is linked to a contact only once paid, and
+// the Purchase step removes the buyer's address from the row: so the address
+// is read first and recorded once the contact is known.
+describe('runOfferPaidSideEffects — the IP log (IPLOG.1)', () => {
+  /** A database whose offer_purchases row holds `attribution`. */
+  const dbHolding = (attribution, { error = null, throws = false } = {}) => {
+    const reads = []
+    return {
+      reads,
+      from(table) {
+        if (throws) throw new Error('no client')
+        const read = { table, cols: null, filters: [] }
+        const q = {
+          select: (cols) => { read.cols = cols; return q },
+          eq: (col, val) => { read.filters.push([col, val]); return q },
+          maybeSingle: async () => { order.push('held'); reads.push(read); return { data: error ? null : { attribution }, error } },
+        }
+        return q
+      },
+    }
+  }
+  const HELD = { fbc: 'fb.1.1.CLICK', client_ip: '203.0.113.7', client_user_agent: 'UA' }
+
+  it('reads the address before the Purchase step removes it, and records it for the linked contact', async () => {
+    const held = dbHolding(HELD)
+    await runOfferPaidSideEffects(held, purchase())
+    expect(held.reads).toEqual([{ table: 'offer_purchases', cols: 'attribution', filters: [['id', 'op-1']] }])
+    expect(recordContactIp).toHaveBeenCalledTimes(1)
+    expect(recordContactIp).toHaveBeenCalledWith(held, {
+      contactId: 'c-maeve', locationId: STUDIO, action: 'purchase', detail: '20 class pack',
+      sourceType: 'offer_purchase', sourceId: 'op-1', ip: '203.0.113.7', userAgent: 'UA',
+    })
+    expect(order).toEqual(['held', 'conversion', 'link', 'record', 'staff', 'receipt', 'place'])
+  })
+
+  it('records nothing when the row held no address', async () => {
+    await runOfferPaidSideEffects(dbHolding({ fbc: 'fb.1.1.CLICK' }), purchase())
+    await runOfferPaidSideEffects(dbHolding(null), purchase())
+    expect(recordContactIp).not.toHaveBeenCalled()
+    expect(sendOfferPurchaseEmail).toHaveBeenCalledTimes(2)
+  })
+
+  it('records nothing when no contact could be linked', async () => {
+    vi.mocked(linkOrCreateContactForPurchase).mockResolvedValue({ contactId: null })
+    await runOfferPaidSideEffects(dbHolding(HELD), purchase())
+    expect(recordContactIp).not.toHaveBeenCalled()
+  })
+
+  it('a row that could not be read records nothing and costs the buyer nothing', async () => {
+    await expect(runOfferPaidSideEffects(dbHolding(HELD, { error: { code: 'XX000', message: 'boom' } }), purchase())).resolves.toBeUndefined()
+    await expect(runOfferPaidSideEffects(dbHolding(HELD, { throws: true }), purchase())).resolves.toBeUndefined()
+    expect(recordContactIp).not.toHaveBeenCalled()
+    expect(sendOfferPurchaseEmail).toHaveBeenCalledTimes(2)
+    expect(sendOfferPurchaseConversion).toHaveBeenCalledTimes(2)
+  })
+
+  it('still sends the receipt when the record fails', async () => {
+    vi.mocked(recordContactIp).mockResolvedValueOnce(false)
+    await expect(runOfferPaidSideEffects(dbHolding(HELD), purchase())).resolves.toBeUndefined()
+    vi.mocked(recordContactIp).mockRejectedValueOnce(new Error('boom'))
+    await expect(runOfferPaidSideEffects(dbHolding(HELD), purchase())).resolves.toBeUndefined()
+    expect(sendOfferPurchaseEmail).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(vi.mocked(logWarn).mock.calls)).not.toMatch(/203\.0\.113\.7|maeve@example\.test/)
   })
 })

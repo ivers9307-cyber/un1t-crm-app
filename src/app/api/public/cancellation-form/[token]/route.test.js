@@ -20,6 +20,12 @@ vi.mock('@/lib/rate-limit', () => ({
 }))
 vi.mock('@/lib/location-branding', () => ({ getLocationBranding: vi.fn(async () => ({ companyName: 'UN1T Stillorgan', logoUrl: 'https://l/logo.png' })) }))
 vi.mock('@/lib/agent/approval-notify', () => ({ notifyAgentApprovalRequest: vi.fn(async () => {}) }))
+// IPLOG.1 — this file's database double keeps the last insert as "the request":
+// the IP log's own write is watched through its function instead.
+vi.mock('@/lib/contact-ip-log', async () => ({
+  ...(await vi.importActual('@/lib/contact-ip-log')),
+  recordContactIp: vi.fn(async () => true),
+}))
 // TZ.5 — the route's today is todayStrIn(the link location's zone); same pinned day.
 vi.mock('@/lib/location-time', async (orig) => ({ ...(await orig()), todayStrIn: () => '2026-09-05' }))
 
@@ -28,6 +34,7 @@ import { resolveLink, markOpened, claimLink, unclaimLink, attachRequest } from '
 import { penaliseInvalidToken, guardResolvedToken } from '@/lib/consent-token-guard'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { notifyAgentApprovalRequest } from '@/lib/agent/approval-notify'
+import { recordContactIp } from '@/lib/contact-ip-log'
 
 let dbMock
 let inserted
@@ -151,6 +158,24 @@ describe('POST', () => {
     expect((await res.json()).data.state).toBe('submitted')
     expect(inserted).toBeNull()
     expect(notifyAgentApprovalRequest).not.toHaveBeenCalled()
+  })
+
+  it('IPLOG.1: a filed request records the address it was sent from, at the link\'s studio', async () => {
+    resolveLink.mockResolvedValue({ link: LINK, contact: CONTACT })
+    claimLink.mockResolvedValue(true)
+    await post(cancelBody)
+    expect(recordContactIp).toHaveBeenCalledTimes(1)
+    expect(recordContactIp).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ contactId: 'c-1', locationId: 'loc-1', action: 'membership_form', ip: '1.2.3.4' }))
+  })
+
+  it('IPLOG.1: a second submit, and a request that could not be saved, record nothing', async () => {
+    resolveLink.mockResolvedValue({ link: LINK, contact: CONTACT })
+    claimLink.mockResolvedValue(false)
+    await post(cancelBody)
+    claimLink.mockResolvedValue(true)
+    insertError = { message: 'boom' }
+    await post(cancelBody)
+    expect(recordContactIp).not.toHaveBeenCalled()
   })
 
   it('releases the claim and 500s when the request insert fails', async () => {

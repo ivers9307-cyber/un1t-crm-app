@@ -14,6 +14,10 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitResponse: vi.fn(() => new Response('rl', { status: 429 })),
 }))
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn() }))
+vi.mock('@/lib/contact-ip-log', async () => ({
+  ...(await vi.importActual('@/lib/contact-ip-log')),
+  recordContactIp: vi.fn(async () => true),
+}))
 
 import { POST, GET } from './route.js'
 import { createServerClient } from '@/lib/supabase'
@@ -22,6 +26,7 @@ import { revokeHostConsent } from '@/lib/host-consent'
 import { suppressAtPostmark } from '@/lib/postmark-suppressions'
 import { hostServerToken } from '@/lib/postmark-server-for-location'
 import { checkRateLimit } from '@/lib/rate-limit'
+import { recordContactIp } from '@/lib/contact-ip-log'
 
 function stubDb({ host = { id: 'h-1', postmark_stream_id: 'colm-events', anchor_location_id: 'loc-a' }, contact = { email: 'pat@x.ie' } } = {}) {
   return {
@@ -170,5 +175,48 @@ describe('GET /api/unsubscribe/host/[token]', () => {
     const res = await GET(new Request('http://localhost/api/unsubscribe/host/tok'), props)
     expect(res.status).toBe(302)
     expect(res.headers.get('Location')).toMatch(/\/unsubscribe\/host\/tok$/)
+  })
+})
+
+// IPLOG.1 — the address goes on the contact's IP log only when the person's
+// own browser pressed the confirm button (redirect=1). A mail provider's
+// one-click POST comes from the provider's servers, not from the person.
+describe('POST /api/unsubscribe/host/[token] — the IP log (IPLOG.1)', () => {
+  const formPost = (body) => new Request('http://localhost/api/unsubscribe/host/tok', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'UA/1' }, body,
+  })
+  beforeEach(() => {
+    verifyHostUnsubToken.mockReturnValue({ hostId: 'h-1', contactId: 'c-1' })
+  })
+
+  it('records the address of a person who pressed the confirm button, at the host\'s studio', async () => {
+    const db = stubDb()
+    createServerClient.mockReturnValue(db)
+    const res = await POST(formPost('redirect=1'), props)
+    expect(res.status).toBe(303)
+    expect(recordContactIp).toHaveBeenCalledTimes(1)
+    expect(recordContactIp).toHaveBeenCalledWith(db, { contactId: 'c-1', locationId: 'loc-a', action: 'host_list_unsubscribe', ip: '5.5.5.5', userAgent: 'UA/1' })
+  })
+
+  it('records nothing for a mail provider\'s one-click POST: the consent is still revoked', async () => {
+    createServerClient.mockReturnValue(stubDb())
+    const res = await POST(formPost('List-Unsubscribe=One-Click'), props)
+    expect(res.status).toBe(200)
+    expect(revokeHostConsent).toHaveBeenCalledTimes(1)
+    expect(recordContactIp).not.toHaveBeenCalled()
+  })
+
+  it('records nothing when the press changed nothing (already unsubscribed)', async () => {
+    revokeHostConsent.mockResolvedValue({ ok: true, changed: false })
+    createServerClient.mockReturnValue(stubDb())
+    await POST(formPost('redirect=1'), props)
+    expect(recordContactIp).not.toHaveBeenCalled()
+  })
+
+  it('records nothing when the revoke failed', async () => {
+    revokeHostConsent.mockResolvedValue({ ok: false, changed: false, error: 'boom', code: null })
+    createServerClient.mockReturnValue(stubDb())
+    await POST(formPost('redirect=1'), props)
+    expect(recordContactIp).not.toHaveBeenCalled()
   })
 })

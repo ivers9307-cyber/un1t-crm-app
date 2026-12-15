@@ -39,7 +39,8 @@ import { escapeHtml } from '@/lib/html-escape'
 import { offerIsOpen, offerIsUpcoming } from '@/lib/sale-offers'
 import { fbcFromFbclid } from '@/lib/meta-capi'
 import { inAppBrowserFromUserAgent } from '@/lib/trial-checkout-window'
-import { clientDataForAttribution } from '@/lib/trial-purchase-conversion'
+import { clientDataForAttribution, heldClientData } from '@/lib/trial-purchase-conversion'
+import { recordContactIp } from '@/lib/contact-ip-log'
 import { sendOfferCheckoutConversions } from '@/lib/offer-purchase-conversion'
 
 const LOG = 'offers'
@@ -336,6 +337,13 @@ async function un1tCheckout(db, { body, studio, location, offer, purchaseId, att
     offer, location, contact, purchaseId, terms, studioKey: studio.key, attribution,
     buyer: { name: body.name, email, phone: body.phone },
   })
+  // IPLOG.1 — the address this buyer started the checkout from, on their
+  // contact's IP log (a checkout handed to the team counts: they asked). It is
+  // the request's own, as checkoutAttribution stored it. Never throws.
+  const held = heldClientData(attribution)
+  if (held && (outcome.kind === 'redirect' || outcome.kind === 'help_filed')) {
+    await recordContactIp(db, { contactId: contact.id, locationId: location.id, action: 'purchase', detail: offer.name, sourceType: 'offer_purchase', sourceId: purchaseId, ...held })
+  }
   if (outcome.kind === 'redirect') {
     // The URL goes to the browser once; it is never stored or logged.
     await sendOfferCheckoutConversions(db, { offer, buyer: { name: body.name, email: body.email, phone: body.phone }, attribution, purchaseId, contactId: contact.id })

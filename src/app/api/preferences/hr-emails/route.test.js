@@ -424,3 +424,33 @@ describe('hr-emails page title (W1.S1b)', () => {
   })
 })
 
+// IPLOG.1 — the press that stops the emails is the person's own (the link
+// only shows a page; the page's button POSTs), so its address goes on their
+// contact's IP log, at their own studio. Nothing is recorded for the page
+// that only asks, or for a press that changed nothing.
+describe('the IP log (IPLOG.1)', () => {
+  const HOME = 'a0000000-0000-4000-8000-00000000000a'
+  const atHome = { ...optedIn, location_id: HOME }
+
+  it('records the address of the person who stopped the emails, at their own studio', async () => {
+    const { db, writes } = makeDb({ pref: prefRow, contact: atHome })
+    createServerClient.mockReturnValue(db)
+    await post(`scope=hr&token=${TOKEN}`)
+    expect(writes.contact_ip_log).toHaveLength(1)
+    expect(writes.contact_ip_log[0]).toMatchObject({ contact_id: CONTACT, location_id: HOME, action: 'preferences', ip_address: '203.0.113.7' })
+  })
+
+  it('records nothing when the emails were already off', async () => {
+    const { db, writes } = makeDb({ pref: prefRow, contact: { ...atHome, hr_post_class_emails_enabled: false } })
+    createServerClient.mockReturnValue(db)
+    await post(`scope=hr&token=${TOKEN}`)
+    expect(writes.contact_ip_log ?? []).toEqual([])
+  })
+
+  it('records nothing for the page that only asks', async () => {
+    const { db, writes } = makeDb({ pref: prefRow, contact: atHome })
+    createServerClient.mockReturnValue(db)
+    await get(`scope=hr&token=${TOKEN}`)
+    expect(writes.contact_ip_log ?? []).toEqual([])
+  })
+})

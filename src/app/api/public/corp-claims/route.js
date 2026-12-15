@@ -35,6 +35,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { validateBody } from '@/lib/validate'
 import { findOrCreateRaceContactWithOutcome } from '@/lib/race-contact-linking'
 import { applyOfferFormConsent } from '@/lib/offer-form-consent'
@@ -309,6 +310,8 @@ export async function POST(request) {
     insertFields: { source: 'corp_promo', first_name: b.first_name, last_name: b.last_name },
   })
   if (!contactId) return NextResponse.json({ success: false, code: 'capture_failed', error: 'Could not capture your details. Please try again.' }, { status: 500 })
+  // IPLOG.1 — the address this person used, on their contact's IP log. Never throws.
+  await recordContactIp(db, { contactId, locationId, action: 'promo_claim', ...requestAddress(request) })
 
   const nowIso = new Date().toISOString()
   // CLAIMNAME.1 — each blank name on its own: a matched contact holding a first

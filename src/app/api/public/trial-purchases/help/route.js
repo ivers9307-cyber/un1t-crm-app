@@ -18,6 +18,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { validateBody } from '@/lib/validate'
 import { findOrCreateRaceContact } from '@/lib/race-contact-linking'
 import { isValidMobileNumber } from '@/lib/phone-validate'
@@ -112,6 +113,8 @@ export async function POST(request) {
   if (!contactId) {
     return NextResponse.json({ success: false, code: 'capture_failed', error: 'Could not capture your details. Please try again.' }, { status: 500 })
   }
+  // IPLOG.1 — the address this person used, on their contact's IP log. Never throws.
+  await recordContactIp(db, { contactId, locationId, action: 'trial_help', ...requestAddress(request) })
 
   // Re-run the studio's eligibility read for the reasons the card will show.
   let reasons

@@ -13,6 +13,7 @@
 import { NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { bookingChangeState, cancelBookingByCustomer } from '@/lib/booking-self-service'
 import { refusal, resolveManagedBooking } from '../_shared'
 
@@ -36,5 +37,7 @@ export async function POST(request, props) {
 
   const done = await cancelBookingByCustomer(db, { booking })
   if (!done.ok) return refusal(done.code, { studioName })
+  // IPLOG.1 — the address the booking was cancelled from, on the contact's IP log. Never throws.
+  await recordContactIp(db, { contactId: booking.contact_id, locationId: booking.location_id, action: 'booking_cancel', detail: booking.event_types?.name, ...requestAddress(request) })
   return NextResponse.json({ success: true, data: { cancelled: true, status: 'cancelled' } })
 }
