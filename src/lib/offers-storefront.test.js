@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { offerTermLine, splitMonthStrip, heroFor, storefrontTitle, storefrontShare, offerShare, offersShareMetadata, CATEGORY_ORDER, storefrontOffers, storefrontCountdown, isCyberMondayOnly, offerFinePrint, offerIncludes, footerDeadline } from './offers-storefront'
+import { offerTermLine, splitMonthStrip, heroFor, storefrontTitle, storefrontShare, offerShare, offersShareMetadata, CATEGORY_ORDER, storefrontOffers, storefrontCountdown, isCyberMondayOnly, offerFinePrint, offerIncludes, footerDeadline, pickerHero, proofLineFor, snowFalling } from './offers-storefront'
 import { OFFER_SALE_TAG } from './sale-offers'
 
 const gift = { category: 'gift_card' }
@@ -278,3 +278,62 @@ describe('the footer deadline (STANDINGOFFER.1)', () => {
     expect(footerDeadline(null, now)).toBeNull()
   })
 })
+
+describe('the studio picker hero (OFFERSPICKER.1)', () => {
+  const still = { marquee: 'S · ', line1: 'S1', line2: 'S2', blurb: 'SB' }
+  const hatch = { marquee: 'H · ', line1: 'H1', line2: 'H2', blurb: 'HB' }
+
+  it('gift cards alone at every studio get the gift hero, titled for the brand', () => {
+    const h = pickerHero([{ copy: still, offers: [gift, gift] }, { copy: hatch, offers: [gift] }])
+    expect(h.line1).toBe('GIVE THE GIFT')
+    expect(h.marquee).toMatch(/GIFT CARDS/)
+    expect(h.title).toBe('Gift Cards — UN1T')
+  })
+
+  it('a timed sale reads from the copy of the first studio running one', () => {
+    const h = pickerHero([{ copy: still, offers: [gift] }, { copy: hatch, offers: [gift, pack] }])
+    expect(h).toEqual({ marquee: 'H · ', line1: 'H1', line2: 'H2', blurb: 'HB', title: 'Black Friday — UN1T' })
+    expect(pickerHero([{ copy: still, offers: [membership] }, { copy: hatch, offers: [pack] }]).line1).toBe('S1')
+  })
+
+  it('nothing on sale anywhere keeps the first studio\'s sale copy, as an empty storefront does', () => {
+    expect(pickerHero([{ copy: still, offers: [] }, { copy: hatch, offers: [] }]).line1).toBe('S1')
+    expect(pickerHero([]).line2).toBe('HEAD START')
+    expect(pickerHero(null).line2).toBe('HEAD START')
+  })
+})
+
+// OFFERSSNOW.1 — the order-by line and the snow both end at an instant the
+// studio set, so neither is still on the page after Christmas.
+describe('dated Christmas parts of the storefront (OFFERSSNOW.1)', () => {
+  const CUT_OFF = '2026-12-23T12:00:00.000Z'
+  const before = new Date('2026-12-23T11:59:59Z')
+  const at = new Date(CUT_OFF)
+  const after = new Date('2026-12-24T09:00:00Z')
+
+  it('a proof line with no cut-off always shows', () => {
+    expect(proofLineFor({ proofLine: '4.9 on Google', proofLineUntil: '' }, after)).toBe('4.9 on Google')
+  })
+
+  it('a proof line with a cut-off shows until that instant and not from it', () => {
+    const copy = { proofLine: 'Order by 12:00 on Wednesday 23 December.', proofLineUntil: CUT_OFF }
+    expect(proofLineFor(copy, before)).toBe(copy.proofLine)
+    expect(proofLineFor(copy, at)).toBe('')
+    expect(proofLineFor(copy, after)).toBe('')
+  })
+
+  it('no proof line is no proof line, whatever the cut-off', () => {
+    expect(proofLineFor({ proofLine: '', proofLineUntil: CUT_OFF }, before)).toBe('')
+    expect(proofLineFor(null, before)).toBe('')
+  })
+
+  it('snow falls only when the studio set an end and it has not come', () => {
+    expect(snowFalling({ snowUntil: CUT_OFF }, before)).toBe(true)
+    expect(snowFalling({ snowUntil: CUT_OFF }, at)).toBe(false)
+    expect(snowFalling({ snowUntil: CUT_OFF }, after)).toBe(false)
+    expect(snowFalling({ snowUntil: '' }, before)).toBe(false)
+    expect(snowFalling({}, before)).toBe(false)
+    expect(snowFalling(null, before)).toBe(false)
+  })
+})
+

@@ -77,6 +77,16 @@ export const DEFAULT_OFFERS_PAGE_COPY = {
   //   faq           questions and answers above the footer.
   heroImage: '',
   proofLine: '',
+  // OFFERSSNOW.1 — dated parts, so nothing seasonal is still on the page
+  // after its day (the Black Friday copy outlived its sale by two weeks).
+  // Each is an ISO instant with a time and a zone ('2026-12-27T00:00:00Z');
+  // empty, or anything that is not one, means "not set".
+  //   proofLineUntil  the proof line is shown until this instant, then not
+  //                   ("Order by 12:00 on Wednesday 23 December ...");
+  //   snowUntil       snow falls on the picker and this storefront until
+  //                   this instant. Not set, no snow.
+  proofLineUntil: '',
+  snowUntil: '',
   audienceLinks: [
     { title: 'New to UN1T', hint: 'See the memberships', target: 'memberships' },
     { title: 'Coming back', hint: 'Rejoin offers', target: 'members' },
@@ -105,6 +115,15 @@ function blocks(v, fallback) {
   const ok = v.every((b) => b && typeof b.title === 'string' && Array.isArray(b.lines)
     && b.lines.every((l) => typeof l === 'string'))
   return ok ? v : fallback
+}
+
+// An ISO instant that says its own time and zone, normalised. A bare date is
+// refused: it would not say which midnight, and a studio's clock is its own.
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
+function instant(v) {
+  if (typeof v !== 'string' || !ISO_INSTANT.test(v.trim())) return ''
+  const t = new Date(v.trim()).getTime()
+  return Number.isNaN(t) ? '' : new Date(t).toISOString()
 }
 
 function httpsUrl(v) {
@@ -138,6 +157,8 @@ export function offersPageCopy(location) {
     infoBlocks: blocks(s.infoBlocks, d.infoBlocks),
     heroImage: httpsUrl(s.heroImage),
     proofLine: text(s.proofLine, d.proofLine, true).trim(),
+    proofLineUntil: instant(s.proofLineUntil),
+    snowUntil: instant(s.snowUntil),
     audienceLinks: audienceLinks(s.audienceLinks, d.audienceLinks),
     faq: faq(s.faq, d.faq),
     stockLeft: text(s.stockLeft, d.stockLeft),
