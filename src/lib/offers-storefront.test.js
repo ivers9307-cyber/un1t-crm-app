@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { offerTermLine, splitMonthStrip, heroFor, storefrontTitle, storefrontShare, offerShare, offersShareMetadata, CATEGORY_ORDER, storefrontOffers, storefrontCountdown, isCyberMondayOnly, offerFinePrint, offerIncludes, footerDeadline, pickerHero } from './offers-storefront'
+import { offerTermLine, splitMonthStrip, heroFor, storefrontTitle, storefrontShare, offerShare, offersShareMetadata, CATEGORY_ORDER, storefrontOffers, storefrontCountdown, isCyberMondayOnly, offerFinePrint, offerIncludes, footerDeadline, pickerHero, proofLineFor, snowFalling } from './offers-storefront'
 import { OFFER_SALE_TAG } from './sale-offers'
 
 const gift = { category: 'gift_card' }
@@ -302,3 +302,38 @@ describe('the studio picker hero (OFFERSPICKER.1)', () => {
     expect(pickerHero(null).line2).toBe('HEAD START')
   })
 })
+
+// OFFERSSNOW.1 — the order-by line and the snow both end at an instant the
+// studio set, so neither is still on the page after Christmas.
+describe('dated Christmas parts of the storefront (OFFERSSNOW.1)', () => {
+  const CUT_OFF = '2026-12-23T12:00:00.000Z'
+  const before = new Date('2026-12-23T11:59:59Z')
+  const at = new Date(CUT_OFF)
+  const after = new Date('2026-12-24T09:00:00Z')
+
+  it('a proof line with no cut-off always shows', () => {
+    expect(proofLineFor({ proofLine: '4.9 on Google', proofLineUntil: '' }, after)).toBe('4.9 on Google')
+  })
+
+  it('a proof line with a cut-off shows until that instant and not from it', () => {
+    const copy = { proofLine: 'Order by 12:00 on Wednesday 23 December.', proofLineUntil: CUT_OFF }
+    expect(proofLineFor(copy, before)).toBe(copy.proofLine)
+    expect(proofLineFor(copy, at)).toBe('')
+    expect(proofLineFor(copy, after)).toBe('')
+  })
+
+  it('no proof line is no proof line, whatever the cut-off', () => {
+    expect(proofLineFor({ proofLine: '', proofLineUntil: CUT_OFF }, before)).toBe('')
+    expect(proofLineFor(null, before)).toBe('')
+  })
+
+  it('snow falls only when the studio set an end and it has not come', () => {
+    expect(snowFalling({ snowUntil: CUT_OFF }, before)).toBe(true)
+    expect(snowFalling({ snowUntil: CUT_OFF }, at)).toBe(false)
+    expect(snowFalling({ snowUntil: CUT_OFF }, after)).toBe(false)
+    expect(snowFalling({ snowUntil: '' }, before)).toBe(false)
+    expect(snowFalling({}, before)).toBe(false)
+    expect(snowFalling(null, before)).toBe(false)
+  })
+})
+

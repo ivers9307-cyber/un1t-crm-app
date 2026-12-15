@@ -19,12 +19,12 @@ const offer = (n, over = {}) => ({
 })
 const location = (locId, slug, settings = {}) => ({ id: locId, slug, name: slug, membership_source: 'glofox', settings })
 // logos: { [location id]: the logo address in that studio's branding settings }
-const db = (offers, { hatchSettings = {}, errors = {}, logos = {} } = {}) => createFakeDb({
+const db = (offers, { hatchSettings = {}, otherSettings = {}, errors = {}, logos = {} } = {}) => createFakeDb({
   tables: {
     locations: [
       location(STILL, 'un1t-stillorgan'),
       location(HATCH, 'un1t-hatch-street', hatchSettings),
-      location(OTHER, 'elsewhere'),
+      location(OTHER, 'elsewhere', otherSettings),
     ],
     sale_offers: offers,
     company_settings: Object.entries(logos).map(([location_id, logo_url]) => ({ location_id, logo_url })),
@@ -53,7 +53,7 @@ describe('loadPickerHero', () => {
       offer(1),
       offer(2, { location_id: HATCH, category: 'membership', starts_at: '2026-12-10T00:00:00Z', ends_at: '2026-12-31T23:59:59Z' }),
     ], { hatchSettings: { offers_page: offersPage } }), { now: NOW })
-    expect(hero).toEqual({ ...offersPage, title: 'Black Friday — UN1T', logoUrl: null })
+    expect(hero).toEqual({ ...offersPage, title: 'Black Friday — UN1T', logoUrl: null, snow: false })
   })
 
   it('a location with no storefront never drives the picker', async () => {
@@ -109,3 +109,24 @@ describe('the picker logo (OFFERSPICKER.2)', () => {
     expect(hero.logoUrl).toBe(STILL_LOGO)
   })
 })
+
+// OFFERSSNOW.1 — the picker snows while a storefront studio's snow is on.
+describe('snow on the picker (OFFERSSNOW.1)', () => {
+  const snowTo = (snowUntil) => ({ offers_page: { snowUntil } })
+
+  it('falls while one storefront studio has snow on', async () => {
+    const hero = await loadPickerHero(db([offer(1)], { hatchSettings: snowTo('2026-12-27T00:00:00Z') }), { now: NOW })
+    expect(hero.snow).toBe(true)
+  })
+
+  it('stops by itself once that studio\'s end has passed', async () => {
+    const hero = await loadPickerHero(db([offer(1)], { hatchSettings: snowTo('2026-12-27T00:00:00Z') }), { now: new Date('2026-12-27T00:00:00Z') })
+    expect(hero.snow).toBe(false)
+  })
+
+  it('does not fall when no storefront studio set it, whatever another location says', async () => {
+    const hero = await loadPickerHero(db([offer(1)], { otherSettings: snowTo('2999-01-01T00:00:00Z') }), { now: NOW })
+    expect(hero.snow).toBe(false)
+  })
+})
+

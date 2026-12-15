@@ -49,6 +49,24 @@
 }
 @keyframes ofr-slide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 
+/* falling snow (OfferSnow.jsx, OFFERSSNOW.1). Decoration that moves for ever,
+   so it keeps the marquee's rules: nothing at all for people who asked for
+   reduced motion, and the marquee's pause button stops it (the snow is the
+   strip's next sibling). It lies over the page and takes no taps. A flake is
+   two boxes, so its fall (i: steady) and its sway (b: eased, there and back)
+   are separate transforms and the page is never laid out again for them. A
+   narrow screen gets every second flake. */
+.ofr-snow { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .ofr-snow { display: block; position: fixed; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+  .ofr-snow i { position: absolute; top: -12px; left: var(--x); animation: ofr-snow-fall var(--t) linear var(--d) infinite; will-change: transform; }
+  .ofr-snow b { display: block; width: var(--s); height: var(--s); border-radius: 50%; background: #fff; opacity: var(--o); animation: ofr-snow-sway var(--u) ease-in-out var(--d) infinite alternate; }
+  .ofr-strip[data-paused="true"] + .ofr-snow i, .ofr-strip[data-paused="true"] + .ofr-snow b { animation-play-state: paused; }
+}
+@media (max-width: 600px) { .ofr-snow i:nth-child(even) { display: none; } }
+@keyframes ofr-snow-fall { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, calc(100vh + 24px), 0); } }
+@keyframes ofr-snow-sway { from { transform: translateX(calc(var(--w) * -1)); } to { transform: translateX(var(--w)); } }
+
 /* countdown — the one red element, deliberately loud */
 .ofr-deadline { display: inline-flex; gap: 16px; align-items: baseline; margin-top: 34px; border: 1px solid var(--ofr-line); padding: 14px 20px; }
 .ofr-deadline b { font-family: var(--font-archivo-black); font-size: 13px; letter-spacing: .2em; text-transform: uppercase; }

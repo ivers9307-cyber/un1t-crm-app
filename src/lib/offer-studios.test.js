@@ -147,3 +147,28 @@ describe('offersPageCopy — storefront redesign fields (OFFERSDESIGN.1)', () =>
     expect(bad.audienceLinks).toEqual(DEFAULT_OFFERS_PAGE_COPY.audienceLinks)
   })
 })
+
+// OFFERSSNOW.1 — Christmas on the offers pages is dated, so it ends by itself.
+describe('offersPageCopy — dated fields (OFFERSSNOW.1)', () => {
+  it('has no cut-off for the proof line and no snow unless the studio set them', () => {
+    const c = offersPageCopy({ settings: {} })
+    expect(c.proofLineUntil).toBe('')
+    expect(c.snowUntil).toBe('')
+  })
+
+  it('keeps an instant it can read, as an ISO instant', () => {
+    const c = offersPageCopy({ settings: { offers_page: { proofLineUntil: '2026-12-23T12:00:00Z', snowUntil: ' 2026-12-27T00:00:00+00:00 ' } } })
+    expect(c.proofLineUntil).toBe('2026-12-23T12:00:00.000Z')
+    expect(c.snowUntil).toBe('2026-12-27T00:00:00.000Z')
+  })
+
+  it('drops a value that is not an instant, so a typo never leaves snow on for ever', () => {
+    const at = (snowUntil) => offersPageCopy({ settings: { offers_page: { snowUntil } } }).snowUntil
+    expect(at('after Christmas')).toBe('')
+    expect(at('2026-12-27')).toBe('')
+    expect(at(true)).toBe('')
+    expect(at(1798329600000)).toBe('')
+    expect(at(null)).toBe('')
+  })
+})
+

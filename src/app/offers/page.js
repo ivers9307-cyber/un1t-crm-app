@@ -11,6 +11,8 @@
 // OFFERSPICKER.2 — the mark above the headline is the studios' logo from
 // branding settings (hero.logoUrl), drawn white by .ofr-logo in offers.css.
 // It was the letters "UN1T" typed here; they stay only for when no logo is set.
+//
+// OFFERSSNOW.1 — snow falls here while a studio's snow is on (hero.snow).
 import { cache } from 'react'
 import Link from 'next/link'
 import { createServerClient } from '@/lib/supabase'
@@ -35,7 +37,7 @@ export default async function OffersPickerPage() {
   const studios = Object.values(OFFER_STUDIOS)
   return (
     <main>
-      <OfferMarquee text={hero.marquee.repeat(4)} />
+      <OfferMarquee text={hero.marquee.repeat(4)} snow={hero.snow} />
 
       <header style={{ padding: '72px 32px 56px', borderBottom: '1px solid var(--ofr-line)' }}>
         {hero.logoUrl
