@@ -2,6 +2,7 @@
 // what the two storefronts are selling, instead of the Black Friday copy that
 // was typed into the page.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createFakeDb } from '../../../tests/helpers/fake-db.js'
 
@@ -19,7 +20,9 @@ const offer = (n, over = {}) => ({
   description: '', fine_print: '', price_cents: 10000, currency: 'EUR', active: true,
   starts_at: '2020-01-01T00:00:00Z', ends_at: null, sort: n, ...over,
 })
-const seed = (offers) => {
+const LOGO = 'https://cdn.example.test/branding/logo.png'
+// logo: the logo address in Stillorgan's branding settings, or none.
+const seed = (offers, { logo = null } = {}) => {
   mocks.db = createFakeDb({
     tables: {
       locations: [
@@ -27,6 +30,7 @@ const seed = (offers) => {
         { id: HATCH, slug: 'un1t-hatch-street', name: 'UN1T Hatch Street', membership_source: 'un1t_online', settings: {} },
       ],
       sale_offers: offers,
+      company_settings: logo ? [{ location_id: STILL, logo_url: logo }] : [],
     },
   })
 }
@@ -64,5 +68,38 @@ describe('/offers studio picker (OFFERSPICKER.1)', () => {
     const out = await html()
     expect(out).toContain('href="/offers/stillorgan"')
     expect(out).toContain('href="/offers/hatch-street"')
+  })
+
+  // OFFERSPICKER.2 — the mark above the headline.
+  it('shows the logo from branding settings above the headline', async () => {
+    seed([offer(1)], { logo: LOGO })
+    const out = await html()
+    const img = out.match(/<img[^>]*>/)?.[0] ?? ''
+    expect(img).toContain(`src="${LOGO}"`)
+    expect(img).toContain('alt="UN1T"')
+    expect(img).toContain('class="ofr-logo"')
+    expect(out.indexOf('<img')).toBeLessThan(out.indexOf('<h1'))
+    expect(out).not.toContain('>UN1T</p>')
+  })
+
+  it('keeps the typed UN1T mark when branding has no logo', async () => {
+    seed([offer(1)])
+    const out = await html()
+    expect(out).toContain('>UN1T</p>')
+    expect(out).not.toContain('<img')
+  })
+
+  // A branding logo is dark ink for the CRM's light pages; this page is black.
+  it('draws the logo white, with no box for a logo that has a white background', () => {
+    const css = readFileSync(new URL('./offers.css', import.meta.url), 'utf8')
+    const rule = css.match(/\.ofr-logo \{[^}]*\}/)?.[0] ?? ''
+    // Dark ink turned light and lifted to white; a background that came out
+    // black drops into the page.
+    expect(rule).toContain('filter: grayscale(1) invert(1) brightness(1.5)')
+    expect(rule).toContain('mix-blend-mode: screen')
+    // The usual white-logo pair paints a white background as one white box.
+    expect(rule).not.toContain('brightness(0)')
+    // A fixed height, so the headline does not move when the image arrives.
+    expect(rule).toMatch(/[ {]height: \d+px/)
   })
 })

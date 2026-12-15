@@ -25,6 +25,15 @@
 .ofr-outline { color: transparent; -webkit-text-stroke: 2px var(--ofr-paper); }
 .ofr-outline-thin { color: transparent; -webkit-text-stroke: 1.5px var(--ofr-paper); }
 
+/* A studio's logo on the black page (OFFERSPICKER.2). A branding logo is made
+   for the CRM's light pages: dark ink, on a clear or a white background. So
+   its ink is turned light and lifted to full white, and `screen` lets a
+   background that came out black fall away into the page. The usual pair for
+   a white logo, brightness(0) invert(1), paints a logo that has a white
+   background as one solid white box. `color` is for the alt text of a logo
+   that did not load: it goes through the same filter, so black reads white. */
+.ofr-logo { display: block; height: 64px; width: auto; max-width: 70%; object-fit: contain; object-position: left center; margin-bottom: 44px; color: #000; filter: grayscale(1) invert(1) brightness(1.5); mix-blend-mode: screen; }
+
 /* marquee strip (OfferMarquee.jsx). It moves only for people who have not
    asked for reduced motion, and they get a pause button; everyone else gets
    a still strip and no button. The button sits on its own white tab so the

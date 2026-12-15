@@ -18,7 +18,8 @@ const offer = (n, over = {}) => ({
   starts_at: '2026-08-19T00:00:00Z', ends_at: null, sort: n, ...over,
 })
 const location = (locId, slug, settings = {}) => ({ id: locId, slug, name: slug, membership_source: 'glofox', settings })
-const db = (offers, { hatchSettings = {}, errors = {} } = {}) => createFakeDb({
+// logos: { [location id]: the logo address in that studio's branding settings }
+const db = (offers, { hatchSettings = {}, errors = {}, logos = {} } = {}) => createFakeDb({
   tables: {
     locations: [
       location(STILL, 'un1t-stillorgan'),
@@ -26,9 +27,12 @@ const db = (offers, { hatchSettings = {}, errors = {} } = {}) => createFakeDb({
       location(OTHER, 'elsewhere'),
     ],
     sale_offers: offers,
+    company_settings: Object.entries(logos).map(([location_id, logo_url]) => ({ location_id, logo_url })),
   },
   errors,
 })
+const STILL_LOGO = 'https://cdn.example.test/branding/stillorgan/logo.png'
+const HATCH_LOGO = 'https://cdn.example.test/branding/hatch/logo.png'
 
 describe('loadPickerHero', () => {
   beforeEach(() => logWarn.mockClear())
@@ -49,7 +53,7 @@ describe('loadPickerHero', () => {
       offer(1),
       offer(2, { location_id: HATCH, category: 'membership', starts_at: '2026-12-10T00:00:00Z', ends_at: '2026-12-31T23:59:59Z' }),
     ], { hatchSettings: { offers_page: offersPage } }), { now: NOW })
-    expect(hero).toEqual({ ...offersPage, title: 'Black Friday — UN1T' })
+    expect(hero).toEqual({ ...offersPage, title: 'Black Friday — UN1T', logoUrl: null })
   })
 
   it('a location with no storefront never drives the picker', async () => {
@@ -64,5 +68,44 @@ describe('loadPickerHero', () => {
     const hero = await loadPickerHero(db([offer(1)], { errors: { sale_offers: { select: { message: 'down', code: 'XX000' } } } }), { now: NOW })
     expect(hero.line2).toBe('HEAD START')
     expect(logWarn).toHaveBeenCalledTimes(1)
+  })
+})
+
+// OFFERSPICKER.2 — the mark above the headline is the studios' own logo, from
+// branding settings, instead of the letters "UN1T" typed into the page.
+describe('the picker logo (OFFERSPICKER.2)', () => {
+  beforeEach(() => logWarn.mockClear())
+
+  it('is the first storefront studio\'s logo', async () => {
+    const hero = await loadPickerHero(db([offer(1)], { logos: { [HATCH]: HATCH_LOGO, [STILL]: STILL_LOGO } }), { now: NOW })
+    expect(hero.logoUrl).toBe(STILL_LOGO)
+  })
+
+  it('is the next studio\'s when the first has none', async () => {
+    const hero = await loadPickerHero(db([offer(1)], { logos: { [HATCH]: HATCH_LOGO } }), { now: NOW })
+    expect(hero.logoUrl).toBe(HATCH_LOGO)
+  })
+
+  it('is null when no storefront studio has a logo, so the page keeps its typed mark', async () => {
+    const hero = await loadPickerHero(db([offer(1)]), { now: NOW })
+    expect(hero.logoUrl).toBeNull()
+  })
+
+  it('never comes from a location with no storefront', async () => {
+    const hero = await loadPickerHero(db([offer(1)], { logos: { [OTHER]: 'https://cdn.example.test/branding/elsewhere/logo.png' } }), { now: NOW })
+    expect(hero.logoUrl).toBeNull()
+  })
+
+  it('skips an address that is not https', async () => {
+    const hero = await loadPickerHero(db([offer(1)], { logos: { [STILL]: 'data:image/svg+xml;base64,PHN2Zy8+', [HATCH]: HATCH_LOGO } }), { now: NOW })
+    expect(hero.logoUrl).toBe(HATCH_LOGO)
+  })
+
+  it('is still read when the offers could not be', async () => {
+    const hero = await loadPickerHero(
+      db([offer(1)], { logos: { [STILL]: STILL_LOGO }, errors: { sale_offers: { select: { message: 'down', code: 'XX000' } } } }),
+      { now: NOW },
+    )
+    expect(hero.logoUrl).toBe(STILL_LOGO)
   })
 })

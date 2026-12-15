@@ -7,6 +7,10 @@
 // gift hero, a sale its studio's own sale copy. They were the Black Friday
 // copy, typed in here, so the page still said "BLACK FRIDAY HEAD START" in
 // December with only gift cards on sale.
+//
+// OFFERSPICKER.2 — the mark above the headline is the studios' logo from
+// branding settings (hero.logoUrl), drawn white by .ofr-logo in offers.css.
+// It was the letters "UN1T" typed here; they stay only for when no logo is set.
 import { cache } from 'react'
 import Link from 'next/link'
 import { createServerClient } from '@/lib/supabase'
@@ -34,7 +38,9 @@ export default async function OffersPickerPage() {
       <OfferMarquee text={hero.marquee.repeat(4)} />
 
       <header style={{ padding: '72px 32px 56px', borderBottom: '1px solid var(--ofr-line)' }}>
-        <p className="ofr-display" style={{ fontSize: 15, letterSpacing: '.55em', marginBottom: 52 }}>UN1T</p>
+        {hero.logoUrl
+          ? <img src={hero.logoUrl} alt="UN1T" className="ofr-logo" decoding="async" />
+          : <p className="ofr-display" style={{ fontSize: 15, letterSpacing: '.55em', marginBottom: 52 }}>UN1T</p>}
         <h1 className="ofr-display" style={{ fontSize: 'clamp(52px,9vw,104px)', lineHeight: .92, letterSpacing: '-.01em' }}>
           {hero.line1}<br /><span className="ofr-outline">{hero.line2}</span>
         </h1>
