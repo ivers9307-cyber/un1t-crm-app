@@ -119,7 +119,8 @@ export async function planZones(db, plan, nowMs = Date.now()) {
  * The tier history from the plan's first month to the current one, and what this month pays.
  * A past month end uses its stored result's tier (locked or provisional) when there is one, else
  * `pastReached(month)` (live), else null (unknown). The paid tier is null (unknown, never tier 0)
- * when the month just before this one is unknown, because that month end sets this month's pay.
+ * when ANY past month is unknown: the tier is a chain of month ends, so an earlier unknown can still
+ * move today's tier. (tierHistory's own neutral handling of an unknown month, for locks, is unchanged.)
  * A plan's first month has no past month and pays tier 0.
  * @param {object} terms
  * @param {{ starts_on: string }} plan
@@ -140,10 +141,10 @@ export async function buildHistory(terms, plan, results, currentMonth, liveReach
   months.push({ month: currentMonth, reached: liveReached ?? null })
   const history = tierHistory(terms, months)
   const row = history.find((h) => String(h.month).slice(0, 7) === currentMonth.slice(0, 7))
-  const previousUnknown = past.length > 0 && reached[reached.length - 1] === null
+  const anyPastUnknown = reached.some((t) => t === null || t === undefined)
   return {
     history,
-    paidTier: previousUnknown ? null : (row?.paidTier ?? 0),
+    paidTier: anyPastUnknown ? null : (row?.paidTier ?? 0),
     lockedSupplement: row?.lockedSupplement ?? 0,
   }
 }
@@ -170,10 +171,29 @@ export function kpiValues(kpi, byLocation, locationIds) {
     perStudio[loc] = typeof v === 'number' ? v : null
   }
   if (kpi.scope === 'per_studio_half') return perStudio
-  // Combined is a POOLED rate: every studio's numerators over every studio's denominators, so a
-  // large studio weighs more than a small one. Null when any studio's counts are unknown.
+  // Combined is a POOLED rate. Attendance and trial conversion: every studio's numerators over every
+  // studio's denominators for the period. Churn and arrears are a quarter's mean of its monthly
+  // rates: each month is pooled across studios first (so a large studio weighs more), then the
+  // months are averaged. Null when any studio's counts, or any month, are unknown.
   const countKey = MEASURE_COUNTS[kpi.key]
   if (!countKey || locationIds.length === 0) return null
+  const pct = (num, den) => (den > 0 ? (num / den) * 100 : null)
+  if (kpi.key === 'churn' || kpi.key === 'arrears') {
+    const perStudio = locationIds.map((loc) => byLocation?.[loc]?.counts?.[countKey])
+    if (perStudio.some((c) => !Array.isArray(c) || c.length === 0 || c.length !== perStudio[0].length)) return null
+    const rates = perStudio[0].map((_, i) => {
+      let num = 0
+      let den = 0
+      for (const c of perStudio) {
+        if (typeof c[i]?.num !== 'number' || typeof c[i]?.den !== 'number') return null
+        num += c[i].num
+        den += c[i].den
+      }
+      return pct(num, den)
+    })
+    if (rates.some((r) => r === null)) return null
+    return Math.round((rates.reduce((a, b) => a + b, 0) / rates.length) * 100) / 100
+  }
   let num = 0
   let den = 0
   for (const loc of locationIds) {

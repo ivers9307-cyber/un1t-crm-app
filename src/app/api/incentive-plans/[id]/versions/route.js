@@ -3,7 +3,7 @@
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/with-auth'
 import { validateBody } from '@/lib/validate'
-import { incentivePlanVersionSchema, uuidLike } from '@/lib/schemas'
+import { incentivePlanVersionSchema, incentiveTermsStudioProblem, uuidLike } from '@/lib/schemas'
 import { canManagePlans } from '@/lib/incentive-access'
 import { planToday, loadMonthResults } from '@/lib/incentive-plan-view'
 import { monthEndDay } from '@/lib/incentive-members'
@@ -22,10 +22,8 @@ export const POST = withAuth({ permission: null, location: false }, async ({ use
   if (!parsed.ok) return parsed.response
   const { effective_from, terms } = parsed.data
   if (plan.status !== 'active') return fail('That plan has ended', 409)
-  const covered = new Set(terms.tiers.flatMap((t) => Object.keys(t.thresholds)))
-  for (const loc of covered) {
-    if (!plan.location_ids.includes(loc)) return fail('A tier names a studio the plan does not cover', 422)
-  }
+  const studioProblem = incentiveTermsStudioProblem(terms, plan.location_ids)
+  if (studioProblem) return fail(studioProblem, 422)
 
   // Past months keep the terms they were earned under: no version may reach back before the plan,
   // past its end, before this month in the studio's own zone, or into a month already locked.

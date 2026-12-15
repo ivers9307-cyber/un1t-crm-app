@@ -45,6 +45,15 @@ describe('POST /api/incentive-plans/[id]/versions', () => {
     expect(db.tables.incentive_plans[0].updated_at).toBeTruthy()
   })
 
+  it('422 when the terms leave a covered studio out of every tier', async () => {
+    const db = setup(admin())
+    const partial = { ...NEW_TERMS, tiers: NEW_TERMS.tiers.map((t) => ({ ...t, thresholds: { [LOC_1]: t.thresholds[LOC_1] } })) }
+    const res = await post({ effective_from: '2027-01-01', terms: partial })
+    expect(res.status).toBe(422)
+    expect((await res.json()).error).toContain(LOC_2)
+    expect(db.tables.incentive_plan_versions).toHaveLength(1)
+  })
+
   it('422 for a date before the plan starts', async () => {
     const db = setup(admin(), planRow({ starts_on: '2026-12-10' }))
     expect((await post({ effective_from: '2026-12-05', terms: NEW_TERMS })).status).toBe(422)

@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
+import { selectAll } from '@/lib/select-all'
 import { activeOrganizationId, isActiveOrgAdmin } from '@/lib/org-admin'
 import { visiblePlansQuery } from '@/lib/incentive-access'
 import { loadPlanList } from '@/lib/incentive-plan-detail'
@@ -25,9 +26,9 @@ export default async function IncentivePlansSettingsPage() {
   // Who can be given a plan: an active, non-contractor person who works at one of the studios.
   let people = []
   if (studioIds.length > 0) {
-    const links = await db.from('profile_locations').select('profile_id').in('location_id', studioIds).order('profile_id').range(0, 4999)
-    if (links.error) throw new Error(`profile studios read failed: ${links.error.message || links.error}`)
-    const profileIds = [...new Set((links.data || []).map((r) => r.profile_id))]
+    const links = await selectAll((from, to) => db.from('profile_locations')
+      .select('profile_id, location_id').in('location_id', studioIds).order('profile_id').order('location_id').range(from, to))
+    const profileIds = [...new Set(links.map((r) => r.profile_id))]
     if (profileIds.length > 0) {
       const profiles = await db.from('profiles')
         .select('id, full_name, employment_type, is_service_account, deleted_at, active')

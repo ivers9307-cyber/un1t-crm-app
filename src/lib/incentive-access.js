@@ -72,13 +72,22 @@ export async function visiblePlansQuery(db, user) {
  * @returns {Promise<number>} plans ended
  */
 export async function endPlansForContractor(db, profileId, today) {
-  const result = await checkedWrite('incentive-plans', () => db
-    .from('incentive_plans')
-    .update({ status: 'ended', ends_on: today })
-    .eq('profile_id', profileId)
-    .eq('status', 'active')
-    .select('id'),
-  { message: 'could not end the plan of a new contractor', meta: { profile_id: profileId } })
-  if (!result.ok) throw new Error('could not end the plan of a new contractor')
-  return result.rows
+  const active = await db.from('incentive_plans').select('id, starts_on')
+    .eq('profile_id', profileId).eq('status', 'active').order('id')
+  if (active.error) throw new Error('could not end the plan of a new contractor')
+  let ended = 0
+  for (const plan of active.data || []) {
+    // A plan that has not started yet ends on its start day, never before it.
+    const endsOn = plan.starts_on && plan.starts_on > today ? plan.starts_on : today
+    const result = await checkedWrite('incentive-plans', () => db
+      .from('incentive_plans')
+      .update({ status: 'ended', ends_on: endsOn, updated_at: new Date().toISOString() })
+      .eq('id', plan.id)
+      .eq('status', 'active')
+      .select('id'),
+    { message: 'could not end the plan of a new contractor', meta: { profile_id: profileId } })
+    if (!result.ok) throw new Error('could not end the plan of a new contractor')
+    ended += result.rows
+  }
+  return ended
 }

@@ -63,7 +63,7 @@ export function quarterScore(terms, valuesByKpi, { profitGatePassed } = {}) {
 }
 
 export function yearBonus(terms, quarterTotals) {
-  if (!Array.isArray(quarterTotals) || quarterTotals.length === 0) return null
+  if (!Array.isArray(quarterTotals) || quarterTotals.length !== 4) return null
   if (quarterTotals.some((q) => !isNum(q))) return null
   const mean = quarterTotals.reduce((a, b) => a + b, 0) / quarterTotals.length
   return Math.min(mean, terms.kpi_max)

@@ -102,8 +102,28 @@ describe('yearBonus', () => {
     expect(yearBonus({ kpi_max: 1200 }, [1000, 1000, 1000, 2000])).toBe(1200)
     expect(yearBonus({ kpi_max: 1200 }, [400, 800, 1000, 600])).toBe(700)
   })
+  it('null unless there are exactly four quarters', () => {
+    expect(yearBonus({ kpi_max: 1200 }, [1000, 1000, 1000])).toBe(null)
+    expect(yearBonus({ kpi_max: 1200 }, [1000, 1000, 1000, 1000, 1000])).toBe(null)
+  })
   it('null if any quarter is null', () => {
     expect(yearBonus({ kpi_max: 1200 }, [1000, null, 1000, 1000])).toBe(null)
+  })
+})
+
+describe('tierHistory slides and gaps', () => {
+  const t3 = { ...terms, tiers: [...terms.tiers] }
+  it('tier 2 to 0 takes four low month ends', () => {
+    const h = tierHistory(t3, [
+      m('2027-01', 2), m('2027-02', 0), m('2027-03', 0), m('2027-04', 0), m('2027-05', 0), m('2027-06', 0),
+    ])
+    expect(paidOf(h)).toEqual([0, 2, 2, 1, 1, 0])
+  })
+  it('a gap in the month list is not a month: it adds no low month and no known month', () => {
+    // March is missing: January and February low would drop at March; April below counts as the
+    // third, so only one more low month end drops nothing yet.
+    const h = tierHistory(t3, [m('2027-01', 1), m('2027-02', 0), m('2027-04', 0), m('2027-05', 0)])
+    expect(paidOf(h)).toEqual([0, 1, 1, 0])
   })
 })
 

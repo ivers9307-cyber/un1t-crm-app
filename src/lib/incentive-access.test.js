@@ -160,6 +160,19 @@ describe('endPlansForContractor', () => {
     expect(byId.c.ends_on).toBe('2026-01-31')
   })
 
+  it('stamps updated_at, and a plan not yet started ends on its start day', async () => {
+    const db = createFakeDb({ tables: { incentive_plans: [
+      { ...plan({ id: 'a', profile_id: ME }), starts_on: '2027-02-01', ends_on: null },
+      { ...plan({ id: 'b', profile_id: ME }), starts_on: '2026-01-01', ends_on: null },
+    ] } })
+    await endPlansForContractor(db, ME, '2026-12-15')
+    const byId = Object.fromEntries(db.tables.incentive_plans.map((r) => [r.id, r]))
+    expect(byId.a.ends_on).toBe('2027-02-01')
+    expect(byId.b.ends_on).toBe('2026-12-15')
+    expect(byId.a.updated_at).toBeTruthy()
+    expect(byId.b.updated_at).toBeTruthy()
+  })
+
   it('returns 0 when there is nothing to end', async () => {
     const db = createFakeDb({ tables: { incentive_plans: [] } })
     expect(await endPlansForContractor(db, ME, '2026-12-15')).toBe(0)

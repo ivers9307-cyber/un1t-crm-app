@@ -138,16 +138,16 @@ export async function loadPlanMeasures(db, plan, { today, zone, nowMs = Date.now
       attempt(`trial_conversion:${loc}`, () => trialConversion(db, loc, { quarterFrom: quarter.from, quarterTo: quarter.to, zone: z, today: day }, { onUnknown: (n) => unknown.push(n) })),
     ])
     const current = months[monthsSoFar.indexOf(month)]
-    // The raw counts behind each rate, summed over the quarter's months so far; null when any month
-    // (or the whole read) is unknown, so a combined KPI can pool them (sum of numerators over sum of
-    // denominators) without ever treating an unknown as zero.
-    const sumOf = (pick) => {
+    // The raw counts behind each rate. Churn and arrears keep one { num, den } per month of the quarter
+    // so far (null when any month, or the whole read, is unknown): a combined KPI pools each month
+    // across studios, then takes the mean of those monthly rates. An unknown is never a zero.
+    const perMonth = (pick) => {
       const parts = months.map(pick)
-      return parts.length > 0 && parts.every((p) => p !== null) ? parts.reduce((a, b) => ({ num: a.num + b.num, den: a.den + b.den }), { num: 0, den: 0 }) : null
+      return parts.length > 0 && parts.every((p) => p !== null) ? parts : null
     }
     const counts = {
-      churn: sumOf((f) => (f && f.cancellations !== null && f.startActive !== null && f.startActive > 0 ? { num: f.cancellations, den: f.startActive } : null)),
-      arrears: sumOf((f) => (f && f.behind !== null && f.active !== null && f.active > 0 ? { num: f.behind, den: f.active } : null)),
+      churn: perMonth((f) => (f && f.cancellations !== null && f.startActive !== null && f.startActive > 0 ? { num: f.cancellations, den: f.startActive } : null)),
+      arrears: perMonth((f) => (f && f.behind !== null && f.active !== null && f.active > 0 ? { num: f.behind, den: f.active } : null)),
       attendance: att ? { num: att.attended, den: att.capacity } : null,
       trial: trials ? { num: trials.converted, den: trials.trials } : null,
     }

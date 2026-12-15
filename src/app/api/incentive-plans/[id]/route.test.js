@@ -149,6 +149,18 @@ describe('GET /api/incentive-plans/[id] answer', () => {
     expect(data.pay).toEqual({ base: 4000, supplement: null, total: null })
   })
 
+  it('an unknown month two months back also leaves the paid tier and the pay unknown', async () => {
+    // Plan from September: Sep end unknown, Oct and Nov ends known and high. Tomorrow's tier still
+    // depends on the unknown September, so nothing is paid as a guess.
+    countsBy((loc, day) => (day === '2026-09-30'
+      ? { ok: false, active: null, behind: null, qualifying: null }
+      : { ok: true, active: 1, behind: 0, qualifying: 500 }))
+    setup(admin(), { plans: [planRow({ starts_on: '2026-09-01' })] })
+    const { data } = await (await get()).json()
+    expect(data.paid_tier).toBeNull()
+    expect(data.pay).toEqual({ base: 4000, supplement: null, total: null })
+  })
+
   it('a stored month result is used instead of a live read', async () => {
     setup(admin(), {
       ...twoMonthsAgo(),

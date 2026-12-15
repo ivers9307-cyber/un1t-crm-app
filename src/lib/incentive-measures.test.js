@@ -131,8 +131,9 @@ describe('loadPlanMeasures', () => {
     expect(out.byLocation[LOC].churnPct).toBe(5)
     expect(out.byLocation[LOC].arrearsPct).toBeCloseTo(1.02, 2)
     // The raw counts behind the rates, so a combined KPI can pool them.
-    expect(out.byLocation[LOC].counts.churn).toEqual({ num: 10, den: 200 })
-    expect(out.byLocation[LOC].counts.arrears).toEqual({ num: 2, den: 198 })
+    // Churn and arrears keep each month's own counts so a combined KPI pools month by month.
+    expect(out.byLocation[LOC].counts.churn).toEqual([{ num: 8, den: 100 }, { num: 2, den: 100 }])
+    expect(out.byLocation[LOC].counts.arrears).toEqual([{ num: 0, den: 100 }, { num: 2, den: 98 }])
     expect(out.byLocation[LOC].counts.attendance).toEqual({ num: 0, den: 0 })
   })
 

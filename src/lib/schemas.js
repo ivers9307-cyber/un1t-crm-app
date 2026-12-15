@@ -745,7 +745,7 @@ export const incentivePlanTermsSchema = z.strictObject({
   }).optional(),
 }).superRefine((t, ctx) => {
   const sum = t.kpis.reduce((a, k) => a + k.weight, 0)
-  if (Math.abs(sum - 1) > 0.001) {
+  if (Math.abs(sum - 1) > 0.001 + 1e-9) {
     ctx.addIssue({ code: 'custom', path: ['kpis'], message: 'KPI weights must add up to 1.' })
   }
   if (new Set(t.kpis.map((k) => k.key)).size !== t.kpis.length) {
@@ -764,6 +764,21 @@ export const incentivePlanTermsSchema = z.strictObject({
     }
   })
 })
+/**
+ * The studios named in a plan's tier thresholds must be exactly the studios the plan covers, or a
+ * covered studio's members would never count towards a tier. Returns a message, or null when equal.
+ */
+export function incentiveTermsStudioProblem(terms, locationIds) {
+  const named = new Set(terms.tiers.flatMap((x) => Object.keys(x.thresholds)))
+  const covered = new Set(locationIds)
+  for (const loc of named) {
+    if (!covered.has(loc)) return `A tier names a studio the plan does not cover (${loc}).`
+  }
+  for (const loc of covered) {
+    if (!named.has(loc)) return `Studio ${loc} has no tier thresholds.`
+  }
+  return null
+}
 export const incentivePlanCreateSchema = z.strictObject({
   profile_id: uuidLike,
   location_ids: z.array(uuidLike).min(1).max(10),
@@ -772,13 +787,14 @@ export const incentivePlanCreateSchema = z.strictObject({
   ends_on: isoDate.optional(),
   terms: incentivePlanTermsSchema,
 }).superRefine((b, ctx) => {
-  const covered = new Set(b.terms.tiers.flatMap((x) => Object.keys(x.thresholds)))
-  for (const loc of covered) {
-    if (!b.location_ids.includes(loc)) {
-      ctx.addIssue({ code: 'custom', path: ['terms', 'tiers'], message: 'A tier names a studio the plan does not cover.' })
-      return
-    }
+  if (new Set(b.location_ids).size !== b.location_ids.length) {
+    ctx.addIssue({ code: 'custom', path: ['location_ids'], message: 'A studio is listed twice.' })
   }
+  if (b.ends_on !== undefined && b.ends_on < b.starts_on) {
+    ctx.addIssue({ code: 'custom', path: ['ends_on'], message: 'A plan cannot end before it starts.' })
+  }
+  const message = incentiveTermsStudioProblem(b.terms, b.location_ids)
+  if (message) ctx.addIssue({ code: 'custom', path: ['terms', 'tiers'], message })
 })
 
 // INCPLAN.1 — a new terms version for a plan: the terms in force from a date.
