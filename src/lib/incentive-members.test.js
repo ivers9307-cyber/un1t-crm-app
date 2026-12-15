@@ -9,7 +9,7 @@ const DAY = '2027-03-31'
 
 const row = (n, over = {}) => ({
   location_id: LOC, contact_id: cid(n), day: DAY, platform: 'glofox', standing: 'active',
-  member_since: '2020-01-01', unknown: [], ...over,
+  member_since: '2020-01-01', member_since_exact: true, unknown: [], ...over,
 })
 const run = (day, status = 'ok', loc = LOC) => ({ location_id: loc, day, status })
 const change = (n, kind, occurred_on, loc = LOC) => ({ location_id: loc, contact_id: cid(n), kind, occurred_on, run_day: occurred_on })
@@ -72,7 +72,7 @@ describe('memberCountsOn', () => {
   it('is unknown, not zero, when a start cannot be read', async () => {
     const db = dbWith({
       member_day_runs: [run(DAY)],
-      member_days: [row(1), row(2, { member_since: null }), row(3, { unknown: ['member_since'] })],
+      member_days: [row(1), row(2, { member_since: null, platform: 'un1t_online' }), row(3, { unknown: ['member_since'], platform: 'un1t_online' })],
     })
     expect(await memberCountsOn(db, LOC, DAY)).toEqual({ ok: true, active: 3, behind: 0, qualifying: null })
   })
@@ -102,6 +102,59 @@ describe('memberCountsOn', () => {
   it('throws when a read fails', async () => {
     const db = createFakeDb({ tables: { member_day_runs: [] }, errors: { member_day_runs: { select: { message: 'boom' } } } })
     await expect(memberCountsOn(db, LOC, DAY)).rejects.toThrow('boom')
+  })
+})
+
+describe('memberCountsOn, inexact member_since', () => {
+  const ZONE = 'Europe/Dublin'
+  const inexact = (n, over = {}) => row(n, { member_since: minus(DAY, 3), member_since_exact: false, ...over })
+  const start = (n, daysAgo) => ({ location_id: LOC, contact_id: cid(n), kind: 'recurring_start', occurred_at: `${minus(DAY, daysAgo)}T12:00:00Z` })
+  const contact = (n, created_at) => ({ id: cid(n), created_at })
+  const counts = (tables) => memberCountsOn(dbWith({ member_day_runs: [run(DAY)], ...tables }), LOC, DAY, { zone: ZONE })
+
+  it('uses the latest recurring_start for an inexact glofox member', async () => {
+    const r = await counts({
+      member_days: [inexact(1), inexact(2)],
+      membership_transitions: [start(1, 400), start(1, 100), start(2, 200), start(2, 30)],
+    })
+    expect(r).toMatchObject({ active: 2, qualifying: 1 })
+  })
+
+  it('falls back to the contact created date, or before the log if older', async () => {
+    const r = await counts({
+      member_days: [inexact(1), inexact(2), inexact(3)],
+      contacts: [contact(1, '2025-01-01T10:00:00Z'), contact(2, `${minus(DAY, 30)}T10:00:00Z`), contact(3, `${minus(DAY, 90)}T10:00:00Z`)],
+    })
+    // 1 predates the log: qualifies. 2 created 30 days ago: no. 3 created 90 days ago: yes.
+    expect(r.qualifying).toBe(2)
+  })
+
+  it('ignores a recurring_start after the day and one at another studio', async () => {
+    const r = await counts({
+      member_days: [inexact(1)],
+      membership_transitions: [{ ...start(1, 100), location_id: OTHER }, start(1, -2)],
+      contacts: [contact(1, '2025-01-01T10:00:00Z')],
+    })
+    expect(r.qualifying).toBe(1)
+  })
+
+  it('is unknown for an inexact un1t_online member', async () => {
+    const r = await counts({ member_days: [row(1), inexact(2, { platform: 'un1t_online' })] })
+    expect(r).toMatchObject({ active: 2, qualifying: null })
+  })
+
+  it('keeps an exact member_since, and a joined change wins over all', async () => {
+    const r = await counts({
+      member_days: [row(1, { member_since: minus(DAY, 100), member_since_exact: true }), inexact(2), inexact(3, { platform: 'un1t_online' })],
+      member_changes: [change(2, 'joined', minus(DAY, 10)), change(3, 'joined', minus(DAY, 90))],
+      membership_transitions: [start(2, 300)],
+    })
+    expect(r.qualifying).toBe(2)
+  })
+
+  it('needs a zone when a glofox fallback is wanted', async () => {
+    const db = dbWith({ member_day_runs: [run(DAY)], member_days: [inexact(1)] })
+    await expect(memberCountsOn(db, LOC, DAY)).rejects.toThrow('zone')
   })
 })
 
