@@ -700,3 +700,83 @@ export const staffHireFeeRefundSchema = z.object({
   // the same Stripe refund (idempotency key hire-refund:<fee id>:<request_id>).
   request_id: uuidLike,
 })
+
+// INCPLAN.1 — the terms of a staff incentive plan (incentive_plan_versions.terms)
+// and the create body. The scoring that reads them is shared/incentive-scoring.js.
+export const INCENTIVE_KPI_KEYS = [
+  'churn', 'trial_conversion', 'attendance', 'arrears', 'events',
+  'cost_control', 'communication', 'cleanliness', 'coaching',
+]
+const incentiveMoney = z.number().finite().min(0).max(10000000)
+const incentiveKpiSchema = z.strictObject({
+  key: z.enum(INCENTIVE_KPI_KEYS),
+  weight: z.number().min(0).max(1),
+  scope: z.enum(['per_studio_half', 'combined']),
+  direction: z.enum(['lower_better', 'higher_better', 'pass_fail']),
+  threshold: z.number().finite().optional(),
+  target: z.number().finite().optional(),
+  stretch: z.number().finite().optional(),
+}).superRefine((k, ctx) => {
+  if (k.direction === 'pass_fail') return
+  if (k.target === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['target'], message: 'A target is required.' })
+    return
+  }
+  const lower = k.direction === 'lower_better'
+  const ordered = [k.threshold, k.target, k.stretch].filter((v) => v !== undefined)
+  for (let i = 1; i < ordered.length; i++) {
+    const ok = lower ? ordered[i] <= ordered[i - 1] : ordered[i] >= ordered[i - 1]
+    if (!ok) ctx.addIssue({ code: 'custom', path: ['target'], message: 'Threshold, target and stretch are out of order.' })
+  }
+})
+export const incentivePlanTermsSchema = z.strictObject({
+  base: incentiveMoney,
+  base_rise: z.strictObject({ amount: incentiveMoney, condition: z.string().trim().min(1).max(500) }).optional(),
+  tiers: z.array(z.strictObject({
+    tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    supplement: incentiveMoney,
+    thresholds: z.record(uuidLike, z.number().int().min(0)),
+  })).min(1).max(3),
+  kpi_max: incentiveMoney,
+  kpis: z.array(incentiveKpiSchema).min(1).max(20),
+  debt: z.strictObject({
+    per_milestone: incentiveMoney,
+    milestones: z.number().int().min(1).max(100),
+  }).optional(),
+}).superRefine((t, ctx) => {
+  const sum = t.kpis.reduce((a, k) => a + k.weight, 0)
+  if (Math.abs(sum - 1) > 0.001) {
+    ctx.addIssue({ code: 'custom', path: ['kpis'], message: 'KPI weights must add up to 1.' })
+  }
+  if (new Set(t.kpis.map((k) => k.key)).size !== t.kpis.length) {
+    ctx.addIssue({ code: 'custom', path: ['kpis'], message: 'A KPI appears twice.' })
+  }
+  if (new Set(t.tiers.map((x) => x.tier)).size !== t.tiers.length) {
+    ctx.addIssue({ code: 'custom', path: ['tiers'], message: 'A tier appears twice.' })
+  }
+  const covered = new Set(t.tiers.flatMap((x) => Object.keys(x.thresholds)))
+  t.tiers.forEach((x, i) => {
+    for (const loc of covered) {
+      if (x.thresholds[loc] === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['tiers', i, 'thresholds'], message: 'Every tier needs a threshold for every covered studio.' })
+        return
+      }
+    }
+  })
+})
+export const incentivePlanCreateSchema = z.strictObject({
+  profile_id: uuidLike,
+  location_ids: z.array(uuidLike).min(1).max(10),
+  role_label: z.string().trim().min(1).max(100),
+  starts_on: isoDate,
+  ends_on: isoDate.optional(),
+  terms: incentivePlanTermsSchema,
+}).superRefine((b, ctx) => {
+  const covered = new Set(b.terms.tiers.flatMap((x) => Object.keys(x.thresholds)))
+  for (const loc of covered) {
+    if (!b.location_ids.includes(loc)) {
+      ctx.addIssue({ code: 'custom', path: ['terms', 'tiers'], message: 'A tier names a studio the plan does not cover.' })
+      return
+    }
+  }
+})
