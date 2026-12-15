@@ -8,7 +8,7 @@
 // EVERY studio on the plan, each metric null when unknown, because the scoring code hands an omitted
 // studio's share to the other studio.
 import { selectAll } from '@/lib/select-all'
-import { addDaysISO, dayStartMsIn } from '@/lib/location-time'
+import { addDaysISO, dayStartMsIn, getLocationZone, todayStrIn } from '@/lib/location-time'
 import { logError } from '@/lib/log'
 import { memberCountsOn, monthEndDay, cancellationsIn } from '@/lib/incentive-members'
 import { trialConversion } from '@/lib/incentive-trials'
@@ -106,10 +106,7 @@ function quarterOf(day) {
  * @param {{ location_ids: string[] }} plan
  * @param {{ today: string, zone: string }} ctx  today is the studio's own day, 'YYYY-MM-DD'
  */
-export async function loadPlanMeasures(db, plan, { today, zone }) {
-  if (!zone) throw new TypeError('incentive measures: loadPlanMeasures needs { zone }')
-  const month = `${today.slice(0, 7)}-01`
-  const quarter = quarterOf(today)
+export async function loadPlanMeasures(db, plan, { today, zone, nowMs = Date.now() } = {}) {
   const unknown = []
   const attempt = async (name, fn) => {
     try {
@@ -120,16 +117,24 @@ export async function loadPlanMeasures(db, plan, { today, zone }) {
       return null
     }
   }
-  const monthsSoFar = quarter.months.filter((m) => m <= month)
-  const attendFrom = new Date(dayStartMsIn(quarter.from, zone)).toISOString()
-  const attendTo = new Date(dayStartMsIn(today, zone)).toISOString() // complete days only
-
   const byLocation = {}
+  let head = null
   await Promise.all([...new Set(plan.location_ids)].map(async (loc) => {
+    // Each studio on its own clock; an explicit zone / today overrides (tests).
+    const z = zone ?? await attempt(`zone:${loc}`, () => getLocationZone(db, loc, { nowMs }))
+    const empty = { qualifying: null, churnPct: null, arrearsPct: null, attendancePct: null, trialPct: null, provisional: false, asOf: null, today: null, month: null }
+    if (!z) { byLocation[loc] = empty; return }
+    const day = today ?? todayStrIn(z, nowMs)
+    const month = `${day.slice(0, 7)}-01`
+    const quarter = quarterOf(day)
+    if (head === null || loc === plan.location_ids[0]) head = { month, quarter: { from: quarter.from, to: quarter.to } }
+    const monthsSoFar = quarter.months.filter((m) => m <= month)
+    const attendFrom = new Date(dayStartMsIn(quarter.from, z)).toISOString()
+    const attendTo = new Date(dayStartMsIn(day, z)).toISOString() // complete days only
     const [months, att, trials] = await Promise.all([
-      Promise.all(monthsSoFar.map((m) => attempt(`members:${loc}:${m.slice(0, 7)}`, () => monthFigures(db, loc, m, { zone, today })))),
+      Promise.all(monthsSoFar.map((m) => attempt(`members:${loc}:${m.slice(0, 7)}`, () => monthFigures(db, loc, m, { zone: z, today: day })))),
       attempt(`attendance:${loc}`, () => (attendTo > attendFrom ? attendance(db, loc, { fromIso: attendFrom, toIso: attendTo }) : { attended: 0, capacity: 0, pct: null })),
-      attempt(`trial_conversion:${loc}`, () => trialConversion(db, loc, { quarterFrom: quarter.from, quarterTo: quarter.to, zone, today })),
+      attempt(`trial_conversion:${loc}`, () => trialConversion(db, loc, { quarterFrom: quarter.from, quarterTo: quarter.to, zone: z, today: day }, { onUnknown: (n) => unknown.push(n) })),
     ])
     const current = months[monthsSoFar.indexOf(month)]
     byLocation[loc] = {
@@ -140,7 +145,16 @@ export async function loadPlanMeasures(db, plan, { today, zone }) {
       trialPct: trials?.pct ?? null,
       provisional: current?.provisional ?? false,
       asOf: current?.asOf ?? null,
+      today: day,
+      month,
     }
   }))
-  return { month, quarter: { from: quarter.from, to: quarter.to }, byLocation, unknown: unknown.sort() }
+  const fallbackDay = today ?? todayStrIn(zone ?? 'UTC', nowMs)
+  const fq = quarterOf(fallbackDay)
+  return {
+    month: head?.month ?? `${fallbackDay.slice(0, 7)}-01`,
+    quarter: head?.quarter ?? { from: fq.from, to: fq.to },
+    byLocation,
+    unknown: [...new Set(unknown)].sort(),
+  }
 }

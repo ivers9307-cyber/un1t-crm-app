@@ -140,7 +140,27 @@ describe('loadPlanMeasures', () => {
     expect(out.byLocation[LOC].qualifying).toBe(98)
   })
 
-  it('refuses a call without a zone', async () => {
-    await expect(loadPlanMeasures(dbWith({}), plan, { today: '2027-02-10' })).rejects.toThrow(/zone/)
+  it('names a failed trial read and leaves its figure null, others still answer', async () => {
+    const db = dbWith(ok(), { trial_purchases: { select: { message: 'boom' } } })
+    const out = await loadPlanMeasures(db, plan, { today: '2027-02-10', zone: ZONE })
+    expect(out.unknown).toEqual([`trial_conversion:${LOC}`, `trial_conversion:${LOC2}`].sort())
+    expect(out.byLocation[LOC].trialPct).toBeNull()
+    expect(out.byLocation[LOC].qualifying).toBe(98)
+  })
+
+  it('reads each studio on its own clock', async () => {
+    const t = ok()
+    t.locations = [{ id: LOC, timezone: 'Pacific/Auckland', settings: {} }, { id: LOC2, timezone: 'Europe/Dublin', settings: {} }]
+    // 2027-02-09 20:00Z is already 10 Feb at Auckland, still 9 Feb in Dublin.
+    const out = await loadPlanMeasures(dbWith(t), plan, { nowMs: Date.parse('2027-02-09T20:00:00Z') })
+    expect(out.byLocation[LOC].month).toBe('2027-02-01')
+    expect(out.byLocation[LOC].today).toBe('2027-02-10')
+    expect(out.byLocation[LOC2].today).toBe('2027-02-09')
+  })
+
+  it('reads the studios\' zones when none is given', async () => {
+    // no zone given: each studio's own is read, so the call answers
+    const out = await loadPlanMeasures(dbWith({}), plan, { today: '2027-02-10' })
+    expect(Object.keys(out.byLocation)).toHaveLength(2)
   })
 })

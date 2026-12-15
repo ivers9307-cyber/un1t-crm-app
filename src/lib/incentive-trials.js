@@ -19,7 +19,7 @@
 import { selectAll, selectAllByKeys } from '@/lib/select-all'
 import { addDaysISO, dayStartMsIn, dayStrIn } from '@/lib/location-time'
 import { loadTrialProducts } from '@/lib/trial-products'
-import { cleanPlanCode } from '@/lib/trial-products-shape'
+import { listedEntryFor, planOfPurchase } from '@/lib/studio-agents/sales-brief/snapshots'
 import { paidTrialClaim } from '../../shared/pipelines/paid-trial.js'
 
 /** The first day the daily member record (member_changes) was kept at both studios. */
@@ -40,9 +40,10 @@ const ms = (iso) => {
  * @param {import('@/lib/supabase').Db} db
  * @param {string} locationId
  * @param {{ fromIso: string, toIso: string }} window  toIso is exclusive
+ * @param {{ onUnknown?: (name: string) => void }} [opts]  told the name of anything left out because it could not be decided
  * @returns {Promise<Array<{ contactId: string, startedAt: string }>>}
  */
-export async function trialsStarted(db, locationId, { fromIso, toIso }) {
+export async function trialsStarted(db, locationId, { fromIso, toIso }, { onUnknown = () => {} } = {}) {
   const fromMs = ms(fromIso)
   const toMs = ms(toIso)
   if (fromMs == null || toMs == null) throw new TypeError('incentive trials: fromIso and toIso must be instants')
@@ -69,7 +70,7 @@ export async function trialsStarted(db, locationId, { fromIso, toIso }) {
   const entries = await loadTrialProducts(db, locationId)
   const glofoxEntries = entries.filter((e) => e.platform === 'glofox')
   if (glofoxEntries.length > 0) {
-    const cols = 'id, contact_id, glofox_membership_id, plan_code, started_at, first_seen_at'
+    const cols = 'id, contact_id, glofox_membership_id, plan_code, plan_name, started_at, first_seen_at'
     // A row with no started_at was only ever seen by a sync: its first sighting is the floor.
     const dated = await selectAll((from, to) => db.from('glofox_plan_purchases').select(cols)
       .eq('location_id', locationId).gte('started_at', fromIso).lt('started_at', toIso)
@@ -77,12 +78,21 @@ export async function trialsStarted(db, locationId, { fromIso, toIso }) {
     const seen = await selectAll((from, to) => db.from('glofox_plan_purchases').select(cols)
       .eq('location_id', locationId).is('started_at', null).gte('first_seen_at', fromIso).lt('first_seen_at', toIso)
       .order('id', { ascending: true }).range(from, to))
-    const rows = [...dated, ...seen]
+    const rows = [...dated, ...seen].filter((r) => glofoxEntries.some((e) => e.product_id === r.glofox_membership_id))
+    // The sales brief's own plan rule (planOfPurchase / listedEntryFor) needs the catalogue rows.
+    const catalogue = rows.length === 0 ? [] : await selectAllByKeys([...new Set(rows.map((r) => r.glofox_membership_id))], (keys, from, to) => db.from('glofox_memberships')
+      .select('glofox_membership_id, name, name_clean, plans')
+      .eq('location_id', locationId).in('glofox_membership_id', keys)
+      .order('glofox_membership_id', { ascending: true }).range(from, to), { chunkSize: KEY_CHUNK })
+    const listed = { entries: glofoxEntries, memberships: new Map(catalogue.map((m) => [m.glofox_membership_id, m])) }
+    let undecided = false
     for (const r of rows) {
-      const code = cleanPlanCode(r.plan_code)
-      const listed = glofoxEntries.some((e) => e.product_id === r.glofox_membership_id && (e.plan_code == null || e.plan_code === code))
-      if (listed) note(r.contact_id, ms(r.started_at) ?? ms(r.first_seen_at))
+      if (listedEntryFor(r, listed)) { note(r.contact_id, ms(r.started_at) ?? ms(r.first_seen_at)); continue }
+      // Unmatched: fine when the row's plan is known, undecided when it is not and an entry names a plan.
+      const membership = listed.memberships.get(r.glofox_membership_id)
+      if (membership && !planOfPurchase(r, membership) && glofoxEntries.some((e) => e.product_id === r.glofox_membership_id && e.plan_code != null)) undecided = true
     }
+    if (undecided) onUnknown(`trial_plan_undecided:${locationId}`)
   }
   const un1tIds = new Set(entries.filter((e) => e.platform === 'un1t_online').map((e) => e.product_id))
   if (un1tIds.size > 0) {
@@ -109,14 +119,30 @@ export async function trialsStarted(db, locationId, { fromIso, toIso }) {
     .order('id', { ascending: true })
     .range(from, to))
   if (claims.length > 0) {
-    const memberIds = [...new Set(claims.map((c) => c.glofox_member_id).filter(Boolean))]
-    const contacts = await selectAllByKeys(memberIds, (keys, from, to) => db.from('contacts')
-      .select('id, glofox_member_id')
-      .in('glofox_member_id', keys)
-      .order('id', { ascending: true })
-      .range(from, to), { chunkSize: KEY_CHUNK })
-    const byMember = new Map(contacts.map((c) => [c.glofox_member_id, c.id]))
-    for (const c of claims) note(byMember.get(c.glofox_member_id), ms(c.claimed_at))
+    const { data: home, error: homeError } = await db.from('locations').select('id, organization_id').eq('id', locationId).maybeSingle()
+    if (homeError) throw new Error(`incentive trials: the studio could not be read: ${homeError.message}`)
+    if (!home?.organization_id) {
+      onUnknown(`trial_claim_ambiguous:${locationId}`)
+    } else {
+      const memberIds = [...new Set(claims.map((c) => c.glofox_member_id).filter(Boolean))]
+      // A contact's email is unique per organisation, so scope the member-id lookup to it.
+      const contacts = await selectAllByKeys(memberIds, (keys, from, to) => db.from('contacts')
+        .select('id, glofox_member_id')
+        .eq('organization_id', home.organization_id)
+        .in('glofox_member_id', keys)
+        .order('id', { ascending: true })
+        .range(from, to), { chunkSize: KEY_CHUNK })
+      /** @type {Map<string, string[]>} */
+      const byMember = new Map()
+      for (const c of contacts) byMember.set(c.glofox_member_id, [...(byMember.get(c.glofox_member_id) ?? []), c.id])
+      let ambiguous = false
+      for (const c of claims) {
+        const ids = byMember.get(c.glofox_member_id) ?? []
+        if (ids.length > 1) { ambiguous = true; continue }
+        note(ids[0], ms(c.claimed_at))
+      }
+      if (ambiguous) onUnknown(`trial_claim_ambiguous:${locationId}`)
+    }
   }
 
   return [...earliest].map(([contactId, startMs]) => ({ contactId, startedAt: new Date(startMs).toISOString() }))
@@ -130,9 +156,10 @@ export async function trialsStarted(db, locationId, { fromIso, toIso }) {
  * @param {{ quarterFrom: string, quarterTo: string, zone: string, today?: string }} q
  *   quarterFrom / quarterTo are the quarter's first and last day, 'YYYY-MM-DD', inclusive. `today`
  *   (studio day) keeps a trial whose 30 days are not over yet out of the figure.
+ * @param {{ onUnknown?: (name: string) => void }} [opts]
  * @returns {Promise<{ trials: number, converted: number, pct: number|null }>}
  */
-export async function trialConversion(db, locationId, { quarterFrom, quarterTo, zone, today }) {
+export async function trialConversion(db, locationId, { quarterFrom, quarterTo, zone, today }, opts = {}) {
   if (!zone) throw new TypeError('incentive trials: trialConversion needs { zone }')
   // A trial started on day D has its 30 days end on D + 30; the window is complete once today is past it.
   let lastStart = addDaysISO(quarterTo, -CONVERSION_DAYS)
@@ -145,7 +172,7 @@ export async function trialConversion(db, locationId, { quarterFrom, quarterTo, 
 
   const fromIso = new Date(dayStartMsIn(firstStart, zone)).toISOString()
   const toIso = new Date(dayStartMsIn(addDaysISO(lastStart, 1), zone)).toISOString()
-  const started = await trialsStarted(db, locationId, { fromIso, toIso })
+  const started = await trialsStarted(db, locationId, { fromIso, toIso }, opts)
   if (started.length === 0) return { trials: 0, converted: 0, pct: null }
 
   const joins = await selectAllByKeys(started.map((t) => t.contactId), (keys, from, to) => db.from('member_changes')

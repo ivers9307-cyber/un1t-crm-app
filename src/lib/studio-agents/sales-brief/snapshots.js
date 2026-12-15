@@ -378,7 +378,7 @@ function plansOfMembership(membership) {
  * membership carries it; else, for a row with neither, the membership's only
  * plan. Null otherwise: a plan is never guessed.
  */
-function planOfPurchase(row, membership) {
+export function planOfPurchase(row, membership) {
   const plans = plansOfMembership(membership)
   const code = cleanPlanCode(row.plan_code)
   if (code) return plans.find((p) => p.code === code) ?? null
@@ -396,7 +396,7 @@ function planOfPurchase(row, membership) {
  * of that plan (planOfPurchase), and wins over the membership's "every plan"
  * entry.
  */
-function listedEntryFor(row, listed) {
+export function listedEntryFor(row, listed) {
   const membership = listed.memberships.get(row.glofox_membership_id)
   if (!membership) return null
   const candidates = listed.entries.filter((e) => e.product_id === row.glofox_membership_id)

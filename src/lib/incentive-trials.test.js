@@ -7,10 +7,12 @@ const OTHER = '00000000-0000-4000-8000-0000000000a2'
 const cid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const ZONE = 'Europe/Dublin'
 const MEMBERSHIP = 'mem-trial-1'
+const ORG = '00000000-0000-4000-8000-0000000000f1'
+const ORG2 = '00000000-0000-4000-8000-0000000000f2'
 
 const base = (over = {}) => ({
-  trial_purchases: [], glofox_plan_purchases: [], glofox_trial_claims: [], un1t_transactions: [],
-  contacts: [], member_changes: [], locations: [{ id: LOC, settings: {} }], ...over,
+  glofox_memberships: [], trial_purchases: [], glofox_plan_purchases: [], glofox_trial_claims: [], un1t_transactions: [],
+  contacts: [], member_changes: [], locations: [{ id: LOC, organization_id: ORG, settings: {} }], ...over,
 })
 const dbWith = (tables) => createFakeDb({ tables: base(tables) })
 const paid = (n, paid_at, over = {}) => ({
@@ -35,7 +37,8 @@ describe('trialsStarted', () => {
 
   it('counts a free Glofox trial from the Trial products list, by product and plan', async () => {
     const db = dbWith({
-      locations: [{ id: LOC, settings: { trial_products: [{ platform: 'glofox', product_id: MEMBERSHIP, plan_code: 'p1', days: 7 }] } }],
+      locations: [{ id: LOC, organization_id: ORG, settings: { trial_products: [{ platform: 'glofox', product_id: MEMBERSHIP, plan_code: 'p1', days: 7 }] } }],
+      glofox_memberships: [{ location_id: LOC, glofox_membership_id: MEMBERSHIP, name: 'Trial', plans: [{ code: 'p1', name: 'A' }, { code: 'p2', name: 'B' }] }],
       glofox_plan_purchases: [
         { location_id: LOC, contact_id: cid(1), glofox_membership_id: MEMBERSHIP, plan_code: 'p1', started_at: '2027-01-12T09:00:00.000Z', first_seen_at: '2027-01-13T09:00:00.000Z' },
         { location_id: LOC, contact_id: cid(2), glofox_membership_id: MEMBERSHIP, plan_code: 'p2', started_at: '2027-01-12T09:00:00.000Z', first_seen_at: '2027-01-12T09:00:00.000Z' },
@@ -55,9 +58,47 @@ describe('trialsStarted', () => {
         { location_id: LOC, glofox_member_id: 'gm2', claimed_at: '2027-01-08T10:00:00.000Z', released_at: '2027-01-09T10:00:00.000Z' },
         { location_id: LOC, glofox_member_id: 'gm9', claimed_at: '2027-01-08T10:00:00.000Z', released_at: null },
       ],
-      contacts: [{ id: cid(1), glofox_member_id: 'gm1' }, { id: cid(2), glofox_member_id: 'gm2' }],
+      contacts: [{ id: cid(1), glofox_member_id: 'gm1', organization_id: ORG }, { id: cid(2), glofox_member_id: 'gm2', organization_id: ORG }],
     })
     expect(await trialsStarted(db, LOC, W)).toEqual([{ contactId: cid(1), startedAt: '2027-01-08T10:00:00.000Z' }])
+  })
+
+  it('ignores a contact with the same Glofox member id in another organisation', async () => {
+    const db = dbWith({
+      glofox_trial_claims: [{ location_id: LOC, glofox_member_id: 'gm1', claimed_at: '2027-01-08T10:00:00.000Z', released_at: null }],
+      contacts: [{ id: cid(1), glofox_member_id: 'gm1', organization_id: ORG2 }, { id: cid(2), glofox_member_id: 'gm1', organization_id: ORG }],
+    })
+    expect((await trialsStarted(db, LOC, W)).map((t) => t.contactId)).toEqual([cid(2)])
+  })
+
+  it('drops a claim that two contacts in scope match, and names it', async () => {
+    const db = dbWith({
+      glofox_trial_claims: [{ location_id: LOC, glofox_member_id: 'gm1', claimed_at: '2027-01-08T10:00:00.000Z', released_at: null }],
+      contacts: [{ id: cid(1), glofox_member_id: 'gm1', organization_id: ORG }, { id: cid(2), glofox_member_id: 'gm1', organization_id: ORG }],
+    })
+    const unknown = []
+    expect(await trialsStarted(db, LOC, W, { onUnknown: (n) => unknown.push(n) })).toEqual([])
+    expect(unknown).toEqual([`trial_claim_ambiguous:${LOC}`])
+  })
+
+  describe('a Glofox purchase with no plan code', () => {
+    const entry = { platform: 'glofox', product_id: MEMBERSHIP, plan_code: 'p1', days: null }
+    const purchase = (n) => ({ location_id: LOC, contact_id: cid(n), glofox_membership_id: MEMBERSHIP, plan_code: null, plan_name: null, started_at: '2027-01-12T09:00:00.000Z', first_seen_at: '2027-01-12T09:00:00.000Z' })
+    const tables = (plans) => ({
+      locations: [{ id: LOC, organization_id: ORG, settings: { trial_products: [entry] } }],
+      glofox_memberships: [{ location_id: LOC, glofox_membership_id: MEMBERSHIP, name: 'Trial', name_clean: 'Trial', plans }],
+      glofox_plan_purchases: [purchase(1)],
+    })
+    it('counts as a trial when the membership has one plan and it is the listed one', async () => {
+      const db = dbWith(tables([{ code: 'p1', name: 'Only' }]))
+      expect((await trialsStarted(db, LOC, W)).map((t) => t.contactId)).toEqual([cid(1)])
+    })
+    it('is named in unknown when the plan cannot be decided', async () => {
+      const db = dbWith(tables([{ code: 'p1', name: 'A' }, { code: 'p2', name: 'B' }]))
+      const unknown = []
+      expect(await trialsStarted(db, LOC, W, { onUnknown: (n) => unknown.push(n) })).toEqual([])
+      expect(unknown).toEqual([`trial_plan_undecided:${LOC}`])
+    })
   })
 
   it('counts a listed un1t.online purchase but not a refund or a renewal', async () => {
@@ -104,6 +145,15 @@ describe('trialConversion', () => {
       member_changes: [joined(1, '2026-12-15'), joined(2, '2026-12-25')],
     })
     // The 10 Dec trial (30 days from before the record) is out; the 20 Dec one counts and joined.
+    expect(await trialConversion(db, LOC, { quarterFrom: '2027-01-01', quarterTo: '2027-03-31', zone: ZONE }))
+      .toEqual({ trials: 1, converted: 1, pct: 100 })
+  })
+
+  it('judges the 12 and 13 December cut-off by the studio day', async () => {
+    const db = dbWith({
+      trial_purchases: [paid(1, '2026-12-12T12:00:00.000Z'), paid(2, '2026-12-13T12:00:00.000Z')],
+      member_changes: [joined(1, '2026-12-20'), joined(2, '2026-12-20')],
+    })
     expect(await trialConversion(db, LOC, { quarterFrom: '2027-01-01', quarterTo: '2027-03-31', zone: ZONE }))
       .toEqual({ trials: 1, converted: 1, pct: 100 })
   })
