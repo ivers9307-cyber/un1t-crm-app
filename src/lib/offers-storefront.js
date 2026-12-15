@@ -91,6 +91,24 @@ export function heroFor(offers, copy = DEFAULT_OFFERS_PAGE_COPY, studioLabel = D
   return heroForCategories(new Set((offers || []).map((o) => o.category)), copy, studioLabel)
 }
 
+/**
+ * OFFERSPICKER.1 — the /offers studio picker's hero and tab title, by the
+ * storefronts' own rule. The picker used to state the Black Friday copy
+ * whatever was on sale. `studios` is one entry per studio, in display order:
+ * its page copy and the offers its storefront lists (storefrontOffers).
+ * Gift cards alone get the gift hero; a timed sale reads from the copy of the
+ * first studio running one; with nothing listed, the first studio's copy, as
+ * an empty storefront does. The picker belongs to no studio, so the title
+ * names the brand.
+ * @param {Array<{ copy?: object, offers?: Array<{ category: string }> }>|null} studios
+ */
+export function pickerHero(studios, brandLabel = 'UN1T') {
+  const list = studios || []
+  const selling = list.find((s) => (s.offers || []).some((o) => o.category !== 'gift_card'))
+  const copy = (selling || list[0])?.copy || DEFAULT_OFFERS_PAGE_COPY
+  return heroFor(list.flatMap((s) => s.offers || []), copy, brandLabel)
+}
+
 /** Browser-tab title for a Set of active categories (the layout's metadata). */
 export function storefrontTitle(categories, studioLabel = DEFAULT_STUDIO_LABEL) {
   return heroForCategories(categories instanceof Set ? categories : new Set(categories || []), DEFAULT_OFFERS_PAGE_COPY, studioLabel).title

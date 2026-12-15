@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { offerTermLine, splitMonthStrip, heroFor, storefrontTitle, storefrontShare, offerShare, offersShareMetadata, CATEGORY_ORDER, storefrontOffers, storefrontCountdown, isCyberMondayOnly, offerFinePrint, offerIncludes, footerDeadline } from './offers-storefront'
+import { offerTermLine, splitMonthStrip, heroFor, storefrontTitle, storefrontShare, offerShare, offersShareMetadata, CATEGORY_ORDER, storefrontOffers, storefrontCountdown, isCyberMondayOnly, offerFinePrint, offerIncludes, footerDeadline, pickerHero } from './offers-storefront'
 import { OFFER_SALE_TAG } from './sale-offers'
 
 const gift = { category: 'gift_card' }
@@ -276,5 +276,29 @@ describe('the footer deadline (STANDINGOFFER.1)', () => {
   it('no rows, no deadline', () => {
     expect(footerDeadline([], now)).toBeNull()
     expect(footerDeadline(null, now)).toBeNull()
+  })
+})
+
+describe('the studio picker hero (OFFERSPICKER.1)', () => {
+  const still = { marquee: 'S · ', line1: 'S1', line2: 'S2', blurb: 'SB' }
+  const hatch = { marquee: 'H · ', line1: 'H1', line2: 'H2', blurb: 'HB' }
+
+  it('gift cards alone at every studio get the gift hero, titled for the brand', () => {
+    const h = pickerHero([{ copy: still, offers: [gift, gift] }, { copy: hatch, offers: [gift] }])
+    expect(h.line1).toBe('GIVE THE GIFT')
+    expect(h.marquee).toMatch(/GIFT CARDS/)
+    expect(h.title).toBe('Gift Cards — UN1T')
+  })
+
+  it('a timed sale reads from the copy of the first studio running one', () => {
+    const h = pickerHero([{ copy: still, offers: [gift] }, { copy: hatch, offers: [gift, pack] }])
+    expect(h).toEqual({ marquee: 'H · ', line1: 'H1', line2: 'H2', blurb: 'HB', title: 'Black Friday — UN1T' })
+    expect(pickerHero([{ copy: still, offers: [membership] }, { copy: hatch, offers: [pack] }]).line1).toBe('S1')
+  })
+
+  it('nothing on sale anywhere keeps the first studio\'s sale copy, as an empty storefront does', () => {
+    expect(pickerHero([{ copy: still, offers: [] }, { copy: hatch, offers: [] }]).line1).toBe('S1')
+    expect(pickerHero([]).line2).toBe('HEAD START')
+    expect(pickerHero(null).line2).toBe('HEAD START')
   })
 })
