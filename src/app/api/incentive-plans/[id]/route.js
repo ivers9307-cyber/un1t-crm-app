@@ -5,7 +5,7 @@ import { uuidLike } from '@/lib/schemas'
 import { canSeePlan } from '@/lib/incentive-access'
 import { loadPlanMeasures } from '@/lib/incentive-measures'
 import {
-  currentVersion, loadVersions, loadMonthResults, historyFor, paidFor, provisionalPay, planToday,
+  currentVersion, loadVersions, loadMonthResults, buildHistory, provisionalPay, planToday, planZones, liveMonthEndTier,
   scoreKpis, liveTier, roundCents,
 } from '@/lib/incentive-plan-view'
 import { logError } from '@/lib/log'
@@ -40,8 +40,13 @@ export const GET = withAuth({ permission: null, location: false }, async ({ user
   const byLocation = measures?.byLocation ?? {}
   const month = measures?.month ?? `${today.slice(0, 7)}-01`
   const terms = version.terms
-  const history = historyFor(terms, results, month, measures ? liveTier(terms, byLocation) : null)
-  const { paidTier, lockedSupplement } = paidFor(history, month)
+  // Every month from the plan's start: a stored result's tier, else the month end's live tier; an
+  // unknown count is an unknown tier (never 0), and an unknown paid tier shows no pay beyond the base.
+  const zones = await planZones(db, plan)
+  const termsAt = (day) => currentVersion(versions, day)?.terms ?? terms
+  const { history, paidTier, lockedSupplement } = await buildHistory(
+    terms, plan, results, month, measures ? liveTier(terms, byLocation) : null,
+    liveMonthEndTier(db, plan, termsAt, zones))
   const scored = scoreKpis(terms, byLocation, plan.location_ids)
 
   return NextResponse.json({

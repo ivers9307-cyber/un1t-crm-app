@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 vi.mock('@/lib/auth', async () => {
   const actual = await vi.importActual('@/lib/auth')
@@ -6,11 +6,16 @@ vi.mock('@/lib/auth', async () => {
 })
 vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
 vi.mock('@/lib/incentive-measures', () => ({ loadPlanMeasures: vi.fn() }))
+vi.mock('@/lib/incentive-members', async () => {
+  const actual = await vi.importActual('@/lib/incentive-members')
+  return { ...actual, memberCountsOn: vi.fn() }
+})
 
 import { GET } from './route'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { loadPlanMeasures } from '@/lib/incentive-measures'
+import { memberCountsOn } from '@/lib/incentive-members'
 import { createFakeDb } from '../../../../../tests/helpers/fake-db.js'
 import {
   ORG_B, LOC_1, LOC_2, LOC_X, ME, OTHER, PLAN_1, PLAN_B, person, admin, planRow, versionRow, ctx,
@@ -21,19 +26,19 @@ const measures = (over = {}) => ({
   month: MONTH,
   quarter: { from: '2026-10-01', to: '2026-12-31' },
   byLocation: {
-    [LOC_1]: { qualifying: 160, churnPct: 3, arrearsPct: 1, attendancePct: 65, trialPct: 20, today: '2026-12-15', month: MONTH },
-    [LOC_2]: { qualifying: 130, churnPct: 5, arrearsPct: 1, attendancePct: 55, trialPct: 20, today: '2026-12-15', month: MONTH },
+    [LOC_1]: { qualifying: 160, churnPct: 3, arrearsPct: 1, attendancePct: 65, trialPct: 20, counts: { churn: { num: 3, den: 100 }, arrears: { num: 1, den: 100 }, attendance: { num: 65, den: 100 }, trial: { num: 2, den: 10 } }, today: '2026-12-15', month: MONTH },
+    [LOC_2]: { qualifying: 130, churnPct: 5, arrearsPct: 1, attendancePct: 55, trialPct: 20, counts: { churn: { num: 5, den: 100 }, arrears: { num: 1, den: 100 }, attendance: { num: 55, den: 100 }, trial: { num: 2, den: 10 } }, today: '2026-12-15', month: MONTH },
   },
   unknown: [],
   ...over,
 })
 
-function setup(user, { plans = [planRow()] } = {}) {
+function setup(user, { plans = [planRow({ starts_on: '2026-12-01' })], results = [] } = {}) {
   const db = createFakeDb({
     tables: {
       incentive_plans: plans,
       incentive_plan_versions: [versionRow()],
-      incentive_month_results: [],
+      incentive_month_results: results,
       profiles: [{ id: ME, full_name: 'Test Person' }],
       locations: [{ id: LOC_1, timezone: 'UTC' }, { id: LOC_2, timezone: 'UTC' }],
     },
@@ -46,8 +51,12 @@ const get = (id = PLAN_1) => GET(new Request(`http://x/api/incentive-plans/${id}
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T10:00:00Z') })
   loadPlanMeasures.mockResolvedValue(measures())
+  // Month ends before today: no member at either studio reaches a tier unless a test says so.
+  memberCountsOn.mockResolvedValue({ ok: true, active: 0, behind: 0, qualifying: 0 })
 })
+afterEach(() => vi.useRealTimers())
 
 describe('GET /api/incentive-plans/[id] access', () => {
   it('401 without a session', async () => {
@@ -108,6 +117,76 @@ describe('GET /api/incentive-plans/[id] answer', () => {
     expect(body.data.quarter_total).toBeNull() // profit gate not tracked yet
   })
 
+  it('a plan in its first month pays tier 0: base only', async () => {
+    setup(admin())
+    const { data } = await (await get()).json()
+    expect(data.paid_tier).toBe(0)
+    expect(data.pay).toEqual({ base: 4000, supplement: 0, total: 4000 })
+  })
+
+  const twoMonthsAgo = () => ({ plans: [planRow({ starts_on: '2026-10-01' })] })
+  const countsBy = (map) => memberCountsOn.mockImplementation(async (_db, loc, day) => map(loc, day))
+
+  it('a plan started two months ago is paid the tier its last month end reached', async () => {
+    // October end: tier 1 at both studios (100 / 80). November end: tier 2 (150 / 120).
+    countsBy((loc, day) => (day === '2026-10-31'
+      ? { ok: true, active: 1, behind: 0, qualifying: loc === LOC_1 ? 100 : 80 }
+      : { ok: true, active: 1, behind: 0, qualifying: loc === LOC_1 ? 150 : 120 }))
+    setup(admin(), twoMonthsAgo())
+    const { data } = await (await get()).json()
+    expect(data.paid_tier).toBe(2)
+    expect(data.pay).toEqual({ base: 4000, supplement: 400, total: 4400 })
+    expect(data.tier_history.map((h) => h.paidTier)).toEqual([0, 1, 2])
+  })
+
+  it('the same plan with a count it could not read has no paid tier and no pay beyond the base', async () => {
+    countsBy((loc, day) => (loc === LOC_2 && day === '2026-11-30'
+      ? { ok: false, active: null, behind: null, qualifying: null }
+      : { ok: true, active: 1, behind: 0, qualifying: 500 }))
+    setup(admin(), twoMonthsAgo())
+    const { data } = await (await get()).json()
+    expect(data.paid_tier).toBeNull()
+    expect(data.pay).toEqual({ base: 4000, supplement: null, total: null })
+  })
+
+  it('a stored month result is used instead of a live read', async () => {
+    setup(admin(), {
+      ...twoMonthsAgo(),
+      results: [
+        { id: '00000000-0000-4000-8000-000000000501', plan_id: PLAN_1, month: '2026-10-01', status: 'provisional', tier: 1, figures: {} },
+        { id: '00000000-0000-4000-8000-000000000502', plan_id: PLAN_1, month: '2026-11-01', status: 'locked', tier: 2, figures: {} },
+      ],
+    })
+    const { data } = await (await get()).json()
+    expect(data.paid_tier).toBe(2)
+    expect(memberCountsOn).not.toHaveBeenCalled()
+  })
+
+  it('pools a combined KPI across studios of different sizes, not the mean of their rates', async () => {
+    const m = measures()
+    m.byLocation[LOC_1].counts = { churn: null, arrears: null, attendance: { num: 90, den: 100 }, trial: null }
+    m.byLocation[LOC_2].counts = { churn: null, arrears: null, attendance: { num: 100, den: 400 }, trial: null }
+    m.byLocation[LOC_1].attendancePct = 90
+    m.byLocation[LOC_2].attendancePct = 25
+    loadPlanMeasures.mockResolvedValue(m)
+    setup(admin())
+    const { data } = await (await get()).json()
+    const att = data.kpis.find((k) => k.key === 'attendance')
+    expect(att.values).toBe(38) // 190 / 500, not the mean 57.5
+    expect(att.level).toBe('none')
+  })
+
+  it('a combined KPI is null when one studio\'s counts are unknown', async () => {
+    const m = measures()
+    m.byLocation[LOC_1].counts = { churn: null, arrears: null, attendance: { num: 90, den: 100 }, trial: null }
+    m.byLocation[LOC_2].counts = { churn: null, arrears: null, attendance: null, trial: null }
+    loadPlanMeasures.mockResolvedValue(m)
+    setup(admin())
+    const att = (await (await get()).json()).data.kpis.find((k) => k.key === 'attendance')
+    expect(att.values).toBeNull()
+    expect(att.earned).toBeNull()
+  })
+
   it('pays the base plus the tier supplement, whole cents, tier none in a first month', async () => {
     setup(admin())
     const { data } = await (await get()).json()
@@ -147,5 +226,7 @@ describe('GET /api/incentive-plans/[id] answer', () => {
     const db = setup(admin())
     await get()
     for (const c of db.calls) expect(c.select ?? '').not.toBe('*')
+    const read = db.calls.find((c) => c.table === 'incentive_plans')
+    expect(read.filters).toContainEqual({ column: 'id', op: 'eq', value: PLAN_1 })
   })
 })

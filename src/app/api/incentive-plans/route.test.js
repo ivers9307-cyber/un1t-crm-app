@@ -1,10 +1,15 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 vi.mock('@/lib/auth', async () => {
   const actual = await vi.importActual('@/lib/auth')
   return { ...actual, getCurrentUser: vi.fn() }
 })
 vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
+vi.mock('@/lib/log', async () => {
+  const actual = await vi.importActual('@/lib/log')
+  return { ...actual, logError: vi.fn() }
+})
+import { logError } from '@/lib/log'
 
 import { GET, POST } from './route'
 import { getCurrentUser } from '@/lib/auth'
@@ -15,22 +20,24 @@ import {
 } from '../../../../tests/helpers/incentive-routes.js'
 
 const NEW_PERSON = '00000000-0000-4000-8000-000000000104'
+const INACTIVE = '00000000-0000-4000-8000-000000000106'
 const CONTRACTOR = '00000000-0000-4000-8000-000000000105'
 
 function setup(user, over = {}) {
   const db = createFakeDb({
     tables: {
       incentive_plans: [
-        planRow(),
-        planRow({ id: PLAN_2, profile_id: OTHER, location_ids: [LOC_1] }),
+        planRow({ starts_on: '2026-12-01' }),
+        planRow({ id: PLAN_2, profile_id: OTHER, location_ids: [LOC_1], starts_on: '2026-12-01' }),
       ],
       incentive_plan_versions: [versionRow(), versionRow({ id: '00000000-0000-4000-8000-000000000302', plan_id: PLAN_2 })],
       incentive_month_results: [],
       profiles: [
-        { id: ME, full_name: 'Test Person' },
+        { id: ME, full_name: 'Test Person', active: true },
         { id: OTHER, full_name: 'Other Person' },
-        { id: NEW_PERSON, full_name: 'New Person', employment_type: 'fte', is_service_account: false },
-        { id: CONTRACTOR, full_name: 'Contract Person', employment_type: 'contractor', is_service_account: false },
+        { id: NEW_PERSON, full_name: 'New Person', employment_type: 'fte', is_service_account: false, active: true },
+        { id: INACTIVE, full_name: 'Gone Person', employment_type: 'fte', is_service_account: false, active: false },
+        { id: CONTRACTOR, full_name: 'Contract Person', employment_type: 'contractor', is_service_account: false, active: true },
         { id: ADMIN, full_name: 'Admin Person' },
       ],
       locations: [
@@ -42,6 +49,7 @@ function setup(user, over = {}) {
         { profile_id: NEW_PERSON, location_id: LOC_1 },
         { profile_id: ME, location_id: LOC_1 },
         { profile_id: CONTRACTOR, location_id: LOC_1 },
+        { profile_id: INACTIVE, location_id: LOC_1 },
       ],
       ...over.tables,
     },
@@ -63,7 +71,11 @@ const body = (over = {}) => ({
 const post = (b) => POST(jsonReq('/api/incentive-plans', b))
 const list = () => GET(new Request('http://x/api/incentive-plans'))
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T10:00:00Z') })
+})
+afterEach(() => vi.useRealTimers())
 
 describe('GET /api/incentive-plans', () => {
   it('401 without a session', async () => {
@@ -94,9 +106,9 @@ describe('GET /api/incentive-plans', () => {
   })
 
   it('pays a locked supplement inside the tier, never on top', async () => {
-    const months = ['2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01', '2026-05-01', '2026-06-01']
+    const months = ['2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01']
     const rows = months.map((m, i) => ({ id: `00000000-0000-4000-8000-00000000040${i}`, plan_id: PLAN_1, month: m, status: 'locked', tier: 2, figures: {} }))
-    const db = setup(admin(), { tables: { incentive_month_results: rows } })
+    const db = setup(admin(), { tables: { incentive_month_results: rows, incentive_plans: [planRow({ starts_on: '2026-01-01' })] } })
     vi.useFakeTimers({ now: new Date('2026-09-10T10:00:00Z') })
     try {
       const { data } = await (await list()).json()
@@ -107,6 +119,15 @@ describe('GET /api/incentive-plans', () => {
       vi.useRealTimers()
     }
     expect(db.calls.length).toBeGreaterThan(0)
+  })
+})
+
+describe('GET /api/incentive-plans, a tier that is not known', () => {
+  it('shows no tier and no pay for a plan with a past month end that has no stored result', async () => {
+    setup(admin(), { tables: { incentive_plans: [planRow({ starts_on: '2026-10-01' })] } })
+    const { data } = await (await list()).json()
+    expect(data[0].paid_tier).toBeNull()
+    expect(data[0].provisional_pay).toEqual({ base: 4000, supplement: null, total: null })
   })
 })
 
@@ -133,9 +154,15 @@ describe('POST /api/incentive-plans', () => {
     expect(db.tables.incentive_plan_versions.at(-1)).toMatchObject({ plan_id: data.plan.id, effective_from: '2026-12-01' })
   })
 
-  it('ignores an organisation named in the body', async () => {
+  it('refuses a body that names an organisation (the organisation is the caller\'s)', async () => {
     setup(admin())
     expect((await post({ ...body(), organization_id: ORG_B })).status).toBe(400)
+  })
+
+  it('422 for an inactive profile', async () => {
+    const db = setup(admin())
+    expect((await post(body({ profile_id: INACTIVE }))).status).toBe(422)
+    expect(db.tables.incentive_plans).toHaveLength(2)
   })
 
   it('422 for a contractor', async () => {
@@ -178,5 +205,16 @@ describe('POST /api/incentive-plans', () => {
     const db = setup(admin(), { errors: { incentive_plan_versions: { insert: { message: 'boom' } } } })
     expect((await post(body())).status).toBe(500)
     expect(db.tables.incentive_plans).toHaveLength(2)
+  })
+
+  it('logs the plan to remove by hand when the clean-up delete fails too', async () => {
+    const db = setup(admin(), { errors: { incentive_plan_versions: { insert: { message: 'boom' } }, incentive_plans: { delete: { message: 'nope' } } } })
+    expect((await post(body())).status).toBe(500)
+    expect(db.tables.incentive_plans).toHaveLength(3)
+    const messages = logError.mock.calls.map((c) => c[1])
+    expect(messages).toContain('could not remove a plan with no terms')
+    expect(messages).toContain('first version not saved; removing the plan')
+    const orphan = logError.mock.calls.find((c) => c[1] === 'could not remove a plan with no terms')
+    expect(orphan[2].plan_id).toBeTruthy()
   })
 })

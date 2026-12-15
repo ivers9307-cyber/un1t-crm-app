@@ -26,12 +26,12 @@ const mean = (values) => (values.length > 0 && values.every((v) => typeof v === 
  * @param {string} locationId
  * @param {string} month 'YYYY-MM-01'
  * @param {{ zone?: string, today?: string }} [opts]  `today`: the studio's own day
- * @returns {Promise<{ active: number|null, behind: number|null, qualifying: number|null, cancellations: number|null, churnPct: number|null, arrearsPct: number|null, provisional: boolean, asOf: string|null }>}
+ * @returns {Promise<{ active: number|null, behind: number|null, qualifying: number|null, cancellations: number|null, startActive: number|null, churnPct: number|null, arrearsPct: number|null, provisional: boolean, asOf: string|null }>}
  */
 export async function monthFigures(db, locationId, month, { zone, today } = {}) {
   const end = monthEndDay(month)
   const provisional = !!today && today < end
-  const empty = { active: null, behind: null, qualifying: null, cancellations: null, churnPct: null, arrearsPct: null, provisional, asOf: null }
+  const empty = { active: null, behind: null, qualifying: null, cancellations: null, startActive: null, churnPct: null, arrearsPct: null, provisional, asOf: null }
   let asOf = end
   if (provisional) {
     const runs = await selectAll((from, to) => db.from('member_day_runs').select('day, status')
@@ -50,6 +50,7 @@ export async function monthFigures(db, locationId, month, { zone, today } = {}) 
     behind: now.ok ? now.behind : null,
     qualifying: now.ok ? now.qualifying : null,
     cancellations,
+    startActive: start.ok ? start.active : null,
     churnPct: cancellations !== null && start.ok && start.active > 0 ? pct(cancellations, start.active) : null,
     arrearsPct: now.ok && now.behind !== null && now.active > 0 ? pct(now.behind, now.active) : null,
     provisional,
@@ -122,7 +123,7 @@ export async function loadPlanMeasures(db, plan, { today, zone, nowMs = Date.now
   await Promise.all([...new Set(plan.location_ids)].map(async (loc) => {
     // Each studio on its own clock; an explicit zone / today overrides (tests).
     const z = zone ?? await attempt(`zone:${loc}`, () => getLocationZone(db, loc, { nowMs }))
-    const empty = { qualifying: null, churnPct: null, arrearsPct: null, attendancePct: null, trialPct: null, provisional: false, asOf: null, today: null, month: null }
+    const empty = { qualifying: null, churnPct: null, arrearsPct: null, attendancePct: null, trialPct: null, counts: { churn: null, arrears: null, attendance: null, trial: null }, provisional: false, asOf: null, today: null, month: null }
     if (!z) { byLocation[loc] = empty; return }
     const day = today ?? todayStrIn(z, nowMs)
     const month = `${day.slice(0, 7)}-01`
@@ -137,12 +138,26 @@ export async function loadPlanMeasures(db, plan, { today, zone, nowMs = Date.now
       attempt(`trial_conversion:${loc}`, () => trialConversion(db, loc, { quarterFrom: quarter.from, quarterTo: quarter.to, zone: z, today: day }, { onUnknown: (n) => unknown.push(n) })),
     ])
     const current = months[monthsSoFar.indexOf(month)]
+    // The raw counts behind each rate, summed over the quarter's months so far; null when any month
+    // (or the whole read) is unknown, so a combined KPI can pool them (sum of numerators over sum of
+    // denominators) without ever treating an unknown as zero.
+    const sumOf = (pick) => {
+      const parts = months.map(pick)
+      return parts.length > 0 && parts.every((p) => p !== null) ? parts.reduce((a, b) => ({ num: a.num + b.num, den: a.den + b.den }), { num: 0, den: 0 }) : null
+    }
+    const counts = {
+      churn: sumOf((f) => (f && f.cancellations !== null && f.startActive !== null && f.startActive > 0 ? { num: f.cancellations, den: f.startActive } : null)),
+      arrears: sumOf((f) => (f && f.behind !== null && f.active !== null && f.active > 0 ? { num: f.behind, den: f.active } : null)),
+      attendance: att ? { num: att.attended, den: att.capacity } : null,
+      trial: trials ? { num: trials.converted, den: trials.trials } : null,
+    }
     byLocation[loc] = {
       qualifying: current?.qualifying ?? null,
       churnPct: mean(months.map((f) => f?.churnPct ?? null)),
       arrearsPct: mean(months.map((f) => f?.arrearsPct ?? null)),
       attendancePct: att?.pct ?? null,
       trialPct: trials?.pct ?? null,
+      counts,
       provisional: current?.provisional ?? false,
       asOf: current?.asOf ?? null,
       today: day,

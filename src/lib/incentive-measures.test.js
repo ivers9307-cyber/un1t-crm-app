@@ -130,6 +130,17 @@ describe('loadPlanMeasures', () => {
     // Jan 8% (8 of 100), Feb-to-date 2% (2 of 100): mean 5. Arrears Jan 0%, Feb 2 of 98.
     expect(out.byLocation[LOC].churnPct).toBe(5)
     expect(out.byLocation[LOC].arrearsPct).toBeCloseTo(1.02, 2)
+    // The raw counts behind the rates, so a combined KPI can pool them.
+    expect(out.byLocation[LOC].counts.churn).toEqual({ num: 10, den: 200 })
+    expect(out.byLocation[LOC].counts.arrears).toEqual({ num: 2, den: 198 })
+    expect(out.byLocation[LOC].counts.attendance).toEqual({ num: 0, den: 0 })
+  })
+
+  it('has no counts for a rate it could not read', async () => {
+    const out = await loadPlanMeasures(dbWith(ok()), plan, { today: '2027-02-10', zone: ZONE })
+    expect(out.byLocation[LOC].counts.churn).toBeNull()
+    // No data at LOC2: the member rates are unknown; attendance and trials read fine and found none.
+    expect(out.byLocation[LOC2].counts).toEqual({ churn: null, arrears: null, attendance: { num: 0, den: 0 }, trial: { num: 0, den: 0 } })
   })
 
   it('names a failed read in unknown and still answers the rest', async () => {

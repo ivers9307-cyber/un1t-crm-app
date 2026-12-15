@@ -4,6 +4,7 @@
 import { kpiLevel, kpiEarned, quarterScore, tierReached, tierHistory } from '@shared/incentive-scoring'
 import { getLocationZone, todayStrIn } from '@/lib/location-time'
 import { logError } from '@/lib/log'
+import { memberCountsOn, monthEndDay } from '@/lib/incentive-members'
 
 const VERSION_COLUMNS = 'id, plan_id, effective_from, terms, created_by, created_at'
 const RESULT_COLUMNS = 'plan_id, month, status, tier'
@@ -15,6 +16,8 @@ export const MEASURE_FIELD = {
   attendance: 'attendancePct',
   trial_conversion: 'trialPct',
 }
+// The raw counts (loadPlanMeasures `counts`) each KPI's rate is made of.
+const MEASURE_COUNTS = { churn: 'churn', arrears: 'arrears', attendance: 'attendance', trial_conversion: 'trial' }
 
 /** Whole cents: scoring returns floats and money leaves the server rounded. */
 export const roundCents = (n) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 100) / 100 : null)
@@ -66,25 +69,83 @@ export async function loadMonthResults(db, planIds) {
   return out
 }
 
-/**
- * The tier history for a plan: stored month ends, plus (optionally) the current month's live tier.
- * @param {object} terms
- * @param {Array<{ month: string, status: string, tier: number|null }>} results this plan's rows
- * @param {string} currentMonth 'YYYY-MM-01'
- * @param {number|null|undefined} liveReached current month's tier from live figures (null unknown)
- */
-export function historyFor(terms, results, currentMonth, liveReached) {
-  const months = (results || [])
-    .filter((r) => r.status === 'locked' && r.month < currentMonth)
-    .map((r) => ({ month: r.month, reached: r.tier ?? null }))
-  months.push({ month: currentMonth, reached: liveReached ?? null })
-  return tierHistory(terms, months)
+const nextMonth = (m) => {
+  const y = Number(m.slice(0, 4))
+  const mo = Number(m.slice(5, 7))
+  return mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, '0')}-01`
 }
 
-/** The tier being paid in `currentMonth` and the locked supplement, from that history. */
-export function paidFor(history, currentMonth) {
-  const row = history.find((h) => String(h.month).slice(0, 7) === String(currentMonth).slice(0, 7))
-  return { paidTier: row?.paidTier ?? 0, lockedSupplement: row?.lockedSupplement ?? 0 }
+/** Every month from the plan's start up to, not including, the current month ('YYYY-MM-01'). */
+export function pastMonths(startsOn, currentMonth) {
+  const out = []
+  for (let m = `${String(startsOn).slice(0, 7)}-01`; m < currentMonth; m = nextMonth(m)) out.push(m)
+  return out
+}
+
+/**
+ * The tier each past month end reached, read live from the month-end qualifying counts per studio
+ * in its own zone. Unknown (a count that could not be read, or a failed read) is null.
+ * @returns {(month: string) => Promise<number|null>}
+ */
+export function liveMonthEndTier(db, plan, termsAt, zones) {
+  return async (month) => {
+    try {
+      const day = monthEndDay(month)
+      const qualifying = {}
+      await Promise.all(plan.location_ids.map(async (loc) => {
+        const c = await memberCountsOn(db, loc, day, { zone: zones.get(loc) })
+        qualifying[loc] = c.ok ? c.qualifying : null
+      }))
+      return tierReached(termsAt(day), qualifying)
+    } catch (err) {
+      logError('incentive-plan-view', 'month end tier read failed', { err, month })
+      return null
+    }
+  }
+}
+
+/** The zones of a plan's studios; a failed read leaves the map empty (counts then read as unknown). */
+export async function planZones(db, plan, nowMs = Date.now()) {
+  const zones = new Map()
+  try {
+    for (const loc of plan.location_ids) zones.set(loc, await getLocationZone(db, loc, { nowMs }))
+  } catch (err) {
+    logError('incentive-plan-view', 'zone read failed', { err })
+  }
+  return zones
+}
+
+/**
+ * The tier history from the plan's first month to the current one, and what this month pays.
+ * A past month end uses its stored result's tier (locked or provisional) when there is one, else
+ * `pastReached(month)` (live), else null (unknown). The paid tier is null (unknown, never tier 0)
+ * when the month just before this one is unknown, because that month end sets this month's pay.
+ * A plan's first month has no past month and pays tier 0.
+ * @param {object} terms
+ * @param {{ starts_on: string }} plan
+ * @param {Array<{ month: string, tier: number|null }>} results this plan's stored rows
+ * @param {string} currentMonth 'YYYY-MM-01'
+ * @param {number|null|undefined} liveReached the current month's tier from live figures
+ * @param {((month: string) => Promise<number|null>)|null} pastReached live read for a past month; null to skip
+ */
+export async function buildHistory(terms, plan, results, currentMonth, liveReached, pastReached) {
+  const stored = new Map((results || []).map((r) => [String(r.month).slice(0, 7), r.tier]))
+  const past = pastMonths(plan.starts_on, currentMonth)
+  const reached = await Promise.all(past.map(async (m) => {
+    const t = stored.get(m.slice(0, 7))
+    if (t !== undefined && t !== null) return t
+    return pastReached ? pastReached(m) : null
+  }))
+  const months = past.map((m, i) => ({ month: m, reached: reached[i] }))
+  months.push({ month: currentMonth, reached: liveReached ?? null })
+  const history = tierHistory(terms, months)
+  const row = history.find((h) => String(h.month).slice(0, 7) === currentMonth.slice(0, 7))
+  const previousUnknown = past.length > 0 && reached[reached.length - 1] === null
+  return {
+    history,
+    paidTier: previousUnknown ? null : (row?.paidTier ?? 0),
+    lockedSupplement: row?.lockedSupplement ?? 0,
+  }
 }
 
 /**
@@ -93,12 +154,11 @@ export function paidFor(history, currentMonth) {
  * the two counts. Whole cents.
  */
 export function provisionalPay(terms, paidTier, lockedSupplement) {
+  // An unknown tier is never paid as tier 0: the supplement and total are unknown (null), not the base alone.
+  if (paidTier === null || paidTier === undefined) return { base: roundCents(terms.base), supplement: null, total: null }
   const supplement = terms.tiers.find((t) => t.tier === paidTier)?.supplement ?? 0
-  return {
-    base: roundCents(terms.base),
-    supplement: roundCents(Math.max(supplement, lockedSupplement || 0)),
-    total: roundCents(terms.base + Math.max(supplement, lockedSupplement || 0)),
-  }
+  const paid = Math.max(supplement, lockedSupplement || 0)
+  return { base: roundCents(terms.base), supplement: roundCents(paid), total: roundCents(terms.base + paid) }
 }
 
 /** The values a KPI is scored on, in the shape kpiEarned takes (an explicit key for every studio). */
@@ -110,9 +170,19 @@ export function kpiValues(kpi, byLocation, locationIds) {
     perStudio[loc] = typeof v === 'number' ? v : null
   }
   if (kpi.scope === 'per_studio_half') return perStudio
-  const values = Object.values(perStudio)
-  if (values.length === 0 || values.some((v) => v === null)) return null
-  return values.reduce((a, b) => a + b, 0) / values.length
+  // Combined is a POOLED rate: every studio's numerators over every studio's denominators, so a
+  // large studio weighs more than a small one. Null when any studio's counts are unknown.
+  const countKey = MEASURE_COUNTS[kpi.key]
+  if (!countKey || locationIds.length === 0) return null
+  let num = 0
+  let den = 0
+  for (const loc of locationIds) {
+    const c = byLocation?.[loc]?.counts?.[countKey]
+    if (!c || typeof c.num !== 'number' || typeof c.den !== 'number') return null
+    num += c.num
+    den += c.den
+  }
+  return den > 0 ? Math.round((num / den) * 10000) / 100 : null
 }
 
 /** Each KPI's figure, level and earned amount, per studio where the KPI is per studio. */

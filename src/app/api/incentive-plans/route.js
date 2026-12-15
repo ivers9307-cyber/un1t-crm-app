@@ -8,7 +8,7 @@ import { incentivePlanCreateSchema } from '@/lib/schemas'
 import { activeOrganizationId } from '@/lib/org-admin'
 import { canManagePlans, visiblePlansQuery } from '@/lib/incentive-access'
 import {
-  currentVersion, loadVersions, loadMonthResults, historyFor, paidFor, provisionalPay, planToday,
+  currentVersion, loadVersions, loadMonthResults, buildHistory, provisionalPay, planToday,
 } from '@/lib/incentive-plan-view'
 import { checkedWrite } from '@/lib/checked-write'
 import { logError } from '@/lib/log'
@@ -49,8 +49,10 @@ export const GET = withAuth({ permission: null, location: false }, async ({ user
     }
     if (version) {
       const month = `${today.slice(0, 7)}-01`
-      const history = historyFor(version.terms, results.filter((r) => r.plan_id === plan.id), month, null)
-      const { paidTier, lockedSupplement } = paidFor(history, month)
+      // The list reads no live figures: past months come from stored results only, so a plan that has
+      // had a month end with no stored result shows no tier and no pay ("open the plan"), never tier 0.
+      const { paidTier, lockedSupplement } = await buildHistory(
+        version.terms, plan, results.filter((r) => r.plan_id === plan.id), month, null, null)
       row.paid_tier = paidTier
       row.provisional_pay = provisionalPay(version.terms, paidTier, lockedSupplement)
       // No bonus until a quarter is scored; the profit gate is not tracked yet (stage 2).
@@ -77,10 +79,10 @@ export const POST = withAuth({ permission: null, location: false }, async ({ use
   }
 
   const profile = await db.from('profiles')
-    .select('id, employment_type, is_service_account, deleted_at')
+    .select('id, employment_type, is_service_account, deleted_at, active')
     .eq('id', body.profile_id).maybeSingle()
   if (profile.error) throw new Error(`profile read failed: ${profile.error.message || profile.error}`)
-  if (!profile.data || profile.data.is_service_account || profile.data.deleted_at) {
+  if (!profile.data || profile.data.is_service_account || profile.data.deleted_at || profile.data.active === false) {
     return fail('That person cannot have an incentive plan', 422)
   }
   const links = await db.from('profile_locations').select('location_id')
