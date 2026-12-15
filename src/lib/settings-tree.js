@@ -49,7 +49,7 @@
 import { MANAGER_ROLES, ADMIN_ROLES } from '@/lib/schemas'
 import { isActiveOrgAdmin } from '@/lib/org-admin'
 import {
-  CalendarDays, Tag, Store, Trophy, Cable, KanbanSquare, Gift,
+  CalendarDays, Tag, Store, Trophy, Cable, KanbanSquare, Gift, Wallet,
   Users, UserPlus, UserCog,
   AtSign, Bell, Bot,
   Plug, Globe,
@@ -121,6 +121,16 @@ export const SETTINGS_TREE = [
         // Workspace (org-level operational config) rather than keeping a
         // one-row section.
         gate: { roles: ADMIN_ROLES },
+      },
+      {
+        id: 'incentive-plans',
+        label: 'Incentive plans',
+        href: '/settings/incentive-plans',
+        description: 'Staff incentive plans: give someone a plan, change its terms from a date, or end it.',
+        icon: Wallet,
+        // INCPLAN.1 — mirrors the page's own gate exactly (an organisation admin of the active
+        // organisation); the plan routes answer 404 to anyone else.
+        gate: { orgAdmin: true },
       },
       // Master tools. PLACEMENT DECISION: Workspace, not Security. These
       // two are general platform administration (achievements catalogue,

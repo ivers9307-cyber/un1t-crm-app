@@ -21,7 +21,7 @@ export default function DashboardTabs({ segments }) {
       )}
     >
       {segments.map(s => {
-        const active = pathname === s.href
+        const active = pathname === s.href || pathname.startsWith(s.href + '/')
         return (
           <Link
             key={s.id}

@@ -7,9 +7,7 @@ import { validateBody } from '@/lib/validate'
 import { incentivePlanCreateSchema } from '@/lib/schemas'
 import { activeOrganizationId } from '@/lib/org-admin'
 import { canManagePlans, visiblePlansQuery } from '@/lib/incentive-access'
-import {
-  currentVersion, loadVersions, loadMonthResults, buildHistory, provisionalPay, planToday,
-} from '@/lib/incentive-plan-view'
+import { loadPlanList } from '@/lib/incentive-plan-detail'
 import { checkedWrite } from '@/lib/checked-write'
 import { logError } from '@/lib/log'
 
@@ -18,49 +16,7 @@ const fail = (error, status, extra = {}) => NextResponse.json({ success: false, 
 
 export const GET = withAuth({ permission: null, location: false }, async ({ user, db }) => {
   const plans = await visiblePlansQuery(db, user)
-  const ids = plans.map((p) => p.id)
-  const profileIds = [...new Set(plans.map((p) => p.profile_id))]
-  const [versions, results, names] = await Promise.all([
-    loadVersions(db, ids),
-    loadMonthResults(db, ids),
-    profileIds.length === 0
-      ? { data: [], error: null }
-      : db.from('profiles').select('id, full_name').in('id', profileIds).order('id').range(0, 999),
-  ])
-  if (names.error) throw new Error(`profile names read failed: ${names.error.message || names.error}`)
-  const nameOf = new Map((names.data || []).map((p) => [p.id, p.full_name]))
-
-  const data = []
-  for (const plan of plans) {
-    const today = await planToday(db, plan)
-    const version = currentVersion(versions.filter((v) => v.plan_id === plan.id), today)
-    const row = {
-      id: plan.id,
-      profile_id: plan.profile_id,
-      person_name: nameOf.get(plan.profile_id) ?? null,
-      role_label: plan.role_label,
-      location_ids: plan.location_ids,
-      status: plan.status,
-      starts_on: plan.starts_on,
-      ends_on: plan.ends_on,
-      paid_tier: null,
-      provisional_pay: null,
-      bonus_so_far: null,
-    }
-    if (version) {
-      const month = `${today.slice(0, 7)}-01`
-      // The list reads no live figures: past months come from stored results only, so a plan that has
-      // had a month end with no stored result shows no tier and no pay ("open the plan"), never tier 0.
-      const { paidTier, lockedSupplement } = await buildHistory(
-        version.terms, plan, results.filter((r) => r.plan_id === plan.id), month, null, null)
-      row.paid_tier = paidTier
-      row.provisional_pay = provisionalPay(version.terms, paidTier, lockedSupplement)
-      // No bonus until a quarter is scored; the profit gate is not tracked yet (stage 2).
-      row.bonus_so_far = null
-    }
-    data.push(row)
-  }
-  return NextResponse.json({ success: true, data })
+  return NextResponse.json({ success: true, data: await loadPlanList(db, plans) })
 })
 
 export const POST = withAuth({ permission: null, location: false }, async ({ user, db, request }) => {
