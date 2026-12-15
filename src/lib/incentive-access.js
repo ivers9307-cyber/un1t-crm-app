@@ -29,7 +29,7 @@ export function canManagePlans(user, orgId) {
 export function canSeePlan(user, plan) {
   if (!user || !plan) return false
   if (isOrgAdmin(user, plan.organization_id)) return true
-  if (user.employmentType === 'contractor') return false
+  if (user.employment_type === 'contractor') return false
   if (plan.profile_id === user.id && plan.status === 'active') return true
   const locationIds = Array.isArray(plan.location_ids) ? plan.location_ids : []
   if (locationIds.length === 0) return false

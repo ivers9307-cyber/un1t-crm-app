@@ -24,7 +24,7 @@ function person(over = {}) {
     isMaster: false,
     profileRole: 'staff',
     role: 'staff',
-    employmentType: 'fte',
+    employment_type: 'fte',
     orgAdminOrgIds: [],
     locations: LOCATIONS,
     rolesByLocation: { [LOC_1]: 'staff', [LOC_2]: 'staff' },
@@ -82,7 +82,7 @@ describe('canSeePlan', () => {
   })
 
   it('shows a contractor nothing, even their own plan', () => {
-    const contractor = person({ employmentType: 'contractor' })
+    const contractor = person({ employment_type: 'contractor' })
     expect(canSeePlan(contractor, plan({ profile_id: ME }))).toBe(false)
   })
 
@@ -117,7 +117,7 @@ describe('visiblePlansQuery', () => {
   })
 
   it('gives a contractor nothing', async () => {
-    expect(await visiblePlansQuery(dbWith(), person({ employmentType: 'contractor' }))).toEqual([])
+    expect(await visiblePlansQuery(dbWith(), person({ employment_type: 'contractor' }))).toEqual([])
   })
 
   it('reads only the caller organisations in the query itself', async () => {

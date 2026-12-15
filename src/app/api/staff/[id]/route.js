@@ -19,6 +19,8 @@ import { isTombstone, isServiceAccount } from '@/lib/staff-tombstone'
 import { suspendStaffLogin, restoreStaffLogin } from '@/lib/staff-login-access'
 import { STAFF_MANAGED_SELECT, pickManagedStaffRow } from '@/lib/staff-fields'
 import { endPlansForContractor } from '@/lib/incentive-access'
+import { getLocationZone, todayStrIn } from '@/lib/location-time'
+import { logError } from '@/lib/log'
 
 export const runtime = 'nodejs'
 
@@ -194,16 +196,19 @@ export async function PUT(request, props) {
   })
 
   // INCPLAN.1 — a contractor has no incentive plan and must not keep seeing
-  // pay: end the person's active plan in this request. Sent on every save that
-  // sets contractor, so saving again is the retry; a failure fails the request.
+  // pay: end the person's active plan in this request, dated on the studio's
+  // clock. Sent on every save that sets contractor, so saving again is the
+  // retry. A failure is remembered and answered AFTER the login, door and audit
+  // steps below have run, so a deactivation is never left half done.
+  let planEndFailed = false
   if (profileWrite.profileWritten && body.employment_type === 'contractor') {
     try {
-      await endPlansForContractor(db, id, new Date().toISOString().slice(0, 10))
-    } catch {
-      return NextResponse.json({
-        success: false,
-        error: 'The profile was saved but their incentive plan could not be ended. Save again to retry.',
-      }, { status: 500 })
+      const zoneLocationId = user.activeLocation?.id || targetBefore.profile_locations?.[0]?.location_id || null
+      const zone = await getLocationZone(db, zoneLocationId)
+      await endPlansForContractor(db, id, todayStrIn(zone))
+    } catch (err) {
+      planEndFailed = true
+      logError('staff-update', 'could not end the incentive plan of a new contractor', { profile_id: id, err })
     }
   }
 
@@ -256,6 +261,14 @@ export async function PUT(request, props) {
   // forever. A ban that FAILED, or a login we could not check, always warns
   // (loginFields): those are still owed a retry.
   const login = loginFields(loginAccess, { transition: deactivating || reactivating })
+
+  if (planEndFailed) {
+    return NextResponse.json({
+      success: false,
+      error: 'The profile was saved but their incentive plan could not be ended. Save again to retry.',
+      ...login.flags,
+    }, { status: 500 })
+  }
 
   if (!profileWrite.ok) {
     return NextResponse.json({

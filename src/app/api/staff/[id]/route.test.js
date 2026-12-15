@@ -18,6 +18,11 @@ vi.mock('@/lib/unifi-access', () => ({
   UnifiError: class UnifiError extends Error {},
 }))
 vi.mock('@/lib/audit', () => ({ logAuditEvent: vi.fn(async () => {}) }))
+vi.mock('@/lib/incentive-access', () => ({ endPlansForContractor: vi.fn(async () => 1) }))
+vi.mock('@/lib/location-time', async () => ({
+  ...(await vi.importActual('@/lib/location-time')),
+  getLocationZone: vi.fn(async () => 'Pacific/Auckland'),
+}))
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
 
 import { GET, PUT } from './route.js'
@@ -27,6 +32,9 @@ import { getStaffForUser } from '@/lib/staff'
 import { getUnifiConfig } from '@/lib/unifi-access'
 import { fakeDb } from '@/lib/time-off.test-helpers'
 import { STAFF_MANAGED_SELECT } from '@/lib/staff-fields'
+import { endPlansForContractor } from '@/lib/incentive-access'
+import { logAuditEvent } from '@/lib/audit'
+import { todayStrIn } from '@/lib/location-time'
 
 const req = () => new Request('http://localhost/api/staff/p1')
 const props = { params: { id: 'p1' } }
@@ -112,5 +120,60 @@ describe('PUT /api/staff/[id] — SECFIX.3a: the echo carries no location creden
     // The server-side reads stay whole: the door revoke still gets the raw row.
     expect(selects[0]).toMatch(/^\*, profile_locations\(\*, locations\(\*\)\)$/)
     expect(body.data.profile_locations[0].locations.name).toBe('Studio One')
+  })
+})
+
+// INCPLAN.1 — a person who becomes a contractor has their incentive plan ended.
+describe('PUT /api/staff/[id] — INCPLAN.1: contractor ends the plan', () => {
+  const ID = '10000000-0000-0000-0000-000000000004'
+  const MASTER = {
+    id: 'master-1', isMaster: true, role: 'master', full_name: 'Master One', email: 'master@example.test',
+    rolesByLocation: {}, activeLocation: { id: 'loc-1' },
+  }
+  function setup() {
+    let current = {
+      id: ID, email: 'coach@example.test', full_name: 'A Coach', role: 'staff', active: true, deleted_at: null,
+      unifi_door_access: false, permissions: {}, employment_type: 'fte',
+      profile_locations: [{ location_id: 'loc-1', role: 'staff', unifi_door_access: false, locations: { id: 'loc-1', name: 'Studio One', settings: {} } }],
+    }
+    const db = fakeDb((q) => {
+      if (q.table === 'profiles' && q.action === 'select') return { data: current, error: null }
+      if (q.table === 'profiles' && q.action === 'update') { current = { ...current, ...q.payload }; return { data: null, error: null } }
+      if (q.table === 'location_role_permissions') return { data: [], error: null }
+      return { data: null, error: null }
+    })
+    db.auth = { admin: { updateUserById: vi.fn(async () => ({ data: {}, error: null })), getUserById: vi.fn(async () => ({ data: { user: { id: ID, banned_until: null } }, error: null })) } }
+    createServerClient.mockReturnValue(db)
+    getCurrentUser.mockResolvedValue(MASTER)
+    return db
+  }
+  const put = (body) => PUT(new Request(`http://localhost/api/staff/${ID}`, {
+    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  }), { params: Promise.resolve({ id: ID }) })
+
+  it('a contractor save ends the plan with the studio-zone date', async () => {
+    setup()
+    const res = await put({ employment_type: 'contractor' })
+    expect(res.status).toBe(200)
+    expect(endPlansForContractor).toHaveBeenCalledTimes(1)
+    const [, profileId, today] = endPlansForContractor.mock.calls[0]
+    expect(profileId).toBe(ID)
+    expect(today).toBe(todayStrIn('Pacific/Auckland'))
+  })
+
+  it('a non-contractor save does not touch plans', async () => {
+    setup()
+    const res = await put({ employment_type: 'fte' })
+    expect(res.status).toBe(200)
+    expect(endPlansForContractor).not.toHaveBeenCalled()
+  })
+
+  it('a plan-end failure answers 500 after the login and audit steps ran', async () => {
+    const db = setup()
+    endPlansForContractor.mockRejectedValueOnce(new Error('boom'))
+    const res = await put({ employment_type: 'contractor', active: false })
+    expect(res.status).toBe(500)
+    expect(db.auth.admin.updateUserById).toHaveBeenCalled()
+    expect(logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ action: 'profile.deactivated' }))
   })
 })
