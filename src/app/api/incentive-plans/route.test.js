@@ -1,0 +1,182 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+vi.mock('@/lib/auth', async () => {
+  const actual = await vi.importActual('@/lib/auth')
+  return { ...actual, getCurrentUser: vi.fn() }
+})
+vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
+
+import { GET, POST } from './route'
+import { getCurrentUser } from '@/lib/auth'
+import { createServerClient } from '@/lib/supabase'
+import { createFakeDb } from '../../../../tests/helpers/fake-db.js'
+import {
+  ORG_B, LOC_1, LOC_2, LOC_X, ME, OTHER, ADMIN, PLAN_1, PLAN_2, TERMS, admin, person, planRow, versionRow, jsonReq,
+} from '../../../../tests/helpers/incentive-routes.js'
+
+const NEW_PERSON = '00000000-0000-4000-8000-000000000104'
+const CONTRACTOR = '00000000-0000-4000-8000-000000000105'
+
+function setup(user, over = {}) {
+  const db = createFakeDb({
+    tables: {
+      incentive_plans: [
+        planRow(),
+        planRow({ id: PLAN_2, profile_id: OTHER, location_ids: [LOC_1] }),
+      ],
+      incentive_plan_versions: [versionRow(), versionRow({ id: '00000000-0000-4000-8000-000000000302', plan_id: PLAN_2 })],
+      incentive_month_results: [],
+      profiles: [
+        { id: ME, full_name: 'Test Person' },
+        { id: OTHER, full_name: 'Other Person' },
+        { id: NEW_PERSON, full_name: 'New Person', employment_type: 'fte', is_service_account: false },
+        { id: CONTRACTOR, full_name: 'Contract Person', employment_type: 'contractor', is_service_account: false },
+        { id: ADMIN, full_name: 'Admin Person' },
+      ],
+      locations: [
+        { id: LOC_1, organization_id: '00000000-0000-4000-8000-0000000000a1', timezone: 'UTC' },
+        { id: LOC_2, organization_id: '00000000-0000-4000-8000-0000000000a1', timezone: 'UTC' },
+        { id: LOC_X, organization_id: ORG_B, timezone: 'UTC' },
+      ],
+      profile_locations: [
+        { profile_id: NEW_PERSON, location_id: LOC_1 },
+        { profile_id: ME, location_id: LOC_1 },
+        { profile_id: CONTRACTOR, location_id: LOC_1 },
+      ],
+      ...over.tables,
+    },
+    errors: over.errors,
+  })
+  createServerClient.mockReturnValue(db)
+  getCurrentUser.mockResolvedValue(user)
+  return db
+}
+
+const body = (over = {}) => ({
+  profile_id: NEW_PERSON,
+  location_ids: [LOC_1, LOC_2],
+  role_label: 'General manager',
+  starts_on: '2026-12-01',
+  terms: TERMS,
+  ...over,
+})
+const post = (b) => POST(jsonReq('/api/incentive-plans', b))
+const list = () => GET(new Request('http://x/api/incentive-plans'))
+
+beforeEach(() => vi.clearAllMocks())
+
+describe('GET /api/incentive-plans', () => {
+  it('401 without a session', async () => {
+    setup(null)
+    expect((await list()).status).toBe(401)
+  })
+
+  it('gives an admin every plan with name, label, tier and pay', async () => {
+    setup(admin())
+    const { data } = await (await list()).json()
+    expect(data.map((p) => p.id).sort()).toEqual([PLAN_1, PLAN_2].sort())
+    const mine = data.find((p) => p.id === PLAN_1)
+    expect(mine).toMatchObject({ person_name: 'Test Person', role_label: 'Head coach', paid_tier: 0, bonus_so_far: null })
+    expect(mine.provisional_pay).toEqual({ base: 4000, supplement: 0, total: 4000 })
+  })
+
+  it('gives staff only their own plan, never another person\'s', async () => {
+    setup(person())
+    const { data } = await (await list()).json()
+    expect(data.map((p) => p.id)).toEqual([PLAN_1])
+  })
+
+  it('gives a contractor nothing and an owner of one studio nothing of a two-studio plan', async () => {
+    setup(person({ employment_type: 'contractor' }))
+    expect((await (await list()).json()).data).toEqual([])
+    setup(person({ id: OTHER, rolesByLocation: { [LOC_1]: 'owner', [LOC_2]: 'staff' }, employment_type: 'fte' }))
+    expect((await (await list()).json()).data.map((p) => p.id)).toEqual([PLAN_2])
+  })
+
+  it('pays a locked supplement inside the tier, never on top', async () => {
+    const months = ['2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01', '2026-05-01', '2026-06-01']
+    const rows = months.map((m, i) => ({ id: `00000000-0000-4000-8000-00000000040${i}`, plan_id: PLAN_1, month: m, status: 'locked', tier: 2, figures: {} }))
+    const db = setup(admin(), { tables: { incentive_month_results: rows } })
+    vi.useFakeTimers({ now: new Date('2026-09-10T10:00:00Z') })
+    try {
+      const { data } = await (await list()).json()
+      const mine = data.find((p) => p.id === PLAN_1)
+      expect(mine.paid_tier).toBe(2)
+      expect(mine.provisional_pay.total).toBe(4400) // 4000 + tier 2 supplement 400
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(db.calls.length).toBeGreaterThan(0)
+  })
+})
+
+describe('POST /api/incentive-plans', () => {
+  it('404 for an owner who is not an organisation admin', async () => {
+    const db = setup(person({ rolesByLocation: { [LOC_1]: 'owner', [LOC_2]: 'owner' } }))
+    expect((await post(body())).status).toBe(404)
+    expect(db.tables.incentive_plans).toHaveLength(2)
+  })
+
+  it('401 without a session', async () => {
+    setup(null)
+    expect((await post(body())).status).toBe(401)
+  })
+
+  it('creates the plan and its first version, in the caller\'s organisation', async () => {
+    const db = setup(admin())
+    const res = await post(body())
+    expect(res.status).toBe(201)
+    const { data } = await res.json()
+    expect(data.plan.organization_id).toBe('00000000-0000-4000-8000-0000000000a1')
+    expect(data.plan.created_by).toBe(ADMIN)
+    expect(db.tables.incentive_plans).toHaveLength(3)
+    expect(db.tables.incentive_plan_versions.at(-1)).toMatchObject({ plan_id: data.plan.id, effective_from: '2026-12-01' })
+  })
+
+  it('ignores an organisation named in the body', async () => {
+    setup(admin())
+    expect((await post({ ...body(), organization_id: ORG_B })).status).toBe(400)
+  })
+
+  it('422 for a contractor', async () => {
+    const db = setup(admin())
+    const res = await post(body({ profile_id: CONTRACTOR }))
+    expect(res.status).toBe(422)
+    expect((await res.json()).error).toBe('Contractors do not have incentive plans')
+    expect(db.tables.incentive_plans).toHaveLength(2)
+  })
+
+  it('422 for a studio of another organisation', async () => {
+    setup(admin())
+    const terms = { ...TERMS, tiers: [{ tier: 1, supplement: 200, thresholds: { [LOC_1]: 100, [LOC_X]: 80 } }] }
+    expect((await post(body({ location_ids: [LOC_1, LOC_X], terms }))).status).toBe(422)
+  })
+
+  it('409 for a second active plan, and when the unique index says so', async () => {
+    setup(admin())
+    expect((await post(body({ profile_id: ME }))).status).toBe(409)
+    setup(admin(), { errors: { incentive_plans: { insert: { code: '23505', message: 'duplicate' } } } })
+    expect((await post(body())).status).toBe(409)
+  })
+
+  it('allows a new plan once the old one has ended', async () => {
+    setup(admin(), { tables: { incentive_plans: [planRow({ profile_id: NEW_PERSON, status: 'ended' })] } })
+    expect((await post(body())).status).toBe(201)
+  })
+
+  it('422 for a person who does not work in the organisation', async () => {
+    setup(admin(), { tables: { profile_locations: [] } })
+    expect((await post(body())).status).toBe(422)
+  })
+
+  it('400 for a body that is not a plan', async () => {
+    setup(admin())
+    expect((await post({ profile_id: NEW_PERSON })).status).toBe(400)
+  })
+
+  it('removes the plan when its terms cannot be saved', async () => {
+    const db = setup(admin(), { errors: { incentive_plan_versions: { insert: { message: 'boom' } } } })
+    expect((await post(body())).status).toBe(500)
+    expect(db.tables.incentive_plans).toHaveLength(2)
+  })
+})

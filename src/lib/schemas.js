@@ -780,3 +780,14 @@ export const incentivePlanCreateSchema = z.strictObject({
     }
   }
 })
+
+// INCPLAN.1 — a new terms version for a plan: the terms in force from a date.
+export const incentivePlanVersionSchema = z.strictObject({
+  effective_from: isoDate,
+  terms: incentivePlanTermsSchema,
+})
+
+// INCPLAN.1 — ending a plan; the day defaults to the studio's today.
+export const incentivePlanEndSchema = z.strictObject({
+  ends_on: isoDate.optional(),
+})
