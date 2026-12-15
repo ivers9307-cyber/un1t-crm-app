@@ -18,6 +18,7 @@ import { logAuditEvent } from '@/lib/audit'
 import { isTombstone, isServiceAccount } from '@/lib/staff-tombstone'
 import { suspendStaffLogin, restoreStaffLogin } from '@/lib/staff-login-access'
 import { STAFF_MANAGED_SELECT, pickManagedStaffRow } from '@/lib/staff-fields'
+import { endPlansForContractor } from '@/lib/incentive-access'
 
 export const runtime = 'nodejs'
 
@@ -191,6 +192,20 @@ export async function PUT(request, props) {
     db, id, body, actorId: user.id,
     extraPatch: deactivating ? { unifi_door_access: false } : null,
   })
+
+  // INCPLAN.1 — a contractor has no incentive plan and must not keep seeing
+  // pay: end the person's active plan in this request. Sent on every save that
+  // sets contractor, so saving again is the retry; a failure fails the request.
+  if (profileWrite.profileWritten && body.employment_type === 'contractor') {
+    try {
+      await endPlansForContractor(db, id, new Date().toISOString().slice(0, 10))
+    } catch {
+      return NextResponse.json({
+        success: false,
+        error: 'The profile was saved but their incentive plan could not be ended. Save again to retry.',
+      }, { status: 500 })
+    }
+  }
 
   // ACTIVEUSER.1 — `active` is the form's toggle AND the Reactivate button, so
   // this handler is both a deactivate and THE reactivate path. The login
