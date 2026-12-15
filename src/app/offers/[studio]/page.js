@@ -19,7 +19,7 @@ import { createServerClient } from '@/lib/supabase'
 import { offerIsOpen, offerIsUpcoming, formatEuro, formatSaleDeadline } from '@/lib/sale-offers'
 import { readOfferStock, offerStockLine } from '@/lib/offer-stock'
 import { resolveOfferStudio, studioForKey, offersPageCopy } from '@/lib/offer-studios'
-import { heroFor, CATEGORY_ORDER, storefrontOffers, storefrontCountdown, isCyberMondayOnly, termForSlug, flagForSlug, offerFinePrint, offerTermLine, splitMonthStrip } from '@/lib/offers-storefront'
+import { heroFor, CATEGORY_ORDER, storefrontOffers, storefrontCountdown, isCyberMondayOnly, termForSlug, flagForSlug, offerFinePrint, offerTermLine, splitMonthStrip, proofLineFor, snowFalling } from '@/lib/offers-storefront'
 import { legacyOfferRedirect } from '@/lib/offers-legacy-redirect'
 import { displayZoneFor } from '@/lib/display-zone'
 import SaleCountdown from '@/components/offers/SaleCountdown'
@@ -239,6 +239,8 @@ export default async function OfferStudioPage(props) {
   const hero = heroFor(offers, copy, studio.label)
   // Decisions in src/lib/offers-storefront.js (tested there).
   const countdown = storefrontCountdown(offers, now)
+  // OFFERSSNOW.1 — dated: the proof line goes at its cut-off, the snow at its end.
+  const proofLine = proofLineFor(copy, now)
   // "MON 30 NOV": the studio-clock date, short enough for one line on a phone.
   const calmLabel = countdown?.label === 'Sale ends'
     ? shortSaleDate(formatSaleDeadline(countdown.at, { zone }))
@@ -267,7 +269,7 @@ export default async function OfferStudioPage(props) {
   return (
     <main>
       <div className="ofr-bleed">
-        <OfferMarquee text={hero.marquee.repeat(4)} />
+        <OfferMarquee text={hero.marquee.repeat(4)} snow={snowFalling(copy, now)} />
       </div>
 
       {/* OFFERSDESIGN.1 — full-bleed hero, the operator's photo behind the
@@ -287,7 +289,7 @@ export default async function OfferStudioPage(props) {
           <p style={{ margin: '16px 0 20px', maxWidth: '46ch', color: '#d4d4d4', fontSize: 'clamp(15px,1.3vw,18px)', lineHeight: 1.6 }}>
             {hero.blurb}
           </p>
-          {(countdown || copy.proofLine) && (
+          {(countdown || proofLine) && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
               {countdown && (
                 <div className="ofr-deadline" style={{ marginTop: 0 }}>
@@ -295,7 +297,7 @@ export default async function OfferStudioPage(props) {
                   <SaleCountdown endsAt={countdown.at} doneLabel={countdown.doneLabel} calmLabel={calmLabel} />
                 </div>
               )}
-              {copy.proofLine && <p className="ofr-proof">{copy.proofLine}</p>}
+              {proofLine && <p className="ofr-proof">{proofLine}</p>}
             </div>
           )}
         </div>

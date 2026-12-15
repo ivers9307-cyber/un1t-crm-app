@@ -76,3 +76,55 @@ describe('offers marquee', () => {
     expect(css).toMatch(/\.ofr-strip\[data-paused="true"\] > span \{ animation-play-state: paused; \}/)
   })
 })
+
+// OFFERSSNOW.1 — falling snow. It is decoration that moves for ever, so it
+// follows the banner's rules: hidden from screen readers, never in the way of
+// a tap, still for people who asked for reduced motion, and stopped by the
+// same pause button.
+describe('offers snow', () => {
+  const html = renderToStaticMarkup(<OfferMarquee text="GIFT CARDS · " snow />)
+  const layer = html.match(/<div class="ofr-snow"[^>]*>[\s\S]*<\/div>$/)?.[0] ?? ''
+
+  it('is not rendered unless asked for', () => {
+    expect(renderToStaticMarkup(<OfferMarquee text="GIFT CARDS · " />)).not.toContain('ofr-snow')
+  })
+
+  it('comes straight after the banner, hidden from screen readers', () => {
+    expect(html).toMatch(/^<div class="ofr-strip" data-paused="false">[\s\S]*?<\/div><div class="ofr-snow" aria-hidden="true">/)
+  })
+
+  it('has a few dozen flakes, each with its own place, size, speed and start', () => {
+    const flakes = layer.match(/<i style="[^"]*">/g) || []
+    expect(flakes.length).toBeGreaterThanOrEqual(30)
+    expect(flakes.length).toBeLessThanOrEqual(60)
+    for (const f of flakes) {
+      expect(f).toMatch(/--x:\d+(\.\d+)?%/)
+      expect(f).toMatch(/--s:\dpx/)
+      expect(f).toMatch(/--t:\d+(\.\d+)?s/)
+      // A negative start, so the sky is already full when the page opens.
+      expect(f).toMatch(/--d:-\d+(\.\d+)?s/)
+    }
+    expect(new Set(flakes).size).toBeGreaterThan(flakes.length * 0.9)
+  })
+
+  it('renders the same flakes every time, so the server and the browser agree', () => {
+    expect(renderToStaticMarkup(<OfferMarquee text="GIFT CARDS · " snow />)).toBe(html)
+  })
+
+  it('says the pause button stops the snow too', () => {
+    expect(html).toContain('aria-label="Pause the banner and the snow"')
+  })
+
+  it('moves only for people who have not asked for reduced motion', () => {
+    const outside = css.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/g, '')
+    expect(outside).toMatch(/\.ofr-snow \{ display: none; \}/)
+    expect(outside).not.toMatch(/animation: ofr-snow/)
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{[^@]*\.ofr-snow \{ display: block;[^}]*pointer-events: none;/)
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{[^@]*animation: ofr-snow-fall/)
+  })
+
+  it('stops with the banner\'s pause button', () => {
+    expect(css).toMatch(/\.ofr-strip\[data-paused="true"\] \+ \.ofr-snow i, \.ofr-strip\[data-paused="true"\] \+ \.ofr-snow b \{ animation-play-state: paused; \}/)
+  })
+})
+

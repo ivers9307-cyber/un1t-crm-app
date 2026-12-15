@@ -155,6 +155,23 @@ export function offersShareMetadata({ title, description = null, siteName, image
 
 const time = (iso) => new Date(iso).getTime()
 
+// OFFERSSNOW.1 — the dated parts of a studio's page copy (offersPageCopy):
+// each ends at an instant the studio set, so nothing seasonal outlives its day.
+
+/** The proof line under the headline: shown until its cut-off, if it has one. */
+export function proofLineFor(copy, now = new Date()) {
+  const line = copy?.proofLine || ''
+  if (!line) return ''
+  const until = copy?.proofLineUntil
+  return until && now.getTime() >= time(until) ? '' : line
+}
+
+/** Snow falls only while the studio's end for it is still ahead. Not set, no snow. */
+export function snowFalling(copy, now = new Date()) {
+  const until = copy?.snowUntil
+  return Boolean(until) && now.getTime() < time(until)
+}
+
 /** The earliest valid instant in `column` among rows; rows lacking it are skipped. */
 function earliest(rows, column) {
   return rows

@@ -22,11 +22,11 @@ const offer = (n, over = {}) => ({
 })
 const LOGO = 'https://cdn.example.test/branding/logo.png'
 // logo: the logo address in Stillorgan's branding settings, or none.
-const seed = (offers, { logo = null } = {}) => {
+const seed = (offers, { logo = null, stillorganSettings = {} } = {}) => {
   mocks.db = createFakeDb({
     tables: {
       locations: [
-        { id: STILL, slug: 'un1t-stillorgan', name: 'UN1T Stillorgan', membership_source: 'glofox', settings: {} },
+        { id: STILL, slug: 'un1t-stillorgan', name: 'UN1T Stillorgan', membership_source: 'glofox', settings: stillorganSettings },
         { id: HATCH, slug: 'un1t-hatch-street', name: 'UN1T Hatch Street', membership_source: 'un1t_online', settings: {} },
       ],
       sale_offers: offers,
@@ -101,5 +101,19 @@ describe('/offers studio picker (OFFERSPICKER.1)', () => {
     expect(rule).not.toContain('brightness(0)')
     // A fixed height, so the headline does not move when the image arrives.
     expect(rule).toMatch(/[ {]height: \d+px/)
+  })
+
+  // OFFERSSNOW.1 — snow while a studio's snow is on, and never after.
+  it('snows while a studio has snow on', async () => {
+    seed([offer(1)], { stillorganSettings: { offers_page: { snowUntil: '2999-01-01T00:00:00Z' } } })
+    const out = await html()
+    expect(out).toContain('<div class="ofr-snow" aria-hidden="true">')
+  })
+
+  it('does not snow once the studio\'s end has passed, or when none is set', async () => {
+    seed([offer(1)], { stillorganSettings: { offers_page: { snowUntil: '2020-01-01T00:00:00Z' } } })
+    expect(await html()).not.toContain('ofr-snow')
+    seed([offer(1)])
+    expect(await html()).not.toContain('ofr-snow')
   })
 })

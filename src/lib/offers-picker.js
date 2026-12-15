@@ -13,12 +13,15 @@
 // Only an https address is used, the same test offersShareMetadata applies to
 // a share image; with none, logoUrl is null and the page keeps its typed mark.
 //
+// OFFERSSNOW.1 — and whether snow is falling: it falls here while any
+// storefront studio's snow is on (snowFalling), and stops when theirs does.
+//
 // Server-only: the studios are read through the service-role client. Only the
 // OFFER_STUDIOS locations are read, so another location's offers never show.
 // A read that fails is logged and leaves that part out: the picker's job is
 // the studio links, and they need nothing from the database.
 import { OFFER_STUDIOS, resolveOfferStudio, offersPageCopy } from '@/lib/offer-studios'
-import { storefrontOffers, pickerHero } from '@/lib/offers-storefront'
+import { storefrontOffers, pickerHero, snowFalling } from '@/lib/offers-storefront'
 import { getLocationBranding } from '@/lib/location-branding'
 import { logWarn } from '@/lib/log'
 
@@ -46,7 +49,7 @@ async function activeOfferRows(db, studios) {
 /**
  * @param {object} db  service-role client
  * @param {{ now?: Date }} [opts]
- * @returns {Promise<{ marquee: string, line1: string, line2: string, blurb: string, title: string, logoUrl: string|null }>}
+ * @returns {Promise<{ marquee: string, line1: string, line2: string, blurb: string, title: string, logoUrl: string|null, snow: boolean }>}
  */
 export async function loadPickerHero(db, { now = new Date() } = {}) {
   const studios = []
@@ -63,9 +66,9 @@ export async function loadPickerHero(db, { now = new Date() } = {}) {
   const [rows, logoUrl] = await Promise.all([activeOfferRows(db, studios), firstStudioLogo(db, studios)])
 
   const listed = storefrontOffers(rows, now)
-  const hero = pickerHero(studios.map((l) => ({
+  const pages = studios.map((l) => ({
     copy: offersPageCopy(l),
     offers: listed.filter((o) => o.location_id === l.id),
-  })))
-  return { ...hero, logoUrl }
+  }))
+  return { ...pickerHero(pages), logoUrl, snow: pages.some((p) => snowFalling(p.copy, now)) }
 }
