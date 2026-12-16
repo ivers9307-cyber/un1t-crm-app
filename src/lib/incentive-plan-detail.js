@@ -3,7 +3,7 @@
 // (canSeePlan / visiblePlansQuery) before these are called.
 import { loadPlanMeasures } from '@/lib/incentive-measures'
 import {
-  currentVersion, loadVersions, loadMonthResults, buildHistory, provisionalPay, planToday, planZones, liveMonthEndTier,
+  currentVersion, loadVersions, loadMonthResults, buildHistory, provisionalPay, baseFor, nextTierRise, planToday, planZones, liveMonthEndTier,
   scoreKpis, liveTier, roundCents,
 } from '@/lib/incentive-plan-view'
 import { logError } from '@/lib/log'
@@ -35,9 +35,10 @@ export async function loadPlanDetail(db, plan) {
   const zones = await planZones(db, plan)
   const termsAt = (day) => currentVersion(versions, day)?.terms ?? terms
   const { history, paidTier, lockedSupplement } = await buildHistory(
-    terms, plan, results, month, measures ? liveTier(terms, byLocation) : null,
+    termsAt, plan, results, month, measures ? liveTier(terms, byLocation) : null,
     liveMonthEndTier(db, plan, termsAt, zones))
   const scored = scoreKpis(terms, byLocation, plan.location_ids)
+  const baseRise = null // read in Task 6; until then the base is the terms' base
 
   return {
     plan,
@@ -51,7 +52,9 @@ export async function loadPlanDetail(db, plan) {
       : { month, quarter: null, byLocation: {}, unknown: ['measures'] },
     tier_history: history,
     paid_tier: paidTier,
-    pay: provisionalPay(terms, paidTier, lockedSupplement),
+    pay: provisionalPay(terms, paidTier, lockedSupplement, { base: baseFor(terms, month, baseRise) }),
+    next_tier: nextTierRise(terms, paidTier, lockedSupplement),
+    base_rise: baseRise,
     locked_supplement: roundCents(lockedSupplement),
     kpis: scored.kpis,
     quarter_total: scored.quarter_total,
@@ -93,10 +96,11 @@ export async function loadPlanList(db, plans) {
       const month = `${today.slice(0, 7)}-01`
       // Past months come from stored results only, so a plan that has had a month end with no stored
       // result shows no tier and no pay ("open the plan"), never tier 0.
+      const termsAt = (day) => currentVersion(versions.filter((v) => v.plan_id === plan.id), day)?.terms ?? version.terms
       const { paidTier, lockedSupplement } = await buildHistory(
-        version.terms, plan, results.filter((r) => r.plan_id === plan.id), month, null, null)
+        termsAt, plan, results.filter((r) => r.plan_id === plan.id), month, null, null)
       row.paid_tier = paidTier
-      row.provisional_pay = provisionalPay(version.terms, paidTier, lockedSupplement)
+      row.provisional_pay = provisionalPay(version.terms, paidTier, lockedSupplement, { base: baseFor(version.terms, month, null) })
       // No bonus until a quarter is scored; the profit gate is not tracked yet (stage 2).
       row.bonus_so_far = null
     }

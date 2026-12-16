@@ -21,12 +21,18 @@ describe('PlanSummary', () => {
   })
 
   it('names the next tier and what it adds', () => {
-    render(<PlanSummary terms={TERMS} paidTier={1} pay={{ base: 1000, supplement: 100, total: 1100 }} quarterTotal={null} />)
+    render(<PlanSummary terms={TERMS} paidTier={1} pay={{ base: 1000, supplement: 100, total: 1100 }} quarterTotal={null} nextTier={{ tier: 2, rise: 150 }} />)
     expect(screen.getByText(/\+€150\.00 a month at Tier 2/)).toBeTruthy()
   })
 
   it('has no next tier at the top', () => {
-    render(<PlanSummary terms={TERMS} paidTier={3} pay={{ base: 1000, supplement: 400, total: 1400 }} quarterTotal={null} />)
+    render(<PlanSummary terms={TERMS} paidTier={3} pay={{ base: 1000, supplement: 400, total: 1400 }} quarterTotal={null} nextTier={null} />)
     expect(screen.getByText(/Top tier/)).toBeTruthy()
+  })
+
+  it('says the next tier adds nothing when the locked part already covers it', () => {
+    const { container } = render(<PlanSummary terms={TERMS} paidTier={1} pay={{ base: 1000, supplement: 250, total: 1250 }} quarterTotal={null} nextTier={{ tier: 2, rise: 0 }} />)
+    expect(screen.getByText(/Tier 2 adds nothing/)).toBeTruthy()
+    expect(container.textContent).not.toMatch(/\+€/)
   })
 })

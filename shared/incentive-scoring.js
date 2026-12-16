@@ -157,17 +157,20 @@ const monthIndex = (m) => {
 // A calendar quarter number counted from year 0.
 const quarterOf = (idx) => Math.floor(idx / 3)
 
-// months: [{ month, reached }] where `reached` is the tier at that month end
+// months: [{ month, reached, supplements? }] where `reached` is the tier at that month end
 // (null = unknown). The tier reached sets the NEXT month's pay; two month ends
 // in a row below the paid tier drop it by one; an unknown month changes
 // nothing and cannot complete a lock. Two complete calendar quarters with the
 // paid tier (after each month end) at least T lock half of tier T's supplement
 // from the month after the second quarter; the lock never adds and never goes
-// down.
+// down. A month may carry `supplements` ({ [tier]: amount }, the terms in force that
+// month): the lock is half the supplement in force in the second quarter's last
+// month, falling back to `terms` when that month carries none.
 export function tierHistory(terms, months) {
   const sorted = [...months].sort((a, b) => monthIndex(a.month) - monthIndex(b.month))
   const out = []
   const afterEnd = new Map() // month index -> { paid, known }
+  const supplementsAt = new Map() // month index -> { [tier]: amount } in force that month
   let paid = 0
   let below = 0
   for (const { month, reached } of sorted) {
@@ -188,8 +191,14 @@ export function tierHistory(terms, months) {
     }
     afterEnd.set(idx, { paid, known })
   }
+  for (const { month, supplements } of sorted) {
+    if (supplements) supplementsAt.set(monthIndex(month), supplements)
+  }
 
-  const halfOf = (tier) => (terms.tiers.find((t) => t.tier === tier)?.supplement ?? 0) / 2
+  const halfOf = (tier, idx) => {
+    const inForce = supplementsAt.get(idx)?.[tier]
+    return (inForce ?? terms.tiers.find((t) => t.tier === tier)?.supplement ?? 0) / 2
+  }
   const quarterHolds = (q, tier) => {
     for (let i = q * 3; i < q * 3 + 3; i++) {
       const e = afterEnd.get(i)
@@ -204,7 +213,7 @@ export function tierHistory(terms, months) {
     if (!quarters.has(q + 1)) continue
     for (const t of terms.tiers) {
       if (quarterHolds(q, t.tier) && quarterHolds(q + 1, t.tier)) {
-        locks.push({ from: (q + 2) * 3, amount: halfOf(t.tier) })
+        locks.push({ from: (q + 2) * 3, amount: halfOf(t.tier, (q + 2) * 3 - 1) })
       }
     }
   }

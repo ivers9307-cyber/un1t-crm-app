@@ -14,7 +14,7 @@ const monthName = (month) => {
  * @param {Array<{id:string,name:string}>} props.studios  in the plan's order
  */
 export default function PlanView({ detail, studios }) {
-  const { plan, person, version, measures, paid_tier: paidTier, pay, kpis, quarter_total: quarterTotal } = detail
+  const { plan, person, version, measures, paid_tier: paidTier, pay, next_tier: nextTier, kpis, quarter_total: quarterTotal } = detail
   const terms = version.terms
   const month = monthName(measures?.month)
   const unknownCount = measures?.unknown?.length ?? 0
@@ -37,7 +37,7 @@ export default function PlanView({ detail, studios }) {
         </p>
       )}
 
-      <PlanSummary terms={terms} paidTier={paidTier} pay={pay} quarterTotal={quarterTotal} />
+      <PlanSummary terms={terms} paidTier={paidTier} pay={pay} quarterTotal={quarterTotal} nextTier={nextTier} />
       <TierLadder terms={terms} studios={studios} counts={measures?.byLocation ?? {}} paidTier={paidTier} />
       <KpiTable kpis={kpis} terms={terms} studios={studios} />
     </div>

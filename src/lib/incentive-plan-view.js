@@ -122,14 +122,16 @@ export async function planZones(db, plan, nowMs = Date.now()) {
  * when ANY past month is unknown: the tier is a chain of month ends, so an earlier unknown can still
  * move today's tier. (tierHistory's own neutral handling of an unknown month, for locks, is unchanged.)
  * A plan's first month has no past month and pays tier 0.
- * @param {object} terms
+ * Each month's supplements come from the terms in force on its last day (`termsAt`), so a lock is
+ * half the supplement of the terms in force when it was earned.
+ * @param {(day: string) => object} termsAt the terms in force on a studio day
  * @param {{ starts_on: string }} plan
  * @param {Array<{ month: string, tier: number|null }>} results this plan's stored rows
  * @param {string} currentMonth 'YYYY-MM-01'
  * @param {number|null|undefined} liveReached the current month's tier from live figures
  * @param {((month: string) => Promise<number|null>)|null} pastReached live read for a past month; null to skip
  */
-export async function buildHistory(terms, plan, results, currentMonth, liveReached, pastReached) {
+export async function buildHistory(termsAt, plan, results, currentMonth, liveReached, pastReached) {
   const stored = new Map((results || []).map((r) => [String(r.month).slice(0, 7), r.tier]))
   const past = pastMonths(plan.starts_on, currentMonth)
   const reached = await Promise.all(past.map(async (m) => {
@@ -137,9 +139,13 @@ export async function buildHistory(terms, plan, results, currentMonth, liveReach
     if (t !== undefined && t !== null) return t
     return pastReached ? pastReached(m) : null
   }))
-  const months = past.map((m, i) => ({ month: m, reached: reached[i] }))
-  months.push({ month: currentMonth, reached: liveReached ?? null })
-  const history = tierHistory(terms, months)
+  const withTerms = (month, reachedTier) => {
+    const t = termsAt(monthEndDay(month))
+    return { month, reached: reachedTier, supplements: Object.fromEntries(t.tiers.map((x) => [x.tier, x.supplement])) }
+  }
+  const months = past.map((m, i) => withTerms(m, reached[i]))
+  months.push(withTerms(currentMonth, liveReached ?? null))
+  const history = tierHistory(termsAt(monthEndDay(currentMonth)), months)
   const row = history.find((h) => String(h.month).slice(0, 7) === currentMonth.slice(0, 7))
   const anyPastUnknown = reached.some((t) => t === null || t === undefined)
   return {
@@ -150,16 +156,45 @@ export async function buildHistory(terms, plan, results, currentMonth, liveReach
 }
 
 /**
+ * The base for a month: the terms' base, plus the base rise from the month AFTER the day it was
+ * delivered (a rise delivered mid-month starts next month). No delivery, no rise.
+ * @param {object} terms
+ * @param {string} month 'YYYY-MM-01'
+ * @param {{ delivered_on: string }|null|undefined} baseRise
+ */
+export function baseFor(terms, month, baseRise) {
+  const amount = terms.base_rise?.amount
+  if (!baseRise?.delivered_on || typeof amount !== 'number') return terms.base
+  return String(month).slice(0, 7) > String(baseRise.delivered_on).slice(0, 7) ? terms.base + amount : terms.base
+}
+
+/**
  * The month's pay: base, plus the tier's supplement. A locked part sits inside the supplement of
  * the tier it came from (never added on top) and stays when the tier later drops, so the higher of
- * the two counts. Whole cents.
+ * the two counts. Whole cents. `base` comes from baseFor().
  */
-export function provisionalPay(terms, paidTier, lockedSupplement) {
+export function provisionalPay(terms, paidTier, lockedSupplement, { base } = {}) {
+  const baseAmount = base ?? terms.base
   // An unknown tier is never paid as tier 0: the supplement and total are unknown (null), not the base alone.
-  if (paidTier === null || paidTier === undefined) return { base: roundCents(terms.base), supplement: null, total: null }
+  if (paidTier === null || paidTier === undefined) return { base: roundCents(baseAmount), supplement: null, total: null }
   const supplement = terms.tiers.find((t) => t.tier === paidTier)?.supplement ?? 0
   const paid = Math.max(supplement, lockedSupplement || 0)
-  return { base: roundCents(terms.base), supplement: roundCents(paid), total: roundCents(terms.base + paid) }
+  return { base: roundCents(baseAmount), supplement: roundCents(paid), total: roundCents(baseAmount + paid) }
+}
+
+/**
+ * What the next tier would add a month: the next tier above the paid one, less the higher of the
+ * paid tier's supplement and the locked part. Null at the top tier or when the tier is unknown.
+ * A rise of zero or less is returned as is (the locked part already covers it).
+ * @returns {{ tier: number, rise: number }|null}
+ */
+export function nextTierRise(terms, paidTier, lockedSupplement) {
+  if (paidTier === null || paidTier === undefined) return null
+  const tiers = [...terms.tiers].sort((a, b) => a.tier - b.tier)
+  const next = tiers.find((t) => t.tier > paidTier)
+  if (!next) return null
+  const current = tiers.find((t) => t.tier === paidTier)?.supplement ?? 0
+  return { tier: next.tier, rise: roundCents(next.supplement - Math.max(current, lockedSupplement || 0)) }
 }
 
 /** The values a KPI is scored on, in the shape kpiEarned takes (an explicit key for every studio). */

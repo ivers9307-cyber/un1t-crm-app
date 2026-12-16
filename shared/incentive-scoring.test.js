@@ -210,6 +210,22 @@ describe('tierHistory', () => {
     const h = tierHistory(terms, months)
     expect(h[6].lockedSupplement).toBe(0)
   })
+  it('a lock is half the supplement in force in the second quarter\'s last month', () => {
+    const raised = { 1: 3000 }
+    const months = ['01', '02', '03', '04', '05', '06', '07', '08'].map((n) => m(`2027-${n}`, 1))
+    // The new version takes effect in June, the second quarter's last month.
+    months[5].supplements = raised
+    const h = tierHistory(terms, months)
+    expect(h[6].lockedSupplement).toBe(1500)
+  })
+  it('a version change after the lock leaves the lock unchanged', () => {
+    const months = ['01', '02', '03', '04', '05', '06', '07', '08'].map((n) => m(`2027-${n}`, 1))
+    months[6].supplements = { 1: 9000 }
+    months[7].supplements = { 1: 9000 }
+    const h = tierHistory(terms, months)
+    expect(h[6].lockedSupplement).toBe(1000)
+    expect(h[7].lockedSupplement).toBe(1000)
+  })
   it('accepts first-of-month dates', () => {
     const h = tierHistory(terms, [m('2027-01-01', 1), m('2027-02-01', 1)])
     expect(paidOf(h)).toEqual([0, 1])

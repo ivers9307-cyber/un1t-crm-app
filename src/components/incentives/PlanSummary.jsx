@@ -15,13 +15,13 @@ function Stat({ label, children, note }) {
  * @param {object} props
  * @param {object} props.terms
  * @param {number|null} props.paidTier  null when not known
+ * @param {{ tier: number, rise: number }|null} props.nextTier  from nextTierRise(); null at the top tier
  * @param {{ base: number|null, supplement: number|null, total: number|null }} props.pay
  * @param {number|null} props.quarterTotal  null until the profit gate is tracked and signed off
  */
-export default function PlanSummary({ terms, paidTier, pay, quarterTotal }) {
+export default function PlanSummary({ terms, paidTier, pay, quarterTotal, nextTier }) {
   const tiers = [...terms.tiers].sort((a, b) => a.tier - b.tier)
   const current = paidTier === null ? null : (tiers.find((t) => t.tier === paidTier)?.supplement ?? 0)
-  const next = paidTier === null ? null : tiers.find((t) => t.tier > paidTier)
   const total = euro(pay?.total)
   const base = euro(pay?.base)
   const supplement = euro(pay?.supplement)
@@ -39,9 +39,11 @@ export default function PlanSummary({ terms, paidTier, pay, quarterTotal }) {
       <Stat label="Next tier">
         {paidTier === null
           ? NOT_KNOWN
-          : next
-            ? `+${euro(next.supplement - (current ?? 0))} a month at Tier ${next.tier}`
-            : 'Top tier'}
+          : !nextTier
+            ? 'Top tier'
+            : nextTier.rise > 0
+              ? `+${euro(nextTier.rise)} a month at Tier ${nextTier.tier}`
+              : `Tier ${nextTier.tier} adds nothing: the locked part already covers it`}
       </Stat>
     </dl>
   )
