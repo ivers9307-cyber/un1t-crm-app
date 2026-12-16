@@ -175,7 +175,10 @@ export async function loadNeedsYou(db, user) {
     })
     for (const item of items) {
       if (SHARED_KINDS.includes(item.kind)) {
-        const key = inputKey(item.kind, item.location_id, item.period)
+        // Plans one entry writes together (sharedTargets): the same organisation, and for a combined
+        // figure with no studio (not the profit gate, which goes to every plan) the same studios.
+        const set = item.location_id === null && item.kind !== 'profit_gate' ? [...(plan.location_ids || [])].sort().join(',') : ''
+        const key = `${plan.organization_id}|${set}|${inputKey(item.kind, item.location_id, item.period)}`
         if (seen.has(key)) continue
         seen.add(key)
       }

@@ -189,6 +189,21 @@ describe('loadNeedsYou', () => {
     expect(some.filter((i) => i.kind === 'cleanliness' && i.period === '2027-01')).toHaveLength(1)
   })
 
+  it('lists a combined figure for another organisation, and for another set of studios, separately', async () => {
+    const ORG_2 = rid(2)
+    const C = rid(13)
+    const clean = (items) => items.filter((i) => i.kind === 'cleanliness' && i.period === '2027-01')
+    const otherOrg = {
+      locations: [{ id: A, name: 'Studio A', organization_id: ORG, timezone: 'Europe/Dublin' }, { id: B, name: 'Studio B', organization_id: ORG, timezone: 'Europe/Dublin' }, { id: C, name: 'Studio C', organization_id: ORG_2, timezone: 'Europe/Dublin' }],
+      incentive_plans: [planRow(), planRow({ id: PLAN_2, organization_id: ORG_2, location_ids: [C] })],
+      incentive_plan_versions: [version(PLAN, '2026-10-01'), version(PLAN_2, '2026-10-01', terms(), 2)],
+    }
+    const both = { ...adminUser, orgAdminOrgIds: [ORG, ORG_2] }
+    expect(clean(await withToday('2027-02-01', () => loadNeedsYou(dbWith(otherOrg), both)))).toHaveLength(2)
+    const otherSet = { ...otherOrg, incentive_plans: [planRow(), planRow({ id: PLAN_2, location_ids: [A] })] }
+    expect(clean(await withToday('2027-02-01', () => loadNeedsYou(dbWith(otherSet), adminUser)))).toHaveLength(2)
+  })
+
   it('asks for the cost of an event read from race_events', async () => {
     const race = [{ id: rid(801), location_id: A, name: 'Test Race', race_date: '2027-01-10', host_id: null, status: 'published' }]
     const items = await withToday('2027-02-01', () => loadNeedsYou(dbWith({ race_events: race }), adminUser))
