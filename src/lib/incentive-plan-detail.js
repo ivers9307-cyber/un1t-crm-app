@@ -92,6 +92,19 @@ function monthPay(month, paidTier, lockedSupplement, { rawInputs, latest, zone, 
 }
 
 /**
+ * This month's pay as the plan page and the plans list both show it: monthPayDue's lines (a debt
+ * milestone due this month included) with the base and tier lines as fields. When monthPay is unknown
+ * the base is still said where it is known, and the supplement, total and lines are null.
+ * @returns {{ base: number|null, supplement: number|null, total: number|null, lines: object[]|null }}
+ */
+function payNow(month, paidTier, lockedSupplement, payCtx) {
+  const due = monthPay(month, paidTier, lockedSupplement, payCtx)
+  if (!due) return { ...payFor(payCtx.termsAt(monthEndDay(month)), paidTier, lockedSupplement, month, payCtx.latest), total: null, lines: null }
+  const lineOf = (kind) => due.lines.find((l) => l.kind === kind)?.amount ?? null
+  return { base: lineOf('base'), supplement: lineOf('tier'), total: due.total, lines: due.lines }
+}
+
+/**
  * Pay due month by month for the year the page leads with, up to the current month and inside the
  * plan's span. A locked month is its stored row as it was locked (tier reached and pay), never worked
  * out again; any other month is provisional: the tier its month end reached (the live tier so far for
@@ -195,11 +208,8 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
     rawInputs, latest, zone: zones.get(plan.location_ids[0]), termsAt,
     onError: (err) => logError('incentive-plans', 'milestone dates read failed', { err, plan_id: plan.id }),
   }
-  const currentPay = monthPay(month, paidTier, lockedSupplement, payCtx)
-  const lineOf = (kind) => currentPay?.lines.find((l) => l.kind === kind)?.amount ?? null
-  const pay = currentPay
-    ? { base: lineOf('base'), supplement: lineOf('tier'), total: currentPay.total, lines: currentPay.lines }
-    : { ...payFor(termsAt(monthEndDay(month)), paidTier, lockedSupplement, month, latest), total: null, lines: null }
+  const pay = payNow(month, paidTier, lockedSupplement, payCtx)
+  const currentPay = pay.lines ? { lines: pay.lines, total: pay.total } : null
   const months = payDueMonths({
     plan, year: year.year, currentMonth: month, currentPay, results, history, reached, liveReached, payCtx,
   })
@@ -273,8 +283,8 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
 }
 
 /**
- * The list rows for plans the caller may already see. Pay comes from stored month results only (no live
- * member counts); the bonus so far reads a locked quarter from its stored row, and makes one pinned
+ * The list rows for plans the caller may already see. The paid tier comes from locked month results
+ * only (no live member counts); pay now is then worked out as the plan page works it out (payNow); the bonus so far reads a locked quarter from its stored row, and makes one pinned
  * measures read per closed quarter not yet locked.
  */
 export async function loadPlanList(db, plans) {
@@ -339,7 +349,14 @@ export async function loadPlanList(db, plans) {
         termsAt, plan, results.filter((r) => r.plan_id === plan.id), month, null, null)
       row.paid_tier = paidTier
       const latest = inputsFor(plan.id)
-      row.provisional_pay = payFor(version.terms, paidTier, lockedSupplement, month, latest)
+      // Pay now is the plan page's pay (payNow): the terms at the month's end, the base rise and the
+      // debt milestones due this month, dated in the plan's first studio's zone.
+      const zones = await planZones(db, { location_ids: plan.location_ids.slice(0, 1) })
+      row.provisional_pay = payNow(month, paidTier, lockedSupplement, {
+        rawInputs: allInputs === null ? null : allInputs.filter((r) => r.plan_id === plan.id),
+        latest, zone: zones.get(plan.location_ids[0]), termsAt,
+        onError: (err) => logError('incentive-plans', 'milestone dates read failed', { err, plan_id: plan.id }),
+      })
       // The bonus so far from the closed quarters only (no live read of the open one). Inputs that
       // could not be read, or a read that fails, leave it unknown, never 0, and never fail the list.
       if (latest !== null && allQuarters !== null) {

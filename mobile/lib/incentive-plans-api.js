@@ -22,7 +22,8 @@ function failure(res, fallback) {
  * The plans the person may see (their own, and those they manage), one row each. Throws when the
  * list could not be read.
  * @returns {Promise<Array<{ id: string, profile_id: string, person_name: string|null, role_label: string,
- *   state: string, ends_on: string|null, paid_tier: number|null, provisional_pay: { total: number|null }|null,
+ *   state: string, ends_on: string|null, paid_tier: number|null, provisional_pay: { base: number|null, supplement: number|null, total: number|null,
+ *   lines: Array<{ kind: string, label: string, amount: number|null }>|null }|null,
  *   bonus_so_far: number|null, bonus_quarters: number|null, bonus_of: number|null, bonus_unreadable: boolean }>>}
  */
 export async function listPlans() {

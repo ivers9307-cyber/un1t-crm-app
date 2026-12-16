@@ -1,5 +1,7 @@
 // INCPLAN.1 — the list a person with several plans sees first. The list reads no live figures, so a
-// plan whose tier is not known says "Open the plan", never a zero.
+// plan whose tier is not known says "Open the plan", never a zero. Pay now is the API's
+// provisional_pay ({ base, supplement, total, lines }): the plan page's own figure for this month,
+// a debt milestone due this month included; the list shows its total.
 import Link from 'next/link'
 import { euro, bonusWords, planStateLabel } from './format'
 

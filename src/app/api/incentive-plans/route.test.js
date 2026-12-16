@@ -14,6 +14,7 @@ import { logError } from '@/lib/log'
 import { loadPlanMeasures } from '@/lib/incentive-measures'
 
 import { GET, POST } from './route'
+import { GET as GET_ONE } from './[id]/route'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { createFakeDb } from '../../../../tests/helpers/fake-db.js'
@@ -91,7 +92,7 @@ describe('GET /api/incentive-plans', () => {
     expect(data.map((p) => p.id).sort()).toEqual([PLAN_1, PLAN_2].sort())
     const mine = data.find((p) => p.id === PLAN_1)
     expect(mine).toMatchObject({ person_name: 'Test Person', role_label: 'Head coach', paid_tier: 0, bonus_so_far: null })
-    expect(mine.provisional_pay).toEqual({ base: 4000, supplement: 0, total: 4000 })
+    expect(mine.provisional_pay).toMatchObject({ base: 4000, supplement: 0, total: 4000 })
   })
 
   it('gives staff only their own plan, never another person\'s', async () => {
@@ -124,12 +125,43 @@ describe('GET /api/incentive-plans', () => {
   })
 })
 
+describe('GET /api/incentive-plans, pay now is the plan page\'s pay (INCPLAN.3)', () => {
+  it('a milestone due this month gives the same total, with the same lines, in the list and on the plan page', async () => {
+    vi.setSystemTime(new Date('2027-02-15T10:00:00Z'))
+    const studio = { qualifying: 0, counts: { churn: [{ num: 1, den: 100 }], arrears: null, attendance: { num: 60, den: 100 }, trial: null } }
+    loadPlanMeasures.mockResolvedValue({
+      month: '2027-02-01', quarter: { from: '2027-01-01', to: '2027-03-31' }, byLocation: { [LOC_1]: studio, [LOC_2]: studio }, unknown: [],
+    })
+    const terms = { ...TERMS, debt: { per_milestone: 100, milestones: 3 } }
+    const tables = {
+      incentive_plans: [planRow({ starts_on: '2027-01-01' })],
+      incentive_plan_versions: [versionRow({ effective_from: '2027-01-01', terms })],
+      incentive_month_results: [{
+        id: '00000000-0000-4000-8000-000000000451', plan_id: PLAN_1, month: '2027-01-01', status: 'locked', tier: 0, figures: {},
+        pay: { lines: [{ kind: 'base', label: 'Base', amount: 4000 }], total: 4000 },
+      }],
+      incentive_inputs: [{
+        id: '00000000-0000-4000-8000-000000000452', plan_id: PLAN_1, kind: 'debt_milestone', location_id: null, period: 'm1',
+        value: { accountant_confirmed: true, no_new_borrowing: true, cash_reserve_kept: true }, reason: null, entered_by: ADMIN, entered_at: '2027-01-20T10:00:00Z',
+      }],
+    }
+    setup(admin(), { tables })
+    const row = (await (await list()).json()).data.find((r) => r.id === PLAN_1)
+    setup(admin(), { tables })
+    const res = await GET_ONE(new Request(`http://x/api/incentive-plans/${PLAN_1}`), { params: Promise.resolve({ id: PLAN_1 }) })
+    const detail = (await res.json()).data
+    expect(detail.pay.total).toBe(4100)
+    expect(row.provisional_pay).toEqual({ base: 4000, supplement: 0, total: 4100, lines: detail.pay.lines })
+    expect(row.provisional_pay.lines.map((l) => l.kind)).toEqual(['base', 'tier', 'milestone'])
+  })
+})
+
 describe('GET /api/incentive-plans, a tier that is not known', () => {
   it('shows no tier and no pay for a plan with a past month end that has no stored result', async () => {
     setup(admin(), { tables: { incentive_plans: [planRow({ starts_on: '2026-10-01' })] } })
     const { data } = await (await list()).json()
     expect(data[0].paid_tier).toBeNull()
-    expect(data[0].provisional_pay).toEqual({ base: 4000, supplement: null, total: null })
+    expect(data[0].provisional_pay).toMatchObject({ base: 4000, supplement: null, total: null })
   })
 })
 
