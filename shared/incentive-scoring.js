@@ -8,6 +8,8 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v)
 
 export function kpiLevel(kpi, value) {
   if (value === null || value === undefined) return null
+  // A level worked out elsewhere (events, cost control) is passed through.
+  if (typeof value === 'object') return value.level ?? null
   if (kpi.direction === 'pass_fail') {
     if (value === true) return 'target'
     if (value === false) return 'none'
@@ -48,11 +50,17 @@ export function kpiEarned(kpi, values, kpiMax) {
   return { level, earned, byStudio }
 }
 
-export function quarterScore(terms, valuesByKpi, { profitGatePassed } = {}) {
+// leftOut: KPI keys with nothing to measure this quarter. Their weight is
+// dropped and the rest scaled up so the quarter still tops out at kpi_max.
+export function quarterScore(terms, valuesByKpi, { profitGatePassed, leftOut = [] } = {}) {
   const byKpi = {}
   let total = 0
+  const dropped = terms.kpis.filter((k) => leftOut.includes(k.key)).reduce((a, k) => a + k.weight, 0)
+  const scale = 1 / (1 - dropped)
   for (const kpi of terms.kpis) {
-    const r = kpiEarned(kpi, valuesByKpi?.[kpi.key] ?? null, terms.kpi_max)
+    if (leftOut.includes(kpi.key)) continue
+    const scaled = dropped > 0 ? { ...kpi, weight: kpi.weight * scale } : kpi
+    const r = kpiEarned(scaled, valuesByKpi?.[kpi.key] ?? null, terms.kpi_max)
     byKpi[kpi.key] = r
     if (r.earned === null) total = null
     else if (total !== null) total += r.earned
@@ -67,6 +75,63 @@ export function yearBonus(terms, quarterTotals) {
   if (quarterTotals.some((q) => !isNum(q))) return null
   const mean = quarterTotals.reduce((a, b) => a + b, 0) / quarterTotals.length
   return Math.min(mean, terms.kpi_max)
+}
+
+// Bonus so far in the year: closed quarters' totals over four, capped.
+export function bonusSoFar(terms, quarterTotals) {
+  const totals = Array.isArray(quarterTotals) ? quarterTotals : []
+  if (totals.length === 0 || totals.some((q) => !isNum(q))) return { amount: null, quarters: totals.length }
+  const sum = totals.reduce((a, b) => a + b, 0)
+  return { amount: Math.min(sum / 4, terms.kpi_max), quarters: totals.length }
+}
+
+export function meanOrNull(values) {
+  if (!Array.isArray(values) || values.length === 0 || values.some((v) => !isNum(v))) return null
+  return values.reduce((a, b) => a + b, 0) / values.length
+}
+
+// Events: events = [{ sales, cost|null }], a non-empty list. Any unknown cost
+// makes the level unknown; a loss-making event scores none; otherwise the mean
+// margin is scored, never below threshold.
+export function eventsLevel(kpi, events) {
+  if (events.some((e) => !isNum(e.cost))) return { level: null, figure: null }
+  if (events.some((e) => e.sales < e.cost)) return { level: 'none', figure: null }
+  const margins = events.filter((e) => e.sales > 0).map((e) => ((e.sales - e.cost) / e.sales) * 100)
+  const figure = meanOrNull(margins)
+  if (figure === null) return { level: 'threshold', figure: null }
+  const level = kpiLevel({ ...kpi, direction: 'higher_better', threshold: null }, figure)
+  return { level: level === 'none' ? 'threshold' : level, figure }
+}
+
+export function costControlLevel(kpi, input) {
+  if (!input) return { level: null, figure: null }
+  if (input.late_flagged === false || input.staff_costs_within_plan === false) {
+    return { level: 'none', figure: input.on_time_pct ?? null }
+  }
+  return { level: kpiLevel(kpi, input.on_time_pct), figure: input.on_time_pct ?? null }
+}
+
+// A quarter's communication is met only when all three months are.
+export function communicationQuarter(months) {
+  if (months.some((m) => m === false)) return false
+  if (months.length < 3 || months.some((m) => m === null || m === undefined)) return null
+  return true
+}
+
+export const DEBT_STEP = 0.1
+
+// Milestone n is reached when a balance falls n steps below the opening.
+// Only confirmed milestones pay, and they stay once confirmed.
+export function debtMilestones(terms, { opening, balances = [], confirmed = [] } = {}) {
+  const debt = terms?.debt
+  if (!debt || !isNum(opening)) return { reached: [], confirmed: [], earned: null }
+  const reached = []
+  for (let n = 1; n <= debt.milestones; n++) {
+    const bar = opening * (1 - n * DEBT_STEP)
+    if (balances.some((b) => isNum(b) && b <= bar + 1e-9)) reached.push(n)
+  }
+  const kept = confirmed.filter((n) => Number.isInteger(n) && n >= 1 && n <= debt.milestones)
+  return { reached, confirmed: kept, earned: kept.length * debt.per_milestone }
 }
 
 export function tierReached(terms, qualifyingByLocation) {
@@ -92,17 +157,20 @@ const monthIndex = (m) => {
 // A calendar quarter number counted from year 0.
 const quarterOf = (idx) => Math.floor(idx / 3)
 
-// months: [{ month, reached }] where `reached` is the tier at that month end
+// months: [{ month, reached, supplements? }] where `reached` is the tier at that month end
 // (null = unknown). The tier reached sets the NEXT month's pay; two month ends
 // in a row below the paid tier drop it by one; an unknown month changes
 // nothing and cannot complete a lock. Two complete calendar quarters with the
 // paid tier (after each month end) at least T lock half of tier T's supplement
 // from the month after the second quarter; the lock never adds and never goes
-// down.
+// down. A month may carry `supplements` ({ [tier]: amount }, the terms in force that
+// month): the lock is half the supplement in force in the second quarter's last
+// month, falling back to `terms` when that month carries none.
 export function tierHistory(terms, months) {
   const sorted = [...months].sort((a, b) => monthIndex(a.month) - monthIndex(b.month))
   const out = []
   const afterEnd = new Map() // month index -> { paid, known }
+  const supplementsAt = new Map() // month index -> { [tier]: amount } in force that month
   let paid = 0
   let below = 0
   for (const { month, reached } of sorted) {
@@ -123,8 +191,14 @@ export function tierHistory(terms, months) {
     }
     afterEnd.set(idx, { paid, known })
   }
+  for (const { month, supplements } of sorted) {
+    if (supplements) supplementsAt.set(monthIndex(month), supplements)
+  }
 
-  const halfOf = (tier) => (terms.tiers.find((t) => t.tier === tier)?.supplement ?? 0) / 2
+  const halfOf = (tier, idx) => {
+    const inForce = supplementsAt.get(idx)?.[tier]
+    return (inForce ?? terms.tiers.find((t) => t.tier === tier)?.supplement ?? 0) / 2
+  }
   const quarterHolds = (q, tier) => {
     for (let i = q * 3; i < q * 3 + 3; i++) {
       const e = afterEnd.get(i)
@@ -139,7 +213,7 @@ export function tierHistory(terms, months) {
     if (!quarters.has(q + 1)) continue
     for (const t of terms.tiers) {
       if (quarterHolds(q, t.tier) && quarterHolds(q + 1, t.tier)) {
-        locks.push({ from: (q + 2) * 3, amount: halfOf(t.tier) })
+        locks.push({ from: (q + 2) * 3, amount: halfOf(t.tier, (q + 2) * 3 - 1) })
       }
     }
   }

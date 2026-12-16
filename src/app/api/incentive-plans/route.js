@@ -6,7 +6,8 @@ import { withAuth } from '@/lib/with-auth'
 import { validateBody } from '@/lib/validate'
 import { incentivePlanCreateSchema } from '@/lib/schemas'
 import { activeOrganizationId } from '@/lib/org-admin'
-import { canManagePlans, visiblePlansQuery } from '@/lib/incentive-access'
+import { canManagePlans, planState, visiblePlansQuery } from '@/lib/incentive-access'
+import { planToday } from '@/lib/incentive-plan-view'
 import { loadPlanList } from '@/lib/incentive-plan-detail'
 import { checkedWrite } from '@/lib/checked-write'
 import { logError } from '@/lib/log'
@@ -47,10 +48,22 @@ export const POST = withAuth({ permission: null, location: false }, async ({ use
   if ((links.data || []).length === 0) return fail('That person does not work in your organisation', 422)
   if (profile.data.employment_type === 'contractor') return fail('Contractors do not have incentive plans', 422)
 
-  const existing = await db.from('incentive_plans').select('id')
-    .eq('profile_id', body.profile_id).eq('status', 'active').limit(1)
+  const existing = await db.from('incentive_plans').select(PLAN_COLUMNS)
+    .eq('profile_id', body.profile_id).eq('status', 'active').order('id').range(0, 99)
   if (existing.error) throw new Error(`incentive plans read failed: ${existing.error.message || existing.error}`)
-  if ((existing.data || []).length > 0) return fail('That person already has an active plan', 409)
+  let stillActive = 0
+  for (const old of existing.data || []) {
+    // A plan whose last day has passed is over, though nothing has marked it: mark it, then go on.
+    // Only this organisation's own plan is closed here; another organisation's lapsed plan still
+    // holds the person's one active slot (the unique index spans organisations), so it counts.
+    if (old.organization_id !== orgId || planState(old, await planToday(db, old)) !== 'ended') { stillActive += 1; continue }
+    const closed = await checkedWrite('incentive-plans', () => db.from('incentive_plans')
+      .update({ status: 'ended', updated_at: new Date().toISOString() })
+      .eq('id', old.id).eq('organization_id', orgId).eq('status', 'active').select('id'),
+    { message: 'could not mark a finished plan as ended', meta: { plan_id: old.id } })
+    if (!closed.ok) throw new Error('incentive plan end failed')
+  }
+  if (stillActive > 0) return fail('That person already has an active plan', 409)
 
   const now = new Date().toISOString()
   const inserted = await db.from('incentive_plans').insert({

@@ -9,7 +9,9 @@ vi.mock('@/lib/log', async () => {
   const actual = await vi.importActual('@/lib/log')
   return { ...actual, logError: vi.fn() }
 })
+vi.mock('@/lib/incentive-measures', () => ({ loadPlanMeasures: vi.fn() }))
 import { logError } from '@/lib/log'
+import { loadPlanMeasures } from '@/lib/incentive-measures'
 
 import { GET, POST } from './route'
 import { getCurrentUser } from '@/lib/auth'
@@ -131,6 +133,50 @@ describe('GET /api/incentive-plans, a tier that is not known', () => {
   })
 })
 
+describe('GET /api/incentive-plans, the bonus so far', () => {
+  const pct = (num) => ({ num, den: 100 })
+  const closedMeasures = {
+    month: '2026-03-01',
+    quarter: { from: '2026-01-01', to: '2026-03-31' },
+    byLocation: {
+      [LOC_1]: { churnPct: 4, counts: { churn: [pct(4)], arrears: null, attendance: pct(60), trial: null } },
+      [LOC_2]: { churnPct: 4, counts: { churn: [pct(4)], arrears: null, attendance: pct(60), trial: null } },
+    },
+    unknown: [],
+  }
+  const gate = (period, n) => ({
+    id: `00000000-0000-4000-8000-00000000080${n}`, plan_id: PLAN_1, kind: 'profit_gate', location_id: null, period,
+    value: { minimum: 100, result: 200 }, reason: null, entered_by: ADMIN, entered_at: '2026-12-01T10:00:00Z',
+  })
+  const yearPlans = { incentive_plans: [planRow(), planRow({ id: PLAN_2, profile_id: OTHER, location_ids: [LOC_1], starts_on: '2026-12-01' })] }
+
+  it('fills the bonus so far from the closed quarters', async () => {
+    loadPlanMeasures.mockResolvedValue(closedMeasures)
+    setup(admin(), { tables: { ...yearPlans, incentive_inputs: [gate('2026-Q1', 1), gate('2026-Q2', 2), gate('2026-Q3', 3)] } })
+    const { data } = await (await list()).json()
+    // Every KPI at target each closed quarter: 1000 a quarter, three of four so far.
+    expect(data.find((r) => r.id === PLAN_1).bonus_so_far).toBe(750)
+    expect(data.find((r) => r.id === PLAN_1).bonus_quarters).toBe(3)
+    expect(data.find((r) => r.id === PLAN_2).bonus_so_far).toBeNull()
+    // No closed quarter yet: the list says the bonus starts after the first, not "awaiting sign-off".
+    expect(data.find((r) => r.id === PLAN_2)).toMatchObject({ bonus_quarters: 0, bonus_unreadable: false })
+    // The list reads only the closed quarters, never the open one.
+    expect(loadPlanMeasures.mock.calls.every(([, , opts]) => typeof opts?.quarter === 'string')).toBe(true)
+  })
+
+  it('has no bonus so far while a closed quarter\'s gate is not entered, and a list that still answers when inputs cannot be read', async () => {
+    loadPlanMeasures.mockResolvedValue(closedMeasures)
+    setup(admin(), { tables: { ...yearPlans, incentive_inputs: [gate('2026-Q1', 1)] } })
+    expect((await (await list()).json()).data.find((r) => r.id === PLAN_1).bonus_so_far).toBeNull()
+    setup(admin(), { tables: yearPlans, errors: { incentive_inputs: { select: { message: 'boom' } } } })
+    const res = await list()
+    expect(res.status).toBe(200)
+    const row = (await res.json()).data.find((r) => r.id === PLAN_1)
+    expect(row.bonus_so_far).toBeNull()
+    expect(row.bonus_unreadable).toBe(true)
+  })
+})
+
 describe('POST /api/incentive-plans', () => {
   it('404 for an owner who is not an organisation admin', async () => {
     const db = setup(person({ rolesByLocation: { [LOC_1]: 'owner', [LOC_2]: 'owner' } }))
@@ -189,6 +235,28 @@ describe('POST /api/incentive-plans', () => {
   it('allows a new plan once the old one has ended', async () => {
     setup(admin(), { tables: { incentive_plans: [planRow({ profile_id: NEW_PERSON, status: 'ended' })] } })
     expect((await post(body())).status).toBe(201)
+  })
+
+  it('ends an old plan whose last day has passed, then creates the new one', async () => {
+    const db = setup(admin(), { tables: { incentive_plans: [planRow({ profile_id: NEW_PERSON, ends_on: '2026-12-01' })] } })
+    const res = await post(body())
+    expect(res.status).toBe(201)
+    expect(db.tables.incentive_plans.find((p) => p.id === PLAN_1)).toMatchObject({ status: 'ended', ends_on: '2026-12-01' })
+    expect(db.tables.incentive_plans).toHaveLength(2)
+  })
+
+  it('409 for a lapsed plan of another organisation, which is left untouched', async () => {
+    const db = setup(admin(), { tables: { incentive_plans: [planRow({ profile_id: NEW_PERSON, organization_id: ORG_B, location_ids: [LOC_X], ends_on: '2026-12-01' })] } })
+    expect((await post(body())).status).toBe(409)
+    expect(db.tables.incentive_plans[0].status).toBe('active')
+    expect(db.tables.incentive_plans).toHaveLength(1)
+  })
+
+  it('409 while the old plan still has a last day to come', async () => {
+    const db = setup(admin(), { tables: { incentive_plans: [planRow({ profile_id: NEW_PERSON, ends_on: '2026-12-31' })] } })
+    expect((await post(body())).status).toBe(409)
+    expect(db.tables.incentive_plans[0].status).toBe('active')
+    expect(db.tables.incentive_plans).toHaveLength(1)
   })
 
   it('422 for a person who does not work in the organisation', async () => {

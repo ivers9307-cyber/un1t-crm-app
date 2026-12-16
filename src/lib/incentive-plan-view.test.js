@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { kpiValues } from './incentive-plan-view.js'
+import { kpiValues, buildHistory, baseFor, provisionalPay, nextTierRise } from './incentive-plan-view.js'
 
 const A = '00000000-0000-4000-8000-00000000000a'
 const B = '00000000-0000-4000-8000-00000000000b'
@@ -24,5 +24,60 @@ describe('kpiValues pooled monthly mean', () => {
   it('is null when a month pools to no denominator', () => {
     const byLocation = { [A]: studio([{ num: 0, den: 0 }]), [B]: studio([{ num: 0, den: 0 }]) }
     expect(kpiValues(kpi, byLocation, [A, B])).toBeNull()
+  })
+})
+
+const TERMS = {
+  base: 1000,
+  tiers: [
+    { tier: 1, supplement: 100, thresholds: { [A]: 10 } },
+    { tier: 2, supplement: 250, thresholds: { [A]: 20 } },
+  ],
+}
+
+describe('buildHistory by each month\'s own terms', () => {
+  const raised = { ...TERMS, tiers: [{ ...TERMS.tiers[0], supplement: 400 }, TERMS.tiers[1]] }
+  const plan = { starts_on: '2027-01-01' }
+  it('a version effective after the lock quarter leaves the lock at half the OLD supplement', async () => {
+    const termsAt = (day) => (day >= '2027-07-01' ? raised : TERMS)
+    // Tier 1 held Jan-Jun; the lock starts in July. June's supplement was 100, today's is 400.
+    const out = await buildHistory(termsAt, plan, [], '2027-07-01', 1, async () => 1)
+    expect(out.lockedSupplement).toBe(50)
+  })
+  it('a version effective in the second quarter\'s last month raises the lock', async () => {
+    const termsAt = (day) => (day >= '2027-06-01' ? raised : TERMS)
+    const out = await buildHistory(termsAt, plan, [], '2027-07-01', 1, async () => 1)
+    expect(out.lockedSupplement).toBe(200)
+  })
+})
+
+describe('baseFor', () => {
+  const t = { ...TERMS, base_rise: { amount: 200, condition: 'x' } }
+  it('raises the base from the month after the delivery day', () => {
+    const rise = { delivered_on: '2027-03-15' }
+    expect(baseFor(t, '2027-03-01', rise)).toBe(1000)
+    expect(baseFor(t, '2027-04-01', rise)).toBe(1200)
+  })
+  it('is the plain base with no delivery', () => {
+    expect(baseFor(t, '2027-04-01', null)).toBe(1000)
+  })
+})
+
+describe('provisionalPay base option', () => {
+  it('uses the given base plus the higher of supplement and lock', () => {
+    expect(provisionalPay(TERMS, 1, 150, { base: 1200 })).toEqual({ base: 1200, supplement: 150, total: 1350 })
+  })
+})
+
+describe('nextTierRise', () => {
+  it('is the next tier\'s supplement over the current', () => {
+    expect(nextTierRise(TERMS, 1, 0)).toEqual({ tier: 2, rise: 150 })
+  })
+  it('is zero when the locked part equals the next supplement', () => {
+    expect(nextTierRise(TERMS, 1, 250)).toEqual({ tier: 2, rise: 0 })
+  })
+  it('is null at the top tier and for an unknown tier', () => {
+    expect(nextTierRise(TERMS, 2, 0)).toBeNull()
+    expect(nextTierRise(TERMS, null, 0)).toBeNull()
   })
 })

@@ -33,17 +33,66 @@ export const KPI_LABELS = {
 }
 export const kpiLabel = (key) => KPI_LABELS[key] || key
 
+// KPIs a person types in or signs off (incentive_inputs). A null one waits on that person; a null
+// measured KPI is one the CRM could not read.
+export const ENTERED_KPIS = new Set(['coaching', 'communication', 'cleanliness', 'cost_control', 'events'])
+export const isEnteredKpi = (key) => ENTERED_KPIS.has(key)
+
 /**
  * The status of one KPI cell: an icon and words, never colour alone.
  * @param {string|null} level  'none' | 'threshold' | 'target' | 'stretch' | null
- * @param {{ passFail?: boolean }} [opts]  a sign-off KPI with no result waits on a person
+ * @param {{ entered?: boolean, passFail?: boolean }} [opts]  a KPI typed in (ENTERED_KPIS) with no
+ *   level waits on a person ("Awaiting sign-off"); a measured one was not read ("Not tracked yet").
+ *   `passFail` is the older name for `entered`.
  */
-export function kpiStatus(level, { passFail = false } = {}) {
+export function kpiStatus(level, { entered = false, passFail = false } = {}) {
   if (level === 'target' || level === 'stretch') return { words: 'On target', Icon: CheckCircle2, tone: 'bg-green-500/10 text-green-700' }
   if (level === 'threshold') return { words: 'Earning half', Icon: TrendingUp, tone: 'bg-amber-500/10 text-amber-700' }
   if (level === 'none') return { words: 'Below threshold', Icon: MinusCircle, tone: 'bg-red-500/10 text-red-700' }
-  if (passFail) return { words: AWAITING, Icon: Hourglass, tone: 'bg-blue-500/10 text-blue-700' }
+  if (entered || passFail) return { words: AWAITING, Icon: Hourglass, tone: 'bg-blue-500/10 text-blue-700' }
   return { words: NOT_TRACKED, Icon: HelpCircle, tone: 'bg-gray-500/10 text-gray-700' }
 }
 
 export { CircleDot }
+
+// INCPLAN.2 — periods in words, for the quarter list and the entry panel. Pure string work on the
+// period keys ('YYYY-MM', 'YYYY-Qn', 'YYYY-MM-DD'), so no clock or zone is involved.
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const pad = (n) => String(n).padStart(2, '0')
+
+/** '2027-01' (or '2027-01-01') → 'January 2027'. */
+export const monthLabel = (ym) => `${MONTHS[Number(String(ym).slice(5, 7)) - 1]} ${String(ym).slice(0, 4)}`
+/** '2027-01-31' → '31 January 2027'. */
+export const dayLabel = (day) => `${Number(String(day).slice(8, 10))} ${monthLabel(day)}`
+/** '2027-Q1' → 'Q1 2027'. */
+export const quarterLabel = (key) => `${String(key).slice(5)} ${String(key).slice(0, 4)}`
+/** '2027-Q2' → ['2027-04', '2027-05', '2027-06']. */
+export function quarterMonths(key) {
+  const first = (Number(String(key).slice(6)) - 1) * 3 + 1
+  return [0, 1, 2].map((i) => `${String(key).slice(0, 4)}-${pad(first + i)}`)
+}
+/** The month after a day or month: '2027-12-10' → '2028-01'. */
+export function nextMonth(ym) {
+  const y = Number(String(ym).slice(0, 4))
+  const m = Number(String(ym).slice(5, 7))
+  return m === 12 ? `${y + 1}-01` : `${y}-${pad(m + 1)}`
+}
+
+const WORKED_OUT = "Worked out once the year's quarters are signed off."
+
+/**
+ * The KPI bonus so far in words (INCPLAN.2), for the plan page and the list: the closed quarters'
+ * totals over four, capped. None closed yet: it starts after the first quarter; the entered figures
+ * not read: not known; a closed quarter with no total: awaiting sign-off. Never €0 for unknown.
+ * @param {{ amount: number|null, quarters?: number|null }|null} bonusSoFar
+ * @param {{ unreadable?: boolean }} [opts]  the entered figures (or the bonus) could not be read
+ * @returns {{ value: string, note: string }}
+ */
+export function bonusWords(bonusSoFar, { unreadable = false } = {}) {
+  const quarters = bonusSoFar?.quarters
+  if (quarters === 0) return { value: 'Starts after the first quarter', note: WORKED_OUT }
+  const amount = euro(bonusSoFar?.amount)
+  const after = typeof quarters === 'number' ? `So far, after ${quarters} of 4 quarters. ` : ''
+  if (amount === null && unreadable) return { value: NOT_KNOWN, note: `${after}The entered figures could not be read just now. ${WORKED_OUT}` }
+  return { value: amount ?? AWAITING, note: `${after}${WORKED_OUT}` }
+}

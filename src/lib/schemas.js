@@ -807,3 +807,34 @@ export const incentivePlanVersionSchema = z.strictObject({
 export const incentivePlanEndSchema = z.strictObject({
   ends_on: isoDate.optional(),
 })
+
+// INCPLAN.2 — a hand-entered incentive figure (incentive_inputs). Each kind has its own period
+// shape and exact value; the rules that need the plan are in src/lib/incentive-inputs.js.
+const incentiveFigure = z.number().finite().min(0).max(1000000000)
+const incentivePct = z.number().finite().min(0).max(100)
+const quarterPeriod = z.string().regex(/^\d{4}-Q[1-4]$/, 'Use YYYY-Qn')
+const monthPeriod = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM')
+const incentiveInputBase = {
+  location_id: uuidLike.nullable().optional(),
+  reason: z.string().trim().min(1).max(500).optional(),
+}
+const incentiveInputKind = (kind, period, value) => z.strictObject({
+  kind: z.literal(kind), period, value: z.strictObject(value), ...incentiveInputBase,
+})
+export const incentiveInputSchema = z.discriminatedUnion('kind', [
+  incentiveInputKind('coaching', quarterPeriod, { passed: z.boolean() }),
+  incentiveInputKind('communication', monthPeriod, { passed: z.boolean() }),
+  incentiveInputKind('cleanliness', monthPeriod, { score: incentivePct }),
+  incentiveInputKind('cost_control', quarterPeriod, {
+    on_time_pct: incentivePct, late_flagged: z.boolean(), staff_costs_within_plan: z.boolean(),
+  }),
+  incentiveInputKind('event_cost', z.string().regex(/^event:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, 'Use event:<id>'), { cost: incentiveFigure }),
+  // A loss is a negative result; the minimum is never below 0.
+  incentiveInputKind('profit_gate', quarterPeriod, { minimum: incentiveFigure, result: z.number().finite().min(-1000000000).max(1000000000) }),
+  incentiveInputKind('debt_opening', z.literal('plan'), { amount: incentiveFigure }),
+  incentiveInputKind('debt_balance', realIsoDate, { amount: incentiveFigure }),
+  incentiveInputKind('debt_milestone', z.string().regex(/^m[1-9]\d{0,2}$/, 'Use m<n>'), {
+    accountant_confirmed: z.literal(true), no_new_borrowing: z.literal(true), cash_reserve_kept: z.literal(true),
+  }),
+  incentiveInputKind('base_rise', z.literal('plan'), { delivered_on: realIsoDate }),
+])

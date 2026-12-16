@@ -27,10 +27,24 @@ beforeEach(() => vi.clearAllMocks())
 describe('POST /api/incentive-plans/[id]/end', () => {
   it('ends the plan on the given day and stamps updated_at', async () => {
     const db = setup(admin())
-    const res = await end({ ends_on: '2026-12-31' })
+    const res = await end({ ends_on: '2026-06-30' })
     expect(res.status).toBe(200)
-    expect(db.tables.incentive_plans[0]).toMatchObject({ status: 'ended', ends_on: '2026-12-31' })
+    expect(db.tables.incentive_plans[0]).toMatchObject({ status: 'ended', ends_on: '2026-06-30' })
     expect(db.tables.incentive_plans[0].updated_at).toBeTruthy()
+  })
+
+  it('a future last day keeps the plan active and writes ends_on only', async () => {
+    const db = setup(admin())
+    const res = await end({ ends_on: '2999-12-31' })
+    expect(res.status).toBe(200)
+    expect(db.tables.incentive_plans[0]).toMatchObject({ status: 'active', ends_on: '2999-12-31' })
+    expect((await res.json()).data).toMatchObject({ status: 'active', ends_on: '2999-12-31' })
+  })
+
+  it('a last day of today or earlier ends it now', async () => {
+    const db = setup(admin())
+    expect((await end({ ends_on: '2026-02-01' })).status).toBe(200)
+    expect(db.tables.incentive_plans[0]).toMatchObject({ status: 'ended', ends_on: '2026-02-01' })
   })
 
   it('defaults the day to the studio\'s today', async () => {

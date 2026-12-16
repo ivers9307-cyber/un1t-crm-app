@@ -7,7 +7,10 @@ import { selectAll } from '@/lib/select-all'
 import { activeOrganizationId, isActiveOrgAdmin } from '@/lib/org-admin'
 import { visiblePlansQuery } from '@/lib/incentive-access'
 import { loadPlanList } from '@/lib/incentive-plan-detail'
+import { loadNeedsYou } from '@/lib/incentive-needs-you'
+import { logError } from '@/lib/log'
 import IncentivePlansAdmin from '@/components/incentives/IncentivePlansAdmin'
+import NeedsYou from '@/components/incentives/NeedsYou'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,6 +45,12 @@ export default async function IncentivePlansSettingsPage() {
 
   const plans = (await visiblePlansQuery(db, user)).filter((p) => p.organization_id === orgId)
   const rows = await loadPlanList(db, plans)
+  let needs = []
+  let needsFailed = false
+  try { needs = (await loadNeedsYou(db, user)).filter((i) => plans.some((p) => p.id === i.plan_id)) } catch (err) {
+    logError('incentive-needs-you', 'needs you read failed', { err })
+    needsFailed = true
+  }
 
   return (
     <div className="p-8 max-w-5xl">
@@ -49,6 +58,7 @@ export default async function IncentivePlansSettingsPage() {
       <p className="text-sm text-un1t-subtle mb-6">
         Give a staff member an incentive plan, change its terms from a date, or end it. Pay figures here are provisional.
       </p>
+      <div className="mb-6"><NeedsYou items={needs} error={needsFailed} /></div>
       <IncentivePlansAdmin plans={rows} studios={studios} people={people} />
     </div>
   )

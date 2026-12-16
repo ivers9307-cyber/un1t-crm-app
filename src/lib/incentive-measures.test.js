@@ -170,6 +170,24 @@ describe('loadPlanMeasures', () => {
     expect(out.byLocation[LOC2].today).toBe('2027-02-09')
   })
 
+  it('reads a pinned past quarter whole: its three months, and attendance through its last day', async () => {
+    const t = {
+      member_day_runs: days('2026-12-31', '2027-03-31').map((d) => run(d)),
+      member_days: [...roster('2026-12-31', 100), ...roster('2027-01-31', 100), ...roster('2027-02-28', 100), ...roster('2027-03-31', 100)],
+      class_occurrences: [{ location_id: LOC, glofox_event_id: 'e1', source_platform: 'glofox', capacity: 10, starts_at: '2027-03-31T18:00:00.000Z', cancelled_at: null }],
+      class_bookings: [{ location_id: LOC, glofox_event_id: 'e1', source_platform: 'glofox', attended: true, starts_at: '2027-03-31T18:00:00.000Z', glofox_booking_id: 'bk1' }],
+    }
+    const out = await loadPlanMeasures(dbWith(t), plan, { today: '2027-04-10', zone: ZONE, quarter: '2027-Q1' })
+    expect(out.quarter).toEqual({ from: '2027-01-01', to: '2027-03-31' })
+    expect(out.month).toBe('2027-03-01')
+    expect(out.byLocation[LOC]).toMatchObject({ provisional: false, asOf: '2027-03-31', month: '2027-03-01', qualifying: 100 })
+    expect(out.byLocation[LOC].counts.attendance).toEqual({ num: 1, den: 10 })
+    expect(out.byLocation[LOC].counts.churn).toHaveLength(3)
+    // Without the pin the same day reads the quarter it falls in.
+    const live = await loadPlanMeasures(dbWith(t), plan, { today: '2027-04-10', zone: ZONE })
+    expect(live.quarter).toEqual({ from: '2027-04-01', to: '2027-06-30' })
+  })
+
   it('reads the studios\' zones when none is given', async () => {
     // no zone given: each studio's own is read, so the call answers
     const out = await loadPlanMeasures(dbWith({}), plan, { today: '2027-02-10' })

@@ -8,6 +8,7 @@ import { Button, Modal, Field, EmptyState } from '@/components/ui'
 import TermsEditor from './TermsEditor'
 import { termsToDraft, draftToTerms } from './terms-draft'
 import { euro } from './format'
+import { planStateLabel } from './PlanList'
 
 const input = 'w-full rounded-lg border border-un1t-border bg-white px-3 py-2 text-sm text-un1t-text'
 
@@ -115,7 +116,7 @@ function NewTermsDialog({ plan, studios, onClose, onDone }) {
 
   useEffect(() => {
     const ctl = new AbortController()
-    fetch(`/api/incentive-plans/${plan.id}`, { signal: ctl.signal })
+    fetch(`/api/incentive-plans/${plan.id}/terms`, { signal: ctl.signal })
       .then((r) => r.json())
       .then((json) => {
         if (!json?.success) { setState({ loading: false, draft: null, error: { error: json?.error || 'Could not load the current terms.' } }); return }
@@ -237,9 +238,9 @@ export default function IncentivePlansAdmin({ plans, studios, people }) {
                   </th>
                   <td className="px-4 py-3">{p.location_ids.map((id) => nameOf.get(id) || 'Studio').join(', ')}</td>
                   <td className="px-4 py-3">{euro(p.provisional_pay?.total) ?? 'Open the plan'}</td>
-                  <td className="px-4 py-3">{p.status === 'active' ? 'Active' : 'Ended'}</td>
+                  <td className="px-4 py-3">{planStateLabel(p) ?? 'Active'}</td>
                   <td className="px-4 py-3 text-right">
-                    {p.status === 'active' && (
+                    {p.state !== 'ended' && (
                       <div className="flex justify-end gap-2">
                         <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'terms', plan: p })}>New terms</Button>
                         <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'end', plan: p })}>End plan</Button>

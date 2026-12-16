@@ -94,7 +94,15 @@ export async function attendance(db, locationId, { fromIso, toIso }) {
 function quarterOf(day) {
   const y = Number(day.slice(0, 4))
   const q = Math.floor((Number(day.slice(5, 7)) - 1) / 3)
-  const months = [0, 1, 2].map((i) => `${y}-${String(q * 3 + i + 1).padStart(2, '0')}-01`)
+  return namedQuarter(`${y}-Q${q + 1}`)
+}
+
+/** A quarter named 'YYYY-Qn': first and last day, and its three month keys. */
+function namedQuarter(key) {
+  const m = /^(\d{4})-Q([1-4])$/.exec(String(key))
+  if (!m) throw new TypeError(`incentive measures: not a quarter: ${key}`)
+  const first = (Number(m[2]) - 1) * 3
+  const months = [0, 1, 2].map((i) => `${m[1]}-${String(first + i + 1).padStart(2, '0')}-01`)
   return { from: months[0], to: monthEndDay(months[2]), months }
 }
 
@@ -105,9 +113,13 @@ function quarterOf(day) {
  * is the trials whose 30 days have ended inside it.
  * @param {import('@/lib/supabase').Db} db
  * @param {{ location_ids: string[] }} plan
- * @param {{ today: string, zone: string }} ctx  today is the studio's own day, 'YYYY-MM-DD'
+ * A pinned `quarter` ('YYYY-Qn') that has already ended at a studio is read whole there instead: its
+ * three months (none provisional), attendance through its last day, trial conversion for it. A pinned
+ * quarter not yet ended reads as without the pin.
+ * @param {{ today: string, zone: string, quarter?: string }} ctx  today is the studio's own day, 'YYYY-MM-DD'
  */
-export async function loadPlanMeasures(db, plan, { today, zone, nowMs = Date.now() } = {}) {
+export async function loadPlanMeasures(db, plan, { today, zone, quarter: pinned, nowMs = Date.now() } = {}) {
+  const pin = pinned ? namedQuarter(pinned) : null
   const unknown = []
   const attempt = async (name, fn) => {
     try {
@@ -126,12 +138,14 @@ export async function loadPlanMeasures(db, plan, { today, zone, nowMs = Date.now
     const empty = { qualifying: null, churnPct: null, arrearsPct: null, attendancePct: null, trialPct: null, counts: { churn: null, arrears: null, attendance: null, trial: null }, provisional: false, asOf: null, today: null, month: null }
     if (!z) { byLocation[loc] = empty; return }
     const day = today ?? todayStrIn(z, nowMs)
-    const month = `${day.slice(0, 7)}-01`
-    const quarter = quarterOf(day)
+    const ended = !!pin && pin.to < day
+    const quarter = ended ? pin : quarterOf(day)
+    const month = ended ? pin.months[2] : `${day.slice(0, 7)}-01`
     if (head === null || loc === plan.location_ids[0]) head = { month, quarter: { from: quarter.from, to: quarter.to } }
     const monthsSoFar = quarter.months.filter((m) => m <= month)
     const attendFrom = new Date(dayStartMsIn(quarter.from, z)).toISOString()
-    const attendTo = new Date(dayStartMsIn(day, z)).toISOString() // complete days only
+    // Complete days only: up to today, or through the last day of an ended quarter.
+    const attendTo = new Date(dayStartMsIn(ended ? addDaysISO(quarter.to, 1) : day, z)).toISOString()
     const [months, att, trials] = await Promise.all([
       Promise.all(monthsSoFar.map((m) => attempt(`members:${loc}:${m.slice(0, 7)}`, () => monthFigures(db, loc, m, { zone: z, today: day })))),
       attempt(`attendance:${loc}`, () => (attendTo > attendFrom ? attendance(db, loc, { fromIso: attendFrom, toIso: attendTo }) : { attended: 0, capacity: 0, pct: null })),
@@ -165,9 +179,10 @@ export async function loadPlanMeasures(db, plan, { today, zone, nowMs = Date.now
     }
   }))
   const fallbackDay = today ?? todayStrIn(zone ?? 'UTC', nowMs)
-  const fq = quarterOf(fallbackDay)
+  const fallbackPinned = !!pin && pin.to < fallbackDay
+  const fq = fallbackPinned ? pin : quarterOf(fallbackDay)
   return {
-    month: head?.month ?? `${fallbackDay.slice(0, 7)}-01`,
+    month: head?.month ?? (fallbackPinned ? pin.months[2] : `${fallbackDay.slice(0, 7)}-01`),
     quarter: head?.quarter ?? { from: fq.from, to: fq.to },
     byLocation,
     unknown: [...new Set(unknown)].sort(),
