@@ -175,6 +175,21 @@ describe('GET /api/incentive-plans, the bonus so far', () => {
     expect(row.bonus_so_far).toBeNull()
     expect(row.bonus_unreadable).toBe(true)
   })
+
+  it('reads a locked quarter\'s total from its stored row, with no measures read for it (INCPLAN.3)', async () => {
+    loadPlanMeasures.mockResolvedValue(closedMeasures)
+    const q1 = {
+      id: '00000000-0000-4000-8000-000000000901', plan_id: PLAN_1, quarter: '2026-Q1', status: 'locked', total: 600,
+      figures: { key: '2026-Q1', kpis: [], quarter_total: 600, profit_gate: { passed: true } }, locked_at: '2026-04-02T10:00:00Z',
+    }
+    setup(admin(), { tables: { ...yearPlans, incentive_quarter_results: [q1], incentive_inputs: [gate('2026-Q2', 2), gate('2026-Q3', 3)] } })
+    const row = (await (await list()).json()).data.find((r) => r.id === PLAN_1)
+    expect(row.bonus_so_far).toBe(650) // (600 + 1000 + 1000) / 4
+    expect(loadPlanMeasures.mock.calls.map(([, , o]) => o?.quarter).sort()).toEqual(['2026-Q2', '2026-Q3'])
+    setup(admin(), { tables: yearPlans, errors: { incentive_quarter_results: { select: { message: 'boom' } } } })
+    const unread = (await (await list()).json()).data.find((r) => r.id === PLAN_1)
+    expect(unread).toMatchObject({ bonus_so_far: null, bonus_unreadable: true })
+  })
 })
 
 describe('POST /api/incentive-plans', () => {

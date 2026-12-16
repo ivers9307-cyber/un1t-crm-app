@@ -9,7 +9,8 @@ import { memberCountsOn, monthEndDay } from '@/lib/incentive-members'
 import { inputKey } from '@/lib/incentive-input-keys'
 
 const VERSION_COLUMNS = 'id, plan_id, effective_from, terms, created_by, created_at'
-const RESULT_COLUMNS = 'plan_id, month, status, tier'
+// A month's stored row: its tier, and once locked its figures and pay (INCPLAN.3), read in place of a live read.
+const RESULT_COLUMNS = 'plan_id, month, status, tier, figures, pay, locked_at'
 
 // The KPIs the measures module reads from the platform; the rest are entered by hand (incentive-quarters.js).
 export const MEASURE_FIELD = {
@@ -163,6 +164,8 @@ export async function buildHistory(termsAt, plan, results, currentMonth, liveRea
   const anyPastUnknown = reached.some((t) => t === null || t === undefined)
   return {
     history,
+    // Each past month end's tier reached ('YYYY-MM-01' -> tier, null unknown), for the pay due list.
+    reached: Object.fromEntries(past.map((m, i) => [m, reached[i] ?? null])),
     paidTier: anyPastUnknown ? null : (row?.paidTier ?? 0),
     lockedSupplement: row?.lockedSupplement ?? 0,
   }

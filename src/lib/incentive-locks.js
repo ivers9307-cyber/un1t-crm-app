@@ -83,11 +83,17 @@ async function orgPlans(db, orgId) {
  * @param {string} period 'YYYY-MM' or 'YYYY-Qn'
  */
 export async function lockablePlans(db, orgId, kind, period) {
+  return (await orgPlans(db, orgId)).filter((p) => planHoldsPeriod(p, kind, period))
+}
+
+/**
+ * Whether a plan's span holds any day of the period (lockablePlans' rule, for callers that already
+ * have the plans). A plan marked ended with no last day holds none.
+ */
+export function planHoldsPeriod(plan, kind, period) {
   const { from, to } = periodSpan(kind, period)
-  return (await orgPlans(db, orgId)).filter((p) => {
-    if (p.status === 'ended' && !p.ends_on) return false
-    return p.starts_on <= to && (!p.ends_on || p.ends_on >= from)
-  })
+  if (plan.status === 'ended' && !plan.ends_on) return false
+  return plan.starts_on <= to && (!plan.ends_on || plan.ends_on >= from)
 }
 
 /** Each studio of the plans and its zone. Throws on a failed read: a lock never guesses a clock. */
@@ -95,8 +101,8 @@ async function studioZones(db, plans, nowMs) {
   return getLocationZones(db, [...new Set(plans.flatMap((p) => p.location_ids || []))], { nowMs })
 }
 
-/** Whether `lastDay` has passed at every studio (its own clock). */
-const endedEverywhere = (zones, lastDay, nowMs) => [...zones.values()].every((zone) => todayStrIn(zone, nowMs) > lastDay)
+/** Whether `lastDay` has passed at every studio in `zones` (each on its own clock). */
+export const endedEverywhere = (zones, lastDay, nowMs) => [...zones.values()].every((zone) => todayStrIn(zone, nowMs) > lastDay)
 
 /** Rows of a results table for the given plans, paginated; throws on a failed read. */
 async function readRows(db, table, columns, planIds, filter = (q) => q) {

@@ -9,11 +9,12 @@
 import {
   communicationQuarter, meanOrNull, costControlLevel, bonusSoFar, yearBonus,
 } from '@shared/incentive-scoring'
+import { yearBonusDue } from '@shared/incentive-pay'
 import { loadPlanMeasures } from '@/lib/incentive-measures'
 import { quarterEvents, eventMarginValues } from '@/lib/incentive-events'
 import { latestInputs, loadInputs } from '@/lib/incentive-inputs'
 import { inputKey } from '@/lib/incentive-input-keys'
-import { currentVersion, loadVersions, scoreKpis, roundCents } from '@/lib/incentive-plan-view'
+import { currentVersion, loadVersions, loadMonthResults, scoreKpis, roundCents } from '@/lib/incentive-plan-view'
 import { monthEndDay } from '@/lib/incentive-members'
 import { logError } from '@/lib/log'
 
@@ -208,44 +209,140 @@ export function leadYear(plan, today) {
   return todayYear
 }
 
+const QUARTER_RESULT_COLUMNS = 'plan_id, quarter, status, figures, total, locked_at'
+
+/** Stored quarter results of the given plans (INCPLAN.3). Paginated; throws on a failed read. */
+export async function loadQuarterResults(db, planIds) {
+  const out = []
+  if (planIds.length === 0) return out
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from('incentive_quarter_results')
+      .select(QUARTER_RESULT_COLUMNS).in('plan_id', planIds).order('id').range(from, from + 999)
+    if (error) throw new Error(`incentive quarter results read failed: ${error.message || error}`)
+    out.push(...(data || []))
+    if ((data || []).length < 1000) break
+  }
+  return out
+}
+
+/** A stored KPI with the fields scoreKpis gives, by name. */
+const storedKpi = (k) => ({
+  key: k?.key ?? null,
+  scope: k?.scope ?? null,
+  weight: k?.weight ?? null,
+  values: k?.values ?? null,
+  level: k?.level ?? null,
+  earned: k?.earned ?? null,
+  ...(k?.by_studio ? { by_studio: k.by_studio } : {}),
+  left_out: k?.left_out === true,
+})
+
+/**
+ * A locked quarter as the page shows it, from its stored row alone: never re-scored live. Only the
+ * fields a quarter lock stores (quarterLockFigures) are read, each by name, so nothing else in the
+ * row's figures (a profit figure, an event's sales) ever reaches the page.
+ */
+function lockedQuarter(row, today) {
+  const f = row.figures || {}
+  const total = typeof row.total === 'number' ? row.total : (typeof row.total === 'string' && row.total !== '' ? Number(row.total) : null)
+  const passed = f.profit_gate?.passed
+  return {
+    key: row.quarter,
+    closed: quarterBounds(row.quarter).to < today,
+    status: 'locked',
+    locked_at: row.locked_at ?? null,
+    terms_from: f.terms_from ?? null,
+    kpis: Array.isArray(f.kpis) ? f.kpis.map(storedKpi) : [],
+    quarter_total: Number.isFinite(total) ? roundCents(total) : null,
+    profit_gate: { passed: typeof passed === 'boolean' ? passed : null },
+    churn_by_month: null,
+    events: null,
+    unknown: [],
+  }
+}
+
+/** A closed quarter whose stored results could not be read: nothing about it is known (never re-scored as a guess). */
+const unreadQuarter = (key) => ({
+  key, closed: true, status: null, locked_at: null, terms_from: null, kpis: [], quarter_total: null,
+  profit_gate: { passed: null }, churn_by_month: null, events: null, unknown: ['results'],
+})
+
 /**
  * A year's quarters (leadYear's, unless `year` is given) and the KPI bonus so far: bonusSoFar over the
  * CLOSED quarters, on the terms in force today (or on the year's last day, for a past year); the year's
- * bonus once all four have closed, on the terms in force on its last day. A year's last quarter closes
- * only in the next year, so while the lead year has no closed quarter yet (January to March) the year
- * before is scored too, as `previous_year`, with its year's bonus: the quarters do not vanish just when
- * the year's bonus is worked out. Throws when the plan's terms or inputs cannot be read, unless the
- * caller passes them (`inputs: null` = unreadable).
- * `closedOnly` skips the open quarter (the list); `measures` is the open quarter's read, already made.
+ * bonus once all four have closed, on the terms in force on its last day, and `year_bonus_due` once all
+ * four are LOCKED (yearBonusDue).
+ * A locked quarter is read from its stored row and never re-scored (no measures read for it); a closed
+ * quarter whose months are all locked takes its churn and arrears from them (withStoredMonths, as its
+ * lock will); the rest are scored live. `quarterResults` / `monthResults` are this plan's stored rows,
+ * read when not given; `quarterResults: null` means they could not be read, and then a closed quarter
+ * is unknown (status null, no total), never a live guess.
+ * The year before is scored too, as `previous_year`, until this year's Q1 is locked: last year's
+ * quarters and its bonus stay on the page until then. Throws when the plan's terms or inputs cannot be
+ * read, unless the caller passes them (`inputs: null` = unreadable).
+ * `closedOnly` skips the open quarter (the list); `measures` is the open quarter's read, already made;
+ * `previous: false` skips the year before.
  */
-export async function scoreYear(db, plan, { today, year, versions, inputs, measures, closedOnly = false } = {}) {
+export async function scoreYear(db, plan, {
+  today, year, versions, inputs, measures, closedOnly = false, quarterResults, monthResults, previous = true,
+} = {}) {
   const allVersions = versions ?? await loadVersions(db, [plan.id])
   const latest = inputs !== undefined ? inputs : latestInputs(await loadInputs(db, [plan.id]))
+  const qRows = quarterResults !== undefined ? quarterResults : await loadQuarterResults(db, [plan.id])
+  const mRows = monthResults !== undefined ? monthResults : await loadMonthResults(db, [plan.id])
+  const lockedRow = (key) => (qRows || []).find((r) => r.plan_id === plan.id && r.quarter === key && r.status === 'locked') ?? null
   const y = year ?? leadYear(plan, today)
   const list = planQuarters(plan, today, y).filter((q) => !closedOnly || q.closed)
   const quarters = []
   for (const q of list) {
-    quarters.push(await scoreQuarter(db, plan, allVersions, latest, q.key, {
-      today, ...(q.closed || measures === undefined ? {} : { measures }),
-    }))
+    const row = lockedRow(q.key)
+    if (row) {
+      quarters.push(lockedQuarter(row, today))
+      continue
+    }
+    if (q.closed && qRows === null) {
+      quarters.push(unreadQuarter(q.key))
+      continue
+    }
+    let read
+    if (!q.closed) {
+      if (measures !== undefined) read = measures
+    } else {
+      const stored = mRows ? storedMonthMeasures(plan, mRows, q.key) : null
+      if (stored && stored.unlocked.length === 0 && quarterMonthsInSpan(plan, q.key).length > 0) {
+        let live = null
+        try {
+          live = await loadPlanMeasures(db, plan, { today, quarter: q.key })
+        } catch (err) {
+          logError(SCOPE, 'measures read failed', { err, plan_id: plan.id, quarter: q.key })
+        }
+        read = live ? withStoredMonths(live, stored) : { ...withStoredMonths(null, stored), unknown: ['measures'] }
+      }
+    }
+    const scored = await scoreQuarter(db, plan, allVersions, latest, q.key, { today, ...(read === undefined ? {} : { measures: read }) })
+    quarters.push({ ...scored, status: 'provisional', locked_at: null })
   }
   const yearEnd = `${y}-12-31`
   const termsNow = currentVersion(allVersions, today < yearEnd ? today : yearEnd)?.terms
   const closed = quarters.filter((q) => q.closed)
   const soFar = termsNow ? bonusSoFar(termsNow, closed.map((q) => q.quarter_total)) : { amount: null, quarters: closed.length }
-  let previous = null
-  if (year === undefined && closed.length === 0 && plan.starts_on <= `${y - 1}-12-31`) {
-    const before = await scoreYear(db, plan, { today, year: y - 1, versions: allVersions, inputs: latest, closedOnly })
-    previous = { year: y - 1, quarters: before.quarters, bonus_so_far: before.bonus_so_far, year_bonus: before.year_bonus }
+  let before = null
+  if (year === undefined && previous && !lockedRow(`${y}-Q1`) && plan.starts_on <= `${y - 1}-12-31`) {
+    const prev = await scoreYear(db, plan, {
+      today, year: y - 1, versions: allVersions, inputs: latest, closedOnly, quarterResults: qRows, monthResults: mRows,
+    })
+    before = { year: y - 1, quarters: prev.quarters, bonus_so_far: prev.bonus_so_far, year_bonus: prev.year_bonus, year_bonus_due: prev.year_bonus_due }
   }
   const allClosed = closed.length === 4
   const yearTerms = currentVersion(allVersions, yearEnd)?.terms
+  const allLocked = quarters.length === 4 && quarters.every((q) => q.status === 'locked')
   return {
     year: y,
     quarters,
     bonus_so_far: { amount: roundCents(soFar.amount), quarters: soFar.quarters },
     year_bonus: allClosed && yearTerms ? roundCents(yearBonus(yearTerms, closed.map((q) => q.quarter_total))) : null,
-    previous_year: previous,
+    year_bonus_due: allLocked && yearTerms ? roundCents(yearBonusDue(yearTerms, quarters.map((q) => q.quarter_total), { allLocked })) : null,
+    previous_year: before,
   }
 }
 

@@ -8,11 +8,18 @@
 // accept: the studio rule is the route's (a per-studio KPI takes one item per studio, a combined
 // one has no studio), and the keys are built with inputKey so an entered figure removes its item.
 // Labels name the KPI, studio and period in words and never carry a figure.
+//
+// INCPLAN.3 — and the locks: once per organisation, the one month (and the one quarter) that can lock
+// next (lockItems), and for that month every month-end count its snapshot still misses (month_figure),
+// worked out with monthSnapshot and never stored.
 import { INPUT_KINDS, SHARED_KINDS, latestInputs, loadInputs } from '@/lib/incentive-inputs'
 import { inputKey } from '@/lib/incentive-input-keys'
 import { isCountedEvent } from '@/lib/incentive-events'
-import { planQuarters, quarterBounds } from '@/lib/incentive-quarters'
-import { currentVersion, loadVersions, planToday } from '@/lib/incentive-plan-view'
+import { planQuarters, quarterBounds, quarterKey, quarterMonthsInSpan, loadQuarterResults } from '@/lib/incentive-quarters'
+import { currentVersion, loadVersions, loadMonthResults, planToday } from '@/lib/incentive-plan-view'
+import { planHoldsPeriod, endedEverywhere } from '@/lib/incentive-locks'
+import { monthSnapshot } from '@/lib/incentive-month-snapshot'
+import { getLocationZones } from '@/lib/location-time'
 import { canManagePlans, visiblePlansQuery } from '@/lib/incentive-access'
 import { planState, termsDayForPeriod } from '@/lib/incentive-periods'
 import { monthEndDay } from '@/lib/incentive-members'
@@ -117,6 +124,105 @@ export function needsYouItems({ plan, versions, inputs, today, eventsByLocation 
   return items.sort((a, b) => a.due_since.localeCompare(b.due_since) || a.label.localeCompare(b.label))
 }
 
+const nextMonthFirst = (first) => {
+  const y = Number(first.slice(0, 4))
+  const m = Number(first.slice(5, 7))
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`
+}
+const nextQuarter = (key) => {
+  const y = Number(key.slice(0, 4))
+  const q = Number(key.slice(6))
+  return q === 4 ? `${y + 1}-Q1` : `${y}-Q${q + 1}`
+}
+
+/**
+ * The month and the quarter of ONE organisation that lock next: the earliest period some plan whose
+ * span holds it (planHoldsPeriod, the lock's own rule) has not locked. Periods lock in order, so the
+ * earliest unlocked one is the only one whose predecessor is locked. It is listed only once it has
+ * ended at every studio of those plans (endedEverywhere, as the lock judges it); a quarter only once
+ * its months inside each open plan's span are locked too (the lock asks for them first).
+ * @param {{ plans: object[], lockedMonths: Set<string>, lockedQuarters: Set<string>, zones: Map<string, string>, nowMs: number, today: string }} args
+ *   lockedMonths holds `${plan_id}|YYYY-MM-01`, lockedQuarters `${plan_id}|YYYY-Qn`; today is the latest studio day.
+ * @returns {{ month: { period: string, last: string, plans: object[] }|null, quarter: { period: string, last: string, plans: object[] }|null }}
+ */
+export function lockCandidates({ plans, lockedMonths, lockedQuarters, zones, nowMs, today }) {
+  const out = { month: null, quarter: null }
+  if (plans.length === 0) return out
+  const zonesOf = (list) => new Map([...new Set(list.flatMap((p) => p.location_ids || []))].map((loc) => [loc, zones.get(loc)]))
+  const start = plans.map((p) => p.starts_on).sort()[0]
+  const currentFirst = `${today.slice(0, 7)}-01`
+  for (let m = `${start.slice(0, 7)}-01`; m <= currentFirst; m = nextMonthFirst(m)) {
+    const covering = plans.filter((p) => planHoldsPeriod(p, 'month', m.slice(0, 7)))
+    const open = covering.filter((p) => !lockedMonths.has(`${p.id}|${m}`))
+    if (open.length === 0) continue
+    const last = monthEndDay(m)
+    if (endedEverywhere(zonesOf(covering), last, nowMs)) out.month = { period: m.slice(0, 7), last, plans: open }
+    break
+  }
+  for (let q = quarterKey(start); q <= quarterKey(today); q = nextQuarter(q)) {
+    const covering = plans.filter((p) => planHoldsPeriod(p, 'quarter', q))
+    const open = covering.filter((p) => !lockedQuarters.has(`${p.id}|${q}`))
+    if (open.length === 0) continue
+    const last = quarterBounds(q).to
+    const monthsLocked = open.every((p) => quarterMonthsInSpan(p, q).every((m) => lockedMonths.has(`${p.id}|${m}`)))
+    if (monthsLocked && endedEverywhere(zonesOf(covering), last, nowMs)) out.quarter = { period: q, last, plans: open }
+    break
+  }
+  return out
+}
+
+/** The month-end counts a month_figure stands in for, in words. */
+const MEASURE_WORDS = {
+  qualifying: 'qualifying members',
+  active: 'active members',
+  behind: 'members behind on payment',
+  cancellations: 'cancellations',
+  start_active: 'members at the month\'s start',
+}
+
+/**
+ * The lock items of one organisation, from lockCandidates and the next month's snapshots (one per
+ * open plan, in the same order): each month-end count a snapshot misses, and "Lock <month>" only when
+ * no snapshot misses anything and each has a tier and a pay to store (what the lock asks).
+ * "Lock <quarter>" once its months are locked. A lock item names the first open plan, whose page has
+ * the lock; it stands for every plan of the organisation.
+ */
+export function lockItems({ organizationId, candidates, snapshots = [], studioNames = {} }) {
+  const items = []
+  const studio = (loc) => studioNames[loc] || 'a studio'
+  const { month, quarter } = candidates
+  if (month) {
+    const dueSince = addDays(month.last, 1)
+    let ready = true
+    month.plans.forEach((plan, i) => {
+      const s = snapshots[i]
+      if (!s) { ready = false; return }
+      if (s.missing.length > 0 || s.tierReached === null || s.tierReached === undefined || s.pay?.total === null || s.pay?.total === undefined) ready = false
+      for (const m of s.missing) {
+        if (m.kind !== 'month_figure') continue
+        items.push({
+          plan_id: plan.id, kind: 'month_figure', location_id: m.location_id, period: month.period, measure: m.measure,
+          label: `Month-end figure, ${MEASURE_WORDS[m.measure] || m.measure}, ${studio(m.location_id)}, ${monthWords(month.period)}`,
+          due_since: dueSince,
+        })
+      }
+    })
+    if (ready) {
+      items.push({
+        plan_id: month.plans[0].id, organization_id: organizationId, kind: 'lock_month', location_id: null, period: month.period,
+        label: `Lock ${monthWords(month.period)}`, due_since: dueSince,
+      })
+    }
+  }
+  if (quarter) {
+    items.push({
+      plan_id: quarter.plans[0].id, organization_id: organizationId, kind: 'lock_quarter', location_id: null, period: quarter.period,
+      label: `Lock ${quarterWords(quarter.period)}`, due_since: addDays(quarter.last, 1),
+    })
+  }
+  return items
+}
+
 /** Every counted-event candidate of the plan's studios up to yesterday. Paginated; throws on failure. */
 async function readEvents(db, plan, today) {
   const to = plan.ends_on && plan.ends_on < addDays(today, -1) ? plan.ends_on : addDays(today, -1)
@@ -174,6 +280,7 @@ export async function loadNeedsYou(db, user) {
 
   const seen = new Set()
   const out = []
+  out.push(...await loadLockItems(db, live, { versions, rows, names }))
   for (const { plan, today } of live) {
     const wantsEvents = versions.some((v) => v.plan_id === plan.id && (v.terms?.kpis || []).some((k) => k.key === 'events'))
     const eventsByLocation = wantsEvents ? await readEvents(db, plan, today) : {}
@@ -193,4 +300,35 @@ export async function loadNeedsYou(db, user) {
     }
   }
   return out.sort((a, b) => a.due_since.localeCompare(b.due_since) || a.label.localeCompare(b.label))
+}
+
+/**
+ * The lock items of every organisation the plans belong to. Reads the plans' stored months and
+ * quarters and their studios' clocks once, and works out snapshots only for the one month per
+ * organisation that can lock next (lockCandidates), never storing them. Throws when a read fails.
+ */
+async function loadLockItems(db, live, { versions, rows, names }) {
+  const nowMs = Date.now()
+  const plans = live.map((x) => x.plan)
+  const ids = plans.map((p) => p.id)
+  const [monthRows, quarterRows, zones] = await Promise.all([
+    loadMonthResults(db, ids),
+    loadQuarterResults(db, ids),
+    getLocationZones(db, [...new Set(plans.flatMap((p) => p.location_ids || []))], { nowMs }),
+  ])
+  const lockedMonths = new Set(monthRows.filter((r) => r.status === 'locked').map((r) => `${r.plan_id}|${String(r.month).slice(0, 10)}`))
+  const lockedQuarters = new Set(quarterRows.filter((r) => r.status === 'locked').map((r) => `${r.plan_id}|${r.quarter}`))
+  const today = live.map((x) => x.today).sort().at(-1)
+  const items = []
+  for (const orgId of [...new Set(plans.map((p) => p.organization_id))].sort()) {
+    const orgPlans = plans.filter((p) => p.organization_id === orgId)
+    const candidates = lockCandidates({ plans: orgPlans, lockedMonths, lockedQuarters, zones, nowMs, today })
+    const snapshots = candidates.month
+      ? await Promise.all(candidates.month.plans.map((plan) => monthSnapshot(db, plan, `${candidates.month.period}-01`, {
+        versions, inputs: rows, results: monthRows, zones,
+      })))
+      : []
+    items.push(...lockItems({ organizationId: orgId, candidates, snapshots, studioNames: names }))
+  }
+  return items
 }

@@ -44,6 +44,23 @@ function enteredFigure(latest, locationId, period, measure) {
 }
 
 /**
+ * Every debt milestone confirmation of a plan, as monthPayDue takes them. A milestone is dated by the
+ * studio day its entry was made, in the plan's zone (its first studio's, as planToday reads it); it is
+ * due the month after. EVERY entry, not the latest: monthPayDue pays a milestone once, in the month
+ * after its earliest confirmation, so re-ticking it later never pays it again. Only milestones the
+ * terms have. Throws on an entry with no readable time.
+ * @param {object[]} planInputs the plan's RAW input rows
+ */
+export function confirmedMilestones(planInputs, terms, planZone) {
+  const maxMilestone = terms.debt?.milestones ?? 0
+  return planInputs.filter((r) => r.kind === 'debt_milestone').map((r) => {
+    const at = Date.parse(r.entered_at)
+    if (!Number.isFinite(at)) throw new Error(`month snapshot: milestone entry ${r.id} has no readable time`)
+    return { n: Number(String(r.period).slice(1)), confirmed_on: dayStrIn(new Date(at), planZone) }
+  }).filter((e) => Number.isInteger(e.n) && e.n >= 1 && e.n <= maxMilestone)
+}
+
+/**
  * The month snapshot for one plan.
  * @param {import('@/lib/supabase').Db} db service-role client
  * @param {{ id: string, location_ids: string[], starts_on: string }} plan
@@ -151,17 +168,7 @@ export async function monthSnapshot(db, plan, month, { versions, inputs, results
   const { paidTier, lockedSupplement } = await buildHistory(
     (day) => termsAt(day) ?? terms, plan, planResults, month, reached, reachedAt)
 
-  // A debt milestone is dated by the studio day its latest entry was made, in the plan's zone (its
-  // first studio's, as planToday reads it); it is due the month after.
-  const planZone = zoneOf.get(plan.location_ids[0])
-  // EVERY entry, not the latest: monthPayDue pays a milestone once, in the month after its earliest
-  // confirmation, so re-ticking it later never pays it again. Only milestones the month's terms have.
-  const maxMilestone = terms.debt?.milestones ?? 0
-  const milestonesConfirmed = planInputs.filter((r) => r.kind === 'debt_milestone').map((r) => {
-    const at = Date.parse(r.entered_at)
-    if (!Number.isFinite(at)) throw new Error(`month snapshot: milestone entry ${r.id} has no readable time`)
-    return { n: Number(String(r.period).slice(1)), confirmed_on: dayStrIn(new Date(at), planZone) }
-  }).filter((e) => Number.isInteger(e.n) && e.n >= 1 && e.n <= maxMilestone)
+  const milestonesConfirmed = confirmedMilestones(planInputs, terms, zoneOf.get(plan.location_ids[0]))
   const baseRiseRow = [...latest.values()].find((r) => r.kind === 'base_rise')
   const baseRise = typeof baseRiseRow?.value?.delivered_on === 'string' ? { delivered_on: baseRiseRow.value.delivered_on } : null
   const pay = monthPayDue(terms, { month, paidTier, lockedSupplement, baseRise, milestonesConfirmed })

@@ -2,14 +2,17 @@
 // the list rows. One place, so the page and the API give one answer. Access is the caller's job
 // (canSeePlan / visiblePlansQuery) before these are called.
 import { debtMilestones } from '@shared/incentive-scoring'
+import { monthPayDue } from '@shared/incentive-pay'
 import { loadPlanMeasures } from '@/lib/incentive-measures'
+import { monthEndDay } from '@/lib/incentive-members'
+import { confirmedMilestones } from '@/lib/incentive-month-snapshot'
 import {
   currentVersion, loadVersions, loadMonthResults, buildHistory, provisionalPay, baseFor, nextTierRise, planToday, planZones, monthEndTier,
   liveTier, roundCents,
 } from '@/lib/incentive-plan-view'
 import { planState, canReadFullInputs } from '@/lib/incentive-access'
 import { loadInputs, latestInputs, redactInputsForViewer } from '@/lib/incentive-inputs'
-import { scoreYear, scoreQuarter, quarterKey } from '@/lib/incentive-quarters'
+import { scoreYear, scoreQuarter, quarterKey, loadQuarterResults } from '@/lib/incentive-quarters'
 import { logError } from '@/lib/log'
 
 const byPeriod = (a, b) => `${a.kind}|${a.period}|${a.location_id ?? ''}`.localeCompare(`${b.kind}|${b.period}|${b.location_id ?? ''}`)
@@ -47,6 +50,51 @@ function debtFrom(terms, latest) {
   return { opening, balances, ...m, earned: roundCents(m.earned), unreadable: false }
 }
 
+const firstOf = (day) => `${String(day).slice(0, 7)}-01`
+const nextMonth = (m) => {
+  const y = Number(m.slice(0, 4))
+  const mo = Number(m.slice(5, 7))
+  return mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, '0')}-01`
+}
+
+/**
+ * Pay due month by month for the year the page leads with, up to the current month and inside the
+ * plan's span. A locked month is its stored row as it was locked (tier reached and pay), never worked
+ * out again; any other month is provisional: the tier its month end reached (the live tier so far for
+ * the current month) and the pay its paid tier gives (monthPayDue, on the terms in force on its last
+ * day). A paid tier that depends on an unknown earlier month end is unknown, and so is a pay whose
+ * figures could not be read (`pay: null`), never 0.
+ */
+function payDueMonths({ plan, year, currentMonth, results, history, reached, liveReached, termsAt, latest, milestones }) {
+  const stored = new Map((results || []).filter((r) => r.status === 'locked').map((r) => [String(r.month).slice(0, 10), r]))
+  const yearFirst = `${year}-01-01`
+  const start = firstOf(plan.starts_on) > yearFirst ? firstOf(plan.starts_on) : yearFirst
+  let last = currentMonth < `${year}-12-01` ? currentMonth : `${year}-12-01`
+  if (plan.ends_on && firstOf(plan.ends_on) < last) last = firstOf(plan.ends_on)
+  // Past month ends in order, to tell whether an unknown one comes before a month.
+  const pastOrder = Object.keys(reached).sort()
+  const out = []
+  for (let m = start; m <= last; m = nextMonth(m)) {
+    const row = stored.get(m)
+    if (row) {
+      out.push({ month: m, status: 'locked', tier: row.tier ?? null, pay: row.pay ?? null })
+      continue
+    }
+    const h = (history || []).find((e) => String(e.month).slice(0, 7) === m.slice(0, 7))
+    const unknownBefore = pastOrder.some((p) => p < m && reached[p] === null)
+    const paidTier = unknownBefore || !h ? null : h.paidTier
+    const tier = m === currentMonth ? (liveReached ?? null) : (reached[m] ?? null)
+    let pay = null
+    if (latest !== null && milestones !== null) {
+      pay = monthPayDue(termsAt(monthEndDay(m)), {
+        month: m, paidTier, lockedSupplement: h?.lockedSupplement ?? 0, baseRise: baseRiseFrom(latest), milestonesConfirmed: milestones,
+      })
+    }
+    out.push({ month: m, status: 'provisional', tier, pay })
+  }
+  return out
+}
+
 /**
  * One plan with its terms, history, pay, quarters and KPI levels. Throws only on a failed read of the
  * plan's own rows (terms, results, person). `user` decides how much of the entered figures it gets
@@ -72,13 +120,21 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
   } catch (err) {
     logError('incentive-plans', 'measures read failed', { err, plan_id: plan.id })
   }
-  let latest = null
+  let rawInputs = null
   try {
-    latest = latestInputs(await loadInputs(db, [plan.id]))
+    rawInputs = await loadInputs(db, [plan.id])
   } catch (err) {
     logError('incentive-plans', 'inputs read failed', { err, plan_id: plan.id })
   }
+  const latest = rawInputs === null ? null : latestInputs(rawInputs)
   const inputsUnreadable = latest === null
+  // Stored quarters that could not be read leave every closed quarter unknown (scoreYear), never re-scored.
+  let quarterResults = null
+  try {
+    quarterResults = await loadQuarterResults(db, [plan.id])
+  } catch (err) {
+    logError('incentive-plans', 'quarter results read failed', { err, plan_id: plan.id })
+  }
 
   const byLocation = measures?.byLocation ?? {}
   const month = measures?.month ?? `${today.slice(0, 7)}-01`
@@ -88,11 +144,12 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
   // it); an unknown count is an unknown tier (never 0), and an unknown paid tier shows no pay beyond the base.
   const zones = await planZones(db, plan)
   const termsAt = (day) => currentVersion(versions, day)?.terms ?? terms
-  const { history, paidTier, lockedSupplement } = await buildHistory(
-    termsAt, plan, results, month, measures ? liveTier(terms, byLocation) : null,
+  const liveReached = measures ? liveTier(terms, byLocation) : null
+  const { history, paidTier, lockedSupplement, reached } = await buildHistory(
+    termsAt, plan, results, month, liveReached,
     monthEndTier(db, plan, termsAt, zones, latest, { onError: 'null' }))
 
-  const year = await scoreYear(db, plan, { today, versions, inputs: latest, measures })
+  const year = await scoreYear(db, plan, { today, versions, inputs: latest, measures, quarterResults, monthResults: results })
   // The quarter the page leads with: the open one; for a plan that has ended, its last (scoreYear
   // leads with the year it ended in, so never a quarter after its last day). Only a plan that has not
   // started yet has no quarter: it shows today's quarter on the live figures, with no quarter listed.
@@ -102,6 +159,27 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
 
   const baseRise = baseRiseFrom(latest)
   const pay = payFor(terms, paidTier, lockedSupplement, month, latest)
+  // Milestones dated in the plan's zone; a zone or an entry time that could not be read leaves the
+  // provisional months' pay unknown when there is a milestone to date.
+  let milestones = null
+  if (rawInputs !== null) {
+    try {
+      const anyMilestone = rawInputs.some((r) => r.kind === 'debt_milestone')
+      if (anyMilestone && !zones.has(plan.location_ids[0])) throw new Error('plan zone not read')
+      milestones = confirmedMilestones(rawInputs, terms, zones.get(plan.location_ids[0]))
+    } catch (err) {
+      logError('incentive-plans', 'milestone dates read failed', { err, plan_id: plan.id })
+    }
+  }
+  const months = payDueMonths({
+    plan, year: year.year, currentMonth: month, results, history, reached, liveReached, termsAt, latest, milestones,
+  })
+  // The year's KPI bonus, due once all four of its quarters are locked: this year's, else last year's.
+  const yearBonusDue = year.year_bonus_due !== null && year.year_bonus_due !== undefined
+    ? { year: year.year, amount: year.year_bonus_due }
+    : (year.previous_year?.year_bonus_due ?? null) !== null
+      ? { year: year.previous_year.year, amount: year.previous_year.year_bonus_due }
+      : null
 
   // The holder reads no event sales (business takings): only those who read the figures as entered do.
   const full = canReadFullInputs(user, plan)
@@ -134,12 +212,17 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
     // events were not read is "Not tracked yet", never "Awaiting sign-off".
     kpis_unknown: current?.unknown ?? [],
     quarter_total: current?.quarter_total ?? null,
-    // The year the quarters belong to; from January to March also the year before, with its bonus
-    // ("worked out once the year's quarters are signed off").
+    // The year the quarters belong to; until this year's Q1 is locked also the year before, with its
+    // bonus ("worked out once the year's quarters are signed off"). Each quarter has its `status`:
+    // 'locked' (read from its stored row), 'provisional', or null when the stored rows could not be read.
     year: year.year,
     quarters: forViewer(year.quarters),
+    quarter_results_unreadable: quarterResults === null,
     bonus_so_far: year.bonus_so_far,
     year_bonus: year.year_bonus,
+    year_bonus_due: yearBonusDue,
+    // Pay due month by month for the year so far (payDueMonths).
+    months,
     previous_year: year.previous_year ? { ...year.previous_year, quarters: forViewer(year.previous_year.quarters) } : null,
     inputs: inputRows,
     inputs_unreadable: inputsUnreadable,
@@ -149,8 +232,8 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
 
 /**
  * The list rows for plans the caller may already see. Pay comes from stored month results only (no live
- * member counts); the bonus so far makes up to three pinned measures reads per plan, one per closed
- * quarter, until stage 3's stored quarter results replace them.
+ * member counts); the bonus so far reads a locked quarter from its stored row, and makes one pinned
+ * measures read per closed quarter not yet locked.
  */
 export async function loadPlanList(db, plans) {
   const ids = plans.map((p) => p.id)
@@ -170,6 +253,13 @@ export async function loadPlanList(db, plans) {
     allInputs = await loadInputs(db, ids)
   } catch (err) {
     logError('incentive-plans', 'inputs read failed', { err })
+  }
+  // Stored quarters of every listed plan in one read; a failed read leaves every bonus unknown.
+  let allQuarters = null
+  try {
+    allQuarters = await loadQuarterResults(db, ids)
+  } catch (err) {
+    logError('incentive-plans', 'quarter results read failed', { err })
   }
   const inputsFor = (planId) => (allInputs === null ? null : latestInputs(allInputs.filter((r) => r.plan_id === planId)))
 
@@ -208,9 +298,17 @@ export async function loadPlanList(db, plans) {
       row.provisional_pay = payFor(version.terms, paidTier, lockedSupplement, month, latest)
       // The bonus so far from the closed quarters only (no live read of the open one). Inputs that
       // could not be read, or a read that fails, leave it unknown, never 0, and never fail the list.
-      if (latest !== null) {
+      if (latest !== null && allQuarters !== null) {
         try {
-          const year = await scoreYear(db, plan, { today, versions: planVersions, inputs: latest, closedOnly: true })
+          const year = await scoreYear(db, plan, {
+            today,
+            versions: planVersions,
+            inputs: latest,
+            closedOnly: true,
+            previous: false,
+            quarterResults: allQuarters.filter((r) => r.plan_id === plan.id),
+            monthResults: results.filter((r) => r.plan_id === plan.id),
+          })
           row.bonus_so_far = year.bonus_so_far.amount
           row.bonus_quarters = year.bonus_so_far.quarters
         } catch (err) {

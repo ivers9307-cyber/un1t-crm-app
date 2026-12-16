@@ -15,7 +15,7 @@ export default function NeedsYou({ items = [], error = false }) {
       ) : (
         <ul className="mt-2 divide-y divide-un1t-border">
           {items.map((item) => (
-            <li key={`${item.plan_id}|${item.kind}|${item.location_id ?? ''}|${item.period}`} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+            <li key={`${item.plan_id}|${item.kind}|${item.location_id ?? ''}|${item.period}|${item.measure ?? ''}`} className="flex items-baseline justify-between gap-3 py-2 text-sm">
               <Link href={entryHref(item)} className="underline underline-offset-2 text-un1t-text">{item.label}</Link>
               <span className="shrink-0 text-xs text-un1t-subtle">Due since {item.due_since}</span>
             </li>

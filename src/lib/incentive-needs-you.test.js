@@ -1,4 +1,8 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+vi.mock('@/lib/incentive-month-snapshot', () => ({ monthSnapshot: vi.fn() }))
+
+import { monthSnapshot } from '@/lib/incentive-month-snapshot'
 import { createFakeDb } from '../../tests/helpers/fake-db.js'
 import { latestInputs } from '@/lib/incentive-inputs'
 import { needsYouItems, loadNeedsYou } from './incentive-needs-you.js'
@@ -160,6 +164,13 @@ describe('needsYouItems', () => {
   })
 })
 
+// A month with every figure: nothing missing, a tier and a pay to store.
+const fullSnapshot = (month) => ({ month, missing: [], tierReached: 0, paidTier: 0, pay: { lines: [], total: 1000 } })
+beforeEach(() => {
+  monthSnapshot.mockReset()
+  monthSnapshot.mockImplementation(async (_db, _plan, month) => fullSnapshot(month))
+})
+
 describe('loadNeedsYou', () => {
   const adminUser = { id: ADMIN, isMaster: false, orgAdminOrgIds: [ORG], locations: [{ id: A, organization_id: ORG }], activeLocation: { id: A, organization_id: ORG }, rolesByLocation: {} }
   const ownerUser = { id: rid(902), isMaster: false, orgAdminOrgIds: [], employment_type: 'fte', locations: [{ id: A, organization_id: ORG }, { id: B, organization_id: ORG }], activeLocation: { id: A, organization_id: ORG }, rolesByLocation: { [A]: 'owner', [B]: 'owner' } }
@@ -241,5 +252,103 @@ describe('loadNeedsYou', () => {
 
   it('throws when a read fails, so the page can say so rather than "Nothing needs you"', async () => {
     await expect(withToday('2027-02-01', () => loadNeedsYou(dbWith({}, { incentive_inputs: { select: { message: 'boom' } } }), adminUser))).rejects.toThrow()
+  })
+})
+
+describe('loadNeedsYou, the locks (INCPLAN.3)', () => {
+  const adminUser = { id: ADMIN, isMaster: false, orgAdminOrgIds: [ORG], locations: [{ id: A, organization_id: ORG }], activeLocation: { id: A, organization_id: ORG }, rolesByLocation: {} }
+  const planRow = (over = {}) => ({ ...plan({ starts_on: '2027-01-01' }), created_by: null, created_at: '2027-01-01T00:00:00Z', updated_at: '2027-01-01T00:00:00Z', ...over })
+  let n = 0
+  const lockedMonth = (planId, month) => ({ id: rid(1000 + (++n)), plan_id: planId, month, status: 'locked', tier: 0, figures: {}, pay: { lines: [], total: 1000 } })
+  const lockedQuarter = (planId, quarter) => ({ id: rid(1100 + (++n)), plan_id: planId, quarter, status: 'locked', figures: {}, total: 500 })
+  const two = {
+    incentive_plans: [planRow(), planRow({ id: PLAN_2, profile_id: rid(102) })],
+    incentive_plan_versions: [version(PLAN, '2027-01-01'), version(PLAN_2, '2027-01-01', terms(), 2)],
+  }
+  const dbWith = (extra = {}) => createFakeDb({
+    tables: {
+      locations: [{ id: A, name: 'Studio A', organization_id: ORG, timezone: 'Europe/Dublin' }, { id: B, name: 'Studio B', organization_id: ORG, timezone: 'Europe/Dublin' }],
+      incentive_inputs: [],
+      race_events: [],
+      incentive_month_results: [],
+      incentive_quarter_results: [],
+      ...two,
+      ...extra,
+    },
+  })
+  const withToday = async (iso, fn) => {
+    const real = Date.now
+    Date.now = () => Date.parse(`${iso}T12:00:00Z`)
+    try { return await fn() } finally { Date.now = real }
+  }
+  const locks = (items) => items.filter((i) => i.kind === 'lock_month' || i.kind === 'lock_quarter')
+
+  it('lists "Lock January" once for the organisation once January has ended with nothing missing', async () => {
+    const items = await withToday('2027-02-01', () => loadNeedsYou(dbWith(), adminUser))
+    expect(locks(items)).toEqual([expect.objectContaining({
+      kind: 'lock_month', period: '2027-01', organization_id: ORG, label: 'Lock January 2027', due_since: '2027-02-01',
+    })])
+    // One snapshot per plan, for January only, worked out with the rows already read and never stored.
+    expect(monthSnapshot).toHaveBeenCalledTimes(2)
+    expect(monthSnapshot.mock.calls.map(([, p, m]) => [p.id, m]).sort()).toEqual([[PLAN, '2027-01-01'], [PLAN_2, '2027-01-01']])
+    expect(Array.isArray(monthSnapshot.mock.calls[0][3].inputs)).toBe(true)
+  })
+
+  it('lists nothing to lock on January\'s last day', async () => {
+    const items = await withToday('2027-01-31', () => loadNeedsYou(dbWith(), adminUser))
+    expect(locks(items)).toEqual([])
+    expect(monthSnapshot).not.toHaveBeenCalled()
+  })
+
+  it('lists the missing month-end figure instead of the lock while one is missing', async () => {
+    monthSnapshot.mockImplementation(async (_db, p, month) => (p.id === PLAN
+      ? { ...fullSnapshot(month), tierReached: null, missing: [{ kind: 'month_figure', location_id: B, measure: 'qualifying' }] }
+      : fullSnapshot(month)))
+    const items = await withToday('2027-02-01', () => loadNeedsYou(dbWith(), adminUser))
+    expect(locks(items)).toEqual([])
+    const fig = items.filter((i) => i.kind === 'month_figure')
+    expect(fig).toEqual([expect.objectContaining({ plan_id: PLAN, location_id: B, period: '2027-01', measure: 'qualifying', due_since: '2027-02-01' })])
+    expect(fig[0].label).toBe('Month-end figure, qualifying members, Studio B, January 2027')
+  })
+
+  it('a missing monthly KPI also holds the lock (its own item asks for it)', async () => {
+    monthSnapshot.mockImplementation(async (_db, _p, month) => ({ ...fullSnapshot(month), missing: [{ kind: 'cleanliness', location_id: null }] }))
+    const items = await withToday('2027-02-01', () => loadNeedsYou(dbWith(), adminUser))
+    expect(locks(items)).toEqual([])
+    expect(items.filter((i) => i.kind === 'month_figure')).toEqual([])
+    expect(find(items, 'cleanliness', '2027-01')).toBeTruthy()
+  })
+
+  it('asks for the month the other plan has not locked yet, once, and snapshots only that plan', async () => {
+    const items = await withToday('2027-02-01', () => loadNeedsYou(dbWith({ incentive_month_results: [lockedMonth(PLAN, '2027-01-01')] }), adminUser))
+    expect(locks(items).map((i) => [i.kind, i.period, i.plan_id])).toEqual([['lock_month', '2027-01', PLAN_2]])
+    expect(monthSnapshot.mock.calls.map(([, p]) => p.id)).toEqual([PLAN_2])
+  })
+
+  it('once January is locked for every plan, lists nothing until February has ended, then February', async () => {
+    const jan = { incentive_month_results: [lockedMonth(PLAN, '2027-01-01'), lockedMonth(PLAN_2, '2027-01-01')] }
+    expect(locks(await withToday('2027-02-20', () => loadNeedsYou(dbWith(jan), adminUser)))).toEqual([])
+    expect(locks(await withToday('2027-03-01', () => loadNeedsYou(dbWith(jan), adminUser))).map((i) => i.period)).toEqual(['2027-02'])
+  })
+
+  it('lists "Lock Q1" once its three months are locked and it has ended, and not before March is locked', async () => {
+    const months = (list) => ({ incentive_month_results: [PLAN, PLAN_2].flatMap((p) => list.map((m) => lockedMonth(p, m))) })
+    const upToFeb = await withToday('2027-04-01', () => loadNeedsYou(dbWith(months(['2027-01-01', '2027-02-01'])), adminUser))
+    expect(locks(upToFeb).map((i) => [i.kind, i.period])).toEqual([['lock_month', '2027-03']])
+    const all = await withToday('2027-04-01', () => loadNeedsYou(dbWith(months(['2027-01-01', '2027-02-01', '2027-03-01'])), adminUser))
+    expect(locks(all)).toEqual([expect.objectContaining({ kind: 'lock_quarter', period: '2027-Q1', organization_id: ORG, label: 'Lock Q1 2027', due_since: '2027-04-01' })])
+    const locked = {
+      ...months(['2027-01-01', '2027-02-01', '2027-03-01']),
+      incentive_quarter_results: [lockedQuarter(PLAN, '2027-Q1'), lockedQuarter(PLAN_2, '2027-Q1')],
+    }
+    expect(locks(await withToday('2027-04-01', () => loadNeedsYou(dbWith(locked), adminUser)))).toEqual([])
+  })
+
+  it('throws when the stored results cannot be read', async () => {
+    const db = createFakeDb({
+      tables: { locations: [{ id: A, name: 'Studio A', organization_id: ORG, timezone: 'Europe/Dublin' }, { id: B, name: 'Studio B', organization_id: ORG, timezone: 'Europe/Dublin' }], ...two },
+      errors: { incentive_quarter_results: { select: { message: 'boom' } } },
+    })
+    await expect(withToday('2027-02-01', () => loadNeedsYou(db, adminUser))).rejects.toThrow(/quarter results/)
   })
 })
