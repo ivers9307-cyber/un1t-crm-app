@@ -9,7 +9,7 @@
 import { monthFigures } from '@/lib/incentive-measures'
 import { monthEndDay } from '@/lib/incentive-members'
 import { loadVersions, loadMonthResults, currentVersion, buildHistory, monthEndTier } from '@/lib/incentive-plan-view'
-import { loadInputs, latestInputs, liveMilestoneRows, isWithdrawn, INPUT_KINDS, MONTH_FIGURE_FEEDS } from '@/lib/incentive-inputs'
+import { loadInputs, latestInputs, liveMilestoneRows, deliveredRise, INPUT_KINDS, MONTH_FIGURE_FEEDS } from '@/lib/incentive-inputs'
 import { inputKey } from '@/lib/incentive-input-keys'
 import { termsDayForPeriod } from '@/lib/incentive-periods'
 import { getLocationZone, dayStrIn } from '@/lib/location-time'
@@ -170,10 +170,8 @@ export async function monthSnapshot(db, plan, month, { versions, inputs, results
     (day) => termsAt(day) ?? terms, plan, planResults, month, reached, reachedAt)
 
   const milestonesConfirmed = confirmedMilestones(planInputs, terms, zoneOf.get(plan.location_ids[0]))
-  const baseRiseRow = [...latest.values()].find((r) => r.kind === 'base_rise')
   // A withdrawn rise (the latest row, { withdrawn: true }) is not delivered.
-  const baseRise = !isWithdrawn(baseRiseRow) && typeof baseRiseRow?.value?.delivered_on === 'string'
-    ? { delivered_on: baseRiseRow.value.delivered_on } : null
+  const baseRise = deliveredRise(latest)
   const pay = monthPayDue(terms, { month, paidTier, lockedSupplement, baseRise, milestonesConfirmed })
 
   return { month, figures, kpis, tierReached: reached, paidTier, lockedSupplement, pay, missing }

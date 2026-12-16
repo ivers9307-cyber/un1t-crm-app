@@ -43,5 +43,8 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 /** '2027-01' or '2027-01-01' → 'January 2027' (as the plan page's monthLabel). */
 export const monthWords = (m) => `${MONTH_NAMES[Number(String(m).slice(5, 7)) - 1]} ${String(m).slice(0, 4)}`
 
-/** writeInput's 422 when an entry would change the pay of a locked month: 'Reopen November 2026 first'. */
-export const reopenFirst = (month) => `Reopen ${monthWords(month)} first`
+/**
+ * writeInput's 422 when an entry would change the pay of a locked month. Only the latest locked month
+ * reopens, so the words say to reopen back to it: 'Reopen the months back to November 2026 first'.
+ */
+export const reopenFirst = (month) => `Reopen the months back to ${monthWords(month)} first`

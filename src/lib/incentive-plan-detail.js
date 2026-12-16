@@ -11,7 +11,7 @@ import {
   liveTier, roundCents,
 } from '@/lib/incentive-plan-view'
 import { planState, canReadFullInputs } from '@/lib/incentive-access'
-import { loadInputs, latestInputs, redactInputsForViewer, isWithdrawn } from '@/lib/incentive-inputs'
+import { loadInputs, latestInputs, redactInputsForViewer, isWithdrawn, deliveredRise } from '@/lib/incentive-inputs'
 import { scoreYear, scoreQuarter, quarterKey, loadQuarterResults } from '@/lib/incentive-quarters'
 import { logError } from '@/lib/log'
 
@@ -22,8 +22,7 @@ const byPeriod = (a, b) => `${a.kind}|${a.period}|${a.location_id ?? ''}`.locale
  * { withdrawn: true }), or not read (`latest` null).
  */
 function baseRiseFrom(latest) {
-  const row = latest ? [...latest.values()].find((r) => r.kind === 'base_rise') : null
-  return !isWithdrawn(row) && typeof row?.value?.delivered_on === 'string' ? { delivered_on: row.value.delivered_on } : null
+  return latest ? deliveredRise(latest) : null
 }
 
 /**

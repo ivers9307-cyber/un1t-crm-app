@@ -436,7 +436,7 @@ describe('POST /api/incentive-plans/[id]/inputs', () => {
       const db = setup(admin(), { results: [NOV] })
       const res = await post({ kind: 'base_rise', period: 'plan', value: { delivered_on: '2026-10-15' } })
       expect(res.status).toBe(422)
-      expect(await errorOf(res)).toBe('Reopen November 2026 first')
+      expect(await errorOf(res)).toBe('Reopen the months back to November 2026 first')
       expect((await post({ kind: 'base_rise', period: 'plan', value: { delivered_on: '2026-11-20' } })).status).toBe(201)
       expect(db.tables.incentive_inputs).toHaveLength(1)
     })
@@ -446,11 +446,18 @@ describe('POST /api/incentive-plans/[id]/inputs', () => {
       const db = setup(admin(), { results: [NOV], inputs })
       const moved = await post({ kind: 'base_rise', period: 'plan', value: { delivered_on: '2026-11-20' }, reason: 'Wrong day' })
       expect(moved.status).toBe(422)
-      expect(await errorOf(moved)).toBe('Reopen November 2026 first')
+      expect(await errorOf(moved)).toBe('Reopen the months back to November 2026 first')
       const withdrawn = await post({ kind: 'base_rise', period: 'plan', value: { withdrawn: true }, reason: 'Entered by mistake' })
       expect(withdrawn.status).toBe(422)
-      expect(await errorOf(withdrawn)).toBe('Reopen November 2026 first')
+      expect(await errorOf(withdrawn)).toBe('Reopen the months back to November 2026 first')
       expect(db.tables.incentive_inputs).toHaveLength(1)
+    })
+
+    it('a base rise corrected inside the same month is taken even when its start month is locked (no pay changes)', async () => {
+      const inputs = [entry(1, 'base_rise', 'plan', { delivered_on: '2026-10-15' }, '2026-10-16T10:00:00Z')]
+      const db = setup(admin(), { results: [NOV], inputs })
+      expect((await post({ kind: 'base_rise', period: 'plan', value: { delivered_on: '2026-10-20' }, reason: 'Wrong day' })).status).toBe(201)
+      expect(db.tables.incentive_inputs).toHaveLength(2)
     })
 
     it('withdraws a base rise not yet paid in a locked month, only with a reason', async () => {
@@ -477,7 +484,7 @@ describe('POST /api/incentive-plans/[id]/inputs', () => {
       setup(admin(), { inputs, results: [NOV, lockOf('2026-12-01', PLAN_1, 2), lockOf('2027-01-01', PLAN_1, 3)] })
       const res = await post({ kind: 'debt_milestone', period: 'm1', value: TICKS })
       expect(res.status).toBe(422)
-      expect(await errorOf(res)).toBe('Reopen January 2027 first')
+      expect(await errorOf(res)).toBe('Reopen the months back to January 2027 first')
       setup(admin(), { inputs, results: [NOV] })
       expect((await post({ kind: 'debt_milestone', period: 'm1', value: TICKS })).status).toBe(201)
     })
@@ -493,7 +500,7 @@ describe('POST /api/incentive-plans/[id]/inputs', () => {
       const db = setup(admin(), { inputs, results: [NOV] })
       const paid = await post({ kind: 'debt_milestone', period: 'm1', value: { withdrawn: true }, reason: 'Entered by mistake' })
       expect(paid.status).toBe(422)
-      expect(await errorOf(paid)).toBe('Reopen November 2026 first')
+      expect(await errorOf(paid)).toBe('Reopen the months back to November 2026 first')
       const bare = await post({ kind: 'debt_milestone', period: 'm2', value: { withdrawn: true } })
       expect(bare.status).toBe(422)
       expect(await errorOf(bare)).toBe('Say why it is withdrawn')
@@ -505,22 +512,18 @@ describe('POST /api/incentive-plans/[id]/inputs', () => {
       expect(await errorOf(none)).toBe('There is nothing to withdraw')
     })
 
-    it('a debt figure that would take back a milestone paid in a locked month is refused', async () => {
+    it('a debt figure that un-reaches a milestone paid in a locked month is taken: the milestone is kept, the locked pay stands', async () => {
       const inputs = [
         entry(1, 'debt_opening', 'plan', { amount: 100000 }, '2026-02-01T10:00:00Z'),
         entry(2, 'debt_balance', '2026-06-30', { amount: 85000 }, '2026-07-01T10:00:00Z'),
         entry(3, 'debt_milestone', 'm1', TICKS, '2026-10-05T10:00:00Z'),
       ]
-      const db = setup(admin(), { inputs, results: [NOV] })
-      const balance = await post({ kind: 'debt_balance', period: '2026-06-30', value: { amount: 95000 }, reason: 'Recounted' })
-      expect(balance.status).toBe(422)
-      expect(await errorOf(balance)).toBe('Reopen November 2026 first')
-      const opening = await post({ kind: 'debt_opening', period: 'plan', value: { amount: 80000 }, reason: 'Recounted' })
-      expect(opening.status).toBe(422)
-      expect(await errorOf(opening)).toBe('Reopen November 2026 first')
-      // A balance that only reaches a further milestone (not yet confirmed) changes no locked pay.
-      expect((await post({ kind: 'debt_balance', period: '2026-12-01', value: { amount: 75000 } })).status).toBe(201)
-      expect(db.tables.incentive_inputs).toHaveLength(4)
+      const locked = { ...NOV, pay: { lines: [{ kind: 'milestone', label: 'Debt milestone 1', amount: 500 }], total: 500 } }
+      const db = setup(admin(), { inputs, results: [locked] })
+      expect((await post({ kind: 'debt_balance', period: '2026-06-30', value: { amount: 95000 }, reason: 'Recounted' })).status).toBe(201)
+      expect((await post({ kind: 'debt_opening', period: 'plan', value: { amount: 80000 }, reason: 'Recounted' })).status).toBe(201)
+      expect(db.tables.incentive_inputs).toHaveLength(5)
+      expect(db.tables.incentive_month_results).toEqual([locked])
     })
 
     describe('a shared figure', () => {
