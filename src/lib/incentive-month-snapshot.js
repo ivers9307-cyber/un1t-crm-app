@@ -1,14 +1,15 @@
 // INCPLAN.3 — what a month lock stores for one plan: each studio's month-end figures, the monthly
 // KPIs entered for it, the tier its month end reached, the tier it pays and its pay. Reads only.
 //
-// UNKNOWN IS NEVER ZERO. A figure the member record could not give is taken from the latest
-// month_figure entered for it (and named in `entered`); one still unknown is listed in `missing`,
+// UNKNOWN IS NEVER ZERO. A raw count the member record could not give is taken from the latest
+// month_figure entered for it (and named in `entered`), and churn and arrears are worked out of the
+// counts exactly as monthFigures does; a count the terms need that is still unknown is listed in `missing`,
 // with any monthly KPI the month's terms score that nobody entered, and the month cannot lock until
 // `missing` is empty. A failed read throws: the snapshot never answers with a guess.
 import { monthFigures } from '@/lib/incentive-measures'
-import { memberCountsOn, monthEndDay } from '@/lib/incentive-members'
-import { loadVersions, loadMonthResults, currentVersion, buildHistory } from '@/lib/incentive-plan-view'
-import { loadInputs, latestInputs, INPUT_KINDS } from '@/lib/incentive-inputs'
+import { monthEndDay } from '@/lib/incentive-members'
+import { loadVersions, loadMonthResults, currentVersion, buildHistory, monthEndTier } from '@/lib/incentive-plan-view'
+import { loadInputs, latestInputs, INPUT_KINDS, MONTH_FIGURE_FEEDS } from '@/lib/incentive-inputs'
 import { inputKey } from '@/lib/incentive-input-keys'
 import { termsDayForPeriod } from '@/lib/incentive-periods'
 import { getLocationZone, dayStrIn } from '@/lib/location-time'
@@ -17,8 +18,13 @@ import { monthPayDue } from '@shared/incentive-pay'
 
 const MONTH_START = /^\d{4}-(0[1-9]|1[0-2])-01$/
 
-/** The measures a month_figure stands in for, and the field of the snapshot's figures each fills. */
-export const MONTH_FIGURE_FIELDS = { qualifying: 'qualifying', churn: 'churnPct', arrears: 'arrearsPct' }
+/** The raw counts a month_figure stands in for, and the field of the snapshot's figures each fills. */
+export const MONTH_FIGURE_FIELDS = {
+  qualifying: 'qualifying', active: 'active', behind: 'behind', cancellations: 'cancellations', start_active: 'startActive',
+}
+
+// As monthFigures works a rate out: two decimals, null with no denominator.
+const pct = (num, den) => (den > 0 ? Math.round((num / den) * 10000) / 100 : null)
 
 /** The value a monthly entered KPI is scored on: a cleanliness score, a communication sign-off. */
 const KPI_VALUE = { cleanliness: (v) => v?.score ?? null, communication: (v) => v?.passed ?? null }
@@ -39,9 +45,11 @@ function enteredFigure(latest, locationId, period, measure) {
  * @param {import('@/lib/supabase').Db} db service-role client
  * @param {{ id: string, location_ids: string[], starts_on: string }} plan
  * @param {string} month 'YYYY-MM-01'
- * @param {{ versions?: object[], inputs?: object[]|Map<string, object>, results?: object[], zones?: Map<string, string> }} [opts]
+ * @param {{ versions?: object[], inputs?: object[], results?: object[], zones?: Map<string, string> }} [opts]
  *   Already-read rows of this plan (any other plan's are ignored); each is read when not given.
- *   `inputs` may be the rows or latestInputs() of them. A studio missing from `zones` is read.
+ *   `inputs` must be the RAW rows (loadInputs), never latestInputs(): a debt milestone is paid from
+ *   its earliest confirmation, so a re-entered one is never paid twice. A studio missing from
+ *   `zones` is read.
  */
 export async function monthSnapshot(db, plan, month, { versions, inputs, results, zones } = {}) {
   if (!MONTH_START.test(String(month))) throw new TypeError(`month snapshot: not a month: ${month}`)
@@ -54,7 +62,9 @@ export async function monthSnapshot(db, plan, month, { versions, inputs, results
     results ?? loadMonthResults(db, [plan.id]),
   ])
   const planVersions = allVersions.filter((v) => v.plan_id === plan.id)
-  const latest = allInputs instanceof Map ? allInputs : latestInputs(allInputs.filter((r) => r.plan_id === plan.id))
+  if (!Array.isArray(allInputs)) throw new TypeError('month snapshot: inputs must be the raw rows')
+  const planInputs = allInputs.filter((r) => r.plan_id === plan.id)
+  const latest = latestInputs(planInputs)
   const planResults = allResults.filter((r) => r.plan_id === plan.id)
 
   // Tiers and pay go by the terms in force on the month's last day (as buildHistory reads a month);
@@ -67,16 +77,9 @@ export async function monthSnapshot(db, plan, month, { versions, inputs, results
   const zoneOf = new Map()
   for (const loc of plan.location_ids) zoneOf.set(loc, zones?.get(loc) ?? await getLocationZone(db, loc))
 
-  // The tier a past month end reached: its qualifying counts, an entered figure standing in for one
-  // the record could not give; null when still unknown. A failed read throws.
-  const reachedAt = async (m) => {
-    const qualifying = {}
-    await Promise.all(plan.location_ids.map(async (loc) => {
-      const c = await memberCountsOn(db, loc, monthEndDay(m), { zone: zoneOf.get(loc) })
-      qualifying[loc] = c.ok && c.qualifying !== null ? c.qualifying : enteredFigure(latest, loc, m.slice(0, 7), 'qualifying')
-    }))
-    return tierFor(termsAt(monthEndDay(m)) ?? terms, qualifying)
-  }
+  // A past month end's tier: the one reader the plan page uses too (an entered qualifying count stands
+  // in for one the record could not give), here throwing on a failed read.
+  const reachedAt = monthEndTier(db, plan, (day) => termsAt(day) ?? terms, zoneOf, latest, { onError: 'throw' })
 
   const scored = new Set((kpiTerms.kpis || []).map((k) => k.key))
   const missing = []
@@ -95,14 +98,29 @@ export async function monthSnapshot(db, plan, month, { versions, inputs, results
         out.entered.push(measure)
       }
     }
+    // Rates from the counts, entered ones included, as monthFigures works them out.
+    if (out.entered.length > 0) {
+      out.churnPct = out.cancellations !== null && out.startActive !== null ? pct(out.cancellations, out.startActive) : null
+      out.arrearsPct = out.behind !== null && out.active !== null ? pct(out.behind, out.active) : null
+    }
     figures[loc] = out
   }))
   // In the plan's studio order, so the list reads the same on every call.
   for (const loc of plan.location_ids) {
+    const f = figures[loc]
     for (const [measure, field] of Object.entries(MONTH_FIGURE_FIELDS)) {
-      // Qualifying always counts (every studio has a tier threshold); churn and arrears only when scored.
-      if (measure !== 'qualifying' && !scored.has(measure)) continue
-      if (figures[loc][field] === null) missing.push({ kind: 'month_figure', location_id: loc, measure })
+      // Qualifying always counts (every studio has a tier threshold); the others only for the KPI they make up.
+      const needs = MONTH_FIGURE_FEEDS[measure]
+      if (needs && !scored.has(needs)) continue
+      if (f[field] === null) missing.push({ kind: 'month_figure', location_id: loc, measure })
+    }
+    // Every count known but no rate: nobody to divide by (no members at the month's start, or none
+    // active at its end). Named as such; no entry can clear it.
+    if (scored.has('churn') && f.cancellations !== null && f.startActive !== null && f.churnPct === null) {
+      missing.push({ kind: 'month_figure', location_id: loc, measure: 'start_active', zero: true })
+    }
+    if (scored.has('arrears') && f.behind !== null && f.active !== null && f.arrearsPct === null) {
+      missing.push({ kind: 'month_figure', location_id: loc, measure: 'active', zero: true })
     }
   }
 
@@ -127,11 +145,14 @@ export async function monthSnapshot(db, plan, month, { versions, inputs, results
   // A debt milestone is dated by the studio day its latest entry was made, in the plan's zone (its
   // first studio's, as planToday reads it); it is due the month after.
   const planZone = zoneOf.get(plan.location_ids[0])
-  const milestonesConfirmed = [...latest.values()].filter((r) => r.kind === 'debt_milestone').map((r) => {
+  // EVERY entry, not the latest: monthPayDue pays a milestone once, in the month after its earliest
+  // confirmation, so re-ticking it later never pays it again. Only milestones the month's terms have.
+  const maxMilestone = terms.debt?.milestones ?? 0
+  const milestonesConfirmed = planInputs.filter((r) => r.kind === 'debt_milestone').map((r) => {
     const at = Date.parse(r.entered_at)
     if (!Number.isFinite(at)) throw new Error(`month snapshot: milestone entry ${r.id} has no readable time`)
     return { n: Number(String(r.period).slice(1)), confirmed_on: dayStrIn(new Date(at), planZone) }
-  })
+  }).filter((e) => Number.isInteger(e.n) && e.n >= 1 && e.n <= maxMilestone)
   const baseRiseRow = [...latest.values()].find((r) => r.kind === 'base_rise')
   const baseRise = typeof baseRiseRow?.value?.delivered_on === 'string' ? { delivered_on: baseRiseRow.value.delivered_on } : null
   const pay = monthPayDue(terms, { month, paidTier, lockedSupplement, baseRise, milestonesConfirmed })

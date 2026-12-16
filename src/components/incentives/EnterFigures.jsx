@@ -14,7 +14,7 @@ import {
   PassFailForm, CleanlinessForm, CostControlForm, EventCostForm, ProfitGateForm,
   DebtOpeningForm, DebtBalanceForm, DebtMilestoneForm, BaseRiseForm,
 } from './InputForms'
-import { inputKey } from '@/lib/incentive-input-keys'
+import { inputKey, rowInputKey } from '@/lib/incentive-input-keys'
 import { planState } from '@/lib/incentive-periods'
 import { kpiLabel, monthLabel, quarterLabel, quarterMonths } from './format'
 
@@ -53,7 +53,7 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
     )
   }
 
-  const held = new Map(inputs.map((r) => [inputKey(r.kind, r.location_id, r.period), r]))
+  const held = new Map(inputs.map((r) => [rowInputKey(r), r]))
   const common = { planId: plan.id, names, zone }
   const currentMonth = String(today ?? '').slice(0, 7)
   const firstMonth = String(plan.starts_on).slice(0, 7)

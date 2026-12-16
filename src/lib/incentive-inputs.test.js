@@ -33,16 +33,16 @@ describe('latestInputs', () => {
     expect(map.get(inputKey('cleanliness', LOC_1, '2026-11')).value.score).toBe(80)
   })
 
-  it('holds a month_figure per measure, so a churn entry never replaces a qualifying one', () => {
+  it('holds a month_figure per measure, so a cancellations entry never replaces a qualifying one', () => {
     const fig = (id, measure, value, at) => row({ id, kind: 'month_figure', value: { measure, value }, entered_at: at })
     const map = latestInputs([
       fig('00000000-0000-4000-8000-000000000711', 'qualifying', 100, '2026-12-01T10:00:00Z'),
-      fig('00000000-0000-4000-8000-000000000712', 'churn', 3, '2026-12-02T10:00:00Z'),
+      fig('00000000-0000-4000-8000-000000000712', 'cancellations', 3, '2026-12-02T10:00:00Z'),
       fig('00000000-0000-4000-8000-000000000713', 'qualifying', 120, '2026-12-03T10:00:00Z'),
     ])
     expect(map.size).toBe(2)
     expect(map.get(inputKey('month_figure', LOC_1, '2026-11', 'qualifying')).value.value).toBe(120)
-    expect(map.get(inputKey('month_figure', LOC_1, '2026-11', 'churn')).value.value).toBe(3)
+    expect(map.get(inputKey('month_figure', LOC_1, '2026-11', 'cancellations')).value.value).toBe(3)
   })
 
   it('keys a row with no studio', () => {
@@ -99,8 +99,13 @@ describe('incentiveInputSchema', () => {
     expect(ok({ kind: 'debt_balance', period: '2026-02-30', value: { amount: 1 } })).toBe(false)
     expect(ok({ kind: 'nope', period: 'plan', value: {} })).toBe(false)
     expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'members', value: 1 } })).toBe(false)
-    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'churn', value: -1 } })).toBe(false)
-    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-Q4', value: { measure: 'churn', value: 1 } })).toBe(false)
+    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'churn', value: 1 } })).toBe(false)
+    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'behind', value: -1 } })).toBe(false)
+    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'active', value: 1.5 } })).toBe(false)
+    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-Q4', value: { measure: 'start_active', value: 1 } })).toBe(false)
+    for (const measure of ['qualifying', 'active', 'behind', 'cancellations', 'start_active']) {
+      expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure, value: 0 }, reason: 'Example reason' })).toBe(true)
+    }
     expect(ok({ kind: 'coaching', period: '2026-Q3', value: { passed: true }, reason: '' })).toBe(false)
   })
 })

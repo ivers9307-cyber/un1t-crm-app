@@ -28,8 +28,9 @@ const PLAN_COLUMNS = 'id, organization_id, profile_id, location_ids, role_label,
  *   studio 'none'  — always null;
  *   studio 'required' — always one of the plan's studios.
  *   feeds          — the KPI key it scores, or 'gate' / 'debt' / 'base' / 'month' (the month's own
- *                    figures: a month_figure stands in for a month-end figure the member record could
- *                    not give, value { measure: 'qualifying'|'churn'|'arrears', value }, always with a reason).
+ *                    figures: a month_figure stands in for a raw month-end count the member record
+ *                    could not give, value { measure: 'qualifying'|'active'|'behind'|'cancellations'|
+ *                    'start_active', value: whole number }, always with a reason).
  */
 export const INPUT_KINDS = {
   coaching: { period: 'quarter', studio: 'kpi', feeds: 'coaching' },
@@ -44,6 +45,13 @@ export const INPUT_KINDS = {
   base_rise: { period: 'plan', studio: 'none', feeds: 'base' },
   month_figure: { period: 'month', studio: 'required', feeds: 'month' },
 }
+
+/**
+ * The KPI each raw month_figure count makes up (null: qualifying, which feeds the tiers on every plan).
+ * Arrears is behind over active at month end; churn is cancellations over the active count the day
+ * before the month.
+ */
+export const MONTH_FIGURE_FEEDS = { qualifying: null, active: 'arrears', behind: 'arrears', cancellations: 'churn', start_active: 'churn' }
 
 // The key latestInputs uses, and the kinds one entry writes to every plan of the organisation that
 // scores them, live in incentive-input-keys.js (the plan page's forms share them).
@@ -301,10 +309,9 @@ export async function writeInput(db, { user, plan, body, today }) {
   // A month's own figure stands in for one the record could not give: it always says why.
   if (body.kind === 'month_figure') {
     if (!body.reason) return refuse(422, MONTH_FIGURE_REASON_NEEDED)
-    const measure = body.value.measure
-    if (measure === 'qualifying' && !Number.isInteger(body.value.value)) return refuse(400, 'A member count is a whole number')
-    if (measure !== 'qualifying' && body.value.value > 100) return refuse(400, 'A percentage is between 0 and 100')
-    if (measure !== 'qualifying' && !(termsOn(versions, plan.id, refDay)?.kpis || []).some((k) => k.key === measure)) {
+    // Qualifying feeds the tiers; the other counts only the KPI they make up (MONTH_FIGURE_FEEDS).
+    const needs = MONTH_FIGURE_FEEDS[body.value.measure]
+    if (needs && !(termsOn(versions, plan.id, refDay)?.kpis || []).some((k) => k.key === needs)) {
       return refuse(422, 'This plan does not score that')
     }
   }

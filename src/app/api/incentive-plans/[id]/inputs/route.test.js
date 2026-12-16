@@ -378,22 +378,25 @@ describe('POST /api/incentive-plans/[id]/inputs', () => {
       resetLocationZoneCache(LOC_2)
     })
 
-    it('takes churn or arrears only when the plan scores it, as a percentage', async () => {
+    it('takes a churn or arrears count only when the plan scores that KPI, and only whole numbers', async () => {
       setup(admin())
-      expect((await post({ ...FIG, value: { measure: 'churn', value: 3 } })).status).toBe(422)
+      expect((await post({ ...FIG, value: { measure: 'cancellations', value: 3 } })).status).toBe(422)
+      expect((await post({ ...FIG, value: { measure: 'behind', value: 3 } })).status).toBe(422)
       setup(admin(), { versions: [version(PLAN_1, churnTerms)] })
-      expect((await post({ ...FIG, value: { measure: 'churn', value: 3 } })).status).toBe(201)
-      expect((await post({ ...FIG, value: { measure: 'churn', value: 101 } })).status).toBe(400)
+      expect((await post({ ...FIG, value: { measure: 'cancellations', value: 3 } })).status).toBe(201)
+      expect((await post({ ...FIG, value: { measure: 'start_active', value: 30 } })).status).toBe(201)
+      expect((await post({ ...FIG, value: { measure: 'active', value: 30 } })).status).toBe(422)
       expect((await post({ ...FIG, value: { measure: 'qualifying', value: 1.5 } })).status).toBe(400)
       expect((await post({ ...FIG, value: { measure: 'qualifying', value: -1 } })).status).toBe(400)
+      expect((await post({ ...FIG, value: { measure: 'churn', value: 3 } })).status).toBe(400)
     })
 
-    it('holds a figure per measure: a churn entry never replaces the qualifying one', async () => {
+    it('holds a figure per measure: a cancellations entry never replaces the qualifying one', async () => {
       setup(admin(), { versions: [version(PLAN_1, churnTerms)] })
       expect((await post(FIG)).status).toBe(201)
-      expect((await post({ ...FIG, value: { measure: 'churn', value: 3 } })).status).toBe(201)
+      expect((await post({ ...FIG, value: { measure: 'cancellations', value: 3 } })).status).toBe(201)
       const rows = (await (await get()).json()).data.filter((r) => r.kind === 'month_figure')
-      expect(rows.map((r) => r.value.measure).sort()).toEqual(['churn', 'qualifying'])
+      expect(rows.map((r) => r.value.measure).sort()).toEqual(['cancellations', 'qualifying'])
     })
   })
 

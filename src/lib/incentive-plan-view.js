@@ -6,6 +6,7 @@ import { roundCents, baseFor, provisionalPay } from '@shared/incentive-pay'
 import { getLocationZone, todayStrIn } from '@/lib/location-time'
 import { logError } from '@/lib/log'
 import { memberCountsOn, monthEndDay } from '@/lib/incentive-members'
+import { inputKey } from '@/lib/incentive-input-keys'
 
 const VERSION_COLUMNS = 'id, plan_id, effective_from, terms, created_by, created_at'
 const RESULT_COLUMNS = 'plan_id, month, status, tier'
@@ -83,22 +84,33 @@ export function pastMonths(startsOn, currentMonth) {
   return out
 }
 
+/** The latest qualifying count entered by hand (month_figure) for a studio and month; null when none. */
+export function enteredQualifying(latest, locationId, month) {
+  const v = latest?.get(inputKey('month_figure', locationId, String(month).slice(0, 7), 'qualifying'))?.value?.value
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+
 /**
- * The tier each past month end reached, read live from the month-end qualifying counts per studio
- * in its own zone. Unknown (a count that could not be read, or a failed read) is null.
+ * The tier each past month end reached: the month-end qualifying count per studio in its own zone,
+ * and where the member record could not give one, the qualifying count entered by hand for it
+ * (month_figure, from `latest`, latestInputs() of the plan's rows; null when they could not be read).
+ * Still unknown is null. The ONE reader the plan page and the month snapshot share, so they agree on
+ * the paid tier. On a failed read, `onError: 'null'` (the page) logs and answers null; `'throw'`
+ * (the snapshot, which never stores a guess) throws.
  * @returns {(month: string) => Promise<number|null>}
  */
-export function liveMonthEndTier(db, plan, termsAt, zones) {
+export function monthEndTier(db, plan, termsAt, zones, latest, { onError = 'null' } = {}) {
   return async (month) => {
     try {
       const day = monthEndDay(month)
       const qualifying = {}
       await Promise.all(plan.location_ids.map(async (loc) => {
         const c = await memberCountsOn(db, loc, day, { zone: zones.get(loc) })
-        qualifying[loc] = c.ok ? c.qualifying : null
+        qualifying[loc] = c.ok && c.qualifying !== null ? c.qualifying : enteredQualifying(latest, loc, month)
       }))
       return tierReached(termsAt(day), qualifying)
     } catch (err) {
+      if (onError === 'throw') throw err
       logError('incentive-plan-view', 'month end tier read failed', { err, month })
       return null
     }

@@ -4,7 +4,7 @@
 import { debtMilestones } from '@shared/incentive-scoring'
 import { loadPlanMeasures } from '@/lib/incentive-measures'
 import {
-  currentVersion, loadVersions, loadMonthResults, buildHistory, provisionalPay, baseFor, nextTierRise, planToday, planZones, liveMonthEndTier,
+  currentVersion, loadVersions, loadMonthResults, buildHistory, provisionalPay, baseFor, nextTierRise, planToday, planZones, monthEndTier,
   liveTier, roundCents,
 } from '@/lib/incentive-plan-view'
 import { planState, canReadFullInputs } from '@/lib/incentive-access'
@@ -83,13 +83,14 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
   const byLocation = measures?.byLocation ?? {}
   const month = measures?.month ?? `${today.slice(0, 7)}-01`
   const terms = version.terms
-  // Every month from the plan's start: a stored result's tier, else the month end's live tier; an
-  // unknown count is an unknown tier (never 0), and an unknown paid tier shows no pay beyond the base.
+  // Every month from the plan's start: a stored result's tier, else the month end's live tier (with an
+  // entered qualifying count standing in for one the record could not give, as the month snapshot reads
+  // it); an unknown count is an unknown tier (never 0), and an unknown paid tier shows no pay beyond the base.
   const zones = await planZones(db, plan)
   const termsAt = (day) => currentVersion(versions, day)?.terms ?? terms
   const { history, paidTier, lockedSupplement } = await buildHistory(
     termsAt, plan, results, month, measures ? liveTier(terms, byLocation) : null,
-    liveMonthEndTier(db, plan, termsAt, zones))
+    monthEndTier(db, plan, termsAt, zones, latest, { onError: 'null' }))
 
   const year = await scoreYear(db, plan, { today, versions, inputs: latest, measures })
   // The quarter the page leads with: the open one; for a plan that has ended, its last (scoreYear

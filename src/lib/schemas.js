@@ -837,9 +837,10 @@ export const incentiveInputSchema = z.discriminatedUnion('kind', [
     accountant_confirmed: z.literal(true), no_new_borrowing: z.literal(true), cash_reserve_kept: z.literal(true),
   }),
   incentiveInputKind('base_rise', z.literal('plan'), { delivered_on: realIsoDate }),
-  // INCPLAN.3 — a month-end figure the member record could not give, entered by hand (a reason is
-  // always required: writeInput). A count for qualifying, a percentage for churn and arrears.
+  // INCPLAN.3 — a raw month-end count the member record could not give, entered by hand (a reason is
+  // always required: writeInput). Counts, never rates: the snapshot works churn and arrears out of them,
+  // so a combined KPI can still pool them across studios.
   incentiveInputKind('month_figure', monthPeriod, {
-    measure: z.enum(['qualifying', 'churn', 'arrears']), value: incentiveFigure,
+    measure: z.enum(['qualifying', 'active', 'behind', 'cancellations', 'start_active']), value: incentiveFigure.int(),
   }),
 ])

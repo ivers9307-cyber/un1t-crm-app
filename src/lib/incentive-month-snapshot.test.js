@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createFakeDb } from '../../tests/helpers/fake-db.js'
 import { monthSnapshot } from './incentive-month-snapshot.js'
+import { loadPlanDetail } from './incentive-plan-detail.js'
 
 // Made-up ids and round numbers.
 const LOC = '00000000-0000-4000-8000-0000000000a1'
@@ -86,9 +87,13 @@ describe('monthSnapshot', () => {
     expect(snap.figures[LOC].entered).toEqual([])
     expect(snap.figures[LOC2].qualifying).toBe(15)
     expect(snap.missing).toContainEqual({ kind: 'month_figure', location_id: LOC, measure: 'qualifying' })
-    // The terms score churn, so the month's churn at that studio is missing too; arrears is not scored.
-    expect(snap.missing).toContainEqual({ kind: 'month_figure', location_id: LOC, measure: 'churn' })
-    expect(snap.missing.some((m) => m.measure === 'arrears')).toBe(false)
+    // The terms score churn, so the month's cancellations at that studio are missing too (its start
+    // count was read); arrears is not scored, so active and behind are not asked for.
+    expect(snap.missing).toEqual([
+      { kind: 'month_figure', location_id: LOC, measure: 'qualifying' },
+      { kind: 'month_figure', location_id: LOC, measure: 'cancellations' },
+    ])
+    expect(snap.figures[LOC].churnPct).toBeNull()
     expect(snap.missing.some((m) => m.location_id === LOC2)).toBe(false)
     expect(snap.tierReached).toBeNull()
     // The plan's first month pays tier 0 whatever its own month end reached.
@@ -102,13 +107,15 @@ describe('monthSnapshot', () => {
         ...januaryKpis,
         input(10, 'month_figure', LOC, '2027-01', { measure: 'qualifying', value: 5 }, { entered_at: '2027-02-02T09:00:00Z' }),
         input(11, 'month_figure', LOC, '2027-01', { measure: 'qualifying', value: 25 }, { entered_at: '2027-02-02T11:00:00Z' }),
-        input(12, 'month_figure', LOC, '2027-01', { measure: 'churn', value: 3 }),
+        input(12, 'month_figure', LOC, '2027-01', { measure: 'cancellations', value: 3 }),
       ],
     })
     const snap = await monthSnapshot(db, plan, '2027-01-01', { zones })
     expect(snap.figures[LOC].qualifying).toBe(25)
-    expect(snap.figures[LOC].churnPct).toBe(3)
-    expect(snap.figures[LOC].entered.sort()).toEqual(['churn', 'qualifying'])
+    expect(snap.figures[LOC].cancellations).toBe(3)
+    // Churn worked out of the counts as monthFigures does: 3 left of the 30 at the month's start.
+    expect(snap.figures[LOC].churnPct).toBe(10)
+    expect(snap.figures[LOC].entered.sort()).toEqual(['cancellations', 'qualifying'])
     expect(snap.missing).toEqual([])
     // 25 at LOC and 15 at LOC2: tier 1 (tier 2 needs 20 at both).
     expect(snap.tierReached).toBe(1)
@@ -214,6 +221,67 @@ describe('monthSnapshot', () => {
       incentive_inputs: [...tables.incentive_inputs, input(9, 'month_figure', LOC, '2027-01', { measure: 'qualifying', value: 25 })],
     }), plan, '2027-02-01', { zones })
     expect(entered.paidTier).toBe(2)
+  })
+
+  it('pays a milestone once, in the month after its first confirmation, however often it is re-entered', async () => {
+    const months = ['2027-01', '2027-02', '2027-03', '2027-04']
+    const ends = { '2027-01': '2027-01-31', '2027-02': '2027-02-28', '2027-03': '2027-03-31', '2027-04': '2027-04-30' }
+    const tick = { accountant_confirmed: true, no_new_borrowing: true, cash_reserve_kept: true }
+    const db = dbWith({
+      member_day_runs: [...runs(LOC, '2026-12-31', '2027-04-30'), ...runs(LOC2, '2026-12-31', '2027-04-30')],
+      member_days: [
+        ...roster(LOC, '2026-12-31', 30), ...roster(LOC2, '2026-12-31', 30, 500),
+        ...months.flatMap((m) => [...roster(LOC, ends[m], 30), ...roster(LOC2, ends[m], 30, 500)]),
+      ],
+      incentive_inputs: [
+        ...months.flatMap((m, i) => [
+          input(20 + i * 3, 'cleanliness', LOC, m, { score: 80 }),
+          input(21 + i * 3, 'cleanliness', LOC2, m, { score: 80 }),
+          input(22 + i * 3, 'communication', null, m, { passed: true }),
+        ]),
+        input(40, 'debt_milestone', null, 'm1', tick, { entered_at: '2027-01-20T10:00:00Z' }),
+        // Ticked again in March: still due February only.
+        input(41, 'debt_milestone', null, 'm1', tick, { entered_at: '2027-03-05T10:00:00Z' }),
+        // A milestone the terms do not have is never paid.
+        input(42, 'debt_milestone', null, 'm9', tick, { entered_at: '2027-01-20T10:00:00Z' }),
+      ],
+    })
+    const milestones = async (month) => (await monthSnapshot(db, plan, month, { zones })).pay.lines.filter((l) => l.kind === 'milestone')
+    expect(await milestones('2027-02-01')).toEqual([{ kind: 'milestone', label: 'Debt milestone 1', amount: 500 }])
+    expect(await milestones('2027-03-01')).toEqual([])
+    expect(await milestones('2027-04-01')).toEqual([])
+  })
+
+  it('refuses the latest-row map as inputs (it would lose the first confirmation)', async () => {
+    await expect(monthSnapshot(dbWith({ ...members() }), plan, '2027-01-01', { zones, inputs: new Map() })).rejects.toThrow()
+  })
+
+  describe('the plan page and the snapshot read a past month end the same way', () => {
+    afterEach(() => vi.useRealTimers())
+    // January's month end at LOC could not be read; LOC2 read 30 qualifying members.
+    const tables = (extra = []) => ({
+      member_day_runs: [...runs(LOC, '2026-12-31', '2027-02-28'), ...runs(LOC2, '2026-12-31', '2027-02-28')].filter((r) => !(r.location_id === LOC && r.day === '2027-01-31')),
+      member_days: [
+        ...roster(LOC, '2026-12-31', 30), ...roster(LOC, '2027-02-28', 30),
+        ...roster(LOC2, '2026-12-31', 30, 500), ...roster(LOC2, '2027-01-31', 30, 500), ...roster(LOC2, '2027-02-28', 30, 500),
+      ],
+      profiles: [{ id: ADMIN, full_name: 'Example Person' }],
+      incentive_inputs: extra,
+    })
+    const pagePlan = { ...plan, profile_id: ADMIN }
+
+    it.each([
+      ['unknown when nothing was entered', [], null],
+      ['tier 2 when the count was entered', [input(9, 'month_figure', LOC, '2027-01', { measure: 'qualifying', value: 25 })], 2],
+    ])('%s', async (_name, extra, tier) => {
+      // On 15 February the page's current month is February: its paid tier is the one a February
+      // snapshot works out from January's month end.
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-02-15T10:00:00Z') })
+      const page = await loadPlanDetail(dbWith(tables(extra)), pagePlan)
+      const snap = await monthSnapshot(dbWith(tables(extra)), pagePlan, '2027-02-01', { zones })
+      expect(page.paid_tier).toBe(tier)
+      expect(snap.paidTier).toBe(tier)
+    })
   })
 
   it('throws when the member record cannot be read', async () => {
