@@ -252,6 +252,41 @@ describe('monthSnapshot', () => {
     expect(await milestones('2027-04-01')).toEqual([])
   })
 
+  it('a withdrawn base rise and a withdrawn milestone read as not delivered and not confirmed', async () => {
+    const months = ['2027-01', '2027-02', '2027-03', '2027-04']
+    const ends = { '2027-01': '2027-01-31', '2027-02': '2027-02-28', '2027-03': '2027-03-31', '2027-04': '2027-04-30' }
+    const tick = { accountant_confirmed: true, no_new_borrowing: true, cash_reserve_kept: true }
+    const db = dbWith({
+      member_day_runs: [...runs(LOC, '2026-12-31', '2027-04-30'), ...runs(LOC2, '2026-12-31', '2027-04-30')],
+      member_days: [
+        ...roster(LOC, '2026-12-31', 30), ...roster(LOC2, '2026-12-31', 30, 500),
+        ...months.flatMap((m) => [...roster(LOC, ends[m], 30), ...roster(LOC2, ends[m], 30, 500)]),
+      ],
+      incentive_inputs: [
+        ...months.flatMap((m, i) => [
+          input(20 + i * 3, 'cleanliness', LOC, m, { score: 80 }),
+          input(21 + i * 3, 'cleanliness', LOC2, m, { score: 80 }),
+          input(22 + i * 3, 'communication', null, m, { passed: true }),
+        ]),
+        input(40, 'base_rise', null, 'plan', { delivered_on: '2027-01-15' }, { entered_at: '2027-01-16T10:00:00Z' }),
+        input(41, 'base_rise', null, 'plan', { withdrawn: true }, { entered_at: '2027-01-20T10:00:00Z' }),
+        // m1 confirmed in January, withdrawn, then confirmed again in March: due April, never February.
+        input(42, 'debt_milestone', null, 'm1', tick, { entered_at: '2027-01-20T10:00:00Z' }),
+        input(43, 'debt_milestone', null, 'm1', { withdrawn: true }, { entered_at: '2027-01-25T10:00:00Z' }),
+        input(44, 'debt_milestone', null, 'm1', tick, { entered_at: '2027-03-05T10:00:00Z' }),
+        // m2 confirmed and withdrawn: never due.
+        input(45, 'debt_milestone', null, 'm2', tick, { entered_at: '2027-01-20T10:00:00Z' }),
+        input(46, 'debt_milestone', null, 'm2', { withdrawn: true }, { entered_at: '2027-01-21T10:00:00Z' }),
+      ],
+    })
+    const snap = async (month) => monthSnapshot(db, plan, month, { zones })
+    const feb = await snap('2027-02-01')
+    expect(feb.pay.lines.find((l) => l.kind === 'base').amount).toBe(TERMS.base)
+    expect(feb.pay.lines.filter((l) => l.kind === 'milestone')).toEqual([])
+    expect((await snap('2027-04-01')).pay.lines.filter((l) => l.kind === 'milestone'))
+      .toEqual([{ kind: 'milestone', label: 'Debt milestone 1', amount: 500 }])
+  })
+
   it('refuses the latest-row map as inputs (it would lose the first confirmation)', async () => {
     await expect(monthSnapshot(dbWith({ ...members() }), plan, '2027-01-01', { zones, inputs: new Map() })).rejects.toThrow()
   })

@@ -2,7 +2,12 @@
 // communication sign-offs, cleanliness scores, cost control, event costs, the profit gate, the
 // debt figures and the base rise. incentive_inputs is append-only: a correction is a new row, the
 // latest row per (plan, kind, studio, period) wins, and nothing here updates or deletes one. It is
-// not audited (mig 917's header): every row carries entered_by and entered_at.
+// not audited (mig 917's header): every row carries entered_by and entered_at. A base rise or a debt
+// milestone entered by mistake is withdrawn by a new row, `{ withdrawn: true }` with a reason.
+//
+// INCPLAN.3 — a locked month or quarter changes only by reopening it: an entry is refused when its
+// period is locked, and a base rise or debt figure when it would change a locked month's pay
+// ('Reopen {Month YYYY} first').
 //
 // Some figures belong to a studio or the organisation rather than to one plan (SHARED_KINDS): one
 // entry writes the same row to every plan of the plan's own organisation that scores it for that
@@ -14,8 +19,12 @@ import { loadVersions, currentVersion, loadMonthResults } from '@/lib/incentive-
 import { monthEndDay } from '@/lib/incentive-members'
 import { isCountedEvent } from '@/lib/incentive-events'
 import { debtMilestones } from '@shared/incentive-scoring'
-import { inputKey, rowInputKey, REASON_NEEDED, MONTH_FIGURE_REASON_NEEDED, SHARED_KINDS } from '@/lib/incentive-input-keys'
-import { getLocationZone, todayStrIn } from '@/lib/location-time'
+import { milestoneDueMonth } from '@shared/incentive-pay'
+import {
+  inputKey, rowInputKey, REASON_NEEDED, MONTH_FIGURE_REASON_NEEDED, SHARED_KINDS, WITHDRAWABLE_KINDS, isWithdrawn,
+  WITHDRAW_REASON_NEEDED, reopenFirst,
+} from '@/lib/incentive-input-keys'
+import { getLocationZone, todayStrIn, dayStrIn } from '@/lib/location-time'
 
 const PAGE = 1000
 const INPUT_COLUMNS = 'id, plan_id, kind, location_id, period, value, reason, entered_by, entered_at'
@@ -55,7 +64,7 @@ export const MONTH_FIGURE_FEEDS = { qualifying: null, active: 'arrears', behind:
 
 // The key latestInputs uses, and the kinds one entry writes to every plan of the organisation that
 // scores them, live in incentive-input-keys.js (the plan page's forms share them).
-export { inputKey, rowInputKey, SHARED_KINDS }
+export { inputKey, rowInputKey, SHARED_KINDS, isWithdrawn }
 
 const newer = (a, b) => {
   const ta = Date.parse(a.entered_at)
@@ -77,6 +86,28 @@ export function latestInputs(rows) {
     if (!held || newer(row, held)) out.set(key, row)
   }
   return out
+}
+
+/**
+ * The debt milestone entries that count as confirmations, from a plan's RAW rows: for each milestone,
+ * only the confirmations entered after its latest withdrawal (a withdrawal itself never counts). A
+ * milestone is paid from its earliest confirmation, so without this a confirmation from before a
+ * withdrawal would still pay; with it, a milestone withdrawn and confirmed again is due the month after
+ * the new confirmation.
+ */
+export function liveMilestoneRows(rows) {
+  const ticks = (rows || []).filter((r) => r.kind === 'debt_milestone')
+  const lastWithdrawal = new Map()
+  for (const r of ticks) {
+    if (!isWithdrawn(r)) continue
+    const held = lastWithdrawal.get(r.period)
+    if (!held || newer(r, held)) lastWithdrawal.set(r.period, r)
+  }
+  return ticks.filter((r) => {
+    if (isWithdrawn(r)) return false
+    const w = lastWithdrawal.get(r.period)
+    return !w || newer(r, w)
+  })
 }
 
 /**
@@ -227,19 +258,95 @@ async function sharedTargets(db, plan, spec, { kind, locationId, refDay, from, t
 /** The calendar quarter a day falls in, 'YYYY-Qn'. */
 const quarterOfDay = (day) => `${String(day).slice(0, 4)}-Q${Math.floor((Number(String(day).slice(5, 7)) - 1) / 3) + 1}`
 
-/** Whether the quarter is locked on any of the plans. Paginated; throws on a failed read. */
-async function quarterLocked(db, planIds, quarter) {
+/** The plans (of those given) on which the quarter is locked. Paginated; throws on a failed read. */
+async function quarterLockedPlans(db, planIds, quarter) {
+  const out = new Set()
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db.from('incentive_quarter_results')
       .select('id, plan_id').in('plan_id', planIds).eq('quarter', quarter).eq('status', 'locked')
       .order('id').range(from, from + PAGE - 1)
     if (error) throw new Error(`incentive quarter results read failed: ${error.message || error}`)
-    if ((data || []).length > 0) return true
-    if ((data || []).length < PAGE) return false
+    for (const r of data || []) out.add(r.plan_id)
+    if ((data || []).length < PAGE) return out
   }
 }
 
+const firstOf = (day) => `${String(day).slice(0, 7)}-01`
+const nextMonth = (first) => {
+  const y = Number(first.slice(0, 4))
+  const m = Number(first.slice(5, 7))
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`
+}
+/** The month a base rise delivered on `day` is first paid in: the month after. */
+const riseStarts = (day) => nextMonth(firstOf(day))
+
+/** The day each counted confirmation of milestone `period` was made (the plan's studio day), earliest first. */
+const confirmationDays = (rows, period, zone) => liveMilestoneRows(rows)
+  .filter((r) => r.period === period)
+  .map((r) => r.confirmed_on ?? dayStrIn(new Date(r.entered_at), zone))
+  .sort()
+
+/** The month a milestone falls due in: the month after its earliest counted confirmation; null when none. */
+const milestoneDue = (rows, period, zone) => {
+  const days = confirmationDays(rows, period, zone)
+  return days.length > 0 ? milestoneDueMonth(days[0]) : null
+}
+
+/**
+ * The earliest locked month whose pay the entry would change, or null. Judges only the plan's own
+ * figures that set a month's pay (the base rise and the debt figures); the period locks are judged
+ * before. `rows` are the plan's RAW input rows; `locked` its locked months ('YYYY-MM-01'); `zone` the
+ * plan's zone, which dates a milestone's confirmation (as the month snapshot does).
+ */
+function payLockedMonth({ body, rows, locked, terms, today, zone, withdrawal }) {
+  const earliestLocked = (months) => months.filter((m) => m && locked.has(m)).sort()[0] ?? null
+  const latest = latestInputs(rows)
+
+  if (body.kind === 'base_rise') {
+    const held = latest.get(inputKey('base_rise', null, 'plan'))
+    const before = held && !isWithdrawn(held) && typeof held.value?.delivered_on === 'string' ? riseStarts(held.value.delivered_on) : null
+    const after = withdrawal ? null : riseStarts(body.value.delivered_on)
+    // The months whose base changes: from the earlier start up to (not including) the later one, or
+    // from it on when the rise is withdrawn or new. The month the new rise starts in is judged too.
+    const lo = [before, after].filter(Boolean).sort()[0] ?? null
+    const hi = before && after ? (before > after ? before : after) : null
+    const changed = lo ? [...locked].filter((m) => m >= lo && (hi === null || m < hi)) : []
+    return earliestLocked([after, ...changed])
+  }
+
+  if (body.kind === 'debt_milestone') {
+    // Its due month before and after this entry. A fresh tick is confirmed today (the plan's studio
+    // day); a re-tick of a confirmed milestone moves nothing (the earliest confirmation counts); a
+    // withdrawal takes it out of the month it was due in.
+    const before = milestoneDue(rows, body.period, zone)
+    const after = milestoneDue([...rows, {
+      id: '~', kind: 'debt_milestone', period: body.period, value: body.value, entered_at: new Date().toISOString(), confirmed_on: today,
+    }], body.period, zone)
+    return before === after ? null : earliestLocked([before, after])
+  }
+
+  if (body.kind === 'debt_balance' || body.kind === 'debt_opening') {
+    // A debt figure that makes a milestone reached or not reached, where that milestone is confirmed
+    // and paid in a locked month.
+    const reachedWith = (map) => {
+      const list = [...map.values()]
+      const opening = list.find((r) => r.kind === 'debt_opening')?.value?.amount
+      const balances = list.filter((r) => r.kind === 'debt_balance').map((r) => r.value?.amount)
+      return new Set(debtMilestones(terms, { opening, balances }).reached)
+    }
+    const next = new Map(latest)
+    next.set(inputKey(body.kind, null, body.period), { kind: body.kind, period: body.period, value: body.value })
+    const before = reachedWith(latest)
+    const after = reachedWith(next)
+    const moved = [...new Set([...before, ...after])].filter((n) => before.has(n) !== after.has(n))
+    return earliestLocked(moved.map((n) => milestoneDue(rows, `m${n}`, zone)))
+  }
+  return null
+}
+
 const refuse = (status, error) => ({ status, error })
+/** writeInput's 422 for a withdrawal of a base rise or milestone that does not count now. */
+export const NOTHING_TO_WITHDRAW = 'There is nothing to withdraw'
 /** The period shapes an ended plan still takes, for a period inside its span. */
 const DATED_PERIODS = new Set(['month', 'quarter', 'event'])
 
@@ -260,6 +367,8 @@ export async function writeInput(db, { user, plan, body, today }) {
   // figures fall due only after its last day); the period is checked against its span below.
   if (ended && !DATED_PERIODS.has(spec.period)) return refuse(409, 'That plan has ended')
 
+  // A base rise or a debt milestone entered by mistake is withdrawn: { withdrawn: true }, with a reason.
+  const withdrawal = WITHDRAWABLE_KINDS.includes(body.kind) && isWithdrawn(body)
   const locationId = body.location_id ?? null
   const event = spec.period === 'event' ? await readEvent(db, plan, body.period) : null
   const bounds = periodBounds(body.period)
@@ -296,7 +405,7 @@ export async function writeInput(db, { user, plan, body, today }) {
   } else if (spec.period === 'day') {
     if (body.period > today) return refuse(422, 'That day has not come yet')
     if (!inSpan(plan, body.period, body.period)) return refuse(422, 'That day is outside the plan')
-  } else if (body.kind === 'base_rise') {
+  } else if (body.kind === 'base_rise' && !withdrawal) {
     const day = body.value.delivered_on
     if (day > today) return refuse(422, 'That day has not come yet')
     if (!inSpan(plan, day, day)) return refuse(422, 'That day is outside the plan')
@@ -304,10 +413,9 @@ export async function writeInput(db, { user, plan, body, today }) {
 
   // The plans the row goes to: this one, or every plan of the organisation scoring a shared kind.
   const span = bounds ?? (event?.race_date ? { from: event.race_date, to: event.race_date } : { from: today, to: today })
-  const targets = SHARED_KINDS.includes(body.kind)
+  let targets = SHARED_KINDS.includes(body.kind)
     ? await sharedTargets(db, plan, spec, { kind: body.kind, locationId, refDay, ...span })
     : [plan]
-  const targetIds = targets.map((p) => p.id)
 
   // A figure is locked by what it is scored in. A quarterly figure (coaching, cost control, the profit
   // gate) and an event cost (events feed the quarter score only) wait for the QUARTER lock: the
@@ -315,17 +423,27 @@ export async function writeInput(db, { user, plan, body, today }) {
   // is locked by any month its period touches. Judged on every plan the row goes to.
   const quarter = spec.period === 'quarter' ? body.period
     : body.kind === 'event_cost' && event?.race_date ? quarterOfDay(event.race_date) : null
+  const lockWords = quarter ? 'That quarter is locked' : 'That month is locked'
+  let lockedPlans = new Set()
   if (quarter) {
-    if (await quarterLocked(db, targetIds, quarter)) return refuse(422, 'That quarter is locked')
+    lockedPlans = await quarterLockedPlans(db, targets.map((p) => p.id), quarter)
   } else {
     const months = new Set(periodMonths(body.period))
     if (months.size > 0) {
-      const results = await loadMonthResults(db, targetIds)
-      if (results.some((r) => r.status === 'locked' && months.has(String(r.month).slice(0, 10)))) {
-        return refuse(422, 'That month is locked')
-      }
+      const results = await loadMonthResults(db, targets.map((p) => p.id))
+      for (const r of results) if (r.status === 'locked' && months.has(String(r.month).slice(0, 10))) lockedPlans.add(r.plan_id)
     }
   }
+  if (lockedPlans.size > 0) {
+    // A shared figure skips a plan that has ENDED with the period locked: its locked result stands, and
+    // the figure saves to the others. A live plan with the period locked still refuses the whole entry,
+    // and so does a figure left with no plan to go to.
+    if (!SHARED_KINDS.includes(body.kind)) return refuse(422, lockWords)
+    if (targets.some((p) => lockedPlans.has(p.id) && planState(p, today) !== 'ended')) return refuse(422, lockWords)
+    targets = targets.filter((p) => !lockedPlans.has(p.id))
+    if (targets.length === 0) return refuse(422, lockWords)
+  }
+  const targetIds = targets.map((p) => p.id)
 
   // A month's own figure stands in for one the record could not give: it always says why.
   if (body.kind === 'month_figure') {
@@ -336,6 +454,9 @@ export async function writeInput(db, { user, plan, body, today }) {
       return refuse(422, 'This plan does not score that')
     }
   }
+
+  // A withdrawal always says why.
+  if (withdrawal && !body.reason) return refuse(422, WITHDRAW_REASON_NEEDED)
 
   // A figure that replaces one already entered needs a reason.
   if (!body.reason) {
@@ -350,15 +471,42 @@ export async function writeInput(db, { user, plan, body, today }) {
     if (!event.race_date || !inSpan(plan, event.race_date, event.race_date)) return refuse(422, 'That event is outside the plan')
   }
 
+  // The figures that set a month's pay (the base rise and the debt figures, never shared) are judged
+  // on the plan's own raw rows.
+  const paySetting = ['base_rise', 'debt_milestone', 'debt_balance', 'debt_opening'].includes(body.kind)
+  const planRows = paySetting ? await loadInputs(db, [plan.id]) : null
+  const terms = termsOn(versions, plan.id, refDay)
+
   if (body.kind === 'debt_milestone') {
-    const terms = termsOn(versions, plan.id, refDay)
     const n = Number(body.period.slice(1))
     if (!Number.isInteger(n) || n < 1 || n > terms.debt.milestones) return refuse(422, 'This plan has no such milestone')
-    const latest = [...latestInputs(await loadInputs(db, [plan.id])).values()]
-    const opening = latest.find((r) => r.kind === 'debt_opening')?.value?.amount
-    const balances = latest.filter((r) => r.kind === 'debt_balance').map((r) => r.value?.amount)
-    if (!debtMilestones(terms, { opening, balances }).reached.includes(n)) {
-      return refuse(422, 'The entered balances have not reached that milestone')
+    if (!withdrawal) {
+      const latest = [...latestInputs(planRows).values()]
+      const opening = latest.find((r) => r.kind === 'debt_opening')?.value?.amount
+      const balances = latest.filter((r) => r.kind === 'debt_balance').map((r) => r.value?.amount)
+      if (!debtMilestones(terms, { opening, balances }).reached.includes(n)) {
+        return refuse(422, 'The entered balances have not reached that milestone')
+      }
+    }
+  }
+
+  if (withdrawal) {
+    // Only an entry that counts now can be withdrawn: a delivered rise, a milestone confirmed since its
+    // last withdrawal.
+    const held = body.kind === 'base_rise'
+      ? latestInputs(planRows).get(inputKey('base_rise', null, 'plan'))
+      : liveMilestoneRows(planRows).find((r) => r.period === body.period)
+    if (!held || isWithdrawn(held)) return refuse(422, NOTHING_TO_WITHDRAW)
+  }
+
+  // An entry that would change the pay of a locked month waits for that month to be reopened.
+  if (paySetting) {
+    const locked = new Set((await loadMonthResults(db, [plan.id]))
+      .filter((r) => r.plan_id === plan.id && r.status === 'locked').map((r) => String(r.month).slice(0, 10)))
+    if (locked.size > 0) {
+      const zone = body.kind === 'base_rise' ? null : await getLocationZone(db, plan.location_ids?.[0])
+      const month = payLockedMonth({ body, rows: planRows, locked, terms, today, zone, withdrawal })
+      if (month) return refuse(422, reopenFirst(month))
     }
   }
 

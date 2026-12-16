@@ -12,6 +12,7 @@ import { getLocationZones, todayStrIn } from '@/lib/location-time'
 import { monthEndDay } from '@/lib/incentive-members'
 import { loadVersions, loadMonthResults } from '@/lib/incentive-plan-view'
 import { loadInputs, latestInputs } from '@/lib/incentive-inputs'
+import { monthWords } from '@/lib/incentive-input-keys'
 import { monthSnapshot } from '@/lib/incentive-month-snapshot'
 import { loadPlanMeasures } from '@/lib/incentive-measures'
 import {
@@ -34,9 +35,8 @@ export const FIGURES_CHANGED = 'Figures changed while locking — try again'
 const READ_SLACK_MS = 5000
 const readTime = () => new Date(Date.now() - READ_SLACK_MS).toISOString()
 
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-/** '2027-01' or '2027-01-01' → 'January 2027' (as the plan page's monthLabel). */
-export const monthWords = (m) => `${MONTH_NAMES[Number(String(m).slice(5, 7)) - 1]} ${String(m).slice(0, 4)}`
+// '2027-01' or '2027-01-01' → 'January 2027': in incentive-input-keys.js, which writeInput shares.
+export { monthWords }
 /** '2027-Q1' → 'Q1 2027' (as the plan page's quarterLabel). */
 export const quarterWords = (q) => `${String(q).slice(5)} ${String(q).slice(0, 4)}`
 

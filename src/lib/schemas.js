@@ -830,8 +830,13 @@ const incentiveInputBase = {
   location_id: uuidLike.nullable().optional(),
   reason: z.string().trim().min(1).max(500).optional(),
 }
-const incentiveInputKind = (kind, period, value) => z.strictObject({
-  kind: z.literal(kind), period, value: z.strictObject(value), ...incentiveInputBase,
+const incentiveInputKind = (kind, period, value, { withdrawable = false } = {}) => z.strictObject({
+  kind: z.literal(kind),
+  period,
+  // INCPLAN.3 — a base rise or a debt milestone entered by mistake is withdrawn by `{ withdrawn: true }`
+  // (writeInput requires a reason).
+  value: withdrawable ? z.union([z.strictObject(value), z.strictObject({ withdrawn: z.literal(true) })]) : z.strictObject(value),
+  ...incentiveInputBase,
 })
 export const incentiveInputSchema = z.discriminatedUnion('kind', [
   incentiveInputKind('coaching', quarterPeriod, { passed: z.boolean() }),
@@ -847,8 +852,8 @@ export const incentiveInputSchema = z.discriminatedUnion('kind', [
   incentiveInputKind('debt_balance', realIsoDate, { amount: incentiveFigure }),
   incentiveInputKind('debt_milestone', z.string().regex(/^m[1-9]\d{0,2}$/, 'Use m<n>'), {
     accountant_confirmed: z.literal(true), no_new_borrowing: z.literal(true), cash_reserve_kept: z.literal(true),
-  }),
-  incentiveInputKind('base_rise', z.literal('plan'), { delivered_on: realIsoDate }),
+  }, { withdrawable: true }),
+  incentiveInputKind('base_rise', z.literal('plan'), { delivered_on: realIsoDate }, { withdrawable: true }),
   // INCPLAN.3 — a raw month-end count the member record could not give, entered by hand (a reason is
   // always required: writeInput). Counts, never rates: the snapshot works churn and arrears out of them,
   // so a combined KPI can still pool them across studios.

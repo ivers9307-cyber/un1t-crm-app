@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { latestInputs, periodMonths, inputKey, INPUT_KINDS, SHARED_KINDS, redactInputsForViewer } from './incentive-inputs'
+import { latestInputs, liveMilestoneRows, periodMonths, inputKey, INPUT_KINDS, SHARED_KINDS, redactInputsForViewer } from './incentive-inputs'
 import { incentiveInputSchema } from './schemas'
 
 const LOC_1 = '00000000-0000-4000-8000-000000000011'
@@ -108,6 +108,14 @@ describe('incentiveInputSchema', () => {
     }
     expect(ok({ kind: 'coaching', period: '2026-Q3', value: { passed: true }, reason: '' })).toBe(false)
   })
+  it('takes a withdrawal of a base rise or a debt milestone only', () => {
+    expect(ok({ kind: 'base_rise', period: 'plan', value: { withdrawn: true }, reason: 'Entered by mistake' })).toBe(true)
+    expect(ok({ kind: 'debt_milestone', period: 'm1', value: { withdrawn: true }, reason: 'Entered by mistake' })).toBe(true)
+    expect(ok({ kind: 'base_rise', period: 'plan', value: { withdrawn: false } })).toBe(false)
+    expect(ok({ kind: 'base_rise', period: 'plan', value: { withdrawn: true, delivered_on: '2026-06-30' } })).toBe(false)
+    expect(ok({ kind: 'cleanliness', location_id: LOC_1, period: '2026-11', value: { withdrawn: true } })).toBe(false)
+    expect(ok({ kind: 'debt_balance', period: '2026-06-30', value: { withdrawn: true } })).toBe(false)
+  })
 })
 
 describe('redactInputsForViewer', () => {
@@ -130,5 +138,22 @@ describe('redactInputsForViewer', () => {
     expect(out[0].value).toEqual({ score: 80 })
     expect(out.every((r) => !('entered_by' in r) && !('reason' in r))).toBe(true)
     expect(rows[0].reason).toBe('Recounted')
+  })
+})
+
+describe('liveMilestoneRows', () => {
+  const tick = { accountant_confirmed: true, no_new_borrowing: true, cash_reserve_kept: true }
+  const m = (n, period, value, at) => row({ id: `00000000-0000-4000-8000-0000000007${n}`, kind: 'debt_milestone', location_id: null, period, value, entered_at: at })
+  it('counts only the confirmations after a milestone\'s latest withdrawal', () => {
+    const rows = [
+      m(21, 'm1', tick, '2027-01-20T10:00:00Z'),
+      m(22, 'm1', { withdrawn: true }, '2027-01-25T10:00:00Z'),
+      m(23, 'm1', tick, '2027-03-05T10:00:00Z'),
+      m(24, 'm2', tick, '2027-01-20T10:00:00Z'),
+      m(25, 'm2', { withdrawn: true }, '2027-01-21T10:00:00Z'),
+      m(26, 'm3', tick, '2027-01-20T10:00:00Z'),
+      m(27, 'm3', tick, '2027-02-20T10:00:00Z'),
+    ]
+    expect(liveMilestoneRows(rows).map((r) => r.id.slice(-2))).toEqual(['23', '26', '27'])
   })
 })

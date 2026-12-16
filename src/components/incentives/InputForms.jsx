@@ -68,8 +68,9 @@ export function describeValue(kind, value) {
     case 'debt_balance':
       return euro(v.amount)
     case 'debt_milestone':
-      return 'Confirmed'
+      return v.withdrawn === true ? 'Withdrawn' : 'Confirmed'
     case 'base_rise':
+      if (v.withdrawn === true) return 'Withdrawn'
       return typeof v.delivered_on === 'string' ? `Delivered ${dayLabel(v.delivered_on)}` : null
     default:
       return null

@@ -11,16 +11,19 @@ import {
   liveTier, roundCents,
 } from '@/lib/incentive-plan-view'
 import { planState, canReadFullInputs } from '@/lib/incentive-access'
-import { loadInputs, latestInputs, redactInputsForViewer } from '@/lib/incentive-inputs'
+import { loadInputs, latestInputs, redactInputsForViewer, isWithdrawn } from '@/lib/incentive-inputs'
 import { scoreYear, scoreQuarter, quarterKey, loadQuarterResults } from '@/lib/incentive-quarters'
 import { logError } from '@/lib/log'
 
 const byPeriod = (a, b) => `${a.kind}|${a.period}|${a.location_id ?? ''}`.localeCompare(`${b.kind}|${b.period}|${b.location_id ?? ''}`)
 
-/** The latest base rise entered ({ delivered_on }), or null: not delivered, or not read (`latest` null). */
+/**
+ * The latest base rise entered ({ delivered_on }), or null: not delivered, withdrawn (the latest row is
+ * { withdrawn: true }), or not read (`latest` null).
+ */
 function baseRiseFrom(latest) {
   const row = latest ? [...latest.values()].find((r) => r.kind === 'base_rise') : null
-  return typeof row?.value?.delivered_on === 'string' ? { delivered_on: row.value.delivered_on } : null
+  return !isWithdrawn(row) && typeof row?.value?.delivered_on === 'string' ? { delivered_on: row.value.delivered_on } : null
 }
 
 /**
@@ -43,7 +46,8 @@ function debtFrom(terms, latest) {
   const balances = rows.filter((r) => r.kind === 'debt_balance' && typeof r.value?.amount === 'number')
     .map((r) => ({ day: r.period, amount: r.value.amount }))
     .sort((a, b) => a.day.localeCompare(b.day))
-  const confirmed = rows.filter((r) => r.kind === 'debt_milestone')
+  // A milestone whose latest entry is a withdrawal is not confirmed.
+  const confirmed = rows.filter((r) => r.kind === 'debt_milestone' && !isWithdrawn(r))
     .map((r) => Number(String(r.period).slice(1)))
     .sort((a, b) => a - b)
   const m = debtMilestones(terms, { opening, balances: balances.map((b) => b.amount), confirmed })

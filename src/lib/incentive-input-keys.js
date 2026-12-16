@@ -27,3 +27,21 @@ export const MONTH_FIGURE_REASON_NEEDED = 'Say why this figure is entered by han
  * another plan, any other figure only by this one.
  */
 export const SHARED_KINDS = ['cleanliness', 'event_cost', 'profit_gate']
+
+/**
+ * INCPLAN.3 — a base rise or a debt milestone entered by mistake is withdrawn by a new row whose value
+ * is `{ withdrawn: true }` (always with a reason). It is the latest row, so it reads as not delivered /
+ * not confirmed everywhere.
+ */
+export const WITHDRAWABLE_KINDS = ['base_rise', 'debt_milestone']
+export const isWithdrawn = (row) => row?.value?.withdrawn === true
+
+/** writeInput's 422 when a withdrawal comes without a reason. */
+export const WITHDRAW_REASON_NEEDED = 'Say why it is withdrawn'
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+/** '2027-01' or '2027-01-01' → 'January 2027' (as the plan page's monthLabel). */
+export const monthWords = (m) => `${MONTH_NAMES[Number(String(m).slice(5, 7)) - 1]} ${String(m).slice(0, 4)}`
+
+/** writeInput's 422 when an entry would change the pay of a locked month: 'Reopen November 2026 first'. */
+export const reopenFirst = (month) => `Reopen ${monthWords(month)} first`

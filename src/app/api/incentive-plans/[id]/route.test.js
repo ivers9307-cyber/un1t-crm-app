@@ -364,6 +364,24 @@ describe('GET /api/incentive-plans/[id] quarters, inputs, debt and base rise', (
     expect(data.inputs_unreadable).toBe(false)
   })
 
+  it('a withdrawn base rise is not delivered, and a withdrawn milestone is not confirmed', async () => {
+    const tick = { accountant_confirmed: true, no_new_borrowing: true, cash_reserve_kept: true }
+    setup(admin(), withRiseAndDebt({
+      inputs: [
+        input('base_rise', 'plan', { delivered_on: '2026-11-10' }),
+        input('base_rise', 'plan', { withdrawn: true }),
+        input('debt_opening', 'plan', { amount: 1000 }),
+        input('debt_balance', '2026-11-30', { amount: 850 }),
+        input('debt_milestone', 'm1', tick),
+        input('debt_milestone', 'm1', { withdrawn: true }),
+      ],
+    }))
+    const { data } = await (await get()).json()
+    expect(data.base_rise).toBeNull()
+    expect(data.pay.base).toBe(4000)
+    expect(data.debt).toMatchObject({ reached: [1], confirmed: [], earned: 0 })
+  })
+
   it('no base rise entered: the terms\' base; no debt in the terms: debt is null', async () => {
     setup(admin(), yearPlan)
     const { data } = await (await get()).json()
