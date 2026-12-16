@@ -54,10 +54,12 @@ export const POST = withAuth({ permission: null, location: false }, async ({ use
   let stillActive = 0
   for (const old of existing.data || []) {
     // A plan whose last day has passed is over, though nothing has marked it: mark it, then go on.
-    if (planState(old, await planToday(db, old)) !== 'ended') { stillActive += 1; continue }
+    // Only this organisation's own plan is closed here; another organisation's lapsed plan still
+    // holds the person's one active slot (the unique index spans organisations), so it counts.
+    if (old.organization_id !== orgId || planState(old, await planToday(db, old)) !== 'ended') { stillActive += 1; continue }
     const closed = await checkedWrite('incentive-plans', () => db.from('incentive_plans')
       .update({ status: 'ended', updated_at: new Date().toISOString() })
-      .eq('id', old.id).eq('status', 'active').select('id'),
+      .eq('id', old.id).eq('organization_id', orgId).eq('status', 'active').select('id'),
     { message: 'could not mark a finished plan as ended', meta: { plan_id: old.id } })
     if (!closed.ok) throw new Error('incentive plan end failed')
   }

@@ -199,6 +199,13 @@ describe('POST /api/incentive-plans', () => {
     expect(db.tables.incentive_plans).toHaveLength(2)
   })
 
+  it('409 for a lapsed plan of another organisation, which is left untouched', async () => {
+    const db = setup(admin(), { tables: { incentive_plans: [planRow({ profile_id: NEW_PERSON, organization_id: ORG_B, location_ids: [LOC_X], ends_on: '2026-12-01' })] } })
+    expect((await post(body())).status).toBe(409)
+    expect(db.tables.incentive_plans[0].status).toBe('active')
+    expect(db.tables.incentive_plans).toHaveLength(1)
+  })
+
   it('409 while the old plan still has a last day to come', async () => {
     const db = setup(admin(), { tables: { incentive_plans: [planRow({ profile_id: NEW_PERSON, ends_on: '2026-12-31' })] } })
     expect((await post(body())).status).toBe(409)
