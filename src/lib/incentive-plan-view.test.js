@@ -36,23 +36,18 @@ const TERMS = {
 }
 
 describe('buildHistory by each month\'s own terms', () => {
-  it('a version effective from month 3 reaches months 3 on only', async () => {
-    const raised = { ...TERMS, tiers: [{ ...TERMS.tiers[0], supplement: 400 }, TERMS.tiers[1]] }
-    const termsAt = (day) => (day >= '2027-03-01' ? raised : TERMS)
-    // Lock from months 1-6 at tier 1; the supplement in force in June (raised) halves.
-    const out = await buildHistory(termsAt, { starts_on: '2027-01-01' }, [], '2027-07-01', 1, async () => 1)
-    expect(out.lockedSupplement).toBe(200)
-    // Month 2 (end-of-month day Feb) sees the old terms, month 3 the new: probe through termsAt.
-    expect(termsAt('2027-02-28').tiers[0].supplement).toBe(100)
-    expect(termsAt('2027-03-31').tiers[0].supplement).toBe(400)
+  const raised = { ...TERMS, tiers: [{ ...TERMS.tiers[0], supplement: 400 }, TERMS.tiers[1]] }
+  const plan = { starts_on: '2027-01-01' }
+  it('a version effective after the lock quarter leaves the lock at half the OLD supplement', async () => {
+    const termsAt = (day) => (day >= '2027-07-01' ? raised : TERMS)
+    // Tier 1 held Jan-Jun; the lock starts in July. June's supplement was 100, today's is 400.
+    const out = await buildHistory(termsAt, plan, [], '2027-07-01', 1, async () => 1)
+    expect(out.lockedSupplement).toBe(50)
   })
-  it('passes each month its own supplements into tierHistory', async () => {
-    const seen = []
-    const termsAt = (day) => { seen.push(day); return TERMS }
-    await buildHistory(termsAt, { starts_on: '2027-01-01' }, [], '2027-03-01', 1, async () => 1)
-    expect(seen).toContain('2027-01-31')
-    expect(seen).toContain('2027-02-28')
-    expect(seen).toContain('2027-03-31')
+  it('a version effective in the second quarter\'s last month raises the lock', async () => {
+    const termsAt = (day) => (day >= '2027-06-01' ? raised : TERMS)
+    const out = await buildHistory(termsAt, plan, [], '2027-07-01', 1, async () => 1)
+    expect(out.lockedSupplement).toBe(200)
   })
 })
 
