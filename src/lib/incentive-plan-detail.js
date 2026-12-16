@@ -14,6 +14,7 @@ import { planState, canReadFullInputs } from '@/lib/incentive-access'
 import { loadInputs, latestInputs, redactInputsForViewer, isWithdrawn, deliveredRise } from '@/lib/incentive-inputs'
 import { scoreYear, scoreQuarter, quarterKey, loadQuarterResults, quarterEventList } from '@/lib/incentive-quarters'
 import { logError } from '@/lib/log'
+import { nextMonth } from '@/lib/incentive-periods'
 
 const byPeriod = (a, b) => `${a.kind}|${a.period}|${a.location_id ?? ''}`.localeCompare(`${b.kind}|${b.period}|${b.location_id ?? ''}`)
 
@@ -54,11 +55,6 @@ function debtFrom(terms, latest) {
 }
 
 const firstOf = (day) => `${String(day).slice(0, 7)}-01`
-const nextMonth = (m) => {
-  const y = Number(m.slice(0, 4))
-  const mo = Number(m.slice(5, 7))
-  return mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, '0')}-01`
-}
 
 /** A locked month's stored pay, field by field: `{ lines: [{ kind, label, amount }], total }`. */
 function storedPay(pay) {

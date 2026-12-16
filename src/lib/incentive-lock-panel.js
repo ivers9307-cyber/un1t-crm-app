@@ -11,18 +11,8 @@ import { loadMonthResults } from '@/lib/incentive-plan-view'
 import { loadQuarterResults, quarterBounds, quarterKey } from '@/lib/incentive-quarters'
 import { planHoldsPeriod, endedEverywhere, orgPlans } from '@/lib/incentive-locks'
 import { lockCandidates } from '@/lib/incentive-needs-you'
+import { nextMonth, nextQuarter } from '@/lib/incentive-periods'
 
-const pad = (n) => String(n).padStart(2, '0')
-const nextMonthFirst = (first) => {
-  const y = Number(first.slice(0, 4))
-  const m = Number(first.slice(5, 7))
-  return m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`
-}
-const nextQuarter = (key) => {
-  const y = Number(key.slice(0, 4))
-  const q = Number(key.slice(6))
-  return q === 4 ? `${y + 1}-Q1` : `${y}-Q${q + 1}`
-}
 
 /**
  * The panel's periods for ONE organisation's plans. Pure.
@@ -52,7 +42,7 @@ export function lockPanelPeriods({ plans, lockedMonths, lockedQuarters, zones, n
   const latestQuarter = lockedQuarterKeys.sort().at(-1) ?? null
 
   let firstOpenMonth = null
-  for (let m = `${start.slice(0, 7)}-01`; m <= `${today.slice(0, 7)}-01`; m = nextMonthFirst(m)) {
+  for (let m = `${start.slice(0, 7)}-01`; m <= `${today.slice(0, 7)}-01`; m = nextMonth(m)) {
     const period = m.slice(0, 7)
     const covering = live.filter((p) => planHoldsPeriod(p, 'month', period))
     if (covering.length === 0) continue

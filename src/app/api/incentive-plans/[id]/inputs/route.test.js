@@ -526,6 +526,14 @@ describe('POST /api/incentive-plans/[id]/inputs', () => {
       expect(db.tables.incentive_month_results).toEqual([locked])
     })
 
+    it('a debt balance dated in a locked month is taken (a balance alone changes no pay); the locked row is unchanged', async () => {
+      const locked = { ...NOV, pay: { lines: [{ kind: 'base', label: 'Base', amount: 4000 }], total: 4000 } }
+      const db = setup(admin(), { results: [locked] })
+      expect((await post({ kind: 'debt_balance', period: '2026-11-15', value: { amount: 90000 } })).status).toBe(201)
+      expect(db.tables.incentive_inputs).toHaveLength(1)
+      expect(db.tables.incentive_month_results).toEqual([locked])
+    })
+
     describe('a shared figure', () => {
       const plans = [planRow(), planRow({ id: PLAN_2, profile_id: OTHER, status: 'ended', ends_on: '2026-11-30' })]
       const versions = [version(PLAN_1), version(PLAN_2, TERMS, 2)]
@@ -534,9 +542,11 @@ describe('POST /api/incentive-plans/[id]/inputs', () => {
         const db = setup(admin(), { plans, versions, results: [lockOf('2026-11-01', PLAN_2)] })
         expect((await post(CLEAN)).status).toBe(201)
         expect(db.tables.incentive_inputs.map((r) => r.plan_id)).toEqual([PLAN_1])
-        // Posted on the ended plan itself, it still reaches the live one.
-        expect((await post({ ...CLEAN, reason: 'Recounted' }, PLAN_2)).status).toBe(201)
-        expect(db.tables.incentive_inputs.map((r) => r.plan_id)).toEqual([PLAN_1, PLAN_1])
+        // Posted on the ended plan itself, whose own month is locked, it is refused.
+        const own = await post({ ...CLEAN, reason: 'Recounted' }, PLAN_2)
+        expect(own.status).toBe(422)
+        expect(await errorOf(own)).toBe('That month is locked')
+        expect(db.tables.incentive_inputs.map((r) => r.plan_id)).toEqual([PLAN_1])
       })
 
       it('skips an ended plan whose quarter is locked, for the profit gate', async () => {
@@ -546,12 +556,30 @@ describe('POST /api/incentive-plans/[id]/inputs', () => {
         expect(db.tables.incentive_inputs.map((r) => r.plan_id)).toEqual([PLAN_1])
       })
 
-      it('still refuses the whole entry when a live plan\'s month is locked', async () => {
+      it('skips a LIVE plan whose month is locked too, while the posting plan\'s own month is open', async () => {
         const db = setup(admin(), { plans, versions, results: [lockOf('2026-11-01', PLAN_1)] })
         const res = await post(CLEAN, PLAN_2)
+        expect(res.status).toBe(201)
+        expect(db.tables.incentive_inputs.map((r) => r.plan_id)).toEqual([PLAN_2])
+      })
+
+      it('refuses when the posting plan\'s own month is locked, whatever the others', async () => {
+        const db = setup(admin(), { plans, versions, results: [lockOf('2026-11-01', PLAN_1)] })
+        const res = await post(CLEAN)
         expect(res.status).toBe(422)
         expect(await errorOf(res)).toBe('That month is locked')
         expect(db.tables.incentive_inputs).toHaveLength(0)
+      })
+
+      it('a plan added after January was locked on another can enter January\'s cleanliness; the locked result is untouched', async () => {
+        vi.setSystemTime(new Date('2027-02-15T10:00:00Z'))
+        const late = [planRow(), planRow({ id: PLAN_2, profile_id: OTHER, starts_on: '2027-01-01' })]
+        const lockedJan = { ...lockOf('2027-01-01', PLAN_1), pay: { lines: [], total: 4000 } }
+        const db = setup(admin(), { plans: late, versions, results: [lockedJan] })
+        const res = await post({ ...CLEAN, period: '2027-01' }, PLAN_2)
+        expect(res.status).toBe(201)
+        expect(db.tables.incentive_inputs.map((r) => r.plan_id)).toEqual([PLAN_2])
+        expect(db.tables.incentive_month_results).toEqual([lockedJan])
       })
 
       it('refuses when every plan it would go to is skipped', async () => {

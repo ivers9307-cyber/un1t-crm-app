@@ -15,7 +15,7 @@
 // period. A figure is judged by the terms in force on its quarter's first day (termsDayForPeriod),
 // as scoring reads it; an ended plan still takes the figures of periods inside its span.
 import { checkedWrite } from '@/lib/checked-write'
-import { planState, termsDayForPeriod, periodInSpan } from '@/lib/incentive-periods'
+import { planState, termsDayForPeriod, periodInSpan, nextMonth } from '@/lib/incentive-periods'
 import { loadVersions, currentVersion, loadMonthResults } from '@/lib/incentive-plan-view'
 import { monthEndDay } from '@/lib/incentive-members'
 import { isCountedEvent } from '@/lib/incentive-events'
@@ -282,11 +282,6 @@ async function quarterLockedPlans(db, planIds, quarter) {
 }
 
 const firstOf = (day) => `${String(day).slice(0, 7)}-01`
-const nextMonth = (first) => {
-  const y = Number(first.slice(0, 4))
-  const m = Number(first.slice(5, 7))
-  return m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`
-}
 /** The month a base rise delivered on `day` is first paid in: the month after. */
 const riseStarts = (day) => nextMonth(firstOf(day))
 

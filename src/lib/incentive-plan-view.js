@@ -7,6 +7,7 @@ import { getLocationZone, todayStrIn } from '@/lib/location-time'
 import { logError } from '@/lib/log'
 import { memberCountsOn, monthEndDay } from '@/lib/incentive-members'
 import { inputKey } from '@/lib/incentive-input-keys'
+import { nextMonth } from '@/lib/incentive-periods'
 
 const VERSION_COLUMNS = 'id, plan_id, effective_from, terms, created_by, created_at'
 // A month's stored row: its tier, and once locked its figures and pay (INCPLAN.3), read in place of a live read.
@@ -70,12 +71,6 @@ export async function loadMonthResults(db, planIds) {
     if ((data || []).length < 1000) break
   }
   return out
-}
-
-const nextMonth = (m) => {
-  const y = Number(m.slice(0, 4))
-  const mo = Number(m.slice(5, 7))
-  return mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, '0')}-01`
 }
 
 /** Every month from the plan's start up to, not including, the current month ('YYYY-MM-01'). */

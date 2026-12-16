@@ -81,3 +81,17 @@ export function quarterSpan(plan, key) {
 export function spanMonths(plan, key) {
   return quarterSpan(plan, key)?.months ?? []
 }
+
+/** The first day of the month after the one starting `first` ('YYYY-MM-01' → 'YYYY-MM-01'). */
+export function nextMonth(first) {
+  const y = Number(String(first).slice(0, 4))
+  const m = Number(String(first).slice(5, 7))
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`
+}
+
+/** The quarter after `key` ('YYYY-Qn' → 'YYYY-Qn'). */
+export function nextQuarter(key) {
+  const y = Number(String(key).slice(0, 4))
+  const q = Number(String(key).slice(6))
+  return q === 4 ? `${y + 1}-Q1` : `${y}-Q${q + 1}`
+}

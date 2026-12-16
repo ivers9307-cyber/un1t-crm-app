@@ -84,6 +84,15 @@ export const dayLabel = (day) => `${Number(String(day).slice(8, 10))} ${monthLab
 /** '2027-Q1' → 'Q1 2027'. */
 export const quarterLabel = (key) => `${String(key).slice(5)} ${String(key).slice(0, 4)}`
 
+/** A month-end count a month_figure stands in for, in words (the lock panel, the forms and Needs you). */
+export const MEASURE_WORDS = {
+  qualifying: 'qualifying members',
+  active: 'active members',
+  behind: 'members behind on payment',
+  cancellations: 'cancellations',
+  start_active: 'members at the start of the month',
+}
+
 /**
  * The KPI bonus so far in words: the closed quarters' totals over the quarters the plan covers in the
  * year (`of`: four, or fewer for a plan that started or ended during it), capped; the words name that

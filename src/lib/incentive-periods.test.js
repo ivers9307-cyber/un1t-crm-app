@@ -114,3 +114,13 @@ describe('spanMonths and quarterSpan (INCPLAN.3)', () => {
     expect(quarterSpan(span('2026-06-01'), '2027-Q1')).toEqual({ from: '2027-01-01', to: '2027-03-31', months: ['2027-01-01', '2027-02-01', '2027-03-01'] })
   })
 })
+
+describe('nextMonth and nextQuarter', () => {
+  it('steps a month and a quarter, across the turn of the year', async () => {
+    const { nextMonth, nextQuarter } = await import('./incentive-periods.js')
+    expect(nextMonth('2027-01-01')).toBe('2027-02-01')
+    expect(nextMonth('2027-12-01')).toBe('2028-01-01')
+    expect(nextQuarter('2027-Q2')).toBe('2027-Q3')
+    expect(nextQuarter('2027-Q4')).toBe('2028-Q1')
+  })
+})

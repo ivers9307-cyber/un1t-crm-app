@@ -1,6 +1,7 @@
 // INCPLAN.2 — the pieces of the entered-figures store that the server and the plan page's forms
 // share: how one figure is keyed, and the inputs route's words when a figure already held is sent
-// without a reason. Pure: no imports, so client components can use it too.
+// without a reason. Pure (its one import is the shared words), so client components can use it too.
+import { monthLabel, quarterLabel } from '@shared/incentive-words'
 
 /**
  * The key one entered figure is held under: `kind|location_id|period`, an empty studio for none. A
@@ -39,9 +40,10 @@ export const isWithdrawn = (row) => row?.value?.withdrawn === true
 /** writeInput's 422 when a withdrawal comes without a reason. */
 export const WITHDRAW_REASON_NEEDED = 'Say why it is withdrawn'
 
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-/** '2027-01' or '2027-01-01' → 'January 2027' (as the plan page's monthLabel). */
-export const monthWords = (m) => `${MONTH_NAMES[Number(String(m).slice(5, 7)) - 1]} ${String(m).slice(0, 4)}`
+/** '2027-01' or '2027-01-01' → 'January 2027': the plan page's monthLabel, under the server's name. */
+export const monthWords = monthLabel
+/** '2027-Q1' → 'Q1 2027': the plan page's quarterLabel. */
+export const quarterWords = quarterLabel
 
 /**
  * writeInput's 422 when an entry would change the pay of a locked month. Only the latest locked month

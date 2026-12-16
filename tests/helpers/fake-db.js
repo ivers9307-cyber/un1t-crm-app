@@ -44,6 +44,7 @@ for (const [name, args] of snapshot.functions) {
   if (!functions.has(name)) functions.set(name, [])
   functions.get(name).push(new Set(parseArgs(args).map(([a]) => a)))
 }
+// A no-op until a migration numbered after the snapshot's through_migration exists.
 addPendingMigrations()
 
 /**

@@ -11,20 +11,14 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Lock, LockOpen, CheckCircle2, AlertTriangle, Hourglass, HelpCircle } from 'lucide-react'
 import { Button, Modal } from '@/components/ui'
-import { kpiLabel, monthLabel, quarterLabel, quarterMonths } from './format'
+import { kpiLabel, monthLabel, quarterLabel, quarterMonths, MEASURE_WORDS } from './format'
 import { entryHref } from './NeedsYou'
 
 const isQuarter = (period) => /^\d{4}-Q[1-4]$/.test(period)
 const periodWords = (period) => (isQuarter(period) ? quarterLabel(period) : monthLabel(period))
 
-/** A month-end count a month_figure stands in for, in words. */
-export const MEASURE_WORDS = {
-  qualifying: 'qualifying members',
-  active: 'active members',
-  behind: 'members behind on payment',
-  cancellations: 'cancellations',
-  start_active: 'members at the start of the month',
-}
+// A month-end count a month_figure stands in for, in words: one wording, shared with Needs you.
+export { MEASURE_WORDS }
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** One missing figure (the lock route's `missing`, or a "Needs you" item) in plain words; never a raw key. */

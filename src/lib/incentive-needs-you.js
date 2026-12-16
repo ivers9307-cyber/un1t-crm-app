@@ -13,7 +13,8 @@
 // next (lockItems), and for that month every month-end count its snapshot still misses (month_figure),
 // worked out with monthSnapshot and never stored.
 import { INPUT_KINDS, SHARED_KINDS, latestInputs, loadInputs } from '@/lib/incentive-inputs'
-import { inputKey } from '@/lib/incentive-input-keys'
+import { inputKey, monthWords, quarterWords } from '@/lib/incentive-input-keys'
+import { dayLabel as dayWords, MEASURE_WORDS } from '@shared/incentive-words'
 import { isCountedEvent } from '@/lib/incentive-events'
 import { planQuarters, quarterBounds, quarterKey, spanMonths, loadQuarterResults, quarterMissing } from '@/lib/incentive-quarters'
 import { currentVersion, loadVersions, loadMonthResults, planToday } from '@/lib/incentive-plan-view'
@@ -21,20 +22,16 @@ import { planHoldsPeriod, endedEverywhere, scoreQuarterFromMonths, orgPlans } fr
 import { monthSnapshot } from '@/lib/incentive-month-snapshot'
 import { getLocationZones, todayStrIn } from '@/lib/location-time'
 import { canManagePlans, visiblePlansQuery } from '@/lib/incentive-access'
-import { planState, termsDayForPeriod, periodInSpan } from '@/lib/incentive-periods'
+import { planState, termsDayForPeriod, periodInSpan, nextMonth, nextQuarter } from '@/lib/incentive-periods'
 import { monthEndDay } from '@/lib/incentive-members'
 import { kpiLabel } from '@/components/incentives/format'
 import { logError } from '@/lib/log'
 
 const PAGE = 1000
 const DAY_MS = 86_400_000
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const pad = (n) => String(n).padStart(2, '0')
 
 const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10)
-const monthWords = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`
-const dayWords = (day) => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}`
-const quarterWords = (key) => `${key.slice(5)} ${key.slice(0, 4)}`
 
 const inSpan = periodInSpan
 
@@ -126,16 +123,6 @@ export function needsYouItems({ plan, versions, inputs, today, eventsByLocation 
   return items.sort((a, b) => a.due_since.localeCompare(b.due_since) || a.label.localeCompare(b.label))
 }
 
-const nextMonthFirst = (first) => {
-  const y = Number(first.slice(0, 4))
-  const m = Number(first.slice(5, 7))
-  return m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`
-}
-const nextQuarter = (key) => {
-  const y = Number(key.slice(0, 4))
-  const q = Number(key.slice(6))
-  return q === 4 ? `${y + 1}-Q1` : `${y}-Q${q + 1}`
-}
 
 /**
  * The month and the quarter of ONE organisation that lock next: the earliest period some plan whose
@@ -153,7 +140,7 @@ export function lockCandidates({ plans, lockedMonths, lockedQuarters, zones, now
   const zonesOf = (list) => new Map([...new Set(list.flatMap((p) => p.location_ids || []))].map((loc) => [loc, zones.get(loc)]))
   const start = plans.map((p) => p.starts_on).sort()[0]
   const currentFirst = `${today.slice(0, 7)}-01`
-  for (let m = `${start.slice(0, 7)}-01`; m <= currentFirst; m = nextMonthFirst(m)) {
+  for (let m = `${start.slice(0, 7)}-01`; m <= currentFirst; m = nextMonth(m)) {
     const covering = plans.filter((p) => planHoldsPeriod(p, 'month', m.slice(0, 7)))
     const open = covering.filter((p) => !lockedMonths.has(`${p.id}|${m}`))
     if (open.length === 0) continue
@@ -171,15 +158,6 @@ export function lockCandidates({ plans, lockedMonths, lockedQuarters, zones, now
     break
   }
   return out
-}
-
-/** The month-end counts a month_figure stands in for, in words. */
-const MEASURE_WORDS = {
-  qualifying: 'qualifying members',
-  active: 'active members',
-  behind: 'members behind on payment',
-  cancellations: 'cancellations',
-  start_active: 'members at the month\'s start',
 }
 
 /**

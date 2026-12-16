@@ -13,7 +13,7 @@ import { monthEndDay } from '@/lib/incentive-members'
 import { periodInSpan } from '@/lib/incentive-periods'
 import { loadVersions, loadMonthResults } from '@/lib/incentive-plan-view'
 import { loadInputs, latestInputs } from '@/lib/incentive-inputs'
-import { monthWords } from '@/lib/incentive-input-keys'
+import { monthWords, quarterWords } from '@/lib/incentive-input-keys'
 import { monthSnapshot } from '@/lib/incentive-month-snapshot'
 import { loadPlanMeasures } from '@/lib/incentive-measures'
 import {
@@ -39,7 +39,7 @@ const readTime = () => new Date(Date.now() - READ_SLACK_MS).toISOString()
 // '2027-01' or '2027-01-01' → 'January 2027': in incentive-input-keys.js, which writeInput shares.
 export { monthWords }
 /** '2027-Q1' → 'Q1 2027' (as the plan page's quarterLabel). */
-export const quarterWords = (q) => `${String(q).slice(5)} ${String(q).slice(0, 4)}`
+export { quarterWords }
 
 const refuse = (status, error, extra = {}) => ({ ok: false, status, error, ...extra })
 
