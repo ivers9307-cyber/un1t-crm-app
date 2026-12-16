@@ -1,11 +1,24 @@
 // INCPLAN.3 — the plan's words, one module for the web pages and the phone screens. Unknown is never
 // zero, and nothing names a payout month.
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   NOT_TRACKED, AWAITING, NOT_KNOWN, WORKED_OUT, euro, PERCENT_KPIS, isPercentKpi, formatKpiValue,
   kpiLabel, ENTERED_KPIS, isEnteredKpi, kpiStatusWords, bonusWords, monthLabel, dayLabel, quarterLabel,
-  paidTierWords, planStateLabel, profitCheckWords, quarterTotalWords,
+  paidTierWords, planStateLabel, profitCheckWords, quarterTotalWords, nextTierWords, kpiWaitsOnPerson,
 } from './incentive-words.js'
+
+afterEach(() => { vi.restoreAllMocks() })
+
+describe('euro on an engine whose Intl cannot format', () => {
+  it('importing does not build a formatter, and a throwing Intl falls back to a plain euro sign', async () => {
+    const spy = vi.spyOn(Intl, 'NumberFormat').mockImplementation(() => { throw new RangeError('no currency') })
+    vi.resetModules()
+    const fresh = await import('./incentive-words.js')
+    expect(spy).not.toHaveBeenCalled()
+    expect(fresh.euro(1200)).toBe('€1200')
+    expect(fresh.euro(null)).toBeNull()
+  })
+})
 
 describe('unknown is never zero', () => {
   it('euro gives null for anything that is not a number, and the amount for a known zero', () => {
@@ -80,6 +93,24 @@ describe('periods in words', () => {
     expect(monthLabel('2027-03-01')).toBe('March 2027')
     expect(dayLabel('2027-01-31')).toBe('31 January 2027')
     expect(quarterLabel('2027-Q2')).toBe('Q2 2027')
+  })
+})
+
+describe('nextTierWords', () => {
+  it('not known, top tier, a rise, or nothing more', () => {
+    expect(nextTierWords({ tier: 2, rise: 100 }, null)).toBe(NOT_KNOWN)
+    expect(nextTierWords(null, 3)).toBe('Top tier')
+    expect(nextTierWords({ tier: 2, rise: 100 }, 1)).toBe('+€100.00 a month at Tier 2')
+    expect(nextTierWords({ tier: 2, rise: 0 }, 1)).toBe('Tier 2 adds nothing: the locked part already covers it')
+  })
+})
+
+describe('kpiWaitsOnPerson', () => {
+  it('an entered KPI, or one the terms score pass or fail', () => {
+    expect(kpiWaitsOnPerson({ key: 'coaching' })).toBe(true)
+    expect(kpiWaitsOnPerson({ key: 'churn', direction: 'pass_fail' })).toBe(true)
+    expect(kpiWaitsOnPerson({ key: 'churn', direction: 'lower_better' })).toBe(false)
+    expect(kpiWaitsOnPerson(null)).toBe(false)
   })
 })
 

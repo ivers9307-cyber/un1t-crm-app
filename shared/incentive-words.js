@@ -8,9 +8,19 @@ export const AWAITING = 'Awaiting sign-off'
 export const NOT_KNOWN = 'Not known yet'
 export const WORKED_OUT = "Worked out once the year's quarters are signed off."
 
-const euroFmt = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' })
+// Built on first use, never at module load: this module rides every phone's bundle, and an engine
+// whose Intl cannot make a currency format must not fail the import (mobile/lib/cars-api.js does the same).
+let euroFmt = null
+function formatEuro(n) {
+  try {
+    if (euroFmt === null) euroFmt = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' })
+    return euroFmt.format(n)
+  } catch {
+    return `€${n}`
+  }
+}
 /** Money from the routes is in euro, rounded to the cent. Null is not known, never €0. */
-export const euro = (n) => (typeof n === 'number' && Number.isFinite(n) ? euroFmt.format(n) : null)
+export const euro = (n) => (typeof n === 'number' && Number.isFinite(n) ? formatEuro(n) : null)
 
 // KPIs whose figure is a percentage of something (events and cleanliness included).
 export const PERCENT_KPIS = new Set(['churn', 'trial_conversion', 'attendance', 'arrears', 'cost_control', 'events', 'cleanliness'])
@@ -40,6 +50,12 @@ export const kpiLabel = (key) => KPI_LABELS[key] || key
 // measured KPI is one the CRM could not read.
 export const ENTERED_KPIS = new Set(['coaching', 'communication', 'cleanliness', 'cost_control', 'events'])
 export const isEnteredKpi = (key) => ENTERED_KPIS.has(key)
+/**
+ * Whether a KPI's figure waits on a person (so a null level is "Awaiting sign-off"): one typed in
+ * (ENTERED_KPIS), or one the terms score pass or fail.
+ * @param {{ key?: string, direction?: string }|null|undefined} kpi  the KPI with its terms' direction
+ */
+export const kpiWaitsOnPerson = (kpi) => kpi?.direction === 'pass_fail' || isEnteredKpi(kpi?.key)
 
 /**
  * The status of one KPI cell in words, with a tone the screen colours (never colour alone).
@@ -93,6 +109,18 @@ export function bonusWords(bonusSoFar, { unreadable = false } = {}) {
 export function paidTierWords(tier) {
   if (typeof tier !== 'number') return null
   return tier === 0 ? 'Base' : `Tier ${tier}`
+}
+
+/**
+ * The next tier in words: what it would add a month, the top tier, or not known.
+ * @param {{ tier: number, rise: number }|null} nextTier  nextTierRise()'s answer; null at the top tier
+ * @param {number|null} paidTier  null when not known
+ */
+export function nextTierWords(nextTier, paidTier) {
+  if (typeof paidTier !== 'number') return NOT_KNOWN
+  if (!nextTier) return 'Top tier'
+  if (nextTier.rise > 0) return `+${euro(nextTier.rise)} a month at Tier ${nextTier.tier}`
+  return `Tier ${nextTier.tier} adds nothing: the locked part already covers it`
 }
 
 /** A plan list row's state: "Ends on {day}" while the last day is still to come, "Ended" once it has passed. */

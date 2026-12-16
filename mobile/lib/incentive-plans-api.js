@@ -45,6 +45,25 @@ export async function getPlan(id) {
   throw failure(res, 'Could not load the plan')
 }
 
+// ── The More tile ──────────────────────────────────────────────────
+
+// The person (profile id) whose plans list came back empty in this app run. Most staff have no plan,
+// so the More tab does not read the list again on every focus for them; a fresh app start re-checks,
+// and so does another person signing in.
+let noPlansFor = null
+
+/** Whether this person's plans list is already known to be empty in this app run. */
+export function knownToHaveNoPlans(profileId) {
+  return Boolean(profileId) && noPlansFor === profileId
+}
+
+/** Note a plans list read for this person: remember an empty one, forget it once there is a plan. */
+export function notePlanList(profileId, rows) {
+  if (!profileId) return
+  if (Array.isArray(rows) && rows.length === 0) noPlansFor = profileId
+  else if (noPlansFor === profileId) noPlansFor = null
+}
+
 // ── Pure helpers ───────────────────────────────────────────────────
 
 /**

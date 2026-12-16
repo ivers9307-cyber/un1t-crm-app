@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 vi.mock('./api', () => ({ api: vi.fn() }))
 
 import { api } from './api'
-import { listPlans, getPlan, planTileLabel, planStudios } from './incentive-plans-api'
+import { listPlans, getPlan, planTileLabel, planStudios, knownToHaveNoPlans, notePlanList } from './incentive-plans-api'
 
 const PLAN = '00000000-0000-4000-8000-000000000901'
 const ME = '00000000-0000-4000-8000-000000000101'
@@ -83,6 +83,23 @@ describe('planTileLabel', () => {
     expect(planTileLabel([{ id: PLAN, profile_id: SOMEONE }], ME)).toBe('Plans')
     expect(planTileLabel([{ id: PLAN, profile_id: ME }, { id: 'x', profile_id: SOMEONE }], ME)).toBe('Plans')
     expect(planTileLabel([{ id: PLAN, profile_id: ME }], undefined)).toBe('Plans')
+  })
+})
+
+describe('an empty plans list is remembered for the app run', () => {
+  it('per person, and forgotten once there is a plan', () => {
+    expect(knownToHaveNoPlans(ME)).toBe(false)
+    notePlanList(ME, [])
+    expect(knownToHaveNoPlans(ME)).toBe(true)
+    expect(knownToHaveNoPlans(SOMEONE)).toBe(false)
+    notePlanList(ME, [{ id: PLAN, profile_id: ME }])
+    expect(knownToHaveNoPlans(ME)).toBe(false)
+  })
+  it('no person, nothing remembered; a failed read (no list) is not an empty one', () => {
+    notePlanList(undefined, [])
+    expect(knownToHaveNoPlans(undefined)).toBe(false)
+    notePlanList(SOMEONE, null)
+    expect(knownToHaveNoPlans(SOMEONE)).toBe(false)
   })
 })
 

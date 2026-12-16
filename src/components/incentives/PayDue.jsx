@@ -3,7 +3,7 @@
 // Unknown is never zero: a null figure reads "Not known yet". Once all the year's quarters are locked,
 // the year's KPI bonus is a row of its own, with no month named.
 import { Lock, Hourglass } from 'lucide-react'
-import { euro, monthLabel, NOT_KNOWN } from './format'
+import { euro, monthLabel, NOT_KNOWN, paidTierWords } from './format'
 
 function Chip({ locked }) {
   const Icon = locked ? Lock : Hourglass
@@ -22,11 +22,6 @@ function Amount({ value, noneWhenZero = false }) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return <Unknown />
   if (noneWhenZero && value === 0) return <span className="text-un1t-subtle">None</span>
   return <span>{euro(value)}</span>
-}
-
-function tierWords(tier) {
-  if (tier === null || tier === undefined) return null
-  return tier === 0 ? 'No tier' : `Tier ${tier}`
 }
 
 /** The month's lines by kind: base, tier supplement, and the milestones summed (null if any is unknown). */
@@ -70,7 +65,7 @@ export default function PayDue({ months = [], yearBonusDue = null }) {
         <tbody>
           {months.map((m) => {
             const p = split(m.pay)
-            const tier = tierWords(m.tier)
+            const tier = paidTierWords(m.tier)
             return (
               <tr key={m.month} className="border-b border-un1t-border align-top">
                 <th scope="row" className={`${cell} text-left font-medium text-un1t-text`}>{monthLabel(m.month)}</th>

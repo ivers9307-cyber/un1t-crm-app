@@ -1,5 +1,5 @@
 // INCPLAN.1 — the summary row: pay now, KPI bonus this year, next tier.
-import { euro, NOT_KNOWN, bonusWords } from './format'
+import { euro, NOT_KNOWN, bonusWords, nextTierWords } from './format'
 
 function Stat({ label, children, note }) {
   return (
@@ -45,13 +45,7 @@ export default function PlanSummary({ terms, paidTier, pay, bonusSoFar, nextTier
         {bonus.value}
       </Stat>
       <Stat label="Next tier">
-        {paidTier === null
-          ? NOT_KNOWN
-          : !nextTier
-            ? 'Top tier'
-            : nextTier.rise > 0
-              ? `+${euro(nextTier.rise)} a month at Tier ${nextTier.tier}`
-              : `Tier ${nextTier.tier} adds nothing: the locked part already covers it`}
+        {nextTierWords(nextTier, paidTier)}
       </Stat>
     </dl>
   )

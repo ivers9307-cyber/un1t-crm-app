@@ -12,8 +12,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { View, Text, ScrollView, ActivityIndicator, RefreshControl } from 'react-native'
 import { useLocalSearchParams, Stack } from 'expo-router'
 import {
-  NOT_KNOWN, NOT_TRACKED, WORKED_OUT, euro, formatKpiValue, kpiLabel, isEnteredKpi, kpiStatusWords,
-  bonusWords, paidTierWords, monthLabel, quarterLabel, profitCheckWords, quarterTotalWords,
+  NOT_KNOWN, NOT_TRACKED, WORKED_OUT, euro, formatKpiValue, kpiLabel, kpiWaitsOnPerson, kpiStatusWords,
+  bonusWords, paidTierWords, nextTierWords, monthLabel, quarterLabel, profitCheckWords, quarterTotalWords,
 } from 'shared/incentive-words'
 import { useAuth } from '../../../lib/auth-context'
 import { getPlan, planStudios } from '../../../lib/incentive-plans-api'
@@ -74,15 +74,8 @@ function PayNow({ pay, nextTier, paidTier, unreadable }) {
       <Text className="text-2xl font-extrabold text-un1t-text">{euro(pay?.total) ?? NOT_KNOWN}</Text>
       {lines.length > 0
         ? lines.map((line, index) => <Row key={`${line.kind}:${index}`} label={line.label || ''} value={euro(line.amount) ?? NOT_KNOWN} />)
-        : unreadable ? <Text className="text-xs text-un1t-subtle mt-1">The base could not be read just now: the entered figures could not be read.</Text> : null}
-      <Row
-        label="Next tier"
-        value={paidTier === null || paidTier === undefined
-          ? NOT_KNOWN
-          : !nextTier ? 'Top tier'
-            : nextTier.rise > 0 ? `+${euro(nextTier.rise)} a month at Tier ${nextTier.tier}`
-              : `Tier ${nextTier.tier} adds nothing more`}
-      />
+        : unreadable ? <Text className="text-xs text-un1t-subtle mt-1">{`${NOT_KNOWN}: the entered figures could not be read.`}</Text> : null}
+      <Row label="Next tier" value={nextTierWords(nextTier, paidTier)} />
     </Card>
   )
 }
@@ -104,10 +97,11 @@ function Tiers({ terms, studios, counts, paidTier }) {
   )
 }
 
-function KpiCell({ kpiKey, value, level, unread }) {
+// `kpi` is the KPI with its terms' direction: a pass-or-fail one, like an entered one, waits on a person.
+function KpiCell({ kpi, value, level, unread }) {
   const figure = value && typeof value === 'object' ? value.figure : value
-  const shown = formatKpiValue(kpiKey, figure)
-  const status = kpiStatusWords(level, { entered: !unread && isEnteredKpi(kpiKey) })
+  const shown = formatKpiValue(kpi.key, figure)
+  const status = kpiStatusWords(level, { entered: !unread && kpiWaitsOnPerson(kpi) })
   return (
     <View className="flex-row items-center">
       {shown !== null ? <Text className="text-sm font-medium text-un1t-text mr-2">{shown}</Text> : null}
@@ -118,14 +112,16 @@ function KpiCell({ kpiKey, value, level, unread }) {
 }
 
 // The quarter's KPIs so far: each studio's figure and status for a per-studio KPI, one for a combined one.
-function Kpis({ kpis, studios, unknown }) {
+function Kpis({ kpis, terms, studios, unknown }) {
   if (!Array.isArray(kpis) || kpis.length === 0) return null
+  const termsByKey = new Map((terms?.kpis || []).map((t) => [t.key, t]))
   const eventsUnread = Array.isArray(unknown) && unknown.includes('events')
   return (
     <Card title="KPIs for the quarter so far" note="Provisional until signed off">
       {kpis.map((k) => {
         const unread = k.key === 'events' && eventsUnread
         const perStudio = k.scope === 'per_studio_half'
+        const kpi = { ...(termsByKey.get(k.key) || k), key: k.key }
         return (
           <View key={k.key} className="border-t border-un1t-border pt-2 mt-2">
             <Text className="text-sm font-semibold text-un1t-text">{kpiLabel(k.key)}</Text>
@@ -137,13 +133,13 @@ function Kpis({ kpis, studios, unknown }) {
                   <Text className="text-xs text-un1t-subtle flex-1 mr-2">{studio.name}</Text>
                   {k.key === 'events' && k.values && typeof k.values === 'object' && !(studio.id in k.values)
                     ? <Text className="text-xs text-un1t-subtle">No events this quarter</Text>
-                    : <KpiCell kpiKey={k.key} value={k.values?.[studio.id] ?? null} level={k.level?.[studio.id] ?? null} unread={unread} />}
+                    : <KpiCell kpi={kpi} value={k.values?.[studio.id] ?? null} level={k.level?.[studio.id] ?? null} unread={unread} />}
                 </View>
               ))
             ) : (
               <View className="flex-row justify-between items-center mt-1">
                 <Text className="text-xs text-un1t-subtle flex-1 mr-2">All studios combined</Text>
-                <KpiCell kpiKey={k.key} value={k.values ?? null} level={typeof k.level === 'string' ? k.level : null} unread={unread} />
+                <KpiCell kpi={kpi} value={k.values ?? null} level={typeof k.level === 'string' ? k.level : null} unread={unread} />
               </View>
             )}
             <Row label="Earned so far" value={euro(k.earned) ?? NOT_KNOWN} />
@@ -282,7 +278,7 @@ export default function PlanDetailScreen() {
           <Text className="text-xl font-extrabold text-un1t-text">{bonus.value}</Text>
         </Card>
         <Tiers terms={version?.terms} studios={studios} counts={measures?.byLocation} paidTier={detail.paid_tier} />
-        <Kpis kpis={detail.kpis} studios={studios} unknown={detail.kpis_unknown} />
+        <Kpis kpis={detail.kpis} terms={version?.terms} studios={studios} unknown={detail.kpis_unknown} />
         <PayDue months={detail.months} yearBonusDue={detail.year_bonus_due} />
         {previous ? <Quarters year={previous.year} quarters={previous.quarters} yearBonus={previous.year_bonus} /> : null}
         <Quarters year={detail.year} quarters={detail.quarters} yearBonus={detail.year_bonus} />

@@ -29,6 +29,9 @@ describe('PayDue', () => {
     expect(within(jan).getByText('€500.00')).toBeTruthy()
     expect(within(jan).getByText('€1,600.00')).toBeTruthy()
     expect(within(screen.getByRole('row', { name: /February 2027/ })).getByText('Provisional')).toBeTruthy()
+    // Tier 0 is "Base", as the list and the phone say it.
+    expect(within(screen.getByRole('row', { name: /March 2027/ })).getByText('Base')).toBeTruthy()
+    expect(screen.queryByText('No tier')).toBeNull()
   })
 
   it('says "Not known yet" for a null figure and never shows €0', () => {

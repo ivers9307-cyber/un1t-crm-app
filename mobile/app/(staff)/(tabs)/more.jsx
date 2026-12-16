@@ -23,7 +23,7 @@ import { getPendingApprovals } from '../../../lib/approvals-api'
 import { approvalsBadgeCount } from '../../../lib/approvals'
 import { listInboxIssues } from '../../../lib/issues-api'
 import { listInvoices } from '../../../lib/invoices-api'
-import { listPlans, planTileLabel } from '../../../lib/incentive-plans-api'
+import { listPlans, planTileLabel, knownToHaveNoPlans, notePlanList } from '../../../lib/incentive-plans-api'
 import { accountingLanding, ACCOUNTING_ROUTES } from '../../../lib/accounting'
 import { buildSummary } from '../../../lib/build-info'
 import { useBiometricLock } from '../../../lib/biometric-lock'
@@ -143,12 +143,16 @@ export default function More() {
   }, [profile, activeLocation]))
 
   // INCPLAN.3 — the plan tile shows only when the person has a plan to see (GET /api/incentive-plans
-  // decides which). Best-effort: a failed read hides the tile rather than showing an empty screen.
+  // decides which). Best-effort: a failed read keeps what was shown. An empty list is remembered for
+  // the app run (knownToHaveNoPlans), so a person with no plan is not read again on every focus.
   const [planLabel, setPlanLabel] = useState(null)
   useFocusEffect(useCallback(() => {
-    if (!profile?.id) return
+    if (!profile?.id || knownToHaveNoPlans(profile.id)) return
     let alive = true
-    listPlans().then((rows) => { if (alive) setPlanLabel(planTileLabel(rows, profile.id)) }).catch(() => {})
+    listPlans().then((rows) => {
+      notePlanList(profile.id, rows)
+      if (alive) setPlanLabel(planTileLabel(rows, profile.id))
+    }).catch(() => {})
     return () => { alive = false }
   }, [profile?.id]))
 

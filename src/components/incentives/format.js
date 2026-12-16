@@ -8,7 +8,7 @@ import { kpiStatusWords } from '@shared/incentive-words'
 
 export {
   NOT_TRACKED, AWAITING, NOT_KNOWN, WORKED_OUT, euro, PERCENT_KPIS, isPercentKpi, formatKpiValue,
-  KPI_LABELS, kpiLabel, ENTERED_KPIS, isEnteredKpi, kpiStatusWords, monthLabel, dayLabel, quarterLabel,
+  KPI_LABELS, kpiLabel, ENTERED_KPIS, isEnteredKpi, kpiWaitsOnPerson, nextTierWords, kpiStatusWords, monthLabel, dayLabel, quarterLabel,
   bonusWords, paidTierWords, planStateLabel, profitCheckWords, quarterTotalWords,
 } from '@shared/incentive-words'
 

@@ -489,7 +489,7 @@ const COINCIDENTAL = {
   'shared/incentive-words.js::src/lib/list-health-trend.js':
     '`monthLabel` twice, unrelated: the list health trend labels a chart month; incentive-words says a plan\'s month (\'January 2027\'). No contract binds them.',
   'shared/incentive-words.js::src/lib/roster-email.js':
-    '`monthLabel` twice, unrelated: the roster email names the rota\'s month from a month start; incentive-words says a plan\'s month. No contract binds them.',
+    '`monthLabel` twice, the same output (\'September 2026\' from a month start) in an unrelated domain: the roster email names the rota\'s month, incentive-words a plan\'s month. No contract binds them.',
   'shared/zoned-time.js::src/lib/tz-time.js':
     '`DEFAULT_TZ` and `nextLocalMidnightMs` twice BY IDENTITY: tz-time is a renaming shim (`export { isValidZone as ' +
     'isValidTz, … } from \'@shared/zoned-time\'`), so it cannot be a `reexport` pair (that mode requires every shared ' +
