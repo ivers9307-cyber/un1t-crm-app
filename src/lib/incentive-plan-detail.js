@@ -57,15 +57,50 @@ const nextMonth = (m) => {
   return mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, '0')}-01`
 }
 
+/** A locked month's stored pay, field by field: `{ lines: [{ kind, label, amount }], total }`. */
+function storedPay(pay) {
+  if (!pay || typeof pay !== 'object') return null
+  const num = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : null)
+  return {
+    lines: Array.isArray(pay.lines)
+      ? pay.lines.map((l) => ({ kind: l?.kind ?? null, label: l?.label ?? null, amount: num(l?.amount) }))
+      : [],
+    total: num(pay.total),
+  }
+}
+
+/**
+ * What a month pays (monthPayDue) on the terms in force on its last day: its base (with a base rise
+ * delivered before it), its paid tier's supplement and the debt milestones due in it. Null (unknown,
+ * never 0) when the entered figures it needs could not be read: the base rise when those terms have
+ * one, the milestones' dates when they have debt.
+ * @param {{ rawInputs: object[]|null, latest: Map|null, zone: string|undefined, termsAt: Function }} ctx
+ */
+function monthPay(month, paidTier, lockedSupplement, { rawInputs, latest, zone, termsAt, onError }) {
+  const t = termsAt(monthEndDay(month))
+  if (latest === null && (t.base_rise || t.debt)) return null
+  let milestonesConfirmed = []
+  if (t.debt && rawInputs !== null) {
+    try {
+      if (rawInputs.some((r) => r.kind === 'debt_milestone') && !zone) throw new Error('plan zone not read')
+      milestonesConfirmed = confirmedMilestones(rawInputs, t, zone)
+    } catch (err) {
+      onError(err)
+      return null
+    }
+  }
+  return monthPayDue(t, { month, paidTier, lockedSupplement, baseRise: latest === null ? null : baseRiseFrom(latest), milestonesConfirmed })
+}
+
 /**
  * Pay due month by month for the year the page leads with, up to the current month and inside the
  * plan's span. A locked month is its stored row as it was locked (tier reached and pay), never worked
  * out again; any other month is provisional: the tier its month end reached (the live tier so far for
- * the current month) and the pay its paid tier gives (monthPayDue, on the terms in force on its last
- * day). A paid tier that depends on an unknown earlier month end is unknown, and so is a pay whose
- * figures could not be read (`pay: null`), never 0.
+ * the current month) and what its paid tier pays (monthPay). A paid tier that depends on an unknown
+ * earlier month end is unknown, and so is a pay whose figures could not be read (`pay: null`), never 0.
+ * The current month's pay is `currentPay`, the same figure as the page's `pay`.
  */
-function payDueMonths({ plan, year, currentMonth, results, history, reached, liveReached, termsAt, latest, milestones }) {
+function payDueMonths({ plan, year, currentMonth, currentPay, results, history, reached, liveReached, payCtx }) {
   const stored = new Map((results || []).filter((r) => r.status === 'locked').map((r) => [String(r.month).slice(0, 10), r]))
   const yearFirst = `${year}-01-01`
   const start = firstOf(plan.starts_on) > yearFirst ? firstOf(plan.starts_on) : yearFirst
@@ -77,20 +112,17 @@ function payDueMonths({ plan, year, currentMonth, results, history, reached, liv
   for (let m = start; m <= last; m = nextMonth(m)) {
     const row = stored.get(m)
     if (row) {
-      out.push({ month: m, status: 'locked', tier: row.tier ?? null, pay: row.pay ?? null })
+      out.push({ month: m, status: 'locked', tier: row.tier ?? null, pay: storedPay(row.pay) })
+      continue
+    }
+    if (m === currentMonth) {
+      out.push({ month: m, status: 'provisional', tier: liveReached ?? null, pay: currentPay })
       continue
     }
     const h = (history || []).find((e) => String(e.month).slice(0, 7) === m.slice(0, 7))
     const unknownBefore = pastOrder.some((p) => p < m && reached[p] === null)
     const paidTier = unknownBefore || !h ? null : h.paidTier
-    const tier = m === currentMonth ? (liveReached ?? null) : (reached[m] ?? null)
-    let pay = null
-    if (latest !== null && milestones !== null) {
-      pay = monthPayDue(termsAt(monthEndDay(m)), {
-        month: m, paidTier, lockedSupplement: h?.lockedSupplement ?? 0, baseRise: baseRiseFrom(latest), milestonesConfirmed: milestones,
-      })
-    }
-    out.push({ month: m, status: 'provisional', tier, pay })
+    out.push({ month: m, status: 'provisional', tier: reached[m] ?? null, pay: monthPay(m, paidTier, h?.lockedSupplement ?? 0, payCtx) })
   }
   return out
 }
@@ -158,21 +190,19 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
     ?? (plan.starts_on > today ? await scoreQuarter(db, plan, versions, latest, quarterKey(today), { today, measures }) : null)
 
   const baseRise = baseRiseFrom(latest)
-  const pay = payFor(terms, paidTier, lockedSupplement, month, latest)
-  // Milestones dated in the plan's zone; a zone or an entry time that could not be read leaves the
-  // provisional months' pay unknown when there is a milestone to date.
-  let milestones = null
-  if (rawInputs !== null) {
-    try {
-      const anyMilestone = rawInputs.some((r) => r.kind === 'debt_milestone')
-      if (anyMilestone && !zones.has(plan.location_ids[0])) throw new Error('plan zone not read')
-      milestones = confirmedMilestones(rawInputs, terms, zones.get(plan.location_ids[0]))
-    } catch (err) {
-      logError('incentive-plans', 'milestone dates read failed', { err, plan_id: plan.id })
-    }
+  // One figure for this month's pay: the page's `pay` and the pay due list's current month are the same
+  // monthPayDue result (a milestone due this month is in both). `base` and `supplement` are its lines.
+  const payCtx = {
+    rawInputs, latest, zone: zones.get(plan.location_ids[0]), termsAt,
+    onError: (err) => logError('incentive-plans', 'milestone dates read failed', { err, plan_id: plan.id }),
   }
+  const currentPay = monthPay(month, paidTier, lockedSupplement, payCtx)
+  const lineOf = (kind) => currentPay?.lines.find((l) => l.kind === kind)?.amount ?? null
+  const pay = currentPay
+    ? { base: lineOf('base'), supplement: lineOf('tier'), total: currentPay.total, lines: currentPay.lines }
+    : { ...payFor(terms, paidTier, lockedSupplement, month, latest), total: null, lines: null }
   const months = payDueMonths({
-    plan, year: year.year, currentMonth: month, results, history, reached, liveReached, termsAt, latest, milestones,
+    plan, year: year.year, currentMonth: month, currentPay, results, history, reached, liveReached, payCtx,
   })
   // The year's KPI bonus, due once all four of its quarters are locked: this year's, else last year's.
   const yearBonusDue = year.year_bonus_due !== null && year.year_bonus_due !== undefined

@@ -267,6 +267,12 @@ const unreadQuarter = (key) => ({
   profit_gate: { passed: null }, churn_by_month: null, events: null, unknown: ['results'],
 })
 
+/** A quarter not locked, shown without being scored (last year's, after March): status only. */
+const unscoredQuarter = (key, today) => ({
+  key, closed: quarterBounds(key).to < today, status: 'provisional', locked_at: null, terms_from: null, kpis: [], quarter_total: null,
+  profit_gate: { passed: null }, churn_by_month: null, events: null, unknown: [],
+})
+
 /**
  * A year's quarters (leadYear's, unless `year` is given) and the KPI bonus so far: bonusSoFar over the
  * CLOSED quarters, on the terms in force today (or on the year's last day, for a past year); the year's
@@ -278,13 +284,16 @@ const unreadQuarter = (key) => ({
  * read when not given; `quarterResults: null` means they could not be read, and then a closed quarter
  * is unknown (status null, no total), never a live guess.
  * The year before is scored too, as `previous_year`, until this year's Q1 is locked: last year's
- * quarters and its bonus stay on the page until then. Throws when the plan's terms or inputs cannot be
+ * quarters and its bonus stay on the page until then. From January to March (this year has no closed
+ * quarter yet) last year's unlocked quarters are scored live, as in stage 2; after that last year comes
+ * from its stored rows only (`storedOnly`), and a quarter not locked shows as 'provisional' with no
+ * total and no read. Throws when the plan's terms or inputs cannot be
  * read, unless the caller passes them (`inputs: null` = unreadable).
  * `closedOnly` skips the open quarter (the list); `measures` is the open quarter's read, already made;
  * `previous: false` skips the year before.
  */
 export async function scoreYear(db, plan, {
-  today, year, versions, inputs, measures, closedOnly = false, quarterResults, monthResults, previous = true,
+  today, year, versions, inputs, measures, closedOnly = false, quarterResults, monthResults, previous = true, storedOnly = false,
 } = {}) {
   const allVersions = versions ?? await loadVersions(db, [plan.id])
   const latest = inputs !== undefined ? inputs : latestInputs(await loadInputs(db, [plan.id]))
@@ -302,6 +311,10 @@ export async function scoreYear(db, plan, {
     }
     if (q.closed && qRows === null) {
       quarters.push(unreadQuarter(q.key))
+      continue
+    }
+    if (storedOnly) {
+      quarters.push(unscoredQuarter(q.key, today))
       continue
     }
     let read
@@ -330,6 +343,7 @@ export async function scoreYear(db, plan, {
   if (year === undefined && previous && !lockedRow(`${y}-Q1`) && plan.starts_on <= `${y - 1}-12-31`) {
     const prev = await scoreYear(db, plan, {
       today, year: y - 1, versions: allVersions, inputs: latest, closedOnly, quarterResults: qRows, monthResults: mRows,
+      storedOnly: closed.length > 0,
     })
     before = { year: y - 1, quarters: prev.quarters, bonus_so_far: prev.bonus_so_far, year_bonus: prev.year_bonus, year_bonus_due: prev.year_bonus_due }
   }

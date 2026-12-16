@@ -15,15 +15,16 @@
 import { INPUT_KINDS, SHARED_KINDS, latestInputs, loadInputs } from '@/lib/incentive-inputs'
 import { inputKey } from '@/lib/incentive-input-keys'
 import { isCountedEvent } from '@/lib/incentive-events'
-import { planQuarters, quarterBounds, quarterKey, quarterMonthsInSpan, loadQuarterResults } from '@/lib/incentive-quarters'
+import { planQuarters, quarterBounds, quarterKey, quarterMonthsInSpan, loadQuarterResults, quarterMissing } from '@/lib/incentive-quarters'
 import { currentVersion, loadVersions, loadMonthResults, planToday } from '@/lib/incentive-plan-view'
-import { planHoldsPeriod, endedEverywhere } from '@/lib/incentive-locks'
+import { planHoldsPeriod, endedEverywhere, scoreQuarterFromMonths } from '@/lib/incentive-locks'
 import { monthSnapshot } from '@/lib/incentive-month-snapshot'
 import { getLocationZones } from '@/lib/location-time'
 import { canManagePlans, visiblePlansQuery } from '@/lib/incentive-access'
 import { planState, termsDayForPeriod } from '@/lib/incentive-periods'
 import { monthEndDay } from '@/lib/incentive-members'
 import { kpiLabel } from '@/components/incentives/format'
+import { logError } from '@/lib/log'
 
 const PAGE = 1000
 const DAY_MS = 86_400_000
@@ -182,14 +183,17 @@ const MEASURE_WORDS = {
 
 /**
  * The lock items of one organisation, from lockCandidates and the next month's snapshots (one per
- * open plan, in the same order): each month-end count a snapshot misses, and "Lock <month>" only when
- * no snapshot misses anything and each has a tier and a pay to store (what the lock asks).
- * "Lock <quarter>" once its months are locked. A lock item names the first open plan, whose page has
- * the lock; it stands for every plan of the organisation.
+ * open plan, in the same order): each month-end count a snapshot misses (naming the plan's person),
+ * and "Lock <month>" only when no snapshot misses anything and each has a tier and a pay to store
+ * (what the lock asks). "Lock <quarter>" once its months are locked and nothing its lock scores is
+ * missing (`quarterMissing`, one list per open plan, as quarterMissing() gives it); the figures to
+ * enter for it are the quarter's own items (needsYouItems). A lock item names the first open plan,
+ * whose page has the lock; it stands for every plan of the organisation.
  */
-export function lockItems({ organizationId, candidates, snapshots = [], studioNames = {} }) {
+export function lockItems({ organizationId, candidates, snapshots = [], quarterMissing: qMissing = [], studioNames = {}, personNames = {} }) {
   const items = []
   const studio = (loc) => studioNames[loc] || 'a studio'
+  const person = (plan) => personNames[plan.profile_id] || 'a plan'
   const { month, quarter } = candidates
   if (month) {
     const dueSince = addDays(month.last, 1)
@@ -202,7 +206,7 @@ export function lockItems({ organizationId, candidates, snapshots = [], studioNa
         if (m.kind !== 'month_figure') continue
         items.push({
           plan_id: plan.id, kind: 'month_figure', location_id: m.location_id, period: month.period, measure: m.measure,
-          label: `Month-end figure, ${MEASURE_WORDS[m.measure] || m.measure}, ${studio(m.location_id)}, ${monthWords(month.period)}`,
+          label: `Month-end figure, ${person(plan)}, ${MEASURE_WORDS[m.measure] || m.measure}, ${studio(m.location_id)}, ${monthWords(month.period)}`,
           due_since: dueSince,
         })
       }
@@ -214,7 +218,8 @@ export function lockItems({ organizationId, candidates, snapshots = [], studioNa
       })
     }
   }
-  if (quarter) {
+  const quarterReady = quarter && quarter.plans.every((_, i) => Array.isArray(qMissing[i]) && qMissing[i].length === 0)
+  if (quarterReady) {
     items.push({
       plan_id: quarter.plans[0].id, organization_id: organizationId, kind: 'lock_quarter', location_id: null, period: quarter.period,
       label: `Lock ${quarterWords(quarter.period)}`, due_since: addDays(quarter.last, 1),
@@ -240,6 +245,18 @@ async function readEvents(db, plan, today) {
     if ((data || []).length < PAGE) break
   }
   return out
+}
+
+async function readPersonNames(db, ids) {
+  const names = {}
+  if (ids.length === 0) return names
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db.from('profiles').select('id, full_name').in('id', ids).order('id').range(from, from + PAGE - 1)
+    if (error) throw new Error(`plan holder names read failed: ${error.message || error}`)
+    for (const p of data || []) names[p.id] = p.full_name
+    if ((data || []).length < PAGE) break
+  }
+  return names
 }
 
 async function readStudioNames(db, ids) {
@@ -270,17 +287,18 @@ export async function loadNeedsYou(db, user) {
   if (live.length === 0) return []
 
   const ids = live.map((x) => x.plan.id)
-  const [versions, rows, names] = await Promise.all([
+  const [versions, rows, names, people] = await Promise.all([
     loadVersions(db, ids),
     loadInputs(db, ids),
     readStudioNames(db, [...new Set(live.flatMap((x) => x.plan.location_ids || []))]),
+    readPersonNames(db, [...new Set(live.map((x) => x.plan.profile_id))]),
   ])
   const rowsByPlan = new Map(ids.map((id) => [id, []]))
   for (const r of rows) rowsByPlan.get(r.plan_id)?.push(r)
 
   const seen = new Set()
   const out = []
-  out.push(...await loadLockItems(db, live, { versions, rows, names }))
+  out.push(...await loadLockItems(db, live, { versions, rows, names, people }))
   for (const { plan, today } of live) {
     const wantsEvents = versions.some((v) => v.plan_id === plan.id && (v.terms?.kpis || []).some((k) => k.key === 'events'))
     const eventsByLocation = wantsEvents ? await readEvents(db, plan, today) : {}
@@ -307,7 +325,7 @@ export async function loadNeedsYou(db, user) {
  * quarters and their studios' clocks once, and works out snapshots only for the one month per
  * organisation that can lock next (lockCandidates), never storing them. Throws when a read fails.
  */
-async function loadLockItems(db, live, { versions, rows, names }) {
+async function loadLockItems(db, live, { versions, rows, names, people }) {
   const nowMs = Date.now()
   const plans = live.map((x) => x.plan)
   const ids = plans.map((p) => p.id)
@@ -319,6 +337,7 @@ async function loadLockItems(db, live, { versions, rows, names }) {
   const lockedMonths = new Set(monthRows.filter((r) => r.status === 'locked').map((r) => `${r.plan_id}|${String(r.month).slice(0, 10)}`))
   const lockedQuarters = new Set(quarterRows.filter((r) => r.status === 'locked').map((r) => `${r.plan_id}|${r.quarter}`))
   const today = live.map((x) => x.today).sort().at(-1)
+  const todayOf = new Map(live.map((x) => [x.plan.id, x.today]))
   const items = []
   for (const orgId of [...new Set(plans.map((p) => p.organization_id))].sort()) {
     const orgPlans = plans.filter((p) => p.organization_id === orgId)
@@ -328,7 +347,24 @@ async function loadLockItems(db, live, { versions, rows, names }) {
         versions, inputs: rows, results: monthRows, zones,
       })))
       : []
-    items.push(...lockItems({ organizationId: orgId, candidates, snapshots, studioNames: names }))
+    // The quarter scored as its lock will score it, only once its months are locked (lockCandidates).
+    // A read that fails holds the lock back (the lock would refuse it too); it never fails the list.
+    const quarterLacks = candidates.quarter
+      ? await Promise.all(candidates.quarter.plans.map(async (plan) => {
+        try {
+          const scored = await scoreQuarterFromMonths(db, plan, {
+            quarter: candidates.quarter.period, monthRows, versions, inputs: rows, today: todayOf.get(plan.id), nowMs,
+          })
+          return quarterMissing(scored, plan.location_ids)
+        } catch (err) {
+          logError('incentive-needs-you', 'quarter read failed', { err, plan_id: plan.id })
+          return [{ kind: 'read', location_id: null }]
+        }
+      }))
+      : []
+    items.push(...lockItems({
+      organizationId: orgId, candidates, snapshots, quarterMissing: quarterLacks, studioNames: names, personNames: people,
+    }))
   }
   return items
 }

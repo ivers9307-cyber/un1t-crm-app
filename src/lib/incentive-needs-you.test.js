@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/lib/incentive-month-snapshot', () => ({ monthSnapshot: vi.fn() }))
+vi.mock('@/lib/incentive-locks', async () => {
+  const actual = await vi.importActual('@/lib/incentive-locks')
+  return { ...actual, scoreQuarterFromMonths: vi.fn() }
+})
 
 import { monthSnapshot } from '@/lib/incentive-month-snapshot'
+import { scoreQuarterFromMonths } from '@/lib/incentive-locks'
 import { createFakeDb } from '../../tests/helpers/fake-db.js'
 import { latestInputs } from '@/lib/incentive-inputs'
 import { needsYouItems, loadNeedsYou } from './incentive-needs-you.js'
@@ -166,9 +171,13 @@ describe('needsYouItems', () => {
 
 // A month with every figure: nothing missing, a tier and a pay to store.
 const fullSnapshot = (month) => ({ month, missing: [], tierReached: 0, paidTier: 0, pay: { lines: [], total: 1000 } })
+// A quarter with every figure its lock scores.
+const fullQuarter = (key) => ({ key, kpis: [], unknown: [], profit_gate: { passed: true }, quarter_total: 500 })
 beforeEach(() => {
   monthSnapshot.mockReset()
   monthSnapshot.mockImplementation(async (_db, _plan, month) => fullSnapshot(month))
+  scoreQuarterFromMonths.mockReset()
+  scoreQuarterFromMonths.mockImplementation(async (_db, _plan, { quarter }) => fullQuarter(quarter))
 })
 
 describe('loadNeedsYou', () => {
@@ -272,6 +281,7 @@ describe('loadNeedsYou, the locks (INCPLAN.3)', () => {
       race_events: [],
       incentive_month_results: [],
       incentive_quarter_results: [],
+      profiles: [{ id: rid(101), full_name: 'Test Person' }, { id: rid(102), full_name: 'Other Person' }],
       ...two,
       ...extra,
     },
@@ -308,7 +318,7 @@ describe('loadNeedsYou, the locks (INCPLAN.3)', () => {
     expect(locks(items)).toEqual([])
     const fig = items.filter((i) => i.kind === 'month_figure')
     expect(fig).toEqual([expect.objectContaining({ plan_id: PLAN, location_id: B, period: '2027-01', measure: 'qualifying', due_since: '2027-02-01' })])
-    expect(fig[0].label).toBe('Month-end figure, qualifying members, Studio B, January 2027')
+    expect(fig[0].label).toBe('Month-end figure, Test Person, qualifying members, Studio B, January 2027')
   })
 
   it('a missing monthly KPI also holds the lock (its own item asks for it)', async () => {
@@ -342,6 +352,19 @@ describe('loadNeedsYou, the locks (INCPLAN.3)', () => {
       incentive_quarter_results: [lockedQuarter(PLAN, '2027-Q1'), lockedQuarter(PLAN_2, '2027-Q1')],
     }
     expect(locks(await withToday('2027-04-01', () => loadNeedsYou(dbWith(locked), adminUser)))).toEqual([])
+  })
+
+  it('holds "Lock Q1" back while a figure its lock scores is missing, and asks for that figure instead', async () => {
+    const months = { incentive_month_results: [PLAN, PLAN_2].flatMap((p) => ['2027-01-01', '2027-02-01', '2027-03-01'].map((m) => lockedMonth(p, m))) }
+    scoreQuarterFromMonths.mockImplementation(async (_db, p, { quarter }) => (p.id === PLAN_2
+      ? { ...fullQuarter(quarter), profit_gate: { passed: null }, quarter_total: null }
+      : fullQuarter(quarter)))
+    const items = await withToday('2027-04-01', () => loadNeedsYou(dbWith(months), adminUser))
+    expect(locks(items)).toEqual([])
+    expect(find(items, 'profit_gate', '2027-Q1')).toBeTruthy()
+    // A read that fails holds it back too, and the list still answers.
+    scoreQuarterFromMonths.mockRejectedValue(new Error('boom'))
+    expect(locks(await withToday('2027-04-01', () => loadNeedsYou(dbWith(months), adminUser)))).toEqual([])
   })
 
   it('throws when the stored results cannot be read', async () => {

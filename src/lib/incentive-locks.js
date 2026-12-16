@@ -194,6 +194,20 @@ export async function lockMonth(db, { user, orgId, month, nowMs = Date.now() }) 
 }
 
 /**
+ * A quarter scored as its lock scores it: churn and arrears from the locked months' stored figures
+ * (storedMonthMeasures), attendance, trial conversion and events live, pinned to the quarter. Needs you
+ * uses it to hold "Lock <quarter>" back while a figure is missing. Throws when the live measures read fails.
+ * @param {{ quarter: string, monthRows: object[], versions: object[], inputs: object[], today: string, nowMs?: number }} args
+ *   versions and inputs (RAW rows) may hold other plans' rows.
+ */
+export async function scoreQuarterFromMonths(db, plan, { quarter, monthRows, versions, inputs, today, nowMs = Date.now() }) {
+  const live = await loadPlanMeasures(db, plan, { quarter, nowMs })
+  const measures = withStoredMonths(live, storedMonthMeasures(plan, monthRows, quarter))
+  return scoreQuarter(db, plan, versions.filter((v) => v.plan_id === plan.id),
+    latestInputs(inputs.filter((r) => r.plan_id === plan.id)), quarter, { today, measures })
+}
+
+/**
  * Lock a quarter for every plan of the organisation that holds it and is not locked yet. Its churn
  * and arrears come from the three locked months' stored figures (entered counts included);
  * attendance, trial conversion and events are read live, pinned to the quarter.
@@ -224,11 +238,9 @@ export async function lockQuarter(db, { user, orgId, quarter, nowMs = Date.now()
   const unread = []
   const rows = []
   for (const plan of open) {
-    const planInputs = inputs.filter((r) => r.plan_id === plan.id)
-    const live = await loadPlanMeasures(db, plan, { quarter, nowMs })
-    const measures = withStoredMonths(live, storedMonthMeasures(plan, monthRows, quarter))
-    const today = todayStrIn(zones.get(plan.location_ids[0]), nowMs)
-    const scored = await scoreQuarter(db, plan, versions.filter((v) => v.plan_id === plan.id), latestInputs(planInputs), quarter, { today, measures })
+    const scored = await scoreQuarterFromMonths(db, plan, {
+      quarter, monthRows, versions, inputs, today: todayStrIn(zones.get(plan.location_ids[0]), nowMs), nowMs,
+    })
     const lacking = quarterMissing(scored, plan.location_ids)
     // A read that failed is not a figure to enter: it is tried again.
     for (const m of lacking) (m.kind === 'read' ? unread : missing).push({ plan_id: plan.id, ...m })
