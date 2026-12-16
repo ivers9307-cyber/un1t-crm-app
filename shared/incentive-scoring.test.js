@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   LEVEL_PAYOUT, kpiLevel, kpiEarned, quarterScore, yearBonus, tierReached, tierHistory,
+  eventsLevel, costControlLevel, communicationQuarter, meanOrNull, bonusSoFar, debtMilestones, DEBT_STEP,
 } from './incentive-scoring'
 
 const A = '00000000-0000-0000-0000-00000000000a'
@@ -212,5 +213,79 @@ describe('tierHistory', () => {
   it('accepts first-of-month dates', () => {
     const h = tierHistory(terms, [m('2027-01-01', 1), m('2027-02-01', 1)])
     expect(paidOf(h)).toEqual([0, 1])
+  })
+})
+
+describe('entered KPIs and quarter rules', () => {
+  const k = { key: 'x', weight: 0.8, scope: 'combined', direction: 'higher_better', threshold: 10, target: 25, stretch: 50 }
+  const eventsKpi = { key: 'events', weight: 0.2, scope: 'combined', direction: 'higher_better', threshold: 10, target: 25, stretch: 50 }
+  const small = { kpi_max: 1000, kpis: [eventsKpi, k] }
+
+  it('kpiLevel accepts a precomputed level', () => {
+    expect(kpiLevel(k, { level: 'target' })).toBe('target')
+    expect(kpiLevel(k, { level: null })).toBe(null)
+  })
+
+  it('eventsLevel', () => {
+    expect(eventsLevel(k, [{ sales: 100, cost: null }, { sales: 100, cost: 50 }])).toEqual({ level: null, figure: null })
+    expect(eventsLevel(k, [{ sales: 100, cost: 120 }]).level).toBe('none')
+    expect(eventsLevel(k, [{ sales: 100, cost: 80 }, { sales: 100, cost: 60 }])).toEqual({ level: 'target', figure: 30 })
+    expect(eventsLevel(k, [{ sales: 0, cost: 0 }])).toEqual({ level: 'threshold', figure: null })
+  })
+
+  it('costControlLevel', () => {
+    const c = { ...k, target: 90, stretch: 100 }
+    expect(costControlLevel(c, null)).toEqual({ level: null, figure: null })
+    expect(costControlLevel(c, { on_time_pct: 100, late_flagged: false, staff_costs_within_plan: true }).level).toBe('none')
+    expect(costControlLevel(c, { on_time_pct: 100, late_flagged: true, staff_costs_within_plan: false }).level).toBe('none')
+    expect(costControlLevel(c, { on_time_pct: 90, late_flagged: true, staff_costs_within_plan: true })).toEqual({ level: 'target', figure: 90 })
+  })
+
+  it('communicationQuarter', () => {
+    expect(communicationQuarter([true, null, false])).toBe(false)
+    expect(communicationQuarter([true, true])).toBe(null)
+    expect(communicationQuarter([true, true, null])).toBe(null)
+    expect(communicationQuarter([true, true, true])).toBe(true)
+  })
+
+  it('meanOrNull', () => {
+    expect(meanOrNull([])).toBe(null)
+    expect(meanOrNull([10, null])).toBe(null)
+    expect(meanOrNull([10, 20])).toBe(15)
+  })
+
+  it('quarterScore leftOut scales the remaining weights up', () => {
+    const r = quarterScore(small, { x: 30 }, { profitGatePassed: true, leftOut: ['events'] })
+    expect(r.byKpi.events).toBeUndefined()
+    expect(r.total).toBeCloseTo(1000)
+  })
+
+  it('quarterScore per-studio events: omitted studio gives its share away, null stays unknown', () => {
+    const ev = { ...eventsKpi, scope: 'per_studio_half' }
+    const t = { kpi_max: 1000, kpis: [ev, k] }
+    const omitted = quarterScore(t, { events: { [A]: 30 }, x: 30 }, { profitGatePassed: true })
+    expect(omitted.byKpi.events.earned).toBe(200)
+    expect(omitted.total).toBe(1000)
+    const unknown = quarterScore(t, { events: { [A]: 30, [B]: null }, x: 30 }, { profitGatePassed: true })
+    expect(unknown.byKpi.events.earned).toBe(null)
+    expect(unknown.total).toBe(null)
+  })
+
+  it('bonusSoFar', () => {
+    expect(bonusSoFar({ kpi_max: 1200 }, [800])).toEqual({ amount: 200, quarters: 1 })
+    expect(bonusSoFar({ kpi_max: 1200 }, [800, null]).amount).toBe(null)
+    expect(bonusSoFar({ kpi_max: 1200 }, [])).toEqual({ amount: null, quarters: 0 })
+    expect(bonusSoFar({ kpi_max: 1200 }, [2000, 2000, 2000, 2000]).amount).toBe(1200)
+  })
+
+  it('debtMilestones', () => {
+    const t = { debt: { milestones: 3, per_milestone: 100 } }
+    expect(DEBT_STEP).toBe(0.1)
+    expect(debtMilestones(t, { opening: 1000, balances: [850], confirmed: [1] })).toEqual({ reached: [1], confirmed: [1], earned: 100 })
+    const later = debtMilestones(t, { opening: 1000, balances: [850, 990], confirmed: [1, 9] })
+    expect(later.confirmed).toEqual([1])
+    expect(later.earned).toBe(100)
+    expect(debtMilestones(t, { opening: null, balances: [850], confirmed: [1] })).toEqual({ reached: [], confirmed: [], earned: null })
+    expect(debtMilestones({}, { opening: 1000, balances: [], confirmed: [] }).earned).toBe(null)
   })
 })
