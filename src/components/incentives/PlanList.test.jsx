@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, cleanup } from '@testing-library/react'
+
 
 vi.mock('next/link', () => ({ default: ({ children, href }) => <a href={href}>{children}</a> }))
 
 import PlanList, { planStateLabel } from './PlanList'
+
+afterEach(cleanup)
 
 const row = (over = {}) => ({
   id: 'p1', person_name: 'Test Person', role_label: 'Head coach', status: 'active', state: 'active', ends_on: null,

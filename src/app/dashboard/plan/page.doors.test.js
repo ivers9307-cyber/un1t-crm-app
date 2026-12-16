@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // INCPLAN.1 — the page doors: a plan the caller may not see is the normal not-found; the settings
 // page sends a non-admin home and never reads a plan.
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { cleanup } from '@testing-library/react'
 
 const notFound = vi.fn(() => { throw new Error('NOT_FOUND') })
 const redirect = vi.fn((to) => { throw new Error(`REDIRECT:${to}`) })
@@ -24,6 +25,7 @@ vi.mock('@/components/incentives/IncentivePlansAdmin', () => ({ default: () => n
 const ID = '11111111-1111-4111-8111-111111111111'
 const plansTable = (data) => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data, error: null }) }) }) })
 
+afterEach(cleanup)
 beforeEach(() => { vi.clearAllMocks(); getCurrentUser.mockResolvedValue({ id: 'u1' }) })
 
 describe('plan/[id] page', () => {
