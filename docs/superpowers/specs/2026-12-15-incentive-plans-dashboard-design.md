@@ -134,5 +134,9 @@ Component layout within the CRM's own UI primitives, route names, the JSON schem
 
 ## Open
 
-- Whether regular class-pack users count as members. The GM plan and Richard's head coach document say no; the general manager's later version of the head coach plan says they may "when agreed upon". Both plans share one member count, so it needs one answer. Built as **no** unless he says otherwise; yes adds a list of people an admin approves.
-- The profit minimum and the opening debt figure. Neither blocks stage 1.
+Answered by the owner on 2026-12-16:
+
+- Class-pack users do not count as members; the stage 1 count stands (no approved-list of exceptions).
+- The profit minimum is not decided yet. It is entered on the profit gate form when decided; until then the gate is "not entered" and pay that depends on it is unknown.
+- The opening debt figure is entered on the debt form once the accountant confirms the 31 December 2026 figure.
+- The six owner calls are confirmed.
