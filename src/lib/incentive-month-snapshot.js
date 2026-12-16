@@ -23,6 +23,9 @@ export const MONTH_FIGURE_FIELDS = {
   qualifying: 'qualifying', active: 'active', behind: 'behind', cancellations: 'cancellations', start_active: 'startActive',
 }
 
+// The count each rate is out of, and its numerator (figures fields).
+const RATE_DENOMINATOR = { churn: { num: 'cancellations', field: 'startActive' }, arrears: { num: 'behind', field: 'active' } }
+
 // As monthFigures works a rate out: two decimals, null with no denominator.
 const pct = (num, den) => (den > 0 ? Math.round((num / den) * 10000) / 100 : null)
 
@@ -88,7 +91,7 @@ export async function monthSnapshot(db, plan, month, { versions, inputs, results
     const f = await monthFigures(db, loc, month, { zone: zoneOf.get(loc) })
     const out = {
       qualifying: f.qualifying, churnPct: f.churnPct, arrearsPct: f.arrearsPct, active: f.active, behind: f.behind,
-      cancellations: f.cancellations, startActive: f.startActive, entered: [],
+      cancellations: f.cancellations, startActive: f.startActive, entered: [], notApplicable: [],
     }
     for (const [measure, field] of Object.entries(MONTH_FIGURE_FIELDS)) {
       if (out[field] !== null) continue
@@ -114,14 +117,20 @@ export async function monthSnapshot(db, plan, month, { versions, inputs, results
       if (needs && !scored.has(needs)) continue
       if (f[field] === null) missing.push({ kind: 'month_figure', location_id: loc, measure })
     }
-    // Every count known but no rate: nobody to divide by (no members at the month's start, or none
-    // active at its end). Named as such; no entry can clear it.
-    if (scored.has('churn') && f.cancellations !== null && f.startActive !== null && f.churnPct === null) {
-      missing.push({ kind: 'month_figure', location_id: loc, measure: 'start_active', zero: true })
-    }
-    if (scored.has('arrears') && f.behind !== null && f.active !== null && f.arrearsPct === null) {
-      missing.push({ kind: 'month_figure', location_id: loc, measure: 'active', zero: true })
-    }
+  }
+  // Every count known and nobody to divide by (no members at the month's start, or none active at its
+  // end) is a known fact, not a missing figure: the rate stays null, marked `notApplicable`, and never
+  // blocks the lock. A per-studio KPI goes by the studio's own count; a combined one by the pooled count
+  // (n/a only when every studio's is known and they add up to 0).
+  for (const kpi of kpiTerms.kpis || []) {
+    const den = RATE_DENOMINATOR[kpi.key]
+    if (!den) continue
+    const known = (loc) => figures[loc][den.num] !== null && figures[loc][den.field] !== null
+    const zeroAt = kpi.scope === 'per_studio_half'
+      ? plan.location_ids.filter((loc) => known(loc) && figures[loc][den.field] === 0)
+      : (plan.location_ids.every(known) && plan.location_ids.reduce((sum, loc) => sum + figures[loc][den.field], 0) === 0
+        ? plan.location_ids : [])
+    for (const loc of zeroAt) figures[loc].notApplicable.push(kpi.key)
   }
 
   const kpis = {}

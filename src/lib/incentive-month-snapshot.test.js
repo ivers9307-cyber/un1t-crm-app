@@ -284,6 +284,37 @@ describe('monthSnapshot', () => {
     })
   })
 
+  describe('a studio with nobody to divide by', () => {
+    // LOC had no members the day before January; everything was read.
+    const zeroStart = () => ({
+      ...members(),
+      member_days: [...roster(LOC, '2027-01-31', 30), ...roster(LOC2, '2026-12-31', 15, 500), ...roster(LOC2, '2027-01-31', 15, 500)],
+      incentive_inputs: januaryKpis,
+    })
+
+    it('is not missing: its churn is null and marked not applicable, and the month has nothing missing', async () => {
+      const snap = await monthSnapshot(dbWith(zeroStart()), plan, '2027-01-01', { zones })
+      expect(snap.figures[LOC]).toMatchObject({ startActive: 0, cancellations: 0, churnPct: null, notApplicable: ['churn'] })
+      expect(snap.figures[LOC2]).toMatchObject({ churnPct: 0, notApplicable: [] })
+      expect(snap.missing).toEqual([])
+    })
+
+    it('for a combined KPI, is not applicable only when the pooled count is 0', async () => {
+      const combined = { ...TERMS, kpis: TERMS.kpis.map((k) => (k.key === 'churn' ? { ...k, scope: 'combined' } : k)) }
+      const pooled = await monthSnapshot(dbWith({ ...zeroStart(), incentive_plan_versions: [version({ terms: combined })] }), plan, '2027-01-01', { zones })
+      expect(pooled.figures[LOC].notApplicable).toEqual([])
+      expect(pooled.missing).toEqual([])
+      const none = await monthSnapshot(dbWith({
+        ...zeroStart(),
+        member_days: [...roster(LOC, '2027-01-31', 30), ...roster(LOC2, '2027-01-31', 15, 500)],
+        incentive_plan_versions: [version({ terms: combined })],
+      }), plan, '2027-01-01', { zones })
+      expect(none.figures[LOC].notApplicable).toEqual(['churn'])
+      expect(none.figures[LOC2].notApplicable).toEqual(['churn'])
+      expect(none.missing).toEqual([])
+    })
+  })
+
   it('throws when the member record cannot be read', async () => {
     const db = dbWith({ ...members(), incentive_inputs: januaryKpis }, { member_days: { select: { message: 'boom' } } })
     await expect(monthSnapshot(db, plan, '2027-01-01', { zones })).rejects.toThrow()
