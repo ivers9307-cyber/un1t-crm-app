@@ -248,3 +248,111 @@ export async function scoreYear(db, plan, { today, year, versions, inputs, measu
     previous_year: previous,
   }
 }
+
+// INCPLAN.3 — a quarter's lock reads its member-based KPIs from the three LOCKED months, not live.
+
+/** The months of a quarter ('YYYY-MM-01') that fall inside the plan's span. */
+export function quarterMonthsInSpan(plan, key) {
+  return quarterBounds(key).months
+    .filter((m) => monthEndDay(m) >= plan.starts_on && (!plan.ends_on || m <= plan.ends_on))
+}
+
+const meanOf = (values) => (values.length > 0 && values.every((v) => typeof v === 'number')
+  ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 100) / 100 : null)
+
+/**
+ * The member-based measures (churn and arrears: their rates and raw monthly counts) of a quarter,
+ * from the plan's stored month rows (`figures.figures[studio]`, as the month lock stores them), in
+ * the shape loadPlanMeasures gives them, so scoreQuarter scores what the months locked on, entered
+ * counts included. Only the quarter's months inside the plan's span count. A month with no locked
+ * row, or a count it does not hold, leaves the figure null (unknown, never zero), exactly as the
+ * live read would; such months are listed in `unlocked`.
+ * @param {{ id: string, location_ids: string[], starts_on: string, ends_on?: string|null }} plan
+ * @param {Array<{ plan_id: string, month: string, status: string, figures: object }>} monthRows
+ * @param {string} key 'YYYY-Qn'
+ * @returns {{ byLocation: Record<string, { churnPct: number|null, arrearsPct: number|null, counts: { churn: object[]|null, arrears: object[]|null } }>, unlocked: string[] }}
+ */
+export function storedMonthMeasures(plan, monthRows, key) {
+  const months = quarterMonthsInSpan(plan, key)
+  const locked = new Map((monthRows || [])
+    .filter((r) => r.plan_id === plan.id && r.status === 'locked')
+    .map((r) => [String(r.month).slice(0, 10), r]))
+  const unlocked = months.filter((m) => !locked.has(m))
+  const byLocation = {}
+  for (const loc of plan.location_ids) {
+    const figs = months.map((m) => locked.get(m)?.figures?.figures?.[loc] ?? null)
+    const perMonth = (pick) => {
+      const parts = figs.map((f) => (f ? pick(f) : null))
+      return parts.length > 0 && parts.every((p) => p !== null) ? parts : null
+    }
+    const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+    byLocation[loc] = {
+      churnPct: meanOf(figs.map((f) => num(f?.churnPct))),
+      arrearsPct: meanOf(figs.map((f) => num(f?.arrearsPct))),
+      counts: {
+        churn: perMonth((f) => (num(f.cancellations) !== null && num(f.startActive) > 0 ? { num: f.cancellations, den: f.startActive } : null)),
+        arrears: perMonth((f) => (num(f.behind) !== null && num(f.active) > 0 ? { num: f.behind, den: f.active } : null)),
+      },
+    }
+  }
+  return { byLocation, unlocked }
+}
+
+/**
+ * A live loadPlanMeasures read with its member-based figures replaced by the stored months'
+ * (storedMonthMeasures): attendance and trial conversion stay live, and a failed live member read
+ * no longer counts as unknown, since the stored months answer for it.
+ */
+export function withStoredMonths(live, stored) {
+  const byLocation = {}
+  for (const [loc, s] of Object.entries(stored.byLocation)) {
+    const l = live?.byLocation?.[loc] ?? {}
+    byLocation[loc] = {
+      ...l,
+      churnPct: s.churnPct,
+      arrearsPct: s.arrearsPct,
+      counts: { ...(l.counts ?? {}), churn: s.counts.churn, arrears: s.counts.arrears },
+    }
+  }
+  return { ...live, byLocation, unknown: (live?.unknown ?? []).filter((u) => !String(u).startsWith('members:')) }
+}
+
+/**
+ * What a quarter lock still lacks, from scoreQuarter's result: every read it reports unknown, every
+ * scored KPI value that is null (per studio where the KPI is per studio), and the profit gate.
+ * @returns {Array<{ kind: string, location_id: string|null, measure?: string }>}
+ */
+export function quarterMissing(scored, locationIds) {
+  const out = []
+  for (const u of scored.unknown || []) out.push({ kind: 'read', location_id: null, measure: u })
+  // A value worked out elsewhere (events, cost control) is unknown when its level is null. Only the
+  // events KPI leaves a studio out (a studio that held no event): its share goes to the other.
+  const unknownValue = (kpi, v) => v === null || (v === undefined && kpi.key !== 'events')
+    || (typeof v === 'object' && v !== null && 'level' in v && v.level === null)
+  for (const kpi of scored.kpis || []) {
+    if (kpi.left_out) continue
+    if (kpi.scope === 'per_studio_half') {
+      for (const loc of locationIds) if (unknownValue(kpi, kpi.values?.[loc])) out.push({ kind: kpi.key, location_id: loc })
+    } else if (unknownValue(kpi, kpi.values ?? null)) {
+      out.push({ kind: kpi.key, location_id: null })
+    }
+  }
+  if (scored.profit_gate?.passed === null || scored.profit_gate?.passed === undefined) out.push({ kind: 'profit_gate', location_id: null })
+  if (out.length === 0 && (scored.quarter_total === null || scored.quarter_total === undefined)) out.push({ kind: 'total', location_id: null })
+  return out
+}
+
+/**
+ * What a quarter lock stores as `figures`: the terms it was scored on, each KPI's values, levels and
+ * earnings, the total and whether the profit gate passed. Never the profit figures themselves or an
+ * event's sales (a plan holder never sees them).
+ */
+export function quarterLockFigures(scored) {
+  return {
+    key: scored.key,
+    terms_from: scored.terms_from,
+    kpis: scored.kpis,
+    quarter_total: scored.quarter_total,
+    profit_gate: { passed: scored.profit_gate?.passed ?? null },
+  }
+}

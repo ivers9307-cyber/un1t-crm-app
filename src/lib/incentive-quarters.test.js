@@ -11,7 +11,7 @@ import { quarterEvents } from '@/lib/incentive-events'
 import { latestInputs } from '@/lib/incentive-inputs'
 import { createFakeDb } from '../../tests/helpers/fake-db.js'
 import {
-  quarterKey, quarterBounds, planQuarters, enteredValues, scoreQuarter, scoreYear,
+  quarterKey, quarterBounds, planQuarters, enteredValues, scoreQuarter, scoreYear, storedMonthMeasures, withStoredMonths,
 } from './incentive-quarters.js'
 
 // Made-up ids and round figures.
@@ -263,5 +263,45 @@ describe('scoreYear', () => {
   it('throws when the plan\'s inputs cannot be read (the caller decides what unknown means)', async () => {
     const db = createFakeDb({ tables: { incentive_plan_versions: [version(EIGHT, '2026-01-01')] }, errors: { incentive_inputs: { select: { message: 'boom' } } } })
     await expect(scoreYear(db, plan, { today: '2026-05-10' })).rejects.toThrow(/inputs/)
+  })
+})
+
+describe('storedMonthMeasures (INCPLAN.3)', () => {
+  const A = '00000000-0000-4000-8000-0000000000a1'
+  const B = '00000000-0000-4000-8000-0000000000a2'
+  const P = '00000000-0000-4000-8000-000000000201'
+  const fig = (over = {}) => ({ cancellations: 1, startActive: 50, churnPct: 2, behind: 5, active: 50, arrearsPct: 10, ...over })
+  const row = (month, figs, status = 'locked') => ({ plan_id: P, month, status, figures: { figures: figs } })
+
+  it('takes churn and arrears from the locked months, an entered count included', () => {
+    const plan = { id: P, location_ids: [A, B], starts_on: '2027-01-01', ends_on: null }
+    const rows = [
+      row('2027-01-01', { [A]: fig(), [B]: fig() }),
+      // The member record failed for B in February; the count was entered, and the month stored it.
+      row('2027-02-01', { [A]: fig(), [B]: fig({ cancellations: 2, churnPct: 4 }) }),
+      row('2027-03-01', { [A]: fig(), [B]: fig() }),
+    ]
+    const out = storedMonthMeasures(plan, rows, '2027-Q1')
+    expect(out.unlocked).toEqual([])
+    expect(out.byLocation[B].churnPct).toBe(2.67)
+    expect(out.byLocation[B].counts.churn).toEqual([{ num: 1, den: 50 }, { num: 2, den: 50 }, { num: 1, den: 50 }])
+    expect(out.byLocation[A].arrearsPct).toBe(10)
+  })
+
+  it('counts only the months inside the plan\'s span, and names a month not locked', () => {
+    const plan = { id: P, location_ids: [A], starts_on: '2027-02-10', ends_on: null }
+    const rows = [row('2027-02-01', { [A]: fig() }), row('2027-03-01', { [A]: fig() }, 'provisional')]
+    const out = storedMonthMeasures(plan, rows, '2027-Q1')
+    expect(out.unlocked).toEqual(['2027-03-01'])
+    expect(out.byLocation[A].churnPct).toBeNull()
+    expect(out.byLocation[A].counts.churn).toBeNull()
+  })
+
+  it('withStoredMonths keeps the live attendance and drops the live member unknowns', () => {
+    const live = { byLocation: { [A]: { attendancePct: 60, counts: { attendance: { num: 6, den: 10 }, churn: null } } }, unknown: ['members:x:2027-01', 'attendance:y'] }
+    const stored = { byLocation: { [A]: { churnPct: 2, arrearsPct: 0, counts: { churn: [{ num: 1, den: 50 }], arrears: null } } } }
+    const out = withStoredMonths(live, stored)
+    expect(out.byLocation[A]).toMatchObject({ attendancePct: 60, churnPct: 2, counts: { attendance: { num: 6, den: 10 }, churn: [{ num: 1, den: 50 }] } })
+    expect(out.unknown).toEqual(['attendance:y'])
   })
 })

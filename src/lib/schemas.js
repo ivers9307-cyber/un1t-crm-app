@@ -814,6 +814,18 @@ const incentiveFigure = z.number().finite().min(0).max(1000000000)
 const incentivePct = z.number().finite().min(0).max(100)
 const quarterPeriod = z.string().regex(/^\d{4}-Q[1-4]$/, 'Use YYYY-Qn')
 const monthPeriod = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM')
+// INCPLAN.3 — lock or reopen a month or a quarter for every plan of an organisation.
+export const incentiveLockSchema = z.strictObject({
+  organization_id: uuidLike,
+  kind: z.enum(['month', 'quarter']),
+  period: z.string(),
+  action: z.enum(['lock', 'reopen']),
+  reason: z.string().trim().max(500).optional(),
+}).superRefine((b, ctx) => {
+  const ok = b.kind === 'month' ? /^\d{4}-(0[1-9]|1[0-2])$/.test(b.period) : /^\d{4}-Q[1-4]$/.test(b.period)
+  if (!ok) ctx.addIssue({ code: 'custom', path: ['period'], message: b.kind === 'month' ? 'Use YYYY-MM' : 'Use YYYY-Qn' })
+})
+
 const incentiveInputBase = {
   location_id: uuidLike.nullable().optional(),
   reason: z.string().trim().min(1).max(500).optional(),

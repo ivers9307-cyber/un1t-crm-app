@@ -26,9 +26,10 @@
 // Seed rows are checked for column names but need not fill every column.
 
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
-import { cleanSelectString, splitTopLevel } from '../../scripts/check-select-columns.mjs'
+import { cleanSelectString, splitTopLevel, applyMigrationSql, splitSqlStatements } from '../../scripts/check-select-columns.mjs'
+import { migrationNumber } from '../../scripts/lib/schema-snapshot.mjs'
 import { ilikeMatches } from '../../src/lib/like-escape.test-helpers.js'
 import { parseArgs } from '../../scripts/lib/db-types.mjs'
 
@@ -42,6 +43,44 @@ const functions = new Map()
 for (const [name, args] of snapshot.functions) {
   if (!functions.has(name)) functions.set(name, [])
   functions.get(name).push(new Set(parseArgs(args).map(([a]) => a)))
+}
+addPendingMigrations()
+
+/**
+ * A migration is written before it is applied, and only an applied one is in the snapshot. The
+ * migrations numbered after it (as check:schema-snapshot reports them) add their new tables, columns
+ * and public functions here, so the code and tests for an unapplied migration run against it. Their
+ * columns are taken as nullable with a default (the replay reads names only) and their foreign keys
+ * are not followed by an embed; every name the snapshot holds keeps its captured shape.
+ */
+function addPendingMigrations() {
+  const dir = path.resolve(import.meta.dirname, '../../supabase/migrations')
+  const files = readdirSync(dir).filter((f) => f.endsWith('.sql'))
+    .filter((f) => { const n = migrationNumber(f); return n !== null && n > snapshot.through_migration }).sort()
+  if (files.length === 0) return
+  const schema = new Map(Object.entries(snapshot.relations).map(([t, r]) => [t, new Set(r.columns.map((c) => c[0]))]))
+  for (const f of files) {
+    const sql = readFileSync(path.join(dir, f), 'utf8')
+    applyMigrationSql(sql, schema)
+    for (const stmt of splitSqlStatements(sql)) {
+      const flat = stmt.replace(/\s+/g, ' ').trim()
+      const m = /^CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:"?public"?\s*\.\s*)?"?(\w+)"?\s*\(/i.exec(flat)
+      if (!m || /^CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+"?(?!public\b)\w+"?\s*\./i.test(flat)) continue
+      let depth = 0
+      let end = m[0].length - 1
+      for (; end < flat.length; end++) {
+        if (flat[end] === '(') depth++
+        else if (flat[end] === ')' && --depth === 0) break
+      }
+      if (!functions.has(m[1])) functions.set(m[1], [])
+      functions.get(m[1]).push(new Set(parseArgs(flat.slice(m[0].length, end)).map(([a]) => a)))
+    }
+  }
+  for (const [t, cols] of schema) {
+    const rel = snapshot.relations[t] ??= { kind: 'table', rls: true, columns: [] }
+    const have = new Set(rel.columns.map((c) => c[0]))
+    for (const c of cols) if (!have.has(c)) rel.columns.push([c, c === 'id' ? 'uuid' : 'unknown', true, true])
+  }
 }
 
 export class FakeDbSchemaError extends Error {
