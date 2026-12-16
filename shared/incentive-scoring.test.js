@@ -228,7 +228,9 @@ describe('entered KPIs and quarter rules', () => {
 
   it('eventsLevel', () => {
     expect(eventsLevel(k, [{ sales: 100, cost: null }, { sales: 100, cost: 50 }])).toEqual({ level: null, figure: null })
-    expect(eventsLevel(k, [{ sales: 100, cost: 120 }]).level).toBe('none')
+    expect(eventsLevel(k, [{ sales: 100, cost: 120 }])).toEqual({ level: 'none', figure: null })
+    expect(eventsLevel(k, [{ sales: 100, cost: 85 }])).toEqual({ level: 'threshold', figure: 15 })
+    expect(eventsLevel(k, [{ sales: 100, cost: 40 }, { sales: 100, cost: 60 }])).toEqual({ level: 'stretch', figure: 50 })
     expect(eventsLevel(k, [{ sales: 100, cost: 80 }, { sales: 100, cost: 60 }])).toEqual({ level: 'target', figure: 30 })
     expect(eventsLevel(k, [{ sales: 0, cost: 0 }])).toEqual({ level: 'threshold', figure: null })
   })
