@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 vi.mock('./api', () => ({ api: vi.fn() }))
 
 import { api } from './api'
-import { listPlans, getPlan, planTileLabel, planStudios, knownToHaveNoPlans, notePlanList } from './incentive-plans-api'
+import { listPlans, getPlan, planTileLabel, planStudios, knownToHaveNoPlans, notePlanList, planTileFor, shownPlanLabel } from './incentive-plans-api'
 
 const PLAN = '00000000-0000-4000-8000-000000000901'
 const ME = '00000000-0000-4000-8000-000000000101'
@@ -100,6 +100,25 @@ describe('an empty plans list is remembered for the app run', () => {
     expect(knownToHaveNoPlans(undefined)).toBe(false)
     notePlanList(SOMEONE, null)
     expect(knownToHaveNoPlans(SOMEONE)).toBe(false)
+  })
+})
+
+describe('the tile belongs to the person it was read for', () => {
+  const C = '00000000-0000-4000-8000-000000000103'
+  it('shown for person A; the profile switches in place to someone known to have no plan: no tile', () => {
+    const tile = planTileFor([{ id: PLAN, profile_id: ME }], ME)
+    expect(shownPlanLabel(tile, ME)).toBe('My plan')
+    notePlanList(C, [])
+    expect(knownToHaveNoPlans(C)).toBe(true)
+    expect(shownPlanLabel(tile, C)).toBeNull()
+    // Switching back shows A's tile again until A's list is read anew.
+    expect(shownPlanLabel(tile, ME)).toBe('My plan')
+  })
+  it('no person or no plans: no tile', () => {
+    expect(planTileFor([], ME)).toBeNull()
+    expect(planTileFor([{ id: PLAN, profile_id: ME }], undefined)).toBeNull()
+    expect(shownPlanLabel(null, ME)).toBeNull()
+    expect(shownPlanLabel({ profileId: ME, label: 'My plan' }, undefined)).toBeNull()
   })
 })
 

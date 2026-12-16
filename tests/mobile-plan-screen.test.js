@@ -103,8 +103,12 @@ describe('INCPLAN.3 — phone plan screens', () => {
 
   it('the More tile opens /plan only when the plans list is not empty, and the stack registers the folder', () => {
     const more = stripComments(readFileSync(path.join(ROOT, 'mobile/app/(staff)/(tabs)/more.jsx'), 'utf8'), 'more.jsx')
-    expect(more).toMatch(/import \{ listPlans, planTileLabel, knownToHaveNoPlans, notePlanList \} from '\.\.\/\.\.\/\.\.\/lib\/incentive-plans-api'/)
+    expect(more).toMatch(/import \{ listPlans, knownToHaveNoPlans, notePlanList, planTileFor, shownPlanLabel \} from '\.\.\/\.\.\/\.\.\/lib\/incentive-plans-api'/)
     expect(more).toMatch(/if \(planLabel\) tiles\.push\(\{ key: 'plan',[^\n]*label: planLabel,[^\n]*router\.push\('\/plan'\)/)
+    // The label shown is only ever the signed-in person's own (shownPlanLabel), cleared before any read.
+    expect(more).toMatch(/const planLabel = shownPlanLabel\(planTile, profile\?\.id\)/)
+    expect(more).toMatch(/if \(!profile\?\.id \|\| knownToHaveNoPlans\(profile\.id\)\) \{ setPlanTile\(null\); return \}/)
+    expect(more).not.toMatch(/setPlanLabel/)
     const layout = stripComments(readFileSync(path.join(ROOT, 'mobile/app/(staff)/_layout.jsx'), 'utf8'), '_layout.jsx')
     expect(layout).toMatch(/<Stack\.Screen name="plan" options=\{\{ headerShown: false \}\} \/>/)
   })

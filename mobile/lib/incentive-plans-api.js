@@ -64,6 +64,27 @@ export function notePlanList(profileId, rows) {
   else if (noPlansFor === profileId) noPlansFor = null
 }
 
+/**
+ * The More tile as read for one person: its label and whose it is. Null for no tile.
+ * @returns {{ profileId: string, label: string }|null}
+ */
+export function planTileFor(rows, profileId) {
+  const label = planTileLabel(rows, profileId)
+  return label && profileId ? { profileId, label } : null
+}
+
+/**
+ * The tile's label to show now: only when it was read for the person signed in now, and that person
+ * is not known to have no plan. A tile read for someone else (the profile changed in place) is never shown.
+ * @param {{ profileId: string, label: string }|null|undefined} tile
+ * @param {string|undefined} profileId
+ * @returns {string|null}
+ */
+export function shownPlanLabel(tile, profileId) {
+  if (!tile || !profileId || tile.profileId !== profileId || knownToHaveNoPlans(profileId)) return null
+  return tile.label
+}
+
 // ── Pure helpers ───────────────────────────────────────────────────
 
 /**
