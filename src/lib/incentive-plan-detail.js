@@ -129,6 +129,9 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
     locked_supplement: roundCents(lockedSupplement),
     // The current quarter's KPIs and total; every quarter of the year, and the bonus so far.
     kpis: current?.kpis ?? [],
+    // What could not be read for those KPIs ('events', 'measures', 'inputs'): an events KPI whose
+    // events were not read is "Not tracked yet", never "Awaiting sign-off".
+    kpis_unknown: current?.unknown ?? [],
     quarter_total: current?.quarter_total ?? null,
     // The year the quarters belong to; from January to March also the year before, with its bonus
     // ("worked out once the year's quarters are signed off").
@@ -187,6 +190,10 @@ export async function loadPlanList(db, plans) {
       paid_tier: null,
       provisional_pay: null,
       bonus_so_far: null,
+      // How many quarters the bonus so far is over (0: none closed yet), and whether it could not be
+      // read, so the list says "Starts after the first quarter" or "Not known yet", never a guess.
+      bonus_quarters: null,
+      bonus_unreadable: false,
     }
     if (version) {
       const month = `${today.slice(0, 7)}-01`
@@ -204,9 +211,13 @@ export async function loadPlanList(db, plans) {
         try {
           const year = await scoreYear(db, plan, { today, versions: planVersions, inputs: latest, closedOnly: true })
           row.bonus_so_far = year.bonus_so_far.amount
+          row.bonus_quarters = year.bonus_so_far.quarters
         } catch (err) {
           logError('incentive-plans', 'bonus so far read failed', { err, plan_id: plan.id })
+          row.bonus_unreadable = true
         }
+      } else {
+        row.bonus_unreadable = true
       }
     }
     data.push(row)

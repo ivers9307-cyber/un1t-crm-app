@@ -108,9 +108,31 @@ describe('needsYouItems', () => {
     expect(find(items, 'cleanliness', '2027-02')).toBeUndefined()
   })
 
-  it('has none for an ended plan', () => {
-    expect(run({ plan: plan({ status: 'ended', ends_on: '2026-12-01' }) })).toEqual([])
-    expect(run({ plan: plan({ ends_on: '2026-12-31' }), today: '2027-02-01' })).toEqual([])
+  it('keeps asking an ended plan for its periods inside the span, and nothing after it', () => {
+    const debt = { milestones: 2, target: 1000 }
+    for (const p of [plan({ ends_on: '2026-12-31' }), plan({ status: 'ended', ends_on: '2026-12-31' })]) {
+      const items = run({ plan: p, versions: [version(PLAN, '2026-10-01', terms({ debt }))], today: '2027-01-05' })
+      expect(find(items, 'cleanliness', '2026-12')).toMatchObject({ due_since: '2027-01-01' })
+      expect(find(items, 'coaching', '2026-Q4', A)).toBeTruthy()
+      expect(find(items, 'profit_gate', '2026-Q4')).toBeTruthy()
+      expect(items.some((i) => i.period >= '2027')).toBe(false)
+      // A plan-wide figure: the route no longer takes one for an ended plan.
+      expect(find(items, 'debt_opening', 'plan')).toBeUndefined()
+    }
+    expect(run({ plan: plan({ status: 'ended', ends_on: null }) })).toEqual([])
+  })
+
+  it('lists what the quarter\'s first-day terms score, when a version starts mid-quarter', () => {
+    // From 1 November cleanliness is per studio and coaching gone: Q4 keeps October's terms.
+    const nov = terms({ kpis: KPIS.filter((k) => k.key !== 'coaching').map((k) => (k.key === 'cleanliness' ? { ...k, scope: 'per_studio_half' } : k)) })
+    const versions = [version(PLAN, '2026-10-01', terms(), 1), version(PLAN, '2026-11-01', nov, 2)]
+    const items = run({ versions, today: '2027-01-05' })
+    expect(find(items, 'cleanliness', '2026-11')).toBeTruthy()
+    expect(find(items, 'cleanliness', '2026-11', A)).toBeUndefined()
+    expect(find(items, 'coaching', '2026-Q4', A)).toBeTruthy()
+    const events = { [A]: [{ id: rid(805), name: 'Test Race', race_date: '2026-12-05', host_id: null, status: 'published' }] }
+    const noEvents = terms({ kpis: KPIS.filter((k) => k.key !== 'events') })
+    expect(find(run({ versions: [version(PLAN, '2026-10-01', terms(), 1), version(PLAN, '2026-11-01', noEvents, 2)], events, today: '2027-01-05' }), 'event_cost', `event:${rid(805)}`, A)).toBeTruthy()
   })
 
   it('still asks for an ending plan', () => {
@@ -202,6 +224,13 @@ describe('loadNeedsYou', () => {
     expect(clean(await withToday('2027-02-01', () => loadNeedsYou(dbWith(otherOrg), both)))).toHaveLength(2)
     const otherSet = { ...otherOrg, incentive_plans: [planRow(), planRow({ id: PLAN_2, location_ids: [A] })] }
     expect(clean(await withToday('2027-02-01', () => loadNeedsYou(dbWith(otherSet), adminUser)))).toHaveLength(2)
+  })
+
+  it('still lists December for a plan that ended on 31 December', async () => {
+    const ended = { incentive_plans: [planRow({ status: 'ended', ends_on: '2026-12-31' })] }
+    const items = await withToday('2027-01-05', () => loadNeedsYou(dbWith(ended), adminUser))
+    expect(find(items, 'cleanliness', '2026-12')).toBeTruthy()
+    expect(find(items, 'coaching', '2026-Q4', A)).toBeTruthy()
   })
 
   it('asks for the cost of an event read from race_events', async () => {

@@ -829,7 +829,8 @@ export const incentiveInputSchema = z.discriminatedUnion('kind', [
     on_time_pct: incentivePct, late_flagged: z.boolean(), staff_costs_within_plan: z.boolean(),
   }),
   incentiveInputKind('event_cost', z.string().regex(/^event:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, 'Use event:<id>'), { cost: incentiveFigure }),
-  incentiveInputKind('profit_gate', quarterPeriod, { minimum: incentiveFigure, result: incentiveFigure }),
+  // A loss is a negative result; the minimum is never below 0.
+  incentiveInputKind('profit_gate', quarterPeriod, { minimum: incentiveFigure, result: z.number().finite().min(-1000000000).max(1000000000) }),
   incentiveInputKind('debt_opening', z.literal('plan'), { amount: incentiveFigure }),
   incentiveInputKind('debt_balance', realIsoDate, { amount: incentiveFigure }),
   incentiveInputKind('debt_milestone', z.string().regex(/^m[1-9]\d{0,2}$/, 'Use m<n>'), {

@@ -8,7 +8,7 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
 
-import { CleanlinessForm, PassFailForm, ProfitGateForm, EventCostForm, REASON_NEEDED } from './InputForms'
+import { CleanlinessForm, PassFailForm, ProfitGateForm, EventCostForm, DebtBalanceForm, REASON_NEEDED, reasonWords } from './InputForms'
 
 const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
 let fetchMock
@@ -91,6 +91,39 @@ describe('InputForms', () => {
     fireEvent.click(screen.getByRole('button', { name: /save/i }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(sentBody()).toEqual({ kind: 'coaching', period: '2027-Q1', location_id: 'loc-a', value: { passed: false } })
+  })
+
+  it('words the route\'s ask for a reason by whether the figure is shared', async () => {
+    expect(reasonWords('cleanliness')).toMatch(/another plan/i)
+    expect(reasonWords('profit_gate')).toMatch(/another plan/i)
+    expect(reasonWords('debt_balance')).not.toMatch(/another plan/i)
+    expect(reasonWords('coaching')).toMatch(/already entered/i)
+    fetchMock.mockResolvedValueOnce(reply(422, { success: false, error: REASON_NEEDED }))
+    render(<DebtBalanceForm {...common} />)
+    fireEvent.change(screen.getByLabelText('Balance on'), { target: { value: '2027-01-31' } })
+    fireEvent.change(screen.getByLabelText('Balance (€)'), { target: { value: '1000' } })
+    fireEvent.click(screen.getByRole('button', { name: /save/i }))
+    await screen.findByLabelText(/why/i)
+    expect(screen.getByRole('alert').textContent).toMatch(/already entered/i)
+    expect(screen.getByRole('alert').textContent).not.toMatch(/another plan/i)
+  })
+
+  it('the profit gate takes a loss as a negative result', async () => {
+    render(<ProfitGateForm {...common} period="2027-Q1" current={null} />)
+    fireEvent.change(screen.getByLabelText(/minimum/i), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText(/result/i), { target: { value: '-1000' } })
+    fireEvent.click(screen.getByRole('button', { name: /save/i }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(sentBody()).toEqual({ kind: 'profit_gate', period: '2027-Q1', location_id: null, value: { minimum: 0, result: -1000 } })
+  })
+
+  it('the profit gate still refuses a negative minimum', () => {
+    render(<ProfitGateForm {...common} period="2027-Q1" current={null} />)
+    fireEvent.change(screen.getByLabelText(/minimum/i), { target: { value: '-5' } })
+    fireEvent.change(screen.getByLabelText(/result/i), { target: { value: '10' } })
+    fireEvent.click(screen.getByRole('button', { name: /save/i }))
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toMatch(/minimum/i)
   })
 
   it('the profit gate form says it is saved to every plan', () => {

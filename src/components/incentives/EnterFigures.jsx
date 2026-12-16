@@ -6,13 +6,16 @@
 // #enter-{kind}-{period} (incentive-needs-you.js / NeedsYou.jsx entryHref).
 //
 // A month or quarter that has not ended has no form yet (the route would refuse it). A per-studio
-// figure has one form per studio under its one anchor.
+// figure has one form per studio under its one anchor. Only periods inside the plan's span get a form;
+// an ended plan keeps those (its last period's figures fall due after its last day) and loses the
+// plan-wide figures, which the route no longer takes.
 import { Fragment } from 'react'
 import {
   PassFailForm, CleanlinessForm, CostControlForm, EventCostForm, ProfitGateForm,
   DebtOpeningForm, DebtBalanceForm, DebtMilestoneForm, BaseRiseForm,
 } from './InputForms'
 import { inputKey } from '@/lib/incentive-input-keys'
+import { planState } from '@/lib/incentive-periods'
 import { kpiLabel, monthLabel, quarterLabel, quarterMonths } from './format'
 
 const anchor = (kind, period) => `enter-${kind}-${period}`
@@ -56,6 +59,8 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
   const firstMonth = String(plan.starts_on).slice(0, 7)
   const lastMonth = plan.ends_on ? String(plan.ends_on).slice(0, 7) : null
   const inSpan = (m) => m >= firstMonth && (!lastMonth || m <= lastMonth)
+  const dayInSpan = (day) => typeof day === 'string' && day >= plan.starts_on && (!plan.ends_on || day <= plan.ends_on)
+  const ended = planState(plan, String(today ?? '')) === 'ended'
 
   /** One figure's anchor, with a form per studio when the KPI is per studio (on the quarter's terms). */
   const kpiBlock = (kpiOf, kind, kpiKey, period, words, render) => {
@@ -123,11 +128,11 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
         )}
 
         {kpiOf('events') && (
-          q.events === null || q.events === undefined
+          !Array.isArray(q.events)
             ? <p role="note" className="text-sm text-amber-700"><span aria-hidden="true">⚠ </span>This quarter&apos;s events could not be read just now. Reload to try again.</p>
-            : q.events.length === 0
+            : q.events.filter((e) => dayInSpan(e.race_date)).length === 0
               ? <Pending>No UN1T events at these studios in {qWords} so far.</Pending>
-              : q.events.map((e) => (
+              : q.events.filter((e) => dayInSpan(e.race_date)).map((e) => (
                 <div key={e.id} id={anchor('event_cost', `event:${e.id}`)} className={block}>
                   <EventCostForm
                     {...common}
@@ -155,7 +160,7 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
         Only organisation admins see this panel. A figure already entered keeps its history: a change needs a reason.
       </p>
 
-      {(terms.debt || terms.base_rise) && (
+      {!ended && (terms.debt || terms.base_rise) && (
         <section aria-labelledby="enter-plan-figures" className="space-y-3">
           <h4 id="enter-plan-figures" className="text-sm font-semibold text-un1t-text">Plan figures</h4>
           {terms.debt && (

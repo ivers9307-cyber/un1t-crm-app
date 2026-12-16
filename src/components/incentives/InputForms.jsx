@@ -10,7 +10,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui'
-import { REASON_NEEDED } from '@/lib/incentive-input-keys'
+import { REASON_NEEDED, SHARED_KINDS } from '@/lib/incentive-input-keys'
 import { euro, dayLabel, NOT_TRACKED } from './format'
 
 export { REASON_NEEDED }
@@ -35,6 +35,16 @@ async function send(planId, body) {
 }
 
 const yesNo = (b) => (b ? 'yes' : 'no')
+
+/** The largest profit figure either way (incentiveInputSchema's profit_gate result). */
+const PROFIT_LIMIT = 1000000000
+
+/** The words when the route asks for a reason (REASON_NEEDED), by whether the figure is shared. */
+export function reasonWords(kind) {
+  return SHARED_KINDS.includes(kind)
+    ? 'Another plan already holds this figure. Say why it changed, then save again.'
+    : 'This figure is already entered. Say why it changed, then save again.'
+}
 
 /** A stored figure in words, for the "now" line. */
 export function describeValue(kind, value) {
@@ -126,7 +136,7 @@ export function EntryForm({ planId, kind, period, locationId = null, current = n
     if (needsReason && !reason) {
       return fail(current
         ? 'This figure is already entered. Say why it changed, then save again.'
-        : 'Another plan already holds this figure. Say why it changed, then save again.', 'reason')
+        : reasonWords(kind), 'reason')
     }
     setError(null)
     setInvalid(null)
@@ -145,9 +155,10 @@ export function EntryForm({ planId, kind, period, locationId = null, current = n
       return
     }
     if (res.status === 422 && res.error === REASON_NEEDED) {
-      // A shared figure (cleanliness, an event cost, the profit check) another plan already holds.
+      // A shared figure (cleanliness, an event cost, the profit check) another plan may already hold;
+      // any other figure only this plan holds, entered since the page was drawn.
       setAskedForReason(true)
-      return fail('Another plan already holds this figure. Say why it changed, then save again.', 'reason')
+      return fail(reasonWords(kind), 'reason')
     }
     fail(res.error)
   }
@@ -209,7 +220,7 @@ export function EntryForm({ planId, kind, period, locationId = null, current = n
   )
 }
 
-function NumberField({ name, label, hint, defaultValue, fieldProps, max, step = 'any' }) {
+function NumberField({ name, label, hint, defaultValue, fieldProps, min = 0, max, step = 'any' }) {
   const id = useId()
   return (
     <div>
@@ -219,7 +230,7 @@ function NumberField({ name, label, hint, defaultValue, fieldProps, max, step = 
         name={name}
         type="number"
         inputMode="decimal"
-        min={0}
+        min={min}
         max={max}
         step={step}
         required
@@ -389,14 +400,15 @@ export function ProfitGateForm({ current, ...rest }) {
       build={(fd) => {
         const min = readNumber(fd, 'minimum', 'the minimum in euro')
         if (min.error) return min
-        const res = readNumber(fd, 'result', 'the combined result in euro')
+        // A loss is a negative result (the minimum is never below 0).
+        const res = readNumber(fd, 'result', 'the combined result in euro', { min: -PROFIT_LIMIT, max: PROFIT_LIMIT })
         return res.error ? res : { value: { minimum: min.n, result: res.n } }
       }}
     >
       {(fieldProps) => (
         <>
           <NumberField name="minimum" label="Minimum (€)" step="0.01" defaultValue={v.minimum} fieldProps={fieldProps} />
-          <NumberField name="result" label="Combined result (€)" step="0.01" defaultValue={v.result} fieldProps={fieldProps} />
+          <NumberField name="result" label="Combined result (€)" hint="Enter a loss as a negative figure, for example -1000." min={-PROFIT_LIMIT} max={PROFIT_LIMIT} step="0.01" defaultValue={v.result} fieldProps={fieldProps} />
         </>
       )}
     </EntryForm>

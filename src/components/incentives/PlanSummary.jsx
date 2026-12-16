@@ -1,5 +1,5 @@
 // INCPLAN.1 — the summary row: pay now, KPI bonus this year, next tier.
-import { euro, NOT_KNOWN, AWAITING } from './format'
+import { euro, NOT_KNOWN, bonusWords } from './format'
 
 function Stat({ label, children, note }) {
   return (
@@ -11,19 +11,6 @@ function Stat({ label, children, note }) {
   )
 }
 
-const WORKED_OUT = "Worked out once the year's quarters are signed off."
-
-/**
- * The KPI bonus so far (INCPLAN.2): the closed quarters' totals over four, capped. None closed yet:
- * it starts after the first quarter; a closed quarter with no total: awaiting sign-off, never €0.
- */
-function bonusWords(bonusSoFar) {
-  const quarters = bonusSoFar?.quarters
-  if (quarters === 0) return { value: 'Starts after the first quarter', note: WORKED_OUT }
-  const amount = euro(bonusSoFar?.amount)
-  const after = typeof quarters === 'number' ? `So far, after ${quarters} of 4 quarters. ` : ''
-  return { value: amount ?? AWAITING, note: `${after}${WORKED_OUT}` }
-}
 
 /**
  * @param {object} props
@@ -40,7 +27,7 @@ export default function PlanSummary({ terms, paidTier, pay, bonusSoFar, nextTier
   const total = euro(pay?.total)
   const base = euro(pay?.base)
   const supplement = euro(pay?.supplement)
-  const bonus = bonusWords(bonusSoFar)
+  const bonus = bonusWords(bonusSoFar, { unreadable: inputsUnreadable })
   const payNote = base
     ? `Base ${base}${paidTier === null ? ' · tier supplement ' + NOT_KNOWN.toLowerCase() : ` + ${supplement ?? euro(current)} tier supplement`}`
     : inputsUnreadable

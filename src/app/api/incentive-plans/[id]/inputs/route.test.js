@@ -91,9 +91,74 @@ describe('POST /api/incentive-plans/[id]/inputs', () => {
     expect((await post(CLEAN)).status).toBe(404)
   })
 
-  it('409 for an ended plan', async () => {
-    setup(admin(), { plans: [planRow({ status: 'ended', ends_on: '2026-11-30' })] })
-    expect((await post(CLEAN)).status).toBe(409)
+  it('409 for an ended plan, for a period after its last day or a plan-wide figure', async () => {
+    const db = setup(admin(), { plans: [planRow({ status: 'ended', ends_on: '2026-10-31' })] })
+    const res = await post(CLEAN)
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('That plan has ended')
+    expect((await post({ kind: 'base_rise', period: 'plan', value: { delivered_on: '2026-10-15' } })).status).toBe(409)
+    expect((await post({ kind: 'debt_balance', period: '2026-10-15', value: { amount: 1000 } })).status).toBe(409)
+    expect(db.tables.incentive_inputs).toHaveLength(0)
+    // Marked ended with no last day: nothing.
+    setup(admin(), { plans: [planRow({ status: 'ended', ends_on: null })] })
+    expect((await post({ ...CLEAN, period: '2026-10' })).status).toBe(409)
+  })
+
+  describe('a plan that ended on 31 December, on 5 January', () => {
+    beforeEach(() => vi.setSystemTime(new Date('2027-01-05T10:00:00Z')))
+    const ENDED = [
+      ['lapsed (status still active)', { ends_on: '2026-12-31' }],
+      ['marked ended', { status: 'ended', ends_on: '2026-12-31' }],
+    ]
+    for (const [name, over] of ENDED) {
+      it(`${name}: takes December's cleanliness and Q4's coaching, refuses January`, async () => {
+        const db = setup(admin(), { plans: [planRow(over)] })
+        expect((await post({ ...CLEAN, period: '2026-12' })).status).toBe(201)
+        expect((await post({ kind: 'coaching', period: '2026-Q4', value: { passed: true } })).status).toBe(201)
+        expect((await post({ kind: 'profit_gate', period: '2026-Q4', value: { minimum: 100, result: 200 } })).status).toBe(201)
+        const jan = await post({ kind: 'coaching', period: '2027-Q1', value: { passed: true } })
+        expect(jan.status).toBe(409)
+        expect((await post({ ...CLEAN, period: '2027-01' })).status).toBe(409)
+        expect(db.tables.incentive_inputs.map((r) => r.period)).toEqual(['2026-12', '2026-Q4', '2026-Q4'])
+      })
+    }
+
+    it('a shared figure goes to an ended plan whose span holds the period, never one that ended before it', async () => {
+      const db = setup(admin(), {
+        plans: [
+          planRow(),
+          planRow({ id: PLAN_2, profile_id: OTHER, status: 'ended', ends_on: '2026-12-31' }),
+          planRow({ id: PLAN_3, profile_id: '00000000-0000-4000-8000-000000000105', status: 'ended', ends_on: '2026-09-30' }),
+        ],
+        versions: [version(PLAN_1), version(PLAN_2, TERMS, 2), version(PLAN_3, TERMS, 3)],
+      })
+      expect((await post({ ...CLEAN, period: '2026-12' })).status).toBe(201)
+      expect(db.tables.incentive_inputs.map((r) => r.plan_id).sort()).toEqual([PLAN_1, PLAN_2].sort())
+      // Posted on the ended plan itself, it reaches the live one too.
+      expect((await post({ kind: 'profit_gate', period: '2026-Q4', value: { minimum: 100, result: 200 } }, PLAN_2)).status).toBe(201)
+      expect(db.tables.incentive_inputs.filter((r) => r.kind === 'profit_gate').map((r) => r.plan_id).sort()).toEqual([PLAN_1, PLAN_2].sort())
+    })
+  })
+
+  it('judges a figure by the terms in force on its quarter\'s first day, not its last', async () => {
+    // From 1 May cleanliness is combined and coaching gone; Q2 still runs on April's terms.
+    const may = { ...TERMS, kpis: TERMS.kpis.filter((k) => k.key !== 'coaching').map((k) => (k.key === 'cleanliness' ? { ...k, scope: 'combined' } : k)) }
+    const versions = [version(PLAN_1), versionRow({ id: '00000000-0000-4000-8000-000000000309', plan_id: PLAN_1, effective_from: '2026-05-01', terms: may })]
+    setup(admin(), { versions })
+    // Per studio, as Q2's terms say; studio-less is refused.
+    expect((await post({ ...CLEAN, period: '2026-05' })).status).toBe(201)
+    expect((await post({ kind: 'cleanliness', period: '2026-05', value: { score: 80 } })).status).toBe(400)
+    expect((await post({ kind: 'coaching', period: '2026-Q2', value: { passed: true } })).status).toBe(201)
+    // Q3 runs on May's terms: no coaching, combined cleanliness.
+    expect((await post({ kind: 'coaching', period: '2026-Q3', value: { passed: true } })).status).toBe(422)
+    expect((await post({ kind: 'cleanliness', period: '2026-08', value: { score: 80 } })).status).toBe(201)
+  })
+
+  it('takes a loss as the profit result, and the gate is then missed', async () => {
+    const db = setup(admin())
+    expect((await post({ kind: 'profit_gate', period: '2026-Q3', value: { minimum: 0, result: -1000 } })).status).toBe(201)
+    expect(db.tables.incentive_inputs[0].value).toEqual({ minimum: 0, result: -1000 })
+    expect((await post({ kind: 'profit_gate', period: '2026-Q2', value: { minimum: -1, result: 0 } })).status).toBe(400)
   })
 
   it('422 for a month that has not ended yet', async () => {
@@ -178,7 +243,8 @@ describe('POST /api/incentive-plans/[id]/inputs', () => {
       plans: [
         planRow(),
         planRow({ id: PLAN_2, profile_id: OTHER, location_ids: [LOC_2] }),
-        planRow({ id: PLAN_3, profile_id: '00000000-0000-4000-8000-000000000105', status: 'ended', ends_on: '2026-10-31' }),
+        // Ended before Q3 began: gets nothing.
+        planRow({ id: PLAN_3, profile_id: '00000000-0000-4000-8000-000000000105', status: 'ended', ends_on: '2026-06-30' }),
         planRow({ id: PLAN_B, organization_id: ORG_B, profile_id: '00000000-0000-4000-8000-000000000104' }),
       ],
       versions: [version(PLAN_1), version(PLAN_2, termsFor([LOC_2]), 2), version(PLAN_3, TERMS, 3), version(PLAN_B, TERMS, 4)],
@@ -284,6 +350,14 @@ describe('GET /api/incentive-plans/[id]/inputs', () => {
   })
 
   const gate = { id: '00000000-0000-4000-8000-000000000724', plan_id: PLAN_1, kind: 'profit_gate', location_id: null, period: '2026-Q3', value: { minimum: 1000, result: 2000 }, reason: 'Example reason', entered_by: OTHER, entered_at: '2026-10-05T10:00:00Z' }
+
+  it('the holder never reads an event\'s cost (with the margin it gives the sales away)', async () => {
+    const cost = { id: '00000000-0000-4000-8000-000000000725', plan_id: PLAN_1, kind: 'event_cost', location_id: LOC_1, period: `event:${EVENT_1}`, value: { cost: 300 }, entered_by: OTHER, entered_at: '2026-11-08T10:00:00Z' }
+    setup(person(), { inputs: [...inputs, cost] })
+    expect((await (await get()).json()).data.some((r) => r.kind === 'event_cost')).toBe(false)
+    setup(admin(), { inputs: [...inputs, cost] })
+    expect((await (await get()).json()).data.find((r) => r.kind === 'event_cost').value).toEqual({ cost: 300 })
+  })
 
   it('the holder sees whether the profit gate passed, never the figures, nor who entered a figure or why', async () => {
     setup(person(), { inputs: [...inputs, gate] })

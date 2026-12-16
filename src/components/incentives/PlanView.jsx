@@ -7,6 +7,21 @@ import KpiTable from './KpiTable'
 import QuarterList from './QuarterList'
 import DebtPanel from './DebtPanel'
 import EnterFigures from './EnterFigures'
+import { CalendarClock, CalendarX2 } from 'lucide-react'
+import { planState } from '@/lib/incentive-periods'
+import { dayLabel } from './format'
+
+/**
+ * The plan's state in words, as the list says it (planState on the plan's studio day): "Ends on {day}"
+ * while the last day is still to come, "Ended" once it has passed or the plan was ended. Without a
+ * day, only a plan marked ended says so.
+ */
+export function planStateWords(plan, today) {
+  const state = typeof today === 'string' && today ? planState(plan, today) : (plan.status === 'ended' ? 'ended' : 'active')
+  if (state === 'ending' && plan.ends_on) return { words: `Ends on ${dayLabel(plan.ends_on)}`, Icon: CalendarClock }
+  if (state === 'ended') return { words: 'Ended', Icon: CalendarX2 }
+  return null
+}
 
 const monthName = (month) => {
   const d = new Date(`${String(month).slice(0, 7)}-01T12:00:00Z`)
@@ -28,6 +43,7 @@ export default function PlanView({ detail, studios, canManage = false, names = {
   const month = monthName(measures?.month)
   const unknownCount = measures?.unknown?.length ?? 0
   const unreadable = detail.inputs_unreadable === true
+  const state = planStateWords(plan, today)
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -37,8 +53,13 @@ export default function PlanView({ detail, studios, canManage = false, names = {
         </h2>
         <p className="text-sm text-un1t-subtle">
           {month ? `${month} · month to date (provisional)` : 'Month to date (provisional)'}
-          {plan.status === 'ended' ? ' · plan ended' : ''}
         </p>
+        {state && (
+          <p className="inline-flex items-center gap-1 rounded-full bg-gray-500/10 px-2 py-0.5 text-xs font-medium text-gray-700">
+            <state.Icon className="h-3.5 w-3.5" aria-hidden="true" />
+            {state.words}
+          </p>
+        )}
       </div>
 
       {unknownCount > 0 && (
@@ -54,7 +75,7 @@ export default function PlanView({ detail, studios, canManage = false, names = {
 
       <PlanSummary terms={terms} paidTier={paidTier} pay={pay} bonusSoFar={detail.bonus_so_far} nextTier={nextTier} inputsUnreadable={unreadable} />
       <TierLadder terms={terms} studios={studios} counts={measures?.byLocation ?? {}} paidTier={paidTier} />
-      <KpiTable kpis={kpis} terms={terms} studios={studios} />
+      <KpiTable kpis={kpis} terms={terms} studios={studios} unknown={detail.kpis_unknown ?? []} />
       <QuarterList year={detail.year} quarters={detail.quarters ?? []} yearBonus={detail.year_bonus ?? null} previousYear={detail.previous_year ?? null} />
       <DebtPanel terms={terms} debt={detail.debt ?? null} baseRise={detail.base_rise ?? null} inputsUnreadable={unreadable} />
       {canManage && <EnterFigures detail={detail} studios={studios} names={names} zone={zone} today={today} />}

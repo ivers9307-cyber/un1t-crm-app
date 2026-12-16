@@ -5,14 +5,16 @@
 // not audited (mig 917's header): every row carries entered_by and entered_at.
 //
 // Some figures belong to a studio or the organisation rather than to one plan (SHARED_KINDS): one
-// entry writes the same row to every active plan of the plan's own organisation that scores it.
+// entry writes the same row to every plan of the plan's own organisation that scores it for that
+// period. A figure is judged by the terms in force on its quarter's first day (termsDayForPeriod),
+// as scoring reads it; an ended plan still takes the figures of periods inside its span.
 import { checkedWrite } from '@/lib/checked-write'
-import { planState } from '@/lib/incentive-access'
-import { loadVersions, currentVersion, loadMonthResults, planToday } from '@/lib/incentive-plan-view'
+import { planState, termsDayForPeriod } from '@/lib/incentive-periods'
+import { loadVersions, currentVersion, loadMonthResults } from '@/lib/incentive-plan-view'
 import { monthEndDay } from '@/lib/incentive-members'
 import { isCountedEvent } from '@/lib/incentive-events'
 import { debtMilestones } from '@shared/incentive-scoring'
-import { inputKey, REASON_NEEDED } from '@/lib/incentive-input-keys'
+import { inputKey, REASON_NEEDED, SHARED_KINDS } from '@/lib/incentive-input-keys'
 
 const PAGE = 1000
 const INPUT_COLUMNS = 'id, plan_id, kind, location_id, period, value, reason, entered_by, entered_at'
@@ -38,11 +40,9 @@ export const INPUT_KINDS = {
   base_rise: { period: 'plan', studio: 'none', feeds: 'base' },
 }
 
-/** The kinds one entry writes to every plan of the organisation that scores them. */
-export const SHARED_KINDS = ['cleanliness', 'event_cost', 'profit_gate']
-
-// The key latestInputs uses lives in incentive-input-keys.js (the plan page's forms share it).
-export { inputKey }
+// The key latestInputs uses, and the kinds one entry writes to every plan of the organisation that
+// scores them, live in incentive-input-keys.js (the plan page's forms share them).
+export { inputKey, SHARED_KINDS }
 
 const newer = (a, b) => {
   const ta = Date.parse(a.entered_at)
@@ -69,11 +69,12 @@ export function latestInputs(rows) {
  * What a viewer reads of a plan's inputs. A full viewer (an organisation admin, or an owner of
  * every studio the plan covers) gets the rows as stored. Anyone else (the holder reading their own
  * plan) never sees the business's profit figures or who entered a figure and why: a profit_gate row
- * is reduced to { passed: result >= minimum }, and entered_by and reason are dropped from every row.
+ * is reduced to { passed: result >= minimum }, an event_cost row is dropped (with the margin on the
+ * page, a cost gives away the event's sales), and entered_by and reason are dropped from every row.
  */
 export function redactInputsForViewer(rows, { full }) {
   if (full) return rows
-  return (rows || []).map(({ entered_by: _by, reason: _why, ...row }) => {
+  return (rows || []).filter((row) => row.kind !== 'event_cost').map(({ entered_by: _by, reason: _why, ...row }) => {
     if (row.kind !== 'profit_gate') return row
     const { minimum, result } = row.value || {}
     const known = typeof minimum === 'number' && typeof result === 'number'
@@ -150,11 +151,12 @@ async function readEvent(db, plan, period) {
   return data || null
 }
 
-async function activeOrgPlans(db, organizationId) {
+/** Every plan of the organisation, ended ones too (an ended plan still takes its in-span periods). */
+async function orgPlans(db, organizationId) {
   const out = []
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db.from('incentive_plans')
-      .select(PLAN_COLUMNS).eq('organization_id', organizationId).eq('status', 'active')
+      .select(PLAN_COLUMNS).eq('organization_id', organizationId)
       .order('id').range(from, from + PAGE - 1)
     if (error) throw new Error(`incentive plans read failed: ${error.message || error}`)
     out.push(...(data || []))
@@ -180,19 +182,20 @@ async function existingRows(db, planIds, kind, period) {
 const sameStudios = (a, b) => a.length === b.length && a.every((loc) => b.includes(loc))
 
 /**
- * The plans a shared figure is written to: every active plan of the posted plan's own organisation
- * whose terms in force on `refDay` score the kind, whose span reaches the period, and which covers
+ * The plans a shared figure is written to: every plan of the posted plan's own organisation whose
+ * span reaches the period (an ended or lapsed plan too, for a period inside its span; one marked
+ * ended with no last day never), whose terms in force on `refDay` score the kind, and which covers
  * the studio when one is given (with the KPI per studio there). A combined figure with no studio
  * goes only to plans over the same studios, since it is a figure for that set of studios. The
  * profit gate goes to every one. The posted plan is always first.
  */
 async function sharedTargets(db, plan, spec, { kind, locationId, refDay, from, to }) {
-  const candidates = (await activeOrgPlans(db, plan.organization_id)).filter((p) => p.id !== plan.id)
+  const candidates = (await orgPlans(db, plan.organization_id)).filter((p) => p.id !== plan.id)
   if (candidates.length === 0) return [plan]
   const versions = await loadVersions(db, candidates.map((p) => p.id))
-  const days = await Promise.all(candidates.map((p) => planToday(db, p)))
-  const others = candidates.filter((p, i) => {
-    if (p.organization_id !== plan.organization_id || planState(p, days[i]) === 'ended') return false
+  const others = candidates.filter((p) => {
+    if (p.organization_id !== plan.organization_id) return false
+    if (p.status === 'ended' && !p.ends_on) return false
     if (!inSpan(p, from, to)) return false
     const { ok, kpi } = scores(termsOn(versions, p.id, refDay), spec)
     if (!ok) return false
@@ -207,6 +210,8 @@ async function sharedTargets(db, plan, spec, { kind, locationId, refDay, from, t
 }
 
 const refuse = (status, error) => ({ status, error })
+/** The period shapes an ended plan still takes, for a period inside its span. */
+const DATED_PERIODS = new Set(['month', 'quarter', 'event'])
 
 /**
  * Store one hand-entered figure, under the rules in the build plan (Task 5), in order. A shared kind
@@ -220,13 +225,23 @@ const refuse = (status, error) => ({ status, error })
 export async function writeInput(db, { user, plan, body, today }) {
   const spec = INPUT_KINDS[body.kind]
   if (!spec) return refuse(400, 'Unknown kind of figure')
-  if (planState(plan, today) === 'ended') return refuse(409, 'That plan has ended')
+  const ended = planState(plan, today) === 'ended'
+  // An ended plan takes nothing but a month's, a quarter's or an event's figure (its last period's
+  // figures fall due only after its last day); the period is checked against its span below.
+  if (ended && !DATED_PERIODS.has(spec.period)) return refuse(409, 'That plan has ended')
 
   const locationId = body.location_id ?? null
   const event = spec.period === 'event' ? await readEvent(db, plan, body.period) : null
   const bounds = periodBounds(body.period)
-  // The day whose terms judge the figure: the period's last day, the event's day, else today.
-  const refDay = bounds?.to ?? event?.race_date ?? today
+  // A period that starts after the last day of an ended plan (or any period of one ended with no last
+  // day) is refused as ended, not as outside the plan.
+  if (ended) {
+    const starts = bounds?.from ?? event?.race_date ?? null
+    if (!plan.ends_on || !starts || starts > plan.ends_on) return refuse(409, 'That plan has ended')
+  }
+  // The day whose terms judge the figure: the first day of its quarter, as scoring reads it
+  // (termsDayForPeriod); a debt figure or the base rise, today.
+  const refDay = termsDayForPeriod(body.period, event?.race_date ?? null) ?? today
 
   // The terms in force for the period must score what this figure feeds.
   const versions = await loadVersions(db, [plan.id])

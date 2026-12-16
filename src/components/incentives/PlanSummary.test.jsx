@@ -60,6 +60,11 @@ describe('PlanSummary bonus so far', () => {
     expect(screen.getByText('Awaiting sign-off')).toBeTruthy()
     expect(container.textContent).not.toMatch(/€0(?![\d,])/)
   })
+  it('is "Not known yet" when the entered figures could not be read, not "Awaiting sign-off"', () => {
+    render(<PlanSummary terms={TERMS} paidTier={1} pay={pay} bonusSoFar={{ amount: null, quarters: 2 }} inputsUnreadable />)
+    expect(screen.getByText('Not known yet')).toBeTruthy()
+    expect(screen.queryByText('Awaiting sign-off')).toBeNull()
+  })
   it('says the base is not known when the entered figures could not be read', () => {
     render(<PlanSummary terms={TERMS} paidTier={1} pay={{ base: null, supplement: 100, total: null }} bonusSoFar={{ amount: null, quarters: 0 }} inputsUnreadable />)
     expect(screen.getByText(/could not be read/i)).toBeTruthy()

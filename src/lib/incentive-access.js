@@ -14,6 +14,7 @@ import { isOrgAdmin, activeOrganizationId } from '@/lib/org-admin'
 import { userAtLocation } from '@/lib/auth'
 import { checkedWrite } from '@/lib/checked-write'
 import { planToday } from '@/lib/incentive-plan-view'
+import { planState } from '@/lib/incentive-periods'
 
 const PLAN_COLUMNS = 'id, organization_id, profile_id, location_ids, role_label, starts_on, ends_on, status, created_by, created_at, updated_at'
 const PAGE = 1000
@@ -23,15 +24,8 @@ export function canManagePlans(user, orgId) {
   return isOrgAdmin(user, orgId)
 }
 
-/**
- * 'ended' when the status says so or the last day (ends_on) has passed; 'ending' while that last day
- * is today or later; else 'active'. `today` is the studio's own day ('YYYY-MM-DD', see planToday).
- */
-export function planState(plan, today) {
-  if (plan.status === 'ended') return 'ended'
-  if (plan.ends_on) return plan.ends_on < today ? 'ended' : 'ending'
-  return 'active'
-}
+// planState lives in incentive-periods.js (pure, so the plan page can use it too).
+export { planState }
 
 /**
  * @param {object|null} user  getCurrentUser() result

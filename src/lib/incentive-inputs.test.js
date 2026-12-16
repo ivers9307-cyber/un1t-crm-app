@@ -72,6 +72,8 @@ describe('incentiveInputSchema', () => {
     expect(ok({ kind: 'debt_milestone', period: 'm1', value: { accountant_confirmed: true, no_new_borrowing: true, cash_reserve_kept: true } })).toBe(true)
     expect(ok({ kind: 'base_rise', period: 'plan', value: { delivered_on: '2026-06-30' } })).toBe(true)
     expect(ok({ kind: 'debt_balance', period: '2026-06-30', value: { amount: 1000 } })).toBe(true)
+    // A loss is a negative profit result.
+    expect(ok({ kind: 'profit_gate', period: '2026-Q3', value: { minimum: 0, result: -1000 } })).toBe(true)
   })
   it('refuses a wrong shape, period, extra key or range', () => {
     expect(ok({ kind: 'coaching', period: '2026-11', value: { passed: true } })).toBe(false)
@@ -90,6 +92,12 @@ describe('redactInputsForViewer', () => {
     row({ reason: 'Recounted', entered_by: 'e' }),
     row({ kind: 'profit_gate', location_id: null, period: '2026-Q3', value: { minimum: 100, result: 50 }, reason: 'Late', entered_by: 'e' }),
   ]
+  it('drops event costs for anyone but a full viewer (with the margin, a cost gives the sales away)', () => {
+    const withCost = [...rows, row({ kind: 'event_cost', period: 'event:00000000-0000-4000-8000-000000000901', value: { cost: 300 } })]
+    expect(redactInputsForViewer(withCost, { full: false }).some((r) => r.kind === 'event_cost')).toBe(false)
+    expect(redactInputsForViewer(withCost, { full: true }).filter((r) => r.kind === 'event_cost')).toHaveLength(1)
+  })
+
   it('keeps full rows for a full viewer', () => {
     expect(redactInputsForViewer(rows, { full: true })).toEqual(rows)
   })

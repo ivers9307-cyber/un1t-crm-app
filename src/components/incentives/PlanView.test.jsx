@@ -2,11 +2,11 @@
 // INCPLAN.2 — the plan page: the holder and the admin see the same figures; only the admin gets the
 // entry panel.
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render, screen, cleanup, within } from '@testing-library/react'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
 
-import PlanView from './PlanView'
+import PlanView, { planStateWords } from './PlanView'
 import { STUDIOS, TERMS } from './fixtures'
 
 afterEach(cleanup)
@@ -75,5 +75,30 @@ describe('PlanView', () => {
     render(<PlanView detail={detail({ bonus_so_far: { amount: 150, quarters: 1 } })} studios={STUDIOS} canManage={false} />)
     expect(screen.getByText(/after 1 of 4 quarters/)).toBeTruthy()
     expect(screen.getByRole('table', { name: /2027/ })).toBeTruthy()
+  })
+
+  it('says when an ending plan ends, and that an ended or lapsed one has, as the list does', () => {
+    const base = detail().plan
+    render(<PlanView detail={detail({ plan: { ...base, ends_on: '2027-06-30' } })} studios={STUDIOS} today="2027-04-10" />)
+    expect(screen.getByText('Ends on 30 June 2027')).toBeTruthy()
+    cleanup()
+    render(<PlanView detail={detail({ plan: { ...base, ends_on: '2027-03-31' } })} studios={STUDIOS} today="2027-04-10" />)
+    expect(screen.getByText('Ended')).toBeTruthy()
+    cleanup()
+    render(<PlanView detail={detail({ plan: { ...base, status: 'ended', ends_on: '2027-06-30' } })} studios={STUDIOS} today="2027-04-10" />)
+    expect(screen.getByText('Ended')).toBeTruthy()
+    cleanup()
+    render(<PlanView detail={detail()} studios={STUDIOS} today="2027-04-10" />)
+    expect(screen.queryByText(/^Ends on|^Ended$/)).toBeNull()
+    expect(planStateWords({ status: 'ended', ends_on: null })).toMatchObject({ words: 'Ended' })
+  })
+
+  it('an events KPI whose events could not be read is "Not tracked yet", not "Awaiting sign-off"', () => {
+    const t = { ...terms, kpis: [{ key: 'events', weight: 1, scope: 'per_studio_half', direction: 'higher_better', threshold: 10, target: 20, stretch: 30 }] }
+    const kpis = [{ key: 'events', scope: 'per_studio_half', weight: 1, values: { 'loc-a': null, 'loc-b': null }, level: { 'loc-a': null, 'loc-b': null }, earned: null }]
+    render(<PlanView detail={detail({ version: { terms: t }, kpis, kpis_unknown: ['events'] })} studios={STUDIOS} />)
+    const table = screen.getByRole('table', { name: /KPIs for the quarter/ })
+    expect(within(table).getAllByText('Not tracked yet')).toHaveLength(2)
+    expect(within(table).queryByText('Awaiting sign-off')).toBeNull()
   })
 })

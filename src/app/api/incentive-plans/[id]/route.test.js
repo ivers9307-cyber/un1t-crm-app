@@ -317,6 +317,25 @@ describe('GET /api/incentive-plans/[id] quarters, inputs, debt and base rise', (
     expect(mine.quarters.every((q) => !('events' in q))).toBe(true)
   })
 
+  it('gives the holder no event cost (with the margin it gives the sales away)', async () => {
+    const cost = { id: '00000000-0000-4000-8000-000000000799', plan_id: PLAN_1, kind: 'event_cost', location_id: LOC_1, period: 'event:00000000-0000-4000-8000-000000000901', value: { cost: 300 }, reason: null, entered_by: ADMIN, entered_at: '2026-11-08T10:00:00Z' }
+    setup(admin(), { ...yearPlan, inputs: [...gates, cost] })
+    expect((await (await get()).json()).data.inputs.some((r) => r.kind === 'event_cost')).toBe(true)
+    setup(person(), { ...yearPlan, inputs: [...gates, cost] })
+    const { data } = await (await get()).json()
+    expect(data.inputs.some((r) => r.kind === 'event_cost')).toBe(false)
+    expect(JSON.stringify(data)).not.toMatch(/"cost"/)
+  })
+
+  it('says when the current quarter\'s events could not be read (kpis_unknown), so the page never shows them as awaiting sign-off', async () => {
+    const terms = { ...TERMS, kpis: [TERMS.kpis[0], { key: 'events', weight: 0.5, scope: 'per_studio_half', direction: 'higher_better', target: 20, stretch: 40 }] }
+    setup(admin(), { ...yearPlan, versions: [versionRow({ terms })], errors: { race_events: { select: { message: 'boom' } } } })
+    const { data } = await (await get()).json()
+    expect(data.kpis_unknown).toContain('events')
+    setup(admin(), { ...yearPlan, versions: [versionRow({ terms })] })
+    expect((await (await get()).json()).data.kpis_unknown).not.toContain('events')
+  })
+
   it('an owner of every studio reads the figures as entered', async () => {
     setup(person({ id: OTHER, rolesByLocation: { [LOC_1]: 'owner', [LOC_2]: 'owner' } }), { ...yearPlan, inputs: gates })
     expect((await (await get()).json()).data.inputs[0].value).toHaveProperty('minimum')

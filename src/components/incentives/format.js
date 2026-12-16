@@ -77,3 +77,22 @@ export function nextMonth(ym) {
   const m = Number(String(ym).slice(5, 7))
   return m === 12 ? `${y + 1}-01` : `${y}-${pad(m + 1)}`
 }
+
+const WORKED_OUT = "Worked out once the year's quarters are signed off."
+
+/**
+ * The KPI bonus so far in words (INCPLAN.2), for the plan page and the list: the closed quarters'
+ * totals over four, capped. None closed yet: it starts after the first quarter; the entered figures
+ * not read: not known; a closed quarter with no total: awaiting sign-off. Never €0 for unknown.
+ * @param {{ amount: number|null, quarters?: number|null }|null} bonusSoFar
+ * @param {{ unreadable?: boolean }} [opts]  the entered figures (or the bonus) could not be read
+ * @returns {{ value: string, note: string }}
+ */
+export function bonusWords(bonusSoFar, { unreadable = false } = {}) {
+  const quarters = bonusSoFar?.quarters
+  if (quarters === 0) return { value: 'Starts after the first quarter', note: WORKED_OUT }
+  const amount = euro(bonusSoFar?.amount)
+  const after = typeof quarters === 'number' ? `So far, after ${quarters} of 4 quarters. ` : ''
+  if (amount === null && unreadable) return { value: NOT_KNOWN, note: `${after}The entered figures could not be read just now. ${WORKED_OUT}` }
+  return { value: amount ?? AWAITING, note: `${after}${WORKED_OUT}` }
+}

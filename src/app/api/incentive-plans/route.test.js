@@ -156,7 +156,10 @@ describe('GET /api/incentive-plans, the bonus so far', () => {
     const { data } = await (await list()).json()
     // Every KPI at target each closed quarter: 1000 a quarter, three of four so far.
     expect(data.find((r) => r.id === PLAN_1).bonus_so_far).toBe(750)
+    expect(data.find((r) => r.id === PLAN_1).bonus_quarters).toBe(3)
     expect(data.find((r) => r.id === PLAN_2).bonus_so_far).toBeNull()
+    // No closed quarter yet: the list says the bonus starts after the first, not "awaiting sign-off".
+    expect(data.find((r) => r.id === PLAN_2)).toMatchObject({ bonus_quarters: 0, bonus_unreadable: false })
     // The list reads only the closed quarters, never the open one.
     expect(loadPlanMeasures.mock.calls.every(([, , opts]) => typeof opts?.quarter === 'string')).toBe(true)
   })
@@ -168,7 +171,9 @@ describe('GET /api/incentive-plans, the bonus so far', () => {
     setup(admin(), { tables: yearPlans, errors: { incentive_inputs: { select: { message: 'boom' } } } })
     const res = await list()
     expect(res.status).toBe(200)
-    expect((await res.json()).data.find((r) => r.id === PLAN_1).bonus_so_far).toBeNull()
+    const row = (await res.json()).data.find((r) => r.id === PLAN_1)
+    expect(row.bonus_so_far).toBeNull()
+    expect(row.bonus_unreadable).toBe(true)
   })
 })
 

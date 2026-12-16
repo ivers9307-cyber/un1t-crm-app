@@ -2,7 +2,9 @@
 // Pure rules in needsYouItems; loadNeedsYou does the reads. Reads only.
 //
 // A figure is due when its period is over (a month, a quarter, an event's day) and it is in the
-// terms in force for that period, inside the plan's span. Every item is one writeInput would
+// terms in force on its quarter's first day (termsDayForPeriod, as scoring reads it), inside the
+// plan's span. An ended plan keeps the items of periods inside its span: its last month's and
+// quarter's figures fall due only after its last day. Every item is one writeInput would
 // accept: the studio rule is the route's (a per-studio KPI takes one item per studio, a combined
 // one has no studio), and the keys are built with inputKey so an entered figure removes its item.
 // Labels name the KPI, studio and period in words and never carry a figure.
@@ -11,7 +13,8 @@ import { inputKey } from '@/lib/incentive-input-keys'
 import { isCountedEvent } from '@/lib/incentive-events'
 import { planQuarters, quarterBounds } from '@/lib/incentive-quarters'
 import { currentVersion, loadVersions, planToday } from '@/lib/incentive-plan-view'
-import { canManagePlans, planState, visiblePlansQuery } from '@/lib/incentive-access'
+import { canManagePlans, visiblePlansQuery } from '@/lib/incentive-access'
+import { planState, termsDayForPeriod } from '@/lib/incentive-periods'
 import { monthEndDay } from '@/lib/incentive-members'
 import { kpiLabel } from '@/components/incentives/format'
 
@@ -64,7 +67,8 @@ function endedQuarters(plan, today) {
  * @returns {Array<{ plan_id: string, kind: string, location_id: string|null, period: string, label: string, due_since: string }>}
  */
 export function needsYouItems({ plan, versions, inputs, today, eventsByLocation = {}, studioNames = {} }) {
-  if (!plan || planState(plan, today) === 'ended') return []
+  if (!plan || (plan.status === 'ended' && !plan.ends_on)) return []
+  const ended = planState(plan, today) === 'ended'
   const mine = (versions || []).filter((v) => v.plan_id === plan.id)
   const termsOn = (day) => currentVersion(mine, day)?.terms || null
   const kpiOn = (day, key) => (termsOn(day)?.kpis || []).find((k) => k.key === key) || null
@@ -77,7 +81,7 @@ export function needsYouItems({ plan, versions, inputs, today, eventsByLocation 
   }
   // A KPI's figure: one per studio for a per-studio KPI, else one with no studio (writeInput's rule).
   const addKpi = (kind, key, { period, to }, words) => {
-    const kpi = kpiOn(to, key)
+    const kpi = kpiOn(termsDayForPeriod(period), key)
     if (!kpi) return
     const dueSince = addDays(to, 1)
     if (kpi.scope === 'per_studio_half') {
@@ -94,18 +98,19 @@ export function needsYouItems({ plan, versions, inputs, today, eventsByLocation 
   for (const q of endedQuarters(plan, today)) {
     if (!inSpan(plan, q.from, q.to)) continue
     for (const kind of ['coaching', 'cost_control']) addKpi(kind, INPUT_KINDS[kind].feeds, q, quarterWords(q.period))
-    if (termsOn(q.to)) add('profit_gate', null, q.period, ['Profit check', quarterWords(q.period)], addDays(q.to, 1))
+    if (termsOn(termsDayForPeriod(q.period))) add('profit_gate', null, q.period, ['Profit check', quarterWords(q.period)], addDays(q.to, 1))
   }
 
   for (const loc of plan.location_ids || []) {
     for (const e of eventsByLocation[loc] || []) {
       if (!isCountedEvent(e) || !e.race_date || e.race_date >= today) continue
-      if (!inSpan(plan, e.race_date, e.race_date) || !kpiOn(e.race_date, 'events')) continue
+      if (!inSpan(plan, e.race_date, e.race_date) || !kpiOn(termsDayForPeriod(`event:${e.id}`, e.race_date), 'events')) continue
       add('event_cost', loc, `event:${e.id}`, ['Event cost', e.name, studio(loc), dayWords(e.race_date)], addDays(e.race_date, 1))
     }
   }
 
-  if (plan.starts_on <= today && termsOn(today)?.debt) {
+  // writeInput takes no plan-wide figure for an ended plan.
+  if (!ended && plan.starts_on <= today && termsOn(today)?.debt) {
     add('debt_opening', null, 'plan', ['Opening debt figure'], plan.starts_on)
   }
 
@@ -154,7 +159,8 @@ export async function loadNeedsYou(db, user) {
   const plans = (await visiblePlansQuery(db, user)).filter((p) => canManagePlans(user, p.organization_id))
   if (plans.length === 0) return []
   const days = await Promise.all(plans.map((p) => planToday(db, p)))
-  const live = plans.map((p, i) => ({ plan: p, today: days[i] })).filter((x) => planState(x.plan, x.today) !== 'ended')
+  // An ended plan stays: its last periods' figures are due after its last day (needsYouItems).
+  const live = plans.map((p, i) => ({ plan: p, today: days[i] })).filter((x) => !(x.plan.status === 'ended' && !x.plan.ends_on))
   if (live.length === 0) return []
 
   const ids = live.map((x) => x.plan.id)

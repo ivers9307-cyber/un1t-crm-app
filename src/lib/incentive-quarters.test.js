@@ -92,6 +92,8 @@ describe('enteredValues', () => {
     const gate = (value) => enteredValues(TERMS, latestInputs(value ? [input('profit_gate', '2026-Q1', value)] : []), '2026-Q1', [A, B], null).profitGatePassed
     expect(gate({ minimum: 100, result: 100 })).toBe(true)
     expect(gate({ minimum: 100, result: 50 })).toBe(false)
+    // A loss against a minimum of 0: missed.
+    expect(gate({ minimum: 0, result: -1000 })).toBe(false)
     expect(gate(null)).toBeNull()
   })
 
@@ -133,6 +135,9 @@ describe('scoreQuarter', () => {
     const missed = await score(q1Inputs({ gate: { minimum: 200, result: 100 } }))
     expect(missed.quarter_total).toBe(0)
     expect(missed.profit_gate).toEqual({ passed: false })
+    const loss = await score(q1Inputs({ gate: { minimum: 0, result: -1000 } }))
+    expect(loss.quarter_total).toBe(0)
+    expect(loss.profit_gate).toEqual({ passed: false })
   })
 
   it('a per-studio coaching sign-off for one studio only leaves coaching and the total unknown', async () => {

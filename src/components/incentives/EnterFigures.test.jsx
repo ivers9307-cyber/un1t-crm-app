@@ -123,6 +123,32 @@ describe('EnterFigures', () => {
     expect(screen.queryByText(/after January 2027 ends/)).toBeNull()
   })
 
+  it('an ended plan keeps the forms of its last periods inside its span, and loses the plan-wide ones', () => {
+    const terms = { ...TERMS, debt: { per_milestone: 100, milestones: 3 }, base_rise: { amount: 100, condition: 'Made-up condition' } }
+    const ended = { ...plan, ends_on: '2026-12-31', status: 'ended' }
+    const events = [
+      { id: 'ev-in', name: 'Made-up race', race_date: '2026-12-05', location_id: 'loc-a', sales: 1000 },
+      { id: 'ev-out', name: 'Made-up later race', race_date: '2027-01-02', location_id: 'loc-a', sales: 1000 },
+    ]
+    const d = detail({
+      plan: ended,
+      version: { terms },
+      year: 2026,
+      previous_year: null,
+      quarters: [quarter('2026-Q4', { events })],
+      debt: { opening: null, balances: [], reached: [], confirmed: [], earned: null, unreadable: false },
+    })
+    const { container } = render(<EnterFigures detail={d} studios={STUDIOS} names={{}} zone="UTC" today="2027-01-05" />)
+    expect(container.querySelector('[id="enter-cleanliness-2026-12"]')).toBeTruthy()
+    expect(container.querySelector('[id="enter-coaching-2026-Q4"]')).toBeTruthy()
+    expect(container.querySelector('[id="enter-profit_gate-2026-Q4"]')).toBeTruthy()
+    expect(container.querySelector('[id="enter-event_cost-event:ev-in"]')).toBeTruthy()
+    expect(container.querySelector('[id="enter-event_cost-event:ev-out"]')).toBeNull()
+    expect(container.querySelector('[id="enter-debt_opening-plan"]')).toBeNull()
+    expect(container.querySelector('[id="enter-base_rise-plan"]')).toBeNull()
+    expect(container.querySelector('[id="enter-debt_balance-new"]')).toBeNull()
+  })
+
   it('chooses each quarter\'s forms from that quarter\'s own terms, not today\'s', () => {
     const before = { ...TERMS, kpis: TERMS.kpis.filter((k) => k.key !== 'cleanliness') }
     const d = detail({
