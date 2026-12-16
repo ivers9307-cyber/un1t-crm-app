@@ -16,5 +16,5 @@ export const GET = withAuth({ permission: null, location: false }, async ({ user
   const plan = found.data
   if (!plan || !canSeePlan(user, plan, await planToday(db, plan))) return notFound()
 
-  return NextResponse.json({ success: true, data: await loadPlanDetail(db, plan) })
+  return NextResponse.json({ success: true, data: await loadPlanDetail(db, plan, { user }) })
 })

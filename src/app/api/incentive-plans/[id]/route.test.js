@@ -18,7 +18,7 @@ import { loadPlanMeasures } from '@/lib/incentive-measures'
 import { memberCountsOn } from '@/lib/incentive-members'
 import { createFakeDb } from '../../../../../tests/helpers/fake-db.js'
 import {
-  ORG_B, LOC_1, LOC_2, LOC_X, ME, OTHER, PLAN_1, PLAN_B, person, admin, planRow, versionRow, ctx,
+  ORG_B, LOC_1, LOC_2, LOC_X, ME, OTHER, ADMIN, PLAN_1, PLAN_B, TERMS, person, admin, planRow, versionRow, ctx,
 } from '../../../../../tests/helpers/incentive-routes.js'
 
 const MONTH = '2026-12-01'
@@ -33,15 +33,17 @@ const measures = (over = {}) => ({
   ...over,
 })
 
-function setup(user, { plans = [planRow({ starts_on: '2026-12-01' })], results = [] } = {}) {
+function setup(user, { plans = [planRow({ starts_on: '2026-12-01' })], results = [], versions = [versionRow()], inputs = [], errors } = {}) {
   const db = createFakeDb({
     tables: {
       incentive_plans: plans,
-      incentive_plan_versions: [versionRow()],
+      incentive_plan_versions: versions,
       incentive_month_results: results,
+      incentive_inputs: inputs,
       profiles: [{ id: ME, full_name: 'Test Person' }],
       locations: [{ id: LOC_1, timezone: 'UTC' }, { id: LOC_2, timezone: 'UTC' }],
     },
+    ...(errors ? { errors } : {}),
   })
   createServerClient.mockReturnValue(db)
   getCurrentUser.mockResolvedValue(user)
@@ -248,5 +250,126 @@ describe('GET /api/incentive-plans/[id] answer', () => {
     for (const c of db.calls) expect(c.select ?? '').not.toBe('*')
     const read = db.calls.find((c) => c.table === 'incentive_plans')
     expect(read.filters).toContainEqual({ column: 'id', op: 'eq', value: PLAN_1 })
+  })
+})
+
+describe('GET /api/incentive-plans/[id] quarters, inputs, debt and base rise', () => {
+  const iid = (n) => `00000000-0000-4000-8000-${String(800 + n).padStart(12, '0')}`
+  let n = 0
+  const input = (kind, period, value, location_id = null) => ({
+    id: iid(++n), plan_id: PLAN_1, kind, location_id, period, value, reason: 'Made-up reason', entered_by: ADMIN, entered_at: '2026-12-01T10:00:00Z',
+  })
+  const yearPlan = { plans: [planRow()] } // from 1 January: Q1 to Q3 closed, Q4 open on 15 December
+  const gates = ['2026-Q1', '2026-Q2', '2026-Q3'].map((q) => input('profit_gate', q, { minimum: 100, result: 200 }))
+
+  it('scores each quarter of the year, the open one live, and the bonus so far over the closed ones', async () => {
+    setup(admin(), { ...yearPlan, inputs: gates })
+    const { data } = await (await get()).json()
+    expect(data.quarters.map((q) => [q.key, q.closed])).toEqual([['2026-Q1', true], ['2026-Q2', true], ['2026-Q3', true], ['2026-Q4', false]])
+    // churn: 250 * 1 + 250 * 0.5; attendance mean 60 at target: 500. Each closed quarter 875.
+    expect(data.quarters.slice(0, 3).map((q) => q.quarter_total)).toEqual([875, 875, 875])
+    expect(data.bonus_so_far).toEqual({ amount: 656.25, quarters: 3 })
+    expect(data.quarter_total).toBeNull() // Q4's gate is not entered yet
+    expect(data.quarters[3].profit_gate).toEqual({ passed: null })
+    // The open quarter uses the measures already read: one read per closed quarter, one live.
+    expect(loadPlanMeasures).toHaveBeenCalledTimes(4)
+  })
+
+  it('a failed measures read for a closed quarter leaves its measured KPIs null and still answers 200', async () => {
+    loadPlanMeasures.mockImplementation(async (_db, _plan, opts) => {
+      if (opts?.quarter === '2026-Q3') throw new Error('boom')
+      return measures()
+    })
+    setup(admin(), { ...yearPlan, inputs: gates })
+    const res = await get()
+    expect(res.status).toBe(200)
+    const { data } = await res.json()
+    const q3 = data.quarters.find((q) => q.key === '2026-Q3')
+    expect(q3.unknown).toContain('measures')
+    expect(q3.kpis.every((k) => k.earned === null)).toBe(true)
+    expect(q3.quarter_total).toBeNull()
+    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 3 })
+  })
+
+  it('gives an admin the figures as entered and the holder no profit figures', async () => {
+    setup(admin(), { ...yearPlan, inputs: gates })
+    const full = (await (await get()).json()).data.inputs.find((r) => r.period === '2026-Q1')
+    expect(full.value).toEqual({ minimum: 100, result: 200 })
+    expect(full.entered_by).toBe(ADMIN)
+
+    setup(person(), { ...yearPlan, inputs: gates })
+    const { data } = await (await get()).json()
+    const mine = data.inputs.find((r) => r.period === '2026-Q1')
+    expect(mine.value).toEqual({ passed: true })
+    expect(mine).not.toHaveProperty('entered_by')
+    expect(mine).not.toHaveProperty('reason')
+    expect(JSON.stringify(data)).not.toMatch(/"minimum"|"result"/)
+  })
+
+  it('an owner of every studio reads the figures as entered', async () => {
+    setup(person({ id: OTHER, rolesByLocation: { [LOC_1]: 'owner', [LOC_2]: 'owner' } }), { ...yearPlan, inputs: gates })
+    expect((await (await get()).json()).data.inputs[0].value).toHaveProperty('minimum')
+  })
+
+  const withRiseAndDebt = (extra = {}) => ({
+    ...yearPlan,
+    versions: [versionRow({ terms: { ...TERMS, base_rise: { amount: 500, condition: 'Made-up condition' }, debt: { per_milestone: 100, milestones: 3 } } })],
+    ...extra,
+  })
+
+  it('raises the base from the month after the base rise was delivered, and works out the debt milestones', async () => {
+    setup(admin(), withRiseAndDebt({
+      inputs: [
+        input('base_rise', 'plan', { delivered_on: '2026-11-10' }),
+        input('debt_opening', 'plan', { amount: 1000 }),
+        input('debt_balance', '2026-11-30', { amount: 850 }),
+        input('debt_milestone', 'm1', { accountant_confirmed: true, no_new_borrowing: true, cash_reserve_kept: true }),
+      ],
+    }))
+    const { data } = await (await get()).json()
+    expect(data.base_rise).toEqual({ delivered_on: '2026-11-10' })
+    expect(data.pay.base).toBe(4500)
+    expect(data.debt).toMatchObject({ opening: 1000, reached: [1], confirmed: [1], earned: 100 })
+    expect(data.inputs_unreadable).toBe(false)
+  })
+
+  it('no base rise entered: the terms\' base; no debt in the terms: debt is null', async () => {
+    setup(admin(), yearPlan)
+    const { data } = await (await get()).json()
+    expect(data.base_rise).toBeNull()
+    expect(data.pay.base).toBe(4000)
+    expect(data.debt).toBeNull()
+  })
+
+  it('inputs that cannot be read are said to be unreadable: the base and pay are unknown, never the old base', async () => {
+    setup(admin(), withRiseAndDebt({ errors: { incentive_inputs: { select: { message: 'boom' } } } }))
+    const res = await get()
+    expect(res.status).toBe(200)
+    const { data } = await res.json()
+    expect(data.inputs_unreadable).toBe(true)
+    expect(data.inputs).toBeNull()
+    expect(data.base_rise).toBeNull()
+    expect(data.pay.base).toBeNull()
+    expect(data.pay.total).toBeNull()
+    expect(data.debt).toMatchObject({ unreadable: true, earned: null })
+    expect(data.bonus_so_far.amount).toBeNull()
+    expect(data.quarters.every((q) => q.quarter_total === null && q.unknown.includes('inputs'))).toBe(true)
+  })
+})
+
+describe('GET /api/incentive-plans/[id] for a plan with no open quarter', () => {
+  it('a plan that starts next year still shows its KPIs on the live figures', async () => {
+    setup(admin(), { plans: [planRow({ starts_on: '2027-01-01' })], versions: [versionRow({ effective_from: '2027-01-01' })] })
+    const { data } = await (await get()).json()
+    expect(data.quarters).toEqual([])
+    expect(data.kpis.map((k) => k.key)).toEqual(['churn', 'attendance'])
+    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 0 })
+  })
+
+  it('a plan that ended in an earlier quarter leads with its last quarter', async () => {
+    setup(admin(), { plans: [planRow({ ends_on: '2026-08-31', status: 'ended' })] })
+    const { data } = await (await get()).json()
+    expect(data.quarters.map((q) => q.key)).toEqual(['2026-Q1', '2026-Q2', '2026-Q3'])
+    expect(data.kpis.find((k) => k.key === 'churn').earned).toBe(375)
   })
 })

@@ -1,16 +1,60 @@
 // INCPLAN.1 — what the plan routes and the plan pages both show: one plan with its live scoring, and
 // the list rows. One place, so the page and the API give one answer. Access is the caller's job
 // (canSeePlan / visiblePlansQuery) before these are called.
+import { debtMilestones } from '@shared/incentive-scoring'
 import { loadPlanMeasures } from '@/lib/incentive-measures'
 import {
   currentVersion, loadVersions, loadMonthResults, buildHistory, provisionalPay, baseFor, nextTierRise, planToday, planZones, liveMonthEndTier,
-  scoreKpis, liveTier, roundCents,
+  liveTier, roundCents,
 } from '@/lib/incentive-plan-view'
-import { planState } from '@/lib/incentive-access'
+import { planState, canReadFullInputs } from '@/lib/incentive-access'
+import { loadInputs, latestInputs, redactInputsForViewer } from '@/lib/incentive-inputs'
+import { scoreYear, scoreQuarter, quarterKey } from '@/lib/incentive-quarters'
 import { logError } from '@/lib/log'
 
-/** One plan with its terms, history, pay and KPI levels. Throws only on a failed stored read. */
-export async function loadPlanDetail(db, plan) {
+const byPeriod = (a, b) => `${a.kind}|${a.period}|${a.location_id ?? ''}`.localeCompare(`${b.kind}|${b.period}|${b.location_id ?? ''}`)
+
+/** The latest base rise entered ({ delivered_on }), or null: not delivered, or not read (`latest` null). */
+function baseRiseFrom(latest) {
+  const row = latest ? [...latest.values()].find((r) => r.kind === 'base_rise') : null
+  return typeof row?.value?.delivered_on === 'string' ? { delivered_on: row.value.delivered_on } : null
+}
+
+/**
+ * The month's pay with the base rise from the entered figures. Entered figures that could not be read
+ * (`latest` null) leave the base and the total unknown when the terms have a base rise: not knowing
+ * whether it was delivered is not knowing the base, never the old base.
+ */
+function payFor(terms, paidTier, lockedSupplement, month, latest) {
+  const pay = provisionalPay(terms, paidTier, lockedSupplement, { base: baseFor(terms, month, baseRiseFrom(latest)) })
+  return latest === null && terms.base_rise ? { ...pay, base: null, total: null } : pay
+}
+
+/** The debt milestones from the entered figures, or null when the terms have no debt. */
+function debtFrom(terms, latest) {
+  if (!terms.debt) return null
+  if (latest === null) return { opening: null, balances: [], reached: [], confirmed: [], earned: null, unreadable: true }
+  const rows = [...latest.values()]
+  const openingRow = rows.find((r) => r.kind === 'debt_opening')
+  const opening = typeof openingRow?.value?.amount === 'number' ? openingRow.value.amount : null
+  const balances = rows.filter((r) => r.kind === 'debt_balance' && typeof r.value?.amount === 'number')
+    .map((r) => ({ day: r.period, amount: r.value.amount }))
+    .sort((a, b) => a.day.localeCompare(b.day))
+  const confirmed = rows.filter((r) => r.kind === 'debt_milestone')
+    .map((r) => Number(String(r.period).slice(1)))
+    .sort((a, b) => a - b)
+  const m = debtMilestones(terms, { opening, balances: balances.map((b) => b.amount), confirmed })
+  return { opening, balances, ...m, earned: roundCents(m.earned), unreadable: false }
+}
+
+/**
+ * One plan with its terms, history, pay, quarters and KPI levels. Throws only on a failed read of the
+ * plan's own rows (terms, results, person). `user` decides how much of the entered figures it gets
+ * (canReadFullInputs); without one it gets the holder's redacted view.
+ * Entered figures that could not be read are said so (`inputs_unreadable`), never read as "none":
+ * the base rise, and so the base and the pay, are then unknown when the terms have a base rise.
+ */
+export async function loadPlanDetail(db, plan, { user = null } = {}) {
   const [versions, results, person] = await Promise.all([
     loadVersions(db, [plan.id]),
     loadMonthResults(db, [plan.id]),
@@ -28,6 +72,14 @@ export async function loadPlanDetail(db, plan) {
   } catch (err) {
     logError('incentive-plans', 'measures read failed', { err, plan_id: plan.id })
   }
+  let latest = null
+  try {
+    latest = latestInputs(await loadInputs(db, [plan.id]))
+  } catch (err) {
+    logError('incentive-plans', 'inputs read failed', { err, plan_id: plan.id })
+  }
+  const inputsUnreadable = latest === null
+
   const byLocation = measures?.byLocation ?? {}
   const month = measures?.month ?? `${today.slice(0, 7)}-01`
   const terms = version.terms
@@ -38,8 +90,22 @@ export async function loadPlanDetail(db, plan) {
   const { history, paidTier, lockedSupplement } = await buildHistory(
     termsAt, plan, results, month, measures ? liveTier(terms, byLocation) : null,
     liveMonthEndTier(db, plan, termsAt, zones))
-  const scored = scoreKpis(terms, byLocation, plan.location_ids)
-  const baseRise = null // read in Task 6; until then the base is the terms' base
+
+  const year = await scoreYear(db, plan, { today, versions, inputs: latest, measures })
+  // The quarter the page leads with: the open one; for a plan that has ended, its last; for a plan
+  // not yet started, today's quarter on the live figures.
+  const current = year.quarters.find((q) => !q.closed)
+    ?? year.quarters[year.quarters.length - 1]
+    ?? await scoreQuarter(db, plan, versions, latest, quarterKey(today), { today, measures })
+
+  const baseRise = baseRiseFrom(latest)
+  const pay = payFor(terms, paidTier, lockedSupplement, month, latest)
+
+  const inputRows = latest === null ? null : redactInputsForViewer(
+    [...latest.values()]
+      .map(({ kind, location_id, period, value, reason, entered_by, entered_at }) => ({ kind, location_id, period, value, reason, entered_by, entered_at }))
+      .sort(byPeriod),
+    { full: canReadFullInputs(user, plan) })
 
   return {
     plan,
@@ -53,12 +119,18 @@ export async function loadPlanDetail(db, plan) {
       : { month, quarter: null, byLocation: {}, unknown: ['measures'] },
     tier_history: history,
     paid_tier: paidTier,
-    pay: provisionalPay(terms, paidTier, lockedSupplement, { base: baseFor(terms, month, baseRise) }),
+    pay,
     next_tier: nextTierRise(terms, paidTier, lockedSupplement),
     base_rise: baseRise,
     locked_supplement: roundCents(lockedSupplement),
-    kpis: scored.kpis,
-    quarter_total: scored.quarter_total,
+    // The current quarter's KPIs and total; every quarter of the year, and the bonus so far.
+    kpis: current.kpis,
+    quarter_total: current.quarter_total,
+    quarters: year.quarters,
+    bonus_so_far: year.bonus_so_far,
+    inputs: inputRows,
+    inputs_unreadable: inputsUnreadable,
+    debt: debtFrom(terms, latest),
   }
 }
 
@@ -75,11 +147,20 @@ export async function loadPlanList(db, plans) {
   ])
   if (names.error) throw new Error(`profile names read failed: ${names.error.message || names.error}`)
   const nameOf = new Map((names.data || []).map((p) => [p.id, p.full_name]))
+  // Entered figures of every listed plan in one read; a failed read leaves every bonus unknown.
+  let allInputs = null
+  try {
+    allInputs = await loadInputs(db, ids)
+  } catch (err) {
+    logError('incentive-plans', 'inputs read failed', { err })
+  }
+  const inputsFor = (planId) => (allInputs === null ? null : latestInputs(allInputs.filter((r) => r.plan_id === planId)))
 
   const data = []
   for (const plan of plans) {
     const today = await planToday(db, plan)
-    const version = currentVersion(versions.filter((v) => v.plan_id === plan.id), today)
+    const planVersions = versions.filter((v) => v.plan_id === plan.id)
+    const version = currentVersion(planVersions, today)
     const row = {
       id: plan.id,
       profile_id: plan.profile_id,
@@ -98,13 +179,22 @@ export async function loadPlanList(db, plans) {
       const month = `${today.slice(0, 7)}-01`
       // Past months come from stored results only, so a plan that has had a month end with no stored
       // result shows no tier and no pay ("open the plan"), never tier 0.
-      const termsAt = (day) => currentVersion(versions.filter((v) => v.plan_id === plan.id), day)?.terms ?? version.terms
+      const termsAt = (day) => currentVersion(planVersions, day)?.terms ?? version.terms
       const { paidTier, lockedSupplement } = await buildHistory(
         termsAt, plan, results.filter((r) => r.plan_id === plan.id), month, null, null)
       row.paid_tier = paidTier
-      row.provisional_pay = provisionalPay(version.terms, paidTier, lockedSupplement, { base: baseFor(version.terms, month, null) })
-      // No bonus until a quarter is scored; the profit gate is not tracked yet (stage 2).
-      row.bonus_so_far = null
+      const latest = inputsFor(plan.id)
+      row.provisional_pay = payFor(version.terms, paidTier, lockedSupplement, month, latest)
+      // The bonus so far from the closed quarters only (no live read of the open one). Inputs that
+      // could not be read, or a read that fails, leave it unknown, never 0, and never fail the list.
+      if (latest !== null) {
+        try {
+          const year = await scoreYear(db, plan, { today, versions: planVersions, inputs: latest, closedOnly: true })
+          row.bonus_so_far = year.bonus_so_far.amount
+        } catch (err) {
+          logError('incentive-plans', 'bonus so far read failed', { err, plan_id: plan.id })
+        }
+      }
     }
     data.push(row)
   }

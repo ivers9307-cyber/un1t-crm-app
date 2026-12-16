@@ -33,7 +33,7 @@ export default function PlanSummary({ terms, paidTier, pay, quarterTotal, nextTi
       >
         {total ?? NOT_KNOWN}
       </Stat>
-      <Stat label="KPI bonus this year" note="Paid in January, after the year's quarters are signed off.">
+      <Stat label="KPI bonus this year" note="Worked out once the year's quarters are signed off.">
         {quarterTotal === null || quarterTotal === undefined ? AWAITING : euro(quarterTotal)}
       </Stat>
       <Stat label="Next tier">

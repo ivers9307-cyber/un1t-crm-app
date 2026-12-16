@@ -9,7 +9,9 @@ vi.mock('@/lib/log', async () => {
   const actual = await vi.importActual('@/lib/log')
   return { ...actual, logError: vi.fn() }
 })
+vi.mock('@/lib/incentive-measures', () => ({ loadPlanMeasures: vi.fn() }))
 import { logError } from '@/lib/log'
+import { loadPlanMeasures } from '@/lib/incentive-measures'
 
 import { GET, POST } from './route'
 import { getCurrentUser } from '@/lib/auth'
@@ -128,6 +130,45 @@ describe('GET /api/incentive-plans, a tier that is not known', () => {
     const { data } = await (await list()).json()
     expect(data[0].paid_tier).toBeNull()
     expect(data[0].provisional_pay).toEqual({ base: 4000, supplement: null, total: null })
+  })
+})
+
+describe('GET /api/incentive-plans, the bonus so far', () => {
+  const pct = (num) => ({ num, den: 100 })
+  const closedMeasures = {
+    month: '2026-03-01',
+    quarter: { from: '2026-01-01', to: '2026-03-31' },
+    byLocation: {
+      [LOC_1]: { churnPct: 4, counts: { churn: [pct(4)], arrears: null, attendance: pct(60), trial: null } },
+      [LOC_2]: { churnPct: 4, counts: { churn: [pct(4)], arrears: null, attendance: pct(60), trial: null } },
+    },
+    unknown: [],
+  }
+  const gate = (period, n) => ({
+    id: `00000000-0000-4000-8000-00000000080${n}`, plan_id: PLAN_1, kind: 'profit_gate', location_id: null, period,
+    value: { minimum: 100, result: 200 }, reason: null, entered_by: ADMIN, entered_at: '2026-12-01T10:00:00Z',
+  })
+  const yearPlans = { incentive_plans: [planRow(), planRow({ id: PLAN_2, profile_id: OTHER, location_ids: [LOC_1], starts_on: '2026-12-01' })] }
+
+  it('fills the bonus so far from the closed quarters', async () => {
+    loadPlanMeasures.mockResolvedValue(closedMeasures)
+    setup(admin(), { tables: { ...yearPlans, incentive_inputs: [gate('2026-Q1', 1), gate('2026-Q2', 2), gate('2026-Q3', 3)] } })
+    const { data } = await (await list()).json()
+    // Every KPI at target each closed quarter: 1000 a quarter, three of four so far.
+    expect(data.find((r) => r.id === PLAN_1).bonus_so_far).toBe(750)
+    expect(data.find((r) => r.id === PLAN_2).bonus_so_far).toBeNull()
+    // The list reads only the closed quarters, never the open one.
+    expect(loadPlanMeasures.mock.calls.every(([, , opts]) => typeof opts?.quarter === 'string')).toBe(true)
+  })
+
+  it('has no bonus so far while a closed quarter\'s gate is not entered, and a list that still answers when inputs cannot be read', async () => {
+    loadPlanMeasures.mockResolvedValue(closedMeasures)
+    setup(admin(), { tables: { ...yearPlans, incentive_inputs: [gate('2026-Q1', 1)] } })
+    expect((await (await list()).json()).data.find((r) => r.id === PLAN_1).bonus_so_far).toBeNull()
+    setup(admin(), { tables: yearPlans, errors: { incentive_inputs: { select: { message: 'boom' } } } })
+    const res = await list()
+    expect(res.status).toBe(200)
+    expect((await res.json()).data.find((r) => r.id === PLAN_1).bonus_so_far).toBeNull()
   })
 })
 

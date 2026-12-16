@@ -27,7 +27,7 @@ export default async function PlanPage({ params }) {
   if (!plan || !canSeePlan(user, plan, await planToday(db, plan))) notFound()
 
   const [detail, locations, others] = await Promise.all([
-    loadPlanDetail(db, plan),
+    loadPlanDetail(db, plan, { user }),
     db.from('locations').select('id, name').in('id', plan.location_ids).order('id'),
     visiblePlansQuery(db, user),
   ])

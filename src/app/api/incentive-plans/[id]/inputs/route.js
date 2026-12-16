@@ -7,9 +7,8 @@ import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/with-auth'
 import { validateBody } from '@/lib/validate'
 import { incentiveInputSchema, uuidLike } from '@/lib/schemas'
-import { canManagePlans, canSeePlan } from '@/lib/incentive-access'
+import { canManagePlans, canSeePlan, canReadFullInputs } from '@/lib/incentive-access'
 import { planToday } from '@/lib/incentive-plan-view'
-import { userAtLocation } from '@/lib/auth'
 import { writeInput, loadInputs, latestInputs, redactInputsForViewer } from '@/lib/incentive-inputs'
 
 const PLAN_COLUMNS = 'id, organization_id, profile_id, location_ids, role_label, starts_on, ends_on, status, created_by, created_at, updated_at'
@@ -30,10 +29,7 @@ export const GET = withAuth({ permission: null, location: false }, async ({ user
   const latest = [...latestInputs(await loadInputs(db, [plan.id])).values()]
     .sort((a, b) => `${a.kind}|${a.period}|${a.location_id ?? ''}`.localeCompare(`${b.kind}|${b.period}|${b.location_id ?? ''}`))
   // Admins and owners of every studio the plan covers read full rows; the holder a redacted view.
-  const locs = Array.isArray(plan.location_ids) ? plan.location_ids : []
-  const full = canManagePlans(user, plan.organization_id)
-    || (user.employment_type !== 'contractor' && locs.length > 0 && locs.every((id) => userAtLocation(user, id)?.role === 'owner'))
-  return NextResponse.json({ success: true, data: redactInputsForViewer(latest, { full }) })
+  return NextResponse.json({ success: true, data: redactInputsForViewer(latest, { full: canReadFullInputs(user, plan) }) })
 })
 
 export const POST = withAuth({ permission: null, location: false }, async ({ user, db, request, params }) => {

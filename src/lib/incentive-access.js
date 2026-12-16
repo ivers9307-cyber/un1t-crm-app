@@ -48,6 +48,20 @@ export function canSeePlan(user, plan, today) {
   return locationIds.every((id) => userAtLocation(user, id)?.role === 'owner')
 }
 
+/**
+ * Whether the caller reads a plan's entered figures as stored (redactInputsForViewer's `full`): an
+ * organisation admin, or an owner at EVERY studio the plan covers who is not a contractor. Anyone
+ * else (the holder) reads them redacted: no profit figures, no who or why. The inputs route and the
+ * plan detail both ask this, so they cannot drift.
+ */
+export function canReadFullInputs(user, plan) {
+  if (!user || !plan) return false
+  if (canManagePlans(user, plan.organization_id)) return true
+  if (user.employment_type === 'contractor') return false
+  const locationIds = Array.isArray(plan.location_ids) ? plan.location_ids : []
+  return locationIds.length > 0 && locationIds.every((id) => userAtLocation(user, id)?.role === 'owner')
+}
+
 /** The organisations the caller works in, for the query's own filter. */
 function callerOrganizationIds(user) {
   return Array.from(new Set([

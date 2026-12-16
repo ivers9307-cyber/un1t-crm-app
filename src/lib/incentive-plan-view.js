@@ -1,7 +1,7 @@
 // INCPLAN.1 — what a plan shows: the terms in force, the tier being paid, the pay and each KPI's
 // level. Reads only; the scoring itself is shared/incentive-scoring.js. Unknown is never zero: a
 // figure that could not be read is null, and a KPI with no figure earns null, not nothing.
-import { kpiLevel, kpiEarned, quarterScore, tierReached, tierHistory } from '@shared/incentive-scoring'
+import { kpiLevel, quarterScore, tierReached, tierHistory } from '@shared/incentive-scoring'
 import { getLocationZone, todayStrIn } from '@/lib/location-time'
 import { logError } from '@/lib/log'
 import { memberCountsOn, monthEndDay } from '@/lib/incentive-members'
@@ -9,7 +9,7 @@ import { memberCountsOn, monthEndDay } from '@/lib/incentive-members'
 const VERSION_COLUMNS = 'id, plan_id, effective_from, terms, created_by, created_at'
 const RESULT_COLUMNS = 'plan_id, month, status, tier'
 
-// The KPIs the measures module reads from the platform; the rest are entered by hand (stage 2).
+// The KPIs the measures module reads from the platform; the rest are entered by hand (incentive-quarters.js).
 export const MEASURE_FIELD = {
   churn: 'churnPct',
   arrears: 'arrearsPct',
@@ -240,13 +240,26 @@ export function kpiValues(kpi, byLocation, locationIds) {
   return den > 0 ? Math.round((num / den) * 10000) / 100 : null
 }
 
-/** Each KPI's figure, level and earned amount, per studio where the KPI is per studio. */
-export function scoreKpis(terms, byLocation, locationIds) {
+/**
+ * Each KPI's figure, level and earned amount, per studio where the KPI is per studio, and the quarter's
+ * total. Measured KPIs come from `byLocation`; the KPIs typed in by hand come from `entered`
+ * (enteredValues in incentive-quarters.js: their values, the KPIs left out and the profit gate).
+ * A left-out KPI's weight goes to the others (quarterScore). Without the gate the total is null.
+ */
+export function scoreKpis(terms, byLocation, locationIds, { valuesByKpi: enteredByKpi = {}, leftOut = [], profitGatePassed = null } = {}) {
   const valuesByKpi = {}
+  for (const kpi of terms.kpis) {
+    valuesByKpi[kpi.key] = MEASURE_FIELD[kpi.key]
+      ? kpiValues(kpi, byLocation, locationIds)
+      : (enteredByKpi[kpi.key] ?? (kpi.scope === 'per_studio_half' ? Object.fromEntries(locationIds.map((loc) => [loc, null])) : null))
+  }
+  const quarter = quarterScore(terms, valuesByKpi, { profitGatePassed, leftOut })
   const kpis = terms.kpis.map((kpi) => {
-    const values = kpiValues(kpi, byLocation, locationIds)
-    valuesByKpi[kpi.key] = values
-    const { level, earned, byStudio } = kpiEarned(kpi, values, terms.kpi_max)
+    const values = valuesByKpi[kpi.key]
+    if (leftOut.includes(kpi.key)) {
+      return { key: kpi.key, scope: kpi.scope, weight: kpi.weight, values: null, level: null, earned: null, left_out: true }
+    }
+    const { level, earned, byStudio } = quarter.byKpi[kpi.key]
     const levels = kpi.scope === 'per_studio_half'
       ? Object.fromEntries(locationIds.map((loc) => [loc, kpiLevel(kpi, values?.[loc] ?? null)]))
       : level
@@ -258,10 +271,9 @@ export function scoreKpis(terms, byLocation, locationIds) {
       level: levels,
       earned: roundCents(earned),
       by_studio: byStudio ? Object.fromEntries(Object.entries(byStudio).map(([k, v]) => [k, roundCents(v)])) : undefined,
+      left_out: false,
     }
   })
-  // The profit gate is not tracked yet, so no quarter total: null, never a zero.
-  const quarter = quarterScore(terms, valuesByKpi, {})
   return { kpis, quarter_total: roundCents(quarter.total) }
 }
 
