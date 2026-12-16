@@ -89,6 +89,14 @@ describe('GET /api/incentive-plans/[id] access', () => {
     setup(person(), { plans: [planRow({ status: 'ended' })] })
     expect((await get()).status).toBe(404)
   })
+  it('200 for staff whose plan ends tomorrow, 404 once its last day has passed (status still active)', async () => {
+    setup(person(), { plans: [planRow({ ends_on: '2026-12-16' })] })
+    expect((await get()).status).toBe(200)
+    setup(person(), { plans: [planRow({ ends_on: '2026-12-14' })] })
+    expect((await get()).status).toBe(404)
+    setup(admin(), { plans: [planRow({ ends_on: '2026-12-14' })] })
+    expect((await get()).status).toBe(200)
+  })
   it('404 for a contractor on their own plan', async () => {
     setup(person({ employment_type: 'contractor' }))
     expect((await get()).status).toBe(404)

@@ -3,6 +3,13 @@
 import Link from 'next/link'
 import { euro, AWAITING } from './format'
 
+/** "Ends on {date}" while the last day is still to come, "Ended" once it has passed. */
+export function planStateLabel(row) {
+  if (row.state === 'ending') return `Ends on ${row.ends_on}`
+  if (row.state === 'ended') return 'Ended'
+  return null
+}
+
 export default function PlanList({ rows }) {
   return (
     <div role="region" aria-labelledby="plan-list-caption" tabIndex={0} className="overflow-x-auto rounded-xl border border-un1t-border bg-white">
@@ -23,7 +30,7 @@ export default function PlanList({ rows }) {
               <tr key={r.id} className="border-b border-un1t-border last:border-0">
                 <th scope="row" className="px-4 py-3 text-left font-medium text-un1t-text">
                   <Link href={`/dashboard/plan/${r.id}`} className="underline underline-offset-2">{r.person_name || 'Unnamed'}</Link>
-                  <div className="text-xs font-normal text-un1t-subtle">{r.role_label}{r.status === 'ended' ? ' · ended' : ''}</div>
+                  <div className="text-xs font-normal text-un1t-subtle">{r.role_label}{planStateLabel(r) ? ` · ${planStateLabel(r)}` : ''}</div>
                 </th>
                 <td className="px-4 py-3">{r.paid_tier === null || r.paid_tier === undefined ? 'Open the plan' : r.paid_tier === 0 ? 'Base' : `Tier ${r.paid_tier}`}</td>
                 <td className="px-4 py-3">{total ?? 'Open the plan'}</td>

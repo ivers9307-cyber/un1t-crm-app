@@ -191,6 +191,21 @@ describe('POST /api/incentive-plans', () => {
     expect((await post(body())).status).toBe(201)
   })
 
+  it('ends an old plan whose last day has passed, then creates the new one', async () => {
+    const db = setup(admin(), { tables: { incentive_plans: [planRow({ profile_id: NEW_PERSON, ends_on: '2026-12-01' })] } })
+    const res = await post(body())
+    expect(res.status).toBe(201)
+    expect(db.tables.incentive_plans.find((p) => p.id === PLAN_1)).toMatchObject({ status: 'ended', ends_on: '2026-12-01' })
+    expect(db.tables.incentive_plans).toHaveLength(2)
+  })
+
+  it('409 while the old plan still has a last day to come', async () => {
+    const db = setup(admin(), { tables: { incentive_plans: [planRow({ profile_id: NEW_PERSON, ends_on: '2026-12-31' })] } })
+    expect((await post(body())).status).toBe(409)
+    expect(db.tables.incentive_plans[0].status).toBe('active')
+    expect(db.tables.incentive_plans).toHaveLength(1)
+  })
+
   it('422 for a person who does not work in the organisation', async () => {
     setup(admin(), { tables: { profile_locations: [] } })
     expect((await post(body())).status).toBe(422)

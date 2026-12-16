@@ -7,6 +7,7 @@ import { createServerClient } from '@/lib/supabase'
 import { uuidLike } from '@/lib/schemas'
 import { canSeePlan, visiblePlansQuery } from '@/lib/incentive-access'
 import { loadPlanDetail } from '@/lib/incentive-plan-detail'
+import { planToday } from '@/lib/incentive-plan-view'
 import PlanView from '@/components/incentives/PlanView'
 
 export const dynamic = 'force-dynamic'
@@ -23,7 +24,7 @@ export default async function PlanPage({ params }) {
   const found = await db.from('incentive_plans').select(PLAN_COLUMNS).eq('id', id).maybeSingle()
   if (found.error) throw new Error(`incentive plan read failed: ${found.error.message || found.error}`)
   const plan = found.data
-  if (!plan || !canSeePlan(user, plan)) notFound()
+  if (!plan || !canSeePlan(user, plan, await planToday(db, plan))) notFound()
 
   const [detail, locations, others] = await Promise.all([
     loadPlanDetail(db, plan),

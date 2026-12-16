@@ -6,6 +6,7 @@ import {
   currentVersion, loadVersions, loadMonthResults, buildHistory, provisionalPay, baseFor, nextTierRise, planToday, planZones, liveMonthEndTier,
   scoreKpis, liveTier, roundCents,
 } from '@/lib/incentive-plan-view'
+import { planState } from '@/lib/incentive-access'
 import { logError } from '@/lib/log'
 
 /** One plan with its terms, history, pay and KPI levels. Throws only on a failed stored read. */
@@ -86,6 +87,7 @@ export async function loadPlanList(db, plans) {
       role_label: plan.role_label,
       location_ids: plan.location_ids,
       status: plan.status,
+      state: planState(plan, today),
       starts_on: plan.starts_on,
       ends_on: plan.ends_on,
       paid_tier: null,
