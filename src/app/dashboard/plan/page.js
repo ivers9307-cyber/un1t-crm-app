@@ -6,10 +6,13 @@ import Link from 'next/link'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { visiblePlansQuery } from '@/lib/incentive-access'
+import { loadNeedsYou } from '@/lib/incentive-needs-you'
+import { logError } from '@/lib/log'
 import { loadPlanList } from '@/lib/incentive-plan-detail'
 import { isOrgAdminSomewhere } from '@/lib/org-admin'
 import { EmptyState } from '@/components/ui'
 import PlanList from '@/components/incentives/PlanList'
+import NeedsYou from '@/components/incentives/NeedsYou'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,8 +28,18 @@ export default async function PlanIndexPage() {
   if (plans.length === 1) redirect(`/dashboard/plan/${plans[0].id}`)
 
   const rows = await loadPlanList(db, plans)
+  // Organisation admins only; a failed read is said, never shown as "Nothing needs you".
+  let needs = null
+  let needsFailed = false
+  if (isOrgAdminSomewhere(user)) {
+    try { needs = await loadNeedsYou(db, user) } catch (err) {
+      logError('incentive-needs-you', 'needs you read failed', { err })
+      needsFailed = true
+    }
+  }
   return (
     <div className="space-y-4">
+      {(needs || needsFailed) && <NeedsYou items={needs || []} error={needsFailed} />}
       <PlanList rows={rows} />
       {isOrgAdminSomewhere(user) && (
         <p className="text-sm text-un1t-subtle">
