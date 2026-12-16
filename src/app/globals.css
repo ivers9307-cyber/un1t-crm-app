@@ -389,3 +389,30 @@ body {
   .lp-cue { animation: none; }
   .lp-check-path { animation: none; stroke-dashoffset: 0; }
 }
+
+/* INCPLAN.1 — the tier ladder's per-studio bar: a native <progress> with its own track and fill
+   (appearance none lets the track and fill be styled; the WebKit and Firefox fills each get their
+   own rule, as a grouped selector would be dropped whole). */
+progress.incentive-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  block-size: 0.75rem;
+  border-radius: 1e5px;
+  background: theme(colors.un1t.border);
+}
+progress.incentive-progress::-webkit-progress-bar {
+  background: transparent;
+}
+progress.incentive-progress::-webkit-progress-value {
+  background: theme(colors.un1t.accent);
+  border-radius: 1e5px;
+  transition: inline-size 0.3s;
+}
+progress.incentive-progress::-moz-progress-bar {
+  background: theme(colors.un1t.accent);
+  border-radius: 1e5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  progress.incentive-progress::-webkit-progress-value { transition: none; }
+}

@@ -1,0 +1,238 @@
+// INCPLAN.1 — what a plan shows: the terms in force, the tier being paid, the pay and each KPI's
+// level. Reads only; the scoring itself is shared/incentive-scoring.js. Unknown is never zero: a
+// figure that could not be read is null, and a KPI with no figure earns null, not nothing.
+import { kpiLevel, kpiEarned, quarterScore, tierReached, tierHistory } from '@shared/incentive-scoring'
+import { getLocationZone, todayStrIn } from '@/lib/location-time'
+import { logError } from '@/lib/log'
+import { memberCountsOn, monthEndDay } from '@/lib/incentive-members'
+
+const VERSION_COLUMNS = 'id, plan_id, effective_from, terms, created_by, created_at'
+const RESULT_COLUMNS = 'plan_id, month, status, tier'
+
+// The KPIs the measures module reads from the platform; the rest are entered by hand (stage 2).
+export const MEASURE_FIELD = {
+  churn: 'churnPct',
+  arrears: 'arrearsPct',
+  attendance: 'attendancePct',
+  trial_conversion: 'trialPct',
+}
+// The raw counts (loadPlanMeasures `counts`) each KPI's rate is made of.
+const MEASURE_COUNTS = { churn: 'churn', arrears: 'arrears', attendance: 'attendance', trial_conversion: 'trial' }
+
+/** Whole cents: scoring returns floats and money leaves the server rounded. */
+export const roundCents = (n) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 100) / 100 : null)
+
+/** The studio's own day for a plan (its first studio); never throws. */
+export async function planToday(db, plan, nowMs = Date.now()) {
+  try {
+    const zone = await getLocationZone(db, plan.location_ids?.[0], { nowMs })
+    return todayStrIn(zone, nowMs)
+  } catch (err) {
+    logError('incentive-plan-view', 'zone read failed', { err })
+    return todayStrIn(undefined, nowMs)
+  }
+}
+
+/** The version in force on `today`: the latest that has started, else the earliest. */
+export function currentVersion(versions, today) {
+  const sorted = [...(versions || [])].sort((a, b) => String(a.effective_from).localeCompare(String(b.effective_from)))
+  if (sorted.length === 0) return null
+  const started = sorted.filter((v) => v.effective_from <= today)
+  return started.length > 0 ? started[started.length - 1] : sorted[0]
+}
+
+/** Every version of the given plans, oldest first. Throws on a failed read. */
+export async function loadVersions(db, planIds) {
+  const out = []
+  if (planIds.length === 0) return out
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from('incentive_plan_versions')
+      .select(VERSION_COLUMNS).in('plan_id', planIds).order('id').range(from, from + 999)
+    if (error) throw new Error(`incentive plan versions read failed: ${error.message || error}`)
+    out.push(...(data || []))
+    if ((data || []).length < 1000) break
+  }
+  return out
+}
+
+/** Stored month results of the given plans. Throws on a failed read. */
+export async function loadMonthResults(db, planIds) {
+  const out = []
+  if (planIds.length === 0) return out
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from('incentive_month_results')
+      .select(RESULT_COLUMNS).in('plan_id', planIds).order('id').range(from, from + 999)
+    if (error) throw new Error(`incentive month results read failed: ${error.message || error}`)
+    out.push(...(data || []))
+    if ((data || []).length < 1000) break
+  }
+  return out
+}
+
+const nextMonth = (m) => {
+  const y = Number(m.slice(0, 4))
+  const mo = Number(m.slice(5, 7))
+  return mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, '0')}-01`
+}
+
+/** Every month from the plan's start up to, not including, the current month ('YYYY-MM-01'). */
+export function pastMonths(startsOn, currentMonth) {
+  const out = []
+  for (let m = `${String(startsOn).slice(0, 7)}-01`; m < currentMonth; m = nextMonth(m)) out.push(m)
+  return out
+}
+
+/**
+ * The tier each past month end reached, read live from the month-end qualifying counts per studio
+ * in its own zone. Unknown (a count that could not be read, or a failed read) is null.
+ * @returns {(month: string) => Promise<number|null>}
+ */
+export function liveMonthEndTier(db, plan, termsAt, zones) {
+  return async (month) => {
+    try {
+      const day = monthEndDay(month)
+      const qualifying = {}
+      await Promise.all(plan.location_ids.map(async (loc) => {
+        const c = await memberCountsOn(db, loc, day, { zone: zones.get(loc) })
+        qualifying[loc] = c.ok ? c.qualifying : null
+      }))
+      return tierReached(termsAt(day), qualifying)
+    } catch (err) {
+      logError('incentive-plan-view', 'month end tier read failed', { err, month })
+      return null
+    }
+  }
+}
+
+/** The zones of a plan's studios; a failed read leaves the map empty (counts then read as unknown). */
+export async function planZones(db, plan, nowMs = Date.now()) {
+  const zones = new Map()
+  try {
+    for (const loc of plan.location_ids) zones.set(loc, await getLocationZone(db, loc, { nowMs }))
+  } catch (err) {
+    logError('incentive-plan-view', 'zone read failed', { err })
+  }
+  return zones
+}
+
+/**
+ * The tier history from the plan's first month to the current one, and what this month pays.
+ * A past month end uses its stored result's tier (locked or provisional) when there is one, else
+ * `pastReached(month)` (live), else null (unknown). The paid tier is null (unknown, never tier 0)
+ * when ANY past month is unknown: the tier is a chain of month ends, so an earlier unknown can still
+ * move today's tier. (tierHistory's own neutral handling of an unknown month, for locks, is unchanged.)
+ * A plan's first month has no past month and pays tier 0.
+ * @param {object} terms
+ * @param {{ starts_on: string }} plan
+ * @param {Array<{ month: string, tier: number|null }>} results this plan's stored rows
+ * @param {string} currentMonth 'YYYY-MM-01'
+ * @param {number|null|undefined} liveReached the current month's tier from live figures
+ * @param {((month: string) => Promise<number|null>)|null} pastReached live read for a past month; null to skip
+ */
+export async function buildHistory(terms, plan, results, currentMonth, liveReached, pastReached) {
+  const stored = new Map((results || []).map((r) => [String(r.month).slice(0, 7), r.tier]))
+  const past = pastMonths(plan.starts_on, currentMonth)
+  const reached = await Promise.all(past.map(async (m) => {
+    const t = stored.get(m.slice(0, 7))
+    if (t !== undefined && t !== null) return t
+    return pastReached ? pastReached(m) : null
+  }))
+  const months = past.map((m, i) => ({ month: m, reached: reached[i] }))
+  months.push({ month: currentMonth, reached: liveReached ?? null })
+  const history = tierHistory(terms, months)
+  const row = history.find((h) => String(h.month).slice(0, 7) === currentMonth.slice(0, 7))
+  const anyPastUnknown = reached.some((t) => t === null || t === undefined)
+  return {
+    history,
+    paidTier: anyPastUnknown ? null : (row?.paidTier ?? 0),
+    lockedSupplement: row?.lockedSupplement ?? 0,
+  }
+}
+
+/**
+ * The month's pay: base, plus the tier's supplement. A locked part sits inside the supplement of
+ * the tier it came from (never added on top) and stays when the tier later drops, so the higher of
+ * the two counts. Whole cents.
+ */
+export function provisionalPay(terms, paidTier, lockedSupplement) {
+  // An unknown tier is never paid as tier 0: the supplement and total are unknown (null), not the base alone.
+  if (paidTier === null || paidTier === undefined) return { base: roundCents(terms.base), supplement: null, total: null }
+  const supplement = terms.tiers.find((t) => t.tier === paidTier)?.supplement ?? 0
+  const paid = Math.max(supplement, lockedSupplement || 0)
+  return { base: roundCents(terms.base), supplement: roundCents(paid), total: roundCents(terms.base + paid) }
+}
+
+/** The values a KPI is scored on, in the shape kpiEarned takes (an explicit key for every studio). */
+export function kpiValues(kpi, byLocation, locationIds) {
+  const field = MEASURE_FIELD[kpi.key]
+  const perStudio = {}
+  for (const loc of locationIds) {
+    const v = field ? byLocation?.[loc]?.[field] : null
+    perStudio[loc] = typeof v === 'number' ? v : null
+  }
+  if (kpi.scope === 'per_studio_half') return perStudio
+  // Combined is a POOLED rate. Attendance and trial conversion: every studio's numerators over every
+  // studio's denominators for the period. Churn and arrears are a quarter's mean of its monthly
+  // rates: each month is pooled across studios first (so a large studio weighs more), then the
+  // months are averaged. Null when any studio's counts, or any month, are unknown.
+  const countKey = MEASURE_COUNTS[kpi.key]
+  if (!countKey || locationIds.length === 0) return null
+  const pct = (num, den) => (den > 0 ? (num / den) * 100 : null)
+  if (kpi.key === 'churn' || kpi.key === 'arrears') {
+    const perStudio = locationIds.map((loc) => byLocation?.[loc]?.counts?.[countKey])
+    if (perStudio.some((c) => !Array.isArray(c) || c.length === 0 || c.length !== perStudio[0].length)) return null
+    const rates = perStudio[0].map((_, i) => {
+      let num = 0
+      let den = 0
+      for (const c of perStudio) {
+        if (typeof c[i]?.num !== 'number' || typeof c[i]?.den !== 'number') return null
+        num += c[i].num
+        den += c[i].den
+      }
+      return pct(num, den)
+    })
+    if (rates.some((r) => r === null)) return null
+    return Math.round((rates.reduce((a, b) => a + b, 0) / rates.length) * 100) / 100
+  }
+  let num = 0
+  let den = 0
+  for (const loc of locationIds) {
+    const c = byLocation?.[loc]?.counts?.[countKey]
+    if (!c || typeof c.num !== 'number' || typeof c.den !== 'number') return null
+    num += c.num
+    den += c.den
+  }
+  return den > 0 ? Math.round((num / den) * 10000) / 100 : null
+}
+
+/** Each KPI's figure, level and earned amount, per studio where the KPI is per studio. */
+export function scoreKpis(terms, byLocation, locationIds) {
+  const valuesByKpi = {}
+  const kpis = terms.kpis.map((kpi) => {
+    const values = kpiValues(kpi, byLocation, locationIds)
+    valuesByKpi[kpi.key] = values
+    const { level, earned, byStudio } = kpiEarned(kpi, values, terms.kpi_max)
+    const levels = kpi.scope === 'per_studio_half'
+      ? Object.fromEntries(locationIds.map((loc) => [loc, kpiLevel(kpi, values?.[loc] ?? null)]))
+      : level
+    return {
+      key: kpi.key,
+      scope: kpi.scope,
+      weight: kpi.weight,
+      values,
+      level: levels,
+      earned: roundCents(earned),
+      by_studio: byStudio ? Object.fromEntries(Object.entries(byStudio).map(([k, v]) => [k, roundCents(v)])) : undefined,
+    }
+  })
+  // The profit gate is not tracked yet, so no quarter total: null, never a zero.
+  const quarter = quarterScore(terms, valuesByKpi, {})
+  return { kpis, quarter_total: roundCents(quarter.total) }
+}
+
+/** The tier the live figures have reached this month (null when any studio's count is unknown). */
+export function liveTier(terms, byLocation) {
+  const qualifying = {}
+  for (const [loc, m] of Object.entries(byLocation || {})) qualifying[loc] = m?.qualifying ?? null
+  return tierReached(terms, qualifying)
+}

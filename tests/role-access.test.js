@@ -638,6 +638,68 @@ describe('copies of contact data are read on the Contacts permission (mig 902)',
   })
 })
 
+describe('incentive plans are server-only (INCPLAN.1, mig 917)', () => {
+  // Like mig 889: until a refreshed snapshot holds the four tables, the migration
+  // file itself is replayed so the sessions below meet the tables as it leaves them.
+  const TABLES = ['incentive_plans', 'incentive_plan_versions', 'incentive_inputs', 'incentive_month_results']
+  const PLAN = id(900)
+  const WRITES = {
+    incentive_plans: [
+      `insert into public.incentive_plans (organization_id, profile_id, location_ids, role_label, starts_on) values ('${ORG1}', '${U.staffA}', '{${A}}', 'Role', '2026-01-01')`,
+      `update public.incentive_plans set role_label = 'Other' where id = '${PLAN}'`,
+      `delete from public.incentive_plans where id = '${PLAN}'`,
+    ],
+    incentive_plan_versions: [
+      `insert into public.incentive_plan_versions (plan_id, effective_from, terms) values ('${PLAN}', '2026-02-01', '{}')`,
+      `update public.incentive_plan_versions set terms = '{"a":1}' where plan_id = '${PLAN}'`,
+      `delete from public.incentive_plan_versions where plan_id = '${PLAN}'`,
+    ],
+    incentive_inputs: [
+      `insert into public.incentive_inputs (plan_id, kind, period, value, entered_by) values ('${PLAN}', 'k', '2026-01', '1', '${U.staffA}')`,
+      `update public.incentive_inputs set reason = 'x' where plan_id = '${PLAN}'`,
+      `delete from public.incentive_inputs where plan_id = '${PLAN}'`,
+    ],
+    incentive_month_results: [
+      `insert into public.incentive_month_results (plan_id, month, figures) values ('${PLAN}', '2026-02-01', '{}')`,
+      `update public.incentive_month_results set tier = 2 where plan_id = '${PLAN}'`,
+      `delete from public.incentive_month_results where plan_id = '${PLAN}'`,
+    ],
+  }
+  beforeAll(async () => {
+    if (!TABLES.every((t) => snapshot.relations[t])) {
+      // The snapshot's tables carry no keys; the migration's foreign keys need
+      // them. Add each only when an earlier replay has not already.
+      await db.pg['exec'](`
+        DO $$ DECLARE t text; BEGIN
+          FOREACH t IN ARRAY ARRAY['organizations', 'locations', 'profiles', 'contacts'] LOOP
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = ('public.' || t)::regclass AND contype = 'p') THEN
+              EXECUTE format('ALTER TABLE public.%I ADD PRIMARY KEY (id)', t);
+            END IF;
+          END LOOP;
+        END $$;
+        CREATE OR REPLACE FUNCTION private.log_mutation() RETURNS trigger LANGUAGE plpgsql AS $$ begin return coalesce(NEW, OLD); end $$;
+      `)
+      await db.pg['exec'](readFileSync(path.resolve(import.meta.dirname, '../supabase/migrations/917_incentive_plans.sql'), 'utf8'))
+    }
+    await db.seed('incentive_plans', [{ id: PLAN, organization_id: ORG1, profile_id: U.staffA, location_ids: [A], role_label: 'Role', starts_on: '2026-01-01' }])
+    await db.seed('incentive_plan_versions', [{ plan_id: PLAN, effective_from: '2026-01-01', terms: {} }])
+    await db.seed('incentive_inputs', [{ plan_id: PLAN, kind: 'k', period: '2026-01', value: 1, entered_by: U.staffA }])
+    await db.seed('incentive_month_results', [{ plan_id: PLAN, month: '2026-01-01', figures: {} }])
+  })
+  describe.each(TABLES)('%s', (table) => {
+    it.each(['master', 'ownerA', 'managerA', 'staffA', 'member'])('%s cannot select, insert, update or delete it', async (who) => {
+      await refused(read(who, `select 1 from public.${table} limit 1`))
+      for (const sql of WRITES[table]) await refused(read(who, sql))
+    })
+    it('a signed-out session cannot read it either', async () => {
+      await refused(db.asAnon((q) => q(`select 1 from public.${table} limit 1`)))
+    })
+    it('the seeded row is still there', async () => {
+      expect((await db.pg.query(`select count(*)::int as n from public.${table}`)).rows[0].n).toBe(1)
+    })
+  })
+})
+
 describe('signed out', () => {
   it.each(['contacts', 'deals', 'notes', 'activities', 'bookings', 'whatsapp_messages', 'whatsapp_conversations', 'shift_blocks', 'shift_assignments', 'rosters', 'time_off_requests'])('%s is refused', async (table) => {
     await refused(db.asAnon((q) => q(`select 1 from public.${table} limit 1`)))

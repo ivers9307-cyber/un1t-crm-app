@@ -6,24 +6,12 @@
 
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
-import { hasPermission } from '@/lib/permissions'
+import { createServerClient } from '@/lib/supabase'
+import { visiblePlansQuery } from '@/lib/incentive-access'
+import { visibleSegments } from '@/lib/dashboard-segments'
+import { logError } from '@/lib/log'
 import DashboardTabs from '@/components/dashboard/DashboardTabs'
 import { staffTabMetadata } from '@/lib/staff-tab-title'
-
-const SEGMENTS = [
-  { id: 'today',    label: 'Today',    href: '/dashboard/today',    perm: 'dashboard_personal' },
-  { id: 'studio',   label: 'Studio',   href: '/dashboard/studio',   perm: 'dashboard_studio'   },
-  { id: 'business', label: 'Business', href: '/dashboard/business', perm: 'dashboard_business' },
-  // SIDEBAR-IA.1 — the radars relocated from standalone sidebar
-  // entries to dashboard tabs ("how's the business" lives in one
-  // place). Short labels keep five segments readable; the pages keep
-  // their own permission gates, this strip is display-only.
-  { id: 'churn',    label: 'Churn',    href: '/dashboard/churn-radar', perm: 'churn_radar' },
-  // P2-7 — engagement→churn analytics (friend-count vs retention + app adoption).
-  { id: 'engagement', label: 'Engagement', href: '/dashboard/engagement', perm: 'engagement_analytics' },
-  // ADS-REPORT — paid-ad performance joins the dashboard tab family (moved out of the sidebar).
-  { id: 'ads',        label: 'Ads',        href: '/dashboard/ads',        perm: 'dashboard_ads' },
-]
 
 // TABTITLE.1 — the tab names the ACTIVE studio for every page under this
 // layout (see src/lib/staff-tab-title.js). This is the OUTERMOST staff layout
@@ -37,7 +25,15 @@ export default async function DashboardLayout({ children }) {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  const visible = SEGMENTS.filter(s => hasPermission(user, s.perm))
+  // INCPLAN.1 — "My plan" shows only for someone with a plan they may see. A failed read hides the
+  // tab (the page itself still answers 404 for a plan the caller may not see).
+  let hasVisiblePlan = false
+  try {
+    hasVisiblePlan = (await visiblePlansQuery(createServerClient(), user)).length > 0
+  } catch (err) {
+    logError('dashboard-layout', 'incentive plan tab read failed', { err })
+  }
+  const visible = visibleSegments(user, { hasVisiblePlan })
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
