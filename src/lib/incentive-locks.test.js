@@ -49,10 +49,14 @@ const input = (kind, period, value, over = {}) => ({
 
 /** The SQL functions (mig 918), as far as these tests lean on them. */
 const rpc = {
-  lock_incentive_period({ p_kind, p_period, p_rows, p_by }, db) {
+  lock_incentive_period({ p_kind, p_period, p_rows, p_by, p_read_at }, db) {
     const table = p_kind === 'month' ? 'incentive_month_results' : 'incentive_quarter_results'
     const col = p_kind === 'month' ? 'month' : 'quarter'
     if (p_rows.length === 0) throw new Error('no plans')
+    if (!p_read_at) throw new Error('read time is required')
+    if (db.tables.incentive_inputs.some((r) => p_rows.some((x) => x.plan_id === r.plan_id) && Date.parse(r.entered_at) >= Date.parse(p_read_at))) {
+      throw new Error('figures changed')
+    }
     if (db.tables[table].some((r) => r[col] === p_period && r.status === 'locked' && p_rows.some((x) => x.plan_id === r.plan_id))) {
       throw new Error('already locked')
     }
@@ -160,7 +164,7 @@ describe('lockMonth', () => {
   })
 
   it('reads the entered figures inside the request and hands the snapshot the raw rows', async () => {
-    const entered = input('month_figure', '2027-01', { measure: 'qualifying', value: 20 }, { location_id: LOC_1, reason: 'Example reason' })
+    const entered = input('month_figure', '2027-01', { measure: 'qualifying', value: 20 }, { location_id: LOC_1, reason: 'Example reason', entered_at: '2027-02-01T09:00:00Z' })
     const db = setup({ inputs: [entered] })
     await lockMonth(db, { user, orgId: ORG_A, month: '2027-01' })
     const opts = monthSnapshot.mock.calls[0][3]
@@ -224,6 +228,27 @@ describe('lockMonth', () => {
     const raced = setup()
     raced.rpc = async () => ({ data: null, error: { message: 'already locked' } })
     expect(await lockMonth(raced, { user, orgId: ORG_A, month: '2027-01' })).toMatchObject({ status: 409, error: 'Already locked' })
+  })
+
+  it('answers 409 when a figure is entered after the read, and hands the lock its read time', async () => {
+    const db = setup()
+    // The snapshot is being built when an admin's entry lands: the lock must not leave it out.
+    monthSnapshot.mockImplementation(async (_db, plan, month) => {
+      if (plan.id === PLAN_1 && !db.tables.incentive_inputs.length) {
+        db.tables.incentive_inputs.push(input('month_figure', '2027-01', { measure: 'qualifying', value: 20 }, {
+          location_id: LOC_1, reason: 'Example reason', entered_at: new Date().toISOString(),
+        }))
+      }
+      return snapshotFor(plan, month)
+    })
+    const out = await lockMonth(db, { user, orgId: ORG_A, month: '2027-01' })
+    expect(out).toEqual({ ok: false, status: 409, error: 'Figures changed while locking — try again' })
+    const readAt = rpcCalls(db, 'lock_incentive_period')[0].args.p_read_at
+    expect(Date.parse(readAt)).toBeLessThanOrEqual(Date.now())
+    expect(db.tables.incentive_month_results).toHaveLength(0)
+    // Tried again a minute later, it reads the entry and locks.
+    vi.setSystemTime(new Date('2027-02-01T10:01:00Z'))
+    expect(await lockMonth(db, { user, orgId: ORG_A, month: '2027-01' })).toEqual({ ok: true, count: 2 })
   })
 
   it('an entry for a locked month is refused with "That month is locked"', async () => {
@@ -310,18 +335,25 @@ describe('lockQuarter', () => {
     })
     expect(await lockQuarter(db, { user, orgId: ORG_A, quarter: '2027-Q1' })).toMatchObject({ ok: false, status: 409, error: 'Lock March 2027 first' })
 
-    db.tables.incentive_month_results.push(lockedMonth(PLAN_1, '2027-03-01'), lockedMonth(PLAN_2, '2027-03-01', [LOC_1]))
+    expect(await lockMonth(db, { user, orgId: ORG_A, month: '2027-03' })).toEqual({ ok: true, count: 2 })
     const noGate = await lockQuarter(db, { user, orgId: ORG_A, quarter: '2027-Q1' })
     expect(noGate).toMatchObject({ ok: false, status: 422, error: 'Enter the missing figures first' })
     expect(noGate.missing).toEqual([
       { plan_id: PLAN_1, kind: 'profit_gate', location_id: null },
       { plan_id: PLAN_2, kind: 'profit_gate', location_id: null },
     ])
-    expect(rpcCalls(db, 'lock_incentive_period')).toHaveLength(0)
+    expect(rpcCalls(db, 'lock_incentive_period')).toHaveLength(1)
 
-    db.tables.incentive_inputs.push(gate(), { ...gate(), id: randomUUID(), plan_id: PLAN_2 })
+    // January to March are locked, and the gate is still taken: it is judged by the quarter's lock.
+    const plan = db.tables.incentive_plans.find((p) => p.id === PLAN_1)
+    const gateBody = { kind: 'profit_gate', period: '2027-Q1', value: { minimum: 100, result: 200 } }
+    const entered = await writeInput(db, { user, plan, today: '2027-04-02', body: gateBody })
+    expect(entered.status).toBe(201)
+    expect(entered.data.map((r) => r.plan_id).sort()).toEqual([PLAN_1, PLAN_2].sort())
+
+    vi.setSystemTime(new Date('2027-04-02T10:05:00Z'))
     expect(await lockQuarter(db, { user, orgId: ORG_A, quarter: '2027-Q1' })).toEqual({ ok: true, count: 2 })
-    const call = rpcCalls(db, 'lock_incentive_period')[0].args
+    const call = rpcCalls(db, 'lock_incentive_period')[1].args
     expect(call).toMatchObject({ p_kind: 'quarter', p_period: '2027-Q1', p_by: ADMIN })
     const row = db.tables.incentive_quarter_results.find((r) => r.plan_id === PLAN_1)
     // Churn 2% at both studios every month (the stored months: stretch), coaching passed.
@@ -331,6 +363,78 @@ describe('lockQuarter', () => {
     expect(row.figures.profit_gate).toEqual({ passed: true })
     expect(JSON.stringify(row.figures)).not.toContain('minimum')
     expect(db.tables.incentive_quarter_results.some((r) => r.plan_id === PLAN_B)).toBe(false)
+
+    // Q1 locked: a new gate figure is refused.
+    const again = await writeInput(db, { user, plan, today: '2027-04-02', body: { ...gateBody, reason: 'Example reason' } })
+    expect(again).toEqual({ status: 422, error: 'That quarter is locked' })
+  })
+
+  it('leaves a not-applicable month out of the quarter\'s churn', async () => {
+    const na = { ...studioFigures, cancellations: 0, startActive: 0, churnPct: null, notApplicable: ['churn'] }
+    const withNa = (plan_id, month) => {
+      const row = lockedMonth(plan_id, month, plan_id === PLAN_1 ? [LOC_1, LOC_2] : [LOC_1])
+      if (plan_id === PLAN_1 && month === '2027-02-01') row.figures.figures[LOC_2] = na
+      return row
+    }
+    const db = setup({
+      results: months.flatMap((m) => [withNa(PLAN_1, m), withNa(PLAN_2, m)]),
+      inputs: [gate(), { ...gate(), id: randomUUID(), plan_id: PLAN_2 }, coaching(), coaching(PLAN_2)],
+    })
+    expect(await lockQuarter(db, { user, orgId: ORG_A, quarter: '2027-Q1' })).toEqual({ ok: true, count: 2 })
+    const churn = db.tables.incentive_quarter_results.find((r) => r.plan_id === PLAN_1).figures.kpis.find((k) => k.key === 'churn')
+    // LOC_2's churn is over January and March only.
+    expect(churn.values).toEqual({ [LOC_1]: 2, [LOC_2]: 2 })
+    expect(churn.left_out).toBe(false)
+  })
+
+  it('leaves churn out at a studio whose three months were all not applicable, and the quarter locks', async () => {
+    const na = { ...studioFigures, cancellations: 0, startActive: 0, churnPct: null, notApplicable: ['churn'] }
+    const db = setup({
+      results: months.flatMap((m) => {
+        const row = lockedMonth(PLAN_1, m)
+        row.figures.figures[LOC_2] = na
+        return [row, lockedMonth(PLAN_2, m, [LOC_1])]
+      }),
+      inputs: [gate(), { ...gate(), id: randomUUID(), plan_id: PLAN_2 }, coaching(), coaching(PLAN_2)],
+    })
+    expect(await lockQuarter(db, { user, orgId: ORG_A, quarter: '2027-Q1' })).toEqual({ ok: true, count: 2 })
+    const row = db.tables.incentive_quarter_results.find((r) => r.plan_id === PLAN_1)
+    const churn = row.figures.kpis.find((k) => k.key === 'churn')
+    // LOC_2 is left out: LOC_1 carries the whole churn share, so the total is as with both at stretch.
+    expect(churn.values).toEqual({ [LOC_1]: 2 })
+    expect(row.total).toBe(1100)
+  })
+
+  it('leaves a combined churn out of the quarter when the pool had nobody every month', async () => {
+    const combined = { ...TERMS, kpis: TERMS.kpis.map((k) => (k.key === 'churn' ? { ...k, scope: 'combined' } : k)) }
+    const na = { ...studioFigures, cancellations: 0, startActive: 0, churnPct: null, notApplicable: ['churn'] }
+    const db = setup({
+      results: months.flatMap((m) => {
+        const a = lockedMonth(PLAN_1, m)
+        a.figures.figures = { [LOC_1]: na, [LOC_2]: na }
+        const b = lockedMonth(PLAN_2, m, [LOC_1])
+        b.figures.figures = { [LOC_1]: na }
+        return [a, b]
+      }),
+      inputs: [gate(), { ...gate(), id: randomUUID(), plan_id: PLAN_2 }, coaching(), coaching(PLAN_2)],
+    })
+    db.tables.incentive_plan_versions = db.tables.incentive_plan_versions.map((v) => ({ ...v, terms: combined }))
+    expect(await lockQuarter(db, { user, orgId: ORG_A, quarter: '2027-Q1' })).toEqual({ ok: true, count: 2 })
+    const row = db.tables.incentive_quarter_results.find((r) => r.plan_id === PLAN_1)
+    expect(row.figures.kpis.find((k) => k.key === 'churn').left_out).toBe(true)
+    // Coaching passed carries the whole pot.
+    expect(row.total).toBe(1000)
+  })
+
+  it('answers 503 when a live read failed, not "missing figures"', async () => {
+    loadPlanMeasures.mockImplementation(async (_db, plan) => ({ ...liveFailed(plan), unknown: [`attendance:${LOC_1}`] }))
+    const db = setup({
+      results: months.flatMap((m) => [lockedMonth(PLAN_1, m), lockedMonth(PLAN_2, m, [LOC_1])]),
+      inputs: [gate(), { ...gate(), id: randomUUID(), plan_id: PLAN_2 }, coaching(), coaching(PLAN_2)],
+    })
+    expect(await lockQuarter(db, { user, orgId: ORG_A, quarter: '2027-Q1' }))
+      .toEqual({ ok: false, status: 503, error: 'Could not read attendance — try again' })
+    expect(rpcCalls(db, 'lock_incentive_period')).toHaveLength(0)
   })
 
   it('names a scored figure still unknown', async () => {

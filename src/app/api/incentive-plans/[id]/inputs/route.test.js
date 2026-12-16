@@ -41,13 +41,14 @@ const termsFor = (locs, over = {}) => ({
 })
 const version = (planId, terms = TERMS, n = 1) => versionRow({ id: `00000000-0000-4000-8000-00000000030${n}`, plan_id: planId, terms })
 
-function setup(user, { plans = [planRow()], versions = [version(PLAN_1)], inputs = [], results = [], events = [], errors } = {}) {
+function setup(user, { plans = [planRow()], versions = [version(PLAN_1)], inputs = [], results = [], quarters = [], events = [], errors } = {}) {
   const db = createFakeDb({
     tables: {
       incentive_plans: plans,
       incentive_plan_versions: versions,
       incentive_inputs: inputs,
       incentive_month_results: results,
+      incentive_quarter_results: quarters,
       race_events: events,
       locations: [{ id: LOC_1, timezone: 'UTC' }, { id: LOC_2, timezone: 'UTC' }],
     },
@@ -314,17 +315,36 @@ describe('POST /api/incentive-plans/[id]/inputs', () => {
     expect(db.tables.incentive_inputs).toHaveLength(1)
   })
 
-  it('422 for an event cost when the event\'s month is locked', async () => {
+  it('an event cost is judged by its event\'s QUARTER lock, not its month\'s', async () => {
     const events = [{ id: EVENT_1, location_id: LOC_1, name: 'Example event', slug: 'example', race_date: '2026-11-07', host_id: null, status: 'published' }]
-    const lock = (month) => [{ id: '00000000-0000-4000-8000-000000000601', plan_id: PLAN_1, month, status: 'locked', tier: 1, figures: {} }]
-    const db = setup(admin(), { events, results: lock('2026-11-01') })
+    const monthLock = [{ id: '00000000-0000-4000-8000-000000000601', plan_id: PLAN_1, month: '2026-11-01', status: 'locked', tier: 1, figures: {} }]
+    const quarterLock = (quarter) => [{ id: '00000000-0000-4000-8000-000000000611', plan_id: PLAN_1, quarter, status: 'locked', figures: {} }]
     const body = { kind: 'event_cost', location_id: LOC_1, period: `event:${EVENT_1}`, value: { cost: 300 } }
+    // Its month locked, its quarter not: the cost is still taken (the quarter is scored on it).
+    let db = setup(admin(), { events, results: monthLock })
+    expect((await post(body)).status).toBe(201)
+    db = setup(admin(), { events, results: monthLock, quarters: quarterLock('2026-Q4') })
     const res = await post(body)
     expect(res.status).toBe(422)
-    expect((await res.json()).error).toBe('That month is locked')
+    expect((await res.json()).error).toBe('That quarter is locked')
     expect(db.tables.incentive_inputs).toHaveLength(0)
-    setup(admin(), { events, results: lock('2026-10-01') })
+    setup(admin(), { events, quarters: quarterLock('2026-Q3') })
     expect((await post(body)).status).toBe(201)
+  })
+
+  it('a quarterly figure is taken once its months are locked, and refused once its quarter is', async () => {
+    const months = ['2026-07-01', '2026-08-01', '2026-09-01'].map((month, i) => ({
+      id: `00000000-0000-4000-8000-00000000062${i}`, plan_id: PLAN_1, month, status: 'locked', tier: 1, figures: {},
+    }))
+    const gate = { kind: 'profit_gate', period: '2026-Q3', value: { minimum: 100, result: 200 } }
+    setup(admin(), { results: months })
+    expect((await post(gate)).status).toBe(201)
+    expect((await post({ kind: 'coaching', period: '2026-Q3', value: { passed: true } })).status).toBe(201)
+    const db = setup(admin(), { results: months, quarters: [{ id: '00000000-0000-4000-8000-000000000611', plan_id: PLAN_1, quarter: '2026-Q3', status: 'locked', figures: {} }] })
+    const res = await post(gate)
+    expect(res.status).toBe(422)
+    expect((await res.json()).error).toBe('That quarter is locked')
+    expect(db.tables.incentive_inputs).toHaveLength(0)
   })
 
   describe('month_figure (a month-end figure the member record could not give)', () => {

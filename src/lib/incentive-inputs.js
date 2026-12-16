@@ -224,6 +224,21 @@ async function sharedTargets(db, plan, spec, { kind, locationId, refDay, from, t
   return [plan, ...others]
 }
 
+/** The calendar quarter a day falls in, 'YYYY-Qn'. */
+const quarterOfDay = (day) => `${String(day).slice(0, 4)}-Q${Math.floor((Number(String(day).slice(5, 7)) - 1) / 3) + 1}`
+
+/** Whether the quarter is locked on any of the plans. Paginated; throws on a failed read. */
+async function quarterLocked(db, planIds, quarter) {
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db.from('incentive_quarter_results')
+      .select('id, plan_id').in('plan_id', planIds).eq('quarter', quarter).eq('status', 'locked')
+      .order('id').range(from, from + PAGE - 1)
+    if (error) throw new Error(`incentive quarter results read failed: ${error.message || error}`)
+    if ((data || []).length > 0) return true
+    if ((data || []).length < PAGE) return false
+  }
+}
+
 const refuse = (status, error) => ({ status, error })
 /** The period shapes an ended plan still takes, for a period inside its span. */
 const DATED_PERIODS = new Set(['month', 'quarter', 'event'])
@@ -294,15 +309,21 @@ export async function writeInput(db, { user, plan, body, today }) {
     : [plan]
   const targetIds = targets.map((p) => p.id)
 
-  // No month the period touches may be locked on any plan the row goes to.
-  // An event cost is locked with its event's month.
-  const months = new Set(body.kind === 'event_cost' && event?.race_date
-    ? [`${String(event.race_date).slice(0, 7)}-01`]
-    : periodMonths(body.period))
-  if (months.size > 0) {
-    const results = await loadMonthResults(db, targetIds)
-    if (results.some((r) => r.status === 'locked' && months.has(String(r.month).slice(0, 10)))) {
-      return refuse(422, 'That month is locked')
+  // A figure is locked by what it is scored in. A quarterly figure (coaching, cost control, the profit
+  // gate) and an event cost (events feed the quarter score only) wait for the QUARTER lock: the
+  // quarter locks after its three months, so a month lock must not shut them out. Every other figure
+  // is locked by any month its period touches. Judged on every plan the row goes to.
+  const quarter = spec.period === 'quarter' ? body.period
+    : body.kind === 'event_cost' && event?.race_date ? quarterOfDay(event.race_date) : null
+  if (quarter) {
+    if (await quarterLocked(db, targetIds, quarter)) return refuse(422, 'That quarter is locked')
+  } else {
+    const months = new Set(periodMonths(body.period))
+    if (months.size > 0) {
+      const results = await loadMonthResults(db, targetIds)
+      if (results.some((r) => r.status === 'locked' && months.has(String(r.month).slice(0, 10)))) {
+        return refuse(422, 'That month is locked')
+      }
     }
   }
 

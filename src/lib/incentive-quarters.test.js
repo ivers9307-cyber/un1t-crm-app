@@ -297,6 +297,24 @@ describe('storedMonthMeasures (INCPLAN.3)', () => {
     expect(out.byLocation[A].counts.churn).toBeNull()
   })
 
+  it('drops a not-applicable month from the mean and the counts; all three leave the KPI out there', () => {
+    const plan = { id: P, location_ids: [A, B], starts_on: '2027-01-01', ends_on: null }
+    const na = fig({ cancellations: 0, startActive: 0, churnPct: null, notApplicable: ['churn'] })
+    const rows = [
+      row('2027-01-01', { [A]: fig({ churnPct: 2 }), [B]: na }),
+      row('2027-02-01', { [A]: na, [B]: na }),
+      row('2027-03-01', { [A]: fig({ churnPct: 4, cancellations: 2 }), [B]: na }),
+    ]
+    const out = storedMonthMeasures(plan, rows, '2027-Q1')
+    expect(out.byLocation[A].churnPct).toBe(3)
+    expect(out.byLocation[A].counts.churn).toEqual([{ num: 1, den: 50 }, { num: 2, den: 50 }])
+    expect(out.byLocation[A].leftOut).toEqual([])
+    expect(out.byLocation[B].leftOut).toEqual(['churn'])
+    expect(out.byLocation[B].churnPct).toBeNull()
+    // Arrears was applicable every month at both.
+    expect(out.byLocation[B].arrearsPct).toBe(10)
+  })
+
   it('withStoredMonths keeps the live attendance and drops the live member unknowns', () => {
     const live = { byLocation: { [A]: { attendancePct: 60, counts: { attendance: { num: 6, den: 10 }, churn: null } } }, unknown: ['members:x:2027-01', 'attendance:y'] }
     const stored = { byLocation: { [A]: { churnPct: 2, arrearsPct: 0, counts: { churn: [{ num: 1, den: 50 }], arrears: null } } } }

@@ -26,6 +26,13 @@ const QUARTER = /^\d{4}-Q[1-4]$/
 
 export const REOPEN_REASON_NEEDED = 'Say why it is reopened'
 export const MISSING_FIGURES = 'Enter the missing figures first'
+export const FIGURES_CHANGED = 'Figures changed while locking — try again'
+
+// The read time handed to the lock is the app's clock just before the figures are read, less this
+// slack: entered_at is stamped by the database's clock, and a read time a little early only makes a
+// lock refuse ('figures changed') and be tried again, while a late one could lose an entry.
+const READ_SLACK_MS = 5000
+const readTime = () => new Date(Date.now() - READ_SLACK_MS).toISOString()
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 /** '2027-01' or '2027-01-01' → 'January 2027' (as the plan page's monthLabel). */
@@ -109,14 +116,17 @@ async function readRows(db, table, columns, planIds, filter = (q) => q) {
 function rpcRefusal(error, kind) {
   const msg = String(error?.message || '')
   if (msg.includes('already locked')) return refuse(409, 'Already locked')
+  if (msg.includes('figures changed')) return refuse(409, FIGURES_CHANGED)
   if (msg.includes('not locked')) return refuse(409, `That ${kind} is not locked`)
   if (msg.includes('no plans')) return refuse(422, `No plan covers that ${kind}`)
   if (msg.includes('a reason is required')) return refuse(422, REOPEN_REASON_NEEDED)
   return null
 }
 
-async function callLock(db, kind, period, rows, user) {
-  const { data, error } = await db.rpc('lock_incentive_period', { p_kind: kind, p_period: period, p_rows: rows, p_by: user.id })
+async function callLock(db, kind, period, rows, user, readAt) {
+  const { data, error } = await db.rpc('lock_incentive_period', {
+    p_kind: kind, p_period: period, p_rows: rows, p_by: user.id, p_read_at: readAt,
+  })
   if (error) {
     const refusal = rpcRefusal(error, kind)
     if (refusal) return refusal
@@ -148,8 +158,10 @@ export async function lockMonth(db, { user, orgId, month, nowMs = Date.now() }) 
     return refuse(409, `Lock ${monthWords(prev)} first`)
   }
 
-  // Read the figures again now, inside this request, so the lock stores what is entered at this moment.
+  // Read the figures again now, inside this request, so the lock stores what is entered at this moment;
+  // the lock refuses if anything is entered after this read (p_read_at).
   const openIds = open.map((p) => p.id)
+  const readAt = readTime()
   const [versions, inputs] = await Promise.all([loadVersions(db, openIds), loadInputs(db, openIds)])
   const snapshots = await Promise.all(open.map((plan) => monthSnapshot(db, plan, first, { versions, inputs, results, zones })))
 
@@ -172,7 +184,7 @@ export async function lockMonth(db, { user, orgId, month, nowMs = Date.now() }) 
     })
   })
   if (missing.length > 0) return refuse(422, MISSING_FIGURES, { missing })
-  return callLock(db, 'month', first, rows, user)
+  return callLock(db, 'month', first, rows, user, readAt)
 }
 
 /**
@@ -199,9 +211,11 @@ export async function lockQuarter(db, { user, orgId, quarter, nowMs = Date.now()
   const unlocked = open.flatMap((plan) => storedMonthMeasures(plan, monthRows, quarter).unlocked).sort()
   if (unlocked.length > 0) return refuse(409, `Lock ${monthWords(unlocked[0])} first`)
 
-  // Read the entered figures again now, inside this request.
+  // Read the entered figures again now, inside this request (and refuse at the lock if any arrive later).
+  const readAt = readTime()
   const [versions, inputs] = await Promise.all([loadVersions(db, openIds), loadInputs(db, openIds)])
   const missing = []
+  const unread = []
   const rows = []
   for (const plan of open) {
     const planInputs = inputs.filter((r) => r.plan_id === plan.id)
@@ -210,11 +224,13 @@ export async function lockQuarter(db, { user, orgId, quarter, nowMs = Date.now()
     const today = todayStrIn(zones.get(plan.location_ids[0]), nowMs)
     const scored = await scoreQuarter(db, plan, versions.filter((v) => v.plan_id === plan.id), latestInputs(planInputs), quarter, { today, measures })
     const lacking = quarterMissing(scored, plan.location_ids)
-    for (const m of lacking) missing.push({ plan_id: plan.id, ...m })
+    // A read that failed is not a figure to enter: it is tried again.
+    for (const m of lacking) (m.kind === 'read' ? unread : missing).push({ plan_id: plan.id, ...m })
     if (lacking.length === 0) rows.push({ plan_id: plan.id, figures: quarterLockFigures(scored), total: scored.quarter_total })
   }
+  if (unread.length > 0) return refuse(503, `Could not read ${String(unread[0].measure).split(':')[0]} — try again`)
   if (missing.length > 0) return refuse(422, MISSING_FIGURES, { missing })
-  return callLock(db, 'quarter', quarter, rows, user)
+  return callLock(db, 'quarter', quarter, rows, user, readAt)
 }
 
 /**

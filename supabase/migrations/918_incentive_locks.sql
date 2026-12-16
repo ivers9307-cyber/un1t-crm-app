@@ -58,8 +58,11 @@ CREATE TRIGGER audit_mutation
   FOR EACH ROW EXECUTE FUNCTION private.log_mutation('id', 'updated_by');
 
 -- p_rows: [{ plan_id, figures, tier?, pay?, total? }]. Returns the row count.
+-- p_read_at: when the caller read the entered figures it built p_rows from (at or before the read).
+-- A figure entered for any of the plans since then would be left out of the lock without a word,
+-- so the lock refuses ('figures changed') and the caller reads again.
 CREATE OR REPLACE FUNCTION public.lock_incentive_period(
-  p_kind text, p_period text, p_rows jsonb, p_by uuid
+  p_kind text, p_period text, p_rows jsonb, p_by uuid, p_read_at timestamptz
 ) RETURNS int
 LANGUAGE plpgsql
 SECURITY INVOKER
@@ -88,6 +91,16 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM jsonb_to_recordset(p_rows) AS i(plan_id uuid, figures jsonb, tier int, pay jsonb, total numeric) WHERE plan_id IS NULL OR figures IS NULL) THEN
     RAISE EXCEPTION 'every row needs plan_id and figures';
+  END IF;
+  IF p_read_at IS NULL THEN
+    RAISE EXCEPTION 'read time is required';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.incentive_inputs ii
+    WHERE ii.plan_id IN (SELECT x.plan_id FROM jsonb_to_recordset(p_rows) AS x(plan_id uuid))
+      AND ii.entered_at >= p_read_at
+  ) THEN
+    RAISE EXCEPTION 'figures changed';
   END IF;
 
   IF p_kind = 'month' THEN
@@ -190,8 +203,8 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.lock_incentive_period(text, text, jsonb, uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.lock_incentive_period(text, text, jsonb, uuid) TO service_role;
+REVOKE EXECUTE ON FUNCTION public.lock_incentive_period(text, text, jsonb, uuid, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.lock_incentive_period(text, text, jsonb, uuid, timestamptz) TO service_role;
 REVOKE EXECUTE ON FUNCTION public.reopen_incentive_period(text, text, uuid[], text, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.reopen_incentive_period(text, text, uuid[], text, uuid) TO service_role;
 

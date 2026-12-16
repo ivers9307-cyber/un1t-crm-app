@@ -186,8 +186,13 @@ export function nextTierRise(terms, paidTier, lockedSupplement) {
 /** The values a KPI is scored on, in the shape kpiEarned takes (an explicit key for every studio). */
 export function kpiValues(kpi, byLocation, locationIds) {
   const field = MEASURE_FIELD[kpi.key]
+  // A studio whose stored months were all not applicable for this KPI (nobody to divide by:
+  // storedMonthMeasures' `leftOut`) is left out, as a studio with no event is: its key is omitted and
+  // its share goes to the other studio. Live reads never set it.
+  const leftOutAt = (loc) => (byLocation?.[loc]?.leftOut || []).includes(kpi.key)
   const perStudio = {}
   for (const loc of locationIds) {
+    if (leftOutAt(loc)) continue
     const v = field ? byLocation?.[loc]?.[field] : null
     perStudio[loc] = typeof v === 'number' ? v : null
   }
@@ -234,15 +239,19 @@ export function kpiValues(kpi, byLocation, locationIds) {
  */
 export function scoreKpis(terms, byLocation, locationIds, { valuesByKpi: enteredByKpi = {}, leftOut = [], profitGatePassed = null } = {}) {
   const valuesByKpi = {}
+  // A measured KPI left out at every studio (storedMonthMeasures: all its months not applicable) is
+  // left out of the quarter, its weight going to the others, as a quarter with no event is.
+  const allLeftOut = [...leftOut, ...terms.kpis.filter((kpi) => MEASURE_FIELD[kpi.key] && locationIds.length > 0
+    && locationIds.every((loc) => (byLocation?.[loc]?.leftOut || []).includes(kpi.key))).map((kpi) => kpi.key)]
   for (const kpi of terms.kpis) {
     valuesByKpi[kpi.key] = MEASURE_FIELD[kpi.key]
       ? kpiValues(kpi, byLocation, locationIds)
       : (enteredByKpi[kpi.key] ?? (kpi.scope === 'per_studio_half' ? Object.fromEntries(locationIds.map((loc) => [loc, null])) : null))
   }
-  const quarter = quarterScore(terms, valuesByKpi, { profitGatePassed, leftOut })
+  const quarter = quarterScore(terms, valuesByKpi, { profitGatePassed, leftOut: allLeftOut })
   const kpis = terms.kpis.map((kpi) => {
     const values = valuesByKpi[kpi.key]
-    if (leftOut.includes(kpi.key)) {
+    if (allLeftOut.includes(kpi.key)) {
       return { key: kpi.key, scope: kpi.scope, weight: kpi.weight, values: null, level: null, earned: null, left_out: true }
     }
     const { level, earned, byStudio } = quarter.byKpi[kpi.key]

@@ -19,7 +19,7 @@ describe('mig 918 incentive locks', () => {
     expect(sql).toMatch(/ALTER TABLE public\.incentive_month_results\s+ADD COLUMN IF NOT EXISTS pay jsonb/)
   })
 
-  for (const fn of ['lock_incentive_period(text, text, jsonb, uuid)', 'reopen_incentive_period(text, text, uuid[], text, uuid)']) {
+  for (const fn of ['lock_incentive_period(text, text, jsonb, uuid, timestamptz)', 'reopen_incentive_period(text, text, uuid[], text, uuid)']) {
     it(`${fn} is service_role only, invoker, empty search_path`, () => {
       const name = fn.split('(')[0]
       expect(sql).toMatch(new RegExp(`CREATE OR REPLACE FUNCTION public\\.${name}\\(`))
@@ -57,6 +57,15 @@ describe('mig 918 incentive locks', () => {
       expect(sql).toMatch(new RegExp(`ON public\\.${t}\\s+FOR EACH ROW EXECUTE FUNCTION private\\.log_mutation\\('id', 'updated_by'\\)`))
     }
     expect(sql).not.toMatch(/log_mutation\('id', 'locked_by'\)/)
+  })
+
+  it('refuses a lock when a figure was entered after the caller read them', () => {
+    expect(sql).toMatch(/p_by uuid, p_read_at timestamptz\s*\) RETURNS int/)
+    expect(sql).toMatch(/FROM public\.incentive_inputs ii\s+WHERE ii\.plan_id IN \(SELECT x\.plan_id FROM jsonb_to_recordset\(p_rows\) AS x\(plan_id uuid\)\)\s+AND ii\.entered_at >= p_read_at\s*\) THEN\s+RAISE EXCEPTION 'figures changed'/)
+    expect(sql).toMatch(/IF p_read_at IS NULL THEN\s+RAISE EXCEPTION/)
+    // The grants name the five-argument function, so the old one is never left executable.
+    expect(sql).toMatch(/REVOKE EXECUTE ON FUNCTION public\.lock_incentive_period\(text, text, jsonb, uuid, timestamptz\) FROM PUBLIC, anon, authenticated/)
+    expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION public\.lock_incentive_period\(text, text, jsonb, uuid, timestamptz\) TO service_role/)
   })
 
   it('refuses duplicate, empty and misdated input', () => {

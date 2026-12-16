@@ -82,6 +82,23 @@ describe('POST /api/incentive-plans/locks', () => {
     expect(db.calls.find((c) => c.rpc === 'lock_incentive_period').args.p_rows.map((r) => r.plan_id)).toEqual([PLAN_1])
   })
 
+  it('checks access before the body: a non-admin gets 404 even for a malformed body', async () => {
+    setup(person({ rolesByLocation: { [LOC_1]: 'owner', [LOC_2]: 'owner' } }))
+    expect((await post({ ...JANUARY, period: 'nonsense', action: 'delete' })).status).toBe(404)
+    setup(admin())
+    expect((await post({ kind: 'month', period: '2027-01', action: 'lock' })).status).toBe(404)
+  })
+
+  it('an unknown database error is a plain 500 that says nothing of the database', async () => {
+    const db = setup(admin())
+    db.rpc = async () => ({ data: null, error: { message: 'relation "secret_internal_table" does not exist' } })
+    const res = await post(JANUARY)
+    expect(res.status).toBe(500)
+    const text = await res.text()
+    expect(text).not.toContain('secret_internal_table')
+    expect(JSON.parse(text)).toEqual({ success: false, error: 'Something went wrong. Try again.' })
+  })
+
   it('answers the missing figures', async () => {
     monthSnapshot.mockImplementation(async (_db, plan, month) => ({
       month, figures: figures(plan), kpis: {}, tierReached: null, paidTier: 0, lockedSupplement: 0,
