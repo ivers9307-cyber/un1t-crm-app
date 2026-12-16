@@ -32,10 +32,14 @@ export function provisionalPay(terms, paidTier, lockedSupplement, { base } = {})
   return { base: roundCents(baseAmount), supplement: roundCents(paid), total: roundCents(baseAmount + paid) }
 }
 
-/** A debt milestone is due the month after it was confirmed: 'YYYY-MM-DD' -> 'YYYY-MM-01'. */
+/** A debt milestone is due the month after it was confirmed: 'YYYY-MM-DD' -> 'YYYY-MM-01'; null for anything else. */
 export function milestoneDueMonth(confirmedOn) {
-  const [y, m] = String(confirmedOn).slice(0, 7).split('-').map(Number)
-  const next = m === 12 ? [y + 1, 1] : [y, m + 1]
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(typeof confirmedOn === 'string' ? confirmedOn : '')
+  if (!m) return null
+  const y = Number(m[1])
+  const mo = Number(m[2])
+  if (mo < 1 || mo > 12) return null
+  const next = mo === 12 ? [y + 1, 1] : [y, mo + 1]
   return `${next[0]}-${String(next[1]).padStart(2, '0')}-01`
 }
 
@@ -52,13 +56,23 @@ export function monthPayDue(terms, { month, paidTier, lockedSupplement, baseRise
   ]
   const monthKey = String(month).slice(0, 7)
   const per = terms.debt?.per_milestone
-  const dueNow = terms.debt && typeof per === 'number'
-    ? [...milestonesConfirmed]
-        .filter((e) => e?.confirmed_on && milestoneDueMonth(e.confirmed_on).slice(0, 7) === monthKey)
-        .sort((a, b) => a.n - b.n)
-    : []
-  for (const e of dueNow) lines.push({ kind: 'milestone', label: `Debt milestone ${e.n}`, amount: roundCents(per) })
-  const total = pay.total === null ? null : roundCents(pay.total + dueNow.length * per)
+  // One line per milestone number: a duplicate entry keeps the earliest confirmation. An entry with
+  // no readable date is skipped.
+  const earliest = new Map()
+  if (terms.debt) {
+    for (const e of milestonesConfirmed || []) {
+      if (!Number.isInteger(e?.n) || milestoneDueMonth(e.confirmed_on) === null) continue
+      const have = earliest.get(e.n)
+      if (!have || e.confirmed_on < have.confirmed_on) earliest.set(e.n, e)
+    }
+  }
+  const dueNow = [...earliest.values()]
+    .filter((e) => milestoneDueMonth(e.confirmed_on).slice(0, 7) === monthKey)
+    .sort((a, b) => a.n - b.n)
+  // An amount that is not a number is unknown, never dropped or zero.
+  const perKnown = typeof per === 'number' && Number.isFinite(per)
+  for (const e of dueNow) lines.push({ kind: 'milestone', label: `Debt milestone ${e.n}`, amount: perKnown ? roundCents(per) : null })
+  const total = pay.total === null || (dueNow.length > 0 && !perKnown) ? null : roundCents(pay.total + dueNow.length * (perKnown ? per : 0))
   return { lines, total }
 }
 

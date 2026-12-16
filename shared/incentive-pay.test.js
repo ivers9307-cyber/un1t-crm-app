@@ -16,6 +16,13 @@ describe('milestoneDueMonth', () => {
   })
 })
 
+describe('milestoneDueMonth input', () => {
+  it('is null for anything that is not a date', () => {
+    expect(milestoneDueMonth('garbage')).toBeNull()
+    expect(milestoneDueMonth(undefined)).toBeNull()
+  })
+})
+
 describe('monthPayDue', () => {
   it('puts a mid-month rise in next month, not that month', () => {
     const baseRise = { delivered_on: '2026-03-15' }
@@ -41,6 +48,27 @@ describe('monthPayDue', () => {
     const lines = june.lines.filter((l) => l.kind === 'milestone')
     expect(lines.map((l) => [l.label, l.amount])).toEqual([['Debt milestone 1', 250], ['Debt milestone 2', 250]])
     expect(june.total).toBe(3500)
+  })
+
+  it('pays a milestone number once even when it is entered twice', () => {
+    const ms = [{ n: 2, confirmed_on: '2026-05-20' }, { n: 2, confirmed_on: '2026-05-04' }]
+    const june = monthPayDue(terms, { month: '2026-06-01', paidTier: 0, lockedSupplement: 0, baseRise: null, milestonesConfirmed: ms })
+    expect(june.lines.filter((l) => l.kind === 'milestone')).toHaveLength(1)
+    expect(june.total).toBe(3250)
+  })
+
+  it('does not pay a milestone confirmed two months earlier, and skips unreadable dates', () => {
+    const ms = [{ n: 1, confirmed_on: '2026-04-10' }, { n: 2, confirmed_on: 'garbage' }, { n: 3 }]
+    const june = monthPayDue(terms, { month: '2026-06-01', paidTier: 0, lockedSupplement: 0, baseRise: null, milestonesConfirmed: ms })
+    expect(june.lines.some((l) => l.kind === 'milestone')).toBe(false)
+    expect(june.total).toBe(3000)
+  })
+
+  it('an unreadable per-milestone amount leaves the line and total null', () => {
+    const bad = { ...terms, debt: { milestones: 3, per_milestone: null } }
+    const june = monthPayDue(bad, { month: '2026-06-01', paidTier: 0, lockedSupplement: 0, baseRise: null, milestonesConfirmed: [{ n: 1, confirmed_on: '2026-05-10' }] })
+    expect(june.lines.find((l) => l.kind === 'milestone').amount).toBeNull()
+    expect(june.total).toBeNull()
   })
 
   it('gives no milestone lines to a plan without debt terms', () => {
