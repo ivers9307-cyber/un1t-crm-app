@@ -256,6 +256,10 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
     year_bonus_due: yearBonusDue,
     // Pay due month by month for the year so far (payDueMonths).
     months,
+    // INCPLAN.3 — which of the plan's months and quarters are locked, any year (the entry panel shows
+    // their figures read-only). Null when the stored quarters could not be read.
+    locked_months: (results || []).filter((r) => r.status === 'locked').map((r) => String(r.month).slice(0, 10)).sort(),
+    locked_quarters: quarterResults === null ? null : quarterResults.filter((r) => r.status === 'locked').map((r) => r.quarter).sort(),
     previous_year: year.previous_year ? { ...year.previous_year, quarters: forViewer(year.previous_year.quarters) } : null,
     inputs: inputRows,
     inputs_unreadable: inputsUnreadable,

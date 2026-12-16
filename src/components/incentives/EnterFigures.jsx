@@ -9,16 +9,35 @@
 // figure has one form per studio under its one anchor. Only periods inside the plan's span get a form;
 // an ended plan keeps those (its last period's figures fall due after its last day) and loses the
 // plan-wide figures, which the route no longer takes.
+//
+// INCPLAN.3 — a figure of a locked month or quarter is shown read-only ("Locked", with a link to the
+// lock panel where the period is reopened). A month-end count the member record could not give
+// (Needs you's month_figure) has a form per studio and measure in its month. Any figure "Needs you"
+// still lists for a period this panel does not otherwise show (an earlier year, last year's Q4 after
+// this year's Q1 is locked) gets a form under "Earlier figures", at the anchor Needs you links to.
+// A confirmed debt milestone, like a delivered base rise, can be withdrawn with a reason.
 import { Fragment } from 'react'
+import Link from 'next/link'
 import {
   PassFailForm, CleanlinessForm, CostControlForm, EventCostForm, ProfitGateForm,
-  DebtOpeningForm, DebtBalanceForm, DebtMilestoneForm, BaseRiseForm,
+  DebtOpeningForm, DebtBalanceForm, DebtMilestoneForm, BaseRiseForm, MonthFigureForm, WithdrawForm,
 } from './InputForms'
 import { inputKey, rowInputKey } from '@/lib/incentive-input-keys'
 import { planState, spanMonths } from '@/lib/incentive-periods'
-import { kpiLabel, monthLabel, quarterLabel } from './format'
+import { kpiLabel, monthLabel, quarterLabel, quarterMonths } from './format'
+import { MEASURE_WORDS } from './LockPanel'
+import { entryHref } from './NeedsYou'
 
 const anchor = (kind, period) => `enter-${kind}-${period}`
+const figureAnchor = (item) => entryHref(item).split('#')[1]
+const lockHref = (period) => `/settings/incentive-plans#lock-${period}`
+const QUARTER_KINDS = ['coaching', 'cost_control', 'profit_gate']
+const MONTH_KINDS = ['communication', 'cleanliness']
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1)
+/** The day before a 'YYYY-MM-DD' (an event's day, from its item's due_since), as 'YYYY-MM'. */
+const dayBefore = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 7)
+/** The quarter a month ('YYYY-MM') falls in. */
+const quarterOf = (ym) => `${ym.slice(0, 4)}-Q${Math.floor((Number(ym.slice(5, 7)) - 1) / 3) + 1}`
 const block = 'scroll-mt-24 space-y-2 rounded-lg target:ring-2 target:ring-un1t-accent target:ring-offset-2'
 
 function Pending({ children }) {
@@ -33,8 +52,9 @@ function Pending({ children }) {
  * @param {string} [props.zone]   the plan's studio zone, for "entered on"
  * @param {string} props.today    the plan's studio day (planToday): a month before today's has ended.
  *   Never taken from the measures, which are null when their read failed.
+ * @param {object[]|null} [props.outstanding]  this plan's "Needs you" items (null: could not be checked)
  */
-export default function EnterFigures({ detail, studios, names = {}, zone, today }) {
+export default function EnterFigures({ detail, studios, names = {}, zone, today, outstanding = [] }) {
   const { plan, version, quarters = [], previous_year: previousYear, inputs, inputs_unreadable: unreadable, debt } = detail
   const terms = version?.terms || {}
   const studioName = (id) => studios.find((s) => s.id === id)?.name || 'Studio'
@@ -59,6 +79,53 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
   const dayInSpan = (day) => typeof day === 'string' && day >= plan.starts_on && (!plan.ends_on || day <= plan.ends_on)
   const ended = planState(plan, String(today ?? '')) === 'ended'
 
+  // Which months and quarters are locked: the detail's stored rows, and each quarter's own status.
+  const lockedMonths = new Set((detail.locked_months || []).map((m) => String(m).slice(0, 7)))
+  const lockedQuarters = new Set([
+    ...(detail.locked_quarters || []),
+    ...[...(previousYear?.quarters || []), ...quarters].filter((q) => q.status === 'locked').map((q) => q.key),
+  ])
+  for (const q of lockedQuarters) for (const m of quarterMonths(q)) lockedMonths.add(m)
+  /** The lock panel's anchor when the figure's period is locked, else null. */
+  const lockedFor = (kind, period) => {
+    if (QUARTER_KINDS.includes(kind)) return lockedQuarters.has(period) ? lockHref(period) : null
+    if (MONTH_KINDS.includes(kind) || kind === 'month_figure') return lockedMonths.has(period) ? lockHref(period) : null
+    return null
+  }
+  const items = Array.isArray(outstanding) ? outstanding.filter((i) => i.plan_id === plan.id) : []
+
+  /** One month-end count's form: the outstanding item's, or the figure already entered. */
+  const monthFigureBlock = (f) => {
+    const measureWords = MEASURE_WORDS[f.measure] || 'members'
+    const title = [capital(measureWords), studioName(f.location_id), monthLabel(f.period)].join(', ')
+    return (
+      <div key={figureAnchor(f)} id={figureAnchor(f)} className={block}>
+        <MonthFigureForm
+          {...common}
+          period={f.period}
+          locationId={f.location_id}
+          measure={f.measure}
+          measureWords={measureWords}
+          current={held.get(inputKey('month_figure', f.location_id, f.period, f.measure)) ?? null}
+          title={title}
+          note="The member record could not give this count. Enter it by hand, with the reason."
+          lockedHref={lockedFor('month_figure', f.period)}
+        />
+      </div>
+    )
+  }
+  /** The month-end counts of a month: those "Needs you" asks for, and those already entered by hand. */
+  const monthFigures = (m) => {
+    const out = new Map()
+    for (const i of items) if (i.kind === 'month_figure' && i.period === m) out.set(figureAnchor(i), i)
+    for (const r of inputs) {
+      if (r.kind !== 'month_figure' || r.period !== m || !r.value?.measure) continue
+      const f = { plan_id: plan.id, kind: 'month_figure', period: m, location_id: r.location_id, measure: r.value.measure }
+      if (!out.has(figureAnchor(f))) out.set(figureAnchor(f), f)
+    }
+    return [...out.values()].sort((a, b) => `${a.location_id}|${a.measure}`.localeCompare(`${b.location_id}|${b.measure}`))
+  }
+
   /** One figure's anchor, with a form per studio when the KPI is per studio (on the quarter's terms). */
   const kpiBlock = (kpiOf, kind, kpiKey, period, words, render) => {
     const kpi = kpiOf(kpiKey)
@@ -74,6 +141,7 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
               locationId: loc,
               current: held.get(inputKey(kind, loc, period)) ?? null,
               title: [kpiLabel(kpiKey), loc ? studioName(loc) : null, words].filter(Boolean).join(', '),
+              lockedHref: lockedFor(kind, period),
             }, loc)}
           </Fragment>
         ))}
@@ -109,6 +177,7 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
             <Fragment key={m}>
               {kpiBlock(kpiOf, 'communication', 'communication', m, words, (p, loc) => <PassFailForm {...p} kind="communication" churn={churnFor(m, loc)} />)}
               {kpiBlock(kpiOf, 'cleanliness', 'cleanliness', m, words, (p) => <CleanlinessForm {...p} />)}
+              {monthFigures(m).map(monthFigureBlock)}
             </Fragment>
           )
         })}
@@ -118,7 +187,7 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
             {kpiBlock(kpiOf, 'coaching', 'coaching', q.key, qWords, (p) => <PassFailForm {...p} kind="coaching" />)}
             {kpiBlock(kpiOf, 'cost_control', 'cost_control', q.key, qWords, (p) => <CostControlForm {...p} />)}
             <div id={anchor('profit_gate', q.key)} className={block}>
-              <ProfitGateForm {...common} period={q.key} current={held.get(inputKey('profit_gate', null, q.key)) ?? null} title={`Profit check, ${qWords}`} />
+              <ProfitGateForm {...common} period={q.key} current={held.get(inputKey('profit_gate', null, q.key)) ?? null} title={`Profit check, ${qWords}`} lockedHref={lockedFor('profit_gate', q.key)} />
             </div>
           </>
         ) : (
@@ -126,7 +195,9 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
         )}
 
         {kpiOf('events') && (
-          !Array.isArray(q.events)
+          lockedQuarters.has(q.key)
+            ? <Pending>Event costs for {qWords} are locked with the quarter. <Link href={lockHref(q.key)} className="underline underline-offset-2">Reopen it on the lock panel</Link> to change one.</Pending>
+            : !Array.isArray(q.events)
             ? <p role="note" className="text-sm text-amber-700"><span aria-hidden="true">⚠ </span>This quarter&apos;s events could not be read just now. Reload to try again.</p>
             : q.events.filter((e) => dayInSpan(e.race_date)).length === 0
               ? <Pending>No UN1T events at these studios in {qWords} so far.</Pending>
@@ -150,6 +221,46 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
   const toConfirm = debt && !debt.unreadable
     ? (debt.reached || []).filter((n) => !(debt.confirmed || []).includes(n))
     : []
+  const confirmedMilestones = debt && !debt.unreadable ? (debt.confirmed || []) : []
+
+  // What the quarter sections already give a form to: their quarters, their ended months in the span,
+  // and their events. Any other outstanding figure goes under "Earlier figures".
+  const shownPeriods = new Set()
+  for (const q of allQuarters) {
+    shownPeriods.add(q.key)
+    for (const m of spanMonths(plan, q.key)) if (m.slice(0, 7) < currentMonth) shownPeriods.add(m.slice(0, 7))
+    for (const e of Array.isArray(q.events) ? q.events : []) shownPeriods.add(`event:${e.id}`)
+    if (lockedQuarters.has(q.key)) for (const m of quarterMonths(q.key)) shownPeriods.add(m)
+  }
+  const FORM_KINDS = new Set([...QUARTER_KINDS, ...MONTH_KINDS, 'event_cost', 'month_figure'])
+  const earlier = items.filter((i) => FORM_KINDS.has(i.kind) && !shownPeriods.has(i.period)
+    && !(i.kind === 'event_cost' && i.due_since && lockedQuarters.has(quarterOf(dayBefore(i.due_since)))))
+  // One block per anchor (kind and period); a month-end count has one of its own per studio and measure.
+  const earlierBlocks = new Map()
+  for (const i of earlier) {
+    const key = i.kind === 'month_figure' ? figureAnchor(i) : anchor(i.kind, i.period)
+    if (!earlierBlocks.has(key)) earlierBlocks.set(key, [])
+    earlierBlocks.get(key).push(i)
+  }
+  const itemForm = (i) => {
+    const p = {
+      ...common,
+      period: i.period,
+      locationId: i.location_id ?? null,
+      current: held.get(inputKey(i.kind, i.location_id ?? null, i.period)) ?? null,
+      title: i.label,
+      lockedHref: lockedFor(i.kind, i.period),
+    }
+    switch (i.kind) {
+      case 'communication':
+      case 'coaching': return <PassFailForm {...p} kind={i.kind} />
+      case 'cleanliness': return <CleanlinessForm {...p} />
+      case 'cost_control': return <CostControlForm {...p} />
+      case 'profit_gate': return <ProfitGateForm {...p} />
+      case 'event_cost': return <EventCostForm {...p} event={{ id: i.period.slice(6), name: i.label, location_id: i.location_id }} />
+      default: return null
+    }
+  }
 
   return (
     <section aria-labelledby="enter-figures-heading" className="space-y-4 rounded-xl border border-un1t-border bg-white p-4">
@@ -174,6 +285,12 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
                   <DebtMilestoneForm {...common} n={n} current={held.get(inputKey('debt_milestone', null, `m${n}`)) ?? null} />
                 </div>
               ))}
+              {confirmedMilestones.map((n) => (
+                <div key={n} id={anchor('debt_milestone', `m${n}`)} className={`${block} rounded-lg border border-un1t-border bg-un1t-surface p-3`}>
+                  <h5 className="text-sm font-semibold text-un1t-text">Milestone {n} confirmed</h5>
+                  <WithdrawForm planId={plan.id} kind="debt_milestone" period={`m${n}`} what={`Milestone ${n}`} />
+                </div>
+              ))}
             </>
           )}
           {terms.base_rise && (
@@ -185,6 +302,27 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
       )}
 
       {allQuarters.map(quarterSection)}
+
+      {earlierBlocks.size > 0 && (
+        <section aria-labelledby="enter-earlier" className="space-y-3 border-t border-un1t-border pt-3">
+          <h4 id="enter-earlier" className="text-sm font-semibold text-un1t-text">Earlier figures</h4>
+          <p className="text-sm text-un1t-subtle">Figures still due for periods not shown above.</p>
+          {[...earlierBlocks.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([key, list]) => (
+            list[0].kind === 'month_figure'
+              ? monthFigureBlock(list[0])
+              : (
+                <div key={key} id={key} className={block}>
+                  {list.map((i) => <Fragment key={`${i.location_id ?? 'all'}`}>{itemForm(i)}</Fragment>)}
+                </div>
+              )
+          ))}
+        </section>
+      )}
+      {outstanding === null && (
+        <p role="note" className="text-sm text-amber-700">
+          <span aria-hidden="true">⚠ </span>We could not check which figures are still due just now, so figures for earlier periods and month-end counts may be missing here. Reload to try again.
+        </p>
+      )}
     </section>
   )
 }

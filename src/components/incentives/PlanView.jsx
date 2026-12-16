@@ -1,12 +1,14 @@
 // INCPLAN.1 — one plan, laid out as the design sketches it: summary row, tier ladder, KPI table;
 // INCPLAN.2 adds the year's quarters, the debt milestones and base rise, and (for an organisation
 // admin only) the entry panel. The holder sees the same figures, never the entry panel.
+// INCPLAN.3 adds pay due month by month (every viewer); the lock panel is on the settings page only.
 import PlanSummary from './PlanSummary'
 import TierLadder from './TierLadder'
 import KpiTable from './KpiTable'
 import QuarterList from './QuarterList'
 import DebtPanel from './DebtPanel'
 import EnterFigures from './EnterFigures'
+import PayDue from './PayDue'
 import { CalendarClock, CalendarX2 } from 'lucide-react'
 import { planState } from '@/lib/incentive-periods'
 import { dayLabel } from './format'
@@ -36,8 +38,9 @@ const monthName = (month) => {
  * @param {Record<string,string>} [props.names]  entered_by id → name, for the entry panel
  * @param {string} [props.zone]  the plan's studio zone, for the entry panel's dates
  * @param {string} [props.today]  the plan's studio day (planToday), for which periods have ended
+ * @param {object[]|null} [props.outstanding]  this plan's "Needs you" items, for the entry panel (admins only)
  */
-export default function PlanView({ detail, studios, canManage = false, names = {}, zone, today }) {
+export default function PlanView({ detail, studios, canManage = false, names = {}, zone, today, outstanding = [] }) {
   const { plan, person, version, measures, paid_tier: paidTier, pay, next_tier: nextTier, kpis } = detail
   const terms = version.terms
   const month = monthName(measures?.month)
@@ -76,9 +79,10 @@ export default function PlanView({ detail, studios, canManage = false, names = {
       <PlanSummary terms={terms} paidTier={paidTier} pay={pay} bonusSoFar={detail.bonus_so_far} nextTier={nextTier} inputsUnreadable={unreadable} />
       <TierLadder terms={terms} studios={studios} counts={measures?.byLocation ?? {}} paidTier={paidTier} />
       <KpiTable kpis={kpis} terms={terms} studios={studios} unknown={detail.kpis_unknown ?? []} />
+      <PayDue months={detail.months ?? []} yearBonusDue={detail.year_bonus_due ?? null} />
       <QuarterList year={detail.year} quarters={detail.quarters ?? []} yearBonus={detail.year_bonus ?? null} previousYear={detail.previous_year ?? null} />
       <DebtPanel terms={terms} debt={detail.debt ?? null} baseRise={detail.base_rise ?? null} inputsUnreadable={unreadable} />
-      {canManage && <EnterFigures detail={detail} studios={studios} names={names} zone={zone} today={today} />}
+      {canManage && <EnterFigures detail={detail} studios={studios} names={names} zone={zone} today={today} outstanding={outstanding} />}
     </div>
   )
 }

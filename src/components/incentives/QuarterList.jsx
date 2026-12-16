@@ -2,7 +2,8 @@
 // From January to March the year before is listed too (the detail's previous_year), since its last
 // quarter closes only once the new year has begun. Unknown is never zero: a quarter with no total
 // waits on a sign-off; a quarter whose profit check was missed is a known nothing.
-import { CheckCircle2, Hourglass, XCircle } from 'lucide-react'
+// INCPLAN.3 — a locked quarter says so (its figures are what its lock stored).
+import { CheckCircle2, Hourglass, Lock, XCircle } from 'lucide-react'
 import { euro, quarterLabel, AWAITING } from './format'
 
 const WORKED_OUT = "Worked out once the year's quarters are signed off."
@@ -55,6 +56,7 @@ function YearTable({ year, quarters, yearBonus, captionId }) {
               <th scope="row" className="px-4 py-3 text-left font-medium text-un1t-text">
                 {quarterLabel(q.key)}
                 {!q.closed && <span className="ml-1 text-xs font-normal text-un1t-subtle">(so far, provisional)</span>}
+                {q.status === 'locked' && <span className="ml-2"><Chip Icon={Lock} tone="bg-green-500/10 text-green-700">Locked</Chip></span>}
               </th>
               <td className="px-4 py-3"><Total quarter={q} /></td>
               <td className="px-4 py-3"><Gate passed={q.profit_gate?.passed ?? null} /></td>

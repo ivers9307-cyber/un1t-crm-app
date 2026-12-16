@@ -7,8 +7,12 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 
 const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
+vi.mock('next/link', () => ({ default: ({ children, href }) => <a href={href}>{children}</a> }))
 
-import { CleanlinessForm, PassFailForm, ProfitGateForm, EventCostForm, DebtBalanceForm, REASON_NEEDED, reasonWords } from './InputForms'
+import {
+  CleanlinessForm, PassFailForm, ProfitGateForm, EventCostForm, DebtBalanceForm, BaseRiseForm, MonthFigureForm, WithdrawForm,
+  REASON_NEEDED, reasonWords,
+} from './InputForms'
 
 const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
 let fetchMock
@@ -155,5 +159,60 @@ describe('InputForms', () => {
     expect(status.textContent).toMatch(/saved/i)
     expect(document.activeElement).toBe(heading)
     expect(screen.getByText(/85%/)).toBeTruthy()
+  })
+
+  it('a locked month\'s figure is read-only: what is held, "Locked", and the way to the lock panel (INCPLAN.3)', () => {
+    const current = { kind: 'cleanliness', location_id: null, period: '2027-01', value: { score: 80 }, entered_by: 'u-1', entered_at: '2027-02-01T10:00:00Z', reason: null }
+    render(<CleanlinessForm {...common} title="Cleanliness, January 2027" period="2027-01" locationId={null} current={current} lockedHref="/settings/incentive-plans#lock-2027-01" />)
+    expect(screen.getByText('Locked')).toBeTruthy()
+    expect(screen.getByText(/80%/)).toBeTruthy()
+    expect(screen.queryAllByRole('form').length).toBe(0)
+    expect(screen.queryByRole('button', { name: /save/i })).toBeNull()
+    expect(screen.getByRole('link', { name: /lock panel/i }).getAttribute('href')).toBe('/settings/incentive-plans#lock-2027-01')
+  })
+
+  it('a month-end count is a whole number and always needs a reason (INCPLAN.3)', async () => {
+    render(<MonthFigureForm {...common} title="Active members, Studio A, January 2027" period="2027-01" locationId="loc-a" measure="active" measureWords="active members" current={null} />)
+    const count = screen.getByLabelText(/number of active members/i)
+    fireEvent.change(count, { target: { value: '40.5' } })
+    fireEvent.click(screen.getByRole('button', { name: /save/i }))
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toMatch(/whole number/i)
+    fireEvent.change(count, { target: { value: '40' } })
+    fireEvent.click(screen.getByRole('button', { name: /save/i }))
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toMatch(/by hand/i)
+    fireEvent.change(screen.getByLabelText(/why is it entered by hand/i), { target: { value: 'The record was down that day' } })
+    fireEvent.click(screen.getByRole('button', { name: /save/i }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(sentBody()).toEqual({
+      kind: 'month_figure', period: '2027-01', location_id: 'loc-a', value: { measure: 'active', value: 40 }, reason: 'The record was down that day',
+    })
+  })
+
+  it('a delivered base rise can be withdrawn, only with a reason (INCPLAN.3)', async () => {
+    const current = { kind: 'base_rise', location_id: null, period: 'plan', value: { delivered_on: '2027-01-10' }, entered_by: 'u-1', entered_at: '2027-01-11T10:00:00Z', reason: null }
+    render(<BaseRiseForm {...common} current={current} />)
+    fireEvent.click(screen.getByRole('button', { name: /withdraw base rise/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^withdraw$/i }))
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toMatch(/say why it is withdrawn/i)
+    fireEvent.change(screen.getByLabelText(/why is it withdrawn/i), { target: { value: 'Entered by mistake' } })
+    fireEvent.click(screen.getByRole('button', { name: /^withdraw$/i }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(sentBody()).toEqual({ kind: 'base_rise', period: 'plan', location_id: null, value: { withdrawn: true }, reason: 'Entered by mistake' })
+  })
+
+  it('a withdrawn base rise offers no second withdrawal, and shows the route\'s refusal words', async () => {
+    const withdrawn = { kind: 'base_rise', location_id: null, period: 'plan', value: { withdrawn: true }, entered_by: 'u-1', entered_at: '2027-01-12T10:00:00Z', reason: 'Entered by mistake' }
+    render(<BaseRiseForm {...common} current={withdrawn} />)
+    expect(screen.queryByRole('button', { name: /withdraw/i })).toBeNull()
+    cleanup()
+    fetchMock.mockResolvedValueOnce(reply(422, { success: false, error: 'Reopen the months back to January 2027 first' }))
+    render(<WithdrawForm planId="plan-1" kind="debt_milestone" period="m1" what="Milestone 1" />)
+    fireEvent.click(screen.getByRole('button', { name: /withdraw milestone 1/i }))
+    fireEvent.change(screen.getByLabelText(/why is it withdrawn/i), { target: { value: 'Entered by mistake' } })
+    fireEvent.click(screen.getByRole('button', { name: /^withdraw$/i }))
+    expect((await screen.findByRole('alert')).textContent).toMatch('Reopen the months back to January 2027 first')
   })
 })
