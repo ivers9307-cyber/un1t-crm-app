@@ -967,6 +967,13 @@ export function isVerificationFresh(verifiedAt, now = new Date(), ttlMs = VERIFY
 // default to a balanced `medium` (one notch below the API default — `low` is
 // the chat-recommended floor for max savings). Pure, so the request can never
 // carry an effort value the API would 400 on.
+//
+// MIAMODEL.1 — the levels mean something else on each model: `medium` on
+// Claude Sonnet 5.5 is not the amount of thinking `medium` was on Sonnet 5.
+// The default stays `medium` because her turns chain tools (verify, list,
+// book) and a wrong booking costs more than a second's wait. Whether `low`
+// answers as well is a question for the scenario set, not for a guess:
+//   AGENT_EFFORT=low npm run eval:mia
 const AGENT_EFFORT_LEVELS = ['low', 'medium', 'high', 'max']
 export const DEFAULT_AGENT_EFFORT = 'medium'
 export function resolveAgentEffort(raw) {
