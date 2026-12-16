@@ -33,6 +33,18 @@ describe('latestInputs', () => {
     expect(map.get(inputKey('cleanliness', LOC_1, '2026-11')).value.score).toBe(80)
   })
 
+  it('holds a month_figure per measure, so a churn entry never replaces a qualifying one', () => {
+    const fig = (id, measure, value, at) => row({ id, kind: 'month_figure', value: { measure, value }, entered_at: at })
+    const map = latestInputs([
+      fig('00000000-0000-4000-8000-000000000711', 'qualifying', 100, '2026-12-01T10:00:00Z'),
+      fig('00000000-0000-4000-8000-000000000712', 'churn', 3, '2026-12-02T10:00:00Z'),
+      fig('00000000-0000-4000-8000-000000000713', 'qualifying', 120, '2026-12-03T10:00:00Z'),
+    ])
+    expect(map.size).toBe(2)
+    expect(map.get(inputKey('month_figure', LOC_1, '2026-11', 'qualifying')).value.value).toBe(120)
+    expect(map.get(inputKey('month_figure', LOC_1, '2026-11', 'churn')).value.value).toBe(3)
+  })
+
   it('keys a row with no studio', () => {
     const map = latestInputs([row({ kind: 'profit_gate', location_id: null, period: '2026-Q3', value: { minimum: 100, result: 200 } })])
     expect(map.get(inputKey('profit_gate', null, '2026-Q3')).value.result).toBe(200)
@@ -56,8 +68,10 @@ describe('INPUT_KINDS and SHARED_KINDS', () => {
   it('names every kind and the shared ones', () => {
     expect(Object.keys(INPUT_KINDS).sort()).toEqual([
       'base_rise', 'cleanliness', 'coaching', 'communication', 'cost_control', 'debt_balance',
-      'debt_milestone', 'debt_opening', 'event_cost', 'profit_gate',
+      'debt_milestone', 'debt_opening', 'event_cost', 'month_figure', 'profit_gate',
     ])
+    expect(INPUT_KINDS.month_figure).toEqual({ period: 'month', studio: 'required', feeds: 'month' })
+    expect(SHARED_KINDS).not.toContain('month_figure')
     expect(SHARED_KINDS).toEqual(['cleanliness', 'event_cost', 'profit_gate'])
   })
 })
@@ -72,6 +86,7 @@ describe('incentiveInputSchema', () => {
     expect(ok({ kind: 'debt_milestone', period: 'm1', value: { accountant_confirmed: true, no_new_borrowing: true, cash_reserve_kept: true } })).toBe(true)
     expect(ok({ kind: 'base_rise', period: 'plan', value: { delivered_on: '2026-06-30' } })).toBe(true)
     expect(ok({ kind: 'debt_balance', period: '2026-06-30', value: { amount: 1000 } })).toBe(true)
+    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'qualifying', value: 120 }, reason: 'Example reason' })).toBe(true)
     // A loss is a negative profit result.
     expect(ok({ kind: 'profit_gate', period: '2026-Q3', value: { minimum: 0, result: -1000 } })).toBe(true)
   })
@@ -83,6 +98,9 @@ describe('incentiveInputSchema', () => {
     expect(ok({ kind: 'debt_milestone', period: 'm1', value: { accountant_confirmed: false, no_new_borrowing: true, cash_reserve_kept: true } })).toBe(false)
     expect(ok({ kind: 'debt_balance', period: '2026-02-30', value: { amount: 1 } })).toBe(false)
     expect(ok({ kind: 'nope', period: 'plan', value: {} })).toBe(false)
+    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'members', value: 1 } })).toBe(false)
+    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'churn', value: -1 } })).toBe(false)
+    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-Q4', value: { measure: 'churn', value: 1 } })).toBe(false)
     expect(ok({ kind: 'coaching', period: '2026-Q3', value: { passed: true }, reason: '' })).toBe(false)
   })
 })

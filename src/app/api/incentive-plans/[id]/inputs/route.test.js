@@ -9,9 +9,10 @@ vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
 import { GET, POST } from './route'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
+import { resetLocationZoneCache } from '@/lib/location-time'
 import { createFakeDb } from '../../../../../../tests/helpers/fake-db.js'
 import {
-  ORG_B, LOC_1, LOC_2, ME, OTHER, PLAN_1, PLAN_2, PLAN_B, admin, person, planRow, versionRow, jsonReq, ctx,
+  ORG_B, LOC_1, LOC_2, LOC_X, ME, OTHER, PLAN_1, PLAN_2, PLAN_B, admin, person, planRow, versionRow, jsonReq, ctx,
 } from '../../../../../../tests/helpers/incentive-routes.js'
 
 const PLAN_3 = '00000000-0000-4000-8000-000000000204'
@@ -324,6 +325,76 @@ describe('POST /api/incentive-plans/[id]/inputs', () => {
     expect(db.tables.incentive_inputs).toHaveLength(0)
     setup(admin(), { events, results: lock('2026-10-01') })
     expect((await post(body)).status).toBe(201)
+  })
+
+  describe('month_figure (a month-end figure the member record could not give)', () => {
+    const FIG = { kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'qualifying', value: 120 }, reason: 'Example reason' }
+    const churnTerms = { ...TERMS, kpis: [...TERMS.kpis, { key: 'churn', weight: 0, scope: 'per_studio_half', direction: 'lower_better', threshold: 6, target: 4, stretch: 2 }] }
+
+    it('stores one for a studio of the plan, for this plan only', async () => {
+      const db = setup(admin(), { plans: [planRow(), planRow({ id: PLAN_2, profile_id: OTHER })], versions: [version(PLAN_1), version(PLAN_2, TERMS, 2)] })
+      const res = await post(FIG)
+      expect(res.status).toBe(201)
+      expect(db.tables.incentive_inputs).toHaveLength(1)
+      expect(db.tables.incentive_inputs[0]).toMatchObject({ plan_id: PLAN_1, kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'qualifying', value: 120 } })
+    })
+
+    it('needs a reason even the first time', async () => {
+      const db = setup(admin())
+      const res = await post({ ...FIG, reason: undefined })
+      expect(res.status).toBe(422)
+      expect((await res.json()).error).toBe('Say why this figure is entered by hand')
+      expect(db.tables.incentive_inputs).toHaveLength(0)
+    })
+
+    it('needs a studio, one of the plan\'s', async () => {
+      setup(admin())
+      expect((await post({ ...FIG, location_id: null })).status).toBe(400)
+      expect((await post({ ...FIG, location_id: LOC_X })).status).toBe(400)
+    })
+
+    it('422 for a month that has not ended, or is locked', async () => {
+      setup(admin())
+      expect((await post({ ...FIG, period: '2026-12' })).status).toBe(422)
+      const db = setup(admin(), {
+        results: [{ id: '00000000-0000-4000-8000-000000000601', plan_id: PLAN_1, month: '2026-11-01', status: 'locked', tier: 1, figures: {} }],
+      })
+      const res = await post(FIG)
+      expect(res.status).toBe(422)
+      expect((await res.json()).error).toBe('That month is locked')
+      expect(db.tables.incentive_inputs).toHaveLength(0)
+    })
+
+    it('judges the month\'s end on the studio\'s own clock', async () => {
+      // 23:30 UTC on 30 November: already 1 December at a studio ahead of UTC, still November at a UTC one.
+      vi.setSystemTime(new Date('2026-11-30T23:30:00Z'))
+      resetLocationZoneCache(LOC_1)
+      resetLocationZoneCache(LOC_2)
+      const db = setup(admin())
+      db.tables.locations = [{ id: LOC_1, timezone: 'Asia/Tokyo' }, { id: LOC_2, timezone: 'UTC' }]
+      expect((await post({ ...FIG, location_id: LOC_2 })).status).toBe(422)
+      expect((await post(FIG)).status).toBe(201)
+      resetLocationZoneCache(LOC_1)
+      resetLocationZoneCache(LOC_2)
+    })
+
+    it('takes churn or arrears only when the plan scores it, as a percentage', async () => {
+      setup(admin())
+      expect((await post({ ...FIG, value: { measure: 'churn', value: 3 } })).status).toBe(422)
+      setup(admin(), { versions: [version(PLAN_1, churnTerms)] })
+      expect((await post({ ...FIG, value: { measure: 'churn', value: 3 } })).status).toBe(201)
+      expect((await post({ ...FIG, value: { measure: 'churn', value: 101 } })).status).toBe(400)
+      expect((await post({ ...FIG, value: { measure: 'qualifying', value: 1.5 } })).status).toBe(400)
+      expect((await post({ ...FIG, value: { measure: 'qualifying', value: -1 } })).status).toBe(400)
+    })
+
+    it('holds a figure per measure: a churn entry never replaces the qualifying one', async () => {
+      setup(admin(), { versions: [version(PLAN_1, churnTerms)] })
+      expect((await post(FIG)).status).toBe(201)
+      expect((await post({ ...FIG, value: { measure: 'churn', value: 3 } })).status).toBe(201)
+      const rows = (await (await get()).json()).data.filter((r) => r.kind === 'month_figure')
+      expect(rows.map((r) => r.value.measure).sort()).toEqual(['churn', 'qualifying'])
+    })
   })
 
   it('throws (500) when the insert fails, never a 201', async () => {

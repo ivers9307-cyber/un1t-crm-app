@@ -14,7 +14,8 @@ import { loadVersions, currentVersion, loadMonthResults } from '@/lib/incentive-
 import { monthEndDay } from '@/lib/incentive-members'
 import { isCountedEvent } from '@/lib/incentive-events'
 import { debtMilestones } from '@shared/incentive-scoring'
-import { inputKey, REASON_NEEDED, SHARED_KINDS } from '@/lib/incentive-input-keys'
+import { inputKey, rowInputKey, REASON_NEEDED, MONTH_FIGURE_REASON_NEEDED, SHARED_KINDS } from '@/lib/incentive-input-keys'
+import { getLocationZone, todayStrIn } from '@/lib/location-time'
 
 const PAGE = 1000
 const INPUT_COLUMNS = 'id, plan_id, kind, location_id, period, value, reason, entered_by, entered_at'
@@ -24,8 +25,11 @@ const PLAN_COLUMNS = 'id, organization_id, profile_id, location_ids, role_label,
  * Each kind: its period shape, how its studio is decided, and what it feeds.
  *   studio 'kpi'   — required when the plan's KPI is per_studio_half, null when it is combined;
  *   studio 'event' — the event's own studio;
- *   studio 'none'  — always null.
- *   feeds          — the KPI key it scores, or 'gate' / 'debt' / 'base'.
+ *   studio 'none'  — always null;
+ *   studio 'required' — always one of the plan's studios.
+ *   feeds          — the KPI key it scores, or 'gate' / 'debt' / 'base' / 'month' (the month's own
+ *                    figures: a month_figure stands in for a month-end figure the member record could
+ *                    not give, value { measure: 'qualifying'|'churn'|'arrears', value }, always with a reason).
  */
 export const INPUT_KINDS = {
   coaching: { period: 'quarter', studio: 'kpi', feeds: 'coaching' },
@@ -38,11 +42,12 @@ export const INPUT_KINDS = {
   debt_balance: { period: 'day', studio: 'none', feeds: 'debt' },
   debt_milestone: { period: 'milestone', studio: 'none', feeds: 'debt' },
   base_rise: { period: 'plan', studio: 'none', feeds: 'base' },
+  month_figure: { period: 'month', studio: 'required', feeds: 'month' },
 }
 
 // The key latestInputs uses, and the kinds one entry writes to every plan of the organisation that
 // scores them, live in incentive-input-keys.js (the plan page's forms share them).
-export { inputKey, SHARED_KINDS }
+export { inputKey, rowInputKey, SHARED_KINDS }
 
 const newer = (a, b) => {
   const ta = Date.parse(a.entered_at)
@@ -52,13 +57,14 @@ const newer = (a, b) => {
 }
 
 /**
- * The latest row per key, for the rows of ONE plan. Newest entered_at wins; on a tie, the larger id.
+ * The latest row per key (rowInputKey: a month_figure per measure), for the rows of ONE plan. Newest
+ * entered_at wins; on a tie, the larger id.
  * @returns {Map<string, object>}
  */
 export function latestInputs(rows) {
   const out = new Map()
   for (const row of rows || []) {
-    const key = inputKey(row.kind, row.location_id, row.period)
+    const key = rowInputKey(row)
     const held = out.get(key)
     if (!held || newer(row, held)) out.set(key, row)
   }
@@ -137,6 +143,7 @@ function scores(terms, spec) {
   if (spec.feeds === 'gate') return { ok: true, kpi: null }
   if (spec.feeds === 'debt') return { ok: !!terms.debt, kpi: null }
   if (spec.feeds === 'base') return { ok: !!terms.base_rise, kpi: null }
+  if (spec.feeds === 'month') return { ok: true, kpi: null }
   const kpi = (terms.kpis || []).find((k) => k.key === spec.feeds) || null
   return { ok: !!kpi, kpi }
 }
@@ -249,7 +256,7 @@ export async function writeInput(db, { user, plan, body, today }) {
   if (!scored) return refuse(422, 'This plan does not score that')
 
   // The studio rule, then the studio must be one of the plan's.
-  const needsStudio = spec.studio === 'event' || (spec.studio === 'kpi' && kpi.scope === 'per_studio_half')
+  const needsStudio = spec.studio === 'event' || spec.studio === 'required' || (spec.studio === 'kpi' && kpi.scope === 'per_studio_half')
   if (needsStudio && !locationId) return refuse(400, 'Choose the studio this figure is for')
   if (!needsStudio && locationId) return refuse(400, 'This figure is not for one studio')
   if (locationId && !(plan.location_ids || []).includes(locationId)) return refuse(400, 'That studio is not on this plan')
@@ -258,6 +265,11 @@ export async function writeInput(db, { user, plan, body, today }) {
   if (spec.period === 'month' || spec.period === 'quarter') {
     if (!inSpan(plan, bounds.from, bounds.to)) return refuse(422, 'That period is outside the plan')
     if (bounds.to >= today) return refuse(422, 'That period has not ended yet')
+    // A month's own figure is for one studio: the month must have ended on that studio's own clock too.
+    if (body.kind === 'month_figure') {
+      const studioToday = todayStrIn(await getLocationZone(db, locationId))
+      if (bounds.to >= studioToday) return refuse(422, 'That period has not ended yet')
+    }
   } else if (spec.period === 'day') {
     if (body.period > today) return refuse(422, 'That day has not come yet')
     if (!inSpan(plan, body.period, body.period)) return refuse(422, 'That day is outside the plan')
@@ -283,6 +295,17 @@ export async function writeInput(db, { user, plan, body, today }) {
     const results = await loadMonthResults(db, targetIds)
     if (results.some((r) => r.status === 'locked' && months.has(String(r.month).slice(0, 10)))) {
       return refuse(422, 'That month is locked')
+    }
+  }
+
+  // A month's own figure stands in for one the record could not give: it always says why.
+  if (body.kind === 'month_figure') {
+    if (!body.reason) return refuse(422, MONTH_FIGURE_REASON_NEEDED)
+    const measure = body.value.measure
+    if (measure === 'qualifying' && !Number.isInteger(body.value.value)) return refuse(400, 'A member count is a whole number')
+    if (measure !== 'qualifying' && body.value.value > 100) return refuse(400, 'A percentage is between 0 and 100')
+    if (measure !== 'qualifying' && !(termsOn(versions, plan.id, refDay)?.kpis || []).some((k) => k.key === measure)) {
+      return refuse(422, 'This plan does not score that')
     }
   }
 
