@@ -56,7 +56,7 @@ const READERS = {
   cancellationCopy: (s) => resolveCancellationFormCopy(s?.cancellation_form),
   membershipCta: (s) => [s?.membership_signup_url ?? null, s?.membership_cta_label ?? null],
   copy: (s) => [
-    'holding_message', 'welcome_greeting', 'link_button_text', 'booking_confirmation_text',
+    'holding_message', 'attachment_holding_message', 'welcome_greeting', 'link_button_text', 'booking_confirmation_text',
     'cancellation_confirmation_text', 'approval_decline_text', 'event_move_confirmation_text',
     'event_move_failed_text', 'booking_issue_handoff_text', 'no_credits_handoff_text',
     'account_conflict_handoff_text', ...Object.keys(MIA_HATCH_COPY), 'tone', 'extra_rules', 'membership_signup_url',

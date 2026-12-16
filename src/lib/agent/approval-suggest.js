@@ -162,7 +162,7 @@ export async function composeAgentText(location, settings, historyRows, instruct
     // to a hand-off however much the studio had written.
     knowledge: knowledge || [],
     today: zonedDateString(Date.now(), zoneOfLocation(location)),
-  })
+  }, { cache: '5m' }) // MIATRACE.1: no conversation behind this call; see buildCachedSystem
   const messages = [
     // MIAHISTORYDATES.1 — the same dated history the customer reply reads.
     ...formatHistoryForClaude(historyRows || [], { zone: zoneOfLocation(location) }),
