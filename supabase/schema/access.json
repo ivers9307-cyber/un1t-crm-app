@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "through_migration": 917,
-  "latest_applied_version": "20261215221838",
+  "through_migration": 918,
+  "latest_applied_version": "20261216154848",
   "policies": [
     ["ac_sessions","no_anon_or_authenticated_access",false,["anon","authenticated"],"*","false","false"],
     ["achievement_rules","Anyone signed in reads active rules",true,["authenticated"],"r","(is_active OR private.auth_is_master())",null],

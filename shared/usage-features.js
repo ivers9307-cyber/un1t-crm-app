@@ -160,6 +160,7 @@ const PHONE_PREFIXES = [
   ['/settings', 'settings'],
   ['/location-features', 'settings'],
   ['/customise-bar', 'settings'],
+  ['/plan', 'account'],
   ['/more', 'settings'],
   ['/impersonate', 'platform'],
 ]
