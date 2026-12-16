@@ -338,6 +338,8 @@ function payLockedMonth({ body, rows, locked, today, zone, withdrawal }) {
 }
 
 const refuse = (status, error) => ({ status, error })
+/** Debt figures that only set balances: no pay changes with them alone, so no month lock holds them. */
+const BALANCE_KINDS = new Set(['debt_balance', 'debt_opening'])
 /** writeInput's 422 for a withdrawal of a base rise or milestone that does not count now. */
 export const NOTHING_TO_WITHDRAW = 'There is nothing to withdraw'
 /** The period shapes an ended plan still takes, for a period inside its span. */
@@ -413,7 +415,9 @@ export async function writeInput(db, { user, plan, body, today }) {
   // A figure is locked by what it is scored in. A quarterly figure (coaching, cost control, the profit
   // gate) and an event cost (events feed the quarter score only) wait for the QUARTER lock: the
   // quarter locks after its three months, so a month lock must not shut them out. Every other figure
-  // is locked by any month its period touches. Judged on every plan the row goes to.
+  // is locked by any month its period touches. Judged on every plan the row goes to. A debt balance
+  // or opening is not judged by the month lock: a balance alone changes no pay (a milestone it reaches
+  // is ticked separately, and a ticked one is judged by payLockedMonth below).
   const quarter = spec.period === 'quarter' ? body.period
     : body.kind === 'event_cost' && event?.race_date ? quarterOfDay(event.race_date) : null
   const lockWords = quarter ? 'That quarter is locked' : 'That month is locked'
@@ -421,18 +425,18 @@ export async function writeInput(db, { user, plan, body, today }) {
   if (quarter) {
     lockedPlans = await quarterLockedPlans(db, targets.map((p) => p.id), quarter)
   } else {
-    const months = new Set(periodMonths(body.period))
+    const months = new Set(BALANCE_KINDS.has(body.kind) ? [] : periodMonths(body.period))
     if (months.size > 0) {
       const results = await loadMonthResults(db, targets.map((p) => p.id))
       for (const r of results) if (r.status === 'locked' && months.has(String(r.month).slice(0, 10))) lockedPlans.add(r.plan_id)
     }
   }
   if (lockedPlans.size > 0) {
-    // A shared figure skips a plan that has ENDED with the period locked: its locked result stands, and
-    // the figure saves to the others. A live plan with the period locked still refuses the whole entry,
-    // and so does a figure left with no plan to go to.
-    if (!SHARED_KINDS.includes(body.kind)) return refuse(422, lockWords)
-    if (targets.some((p) => lockedPlans.has(p.id) && planState(p, today) !== 'ended')) return refuse(422, lockWords)
+    // A shared figure skips any other plan with the period locked (live or ended): its locked result
+    // stands, and the figure saves to the others, so a plan added after a period was locked elsewhere
+    // can still take its figures. It refuses when the posting plan's own period is locked, and when no
+    // plan is left to go to.
+    if (!SHARED_KINDS.includes(body.kind) || lockedPlans.has(plan.id)) return refuse(422, lockWords)
     targets = targets.filter((p) => !lockedPlans.has(p.id))
     if (targets.length === 0) return refuse(422, lockWords)
   }
