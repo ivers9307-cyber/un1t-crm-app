@@ -40,3 +40,34 @@ export function termsDayForPeriod(period, eventDay = null) {
   if (p.startsWith('event:')) return typeof eventDay === 'string' && DAY.test(eventDay) ? quarterFirstDay(eventDay) : null
   return null
 }
+
+/** The last day of the month starting `first` ('YYYY-MM-01'). */
+const monthLastDay = (first) => new Date(Date.UTC(Number(first.slice(0, 4)), Number(first.slice(5, 7)), 0)).toISOString().slice(0, 10)
+
+/**
+ * INCPLAN.3 — the part of a calendar quarter ('YYYY-Qn') inside a plan's span (starts_on..ends_on,
+ * both included): its first and last day there, and the quarter's months ('YYYY-MM-01') with any day
+ * inside it (a plan starting 15 February has February; one ending 15 November has November). Null
+ * when no day of the quarter is in the span. Scoring, the locks, Needs you and the forms all take a
+ * plan's quarter from here, so a plan that starts or ends mid-quarter is asked for, scored and locked
+ * over the same months.
+ * @param {{ starts_on: string, ends_on?: string|null }} plan
+ * @returns {{ from: string, to: string, months: string[] }|null}
+ */
+export function quarterSpan(plan, key) {
+  const q = QUARTER.exec(String(key))
+  if (!q) throw new TypeError(`incentive periods: not a quarter: ${key}`)
+  const first = (Number(q[2]) - 1) * 3 + 1
+  const months = [0, 1, 2].map((i) => `${q[1]}-${pad(first + i)}-01`)
+  const qFrom = months[0]
+  const qTo = monthLastDay(months[2])
+  const from = plan?.starts_on && plan.starts_on > qFrom ? String(plan.starts_on).slice(0, 10) : qFrom
+  const to = plan?.ends_on && plan.ends_on < qTo ? String(plan.ends_on).slice(0, 10) : qTo
+  if (from > to) return null
+  return { from, to, months: months.filter((m) => monthLastDay(m) >= from && m <= to) }
+}
+
+/** The quarter's months ('YYYY-MM-01') inside the plan's span (quarterSpan); none when it is outside. */
+export function spanMonths(plan, key) {
+  return quarterSpan(plan, key)?.months ?? []
+}

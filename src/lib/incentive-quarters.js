@@ -16,7 +16,11 @@ import { latestInputs, loadInputs } from '@/lib/incentive-inputs'
 import { inputKey } from '@/lib/incentive-input-keys'
 import { currentVersion, loadVersions, loadMonthResults, scoreKpis, roundCents } from '@/lib/incentive-plan-view'
 import { monthEndDay } from '@/lib/incentive-members'
+import { quarterSpan, spanMonths } from '@/lib/incentive-periods'
 import { logError } from '@/lib/log'
+
+// INCPLAN.3 — a quarter's months inside a plan's span ('YYYY-MM-01'), the one rule (incentive-periods.js).
+export { spanMonths }
 
 const SCOPE = 'incentive-quarters'
 const pad = (n) => String(n).padStart(2, '0')
@@ -42,15 +46,20 @@ export function quarterBounds(key) {
  */
 export function planQuarters(plan, today, year = Number(String(today).slice(0, 4))) {
   const out = []
-  for (let q = 1; q <= 4; q++) {
-    const key = `${year}-Q${q}`
+  for (const key of planYearQuarters(plan, year)) {
     const { from, to } = quarterBounds(key)
     if (from > today) break
-    if (to < plan.starts_on) continue
-    if (plan.ends_on && from > plan.ends_on) continue
     out.push({ key, closed: to < today })
   }
   return out
+}
+
+/**
+ * Every quarter of a calendar year that the plan's span reaches (quarterSpan), today or not: the
+ * quarters its year bonus is the mean of. A plan from 1 May has Q2 to Q4; one ending 15 November, Q1 to Q4.
+ */
+export function planYearQuarters(plan, year) {
+  return [1, 2, 3, 4].map((q) => `${year}-Q${q}`).filter((key) => quarterSpan(plan, key) !== null)
 }
 
 const valueOf = (inputs, kind, locationId, period) => inputs.get(inputKey(kind, locationId, period))?.value ?? null
@@ -61,10 +70,11 @@ const monthPeriod = (month) => month.slice(0, 7)
  * `inputs` is latestInputs() of the plan's rows; `eventsData` is { eventsByLocation } from
  * quarterEvents, or null when the events could not be read (the events KPI is then unknown, never
  * left out). A per-studio KPI has an explicit key for every studio; a missing figure is null.
+ * `months`: the quarter's months inside the plan's span (spanMonths; all three when not given):
+ * communication passes when every one of them passed, cleanliness is their mean.
  * @returns {{ valuesByKpi: object, leftOut: string[], profitGatePassed: boolean|null }}
  */
-export function enteredValues(terms, inputs, key, locationIds, eventsData) {
-  const { months } = quarterBounds(key)
+export function enteredValues(terms, inputs, key, locationIds, eventsData, { months = quarterBounds(key).months } = {}) {
   const valuesByKpi = {}
   const leftOut = []
   const perStudio = (kpi, fn) => (kpi.scope === 'per_studio_half'
@@ -126,14 +136,16 @@ export function enteredValues(terms, inputs, key, locationIds, eventsData) {
 
 /**
  * The quarter's counted events per studio, when the terms score events: { eventsByLocation }; up to
- * today in the open quarter. Undefined when the terms have no events KPI; null when the read failed.
+ * today in the open quarter, and only the days inside the plan's span (quarterSpan). Undefined when
+ * the terms have no events KPI; null when the read failed.
  */
 async function readQuarterEvents(db, plan, terms, key, today) {
   if (!(terms.kpis || []).some((k) => k.key === 'events')) return undefined
-  const bounds = quarterBounds(key)
+  const span = quarterSpan(plan, key)
+  if (!span) return { eventsByLocation: Object.fromEntries(plan.location_ids.map((loc) => [loc, []])) }
   try {
-    const to = today < bounds.to ? today : bounds.to
-    const lists = await Promise.all(plan.location_ids.map((loc) => quarterEvents(db, loc, { from: bounds.from, to })))
+    const to = today < span.to ? today : span.to
+    const lists = await Promise.all(plan.location_ids.map((loc) => quarterEvents(db, loc, { from: span.from, to })))
     return { eventsByLocation: Object.fromEntries(plan.location_ids.map((loc, i) => [loc, lists[i]])) }
   } catch (err) {
     logError(SCOPE, 'events read failed', { err, plan_id: plan.id, quarter: key })
@@ -176,7 +188,8 @@ export async function scoreQuarter(db, plan, versions, inputs, key, { today, mea
   if (eventsData === null) unknown.push('events')
 
   if (inputs === null) unknown.push('inputs')
-  const entered = enteredValues(terms, inputs ?? new Map(), key, plan.location_ids, eventsData)
+  const months = spanMonths(plan, key)
+  const entered = enteredValues(terms, inputs ?? new Map(), key, plan.location_ids, eventsData, { months })
   const scored = scoreKpis(terms, read?.byLocation ?? {}, plan.location_ids, entered)
   return {
     key,
@@ -187,16 +200,16 @@ export async function scoreQuarter(db, plan, versions, inputs, key, { today, mea
     profit_gate: { passed: entered.profitGatePassed },
     // For the entry panel (INCPLAN.2): each studio's churn per month, shown beside the communication
     // sign-off, and the quarter's counted events with their sales (null when not read or not scored).
-    churn_by_month: churnByMonth(read, plan.location_ids, bounds.months),
+    churn_by_month: churnByMonth(read, plan.location_ids, months),
     events: eventList(eventsData),
     unknown: [...new Set(unknown)].sort(),
   }
 }
 
 /**
- * Each studio's churn rate (%, one decimal) per month of the quarter, keyed 'YYYY-MM', from the
- * measures' monthly counts (the months so far, in order). A month not read, or with no members at
- * its start, is null: never 0.
+ * Each studio's churn rate (%, one decimal) per month of the quarter inside the plan's span, keyed
+ * 'YYYY-MM', from the measures' monthly counts (the span's months so far, in order). A month not
+ * read, or with no members at its start, is null: never 0.
  */
 function churnByMonth(read, locationIds, months) {
   return Object.fromEntries(locationIds.map((loc) => {
@@ -306,8 +319,10 @@ async function unscoredQuarter(db, plan, versions, key, today) {
 /**
  * A year's quarters (leadYear's, unless `year` is given) and the KPI bonus so far: bonusSoFar over the
  * CLOSED quarters, on the terms in force today (or on the year's last day, for a past year); the year's
- * bonus once all four have closed, on the terms in force on its last day, and `year_bonus_due` once all
- * four are LOCKED (yearBonusDue).
+ * bonus once all the plan's quarters of the year have closed, on the terms in force on its last day,
+ * and `year_bonus_due` once all of them are LOCKED (yearBonusDue). The plan's quarters of the year are
+ * those its span reaches (planYearQuarters): four, or fewer for a plan that started or ended during
+ * the year, and the bonus is their mean.
  * A locked quarter is read from its stored row and never re-scored (no measures read for it); a closed
  * quarter whose months are all locked takes its churn and arrears from them (withStoredMonths, as its
  * lock will); the rest are scored live. `quarterResults` / `monthResults` are this plan's stored rows,
@@ -352,7 +367,7 @@ export async function scoreYear(db, plan, {
       if (measures !== undefined) read = measures
     } else {
       const stored = mRows ? storedMonthMeasures(plan, mRows, q.key) : null
-      if (stored && stored.unlocked.length === 0 && quarterMonthsInSpan(plan, q.key).length > 0) {
+      if (stored && stored.unlocked.length === 0 && spanMonths(plan, q.key).length > 0) {
         let live = null
         try {
           live = await loadPlanMeasures(db, plan, { today, quarter: q.key })
@@ -368,7 +383,10 @@ export async function scoreYear(db, plan, {
   const yearEnd = `${y}-12-31`
   const termsNow = currentVersion(allVersions, today < yearEnd ? today : yearEnd)?.terms
   const closed = quarters.filter((q) => q.closed)
-  const soFar = termsNow ? bonusSoFar(termsNow, closed.map((q) => q.quarter_total)) : { amount: null, quarters: closed.length }
+  // The year bonus is the mean of the plan's own quarters in the year: four, or fewer for a plan that
+  // started or ended during it (a plan from 1 May: Q2 to Q4, over three).
+  const of = planYearQuarters(plan, y).length
+  const soFar = termsNow && of > 0 ? bonusSoFar(termsNow, closed.map((q) => q.quarter_total), { of }) : { amount: null, quarters: closed.length }
   let before = null
   if (year === undefined && previous && !lockedRow(`${y}-Q1`) && plan.starts_on <= `${y - 1}-12-31`) {
     const prev = await scoreYear(db, plan, {
@@ -377,26 +395,20 @@ export async function scoreYear(db, plan, {
     })
     before = { year: y - 1, quarters: prev.quarters, bonus_so_far: prev.bonus_so_far, year_bonus: prev.year_bonus, year_bonus_due: prev.year_bonus_due }
   }
-  const allClosed = closed.length === 4
+  const allClosed = of > 0 && closed.length === of
   const yearTerms = currentVersion(allVersions, yearEnd)?.terms
-  const allLocked = quarters.length === 4 && quarters.every((q) => q.status === 'locked')
+  const allLocked = of > 0 && quarters.length === of && quarters.every((q) => q.status === 'locked')
   return {
     year: y,
     quarters,
     bonus_so_far: { amount: roundCents(soFar.amount), quarters: soFar.quarters },
-    year_bonus: allClosed && yearTerms ? roundCents(yearBonus(yearTerms, closed.map((q) => q.quarter_total))) : null,
-    year_bonus_due: allLocked && yearTerms ? roundCents(yearBonusDue(yearTerms, quarters.map((q) => q.quarter_total), { allLocked })) : null,
+    year_bonus: allClosed && yearTerms ? roundCents(yearBonus(yearTerms, closed.map((q) => q.quarter_total), { of })) : null,
+    year_bonus_due: allLocked && yearTerms ? roundCents(yearBonusDue(yearTerms, quarters.map((q) => q.quarter_total), { allLocked, of })) : null,
     previous_year: before,
   }
 }
 
 // INCPLAN.3 — a quarter's lock reads its member-based KPIs from the three LOCKED months, not live.
-
-/** The months of a quarter ('YYYY-MM-01') that fall inside the plan's span. */
-export function quarterMonthsInSpan(plan, key) {
-  return quarterBounds(key).months
-    .filter((m) => monthEndDay(m) >= plan.starts_on && (!plan.ends_on || m <= plan.ends_on))
-}
 
 const meanOf = (values) => (values.length > 0 && values.every((v) => typeof v === 'number')
   ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 100) / 100 : null)
@@ -417,7 +429,7 @@ const meanOf = (values) => (values.length > 0 && values.every((v) => typeof v ==
  * @returns {{ byLocation: Record<string, { churnPct: number|null, arrearsPct: number|null, counts: { churn: object[]|null, arrears: object[]|null }, leftOut: string[] }>, unlocked: string[] }}
  */
 export function storedMonthMeasures(plan, monthRows, key) {
-  const months = quarterMonthsInSpan(plan, key)
+  const months = spanMonths(plan, key)
   const locked = new Map((monthRows || [])
     .filter((r) => r.plan_id === plan.id && r.status === 'locked')
     .map((r) => [String(r.month).slice(0, 10), r]))

@@ -15,7 +15,7 @@
 import { INPUT_KINDS, SHARED_KINDS, latestInputs, loadInputs } from '@/lib/incentive-inputs'
 import { inputKey } from '@/lib/incentive-input-keys'
 import { isCountedEvent } from '@/lib/incentive-events'
-import { planQuarters, quarterBounds, quarterKey, quarterMonthsInSpan, loadQuarterResults, quarterMissing } from '@/lib/incentive-quarters'
+import { planQuarters, quarterBounds, quarterKey, spanMonths, loadQuarterResults, quarterMissing } from '@/lib/incentive-quarters'
 import { currentVersion, loadVersions, loadMonthResults, planToday } from '@/lib/incentive-plan-view'
 import { planHoldsPeriod, endedEverywhere, scoreQuarterFromMonths } from '@/lib/incentive-locks'
 import { monthSnapshot } from '@/lib/incentive-month-snapshot'
@@ -165,7 +165,7 @@ export function lockCandidates({ plans, lockedMonths, lockedQuarters, zones, now
     const open = covering.filter((p) => !lockedQuarters.has(`${p.id}|${q}`))
     if (open.length === 0) continue
     const last = quarterBounds(q).to
-    const monthsLocked = open.every((p) => quarterMonthsInSpan(p, q).every((m) => lockedMonths.has(`${p.id}|${m}`)))
+    const monthsLocked = open.every((p) => spanMonths(p, q).every((m) => lockedMonths.has(`${p.id}|${m}`)))
     if (monthsLocked && endedEverywhere(zonesOf(covering), last, nowMs)) out.quarter = { period: q, last, plans: open }
     break
   }

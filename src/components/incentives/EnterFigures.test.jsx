@@ -62,6 +62,16 @@ describe('EnterFigures', () => {
     expect(screen.getAllByText(/after .* ends/i).length).toBeGreaterThan(0)
   })
 
+  it('asks a plan ending 15 November for October and November only (INCPLAN.3)', () => {
+    const nov = { ...plan, ends_on: '2026-11-15' }
+    const d = detail({ plan: nov, quarters: [], previous_year: { year: 2026, quarters: [quarter('2026-Q4')], year_bonus: null, bonus_so_far: { amount: null, quarters: 1 } } })
+    const { container } = render(<EnterFigures detail={d} studios={STUDIOS} names={{}} zone="UTC" today="2027-01-10" />)
+    expect(container.querySelector('[id="enter-communication-2026-10"]')).toBeTruthy()
+    expect(container.querySelector('[id="enter-communication-2026-11"]')).toBeTruthy()
+    expect(container.querySelector('[id="enter-communication-2026-12"]')).toBeNull()
+    expect(container.querySelector('[id="enter-cleanliness-2026-12"]')).toBeNull()
+  })
+
   it('a per-studio sign-off has a form for each studio under one anchor', () => {
     const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" today="2027-02-10" />)
     const block = container.querySelector('[id="enter-coaching-2026-Q4"]')

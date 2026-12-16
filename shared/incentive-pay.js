@@ -76,8 +76,11 @@ export function monthPayDue(terms, { month, paidTier, lockedSupplement, baseRise
   return { lines, total }
 }
 
-/** The year's KPI bonus once all four quarters are locked (capped at the plan maximum), else null. */
-export function yearBonusDue(terms, quarterTotals, { allLocked } = {}) {
+/**
+ * The year's KPI bonus once all the plan's quarters in the year are locked (capped at the plan
+ * maximum), else null. `of`: how many quarters of the year the plan's span reaches (yearBonus).
+ */
+export function yearBonusDue(terms, quarterTotals, { allLocked, of = 4 } = {}) {
   if (!allLocked) return null
-  return yearBonus(terms, quarterTotals)
+  return yearBonus(terms, quarterTotals, { of })
 }

@@ -10,7 +10,7 @@ import { monthSnapshot } from '@/lib/incentive-month-snapshot'
 import { scoreQuarterFromMonths } from '@/lib/incentive-locks'
 import { createFakeDb } from '../../tests/helpers/fake-db.js'
 import { latestInputs } from '@/lib/incentive-inputs'
-import { needsYouItems, loadNeedsYou } from './incentive-needs-you.js'
+import { needsYouItems, loadNeedsYou, lockCandidates } from './incentive-needs-you.js'
 
 // Made-up ids and round figures.
 const rid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -115,6 +115,24 @@ describe('needsYouItems', () => {
     expect(find(items, 'cleanliness', '2026-10')).toBeUndefined()
     expect(find(items, 'cleanliness', '2026-11')).toBeTruthy()
     expect(find(items, 'cleanliness', '2027-02')).toBeUndefined()
+  })
+
+  it('asks a plan ending 15 November for October and November only (INCPLAN.3)', () => {
+    const p = plan({ starts_on: '2026-10-01', ends_on: '2026-11-15' })
+    const items = run({ plan: p, today: '2027-01-05' })
+    expect(find(items, 'communication', '2026-10')).toBeTruthy()
+    expect(find(items, 'communication', '2026-11')).toBeTruthy()
+    expect(find(items, 'communication', '2026-12')).toBeUndefined()
+    expect(find(items, 'cleanliness', '2026-12')).toBeUndefined()
+  })
+
+  it('offers to lock Q1 of a plan starting 1 February once February and March are locked (INCPLAN.3)', () => {
+    const p = plan({ starts_on: '2027-02-01' })
+    const zones = new Map([[A, 'Europe/Dublin'], [B, 'Europe/Dublin']])
+    const args = { plans: [p], lockedQuarters: new Set(), zones, nowMs: Date.parse('2027-04-10T12:00:00Z'), today: '2027-04-10' }
+    expect(lockCandidates({ ...args, lockedMonths: new Set([`${PLAN}|2027-02-01`]) }).quarter).toBeNull()
+    const out = lockCandidates({ ...args, lockedMonths: new Set([`${PLAN}|2027-02-01`, `${PLAN}|2027-03-01`]) })
+    expect(out.quarter).toMatchObject({ period: '2027-Q1', last: '2027-03-31' })
   })
 
   it('keeps asking an ended plan for its periods inside the span, and nothing after it', () => {

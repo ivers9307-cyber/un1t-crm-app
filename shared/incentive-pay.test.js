@@ -93,6 +93,7 @@ describe('yearBonusDue', () => {
   it('is the mean, capped at the plan maximum, with four', () => {
     expect(yearBonusDue(terms, [400, 600, 800, 1000], { allLocked: true })).toBe(700)
     expect(yearBonusDue(terms, [2000, 2000, 2000, 2000], { allLocked: true })).toBe(1000)
+    expect(yearBonusDue(terms, [300, 600, 900], { allLocked: true, of: 3 })).toBe(600)
   })
 })
 

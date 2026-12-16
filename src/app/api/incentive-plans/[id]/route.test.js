@@ -452,9 +452,10 @@ describe('GET /api/incentive-plans/[id] across the turn of the year', () => {
     expect(data.year).toBe(2026)
     expect(data.quarters.map((q) => q.key)).toEqual(['2026-Q1', '2026-Q2', '2026-Q3'])
     expect(data.quarters.every((q) => q.closed)).toBe(true)
-    expect(data.year_bonus).toBeNull() // three quarters are not a year
+    // INCPLAN.3 — the plan's own quarters of 2026 are Q1 to Q3: its year bonus is their mean.
+    expect(data.year_bonus).toBe(875)
     expect(data.previous_year).toBeNull()
-    expect(data.bonus_so_far).toEqual({ amount: 656.25, quarters: 3 })
+    expect(data.bonus_so_far).toEqual({ amount: 875, quarters: 3 })
     expect(data.kpis.find((k) => k.key === 'churn').earned).toBe(375) // Q3's, never 2027-Q1's
     expect(loadPlanMeasures.mock.calls.filter(([, , o]) => o?.quarter).map(([, , o]) => o.quarter).sort())
       .toEqual(['2026-Q1', '2026-Q2', '2026-Q3'])

@@ -188,6 +188,43 @@ describe('loadPlanMeasures', () => {
     expect(live.quarter).toEqual({ from: '2027-04-01', to: '2027-06-30' })
   })
 
+  it('reads a plan ending 15 November over October and November, attendance to the 15th (INCPLAN.3)', async () => {
+    const nov = { location_ids: [LOC], starts_on: '2027-01-01', ends_on: '2027-11-15' }
+    const occ = (id, starts_at) => ({ location_id: LOC, glofox_event_id: id, source_platform: 'glofox', capacity: 10, starts_at, cancelled_at: null })
+    const booked = (id, starts_at) => ({ location_id: LOC, glofox_event_id: id, source_platform: 'glofox', attended: true, starts_at, glofox_booking_id: `bk-${id}` })
+    const t = {
+      member_day_runs: days('2027-09-30', '2027-12-31').map((d) => run(d)),
+      member_days: [...roster('2027-09-30', 100), ...roster('2027-10-31', 100), ...roster('2027-11-30', 100), ...roster('2027-12-31', 100)],
+      class_occurrences: [occ('in', '2027-11-15T18:00:00.000Z'), occ('out', '2027-11-16T09:00:00.000Z'), occ('dec', '2027-12-10T09:00:00.000Z')],
+      class_bookings: [booked('in', '2027-11-15T18:00:00.000Z'), booked('out', '2027-11-16T09:00:00.000Z'), booked('dec', '2027-12-10T09:00:00.000Z')],
+    }
+    const out = await loadPlanMeasures(dbWith(t), nov, { today: '2028-01-10', zone: ZONE, quarter: '2027-Q4' })
+    // Only the class on the plan's last day counts; December is outside the plan.
+    expect(out.byLocation[LOC].counts.attendance).toEqual({ num: 1, den: 10 })
+    expect(out.byLocation[LOC].counts.churn).toHaveLength(2)
+    // The same quarter read while it is still running stops at the plan's last day too.
+    const open = await loadPlanMeasures(dbWith(t), nov, { today: '2027-12-20', zone: ZONE })
+    expect(open.byLocation[LOC].counts.attendance).toEqual({ num: 1, den: 10 })
+    expect(open.byLocation[LOC].counts.churn).toHaveLength(2)
+  })
+
+  it('reads a plan starting 1 February over February and March only (INCPLAN.3)', async () => {
+    const feb = { location_ids: [LOC], starts_on: '2027-02-01', ends_on: null }
+    const occ = (id, starts_at) => ({ location_id: LOC, glofox_event_id: id, source_platform: 'glofox', capacity: 10, starts_at, cancelled_at: null })
+    const booked = (id, starts_at) => ({ location_id: LOC, glofox_event_id: id, source_platform: 'glofox', attended: true, starts_at, glofox_booking_id: `bk-${id}` })
+    const t = {
+      member_day_runs: days('2027-01-31', '2027-03-31').map((d) => run(d)),
+      // No run for 31 December: January could not be read, and it is not the plan's.
+      member_days: [...roster('2027-01-31', 100), ...roster('2027-02-28', 100), ...roster('2027-03-31', 100)],
+      class_occurrences: [occ('jan', '2027-01-20T09:00:00.000Z'), occ('feb', '2027-02-20T09:00:00.000Z')],
+      class_bookings: [booked('jan', '2027-01-20T09:00:00.000Z')],
+    }
+    const out = await loadPlanMeasures(dbWith(t), feb, { today: '2027-04-10', zone: ZONE, quarter: '2027-Q1' })
+    expect(out.byLocation[LOC].counts.churn).toEqual([{ num: 0, den: 100 }, { num: 0, den: 100 }])
+    expect(out.byLocation[LOC].churnPct).toBe(0)
+    expect(out.byLocation[LOC].counts.attendance).toEqual({ num: 0, den: 10 })
+  })
+
   it('reads the studios\' zones when none is given', async () => {
     // no zone given: each studio's own is read, so the call answers
     const out = await loadPlanMeasures(dbWith({}), plan, { today: '2027-02-10' })

@@ -15,8 +15,8 @@ import {
   DebtOpeningForm, DebtBalanceForm, DebtMilestoneForm, BaseRiseForm,
 } from './InputForms'
 import { inputKey, rowInputKey } from '@/lib/incentive-input-keys'
-import { planState } from '@/lib/incentive-periods'
-import { kpiLabel, monthLabel, quarterLabel, quarterMonths } from './format'
+import { planState, spanMonths } from '@/lib/incentive-periods'
+import { kpiLabel, monthLabel, quarterLabel } from './format'
 
 const anchor = (kind, period) => `enter-${kind}-${period}`
 const block = 'scroll-mt-24 space-y-2 rounded-lg target:ring-2 target:ring-un1t-accent target:ring-offset-2'
@@ -56,9 +56,6 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
   const held = new Map(inputs.map((r) => [rowInputKey(r), r]))
   const common = { planId: plan.id, names, zone }
   const currentMonth = String(today ?? '').slice(0, 7)
-  const firstMonth = String(plan.starts_on).slice(0, 7)
-  const lastMonth = plan.ends_on ? String(plan.ends_on).slice(0, 7) : null
-  const inSpan = (m) => m >= firstMonth && (!lastMonth || m <= lastMonth)
   const dayInSpan = (day) => typeof day === 'string' && day >= plan.starts_on && (!plan.ends_on || day <= plan.ends_on)
   const ended = planState(plan, String(today ?? '')) === 'ended'
 
@@ -87,7 +84,8 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
   const quarterSection = (q) => {
     // The quarter's own terms (those in force on its first day): its scored KPIs carry key and scope.
     const kpiOf = (key) => (q.kpis || []).find((k) => k.key === key) || null
-    const months = quarterMonths(q.key).filter(inSpan)
+    // Only the quarter's months inside the plan's span (the rule scoring and the locks use).
+    const months = spanMonths(plan, q.key).map((m) => m.slice(0, 7))
     const qWords = quarterLabel(q.key)
     const churnFor = (month, loc) => (loc ? [loc] : plan.location_ids)
       .map((l) => ({ studio: studioName(l), pct: q.churn_by_month?.[l]?.[month] ?? null }))

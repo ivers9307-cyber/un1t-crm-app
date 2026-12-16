@@ -3,7 +3,7 @@
 // quarter's terms ask for, Needs you lists it, and the quarter scores. Made-up ids and figures.
 import { describe, it, expect } from 'vitest'
 import { createFakeDb } from '../../tests/helpers/fake-db.js'
-import { planState, termsDayForPeriod } from './incentive-periods'
+import { planState, termsDayForPeriod, quarterSpan, spanMonths } from './incentive-periods'
 import { writeInput, latestInputs, loadInputs } from './incentive-inputs'
 import { needsYouItems } from './incentive-needs-you'
 import { scoreQuarter } from './incentive-quarters'
@@ -89,4 +89,28 @@ describe('a version that starts mid-quarter', () => {
       expect(q.quarter_total).toBe(1000)
     })
   }
+})
+
+describe('spanMonths and quarterSpan (INCPLAN.3)', () => {
+  const span = (starts_on, ends_on = null) => ({ starts_on, ends_on })
+
+  it('keeps a month any of whose days is inside the plan', () => {
+    expect(spanMonths(span('2027-02-01'), '2027-Q1')).toEqual(['2027-02-01', '2027-03-01'])
+    expect(spanMonths(span('2027-02-15'), '2027-Q1')).toEqual(['2027-02-01', '2027-03-01'])
+    expect(spanMonths(span('2027-01-01', '2027-11-15'), '2027-Q4')).toEqual(['2027-10-01', '2027-11-01'])
+    expect(spanMonths(span('2027-01-01', '2027-10-31'), '2027-Q4')).toEqual(['2027-10-01'])
+    expect(spanMonths(span('2027-01-01'), '2027-Q2')).toEqual(['2027-04-01', '2027-05-01', '2027-06-01'])
+  })
+
+  it('has no months for a quarter wholly outside the plan', () => {
+    expect(spanMonths(span('2027-05-01'), '2027-Q1')).toEqual([])
+    expect(spanMonths(span('2027-01-01', '2027-06-30'), '2027-Q3')).toEqual([])
+    expect(quarterSpan(span('2027-05-01'), '2027-Q1')).toBeNull()
+  })
+
+  it('gives the days of the quarter inside the plan, both ends included', () => {
+    expect(quarterSpan(span('2027-01-01', '2027-11-15'), '2027-Q4')).toEqual({ from: '2027-10-01', to: '2027-11-15', months: ['2027-10-01', '2027-11-01'] })
+    expect(quarterSpan(span('2027-02-15'), '2027-Q1')).toEqual({ from: '2027-02-15', to: '2027-03-31', months: ['2027-02-01', '2027-03-01'] })
+    expect(quarterSpan(span('2026-06-01'), '2027-Q1')).toEqual({ from: '2027-01-01', to: '2027-03-31', months: ['2027-01-01', '2027-02-01', '2027-03-01'] })
+  })
 })

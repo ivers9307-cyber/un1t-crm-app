@@ -12,6 +12,7 @@ import { latestInputs } from '@/lib/incentive-inputs'
 import { createFakeDb } from '../../tests/helpers/fake-db.js'
 import {
   quarterKey, quarterBounds, planQuarters, enteredValues, scoreQuarter, scoreYear, storedMonthMeasures, withStoredMonths,
+  quarterMissing, spanMonths,
 } from './incentive-quarters.js'
 
 // Made-up ids and round figures.
@@ -321,5 +322,78 @@ describe('storedMonthMeasures (INCPLAN.3)', () => {
     const out = withStoredMonths(live, stored)
     expect(out.byLocation[A]).toMatchObject({ attendancePct: 60, churnPct: 2, counts: { attendance: { num: 6, den: 10 }, churn: [{ num: 1, den: 50 }] } })
     expect(out.unknown).toEqual(['attendance:y'])
+  })
+})
+
+describe('a plan that starts or ends mid-quarter (INCPLAN.3)', () => {
+  const db = () => createFakeDb({ tables: {} })
+  const twoMonths = (from, to) => ({
+    month: to,
+    quarter: { from, to },
+    byLocation: {
+      [A]: { qualifying: 10, counts: { churn: [{ num: 3, den: 100 }, { num: 3, den: 100 }], arrears: null, attendance: null, trial: null } },
+      [B]: { qualifying: 10, counts: { churn: [{ num: 3, den: 100 }, { num: 3, den: 100 }], arrears: null, attendance: null, trial: null } },
+    },
+    unknown: [],
+  })
+  const quarterRows = (key, months, { comm = [true, true] } = {}) => [
+    input('coaching', key, { passed: true }, A),
+    input('coaching', key, { passed: true }, B),
+    ...months.map((m, i) => input('communication', m, { passed: comm[i] })),
+    ...months.map((m) => input('cleanliness', m, { score: 80 })),
+    input('cost_control', key, { on_time_pct: 90, late_flagged: true, staff_costs_within_plan: true }),
+    input('profit_gate', key, { minimum: 100, result: 200 }),
+  ]
+
+  it('scores a plan starting 1 February over February and March, and its Q1 can lock', async () => {
+    const feb = { ...plan, starts_on: '2026-02-01' }
+    expect(spanMonths(feb, '2026-Q1')).toEqual(['2026-02-01', '2026-03-01'])
+    loadPlanMeasures.mockResolvedValue(twoMonths('2026-01-01', '2026-03-31'))
+    const q = await scoreQuarter(db(), feb, [version(TERMS, '2026-02-01')], latestInputs(quarterRows('2026-Q1', ['2026-02', '2026-03'])), '2026-Q1', { today: '2026-05-10' })
+    // Communication: both months inside the plan passed, so the quarter passes; January is never asked.
+    expect(q.kpis.find((k) => k.key === 'communication').values).toBe(true)
+    expect(q.kpis.find((k) => k.key === 'cleanliness').values).toBe(80)
+    expect(q.quarter_total).toBe(1000)
+    expect(q.churn_by_month[A]).toEqual({ '2026-02': 3, '2026-03': 3 })
+    expect(quarterMissing(q, feb.location_ids)).toEqual([])
+    // Its months for the lock are February and March: both locked, nothing waits.
+    const fig = { cancellations: 3, startActive: 100, churnPct: 3, behind: 0, active: 100, arrearsPct: 0 }
+    const stored = storedMonthMeasures(feb, ['2026-02-01', '2026-03-01'].map((month) => ({ plan_id: PLAN, month, status: 'locked', figures: { figures: { [A]: fig, [B]: fig } } })), '2026-Q1')
+    expect(stored.unlocked).toEqual([])
+    expect(stored.byLocation[A].counts.churn).toHaveLength(2)
+  })
+
+  it('fails communication when one month inside the plan failed', () => {
+    const feb = { ...plan, starts_on: '2026-02-01' }
+    const v = enteredValues(TERMS, latestInputs(quarterRows('2026-Q1', ['2026-02', '2026-03'], { comm: [true, false] })), '2026-Q1', [A, B], null, { months: spanMonths(feb, '2026-Q1') })
+    expect(v.valuesByKpi.communication).toBe(false)
+  })
+
+  it('scores a plan ending 15 November over October and November, its events to the 15th', async () => {
+    const events = { ...TERMS, kpis: [...TERMS.kpis.slice(0, 4), { key: 'events', weight: 0.2, scope: 'per_studio_half', direction: 'higher_better', target: 20, stretch: 40 }] }
+    const nov = { ...plan, ends_on: '2026-11-15' }
+    expect(spanMonths(nov, '2026-Q4')).toEqual(['2026-10-01', '2026-11-01'])
+    loadPlanMeasures.mockResolvedValue(twoMonths('2026-10-01', '2026-12-31'))
+    const q = await scoreQuarter(db(), nov, [version(events, '2026-01-01')], latestInputs(quarterRows('2026-Q4', ['2026-10', '2026-11'])), '2026-Q4', { today: '2027-01-10' })
+    expect(quarterEvents).toHaveBeenCalledWith(expect.anything(), A, { from: '2026-10-01', to: '2026-11-15' })
+    expect(quarterEvents).toHaveBeenCalledWith(expect.anything(), B, { from: '2026-10-01', to: '2026-11-15' })
+    expect(q.kpis.find((k) => k.key === 'communication').values).toBe(true)
+    expect(q.churn_by_month[B]).toEqual({ '2026-10': 3, '2026-11': 3 })
+    expect(q.unknown).toEqual([])
+  })
+
+  it('works a plan starting 1 May\'s year bonus out over its own three quarters', async () => {
+    const may = { ...plan, starts_on: '2026-05-01' }
+    const EIGHT = { ...TERMS, kpi_max: 1000 }
+    const locked = (quarter, total) => ({ plan_id: PLAN, quarter, status: 'locked', figures: { terms_from: '2026-05-01', kpis: [] }, total, locked_at: '2027-01-05T10:00:00Z' })
+    const args = { today: '2027-01-10', year: 2026, versions: [version(EIGHT, '2026-05-01')], inputs: new Map(), monthResults: [] }
+    const y = await scoreYear(db(), may, { ...args, quarterResults: [locked('2026-Q2', 300), locked('2026-Q3', 600), locked('2026-Q4', 900)] })
+    expect(y.quarters.map((q) => q.key)).toEqual(['2026-Q2', '2026-Q3', '2026-Q4'])
+    expect(y.bonus_so_far).toEqual({ amount: 600, quarters: 3 })
+    expect(y.year_bonus).toBe(600)
+    expect(y.year_bonus_due).toBe(600)
+    // With one of its three quarters not locked, nothing is due yet; the bonus so far is still over three.
+    const two = await scoreYear(db(), may, { ...args, quarterResults: [locked('2026-Q2', 300), locked('2026-Q3', 600)] })
+    expect(two.year_bonus_due).toBeNull()
   })
 })

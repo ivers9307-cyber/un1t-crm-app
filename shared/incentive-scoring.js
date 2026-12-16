@@ -70,19 +70,24 @@ export function quarterScore(terms, valuesByKpi, { profitGatePassed, leftOut = [
   return { byKpi, total }
 }
 
-export function yearBonus(terms, quarterTotals) {
-  if (!Array.isArray(quarterTotals) || quarterTotals.length !== 4) return null
+// The year's bonus: the mean of the plan's quarters in that year, capped. `of` is how many quarters
+// of the year the plan's span reaches (four, unless it started or ended during the year; a plan
+// from 1 May has three), and every one of them must be in.
+export function yearBonus(terms, quarterTotals, { of = 4 } = {}) {
+  if (!Number.isInteger(of) || of < 1 || of > 4) return null
+  if (!Array.isArray(quarterTotals) || quarterTotals.length !== of) return null
   if (quarterTotals.some((q) => !isNum(q))) return null
   const mean = quarterTotals.reduce((a, b) => a + b, 0) / quarterTotals.length
   return Math.min(mean, terms.kpi_max)
 }
 
-// Bonus so far in the year: closed quarters' totals over four, capped.
-export function bonusSoFar(terms, quarterTotals) {
+// Bonus so far in the year: closed quarters' totals over the plan's quarters in the year (`of`, as
+// yearBonus), capped.
+export function bonusSoFar(terms, quarterTotals, { of = 4 } = {}) {
   const totals = Array.isArray(quarterTotals) ? quarterTotals : []
-  if (totals.length === 0 || totals.some((q) => !isNum(q))) return { amount: null, quarters: totals.length }
+  if (totals.length === 0 || totals.some((q) => !isNum(q)) || !Number.isInteger(of) || of < 1) return { amount: null, quarters: totals.length }
   const sum = totals.reduce((a, b) => a + b, 0)
-  return { amount: Math.min(sum / 4, terms.kpi_max), quarters: totals.length }
+  return { amount: Math.min(sum / of, terms.kpi_max), quarters: totals.length }
 }
 
 export function meanOrNull(values) {
@@ -111,10 +116,12 @@ export function costControlLevel(kpi, input) {
   return { level: kpiLevel(kpi, input.on_time_pct), figure: input.on_time_pct ?? null }
 }
 
-// A quarter's communication is met only when all three months are.
+// A quarter's communication is met only when every month of it is. The caller passes the quarter's
+// months inside the plan's span (three, or fewer for a plan that starts or ends mid-quarter).
 export function communicationQuarter(months) {
+  if (!Array.isArray(months) || months.length === 0) return null
   if (months.some((m) => m === false)) return false
-  if (months.length < 3 || months.some((m) => m === null || m === undefined)) return null
+  if (months.some((m) => m !== true)) return null
   return true
 }
 
