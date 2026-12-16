@@ -29,4 +29,9 @@ describe('PlanSummary', () => {
     render(<PlanSummary terms={TERMS} paidTier={3} pay={{ base: 1000, supplement: 400, total: 1400 }} quarterTotal={null} />)
     expect(screen.getByText(/Top tier/)).toBeTruthy()
   })
+
+  it('promises no payout month or date for the KPI bonus', () => {
+    const { container } = render(<PlanSummary terms={TERMS} paidTier={1} pay={{ base: 1000, supplement: 100, total: 1100 }} quarterTotal={null} />)
+    expect(container.textContent).not.toMatch(/January|February|March|April|May|June|July|August|September|October|November|December|\bpaid\b/i)
+  })
 })

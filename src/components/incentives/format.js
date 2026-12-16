@@ -10,7 +10,7 @@ const euroFmt = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'E
 export const euro = (n) => (typeof n === 'number' && Number.isFinite(n) ? euroFmt.format(n) : null)
 
 // KPIs whose figure is a percentage of something.
-const PERCENT_KPIS = new Set(['churn', 'trial_conversion', 'attendance', 'arrears', 'cost_control'])
+const PERCENT_KPIS = new Set(['churn', 'trial_conversion', 'attendance', 'arrears', 'cost_control', 'events', 'cleanliness'])
 export const isPercentKpi = (key) => PERCENT_KPIS.has(key)
 
 /** A KPI figure for display, or null when it is not a number (pass or fail has its own words). */
