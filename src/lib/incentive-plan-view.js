@@ -2,6 +2,7 @@
 // level. Reads only; the scoring itself is shared/incentive-scoring.js. Unknown is never zero: a
 // figure that could not be read is null, and a KPI with no figure earns null, not nothing.
 import { kpiLevel, quarterScore, tierReached, tierHistory } from '@shared/incentive-scoring'
+import { roundCents, baseFor, provisionalPay } from '@shared/incentive-pay'
 import { getLocationZone, todayStrIn } from '@/lib/location-time'
 import { logError } from '@/lib/log'
 import { memberCountsOn, monthEndDay } from '@/lib/incentive-members'
@@ -19,8 +20,8 @@ export const MEASURE_FIELD = {
 // The raw counts (loadPlanMeasures `counts`) each KPI's rate is made of.
 const MEASURE_COUNTS = { churn: 'churn', arrears: 'arrears', attendance: 'attendance', trial_conversion: 'trial' }
 
-/** Whole cents: scoring returns floats and money leaves the server rounded. */
-export const roundCents = (n) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 100) / 100 : null)
+// The pure pay pieces live in shared/ so the phone uses the same ones; re-exported for every caller.
+export { roundCents, baseFor, provisionalPay }
 
 /** The studio's own day for a plan (its first studio); never throws. */
 export async function planToday(db, plan, nowMs = Date.now()) {
@@ -153,33 +154,6 @@ export async function buildHistory(termsAt, plan, results, currentMonth, liveRea
     paidTier: anyPastUnknown ? null : (row?.paidTier ?? 0),
     lockedSupplement: row?.lockedSupplement ?? 0,
   }
-}
-
-/**
- * The base for a month: the terms' base, plus the base rise from the month AFTER the day it was
- * delivered (a rise delivered mid-month starts next month). No delivery, no rise.
- * @param {object} terms
- * @param {string} month 'YYYY-MM-01'
- * @param {{ delivered_on: string }|null|undefined} baseRise
- */
-export function baseFor(terms, month, baseRise) {
-  const amount = terms.base_rise?.amount
-  if (!baseRise?.delivered_on || typeof amount !== 'number') return terms.base
-  return String(month).slice(0, 7) > String(baseRise.delivered_on).slice(0, 7) ? terms.base + amount : terms.base
-}
-
-/**
- * The month's pay: base, plus the tier's supplement. A locked part sits inside the supplement of
- * the tier it came from (never added on top) and stays when the tier later drops, so the higher of
- * the two counts. Whole cents. `base` comes from baseFor().
- */
-export function provisionalPay(terms, paidTier, lockedSupplement, { base } = {}) {
-  const baseAmount = base ?? terms.base
-  // An unknown tier is never paid as tier 0: the supplement and total are unknown (null), not the base alone.
-  if (paidTier === null || paidTier === undefined) return { base: roundCents(baseAmount), supplement: null, total: null }
-  const supplement = terms.tiers.find((t) => t.tier === paidTier)?.supplement ?? 0
-  const paid = Math.max(supplement, lockedSupplement || 0)
-  return { base: roundCents(baseAmount), supplement: roundCents(paid), total: roundCents(baseAmount + paid) }
 }
 
 /**
