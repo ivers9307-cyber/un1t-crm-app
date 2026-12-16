@@ -1,14 +1,10 @@
 // INCPLAN.1 — the list a person with several plans sees first. The list reads no live figures, so a
 // plan whose tier is not known says "Open the plan", never a zero.
 import Link from 'next/link'
-import { euro, dayLabel, bonusWords } from './format'
+import { euro, bonusWords, planStateLabel } from './format'
 
-/** "Ends on {date}" while the last day is still to come, "Ended" once it has passed. */
-export function planStateLabel(row) {
-  if (row.state === 'ending') return row.ends_on ? `Ends on ${dayLabel(row.ends_on)}` : null
-  if (row.state === 'ended') return 'Ended'
-  return null
-}
+// The plan's state in words: shared with the phone's list (shared/incentive-words).
+export { planStateLabel }
 
 export default function PlanList({ rows }) {
   return (

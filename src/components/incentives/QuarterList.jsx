@@ -4,9 +4,7 @@
 // waits on a sign-off; a quarter whose profit check was missed is a known nothing.
 // INCPLAN.3 — a locked quarter says so (its figures are what its lock stored).
 import { CheckCircle2, Hourglass, Lock, XCircle } from 'lucide-react'
-import { euro, quarterLabel, AWAITING } from './format'
-
-const WORKED_OUT = "Worked out once the year's quarters are signed off."
+import { euro, quarterLabel, AWAITING, WORKED_OUT } from './format'
 
 function Chip({ Icon, tone, children }) {
   return (

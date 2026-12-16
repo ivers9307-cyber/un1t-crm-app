@@ -1,0 +1,109 @@
+// INCPLAN.3 — the plan's words, one module for the web pages and the phone screens. Unknown is never
+// zero, and nothing names a payout month.
+import { describe, it, expect } from 'vitest'
+import {
+  NOT_TRACKED, AWAITING, NOT_KNOWN, WORKED_OUT, euro, PERCENT_KPIS, isPercentKpi, formatKpiValue,
+  kpiLabel, ENTERED_KPIS, isEnteredKpi, kpiStatusWords, bonusWords, monthLabel, dayLabel, quarterLabel,
+  paidTierWords, planStateLabel, profitCheckWords, quarterTotalWords,
+} from './incentive-words.js'
+
+describe('unknown is never zero', () => {
+  it('euro gives null for anything that is not a number, and the amount for a known zero', () => {
+    expect(euro(null)).toBeNull()
+    expect(euro(undefined)).toBeNull()
+    expect(euro(Number.NaN)).toBeNull()
+    expect(euro(0)).toBe('€0.00')
+    expect(euro(1200)).toBe('€1,200.00')
+  })
+  it('has words of its own', () => {
+    expect(NOT_KNOWN).toBe('Not known yet')
+    expect(NOT_TRACKED).toBe('Not tracked yet')
+    expect(AWAITING).toBe('Awaiting sign-off')
+    expect(WORKED_OUT).toBe("Worked out once the year's quarters are signed off.")
+    expect(WORKED_OUT).not.toMatch(/paid|payout/i)
+  })
+})
+
+describe('KPI figures', () => {
+  it('keeps events and cleanliness among the percentages', () => {
+    expect(PERCENT_KPIS).toEqual(new Set(['churn', 'trial_conversion', 'attendance', 'arrears', 'cost_control', 'events', 'cleanliness']))
+    expect(isPercentKpi('events')).toBe(true)
+    expect(isPercentKpi('coaching')).toBe(false)
+  })
+  it('formats a figure, and null when there is none', () => {
+    expect(formatKpiValue('churn', 2.345)).toBe('2.3%')
+    expect(formatKpiValue('coaching', 4)).toBe('4')
+    expect(formatKpiValue('churn', null)).toBeNull()
+    expect(formatKpiValue('churn', true)).toBeNull()
+  })
+  it('labels a KPI, and falls back to its key', () => {
+    expect(kpiLabel('trial_conversion')).toBe('Trial conversion')
+    expect(kpiLabel('something_new')).toBe('something_new')
+  })
+  it('knows which KPIs a person enters', () => {
+    expect(ENTERED_KPIS).toEqual(new Set(['coaching', 'communication', 'cleanliness', 'cost_control', 'events']))
+    expect(isEnteredKpi('churn')).toBe(false)
+  })
+})
+
+describe('kpiStatusWords', () => {
+  it('says each level in words, with a tone (never colour alone)', () => {
+    expect(kpiStatusWords('target')).toEqual({ words: 'On target', tone: 'good' })
+    expect(kpiStatusWords('stretch')).toEqual({ words: 'On target', tone: 'good' })
+    expect(kpiStatusWords('threshold')).toEqual({ words: 'Earning half', tone: 'half' })
+    expect(kpiStatusWords('none')).toEqual({ words: 'Below threshold', tone: 'below' })
+  })
+  it('an entered KPI with no level waits on a person; a measured one was not read', () => {
+    expect(kpiStatusWords(null, { entered: true })).toEqual({ words: AWAITING, tone: 'waiting' })
+    expect(kpiStatusWords(null, { passFail: true }).words).toBe(AWAITING)
+    expect(kpiStatusWords(null)).toEqual({ words: NOT_TRACKED, tone: 'unknown' })
+  })
+})
+
+describe('bonusWords', () => {
+  it('none closed yet: starts after the first quarter', () => {
+    expect(bonusWords({ amount: null, quarters: 0, of: 4 })).toEqual({ value: 'Starts after the first quarter', note: WORKED_OUT })
+  })
+  it('names the quarters the plan covers', () => {
+    expect(bonusWords({ amount: 300, quarters: 2, of: 3 })).toEqual({ value: '€300.00', note: `So far, after 2 of 3 quarters. ${WORKED_OUT}` })
+  })
+  it('not read is not known; a closed quarter with no total awaits sign-off; never €0', () => {
+    expect(bonusWords({ amount: null, quarters: 1 }, { unreadable: true }).value).toBe(NOT_KNOWN)
+    expect(bonusWords({ amount: null, quarters: 1 }).value).toBe(AWAITING)
+    expect(bonusWords(null).value).toBe(AWAITING)
+  })
+})
+
+describe('periods in words', () => {
+  it('names months, days and quarters', () => {
+    expect(monthLabel('2027-01')).toBe('January 2027')
+    expect(monthLabel('2027-03-01')).toBe('March 2027')
+    expect(dayLabel('2027-01-31')).toBe('31 January 2027')
+    expect(quarterLabel('2027-Q2')).toBe('Q2 2027')
+  })
+})
+
+describe('plan words', () => {
+  it('the tier being paid: Base, Tier n, or null when not known', () => {
+    expect(paidTierWords(0)).toBe('Base')
+    expect(paidTierWords(2)).toBe('Tier 2')
+    expect(paidTierWords(null)).toBeNull()
+    expect(paidTierWords(undefined)).toBeNull()
+  })
+  it('the plan state: ends on a day, ended, or nothing', () => {
+    expect(planStateLabel({ state: 'ending', ends_on: '2027-06-30' })).toBe('Ends on 30 June 2027')
+    expect(planStateLabel({ state: 'ending', ends_on: null })).toBeNull()
+    expect(planStateLabel({ state: 'ended' })).toBe('Ended')
+    expect(planStateLabel({ state: 'active' })).toBeNull()
+  })
+  it('the profit check by its state only', () => {
+    expect(profitCheckWords(true)).toBe('Passed')
+    expect(profitCheckWords(false)).toBe('Missed')
+    expect(profitCheckWords(null)).toBe('Not entered yet')
+  })
+  it('a quarter total: the amount, a missed gate, or awaiting sign-off', () => {
+    expect(quarterTotalWords({ quarter_total: 500, profit_gate: { passed: true } })).toBe('€500.00')
+    expect(quarterTotalWords({ quarter_total: 0, profit_gate: { passed: false } })).toBe('Profit gate missed')
+    expect(quarterTotalWords({ quarter_total: null })).toBe(AWAITING)
+  })
+})
