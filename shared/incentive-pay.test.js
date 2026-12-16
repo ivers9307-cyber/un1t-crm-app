@@ -86,14 +86,15 @@ describe('monthPayDue', () => {
 
 describe('yearBonusDue', () => {
   it('is null with three locked quarters, or when not all locked', () => {
-    expect(yearBonusDue(terms, [500, 600, 700], { allLocked: true })).toBeNull()
-    expect(yearBonusDue(terms, [500, 600, 700, 800], { allLocked: false })).toBeNull()
-    expect(yearBonusDue(terms, [500, 600, 700, null], { allLocked: true })).toBeNull()
+    expect(yearBonusDue(terms, [500, 600, 700], { allLocked: true, of: 4 })).toBeNull()
+    expect(yearBonusDue(terms, [500, 600, 700, 800], { allLocked: false, of: 4 })).toBeNull()
+    expect(yearBonusDue(terms, [500, 600, 700, null], { allLocked: true, of: 4 })).toBeNull()
   })
   it('is the mean, capped at the plan maximum, with four', () => {
-    expect(yearBonusDue(terms, [400, 600, 800, 1000], { allLocked: true })).toBe(700)
-    expect(yearBonusDue(terms, [2000, 2000, 2000, 2000], { allLocked: true })).toBe(1000)
+    expect(yearBonusDue(terms, [400, 600, 800, 1000], { allLocked: true, of: 4 })).toBe(700)
+    expect(yearBonusDue(terms, [2000, 2000, 2000, 2000], { allLocked: true, of: 4 })).toBe(1000)
     expect(yearBonusDue(terms, [300, 600, 900], { allLocked: true, of: 3 })).toBe(600)
+    expect(() => yearBonusDue(terms, [300, 600, 900], { allLocked: true })).toThrow(TypeError)
   })
 })
 

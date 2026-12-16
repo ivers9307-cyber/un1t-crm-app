@@ -28,7 +28,11 @@ export default function PlanList({ rows }) {
             const total = euro(r.provisional_pay?.total)
             // The detail's words (bonusWords): none closed yet, not read, or awaiting sign-off.
             const bonus = bonusWords(
-              { amount: r.bonus_so_far ?? null, quarters: typeof r.bonus_quarters === 'number' ? r.bonus_quarters : null },
+              {
+                amount: r.bonus_so_far ?? null,
+                quarters: typeof r.bonus_quarters === 'number' ? r.bonus_quarters : null,
+                of: typeof r.bonus_of === 'number' ? r.bonus_of : null,
+              },
               { unreadable: r.bonus_unreadable === true })
             return (
               <tr key={r.id} className="border-b border-un1t-border last:border-0">

@@ -10,6 +10,7 @@
 // the quarter. Callers check canManagePlans first; every query here is scoped by organisation.
 import { getLocationZones, todayStrIn } from '@/lib/location-time'
 import { monthEndDay } from '@/lib/incentive-members'
+import { periodInSpan } from '@/lib/incentive-periods'
 import { loadVersions, loadMonthResults } from '@/lib/incentive-plan-view'
 import { loadInputs, latestInputs } from '@/lib/incentive-inputs'
 import { monthWords } from '@/lib/incentive-input-keys'
@@ -93,7 +94,7 @@ export async function lockablePlans(db, orgId, kind, period) {
 export function planHoldsPeriod(plan, kind, period) {
   const { from, to } = periodSpan(kind, period)
   if (plan.status === 'ended' && !plan.ends_on) return false
-  return plan.starts_on <= to && (!plan.ends_on || plan.ends_on >= from)
+  return periodInSpan(plan, from, to)
 }
 
 /** Each studio of the plans and its zone. Throws on a failed read: a lock never guesses a clock. */

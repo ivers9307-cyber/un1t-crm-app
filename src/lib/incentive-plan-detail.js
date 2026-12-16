@@ -317,6 +317,8 @@ export async function loadPlanList(db, plans) {
       // How many quarters the bonus so far is over (0: none closed yet), and whether it could not be
       // read, so the list says "Starts after the first quarter" or "Not known yet", never a guess.
       bonus_quarters: null,
+      // How many quarters of the year the plan covers: the bonus so far is over these, not four.
+      bonus_of: null,
       bonus_unreadable: false,
     }
     if (version) {
@@ -344,6 +346,7 @@ export async function loadPlanList(db, plans) {
           })
           row.bonus_so_far = year.bonus_so_far.amount
           row.bonus_quarters = year.bonus_so_far.quarters
+          row.bonus_of = year.bonus_so_far.of
         } catch (err) {
           logError('incentive-plans', 'bonus so far read failed', { err, plan_id: plan.id })
           row.bonus_unreadable = true

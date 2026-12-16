@@ -252,13 +252,13 @@ describe('scoreYear', () => {
   it('gives a quarter of the closed quarters\' total as the bonus so far', async () => {
     const y = await scoreYear(dbWith(rows(true)), plan, { today: '2026-05-10' })
     expect(y.quarters.map((q) => [q.key, q.closed, q.quarter_total])).toEqual([['2026-Q1', true, 800], ['2026-Q2', false, null]])
-    expect(y.bonus_so_far).toEqual({ amount: 200, quarters: 1 })
+    expect(y.bonus_so_far).toEqual({ amount: 200, quarters: 1, of: 4 })
     expect(y.year_bonus).toBeNull()
   })
 
   it('has no bonus so far while a closed quarter is not known', async () => {
     const y = await scoreYear(dbWith(rows(false)), plan, { today: '2026-05-10' })
-    expect(y.bonus_so_far).toEqual({ amount: null, quarters: 1 })
+    expect(y.bonus_so_far).toEqual({ amount: null, quarters: 1, of: 4 })
   })
 
   it('throws when the plan\'s inputs cannot be read (the caller decides what unknown means)', async () => {
@@ -389,7 +389,7 @@ describe('a plan that starts or ends mid-quarter (INCPLAN.3)', () => {
     const args = { today: '2027-01-10', year: 2026, versions: [version(EIGHT, '2026-05-01')], inputs: new Map(), monthResults: [] }
     const y = await scoreYear(db(), may, { ...args, quarterResults: [locked('2026-Q2', 300), locked('2026-Q3', 600), locked('2026-Q4', 900)] })
     expect(y.quarters.map((q) => q.key)).toEqual(['2026-Q2', '2026-Q3', '2026-Q4'])
-    expect(y.bonus_so_far).toEqual({ amount: 600, quarters: 3 })
+    expect(y.bonus_so_far).toEqual({ amount: 600, quarters: 3, of: 3 })
     expect(y.year_bonus).toBe(600)
     expect(y.year_bonus_due).toBe(600)
     // With one of its three quarters not locked, nothing is due yet; the bonus so far is still over three.

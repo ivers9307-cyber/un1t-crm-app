@@ -386,7 +386,7 @@ export async function scoreYear(db, plan, {
   // The year bonus is the mean of the plan's own quarters in the year: four, or fewer for a plan that
   // started or ended during it (a plan from 1 May: Q2 to Q4, over three).
   const of = planYearQuarters(plan, y).length
-  const soFar = termsNow && of > 0 ? bonusSoFar(termsNow, closed.map((q) => q.quarter_total), { of }) : { amount: null, quarters: closed.length }
+  const soFar = termsNow ? bonusSoFar(termsNow, closed.map((q) => q.quarter_total), { of }) : { amount: null, quarters: closed.length, of }
   let before = null
   if (year === undefined && previous && !lockedRow(`${y}-Q1`) && plan.starts_on <= `${y - 1}-12-31`) {
     const prev = await scoreYear(db, plan, {
@@ -401,7 +401,8 @@ export async function scoreYear(db, plan, {
   return {
     year: y,
     quarters,
-    bonus_so_far: { amount: roundCents(soFar.amount), quarters: soFar.quarters },
+    // `of`: the plan's quarters in the year, the amount's divisor ("after 1 of 3 quarters").
+    bonus_so_far: { amount: roundCents(soFar.amount), quarters: soFar.quarters, of },
     year_bonus: allClosed && yearTerms ? roundCents(yearBonus(yearTerms, closed.map((q) => q.quarter_total), { of })) : null,
     year_bonus_due: allLocked && yearTerms ? roundCents(yearBonusDue(yearTerms, quarters.map((q) => q.quarter_total), { allLocked, of })) : null,
     previous_year: before,

@@ -269,7 +269,7 @@ describe('GET /api/incentive-plans/[id] quarters, inputs, debt and base rise', (
     expect(data.quarters.map((q) => [q.key, q.closed])).toEqual([['2026-Q1', true], ['2026-Q2', true], ['2026-Q3', true], ['2026-Q4', false]])
     // churn: 250 * 1 + 250 * 0.5; attendance mean 60 at target: 500. Each closed quarter 875.
     expect(data.quarters.slice(0, 3).map((q) => q.quarter_total)).toEqual([875, 875, 875])
-    expect(data.bonus_so_far).toEqual({ amount: 656.25, quarters: 3 })
+    expect(data.bonus_so_far).toEqual({ amount: 656.25, quarters: 3, of: 4 })
     expect(data.quarter_total).toBeNull() // Q4's gate is not entered yet
     expect(data.quarters[3].profit_gate).toEqual({ passed: null })
     // The open quarter uses the measures already read: one read per closed quarter, one live.
@@ -289,7 +289,7 @@ describe('GET /api/incentive-plans/[id] quarters, inputs, debt and base rise', (
     expect(q3.unknown).toContain('measures')
     expect(q3.kpis.every((k) => k.earned === null)).toBe(true)
     expect(q3.quarter_total).toBeNull()
-    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 3 })
+    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 3, of: 4 })
   })
 
   it('gives an admin the figures as entered and the holder no profit figures', async () => {
@@ -412,7 +412,7 @@ describe('GET /api/incentive-plans/[id] for a plan with no open quarter', () => 
     const { data } = await (await get()).json()
     expect(data.quarters).toEqual([])
     expect(data.kpis.map((k) => k.key)).toEqual(['churn', 'attendance'])
-    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 0 })
+    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 0, of: 0 })
   })
 
   it('a plan that ended in an earlier quarter leads with its last quarter', async () => {
@@ -436,13 +436,13 @@ describe('GET /api/incentive-plans/[id] across the turn of the year', () => {
     const { data } = await (await get()).json()
     expect(data.year).toBe(2027)
     expect(data.quarters.map((q) => [q.key, q.closed])).toEqual([['2027-Q1', false]])
-    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 0 })
+    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 0, of: 4 })
     expect(data.previous_year.year).toBe(2026)
     expect(data.previous_year.quarters.map((q) => [q.key, q.closed, q.quarter_total])).toEqual([
       ['2026-Q1', true, 875], ['2026-Q2', true, 875], ['2026-Q3', true, 875], ['2026-Q4', true, 875],
     ])
     expect(data.previous_year.year_bonus).toBe(875)
-    expect(data.previous_year.bonus_so_far).toEqual({ amount: 875, quarters: 4 })
+    expect(data.previous_year.bonus_so_far).toEqual({ amount: 875, quarters: 4, of: 4 })
   })
 
   it('a plan that ended in an earlier year shows its own year and no quarter after its last day', async () => {
@@ -455,7 +455,7 @@ describe('GET /api/incentive-plans/[id] across the turn of the year', () => {
     // INCPLAN.3 — the plan's own quarters of 2026 are Q1 to Q3: its year bonus is their mean.
     expect(data.year_bonus).toBe(875)
     expect(data.previous_year).toBeNull()
-    expect(data.bonus_so_far).toEqual({ amount: 875, quarters: 3 })
+    expect(data.bonus_so_far).toEqual({ amount: 875, quarters: 3, of: 3 })
     expect(data.kpis.find((k) => k.key === 'churn').earned).toBe(375) // Q3's, never 2027-Q1's
     expect(loadPlanMeasures.mock.calls.filter(([, , o]) => o?.quarter).map(([, , o]) => o.quarter).sort())
       .toEqual(['2026-Q1', '2026-Q2', '2026-Q3'])
@@ -528,7 +528,7 @@ describe('GET /api/incentive-plans/[id] locked months and quarters (INCPLAN.3)',
       ['2026-Q1', 'locked', 900], ['2026-Q2', 'provisional', 875], ['2026-Q3', 'provisional', 875], ['2026-Q4', 'provisional', null],
     ])
     expect(quarterReads()).toEqual(['2026-Q2', '2026-Q3'])
-    expect(data.bonus_so_far).toEqual({ amount: 662.5, quarters: 3 })
+    expect(data.bonus_so_far).toEqual({ amount: 662.5, quarters: 3, of: 4 })
     expect(data.year_bonus_due).toBeNull()
   })
 

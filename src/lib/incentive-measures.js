@@ -12,7 +12,7 @@ import { addDaysISO, dayStartMsIn, getLocationZone, todayStrIn } from '@/lib/loc
 import { logError } from '@/lib/log'
 import { memberCountsOn, monthEndDay, cancellationsIn } from '@/lib/incentive-members'
 import { trialConversion } from '@/lib/incentive-trials'
-import { quarterSpan } from '@/lib/incentive-periods'
+import { quarterSpan, planState } from '@/lib/incentive-periods'
 
 const SCOPE = 'incentive-measures'
 
@@ -148,8 +148,10 @@ export async function loadPlanMeasures(db, plan, { today, zone, quarter: pinned,
     // The quarter's part inside the plan's span (null when none of it is; whole without a starts_on).
     const span = quarterSpan(plan, quarter.key)
     const monthsSoFar = (span?.months ?? []).filter((m) => m <= month)
-    // The current month is read for its qualifying count (the tier) even when it is outside the span.
-    const toRead = monthsSoFar.includes(month) ? monthsSoFar : [...monthsSoFar, month]
+    // The current month is read for its qualifying count (the tier) even when it is outside the span,
+    // unless the plan has ended: then nothing scores that month, and a failed read of it must not
+    // leave the plan's last quarter unknown.
+    const toRead = monthsSoFar.includes(month) || planState(plan, day) === 'ended' ? monthsSoFar : [...monthsSoFar, month]
     const afterLast = span ? addDaysISO(span.to, 1) : null
     const attendFrom = span ? new Date(dayStartMsIn(span.from, z)).toISOString() : null
     // Complete days only: up to today, or through the last day of an ended quarter; never past the plan's last day.

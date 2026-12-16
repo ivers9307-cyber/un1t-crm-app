@@ -80,7 +80,8 @@ export function monthPayDue(terms, { month, paidTier, lockedSupplement, baseRise
  * The year's KPI bonus once all the plan's quarters in the year are locked (capped at the plan
  * maximum), else null. `of`: how many quarters of the year the plan's span reaches (yearBonus).
  */
-export function yearBonusDue(terms, quarterTotals, { allLocked, of = 4 } = {}) {
+export function yearBonusDue(terms, quarterTotals, { allLocked, of } = {}) {
+  if (!Number.isInteger(of)) throw new TypeError('yearBonusDue: `of` must be the plan\'s quarters in the year')
   if (!allLocked) return null
   return yearBonus(terms, quarterTotals, { of })
 }

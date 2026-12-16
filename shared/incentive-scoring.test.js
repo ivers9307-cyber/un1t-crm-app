@@ -100,19 +100,20 @@ describe('quarterScore', () => {
 
 describe('yearBonus', () => {
   it('is the mean, capped at kpi_max', () => {
-    expect(yearBonus({ kpi_max: 1200 }, [1000, 1000, 1000, 2000])).toBe(1200)
-    expect(yearBonus({ kpi_max: 1200 }, [400, 800, 1000, 600])).toBe(700)
+    expect(yearBonus({ kpi_max: 1200 }, [1000, 1000, 1000, 2000], { of: 4 })).toBe(1200)
+    expect(yearBonus({ kpi_max: 1200 }, [400, 800, 1000, 600], { of: 4 })).toBe(700)
   })
   it('null unless there are exactly four quarters', () => {
-    expect(yearBonus({ kpi_max: 1200 }, [1000, 1000, 1000])).toBe(null)
-    expect(yearBonus({ kpi_max: 1200 }, [1000, 1000, 1000, 1000, 1000])).toBe(null)
+    expect(yearBonus({ kpi_max: 1200 }, [1000, 1000, 1000], { of: 4 })).toBe(null)
+    expect(yearBonus({ kpi_max: 1200 }, [1000, 1000, 1000, 1000, 1000], { of: 4 })).toBe(null)
   })
   it('null if any quarter is null', () => {
-    expect(yearBonus({ kpi_max: 1200 }, [1000, null, 1000, 1000])).toBe(null)
+    expect(yearBonus({ kpi_max: 1200 }, [1000, null, 1000, 1000], { of: 4 })).toBe(null)
     // A plan with three quarters in the year: their mean.
     expect(yearBonus({ kpi_max: 1200 }, [300, 600, 900], { of: 3 })).toBe(600)
     expect(yearBonus({ kpi_max: 1200 }, [300, 600, 900, 1200], { of: 3 })).toBe(null)
     expect(yearBonus({ kpi_max: 1200 }, [], { of: 0 })).toBe(null)
+    expect(() => yearBonus({ kpi_max: 1200 }, [300, 600, 900, 1200])).toThrow(TypeError)
   })
 })
 
@@ -297,12 +298,14 @@ describe('entered KPIs and quarter rules', () => {
   })
 
   it('bonusSoFar', () => {
-    expect(bonusSoFar({ kpi_max: 1200 }, [800])).toEqual({ amount: 200, quarters: 1 })
-    expect(bonusSoFar({ kpi_max: 1200 }, [800, null]).amount).toBe(null)
-    expect(bonusSoFar({ kpi_max: 1200 }, [])).toEqual({ amount: null, quarters: 0 })
-    expect(bonusSoFar({ kpi_max: 1200 }, [2000, 2000, 2000, 2000]).amount).toBe(1200)
+    expect(bonusSoFar({ kpi_max: 1200 }, [800], { of: 4 })).toEqual({ amount: 200, quarters: 1, of: 4 })
+    expect(bonusSoFar({ kpi_max: 1200 }, [800, null], { of: 4 }).amount).toBe(null)
+    expect(bonusSoFar({ kpi_max: 1200 }, [], { of: 4 })).toEqual({ amount: null, quarters: 0, of: 4 })
+    expect(bonusSoFar({ kpi_max: 1200 }, [2000, 2000, 2000, 2000], { of: 4 }).amount).toBe(1200)
     // A plan with three quarters in the year: the closed ones over three.
-    expect(bonusSoFar({ kpi_max: 1200 }, [900], { of: 3 })).toEqual({ amount: 300, quarters: 1 })
+    expect(bonusSoFar({ kpi_max: 1200 }, [900], { of: 3 })).toEqual({ amount: 300, quarters: 1, of: 3 })
+    // How many quarters the plan covers is never assumed.
+    expect(() => bonusSoFar({ kpi_max: 1200 }, [900])).toThrow(TypeError)
   })
 
   it('debtMilestones', () => {

@@ -15,7 +15,7 @@
 // period. A figure is judged by the terms in force on its quarter's first day (termsDayForPeriod),
 // as scoring reads it; an ended plan still takes the figures of periods inside its span.
 import { checkedWrite } from '@/lib/checked-write'
-import { planState, termsDayForPeriod } from '@/lib/incentive-periods'
+import { planState, termsDayForPeriod, periodInSpan } from '@/lib/incentive-periods'
 import { loadVersions, currentVersion, loadMonthResults } from '@/lib/incentive-plan-view'
 import { monthEndDay } from '@/lib/incentive-members'
 import { isCountedEvent } from '@/lib/incentive-events'
@@ -181,8 +181,8 @@ export function periodMonths(period) {
   return []
 }
 
-/** Whether [from, to] overlaps the plan's span. */
-const inSpan = (plan, from, to) => to >= plan.starts_on && (!plan.ends_on || from <= plan.ends_on)
+/** Whether [from, to] overlaps the plan's span (periodInSpan, the one rule). */
+const inSpan = periodInSpan
 
 const termsOn = (versions, planId, day) => currentVersion(versions.filter((v) => v.plan_id === planId), day)?.terms || null
 

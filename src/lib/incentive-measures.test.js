@@ -208,6 +208,20 @@ describe('loadPlanMeasures', () => {
     expect(open.byLocation[LOC].counts.churn).toHaveLength(2)
   })
 
+  it('once a plan has ended, does not read the current month it no longer scores (INCPLAN.3)', async () => {
+    const nov = { location_ids: [LOC], starts_on: '2027-01-01', ends_on: '2027-11-15' }
+    const t = {
+      member_day_runs: days('2027-09-30', '2027-11-30').map((d) => run(d)),
+      member_days: [...roster('2027-09-30', 100), ...roster('2027-10-31', 100), ...roster('2027-11-30', 100)],
+    }
+    // 20 December: December's member record cannot be read, and the plan ended on 15 November.
+    const december = ({ filters }) => (filters.some((f) => f.column === 'day' && f.value === '2027-12-01') ? { message: 'boom' } : null)
+    const out = await loadPlanMeasures(dbWith(t, { member_day_runs: { select: december } }), nov, { today: '2027-12-20', zone: ZONE })
+    expect(out.unknown).toEqual([])
+    expect(out.byLocation[LOC].counts.churn).toEqual([{ num: 0, den: 100 }, { num: 0, den: 100 }])
+    expect(out.byLocation[LOC].qualifying).toBeNull()
+  })
+
   it('reads a plan starting 1 February over February and March only (INCPLAN.3)', async () => {
     const feb = { location_ids: [LOC], starts_on: '2027-02-01', ends_on: null }
     const occ = (id, starts_at) => ({ location_id: LOC, glofox_event_id: id, source_platform: 'glofox', capacity: 10, starts_at, cancelled_at: null })

@@ -21,7 +21,7 @@ import { planHoldsPeriod, endedEverywhere, scoreQuarterFromMonths } from '@/lib/
 import { monthSnapshot } from '@/lib/incentive-month-snapshot'
 import { getLocationZones } from '@/lib/location-time'
 import { canManagePlans, visiblePlansQuery } from '@/lib/incentive-access'
-import { planState, termsDayForPeriod } from '@/lib/incentive-periods'
+import { planState, termsDayForPeriod, periodInSpan } from '@/lib/incentive-periods'
 import { monthEndDay } from '@/lib/incentive-members'
 import { kpiLabel } from '@/components/incentives/format'
 import { logError } from '@/lib/log'
@@ -36,7 +36,7 @@ const monthWords = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 
 const dayWords = (day) => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}`
 const quarterWords = (key) => `${key.slice(5)} ${key.slice(0, 4)}`
 
-const inSpan = (plan, from, to) => to >= plan.starts_on && (!plan.ends_on || from <= plan.ends_on)
+const inSpan = periodInSpan
 
 /** The first of each month of the plan's span whose last day is before `today`. */
 function endedMonths(plan, today) {
@@ -46,7 +46,8 @@ function endedMonths(plan, today) {
   for (;;) {
     const first = `${y}-${pad(m)}-01`
     const last = monthEndDay(first)
-    if (last >= today || (plan.ends_on && first > plan.ends_on)) break
+    // Months run from the plan's first; the first one outside its span ends the list.
+    if (last >= today || !inSpan(plan, first, last)) break
     out.push({ period: first.slice(0, 7), from: first, to: last })
     if (m === 12) { y += 1; m = 1 } else m += 1
   }

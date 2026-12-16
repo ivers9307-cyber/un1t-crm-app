@@ -70,24 +70,31 @@ export function quarterScore(terms, valuesByKpi, { profitGatePassed, leftOut = [
   return { byKpi, total }
 }
 
-// The year's bonus: the mean of the plan's quarters in that year, capped. `of` is how many quarters
-// of the year the plan's span reaches (four, unless it started or ended during the year; a plan
-// from 1 May has three), and every one of them must be in.
-export function yearBonus(terms, quarterTotals, { of = 4 } = {}) {
-  if (!Number.isInteger(of) || of < 1 || of > 4) return null
+// `of` (required): how many quarters of the year the plan's span reaches: four, unless it started
+// or ended during the year (a plan from 1 May has three).
+const requireOf = (fn, of) => {
+  if (!Number.isInteger(of) || of < 0 || of > 4) throw new TypeError(`${fn}: \`of\` must be the plan's quarters in the year (0 to 4)`)
+}
+
+// The year's bonus: the mean of the quarters the plan covered in that year, capped; every one of
+// them must be in.
+export function yearBonus(terms, quarterTotals, { of } = {}) {
+  requireOf('yearBonus', of)
+  if (of === 0) return null
   if (!Array.isArray(quarterTotals) || quarterTotals.length !== of) return null
   if (quarterTotals.some((q) => !isNum(q))) return null
   const mean = quarterTotals.reduce((a, b) => a + b, 0) / quarterTotals.length
   return Math.min(mean, terms.kpi_max)
 }
 
-// Bonus so far in the year: closed quarters' totals over the plan's quarters in the year (`of`, as
-// yearBonus), capped.
-export function bonusSoFar(terms, quarterTotals, { of = 4 } = {}) {
+// Bonus so far in the year: closed quarters' totals over the plan's quarters in the year (`of`,
+// required, as yearBonus), capped. `of` comes back so the words can say "1 of 3 quarters".
+export function bonusSoFar(terms, quarterTotals, { of } = {}) {
+  requireOf('bonusSoFar', of)
   const totals = Array.isArray(quarterTotals) ? quarterTotals : []
-  if (totals.length === 0 || totals.some((q) => !isNum(q)) || !Number.isInteger(of) || of < 1) return { amount: null, quarters: totals.length }
+  if (totals.length === 0 || of === 0 || totals.some((q) => !isNum(q))) return { amount: null, quarters: totals.length, of }
   const sum = totals.reduce((a, b) => a + b, 0)
-  return { amount: Math.min(sum / of, terms.kpi_max), quarters: totals.length }
+  return { amount: Math.min(sum / of, terms.kpi_max), quarters: totals.length, of }
 }
 
 export function meanOrNull(values) {

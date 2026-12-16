@@ -72,7 +72,7 @@ describe('PlanView', () => {
   })
 
   it('shows the quarters and the bonus so far', () => {
-    render(<PlanView detail={detail({ bonus_so_far: { amount: 150, quarters: 1 } })} studios={STUDIOS} canManage={false} />)
+    render(<PlanView detail={detail({ bonus_so_far: { amount: 150, quarters: 1, of: 4 } })} studios={STUDIOS} canManage={false} />)
     expect(screen.getByText(/after 1 of 4 quarters/)).toBeTruthy()
     expect(screen.getByRole('table', { name: /2027/ })).toBeTruthy()
   })

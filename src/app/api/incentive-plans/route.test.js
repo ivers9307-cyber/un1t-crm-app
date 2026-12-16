@@ -157,6 +157,9 @@ describe('GET /api/incentive-plans, the bonus so far', () => {
     // Every KPI at target each closed quarter: 1000 a quarter, three of four so far.
     expect(data.find((r) => r.id === PLAN_1).bonus_so_far).toBe(750)
     expect(data.find((r) => r.id === PLAN_1).bonus_quarters).toBe(3)
+    // The quarters the plan covers this year, the amount's divisor: a plan from 1 December has one.
+    expect(data.find((r) => r.id === PLAN_1).bonus_of).toBe(4)
+    expect(data.find((r) => r.id === PLAN_2).bonus_of).toBe(1)
     expect(data.find((r) => r.id === PLAN_2).bonus_so_far).toBeNull()
     // No closed quarter yet: the list says the bonus starts after the first, not "awaiting sign-off".
     expect(data.find((r) => r.id === PLAN_2)).toMatchObject({ bonus_quarters: 0, bonus_unreadable: false })
