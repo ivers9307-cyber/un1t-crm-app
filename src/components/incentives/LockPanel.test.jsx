@@ -131,4 +131,25 @@ describe('LockPanel', () => {
     draw({ periods: null, error: true })
     expect(screen.getByText(/could not read/i)).toBeTruthy()
   })
+
+  it('the confirm lands on Cancel, and warns when figures are still missing', () => {
+    draw({ needs: [] })
+    fireEvent.click(screen.getByRole('button', { name: 'Lock February 2027' }))
+    const dialog = screen.getByRole('dialog')
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(within(dialog).getByText(/figures are still missing; the lock will list them/i)).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    cleanup()
+    draw()
+    fireEvent.click(screen.getByRole('button', { name: 'Lock February 2027' }))
+    expect(within(screen.getByRole('dialog')).queryByText(/still missing/i)).toBeNull()
+  })
+
+  it('says a lock went through without a count when the route gives none', async () => {
+    fetch.mockReturnValue(reply(200, { success: true, data: {} }))
+    draw()
+    fireEvent.click(screen.getByRole('button', { name: 'Lock February 2027' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Lock February 2027' }))
+    expect((await screen.findByRole('status')).textContent).toBe('✓ February 2027 is locked.')
+  })
 })

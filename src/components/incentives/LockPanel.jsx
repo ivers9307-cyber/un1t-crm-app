@@ -138,7 +138,7 @@ function PeriodRow({ p, organizationId, needs, needsFailed, personOf, studioOf, 
         </div>
         <div className="flex gap-2">
           {p.state === 'next' && (
-            <Button size="sm" icon={Lock} onClick={() => onAsk({ action: 'lock', kind, period: p.period })}>Lock {words}</Button>
+            <Button size="sm" icon={Lock} onClick={() => onAsk({ action: 'lock', kind, period: p.period, needsFigures: !needsFailed && !ready })}>Lock {words}</Button>
           )}
           {p.reopenable && (
             <Button size="sm" variant="secondary" icon={LockOpen} onClick={() => onAsk({ action: 'reopen', kind, period: p.period })}>Reopen {words}</Button>
@@ -181,6 +181,7 @@ export default function LockPanel({ organizationId, periods, error = false, need
   const reasonErrorId = `${uid}-reason-error`
   const formId = `${uid}-reopen`
   const reasonRef = useRef(null)
+  const cancelRef = useRef(null)
   const [asking, setAsking] = useState(null)
   const [busy, setBusy] = useState(false)
   const [reasonError, setReasonError] = useState(null)
@@ -201,11 +202,11 @@ export default function LockPanel({ organizationId, periods, error = false, need
     setAsking(null)
     setReasonError(null)
     const words = periodWords(period)
-    const plansWord = res.count === 1 ? '1 plan' : `${res.count} plans`
+    const forPlans = typeof res.count === 'number' ? ` for ${res.count === 1 ? '1 plan' : `${res.count} plans`}` : ''
     setResults((r) => ({
       ...r,
       [period]: res.ok
-        ? { ok: true, message: action === 'lock' ? `${words} is locked for ${plansWord}.` : `${words} is reopened for ${plansWord}.` }
+        ? { ok: true, message: `${words} is ${action === 'lock' ? 'locked' : 'reopened'}${forPlans}.` }
         : res,
     }))
     if (res.ok) router.refresh()
@@ -264,9 +265,10 @@ export default function LockPanel({ organizationId, periods, error = false, need
         onClose={close}
         title={`Lock ${words}?`}
         size="sm"
+        initialFocusRef={cancelRef}
         footer={(
           <>
-            <Button variant="secondary" onClick={close} disabled={busy}>Cancel</Button>
+            <Button ref={cancelRef} variant="secondary" onClick={close} disabled={busy}>Cancel</Button>
             <Button icon={Lock} loading={busy} onClick={() => go()}>Lock {words}</Button>
           </>
         )}
@@ -277,6 +279,9 @@ export default function LockPanel({ organizationId, periods, error = false, need
             : `This fixes ${words}’s figures and pay for every plan of the organisation that covers it.`}
         </p>
         <p className="mt-2 text-sm text-un1t-subtle">After this, a change needs it reopened, with a reason.</p>
+        {asking?.needsFigures && (
+          <p className="mt-2 text-sm text-amber-700"><span aria-hidden="true">⚠ </span>Figures are still missing; the lock will list them.</p>
+        )}
       </Modal>
 
       <Modal

@@ -41,4 +41,12 @@ describe('lockPanelPeriods', () => {
     expect(out.months).toEqual([])
     expect(out.quarters).toEqual([])
   })
+
+  it('judges the latest locked month on any locked row of the organisation, as reopenPeriod does', () => {
+    // A plan ended with no last day holds no period, but its locked February row still makes February
+    // the latest locked month: February reopens (the route would take it), January does not.
+    const lockedMonths = new Set([...months('2026-10', '2026-11', '2026-12', '2027-01'), `${rid(299)}|2027-02-01`])
+    const out = lockPanelPeriods({ plans: [plan()], lockedMonths, lockedQuarters: new Set(), zones, ...at('2027-03-10') })
+    expect(out.months.filter((m) => m.reopenable).map((m) => m.period)).toEqual(['2027-02'])
+  })
 })

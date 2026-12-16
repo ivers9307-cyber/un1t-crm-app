@@ -9,7 +9,7 @@ import { getLocationZones, todayStrIn } from '@/lib/location-time'
 import { monthEndDay } from '@/lib/incentive-members'
 import { loadMonthResults } from '@/lib/incentive-plan-view'
 import { loadQuarterResults, quarterBounds, quarterKey } from '@/lib/incentive-quarters'
-import { planHoldsPeriod, endedEverywhere } from '@/lib/incentive-locks'
+import { planHoldsPeriod, endedEverywhere, orgPlans } from '@/lib/incentive-locks'
 import { lockCandidates } from '@/lib/incentive-needs-you'
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -44,9 +44,10 @@ export function lockPanelPeriods({ plans, lockedMonths, lockedQuarters, zones, n
   const yearFirst = `${year}-01-01`
   const candidates = lockCandidates({ plans: live, lockedMonths, lockedQuarters, zones, nowMs, today })
 
-  // Only the organisation's latest locked month reopens, and not while its quarter is locked.
-  const lockedMonthKeys = [...lockedMonths].map((k) => k.split('|')[1]).filter((m) => live.some((p) => lockedMonths.has(`${p.id}|${m}`)))
-  const lockedQuarterKeys = [...lockedQuarters].map((k) => k.split('|')[1]).filter((q) => live.some((p) => lockedQuarters.has(`${p.id}|${q}`)))
+  // Only the organisation's latest locked month reopens, and not while its quarter is locked: judged as
+  // reopenPeriod judges it, on any locked row of any of the organisation's plans (the sets hold them all).
+  const lockedMonthKeys = [...lockedMonths].map((k) => k.split('|')[1])
+  const lockedQuarterKeys = [...lockedQuarters].map((k) => k.split('|')[1])
   const latestMonth = lockedMonthKeys.sort().at(-1) ?? null
   const latestQuarter = lockedQuarterKeys.sort().at(-1) ?? null
 
@@ -58,7 +59,7 @@ export function lockPanelPeriods({ plans, lockedMonths, lockedQuarters, zones, n
     if (!endedEverywhere(zonesOf(covering), monthEndDay(m), nowMs)) break
     const locked = covering.every((p) => lockedMonths.has(`${p.id}|${m}`))
     if (!locked && !firstOpenMonth) firstOpenMonth = period
-    const reopenable = locked && m === latestMonth && !lockedQuarterKeys.includes(quarterKey(m))
+    const reopenable = m === latestMonth && !lockedQuarterKeys.includes(quarterKey(m))
     // An earlier year's month stays listed while it is open, or while it is the one that reopens.
     if (m < yearFirst && locked && !reopenable) continue
     const state = locked ? 'locked' : candidates.month?.period === period ? 'next' : 'waiting'
@@ -78,7 +79,7 @@ export function lockPanelPeriods({ plans, lockedMonths, lockedQuarters, zones, n
     const locked = covering.every((p) => lockedQuarters.has(`${p.id}|${q}`))
     const isFirstOpen = !locked && !firstOpenQuarter
     if (isFirstOpen) firstOpenQuarter = q
-    const reopenable = locked && q === latestQuarter
+    const reopenable = q === latestQuarter
     if (q < `${year}-Q1` && locked && !reopenable) continue
     const state = locked ? 'locked' : candidates.quarter?.period === q ? 'next' : 'waiting'
     out.quarters.push({
@@ -92,14 +93,16 @@ export function lockPanelPeriods({ plans, lockedMonths, lockedQuarters, zones, n
 }
 
 /**
- * The panel's periods for one organisation's plans (as the settings page lists them). Reads the
- * plans' stored months and quarters (paginated) and their studios' clocks. Throws when a read fails:
- * the panel then says it could not read the locks, never that nothing is locked.
+ * The panel's periods for one organisation: every plan of it (orgPlans, the lock's own set, ended ones
+ * included), their stored months and quarters (paginated) and their studios' clocks. Callers check
+ * canManagePlans first. Throws when a read fails: the panel then says it could not read the locks,
+ * never that nothing is locked.
  */
-export async function loadLockPanel(db, plans, { nowMs = Date.now() } = {}) {
-  const live = (plans || []).filter((p) => !(p.status === 'ended' && !p.ends_on))
+export async function loadLockPanel(db, orgId, { nowMs = Date.now() } = {}) {
+  const all = await orgPlans(db, orgId)
+  const live = all.filter((p) => !(p.status === 'ended' && !p.ends_on))
   if (live.length === 0) return { year: null, months: [], quarters: [] }
-  const ids = live.map((p) => p.id)
+  const ids = all.map((p) => p.id)
   const [monthRows, quarterRows, zones] = await Promise.all([
     loadMonthResults(db, ids),
     loadQuarterResults(db, ids),

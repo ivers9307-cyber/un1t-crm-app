@@ -83,8 +83,11 @@ function focusTransient(el) {
  *   trigger (Add-coach closes the block-detail dialog it was clicked in; the
  *   swap icon does the same), so the captured element is disconnected and
  *   focusing it is a no-op that leaves the operator on document.body.
+ * @param {React.RefObject<HTMLElement>} [props.initialFocusRef]  INCPLAN.3 — the control focus lands on
+ *   when the dialog opens, instead of the panel: the safe action (Cancel) of a confirmation. Unset, the
+ *   panel takes focus as before.
  */
-export default function Modal({ open, onClose, title, footer, size = 'md', dismissable = true, dismissOnBackdrop = true, restoreFocusRef, className, children }) {
+export default function Modal({ open, onClose, title, footer, size = 'md', dismissable = true, dismissOnBackdrop = true, restoreFocusRef, initialFocusRef, className, children }) {
   const panelRef = useRef(null)
   const titleId = useId()
 
@@ -100,10 +103,10 @@ export default function Modal({ open, onClose, title, footer, size = 'md', dismi
   // Keeping the callbacks in a ref lets the Escape listener always invoke the
   // LATEST props without putting their identity in the deps. Regression-locked
   // in Modal.focus.test.jsx.
-  const handlers = useRef({ onClose, dismissable, restoreFocusRef })
+  const handlers = useRef({ onClose, dismissable, restoreFocusRef, initialFocusRef })
   useEffect(() => {
-    handlers.current = { onClose, dismissable, restoreFocusRef }
-  }, [onClose, dismissable, restoreFocusRef])
+    handlers.current = { onClose, dismissable, restoreFocusRef, initialFocusRef }
+  }, [onClose, dismissable, restoreFocusRef, initialFocusRef])
 
   useEffect(() => {
     if (!open) return undefined
@@ -178,7 +181,10 @@ export default function Modal({ open, onClose, title, footer, size = 'md', dismi
     const panelNode = panelRef.current
     // Move focus into the dialog for keyboard + screen-reader users. This runs
     // on OPEN only — re-running it on every render is the focus-steal bug.
-    panelNode?.focus()
+    // INCPLAN.3 — or onto the control the caller names (a confirmation's Cancel), when it is in the panel.
+    const initial = handlers.current.initialFocusRef?.current
+    if (initial && panelNode?.contains(initial) && typeof initial.focus === 'function') initial.focus()
+    else panelNode?.focus()
     return () => {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = prevOverflow

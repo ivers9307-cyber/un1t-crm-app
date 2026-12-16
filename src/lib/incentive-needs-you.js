@@ -17,9 +17,9 @@ import { inputKey } from '@/lib/incentive-input-keys'
 import { isCountedEvent } from '@/lib/incentive-events'
 import { planQuarters, quarterBounds, quarterKey, spanMonths, loadQuarterResults, quarterMissing } from '@/lib/incentive-quarters'
 import { currentVersion, loadVersions, loadMonthResults, planToday } from '@/lib/incentive-plan-view'
-import { planHoldsPeriod, endedEverywhere, scoreQuarterFromMonths } from '@/lib/incentive-locks'
+import { planHoldsPeriod, endedEverywhere, scoreQuarterFromMonths, orgPlans } from '@/lib/incentive-locks'
 import { monthSnapshot } from '@/lib/incentive-month-snapshot'
-import { getLocationZones } from '@/lib/location-time'
+import { getLocationZones, todayStrIn } from '@/lib/location-time'
 import { canManagePlans, visiblePlansQuery } from '@/lib/incentive-access'
 import { planState, termsDayForPeriod, periodInSpan } from '@/lib/incentive-periods'
 import { monthEndDay } from '@/lib/incentive-members'
@@ -368,4 +368,49 @@ async function loadLockItems(db, live, { versions, rows, names, people }) {
     }))
   }
   return items
+}
+
+/**
+ * INCPLAN.3 — what the plan page's entry panel gives a form to, for ONE plan: the figures due and not
+ * entered for this plan (needsYouItems, never folded with other plans: a shared figure such as the
+ * profit check gets a form on every plan it goes to), and the month-end counts its snapshot misses
+ * when this plan is open in the organisation's next lockable month (lockCandidates, as the lock judges
+ * it). No quarter is scored and no lock item is listed: the lock panel has those. Organisation admins
+ * only (canManagePlans); anyone else gets an empty list. Every read is scoped to the plan or its
+ * organisation. Throws when a read fails, so the page says it could not check.
+ */
+export async function loadPlanOutstanding(db, user, plan, { nowMs = Date.now() } = {}) {
+  if (!user || !plan || !canManagePlans(user, plan.organization_id)) return []
+  if (plan.status === 'ended' && !plan.ends_on) return []
+  const today = await planToday(db, plan)
+  const [versions, rows, names, people] = await Promise.all([
+    loadVersions(db, [plan.id]),
+    loadInputs(db, [plan.id]),
+    readStudioNames(db, plan.location_ids || []),
+    readPersonNames(db, [plan.profile_id]),
+  ])
+  const wantsEvents = versions.some((v) => (v.terms?.kpis || []).some((k) => k.key === 'events'))
+  const eventsByLocation = wantsEvents ? await readEvents(db, plan, today) : {}
+  const items = needsYouItems({ plan, versions, inputs: latestInputs(rows), today, eventsByLocation, studioNames: names })
+
+  // The org's next lockable month: the lock covers every plan of the organisation, so the candidate is
+  // judged on all of them; a snapshot is taken only for this plan, and only when it is open in it.
+  const plans = (await orgPlans(db, plan.organization_id)).filter((p) => !(p.status === 'ended' && !p.ends_on))
+  const ids = plans.map((p) => p.id)
+  const [monthRows, zones] = await Promise.all([
+    loadMonthResults(db, ids),
+    getLocationZones(db, [...new Set(plans.flatMap((p) => p.location_ids || []))], { nowMs }),
+  ])
+  const lockedMonths = new Set(monthRows.filter((r) => r.status === 'locked').map((r) => `${r.plan_id}|${String(r.month).slice(0, 10)}`))
+  const orgToday = [...zones.values()].map((z) => todayStrIn(z, nowMs)).sort().at(-1) ?? today
+  const { month } = lockCandidates({ plans, lockedMonths, lockedQuarters: new Set(), zones, nowMs, today: orgToday })
+  if (month && month.plans.some((p) => p.id === plan.id)) {
+    const snapshot = await monthSnapshot(db, plan, `${month.period}-01`, { versions, inputs: rows, results: monthRows, zones })
+    const figures = lockItems({
+      organizationId: plan.organization_id, candidates: { month: { ...month, plans: [plan] }, quarter: null },
+      snapshots: [snapshot], studioNames: names, personNames: people,
+    }).filter((i) => i.kind === 'month_figure')
+    items.push(...figures)
+  }
+  return items.sort((a, b) => a.due_since.localeCompare(b.due_since) || a.label.localeCompare(b.label))
 }

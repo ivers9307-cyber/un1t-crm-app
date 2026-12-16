@@ -195,12 +195,12 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today,
         )}
 
         {kpiOf('events') && (
-          lockedQuarters.has(q.key)
-            ? <Pending>Event costs for {qWords} are locked with the quarter. <Link href={lockHref(q.key)} className="underline underline-offset-2">Reopen it on the lock panel</Link> to change one.</Pending>
-            : !Array.isArray(q.events)
-            ? <p role="note" className="text-sm text-amber-700"><span aria-hidden="true">⚠ </span>This quarter&apos;s events could not be read just now. Reload to try again.</p>
+          !Array.isArray(q.events)
+            ? (lockedQuarters.has(q.key)
+              ? <Pending>Event costs for {qWords} are locked with the quarter. <Link href={lockHref(q.key)} className="underline underline-offset-2">Reopen it on the lock panel</Link> to change one.</Pending>
+              : <p role="note" className="text-sm text-amber-700"><span aria-hidden="true">⚠ </span>This quarter&apos;s events could not be read just now. Reload to try again.</p>)
             : q.events.filter((e) => dayInSpan(e.race_date)).length === 0
-              ? <Pending>No UN1T events at these studios in {qWords} so far.</Pending>
+              ? <Pending>No UN1T events at these studios in {qWords}{lockedQuarters.has(q.key) ? '' : ' so far'}.</Pending>
               : q.events.filter((e) => dayInSpan(e.race_date)).map((e) => (
                 <div key={e.id} id={anchor('event_cost', `event:${e.id}`)} className={block}>
                   <EventCostForm
@@ -208,6 +208,7 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today,
                     event={e}
                     current={held.get(inputKey('event_cost', e.location_id, `event:${e.id}`)) ?? null}
                     title={`Event cost: ${e.name}, ${studioName(e.location_id)}`}
+                    lockedHref={lockedQuarters.has(q.key) ? lockHref(q.key) : null}
                   />
                 </div>
               ))

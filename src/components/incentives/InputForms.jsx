@@ -289,6 +289,11 @@ export function WithdrawForm({ planId, kind, period, what }) {
   const [invalid, setInvalid] = useState(false)
   const [done, setDone] = useState(false)
 
+  // Opening it moves focus to the reason, the one thing it asks for.
+  useEffect(() => {
+    if (open) reasonRef.current?.focus()
+  }, [open])
+
   async function onSubmit(e) {
     e.preventDefault()
     if (saving) return

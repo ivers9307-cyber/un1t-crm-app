@@ -55,7 +55,7 @@ export default async function IncentivePlansSettingsPage() {
   }
   // INCPLAN.3 — the lock panel: the organisation's ended months and quarters and which are locked.
   let lockPeriods = null
-  try { lockPeriods = await loadLockPanel(db, plans) } catch (err) {
+  try { lockPeriods = await loadLockPanel(db, orgId) } catch (err) {
     logError('incentive-lock-panel', 'lock panel read failed', { err })
   }
 

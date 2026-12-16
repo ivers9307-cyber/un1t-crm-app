@@ -194,6 +194,7 @@ describe('InputForms', () => {
     const current = { kind: 'base_rise', location_id: null, period: 'plan', value: { delivered_on: '2027-01-10' }, entered_by: 'u-1', entered_at: '2027-01-11T10:00:00Z', reason: null }
     render(<BaseRiseForm {...common} current={current} />)
     fireEvent.click(screen.getByRole('button', { name: /withdraw base rise/i }))
+    expect(document.activeElement).toBe(screen.getByLabelText(/why is it withdrawn/i))
     fireEvent.click(screen.getByRole('button', { name: /^withdraw$/i }))
     expect(fetchMock).not.toHaveBeenCalled()
     expect(screen.getByRole('alert').textContent).toMatch(/say why it is withdrawn/i)

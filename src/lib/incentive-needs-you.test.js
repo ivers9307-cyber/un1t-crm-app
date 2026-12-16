@@ -10,7 +10,7 @@ import { monthSnapshot } from '@/lib/incentive-month-snapshot'
 import { scoreQuarterFromMonths } from '@/lib/incentive-locks'
 import { createFakeDb } from '../../tests/helpers/fake-db.js'
 import { latestInputs } from '@/lib/incentive-inputs'
-import { needsYouItems, loadNeedsYou, lockCandidates } from './incentive-needs-you.js'
+import { needsYouItems, loadNeedsYou, lockCandidates, loadPlanOutstanding } from './incentive-needs-you.js'
 
 // Made-up ids and round figures.
 const rid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -391,5 +391,67 @@ describe('loadNeedsYou, the locks (INCPLAN.3)', () => {
       errors: { incentive_quarter_results: { select: { message: 'boom' } } },
     })
     await expect(withToday('2027-02-01', () => loadNeedsYou(db, adminUser))).rejects.toThrow(/quarter results/)
+  })
+})
+
+describe('loadPlanOutstanding (INCPLAN.3)', () => {
+  const adminUser = { id: ADMIN, isMaster: false, orgAdminOrgIds: [ORG], locations: [{ id: A, organization_id: ORG }], activeLocation: { id: A, organization_id: ORG }, rolesByLocation: {} }
+  const ownerUser = { ...adminUser, orgAdminOrgIds: [], rolesByLocation: { [A]: 'owner' } }
+  const planRow = (over = {}) => ({ ...plan(), created_by: null, created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z', ...over })
+  const P1 = planRow()
+  const P2 = planRow({ id: PLAN_2, profile_id: rid(102) })
+  let n = 0
+  const lockedMonth = (planId, month) => ({ id: rid(1200 + (++n)), plan_id: planId, month, status: 'locked', tier: 0, figures: {}, pay: { lines: [], total: 1000 } })
+  const dbWith = (extra = {}) => createFakeDb({
+    tables: {
+      locations: [{ id: A, name: 'Studio A', organization_id: ORG, timezone: 'UTC' }, { id: B, name: 'Studio B', organization_id: ORG, timezone: 'UTC' }],
+      incentive_plans: [P1, P2],
+      incentive_plan_versions: [version(PLAN, '2026-10-01'), version(PLAN_2, '2026-10-01', terms(), 2)],
+      incentive_inputs: [],
+      race_events: [],
+      incentive_month_results: [],
+      incentive_quarter_results: [],
+      profiles: [{ id: rid(101), full_name: 'Test Person' }, { id: rid(102), full_name: 'Other Person' }],
+      ...extra,
+    },
+  })
+  const at = (iso) => ({ nowMs: Date.parse(`${iso}T12:00:00Z`) })
+  const withToday = async (iso, fn) => {
+    const real = Date.now
+    Date.now = () => Date.parse(`${iso}T12:00:00Z`)
+    try { return await fn() } finally { Date.now = real }
+  }
+
+  it('gives a shared earlier figure to every plan it goes to, not only the first', async () => {
+    const db = dbWith()
+    for (const p of [P1, P2]) {
+      const items = await withToday('2027-02-01', () => loadPlanOutstanding(db, adminUser, p, at('2027-02-01')))
+      expect(find(items, 'profit_gate', '2026-Q4'), p.id).toMatchObject({ plan_id: p.id })
+      expect(items.every((i) => i.plan_id === p.id)).toBe(true)
+    }
+    // No quarter is scored and no lock is listed: the lock panel has those.
+    expect(scoreQuarterFromMonths).not.toHaveBeenCalled()
+  })
+
+  it('asks for a month-end count only while this plan is open in the next lockable month', async () => {
+    monthSnapshot.mockImplementation(async (_db, _p, month) => ({ ...fullSnapshot(month), tierReached: null, missing: [{ kind: 'month_figure', location_id: B, measure: 'active' }] }))
+    const autumn = ['2026-10-01', '2026-11-01', '2026-12-01']
+    const db = dbWith({ incentive_month_results: [...autumn.map((m) => lockedMonth(PLAN, m)), ...autumn.map((m) => lockedMonth(PLAN_2, m))] })
+    const items = await withToday('2027-02-01', () => loadPlanOutstanding(db, adminUser, P1, at('2027-02-01')))
+    expect(items.filter((i) => i.kind === 'month_figure')).toEqual([expect.objectContaining({ plan_id: PLAN, period: '2027-01', location_id: B, measure: 'active' })])
+    expect(monthSnapshot.mock.calls.map(([, p, m]) => [p.id, m])).toEqual([[PLAN, '2027-01-01']])
+    expect(items.some((i) => i.kind === 'lock_month' || i.kind === 'lock_quarter')).toBe(false)
+
+    // January locked for this plan only: the other plan is still open, this one has nothing to snapshot.
+    monthSnapshot.mockClear()
+    const locked = dbWith({ incentive_month_results: [...autumn.map((m) => lockedMonth(PLAN, m)), ...autumn.map((m) => lockedMonth(PLAN_2, m)), lockedMonth(PLAN, '2027-01-01')] })
+    const after = await withToday('2027-02-01', () => loadPlanOutstanding(locked, adminUser, P1, at('2027-02-01')))
+    expect(after.filter((i) => i.kind === 'month_figure')).toEqual([])
+    expect(monthSnapshot).not.toHaveBeenCalled()
+  })
+
+  it('gives anyone who may not manage the plans an empty list', async () => {
+    expect(await withToday('2027-02-01', () => loadPlanOutstanding(dbWith(), ownerUser, P1, at('2027-02-01')))).toEqual([])
+    expect(await loadPlanOutstanding(dbWith(), null, P1)).toEqual([])
   })
 })

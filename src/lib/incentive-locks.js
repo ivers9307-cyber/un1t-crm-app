@@ -64,7 +64,7 @@ function periodSpan(kind, period) {
 }
 
 /** Every plan of the organisation, ended ones too. Paginated; throws on a failed read. */
-async function orgPlans(db, orgId) {
+export async function orgPlans(db, orgId) {
   const out = []
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db.from('incentive_plans').select(PLAN_COLUMNS)

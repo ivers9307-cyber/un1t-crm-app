@@ -159,6 +159,16 @@ const eventList = (eventsData) => (eventsData
   : null)
 
 /**
+ * INCPLAN.3 — a quarter's counted events on the terms in force on its first day, as the page lists
+ * them (with their sales: callers give them only to those who read the figures as entered). For a
+ * locked quarter's read-only event costs; it never re-scores anything. Null when not read or not scored.
+ */
+export async function quarterEventList(db, plan, versions, key, today) {
+  const terms = currentVersion(versions, quarterBounds(key).from)?.terms ?? { kpis: [] }
+  return eventList(await readQuarterEvents(db, plan, terms, key, today)) ?? null
+}
+
+/**
  * One quarter scored. Terms: those in force on the quarter's first day. Measured figures from
  * loadPlanMeasures (pinned to the quarter once it has closed; `measures` passes a read already made,
  * null for one that failed); entered figures from enteredValues. `inputs` null means they could not

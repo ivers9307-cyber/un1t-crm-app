@@ -12,7 +12,7 @@ import {
 } from '@/lib/incentive-plan-view'
 import { planState, canReadFullInputs } from '@/lib/incentive-access'
 import { loadInputs, latestInputs, redactInputsForViewer, isWithdrawn, deliveredRise } from '@/lib/incentive-inputs'
-import { scoreYear, scoreQuarter, quarterKey, loadQuarterResults } from '@/lib/incentive-quarters'
+import { scoreYear, scoreQuarter, quarterKey, loadQuarterResults, quarterEventList } from '@/lib/incentive-quarters'
 import { logError } from '@/lib/log'
 
 const byPeriod = (a, b) => `${a.kind}|${a.period}|${a.location_id ?? ''}`.localeCompare(`${b.kind}|${b.period}|${b.location_id ?? ''}`)
@@ -216,6 +216,15 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
 
   // The holder reads no event sales (business takings): only those who read the figures as entered do.
   const full = canReadFullInputs(user, plan)
+  // A locked quarter is read from its stored row, with no events; those who read the figures as entered
+  // get its counted events too, so the entry panel can show their costs read-only. A failed read stays null.
+  const withLockedEvents = async (quarters) => (full
+    ? Promise.all(quarters.map(async (q) => (q.status === 'locked' && (q.kpis || []).some((k) => k.key === 'events')
+      ? { ...q, events: await quarterEventList(db, plan, versions, q.key, today) }
+      : q)))
+    : quarters)
+  year.quarters = await withLockedEvents(year.quarters)
+  if (year.previous_year) year.previous_year = { ...year.previous_year, quarters: await withLockedEvents(year.previous_year.quarters) }
   const forViewer = (quarters) => (full ? quarters : quarters.map(({ events: _sales, ...q }) => q))
   const inputRows = latest === null ? null : redactInputsForViewer(
     [...latest.values()]
