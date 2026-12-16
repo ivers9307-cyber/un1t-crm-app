@@ -88,6 +88,7 @@ export const INHERITABLE_SCALAR_KEYS = Object.freeze([
   'tone',
   'extra_rules',
   'holding_message',
+  'attachment_holding_message',
   'booking_confirmation_text',
   'cancellation_confirmation_text',
   'class_move_confirmation_text',

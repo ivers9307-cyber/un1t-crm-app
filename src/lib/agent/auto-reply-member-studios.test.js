@@ -545,6 +545,44 @@ describe('studio choice (accounts at both, active at neither)', () => {
     expect(meta.tool_block).toMatch(/^un1t_/)
   })
 
+  // MIAMODEL.1: a thinking block is good only for the prompt and tools it was
+  // made under. The choice re-plans the turn, so the next request must not
+  // send the earlier block back.
+  const THINKING = { type: 'thinking', thinking: '', signature: 'sig-1' }
+  const thinkingToolTurn = (name, input = {}) => ({ stop_reason: 'tool_use', content: [THINKING, { type: 'tool_use', id: 't1', name, input }] })
+  const assistantTurnsOf = (body) => body.messages.filter((m) => m.role === 'assistant' && Array.isArray(m.content))
+
+  it('a choice that re-plans the turn leaves the earlier thinking out of the next request', async () => {
+    resolveMemberStudios.mockResolvedValue(BOTH_INACTIVE)
+    const { fetchFn, bodies } = modelTurns([thinkingToolTurn('choose_studio', { studio: 'Hatch' }), textTurn('Sorting that now')])
+    vi.stubGlobal('fetch', fetchFn)
+    const { db } = turnDb({ conv: VERIFIED_THREAD })
+
+    await runChannelAgent(db, makeAdapter(), turnCtx({ body: 'can you resend the membership link' }))
+
+    // The tools did change between the two requests.
+    expect(toolNames(bodies[0])).toContain('choose_studio')
+    expect(toolNames(bodies[1])).not.toContain('choose_studio')
+    // The tool call and its result go back; the thinking does not.
+    const [turn] = assistantTurnsOf(bodies[1])
+    expect(turn.content).toEqual([{ type: 'tool_use', id: 't1', name: 'choose_studio', input: { studio: 'Hatch' } }])
+    expect(toolResultOf(bodies[1])).toMatchObject({ chosen: 'UN1T Hatch Street' })
+  })
+
+  it('a step that changes neither the prompt nor the tools sends the thinking back exactly as it came', async () => {
+    resolveMemberStudios.mockResolvedValue(BOTH_INACTIVE)
+    const { fetchFn, bodies } = modelTurns([thinkingToolTurn('choose_studio', { studio: 'Rathmines' }), textTurn('Which studio?')])
+    vi.stubGlobal('fetch', fetchFn)
+    const { db } = turnDb({ conv: VERIFIED_THREAD })
+
+    await runChannelAgent(db, makeAdapter(), turnCtx())
+
+    expect(toolNames(bodies[1])).toEqual(toolNames(bodies[0]))
+    expect(bodies[1].system).toEqual(bodies[0].system)
+    const [turn] = assistantTurnsOf(bodies[1])
+    expect(turn.content).toEqual([THINKING, { type: 'tool_use', id: 't1', name: 'choose_studio', input: { studio: 'Rathmines' } }])
+  })
+
   it('an unknown name changes nothing and lists the options', async () => {
     resolveMemberStudios.mockResolvedValue(BOTH_INACTIVE)
     const { fetchFn, bodies } = modelTurns([toolTurn('choose_studio', { studio: 'Rathmines' }), textTurn('Which studio?')])

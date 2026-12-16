@@ -113,7 +113,7 @@ const OUTREACH_COLS = 'id, location_id, contact_id, deal_id, trigger_kind, trigg
 const CONTACT_COLS = 'id, first_name, name, email, wa_phone, phone, wa_status, last_marketing_touch_at'
 const TEMPLATE_COLS = 'name, language, status, components, header_media_url, business_account_id'
 const CONVERSATION_COLS = 'id, agent_active, agent_handed_off_at, agent_paused_at, staff_owned_since'
-const HISTORY_COLS = 'direction, source, sent_by, body, created_at, message_type'
+const HISTORY_COLS = 'direction, source, sent_by, broadcast_id, body, created_at, message_type'
 
 // The two send stages share one claim/send/record path on their own columns.
 const STAGES = {
@@ -1019,7 +1019,7 @@ async function followupNudge(ctx, { row, contact, conversation }) {
   try {
     const branding = await getLocationBranding(db, studioId)
     composed = await composeAgentText({
-      location, settings, zone,
+      location, settings, zone, channel: 'whatsapp',
       historyRows: (recent || []).slice().reverse(),
       instruction: TRIAL_DONE_NUDGE_INSTRUCTION,
       companyName: branding?.companyName,

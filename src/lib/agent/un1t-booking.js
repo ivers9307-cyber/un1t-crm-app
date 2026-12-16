@@ -87,7 +87,9 @@ import { DEFAULT_BOOKING_ISSUE_HANDOFF_TEXT } from './notify'
 import { notifyAgentApprovalRequest } from './approval-notify'
 import { UN1T_RETRY_CODES, actionSettings, executingContactOf, classTimeLabel, relayedStartMatches } from './un1t-action-studio'
 import { renderMiaCopy } from './mia-copy'
-import { parseAgentId } from './studio-ids'
+import { parseAgentId, tagUn1tId } from './studio-ids'
+import { turnNowMs } from './dublin-format'
+import { addRebookOptions } from './rebook-options'
 import { TOOL_NOT_AT_THIS_STUDIO } from './tool-capability'
 import { openUn1tMemberReader, fetchLiveUn1tBookings, fetchLiveEntitlement } from './un1t-member-read'
 import { UN1T_BOOKED_STATUS, UN1T_EVENT_SCHEDULED_STATUS, zoneFor } from './un1t-tools'
@@ -896,7 +898,31 @@ async function classOfBooking(db, ctx, studio, row, input) {
     className: title || relayedName || 'Class',
     classTime: Number.isFinite(startsMs) ? labelOf(startsMs, zone) : (relayedTime || null),
     startsAt: Number.isFinite(startsMs) ? new Date(startsMs).toISOString() : null,
+    // MIACARE.1 — the name is the class's own (the mirror's or the booking
+    // row's), not the words the model passed.
+    named: !!title,
   }
+}
+
+// MIACARE.1 — the next sessions of the same class for a cancellation that
+// went through (rebook-options.js). Offered only when the booking's own row
+// said which session it was and the class named itself; never a session the
+// member already holds. The read is the timetable the class list tool reads,
+// and is best effort: the cancellation is done and recorded before it.
+async function withOtherSessions(done, ctx, studio, { row, liveRows, className, named }) {
+  const eventId = row ? liveEventId(row) : null
+  if (!named || eventId == null) return done
+  const heldIds = (liveRows || [])
+    .filter((r) => String(r?.status || '').toLowerCase() === UN1T_BOOKED_STATUS)
+    .map((r) => liveEventId(r))
+    .filter((id) => id != null)
+    .map((id) => tagUn1tId(String(id)))
+  return addRebookOptions(done, { className, cancelledEventId: tagUn1tId(String(eventId)), alreadyBooked: heldIds }, async () => {
+    const zone = await zoneFor(ctx, studio)
+    const { listUn1tOnlineClasses } = await import('./booking-tools')
+    const listed = await listUn1tOnlineClasses(ctx.db, studio.locationId, zone, turnNowMs(ctx), { withEventIds: true })
+    return Array.isArray(listed?.classes) ? listed.classes : null
+  })
 }
 
 /**
@@ -967,7 +993,7 @@ export async function un1tCancelBooking(ctx, input, studio) {
     return cancellationUncertain('not_found')
   }
 
-  const { className, classTime, startsAt } = await classOfBooking(db, ctx, studio, row, input)
+  const { className, classTime, startsAt, named } = await classOfBooking(db, ctx, studio, row, input)
 
   // UN1TMOVE.2 — a booking moved inside the late-cancel window is never
   // cancelled, by any path (no card either: staff could not approve it). A
@@ -1047,7 +1073,7 @@ export async function un1tCancelBooking(ctx, input, studio) {
 
   if (outcome === 'cancelled') {
     await finishRequest(db, studio, requestId, { status: 'actioned', details: recorded() })
-    return { cancelled: true, class_name: className, class_time: classTime }
+    return withOtherSessions({ cancelled: true, class_name: className, class_time: classTime }, ctx, studio, { row, liveRows: live.rows, className, named })
   }
   if (outcome === 'moved_late') {
     await finishRequest(db, studio, requestId, { status: 'failed', details: recorded({ reason: 'moved_late' }) })

@@ -34,7 +34,7 @@ export const REVIEW_FLAGS = Object.freeze([
   {
     key: 'unverified_claim',
     label: 'Claim about the customer with nothing behind it',
-    means: 'She stated something about this customer (their bookings, membership, payments, history, what they tried to do) in a turn that called no tool that could have read it, and that no earlier line of the day supports.',
+    means: 'She stated something about this customer (their bookings, membership, payments, history, what they tried to do) in a turn that called no tool that could have read it, and that no earlier line of the day supports. A TURN line that says their upcoming bookings were in front of her counts as a read of their bookings.',
   },
   {
     key: 'invented_fact',

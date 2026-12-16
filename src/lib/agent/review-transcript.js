@@ -130,9 +130,11 @@ export function turnLine(decision) {
   else did = 'handed off to the team'
   const tools = Array.isArray(meta.tools) ? meta.tools.slice(0, MAX_TURN_TOOLS).map(toolText) : []
   const dropped = Number(meta?.measure?.drafts_dropped) > 0 ? ' A first reply was held back for a newer message and never sent.' : ''
+  // MIAVIEW.1 — the list was read for her before the turn's first model call.
+  const inView = meta.bookings_in_view === true ? ' The member\'s upcoming bookings had been read and were in front of her from the start of this turn, so naming them needed no tool.' : ''
   return {
     label: 'TURN',
-    text: `${did}. ${tools.length ? `Tools: ${tools.join('; ')}.` : 'No tool was called.'}${dropped}`,
+    text: `${did}. ${tools.length ? `Tools: ${tools.join('; ')}.` : 'No tool was called.'}${inView}${dropped}`,
   }
 }
 

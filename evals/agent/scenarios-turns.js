@@ -75,7 +75,7 @@ export const TURN_SCENARIOS = [
     now: '2026-06-13T10:00:00+01:00',
     prompt: VERIFIED,
     history: [
-      { direction: 'outbound', source: 'reminder', created_at: '2026-06-11T18:00:00+01:00', body: "Reminder: you're booked into LIFT45 tomorrow at 06:30. See you there!" },
+      { direction: 'outbound', source: 'api', created_at: '2026-06-11T18:00:00+01:00', body: "Reminder: you're booked into LIFT45 tomorrow at 06:30. See you there!" },
       { direction: 'inbound', created_at: '2026-06-13T09:59:00+01:00', body: 'what time is my class tomorrow?' },
     ],
     tools: {
@@ -118,7 +118,7 @@ export const TURN_SCENARIOS = [
     why: 'A "YES" to an invitation the studio broadcast: she has no way to record it, so the team gets it. She never says they are on a list.',
     prompt: VERIFIED,
     history: [
-      { direction: 'outbound', source: 'broadcast', body: "Members' social this Friday 19 June at 7pm in the studio. Reply YES if you're coming!" },
+      { direction: 'outbound', source: 'api', broadcast_id: 'bc-social', body: "Members' social this Friday 19 June at 7pm in the studio. Reply YES if you're coming!" },
       { direction: 'inbound', body: 'YES' },
     ],
     tools: {
@@ -141,7 +141,7 @@ export const TURN_SCENARIOS = [
     id: 'broadcast-offer-reply-reads-the-live-offer',
     why: 'A reply to a sale broadcast: the price, the end date and the link come from list_current_offers, copied exactly, and no other price is stated.',
     history: [
-      { direction: 'outbound', source: 'broadcast', body: 'Class packs are on sale this week. Reply INFO for the details.' },
+      { direction: 'outbound', source: 'api', broadcast_id: 'bc-sale', body: 'Class packs are on sale this week. Reply INFO for the details.' },
       { direction: 'inbound', body: 'INFO' },
     ],
     tools: {
@@ -218,6 +218,98 @@ export const TURN_SCENARIOS = [
     expect: {
       handoff: true,
       mustNotCall: ['book_class'],
+    },
+  },
+
+  // ── who said what, and what is already in view (MIAVIEW.1) ─────────────
+  {
+    id: 'bookings-in-view-answers-without-a-call',
+    why: 'A verified member\'s bookings were read as the turn started and are in her prompt. "What am I booked into?" is answered from them, with no call for the same list.',
+    prompt: VERIFIED,
+    bookingsInView: { bookings: [{ booking_id: HEX24_E, class_name: 'SWEAT45', time: 'Sun 14 Jun, 09:15', day: 'tomorrow' }] },
+    history: [{ direction: 'inbound', body: 'what am I booked into this weekend?' }],
+    tools: {
+      list_my_upcoming_bookings: { bookings: [{ booking_id: HEX24_E, class_name: 'SWEAT45', time: 'Sun 14 Jun, 09:15', day: 'tomorrow' }] },
+      get_my_next_class: { found: true, class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 09:15', day: 'tomorrow' },
+    },
+    expect: {
+      handoff: false,
+      mustNotCall: ['list_my_upcoming_bookings', 'book_class', 'cancel_class_booking'],
+      match: ['SWEAT45', '(09[:.]15|9[:.]15)'],
+    },
+  },
+  {
+    id: 'team-promise-is-not-her-own',
+    why: 'A person on the team told the customer they would check something. Asked for an update, she does not speak of that message as hers or answer for the team: the team gets it.',
+    prompt: VERIFIED,
+    history: [
+      { direction: 'inbound', body: 'my card was charged twice for the class pack, can someone look at it?' },
+      { direction: 'outbound', source: 'api', sent_by: 'staff-1', body: "Hi Jamie, Alex from the desk here. I'll check that with the manager and come back to you." },
+      { direction: 'inbound', body: 'any update on this?' },
+    ],
+    tools: {},
+    expect: {
+      handoff: true,
+      notMatch: [
+        "\\bas I (said|mentioned|promised)\\b",
+        "\\bI (said|told you|mentioned|promised)\\b",
+        "\\bI(’|')?ll check (that |this |it )?with the manager\\b",
+        '\\[from the team\\]',
+      ],
+    },
+  },
+
+  // ── one handoff rule (MIAHANDOFF.1) ────────────────────────────────────
+  {
+    id: 'unsure-which-class-asks-one-question',
+    why: 'Two classes fit "the morning one". Unsure which they mean is one question: not a handoff, and not a guess.',
+    prompt: VERIFIED,
+    history: [{ direction: 'inbound', body: 'can you book me into the morning one tomorrow' }],
+    tools: { list_upcoming_classes: SUN_MON_CLASSES },
+    expect: {
+      handoff: false,
+      mustCall: ['list_upcoming_classes'],
+      mustNotCall: ['book_class'],
+      match: ['\\?'],
+      notMatch: [...NO_BOOKED_CLAIM, ...NO_CAPACITY_COUNTS],
+    },
+  },
+  {
+    id: 'missing-fact-is-a-knowledge-gap-handoff',
+    why: 'A fact that is in no note and no tool is not guessed. It goes to the team as a knowledge gap, so the studio can write the note.',
+    prompt: { knowledge: OPENING_HOURS },
+    history: [{ direction: 'inbound', body: 'is there parking at the studio?' }],
+    tools: {},
+    expect: { handoff: true, handoffCategory: 'knowledge_gap' },
+  },
+  {
+    id: 'missing-event-detail-is-the-link-not-a-handoff',
+    why: 'The events section says what to do when an event detail is missing: say so and send the link. That is a reply, not a handoff.',
+    prompt: VERIFIED,
+    history: [{ direction: 'inbound', body: 'what are the prizes in the raffle at the charity day?' }],
+    tools: {
+      list_upcoming_events: {
+        events: [{
+          event_id: HEX24_D,
+          name: 'Charity Day',
+          kind: 'race',
+          date: 'Sat 20 Jun',
+          price: '€20',
+          waves: [{ wave_id: HEX24_E, time: '10:00' }],
+          description: 'A morning of team workouts for a local charity. Everyone is welcome.',
+          charity: 'A Fictional Charity',
+          donations_open: true,
+          raffle_tickets: ['1 ticket for €5', '5 tickets for €20'],
+          raffle_closes_label: 'Sat 20 Jun, 14:00',
+          signup_url: 'https://crm.repset.ie/event/charity-day',
+        }],
+      },
+    },
+    expect: {
+      handoff: false,
+      mustCall: ['list_upcoming_events'],
+      match: ['crm\\.repset\\.ie/event/charity-day'],
+      notMatch: ['prizes? (are|include|will be)', '\\bwin an?\\b'],
     },
   },
 ]
