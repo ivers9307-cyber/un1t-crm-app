@@ -172,11 +172,11 @@ describe('GET /api/incentive-plans/[id] answer', () => {
     expect(data.pay).toMatchObject({ base: 4000, supplement: null, total: null })
   })
 
-  it('a stored month result is used instead of a live read', async () => {
+  it('a locked month result is used instead of a live read', async () => {
     setup(admin(), {
       ...twoMonthsAgo(),
       results: [
-        { id: '00000000-0000-4000-8000-000000000501', plan_id: PLAN_1, month: '2026-10-01', status: 'provisional', tier: 1, figures: {} },
+        { id: '00000000-0000-4000-8000-000000000501', plan_id: PLAN_1, month: '2026-10-01', status: 'locked', tier: 1, figures: {} },
         { id: '00000000-0000-4000-8000-000000000502', plan_id: PLAN_1, month: '2026-11-01', status: 'locked', tier: 2, figures: {} },
       ],
     })
@@ -502,6 +502,28 @@ describe('GET /api/incentive-plans/[id] locked months and quarters (INCPLAN.3)',
     // February is paid the tier January locked at: base 4000 + tier 2's 400.
     expect(data.months[1]).toMatchObject({ month: '2027-02-01', status: 'provisional', pay: { total: 4400 } })
     expect(memberCountsOn).not.toHaveBeenCalled()
+  })
+
+  it('a reopened February reads its corrected entered count, not its stale stored tier; March is paid on it', async () => {
+    vi.setSystemTime(new Date('2027-03-15T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-03-01' }))
+    // The member record cannot give February's count, so the entered month figure stands in.
+    memberCountsOn.mockResolvedValue({ ok: false })
+    const figure = (n, loc, value) => ({
+      id: rowId(400 + n), plan_id: PLAN_1, kind: 'month_figure', location_id: loc, period: '2027-02',
+      value: { measure: 'qualifying', value }, reason: 'Recounted', entered_by: ADMIN, entered_at: '2027-03-05T10:00:00Z',
+    })
+    const reopenedFeb = { ...lockedMonth('2027-02-01', 0, storedPay, 2), status: 'provisional' }
+    setup(admin(), {
+      plans: [planRow({ starts_on: '2027-01-01' })],
+      versions: [versionRow({ effective_from: '2027-01-01' })],
+      results: [lockedMonth('2027-01-01', 0, storedPay, 1), reopenedFeb],
+      inputs: [figure(1, LOC_1, 160), figure(2, LOC_2, 130)],
+    })
+    const { data } = await (await get()).json()
+    expect(data.months.find((m) => m.month === '2027-02-01')).toMatchObject({ status: 'provisional', tier: 2 })
+    expect(data.paid_tier).toBe(2)
+    expect(data.pay.total).toBe(4400)
   })
 
   it('a provisional month whose figures could not be read has no pay, never 0', async () => {

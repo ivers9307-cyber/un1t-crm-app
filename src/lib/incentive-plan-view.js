@@ -126,8 +126,9 @@ export async function planZones(db, plan, nowMs = Date.now()) {
 
 /**
  * The tier history from the plan's first month to the current one, and what this month pays.
- * A past month end uses its stored result's tier (locked or provisional) when there is one, else
- * `pastReached(month)` (live), else null (unknown). The paid tier is null (unknown, never tier 0)
+ * A past month end uses its LOCKED result's tier when there is one, else `pastReached(month)` (live,
+ * with any entered figure), else null (unknown). A reopened month's row is provisional: its stored
+ * tier is stale (the figures it was locked on may have been corrected), so it is read again. The paid tier is null (unknown, never tier 0)
  * when ANY past month is unknown: the tier is a chain of month ends, so an earlier unknown can still
  * move today's tier. (tierHistory's own neutral handling of an unknown month, for locks, is unchanged.)
  * A plan's first month has no past month and pays tier 0.
@@ -141,7 +142,7 @@ export async function planZones(db, plan, nowMs = Date.now()) {
  * @param {((month: string) => Promise<number|null>)|null} pastReached live read for a past month; null to skip
  */
 export async function buildHistory(termsAt, plan, results, currentMonth, liveReached, pastReached) {
-  const stored = new Map((results || []).map((r) => [String(r.month).slice(0, 7), r.tier]))
+  const stored = new Map((results || []).filter((r) => r.status === 'locked').map((r) => [String(r.month).slice(0, 7), r.tier]))
   const past = pastMonths(plan.starts_on, currentMonth)
   const reached = await Promise.all(past.map(async (m) => {
     const t = stored.get(m.slice(0, 7))
