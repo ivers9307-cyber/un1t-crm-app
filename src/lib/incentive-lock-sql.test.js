@@ -12,7 +12,7 @@ describe('mig 918 incentive locks', () => {
   })
 
   it('audits the quarter table like the month table', () => {
-    expect(sql).toMatch(/CREATE TRIGGER audit_mutation\s+AFTER INSERT OR UPDATE OR DELETE ON public\.incentive_quarter_results\s+FOR EACH ROW EXECUTE FUNCTION private\.log_mutation\('id', 'locked_by'\)/)
+    expect(sql).toMatch(/CREATE TRIGGER audit_mutation\s+AFTER INSERT OR UPDATE OR DELETE ON public\.incentive_quarter_results\s+FOR EACH ROW EXECUTE FUNCTION private\.log_mutation\('id', 'updated_by'\)/)
   })
 
   it('adds the pay column to month results', () => {
@@ -39,6 +39,30 @@ describe('mig 918 incentive locks', () => {
     expect(sql).toMatch(/already locked/)
     expect(sql).toMatch(/p_kind NOT IN \('month', 'quarter'\)/)
     expect(sql).toMatch(/reason is required/)
+  })
+
+  it('guards the upsert against a concurrent first lock', () => {
+    expect(sql).toMatch(/WHERE public\.incentive_month_results\.status <> 'locked'/)
+    expect(sql).toMatch(/WHERE public\.incentive_quarter_results\.status <> 'locked'/)
+    expect(sql).toMatch(/GET DIAGNOSTICS v_n = ROW_COUNT;\s+IF v_n <> v_count THEN\s+RAISE EXCEPTION 'already locked'/)
+    expect(sql).not.toMatch(/two concurrent locks cannot both write/)
+  })
+
+  it('records the actor of every write in updated_by and audits on it', () => {
+    expect(sql.match(/updated_by uuid REFERENCES public\.profiles\(id\)/g).length).toBe(2)
+    expect(sql).toMatch(/updated_at = now\(\), updated_by = EXCLUDED\.updated_by/)
+    expect((sql.match(/updated_by = p_by/g) || []).length).toBe(2)
+    expect(sql).toMatch(/p_by, now\(\), NULL, now\(\), p_by/)
+    for (const t of ['incentive_quarter_results', 'incentive_month_results']) {
+      expect(sql).toMatch(new RegExp(`ON public\\.${t}\\s+FOR EACH ROW EXECUTE FUNCTION private\\.log_mutation\\('id', 'updated_by'\\)`))
+    }
+    expect(sql).not.toMatch(/log_mutation\('id', 'locked_by'\)/)
+  })
+
+  it('refuses duplicate, empty and misdated input', () => {
+    expect(sql).toMatch(/RAISE EXCEPTION 'duplicate plan_id'/)
+    expect((sql.match(/RAISE EXCEPTION 'no plans'/g) || []).length).toBe(2)
+    expect((sql.match(/period must be the first of a month/g) || []).length).toBe(2)
   })
 
   it('holds no real figure, name or address', () => {

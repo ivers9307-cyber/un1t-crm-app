@@ -6,9 +6,15 @@
 -- `pay`, the month's pay lines, written when the month locks.
 --
 -- lock_incentive_period and reopen_incentive_period are one transaction each:
--- every row of the period is written or none is. A lock first takes the target
--- rows FOR UPDATE, so two concurrent locks cannot both write, and refuses when
--- any target row is already locked. Called only by service-role routes.
+-- every row of the period is written or none is. A lock takes existing target
+-- rows FOR UPDATE and refuses when one is already locked. Where no row exists
+-- yet FOR UPDATE locks nothing, so the upsert itself is guarded: its DO UPDATE
+-- only touches a row that is not locked, and a row count short of the request
+-- raises 'already locked' and rolls everything back. Called only by
+-- service-role routes.
+--
+-- updated_by is the actor of the last write (lock or reopen) and is what the
+-- audit trigger reads; locked_by/locked_at stay as the lock history.
 --
 -- Service role only: RLS on, no policy, every client privilege revoked.
 -- Audited with private.log_mutation like incentive_month_results (mig 917);
@@ -17,7 +23,8 @@
 BEGIN;
 
 ALTER TABLE public.incentive_month_results
-  ADD COLUMN IF NOT EXISTS pay jsonb;
+  ADD COLUMN IF NOT EXISTS pay jsonb,
+  ADD COLUMN IF NOT EXISTS updated_by uuid REFERENCES public.profiles(id);
 
 CREATE TABLE IF NOT EXISTS public.incentive_quarter_results (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -30,6 +37,7 @@ CREATE TABLE IF NOT EXISTS public.incentive_quarter_results (
   locked_at timestamptz,
   reopen_reason text,
   updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid REFERENCES public.profiles(id),
   UNIQUE (plan_id, quarter)
 );
 
@@ -41,7 +49,13 @@ COMMENT ON TABLE public.incentive_quarter_results IS 'INCPLAN.3: a plan''s quart
 DROP TRIGGER IF EXISTS audit_mutation ON public.incentive_quarter_results;
 CREATE TRIGGER audit_mutation
   AFTER INSERT OR UPDATE OR DELETE ON public.incentive_quarter_results
-  FOR EACH ROW EXECUTE FUNCTION private.log_mutation('id', 'locked_by');
+  FOR EACH ROW EXECUTE FUNCTION private.log_mutation('id', 'updated_by');
+
+-- mig 917 audited month results by locked_by; the reopener must be named too.
+DROP TRIGGER IF EXISTS audit_mutation ON public.incentive_month_results;
+CREATE TRIGGER audit_mutation
+  AFTER INSERT OR UPDATE OR DELETE ON public.incentive_month_results
+  FOR EACH ROW EXECUTE FUNCTION private.log_mutation('id', 'updated_by');
 
 -- p_rows: [{ plan_id, figures, tier?, pay?, total? }]. Returns the row count.
 CREATE OR REPLACE FUNCTION public.lock_incentive_period(
@@ -55,6 +69,7 @@ DECLARE
   v_month date;
   v_count int;
   v_locked int;
+  v_n int;
 BEGIN
   IF p_kind IS NULL OR p_kind NOT IN ('month', 'quarter') THEN
     RAISE EXCEPTION 'invalid kind: %', p_kind;
@@ -63,9 +78,13 @@ BEGIN
     RAISE EXCEPTION 'rows must be an array';
   END IF;
 
-  SELECT count(*) INTO v_count FROM jsonb_to_recordset(p_rows) AS i(plan_id uuid, figures jsonb, tier int, pay jsonb, total numeric);
+  SELECT count(*), count(DISTINCT i.plan_id) INTO v_count, v_n
+    FROM jsonb_to_recordset(p_rows) AS i(plan_id uuid, figures jsonb, tier int, pay jsonb, total numeric);
   IF v_count = 0 THEN
-    RETURN 0;
+    RAISE EXCEPTION 'no plans';
+  END IF;
+  IF v_count <> v_n THEN
+    RAISE EXCEPTION 'duplicate plan_id';
   END IF;
   IF EXISTS (SELECT 1 FROM jsonb_to_recordset(p_rows) AS i(plan_id uuid, figures jsonb, tier int, pay jsonb, total numeric) WHERE plan_id IS NULL OR figures IS NULL) THEN
     RAISE EXCEPTION 'every row needs plan_id and figures';
@@ -86,13 +105,14 @@ BEGIN
       RAISE EXCEPTION 'already locked';
     END IF;
     INSERT INTO public.incentive_month_results
-      (plan_id, month, status, figures, tier, pay, locked_by, locked_at, reopen_reason, updated_at)
-    SELECT i.plan_id, v_month, 'locked', i.figures, i.tier, i.pay, p_by, now(), NULL, now()
+      (plan_id, month, status, figures, tier, pay, locked_by, locked_at, reopen_reason, updated_at, updated_by)
+    SELECT i.plan_id, v_month, 'locked', i.figures, i.tier, i.pay, p_by, now(), NULL, now(), p_by
     FROM jsonb_to_recordset(p_rows) AS i(plan_id uuid, figures jsonb, tier int, pay jsonb, total numeric)
     ON CONFLICT (plan_id, month) DO UPDATE SET
       status = 'locked', figures = EXCLUDED.figures, tier = EXCLUDED.tier, pay = EXCLUDED.pay,
       locked_by = EXCLUDED.locked_by, locked_at = EXCLUDED.locked_at,
-      reopen_reason = NULL, updated_at = now();
+      reopen_reason = NULL, updated_at = now(), updated_by = EXCLUDED.updated_by
+    WHERE public.incentive_month_results.status <> 'locked';
   ELSE
     PERFORM 1 FROM public.incentive_quarter_results q
       WHERE q.quarter = p_period AND q.plan_id IN (SELECT x.plan_id FROM jsonb_to_recordset(p_rows) AS x(plan_id uuid))
@@ -104,15 +124,20 @@ BEGIN
       RAISE EXCEPTION 'already locked';
     END IF;
     INSERT INTO public.incentive_quarter_results
-      (plan_id, quarter, status, figures, total, locked_by, locked_at, reopen_reason, updated_at)
-    SELECT i.plan_id, p_period, 'locked', i.figures, i.total, p_by, now(), NULL, now()
+      (plan_id, quarter, status, figures, total, locked_by, locked_at, reopen_reason, updated_at, updated_by)
+    SELECT i.plan_id, p_period, 'locked', i.figures, i.total, p_by, now(), NULL, now(), p_by
     FROM jsonb_to_recordset(p_rows) AS i(plan_id uuid, figures jsonb, tier int, pay jsonb, total numeric)
     ON CONFLICT (plan_id, quarter) DO UPDATE SET
       status = 'locked', figures = EXCLUDED.figures, total = EXCLUDED.total,
       locked_by = EXCLUDED.locked_by, locked_at = EXCLUDED.locked_at,
-      reopen_reason = NULL, updated_at = now();
+      reopen_reason = NULL, updated_at = now(), updated_by = EXCLUDED.updated_by
+    WHERE public.incentive_quarter_results.status <> 'locked';
   END IF;
 
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  IF v_n <> v_count THEN
+    RAISE EXCEPTION 'already locked';
+  END IF;
   RETURN v_count;
 END;
 $$;
@@ -137,21 +162,24 @@ BEGIN
   END IF;
   SELECT count(DISTINCT x) INTO v_want FROM unnest(coalesce(p_plan_ids, '{}'::uuid[])) AS x;
   IF v_want = 0 THEN
-    RETURN 0;
+    RAISE EXCEPTION 'no plans';
   END IF;
 
   IF p_kind = 'month' THEN
     v_month := p_period::date;
+    IF v_month <> date_trunc('month', v_month)::date THEN
+      RAISE EXCEPTION 'period must be the first of a month';
+    END IF;
     PERFORM 1 FROM public.incentive_month_results m
       WHERE m.month = v_month AND m.plan_id = ANY (p_plan_ids) ORDER BY m.id FOR UPDATE;
     UPDATE public.incentive_month_results m
-      SET status = 'provisional', reopen_reason = btrim(p_reason), updated_at = now()
+      SET status = 'provisional', reopen_reason = btrim(p_reason), updated_at = now(), updated_by = p_by
       WHERE m.month = v_month AND m.status = 'locked' AND m.plan_id = ANY (p_plan_ids);
   ELSE
     PERFORM 1 FROM public.incentive_quarter_results q
       WHERE q.quarter = p_period AND q.plan_id = ANY (p_plan_ids) ORDER BY q.id FOR UPDATE;
     UPDATE public.incentive_quarter_results q
-      SET status = 'provisional', reopen_reason = btrim(p_reason), updated_at = now()
+      SET status = 'provisional', reopen_reason = btrim(p_reason), updated_at = now(), updated_by = p_by
       WHERE q.quarter = p_period AND q.status = 'locked' AND q.plan_id = ANY (p_plan_ids);
   END IF;
   GET DIAGNOSTICS v_got = ROW_COUNT;
