@@ -171,8 +171,30 @@ export async function scoreQuarter(db, plan, versions, inputs, key, { today, mea
     kpis: scored.kpis,
     quarter_total: scored.quarter_total,
     profit_gate: { passed: entered.profitGatePassed },
+    // For the entry panel (INCPLAN.2): each studio's churn per month, shown beside the communication
+    // sign-off, and the quarter's counted events with their sales (null when not read or not scored).
+    churn_by_month: churnByMonth(read, plan.location_ids, bounds.months),
+    events: eventsData
+      ? Object.entries(eventsData.eventsByLocation).flatMap(([loc, list]) => (list || []).map((e) => ({ ...e, location_id: loc })))
+      : null,
     unknown: [...new Set(unknown)].sort(),
   }
+}
+
+/**
+ * Each studio's churn rate (%, one decimal) per month of the quarter, keyed 'YYYY-MM', from the
+ * measures' monthly counts (the months so far, in order). A month not read, or with no members at
+ * its start, is null: never 0.
+ */
+function churnByMonth(read, locationIds, months) {
+  return Object.fromEntries(locationIds.map((loc) => {
+    const counts = read?.byLocation?.[loc]?.counts?.churn
+    return [loc, Object.fromEntries(months.map((m, i) => {
+      const c = Array.isArray(counts) ? counts[i] : null
+      const pct = c && typeof c.num === 'number' && typeof c.den === 'number' && c.den > 0 ? Math.round((c.num / c.den) * 1000) / 10 : null
+      return [monthPeriod(m), pct]
+    }))]
+  }))
 }
 
 /**

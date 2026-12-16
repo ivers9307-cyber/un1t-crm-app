@@ -47,6 +47,37 @@ describe('KpiTable', () => {
   })
 })
 
+describe('KpiTable: entered and measured KPIs (INCPLAN.2)', () => {
+  const terms = {
+    ...TERMS,
+    kpis: [
+      { key: 'attendance', weight: 0.5, scope: 'combined', direction: 'higher_better', threshold: 40, target: 50, stretch: 60 },
+      { key: 'cleanliness', weight: 0.5, scope: 'combined', direction: 'higher_better', threshold: 70, target: 80, stretch: 90 },
+    ],
+  }
+  it('a null cleanliness is "Awaiting sign-off", a null attendance "Not tracked yet", and neither is 0% or €0', () => {
+    const kpis = [
+      kpi({ key: 'attendance', scope: 'combined', values: null, level: null }),
+      kpi({ key: 'cleanliness', scope: 'combined', values: null, level: null }),
+    ]
+    const { container } = render(<KpiTable kpis={kpis} terms={terms} studios={STUDIOS} />)
+    const rows = screen.getAllByRole('row')
+    const row = (name) => rows.find((r) => within(r).queryByRole('rowheader', { name: new RegExp(name) }))
+    expect(within(row('Cleanliness')).getByText('Awaiting sign-off')).toBeTruthy()
+    expect(within(row('Class attendance')).getByText('Not tracked yet')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/(^|[^\d.])0%/)
+    expect(container.textContent).not.toMatch(/€0(?![\d,])/)
+  })
+
+  it('shows an event margin worked out elsewhere as its figure, and an event KPI with no events as such', () => {
+    const t = { ...TERMS, kpis: [{ key: 'events', weight: 1, scope: 'per_studio_half', direction: 'higher_better', target: 20, stretch: 40 }] }
+    const kpis = [kpi({ key: 'events', values: { 'loc-a': { level: 'target', figure: 25 } }, level: { 'loc-a': 'target', 'loc-b': null } })]
+    render(<KpiTable kpis={kpis} terms={t} studios={STUDIOS} />)
+    expect(screen.getByText('25%')).toBeTruthy()
+    expect(screen.getByText('No events this quarter')).toBeTruthy()
+  })
+})
+
 describe('KpiTable landmarks', () => {
   it('has one region, with one name', () => {
     render(<KpiTable kpis={[kpi({ values: { 'loc-a': 1, 'loc-b': 1 }, level: { 'loc-a': 'none', 'loc-b': 'none' } })]} terms={TERMS} studios={STUDIOS} />)

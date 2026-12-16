@@ -306,6 +306,17 @@ describe('GET /api/incentive-plans/[id] quarters, inputs, debt and base rise', (
     expect(JSON.stringify(data)).not.toMatch(/"minimum"|"result"/)
   })
 
+  it('gives an admin each quarter\'s event sales and the holder none (INCPLAN.2)', async () => {
+    const terms = { ...TERMS, kpis: [TERMS.kpis[0], { key: 'events', weight: 0.5, scope: 'per_studio_half', direction: 'higher_better', target: 20, stretch: 40 }] }
+    const extra = { ...yearPlan, inputs: gates, versions: [versionRow({ terms })] }
+    setup(admin(), extra)
+    const full = (await (await get()).json()).data
+    expect(full.quarters.every((q) => Array.isArray(q.events))).toBe(true)
+    setup(person(), extra)
+    const mine = (await (await get()).json()).data
+    expect(mine.quarters.every((q) => !('events' in q))).toBe(true)
+  })
+
   it('an owner of every studio reads the figures as entered', async () => {
     setup(person({ id: OTHER, rolesByLocation: { [LOC_1]: 'owner', [LOC_2]: 'owner' } }), { ...yearPlan, inputs: gates })
     expect((await (await get()).json()).data.inputs[0].value).toHaveProperty('minimum')

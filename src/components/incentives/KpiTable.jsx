@@ -2,7 +2,7 @@
 // (caption, th scope) so a screen reader keeps the studio and the KPI with each cell; the wrapper
 // scrolls sideways on a narrow screen rather than squeezing the columns.
 import StatusChip from './StatusChip'
-import { kpiLabel, formatKpiValue, euro } from './format'
+import { kpiLabel, formatKpiValue, euro, isEnteredKpi } from './format'
 
 function Bar({ kpi }) {
   const lower = kpi.direction === 'lower_better'
@@ -15,14 +15,21 @@ function Bar({ kpi }) {
 
 function Cell({ kpi, value, level }) {
   const passFail = kpi.direction === 'pass_fail'
-  const shown = formatKpiValue(kpi.key, value)
+  // A level worked out elsewhere (events, cost control) arrives as { level, figure }.
+  const figure = value && typeof value === 'object' ? value.figure : value
+  const shown = formatKpiValue(kpi.key, figure)
   return (
     <div className="flex flex-col items-start gap-1">
       {shown !== null && <span className="font-medium text-un1t-text">{shown}</span>}
       {passFail && typeof value === 'boolean' && <span className="font-medium text-un1t-text">{value ? 'Passed' : 'Not passed'}</span>}
-      <StatusChip level={level} passFail={passFail} />
+      <StatusChip level={level} entered={passFail || isEnteredKpi(kpi.key)} />
     </div>
   )
+}
+
+/** A studio, or the whole KPI, with no event in the quarter: left out, not failed. */
+function NoEvents() {
+  return <span className="text-xs text-un1t-subtle">No events this quarter</span>
 }
 
 /**
@@ -58,13 +65,19 @@ export default function KpiTable({ kpis, terms, studios, captionId = 'kpi-table-
                     {kpiLabel(k.key)}
                     <div className="mt-0.5 text-xs font-normal text-un1t-subtle"><Bar kpi={{ ...bar, key: k.key }} /></div>
                   </th>
-                  {perStudio
+                  {k.left_out
+                    ? <td colSpan={Math.max(studios.length, 1)} className="px-4 py-3"><NoEvents /></td>
+                    : perStudio
                     ? studios.map((s) => (
-                      <td key={s.id} className="px-4 py-3"><Cell kpi={bar} value={k.values?.[s.id] ?? null} level={k.level?.[s.id] ?? null} /></td>
+                      <td key={s.id} className="px-4 py-3">
+                        {k.key === 'events' && k.values && typeof k.values === 'object' && !(s.id in k.values)
+                          ? <NoEvents />
+                          : <Cell kpi={{ ...bar, key: k.key }} value={k.values?.[s.id] ?? null} level={k.level?.[s.id] ?? null} />}
+                      </td>
                     ))
                     : (
                       <td colSpan={Math.max(studios.length, 1)} className="px-4 py-3">
-                        <Cell kpi={bar} value={k.values ?? null} level={typeof k.level === 'string' ? k.level : null} />
+                        <Cell kpi={{ ...bar, key: k.key }} value={k.values ?? null} level={typeof k.level === 'string' ? k.level : null} />
                         <p className="mt-1 text-xs text-un1t-subtle">Both studios combined</p>
                       </td>
                     )}

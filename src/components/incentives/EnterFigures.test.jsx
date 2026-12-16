@@ -1,0 +1,117 @@
+// @vitest-environment jsdom
+// INCPLAN.2 — the admin's entry panel: a section per quarter, a form for each figure the terms score,
+// each anchored where "Needs you" links (#enter-{kind}-{period}).
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, cleanup, within } from '@testing-library/react'
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+
+import EnterFigures from './EnterFigures'
+import { entryHref } from './NeedsYou'
+import { STUDIOS } from './fixtures'
+
+afterEach(cleanup)
+
+const TERMS = {
+  base: 1000,
+  kpi_max: 600,
+  tiers: [{ tier: 1, supplement: 100, thresholds: { 'loc-a': 10, 'loc-b': 8 } }],
+  kpis: [
+    { key: 'coaching', weight: 0.2, scope: 'per_studio_half', direction: 'pass_fail' },
+    { key: 'communication', weight: 0.2, scope: 'combined', direction: 'pass_fail' },
+    { key: 'cleanliness', weight: 0.2, scope: 'combined', direction: 'higher_better', threshold: 70, target: 80, stretch: 90 },
+    { key: 'cost_control', weight: 0.2, scope: 'combined', direction: 'higher_better', threshold: 80, target: 90, stretch: 100 },
+    { key: 'events', weight: 0.2, scope: 'per_studio_half', direction: 'higher_better', target: 20, stretch: 40 },
+  ],
+}
+const plan = { id: 'plan-1', starts_on: '2026-10-01', ends_on: null, location_ids: ['loc-a', 'loc-b'] }
+const quarter = (key, over = {}) => ({ key, closed: true, quarter_total: null, profit_gate: { passed: null }, kpis: [], unknown: [], churn_by_month: {}, events: [], ...over })
+const detail = (over = {}) => ({
+  plan,
+  version: { terms: TERMS },
+  measures: { month: '2027-02-01' },
+  year: 2027,
+  quarters: [quarter('2027-Q1', { closed: false, churn_by_month: { 'loc-a': { '2027-01': 2.5, '2027-02': null, '2027-03': null }, 'loc-b': { '2027-01': null } } })],
+  previous_year: { year: 2026, quarters: [quarter('2026-Q4', { events: [{ id: 'ev-1', name: 'Made-up race', race_date: '2026-11-07', location_id: 'loc-a', sales: 1000 }] })], year_bonus: null, bonus_so_far: { amount: null, quarters: 1 } },
+  inputs: [],
+  inputs_unreadable: false,
+  debt: null,
+  ...over,
+})
+
+describe('EnterFigures', () => {
+  it('anchors each figure where "Needs you" links', () => {
+    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" />)
+    for (const [kind, period] of [
+      ['cleanliness', '2027-01'], ['communication', '2027-01'],
+      ['coaching', '2026-Q4'], ['cost_control', '2026-Q4'], ['profit_gate', '2026-Q4'],
+      ['cleanliness', '2026-10'], ['event_cost', 'event:ev-1'],
+    ]) {
+      const hash = entryHref({ plan_id: plan.id, kind, period }).split('#')[1]
+      expect(container.querySelector(`[id="${hash}"]`), hash).toBeTruthy()
+    }
+  })
+
+  it('a month or quarter that has not ended has no form yet', () => {
+    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" />)
+    expect(container.querySelector('[id="enter-cleanliness-2027-02"]')).toBeNull()
+    expect(container.querySelector('[id="enter-coaching-2027-Q1"]')).toBeNull()
+    expect(screen.getAllByText(/after .* ends/i).length).toBeGreaterThan(0)
+  })
+
+  it('a per-studio sign-off has a form for each studio under one anchor', () => {
+    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" />)
+    const block = container.querySelector('[id="enter-coaching-2026-Q4"]')
+    expect(within(block).getAllByRole('form').length).toBe(2)
+    expect(within(block).getByText(/Studio A/)).toBeTruthy()
+    expect(within(block).getByText(/Studio B/)).toBeTruthy()
+  })
+
+  it('the communication form shows the month\'s churn', () => {
+    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" />)
+    const block = container.querySelector('[id="enter-communication-2027-01"]')
+    expect(block.textContent).toMatch(/Studio A[^]*2\.5%/)
+    expect(block.textContent).toMatch(/Studio B[^]*Not tracked yet/)
+  })
+
+  it('lists the quarter\'s events with their sales', () => {
+    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" />)
+    const block = container.querySelector('[id="enter-event_cost-event:ev-1"]')
+    expect(block.textContent).toMatch(/Made-up race/)
+    expect(block.textContent).toMatch(/€1,000\.00/)
+  })
+
+  it('says when the events could not be read', () => {
+    const d = detail({ previous_year: null, quarters: [quarter('2026-Q4', { events: null })] })
+    render(<EnterFigures detail={d} studios={STUDIOS} names={{}} zone="UTC" />)
+    expect(screen.getByText(/events could not be read/i)).toBeTruthy()
+  })
+
+  it('shows the figure held now from the inputs', () => {
+    const inputs = [{ kind: 'cleanliness', location_id: null, period: '2027-01', value: { score: 80 }, entered_by: 'u-1', entered_at: '2027-02-01T10:00:00Z', reason: null }]
+    const { container } = render(<EnterFigures detail={detail({ inputs })} studios={STUDIOS} names={{ 'u-1': 'Admin Example' }} zone="UTC" />)
+    const block = container.querySelector('[id="enter-cleanliness-2027-01"]')
+    expect(block.textContent).toMatch(/80%/)
+    expect(block.textContent).toMatch(/Admin Example/)
+    expect(within(block).getByLabelText(/why/i)).toBeTruthy()
+  })
+
+  it('says it cannot show the entry forms when the entered figures could not be read', () => {
+    render(<EnterFigures detail={detail({ inputs: null, inputs_unreadable: true })} studios={STUDIOS} names={{}} zone="UTC" />)
+    expect(screen.getByText(/could not be read/i)).toBeTruthy()
+    expect(screen.queryAllByRole('form').length).toBe(0)
+  })
+
+  it('has the debt and base rise forms for a plan with them', () => {
+    const terms = { ...TERMS, debt: { per_milestone: 100, milestones: 3 }, base_rise: { amount: 100, condition: 'Made-up condition' } }
+    const debt = { opening: 1000, balances: [{ day: '2027-01-15', amount: 800 }], reached: [1, 2], confirmed: [1], earned: 100, unreadable: false }
+    const { container } = render(<EnterFigures detail={detail({ version: { terms }, debt })} studios={STUDIOS} names={{}} zone="UTC" />)
+    expect(container.querySelector('[id="enter-debt_opening-plan"]')).toBeTruthy()
+    expect(container.querySelector('[id="enter-base_rise-plan"]')).toBeTruthy()
+    expect(container.querySelector('[id="enter-debt_balance-new"]')).toBeTruthy()
+    // Milestone 2 is reached and not confirmed: it can be confirmed. 1 is done, 3 not reached.
+    expect(container.querySelector('[id="enter-debt_milestone-m2"]')).toBeTruthy()
+    expect(container.querySelector('[id="enter-debt_milestone-m1"]')).toBeNull()
+    expect(container.querySelector('[id="enter-debt_milestone-m3"]')).toBeNull()
+  })
+})

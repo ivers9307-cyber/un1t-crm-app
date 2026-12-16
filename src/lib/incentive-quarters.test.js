@@ -187,6 +187,34 @@ describe('scoreQuarter', () => {
     expect(q.quarter_total).toBe(1000)
   })
 
+  it('gives each studio\'s churn per month of the quarter, for the communication sign-off (INCPLAN.2)', async () => {
+    loadPlanMeasures.mockResolvedValue(measures(3))
+    const q = await score(q1Inputs())
+    expect(q.churn_by_month).toEqual({
+      [A]: { '2026-01': 3, '2026-02': 3, '2026-03': 3 },
+      [B]: { '2026-01': 3, '2026-02': 3, '2026-03': 3 },
+    })
+    // The open quarter's months so far; an unread month is null, never 0.
+    const open = await scoreQuarter(db(), plan, [version(TERMS, '2026-01-01')], new Map(), '2026-Q2', {
+      today: '2026-05-10',
+      measures: { ...measures(), byLocation: { [A]: { counts: { churn: [{ num: 1, den: 40 }, { num: 2, den: 40 }] } }, [B]: { counts: { churn: null } } } },
+    })
+    expect(open.churn_by_month).toEqual({
+      [A]: { '2026-04': 2.5, '2026-05': 5, '2026-06': null },
+      [B]: { '2026-04': null, '2026-05': null, '2026-06': null },
+    })
+  })
+
+  it('lists the quarter\'s counted events with their studio and sales, null when not read (INCPLAN.2)', async () => {
+    const terms = { ...TERMS, kpis: [...TERMS.kpis.slice(0, 4), { key: 'events', weight: 0.2, scope: 'per_studio_half', direction: 'higher_better', target: 20, stretch: 40 }] }
+    quarterEvents.mockImplementation(async (_db, loc) => (loc === A ? [{ id: rid(901), name: 'Made-up race', race_date: '2026-02-07', sales: 1000 }] : []))
+    const q = await scoreQuarter(db(), plan, [version(terms, '2026-01-01')], latestInputs(q1Inputs()), '2026-Q1', { today: '2026-05-10' })
+    expect(q.events).toEqual([{ id: rid(901), name: 'Made-up race', race_date: '2026-02-07', sales: 1000, location_id: A }])
+    quarterEvents.mockRejectedValue(new Error('boom'))
+    const failed = await scoreQuarter(db(), plan, [version(terms, '2026-01-01')], latestInputs(q1Inputs()), '2026-Q1', { today: '2026-05-10' })
+    expect(failed.events).toBeNull()
+  })
+
   it('names a failed events read and leaves the events KPI unknown, never left out', async () => {
     quarterEvents.mockRejectedValue(new Error('boom'))
     const terms = { ...TERMS, kpis: [...TERMS.kpis.slice(0, 4), { key: 'events', weight: 0.2, scope: 'combined', direction: 'higher_better', target: 20, stretch: 40 }] }

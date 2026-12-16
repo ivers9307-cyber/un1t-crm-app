@@ -12,6 +12,7 @@ import { loadVersions, currentVersion, loadMonthResults, planToday } from '@/lib
 import { monthEndDay } from '@/lib/incentive-members'
 import { isCountedEvent } from '@/lib/incentive-events'
 import { debtMilestones } from '@shared/incentive-scoring'
+import { REASON_NEEDED } from '@/components/incentives/format'
 
 const PAGE = 1000
 const INPUT_COLUMNS = 'id, plan_id, kind, location_id, period, value, reason, entered_by, entered_at'
@@ -275,7 +276,7 @@ export async function writeInput(db, { user, plan, body, today }) {
   // A figure that replaces one already entered needs a reason.
   if (!body.reason) {
     const held = await existingRows(db, targetIds, body.kind, body.period)
-    if (held.some((r) => (r.location_id ?? null) === locationId)) return refuse(422, 'Say why the figure changed')
+    if (held.some((r) => (r.location_id ?? null) === locationId)) return refuse(422, REASON_NEEDED)
   }
 
   if (body.kind === 'event_cost') {

@@ -1,0 +1,183 @@
+'use client'
+// INCPLAN.2 — the organisation admin's entry panel on a plan page (PlanView shows it only when the
+// viewer may manage plans; the inputs route is the judge either way). A section per quarter of the
+// plan year (and of the year before while its last quarter is still being signed off), with a form
+// for each figure the terms score. Each figure sits under the anchor "Needs you" links to:
+// #enter-{kind}-{period} (incentive-needs-you.js / NeedsYou.jsx entryHref).
+//
+// A month or quarter that has not ended has no form yet (the route would refuse it). A per-studio
+// figure has one form per studio under its one anchor.
+import { Fragment } from 'react'
+import {
+  PassFailForm, CleanlinessForm, CostControlForm, EventCostForm, ProfitGateForm,
+  DebtOpeningForm, DebtBalanceForm, DebtMilestoneForm, BaseRiseForm,
+} from './InputForms'
+import { kpiLabel, monthLabel, quarterLabel, quarterMonths, inputKey } from './format'
+
+const anchor = (kind, period) => `enter-${kind}-${period}`
+const block = 'scroll-mt-24 space-y-2 rounded-lg target:ring-2 target:ring-un1t-accent target:ring-offset-2'
+
+function Pending({ children }) {
+  return <p className="text-sm text-un1t-subtle">{children}</p>
+}
+
+/**
+ * @param {object} props
+ * @param {object} props.detail   loadPlanDetail()'s answer, read as a full viewer
+ * @param {Array<{id:string,name:string}>} props.studios
+ * @param {Record<string,string>} [props.names]  entered_by id → name
+ * @param {string} [props.zone]   the plan's studio zone, for "entered on"
+ */
+export default function EnterFigures({ detail, studios, names = {}, zone }) {
+  const { plan, version, quarters = [], previous_year: previousYear, inputs, inputs_unreadable: unreadable, measures, debt } = detail
+  const terms = version?.terms || {}
+  const kpiOf = (key) => (terms.kpis || []).find((k) => k.key === key) || null
+  const studioName = (id) => studios.find((s) => s.id === id)?.name || 'Studio'
+
+  const heading = (
+    <h3 id="enter-figures-heading" className="text-base font-semibold text-un1t-text">Enter figures</h3>
+  )
+  if (unreadable || !Array.isArray(inputs)) {
+    return (
+      <section aria-labelledby="enter-figures-heading" className="space-y-2 rounded-xl border border-un1t-border bg-white p-4">
+        {heading}
+        <p role="alert" className="text-sm text-un1t-subtle">
+          The entered figures could not be read just now, so nothing can be entered here. Reload to try again.
+        </p>
+      </section>
+    )
+  }
+
+  const held = new Map(inputs.map((r) => [inputKey(r.kind, r.location_id, r.period), r]))
+  const common = { planId: plan.id, names, zone }
+  const currentMonth = String(measures?.month ?? '').slice(0, 7)
+  const firstMonth = String(plan.starts_on).slice(0, 7)
+  const lastMonth = plan.ends_on ? String(plan.ends_on).slice(0, 7) : null
+  const inSpan = (m) => m >= firstMonth && (!lastMonth || m <= lastMonth)
+
+  /** One figure's anchor, with a form per studio when the KPI is per studio. */
+  const kpiBlock = (kind, kpiKey, period, words, render) => {
+    const kpi = kpiOf(kpiKey)
+    if (!kpi) return null
+    const locs = kpi.scope === 'per_studio_half' ? plan.location_ids : [null]
+    return (
+      <div key={anchor(kind, period)} id={anchor(kind, period)} className={block}>
+        {locs.map((loc) => (
+          <Fragment key={loc ?? 'all'}>
+            {render({
+              ...common,
+              period,
+              locationId: loc,
+              current: held.get(inputKey(kind, loc, period)) ?? null,
+              title: [kpiLabel(kpiKey), loc ? studioName(loc) : null, words].filter(Boolean).join(', '),
+            }, loc)}
+          </Fragment>
+        ))}
+      </div>
+    )
+  }
+
+  const quarterSection = (q) => {
+    const months = quarterMonths(q.key).filter(inSpan)
+    const qWords = quarterLabel(q.key)
+    const churnFor = (month, loc) => (loc ? [loc] : plan.location_ids)
+      .map((l) => ({ studio: studioName(l), pct: q.churn_by_month?.[l]?.[month] ?? null }))
+    const quarterKinds = [kpiOf('coaching') && 'coaching', kpiOf('cost_control') && 'cost control', 'the profit check'].filter(Boolean)
+    const listed = quarterKinds.length > 1
+      ? `${quarterKinds.slice(0, -1).join(', ')} and ${quarterKinds[quarterKinds.length - 1]}`
+      : quarterKinds[0]
+    const quarterWords = listed.charAt(0).toUpperCase() + listed.slice(1)
+    return (
+      <section key={q.key} aria-labelledby={`enter-${q.key}`} className="space-y-3 border-t border-un1t-border pt-3">
+        <h4 id={`enter-${q.key}`} className="text-sm font-semibold text-un1t-text">{qWords}</h4>
+
+        {months.map((m) => {
+          const words = monthLabel(m)
+          if (!(m < currentMonth)) {
+            return (kpiOf('communication') || kpiOf('cleanliness'))
+              ? <Pending key={m}>{words}: communication and cleanliness can be entered after {words} ends.</Pending>
+              : null
+          }
+          return (
+            <Fragment key={m}>
+              {kpiBlock('communication', 'communication', m, words, (p, loc) => <PassFailForm {...p} kind="communication" churn={churnFor(m, loc)} />)}
+              {kpiBlock('cleanliness', 'cleanliness', m, words, (p) => <CleanlinessForm {...p} />)}
+            </Fragment>
+          )
+        })}
+
+        {q.closed ? (
+          <>
+            {kpiBlock('coaching', 'coaching', q.key, qWords, (p) => <PassFailForm {...p} kind="coaching" />)}
+            {kpiBlock('cost_control', 'cost_control', q.key, qWords, (p) => <CostControlForm {...p} />)}
+            <div id={anchor('profit_gate', q.key)} className={block}>
+              <ProfitGateForm {...common} period={q.key} current={held.get(inputKey('profit_gate', null, q.key)) ?? null} title={`Profit check, ${qWords}`} />
+            </div>
+          </>
+        ) : (
+          <Pending>{quarterWords} for {qWords} can be entered after the quarter ends.</Pending>
+        )}
+
+        {kpiOf('events') && (
+          q.events === null || q.events === undefined
+            ? <p role="note" className="text-sm text-amber-700"><span aria-hidden="true">⚠ </span>This quarter&apos;s events could not be read just now. Reload to try again.</p>
+            : q.events.length === 0
+              ? <Pending>No UN1T events at these studios in {qWords} so far.</Pending>
+              : q.events.map((e) => (
+                <div key={e.id} id={anchor('event_cost', `event:${e.id}`)} className={block}>
+                  <EventCostForm
+                    {...common}
+                    event={e}
+                    current={held.get(inputKey('event_cost', e.location_id, `event:${e.id}`)) ?? null}
+                    title={`Event cost: ${e.name}, ${studioName(e.location_id)}`}
+                  />
+                </div>
+              ))
+        )}
+      </section>
+    )
+  }
+
+  // Newest first: the figures most likely due lead.
+  const allQuarters = [...(previousYear?.quarters || []), ...quarters].slice().reverse()
+  const toConfirm = debt && !debt.unreadable
+    ? (debt.reached || []).filter((n) => !(debt.confirmed || []).includes(n))
+    : []
+
+  return (
+    <section aria-labelledby="enter-figures-heading" className="space-y-4 rounded-xl border border-un1t-border bg-white p-4">
+      {heading}
+      <p className="text-sm text-un1t-subtle">
+        Only organisation admins see this panel. A figure already entered keeps its history: a change needs a reason.
+      </p>
+
+      {(terms.debt || terms.base_rise) && (
+        <section aria-labelledby="enter-plan-figures" className="space-y-3">
+          <h4 id="enter-plan-figures" className="text-sm font-semibold text-un1t-text">Plan figures</h4>
+          {terms.debt && (
+            <>
+              <div id={anchor('debt_opening', 'plan')} className={block}>
+                <DebtOpeningForm {...common} current={held.get(inputKey('debt_opening', null, 'plan')) ?? null} />
+              </div>
+              <div id={anchor('debt_balance', 'new')} className={block}>
+                <DebtBalanceForm {...common} />
+              </div>
+              {toConfirm.map((n) => (
+                <div key={n} id={anchor('debt_milestone', `m${n}`)} className={block}>
+                  <DebtMilestoneForm {...common} n={n} current={held.get(inputKey('debt_milestone', null, `m${n}`)) ?? null} />
+                </div>
+              ))}
+            </>
+          )}
+          {terms.base_rise && (
+            <div id={anchor('base_rise', 'plan')} className={block}>
+              <BaseRiseForm {...common} current={held.get(inputKey('base_rise', null, 'plan')) ?? null} />
+            </div>
+          )}
+        </section>
+      )}
+
+      {allQuarters.map(quarterSection)}
+    </section>
+  )
+}

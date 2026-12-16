@@ -1,7 +1,12 @@
-// INCPLAN.1 — one plan, laid out as the design sketches it: summary row, tier ladder, KPI table.
+// INCPLAN.1 — one plan, laid out as the design sketches it: summary row, tier ladder, KPI table;
+// INCPLAN.2 adds the year's quarters, the debt milestones and base rise, and (for an organisation
+// admin only) the entry panel. The holder sees the same figures, never the entry panel.
 import PlanSummary from './PlanSummary'
 import TierLadder from './TierLadder'
 import KpiTable from './KpiTable'
+import QuarterList from './QuarterList'
+import DebtPanel from './DebtPanel'
+import EnterFigures from './EnterFigures'
 
 const monthName = (month) => {
   const d = new Date(`${String(month).slice(0, 7)}-01T12:00:00Z`)
@@ -12,12 +17,16 @@ const monthName = (month) => {
  * @param {object} props
  * @param {object} props.detail   loadPlanDetail()'s answer
  * @param {Array<{id:string,name:string}>} props.studios  in the plan's order
+ * @param {boolean} [props.canManage]  canManagePlans(): shows the entry panel
+ * @param {Record<string,string>} [props.names]  entered_by id → name, for the entry panel
+ * @param {string} [props.zone]  the plan's studio zone, for the entry panel's dates
  */
-export default function PlanView({ detail, studios }) {
-  const { plan, person, version, measures, paid_tier: paidTier, pay, next_tier: nextTier, kpis, quarter_total: quarterTotal } = detail
+export default function PlanView({ detail, studios, canManage = false, names = {}, zone }) {
+  const { plan, person, version, measures, paid_tier: paidTier, pay, next_tier: nextTier, kpis } = detail
   const terms = version.terms
   const month = monthName(measures?.month)
   const unknownCount = measures?.unknown?.length ?? 0
+  const unreadable = detail.inputs_unreadable === true
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -33,13 +42,21 @@ export default function PlanView({ detail, studios }) {
 
       {unknownCount > 0 && (
         <p role="note" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700">
-          Some figures could not be read just now. They show as “Not tracked yet”, never as zero.
+          <span aria-hidden="true">⚠ </span>Some figures could not be read just now. They show as “Not tracked yet”, never as zero.
+        </p>
+      )}
+      {unreadable && (
+        <p role="note" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700">
+          <span aria-hidden="true">⚠ </span>The figures typed in (sign-offs, scores, the profit check{terms.base_rise ? ', the base rise' : ''}) could not be read just now. Anything that depends on them shows as not known, never as zero.
         </p>
       )}
 
-      <PlanSummary terms={terms} paidTier={paidTier} pay={pay} quarterTotal={quarterTotal} nextTier={nextTier} />
+      <PlanSummary terms={terms} paidTier={paidTier} pay={pay} bonusSoFar={detail.bonus_so_far} nextTier={nextTier} inputsUnreadable={unreadable} />
       <TierLadder terms={terms} studios={studios} counts={measures?.byLocation ?? {}} paidTier={paidTier} />
       <KpiTable kpis={kpis} terms={terms} studios={studios} />
+      <QuarterList year={detail.year} quarters={detail.quarters ?? []} yearBonus={detail.year_bonus ?? null} previousYear={detail.previous_year ?? null} />
+      <DebtPanel terms={terms} debt={detail.debt ?? null} baseRise={detail.base_rise ?? null} inputsUnreadable={unreadable} />
+      {canManage && <EnterFigures detail={detail} studios={studios} names={names} zone={zone} />}
     </div>
   )
 }

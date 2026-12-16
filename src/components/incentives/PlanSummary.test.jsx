@@ -35,4 +35,33 @@ describe('PlanSummary', () => {
     expect(screen.getByText(/Tier 2 adds nothing/)).toBeTruthy()
     expect(container.textContent).not.toMatch(/\+€/)
   })
+
+  it('promises no payout month or date for the KPI bonus', () => {
+    const { container } = render(<PlanSummary terms={TERMS} paidTier={1} pay={{ base: 1000, supplement: 100, total: 1100 }} bonusSoFar={{ amount: 150, quarters: 1 }} />)
+    expect(container.textContent).not.toMatch(/January|February|March|April|May|June|July|August|September|October|November|December|\bpaid\b/i)
+  })
+})
+
+// INCPLAN.2 — the KPI bonus so far, over the closed quarters.
+describe('PlanSummary bonus so far', () => {
+  const pay = { base: 1000, supplement: 100, total: 1100 }
+  it('reads "after 1 of 4 quarters"', () => {
+    render(<PlanSummary terms={TERMS} paidTier={1} pay={pay} bonusSoFar={{ amount: 150, quarters: 1 }} />)
+    expect(screen.getByText('€150.00')).toBeTruthy()
+    expect(screen.getByText(/after 1 of 4 quarters/)).toBeTruthy()
+  })
+  it('starts after the first quarter when none has closed', () => {
+    const { container } = render(<PlanSummary terms={TERMS} paidTier={1} pay={pay} bonusSoFar={{ amount: null, quarters: 0 }} />)
+    expect(screen.getByText('Starts after the first quarter')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/€0(?![\d,])/)
+  })
+  it('is "Awaiting sign-off" when a closed quarter has no total, never €0', () => {
+    const { container } = render(<PlanSummary terms={TERMS} paidTier={1} pay={pay} bonusSoFar={{ amount: null, quarters: 2 }} />)
+    expect(screen.getByText('Awaiting sign-off')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/€0(?![\d,])/)
+  })
+  it('says the base is not known when the entered figures could not be read', () => {
+    render(<PlanSummary terms={TERMS} paidTier={1} pay={{ base: null, supplement: 100, total: null }} bonusSoFar={{ amount: null, quarters: 0 }} inputsUnreadable />)
+    expect(screen.getByText(/could not be read/i)).toBeTruthy()
+  })
 })

@@ -102,11 +102,14 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
   const baseRise = baseRiseFrom(latest)
   const pay = payFor(terms, paidTier, lockedSupplement, month, latest)
 
+  // The holder reads no event sales (business takings): only those who read the figures as entered do.
+  const full = canReadFullInputs(user, plan)
+  const forViewer = (quarters) => (full ? quarters : quarters.map(({ events: _sales, ...q }) => q))
   const inputRows = latest === null ? null : redactInputsForViewer(
     [...latest.values()]
       .map(({ kind, location_id, period, value, reason, entered_by, entered_at }) => ({ kind, location_id, period, value, reason, entered_by, entered_at }))
       .sort(byPeriod),
-    { full: canReadFullInputs(user, plan) })
+    { full })
 
   return {
     plan,
@@ -130,10 +133,10 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
     // The year the quarters belong to; from January to March also the year before, with its bonus
     // ("worked out once the year's quarters are signed off").
     year: year.year,
-    quarters: year.quarters,
+    quarters: forViewer(year.quarters),
     bonus_so_far: year.bonus_so_far,
     year_bonus: year.year_bonus,
-    previous_year: year.previous_year,
+    previous_year: year.previous_year ? { ...year.previous_year, quarters: forViewer(year.previous_year.quarters) } : null,
     inputs: inputRows,
     inputs_unreadable: inputsUnreadable,
     debt: debtFrom(terms, latest),
