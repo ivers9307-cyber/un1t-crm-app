@@ -25,7 +25,9 @@ const TERMS = {
   ],
 }
 const plan = { id: 'plan-1', starts_on: '2026-10-01', ends_on: null, location_ids: ['loc-a', 'loc-b'] }
-const quarter = (key, over = {}) => ({ key, closed: true, quarter_total: null, profit_gate: { passed: null }, kpis: [], unknown: [], churn_by_month: {}, events: [], ...over })
+// A quarter's scored KPIs carry the key and scope of the terms in force on its first day.
+const scored = (terms) => terms.kpis.map((k) => ({ key: k.key, scope: k.scope, weight: k.weight, values: null, level: null, earned: null }))
+const quarter = (key, over = {}) => ({ key, closed: true, quarter_total: null, profit_gate: { passed: null }, kpis: scored(TERMS), unknown: [], churn_by_month: {}, events: [], ...over })
 const detail = (over = {}) => ({
   plan,
   version: { terms: TERMS },
@@ -41,7 +43,7 @@ const detail = (over = {}) => ({
 
 describe('EnterFigures', () => {
   it('anchors each figure where "Needs you" links', () => {
-    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" />)
+    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" today="2027-02-10" />)
     for (const [kind, period] of [
       ['cleanliness', '2027-01'], ['communication', '2027-01'],
       ['coaching', '2026-Q4'], ['cost_control', '2026-Q4'], ['profit_gate', '2026-Q4'],
@@ -53,14 +55,14 @@ describe('EnterFigures', () => {
   })
 
   it('a month or quarter that has not ended has no form yet', () => {
-    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" />)
+    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" today="2027-02-10" />)
     expect(container.querySelector('[id="enter-cleanliness-2027-02"]')).toBeNull()
     expect(container.querySelector('[id="enter-coaching-2027-Q1"]')).toBeNull()
     expect(screen.getAllByText(/after .* ends/i).length).toBeGreaterThan(0)
   })
 
   it('a per-studio sign-off has a form for each studio under one anchor', () => {
-    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" />)
+    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" today="2027-02-10" />)
     const block = container.querySelector('[id="enter-coaching-2026-Q4"]')
     expect(within(block).getAllByRole('form').length).toBe(2)
     expect(within(block).getByText(/Studio A/)).toBeTruthy()
@@ -68,14 +70,14 @@ describe('EnterFigures', () => {
   })
 
   it('the communication form shows the month\'s churn', () => {
-    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" />)
+    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" today="2027-02-10" />)
     const block = container.querySelector('[id="enter-communication-2027-01"]')
     expect(block.textContent).toMatch(/Studio A[^]*2\.5%/)
     expect(block.textContent).toMatch(/Studio B[^]*Not tracked yet/)
   })
 
   it('lists the quarter\'s events with their sales', () => {
-    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" />)
+    const { container } = render(<EnterFigures detail={detail()} studios={STUDIOS} names={{}} zone="UTC" today="2027-02-10" />)
     const block = container.querySelector('[id="enter-event_cost-event:ev-1"]')
     expect(block.textContent).toMatch(/Made-up race/)
     expect(block.textContent).toMatch(/€1,000\.00/)
@@ -83,13 +85,13 @@ describe('EnterFigures', () => {
 
   it('says when the events could not be read', () => {
     const d = detail({ previous_year: null, quarters: [quarter('2026-Q4', { events: null })] })
-    render(<EnterFigures detail={d} studios={STUDIOS} names={{}} zone="UTC" />)
+    render(<EnterFigures detail={d} studios={STUDIOS} names={{}} zone="UTC" today="2027-02-10" />)
     expect(screen.getByText(/events could not be read/i)).toBeTruthy()
   })
 
   it('shows the figure held now from the inputs', () => {
     const inputs = [{ kind: 'cleanliness', location_id: null, period: '2027-01', value: { score: 80 }, entered_by: 'u-1', entered_at: '2027-02-01T10:00:00Z', reason: null }]
-    const { container } = render(<EnterFigures detail={detail({ inputs })} studios={STUDIOS} names={{ 'u-1': 'Admin Example' }} zone="UTC" />)
+    const { container } = render(<EnterFigures detail={detail({ inputs })} studios={STUDIOS} names={{ 'u-1': 'Admin Example' }} zone="UTC" today="2027-02-10" />)
     const block = container.querySelector('[id="enter-cleanliness-2027-01"]')
     expect(block.textContent).toMatch(/80%/)
     expect(block.textContent).toMatch(/Admin Example/)
@@ -97,7 +99,7 @@ describe('EnterFigures', () => {
   })
 
   it('says it cannot show the entry forms when the entered figures could not be read', () => {
-    render(<EnterFigures detail={detail({ inputs: null, inputs_unreadable: true })} studios={STUDIOS} names={{}} zone="UTC" />)
+    render(<EnterFigures detail={detail({ inputs: null, inputs_unreadable: true })} studios={STUDIOS} names={{}} zone="UTC" today="2027-02-10" />)
     expect(screen.getByText(/could not be read/i)).toBeTruthy()
     expect(screen.queryAllByRole('form').length).toBe(0)
   })
@@ -105,7 +107,7 @@ describe('EnterFigures', () => {
   it('has the debt and base rise forms for a plan with them', () => {
     const terms = { ...TERMS, debt: { per_milestone: 100, milestones: 3 }, base_rise: { amount: 100, condition: 'Made-up condition' } }
     const debt = { opening: 1000, balances: [{ day: '2027-01-15', amount: 800 }], reached: [1, 2], confirmed: [1], earned: 100, unreadable: false }
-    const { container } = render(<EnterFigures detail={detail({ version: { terms }, debt })} studios={STUDIOS} names={{}} zone="UTC" />)
+    const { container } = render(<EnterFigures detail={detail({ version: { terms }, debt })} studios={STUDIOS} names={{}} zone="UTC" today="2027-02-10" />)
     expect(container.querySelector('[id="enter-debt_opening-plan"]')).toBeTruthy()
     expect(container.querySelector('[id="enter-base_rise-plan"]')).toBeTruthy()
     expect(container.querySelector('[id="enter-debt_balance-new"]')).toBeTruthy()
@@ -113,5 +115,23 @@ describe('EnterFigures', () => {
     expect(container.querySelector('[id="enter-debt_milestone-m2"]')).toBeTruthy()
     expect(container.querySelector('[id="enter-debt_milestone-m1"]')).toBeNull()
     expect(container.querySelector('[id="enter-debt_milestone-m3"]')).toBeNull()
+  })
+
+  it('a failed measures read still shows the forms for a month that has ended (from the plan\'s own day)', () => {
+    const { container } = render(<EnterFigures detail={detail({ measures: null })} studios={STUDIOS} names={{}} zone="UTC" today="2027-02-10" />)
+    expect(container.querySelector('[id="enter-cleanliness-2027-01"]')).toBeTruthy()
+    expect(screen.queryByText(/after January 2027 ends/)).toBeNull()
+  })
+
+  it('chooses each quarter\'s forms from that quarter\'s own terms, not today\'s', () => {
+    const before = { ...TERMS, kpis: TERMS.kpis.filter((k) => k.key !== 'cleanliness') }
+    const d = detail({
+      previous_year: null,
+      quarters: [quarter('2026-Q4', { kpis: scored(before) }), quarter('2027-Q1', { closed: false })],
+    })
+    const { container } = render(<EnterFigures detail={d} studios={STUDIOS} names={{}} zone="UTC" today="2027-02-10" />)
+    expect(container.querySelector('[id="enter-cleanliness-2026-10"]')).toBeNull()
+    expect(container.querySelector('[id="enter-communication-2026-10"]')).toBeTruthy()
+    expect(container.querySelector('[id="enter-cleanliness-2027-01"]')).toBeTruthy()
   })
 })

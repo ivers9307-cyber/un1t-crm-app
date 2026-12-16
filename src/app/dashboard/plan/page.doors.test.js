@@ -71,7 +71,7 @@ describe('plan/[id] page entry panel (INCPLAN.2)', () => {
     const { render } = await import('@testing-library/react')
     render(await Page({ params: Promise.resolve({ id: ID }) }))
     expect(PlanView).toHaveBeenCalled()
-    expect(PlanView.mock.calls[0][0]).toMatchObject({ canManage: true, names: { 'u-9': 'Admin Example' }, zone: 'UTC' })
+    expect(PlanView.mock.calls[0][0]).toMatchObject({ canManage: true, names: { 'u-9': 'Admin Example' }, zone: 'UTC', today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
     expect(canManagePlans).toHaveBeenCalledWith(expect.anything(), 'org-1')
   })
 

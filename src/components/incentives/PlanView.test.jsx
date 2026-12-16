@@ -53,7 +53,7 @@ describe('PlanView', () => {
   })
 
   it('has the entry panel for an admin', () => {
-    render(<PlanView detail={detail()} studios={STUDIOS} canManage names={{}} zone="UTC" />)
+    render(<PlanView detail={detail()} studios={STUDIOS} canManage names={{}} zone="UTC" today="2027-04-10" />)
     expect(screen.getByRole('region', { name: /enter figures/i })).toBeTruthy()
   })
 

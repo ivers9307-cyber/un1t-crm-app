@@ -38,7 +38,10 @@ export default async function PlanPage({ params }) {
   const found = await db.from('incentive_plans').select(PLAN_COLUMNS).eq('id', id).maybeSingle()
   if (found.error) throw new Error(`incentive plan read failed: ${found.error.message || found.error}`)
   const plan = found.data
-  if (!plan || !canSeePlan(user, plan, await planToday(db, plan))) notFound()
+  if (!plan) notFound()
+  // The plan's studio day: who may see it, and (for the entry panel) which months have ended.
+  const today = await planToday(db, plan)
+  if (!canSeePlan(user, plan, today)) notFound()
 
   const [detail, locations, others] = await Promise.all([
     loadPlanDetail(db, plan, { user }),
@@ -60,7 +63,7 @@ export default async function PlanPage({ params }) {
       {others.length > 1 && (
         <Link href="/dashboard/plan" className="inline-block text-sm text-un1t-subtle underline">All plans</Link>
       )}
-      <PlanView detail={detail} studios={studios} canManage={canManage} names={names} zone={zone} />
+      <PlanView detail={detail} studios={studios} canManage={canManage} names={names} zone={zone} today={today} />
     </div>
   )
 }

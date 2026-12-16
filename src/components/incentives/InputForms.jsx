@@ -10,7 +10,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui'
-import { euro, dayLabel, NOT_TRACKED, REASON_NEEDED } from './format'
+import { REASON_NEEDED } from '@/lib/incentive-input-keys'
+import { euro, dayLabel, NOT_TRACKED } from './format'
 
 export { REASON_NEEDED }
 
@@ -92,6 +93,7 @@ export function EntryForm({ planId, kind, period, locationId = null, current = n
   const errorId = `${uid}-error`
   const reasonId = `${uid}-reason`
   const formRef = useRef(null)
+  const headingRef = useRef(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const [invalid, setInvalid] = useState(null)
@@ -136,6 +138,9 @@ export function EntryForm({ planId, kind, period, locationId = null, current = n
     if (res.ok) {
       setSaved(true)
       setAskedForReason(false)
+      // The refresh brings the new row and remounts the form (fresh defaults), taking the Save button
+      // with it: keep focus on the heading, which (like the status) lives outside the form.
+      headingRef.current?.focus()
       router.refresh()
       return
     }
@@ -156,50 +161,51 @@ export function EntryForm({ planId, kind, period, locationId = null, current = n
   })
 
   return (
-    <form
-      ref={formRef}
-      // A new row (after the refresh) gives fresh defaults.
-      key={current?.entered_at ?? 'new'}
-      aria-labelledby={headingId}
-      method="post"
-      noValidate
-      onSubmit={onSubmit}
-      className="space-y-3 rounded-lg border border-un1t-border bg-un1t-surface p-3"
-    >
-      <h5 id={headingId} className="text-sm font-semibold text-un1t-text">{title}</h5>
-      {current && (
-        <p className="text-xs text-un1t-subtle">
-          Now: <span className="font-medium text-un1t-text">{held ?? 'entered'}</span>
-          {by && ` · entered by ${by}`}{when && ` on ${when}`}
-          {current.reason && <> · reason: {current.reason}</>}
-        </p>
-      )}
-      {note && <p className="text-xs text-un1t-subtle">{note}</p>}
-      {children(fieldProps)}
-      {needsReason && (
-        <div>
-          <label htmlFor={reasonId} className={fieldLabel}>Why did it change? <span className="font-normal text-un1t-subtle">(required)</span></label>
-          <textarea
-            id={reasonId}
-            name="reason"
-            required
-            maxLength={500}
-            rows={2}
-            className={`${control} max-w-md`}
-            {...fieldProps('reason')}
-          />
-        </div>
-      )}
-      {error && (
-        <p id={errorId} role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700">
-          <span aria-hidden="true">⚠ </span>{error}
-        </p>
-      )}
-      <div className="flex items-center gap-3">
+    <div className="space-y-3 rounded-lg border border-un1t-border bg-un1t-surface p-3">
+      <h5 id={headingId} ref={headingRef} tabIndex={-1} className="text-sm font-semibold text-un1t-text focus:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent">{title}</h5>
+      <form
+        ref={formRef}
+        // A new row (after the refresh) gives fresh defaults. The heading and the status stay outside
+        // the keyed form, so focus and the "Saved" announcement survive the remount.
+        key={current?.entered_at ?? 'new'}
+        aria-labelledby={headingId}
+        method="post"
+        noValidate
+        onSubmit={onSubmit}
+        className="space-y-3"
+      >
+        {current && (
+          <p className="text-xs text-un1t-subtle">
+            Now: <span className="font-medium text-un1t-text">{held ?? 'entered'}</span>
+            {by && ` · entered by ${by}`}{when && ` on ${when}`}
+            {current.reason && <> · reason: {current.reason}</>}
+          </p>
+        )}
+        {note && <p className="text-xs text-un1t-subtle">{note}</p>}
+        {children(fieldProps)}
+        {needsReason && (
+          <div>
+            <label htmlFor={reasonId} className={fieldLabel}>Why did it change? <span className="font-normal text-un1t-subtle">(required)</span></label>
+            <textarea
+              id={reasonId}
+              name="reason"
+              required
+              maxLength={500}
+              rows={2}
+              className={`${control} max-w-md`}
+              {...fieldProps('reason')}
+            />
+          </div>
+        )}
+        {error && (
+          <p id={errorId} role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700">
+            <span aria-hidden="true">⚠ </span>{error}
+          </p>
+        )}
         <Button type="submit" size="sm" loading={saving}>{current ? 'Save correction' : 'Save'}</Button>
-        <p role="status" className="text-sm text-green-700">{saved ? '✓ Saved' : ''}</p>
-      </div>
-    </form>
+      </form>
+      <p role="status" className="text-sm text-green-700">{saved ? '✓ Saved' : ''}</p>
+    </div>
   )
 }
 

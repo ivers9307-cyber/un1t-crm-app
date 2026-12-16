@@ -12,7 +12,7 @@ import { loadVersions, currentVersion, loadMonthResults, planToday } from '@/lib
 import { monthEndDay } from '@/lib/incentive-members'
 import { isCountedEvent } from '@/lib/incentive-events'
 import { debtMilestones } from '@shared/incentive-scoring'
-import { REASON_NEEDED } from '@/components/incentives/format'
+import { inputKey, REASON_NEEDED } from '@/lib/incentive-input-keys'
 
 const PAGE = 1000
 const INPUT_COLUMNS = 'id, plan_id, kind, location_id, period, value, reason, entered_by, entered_at'
@@ -41,10 +41,8 @@ export const INPUT_KINDS = {
 /** The kinds one entry writes to every plan of the organisation that scores them. */
 export const SHARED_KINDS = ['cleanliness', 'event_cost', 'profit_gate']
 
-/** The key latestInputs uses: `kind|location_id|period`, an empty studio for none. */
-export function inputKey(kind, locationId, period) {
-  return `${kind}|${locationId ?? ''}|${period}`
-}
+// The key latestInputs uses lives in incentive-input-keys.js (the plan page's forms share it).
+export { inputKey }
 
 const newer = (a, b) => {
   const ta = Date.parse(a.entered_at)

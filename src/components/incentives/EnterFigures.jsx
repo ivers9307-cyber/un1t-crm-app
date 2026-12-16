@@ -12,7 +12,8 @@ import {
   PassFailForm, CleanlinessForm, CostControlForm, EventCostForm, ProfitGateForm,
   DebtOpeningForm, DebtBalanceForm, DebtMilestoneForm, BaseRiseForm,
 } from './InputForms'
-import { kpiLabel, monthLabel, quarterLabel, quarterMonths, inputKey } from './format'
+import { inputKey } from '@/lib/incentive-input-keys'
+import { kpiLabel, monthLabel, quarterLabel, quarterMonths } from './format'
 
 const anchor = (kind, period) => `enter-${kind}-${period}`
 const block = 'scroll-mt-24 space-y-2 rounded-lg target:ring-2 target:ring-un1t-accent target:ring-offset-2'
@@ -27,11 +28,12 @@ function Pending({ children }) {
  * @param {Array<{id:string,name:string}>} props.studios
  * @param {Record<string,string>} [props.names]  entered_by id → name
  * @param {string} [props.zone]   the plan's studio zone, for "entered on"
+ * @param {string} props.today    the plan's studio day (planToday): a month before today's has ended.
+ *   Never taken from the measures, which are null when their read failed.
  */
-export default function EnterFigures({ detail, studios, names = {}, zone }) {
-  const { plan, version, quarters = [], previous_year: previousYear, inputs, inputs_unreadable: unreadable, measures, debt } = detail
+export default function EnterFigures({ detail, studios, names = {}, zone, today }) {
+  const { plan, version, quarters = [], previous_year: previousYear, inputs, inputs_unreadable: unreadable, debt } = detail
   const terms = version?.terms || {}
-  const kpiOf = (key) => (terms.kpis || []).find((k) => k.key === key) || null
   const studioName = (id) => studios.find((s) => s.id === id)?.name || 'Studio'
 
   const heading = (
@@ -50,13 +52,13 @@ export default function EnterFigures({ detail, studios, names = {}, zone }) {
 
   const held = new Map(inputs.map((r) => [inputKey(r.kind, r.location_id, r.period), r]))
   const common = { planId: plan.id, names, zone }
-  const currentMonth = String(measures?.month ?? '').slice(0, 7)
+  const currentMonth = String(today ?? '').slice(0, 7)
   const firstMonth = String(plan.starts_on).slice(0, 7)
   const lastMonth = plan.ends_on ? String(plan.ends_on).slice(0, 7) : null
   const inSpan = (m) => m >= firstMonth && (!lastMonth || m <= lastMonth)
 
-  /** One figure's anchor, with a form per studio when the KPI is per studio. */
-  const kpiBlock = (kind, kpiKey, period, words, render) => {
+  /** One figure's anchor, with a form per studio when the KPI is per studio (on the quarter's terms). */
+  const kpiBlock = (kpiOf, kind, kpiKey, period, words, render) => {
     const kpi = kpiOf(kpiKey)
     if (!kpi) return null
     const locs = kpi.scope === 'per_studio_half' ? plan.location_ids : [null]
@@ -78,6 +80,8 @@ export default function EnterFigures({ detail, studios, names = {}, zone }) {
   }
 
   const quarterSection = (q) => {
+    // The quarter's own terms (those in force on its first day): its scored KPIs carry key and scope.
+    const kpiOf = (key) => (q.kpis || []).find((k) => k.key === key) || null
     const months = quarterMonths(q.key).filter(inSpan)
     const qWords = quarterLabel(q.key)
     const churnFor = (month, loc) => (loc ? [loc] : plan.location_ids)
@@ -100,16 +104,16 @@ export default function EnterFigures({ detail, studios, names = {}, zone }) {
           }
           return (
             <Fragment key={m}>
-              {kpiBlock('communication', 'communication', m, words, (p, loc) => <PassFailForm {...p} kind="communication" churn={churnFor(m, loc)} />)}
-              {kpiBlock('cleanliness', 'cleanliness', m, words, (p) => <CleanlinessForm {...p} />)}
+              {kpiBlock(kpiOf, 'communication', 'communication', m, words, (p, loc) => <PassFailForm {...p} kind="communication" churn={churnFor(m, loc)} />)}
+              {kpiBlock(kpiOf, 'cleanliness', 'cleanliness', m, words, (p) => <CleanlinessForm {...p} />)}
             </Fragment>
           )
         })}
 
         {q.closed ? (
           <>
-            {kpiBlock('coaching', 'coaching', q.key, qWords, (p) => <PassFailForm {...p} kind="coaching" />)}
-            {kpiBlock('cost_control', 'cost_control', q.key, qWords, (p) => <CostControlForm {...p} />)}
+            {kpiBlock(kpiOf, 'coaching', 'coaching', q.key, qWords, (p) => <PassFailForm {...p} kind="coaching" />)}
+            {kpiBlock(kpiOf, 'cost_control', 'cost_control', q.key, qWords, (p) => <CostControlForm {...p} />)}
             <div id={anchor('profit_gate', q.key)} className={block}>
               <ProfitGateForm {...common} period={q.key} current={held.get(inputKey('profit_gate', null, q.key)) ?? null} title={`Profit check, ${qWords}`} />
             </div>

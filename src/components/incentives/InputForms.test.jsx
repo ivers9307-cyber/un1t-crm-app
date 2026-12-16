@@ -107,4 +107,20 @@ describe('InputForms', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(sentBody()).toEqual({ kind: 'event_cost', period: 'event:ev-1', location_id: 'loc-a', value: { cost: 250 } })
   })
+
+  it('after a save, the status and focus survive the form being remounted with the new row', async () => {
+    const { rerender } = render(<CleanlinessForm {...common} title="Cleanliness, January 2027" period="2027-01" locationId={null} current={null} />)
+    fireEvent.change(screen.getByLabelText(/score/i), { target: { value: '85' } })
+    fireEvent.click(screen.getByRole('button', { name: /save/i }))
+    await waitFor(() => expect(refresh).toHaveBeenCalled())
+    const status = screen.getByRole('status')
+    const heading = screen.getByRole('heading', { name: 'Cleanliness, January 2027' })
+    expect(document.activeElement).toBe(heading)
+    const saved = { kind: 'cleanliness', location_id: null, period: '2027-01', value: { score: 85 }, entered_by: 'u-1', entered_at: '2027-02-02T10:00:00Z', reason: null }
+    rerender(<CleanlinessForm {...common} title="Cleanliness, January 2027" period="2027-01" locationId={null} current={saved} />)
+    expect(screen.getByRole('status')).toBe(status)
+    expect(status.textContent).toMatch(/saved/i)
+    expect(document.activeElement).toBe(heading)
+    expect(screen.getByText(/85%/)).toBeTruthy()
+  })
 })

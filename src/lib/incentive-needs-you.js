@@ -6,7 +6,8 @@
 // accept: the studio rule is the route's (a per-studio KPI takes one item per studio, a combined
 // one has no studio), and the keys are built with inputKey so an entered figure removes its item.
 // Labels name the KPI, studio and period in words and never carry a figure.
-import { INPUT_KINDS, SHARED_KINDS, inputKey, latestInputs, loadInputs } from '@/lib/incentive-inputs'
+import { INPUT_KINDS, SHARED_KINDS, latestInputs, loadInputs } from '@/lib/incentive-inputs'
+import { inputKey } from '@/lib/incentive-input-keys'
 import { isCountedEvent } from '@/lib/incentive-events'
 import { planQuarters, quarterBounds } from '@/lib/incentive-quarters'
 import { currentVersion, loadVersions, planToday } from '@/lib/incentive-plan-view'

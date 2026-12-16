@@ -77,9 +77,3 @@ export function nextMonth(ym) {
   const m = Number(String(ym).slice(5, 7))
   return m === 12 ? `${y + 1}-01` : `${y}-${pad(m + 1)}`
 }
-
-/** The key one entered figure is held under: the same shape as incentive-inputs.js inputKey. */
-export const inputKey = (kind, locationId, period) => `${kind}|${locationId ?? ''}|${period}`
-
-/** The inputs route's refusal when a figure is already held and no reason was given (writeInput). */
-export const REASON_NEEDED = 'Say why the figure changed'

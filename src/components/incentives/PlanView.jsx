@@ -20,8 +20,9 @@ const monthName = (month) => {
  * @param {boolean} [props.canManage]  canManagePlans(): shows the entry panel
  * @param {Record<string,string>} [props.names]  entered_by id → name, for the entry panel
  * @param {string} [props.zone]  the plan's studio zone, for the entry panel's dates
+ * @param {string} [props.today]  the plan's studio day (planToday), for which periods have ended
  */
-export default function PlanView({ detail, studios, canManage = false, names = {}, zone }) {
+export default function PlanView({ detail, studios, canManage = false, names = {}, zone, today }) {
   const { plan, person, version, measures, paid_tier: paidTier, pay, next_tier: nextTier, kpis } = detail
   const terms = version.terms
   const month = monthName(measures?.month)
@@ -56,7 +57,7 @@ export default function PlanView({ detail, studios, canManage = false, names = {
       <KpiTable kpis={kpis} terms={terms} studios={studios} />
       <QuarterList year={detail.year} quarters={detail.quarters ?? []} yearBonus={detail.year_bonus ?? null} previousYear={detail.previous_year ?? null} />
       <DebtPanel terms={terms} debt={detail.debt ?? null} baseRise={detail.base_rise ?? null} inputsUnreadable={unreadable} />
-      {canManage && <EnterFigures detail={detail} studios={studios} names={names} zone={zone} />}
+      {canManage && <EnterFigures detail={detail} studios={studios} names={names} zone={zone} today={today} />}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 // INCPLAN.1 — every KPI measured as a share of something is shown with a % sign.
 import { describe, it, expect } from 'vitest'
-import { formatKpiValue, kpiStatus, ENTERED_KPIS, quarterLabel, quarterMonths, monthLabel, inputKey } from './format'
+import { formatKpiValue, kpiStatus, ENTERED_KPIS, quarterLabel, quarterMonths, monthLabel } from './format'
 
 describe('formatKpiValue', () => {
   it.each(['churn', 'trial_conversion', 'attendance', 'arrears', 'cost_control', 'events', 'cleanliness'])('shows %s as a percentage', (key) => {
@@ -32,6 +32,5 @@ describe('periods in words', () => {
     expect(quarterLabel('2027-Q1')).toBe('Q1 2027')
     expect(quarterMonths('2027-Q2')).toEqual(['2027-04', '2027-05', '2027-06'])
     expect(monthLabel('2027-01')).toBe('January 2027')
-    expect(inputKey('cleanliness', null, '2027-01')).toBe('cleanliness||2027-01')
   })
 })
