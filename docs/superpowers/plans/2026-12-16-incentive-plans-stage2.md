@@ -16,9 +16,11 @@
 2. **The profit minimum.** Entered per quarter on the profit gate form; nothing in code holds it. Until it is entered, every quarter total says "Awaiting sign-off".
 3. **The opening debt figure.** Entered once on the GM plan's debt form; until then no milestone can be confirmed.
 
+**Owner's answers (2026-12-16):** (1) No: class-pack users do not count as members; stage 1's count stands. (2) The profit minimum is not decided yet; build as planned, and it is entered on the profit gate form when decided. (3) The opening debt figure is entered on the debt form once the accountant confirms the 31 December 2026 figure. No answer changes what this plan builds.
+
 ## Calls this plan makes, for the owner to confirm
 
-These are not in the spec. Each is built as written and is easy to change.
+These are not in the spec. Each is built as written and is easy to change. **The owner confirmed all six on 2026-12-16.**
 
 - **Communication is signed off monthly**, with that month's churn beside the tick; the quarter passes only when all three months pass, fails when any month fails, and waits while any month is unsigned.
 - **Cost control:** the admin enters bills paid on time (%) and ticks "late bills flagged" and "staff costs within plan". The percentage is scored against the KPI's levels only when both ticks are yes; a "no" on either scores none.
