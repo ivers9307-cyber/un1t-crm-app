@@ -474,6 +474,10 @@ const COINCIDENTAL = {
     '`addDaysISO` twice, a zone-free YYYY-MM-DD step that TZ.1 copies so shared/ (which cannot import src/lib) has it. ' +
     'Not a coincidence but not a module pair either: dublin-time is the Dublin-only module the TZ wave retires (TZ.18b), ' +
     'and shared/zoned-time.parity.test.js asserts the two agree on every day of 2025-2027.',
+  'shared/incentive-pay.js::src/lib/incentive-plan-view.js':
+    '`baseFor`, `provisionalPay` and `roundCents` BY IDENTITY: the pay pieces moved to shared/ so the phone uses the same ones, ' +
+    'and incentive-plan-view imports and re-exports them (`export { roundCents, baseFor, provisionalPay }`) for its existing callers. ' +
+    'One implementation, not a twin to keep in sync; it is not a `reexport` pair because the view is not a wholesale shim of the shared module.',
   'shared/zoned-time.js::src/lib/tz-time.js':
     '`DEFAULT_TZ` and `nextLocalMidnightMs` twice BY IDENTITY: tz-time is a renaming shim (`export { isValidZone as ' +
     'isValidTz, … } from \'@shared/zoned-time\'`), so it cannot be a `reexport` pair (that mode requires every shared ' +

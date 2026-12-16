@@ -19,7 +19,7 @@ function Stat({ label, children, note }) {
  * @param {{ tier: number, rise: number }|null} props.nextTier  from nextTierRise(); null at the top tier
  * @param {{ base: number|null, supplement: number|null, total: number|null, lines?: Array<{ kind: string, label: string, amount: number|null }>|null }} props.pay
  *   `lines` beyond base and tier (a debt milestone due this month) are named in the note, so it adds up to the total.
- * @param {{ amount: number|null, quarters: number }} [props.bonusSoFar]  the detail's bonus_so_far
+ * @param {{ amount: number|null, quarters: number, of?: number|null }} [props.bonusSoFar]  the detail's bonus_so_far
  * @param {boolean} [props.inputsUnreadable]  the entered figures could not be read: the base is unknown
  */
 export default function PlanSummary({ terms, paidTier, pay, bonusSoFar, nextTier, inputsUnreadable = false }) {
