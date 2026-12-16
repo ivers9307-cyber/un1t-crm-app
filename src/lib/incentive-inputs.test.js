@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { latestInputs, periodMonths, inputKey, INPUT_KINDS, SHARED_KINDS } from './incentive-inputs'
+import { latestInputs, periodMonths, inputKey, INPUT_KINDS, SHARED_KINDS, redactInputsForViewer } from './incentive-inputs'
 import { incentiveInputSchema } from './schemas'
 
 const LOC_1 = '00000000-0000-4000-8000-000000000011'
@@ -82,5 +82,22 @@ describe('incentiveInputSchema', () => {
     expect(ok({ kind: 'debt_balance', period: '2026-02-30', value: { amount: 1 } })).toBe(false)
     expect(ok({ kind: 'nope', period: 'plan', value: {} })).toBe(false)
     expect(ok({ kind: 'coaching', period: '2026-Q3', value: { passed: true }, reason: '' })).toBe(false)
+  })
+})
+
+describe('redactInputsForViewer', () => {
+  const rows = [
+    row({ reason: 'Recounted', entered_by: 'e' }),
+    row({ kind: 'profit_gate', location_id: null, period: '2026-Q3', value: { minimum: 100, result: 50 }, reason: 'Late', entered_by: 'e' }),
+  ]
+  it('keeps full rows for a full viewer', () => {
+    expect(redactInputsForViewer(rows, { full: true })).toEqual(rows)
+  })
+  it('reduces the profit gate to passed and drops entered_by and reason otherwise', () => {
+    const out = redactInputsForViewer(rows, { full: false })
+    expect(out[1].value).toEqual({ passed: false })
+    expect(out[0].value).toEqual({ score: 80 })
+    expect(out.every((r) => !('entered_by' in r) && !('reason' in r))).toBe(true)
+    expect(rows[0].reason).toBe('Recounted')
   })
 })

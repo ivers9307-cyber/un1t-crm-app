@@ -66,6 +66,22 @@ export function latestInputs(rows) {
   return out
 }
 
+/**
+ * What a viewer reads of a plan's inputs. A full viewer (an organisation admin, or an owner of
+ * every studio the plan covers) gets the rows as stored. Anyone else (the holder reading their own
+ * plan) never sees the business's profit figures or who entered a figure and why: a profit_gate row
+ * is reduced to { passed: result >= minimum }, and entered_by and reason are dropped from every row.
+ */
+export function redactInputsForViewer(rows, { full }) {
+  if (full) return rows
+  return (rows || []).map(({ entered_by: _by, reason: _why, ...row }) => {
+    if (row.kind !== 'profit_gate') return row
+    const { minimum, result } = row.value || {}
+    const known = typeof minimum === 'number' && typeof result === 'number'
+    return { ...row, value: { passed: known ? result >= minimum : null } }
+  })
+}
+
 /** Every input row of the given plans. Paginated; throws on a failed read. */
 export async function loadInputs(db, planIds) {
   const out = []
@@ -245,7 +261,10 @@ export async function writeInput(db, { user, plan, body, today }) {
   const targetIds = targets.map((p) => p.id)
 
   // No month the period touches may be locked on any plan the row goes to.
-  const months = new Set(periodMonths(body.period))
+  // An event cost is locked with its event's month.
+  const months = new Set(body.kind === 'event_cost' && event?.race_date
+    ? [`${String(event.race_date).slice(0, 7)}-01`]
+    : periodMonths(body.period))
   if (months.size > 0) {
     const results = await loadMonthResults(db, targetIds)
     if (results.some((r) => r.status === 'locked' && months.has(String(r.month).slice(0, 10)))) {

@@ -247,6 +247,19 @@ describe('POST /api/incentive-plans/[id]/inputs', () => {
     expect(db.tables.incentive_inputs).toHaveLength(1)
   })
 
+  it('422 for an event cost when the event\'s month is locked', async () => {
+    const events = [{ id: EVENT_1, location_id: LOC_1, name: 'Example event', slug: 'example', race_date: '2026-11-07', host_id: null, status: 'published' }]
+    const lock = (month) => [{ id: '00000000-0000-4000-8000-000000000601', plan_id: PLAN_1, month, status: 'locked', tier: 1, figures: {} }]
+    const db = setup(admin(), { events, results: lock('2026-11-01') })
+    const body = { kind: 'event_cost', location_id: LOC_1, period: `event:${EVENT_1}`, value: { cost: 300 } }
+    const res = await post(body)
+    expect(res.status).toBe(422)
+    expect((await res.json()).error).toBe('That month is locked')
+    expect(db.tables.incentive_inputs).toHaveLength(0)
+    setup(admin(), { events, results: lock('2026-10-01') })
+    expect((await post(body)).status).toBe(201)
+  })
+
   it('throws (500) when the insert fails, never a 201', async () => {
     setup(admin(), { errors: { incentive_inputs: { insert: { message: 'boom' } } } })
     const res = await post(CLEAN)
@@ -268,6 +281,27 @@ describe('GET /api/incentive-plans/[id]/inputs', () => {
     const body = await res.json()
     expect(body.data).toHaveLength(1)
     expect(body.data[0].value.score).toBe(90)
+  })
+
+  const gate = { id: '00000000-0000-4000-8000-000000000724', plan_id: PLAN_1, kind: 'profit_gate', location_id: null, period: '2026-Q3', value: { minimum: 1000, result: 2000 }, reason: 'Example reason', entered_by: OTHER, entered_at: '2026-10-05T10:00:00Z' }
+
+  it('the holder sees whether the profit gate passed, never the figures, nor who entered a figure or why', async () => {
+    setup(person(), { inputs: [...inputs, gate] })
+    const body = await (await get()).json()
+    const row = body.data.find((r) => r.kind === 'profit_gate')
+    expect(row.value).toEqual({ passed: true })
+    expect(body.data.every((r) => !('entered_by' in r) && !('reason' in r))).toBe(true)
+    setup(person(), { inputs: [{ ...gate, value: { minimum: 3000, result: 2000 } }] })
+    expect((await (await get()).json()).data[0].value).toEqual({ passed: false })
+  })
+
+  it('an admin and an owner of every studio read full rows', async () => {
+    setup(admin(), { inputs: [...inputs, gate] })
+    let row = (await (await get()).json()).data.find((r) => r.kind === 'profit_gate')
+    expect(row).toMatchObject({ value: { minimum: 1000, result: 2000 }, reason: 'Example reason', entered_by: OTHER })
+    setup(person({ id: OTHER, rolesByLocation: { [LOC_1]: 'owner', [LOC_2]: 'owner' } }), { inputs: [...inputs, gate] })
+    row = (await (await get()).json()).data.find((r) => r.kind === 'profit_gate')
+    expect(row).toMatchObject({ value: { minimum: 1000, result: 2000 }, reason: 'Example reason', entered_by: OTHER })
   })
 
   it('404 for an owner of one of the two studios', async () => {
