@@ -229,7 +229,8 @@ function NumberField({ name, label, hint, defaultValue, fieldProps, min = 0, max
         id={id}
         name={name}
         type="number"
-        inputMode="decimal"
+        // iOS's decimal keypad has no minus key: a field that takes a negative figure gets the full keyboard.
+        inputMode={min < 0 ? 'text' : 'decimal'}
         min={min}
         max={max}
         step={step}
