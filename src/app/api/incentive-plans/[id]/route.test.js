@@ -567,6 +567,21 @@ describe('GET /api/incentive-plans/[id] locked months and quarters (INCPLAN.3)',
     expect(data.year_bonus_due).toBeNull()
   })
 
+  it('after March, an unlocked quarter of last year keeps its terms\' KPIs (no values) for its forms, with no measures read', async () => {
+    vi.setSystemTime(new Date('2027-05-10T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-05-01' }))
+    const clean = { key: 'cleanliness', weight: 0.2, scope: 'combined', direction: 'higher_better', threshold: 70, target: 80, stretch: 90 }
+    const terms = { ...TERMS, kpis: [{ ...TERMS.kpis[0], weight: 0.4 }, { ...TERMS.kpis[1], weight: 0.4 }, clean] }
+    setup(admin(), { plans: [planRow()], versions: [versionRow({ terms })], quarterResults: ['2026-Q1', '2026-Q2', '2026-Q3'].map((q, i) => lockedQuarter(q, 800, i + 1)) })
+    const { data } = await (await get()).json()
+    const q4 = data.previous_year.quarters.find((q) => q.key === '2026-Q4')
+    expect(q4).toMatchObject({ status: 'provisional', quarter_total: null, terms_from: '2026-01-01' })
+    expect(q4.kpis.map((k) => [k.key, k.scope, k.values, k.level])).toEqual([
+      ['churn', 'per_studio_half', null, null], ['attendance', 'combined', null, null], ['cleanliness', 'combined', null, null],
+    ])
+    expect(quarterReads().some((q) => q.startsWith('2026'))).toBe(false)
+  })
+
   it('a locked month\'s stored pay reaches the page field by field', async () => {
     vi.setSystemTime(new Date('2027-02-15T10:00:00Z'))
     loadPlanMeasures.mockResolvedValue(measures({ month: '2027-02-01' }))

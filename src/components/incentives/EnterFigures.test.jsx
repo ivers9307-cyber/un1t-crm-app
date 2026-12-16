@@ -8,6 +8,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
 
 import EnterFigures from './EnterFigures'
 import { entryHref } from './NeedsYou'
+import { needsYouItems } from '@/lib/incentive-needs-you'
 import { STUDIOS } from './fixtures'
 
 afterEach(cleanup)
@@ -159,5 +160,19 @@ describe('EnterFigures', () => {
     expect(container.querySelector('[id="enter-cleanliness-2026-10"]')).toBeNull()
     expect(container.querySelector('[id="enter-communication-2026-10"]')).toBeTruthy()
     expect(container.querySelector('[id="enter-cleanliness-2027-01"]')).toBeTruthy()
+  })
+
+  it('in May, keeps the forms of last year\'s Q4 while it is not locked, where "Needs you" links (INCPLAN.3)', () => {
+    // An unscored quarter of last year: its terms' KPIs with no values, no total, no churn read.
+    const q4 = quarter('2026-Q4', { status: 'provisional', churn_by_month: null, kpis: scored(TERMS) })
+    const d = detail({ year: 2027, measures: { month: '2027-05-01' }, previous_year: { year: 2026, quarters: [q4], year_bonus: null, bonus_so_far: { amount: null, quarters: 1 } } })
+    const { container } = render(<EnterFigures detail={d} studios={STUDIOS} names={{}} zone="UTC" today="2027-05-10" />)
+    const items = needsYouItems({
+      plan, versions: [{ id: 'v-1', plan_id: plan.id, effective_from: '2026-10-01', terms: TERMS }], inputs: new Map(), today: '2027-05-10',
+    })
+    const clean = items.find((i) => i.kind === 'cleanliness' && i.period === '2026-12')
+    expect(clean).toBeTruthy()
+    const hash = entryHref(clean).split('#')[1]
+    expect(container.querySelector(`[id="${hash}"]`)).toBeTruthy()
   })
 })

@@ -200,7 +200,7 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
   const lineOf = (kind) => currentPay?.lines.find((l) => l.kind === kind)?.amount ?? null
   const pay = currentPay
     ? { base: lineOf('base'), supplement: lineOf('tier'), total: currentPay.total, lines: currentPay.lines }
-    : { ...payFor(terms, paidTier, lockedSupplement, month, latest), total: null, lines: null }
+    : { ...payFor(termsAt(monthEndDay(month)), paidTier, lockedSupplement, month, latest), total: null, lines: null }
   const months = payDueMonths({
     plan, year: year.year, currentMonth: month, currentPay, results, history, reached, liveReached, payCtx,
   })

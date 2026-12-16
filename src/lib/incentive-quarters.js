@@ -125,6 +125,28 @@ export function enteredValues(terms, inputs, key, locationIds, eventsData) {
 }
 
 /**
+ * The quarter's counted events per studio, when the terms score events: { eventsByLocation }; up to
+ * today in the open quarter. Undefined when the terms have no events KPI; null when the read failed.
+ */
+async function readQuarterEvents(db, plan, terms, key, today) {
+  if (!(terms.kpis || []).some((k) => k.key === 'events')) return undefined
+  const bounds = quarterBounds(key)
+  try {
+    const to = today < bounds.to ? today : bounds.to
+    const lists = await Promise.all(plan.location_ids.map((loc) => quarterEvents(db, loc, { from: bounds.from, to })))
+    return { eventsByLocation: Object.fromEntries(plan.location_ids.map((loc, i) => [loc, lists[i]])) }
+  } catch (err) {
+    logError(SCOPE, 'events read failed', { err, plan_id: plan.id, quarter: key })
+    return null
+  }
+}
+
+/** The quarter's events as the page lists them, each with its studio; null when not read or not scored. */
+const eventList = (eventsData) => (eventsData
+  ? Object.entries(eventsData.eventsByLocation).flatMap(([loc, list]) => (list || []).map((e) => ({ ...e, location_id: loc })))
+  : null)
+
+/**
  * One quarter scored. Terms: those in force on the quarter's first day. Measured figures from
  * loadPlanMeasures (pinned to the quarter once it has closed; `measures` passes a read already made,
  * null for one that failed); entered figures from enteredValues. `inputs` null means they could not
@@ -150,18 +172,8 @@ export async function scoreQuarter(db, plan, versions, inputs, key, { today, mea
   if (read === null) unknown.push('measures')
   else unknown.push(...(read.unknown || []))
 
-  let eventsData = null
-  if ((terms.kpis || []).some((k) => k.key === 'events')) {
-    try {
-      // Events of the quarter that have happened: up to today in the open quarter.
-      const to = closed ? bounds.to : (today < bounds.to ? today : bounds.to)
-      const lists = await Promise.all(plan.location_ids.map((loc) => quarterEvents(db, loc, { from: bounds.from, to })))
-      eventsData = { eventsByLocation: Object.fromEntries(plan.location_ids.map((loc, i) => [loc, lists[i]])) }
-    } catch (err) {
-      logError(SCOPE, 'events read failed', { err, plan_id: plan.id, quarter: key })
-      unknown.push('events')
-    }
-  }
+  const eventsData = await readQuarterEvents(db, plan, terms, key, today)
+  if (eventsData === null) unknown.push('events')
 
   if (inputs === null) unknown.push('inputs')
   const entered = enteredValues(terms, inputs ?? new Map(), key, plan.location_ids, eventsData)
@@ -176,9 +188,7 @@ export async function scoreQuarter(db, plan, versions, inputs, key, { today, mea
     // For the entry panel (INCPLAN.2): each studio's churn per month, shown beside the communication
     // sign-off, and the quarter's counted events with their sales (null when not read or not scored).
     churn_by_month: churnByMonth(read, plan.location_ids, bounds.months),
-    events: eventsData
-      ? Object.entries(eventsData.eventsByLocation).flatMap(([loc, list]) => (list || []).map((e) => ({ ...e, location_id: loc })))
-      : null,
+    events: eventList(eventsData),
     unknown: [...new Set(unknown)].sort(),
   }
 }
@@ -267,11 +277,31 @@ const unreadQuarter = (key) => ({
   profit_gate: { passed: null }, churn_by_month: null, events: null, unknown: ['results'],
 })
 
-/** A quarter not locked, shown without being scored (last year's, after March): status only. */
-const unscoredQuarter = (key, today) => ({
-  key, closed: quarterBounds(key).to < today, status: 'provisional', locked_at: null, terms_from: null, kpis: [], quarter_total: null,
-  profit_gate: { passed: null }, churn_by_month: null, events: null, unknown: [],
-})
+/**
+ * A quarter not locked, shown without being scored (last year's, after March): no measures read and
+ * no total, but the KPIs of its terms (key and scope, no value, level unknown) and its events, so the
+ * forms for its outstanding figures stay on the page.
+ */
+async function unscoredQuarter(db, plan, versions, key, today) {
+  const version = currentVersion(versions, quarterBounds(key).from)
+  const terms = version?.terms ?? { kpis: [] }
+  const eventsData = await readQuarterEvents(db, plan, terms, key, today)
+  return {
+    key,
+    closed: quarterBounds(key).to < today,
+    status: 'provisional',
+    locked_at: null,
+    terms_from: version?.effective_from ?? null,
+    kpis: (terms.kpis || []).map((k) => ({
+      key: k.key, scope: k.scope, weight: k.weight, values: null, level: null, earned: null, left_out: false,
+    })),
+    quarter_total: null,
+    profit_gate: { passed: null },
+    churn_by_month: null,
+    events: eventList(eventsData),
+    unknown: eventsData === null ? ['events'] : [],
+  }
+}
 
 /**
  * A year's quarters (leadYear's, unless `year` is given) and the KPI bonus so far: bonusSoFar over the
@@ -314,7 +344,7 @@ export async function scoreYear(db, plan, {
       continue
     }
     if (storedOnly) {
-      quarters.push(unscoredQuarter(q.key, today))
+      quarters.push(await unscoredQuarter(db, plan, allVersions, q.key, today))
       continue
     }
     let read
