@@ -373,3 +373,41 @@ describe('GET /api/incentive-plans/[id] for a plan with no open quarter', () => 
     expect(data.kpis.find((k) => k.key === 'churn').earned).toBe(375)
   })
 })
+
+describe('GET /api/incentive-plans/[id] across the turn of the year', () => {
+  const gate = (period, n) => ({
+    id: `00000000-0000-4000-8000-0000000009${String(n).padStart(2, '0')}`, plan_id: PLAN_1, kind: 'profit_gate', location_id: null, period,
+    value: { minimum: 100, result: 200 }, reason: null, entered_by: ADMIN, entered_at: '2026-12-01T10:00:00Z',
+  })
+  const fullYear = ['2026-Q1', '2026-Q2', '2026-Q3', '2026-Q4'].map((q, i) => gate(q, i + 1))
+
+  it('in January, still shows last year\'s four quarters and the year\'s bonus', async () => {
+    vi.setSystemTime(new Date('2027-01-10T10:00:00Z'))
+    setup(admin(), { plans: [planRow()], inputs: fullYear })
+    const { data } = await (await get()).json()
+    expect(data.year).toBe(2027)
+    expect(data.quarters.map((q) => [q.key, q.closed])).toEqual([['2027-Q1', false]])
+    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 0 })
+    expect(data.previous_year.year).toBe(2026)
+    expect(data.previous_year.quarters.map((q) => [q.key, q.closed, q.quarter_total])).toEqual([
+      ['2026-Q1', true, 875], ['2026-Q2', true, 875], ['2026-Q3', true, 875], ['2026-Q4', true, 875],
+    ])
+    expect(data.previous_year.year_bonus).toBe(875)
+    expect(data.previous_year.bonus_so_far).toEqual({ amount: 875, quarters: 4 })
+  })
+
+  it('a plan that ended in an earlier year shows its own year and no quarter after its last day', async () => {
+    vi.setSystemTime(new Date('2027-01-10T10:00:00Z'))
+    setup(admin(), { plans: [planRow({ ends_on: '2026-08-31', status: 'ended' })], inputs: fullYear })
+    const { data } = await (await get()).json()
+    expect(data.year).toBe(2026)
+    expect(data.quarters.map((q) => q.key)).toEqual(['2026-Q1', '2026-Q2', '2026-Q3'])
+    expect(data.quarters.every((q) => q.closed)).toBe(true)
+    expect(data.year_bonus).toBeNull() // three quarters are not a year
+    expect(data.previous_year).toBeNull()
+    expect(data.bonus_so_far).toEqual({ amount: 656.25, quarters: 3 })
+    expect(data.kpis.find((k) => k.key === 'churn').earned).toBe(375) // Q3's, never 2027-Q1's
+    expect(loadPlanMeasures.mock.calls.filter(([, , o]) => o?.quarter).map(([, , o]) => o.quarter).sort())
+      .toEqual(['2026-Q1', '2026-Q2', '2026-Q3'])
+  })
+})

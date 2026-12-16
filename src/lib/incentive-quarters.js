@@ -34,8 +34,8 @@ export function quarterBounds(key) {
 }
 
 /**
- * The quarters of a calendar year (today's, unless `year` is given) that overlap the plan, up to
- * today's. A quarter is closed once its last day is before today (the studio's own day).
+ * The quarters of a calendar year (today's, unless `year` is given) that overlap the plan's span, up
+ * to today's (never one after the plan's last day). A quarter is closed once its last day is before today (the studio's own day).
  * @returns {Array<{ key: string, closed: boolean }>}
  */
 export function planQuarters(plan, today, year = Number(String(today).slice(0, 4))) {
@@ -176,32 +176,52 @@ export async function scoreQuarter(db, plan, versions, inputs, key, { today, mea
 }
 
 /**
- * The year's quarters (today's year, or `year`) and the KPI bonus so far: bonusSoFar over the CLOSED
- * quarters, on the terms in force today (or on the year's last day, for a past year); the year's bonus
- * once all four have closed, on the terms in force on its last day. Throws when the plan's terms or
- * inputs cannot be read, unless the caller passes them (`inputs: null` = unreadable).
+ * The year a plan's page leads with: the year its last day fell in, for a plan that ended in an
+ * earlier year; else today's year.
+ */
+export function leadYear(plan, today) {
+  const todayYear = Number(String(today).slice(0, 4))
+  if (plan.ends_on && plan.ends_on < today) return Math.min(todayYear, Number(String(plan.ends_on).slice(0, 4)))
+  return todayYear
+}
+
+/**
+ * A year's quarters (leadYear's, unless `year` is given) and the KPI bonus so far: bonusSoFar over the
+ * CLOSED quarters, on the terms in force today (or on the year's last day, for a past year); the year's
+ * bonus once all four have closed, on the terms in force on its last day. A year's last quarter closes
+ * only in the next year, so while the lead year has no closed quarter yet (January to March) the year
+ * before is scored too, as `previous_year`, with its year's bonus: the quarters do not vanish just when
+ * the year's bonus is worked out. Throws when the plan's terms or inputs cannot be read, unless the
+ * caller passes them (`inputs: null` = unreadable).
  * `closedOnly` skips the open quarter (the list); `measures` is the open quarter's read, already made.
  */
 export async function scoreYear(db, plan, { today, year, versions, inputs, measures, closedOnly = false } = {}) {
   const allVersions = versions ?? await loadVersions(db, [plan.id])
   const latest = inputs !== undefined ? inputs : latestInputs(await loadInputs(db, [plan.id]))
-  const list = planQuarters(plan, today, year).filter((q) => !closedOnly || q.closed)
+  const y = year ?? leadYear(plan, today)
+  const list = planQuarters(plan, today, y).filter((q) => !closedOnly || q.closed)
   const quarters = []
   for (const q of list) {
     quarters.push(await scoreQuarter(db, plan, allVersions, latest, q.key, {
       today, ...(q.closed || measures === undefined ? {} : { measures }),
     }))
   }
-  const y = year ?? Number(String(today).slice(0, 4))
   const yearEnd = `${y}-12-31`
   const termsNow = currentVersion(allVersions, today < yearEnd ? today : yearEnd)?.terms
   const closed = quarters.filter((q) => q.closed)
   const soFar = termsNow ? bonusSoFar(termsNow, closed.map((q) => q.quarter_total)) : { amount: null, quarters: closed.length }
+  let previous = null
+  if (year === undefined && closed.length === 0 && plan.starts_on <= `${y - 1}-12-31`) {
+    const before = await scoreYear(db, plan, { today, year: y - 1, versions: allVersions, inputs: latest, closedOnly })
+    previous = { year: y - 1, quarters: before.quarters, bonus_so_far: before.bonus_so_far, year_bonus: before.year_bonus }
+  }
   const allClosed = closed.length === 4
   const yearTerms = currentVersion(allVersions, yearEnd)?.terms
   return {
+    year: y,
     quarters,
     bonus_so_far: { amount: roundCents(soFar.amount), quarters: soFar.quarters },
     year_bonus: allClosed && yearTerms ? roundCents(yearBonus(yearTerms, closed.map((q) => q.quarter_total))) : null,
+    previous_year: previous,
   }
 }

@@ -92,11 +92,12 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
     liveMonthEndTier(db, plan, termsAt, zones))
 
   const year = await scoreYear(db, plan, { today, versions, inputs: latest, measures })
-  // The quarter the page leads with: the open one; for a plan that has ended, its last; for a plan
-  // not yet started, today's quarter on the live figures.
+  // The quarter the page leads with: the open one; for a plan that has ended, its last (scoreYear
+  // leads with the year it ended in, so never a quarter after its last day). Only a plan that has not
+  // started yet has no quarter: it shows today's quarter on the live figures, with no quarter listed.
   const current = year.quarters.find((q) => !q.closed)
     ?? year.quarters[year.quarters.length - 1]
-    ?? await scoreQuarter(db, plan, versions, latest, quarterKey(today), { today, measures })
+    ?? (plan.starts_on > today ? await scoreQuarter(db, plan, versions, latest, quarterKey(today), { today, measures }) : null)
 
   const baseRise = baseRiseFrom(latest)
   const pay = payFor(terms, paidTier, lockedSupplement, month, latest)
@@ -124,17 +125,26 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
     base_rise: baseRise,
     locked_supplement: roundCents(lockedSupplement),
     // The current quarter's KPIs and total; every quarter of the year, and the bonus so far.
-    kpis: current.kpis,
-    quarter_total: current.quarter_total,
+    kpis: current?.kpis ?? [],
+    quarter_total: current?.quarter_total ?? null,
+    // The year the quarters belong to; from January to March also the year before, with its bonus
+    // ("worked out once the year's quarters are signed off").
+    year: year.year,
     quarters: year.quarters,
     bonus_so_far: year.bonus_so_far,
+    year_bonus: year.year_bonus,
+    previous_year: year.previous_year,
     inputs: inputRows,
     inputs_unreadable: inputsUnreadable,
     debt: debtFrom(terms, latest),
   }
 }
 
-/** The list rows for plans the caller may already see. The list reads no live figures. */
+/**
+ * The list rows for plans the caller may already see. Pay comes from stored month results only (no live
+ * member counts); the bonus so far makes up to three pinned measures reads per plan, one per closed
+ * quarter, until stage 3's stored quarter results replace them.
+ */
 export async function loadPlanList(db, plans) {
   const ids = plans.map((p) => p.id)
   const profileIds = [...new Set(plans.map((p) => p.profile_id))]

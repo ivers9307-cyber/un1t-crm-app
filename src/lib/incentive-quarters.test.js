@@ -171,6 +171,22 @@ describe('scoreQuarter', () => {
     expect(q3.kpis.find((k) => k.key === 'cleanliness').level).toBe('none')
   })
 
+  it('renormalises the quarter when events are left out: the other KPIs at target give the full amount', async () => {
+    const terms = {
+      ...TERMS,
+      kpis: [
+        { key: 'coaching', weight: 0.8, scope: 'combined', direction: 'pass_fail' },
+        { key: 'events', weight: 0.2, scope: 'per_studio_half', direction: 'higher_better', target: 20, stretch: 40 },
+      ],
+    }
+    quarterEvents.mockResolvedValue([]) // neither studio held an event
+    const rows = [input('coaching', '2026-Q1', { passed: true }), input('profit_gate', '2026-Q1', { minimum: 100, result: 200 })]
+    const q = await scoreQuarter(db(), plan, [version(terms, '2026-01-01')], latestInputs(rows), '2026-Q1', { today: '2026-05-10' })
+    expect(q.kpis.find((k) => k.key === 'events')).toMatchObject({ left_out: true, earned: null })
+    expect(q.kpis.find((k) => k.key === 'coaching').earned).toBe(1000)
+    expect(q.quarter_total).toBe(1000)
+  })
+
   it('names a failed events read and leaves the events KPI unknown, never left out', async () => {
     quarterEvents.mockRejectedValue(new Error('boom'))
     const terms = { ...TERMS, kpis: [...TERMS.kpis.slice(0, 4), { key: 'events', weight: 0.2, scope: 'combined', direction: 'higher_better', target: 20, stretch: 40 }] }
