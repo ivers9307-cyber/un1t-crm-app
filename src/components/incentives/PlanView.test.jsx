@@ -5,6 +5,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, within } from '@testing-library/react'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+vi.mock('next/link', () => ({ default: ({ children, href }) => <a href={href}>{children}</a> }))
 
 import PlanView, { planStateWords } from './PlanView'
 import { STUDIOS, TERMS } from './fixtures'
@@ -72,7 +73,7 @@ describe('PlanView', () => {
   })
 
   it('shows the quarters and the bonus so far', () => {
-    render(<PlanView detail={detail({ bonus_so_far: { amount: 150, quarters: 1 } })} studios={STUDIOS} canManage={false} />)
+    render(<PlanView detail={detail({ bonus_so_far: { amount: 150, quarters: 1, of: 4 } })} studios={STUDIOS} canManage={false} />)
     expect(screen.getByText(/after 1 of 4 quarters/)).toBeTruthy()
     expect(screen.getByRole('table', { name: /2027/ })).toBeTruthy()
   })
@@ -100,5 +101,18 @@ describe('PlanView', () => {
     const table = screen.getByRole('table', { name: /KPIs for the quarter/ })
     expect(within(table).getAllByText('Not tracked yet')).toHaveLength(2)
     expect(within(table).queryByText('Awaiting sign-off')).toBeNull()
+  })
+
+  it('the holder sees pay due and no lock panel or forms (INCPLAN.3)', () => {
+    const months = [
+      { month: '2027-01-01', status: 'locked', tier: 1, pay: { lines: [{ kind: 'base', label: 'Base', amount: 1000 }, { kind: 'tier', label: 'Tier 1 supplement', amount: 100 }], total: 1100 } },
+      { month: '2027-02-01', status: 'provisional', tier: null, pay: null },
+    ]
+    render(<PlanView detail={detail({ months, year_bonus_due: null })} studios={STUDIOS} canManage={false} />)
+    expect(screen.getByRole('region', { name: /pay due/i })).toBeTruthy()
+    expect(screen.getByRole('row', { name: /January 2027/ })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: /lock months/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^(lock|reopen|withdraw)/i })).toBeNull()
+    expect(screen.queryAllByRole('form').length).toBe(0)
   })
 })

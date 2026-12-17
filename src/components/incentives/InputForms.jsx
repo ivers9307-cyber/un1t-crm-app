@@ -8,9 +8,11 @@
 // Forms validate in script (noValidate) so the message is ours and in words: the first field in
 // error gets focus and aria-invalid, the message is an alert, and a save is announced in a status.
 import { useEffect, useId, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { Lock } from 'lucide-react'
 import { Button } from '@/components/ui'
-import { REASON_NEEDED, SHARED_KINDS } from '@/lib/incentive-input-keys'
+import { REASON_NEEDED, SHARED_KINDS, MONTH_FIGURE_REASON_NEEDED, WITHDRAW_REASON_NEEDED, isWithdrawn } from '@/lib/incentive-input-keys'
 import { euro, dayLabel, NOT_TRACKED } from './format'
 
 export { REASON_NEEDED }
@@ -67,9 +69,12 @@ export function describeValue(kind, value) {
     case 'debt_opening':
     case 'debt_balance':
       return euro(v.amount)
+    case 'month_figure':
+      return typeof v.value === 'number' ? String(v.value) : null
     case 'debt_milestone':
-      return 'Confirmed'
+      return v.withdrawn === true ? 'Withdrawn' : 'Confirmed'
     case 'base_rise':
+      if (v.withdrawn === true) return 'Withdrawn'
       return typeof v.delivered_on === 'string' ? `Delivered ${dayLabel(v.delivered_on)}` : null
     default:
       return null
@@ -91,12 +96,64 @@ function readNumber(fd, name, words, { min = 0, max = Infinity } = {}) {
   return { n }
 }
 
+/** The figure held now: what it is, who entered it, when, and why. */
+function HeldLine({ kind, current, names, zone }) {
+  if (!current) return null
+  const held = describeValue(kind, current.value)
+  const by = names[current.entered_by] || (current.entered_by ? 'an admin' : null)
+  const when = current.entered_at ? enteredOn(current.entered_at, zone) : null
+  return (
+    <p className="text-xs text-un1t-subtle">
+      Now: <span className="font-medium text-un1t-text">{held ?? 'entered'}</span>
+      {by && ` · entered by ${by}`}{when && ` on ${when}`}
+      {current.reason && <> · reason: {current.reason}</>}
+    </p>
+  )
+}
+
+/**
+ * A figure of a locked month or quarter, read-only: what is held, "Locked", and the way to the lock
+ * panel, where the period is reopened (with a reason) before anything in it changes.
+ * @param {{ lockedHref: string }} props  the lock panel's anchor for the period
+ */
+function LockedEntry({ kind, current, names, zone, title, lockedHref }) {
+  return (
+    <div className="space-y-2 rounded-lg border border-un1t-border bg-un1t-surface p-3">
+      <h5 className="text-sm font-semibold text-un1t-text">{title}</h5>
+      {current ? <HeldLine kind={kind} current={current} names={names} zone={zone} /> : <p className="text-xs text-un1t-subtle">Nothing entered.</p>}
+      <p className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="inline-flex items-center gap-1 rounded-full bg-green-500/10 px-2 py-0.5 text-xs font-medium text-green-700">
+          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+          Locked
+        </span>
+        <Link href={lockedHref} className="text-un1t-text underline underline-offset-2">Reopen it on the lock panel to change it</Link>
+      </p>
+    </div>
+  )
+}
+
 /**
  * The shell every figure's form shares: its heading, the figure held now (who entered it, when, and
  * why), the reason field when one is needed, the save button and the messages.
  * `build(formData)` returns { value, period? } or { error, field }.
+ * `lockedHref`: the period is locked, so the figure is shown read-only with a link to the lock panel.
+ * `alwaysReason`: a reason is asked for every entry (a month-end count entered by hand), with `reasonLabel`.
  */
-export function EntryForm({ planId, kind, period, locationId = null, current = null, names = {}, zone, title, note, build, children }) {
+export function EntryForm({
+  planId, kind, period, locationId = null, current = null, names = {}, zone, title, note, build, children,
+  lockedHref = null, alwaysReason = false, reasonLabel = 'Why did it change?', after = null,
+}) {
+  if (lockedHref) return <LockedEntry kind={kind} current={current} names={names} zone={zone} title={title} lockedHref={lockedHref} />
+  return (
+    <OpenEntryForm
+      {...{ planId, kind, period, locationId, current, names, zone, title, note, build, alwaysReason, reasonLabel, after }}
+    >
+      {children}
+    </OpenEntryForm>
+  )
+}
+
+function OpenEntryForm({ planId, kind, period, locationId, current, names, zone, title, note, build, children, alwaysReason, reasonLabel, after }) {
   const router = useRouter()
   const uid = useId()
   const headingId = `${uid}-heading`
@@ -110,7 +167,7 @@ export function EntryForm({ planId, kind, period, locationId = null, current = n
   const [askedForReason, setAskedForReason] = useState(false)
   const [saved, setSaved] = useState(false)
   const [focusTick, setFocusTick] = useState(0)
-  const needsReason = !!current || askedForReason
+  const needsReason = !!current || askedForReason || alwaysReason
 
   useEffect(() => {
     if (!focusTick || !invalid) return
@@ -134,9 +191,11 @@ export function EntryForm({ planId, kind, period, locationId = null, current = n
     if (built.error) return fail(built.error, built.field)
     const reason = String(fd.get('reason') ?? '').trim()
     if (needsReason && !reason) {
-      return fail(current
-        ? 'This figure is already entered. Say why it changed, then save again.'
-        : reasonWords(kind), 'reason')
+      return fail(alwaysReason && !current
+        ? `${MONTH_FIGURE_REASON_NEEDED}.`
+        : current
+          ? 'This figure is already entered. Say why it changed, then save again.'
+          : reasonWords(kind), 'reason')
     }
     setError(null)
     setInvalid(null)
@@ -163,9 +222,6 @@ export function EntryForm({ planId, kind, period, locationId = null, current = n
     fail(res.error)
   }
 
-  const held = current ? describeValue(kind, current.value) : null
-  const by = current ? (names[current.entered_by] || (current.entered_by ? 'an admin' : null)) : null
-  const when = current?.entered_at ? enteredOn(current.entered_at, zone) : null
   const fieldProps = (name) => ({
     'aria-invalid': invalid === name || undefined,
     'aria-describedby': invalid === name ? errorId : undefined,
@@ -185,18 +241,12 @@ export function EntryForm({ planId, kind, period, locationId = null, current = n
         onSubmit={onSubmit}
         className="space-y-3"
       >
-        {current && (
-          <p className="text-xs text-un1t-subtle">
-            Now: <span className="font-medium text-un1t-text">{held ?? 'entered'}</span>
-            {by && ` · entered by ${by}`}{when && ` on ${when}`}
-            {current.reason && <> · reason: {current.reason}</>}
-          </p>
-        )}
+        <HeldLine kind={kind} current={current} names={names} zone={zone} />
         {note && <p className="text-xs text-un1t-subtle">{note}</p>}
         {children(fieldProps)}
         {needsReason && (
           <div>
-            <label htmlFor={reasonId} className={fieldLabel}>Why did it change? <span className="font-normal text-un1t-subtle">(required)</span></label>
+            <label htmlFor={reasonId} className={fieldLabel}>{current ? 'Why did it change?' : reasonLabel} <span className="font-normal text-un1t-subtle">(required)</span></label>
             <textarea
               id={reasonId}
               name="reason"
@@ -216,6 +266,91 @@ export function EntryForm({ planId, kind, period, locationId = null, current = n
         <Button type="submit" size="sm" loading={saving}>{current ? 'Save correction' : 'Save'}</Button>
       </form>
       <p role="status" className="text-sm text-green-700">{saved ? '✓ Saved' : ''}</p>
+      {after}
+    </div>
+  )
+}
+
+/**
+ * INCPLAN.3 — withdraw a base rise or a confirmed debt milestone entered by mistake: a new entry
+ * `{ withdrawn: true }` with a reason (the route refuses one without). Closed, it is one button; open,
+ * a reason and the Withdraw button. The route's refusals (a locked month to reopen first, nothing to
+ * withdraw) are shown as given.
+ */
+export function WithdrawForm({ planId, kind, period, what }) {
+  const router = useRouter()
+  const uid = useId()
+  const reasonId = `${uid}-reason`
+  const errorId = `${uid}-error`
+  const reasonRef = useRef(null)
+  const [open, setOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+  const [invalid, setInvalid] = useState(false)
+  const [done, setDone] = useState(false)
+
+  // Opening it moves focus to the reason, the one thing it asks for.
+  useEffect(() => {
+    if (open) reasonRef.current?.focus()
+  }, [open])
+
+  async function onSubmit(e) {
+    e.preventDefault()
+    if (saving) return
+    const reason = String(new FormData(e.currentTarget).get('reason') ?? '').trim()
+    if (!reason) {
+      setError(`${WITHDRAW_REASON_NEEDED}.`)
+      setInvalid(true)
+      reasonRef.current?.focus()
+      return
+    }
+    setError(null)
+    setInvalid(false)
+    setSaving(true)
+    const res = await send(planId, { kind, period, location_id: null, value: { withdrawn: true }, reason })
+    setSaving(false)
+    if (res.ok) {
+      setDone(true)
+      setOpen(false)
+      router.refresh()
+      return
+    }
+    setError(res.error)
+  }
+
+  return (
+    <div className="border-t border-un1t-border pt-3">
+      <p role="status" className="text-sm text-green-700">{done ? `✓ ${what} withdrawn` : ''}</p>
+      {!open ? (
+        <Button variant="secondary" size="sm" onClick={() => { setOpen(true); setDone(false) }}>Withdraw {what.toLowerCase()}</Button>
+      ) : (
+        <form noValidate onSubmit={onSubmit} aria-label={`Withdraw ${what.toLowerCase()}`} className="space-y-2">
+          <p className="text-xs text-un1t-subtle">Withdraw it only if it was entered by mistake. It then no longer counts towards pay.</p>
+          <div>
+            <label htmlFor={reasonId} className={fieldLabel}>Why is it withdrawn? <span className="font-normal text-un1t-subtle">(required)</span></label>
+            <textarea
+              ref={reasonRef}
+              id={reasonId}
+              name="reason"
+              required
+              maxLength={500}
+              rows={2}
+              className={`${control} max-w-md`}
+              aria-invalid={invalid || undefined}
+              aria-describedby={error ? errorId : undefined}
+            />
+          </div>
+          {error && (
+            <p id={errorId} role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700">
+              <span aria-hidden="true">⚠ </span>{error}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button type="submit" variant="danger" size="sm" loading={saving}>Withdraw</Button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => { setOpen(false); setError(null); setInvalid(false) }}>Cancel</Button>
+          </div>
+        </form>
+      )}
     </div>
   )
 }
@@ -230,7 +365,7 @@ function NumberField({ name, label, hint, defaultValue, fieldProps, min = 0, max
         name={name}
         type="number"
         // iOS's decimal keypad has no minus key: a field that takes a negative figure gets the full keyboard.
-        inputMode={min < 0 ? 'text' : 'decimal'}
+        inputMode={min < 0 ? 'text' : step === '1' ? 'numeric' : 'decimal'}
         min={min}
         max={max}
         step={step}
@@ -377,9 +512,13 @@ export function EventCostForm({ event, current, ...rest }) {
     >
       {(fieldProps) => (
         <>
-          <p className="text-sm text-un1t-text">
-            {event.race_date ? `${dayLabel(event.race_date)} · ` : ''}Sales {euro(event.sales) ?? NOT_TRACKED}
-          </p>
+          {('sales' in event || event.race_date) && (
+            <p className="text-sm text-un1t-text">
+              {event.race_date ? dayLabel(event.race_date) : ''}
+              {event.race_date && 'sales' in event ? ' · ' : ''}
+              {'sales' in event ? `Sales ${euro(event.sales) ?? NOT_TRACKED}` : ''}
+            </p>
+          )}
           <NumberField name="cost" label="Cost (€)" step="0.01" defaultValue={current?.value?.cost} fieldProps={fieldProps} />
         </>
       )}
@@ -492,8 +631,35 @@ export function DebtMilestoneForm({ n, current, ...rest }) {
   )
 }
 
-/** The day the base rise's condition was delivered. The raise starts the month after. */
+/**
+ * INCPLAN.3 — one month-end count the member record could not give (Needs you's month_figure), for a
+ * studio and a month: a whole number, always with a reason (the route refuses one without).
+ */
+export function MonthFigureForm({ measure, measureWords, current, ...rest }) {
+  return (
+    <EntryForm
+      {...rest}
+      kind="month_figure"
+      current={current}
+      alwaysReason
+      reasonLabel="Why is it entered by hand?"
+      build={(fd) => {
+        const r = readNumber(fd, 'count', 'a whole number of 0 or more')
+        if (r.error) return r
+        if (!Number.isInteger(r.n)) return { error: 'Enter a whole number of 0 or more.', field: 'count' }
+        return { value: { measure, value: r.n } }
+      }}
+    >
+      {(fieldProps) => (
+        <NumberField name="count" label={`Number of ${measureWords}`} step="1" defaultValue={current?.value?.value} fieldProps={fieldProps} />
+      )}
+    </EntryForm>
+  )
+}
+
+/** The day the base rise's condition was delivered. The raise starts the month after. A delivered rise can be withdrawn. */
 export function BaseRiseForm({ current, ...rest }) {
+  const live = current && !isWithdrawn(current)
   return (
     <EntryForm
       {...rest}
@@ -502,6 +668,7 @@ export function BaseRiseForm({ current, ...rest }) {
       locationId={null}
       current={current}
       title={rest.title ?? 'Base rise delivered'}
+      after={live ? <WithdrawForm planId={rest.planId} kind="base_rise" period="plan" what="Base rise" /> : null}
       build={(fd) => {
         const day = String(fd.get('delivered_on') ?? '')
         if (!DAY.test(day)) return { error: 'Enter the day it was delivered.', field: 'delivered_on' }

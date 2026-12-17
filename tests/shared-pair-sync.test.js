@@ -474,6 +474,22 @@ const COINCIDENTAL = {
     '`addDaysISO` twice, a zone-free YYYY-MM-DD step that TZ.1 copies so shared/ (which cannot import src/lib) has it. ' +
     'Not a coincidence but not a module pair either: dublin-time is the Dublin-only module the TZ wave retires (TZ.18b), ' +
     'and shared/zoned-time.parity.test.js asserts the two agree on every day of 2025-2027.',
+  'shared/incentive-pay.js::src/lib/incentive-plan-view.js':
+    '`baseFor`, `provisionalPay` and `roundCents` BY IDENTITY: the pay pieces moved to shared/ so the phone uses the same ones, ' +
+    'and incentive-plan-view imports and re-exports them (`export { roundCents, baseFor, provisionalPay }`) for its existing callers. ' +
+    'One implementation, not a twin to keep in sync; it is not a `reexport` pair because the view is not a wholesale shim of the shared module.',
+  'shared/incentive-words.js::src/lib/agent/offer-view.js':
+    '`dayLabel` twice, unrelated: offer-view says a short weekday date for an offer (\'Sun 29 Nov\'); incentive-words says a plan\'s full day (\'31 January 2027\'). Different formats, different readers.',
+  'shared/incentive-words.js::src/lib/roster-compare-format.js':
+    '`dayLabel` twice, unrelated: the roster comparison says a short weekday date (\'Tue 15 Sep\'); incentive-words says a plan\'s full day (\'31 January 2027\').',
+  'shared/incentive-words.js::src/lib/studio-agents/sales-brief/constants.js':
+    '`dayLabel` twice, unrelated: the sales brief says a short weekday date (\'Fri 4 Dec\', null when not a date); incentive-words says a plan\'s full day.',
+  'shared/incentive-words.js::src/lib/whatsapp-flow/handler.js':
+    '`dayLabel` twice, unrelated: the WhatsApp Flow labels a booking day for a customer; incentive-words says a plan\'s full day for staff.',
+  'shared/incentive-words.js::src/lib/list-health-trend.js':
+    '`monthLabel` twice, unrelated: the list health trend labels a chart month; incentive-words says a plan\'s month (\'January 2027\'). No contract binds them.',
+  'shared/incentive-words.js::src/lib/roster-email.js':
+    '`monthLabel` twice, the same output (\'September 2026\' from a month start) in an unrelated domain: the roster email names the rota\'s month, incentive-words a plan\'s month. No contract binds them.',
   'shared/zoned-time.js::src/lib/tz-time.js':
     '`DEFAULT_TZ` and `nextLocalMidnightMs` twice BY IDENTITY: tz-time is a renaming shim (`export { isValidZone as ' +
     'isValidTz, … } from \'@shared/zoned-time\'`), so it cannot be a `reexport` pair (that mode requires every shared ' +

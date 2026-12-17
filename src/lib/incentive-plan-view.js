@@ -2,12 +2,16 @@
 // level. Reads only; the scoring itself is shared/incentive-scoring.js. Unknown is never zero: a
 // figure that could not be read is null, and a KPI with no figure earns null, not nothing.
 import { kpiLevel, quarterScore, tierReached, tierHistory } from '@shared/incentive-scoring'
+import { roundCents, baseFor, provisionalPay } from '@shared/incentive-pay'
 import { getLocationZone, todayStrIn } from '@/lib/location-time'
 import { logError } from '@/lib/log'
 import { memberCountsOn, monthEndDay } from '@/lib/incentive-members'
+import { inputKey } from '@/lib/incentive-input-keys'
+import { nextMonth } from '@/lib/incentive-periods'
 
 const VERSION_COLUMNS = 'id, plan_id, effective_from, terms, created_by, created_at'
-const RESULT_COLUMNS = 'plan_id, month, status, tier'
+// A month's stored row: its tier, and once locked its figures and pay (INCPLAN.3), read in place of a live read.
+const RESULT_COLUMNS = 'plan_id, month, status, tier, figures, pay, locked_at'
 
 // The KPIs the measures module reads from the platform; the rest are entered by hand (incentive-quarters.js).
 export const MEASURE_FIELD = {
@@ -19,8 +23,8 @@ export const MEASURE_FIELD = {
 // The raw counts (loadPlanMeasures `counts`) each KPI's rate is made of.
 const MEASURE_COUNTS = { churn: 'churn', arrears: 'arrears', attendance: 'attendance', trial_conversion: 'trial' }
 
-/** Whole cents: scoring returns floats and money leaves the server rounded. */
-export const roundCents = (n) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 100) / 100 : null)
+// The pure pay pieces live in shared/ so the phone uses the same ones; re-exported for every caller.
+export { roundCents, baseFor, provisionalPay }
 
 /** The studio's own day for a plan (its first studio); never throws. */
 export async function planToday(db, plan, nowMs = Date.now()) {
@@ -69,12 +73,6 @@ export async function loadMonthResults(db, planIds) {
   return out
 }
 
-const nextMonth = (m) => {
-  const y = Number(m.slice(0, 4))
-  const mo = Number(m.slice(5, 7))
-  return mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, '0')}-01`
-}
-
 /** Every month from the plan's start up to, not including, the current month ('YYYY-MM-01'). */
 export function pastMonths(startsOn, currentMonth) {
   const out = []
@@ -82,22 +80,33 @@ export function pastMonths(startsOn, currentMonth) {
   return out
 }
 
+/** The latest qualifying count entered by hand (month_figure) for a studio and month; null when none. */
+export function enteredQualifying(latest, locationId, month) {
+  const v = latest?.get(inputKey('month_figure', locationId, String(month).slice(0, 7), 'qualifying'))?.value?.value
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+
 /**
- * The tier each past month end reached, read live from the month-end qualifying counts per studio
- * in its own zone. Unknown (a count that could not be read, or a failed read) is null.
+ * The tier each past month end reached: the month-end qualifying count per studio in its own zone,
+ * and where the member record could not give one, the qualifying count entered by hand for it
+ * (month_figure, from `latest`, latestInputs() of the plan's rows; null when they could not be read).
+ * Still unknown is null. The ONE reader the plan page and the month snapshot share, so they agree on
+ * the paid tier. On a failed read, `onError: 'null'` (the page) logs and answers null; `'throw'`
+ * (the snapshot, which never stores a guess) throws.
  * @returns {(month: string) => Promise<number|null>}
  */
-export function liveMonthEndTier(db, plan, termsAt, zones) {
+export function monthEndTier(db, plan, termsAt, zones, latest, { onError = 'null' } = {}) {
   return async (month) => {
     try {
       const day = monthEndDay(month)
       const qualifying = {}
       await Promise.all(plan.location_ids.map(async (loc) => {
         const c = await memberCountsOn(db, loc, day, { zone: zones.get(loc) })
-        qualifying[loc] = c.ok ? c.qualifying : null
+        qualifying[loc] = c.ok && c.qualifying !== null ? c.qualifying : enteredQualifying(latest, loc, month)
       }))
       return tierReached(termsAt(day), qualifying)
     } catch (err) {
+      if (onError === 'throw') throw err
       logError('incentive-plan-view', 'month end tier read failed', { err, month })
       return null
     }
@@ -117,8 +126,9 @@ export async function planZones(db, plan, nowMs = Date.now()) {
 
 /**
  * The tier history from the plan's first month to the current one, and what this month pays.
- * A past month end uses its stored result's tier (locked or provisional) when there is one, else
- * `pastReached(month)` (live), else null (unknown). The paid tier is null (unknown, never tier 0)
+ * A past month end uses its LOCKED result's tier when there is one, else `pastReached(month)` (live,
+ * with any entered figure), else null (unknown). A reopened month's row is provisional: its stored
+ * tier is stale (the figures it was locked on may have been corrected), so it is read again. The paid tier is null (unknown, never tier 0)
  * when ANY past month is unknown: the tier is a chain of month ends, so an earlier unknown can still
  * move today's tier. (tierHistory's own neutral handling of an unknown month, for locks, is unchanged.)
  * A plan's first month has no past month and pays tier 0.
@@ -132,7 +142,7 @@ export async function planZones(db, plan, nowMs = Date.now()) {
  * @param {((month: string) => Promise<number|null>)|null} pastReached live read for a past month; null to skip
  */
 export async function buildHistory(termsAt, plan, results, currentMonth, liveReached, pastReached) {
-  const stored = new Map((results || []).map((r) => [String(r.month).slice(0, 7), r.tier]))
+  const stored = new Map((results || []).filter((r) => r.status === 'locked').map((r) => [String(r.month).slice(0, 7), r.tier]))
   const past = pastMonths(plan.starts_on, currentMonth)
   const reached = await Promise.all(past.map(async (m) => {
     const t = stored.get(m.slice(0, 7))
@@ -150,36 +160,11 @@ export async function buildHistory(termsAt, plan, results, currentMonth, liveRea
   const anyPastUnknown = reached.some((t) => t === null || t === undefined)
   return {
     history,
+    // Each past month end's tier reached ('YYYY-MM-01' -> tier, null unknown), for the pay due list.
+    reached: Object.fromEntries(past.map((m, i) => [m, reached[i] ?? null])),
     paidTier: anyPastUnknown ? null : (row?.paidTier ?? 0),
     lockedSupplement: row?.lockedSupplement ?? 0,
   }
-}
-
-/**
- * The base for a month: the terms' base, plus the base rise from the month AFTER the day it was
- * delivered (a rise delivered mid-month starts next month). No delivery, no rise.
- * @param {object} terms
- * @param {string} month 'YYYY-MM-01'
- * @param {{ delivered_on: string }|null|undefined} baseRise
- */
-export function baseFor(terms, month, baseRise) {
-  const amount = terms.base_rise?.amount
-  if (!baseRise?.delivered_on || typeof amount !== 'number') return terms.base
-  return String(month).slice(0, 7) > String(baseRise.delivered_on).slice(0, 7) ? terms.base + amount : terms.base
-}
-
-/**
- * The month's pay: base, plus the tier's supplement. A locked part sits inside the supplement of
- * the tier it came from (never added on top) and stays when the tier later drops, so the higher of
- * the two counts. Whole cents. `base` comes from baseFor().
- */
-export function provisionalPay(terms, paidTier, lockedSupplement, { base } = {}) {
-  const baseAmount = base ?? terms.base
-  // An unknown tier is never paid as tier 0: the supplement and total are unknown (null), not the base alone.
-  if (paidTier === null || paidTier === undefined) return { base: roundCents(baseAmount), supplement: null, total: null }
-  const supplement = terms.tiers.find((t) => t.tier === paidTier)?.supplement ?? 0
-  const paid = Math.max(supplement, lockedSupplement || 0)
-  return { base: roundCents(baseAmount), supplement: roundCents(paid), total: roundCents(baseAmount + paid) }
 }
 
 /**
@@ -200,8 +185,13 @@ export function nextTierRise(terms, paidTier, lockedSupplement) {
 /** The values a KPI is scored on, in the shape kpiEarned takes (an explicit key for every studio). */
 export function kpiValues(kpi, byLocation, locationIds) {
   const field = MEASURE_FIELD[kpi.key]
+  // A studio whose stored months were all not applicable for this KPI (nobody to divide by:
+  // storedMonthMeasures' `leftOut`) is left out, as a studio with no event is: its key is omitted and
+  // its share goes to the other studio. Live reads never set it.
+  const leftOutAt = (loc) => (byLocation?.[loc]?.leftOut || []).includes(kpi.key)
   const perStudio = {}
   for (const loc of locationIds) {
+    if (leftOutAt(loc)) continue
     const v = field ? byLocation?.[loc]?.[field] : null
     perStudio[loc] = typeof v === 'number' ? v : null
   }
@@ -248,15 +238,19 @@ export function kpiValues(kpi, byLocation, locationIds) {
  */
 export function scoreKpis(terms, byLocation, locationIds, { valuesByKpi: enteredByKpi = {}, leftOut = [], profitGatePassed = null } = {}) {
   const valuesByKpi = {}
+  // A measured KPI left out at every studio (storedMonthMeasures: all its months not applicable) is
+  // left out of the quarter, its weight going to the others, as a quarter with no event is.
+  const allLeftOut = [...leftOut, ...terms.kpis.filter((kpi) => MEASURE_FIELD[kpi.key] && locationIds.length > 0
+    && locationIds.every((loc) => (byLocation?.[loc]?.leftOut || []).includes(kpi.key))).map((kpi) => kpi.key)]
   for (const kpi of terms.kpis) {
     valuesByKpi[kpi.key] = MEASURE_FIELD[kpi.key]
       ? kpiValues(kpi, byLocation, locationIds)
       : (enteredByKpi[kpi.key] ?? (kpi.scope === 'per_studio_half' ? Object.fromEntries(locationIds.map((loc) => [loc, null])) : null))
   }
-  const quarter = quarterScore(terms, valuesByKpi, { profitGatePassed, leftOut })
+  const quarter = quarterScore(terms, valuesByKpi, { profitGatePassed, leftOut: allLeftOut })
   const kpis = terms.kpis.map((kpi) => {
     const values = valuesByKpi[kpi.key]
-    if (leftOut.includes(kpi.key)) {
+    if (allLeftOut.includes(kpi.key)) {
       return { key: kpi.key, scope: kpi.scope, weight: kpi.weight, values: null, level: null, earned: null, left_out: true }
     }
     const { level, earned, byStudio } = quarter.byKpi[kpi.key]

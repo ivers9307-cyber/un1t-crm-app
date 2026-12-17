@@ -14,6 +14,16 @@ describe('PlanSummary', () => {
     expect(screen.getByText(/Awaiting sign-off/)).toBeTruthy()
   })
 
+  it('names a milestone due this month in the note, so the note adds up to the total (INCPLAN.3)', () => {
+    const lines = [
+      { kind: 'base', label: 'Base', amount: 1000 }, { kind: 'tier', label: 'Tier 1 supplement', amount: 100 },
+      { kind: 'milestone', label: 'Debt milestone 2', amount: 50 },
+    ]
+    render(<PlanSummary terms={TERMS} paidTier={1} pay={{ base: 1000, supplement: 100, total: 1150, lines }} />)
+    expect(screen.getByText('€1,150.00')).toBeTruthy()
+    expect(screen.getByText(/Base €1,000\.00 \+ €100\.00 tier supplement \+ €50\.00 debt milestone 2/)).toBeTruthy()
+  })
+
   it('an unknown tier is "not known yet", never a zero pay', () => {
     const { container } = render(<PlanSummary terms={TERMS} paidTier={null} pay={{ base: 1000, supplement: null, total: null }} quarterTotal={null} />)
     expect(screen.getAllByText(/not known yet/i).length).toBeGreaterThan(0)
@@ -46,9 +56,14 @@ describe('PlanSummary', () => {
 describe('PlanSummary bonus so far', () => {
   const pay = { base: 1000, supplement: 100, total: 1100 }
   it('reads "after 1 of 4 quarters"', () => {
-    render(<PlanSummary terms={TERMS} paidTier={1} pay={pay} bonusSoFar={{ amount: 150, quarters: 1 }} />)
+    render(<PlanSummary terms={TERMS} paidTier={1} pay={pay} bonusSoFar={{ amount: 150, quarters: 1, of: 4 }} />)
     expect(screen.getByText('€150.00')).toBeTruthy()
     expect(screen.getByText(/after 1 of 4 quarters/)).toBeTruthy()
+  })
+  it('counts the quarters a plan from 1 May covers: "after 1 of 3 quarters" (INCPLAN.3)', () => {
+    const { container } = render(<PlanSummary terms={TERMS} paidTier={1} pay={pay} bonusSoFar={{ amount: 200, quarters: 1, of: 3 }} />)
+    expect(screen.getByText(/after 1 of 3 quarters/)).toBeTruthy()
+    expect(container.textContent).not.toMatch(/of 4/)
   })
   it('starts after the first quarter when none has closed', () => {
     const { container } = render(<PlanSummary terms={TERMS} paidTier={1} pay={pay} bonusSoFar={{ amount: null, quarters: 0 }} />)

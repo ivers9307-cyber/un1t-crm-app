@@ -69,6 +69,10 @@ describe('featureForPhonePath', () => {
     expect(featureForPhonePath('/briefs/00000000-0000-4000-8000-000000000301')).toBe('briefs')
     expect(featureForPhonePath('/briefs/00000000-0000-4000-8000-000000000301?location=x')).toBe('briefs')
   })
+  it('files the phone plan screens under dashboard, as the web /dashboard/plan (INCPLAN.3)', () => {
+    expect(featureForPhonePath('/plan')).toBe('dashboard')
+    expect(featureForPhonePath('/plan/00000000-0000-4000-8000-000000000201')).toBe('dashboard')
+  })
   it('maps / to home and unknown to other', () => {
     expect(featureForPhonePath('/')).toBe('home')
     expect(featureForPhonePath('/mystery')).toBe('other')
