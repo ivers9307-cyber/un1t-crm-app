@@ -96,9 +96,11 @@ describe('INCPLAN.3 — phone plan screens', () => {
     expect(code).toMatch(/getPlan\(id\)/)
     expect(code).toContain('This plan is not available.')
     // Pay now, the tier per studio, the KPI table with status words, pay due by month, quarters.
-    for (const piece of ['detail.pay', 'measures', 'kpiStatusWords(', 'detail.months', 'detail.quarters', 'bonusWords(', 'monthLabel(', 'quarterLabel(']) {
+    for (const piece of ['detail.pay', 'measures', 'kpiStatusWords(', 'detail.months', 'detail.quarters', 'bonusWords(', 'monthLabel(', 'quarterLabel(', 'payDueMonthNote(']) {
       expect(code, piece).toContain(piece)
     }
+    // Pay due names the tier each month is paid at (payDueMonthNote), never the tier it reached.
+    expect(code).not.toMatch(/paidTierWords\(m\.tier\)/)
   })
 
   it('the More tile opens /plan only when the plans list is not empty, and the stack registers the folder', () => {

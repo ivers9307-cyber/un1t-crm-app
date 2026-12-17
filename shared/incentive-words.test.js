@@ -4,7 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   NOT_TRACKED, AWAITING, NOT_KNOWN, WORKED_OUT, euro, PERCENT_KPIS, isPercentKpi, formatKpiValue,
   kpiLabel, ENTERED_KPIS, isEnteredKpi, kpiStatusWords, bonusWords, monthLabel, dayLabel, quarterLabel,
-  paidTierWords, planStateLabel, profitCheckWords, quarterTotalWords, nextTierWords, kpiWaitsOnPerson,
+  paidTierWords, payDueMonthNote, planStateLabel, profitCheckWords, quarterTotalWords, nextTierWords, kpiWaitsOnPerson,
 } from './incentive-words.js'
 
 afterEach(() => { vi.restoreAllMocks() })
@@ -136,5 +136,13 @@ describe('plan words', () => {
     expect(quarterTotalWords({ quarter_total: 500, profit_gate: { passed: true } })).toBe('€500.00')
     expect(quarterTotalWords({ quarter_total: 0, profit_gate: { passed: false } })).toBe('Profit gate missed')
     expect(quarterTotalWords({ quarter_total: null })).toBe(AWAITING)
+  })
+})
+
+describe('payDueMonthNote', () => {
+  it('says the month\'s state and the tier it is paid at, never the tier reached', () => {
+    expect(payDueMonthNote({ status: 'locked', tier: 2, paid_tier: 1 })).toBe('Locked · Tier paid: Tier 1')
+    expect(payDueMonthNote({ status: 'provisional', tier: 1, paid_tier: 0 })).toBe('Provisional · Tier paid: Base')
+    expect(payDueMonthNote({ status: 'provisional', tier: 2, paid_tier: null })).toBe('Provisional · Tier paid: Not known yet')
   })
 })

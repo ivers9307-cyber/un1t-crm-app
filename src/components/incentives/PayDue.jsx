@@ -39,7 +39,7 @@ const cell = 'px-4 py-3'
 
 /**
  * @param {object} props
- * @param {Array<{ month: string, status: 'locked'|'provisional', tier: number|null, pay: object|null }>} props.months
+ * @param {Array<{ month: string, status: 'locked'|'provisional', tier: number|null, paid_tier: number|null, pay: object|null }>} props.months
  * @param {{ year: number, amount: number|null }|null} props.yearBonusDue
  */
 export default function PayDue({ months = [], yearBonusDue = null }) {
@@ -55,7 +55,7 @@ export default function PayDue({ months = [], yearBonusDue = null }) {
           <tr className="border-y border-un1t-border text-left text-xs uppercase tracking-wide text-un1t-subtle">
             <th scope="col" className="px-4 py-2 font-medium">Month</th>
             <th scope="col" className="px-4 py-2 font-medium">State</th>
-            <th scope="col" className="px-4 py-2 font-medium">Tier</th>
+            <th scope="col" className="px-4 py-2 font-medium">Tier paid</th>
             <th scope="col" className="px-4 py-2 font-medium">Base</th>
             <th scope="col" className="px-4 py-2 font-medium">Tier supplement</th>
             <th scope="col" className="px-4 py-2 font-medium">Milestones</th>
@@ -65,7 +65,8 @@ export default function PayDue({ months = [], yearBonusDue = null }) {
         <tbody>
           {months.map((m) => {
             const p = split(m.pay)
-            const tier = paidTierWords(m.tier)
+            // The tier the month's pay is for (paid_tier), not the tier its end reached.
+            const tier = paidTierWords(m.paid_tier)
             return (
               <tr key={m.month} className="border-b border-un1t-border align-top">
                 <th scope="row" className={`${cell} text-left font-medium text-un1t-text`}>{monthLabel(m.month)}</th>

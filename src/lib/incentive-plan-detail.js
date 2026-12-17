@@ -104,17 +104,21 @@ function payNow(month, paidTier, lockedSupplement, payCtx) {
   return { base: lineOf('base'), supplement: lineOf('tier'), total: due.total, lines: due.lines }
 }
 
+/** The tier a locked month was paid at, as its lock stored it (figures.paidTier); null when not stored. */
+const storedPaidTier = (row) => (typeof row?.figures?.paidTier === 'number' ? row.figures.paidTier : null)
+
 /**
- * Pay due month by month for the year the page leads with, up to the current month and inside the
- * plan's span. A locked month is its stored row as it was locked (tier reached and pay), never worked
+ * Pay due month by month from `fromYear` (the year before while the page still shows it, else the
+ * year the page leads with) up to the current month and inside the plan's span. Each month has
+ * `tier` (reached at its end) and `paid_tier` (the tier its pay is for). A locked month is its stored row as it was locked (tier reached and pay), never worked
  * out again; any other month is provisional: the tier its month end reached (the live tier so far for
  * the current month) and what its paid tier pays (monthPay). A paid tier that depends on an unknown
  * earlier month end is unknown, and so is a pay whose figures could not be read (`pay: null`), never 0.
  * The current month's pay is `currentPay`, the same figure as the page's `pay`.
  */
-function payDueMonths({ plan, year, currentMonth, currentPay, results, history, reached, liveReached, payCtx }) {
+function payDueMonths({ plan, fromYear, year, currentMonth, currentPay, currentPaidTier, results, history, reached, liveReached, payCtx }) {
   const stored = new Map((results || []).filter((r) => r.status === 'locked').map((r) => [String(r.month).slice(0, 10), r]))
-  const yearFirst = `${year}-01-01`
+  const yearFirst = `${fromYear ?? year}-01-01`
   const start = firstOf(plan.starts_on) > yearFirst ? firstOf(plan.starts_on) : yearFirst
   let last = currentMonth < `${year}-12-01` ? currentMonth : `${year}-12-01`
   if (plan.ends_on && firstOf(plan.ends_on) < last) last = firstOf(plan.ends_on)
@@ -124,17 +128,17 @@ function payDueMonths({ plan, year, currentMonth, currentPay, results, history, 
   for (let m = start; m <= last; m = nextMonth(m)) {
     const row = stored.get(m)
     if (row) {
-      out.push({ month: m, status: 'locked', tier: row.tier ?? null, pay: storedPay(row.pay) })
+      out.push({ month: m, status: 'locked', tier: row.tier ?? null, paid_tier: storedPaidTier(row), pay: storedPay(row.pay) })
       continue
     }
     if (m === currentMonth) {
-      out.push({ month: m, status: 'provisional', tier: liveReached ?? null, pay: currentPay })
+      out.push({ month: m, status: 'provisional', tier: liveReached ?? null, paid_tier: currentPaidTier ?? null, pay: currentPay })
       continue
     }
     const h = (history || []).find((e) => String(e.month).slice(0, 7) === m.slice(0, 7))
     const unknownBefore = pastOrder.some((p) => p < m && reached[p] === null)
     const paidTier = unknownBefore || !h ? null : h.paidTier
-    out.push({ month: m, status: 'provisional', tier: reached[m] ?? null, pay: monthPay(m, paidTier, h?.lockedSupplement ?? 0, payCtx) })
+    out.push({ month: m, status: 'provisional', tier: reached[m] ?? null, paid_tier: paidTier ?? null, pay: monthPay(m, paidTier, h?.lockedSupplement ?? 0, payCtx) })
   }
   return out
 }
@@ -211,7 +215,8 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
   const pay = payNow(month, paidTier, lockedSupplement, payCtx)
   const currentPay = pay.lines ? { lines: pay.lines, total: pay.total } : null
   const months = payDueMonths({
-    plan, year: year.year, currentMonth: month, currentPay, results, history, reached, liveReached, payCtx,
+    plan, fromYear: year.previous_year?.year ?? year.year, year: year.year, currentMonth: month, currentPay, currentPaidTier: paidTier,
+    results, history, reached, liveReached, payCtx,
   })
   // The year's KPI bonus, due once all four of its quarters are locked: this year's, else last year's.
   const yearBonusDue = year.year_bonus_due !== null && year.year_bonus_due !== undefined
@@ -269,7 +274,7 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
     bonus_so_far: year.bonus_so_far,
     year_bonus: year.year_bonus,
     year_bonus_due: yearBonusDue,
-    // Pay due month by month for the year so far (payDueMonths).
+    // Pay due month by month for the year so far, from last year's January while last year is shown (payDueMonths).
     months,
     // INCPLAN.3 — which of the plan's months and quarters are locked, any year (the entry panel shows
     // their figures read-only). Null when the stored quarters could not be read.

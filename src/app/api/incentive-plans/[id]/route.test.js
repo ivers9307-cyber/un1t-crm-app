@@ -498,7 +498,7 @@ describe('GET /api/incentive-plans/[id] locked months and quarters (INCPLAN.3)',
     memberCountsOn.mockResolvedValue({ ok: true, active: 0, behind: 0, qualifying: 0 })
     setup(admin(), { plans, versions, results: [lockedMonth('2027-01-01', 2, storedPay, 1)] })
     const { data } = await (await get()).json()
-    expect(data.months[0]).toEqual({ month: '2027-01-01', status: 'locked', tier: 2, pay: storedPay })
+    expect(data.months[0]).toEqual({ month: '2027-01-01', status: 'locked', tier: 2, paid_tier: null, pay: storedPay })
     // February is paid the tier January locked at: base 4000 + tier 2's 400.
     expect(data.months[1]).toMatchObject({ month: '2027-02-01', status: 'provisional', pay: { total: 4400 } })
     expect(memberCountsOn).not.toHaveBeenCalled()
@@ -524,6 +524,34 @@ describe('GET /api/incentive-plans/[id] locked months and quarters (INCPLAN.3)',
     expect(data.months.find((m) => m.month === '2027-02-01')).toMatchObject({ status: 'provisional', tier: 2 })
     expect(data.paid_tier).toBe(2)
     expect(data.pay.total).toBe(4400)
+  })
+
+  it('each month names the tier it is paid at: a locked one its stored paidTier, a provisional one the paid tier its pay used', async () => {
+    vi.setSystemTime(new Date('2027-03-15T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-03-01' }))
+    const jan = { ...lockedMonth('2027-01-01', 2, storedPay, 1), figures: { tierReached: 2, paidTier: 0 } }
+    setup(admin(), {
+      plans: [planRow({ starts_on: '2027-01-01' })],
+      versions: [versionRow({ effective_from: '2027-01-01' })],
+      results: [jan],
+    })
+    const { data } = await (await get()).json()
+    // January reached tier 2 and was paid at tier 0 (as its lock stored it); February is paid at
+    // tier 2 (January's end) though its own end reached tier 0; March keeps tier 2 (a drop is not
+    // paid at once) while its live figures reach tier 2. The paid tier always matches the pay.
+    expect(data.months.map((m) => [m.month, m.tier, m.paid_tier, m.pay?.total])).toEqual([
+      ['2027-01-01', 2, 0, 4400], ['2027-02-01', 0, 2, 4400], ['2027-03-01', 2, 2, 4400],
+    ])
+    expect(data.paid_tier).toBe(2)
+  })
+
+  it('in January, while last year is still shown, pay due lists last year\'s months too', async () => {
+    vi.setSystemTime(new Date('2027-01-10T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-01-01' }))
+    setup(admin(), { plans: [planRow({ starts_on: '2026-10-01' })], versions: [versionRow({ effective_from: '2026-10-01' })] })
+    const { data } = await (await get()).json()
+    expect(data.previous_year?.year).toBe(2026)
+    expect(data.months.map((m) => m.month)).toEqual(['2026-10-01', '2026-11-01', '2026-12-01', '2027-01-01'])
   })
 
   it('a provisional month whose figures could not be read has no pay, never 0', async () => {
@@ -588,11 +616,16 @@ describe('GET /api/incentive-plans/[id] locked months and quarters (INCPLAN.3)',
     ])
     expect(data.year_bonus_due).toEqual({ year: 2026, amount: 800 })
     expect(quarterReads().some((q) => q.startsWith('2026'))).toBe(false)
-    expect(data.months.map((m) => m.month)).toEqual(['2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01', '2027-05-01'])
+    // Last year is still shown, so pay due lists its months too, then this year's so far.
+    expect(data.months.map((m) => m.month)).toEqual([
+      ...['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map((mm) => `2026-${mm}-01`),
+      '2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01', '2027-05-01',
+    ])
 
     setup(person(), { plans: [planRow()], quarterResults: [...lastYear, lockedQuarter('2027-Q1', 700, 5)] })
     const after = (await (await get()).json()).data
     expect(after.previous_year).toBeNull()
+    expect(after.months.map((m) => m.month)).toEqual(['2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01', '2027-05-01'])
     expect(after.quarters[0]).toMatchObject({ key: '2027-Q1', status: 'locked', quarter_total: 700 })
   })
 

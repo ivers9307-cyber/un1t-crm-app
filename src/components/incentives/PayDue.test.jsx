@@ -14,12 +14,20 @@ const lines = (base, tier, milestones = []) => [
   ...milestones.map((amount, i) => ({ kind: 'milestone', label: `Debt milestone ${i + 1}`, amount })),
 ]
 const MONTHS = [
-  { month: '2027-01-01', status: 'locked', tier: 1, pay: { lines: lines(1000, 100, [500]), total: 1600 } },
-  { month: '2027-02-01', status: 'provisional', tier: null, pay: null },
-  { month: '2027-03-01', status: 'provisional', tier: 0, pay: { lines: lines(1000, 0), total: null } },
+  { month: '2027-01-01', status: 'locked', tier: 2, paid_tier: 1, pay: { lines: lines(1000, 100, [500]), total: 1600 } },
+  { month: '2027-02-01', status: 'provisional', tier: null, paid_tier: null, pay: null },
+  { month: '2027-03-01', status: 'provisional', tier: 1, paid_tier: 0, pay: { lines: lines(1000, 0), total: null } },
 ]
 
 describe('PayDue', () => {
+  it('names the tier the month is PAID at, never the tier it reached', () => {
+    render(<PayDue months={MONTHS} yearBonusDue={null} />)
+    expect(screen.getByRole('columnheader', { name: 'Tier paid' })).toBeTruthy()
+    const jan = screen.getByRole('row', { name: /January 2027/ })
+    expect(within(jan).getByText('Tier 1')).toBeTruthy()
+    expect(within(jan).queryByText('Tier 2')).toBeNull()
+  })
+
   it('has a row per month with its state, tier, lines and total', () => {
     render(<PayDue months={MONTHS} yearBonusDue={null} />)
     const jan = screen.getByRole('row', { name: /January 2027/ })

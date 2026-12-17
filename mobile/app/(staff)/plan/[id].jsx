@@ -13,7 +13,7 @@ import { View, Text, ScrollView, ActivityIndicator, RefreshControl } from 'react
 import { useLocalSearchParams, Stack } from 'expo-router'
 import {
   NOT_KNOWN, NOT_TRACKED, WORKED_OUT, euro, formatKpiValue, kpiLabel, kpiWaitsOnPerson, kpiStatusWords,
-  bonusWords, paidTierWords, nextTierWords, monthLabel, quarterLabel, profitCheckWords, quarterTotalWords,
+  bonusWords, paidTierWords, payDueMonthNote, nextTierWords, monthLabel, quarterLabel, profitCheckWords, quarterTotalWords,
 } from 'shared/incentive-words'
 import { useAuth } from '../../../lib/auth-context'
 import { getPlan, planStudios } from '../../../lib/incentive-plans-api'
@@ -160,7 +160,7 @@ function PayDue({ months, yearBonusDue }) {
         <View key={m.month} className="flex-row justify-between items-center py-1.5 border-t border-un1t-border">
           <View className="flex-1 mr-2">
             <Text className="text-sm font-medium text-un1t-text">{monthLabel(m.month)}</Text>
-            <Text className="text-xs text-un1t-subtle">{`${m.status === 'locked' ? 'Locked' : 'Provisional'} · ${paidTierWords(m.tier) ?? NOT_KNOWN}`}</Text>
+            <Text className="text-xs text-un1t-subtle">{payDueMonthNote(m)}</Text>
           </View>
           <Text className="text-sm font-semibold text-un1t-text">{euro(m.pay?.total) ?? NOT_KNOWN}</Text>
         </View>

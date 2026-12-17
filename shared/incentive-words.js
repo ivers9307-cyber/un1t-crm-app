@@ -120,6 +120,12 @@ export function paidTierWords(tier) {
   return tier === 0 ? 'Base' : `Tier ${tier}`
 }
 
+/** A pay due month's state and the tier it is paid at (`paid_tier`, never the tier it reached). */
+export function payDueMonthNote(month) {
+  const state = month?.status === 'locked' ? 'Locked' : 'Provisional'
+  return `${state} · Tier paid: ${paidTierWords(month?.paid_tier) ?? NOT_KNOWN}`
+}
+
 /**
  * The next tier in words: what it would add a month, the top tier, or not known.
  * @param {{ tier: number, rise: number }|null} nextTier  nextTierRise()'s answer; null at the top tier
