@@ -641,6 +641,24 @@ describe('GET /api/incentive-plans/[id] locked months and quarters (INCPLAN.3)',
     expect(data.year_bonus_due).toBeNull()
   })
 
+  it('a holder viewing last year\'s unscored (stored-only) quarters gets no events and no profit figures', async () => {
+    vi.setSystemTime(new Date('2027-05-10T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-05-01' }))
+    const events = { key: 'events', weight: 0.2, scope: 'per_studio_half', direction: 'higher_better', threshold: 10, target: 20, stretch: 30 }
+    const terms = { ...TERMS, kpis: [{ ...TERMS.kpis[0], weight: 0.4 }, { ...TERMS.kpis[1], weight: 0.4 }, events] }
+    setup(person(), {
+      plans: [planRow()],
+      versions: [versionRow({ terms })],
+      quarterResults: [lockedQuarter('2026-Q1', 800, 1)],
+      inputs: [gate('2026-Q2', 1), gate('2026-Q3', 2), gate('2026-Q4', 3)],
+    })
+    const { data } = await (await get()).json()
+    const unscored = data.previous_year.quarters.filter((q) => q.status === 'provisional')
+    expect(unscored.map((q) => q.key)).toEqual(['2026-Q2', '2026-Q3', '2026-Q4'])
+    for (const q of data.previous_year.quarters) expect(q).not.toHaveProperty('events')
+    expect(JSON.stringify(data.previous_year)).not.toMatch(/"minimum"|"result"|"sales"|"cost"/)
+  })
+
   it('after March, an unlocked quarter of last year keeps its terms\' KPIs (no values) for its forms, with no measures read', async () => {
     vi.setSystemTime(new Date('2027-05-10T10:00:00Z'))
     loadPlanMeasures.mockResolvedValue(measures({ month: '2027-05-01' }))

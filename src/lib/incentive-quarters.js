@@ -398,7 +398,10 @@ export async function scoreYear(db, plan, {
   const of = planYearQuarters(plan, y).length
   const soFar = termsNow ? bonusSoFar(termsNow, closed.map((q) => q.quarter_total), { of }) : { amount: null, quarters: closed.length, of }
   let before = null
-  if (year === undefined && previous && !lockedRow(`${y}-Q1`) && plan.starts_on <= `${y - 1}-12-31`) {
+  // Last year stays until the plan's FIRST quarter of this year is locked (planYearQuarters), not a
+  // calendar Q1 the plan may not hold.
+  const firstThisYear = planYearQuarters(plan, y)[0] ?? `${y}-Q1`
+  if (year === undefined && previous && !lockedRow(firstThisYear) && plan.starts_on <= `${y - 1}-12-31`) {
     const prev = await scoreYear(db, plan, {
       today, year: y - 1, versions: allVersions, inputs: latest, closedOnly, quarterResults: qRows, monthResults: mRows,
       storedOnly: closed.length > 0,
