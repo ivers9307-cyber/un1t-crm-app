@@ -1,12 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/lib/incentive-month-snapshot', () => ({ monthSnapshot: vi.fn() }))
+vi.mock('@/lib/log', async () => {
+  const actual = await vi.importActual('@/lib/log')
+  return { ...actual, logError: vi.fn() }
+})
 vi.mock('@/lib/incentive-locks', async () => {
   const actual = await vi.importActual('@/lib/incentive-locks')
   return { ...actual, scoreQuarterFromMonths: vi.fn() }
 })
 
 import { monthSnapshot } from '@/lib/incentive-month-snapshot'
+import { logError } from '@/lib/log'
 import { scoreQuarterFromMonths } from '@/lib/incentive-locks'
 import { createFakeDb } from '../../tests/helpers/fake-db.js'
 import { latestInputs } from '@/lib/incentive-inputs'
@@ -320,6 +325,17 @@ describe('loadNeedsYou, the locks (INCPLAN.3)', () => {
     expect(monthSnapshot).toHaveBeenCalledTimes(2)
     expect(monthSnapshot.mock.calls.map(([, p, m]) => [p.id, m]).sort()).toEqual([[PLAN, '2027-01-01'], [PLAN_2, '2027-01-01']])
     expect(Array.isArray(monthSnapshot.mock.calls[0][3].inputs)).toBe(true)
+  })
+
+  it('a month snapshot that throws holds "Lock January" back and logs it; the rest of Needs you still answers', async () => {
+    monthSnapshot.mockImplementation(async (_db, p, month) => {
+      if (p.id === PLAN) throw new Error('boom')
+      return fullSnapshot(month)
+    })
+    const items = await withToday('2027-02-01', () => loadNeedsYou(dbWith(), adminUser))
+    expect(Array.isArray(items)).toBe(true)
+    expect(locks(items)).toEqual([])
+    expect(logError).toHaveBeenCalledWith('incentive-needs-you', 'month snapshot failed', expect.objectContaining({ plan_id: PLAN }))
   })
 
   it('lists nothing to lock on January\'s last day', async () => {

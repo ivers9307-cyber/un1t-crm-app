@@ -321,10 +321,17 @@ async function loadLockItems(db, live, { versions, rows, names, people }) {
   for (const orgId of [...new Set(plans.map((p) => p.organization_id))].sort()) {
     const orgPlans = plans.filter((p) => p.organization_id === orgId)
     const candidates = lockCandidates({ plans: orgPlans, lockedMonths, lockedQuarters, zones, nowMs, today })
+    // A snapshot that throws holds "Lock <month>" back (lockItems: no snapshot, not ready), as a failed
+    // quarter read does below; it never fails the list.
     const snapshots = candidates.month
-      ? await Promise.all(candidates.month.plans.map((plan) => monthSnapshot(db, plan, `${candidates.month.period}-01`, {
-        versions, inputs: rows, results: monthRows, zones,
-      })))
+      ? await Promise.all(candidates.month.plans.map(async (plan) => {
+        try {
+          return await monthSnapshot(db, plan, `${candidates.month.period}-01`, { versions, inputs: rows, results: monthRows, zones })
+        } catch (err) {
+          logError('incentive-needs-you', 'month snapshot failed', { err, plan_id: plan.id })
+          return null
+        }
+      }))
       : []
     // The quarter scored as its lock will score it, only once its months are locked (lockCandidates).
     // A read that fails holds the lock back (the lock would refuse it too); it never fails the list.
