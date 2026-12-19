@@ -7,6 +7,10 @@
 // lapsed, the send route surfaces the error and we show it.
 //
 // Loading the thread resets unread_count server-side (the GET does it).
+//
+// Who the thread is assigned to sits in the follow-up strip
+// (components/AssignControl, MOBILE-INBOX.1), the same control as the
+// WhatsApp and Mail threads; tapping it opens the sheet that changes it.
 
 import { useEffect, useState, useCallback, useRef } from 'react'
 import {
@@ -30,10 +34,11 @@ import MessageBubble from '../../../components/MessageBubble'
 import ThreadApprovalCard from '../../../components/ThreadApprovalCard'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import ThreadFollowupBar from '../../../components/ThreadFollowupBar'
+import AssignControl from '../../../components/AssignControl'
 
 export default function InstagramConversation() {
   const { conversationId } = useLocalSearchParams()
-  const { activeLocation } = useAuth()
+  const { activeLocation, profile } = useAuth()
   const headerHeight = useHeaderHeight()
   const insets = useSafeAreaInsets()
   const [conv, setConv] = useState(null)
@@ -217,6 +222,16 @@ export default function InstagramConversation() {
             zone={zoneOfLocationRow(activeLocation)}
             snooze={body => snoozeConversation(conversationId, body, activeLocation?.id)}
             onChanged={refresh}
+            owner={conv ? (
+              <AssignControl
+                channel="instagram"
+                conversationId={conversationId}
+                locationId={activeLocation?.id}
+                assignedTo={conv.assigned_to || null}
+                viewerId={profile?.id || null}
+                onChanged={refresh}
+              />
+            ) : null}
           />
 
           {needsMiaHelp(conv) && (

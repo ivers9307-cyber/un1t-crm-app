@@ -11,6 +11,10 @@
 //     canForwardMessage is the rule, and the route 400s it besides.
 //   • The header strip leads with the SUBJECT, then the status + account
 //     chips, then the server's own audience derivation ("On this thread: …").
+//   • MOBILE-INBOX.1 — the owner chip ("Unassigned", "You" or a first name)
+//     sits with those chips and opens the assign sheet
+//     (components/AssignControl), the same control as the WhatsApp and
+//     Instagram threads. Not on a merged-away thread, which takes no owner.
 //   • MAIL-REFINE.1 §02 — the thread is FLAT EMAIL, not chat: full-width
 //     messages with hairlines, one header row (avatar · sender · address ·
 //     time), no bubbles and no right-alignment (outbound = the dark "me"
@@ -129,6 +133,7 @@ import {
 } from '../../../lib/mail-relate'
 import { canForwardMessage, newestForwardableMessage } from '../../../lib/mail-forward'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import AssignControl from '../../../components/AssignControl'
 import EmailBody, { openHref } from '../../../components/mail/EmailBody'
 import { splitTextLinks, linkLabel } from '../../../lib/mail-blocks'
 import { readableText } from 'shared/mail-entities'
@@ -1453,6 +1458,24 @@ export default function EmailConversation() {
                   <Ionicons name="link-outline" size={10} color="#1D4ED8" style={{ marginRight: 3 }} />
                   <Text className="text-[10px] font-semibold text-blue-700">{nudge.chip}</Text>
                 </Pressable>
+              ) : null}
+              {/* MOBILE-INBOX.1 — who owns this conversation, and the sheet
+                  that changes it (the WhatsApp and Instagram threads use the
+                  same control). The route already names the owner, so the
+                  chip costs no request. A merged-away conversation takes no
+                  owner (the route answers 409), so it shows none. */}
+              {conversation && !tombstone ? (
+                <AssignControl
+                  variant="chip"
+                  className="mr-1.5"
+                  channel="mail"
+                  conversationId={conversationId}
+                  locationId={activeLocation?.id}
+                  assignedTo={conversation.assigned_to || null}
+                  assigneeName={conversation.assignee_name || null}
+                  viewerId={profile?.id || null}
+                  onChanged={() => refresh({ quiet: true })}
+                />
               ) : null}
               <View className="flex-1" />
               <Pressable

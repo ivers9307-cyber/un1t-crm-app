@@ -2,15 +2,25 @@
 //
 // List reads happen direct against Supabase (RLS enforces per-location
 // scoping). The thread itself (getThread) and everything that talks to
-// Meta — send, template, block, react, card-set carousel, booking Flow
-// — goes through the existing /api/whatsapp/* routes, which accept our
-// mobile Bearer JWT (getCurrentUser) and own the 24-hour window check +
-// Meta Graph API calls.
+// Meta — send, template, photo or PDF, block, react, card-set carousel,
+// booking Flow — goes through the existing /api/whatsapp/* routes, which
+// accept our mobile Bearer JWT (getCurrentUser) and own the 24-hour window
+// check + Meta Graph API calls.
+//
+// One call puts bytes somewhere other than a route: sendAttachment uploads
+// the picked file straight to the private whatsapp-media bucket, against a
+// slot and token the sign route minted (the bucket has no client policy, so
+// the token is the only way in). Who owns a thread is in ./inbox-assign.
 
 import { supabase } from './supabase'
 import { api } from './api'
+import { mimeResolver, readPickedFiles, withTimeout } from './upload-slots'
+import {
+  WA_ATTACHMENT_EXT_MIME, WA_CAPTION_MAX, judgeWaAttachment, judgePickedWaAttachment,
+} from './wa-attachment-rules'
 import { ACTIVE_SET_LIMIT, ACTIVE_SET_OR, mergeActiveSet } from 'shared/inbox-active-set'
 import { DEFAULT_FOLLOWUP_CFG } from 'shared/inbox-queues'
+import { WHATSAPP_MEDIA_BUCKET } from 'shared/whatsapp-media'
 
 // Every column the row, the queue rules (shared/inbox-queues) and the row text
 // (shared/inbox-row-text) read, named: never `*`, never a `profiles` embed, never
@@ -124,6 +134,177 @@ export function sendTemplate(conversationId, payload, locationId) {
     locationId,
     body: payload,
   })
+}
+
+// ── MOBILE-INBOX.1 — a photo or a PDF ───────────────────────────────────────
+//
+// The web inbox's three steps (src/lib/wa-outbound-attachment.js), from the
+// phone: the sign route judges the declared file and mints a slot under the
+// CONVERSATION's studio; the bytes go straight to Storage (Vercel refuses a
+// body over ~4.5 MB before a route runs); the send route re-judges what
+// Storage holds, mints Meta's link itself and sends. JPEG or PNG up to 5 MB,
+// PDF up to 16 MB, only while the 24-hour window is open.
+//
+// Three rules, the first two from ./upload-slots:
+//   1. It never throws: every failure is an envelope, so the sheet's spinner
+//      always clears.
+//   2. Every step is time-boxed (withTimeout). A timer frees the screen; it
+//      does not cancel the request.
+//   3. It says what the customer got. Before the send request leaves, a
+//      failure means nothing was sent, and the text says so. Once it has left,
+//      only the route's own refusal means that. No answer at all (a dropped
+//      connection, a timer, a 5xx page) is `unconfirmed: true`: the message may
+//      be with the customer, so the text sends the person to the thread first
+//      and never says "not sent".
+
+/** The type of a picked file: the picker's own word, else the file name's. */
+export const resolveWaAttachmentMime = mimeResolver(WA_ATTACHMENT_EXT_MIME, '')
+
+// Staff-facing text. Plain words, no em-dashes (the server file's rule).
+export const WA_ATTACH_TEXT = Object.freeze({
+  noFile: 'Pick a photo or PDF to send.',
+  unreadable: 'Could not read the file on this phone, so nothing was sent. Pick it again.',
+  signFailed: 'Could not start the upload, so nothing was sent. Try again.',
+  offline: 'Could not reach the server, so nothing was sent. Check your connection and try again.',
+  uploadFailed: 'The file did not upload, so nothing was sent. Try again.',
+  beforeSend: 'Something went wrong before the file was sent, so nothing was sent. Try again.',
+  refused: 'The file was not sent. Try again.',
+  unconfirmed: 'The file was uploaded, but the app did not hear back, so it may or may not have been sent. Check the conversation before sending it again.',
+})
+
+const NOTHING_SENT = 'Nothing was sent.'
+const saysNothingSent = (text) => /nothing was sent|not sent/i.test(String(text || ''))
+
+/**
+ * The route's refusal, made to say plainly that the customer got nothing. A
+ * sentence that already says so is left alone.
+ */
+export function nothingSentText(error, fallback = WA_ATTACH_TEXT.refused) {
+  const text = String(error || '').trim()
+  if (!text) return fallback
+  return saysNothingSent(text) ? text : `${NOTHING_SENT} ${text}`
+}
+
+/**
+ * Read the send route's answer. Success passes through unchanged (`warnings`
+ * included: the customer has the file but a later write failed). A 4xx is the
+ * route refusing, and nothing was sent. Anything else is not an answer about
+ * the message: api() minted it (`transport`), or it is a 5xx that does not say
+ * what happened to the send.
+ */
+export function readAttachmentSendAnswer(res) {
+  if (res?.success === true) return res
+  const status = Number(res?.status)
+  const routeSpoke = !!res && res.transport !== true && typeof res.error === 'string' && res.error.trim() !== ''
+  const refused = routeSpoke && ((status >= 400 && status < 500) || saysNothingSent(res.error))
+  if (!refused) return { success: false, stage: 'send', unconfirmed: true, error: WA_ATTACH_TEXT.unconfirmed }
+  return {
+    success: false,
+    stage: 'send',
+    error: nothingSentText(res.error),
+    ...(res.window_expired ? { window_expired: true } : {}),
+  }
+}
+
+/**
+ * Send a picked photo or PDF in a conversation: sign, upload, send.
+ *
+ * @param {string} conversationId
+ * @param {{ file: { uri: string, name?: string, mimeType?: string|null, size?: number }, caption?: string,
+ *           onStage?: (stage: 'preparing'|'uploading'|'sending') => void }} what
+ *   `file` is a picker asset in the shape ./wa-attachment-rules pickedPhoto /
+ *   pickedPdf make. `onStage` is told each step as it starts.
+ * @param {string} [locationId] the conversation's studio (threadLocationId)
+ * @returns {Promise<object>} sendText's envelope: `{ success: true, messageId,
+ *   warnings? }`, or `{ success: false, error, stage, unconfirmed?, window_expired? }`.
+ */
+export async function sendAttachment(conversationId, { file, caption, onStage } = {}, locationId) {
+  // A listener that throws must never fail a send, or be taken for one.
+  const tell = (step) => { try { onStage?.(step) } catch { /* the listener's own problem */ } }
+  let stage = 'check'
+  try {
+    if (!conversationId || !file?.uri) return { success: false, stage, error: WA_ATTACH_TEXT.noFile }
+
+    // 1. The type (and the size, when the picker gave one), before the file is
+    //    read: a HEIC or a 30 MB scan is refused in the server's words here.
+    const givenName = String(file.name || '').trim()
+    const mime = resolveWaAttachmentMime(givenName, file.mimeType)
+    const early = judgePickedWaAttachment({ mime, size: file.size })
+    if (!early.ok) return { success: false, stage, error: early.error }
+
+    // 2. The bytes, as an ArrayBuffer: a Blob uploads ZERO bytes on React
+    //    Native (./upload-bytes). The size judged and declared is the size read.
+    stage = 'read'
+    tell('preparing')
+    const read = await withTimeout(
+      readPickedFiles([{ uri: file.uri, name: givenName || 'file', mimeType: mime }], { label: 'file' }),
+      'Reading the file',
+    )
+    if (!read.ok) return { success: false, stage, error: WA_ATTACH_TEXT.unreadable }
+    const picked = read.files[0]
+    const size = picked.bytes.byteLength
+    const judged = judgeWaAttachment({ mime: picked.mime, size })
+    if (!judged.ok) return { success: false, stage: 'check', error: judged.error }
+    const fileName = (givenName || (judged.kind === 'document' ? 'document.pdf' : 'photo.jpg')).slice(0, 300)
+
+    // 3. A slot under the conversation's studio. The route judges the file and
+    //    the window again; its refusal is shown in its own words.
+    stage = 'sign'
+    const sign = await withTimeout(api(`/api/whatsapp/conversations/${conversationId}/attachments/sign`, {
+      method: 'POST',
+      locationId,
+      body: { file_name: fileName, mime: judged.contentType, size },
+    }), 'Preparing the upload')
+    if (!sign?.success || !sign.data?.path || !sign.data?.token) {
+      // The route's own words when it refused; never api()'s "HTTP 502".
+      const routeSpoke = !!sign && sign.transport !== true && typeof sign.error === 'string'
+        && sign.error.trim() !== '' && !/^HTTP \d+$/.test(sign.error)
+      return {
+        success: false,
+        stage,
+        error: routeSpoke ? sign.error : (sign?.transport ? WA_ATTACH_TEXT.offline : WA_ATTACH_TEXT.signFailed),
+        ...(sign?.window_expired ? { window_expired: true } : {}),
+      }
+    }
+
+    // 4. Phone to Storage. The stored type must be the one the slot was minted
+    //    for, or the send route refuses it as a mismatch.
+    stage = 'upload'
+    tell('uploading')
+    const uploaded = await withTimeout(
+      supabase.storage
+        .from(WHATSAPP_MEDIA_BUCKET)
+        .uploadToSignedUrl(sign.data.path, sign.data.token, picked.bytes, { contentType: sign.data.content_type || judged.contentType }),
+      'Uploading the file',
+    )
+    if (uploaded?.error) {
+      const why = String(uploaded.error.message || '').trim()
+      return { success: false, stage, error: why ? `${WA_ATTACH_TEXT.uploadFailed} (${why})` : WA_ATTACH_TEXT.uploadFailed }
+    }
+
+    // 5. The send. From here a failure is no longer "nothing was sent" unless
+    //    the route says so.
+    const body = { type: sign.data.kind || judged.kind, attachment_path: sign.data.path, file_name: fileName }
+    const text = String(caption || '').trim().slice(0, WA_CAPTION_MAX)
+    if (text) body.caption = text
+    stage = 'send'
+    tell('sending')
+    const sent = await withTimeout(api(`/api/whatsapp/conversations/${conversationId}/send`, {
+      method: 'POST',
+      locationId,
+      body,
+    }), 'Sending the file')
+    return readAttachmentSendAnswer(sent)
+  } catch (err) {
+    // A timer that ran out, or a throw nothing above expected.
+    if (stage === 'send') return { success: false, stage, unconfirmed: true, error: WA_ATTACH_TEXT.unconfirmed }
+    const timedOut = / timed out$/.test(String(err?.message || ''))
+    return {
+      success: false,
+      stage,
+      error: timedOut ? `${err.message}, so nothing was sent. Try again.` : WA_ATTACH_TEXT.beforeSend,
+    }
+  }
 }
 
 // WA-BLOCK — block/unblock the sender at Meta (Block API); the route

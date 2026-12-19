@@ -14,13 +14,22 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-vi.mock('./api', () => ({ api: vi.fn() }))
-vi.mock('./supabase', () => ({ supabase: { from: vi.fn() } }))
+vi.mock('./api', () => ({ api: vi.fn(), authHeaders: vi.fn(), API_BASE: 'https://crm.example.test' }))
+vi.mock('./supabase', () => ({ supabase: { from: vi.fn(), storage: { from: vi.fn() } } }))
+// The native file read (expo-file-system) never loads under vitest.
+vi.mock('./upload-bytes', () => ({ readFileAsArrayBuffer: vi.fn() }))
 
 import { api } from './api'
 import { supabase } from './supabase'
+import { readFileAsArrayBuffer } from './upload-bytes'
+import { STEP_TIMEOUT_MS } from './upload-slots'
+import { WA_ATTACHMENT_TEXT } from './wa-attachment-rules'
 import { ACTIVE_SET_LIMIT, ACTIVE_SET_OR } from 'shared/inbox-active-set'
-import { listConversations, listTemplates, sendTemplate, getInboxConfig, snoozeConversation } from './whatsapp-api'
+import { WHATSAPP_MEDIA_BUCKET } from 'shared/whatsapp-media'
+import {
+  listConversations, listTemplates, sendTemplate, getInboxConfig, snoozeConversation,
+  sendAttachment, readAttachmentSendAnswer, nothingSentText, resolveWaAttachmentMime, WA_ATTACH_TEXT,
+} from './whatsapp-api'
 
 const LOC = '11111111-1111-1111-1111-111111111111'
 const CONV = '22222222-2222-2222-2222-222222222222'
@@ -218,5 +227,283 @@ describe('snoozeConversation', () => {
     const body = { until: '2026-11-26T09:00:00.000Z', seen_last_message_at: null }
     await snoozeConversation(CONV, body, LOC)
     expect(api).toHaveBeenCalledWith(`/api/whatsapp/conversations/${CONV}/snooze`, { method: 'POST', locationId: LOC, body })
+  })
+})
+
+// MOBILE-INBOX.1 — a photo or a PDF from the phone: sign, upload, send.
+describe('sendAttachment', () => {
+  const MB = 1024 * 1024
+  const SIGN = `/api/whatsapp/conversations/${CONV}/attachments/sign`
+  const SEND = `/api/whatsapp/conversations/${CONV}/send`
+  const SLOT = `${LOC}/outbound/${CONV}/33333333-3333-4333-8333-333333333333.jpg`
+  const PHOTO = { uri: 'file:///cache/photo.jpg', name: 'photo.jpg', mimeType: 'image/jpeg', size: 2048 }
+  const PDF = { uri: 'file:///cache/timetable.pdf', name: 'timetable.pdf', mimeType: 'application/pdf', size: 4096 }
+  let uploadToSignedUrl
+
+  // api() answers by path, so a test names only the step it is about.
+  function answer({ sign, send } = {}) {
+    api.mockImplementation(async (path) => {
+      if (path === SIGN) return sign ?? { success: true, data: { path: SLOT, token: 'tok', content_type: 'image/jpeg', kind: 'image' } }
+      if (path === SEND) return send ?? { success: true, messageId: 'wamid.1' }
+      throw new Error(`unexpected call ${path}`)
+    })
+  }
+  const callsTo = (path) => api.mock.calls.filter((c) => c[0] === path)
+
+  beforeEach(() => {
+    uploadToSignedUrl = vi.fn(async () => ({ data: { path: SLOT }, error: null }))
+    supabase.storage.from.mockReturnValue({ uploadToSignedUrl })
+    readFileAsArrayBuffer.mockResolvedValue(new ArrayBuffer(2048))
+    answer()
+  })
+
+  it('signs the file it read, uploads its bytes to the minted slot, then sends that slot', async () => {
+    const res = await sendAttachment(CONV, { file: PHOTO, caption: '  Tonight at 6  ' }, LOC)
+
+    expect(res).toEqual({ success: true, messageId: 'wamid.1' })
+    // Sign: the size is the size READ, at the conversation's studio.
+    expect(callsTo(SIGN)).toEqual([[SIGN, {
+      method: 'POST', locationId: LOC, body: { file_name: 'photo.jpg', mime: 'image/jpeg', size: 2048 },
+    }]])
+    // Upload: an ArrayBuffer (a Blob stores zero bytes on React Native), to
+    // the shared bucket name, with the type the slot was minted for.
+    expect(supabase.storage.from).toHaveBeenCalledWith(WHATSAPP_MEDIA_BUCKET)
+    expect(uploadToSignedUrl).toHaveBeenCalledTimes(1)
+    const [path, token, bytes, opts] = uploadToSignedUrl.mock.calls[0]
+    expect([path, token, opts]).toEqual([SLOT, 'tok', { contentType: 'image/jpeg' }])
+    expect(bytes).toBeInstanceOf(ArrayBuffer)
+    expect(bytes.byteLength).toBe(2048)
+    // Send: the kind the sign route answered, the slot, the trimmed caption.
+    expect(callsTo(SEND)).toEqual([[SEND, {
+      method: 'POST', locationId: LOC,
+      body: { type: 'image', attachment_path: SLOT, file_name: 'photo.jpg', caption: 'Tonight at 6' },
+    }]])
+    // The order is the flow: nothing is sent before the bytes are stored.
+    expect(api.mock.invocationCallOrder[0]).toBeLessThan(uploadToSignedUrl.mock.invocationCallOrder[0])
+    expect(uploadToSignedUrl.mock.invocationCallOrder[0]).toBeLessThan(api.mock.invocationCallOrder[1])
+  })
+
+  it('sends a PDF as a document with its own name, and no caption key when none was typed', async () => {
+    const slot = SLOT.replace('.jpg', '.pdf')
+    answer({ sign: { success: true, data: { path: slot, token: 'tok', content_type: 'application/pdf', kind: 'document' } } })
+    await sendAttachment(CONV, { file: PDF, caption: '   ' }, LOC)
+    expect(uploadToSignedUrl.mock.calls[0][3]).toEqual({ contentType: 'application/pdf' })
+    expect(callsTo(SEND)[0][1].body).toEqual({ type: 'document', attachment_path: slot, file_name: 'timetable.pdf' })
+  })
+
+  it('holds a caption to the route limit of 1,024 characters', async () => {
+    await sendAttachment(CONV, { file: PHOTO, caption: 'x'.repeat(1500) }, LOC)
+    expect(callsTo(SEND)[0][1].body.caption).toHaveLength(1024)
+  })
+
+  it('passes the send route\'s warnings through: the customer has the file', async () => {
+    const warnings = ['Sent to the customer, but it could not be saved to this thread. Do not send it again.']
+    answer({ send: { success: true, messageId: 'wamid.2', warnings } })
+    expect(await sendAttachment(CONV, { file: PHOTO }, LOC)).toEqual({ success: true, messageId: 'wamid.2', warnings })
+  })
+
+  it('tells the listener each step, and a listener that throws fails nothing', async () => {
+    const stages = []
+    await sendAttachment(CONV, { file: PHOTO, onStage: (s) => stages.push(s) }, LOC)
+    expect(stages).toEqual(['preparing', 'uploading', 'sending'])
+    const res = await sendAttachment(CONV, { file: PHOTO, onStage: () => { throw new Error('listener') } }, LOC)
+    expect(res.success).toBe(true)
+  })
+
+  describe('refused on the phone, in the server\'s words, before anything is read or uploaded', () => {
+    const untouched = () => {
+      expect(readFileAsArrayBuffer).not.toHaveBeenCalled()
+      expect(api).not.toHaveBeenCalled()
+      expect(uploadToSignedUrl).not.toHaveBeenCalled()
+    }
+
+    it('a HEIC (an iPhone original the picker did not re-encode)', async () => {
+      const res = await sendAttachment(CONV, { file: { ...PHOTO, name: 'IMG_1.HEIC', mimeType: 'image/heic' } }, LOC)
+      expect(res).toEqual({ success: false, stage: 'check', error: WA_ATTACHMENT_TEXT.type })
+      untouched()
+    })
+
+    it('a file with no type and no known extension', async () => {
+      const res = await sendAttachment(CONV, { file: { uri: 'file:///cache/thing', name: 'thing' } }, LOC)
+      expect(res.error).toBe(WA_ATTACHMENT_TEXT.type)
+      untouched()
+    })
+
+    it('a photo the picker says is over 5 MB, and a PDF over 16 MB', async () => {
+      expect((await sendAttachment(CONV, { file: { ...PHOTO, size: 5 * MB + 1 } }, LOC)).error).toBe(WA_ATTACHMENT_TEXT.imageTooBig)
+      expect((await sendAttachment(CONV, { file: { ...PDF, size: 16 * MB + 1 } }, LOC)).error).toBe(WA_ATTACHMENT_TEXT.documentTooBig)
+      untouched()
+    })
+
+    it('no file at all', async () => {
+      expect(await sendAttachment(CONV, {}, LOC)).toEqual({ success: false, stage: 'check', error: WA_ATTACH_TEXT.noFile })
+      expect(await sendAttachment(CONV, undefined, LOC)).toEqual({ success: false, stage: 'check', error: WA_ATTACH_TEXT.noFile })
+      untouched()
+    })
+  })
+
+  it('judges the size it READ when the picker reported none, before signing', async () => {
+    readFileAsArrayBuffer.mockResolvedValue(new ArrayBuffer(5 * MB + 1))
+    const res = await sendAttachment(CONV, { file: { ...PHOTO, size: 0 } }, LOC)
+    expect(res).toEqual({ success: false, stage: 'check', error: WA_ATTACHMENT_TEXT.imageTooBig })
+    expect(api).not.toHaveBeenCalled()
+  })
+
+  it('reads the type from the name when the picker gave none', async () => {
+    await sendAttachment(CONV, { file: { uri: PHOTO.uri, name: 'scan.PNG' } }, LOC)
+    expect(callsTo(SIGN)[0][1].body.mime).toBe('image/png')
+    // What pickedPdf hands over for a provider that said "octet-stream".
+    expect(resolveWaAttachmentMime('Timetable.pdf', null)).toBe('application/pdf')
+    expect(resolveWaAttachmentMime('Scan', null)).toBe('')
+    expect(resolveWaAttachmentMime('IMG_1.HEIC', 'image/jpeg')).toBe('image/jpeg') // the picker's word wins over a stale name
+    expect(resolveWaAttachmentMime('notes.txt', null)).toBe('')
+  })
+
+  it('a file that cannot be read, or reads back empty, says nothing was sent and uploads nothing', async () => {
+    readFileAsArrayBuffer.mockRejectedValueOnce(new Error('ENOENT'))
+    expect(await sendAttachment(CONV, { file: PHOTO }, LOC)).toEqual({ success: false, stage: 'read', error: WA_ATTACH_TEXT.unreadable })
+    readFileAsArrayBuffer.mockResolvedValueOnce(new ArrayBuffer(0))
+    expect(await sendAttachment(CONV, { file: PHOTO }, LOC)).toEqual({ success: false, stage: 'read', error: WA_ATTACH_TEXT.unreadable })
+    expect(api).not.toHaveBeenCalled()
+    expect(WA_ATTACH_TEXT.unreadable).toMatch(/nothing was sent/)
+  })
+
+  describe('the sign route refuses', () => {
+    it('shows the route\'s own words and stops: no upload, no send', async () => {
+      answer({ sign: { success: false, status: 400, error: WA_ATTACHMENT_TEXT.imageTooBig } })
+      const res = await sendAttachment(CONV, { file: PHOTO }, LOC)
+      expect(res).toEqual({ success: false, stage: 'sign', error: WA_ATTACHMENT_TEXT.imageTooBig })
+      expect(uploadToSignedUrl).not.toHaveBeenCalled()
+      expect(callsTo(SEND)).toEqual([])
+    })
+
+    it('carries window_expired, so the screen can reload the thread', async () => {
+      answer({ sign: { success: false, status: 400, error: WA_ATTACHMENT_TEXT.windowClosed, window_expired: true } })
+      expect(await sendAttachment(CONV, { file: PHOTO }, LOC)).toEqual({
+        success: false, stage: 'sign', error: WA_ATTACHMENT_TEXT.windowClosed, window_expired: true,
+      })
+    })
+
+    it('a dropped connection or a bare status is said in plain words, with "nothing was sent"', async () => {
+      answer({ sign: { success: false, transport: true, error: 'Network error: Network request failed' } })
+      expect((await sendAttachment(CONV, { file: PHOTO }, LOC)).error).toBe(WA_ATTACH_TEXT.offline)
+      answer({ sign: { success: false, status: 502, error: 'HTTP 502' } })
+      expect((await sendAttachment(CONV, { file: PHOTO }, LOC)).error).toBe(WA_ATTACH_TEXT.signFailed)
+      answer({ sign: { success: true, data: { path: SLOT } } }) // no token: not a slot
+      expect((await sendAttachment(CONV, { file: PHOTO }, LOC)).error).toBe(WA_ATTACH_TEXT.signFailed)
+      for (const text of [WA_ATTACH_TEXT.offline, WA_ATTACH_TEXT.signFailed]) expect(text).toMatch(/nothing was sent/)
+      expect(uploadToSignedUrl).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('the upload fails', () => {
+    it('says nothing was sent, with Storage\'s reason, and never calls the send route', async () => {
+      uploadToSignedUrl.mockResolvedValueOnce({ data: null, error: { message: 'The resource already exists' } })
+      const res = await sendAttachment(CONV, { file: PHOTO }, LOC)
+      expect(res).toEqual({ success: false, stage: 'upload', error: `${WA_ATTACH_TEXT.uploadFailed} (The resource already exists)` })
+      expect(res.error).toMatch(/nothing was sent/)
+      expect(callsTo(SEND)).toEqual([])
+    })
+
+    it('a throw from the Storage client is an envelope too', async () => {
+      uploadToSignedUrl.mockRejectedValueOnce(new Error('boom'))
+      const res = await sendAttachment(CONV, { file: PHOTO }, LOC)
+      expect(res).toEqual({ success: false, stage: 'upload', error: WA_ATTACH_TEXT.beforeSend })
+      expect(callsTo(SEND)).toEqual([])
+    })
+  })
+
+  describe('after the upload: the send route', () => {
+    it('a refusal says plainly that nothing was sent, then the route\'s reason', async () => {
+      answer({ send: { success: false, status: 400, error: 'Could not send the message. Try again. (Meta code 131053)' } })
+      expect(await sendAttachment(CONV, { file: PHOTO }, LOC)).toEqual({
+        success: false, stage: 'send', error: 'Nothing was sent. Could not send the message. Try again. (Meta code 131053)',
+      })
+    })
+
+    it('a refusal that already says so is not said twice, and window_expired is carried', async () => {
+      answer({ send: { success: false, status: 500, error: 'Could not check the uploaded file, so nothing was sent. Try again.' } })
+      expect((await sendAttachment(CONV, { file: PHOTO }, LOC)).error).toBe('Could not check the uploaded file, so nothing was sent. Try again.')
+      answer({ send: { success: false, status: 400, error: 'The 24-hour messaging window has expired.', window_expired: true } })
+      expect(await sendAttachment(CONV, { file: PHOTO }, LOC)).toEqual({
+        success: false, stage: 'send', error: 'Nothing was sent. The 24-hour messaging window has expired.', window_expired: true,
+      })
+    })
+
+    it('no answer is NOT "nothing was sent": the file may be with the customer', async () => {
+      const unconfirmed = { success: false, stage: 'send', unconfirmed: true, error: WA_ATTACH_TEXT.unconfirmed }
+      // A dropped connection after the request left.
+      answer({ send: { success: false, transport: true, error: 'Network error: Network request failed' } })
+      expect(await sendAttachment(CONV, { file: PHOTO }, LOC)).toEqual(unconfirmed)
+      // The platform's own 504 page, and the route's catch-all 500.
+      answer({ send: { success: false, transport: true, status: 504, error: 'Non-JSON response (504)' } })
+      expect(await sendAttachment(CONV, { file: PHOTO }, LOC)).toEqual(unconfirmed)
+      answer({ send: { success: false, status: 500, error: 'Something went wrong. Try again.' } })
+      expect(await sendAttachment(CONV, { file: PHOTO }, LOC)).toEqual(unconfirmed)
+      expect(WA_ATTACH_TEXT.unconfirmed).not.toMatch(/nothing was sent|not sent/i)
+      expect(WA_ATTACH_TEXT.unconfirmed).toMatch(/Check the conversation/)
+    })
+  })
+
+  describe('never throws, and no step hangs', () => {
+    it('an api() that breaks its promise never to throw is still an envelope', async () => {
+      api.mockImplementation(async () => { throw new Error('unexpected') })
+      await expect(sendAttachment(CONV, { file: PHOTO }, LOC)).resolves.toEqual({
+        success: false, stage: 'sign', error: WA_ATTACH_TEXT.beforeSend,
+      })
+    })
+
+    // A step that never settles: the timer answers for it.
+    async function stalled(run) {
+      vi.useFakeTimers()
+      try {
+        const settled = run()
+        await vi.advanceTimersByTimeAsync(STEP_TIMEOUT_MS + 1)
+        return await settled
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+    const never = () => new Promise(() => {})
+
+    it('a stalled sign or upload gives up saying nothing was sent', async () => {
+      api.mockImplementation((path) => (path === SIGN ? never() : Promise.resolve({ success: true })))
+      expect(await stalled(() => sendAttachment(CONV, { file: PHOTO }, LOC))).toEqual({
+        success: false, stage: 'sign', error: 'Preparing the upload timed out, so nothing was sent. Try again.',
+      })
+      answer()
+      uploadToSignedUrl.mockImplementationOnce(never)
+      expect(await stalled(() => sendAttachment(CONV, { file: PHOTO }, LOC))).toEqual({
+        success: false, stage: 'upload', error: 'Uploading the file timed out, so nothing was sent. Try again.',
+      })
+      expect(callsTo(SEND)).toEqual([])
+    })
+
+    it('a stalled send gives up as unconfirmed, never as "not sent"', async () => {
+      api.mockImplementation((path) => (path === SEND
+        ? never()
+        : Promise.resolve({ success: true, data: { path: SLOT, token: 'tok', content_type: 'image/jpeg', kind: 'image' } })))
+      expect(await stalled(() => sendAttachment(CONV, { file: PHOTO }, LOC))).toEqual({
+        success: false, stage: 'send', unconfirmed: true, error: WA_ATTACH_TEXT.unconfirmed,
+      })
+    })
+  })
+})
+
+describe('readAttachmentSendAnswer / nothingSentText', () => {
+  it('a 4xx is the route refusing; a 5xx is a refusal only when it says nothing was sent', () => {
+    expect(readAttachmentSendAnswer({ success: false, status: 409, error: 'This studio has no WhatsApp number switched on.' }))
+      .toEqual({ success: false, stage: 'send', error: 'Nothing was sent. This studio has no WhatsApp number switched on.' })
+    expect(readAttachmentSendAnswer({ success: false, status: 500, error: 'Could not prepare the file for WhatsApp, so nothing was sent. Try again.' }).unconfirmed)
+      .toBeUndefined()
+    for (const res of [undefined, null, {}, { success: false }, { success: false, status: 503, error: 'HTTP 503' }]) {
+      expect(readAttachmentSendAnswer(res)).toMatchObject({ success: false, unconfirmed: true })
+    }
+  })
+
+  it('prefixes once, and falls back when the route gave no words', () => {
+    expect(nothingSentText('Conversation not found')).toBe('Nothing was sent. Conversation not found')
+    expect(nothingSentText('Not sent. Add the sender as a contact first.')).toBe('Not sent. Add the sender as a contact first.')
+    expect(nothingSentText('')).toBe(WA_ATTACH_TEXT.refused)
   })
 })

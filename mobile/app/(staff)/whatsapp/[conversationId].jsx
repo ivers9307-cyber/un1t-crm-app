@@ -1,9 +1,15 @@
 // WhatsApp conversation thread — message list + composer.
 //
 // iOS Messages-style bubbles: inbound on the left in grey, outbound
-// on the right in white-on-blue. Sticky composer at the bottom; sends
-// either a text (when within the 24h window) or a template (anytime,
-// chosen from a sheet).
+// on the right in white-on-blue. Sticky composer at the bottom. Within
+// the 24h window it sends a text, a photo or a PDF (the paperclip:
+// components/WAAttachmentSheet), a card set or the booking Flow; a
+// template goes anytime, chosen from a sheet. Voice notes are not sent
+// from here: the server takes only JPEG, PNG and PDF.
+//
+// Who the thread is assigned to sits in the strip under the header
+// (components/AssignControl, MOBILE-INBOX.1); tapping it opens the sheet
+// that changes it.
 //
 // The thread loads via the web /api/whatsapp/conversations/[id] GET
 // (getThread) — one call for conversation + messages + booking-Flow
@@ -54,12 +60,14 @@ import {
 import MessageBubble from '../../../components/MessageBubble'
 import ThreadApprovalCard from '../../../components/ThreadApprovalCard'
 import ThreadFollowupBar from '../../../components/ThreadFollowupBar'
+import AssignControl from '../../../components/AssignControl'
+import WAAttachmentSheet from '../../../components/WAAttachmentSheet'
 
 export default function Conversation() {
   const { conversationId } = useLocalSearchParams()
   const router = useRouter()
   const { activeLocation } = useAuth()
-  const { locations } = useAuth()
+  const { locations, profile } = useAuth()
   const headerHeight = useHeaderHeight()
   const insets = useSafeAreaInsets()
   const [conv, setConv] = useState(null)
@@ -90,6 +98,9 @@ export default function Conversation() {
   // WA-BLOCK + C6 action state.
   const [blocking, setBlocking] = useState(false)
   const [reactingId, setReactingId] = useState(null)
+  // MOBILE-INBOX.1 — the photo / PDF sheet. It owns its own picking, caption
+  // and in-flight guard; the screen only opens it and hears how it ended.
+  const [showAttach, setShowAttach] = useState(false)
   const scrollRef = useRef(null)
   const sendingTplRef = useRef(false)
 
@@ -159,6 +170,24 @@ export default function Conversation() {
     // or a message missing from the thread gets sent twice.
     const notice = sendWarningsNotice(res)
     if (notice) Alert.alert(notice.title, notice.message)
+    refresh()
+  }
+
+  // MOBILE-INBOX.1 — the file reached the customer. `warnings` says a later
+  // write failed (the thread row, the conversation update), exactly as for a
+  // text: say so, or a file missing from the thread gets sent twice.
+  function attachmentSent(res) {
+    setShowAttach(false)
+    const notice = sendWarningsNotice(res)
+    if (notice) Alert.alert(notice.title, notice.message)
+    refresh()
+  }
+
+  // No answer came back from the send: the file may be with the customer.
+  // Close the sheet and reload, so the thread itself can be checked.
+  function attachmentUnconfirmed(res) {
+    setShowAttach(false)
+    Alert.alert('Check the conversation', res?.error || 'The file may or may not have been sent.')
     refresh()
   }
 
@@ -394,6 +423,16 @@ export default function Conversation() {
             zone={locationZoneResolver({ locations })(locationId)}
             snooze={body => snoozeConversation(conversationId, body, locationId)}
             onChanged={refresh}
+            owner={conv ? (
+              <AssignControl
+                channel="whatsapp"
+                conversationId={conversationId}
+                locationId={locationId}
+                assignedTo={conv.assigned_to || null}
+                viewerId={profile?.id || null}
+                onChanged={refresh}
+              />
+            ) : null}
           />
 
           {/* Agent handoff banner — Mia escalated this thread and is
@@ -508,10 +547,24 @@ export default function Conversation() {
             <View className="flex-row items-end">
               <Pressable
                 onPress={pickTemplate}
+                accessibilityRole="button"
+                accessibilityLabel="Send a template"
                 className="w-10 h-10 rounded-full bg-un1t-surface border border-un1t-border items-center justify-center mr-2 active:opacity-70"
               >
                 <Ionicons name="document-text-outline" size={18} color="#111827" />
               </Pressable>
+              {/* MOBILE-INBOX.1 — a photo or a PDF is a session message:
+                  the paperclip shows only while the 24h window is open. */}
+              {windowOpen && (
+                <Pressable
+                  onPress={() => setShowAttach(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Attach a photo or PDF"
+                  className="w-10 h-10 rounded-full bg-un1t-surface border border-un1t-border items-center justify-center mr-2 active:opacity-70"
+                >
+                  <Ionicons name="attach" size={20} color="#111827" />
+                </Pressable>
+              )}
               <TextInput
                 value={text}
                 onChangeText={setText}
@@ -525,6 +578,8 @@ export default function Conversation() {
               <Pressable
                 onPress={send}
                 disabled={!text.trim() || !windowOpen || sending}
+                accessibilityRole="button"
+                accessibilityLabel="Send message"
                 className={`w-10 h-10 rounded-full ml-2 items-center justify-center ${
                   text.trim() && windowOpen && !sending ? 'bg-blue-500' : 'bg-un1t-border'
                 }`}
@@ -649,6 +704,20 @@ export default function Conversation() {
                 )}
               </Pressable>
             </Pressable>
+          )}
+
+          {/* MOBILE-INBOX.1 — photo / PDF sheet. Mounted only while open, so
+              a closed sheet holds no picked file or caption. It stays up if
+              the window closes under it: its own error says why. */}
+          {showAttach && (
+            <WAAttachmentSheet
+              conversationId={conversationId}
+              locationId={locationId}
+              onClose={() => setShowAttach(false)}
+              onSent={attachmentSent}
+              onUnconfirmed={attachmentUnconfirmed}
+              onWindowClosed={refresh}
+            />
           )}
 
           {/* C4 — card-set picker (same sheet pattern as templates);

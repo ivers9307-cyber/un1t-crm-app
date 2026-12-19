@@ -8,6 +8,11 @@
 // (lib/inbox-followup.js); this file only draws it. Times are the studio's
 // (`zone`), never the phone's. The screen passes `snooze(body)` (its channel's
 // route) and `onChanged()` (refetch the thread).
+//
+// MOBILE-INBOX.1 — `owner` is the screen's <AssignControl /> (who the thread is
+// ASSIGNED to, and the sheet that changes it), drawn between the line and
+// Snooze. "Handled by" says who is answering (Mia or a person); the owner is
+// who gets paged. They are two facts and both are shown.
 
 import { useRef, useState } from 'react'
 import { View, Text, TextInput, Pressable, ActivityIndicator } from 'react-native'
@@ -17,7 +22,7 @@ import { snoozePresets, SNOOZE_NOTE_MAX } from 'shared/inbox-snooze'
 import { snoozeUntilLabel } from 'shared/inbox-row-text'
 import { snoozeStripMode, handledByLine, snoozeBody, snoozeOutcome } from '../lib/inbox-followup'
 
-export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChanged }) {
+export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChanged, owner = null }) {
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -56,12 +61,14 @@ export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChang
 
   const presets = open ? snoozePresets(Date.now(), zone) : []
   const noteText = conv.snooze_note ? ` · ${conv.snooze_note}` : ''
+  const canSnooze = mode !== 'snoozed' && !conv.resolved_at
 
   return (
     <View className="bg-un1t-bg border-b border-un1t-border px-4 py-2">
       <View className="flex-row items-center">
         <Text className="text-xs text-un1t-subtle flex-1" testID="handled-by-line">{handledByLine(conv, channel)}</Text>
-        {mode !== 'snoozed' && !conv.resolved_at && (
+        {owner ? <View className={canSnooze ? 'ml-2 mr-3' : 'ml-2'}>{owner}</View> : null}
+        {canSnooze && (
           <Pressable
             onPress={() => { setError(null); setOpen(true) }}
             accessibilityRole="button"
