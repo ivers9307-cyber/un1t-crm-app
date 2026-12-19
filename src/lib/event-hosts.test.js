@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest'
 import {
   resolvePaymentProvider,
   computeApplicationFeeCents,
+  bookingFeeCentsPerTicket,
   hostCanTakePayments,
 } from './event-hosts.js'
 
@@ -43,6 +44,20 @@ describe('computeApplicationFeeCents — €2/ticket booking fee', () => {
   it('never goes negative and floors fractional seat counts', () => {
     expect(computeApplicationFeeCents(host, -3)).toBe(0)
     expect(computeApplicationFeeCents(host, 2.9)).toBe(400)
+  })
+})
+
+// EVENTFEE.1 — what the public event page shows is the charge's own sum for one seat.
+describe('bookingFeeCentsPerTicket', () => {
+  it('is the application fee for one seat', () => {
+    const host = { payment_provider: 'stripe_connect', platform_fee_cents: 200 }
+    expect(bookingFeeCentsPerTicket(host)).toBe(computeApplicationFeeCents(host, 1))
+    expect(bookingFeeCentsPerTicket(host)).toBe(200)
+  })
+  it('is zero with no host, on the Revolut rail and with no fee set', () => {
+    expect(bookingFeeCentsPerTicket(null)).toBe(0)
+    expect(bookingFeeCentsPerTicket({ payment_provider: 'revolut', platform_fee_cents: 200 })).toBe(0)
+    expect(bookingFeeCentsPerTicket({ payment_provider: 'stripe_connect', platform_fee_cents: null })).toBe(0)
   })
 })
 
