@@ -1,14 +1,22 @@
 // GET /api/mobile/radar
 //
-// MOBILE-RADAR — read-only radar glance for the iOS app. Returns the
+// MOBILE-RADAR — the radar glance for the phone app. Returns the
 // churn radar SUMMARY only (headline counts + weekly trend +
-// outreach effectiveness) — never the scored member/contact lists. The
-// full triage dashboards (win-back, quarantine, cleanup) stay on web;
-// this endpoint backs a read-only More-tab screen.
+// outreach effectiveness) — never the scored member/contact lists, and it
+// writes nothing.
 //
 // Gated on the caller's MOBILE permission (permissions.mobile.churn_radar)
 // — separate from the web sidebar permission so an operator can grant the
 // phone glance without the desktop dashboard.
+//
+// MOBILE-RADAR.2 — the answer also says whether this person may act on the
+// radar from the phone: `data.canAct`, the WEB churn_radar permission at the
+// active studio, the same hasPermission() the web radar routes judge. It is a
+// hint for the screen and nothing else: when true the phone reads the member
+// list from GET /api/churn-radar and posts to /api/churn-radar/action, and
+// those routes judge every call themselves. A person with only the mobile key
+// gets canAct false and keeps the glance: no names, no actions. Win-back,
+// quarantine, the overdue tabs and the settings stay on web.
 //
 // CONTACTLOG.2 — the Lead Radar is retired (the board's "Not contacted"
 // filter replaces it). `lead` stays in the answer, always null, so a phone
@@ -23,7 +31,7 @@
 
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/with-auth'
-import { hasMobilePermission } from '@/lib/permissions'
+import { hasMobilePermission, hasPermission } from '@/lib/permissions'
 import { logError } from '@/lib/log'
 import { loadRadar } from '@/lib/churn-radar-data'
 import { radarAvailability } from '@/lib/radar-availability'
@@ -45,7 +53,10 @@ export const GET = withAuth({ permission: null, location: false }, async ({ user
     return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 })
   }
 
-  const data = { churn: null, lead: null }
+  // MOBILE-RADAR.2 — the web permission, at the active studio, exactly as
+  // GET /api/churn-radar and POST /api/churn-radar/action ask it. Never the
+  // mobile key: that one grants the glance only.
+  const data = { churn: null, lead: null, canAct: hasPermission(user, 'churn_radar') }
 
   // UN1TRADAR.1 — a source without membership data: both sections stay null
   // (the screen already hides a null section). Asked once; an unreadable

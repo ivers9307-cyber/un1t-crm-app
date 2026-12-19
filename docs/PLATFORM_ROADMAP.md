@@ -136,8 +136,12 @@ and pay conversations.
 ### Platform
 
 **18 · Mobile radar quick-actions** — improvement — impact 3, effort 2
-Add the one-click outreach (#1) to the read-only mobile radar so coaches
+Add the one-click outreach (#1) to the mobile radar so coaches
 can act on at-risk members from the gym floor.
+Built as MOBILE-RADAR.2 (Dec 2026): a person with the web Churn Radar
+permission sees the at-risk members on the phone's Radar screen and can
+send a WhatsApp template, mark contacted, create a follow-up task, send a
+payment reminder or snooze.
 
 **19 · Unified contact comms timeline** — improvement — impact 3, effort 3
 One per-contact view merging every email, SMS and WhatsApp exchange into

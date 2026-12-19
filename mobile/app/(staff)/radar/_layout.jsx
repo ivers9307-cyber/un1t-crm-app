@@ -1,7 +1,8 @@
-// MOBILE-RADAR — radar glance stack. Single screen.
+// MOBILE-RADAR — radar stack. Single screen: the glance, and for a person
+// who may act on the web radar, the at-risk members (MOBILE-RADAR.2).
 //
 // Lives outside (tabs) so the bottom tab bar hides here — the radar
-// glance is reached from More, not a primary tab.
+// is reached from More, not a primary tab.
 
 import { Stack } from 'expo-router'
 

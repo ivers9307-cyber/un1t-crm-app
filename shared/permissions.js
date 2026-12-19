@@ -625,15 +625,18 @@ export const MOBILE_PERMISSIONS = Object.freeze([
   // bookings still get created on the web (Calendly hub).
   { key: 'bookings',           label: 'Bookings (today/tomorrow)', hint: "Operator view of today's and tomorrow's bookings",            webEquivalent: 'bookings' },
   { key: 'time_off',           label: 'Time Off Requests',        hint: 'Submit and view leave requests (the mobile Request-time-off button + form). Distinct from `schedule`, which only shows the roster.',  webEquivalent: 'schedule' },
-  // MOBILE-RADAR — read-only glance mirrors of the web radars. The
-  // full triage dashboards (scoring, win-back, quarantine/cleanup)
-  // stay desktop-only; mobile gets a headline-numbers + weekly-trend
-  // view reached from the More tab. Separate .mobile toggle so an
-  // operator can grant the phone glance independently of the desktop
-  // dashboard. Owner + head_coach by default, mirroring the web
-  // churn_radar permission; webEquivalent links them
-  // for the parity linter.
-  { key: 'churn_radar',        label: 'Churn Radar (glance)',     hint: 'Read-only at-risk member summary — counts + weekly trend. Triage stays on web.', webEquivalent: 'churn_radar' },
+  // MOBILE-RADAR — the phone's Radar screen, reached from the More tab.
+  // This toggle grants the GLANCE: headline numbers and the weekly
+  // trend, with no member named. Separate .mobile toggle so an operator
+  // can grant the phone glance independently of the desktop dashboard.
+  // Owner + head_coach by default, mirroring the web churn_radar
+  // permission; webEquivalent links them for the parity linter.
+  // MOBILE-RADAR.2: the at-risk members and their actions on that screen
+  // are NOT granted here. They need the WEB churn_radar permission at
+  // the studio, exactly as on the web (GET /api/mobile/radar answers
+  // `canAct`, and the web radar routes judge each call). Win-backs, the
+  // overdue list, quarantine and settings stay desktop-only.
+  { key: 'churn_radar',        label: 'Churn Radar (glance)',     hint: 'At-risk member summary on the phone: counts and weekly trend. The member list and its actions also need the web Churn Radar permission.', webEquivalent: 'churn_radar' },
   // MOBILE-PERMS — personal / self-service surfaces that previously had
   // NO per-user toggle (gated only by employment_type, or universal-by-
   // design). Each now has an admin toggle so a studio can hide it per

@@ -24,7 +24,8 @@ describe('/api/mobile/radar availability', () => {
   it('mobile radar returns churn:null and lead:null at a source without memberships', async () => {
     radarAvailability.mockResolvedValue({ available: false, source: 'un1t_online', dataAsOf: null })
     const body = await (await GET()).json()
-    expect(body).toEqual({ success: true, data: { churn: null, lead: null } })
+    // canAct (MOBILE-RADAR.2): this caller has no role, so no web churn_radar
+    expect(body).toEqual({ success: true, data: { churn: null, lead: null, canAct: false } })
     expect(loadRadar).not.toHaveBeenCalled()
   })
 

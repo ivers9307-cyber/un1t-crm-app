@@ -92,11 +92,13 @@ const WEB_ONLY_OK = {
   un1t_comp_credits: "UN1TCOMP.1: complimentary un1t.online credits from the web contact page's Hatch card. No phone screen in this change.",
   un1t_payment_links: "STAFFPAYLINK.1: Hatch payment link from the web contact page's Hatch card. No phone screen in this change.",
   presentations:  'Desktop authoring + present-from-laptop surface; the public viewer is a plain URL opened on a screen. No mobile screen.',
-  // MOBILE-RADAR: churn_radar + lead_radar now have a read-only mobile
-  // glance (More tab → Radar). The full triage dashboards stay
-  // desktop-only, but the mobile glance is a real counterpart, so the
-  // keys are matched via MOBILE_PERMISSIONS webEquivalent rather than
-  // listed here.
+  // MOBILE-RADAR: churn_radar has a mobile counterpart (More tab → Radar),
+  // so the key is matched via MOBILE_PERMISSIONS webEquivalent rather than
+  // listed here. The mobile key grants the glance (counts and trend);
+  // since MOBILE-RADAR.2 a person who also holds the WEB churn_radar
+  // permission at the studio sees the at-risk members there and can act
+  // on them. Win-backs, the overdue list, quarantine and settings stay
+  // desktop-only. (lead_radar was retired by CONTACTLOG.2.)
   // NOTIF.2 (mig 169): Bookings + Tasks now ship on mobile.
   //   - bookings  → mobile `bookings` permission (today/tomorrow op view)
   //   - activities → mobile `tasks` permission (assigned-to-me + complete)
@@ -181,7 +183,7 @@ const WEB_ONLY_OK = {
   challenges: 'operator challenge admin; web/operator surface, no mobile counterpart',
   // P2-7 — engagement→churn analytics dashboard tab. A desktop analytics /
   // triage surface (cross-tab table + headline), like the full radar
-  // dashboards; the mobile radar glance covers the at-risk list, not this report.
+  // dashboards; the mobile radar covers the at-risk list, not this report.
   engagement_analytics: 'engagement→churn analytics dashboard (/dashboard/engagement) — desktop operator analytics surface, like the full radar dashboards. No mobile counterpart by design.',
   // PULSE-90.4 — the /pulse operator hub (first-90-days journey lane +
   // future Pulse features). Desktop management surface, like the radar

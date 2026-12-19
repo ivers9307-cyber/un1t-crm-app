@@ -76,7 +76,7 @@ export function hasPermission(user, key) {
 /**
  * Server-side mobile permission check — the `.mobile`-namespaced
  * mirror of hasPermission(). Used by /api/mobile/* routes that gate
- * on a mobile feature toggle (e.g. the read-only radar glance)
+ * on a mobile feature toggle (e.g. the radar glance)
  * rather than the web sidebar permission.
  *
  * Reads the per-user override from
