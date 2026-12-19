@@ -11,15 +11,95 @@
 //   2. If status='completed' → redirect to /race/[slug]/confirmed
 //      (handles the case where the buyer clicked back-then-forward
 //      and the webhook landed in between).
-//   3. Otherwise mount RC.embeddedCheckout against the token.
+//   3. A `pending` payment mounts the provider's embedded checkout.
 //   4. onSuccess → push to /race/[slug]/confirmed?registration=...
+//   5. Any other status is an END STATE (`endState`, `END_COPY`): the page
+//      says what happened and offers the way forward, never an empty panel.
+//
+// What "try again" can do. A payment row leaves `pending` only when the
+// provider's own object is finished, on both rails:
+//   failed     Revolut: the order itself is in its terminal `failed` state.
+//              Stripe: a delayed method was refused after the Checkout Session
+//              completed (checkout.session.async_payment_failed).
+//   abandoned  Revolut: the order was cancelled. Stripe: the session expired.
+// Neither can be paid again, so both send the buyer to the event page to
+// register again: the register route clears their stale unpaid entry and
+// makes a fresh one with a new checkout (`resolveRebookState`).
+// A card the provider declines INSIDE the widget is different: the order or
+// session is still open and the row is still `pending`, so the checkout stays
+// mounted with a plain sentence above it and a "Reload checkout" button, which
+// reads the payment again and lands on whichever state is now true.
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { loadStripe } from '@stripe/stripe-js'
-import { Loader2, AlertCircle, Lock } from 'lucide-react'
+import { Loader2, AlertCircle, CheckCircle2, Lock } from 'lucide-react'
 import { loadRevolutSdk, revolutMode, revolutPublicKey } from '@/lib/revolut-embed'
 import { GAP_PAYMENT_KIND } from '@/lib/registration-entry'
+
+// Sentences shown above the widget. The provider's own message is never shown:
+// it is written for developers and names things a buyer cannot act on.
+const PAY_ERROR_COPY = {
+  declined: 'That payment did not go through. Check your details and try again, or reload the checkout.',
+  unavailable: 'We could not load the payment form. Reload the checkout to try again.',
+  reload: 'Reload checkout',
+}
+const LOAD_ERROR_COPY = {
+  not_found: 'We could not find this payment. Check the link, or go back to the event page to register.',
+  network: 'We could not load this payment. Wait a moment and try again.',
+  retry: 'Try again',
+}
+
+// The end states of a payment that is no longer `pending`. `action` is the
+// link's words; where it goes is decided in `endState`.
+const END_COPY = {
+  paid: { title: 'This is paid', body: 'Your payment went through. There is nothing more to pay.', action: 'View your confirmation', gapAction: 'Back to your entry' },
+  failed: { title: 'Payment did not go through', body: 'This payment failed and this checkout is now closed, so your place is not booked. Register again to pay with a new checkout.', action: 'Register again' },
+  expired: { title: 'Checkout expired', body: 'This checkout expired before it was paid, so your place is not booked. Register again to get a new one.', action: 'Register again' },
+  // The checkout is dead but the entry stands (confirmed by a later payment or
+  // the event team, or placed in a team): never tell that entrant to rebook.
+  closed_confirmed: { title: 'This checkout is closed', body: 'This checkout was not paid, but your entry stands. There is nothing to pay.', action: 'View your confirmation' },
+  refunded: { title: 'Payment refunded', body: 'This payment was refunded. There is nothing to pay.', action: 'Back to the event page', gapAction: 'Back to your entry' },
+  other: { title: 'This checkout is closed', body: 'There is nothing to pay here.', action: 'Back to the event page' },
+}
+
+/**
+ * The end state of a payment that cannot be paid here, or null while it can.
+ * A price difference (`move_gap`) that failed or expired keeps its own
+ * messages (EVENT-MOVE.5/.6), and a pending one is always payable: null.
+ *
+ * An entry payment says "your place is not booked, register again" only when
+ * the read shows its entry still waiting unpaid. An old link whose entry is
+ * gone (cleared and re-made by a rebook: `registration` null) or in any other
+ * state cannot know what the buyer holds now, so it says only that it is
+ * closed. A PENDING entry payment whose entry is gone or lapsed
+ * (`entry_lapsed`) is not payable either: paying it would take money for an
+ * entry that no longer exists or no longer holds a place.
+ * @returns {{ key: string, title: string, body: string, action: string|null, href: string|null }|null}
+ */
+export function endState(d, backPath) {
+  if (!d) return null
+  const isGap = d.kind === GAP_PAYMENT_KIND
+  if (d.status === 'pending' && (isGap || (d.registration && !d.entry_lapsed))) return null
+  const slug = d.race?.slug || null
+  const eventPath = slug ? `/event/${slug}` : null
+  const confirmedPath = slug && d.registration?.id ? `/event/${slug}/confirmed?registration=${d.registration.id}` : null
+  const gapBack = isGap && backPath ? backPath : null
+  const make = (key, href, action) => ({ key, title: END_COPY[key].title, body: END_COPY[key].body, action: href ? action : null, href })
+  if (d.status === 'completed') return make('paid', gapBack || confirmedPath, gapBack ? END_COPY.paid.gapAction : END_COPY.paid.action)
+  if (d.status === 'refunded') return make('refunded', gapBack || eventPath, gapBack ? END_COPY.refunded.gapAction : END_COPY.refunded.action)
+  if (d.status === 'pending' || d.status === 'failed' || d.status === 'abandoned') {
+    if (isGap) return null
+    const entry = d.registration?.status || null
+    if (entry === 'confirmed' || entry === 'placed') return make('closed_confirmed', confirmedPath, END_COPY.closed_confirmed.action)
+    if (entry === 'pending_payment') {
+      const key = d.status === 'failed' ? 'failed' : 'expired'
+      return make(key, eventPath, END_COPY[key].action)
+    }
+    // No entry, or one in a state this link cannot speak for: closed, no claim.
+  }
+  return make('other', eventPath, END_COPY.other.action)
+}
 
 const STRIPE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || ''
 
@@ -66,6 +146,8 @@ export default function RaceCheckoutPage({ paymentId }) {
   const [data, setData] = useState(null)
   const [loadError, setLoadError] = useState(null)
   const [phaseError, setPhaseError] = useState(null)
+  // "Try again" on a payment that could not be loaded reads it again.
+  const [loadAttempt, setLoadAttempt] = useState(0)
   // phase: loading | ready | paying | error. We track it for the
   // setters to drive UI internally even though the current render
   // doesn't read it explicitly — keeping the state machine intact
@@ -79,11 +161,15 @@ export default function RaceCheckoutPage({ paymentId }) {
   useEffect(() => {
     let cancelled = false
     fetch(`/api/public/event-payments/${paymentId}`)
-      .then(r => r.json())
-      .then(j => {
+      .then(async (r) => ({ status: r.status, j: await r.json() }))
+      .then(({ status, j }) => {
         if (cancelled) return
         if (!j.success) {
-          setLoadError(j.error || 'Payment not found')
+          // A payment that does not exist has nothing to retry; any other
+          // refusal (a rate limit, a server fault) may pass, so it can be.
+          setLoadError(status === 404
+            ? { message: LOAD_ERROR_COPY.not_found, retry: false }
+            : { message: LOAD_ERROR_COPY.network, retry: true })
           setPhase('error')
           return
         }
@@ -98,19 +184,22 @@ export default function RaceCheckoutPage({ paymentId }) {
         // Both providers now render inline below: Revolut via its embed SDK,
         // Stripe Connect via Stripe Embedded Checkout — no off-site redirect.
       })
-      .catch(e => {
+      .catch(() => {
+        // A dropped connection, or an answer that is not JSON.
         if (!cancelled) {
-          setLoadError(e.message || 'Network error')
+          setLoadError({ message: LOAD_ERROR_COPY.network, retry: true })
           setPhase('error')
         }
       })
     return () => { cancelled = true }
-  }, [paymentId, router, backPath])
+  }, [paymentId, router, backPath, loadAttempt])
 
   // Mount the SDK once we have data + a target div.
   useEffect(() => {
     if (!data) return
     if (data.status !== 'pending') return
+    // A pending payment whose entry is gone or lapsed is not payable.
+    if (endState(data, backPath)) return
     // EVENT-MOVE.5 — a difference settled by hand: nothing to pay.
     if (data.settled) return
     if (!targetRef.current || instanceRef.current) return
@@ -119,14 +208,14 @@ export default function RaceCheckoutPage({ paymentId }) {
     if (data.provider === 'stripe_connect') {
       if (!STRIPE_PUBLISHABLE_KEY) {
         setPhase('error')
-        setPhaseError('Payment is not configured (NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY missing).')
+        setPhaseError(PAY_ERROR_COPY.unavailable)
         return
       }
       const clientSecret = data.checkout?.token
       const connectedAccountId = data.checkout?.connected_account_id
       if (!clientSecret) {
         setPhase('error')
-        setPhaseError('Payment session is missing. Please refresh.')
+        setPhaseError(PAY_ERROR_COPY.unavailable)
         return
       }
 
@@ -148,10 +237,10 @@ export default function RaceCheckoutPage({ paymentId }) {
           instanceRef.current = checkout
           setPhase('ready')
         })
-        .catch((e) => {
+        .catch(() => {
           if (destroyed) return
           setPhase('error')
-          setPhaseError(e.message || 'Could not load payment widget')
+          setPhaseError(PAY_ERROR_COPY.unavailable)
         })
 
       return () => {
@@ -164,12 +253,12 @@ export default function RaceCheckoutPage({ paymentId }) {
     // ─── Revolut: mount the Revolut embed SDK ────────────────────────
     if (!revolutPublicKey()) {
       setPhase('error')
-      setPhaseError('Payment widget is not configured (NEXT_PUBLIC_REVOLUT_PUBLIC_KEY missing).')
+      setPhaseError(PAY_ERROR_COPY.unavailable)
       return
     }
     if (!data.checkout?.token) {
       setPhase('error')
-      setPhaseError('Payment widget is missing a checkout token. Please refresh.')
+      setPhaseError(PAY_ERROR_COPY.unavailable)
       return
     }
 
@@ -190,10 +279,12 @@ export default function RaceCheckoutPage({ paymentId }) {
             if (destroyed) return
             router.push(doneUrl(data, backPath))
           },
-          onError: ({ error }) => {
+          // The order is still open after a declined attempt (the row stays
+          // `pending`), so the widget stays mounted under a plain sentence.
+          onError: () => {
             if (destroyed) return
             setPhase('error')
-            setPhaseError(error?.message || 'Payment failed. Please try again.')
+            setPhaseError(PAY_ERROR_COPY.declined)
           },
           onCancel: () => {
             if (destroyed) return
@@ -204,10 +295,10 @@ export default function RaceCheckoutPage({ paymentId }) {
         instanceRef.current = instance
         setPhase('ready')
       })
-      .catch((e) => {
+      .catch(() => {
         if (destroyed) return
         setPhase('error')
-        setPhaseError(e.message || 'Could not load payment widget')
+        setPhaseError(PAY_ERROR_COPY.unavailable)
       })
 
     return () => {
@@ -222,7 +313,16 @@ export default function RaceCheckoutPage({ paymentId }) {
       <div className="min-h-screen bg-black text-white flex items-center justify-center p-6">
         <div className="lp-card-glow rounded-2xl p-8 max-w-sm text-center">
           <AlertCircle size={32} className="mx-auto text-red-300 mb-3" />
-          <p className="text-white/70">{loadError}</p>
+          <p className="text-white/70">{loadError.message}</p>
+          {loadError.retry && (
+            <button
+              type="button"
+              onClick={() => { setLoadError(null); setLoadAttempt((n) => n + 1) }}
+              className="inline-block mt-4 text-sm font-semibold underline underline-offset-4 text-white/90 hover:text-white"
+            >
+              {LOAD_ERROR_COPY.retry}
+            </button>
+          )}
         </div>
       </div>
     )
@@ -257,6 +357,28 @@ export default function RaceCheckoutPage({ paymentId }) {
           {isGap && backPath && (
             <a href={backPath} className="inline-block mt-4 text-sm font-semibold underline underline-offset-4 text-white/90 hover:text-white">
               Back to your entry
+            </a>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  // Every status but `pending` ends here: what happened, and the way forward.
+  const end = endState(data, backPath)
+  if (end) {
+    return (
+      <div className="min-h-screen bg-black text-white flex items-center justify-center p-6">
+        <div className="lp-card-glow rounded-2xl p-8 max-w-sm text-center" role="status">
+          {end.key === 'paid' || end.key === 'closed_confirmed'
+            ? <CheckCircle2 size={32} className="mx-auto text-emerald-400 mb-3" />
+            : <AlertCircle size={32} className="mx-auto text-white/50 mb-3" />}
+          <p className="text-[11px] uppercase tracking-[0.2em] text-white/45 font-semibold mb-2">{data.race?.name || 'Your event'}</p>
+          <h1 className="font-bold text-lg mb-1">{end.title}</h1>
+          <p className="text-white/70">{end.body}</p>
+          {end.href && (
+            <a href={end.href} className="inline-block mt-4 text-sm font-semibold underline underline-offset-4 text-white/90 hover:text-white">
+              {end.action}
             </a>
           )}
         </div>
@@ -344,7 +466,17 @@ export default function RaceCheckoutPage({ paymentId }) {
           <div className="lp-card-glow rounded-2xl p-4 sm:p-5 mt-4 lg:mt-0">
             {phaseError && (
               <div className="mb-4 p-3 bg-red-500/10 border border-red-500/30 text-red-300 text-sm rounded-lg flex items-start gap-2">
-                <AlertCircle size={14} className="mt-0.5 shrink-0" /> {phaseError}
+                <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                <div>
+                  <p role="alert">{phaseError}</p>
+                  <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="mt-1 font-semibold underline underline-offset-4 text-red-200 hover:text-white"
+                  >
+                    {PAY_ERROR_COPY.reload}
+                  </button>
+                </div>
               </div>
             )}
 
