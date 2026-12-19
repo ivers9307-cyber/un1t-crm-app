@@ -13,6 +13,7 @@ import { CONSENT_COPY_MAX } from './whatsapp-consent-copy'
 import { MIA_OFFER_BLURB_MAX, MIA_OFFERS_MAX } from './agent/mia-offer-limits'
 import { isUsageFeature } from '@shared/usage-features'
 import { SNOOZE_NOTE_MAX } from '@shared/inbox-snooze'
+import { DEFAULT_LEAD_SOURCES } from '@shared/lead-sources'
 
 // UUID-shaped string matching what Postgres's uuid type accepts. See
 // src/lib/validate.js for the rationale (Zod 4's .uuid() is RFC-strict
@@ -230,16 +231,18 @@ export const DEFAULT_COLOR = '#3B82F6'
 // now lives on contacts.pipeline_stage_slug (denormalised from deals).
 //
 // WAYSIN.5 — lead sources are a per-studio VOCABULARY, not an enum
-// (src/lib/lead-source-vocabulary.js): the nine below are the defaults every
-// studio offers, an owner adds their own (locations.settings.lead_sources),
+// (src/lib/lead-source-vocabulary.js): the nine (DEFAULT_LEAD_SOURCES) are the
+// defaults every studio offers, an owner adds their own (locations.settings.lead_sources),
 // and the public funnels already write values outside the nine ('corp_promo',
 // 'hatch_launch', …). A value is trimmed and lowercased, then must be a slug:
 // a letter or digit first, then letters, digits, '_' or '-', at most 80. A
 // space is refused rather than kept, so 'Clubhouse Partner' is a 400 and
 // ' META ' is 'meta'.
-export const DEFAULT_LEAD_SOURCES = Object.freeze([
-  'booking', 'meta', 'tiktok', 'walkin', 'referral', 'website', 'whatsapp', 'classpass', 'other',
-])
+//
+// MOBILE-CONTACTS.1 — the nine live in shared/lead-sources.js, so the staff
+// phone's contact forms offer the same list. This re-exports that list; it is
+// not a second copy.
+export { DEFAULT_LEAD_SOURCES }
 export const LEAD_SOURCE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,79}$/
 export const leadSourceSchema = z.string().trim().toLowerCase().min(1).max(80)
   .regex(LEAD_SOURCE_PATTERN, 'A lead source is letters, digits, _ or - (no spaces), at most 80 characters.')

@@ -1,8 +1,17 @@
-// W1 — mobile contacts (read vertical). A searchable member directory +
-// contact detail for looking someone up and calling/messaging them.
-// Direct Supabase: the `contacts` table is granted to the authenticated
-// role and RLS-scoped by location (contacts_location_scoped, mig 014),
-// the same trust model pipeline-api.js uses. Editing stays on web.
+// W1 — mobile contacts. A searchable member directory + contact detail for
+// looking someone up and calling/messaging them. Reads go direct to Supabase:
+// the `contacts` table is granted to the authenticated role and RLS-scoped by
+// location (contacts_location_scoped, mig 014), the same trust model
+// pipeline-api.js uses.
+//
+// MOBILE-CONTACTS.1 — the phone also adds a contact and edits one's basic
+// details (name, phone, email, lead source). `contacts` is read-only for every
+// client session (mig 653), so both go through the web's own routes with
+// api(): POST /api/contacts and PUT /api/contacts/[id]. Those routes decide
+// who may; the phone only learns their answer in advance, to know whether to
+// show a button (`can_create` on the search answer, `permissions.edit` on the
+// drawer bundle). The rest of the web's edit form (tags, the automations
+// flag, Glofox ids) stays on the web.
 //
 // CC-M.1 — the contact detail is now a command-centre screen. Access
 // paths, chosen per surface:
@@ -24,6 +33,10 @@
 //                       here; a direct insert would skip the Glofox push.
 //   • kudos           → POST /api/contacts/[id]/kudos via api() (web
 //                       SendKudosCard's route; consultations-gated there).
+//   • create / edit   → POST /api/contacts and PUT /api/contacts/[id] via
+//                       api() (MOBILE-CONTACTS.1, above). Never a direct
+//                       write: RLS refuses it, and the routes do the duplicate
+//                       check, the new-lead push and the sequence triggers.
 //   • bookings / WhatsApp threads → direct Supabase, same RLS posture the
 //                       Bookings tab and WhatsApp inbox already rely on.
 import { supabase } from './supabase'
@@ -95,13 +108,91 @@ export const MOBILE_CONTACT_SEARCH_PATH = '/api/mobile/contacts/search'
  * returns the most-recent contacts (a cheap default before the operator
  * types). Capped at `limit` — this is a lookup tool, not a bulk export.
  * Includes the studio's crossovers (UN1THARD.8), as the web list does.
+ *
+ * MOBILE-CONTACTS.1 — `canCreate` rides on the answer: may this person add a
+ * contact at the studio? It is the route's `can_create`, POST /api/contacts's
+ * own decision there. Only `true` from the server counts: an older server
+ * sends no flag and the RLS fallback cannot know, so both mean no add button.
  */
 export async function searchContacts({ locationId, query = '', limit = 40 }) {
   if (!locationId) return { success: false, error: 'locationId required' }
   const term = (query || '').trim()
   const served = await api(`${MOBILE_CONTACT_SEARCH_PATH}?q=${encodeURIComponent(term)}&limit=${encodeURIComponent(String(limit))}`, { locationId })
-  if (served?.success && Array.isArray(served.data?.contacts)) return { success: true, data: served.data.contacts }
-  return searchContactsThroughRls({ locationId, term, limit })
+  if (served?.success && Array.isArray(served.data?.contacts)) {
+    return { success: true, data: served.data.contacts, canCreate: served.data.can_create === true }
+  }
+  // The fallback read cannot know who may add a contact, so it says no.
+  const own = await searchContactsThroughRls({ locationId, term, limit })
+  return own.success ? { ...own, canCreate: false } : own
+}
+
+/**
+ * May the signed-in person add a contact at this studio? The add form asks
+ * the server each time it opens, so a screen reached any other way than the
+ * list's own button still shows nothing to someone the route would refuse,
+ * and a change of role or of the person signed in is never answered from an
+ * old reply.
+ *
+ *   { success: true, canCreate }   the server answered (a 403 is an answer:
+ *                                  no Contacts on the phone here, so no)
+ *   { success: false, error }      it could not be asked; the form says so
+ *                                  and offers to try again, it does not guess
+ *
+ * @param {string} locationId
+ */
+export async function contactCreateAccess(locationId) {
+  if (!locationId) return { success: false, error: 'locationId required' }
+  // One row is the least the route reads; only the flag is used.
+  const res = await api(`${MOBILE_CONTACT_SEARCH_PATH}?q=&limit=1`, { locationId })
+  if (res?.success && res.data && typeof res.data === 'object') {
+    return { success: true, canCreate: res.data.can_create === true }
+  }
+  if (res?.status === 403) return { success: true, canCreate: false }
+  return { success: false, error: res?.error || 'Could not check whether you can add contacts here.' }
+}
+
+/**
+ * Add a contact through POST /api/contacts (the web form's route). `body`
+ * comes from buildContactCreate (lib/contact-form.js). The studio travels
+ * twice on purpose: in the body, which is where the route creates, and in the
+ * active-location header, so the session the route resolves is acting at the
+ * same studio.
+ *
+ * Answers the route's envelope: { success: true, data: <the new contact> },
+ * or { success: false, error, status } with the route's own message (409 for
+ * a phone or email the organisation already holds).
+ */
+export function createContact(body, { locationId } = {}) {
+  const at = locationId || body?.location_id || null
+  if (!at) return Promise.resolve({ success: false, error: 'locationId required' })
+  return api('/api/contacts', { method: 'POST', body: { ...body, location_id: at }, locationId: at })
+}
+
+/**
+ * Change a contact's basic details through PUT /api/contacts/[id]. `body`
+ * comes from buildContactUpdate: only the fields that changed. The route
+ * judges the caller at the contact (the drawer bundle's `permissions.edit`
+ * is that decision, told in advance) and answers 404 `not_found` to anyone it
+ * does not admit.
+ */
+export function updateContact(id, body) {
+  if (!id) return Promise.resolve({ success: false, error: 'id required' })
+  return api(`/api/contacts/${encodeURIComponent(id)}`, { method: 'PUT', body })
+}
+
+/**
+ * The lead sources a studio's contacts are picked from, as the web form
+ * reads them: GET /api/locations/[id]/lead-sources (the nine defaults, the
+ * owner's own list, values already on contacts there). Returns
+ * [{ value, label }], or NULL when the route did not answer with a list (it
+ * needs the web Contacts permission at that studio, and membership of it):
+ * the form then offers the nine defaults (leadSourceChoices), as the web does.
+ */
+export async function listLeadSources(locationId) {
+  if (!locationId) return null
+  const res = await api(`/api/locations/${encodeURIComponent(locationId)}/lead-sources`)
+  const sources = res?.success ? res.data?.sources : null
+  return Array.isArray(sources) ? sources : null
 }
 
 /** The pre-ORGCONTACTS.5 directory read: own contacts OR the capped crossover ids, through RLS. */

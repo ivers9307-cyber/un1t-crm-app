@@ -203,6 +203,18 @@ const PAIRS = {
       'Cross-named, so this entry is what makes the identity assertion run.',
   },
 
+  'lead-sources.js': {
+    mode: 'reexport',
+    shared: 'shared/lead-sources.js',
+    web: 'src/lib/lead-source-vocabulary.js',
+    webOnly: ['NON_DEFAULT_FILTER', 'STUDIO_LEAD_SOURCES_MAX', 'buildLeadSourceVocabulary', 'leadSourceVocabulary', 'studioLeadSourcesFromSettings'],
+    why:
+      'MOBILE-CONTACTS.1 moved the nine default lead sources, their labels and leadSourceLabel to shared/ so the ' +
+      'phone\'s add and edit contact forms offer the same list and words as the web\'s ContactForm. ' +
+      'lead-source-vocabulary.js re-exports the three by name and keeps the studio vocabulary readers, which take a ' +
+      'database client and stay web-only. Cross-named, so this entry is what makes the identity assertion run.',
+  },
+
   'brand-name.js': {
     mode: 'reexport',
     why:
@@ -366,6 +378,19 @@ const PAIRS = {
       'file is the real assertion, because a hand-copied literal would still be deep-equal. The board ' +
       "module's other exports (stages, requiredFields, classify, returningStage) have no web path on " +
       'purpose: the board is deliberately unregistered, so nothing consumes them on either surface yet.',
+  },
+
+  'lead-source defaults via schemas': {
+    shared: 'shared/lead-sources.js',
+    web: 'src/lib/schemas.js',
+    mode: 'shared-constant',
+    constants: ['DEFAULT_LEAD_SOURCES'],
+    why:
+      'MOBILE-CONTACTS.1 — one list reached through a second web path, not a copy. The nine default lead sources ' +
+      'moved to shared/lead-sources.js so the phone\'s add and edit contact forms offer the list the web\'s ' +
+      'ContactForm falls back to; src/lib/schemas.js imports the list and re-exports it, because tests and routes ' +
+      'still read DEFAULT_LEAD_SOURCES off @/lib/schemas. Value equality is the floor here; the identity test at ' +
+      'the bottom of this file is the real assertion, since a hand-typed second list would still be deep-equal.',
   },
 
   // ── unrelated: same filename, different module ─────────────────────────────
@@ -906,6 +931,20 @@ describe('the returning-board taxonomy is ONE object, not a copy (PIPELINES.2b)'
     expect(web.returnEpisode).toBe(board.returnEpisode)
     // Guard the guard: an empty list would make the comparison vacuous.
     expect(board.RETURNING_STAGE_SLUGS).toHaveLength(5)
+  })
+})
+
+describe('the default lead sources are ONE list, not a copy (MOBILE-CONTACTS.1)', { timeout: 120_000 }, () => {
+  it('@/lib/schemas re-exports shared/lead-sources.js by identity', async () => {
+    const shared = await import('../shared/lead-sources.js')
+    const schemas = await import('../src/lib/schemas.js')
+    // The `shared-constant` entry above compares values, and a second list
+    // typed into schemas.js by hand would still be deep-equal. The phone's
+    // contact forms and the server's vocabulary must be the same list, so
+    // identity is what is asserted.
+    expect(schemas.DEFAULT_LEAD_SOURCES).toBe(shared.DEFAULT_LEAD_SOURCES)
+    // Guard the guard: an empty list would make the comparison vacuous.
+    expect(shared.DEFAULT_LEAD_SOURCES).toHaveLength(9)
   })
 })
 

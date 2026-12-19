@@ -18,6 +18,8 @@
 //     studios, and an un1t.online overdue sets churnLabel 'Payment overdue'
 //   - TIMELINEZONE.1 — ?scope=drawer carries `studio_zones`: the zone of the
 //     contact's studio and of every studio a note or activity was filed at
+//   - MOBILE-CONTACTS.1 — the drawer's `permissions.edit` is the PUT route's
+//     own decision (canEditContact), by role, relationship studio and lens
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
@@ -156,7 +158,7 @@ describe('GET /api/contacts/[id]/command-centre', () => {
     expect(j.notes).toHaveLength(1)
     expect(j.event_types).toEqual([])
     expect(db.__queried).not.toContain('event_types')
-    expect(j.permissions).toEqual({ whatsapp: false, email: false, kudos: false, note: false, task: false, cancel_form: false })
+    expect(j.permissions).toEqual({ whatsapp: false, email: false, kudos: false, note: false, task: false, cancel_form: false, edit: false })
     expect(j.composer_templates).toEqual([])
     expect(j.glofox_card).toEqual(PHONE_EXTRAS.glofox_card)
     expect(j.studio_tags).toEqual(PHONE_EXTRAS.studio_tags)
@@ -637,6 +639,91 @@ describe('GET /api/contacts/[id]/command-centre', () => {
     createServerClient.mockReturnValue(mockDb({ contacts: { data: CONTACT, error: null } }))
     const j = await (await GET(req('?scope=drawer'), props)).json()
     expect(j.permissions).toMatchObject({ whatsapp: false, email: false, kudos: false, note: true })
+  })
+
+  // MOBILE-CONTACTS.1 — the phone shows its Edit button only on this flag:
+  // PUT /api/contacts/[id]'s own decision (canEditContact, the real function
+  // here), on the contact row and the person's relationship studios.
+  describe('drawer permissions carry edit: the PUT route\'s decision', () => {
+    const HATCH_ROW = { location_id: 'hatch', location: { name: 'UN1T Hatch Street', membership_source: 'un1t_online' } }
+    const PRIMARY_ROW = { location_id: 'loc1', location: { name: 'UN1T Stillorgan', membership_source: 'glofox' } }
+    const drawerPermissions = async (user, query = '?scope=drawer') => {
+      getCurrentUser.mockResolvedValue(user)
+      createServerClient.mockReturnValue(mockDb({ contacts: { data: CONTACT, error: null } }))
+      const res = await GET(req(query), props)
+      expect(res.status).toBe(200)
+      return (await res.json()).permissions
+    }
+
+    it.each(['owner', 'manager', 'head_coach'])('true for a %s at the contact\'s studio', async (role) => {
+      const p = await drawerPermissions({ ...USER, rolesByLocation: { loc1: role } })
+      expect(p.edit).toBe(true)
+    })
+
+    it('false for staff at the contact\'s studio, whatever permissions they hold', async () => {
+      hasPermission.mockReturnValue(true)
+      const p = await drawerPermissions({ ...USER, rolesByLocation: { loc1: 'staff' } })
+      expect(p.edit).toBe(false)
+      // The other flags still follow their own keys: edit is a role, not a toggle.
+      expect(p.note).toBe(true)
+    })
+
+    it('false for a manager elsewhere who is staff at the contact\'s studio', async () => {
+      const p = await drawerPermissions({
+        id: 'u4', locations: [{ id: 'loc1' }, { id: 'other' }], rolesByLocation: { loc1: 'staff', other: 'manager' },
+      })
+      expect(p.edit).toBe(false)
+    })
+
+    it('true for a master, who has no role row at any studio', async () => {
+      const p = await drawerPermissions({ id: 'm1', isMaster: true, profileRole: 'master', role: 'master', locations: [{ id: 'loc1' }], rolesByLocation: {} })
+      expect(p.edit).toBe(true)
+    })
+
+    it('a relationship studio: a manager there with Contacts may edit; without Contacts, or as staff, may not', async () => {
+      canViewContact.mockResolvedValue(true)
+      studioRowsForTest = [PRIMARY_ROW, HATCH_ROW]
+      const hatchManager = { id: 'u5', locations: [{ id: 'hatch' }], rolesByLocation: { hatch: 'manager' } }
+
+      hasPermission.mockImplementation((_u, perm) => perm === 'contacts')
+      expect((await drawerPermissions(hatchManager)).edit).toBe(true)
+
+      hasPermission.mockReturnValue(false)
+      expect((await drawerPermissions(hatchManager)).edit).toBe(false)
+
+      hasPermission.mockReturnValue(true)
+      expect((await drawerPermissions({ ...hatchManager, rolesByLocation: { hatch: 'staff' } })).edit).toBe(false)
+    })
+
+    it('a relationship-studio manager gets nothing from a relationship the read did not return', async () => {
+      // loadPhoneContactExtras answers no rows when contact_studios cannot be
+      // read; the PUT's own fallback is the same empty list, which leaves the
+      // primary-studio rule only.
+      canViewContact.mockResolvedValue(true)
+      hasPermission.mockReturnValue(true)
+      studioRowsForTest = []
+      const p = await drawerPermissions({ id: 'u5', locations: [{ id: 'hatch' }], rolesByLocation: { hatch: 'manager' } })
+      expect(p.edit).toBe(false)
+    })
+
+    it('the acting studio does not change it: the PUT takes no studio', async () => {
+      studioRowsForTest = [PRIMARY_ROW, HATCH_ROW]
+      const manager = { id: 'u6', locations: [{ id: 'loc1' }, { id: 'hatch' }], activeLocation: { id: 'hatch' }, rolesByLocation: { loc1: 'manager', hatch: 'staff' } }
+      for (const query of ['?scope=drawer', '?scope=drawer&studio=default', '?scope=drawer&studio=hatch', '?scope=drawer&studio=all']) {
+        expect((await drawerPermissions(manager, query)).edit, query).toBe(true)
+      }
+      const staff = { ...manager, rolesByLocation: { loc1: 'staff', hatch: 'staff' } }
+      for (const query of ['?scope=drawer', '?scope=drawer&studio=default', '?scope=drawer&studio=all']) {
+        expect((await drawerPermissions(staff, query)).edit, query).toBe(false)
+      }
+    })
+
+    it('the base bundle (no scope) carries no permissions at all', async () => {
+      getCurrentUser.mockResolvedValue({ ...USER, rolesByLocation: { loc1: 'owner' } })
+      createServerClient.mockReturnValue(mockDb({ contacts: { data: CONTACT, error: null } }))
+      const j = await (await GET(req(), props)).json()
+      expect(j.permissions).toBeUndefined()
+    })
   })
 
   it('drawer scope loads composer templates when the caller can WhatsApp', async () => {

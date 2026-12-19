@@ -76,10 +76,15 @@ for (const m of MOBILE_PERMISSIONS) {
 const WEB_ONLY_OK = {
   class_roster:   'web /live roster only; phone screen out of scope',
   mcp_access:     'MCPACCESS.1: MCP is a desktop/CLI connector (Claude Desktop, Claude Code). No phone counterpart.',
-  // W1 (parity inversion): contacts now has a mobile read surface — a
-  // searchable directory + contact detail via the `contacts`
-  // MOBILE_PERMISSIONS entry (webEquivalent: 'contacts'), so it's matched,
-  // not exempted here. Create/edit stays on web for now.
+  // W1 (parity inversion): contacts has a mobile surface — a searchable
+  // directory + contact detail via the `contacts` MOBILE_PERMISSIONS entry
+  // (webEquivalent: 'contacts'), so it's matched, not exempted here.
+  // MOBILE-CONTACTS.1 added adding a contact and editing its basic details
+  // (name, phone, email, lead source) on the phone. Neither has a permission
+  // key of its own for this linter to pair: the phone shows them on two flags
+  // the server sends, which are the web POST and PUT routes' own decisions.
+  // The rest of the web's edit form (tags, the automations flag, Glofox ids)
+  // stays on web.
   events:         'Booking-link / event-type management is admin-only and rare on mobile.',
   // FLEET-CMD.1 — deferred, NOT excluded on principle. Richard chose
   // desktop-first for P1. `fleet_restart` in particular WANTS a mobile

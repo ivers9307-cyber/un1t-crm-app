@@ -2,7 +2,7 @@
 // lead_source can be picked from (ContactForm, AudienceBuilder, the board
 // builder's lead_source way in).
 //
-//   defaults  the nine every studio offers (DEFAULT_LEAD_SOURCES, schemas.js)
+//   defaults  the nine every studio offers (DEFAULT_LEAD_SOURCES, shared/lead-sources.js)
 //   studio    the owner's own list, locations.settings.lead_sources (PUT
 //             /api/locations/[id]/lead-sources)
 //   seen      every distinct contacts.lead_source / last_lead_source at the
@@ -20,29 +20,13 @@
 // Service role: the caller has judged access to the studio; every read here is
 // pinned to it. A failed read answers { ok: false, error }, never a shorter list.
 
-import { DEFAULT_LEAD_SOURCES } from '@/lib/schemas'
+import { DEFAULT_LEAD_SOURCES, LEAD_SOURCE_LABELS, leadSourceLabel } from '@shared/lead-sources'
 import { selectAll } from '@/lib/select-all'
 
-export { DEFAULT_LEAD_SOURCES }
-
-// The display labels the nine have always had in ContactForm / AudienceBuilder.
-export const LEAD_SOURCE_LABELS = Object.freeze({
-  booking: 'Booking',
-  meta: 'Meta (Facebook/Instagram)',
-  tiktok: 'TikTok',
-  walkin: 'Walk-in',
-  referral: 'Referral',
-  website: 'Website',
-  whatsapp: 'WhatsApp',
-  classpass: 'ClassPass',
-  other: 'Other',
-})
-
-// The label for a value: the nine's own words, the value itself otherwise.
-export function leadSourceLabel(value) {
-  const v = typeof value === 'string' ? value : ''
-  return LEAD_SOURCE_LABELS[v.trim().toLowerCase()] || v
-}
+// MOBILE-CONTACTS.1 — the nine, their labels and leadSourceLabel live in
+// shared/lead-sources.js (the staff phone's contact forms read them there);
+// re-exported so every web caller keeps its import.
+export { DEFAULT_LEAD_SOURCES, LEAD_SOURCE_LABELS, leadSourceLabel }
 
 // At most this many owner entries (the PUT enforces it; a hand-edited jsonb
 // longer than this is cut, not trusted).

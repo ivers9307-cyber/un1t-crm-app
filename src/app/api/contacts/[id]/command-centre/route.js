@@ -12,6 +12,9 @@
 // sequence enrollments, the latest WhatsApp window state, the
 // composer's sendable UTILITY templates, the caller's channel
 // permissions, and the zones its Timeline writes its times in.
+// MOBILE-CONTACTS.1 — the permissions also say whether the caller may edit
+// the contact (`edit`), so the staff phone shows its Edit button only to
+// people the PUT would take.
 //
 // IDOR gate: the contact page's rule (canViewContact: a member of the
 // contact's studio, a crossover viewer whose studio holds a contact_studios
@@ -31,6 +34,7 @@ import {
   contactChannelFlags, canLoadContactConsultations, canAddContactNote, canAddContactTask,
   canSendCancellationForm, isMemberOfContactStudio,
 } from '@/lib/contact-page-gates'
+import { canEditContact } from '@/lib/contact-edit-gates'
 import { canViewContact } from '@/lib/contact-crossovers'
 import { extractTemplateBody, isSendableUtilityTemplate } from '@/lib/radar-outreach'
 import { classifyContact, scoreMember } from '@/lib/churn-radar'
@@ -279,12 +283,25 @@ export async function GET(request, props) {
       // CARDLENS-M.6 — `note` and `task` (POST /api/activities/tasks) are
       // judged at the acting studio, like the web page's contactWorkGates;
       // kudos (coach data) and the cancellation form stay at the primary.
+      // MOBILE-CONTACTS.1 — `edit` is PUT /api/contacts/[id]'s decision, made
+      // by the function that route calls (canEditContact) on the inputs it
+      // uses: the contact row and the studios the person has a relationship
+      // with. phoneExtras.studioRows is that same contact_studios read
+      // (studiosOfContact, any status), and a failed read is an empty list
+      // here as it is there, which leaves the primary-studio rule. It is a
+      // fact about the contact, not about the studio the screen is acting at,
+      // so the lens does not change it: the PUT takes no studio.
       permissions: {
         ...channels,
         kudos: canLoadContactConsultations(user, primaryId),
         note: actingId ? canAddContactNote(user, actingId) : false,
         task: actingId ? canAddContactTask(user, actingId) : false,
         cancel_form: lens.lens === 'all' ? false : canSendCancellationForm(user, primaryId),
+        edit: canEditContact({
+          user,
+          contact,
+          relationshipStudioIds: phoneExtras.studioRows.map((r) => r.location_id),
+        }),
       },
       // CARDLENS-M.2 — { mode: 'linked'|'pushable'|'hidden', studio_name }:
       // the phone hides the Glofox card where the person has no Glofox account

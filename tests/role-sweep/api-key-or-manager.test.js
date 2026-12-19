@@ -22,10 +22,12 @@ import { getCurrentUser } from '@/lib/auth'
 import { MANAGER_ROLES } from '@/lib/schemas'
 import { describeGate, gateProbe, runProbed } from '../helpers/role-gate-probe.js'
 import {
-  roleCases, person, LOC_A, LOC_B, MASTER, MANAGER_A_STAFF_B, STAFF_A_MANAGER_B,
+  roleCases, person, ORG, LOC_A, LOC_B, MASTER, MANAGER_A_STAFF_B, STAFF_A_MANAGER_B,
 } from '../helpers/role-sweep-callers.js'
 import * as contact from '@/app/api/contacts/[id]/route.js'
 import * as contacts from '@/app/api/contacts/route.js'
+import * as commandCentre from '@/app/api/contacts/[id]/command-centre/route.js'
+import * as mobileSearch from '@/app/api/mobile/contacts/search/route.js'
 import * as stages from '@/app/api/stages/route.js'
 import * as eventType from '@/app/api/bookings/event-types/[id]/route.js'
 import * as eventTypes from '@/app/api/bookings/event-types/route.js'
@@ -105,6 +107,64 @@ describe('POST /api/contacts — no location_id in the body', () => {
     const { probe, status, body } = await run({ ...MANAGER_A_STAFF_B, activeLocation: null }, NEW_CONTACT(null))
     expect(probe.passed).toBe(false)
     expect({ status, body }).toEqual({ status: 400, body: { success: false, error: 'location_id required' } })
+  })
+})
+
+// ── MOBILE-CONTACTS.1: the staff phone's two buttons ───────────────────────
+// The phone shows Edit on the drawer bundle's `permissions.edit` and its add
+// button on the search answer's `can_create`. Neither is an access gate: the
+// PUT and the POST above still decide. They are those two decisions told to
+// the phone in advance, so each runs on the very case table its route runs on:
+// 'pass' → the flag is true, anything else → it is not. A flag that said yes
+// where the route says no would show a button that fails; the other way round
+// would hide one that works.
+const EMPTY = { data: [], error: null }
+
+describe('GET /api/contacts/[id]/command-centre?scope=drawer — permissions.edit = the PUT\'s decision', () => {
+  // The contact read is scripted at the target; every other read answers an
+  // empty list (no relationship studios, as in the PUT's sweep above), so the
+  // route runs to completion and the flag is asserted.
+  it.each(CASES)('%s', async (_label, caller, target, outcome) => {
+    getCurrentUser.mockResolvedValue(caller)
+    const probe = gateProbe([
+      { data: { id: CONTACT_ID, name: 'Member One', location_id: target }, error: null },
+      ...Array.from({ length: 30 }, () => EMPTY),
+    ])
+    createServerClient.mockReturnValue(probe.db)
+    const { status, body } = await runProbed(probe, () => commandCentre.GET(get('scope=drawer'), idParams(CONTACT_ID)))
+    if (outcome === 'hidden') {
+      // A non-member with no relationship at their studio cannot open the
+      // contact at all: no bundle, so no flag.
+      expect(status).toBe(404)
+      expect(body?.permissions).toBeUndefined()
+      return
+    }
+    expect(status).toBe(200)
+    expect(body.permissions.edit).toBe(outcome === 'pass')
+  })
+})
+
+describe('GET /api/mobile/contacts/search — can_create = the POST\'s decision at the active studio', () => {
+  // The phone creates at its ACTIVE studio (it sends that id as location_id),
+  // so each caller is made active at the case's target. A non-member cannot
+  // make a studio active; that row forges it, and the flag must still be no.
+  const activeAt = (caller, target) => ({
+    ...caller,
+    activeLocation: (caller.locations || []).find((l) => l.id === target) || { id: target, organization_id: ORG, active: true, features: {} },
+    activeAssignment: caller.assignmentsByLocation?.[target] || null,
+    activeRoleTemplate: caller.roleTemplatesByLocation?.[target] || null,
+    role: caller.isMaster ? 'master' : (caller.rolesByLocation?.[target] || caller.role),
+  })
+
+  it.each(CASES)('%s', async (_label, caller, target, outcome) => {
+    getCurrentUser.mockResolvedValue(activeAt(caller, target))
+    const probe = gateProbe([EMPTY])
+    createServerClient.mockReturnValue(probe.db)
+    const { status, body } = await runProbed(probe, () => mobileSearch.GET(get()))
+    // Every role holds the phone's Contacts permission by default, so each
+    // caller gets an answer and the flag is what differs.
+    expect(status).toBe(200)
+    expect(body.data.can_create).toBe(outcome === 'pass')
   })
 })
 

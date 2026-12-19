@@ -8,15 +8,31 @@ const ALL = { whatsapp: true, email: true, kudos: true }
 const FULL_CONTACT = { phone: '+353870000000', wa_phone: '+353870000000', email: 'member.one@example.com' }
 const NONE = {
   whatsapp: false, email: false,
-  cancelFormEmail: false, cancelFormWhatsApp: false, cancelForm: false, kudos: false, note: false, task: false,
+  cancelFormEmail: false, cancelFormWhatsApp: false, cancelForm: false, kudos: false, note: false, task: false, edit: false,
 }
 
 describe('contactActionFlags', () => {
   it('shows each action the server allows for a contact with the address it needs', () => {
     expect(contactActionFlags(ALL, FULL_CONTACT)).toEqual({
       whatsapp: true, email: true,
-      cancelFormEmail: true, cancelFormWhatsApp: true, cancelForm: true, kudos: true, note: true, task: false,
+      cancelFormEmail: true, cancelFormWhatsApp: true, cancelForm: true, kudos: true, note: true, task: false, edit: false,
     })
+  })
+
+  // MOBILE-CONTACTS.1 — the Edit button is the PUT route's decision, told by
+  // the bundle. Unlike `note`, a server that sends no key means no button:
+  // before this flag existed the phone could not edit at all.
+  it('MOBILE-CONTACTS.1: Edit follows `edit`, and only an explicit true shows it', () => {
+    expect(contactActionFlags({ ...ALL, edit: true }, FULL_CONTACT).edit).toBe(true)
+    expect(contactActionFlags({ ...ALL, edit: false }, FULL_CONTACT).edit).toBe(false)
+    expect(contactActionFlags(ALL, FULL_CONTACT).edit).toBe(false)
+    expect(contactActionFlags({ ...ALL, edit: 'true' }, FULL_CONTACT).edit).toBe(false)
+    expect(contactActionFlags({ ...ALL, edit: 1 }, FULL_CONTACT).edit).toBe(false)
+  })
+
+  it('MOBILE-CONTACTS.1: Edit needs no address and no other flag', () => {
+    expect(contactActionFlags({ edit: true }, { phone: null, wa_phone: null, email: null })).toEqual({ ...NONE, note: true, edit: true })
+    expect(contactActionFlags({ edit: true, note: false }, null)).toEqual({ ...NONE, edit: true })
   })
 
   it('CARDLENS-M.8: Task follows `task`; the cancel form follows `cancel_form` (the primary) once the server sends it', () => {
@@ -41,7 +57,7 @@ describe('contactActionFlags', () => {
   })
 
   it('only an explicit true counts', () => {
-    expect(contactActionFlags({ whatsapp: 'yes', email: {}, kudos: 'true', note: 'yes' }, FULL_CONTACT)).toEqual(NONE)
+    expect(contactActionFlags({ whatsapp: 'yes', email: {}, kudos: 'true', note: 'yes', edit: 'yes' }, FULL_CONTACT)).toEqual(NONE)
   })
 
   it('needs the address each channel sends to', () => {

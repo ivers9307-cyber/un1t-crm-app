@@ -20,6 +20,17 @@
 // (its CONTACT_SELECT) plus the stage AT this studio and the crossover flag;
 // the detail screen still reads the contact row itself through RLS.
 //
+// MOBILE-CONTACTS.1 — the answer also says whether this caller may ADD a
+// contact at this studio (`can_create`), so the phone shows its add button
+// only to people whose POST /api/contacts would be taken. The phone never
+// works that out itself: it is canWriteContact, the function the web's new
+// contact page gates on, at the studio this route resolved. It rides on this
+// answer because the directory screen already asks for it, and the caller has
+// already passed the mobile Contacts gate above it, so the flag can only be
+// narrower than the POST's own rule, never wider. A phone bundle from before
+// this change ignores the field; a server from before it sends none, and the
+// phone reads a missing flag as "no".
+//
 // Auth: Supabase JWT in the Authorization header (getCurrentUser's Bearer
 // fallback) + the x-active-location header — same contract as /api/mobile/me.
 // withAuth signs the caller in (401); the studio (400) and the permission
@@ -28,6 +39,7 @@
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/with-auth'
 import { hasMobilePermission } from '@/lib/permissions'
+import { canWriteContact } from '@/lib/contact-page-gates'
 import { logWarn } from '@/lib/log'
 import { escapeLikePattern } from '@/lib/like-escape'
 
@@ -91,5 +103,8 @@ export const GET = withAuth({ permission: null, location: false }, async ({ user
     logWarn('mobile-contact-search', 'studio_contacts read failed; the phone falls back to its own read', { locationId, code: error.code, message: error.message })
     return NextResponse.json({ success: false, error: 'Could not search contacts' }, { status: 500 })
   }
-  return NextResponse.json({ success: true, data: { contacts: data || [] } })
+  return NextResponse.json({
+    success: true,
+    data: { contacts: data || [], can_create: canWriteContact(user, locationId) },
+  })
 })

@@ -66,7 +66,8 @@ describe('GET /api/mobile/contacts/search', () => {
   it('no term: the studio\'s primary rows off the view, newest first, 40 by default, the phone\'s columns', async () => {
     const res = await GET(req())
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ success: true, data: { contacts: ROWS } })
+    // can_create: this file's default caller is staff (MOBILE-CONTACTS.1, below).
+    expect(await res.json()).toEqual({ success: true, data: { contacts: ROWS, can_create: false } })
     const [call] = db.calls
     expect(call.table).toBe('studio_contacts')
     expect(call.select).toBe(MOBILE_CONTACT_SEARCH_COLUMNS)
@@ -104,6 +105,56 @@ describe('GET /api/mobile/contacts/search', () => {
     const body = await res.json()
     expect(body.success).toBe(false)
     expect(JSON.stringify(body)).not.toMatch(/permission denied/)
+  })
+})
+
+// MOBILE-CONTACTS.1 — the phone shows "add a contact" only when this says so:
+// POST /api/contacts's decision at the studio the route resolved, made by the
+// function the web's new contact page gates on (canWriteContact, real here).
+describe('MOBILE-CONTACTS.1 — can_create', () => {
+  const STILLORGAN = { id: 'loc-stillorgan', name: 'Stillorgan' }
+  const canCreate = async (caller) => {
+    getCurrentUser.mockResolvedValue(caller)
+    const res = await GET(req())
+    expect(res.status).toBe(200)
+    return (await res.json()).data.can_create
+  }
+
+  it.each(['owner', 'manager', 'head_coach'])('true for a %s at the active studio', async (role) => {
+    expect(await canCreate(user({ role, rolesByLocation: { 'loc-hatch': role } }))).toBe(true)
+  })
+
+  it('false for staff at the active studio', async () => {
+    expect(await canCreate(user({ rolesByLocation: { 'loc-hatch': 'staff' } }))).toBe(false)
+  })
+
+  it('false for a caller with no role row at the active studio', async () => {
+    expect(await canCreate(user())).toBe(false)
+  })
+
+  it('judged at the ACTIVE studio: a manager elsewhere who is staff here cannot, and the other way round can', async () => {
+    const both = { locations: [HATCH, STILLORGAN] }
+    expect(await canCreate(user({ ...both, rolesByLocation: { 'loc-hatch': 'staff', 'loc-stillorgan': 'manager' } }))).toBe(false)
+    expect(await canCreate(user({ ...both, activeLocation: STILLORGAN, rolesByLocation: { 'loc-hatch': 'staff', 'loc-stillorgan': 'manager' } }))).toBe(true)
+  })
+
+  it('true for a master, who has no role row at any studio', async () => {
+    expect(await canCreate(user({ isMaster: true, profileRole: 'master', role: 'master', rolesByLocation: {} }))).toBe(true)
+  })
+
+  it('a manager without the phone\'s Contacts permission is refused before the flag is worked out', async () => {
+    getCurrentUser.mockResolvedValue(user({ rolesByLocation: { 'loc-hatch': 'manager' } }))
+    hasMobilePermission.mockReturnValue(false)
+    const res = await GET(req())
+    expect(res.status).toBe(403)
+    expect((await res.json()).data).toBeUndefined()
+  })
+
+  it('rides beside the rows whatever the search found, a search with no match included', async () => {
+    db = viewDb([])
+    getCurrentUser.mockResolvedValue(user({ rolesByLocation: { 'loc-hatch': 'manager' } }))
+    const res = await GET(req('?q=nobody'))
+    expect(await res.json()).toEqual({ success: true, data: { contacts: [], can_create: true } })
   })
 })
 

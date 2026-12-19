@@ -33,8 +33,12 @@
 // (location_id), the web contact page's rule. All studios acts nowhere. The
 // cancellation form and kudos stay at the primary studio.
 //
-// Editing contact fields stays on the web — this screen adds read
-// surfaces plus the note + kudos writes only.
+// MOBILE-CONTACTS.1 — Edit (header, top right) opens contacts/edit/[id] for
+// the basic details: name, phone, email, lead source. It shows only when the
+// bundle's `permissions.edit` is true, which is PUT /api/contacts/[id]'s own
+// decision for this person; like every other button here it is never judged
+// on the phone. Tags, the automations flag and Glofox ids are edited on the
+// web only.
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { View, Text, ScrollView, ActivityIndicator, Pressable, Linking, Alert } from 'react-native'
 import { useLocalSearchParams, useFocusEffect, useRouter, Stack } from 'expo-router'
@@ -326,7 +330,19 @@ export default function ContactDetail() {
 
   return (
     <View className="flex-1 bg-un1t-bg">
-      <Stack.Screen options={{ title: contact ? contactDisplayName(contact) : 'Contact', headerLeft: () => <BackHeaderLeft label="Contacts" fallbackHref="/contacts" /> }} />
+      <Stack.Screen
+        options={{
+          title: contact ? contactDisplayName(contact) : 'Contact',
+          headerLeft: () => <BackHeaderLeft label="Contacts" fallbackHref="/contacts" />,
+          // MOBILE-CONTACTS.1 — only on the server's say-so (actions.edit),
+          // and only once the contact itself is on screen.
+          headerRight: () => (actions.edit && contact ? (
+            <Pressable onPress={() => router.push(`/contacts/edit/${id}`)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Edit contact">
+              <Text className="text-un1t-accent font-semibold">Edit</Text>
+            </Pressable>
+          ) : null),
+        }}
+      />
 
       {error ? (
         <View className="flex-1 items-center justify-center p-6">
@@ -431,7 +447,15 @@ export default function ContactDetail() {
           {/* Coach kudos (web consultations gate) */}
           {actions.kudos && <SendKudosCard contactId={id} />}
 
-          <Text className="text-[11px] text-un1t-muted text-center mt-6 px-4">Editing contacts stays on the web for now.</Text>
+          {/* Said only once the server's flags are in, so it never claims the
+              wrong thing while they load. */}
+          {actionPermissions && (
+            <Text className="text-[11px] text-un1t-muted text-center mt-6 px-4">
+              {actions.edit
+                ? 'Edit changes the name, phone, email and lead source. Tags and other details are edited on the web.'
+                : 'Contact details can be changed by a manager.'}
+            </Text>
+          )}
         </ScrollView>
       )}
 

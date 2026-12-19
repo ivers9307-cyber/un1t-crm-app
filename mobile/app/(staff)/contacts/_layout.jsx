@@ -1,4 +1,5 @@
-// W1 — contacts section stack (search/list + detail). Light header,
+// W1 — contacts section stack (search/list + detail, and since
+// MOBILE-CONTACTS.1 the add form and the edit form). Light header,
 // matching the staff section. Reached from More, outside the tab bar.
 import { Stack } from 'expo-router'
 

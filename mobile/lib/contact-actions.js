@@ -6,6 +6,7 @@
 //   Cancel form             → POST /api/contacts/[id]/cancellation-form
 //   Send kudos              → POST /api/contacts/[id]/kudos
 //   Note composer           → POST /api/contacts/[id]/notes (CARDLENS-M.4)
+//   Edit                    → PUT /api/contacts/[id] (MOBILE-CONTACTS.1)
 // (the first three accept the web OR the mobile toggle there; kudos needs the
 // web `consultations` permission there). The screen used to judge them with
 // canMobile(profile, key, activeLocation), the ACTIVE studio's mobile toggle,
@@ -15,7 +16,7 @@
 // the routes use (src/lib/contact-page-gates.js), and returns them on the
 // bundle the screen loads for its timeline:
 //   GET /api/contacts/[id]/command-centre?scope=drawer → permissions:
-//     { whatsapp, email, kudos, note }
+//     { whatsapp, email, kudos, note, task, cancel_form, edit }
 // This turns them into button flags. It never recomputes a permission:
 // a second copy of the tier order on the phone is a rule that drifts.
 //
@@ -32,16 +33,20 @@
 // longer follows the acting studio's channel flags. An older server sends
 // neither key: no Task button, and the cancel form follows the channels as
 // before.
+// MOBILE-CONTACTS.1 — `edit` is the PUT route's decision for this contact
+// (MANAGER_ROLES at its studio, or at a relationship studio with Contacts).
+// It does not follow the acting studio: the PUT takes none. An older server
+// sends no key: no Edit button, and editing stays where it was, on the web.
 // Pure: no react-native imports, so the repo's vitest collects the test.
 
 /**
  * @param {{ whatsapp?: boolean, email?: boolean, kudos?: boolean, note?: boolean,
- *   task?: boolean, cancel_form?: boolean } | null | undefined} permissions
+ *   task?: boolean, cancel_form?: boolean, edit?: boolean } | null | undefined} permissions
  *   the bundle's `permissions`, or null before it has loaded
  * @param {{ phone?: string|null, wa_phone?: string|null, email?: string|null } | null | undefined} contact
  * @returns {{ whatsapp: boolean, email: boolean,
  *   cancelFormEmail: boolean, cancelFormWhatsApp: boolean, cancelForm: boolean, kudos: boolean,
- *   note: boolean, task: boolean }}
+ *   note: boolean, task: boolean, edit: boolean }}
  */
 export function contactActionFlags(permissions, contact) {
   const loaded = Boolean(permissions && typeof permissions === 'object')
@@ -63,5 +68,6 @@ export function contactActionFlags(permissions, contact) {
     kudos: p.kudos === true,
     note: loaded && ('note' in p ? p.note === true : true),
     task: p.task === true,
+    edit: p.edit === true,
   }
 }

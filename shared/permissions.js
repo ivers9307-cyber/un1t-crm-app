@@ -590,11 +590,15 @@ export const DEFAULT_WEB_PERMISSIONS_BY_ROLE = Object.freeze({
 export const MOBILE_PERMISSIONS = Object.freeze([
   { key: 'schedule',           label: 'Schedule',                 hint: 'View shifts, request time off, swap requests',                 webEquivalent: 'schedule' },
   { key: 'pipeline',           label: 'Pipeline & Deals',         hint: 'Move deals, log calls, see new leads',                          webEquivalent: 'pipeline' },
-  // W1 — searchable member directory + contact lookup on mobile (read).
+  // W1 — searchable member directory + contact lookup on mobile.
   // Mirrors the web contacts list (webEquivalent links them for the
   // parity linter, dropping contacts from WEB_ONLY_OK). Defaults on for
   // every role, same as web — front-of-house staff look members up too.
-  { key: 'contacts',           label: 'Contacts',                 hint: 'Search the member directory and open a contact to call / message them. Read-only on mobile; editing stays on web.', webEquivalent: 'contacts' },
+  // MOBILE-CONTACTS.1 — this key still only opens the directory. Adding a
+  // contact and editing one are not switched on here: the phone shows those
+  // buttons where the web routes that do the writing say this person may
+  // (managers, as on the web), so the hint says so rather than promise them.
+  { key: 'contacts',           label: 'Contacts',                 hint: 'Search the member directory and open a contact to call / message them. Managers can also add a contact and edit basic details.', webEquivalent: 'contacts' },
   { key: 'whatsapp',           label: 'WhatsApp Inbox',           hint: 'Reply to inbound WhatsApp messages on the go',                  webEquivalent: 'whatsapp' },
   // MOBILE-CONTACT-SEND.1 — ad-hoc one-to-one send from the mobile
   // contact card, via the platform's linked service (Postmark) so the
