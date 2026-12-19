@@ -17,6 +17,21 @@ export const VALID_STEPS = [
   'consent_accept',
   'consent_reject',
   'consent_custom',
+  // TRIALSTEPS.1 — the paid trial card, funnel 'trial' (PaidTrialFunnel): the
+  // steps it reports to the Pixel as `trial_<step>`, under the same names
+  // without the prefix. Its `view` is the one at the top of this list.
+  'studio_chosen',
+  'class_chosen',
+  'class_skipped',
+  'checkout_view',
+  'hatch_redirect',
+  'paid',
+  'refused',
+  'help_sent',
+  'checkout_resumed',
+  'copy_link',
+  'hatch_retry',
+  'hatch_retry_view',
 ]
 
 const cap = (v, n = 200) => (v == null ? null : String(v).slice(0, n))
