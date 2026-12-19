@@ -238,6 +238,7 @@
     { "path": "/api/cron/run-agent-jobs", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/lieu-credits", "schedule": "40 3 * * *" },
     { "path": "/api/cron/revolut-reconcile", "schedule": "*/15 * * * *" },
+    { "path": "/api/cron/stripe-reconcile", "schedule": "*/15 * * * *" },
     { "path": "/api/cron/stripe-connect-apple-pay-domains", "schedule": "50 4 * * *" },
     { "path": "/api/cron/host-hire-fees", "schedule": "20 * * * *" }
   ]
