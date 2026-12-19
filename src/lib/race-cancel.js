@@ -11,6 +11,8 @@
 // itself (if any) is processed manually in Revolut Business.
 
 import { holdingPlaces } from './entry-policy'
+import { releasePromoForEntry } from './promo-codes'
+import { logWarn } from './log'
 
 /**
  * Total paid cents recorded against a registration. Pure-ish read:
@@ -100,7 +102,29 @@ export async function cancelRaceRegistration(db, registrationId) {
     .update({ status: 'cancelled', updated_at: new Date().toISOString() })
     .eq('id', registrationId)
   if (error) return { ok: false, error: error.message }
+  await releaseCancelledEntryPromo(db, registrationId, reg.status)
   return { ok: true }
+}
+
+/**
+ * EVENTSEQ.1 — an entry cancelled while it was still UNPAID gives its promo
+ * use back (releasePromoForEntry: once per entry, and never for one that was
+ * ever paid). A PAID entry keeps its use when it is cancelled or refunded: the
+ * buyer bought with the code, and whether to refund is a person's separate
+ * decision. Every cancel comes through here: staff, Mia (the customer's own
+ * cancel), the approvals queue and the refund cascade, plus the staff status
+ * edit in /api/event-registrations/[id]. Best effort: the entry is already
+ * cancelled, so a failure is logged and never changes the answer.
+ * @param {string} statusBefore  the status the row held before the cancel
+ */
+export async function releaseCancelledEntryPromo(db, registrationId, statusBefore) {
+  if (statusBefore !== 'pending_payment') return
+  try {
+    const released = await releasePromoForEntry(db, registrationId, { status: 'cancelled' })
+    if (!released.ok) logWarn('race-cancel', 'promo use not given back for an entry cancelled unpaid', { registrationId, err: released.error })
+  } catch (e) {
+    logWarn('race-cancel', 'promo use not given back for an entry cancelled unpaid', { registrationId, err: e })
+  }
 }
 
 /**
