@@ -13,7 +13,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // fail[table]: every read of it fails. failOnce[table]: only the first does.
-const h = vi.hoisted(() => ({ fail: {}, failOnce: {}, calls: [] }))
+// inserts: the rows of every insert (PUSH-HISTORY.1: push_notification_log).
+const h = vi.hoisted(() => ({ fail: {}, failOnce: {}, calls: [], inserts: [] }))
 
 const PROFILES = [
   { id: 'mgr-1', active: true, employment_type: 'fte' },
@@ -62,9 +63,22 @@ function fakeDb() {
       b.eq = () => b
       b.not = () => b
       b.delete = () => { b.op = 'delete'; return b }
+      // PUSH-HISTORY.1 — sendPush's history write (push_notification_log).
+      // h.fail[table] refuses it (an { error } answer, or a throw for an Error).
+      b.insert = (rows) => { b.op = 'insert'; b.rows = rows; return b }
       b.then = (res, rej) => {
         h.calls.push({ table, op: b.op })
-        return Promise.resolve().then(() => (b.op === 'delete' ? { error: null } : answer(table, b))).then(res, rej)
+        const settle = () => {
+          if (b.op === 'delete') return { error: null }
+          if (b.op === 'insert') {
+            h.inserts.push({ table, rows: b.rows })
+            const f = h.fail[table]
+            if (f instanceof Error) throw f
+            return { data: null, error: f || null }
+          }
+          return answer(table, b)
+        }
+        return Promise.resolve().then(settle).then(res, rej)
       }
       return b
     },
@@ -95,6 +109,7 @@ beforeEach(() => {
   h.fail = {}
   h.failOnce = {}
   h.calls = []
+  h.inserts = []
   global.fetch = vi.fn(async (_url, opts) => ({
     ok: true,
     json: async () => ({ data: JSON.parse(opts.body).map(() => ({ status: 'ok' })) }),
@@ -257,6 +272,53 @@ describe('sendPush — one in-process retry of a failed read (review)', () => {
     expect([...r.allowed].sort()).toEqual(['fte-1', 'mgr-1'])
     expect(r.error).toBeNull()
     expect(r.templatesError).toBeNull()
+  })
+})
+
+// PUSH-HISTORY.1 — the history row is written for the people a push reached
+// and for nobody a failed read kept it from; and the history write is not one
+// of the reads above: when IT fails the answer is the clean answer.
+describe('sendPush — the push history beside the read errors (PUSH-HISTORY.1)', () => {
+  const historyRows = () => h.inserts.filter((i) => i.table === 'push_notification_log').flatMap((i) => i.rows)
+
+  it('a clean send writes one history insert, for the people it reached', async () => {
+    const r = await settle(push.sendPush(['mgr-1', 'fte-1', 'con-1'], PAYLOAD, { locationId: 'loc-1' }))
+    expect(r).toEqual({ sent: 2, skipped: 1, invalidated: 0, failed: 0 })
+    expect(h.inserts).toHaveLength(1)
+    expect(historyRows()).toEqual(['mgr-1', 'fte-1'].map((profile_id) => ({
+      profile_id, location_id: 'loc-1', category: 'bookings', title: PAYLOAD.title, body: PAYLOAD.body, data: PAYLOAD.data,
+    })))
+    expect(logError).not.toHaveBeenCalled()
+  })
+
+  it.each(['profiles', 'profile_locations', 'device_tokens'])('a failed %s read sends nothing and writes no history', async (table) => {
+    h.fail[table] = READ_ERR
+    const r = await settle(push.sendPush(['mgr-1', 'fte-1'], PAYLOAD))
+    expect(r.sent).toBe(0)
+    expect(r.read_failed).toBe(1)
+    expect(h.inserts).toEqual([])
+  })
+
+  it('with the templates unreadable, history is written only for the person who was told', async () => {
+    h.fail.location_role_permissions = READ_ERR
+    const r = await settle(push.sendPush(['mgr-1', 'fte-1'], PAYLOAD))
+    expect(r.sent).toBe(1)
+    expect(historyRows().map((row) => row.profile_id)).toEqual(['mgr-1'])
+  })
+
+  it.each([
+    ['is refused', { code: '42501', message: 'permission denied for table push_notification_log' }],
+    ['throws', new Error('socket hang up')],
+  ])('a history write that %s is not a read failure: the clean counts, no read_failed, one log line', async (_what, failure) => {
+    h.fail.push_notification_log = failure
+    const r = await settle(push.sendPush(['mgr-1', 'fte-1'], PAYLOAD))
+    expect(r).toEqual({ sent: 2, skipped: 0, invalidated: 0, failed: 0 })
+    expect(sentTo()).toEqual(['ExponentPushToken[mgr]', 'ExponentPushToken[fte]'])
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+    expect(logError).toHaveBeenCalledTimes(1)
+    expect(logError).toHaveBeenCalledWith('push', 'notification history write failed; the send is unaffected', {
+      recipients: 2, type: 'booking_reminder', category: 'bookings', locationId: null, err: failure,
+    })
   })
 })
 

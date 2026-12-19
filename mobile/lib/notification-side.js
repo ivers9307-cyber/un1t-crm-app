@@ -8,6 +8,16 @@
 //                                       banner; member keeps champ's
 //                                       silent banner).
 //
+// PUSH-HISTORY.1 — and the one act built on the first of them:
+//
+//   openNotification(data, deps)      — go where the push's data says. The
+//                                       tap on a real push (app/_layout.jsx)
+//                                       and a row of the Notifications screen
+//                                       both call it, so a push from the
+//                                       history opens exactly the screen its
+//                                       tap would have. Never a second copy
+//                                       of the routing.
+//
 // Staff notification-nav is consulted FIRST, the member map second — the
 // two type sets are disjoint today, and staff-first means any future
 // collision resolves in favour of the pre-merge behaviour. Contract
@@ -30,6 +40,48 @@ export function resolveNotificationTap(data) {
   if (typeof memberRoute === 'string') return { side: 'member', path: memberRoute }
   if (memberRoute === null) return null // known member type, deliberately no nav
   return undefined
+}
+
+/**
+ * Whether a push's data leads to a screen. The Notifications screen draws a
+ * row as something to press only when it does.
+ *
+ * @param {object | null | undefined} data
+ * @returns {boolean}
+ */
+export function notificationOpens(data) {
+  if (!data || typeof data !== 'object') return false
+  return typeof resolveNotificationTap(data)?.path === 'string'
+}
+
+/**
+ * Go where a push's data says: persist the owning side, then navigate, staff
+ * by push and member by replace. The ONE tap handler: the root layout calls it
+ * for a tapped push, the Notifications screen for a tapped row.
+ *
+ * `router` and `writeLastSide` are passed in so this module stays free of
+ * React Native imports (it is unit-tested under plain Node).
+ *
+ * @param {object | null | undefined} data  the push's own data object
+ * @param {object} deps
+ * @param {{ push: (path: string) => void, replace: (path: string) => void }} deps.router
+ * @param {(side: 'staff' | 'member') => unknown} deps.writeLastSide
+ * @returns {Promise<'opened' | 'no_route' | 'unknown'>}
+ *   'opened' it navigated; 'no_route' no data, or a known type that
+ *   deliberately goes nowhere; 'unknown' a type this build does not know (the
+ *   caller decides whether that is worth a log line).
+ */
+export async function openNotification(data, { router, writeLastSide }) {
+  if (!data || typeof data !== 'object') return 'no_route'
+  const resolved = resolveNotificationTap(data)
+  if (resolved === null) return 'no_route'
+  if (resolved === undefined) return 'unknown'
+  // Persist the owning side BEFORE navigating so a crash-after-nav
+  // still boots into the right shell.
+  try { await writeLastSide(resolved.side) } catch { /* best-effort */ }
+  if (resolved.side === 'member') router.replace(resolved.path)
+  else router.push(resolved.path)
+  return 'opened'
 }
 
 // Champ presented foreground member pushes silently (banner, no sound, no

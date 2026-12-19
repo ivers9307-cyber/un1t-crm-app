@@ -51,10 +51,19 @@
  * it counts as failed — most read errors are a one-request blip, and the
  * retry turns them back into a normal send instead of a deferred one. Only a
  * read is ever retried here, never a send; the final failure is logged once.
+ *
+ * PUSH-HISTORY.1 — every push Expo accepted is also kept for the phone's
+ * Notifications screen: after the tickets come back, ONE insert writes a row
+ * to push_notification_log (mig 915) for each person who had at least one ok
+ * ticket (recordPushHistory, ./push-history.js). A push with no title is not
+ * kept. The write comes after the send, cannot throw, and never changes the
+ * counts returned here: a failed write is logged once and the push is simply
+ * missing from that person's history. sendPush is the table's only writer.
  */
 
 import { createServerClient } from './supabase'
 import { logError } from './log'
+import { recordPushHistory } from './push-history'
 import { androidChannelId } from '@shared/push-channels'
 import { resolvePermission, mergeTemplates, DEFAULT_MOBILE_PERMISSIONS_BY_ROLE } from '@shared/permissions'
 
@@ -398,9 +407,10 @@ export async function sendPush(userIds, payload, opts = {}) {
   // recipients — `to: null` would be sent to Expo and come back as a
   // per-ticket error, counted as `failed`, which is a lie about the send.
   // One retry before it counts as failed (see the file header).
+  // PUSH-HISTORY.1 — user_id says whose device a ticket was for.
   const { data: tokens, error: tokensErr } = await readWithOneRetry(() => db
     .from('device_tokens')
-    .select('id, expo_push_token')
+    .select('id, user_id, expo_push_token')
     .not('expo_push_token', 'is', null)
     .in('user_id', allowedIds), retryDelay)
 
@@ -439,6 +449,8 @@ export async function sendPush(userIds, payload, opts = {}) {
   let invalidated = 0
   let failed = 0
   const invalidTokenIds = []
+  // PUSH-HISTORY.1 — the people Expo accepted at least one message for.
+  const reachedUserIds = new Set()
 
   // Batch — Expo accepts up to 100 per request. Each batch retries
   // independently (postExpoBatch); a batch that still fails after
@@ -456,6 +468,12 @@ export async function sendPush(userIds, payload, opts = {}) {
     tickets.forEach((ticket, idx) => {
       if (ticket.status === 'ok') {
         sent++
+        // Only an id readPushAllowedIds found an active profiles row for: the
+        // history row references profiles(id), and one id without a profile
+        // would refuse the single insert for everybody. The device read is
+        // already limited to allowedIds; this says so where it matters.
+        const userId = chunkTokens[idx]?.user_id
+        if (userId && allowedSet.has(userId)) reachedUserIds.add(userId)
       } else if (
         ticket.status === 'error' &&
         ticket.details?.error === 'DeviceNotRegistered'
@@ -478,6 +496,13 @@ export async function sendPush(userIds, payload, opts = {}) {
     // Expo quota every send.
     const { error: pruneErr } = await db.from('device_tokens').delete().in('id', invalidTokenIds)
     if (pruneErr) console.error('[push] dead-token prune failed', pruneErr)
+  }
+
+  // PUSH-HISTORY.1 — keep what was sent, for the phone's Notifications
+  // screen. After the send and best-effort: it never throws and the counts
+  // below are already decided.
+  if (reachedUserIds.size) {
+    await recordPushHistory(db, reachedUserIds, payload, { locationId: opts.locationId ?? null })
   }
 
   return { sent, skipped, invalidated, failed: failed + unjudged, ...readFlag }

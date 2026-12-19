@@ -69,6 +69,14 @@ describe('featureForPhonePath', () => {
     expect(featureForPhonePath('/briefs/00000000-0000-4000-8000-000000000301')).toBe('briefs')
     expect(featureForPhonePath('/briefs/00000000-0000-4000-8000-000000000301?location=x')).toBe('briefs')
   })
+  it('files the phone Notifications screen under its own key (PUSH-HISTORY.1)', () => {
+    expect(isUsageFeature('notifications')).toBe(true)
+    expect(usageFeatureLabel('notifications')).toBe('Notifications')
+    expect(featureForPhonePath('/notifications')).toBe('notifications')
+    expect(featureForPhonePath('/notificationsfoo')).toBe('other')
+    // The phone screen only: the web has no such page.
+    expect(featureForWebPath('/notifications')).toBe('other')
+  })
   it('maps / to home and unknown to other', () => {
     expect(featureForPhonePath('/')).toBe('home')
     expect(featureForPhonePath('/mystery')).toBe('other')

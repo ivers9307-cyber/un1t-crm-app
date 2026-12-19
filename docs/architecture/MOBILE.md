@@ -36,6 +36,7 @@ The Supabase URL + anon key are the same values used by the web app (in `un1t-cr
 | `app/(tabs)/whatsapp.jsx` | Messages inbox — unified WhatsApp + Instagram + Email queue (client-side merge, channel glyphs, queue chips mirroring the web unified inbox incl. the Approval pill; route + permission key stay `whatsapp`). Tap to open the per-channel thread: `app/whatsapp/[conversationId].jsx` (iMessage-style bubbles, text composer, template picker for closed-window sends), `app/instagram/[conversationId].jsx`, or `app/email/[conversationId].jsx` (subject strip, text-only bubbles, Postmark reply composer — rides `/api/email/*`, same posture as IG). The tab badge polls `/api/whatsapp/unread-count` (SIDEBAR-BADGES.2 needs-action semantics). |
 | `app/schedule/time-off-new.jsx` | Modal — type segmented control, date stepper, reason field. |
 | `app/(tabs)/more.jsx` | iOS-style settings list — account, location switcher, sign out. |
+| `app/(staff)/notifications/index.jsx` | Notifications (PUSH-HISTORY.1): the pushes the signed-in person was sent in the last 30 days, newest first, grouped by day (Today, Yesterday, then the date) with title, body and time; pull to refresh, Load more. Tapping a row goes where tapping the push would have gone. Reached from a Notifications tile on More that every signed-in staff member has (no permission key). |
 
 ### Per-user mobile feature flags
 
@@ -44,6 +45,10 @@ Stored under `profile_locations.permissions.mobile.<key>` per assignment (mig 05
 ### Push notifications
 
 Tokens are registered server-side in the `device_tokens` table (migration 023) via `POST /api/mobile/device-tokens`. `src/lib/push.js` fans out via Expo Push Service, honouring both the master `permissions.mobile.push_notifications` switch and per-category `notify_<category>` flags (`time_off`, `schedule`, `swap`, `lead`, `whatsapp`). `DeviceNotRegistered` responses from Expo automatically prune stale tokens — no cron needed.
+
+**Push history (PUSH-HISTORY.1, mig 915).** A push that was missed used to be gone. After Expo answers, `sendPush` writes one row per person it reached (at least one `ok` ticket; two phones, one row) to `push_notification_log`: the title, body and category the phone showed and the push's own `data`. A push with no title is not written. The write is best-effort and comes after the send: it cannot throw and never changes the counts `sendPush` returns (`src/lib/push-history.js`). The phone lists its own rows through `GET /api/mobile/notifications?before=<iso>&limit=<n>` (the caller's rows only, newest first, 50 a page, a `next_before` cursor; `mobile/lib/notifications-api.js`); the table is service role only and the phone never reads it directly. Rows live 30 days (cron `purge-push-notification-log`, and the route asks for nothing older).
+
+**One tap handler.** A tapped push (`NotificationRouter` in `app/_layout.jsx`) and a tapped row of the Notifications screen both call `openNotification(data, { router, writeLastSide })` in `mobile/lib/notification-side.js`, which resolves the route with `resolveNotificationTap` (staff map first, then the member map), saves the owning side and navigates. A new push type is routed in `mobile/lib/notification-nav.js` once and both doors get it. A row whose type has no route is drawn as plain text (`notificationOpens`). The days and times on the screen are the viewer's own (the phone's zone and locale, `mobile/lib/notification-history.js`); nothing there names a time zone.
 
 For production push (TestFlight / App Store), an Apple Developer account ($99/yr) is required: `eas credentials` configures APNs, then `eas build --platform ios` produces a `.ipa`. During Expo Go development, Expo proxies to its own push channel — no Apple credentials needed.
 

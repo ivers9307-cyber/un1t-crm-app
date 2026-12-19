@@ -28,11 +28,15 @@ import { buildSummary } from '../../../lib/build-info'
 import { useBiometricLock } from '../../../lib/biometric-lock'
 import { useStudioPin } from '../../../lib/studio-pin'
 
-function Tile({ icon, label, badge, onPress }) {
+// `accessibilityLabel` is optional: a tile given one is announced as a button
+// with that name; the others are announced exactly as they were.
+function Tile({ icon, label, badge, onPress, accessibilityLabel }) {
   return (
     <View style={{ width: '33.333%' }} className="p-1.5">
       <Pressable
         onPress={onPress}
+        accessibilityRole={accessibilityLabel ? 'button' : undefined}
+        accessibilityLabel={accessibilityLabel}
         style={{ minHeight: 92 }}
         className="bg-un1t-surface border border-un1t-border rounded-2xl py-4 px-2 items-center justify-center active:bg-un1t-border/40"
       >
@@ -252,6 +256,11 @@ export default function More() {
   // composite the Studio hub itself gates on, so this never offers a mint
   // screen for a studio the widget would then have nothing to show.
   if (canManageWidgets(profile, activeLocation)) tiles.push({ key: 'widgets', icon: 'apps-outline', label: 'Widgets', onPress: () => router.push('/settings/widgets') })
+  // PUSH-HISTORY.1 — the pushes this person was sent in the last 30 days.
+  // For every signed-in staff member, with no permission key: the list is the
+  // person's own. Added here, not to MOBILE_NAV_FEATURES, which would make it
+  // a permission-gated, bar-eligible feature.
+  tiles.push({ key: 'notifications', icon: 'notifications-outline', label: 'Notifications', accessibilityLabel: 'Notifications', onPress: () => router.push('/notifications') })
   if (allowed.length > 0)      tiles.push({ key: 'customise', icon: 'grid-outline', label: 'Customise bar', onPress: () => router.push('/customise-bar') })
   if (canImpersonate)          tiles.push({ key: 'impersonate', icon: 'eye-outline', label: 'View as user', badge: impersonatingFrom ? '•' : null, onPress: () => router.push('/impersonate') })
 

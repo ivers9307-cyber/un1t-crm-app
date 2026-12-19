@@ -82,6 +82,7 @@ export const STAMPED_HEARTBEATS = Object.freeze([
   'purge-event-page-views',
   'purge-glofox-webhook-events',
   'purge-mcp-tool-calls',
+  'purge-push-notification-log',
   'purge-spam-tickets',
   'purge-webhook-payloads',
   'qualification-digest',

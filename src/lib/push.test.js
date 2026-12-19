@@ -13,12 +13,21 @@ vi.mock('./supabase.js', () => {
   }
 })
 
+// PUSH-HISTORY.1 — the history write logs its own failure; mocked so the
+// tests can say it was logged once and what the log line carried.
+vi.mock('./log.js', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
+
 let fakeProfiles = []
 let fakeLinks = []
 let fakeTemplates = []
 let fakeTokens = []
 let deletedTokenIds = []
 let lastDbPath = []
+// PUSH-HISTORY.1 — push_notification_log (mig 915). Every insert is recorded
+// as the list of rows it carried; `historyInsert` decides how it answers.
+let historyInserts = []
+let historyInsert = () => Promise.resolve({ data: null, error: null })
+let tokenSelects = []
 
 function makeFakeDb() {
   function from(table) {
@@ -59,7 +68,13 @@ function makeFakeDb() {
         // the mock models `.not('expo_push_token','is',null)` faithfully
         // rather than accepting and ignoring it: a filter the fake honours
         // by accident is a filter the suite cannot prove.
-        select: () => {
+        // PUSH-HISTORY.1 — the columns asked for are the columns returned, as
+        // PostgREST does it: sendPush learns whose device a ticket was for
+        // from `user_id`, and a select without it must be seen to lose it.
+        select: (cols) => {
+          tokenSelects.push(cols)
+          const named = String(cols).split(',').map(c => c.trim())
+          const project = (t) => Object.fromEntries(named.map(c => [c, t[c]]))
           let rows = () => fakeTokens
           const builder = {
             not: (col, op, val) => {
@@ -71,7 +86,7 @@ function makeFakeDb() {
               return builder
             },
             in: (_col, ids) => Promise.resolve({
-              data: rows().filter(t => ids.includes(t.user_id)),
+              data: rows().filter(t => ids.includes(t.user_id)).map(project),
               error: null,
             }),
           }
@@ -83,6 +98,14 @@ function makeFakeDb() {
             return Promise.resolve({ data: null, error: null })
           },
         }),
+      }
+    }
+    if (table === 'push_notification_log') {
+      return {
+        insert: (rows) => {
+          historyInserts.push(rows)
+          return historyInsert(rows)
+        },
       }
     }
     lastDbPath.push(table)
@@ -98,6 +121,10 @@ beforeEach(() => {
   fakeTokens = []
   deletedTokenIds = []
   lastDbPath = []
+  historyInserts = []
+  historyInsert = () => Promise.resolve({ data: null, error: null })
+  tokenSelects = []
+  vi.mocked(logError).mockClear()
   global.fetch = vi.fn().mockResolvedValue({
     ok: true,
     json: async () => ({ data: [{ status: 'ok' }] }),
@@ -105,6 +132,7 @@ beforeEach(() => {
 })
 
 import { sendPush, resolvePushAllowedIds, readRoleRecipientIds, resolvePushSound, PUSH_CUSTOM_SOUNDS } from './push.js'
+import { logError } from './log.js'
 
 describe('sendPush — ANDROID-VIS.1 token-less device rows (mig 565)', () => {
   it('never sends to a device row whose expo_push_token is NULL', async () => {
@@ -637,5 +665,225 @@ describe('resolvePushSound — SALEALERT.2 custom sounds', () => {
   })
   it.each([undefined, 'default', 'other.wav', '', 42])('falls back to the default chime for %p', (v) => {
     expect(resolvePushSound(v)).toBe('default')
+  })
+})
+
+// PUSH-HISTORY.1 — a sent push is kept for the phone's Notifications screen:
+// one row per person Expo accepted a message for, written after the send, and
+// never able to change what sendPush sends or reports.
+describe('sendPush — the push history (push_notification_log, mig 915)', () => {
+  const LOC = '0a000000-0000-4000-8000-000000000001'
+  const PAYLOAD = {
+    title: 'Time off approved',
+    body: 'Your leave request has been approved.',
+    category: 'time_off',
+    data: { type: 'time_off_decision', request_id: 'req-1' },
+  }
+  const people = (...ids) => {
+    fakeProfiles = ids.map(id => ({ id, active: true }))
+    fakeLinks = ids.map(id => ({ profile_id: id, role: 'owner', permissions: { mobile: { push_notifications: true } } }))
+  }
+  const tickets = (...list) => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: list }) })
+  }
+  const OK = { status: 'ok' }
+  const GONE = { status: 'error', details: { error: 'DeviceNotRegistered' } }
+  const TOO_BIG = { status: 'error', details: { error: 'MessageTooBig' } }
+
+  it('reads user_id with each device, so a ticket can be traced to its person', async () => {
+    people('a')
+    fakeTokens = [{ id: 't1', user_id: 'a', expo_push_token: 'ExponentPushToken[x]' }]
+    await sendPush(['a'], PAYLOAD)
+    expect(tokenSelects).toEqual(['id, user_id, expo_push_token'])
+  })
+
+  it('writes one row, in one insert, for each person with an ok ticket, and only for them', async () => {
+    people('a', 'b', 'c', 'd')
+    fakeTokens = [
+      { id: 't1', user_id: 'a', expo_push_token: 'ExponentPushToken[a]' },
+      { id: 't2', user_id: 'b', expo_push_token: 'ExponentPushToken[b]' }, // uninstalled
+      { id: 't3', user_id: 'c', expo_push_token: 'ExponentPushToken[c]' }, // refused by Expo
+      // d has no device at all
+    ]
+    tickets(OK, GONE, TOO_BIG)
+
+    const result = await sendPush(['a', 'b', 'c', 'd'], PAYLOAD, { locationId: LOC })
+
+    expect(result).toEqual({ sent: 1, skipped: 0, invalidated: 1, failed: 1 })
+    expect(historyInserts).toEqual([[
+      {
+        profile_id: 'a',
+        location_id: LOC,
+        category: 'time_off',
+        title: 'Time off approved',
+        body: 'Your leave request has been approved.',
+        data: { type: 'time_off_decision', request_id: 'req-1' },
+      },
+    ]])
+  })
+
+  it('one insert carries every recipient of a fan-out', async () => {
+    people('a', 'b', 'c')
+    fakeTokens = [
+      { id: 't1', user_id: 'a', expo_push_token: 'ExponentPushToken[a]' },
+      { id: 't2', user_id: 'b', expo_push_token: 'ExponentPushToken[b]' },
+      { id: 't3', user_id: 'c', expo_push_token: 'ExponentPushToken[c]' },
+    ]
+    tickets(OK, OK, OK)
+
+    await sendPush(['a', 'b', 'c'], PAYLOAD)
+
+    expect(historyInserts).toHaveLength(1)
+    expect(historyInserts[0].map(r => r.profile_id)).toEqual(['a', 'b', 'c'])
+    // No studio was named, so none is stored.
+    expect(historyInserts[0].every(r => r.location_id === null)).toBe(true)
+  })
+
+  it('a person with two phones gets one row, and one accepted phone is enough', async () => {
+    people('a')
+    fakeTokens = [
+      { id: 't1', user_id: 'a', expo_push_token: 'ExponentPushToken[old]' },
+      { id: 't2', user_id: 'a', expo_push_token: 'ExponentPushToken[new]' },
+      { id: 't3', user_id: 'a', expo_push_token: 'ExponentPushToken[tablet]' },
+    ]
+    tickets(GONE, OK, OK)
+
+    const result = await sendPush(['a'], PAYLOAD)
+
+    expect(result.sent).toBe(2)
+    expect(historyInserts).toHaveLength(1)
+    expect(historyInserts[0]).toHaveLength(1)
+    expect(historyInserts[0][0].profile_id).toBe('a')
+  })
+
+  it('a person who opted out of the category, or is inactive, gets no row', async () => {
+    fakeProfiles = [{ id: 'a', active: true }, { id: 'b', active: true }, { id: 'c', active: false }]
+    fakeLinks = [
+      { profile_id: 'a', role: 'owner', permissions: { mobile: { push_notifications: true } } },
+      { profile_id: 'b', role: 'owner', permissions: { mobile: { push_notifications: true, notify_time_off: false } } },
+      { profile_id: 'c', role: 'owner', permissions: { mobile: { push_notifications: true } } },
+    ]
+    fakeTokens = [
+      { id: 't1', user_id: 'a', expo_push_token: 'ExponentPushToken[a]' },
+      { id: 't2', user_id: 'b', expo_push_token: 'ExponentPushToken[b]' },
+      { id: 't3', user_id: 'c', expo_push_token: 'ExponentPushToken[c]' },
+    ]
+
+    await sendPush(['a', 'b', 'c'], PAYLOAD)
+
+    expect(historyInserts).toHaveLength(1)
+    expect(historyInserts[0].map(r => r.profile_id)).toEqual(['a'])
+  })
+
+  it('writes nothing when Expo accepted nobody', async () => {
+    people('a', 'b')
+    fakeTokens = [
+      { id: 't1', user_id: 'a', expo_push_token: 'ExponentPushToken[a]' },
+      { id: 't2', user_id: 'b', expo_push_token: 'ExponentPushToken[b]' },
+    ]
+    tickets(GONE, TOO_BIG)
+
+    const result = await sendPush(['a', 'b'], PAYLOAD)
+
+    expect(result).toEqual({ sent: 0, skipped: 0, invalidated: 1, failed: 1 })
+    expect(historyInserts).toEqual([])
+  })
+
+  it('writes nothing when the whole batch failed at Expo', async () => {
+    people('a')
+    fakeTokens = [{ id: 't1', user_id: 'a', expo_push_token: 'ExponentPushToken[a]' }]
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 400, text: async () => 'bad request' })
+
+    const result = await sendPush(['a'], PAYLOAD)
+
+    expect(result).toEqual({ sent: 0, skipped: 0, invalidated: 0, failed: 1 })
+    expect(historyInserts).toEqual([])
+  })
+
+  it.each([
+    ['no title', { body: 'b', data: { type: 'badge_refresh' } }],
+    ['an empty title', { title: '', body: 'b' }],
+    ['a blank title', { title: '   ', body: 'b' }],
+    ['a title that is not text', { title: 42, body: 'b' }],
+  ])('a push with %s is sent and not written', async (_what, payload) => {
+    people('a')
+    fakeTokens = [{ id: 't1', user_id: 'a', expo_push_token: 'ExponentPushToken[a]' }]
+
+    const result = await sendPush(['a'], payload)
+
+    expect(result).toEqual({ sent: 1, skipped: 0, invalidated: 0, failed: 0 })
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+    expect(historyInserts).toEqual([])
+    expect(logError).not.toHaveBeenCalled()
+  })
+
+  it('a push with no body, category or data stores null, null and an empty object', async () => {
+    people('a')
+    fakeTokens = [{ id: 't1', user_id: 'a', expo_push_token: 'ExponentPushToken[a]' }]
+
+    await sendPush(['a'], { title: 'Roster published' })
+
+    expect(historyInserts).toEqual([[
+      { profile_id: 'a', location_id: null, category: null, title: 'Roster published', body: null, data: {} },
+    ]])
+  })
+
+  describe('a history write that fails never changes the send', () => {
+    const setUp = () => {
+      people('a', 'b', 'c')
+      fakeTokens = [
+        { id: 't1', user_id: 'a', expo_push_token: 'ExponentPushToken[a]' },
+        { id: 't2', user_id: 'b', expo_push_token: 'ExponentPushToken[b]' },
+        { id: 't3', user_id: 'c', expo_push_token: 'ExponentPushToken[c]' },
+      ]
+      tickets(OK, GONE, TOO_BIG)
+    }
+    const EXPECTED = { sent: 1, skipped: 0, invalidated: 1, failed: 1 }
+
+    it('the counts with a working write are the baseline', async () => {
+      setUp()
+      expect(await sendPush(['a', 'b', 'c'], PAYLOAD, { locationId: LOC })).toEqual(EXPECTED)
+      expect(logError).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['answers { error }', () => Promise.resolve({ data: null, error: { code: '42P01', message: 'relation "push_notification_log" does not exist' } })],
+      ['rejects', () => Promise.reject(new Error('socket hang up'))],
+      ['throws before it is awaited', () => { throw new Error('boom') }],
+      ['answers nothing at all', () => Promise.resolve(undefined)],
+    ])('an insert that %s: same counts, the dead token is still pruned, one log line', async (_what, answer) => {
+      setUp()
+      historyInsert = answer
+
+      const result = await sendPush(['a', 'b', 'c'], PAYLOAD, { locationId: LOC })
+
+      expect(result).toEqual(EXPECTED)
+      expect(deletedTokenIds).toEqual(['t2'])
+      expect(historyInserts).toHaveLength(1) // tried once, never retried
+      expect(logError).toHaveBeenCalledTimes(1)
+      const [module, message, meta] = vi.mocked(logError).mock.calls[0]
+      expect(module).toBe('push')
+      expect(message).toBe('notification history write failed; the send is unaffected')
+      expect(meta).toMatchObject({ recipients: 1, type: 'time_off_decision', category: 'time_off', locationId: LOC })
+      // What the push said never reaches the log.
+      const line = JSON.stringify({ message, ...meta, err: String(meta.err?.message ?? '') })
+      expect(line).not.toContain(PAYLOAD.title)
+      expect(line).not.toContain(PAYLOAD.body)
+      expect(line).not.toContain('req-1')
+    })
+  })
+  it('a recipient with a device but no profiles row is not sent to and never reaches the insert', async () => {
+    // e.g. an id from the customer app: the history row references
+    // profiles(id), and one such id would refuse the insert for everyone.
+    people('a')
+    fakeTokens = [
+      { id: 't1', user_id: 'a', expo_push_token: 'ExponentPushToken[a]' },
+      { id: 't2', user_id: 'member-1', expo_push_token: 'ExponentPushToken[m]' },
+    ]
+    tickets(OK)
+    const result = await sendPush(['a', 'member-1'], PAYLOAD)
+    expect(result).toEqual({ sent: 1, skipped: 1, invalidated: 0, failed: 0 })
+    expect(historyInserts).toHaveLength(1)
+    expect(historyInserts[0].map(r => r.profile_id)).toEqual(['a'])
   })
 })

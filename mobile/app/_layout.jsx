@@ -40,7 +40,7 @@ import { IdentityProvider, useIdentity } from '../lib/identity-context'
 // TaskManager.defineTask, so the background geofence task is registered
 // on every launch (including headless OS relaunches for region events).
 import { syncGeofences } from '../lib/geofence'
-import { resolveNotificationTap, presentationForNotification } from '../lib/notification-side'
+import { openNotification, presentationForNotification } from '../lib/notification-side'
 import { writeLastSide } from '../lib/last-side'
 import { ForegroundOtaUpdater } from '../lib/foreground-ota'
 import { reloadWidgets } from '../lib/widget-bridge'
@@ -108,22 +108,17 @@ function NotificationRouter() {
   useEffect(() => {
     if (loading || !session) return
 
+    // PUSH-HISTORY.1 — the routing itself is openNotification
+    // (lib/notification-side.js), shared with the Notifications screen so a
+    // push opened from the history lands where its tap would have.
     async function handle(response) {
       const data = response?.notification?.request?.content?.data
-      if (!data) return
-      const resolved = resolveNotificationTap(data)
-      if (resolved === null) return // known type, deliberately no navigation
-      if (resolved === undefined) {
+      const outcome = await openNotification(data, { router, writeLastSide })
+      if (outcome === 'unknown') {
         // A data.type this build doesn't know — log it so the gap
         // surfaces instead of a silent dead tap.
         console.error('[notif-router] unhandled push type', data.type)
-        return
       }
-      // Persist the owning side BEFORE navigating so a crash-after-nav
-      // still boots into the right shell.
-      await writeLastSide(resolved.side).catch(() => {})
-      if (resolved.side === 'member') router.replace(resolved.path)
-      else router.push(resolved.path)
     }
 
     // Cold-start: replay the last tap that opened the app — at most once
