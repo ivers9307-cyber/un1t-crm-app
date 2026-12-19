@@ -178,8 +178,8 @@ describe('stripe-connect getPayment: a caller with its own deadline', () => {
     retrieve.mockResolvedValue({ id: 'cs_1', payment_status: 'paid', amount_total: 4700 })
     expect(await getPayment('cs_1', { connectedAccountId: 'acct_host' })).toEqual({ state: 'completed', amountCents: 4700 })
     expect(retrieve).toHaveBeenLastCalledWith('cs_1', undefined, { stripeAccount: 'acct_host' })
-    await getPayment('cs_1', { connectedAccountId: 'acct_host', timeoutMs: 8000, maxNetworkRetries: 1 })
-    expect(retrieve).toHaveBeenLastCalledWith('cs_1', undefined, { stripeAccount: 'acct_host', timeout: 8000, maxNetworkRetries: 1 })
+    await getPayment('cs_1', { connectedAccountId: 'acct_host', timeoutMs: 3000, maxNetworkRetries: 1 })
+    expect(retrieve).toHaveBeenLastCalledWith('cs_1', undefined, { stripeAccount: 'acct_host', timeout: 3000, maxNetworkRetries: 1 })
   })
   it('a session that needed no payment is completed, as the webhook settles it', async () => {
     retrieve.mockResolvedValue({ id: 'cs_1', status: 'complete', payment_status: 'no_payment_required', amount_total: 0 })
