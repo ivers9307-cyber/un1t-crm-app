@@ -31,6 +31,11 @@
 //
 // Known limit: a pack refunded in Revolut still reads `paid` here (the offers
 // page records no refund), as it does for the audience filter.
+//
+// SALESBRIEF.6 — the morning sales brief reads the same list at a Glofox studio
+// (studio-agents/sales-brief/snapshots.js, loadPackPurchasesForLocation): a
+// pack bought since the trial began takes the buyer off the brief. A change to
+// what counts as bought here changes the boards and the brief together.
 
 import { logWarn } from './log.js'
 import { selectAll } from './select-all.js'

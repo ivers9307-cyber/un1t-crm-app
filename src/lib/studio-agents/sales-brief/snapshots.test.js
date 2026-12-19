@@ -14,7 +14,8 @@ vi.mock('@/lib/trial-products', async (original) => {
 import { paidTrialProductIdsFor } from '@/lib/paid-trial-products'
 import { loadTrialProducts } from '@/lib/trial-products'
 import { loadSnapshots, readRecentTrialBuyerIds, READS, NoMembershipPlatformError } from './snapshots.js'
-import { FREE_TRIAL_RECENT_DAYS, PAID_TRIAL_LEFTOVER_DAYS, LISTED_TRIAL_UNKNOWN_END_DAYS } from './constants.js'
+import { classifyTarget } from './classify.js'
+import { FREE_TRIAL_RECENT_DAYS, PAID_TRIAL_LEFTOVER_DAYS, LISTED_TRIAL_UNKNOWN_END_DAYS, REASON_KEYS } from './constants.js'
 import {
   GLO, UNI, NONE, ORG, ZONE, TODAY, NOW_MS, PAID_TRIAL_PRODUCT, FREE_TRIAL_PRODUCT, PACK_PRODUCT,
   at, id, studioOf, studios, noPlatformStudio, booking, contact, studioRow, un1tClient, un1tTx, un1tBooking, un1tSub, un1tProducts,
@@ -1241,7 +1242,7 @@ describe('SALESBRIEF.2: converted, later bookings, optional people, recent trial
     expect((await of([trialTx(-9)])).converted).toBeNull()
   })
 
-  it('a Glofox studio never says converted: it cannot date a pack against a trial', async () => {
+  it('a Glofox studio says converted only from a dated purchase (SALESBRIEF.6): a credit balance dates nothing', async () => {
     const row = contact(P, 'Pat Glofox', {
       glofox_membership_status: 'lead', glofox_membership_type: null, trial_credits_remaining: 3, gympass_member_id: null,
       last_attended_at: null, glofox_history_synced_at: null,
@@ -1286,6 +1287,217 @@ describe('SALESBRIEF.2: converted, later bookings, optional people, recent trial
       ],
     })
     expect(await readRecentTrialBuyerIds(db, GLO, Date.parse(at(-14)))).toEqual([P])
+  })
+})
+
+// Glofox goes on calling a person `trial` after a class pack bought on the
+// offers page is added to their plan. So their balance read as a free trial,
+// or for 60 days after a landing-page trial as that trial's leftovers, and the
+// brief chased a sale from someone who had just paid for a pack. The offers
+// page's own paid purchase is the dated record that says otherwise.
+describe('SALESBRIEF.6: a class pack bought on the offers page, at a Glofox studio', () => {
+  const OFFER = id(900)
+  const MEMBER = 'gfx-member-1'
+  const offer = (over = {}) => ({ id: OFFER, location_id: GLO, slug: 'pack', category: 'class_pack', name: 'Class pack', ...over })
+  /** A purchase of that offer paid for `days` days from now (negative: ago). */
+  const bought = (days, over = {}) => ({ id: id(901), offer_id: OFFER, location_id: GLO, contact_id: P, state: 'paid', paid_at: at(days), ...over })
+  const buyer = (over = {}) => contact(P, 'Pat Glofox', {
+    glofox_membership_status: 'trial', glofox_membership_type: 'num_classes', trial_credits_remaining: 18, gympass_member_id: null,
+    last_attended_at: at(-20), glofox_history_synced_at: at(-1), glofox_member_id: MEMBER, created_at: at(-400), ...over,
+  })
+  // A landing-page trial granted `daysAgo` days ago for 14 days.
+  const paidTrial = (daysAgo) => ({ id: id(310), location_id: GLO, contact_id: P, status: 'granted', payment_status: 'paid', granted_at: at(-daysAgo), duration_days: 14, product_name: 'Two Week Reset' })
+  const out = (tables = {}, errors = {}) => one(makeDb({
+    contacts: [buyer()], contact_studios: [studioRow(P, GLO)], sale_offers: [offer()], ...tables,
+  }, errors), GLO)
+  const snap = async (tables, errors) => (await out(tables, errors)).snapshot
+  /** What the brief makes of the snapshot: null is "on no part of it". */
+  const listed = (snapshot) => classifyTarget(snapshot, { today: TODAY })
+  const reasonsOf = (snapshot) => listed(snapshot).reasons.map((reason) => reason.key)
+
+  it("under Glofox's trial status with a balance and nothing that dates a trial, a pack bought at any time makes them a pack holder: off the brief", async () => {
+    // Without the purchase the balance reads as a free trial, and they are listed.
+    const before = await snap()
+    expect(before).toMatchObject({ trial: { kind: 'free', source: 'platform' }, converted: null, is_pack_holder: false })
+    expect(reasonsOf(before)).toContain(REASON_KEYS.TRIAL_FREE)
+
+    const after = await snap({ offer_purchases: [bought(-40)] })
+    expect(after).toMatchObject({ converted: { on: '2031-06-05' }, is_pack_holder: true, pack_credits: 18 })
+    expect(listed(after)).toBeNull()
+  })
+
+  it('down to their last credits they are a pack running low, never a free trial', async () => {
+    const low = await snap({ contacts: [buyer({ trial_credits_remaining: 2 })], offer_purchases: [bought(-40)] })
+    expect(reasonsOf(low)).toEqual([REASON_KEYS.PACK_LOW])
+  })
+
+  it('a landing-page trial that ended lately, and a pack bought since it began: no leftovers, a pack holder, off the brief', async () => {
+    // The trial ran from 27 days ago to 13 days ago; the pack was paid for the day after it ended.
+    const contacts = [buyer({ trial_credits_remaining: 24 })]
+    const before = await snap({ contacts, trial_purchases: [paidTrial(27)] })
+    expect(before).toMatchObject({
+      trial: null, past_trialist: true, is_pack_holder: false, paid_trial_ended: { name: 'Two Week Reset', on: '2031-07-02' }, converted: null,
+    })
+    expect(reasonsOf(before)).toEqual([REASON_KEYS.PAST_TRIALIST])
+
+    const after = await snap({ contacts, trial_purchases: [paidTrial(27)], offer_purchases: [bought(-12)] })
+    expect(after).toMatchObject({ trial: null, paid_trial_ended: null, converted: { on: '2031-07-03' }, is_pack_holder: true, pack_credits: 24 })
+    expect(listed(after)).toBeNull()
+  })
+
+  it('a pack bought before that trial began is no conversion: its leftovers are still leftovers', async () => {
+    const snapshot = await snap({ trial_purchases: [paidTrial(27)], offer_purchases: [bought(-40)] })
+    expect(snapshot).toMatchObject({
+      trial: null, past_trialist: true, is_pack_holder: false, paid_trial_ended: { name: 'Two Week Reset', on: '2031-07-02' }, converted: null,
+    })
+  })
+
+  it('a live landing-page trial: converted by a pack bought since it started, not by one bought before', async () => {
+    const trial_purchases = [paidTrial(5)]
+    const since = await snap({ trial_purchases, offer_purchases: [bought(-2)] })
+    expect(since).toMatchObject({
+      trial: { kind: 'paid', source: 'landing_page', started_on: '2031-07-10' }, converted: { on: '2031-07-13' }, is_pack_holder: true,
+    })
+    expect(listed(since)).toBeNull()
+
+    const earlier = await snap({ trial_purchases, offer_purchases: [bought(-40)] })
+    expect(earlier).toMatchObject({ trial: { kind: 'paid', source: 'landing_page' }, converted: null, is_pack_holder: false })
+    expect(reasonsOf(earlier)).toContain(REASON_KEYS.TRIAL_PAID)
+  })
+
+  it('the day is the newest pack\'s', async () => {
+    const snapshot = await snap({ offer_purchases: [bought(-40), bought(-3, { id: id(902) })] })
+    expect(snapshot.converted).toEqual({ on: '2031-07-12' })
+  })
+
+  describe('a free trial the CRM can date', () => {
+    // Each of these says the trial is current, and when it began: a pack bought before that is not a pack bought since.
+    const signs = [
+      ['a promo claim still running', () => ({ corp_promo_claims: [promoClaim(GLO, P, 'k', { created_at: at(-10), expires_at: at(3) })] })],
+      ['a Glofox trial claim in the window', () => ({ glofox_trial_claims: [glofoxTrialClaim(GLO, MEMBER, { claimed_at: at(-10) })] })],
+      ['a contact row made in the window', () => ({ contacts: [buyer({ created_at: at(-10) })] })],
+    ]
+
+    it.each(signs)('%s: a pack bought before it is no conversion, one bought since is', async (_name, tables) => {
+      const earlier = await snap({ ...tables(), offer_purchases: [bought(-40)] })
+      expect(earlier).toMatchObject({ trial: { kind: 'free', source: 'platform' }, converted: null, is_pack_holder: false })
+      expect(reasonsOf(earlier)).toContain(REASON_KEYS.TRIAL_FREE)
+
+      const since = await snap({ ...tables(), offer_purchases: [bought(-2)] })
+      expect(since).toMatchObject({ trial: { kind: 'free', source: 'platform' }, converted: { on: '2031-07-13' }, is_pack_holder: true })
+      expect(listed(since)).toBeNull()
+    })
+
+    it('the newest of them is when it began: a pack between two is still before the trial', async () => {
+      const promoThenPack = { corp_promo_claims: [promoClaim(GLO, P, 'k', { created_at: at(-30), expires_at: at(3) })], offer_purchases: [bought(-20)] }
+      expect(await snap(promoThenPack)).toMatchObject({ converted: { on: '2031-06-25' }, is_pack_holder: true })
+      const thenATrialClaim = { ...promoThenPack, glofox_trial_claims: [glofoxTrialClaim(GLO, MEMBER, { claimed_at: at(-10) })] }
+      expect(await snap(thenATrialClaim)).toMatchObject({ trial: { kind: 'free' }, converted: null, is_pack_holder: false })
+    })
+
+    // A sign dates the trial only while it is what makes the trial current. A
+    // promo's credits end with the promo, so a balance that outlives every such
+    // sign is the pack's: a pack holder who later took a free promo is not
+    // chased for good as a free trial (decided against dating by any claim on file).
+    it('a sign that no longer makes the trial current dates nothing: a pack bought before it still counts', async () => {
+      const counts = async (tables) => {
+        const snapshot = await snap({ offer_purchases: [bought(-60)], ...tables })
+        expect(snapshot).toMatchObject({ converted: { on: '2031-05-16' }, is_pack_holder: true })
+        expect(listed(snapshot)).toBeNull()
+      }
+      // Bought a pack 60 days ago, then claimed a promo that has since run out.
+      await counts({ corp_promo_claims: [promoClaim(GLO, P, 'k', { created_at: at(-45), expires_at: at(-31) })] })
+      // A trial claim from before the 30 days, and a contact row older than them.
+      await counts({ glofox_trial_claims: [glofoxTrialClaim(GLO, MEMBER, { claimed_at: at(-31) })] })
+      await counts({ contacts: [buyer({ created_at: at(-31) })] })
+    })
+
+    it('what was never a sign of a free trial here dates nothing either', async () => {
+      const counts = async (tables) => expect(await snap({ offer_purchases: [bought(-40)], ...tables }))
+        .toMatchObject({ converted: { on: '2031-06-05' }, is_pack_holder: true })
+      // A released claim is one where nothing was bought.
+      await counts({ glofox_trial_claims: [glofoxTrialClaim(GLO, MEMBER, { claimed_at: at(-10), released_at: at(-9), release_reason: 'purchase_failed' })] })
+      await counts({ glofox_trial_claims: [glofoxTrialClaim(UNI, MEMBER, { claimed_at: at(-10) })] })
+      await counts({ glofox_trial_claims: [glofoxTrialClaim(GLO, 'gfx-somebody-else', { claimed_at: at(-10) })] })
+      // A claim that gave nothing, and one staff handled: neither makes a trial current, so neither dates one.
+      await counts({ corp_promo_claims: [promoClaim(GLO, P, 'k', { status: 'failed', created_at: at(-10), expires_at: at(3) })] })
+      await counts({ corp_promo_claims: [promoClaim(GLO, P, 'k', { status: 'handled', created_at: at(-10), expires_at: at(3) })] })
+    })
+
+    it('a read that could have dated it failing: nothing is said of the pack, and the read is named', async () => {
+      const failing = (table, tables = {}) => out({ offer_purchases: [bought(-40)], ...tables }, { [table]: { select: { message: 'boom' } } })
+      const trialClaims = await failing('glofox_trial_claims')
+      expect(trialClaims.unknownReads).toEqual([READS.GLOFOX_TRIAL_CLAIMS])
+      expect(trialClaims.snapshot).toMatchObject({ trial: { kind: 'free' }, converted: null, is_pack_holder: false })
+      const promoClaims = await failing('corp_promo_claims')
+      expect(promoClaims.unknownReads).toEqual([READS.PROMO_CLAIMS])
+      expect(promoClaims.snapshot).toMatchObject({ trial: { kind: 'free' }, converted: null, is_pack_holder: false })
+      // A person with no Glofox member id has no trial claim to find: that read is not missed.
+      const noMemberId = await failing('glofox_trial_claims', { contacts: [buyer({ glofox_member_id: null })] })
+      expect(noMemberId.snapshot).toMatchObject({ converted: { on: '2031-06-05' }, is_pack_holder: true })
+    })
+  })
+
+  describe('a trial from the Trial products list', () => {
+    const INTRO = 'mem-intro'
+    const intro = () => glofoxMembership(INTRO, 'Intro Fortnight', [
+      { code: 'p1', name: '14 days', credits: [{ active: true, expiry: { interval: 'day', interval_count: 14 } }] },
+    ])
+    const onList = (purchase, tables = {}) => snap({
+      locations: withList(GLO, [{ platform: 'glofox', product_id: INTRO }]), glofox_memberships: [intro()], glofox_plan_purchases: [purchase], ...tables,
+    })
+
+    it('live: converted by a pack bought on or after the day it started, not by one bought before', async () => {
+      const live = planPurchase(P, INTRO, { started_at: at(-5), first_seen_at: at(-5), expires_at: at(9) })
+      expect(await onList(live, { offer_purchases: [bought(-2)] })).toMatchObject({
+        trial: { kind: 'paid', source: 'list', started_on: '2031-07-10' }, converted: { on: '2031-07-13' }, is_pack_holder: true,
+      })
+      expect(await onList(live, { offer_purchases: [bought(-9)] })).toMatchObject({ trial: { source: 'list' }, converted: null, is_pack_holder: false })
+    })
+
+    it('ended lately: a pack bought since it started ends the leftover rule', async () => {
+      const over = planPurchase(P, INTRO, { started_at: at(-30), first_seen_at: at(-30), expires_at: at(-16) })
+      expect(await onList(over)).toMatchObject({
+        trial: null, past_trialist: true, is_pack_holder: false, paid_trial_ended: { name: 'Intro Fortnight', on: '2031-06-29' }, converted: null,
+      })
+      const after = await onList(over, { offer_purchases: [bought(-12)] })
+      expect(after).toMatchObject({ trial: null, paid_trial_ended: null, converted: { on: '2031-07-03' }, is_pack_holder: true })
+      expect(listed(after)).toBeNull()
+    })
+  })
+
+  it('only a class pack, paid for, by this person at this studio counts', async () => {
+    const not = async (tables) => expect(await snap(tables)).toMatchObject({ trial: { kind: 'free' }, converted: null, is_pack_holder: false })
+    await not({ offer_purchases: [bought(-40, { state: 'created', paid_at: null })] })
+    await not({ offer_purchases: [bought(-40, { state: 'failed' })] })
+    await not({ sale_offers: [offer({ category: 'membership' })], offer_purchases: [bought(-40)] })
+    await not({ sale_offers: [offer({ category: 'gift_card' })], offer_purchases: [bought(-40)] })
+    await not({ sale_offers: [offer({ location_id: UNI })], offer_purchases: [bought(-40, { location_id: UNI })] })
+    await not({ offer_purchases: [bought(-40, { contact_id: Q })] })
+  })
+
+  it('the balance unread: converted, but nobody can say they hold credits', async () => {
+    const snapshot = await snap({ contacts: [buyer({ trial_credits_remaining: null, created_at: at(-10) })], offer_purchases: [bought(-2)] })
+    expect(snapshot).toMatchObject({ converted: { on: '2031-07-13' }, is_pack_holder: false, pack_credits: null })
+  })
+
+  it('the purchases unread: the read is named, nothing is said, and the trial stands as before', async () => {
+    const failed = await out({ offer_purchases: [bought(-40)] }, { offer_purchases: { select: { message: 'boom' } } })
+    expect(failed.unknownReads).toEqual([READS.PACK_PURCHASES])
+    expect(failed.snapshot).toMatchObject({ trial: { kind: 'free' }, converted: null, is_pack_holder: false })
+  })
+
+  it('is one read for the whole studio, and none at a un1t.online studio, which dates its own packs', async () => {
+    const other = contact(Q, 'Quinn Glofox', { glofox_membership_status: 'lead' })
+    const db = makeDb({
+      contacts: [buyer(), other], contact_studios: [studioRow(P, GLO), studioRow(Q, GLO)], sale_offers: [offer()], offer_purchases: [bought(-40)],
+    })
+    await load(db, GLO, [P, Q])
+    expect(db.calls.filter((call) => call.table === 'offer_purchases')).toHaveLength(1)
+
+    const online = makeDb({ contacts: [contact(P, 'Pat Online')], un1t_products: un1tProducts() })
+    await one(online, UNI)
+    expect(tablesRead(online)).not.toContain('offer_purchases')
   })
 })
 

@@ -32,6 +32,10 @@
 //   attended anywhere  class_bookings with `attended` true, the audience
 //                      filter's own test (attendedBetweenIds)
 //   pack holders       classPackHolderIds (same file)
+//   class packs bought on the offers page (SALESBRIEF.6, a Glofox studio only)
+//                      loadPackPurchasesForLocation (pipeline-pack-purchases.js),
+//                      the pipeline boards' own reader: the one dated record of
+//                      a pack such a studio has
 //   trial window, classes attended
 //                      loadGlofoxCardSignals / loadUn1tCardSignals
 //                      (pipeline-card-signals.js; the Glofox one with its
@@ -70,11 +74,13 @@ import { loadGlofoxCardSignals, loadUn1tCardSignals } from '@/lib/pipeline-card-
 import { readMembershipSource, UN1T_MEMBERSHIP_SOURCES } from '@/lib/pipeline-offer-claims'
 import { splitUn1tCredits, aggregatorOf, isMemberSub } from '@/lib/membership/reads/un1t-online-shape'
 import { isPaidTrialTx, isPaidPack } from '@/lib/pack-purchase-rules'
+import { loadPackPurchasesForLocation, withPackPurchases } from '@/lib/pipeline-pack-purchases'
 import { loadTrialProducts, glofoxPlanDays } from '@/lib/trial-products'
 import { cleanPlanCode } from '@/lib/trial-products-shape'
 import { readPlanPurchases } from '@/lib/glofox-plan-purchases'
 import { stripPlanPrefix } from '@/lib/glofox-catalog'
 import { paidTrialClaim } from '../../../../shared/pipelines/paid-trial.js'
+import { packsBoughtMs } from '../../../../shared/pipelines/pack-purchases.js'
 import { freshCutoff } from '@/lib/un1t-online-freshness'
 import { listLedgerTrials } from '@/lib/membership/reads/un1t-online'
 import { paidTrialProductIdsFor } from '@/lib/paid-trial-products'
@@ -150,6 +156,8 @@ export const READS = Object.freeze({
   GLOFOX_PLAN_PURCHASES: 'glofox_plan_purchases',
   UN1T_LISTED_PURCHASES: 'un1t_listed_purchases',
   TRIAL_NAMES: 'trial_names',
+  // SALESBRIEF.6 — the class packs bought on the offers page, at a Glofox studio.
+  PACK_PURCHASES: 'class_pack_purchases',
 })
 
 const msOf = (v) => {
@@ -654,19 +662,39 @@ async function readGlofoxCancels(db, studioId, ids) {
 /**
  * The Glofox member ids, among `memberIds`, with a trial claim at this studio
  * since `sinceMs` (glofox_trial_claims, mig 697: one row per studio and Glofox
- * member, no contact id). A released claim is one where nothing was bought, so
- * it says nothing about a trial.
+ * member, no contact id), each with when it was claimed (SALESBRIEF.6: in ms,
+ * the newest; null when that cannot be read). A released claim is one where
+ * nothing was bought, so it says nothing about a trial.
+ *
+ * @returns {Promise<Map<string, number | null>>}
  */
 async function readRecentTrialClaims(db, studioId, memberIds, sinceMs) {
   const rows = await selectAllByKeys(memberIds, (keys, from, to) => db.from('glofox_trial_claims')
-    .select('id, glofox_member_id')
+    .select('id, glofox_member_id, claimed_at')
     .eq('location_id', studioId)
     .is('released_at', null)
     .gte('claimed_at', new Date(sinceMs).toISOString())
     .in('glofox_member_id', keys)
     .order('id', { ascending: true })
     .range(from, to), { chunkSize: KEY_CHUNK })
-  return new Set(rows.map((r) => r.glofox_member_id))
+  const out = new Map()
+  for (const row of rows) out.set(row.glofox_member_id, maxMs(out.get(row.glofox_member_id) ?? null, msOf(row.claimed_at)))
+  return out
+}
+
+/**
+ * SALESBRIEF.6 — the class packs bought on the offers page at this studio, by
+ * contact: the times they were paid for, oldest first. The pipeline boards'
+ * own reader (PACKCONVERT.1), so a board and the brief hold one definition of
+ * "bought a class pack". It answers `{ ok: false }` on a failed read: here
+ * that is a throw, like every other read.
+ *
+ * @returns {Promise<Map<string, string[]>>}
+ */
+async function readPackPurchases(db, studioId) {
+  const res = await loadPackPurchasesForLocation(db, { locationId: studioId })
+  if (!res.ok) throw new Error(`class pack purchases: ${res.err || res.reason}`)
+  return res.boughtAtByContact
 }
 
 /** The Glofox member id on a contact row, or null. */
@@ -693,23 +721,72 @@ function glofoxFreeTrialNow({ contact, credits, claimEndsOn, claimsOk, trialClai
 }
 
 /**
- * A granted promo's own expiry, as the free trial's last day, when it has not
- * passed. Glofox stores no end date for a free trial; an expired claim says
- * nothing about a trial the person is on now, so it gives no date.
+ * The granted promo claims whose own expiry has not passed, each with that
+ * last day and (SALESBRIEF.6) when it was claimed. Glofox stores no end date
+ * for a free trial; an expired claim says nothing about a trial the person is
+ * on now, so it is not one of these.
+ *
+ * @returns {Array<{ endsOn: string, claimedMs: number | null }>}
  */
-function liveClaimEndsOn(claims, today, zone) {
-  let best = null
+function liveClaimsOf(claims, today, zone) {
+  const out = []
   for (const claim of claims || []) {
     if (claim.status !== 'granted') continue
     const ms = msOf(claim.expires_at)
     if (ms == null) continue
     const day = dayStrIn(new Date(ms), zone)
-    if (day >= today && (best == null || day > best)) best = day
+    if (day >= today) out.push({ endsOn: day, claimedMs: msOf(claim.created_at) })
   }
-  return best
+  return out
 }
 
-function glofoxSnapshot({ contact, common, signals, cancels, trialClaims, claims, claimsOk, listed, names, today, zone, nowMs }) {
+/** The latest of those last days, as the free trial's own; null when no claim is live. */
+const liveClaimEndsOn = (live) => live.reduce((best, claim) => (best == null || claim.endsOn > best ? claim.endsOn : best), null)
+
+/**
+ * SALESBRIEF.6 — when the free trial glofoxFreeTrialNow calls current began,
+ * as far as anything dates it: the newest of the dated signs that function
+ * accepts (a granted promo claim still running, a trial claim in the window,
+ * a contact row made in it).
+ *
+ * A sign dates the trial only while it is what makes the trial current. A
+ * promo's credits end with the promo, so a balance that outlives every such
+ * sign is not that claim's: dating by any claim on file would put a pack
+ * holder who later took a free promo back on the brief for good.
+ *
+ * -Infinity when the credit balance is the only sign: Glofox dates no free
+ * trial, so nothing says it began after any purchase. Null (unknown) when a
+ * read that could have dated it failed, or a sign that is there has no date.
+ */
+function glofoxFreeTrialBeganMs({ contact, live, claimsOk, trialClaims, nowMs }) {
+  const memberId = glofoxMemberIdOf(contact)
+  // A person with no Glofox member id has no claim to find: that read is not missed.
+  if (!claimsOk || (!trialClaims.ok && memberId != null)) return null
+  const dated = live.map((claim) => claim.claimedMs)
+  if (memberId != null && trialClaims.value.has(memberId)) dated.push(trialClaims.value.get(memberId))
+  const createdMs = msOf(contact.created_at)
+  if (createdMs != null && createdMs >= nowMs - FREE_TRIAL_RECENT_DAYS * DAY_MS) dated.push(createdMs)
+  return dated.some((ms) => ms == null) ? null : Math.max(-Infinity, ...dated)
+}
+
+/**
+ * SALESBRIEF.6 — the day of the newest class pack bought at or after a trial's
+ * start, or null. `boughtAt` is the person's purchase times as the boards read
+ * them (packsBoughtMs). `since` is the start: an instant (`ms`; -Infinity for
+ * a trial nothing dates) or, where it is known only to the day (a listed
+ * purchase's can be a floor), the studio's local `day`. No trial spoken of, or
+ * a start nobody could read, answers null: unknown is never "bought since".
+ */
+function packBoughtSince(boughtAt, since, zone) {
+  const times = packsBoughtMs(withPackPurchases(null, boughtAt))
+  if (times.length === 0 || since == null) return null
+  const newest = times[times.length - 1]
+  const day = dayOf(newest, zone)
+  if (since.ms != null) return newest >= since.ms ? day : null
+  return since.day != null && day >= since.day ? day : null
+}
+
+function glofoxSnapshot({ contact, common, signals, cancels, trialClaims, claims, claimsOk, listed, names, packs, today, zone, nowMs }) {
   const status = contact.glofox_membership_status ?? null
   const type = contact.glofox_membership_type ?? null
   const credits = numberOrNull(contact.trial_credits_remaining)
@@ -732,7 +809,8 @@ function glofoxSnapshot({ contact, common, signals, cancels, trialClaims, claims
 
   // The free trial: Glofox's status says one was taken, glofoxFreeTrialNow says
   // whether it is the one they are on today (true, false, or null for unknown).
-  const claimEndsOn = liveClaimEndsOn(claims, today, zone)
+  const live = liveClaimsOf(claims, today, zone)
+  const claimEndsOn = liveClaimEndsOn(live)
   const freeNow = GLOFOX_FREE_TRIAL_STATUSES.includes(status)
     ? glofoxFreeTrialNow({ contact, credits, claimEndsOn, claimsOk, trialClaims, nowMs })
     : false
@@ -750,11 +828,17 @@ function glofoxSnapshot({ contact, common, signals, cancels, trialClaims, claims
   // balance, under the same status and plan type a free trial or a class pack
   // would show. So for that window the credits are the trial's leftovers: no
   // trial of any kind, and no pack. classPackHolderIds cannot say when a pack
-  // was bought, so a pack bought since a landing-page trial ended is not seen
-  // either until the window passes: a paid trial is never a pack, and a missed
-  // pack only leaves a reason off. (A listed trial is dropped as soon as a
-  // newer purchase is recorded: glofoxListedTrial.)
+  // was bought, so a pack sold inside Glofox since a landing-page trial ended
+  // is not seen either until the window passes: a paid trial is never a pack,
+  // and a missed pack only leaves a reason off. A pack bought on the offers
+  // page is dated, and ends this rule (`converted`, below). (A listed trial is
+  // dropped as soon as a newer purchase is recorded: glofoxListedTrial.)
   let ended = listedTrial?.state === 'ended' ? { name: listedTrial.name, on: listedTrial.endsOn } : null
+  // SALESBRIEF.6 — when the trial spoken of here, live or ended, began: an
+  // instant (`ms`) where the CRM holds one, else the studio's local day
+  // (`day`). Null while no trial is spoken of, or the landing-page window that
+  // could name a newer one was not read. Read by packBoughtSince, below.
+  let since = null
   if (onList) {
     trial = {
       kind: 'paid',
@@ -765,6 +849,7 @@ function glofoxSnapshot({ contact, common, signals, cancels, trialClaims, claims
       started_on: listedTrial.startedOn,
       source: 'list',
     }
+    since = { day: listedTrial.startedOn }
   } else if (signals.ok) {
     const s = signals.value.get(contact.id)
     const paidEndsOn = s?.trial_kind === 'paid' && msOf(s.trial_ends_at) != null
@@ -776,12 +861,16 @@ function glofoxSnapshot({ contact, common, signals, cancels, trialClaims, claims
         started_on: dayOf(sold?.startMs ?? null, zone), source: 'landing_page',
       }
       ended = null
+      since = { ms: sold?.startMs ?? null }
     } else if (paidEnded || ended) {
       // Two ended trials: the one that ended last is the one to speak of.
-      if (paidEnded && (!ended || paidEndsOn > ended.on)) ended = { name: sold?.name ?? null, on: paidEndsOn }
+      const paidLast = paidEnded && (!ended || paidEndsOn > ended.on)
+      since = paidLast ? { ms: sold?.startMs ?? null } : { day: listedTrial.startedOn }
+      if (paidLast) ended = { name: sold?.name ?? null, on: paidEndsOn }
       pastTrialist = !isMember
     } else if (freeNow === true) {
       trial = { kind: 'free', name: null, ends_on: claimEndsOn, credits_left: credits, started_on: null, source: 'platform' }
+      since = { ms: glofoxFreeTrialBeganMs({ contact, live, claimsOk, trialClaims, nowMs }) }
     } else if (GLOFOX_TRIALLED_STATUSES.includes(status) && !isMember) {
       pastTrialist = freeNow === false ? true : null
     }
@@ -793,6 +882,24 @@ function glofoxSnapshot({ contact, common, signals, cancels, trialClaims, claims
   }
   // The list or its purchases unread: nobody can say they are not on a listed trial today.
   if (!listed.known && pastTrialist === true) pastTrialist = null
+
+  // SALESBRIEF.6 — a class pack bought on the offers page since that trial
+  // began: converted, as at a un1t.online studio. The offers page is the one
+  // dated record of a pack a Glofox studio has (a pack sold inside Glofox
+  // leaves a balance and nothing else), and Glofox can go on calling its buyer
+  // `trial` for good, so without this the balance read as a free trial or as
+  // a paid trial's leftovers. The purchases unread, or a start nobody could
+  // read: nothing is said. A pack bought since an ENDED trial began ends the
+  // leftover rule: the balance is no longer that trial's.
+  const boughtOn = packs.ok ? packBoughtSince(packs.value.get(contact.id), since, zone) : null
+  const converted = boughtOn != null ? { on: boughtOn } : null
+  if (converted) ended = null
+  // Bought since, with credits still on the balance: a pack holder, whatever
+  // status Glofox leaves them on (classPackHolderIds is asked by its status
+  // rule here, which needs a member status; the audiences' `offerPagePacks`,
+  // PACKHOLD.2, is not passed: it does not date the pack against the trial).
+  // A member is never one, as there.
+  const holdsBoughtPack = converted != null && !isMember && credits != null && credits > 0
 
   // Glofox keeps no lifetime count. "Never attended" HERE is certain only once
   // the person's history was read and found empty; the count is a floor from
@@ -817,13 +924,15 @@ function glofoxSnapshot({ contact, common, signals, cancels, trialClaims, claims
     classes_attended: { count: floor, floor: true },
     never_attended: neverAttended,
     pack_credits: credits,
-    is_pack_holder: onList || ended != null ? false : common.is_pack_holder,
+    is_pack_holder: converted ? common.is_pack_holder || holdsBoughtPack
+      : onList || ended != null ? false : common.is_pack_holder,
     lapsed_member: onList || isMember ? false : (lapsedByStatus || lapsedByLog) ? true : null,
     past_trialist: pastTrialist,
     paid_trial_ended: ended,
     trial_overrode_member: onList && platformMember,
-    // A Glofox pack cannot be dated against a trial (see `ended` above): never said here.
-    converted: null,
+    // Only ever from a dated offers-page purchase (above): a pack sold inside
+    // Glofox cannot be dated against a trial, and is never said here.
+    converted,
   }
 }
 
@@ -1064,8 +1173,9 @@ function un1tSnapshot({ contact, common, signals, credits, membership, claims, c
   const ended = listedTrial?.state === 'ended' ? { name: listedTrial.name, on: listedTrial.endsOn } : null
 
   // SALESBRIEF.2 — a paid class pack bought since the trial began: converted.
-  // un1t.online dates both sales, so this is a fact; a Glofox studio cannot
-  // date a pack against a trial and never says so. Unknown credits: unknown.
+  // un1t.online dates both sales, so this is a fact; a Glofox studio dates a
+  // pack only by the offers page's own purchase (glofoxSnapshot, SALESBRIEF.6).
+  // Unknown credits: unknown.
   let converted = null
   if (trial) {
     const judged = onList ? creditsOf(listed.value.entriesById.keys()) : own
@@ -1258,6 +1368,8 @@ export async function loadSnapshots(db, { studio, contactIds, optionalIds = [], 
           [...new Set(contacts.filter((c) => GLOFOX_FREE_TRIAL_STATUSES.includes(c.glofox_membership_status)).map(glofoxMemberIdOf).filter(Boolean))],
           nowMs - FREE_TRIAL_RECENT_DAYS * DAY_MS,
         )),
+        // SALESBRIEF.6 — the class packs bought on the offers page: one read for the studio.
+        run(READS.PACK_PURCHASES, () => readPackPurchases(db, studio.id)),
       ])
       : Promise.all([
         run(READS.UN1T_SIGNALS, () => signalsOrThrow(loadUn1tCardSignals(db, { locationId: studio.id, contactIds: ids, nowMs, zone: tz }))),
@@ -1304,7 +1416,7 @@ export async function loadSnapshots(db, { studio, contactIds, optionalIds = [], 
     const built = glofox
       ? glofoxSnapshot({
         contact, common, signals: platformReads[0], cancels: platformReads[1], trialClaims: platformReads[2],
-        claims: theirClaims, claimsOk: claims.ok, listed, names, today, zone: tz, nowMs,
+        packs: platformReads[3], claims: theirClaims, claimsOk: claims.ok, listed, names, today, zone: tz, nowMs,
       })
       : un1tSnapshot({
         contact, common, signals: platformReads[0], credits: platformReads[1], membership: platformReads[2],
