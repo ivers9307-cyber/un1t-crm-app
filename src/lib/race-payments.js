@@ -39,6 +39,7 @@ import { addEventAttendeesToHostList } from './host-contact-list'
 import { logWarn, logError } from './log'
 import { GAP_PAYMENT_KIND, completeGapPayment } from './race-gap-payment'
 import { runRacePaymentCompletedEffects } from './race-payment-completed'
+import { recordStripeProcessingFee } from './stripe-processing-fee'
 import { after } from 'next/server'
 
 /**
@@ -379,6 +380,16 @@ export async function markRacePaymentStatus({ db, payment, revolutState, revolut
   }
   if (!Array.isArray(written) || written.length === 0) {
     return { applied: null, state_changed: false }
+  }
+
+  // KEEP THIS BLOCK HERE: directly after the compare-and-set write above (so
+  // only the caller whose write landed asks Stripe) and BEFORE the gap branch
+  // below (which returns, and a price difference has a processing fee too).
+  // HOSTEARN.1 — a Stripe payment just completed: record what Stripe took for
+  // processing it, off the response path. It never throws and never blocks
+  // the completion; an unread fee stays NULL ("not recorded").
+  if (updates.status === 'completed' && payment.payment_provider === PROVIDER_STRIPE_CONNECT) {
+    await runAfterResponse(() => recordStripeProcessingFee(db, { ...payment, ...updates }))
   }
 
   // EVENT-MOVE.5 — a PRICE DIFFERENCE landed, not an entry. It settles the

@@ -1,7 +1,7 @@
 // Host revenue aggregation (EVENTS-HOST.8) — pure sums over settled payments.
 
 import { describe, it, expect } from 'vitest'
-import { aggregateHostRevenue, getHostRevenue } from './host-revenue.js'
+import { aggregateHostRevenue, getHostRevenue, loadHostLedger, buildHostLedger, summarizeHostLedger, paymentEarnings, NET_BASIS } from './host-revenue.js'
 
 const events = [
   { id: 'ev1', name: 'Spring Hyrox', race_date: '2026-03-01' },
@@ -185,33 +185,222 @@ describe('getHostRevenue disputes read', () => {
   })
 })
 
-describe('getHostRevenue window', () => {
-  function makeDb() {
-    const paymentFilters = []
+// HOSTEARN.1 — the five labelled figures every host surface shows.
+describe('host earnings figures', () => {
+  const one = (over = {}, disputes = []) => aggregateHostRevenue([paid({ id: 'p1', ...over })], events, disputes).totals
+
+  it('gross ticket sales leave out the booking fee the buyer paid on top', () => {
+    const t = one()
+    expect(t.ticket_sales_cents).toBe(4500)
+    expect(t.booking_fee_cents).toBe(200)
+    expect(t.net_cents).toBe(4500)
+  })
+
+  it('a multi-seat order is one booking whose ticket portion is the charge less every seat\'s booking fee', () => {
+    // Three seats at 45.00 with a 2.00 booking fee each: the buyer paid 141.00.
+    const t = one({ amount_cents: 14100, application_fee_cents: 600, net_to_host_cents: 13500, member_count: 1, non_member_count: 2 })
+    expect(t.paidCount).toBe(1)
+    expect(t.ticket_sales_cents).toBe(13500)
+    expect(t.booking_fee_cents).toBe(600)
+  })
+
+  it('a full refund costs the host the ticket: the booking fee goes back with it', () => {
+    const t = one({ status: 'refunded', refunded_amount_cents: 4700 })
+    expect(t.refunds_cents).toBe(4500)
+    expect(t.net_cents).toBe(0)
+    // What the buyer got back is the whole charge.
+    expect(t.refunded_cents).toBe(4700)
+  })
+
+  it('a refunded payment with no amount on it was refunded in full', () => {
+    const t = one({ status: 'refunded', refunded_amount_cents: null })
+    expect(t.refunds_cents).toBe(4500)
+    expect(t.net_cents).toBe(0)
+  })
+
+  it('a partial refund comes off the host alone', () => {
+    const t = one({ refunded_amount_cents: 1000 })
+    expect(t.refunds_cents).toBe(1000)
+    expect(t.net_cents).toBe(3500)
+  })
+
+  it('a dispute held takes the disputed charge off, booking fee included', () => {
+    const t = one({}, [{ source_id: 'p1', amount_cents: 4700, status: 'needs_response' }])
+    expect(t.disputes_cents).toBe(4700)
+    expect(t.net_cents).toBe(-200)
+    expect(one({}, [{ source_id: 'p1', amount_cents: 4700, status: 'won' }]).net_cents).toBe(4500)
+  })
+
+  it('a free entry is a booking with no money and no fee to know', () => {
+    const t = one({ amount_cents: 0, application_fee_cents: null, net_to_host_cents: null })
+    expect(t.paidCount).toBe(1)
+    expect(t.ticket_sales_cents).toBe(0)
+    expect(t.fee_expected_count).toBe(0)
+    expect(t.net_basis).toBe(NET_BASIS.AFTER_FEES)
+    expect(t.net_cents).toBe(0)
+  })
+
+  it('a date change price difference is ticket sales, with no booking fee, and is not a booking', () => {
+    const r = aggregateHostRevenue([
+      paid({ id: 'p1' }),
+      paid({ id: 'p2', kind: 'move_gap', amount_cents: 1500, application_fee_cents: null, net_to_host_cents: 1500 }),
+    ], events)
+    expect(r.totals.paidCount).toBe(1)
+    expect(r.totals.ticket_sales_cents).toBe(6000)
+    expect(r.totals.booking_fee_cents).toBe(200)
+  })
+
+  it('a Revolut/internal payment has no booking fee: the ticket is the charge', () => {
+    const t = one({ application_fee_cents: null, net_to_host_cents: null, amount_cents: 5000 })
+    expect(t.ticket_sales_cents).toBe(5000)
+    expect(t.net_basis).toBe(NET_BASIS.BEFORE_FEES)
+  })
+
+  it('an unsettled payment has no figures', () => {
+    expect(paymentEarnings(paid({ status: 'pending' }))).toBeNull()
+  })
+})
+
+describe('host earnings processing fees', () => {
+  it('no fee recorded: the net is before fees and the fee total is not a made-up number', () => {
+    const t = aggregateHostRevenue([paid({ id: 'p1' }), paid({ id: 'p2' })], events).totals
+    expect(t.net_basis).toBe(NET_BASIS.BEFORE_FEES)
+    expect(t.fee_known_count).toBe(0)
+    expect(t.fee_expected_count).toBe(2)
+    expect(t.processing_fee_cents).toBe(0)
+    expect(t.net_cents).toBe(9000)
+  })
+
+  it('every fee recorded: the net is after fees', () => {
+    const t = aggregateHostRevenue([paid({ id: 'p1', provider_fee_cents: 93 }), paid({ id: 'p2', provider_fee_cents: 91 })], events).totals
+    expect(t.net_basis).toBe(NET_BASIS.AFTER_FEES)
+    expect(t.processing_fee_cents).toBe(184)
+    expect(t.net_cents).toBe(9000 - 184)
+  })
+
+  it('some fees recorded: the known ones come off and the net says it is partial', () => {
+    const t = aggregateHostRevenue([paid({ id: 'p1', provider_fee_cents: 93 }), paid({ id: 'p2' })], events).totals
+    expect(t.net_basis).toBe(NET_BASIS.PARTIAL_FEES)
+    expect(t.fee_known_count).toBe(1)
+    expect(t.fee_expected_count).toBe(2)
+    expect(t.net_cents).toBe(9000 - 93)
+  })
+
+  it('a recorded fee of zero is known, and the fee stays on a refunded sale', () => {
+    expect(aggregateHostRevenue([paid({ id: 'p1', provider_fee_cents: 0 })], events).totals.net_basis).toBe(NET_BASIS.AFTER_FEES)
+    const t = aggregateHostRevenue([paid({ id: 'p1', provider_fee_cents: 93, status: 'refunded', refunded_amount_cents: 4700 })], events).totals
+    expect(t.net_cents).toBe(-93)
+  })
+
+  it('the basis is judged per event too', () => {
+    const r = aggregateHostRevenue([paid({ id: 'p1', provider_fee_cents: 93 }), paid({ id: 'p2', race_event_id: 'ev2' })], events)
+    expect(r.perEvent.find((e) => e.event_id === 'ev1').net_basis).toBe(NET_BASIS.AFTER_FEES)
+    expect(r.perEvent.find((e) => e.event_id === 'ev2').net_basis).toBe(NET_BASIS.BEFORE_FEES)
+  })
+})
+
+describe('host earnings windows', () => {
+  const ledger = buildHostLedger([
+    // Entered in June, paid in July, refunded in part in August.
+    paid({ id: 'p1', created_at: '2026-06-28T10:00:00Z', completed_at: '2026-07-02T09:00:00Z', refunded_amount_cents: 1000, refunded_at: '2026-08-05T12:00:00Z' }),
+    paid({ id: 'p2', created_at: '2026-07-10T10:00:00Z', completed_at: '2026-07-10T10:01:00Z' }),
+  ], [{ source_id: 'p2', amount_cents: 4700, status: 'lost', created_at: '2026-09-01T08:00:00Z' }])
+  const within = (a, b) => summarizeHostLedger(ledger, events, { startMs: Date.parse(a), endMs: Date.parse(b) })
+
+  it('a sale counts when the payment completed, not when the entry was made', () => {
+    expect(within('2026-06-01T00:00:00Z', '2026-07-01T00:00:00Z').totals.ticket_sales_cents).toBe(0)
+    const july = within('2026-07-01T00:00:00Z', '2026-08-01T00:00:00Z')
+    expect(july.totals.ticket_sales_cents).toBe(9000)
+    expect(july.totals.refunds_cents).toBe(0)
+    expect(july.lines.map((l) => l.type)).toEqual(['sale', 'sale'])
+  })
+
+  it('a refund counts when it was refunded and a dispute when it was opened', () => {
+    const aug = within('2026-08-01T00:00:00Z', '2026-09-01T00:00:00Z')
+    expect(aug.totals.ticket_sales_cents).toBe(0)
+    expect(aug.totals.refunds_cents).toBe(1000)
+    expect(aug.totals.net_cents).toBe(-1000)
+    expect(aug.totals.paidCount).toBe(0)
+    const sep = within('2026-09-01T00:00:00Z', '2026-10-01T00:00:00Z')
+    expect(sep.totals.disputes_cents).toBe(4700)
+  })
+
+  it('the windows add up to the all-time figures', () => {
+    const all = summarizeHostLedger(ledger, events).totals
+    const parts = [['2026-07-01', '2026-08-01'], ['2026-08-01', '2026-09-01'], ['2026-09-01', '2026-10-01']]
+      .map(([a, b]) => within(`${a}T00:00:00Z`, `${b}T00:00:00Z`).totals)
+    for (const k of ['ticket_sales_cents', 'refunds_cents', 'disputes_cents', 'net_cents']) {
+      expect(parts.reduce((s, t) => s + t[k], 0)).toBe(all[k])
+    }
+  })
+
+  it('the window end is exclusive and a line with no time is in no window', () => {
+    expect(within('2026-07-02T09:00:00Z', '2026-07-10T10:01:00Z').lines).toHaveLength(1)
+    const undated = buildHostLedger([paid({ id: 'p9' })])
+    expect(summarizeHostLedger(undated, events).totals.ticket_sales_cents).toBe(4500)
+    expect(summarizeHostLedger(undated, events, { startMs: 0 }).totals.ticket_sales_cents).toBe(0)
+  })
+})
+
+describe('loadHostLedger', () => {
+  // A fake that honours the filters the loader sends, so a missing host or
+  // event filter shows up as another host's money in the answer.
+  function makeDb({ events: evs, payments, disputes = [] }) {
+    const calls = []
     return {
-      paymentFilters,
+      calls,
       from(table) {
-        const b = {}
-        if (table === 'race_events') {
-          b.select = () => b
-          b.eq = async () => ({ data: [{ id: 'ev1', name: 'A', race_date: '2026-03-01' }], error: null })
-          return b
+        const f = { table, eq: [], in: [], range: null }
+        calls.push(f)
+        const b = {
+          select: () => b,
+          order: () => b,
+          eq: (c, v) => { f.eq.push([c, v]); return table === 'race_events' ? Promise.resolve({ data: evs.filter((e) => e.host_id === v), error: null }) : b },
+          in: (c, v) => { f.in.push([c, v]); return b },
+          range: async (from, to) => {
+            f.range = [from, to]
+            let rows = table === 'stripe_disputes' ? disputes : payments
+            for (const [c, v] of f.in) rows = rows.filter((r) => v.includes(r[c]))
+            return { data: rows.slice(from, to + 1), error: null }
+          },
         }
-        for (const n of ['select', 'in', 'gte', 'order']) b[n] = (...a) => { paymentFilters.push([n, ...a]); return b }
-        b.range = async () => ({ data: [], error: null })
         return b
       },
     }
   }
+  const evs = [
+    { id: 'ev1', host_id: 'h1', name: 'A', race_date: '2026-03-01' },
+    { id: 'evX', host_id: 'h2', name: 'Other host', race_date: '2026-03-02' },
+  ]
 
-  it('getHostRevenue leaves the payments read unwindowed by default and adds completed_at >= sinceIso when asked', async () => {
-    const plain = makeDb()
-    await getHostRevenue(plain, 'h1')
-    expect(plain.paymentFilters.some((f) => f[0] === 'gte')).toBe(false)
+  it('reads only the host\'s own events and never another host\'s payments', async () => {
+    const db = makeDb({ events: evs, payments: [paid({ id: 'p1' }), paid({ id: 'p2', race_event_id: 'evX' })] })
+    const r = await getHostRevenue(db, 'h1')
+    expect(r.totals.ticket_sales_cents).toBe(4500)
+    expect(r.perEvent.map((e) => e.event_id)).toEqual(['ev1'])
+    expect(db.calls[0].eq).toEqual([['host_id', 'h1']])
+    const none = await getHostRevenue(makeDb({ events: evs, payments: [paid({ id: 'p2', race_event_id: 'evX' })] }), 'h3')
+    expect(none.totals.paidCount).toBe(0)
+  })
 
-    const windowed = makeDb()
-    await getHostRevenue(windowed, 'h1', { sinceIso: '2026-10-10T00:00:00.000Z' })
-    expect(windowed.paymentFilters).toContainEqual(['gte', 'completed_at', '2026-10-10T00:00:00.000Z'])
-    expect(windowed.paymentFilters).toContainEqual(['in', 'status', ['completed', 'refunded']])
+  it('pages past the 1,000-row cap', async () => {
+    const payments = Array.from({ length: 2300 }, (_, i) => paid({ id: `p${i}` }))
+    const db = makeDb({ events: evs, payments })
+    const ledger = await loadHostLedger(db, 'h1')
+    expect(ledger.lines).toHaveLength(2300)
+    const ranges = db.calls.filter((c) => c.table === 'race_payments').map((c) => c.range)
+    expect(ranges).toEqual([[0, 999], [1000, 1999], [2000, 2999]])
+    expect(summarizeHostLedger(ledger, ledger.events).totals.ticket_sales_cents).toBe(2300 * 4500)
+  })
+
+  it('cuts "since" from the whole ledger by when the money moved', async () => {
+    const db = makeDb({ events: evs, payments: [
+      paid({ id: 'p1', completed_at: '2026-09-01T00:00:00Z', refunded_amount_cents: 1000, refunded_at: '2026-10-20T00:00:00Z' }),
+      paid({ id: 'p2', completed_at: '2026-10-15T00:00:00Z' }),
+    ] })
+    const r = await getHostRevenue(db, 'h1', { sinceIso: '2026-10-10T00:00:00.000Z' })
+    expect(r.totals.ticket_sales_cents).toBe(4500)
+    expect(r.totals.refunds_cents).toBe(1000)
+    expect(r.totals.net_cents).toBe(3500)
   })
 })

@@ -8,7 +8,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { getCurrentHost } from '@/lib/host-auth'
 import { createServerClient } from '@/lib/supabase'
-import { loadHostEvent, loadHostToday, attendeeCounts, formatHostMoney, moneyLabel, eventMoneyCents } from '@/lib/host-portal'
+import { loadHostEvent, loadHostToday, attendeeCounts, formatHostMoney, isStripeHost, moneyBasis, eventMoneyCents } from '@/lib/host-portal'
 import { fetchEventAttendees } from '@/lib/attendee-export'
 import { loadEventStats } from '@/lib/event-stats'
 import { loadSessionFill } from '@/lib/host-session-fill'
@@ -68,14 +68,17 @@ export default async function HostEventOverview(props) {
   const sessions = fill?.ok ? fill.sessions : null
   const counts = Array.isArray(regs) ? attendeeCounts(regs) : null
 
-  const label = moneyLabel(session.host)
+  // HOSTEARN.1 — the net from host-revenue.js, with the ticket sales it came
+  // from (the buyer's booking fee is in neither) and what it leaves out.
+  const stripeHost = isStripeHost(session.host)
   const row = revenue ? (revenue.perEvent || []).find((r) => r.event_id === race.id) : null
   const money = (cents) => formatHostMoney(cents, revenue?.currency)
   let moneyValue = 'unavailable'
   let moneySub = null
   if (revenue) {
     moneyValue = row ? money(eventMoneyCents(session.host, row)) : '—'
-    if (row && label === 'net') moneySub = `${money(row.gross_cents)} gross`
+    // A non-Stripe host's tile is titled by its basis ("After refunds"), so the sub line does not repeat it.
+    if (row) moneySub = [`${money(row.ticket_sales_cents)} ticket sales`, stripeHost ? moneyBasis(session.host, row) : null].filter(Boolean).join(' · ')
   }
 
   const priceLine = soldRes?.ok
@@ -96,7 +99,7 @@ export default async function HostEventOverview(props) {
           stats ? stats.views : 'unavailable',
           stats && stats.conversion_pct != null ? `${stats.conversion_pct}% of visitors booked` : null,
         )}
-        {tile(label === 'net' ? 'Net to you' : 'Gross', moneyValue, moneySub)}
+        {tile(stripeHost ? 'Net to you' : 'After refunds', moneyValue, moneySub)}
       </div>
 
       <section aria-label="Sessions" className="mt-6 rounded-xl border border-host-border bg-host-panel p-4">
