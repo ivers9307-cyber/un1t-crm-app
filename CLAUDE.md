@@ -89,6 +89,8 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - The emailed login code is 8 digits (`EMAIL_OTP_LENGTH`); never hard-code a length.
 - Never embed `profiles` in a phone-direct select; mobile API calls build headers with `authHeaders()`/`api()`.
 - A new `WEB_PERMISSIONS` key needs a mobile decision (`check:mobile-parity`).
+- The member app's Membership screen and Mia's `get_my_membership` / `get_my_payment_reminder` answer from one reader (`src/lib/member-membership.js` calls the agent's own functions): a failed read is `unknown`, never no membership, zero credits or nothing owed; a fact the stored row cannot vouch for is left off; the pay link is the member's own reminder run's, https only; the screen is read-only.
+- A new CRM route the member app calls uses `withMemberAuth` (`src/lib/with-member-auth.js`) and reads only by the resolved `contact.id`; nothing in the request chooses whose data is read.
 - A push to `main` touching a bundle path publishes an OTA to every phone at 100%; an un-ramped staged rollout blocks the next publish.
 - Install mobile dependencies with a plain `npm ci`, never `--legacy-peer-deps`.
 

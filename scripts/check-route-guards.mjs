@@ -76,6 +76,11 @@ const SESSION_GUARDS = [
   // HOSTCHECKIN.1 — withHostAuth (src/lib/with-host-auth.js) calls getCurrentHost
   // and 401s on null before the handler runs; the route still scopes to host.id.
   'withHostAuth(',
+  // MEMBER-MEMBERSHIP.1 — withMemberAuth (src/lib/with-member-auth.js) calls
+  // resolveCustomerContact and 401s on any failure (no token, a bad token, no
+  // contact row) before the handler runs; the handler is given the member's
+  // OWN contacts row and nothing in the request chooses it.
+  'withMemberAuth(',
 ]
 
 // MAIL-RENAME.1 — a pure re-export shim (`export { POST } from '@/app/api/…'`,

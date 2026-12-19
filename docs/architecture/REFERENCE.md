@@ -483,6 +483,27 @@ CREATE POLICY "Customers can view own sessions"
   USING (contact_id = private.auth_contact_id());
 ```
 
+Member routes in this CRM are called by the member app with the member's own Supabase token: `/api/me/body-metrics`, `/api/me/journey`, `/api/me/membership`, `/api/consultations/me`, `/api/consultation-photos/me` and `/api/wearables/apple-health/*`. (`/api/me` also holds staff routes for the signed-in staff member, such as `preferences`, `signature-photo` and `calendar-feed`; those use `withAuth` or `getCurrentUser`.) `resolveCustomerContact(request)` (`src/lib/customer-auth.js`) turns the token into the one `contacts` row linked by `contacts.user_id`; a missing or bad token and a signed-in person with no contact row both answer 401 `{ success: false, error: 'Unauthorized' }`. The routes run on the service-role client, so each one reads only by that contact's id and nothing in the URL or body chooses whose data is read. **A new member route is `export const GET = withMemberAuth(async ({ contact, db, request, params }) => …)`** (`src/lib/with-member-auth.js`, MEMBER-MEMBERSHIP.1): it does the sign-in check and catches a throw as a fixed 500. `tests/route-wrapper-guard.test.js` and `check:route-guards` both accept it; the older member routes still call `resolveCustomerContact` themselves and sit on the guard test's legacy list.
+
+**`GET /api/me/membership`** (MEMBER-MEMBERSHIP.1) answers `{ success: true, data: { studios: [ … ] } }`, one entry per studio the member holds a membership at, their home studio first:
+
+```js
+{
+  location_id, studio_name,
+  status,        // active | paused | payment_issue | ending | cancelled | ended | starting_soon | not_active | credits_only | unknown
+  plan,          // the plan's name, or null
+  price_label,   // un1t.online only, e.g. "€120 a month"
+  renews_on,     // un1t.online only, a day in the studio's zone, active memberships only
+  ends_on,       // un1t.online: an ending membership's last day. Glofox: the contract end, when Glofox gave one
+  paused_until,  // un1t.online only
+  credits,       // un1t.online only: a number, 'unlimited' or null
+  unreadable,    // which of 'membership' | 'credits' | 'ends_on' could not be read
+  payment: { overdue /* true | false | 'unknown' */, amount_label, pay_link /* https or null */ },
+}
+```
+
+It is read-only and its body is `loadMemberMembership(db, contactId)` (`src/lib/member-membership.js`), which answers only through the functions Mia's `get_my_membership` and `get_my_payment_reminder` use: `readMemberStudioFacts` + `classifyMemberStudios` (which studios, across the person group), `formatMembership` + `pickBestMembershipContact` + `loadPaymentReminder` (Glofox, `src/lib/agent/account-tools.js`) and `loadUn1tMembership` + `readPaymentReminder` (un1t.online, `src/lib/agent/un1t-tools.js`). A fact that could not be read is never "none": the person group, the studio list or the un1t.online mirror unreadable is a 503 for the whole answer; one studio unreadable is an entry with `status: 'unknown'` and `unreadable: ['membership']`; one fact unreadable is null and named in `unreadable`. The list is empty only when every read succeeded. `payment.overdue` is true at a Glofox studio only for the `locked` state or a reminder run whose invoice Glofox still lists as overdue (the same live read Mia's tool makes; no amount is ever worked out from `glofox_invoices`), and at a un1t.online studio from the mirror's past-due read; `pay_link` is the link that member's own reminder run holds, https only. The answer carries no platform id, no contact id and nothing of a linked contact row beyond the membership itself.
+
 Invite flow: admin clicks **Invite to App** on a contact's profile in this CRM (`POST /api/contacts/[id]/invite-app`). That calls `supabase.auth.admin.inviteUserByEmail` with `redirectTo = https://app.champfitness.ie/auth/callback`. The champ-app callback exchanges the code, looks up `contacts` by email (service-role), and links `contacts.user_id`. Idempotent: existing-user case falls back to a fresh magic link via `auth.admin.generateLink`. Tests in `src/app/api/contacts/[id]/invite-app/route.test.js`.
 
 In-class TV display + the HR bridge service for live heart-rate aggregation:

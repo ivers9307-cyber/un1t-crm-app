@@ -2,9 +2,9 @@
 // deep-link moves) — mirrors src/app/account/page.jsx.
 //
 // Coaching is PROMOTED to a prominent hero card at the top (Wave 4) rather than
-// buried as a plain list row. The remaining destinations (Devices, Goals,
-// Achievements, Integrations, Notifications) stay in the dark link list below,
-// then sign-out.
+// buried as a plain list row. The remaining destinations (Membership, Devices,
+// Goals, Achievements, Integrations, Notifications) stay in the dark link list
+// below, then sign-out.
 
 import { View, Text, Pressable, ScrollView } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -17,6 +17,8 @@ import ProfileCompletionPrompt from '../../../components/member/ProfileCompletio
 import { PEARL } from '../../../lib/member/brand'
 
 const LINKS = [
+  // MEMBER-MEMBERSHIP.1 — read-only: the plan, its status and a link out to pay.
+  { href: '/account/membership',    label: 'Membership',    icon: 'card-outline' },
   { href: '/account/devices',       label: 'Devices',       icon: 'pulse-outline' },
   { href: '/account/goals',         label: 'Goals',         icon: 'flag-outline' },
   { href: '/account/achievements',  label: 'Achievements',  icon: 'trophy-outline' },
@@ -71,6 +73,8 @@ export default function Account() {
             <Pressable
               key={href}
               onPress={() => router.push(href)}
+              accessibilityRole="button"
+              accessibilityLabel={label}
               className={`flex-row items-center gap-3 px-5 py-4 active:bg-iron-raised${
                 i < LINKS.length - 1 ? ' border-b border-iron-hairline' : ''
               }`}

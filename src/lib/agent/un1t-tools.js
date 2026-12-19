@@ -95,7 +95,7 @@ const toMs = (v) => {
 }
 
 /** "Fri 20 Nov 2026" in the studio's zone, or null for an unparseable instant. Pure. */
-function dateLabel(iso, zone) {
+export function dateLabel(iso, zone) {
   const ms = toMs(iso)
   if (ms === null) return null
   return formatInZone(ms, zone, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
@@ -387,10 +387,28 @@ async function loadUn1tBookings(db, studio, nowMs, zone) {
   return { bookings: shapeUn1tBookingsForAgent(rows, byId, nowMs, zone), may_be_stale: stale }
 }
 
-async function readMembership(db, studio, zone) {
-  const noAccount = !studio.un1tUserId
-  if (noAccount) {
-    return { ...shapeUn1tMembership({ subscriptions: [], client: null, creditsCapable: false, zone }), account_found: false, message: NO_ACCOUNT_NOTE }
+/**
+ * MEMBER-MEMBERSHIP.1 — the member's membership at one un1t.online studio, as
+ * shapeUn1tMembership gives it, plus the two things the tool result cannot
+ * say: whether an account was found, and whether the credit balance could be
+ * read (the shape's `credits` is null both for "no balance" and for a failed
+ * client read). Mia's get_my_membership (readMembership, below) and the member
+ * app's Membership screen (src/lib/member-membership.js) both answer from this
+ * one read, so they cannot disagree.
+ *
+ * `ok: false` is a failed read: the subscriptions, or the client row when no
+ * subscription is live (with the client unreadable, "no membership" could hide
+ * a credit pack). Never "no membership".
+ *
+ * @param {object} db service-role client
+ * @param {{ locationId: string, un1tUserId?: string }} studio
+ * @param {string} zone the studio's own zone
+ * @param {{ nowMs?: number }} [opts]
+ * @returns {Promise<{ ok: false } | { ok: true, accountFound: boolean, shaped: object, creditsUnreadable: boolean }>}
+ */
+export async function loadUn1tMembership(db, studio, zone, { nowMs } = {}) {
+  if (!studio.un1tUserId) {
+    return { ok: true, accountFound: false, creditsUnreadable: false, shaped: shapeUn1tMembership({ subscriptions: [], client: null, creditsCapable: false, zone }) }
   }
   const { data: subs, error: subsError } = await db.from('un1t_subscriptions')
     .select('status, product_id, product_title, price_cents, currency, billing_interval, billing_interval_count, current_period_end, cancel_at_period_end, paused_at, paused_until, past_due_at')
@@ -399,7 +417,7 @@ async function readMembership(db, studio, zone) {
     .order('un1t_id')
   if (subsError) {
     logReadError('membership', studio, subsError)
-    return { ...READ_FAILED }
+    return { ok: false }
   }
   const { data: client, error: clientError } = await db.from('un1t_clients')
     .select('credit_balance, credit_unlimited')
@@ -422,12 +440,19 @@ async function readMembership(db, studio, zone) {
 
   // Whether credits are reported follows the studio source's own capability.
   const creditsCapable = providerFor('un1t_online').capabilities?.credits === true
-  const shaped = shapeUn1tMembership({ subscriptions: subs || [], productsById, client: clientError ? null : client, creditsCapable, zone })
+  const shaped = shapeUn1tMembership({ subscriptions: subs || [], productsById, client: clientError ? null : client, creditsCapable, zone, nowMs: nowMs ?? Date.now() })
   // With the client unreadable, "no membership" could hide a credit pack.
-  if (clientError && shaped.status === 'none') return { ...READ_FAILED }
+  if (clientError && shaped.status === 'none') return { ok: false }
+  return { ok: true, accountFound: true, shaped, creditsUnreadable: creditsCapable && Boolean(clientError) }
+}
+
+async function readMembership(db, studio, zone) {
+  const loaded = await loadUn1tMembership(db, studio, zone)
+  if (!loaded.ok) return { ...READ_FAILED }
+  if (!loaded.accountFound) return { ...loaded.shaped, account_found: false, message: NO_ACCOUNT_NOTE }
   // The mirror runs minutes behind: "no membership" must not be stated flatly.
-  if (shaped.status === 'none') return { ...shaped, message: NO_MEMBERSHIP_STALE_NOTE }
-  return shaped
+  if (loaded.shaped.status === 'none') return { ...loaded.shaped, message: NO_MEMBERSHIP_STALE_NOTE }
+  return loaded.shaped
 }
 
 async function readAttendance(db, studio, zone) {
@@ -491,7 +516,10 @@ export function shapeUn1tPaymentReminder(rows, un1tUserId, zone = DEFAULT_TZ) {
   return out
 }
 
-async function readPaymentReminder(db, studio, zone) {
+// Exported for the member app's Membership screen (MEMBER-MEMBERSHIP.1,
+// src/lib/member-membership.js), which shows the same overdue answer and the
+// same pay link Mia gives.
+export async function readPaymentReminder(db, studio, zone) {
   if (!studio.un1tUserId) return { ...REMINDER_UNKNOWN, account_found: false, message: NO_ACCOUNT_NOTE }
   // The seam narrows by contact, and nothing narrower than the person group is
   // true: with no contacts there is nothing to ask, which is unknown, not clear.

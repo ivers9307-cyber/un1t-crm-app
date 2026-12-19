@@ -11,10 +11,12 @@
 //   answerable — that studio's Mia gate passes for THIS sender (enabled, or
 //                test_mode with the sender on test_phones).
 //
-// Pure core (classify / answerableStudios / otherStudioOnly) plus ONE IO
-// function (resolveMemberStudios). Any failed read is { studios: [],
-// readFailed: true }; a caller falls back to today's thread-studio behaviour
-// and must never read it as "this person is a member nowhere".
+// Pure core (classify / answerableStudios / otherStudioOnly) plus the IO:
+// readMemberStudioFacts (the membership half, which the member app's
+// Membership screen also reads) and resolveMemberStudios (that plus the Mia
+// gate). Any failed read is { studios: [], readFailed: true }; a caller falls
+// back to today's thread-studio behaviour and must never read it as "this
+// person is a member nowhere".
 
 import { logWarn } from '@/lib/log'
 import { MEMBERSHIP_ACTIVE_STATUSES } from '@/lib/un1t-online-map'
@@ -224,67 +226,91 @@ async function readChunked(db, table, columns, filterCol, ids, extraIn) {
 }
 
 /**
- * The IO function. Reads the person group, the un1t.online mirror rows for its
- * un1t_user_ids at this organisation's studios, those studios, and one Mia
- * settings resolve per candidate studio (sharing one orgCache).
+ * MEMBER-MEMBERSHIP.1 — the membership half of the read, with nothing of Mia
+ * in it: the person group, the un1t.online mirror rows for its un1t_user_ids
+ * at this organisation's studios, and the candidate studios. Both callers pass
+ * the result to classifyMemberStudios: resolveMemberStudios (below) adds the
+ * Mia gate per studio, and the member app's Membership screen
+ * (src/lib/member-membership.js) reads it as it is, so the app and Mia place a
+ * person at the same studios.
  *
  * Candidates (ORGCONTACTS.3) = organisation studios where a group contact has
  * an ACTIVE member or client contact_studios row (linkedAccountsForContact's
- * studioRowsByContact) plus the thread studio. A Glofox id or a un1t.online
- * mirror row alone no longer nominates a studio; they still decide `active`.
+ * studioRowsByContact) plus `extraLocationId` (Mia's thread studio; the
+ * member's home studio for the app). A Glofox id or a un1t.online mirror row
+ * alone no longer nominates a studio; they still decide `active`.
+ *
+ * Returns null when the person group could not be read and THROWS on any other
+ * failed read: a caller answers "could not be read", never "a member nowhere".
+ *
+ * @returns {Promise<null | { contacts: object[], un1tClients: object[], un1tSubscriptions: object[],
+ *   candidates: object[], studioRowsByContact: Map<string, object[]> }>}
+ */
+export async function readMemberStudioFacts(db, { anchorContactId, organizationId, extraLocationId } = {}) {
+  const group = await linkedAccountsForContact(db, anchorContactId)
+  if (group.readFailed) return null
+
+  // linkedAccountsForContact's rows do not carry un1t_user_id (and its
+  // column list stays as it is): read it for the same ids here.
+  const groupIds = [...new Set([anchorContactId, ...group.contacts.map((c) => c.id)])]
+  const linkRows = await readChunked(db, 'contacts', 'id, un1t_user_id', 'id', groupIds)
+  const linkById = new Map(linkRows.map((r) => [r.id, r]))
+  const contacts = group.contacts.map((c) => ({ ...c, un1t_user_id: linkById.get(c.id)?.un1t_user_id ?? null }))
+
+  let orgLocations
+  if (organizationId) {
+    const { data, error } = await db.from('locations')
+      .select('id, name, membership_source, organization_id')
+      .eq('organization_id', organizationId)
+    if (error) throw error
+    orgLocations = data || []
+  } else if (extraLocationId) {
+    const { data, error } = await db.from('locations')
+      .select('id, name, membership_source, organization_id')
+      .eq('id', extraLocationId)
+    if (error) throw error
+    orgLocations = data || []
+  } else {
+    orgLocations = []
+  }
+  const orgLocationIds = orgLocations.map((l) => l.id)
+
+  const userIds = [...new Set(contacts.map((c) => c.un1t_user_id).filter(Boolean))]
+  let un1tClients = []
+  let un1tSubscriptions = []
+  if (userIds.length && orgLocationIds.length) {
+    const scope = { col: 'location_id', ids: orgLocationIds }
+    un1tClients = await readChunked(db, 'un1t_clients',
+      'location_id, un1t_user_id, contact_id, credit_balance, credit_unlimited, last_attended_at', 'un1t_user_id', userIds, scope)
+    un1tSubscriptions = await readChunked(db, 'un1t_subscriptions',
+      'location_id, un1t_user_id, status', 'un1t_user_id', userIds, scope)
+  }
+
+  const studioRowsByContact = group.studioRowsByContact instanceof Map ? group.studioRowsByContact : new Map()
+  const accountLocationIds = new Set(
+    [...studioRowsByContact.values()].flat()
+      .filter((r) => r?.status === 'active' && CANDIDATE_KINDS.includes(r.kind) && r.location_id)
+      .map((r) => r.location_id),
+  )
+  if (extraLocationId) accountLocationIds.add(extraLocationId)
+  const candidates = orgLocations.filter((l) => accountLocationIds.has(l.id))
+
+  return { contacts, un1tClients, un1tSubscriptions, candidates, studioRowsByContact }
+}
+
+/**
+ * The IO function. Reads the membership facts (readMemberStudioFacts: the
+ * person group, its un1t.online mirror rows, the candidate studios) and one
+ * Mia settings resolve per candidate studio (sharing one orgCache).
  *
  * Any failed read -> { studios: [], readFailed: true }, never a guess.
  */
 export async function resolveMemberStudios(db, { anchorContactId, threadLocationId, organizationId, senderPhone } = {}) {
   if (!db || !anchorContactId) return FAILED()
   try {
-    const group = await linkedAccountsForContact(db, anchorContactId)
-    if (group.readFailed) return FAILED()
-
-    // linkedAccountsForContact's rows do not carry un1t_user_id (and its
-    // column list stays as it is): read it for the same ids here.
-    const groupIds = [...new Set([anchorContactId, ...group.contacts.map((c) => c.id)])]
-    const linkRows = await readChunked(db, 'contacts', 'id, un1t_user_id', 'id', groupIds)
-    const linkById = new Map(linkRows.map((r) => [r.id, r]))
-    const contacts = group.contacts.map((c) => ({ ...c, un1t_user_id: linkById.get(c.id)?.un1t_user_id ?? null }))
-
-    let orgLocations
-    if (organizationId) {
-      const { data, error } = await db.from('locations')
-        .select('id, name, membership_source, organization_id')
-        .eq('organization_id', organizationId)
-      if (error) throw error
-      orgLocations = data || []
-    } else if (threadLocationId) {
-      const { data, error } = await db.from('locations')
-        .select('id, name, membership_source, organization_id')
-        .eq('id', threadLocationId)
-      if (error) throw error
-      orgLocations = data || []
-    } else {
-      orgLocations = []
-    }
-    const orgLocationIds = orgLocations.map((l) => l.id)
-
-    const userIds = [...new Set(contacts.map((c) => c.un1t_user_id).filter(Boolean))]
-    let un1tClients = []
-    let un1tSubscriptions = []
-    if (userIds.length && orgLocationIds.length) {
-      const scope = { col: 'location_id', ids: orgLocationIds }
-      un1tClients = await readChunked(db, 'un1t_clients',
-        'location_id, un1t_user_id, contact_id, credit_balance, credit_unlimited, last_attended_at', 'un1t_user_id', userIds, scope)
-      un1tSubscriptions = await readChunked(db, 'un1t_subscriptions',
-        'location_id, un1t_user_id, status', 'un1t_user_id', userIds, scope)
-    }
-
-    const studioRowsByContact = group.studioRowsByContact instanceof Map ? group.studioRowsByContact : new Map()
-    const accountLocationIds = new Set(
-      [...studioRowsByContact.values()].flat()
-        .filter((r) => r?.status === 'active' && CANDIDATE_KINDS.includes(r.kind) && r.location_id)
-        .map((r) => r.location_id),
-    )
-    if (threadLocationId) accountLocationIds.add(threadLocationId)
-    const candidates = orgLocations.filter((l) => accountLocationIds.has(l.id))
+    const facts = await readMemberStudioFacts(db, { anchorContactId, organizationId, extraLocationId: threadLocationId })
+    if (!facts) return FAILED()
+    const { contacts, un1tClients, un1tSubscriptions, candidates, studioRowsByContact } = facts
 
     const orgCache = new Map()
     const resolved = await Promise.all(candidates.map((l) => resolveAgentSettings(db, l.id, { orgCache })))

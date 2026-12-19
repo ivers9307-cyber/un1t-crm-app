@@ -1,8 +1,10 @@
 // ROUTEWRAP.1 — a new /api route uses a wrapper: withAuth (src/lib/with-auth.js)
 // for a signed-in staff session, withHostAuth (src/lib/with-host-auth.js) for
-// a host-portal session, defineCron for a scheduled job. They own the sign-in
-// check, the studio check, the role check and one error boundary, which routes
-// otherwise write by hand in a dozen slightly different ways.
+// a host-portal session, withMemberAuth (src/lib/with-member-auth.js) for a
+// member's own session in the phone app, defineCron for a scheduled job. They
+// own the sign-in check, the studio check, the role check and one error
+// boundary, which routes otherwise write by hand in a dozen slightly different
+// ways.
 //
 // tests/fixtures/routes-without-wrapper.json lists the routes written before
 // this rule. It only shrinks: moving a route onto withAuth means deleting its
@@ -28,6 +30,8 @@ const wrapped = (src) => (src.includes("from '@/lib/with-auth'") && /\bwithAuth\
   || (src.includes("from '@/lib/define-cron'") && /\bdefineCron\(/.test(src))
   // HOSTCHECKIN.1 — the host portal's twin of withAuth (host sessions only).
   || (src.includes("from '@/lib/with-host-auth'") && /\bwithHostAuth\(/.test(src))
+  // MEMBER-MEMBERSHIP.1 — the member app's twin (the member's own contact only).
+  || (src.includes("from '@/lib/with-member-auth'") && /\bwithMemberAuth\(/.test(src))
 
 describe('new API routes use a wrapper', () => {
   it('finds the routes', () => {

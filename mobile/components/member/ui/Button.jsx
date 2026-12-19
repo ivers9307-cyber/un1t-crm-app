@@ -25,11 +25,21 @@ function variantStyles(variant, off) {
   }
 }
 
-export default function Button({ title, onPress, variant = 'primary', busy = false, disabled = false }) {
+// A screen reader hears the title unless `accessibilityLabel` says more (for
+// example the amount a Pay now button is for).
+export default function Button({ title, onPress, variant = 'primary', busy = false, disabled = false, accessibilityLabel, accessibilityHint }) {
   const off = disabled || busy
   const { container, text, indicatorColor } = variantStyles(variant, off)
   return (
-    <Pressable onPress={onPress} disabled={off} className={`rounded-xl py-3.5 px-5 items-center ${container}`}>
+    <Pressable
+      onPress={onPress}
+      disabled={off}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel || title}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled: off, busy }}
+      className={`rounded-xl py-3.5 px-5 items-center ${container}`}
+    >
       {busy ? <ActivityIndicator color={indicatorColor} /> : <Text className={`font-body-semibold ${text}`}>{title}</Text>}
     </Pressable>
   )

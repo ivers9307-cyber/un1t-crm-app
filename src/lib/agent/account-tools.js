@@ -550,7 +550,24 @@ function reminderStatus(row) {
   return 'active'
 }
 
-async function getMyPaymentReminder(db, { verifiedId, locationId }) {
+/**
+ * MEMBER-MEMBERSHIP.1 — the read behind get_my_payment_reminder, for its two
+ * callers: Mia's tool (getMyPaymentReminder, below, which returns `result` and
+ * nothing else) and the member app's Membership screen
+ * (src/lib/member-membership.js), which shows the same overdue answer and the
+ * same pay link from this one read.
+ *
+ * `result` is the tool's answer, unchanged. `platform` is the one thing that
+ * answer does not say: whose run it is ('un1t_online' for a un1t.online run,
+ * null for a Glofox run or no run). The app needs it because the newest run of
+ * a person at two studios can be the other platform's, and a un1t.online
+ * invoice id is never on Glofox's overdue list.
+ *
+ * @returns {Promise<{ result: object, platform: string | null }>}
+ */
+export async function loadPaymentReminder(db, { verifiedId, locationId }) {
+  let platform = null
+  const answer = (result) => ({ result, platform })
   try {
     // Lazy imports, like glofox-catalog above: dunning-payment pulls the
     // enrolment-status helper (a service client) and glofox pulls the
@@ -577,9 +594,10 @@ async function getMyPaymentReminder(db, { verifiedId, locationId }) {
       .limit(1)
       .maybeSingle()
     if (error) throw error
-    if (!row) return { ...NO_REMINDER }
+    if (!row) return answer({ ...NO_REMINDER })
 
     const payment = paymentFromEnrollment(row)
+    platform = typeof payment?.platform === 'string' ? payment.platform : null
     const invoiceId = typeof payment?.invoice_id === 'string' ? payment.invoice_id.trim() : ''
     const result = {
       has_reminder: true,
@@ -591,7 +609,7 @@ async function getMyPaymentReminder(db, { verifiedId, locationId }) {
       exit_reason: row.exit_reason || null,
       still_overdue: 'unknown',
     }
-    if (!invoiceId) return result
+    if (!invoiceId) return answer(result)
 
     // The Glofox member id belongs to the contact that OWNS the run, which
     // need not be the anchor.
@@ -601,7 +619,7 @@ async function getMyPaymentReminder(db, { verifiedId, locationId }) {
       .maybeSingle()
     if (ownerErr) throw ownerErr
     const memberId = owner?.glofox_member_id
-    if (!memberId) return result
+    if (!memberId) return answer(result)
 
     // W1.M3b — the live overdue check belongs to the studio's membership
     // source: a studio with none (or a provider without invoices) answers
@@ -611,24 +629,28 @@ async function getMyPaymentReminder(db, { verifiedId, locationId }) {
     // its member id to Glofox.
     const { resolveMembershipSource } = await import('@/lib/membership/source')
     const provider = await resolveMembershipSource(db, locationId || owner?.location_id)
-    if (provider.key !== 'glofox' || !provider.capabilities.invoices) return result
+    if (provider.key !== 'glofox' || !provider.capabilities.invoices) return answer(result)
 
     const creds = await glofoxCredentialsForLocation(db, locationId || owner?.location_id)
-    if (!creds?.branchId || !creds?.apiKey || !creds?.apiToken) return result
+    if (!creds?.branchId || !creds?.apiKey || !creds?.apiToken) return answer(result)
 
     const res = await getGlofoxOverdueInvoices(creds, { memberId })
-    if (!res?.ok) return result
-    if (res.invoiceIds.includes(invoiceId)) return { ...result, still_overdue: true }
+    if (!res?.ok) return answer(result)
+    if (res.invoiceIds.includes(invoiceId)) return answer({ ...result, still_overdue: true })
     // Absence is only proof of settlement on a page that was not truncated
     // (same reasoning as dunningPresendGate).
-    if (res.invoiceIds.length >= GLOFOX_OVERDUE_INVOICES_PAGE_CAP) return result
-    return { ...result, still_overdue: false }
+    if (res.invoiceIds.length >= GLOFOX_OVERDUE_INVOICES_PAGE_CAP) return answer(result)
+    return answer({ ...result, still_overdue: false })
   } catch (err) {
     // Written FOR the model (card-tools convention): the raw PostgREST /
     // Glofox string stays in the log, never in the model's context.
     console.error('[agent][account] get_my_payment_reminder failed:', err?.message || err)
-    return { error: 'The payment reminder could not be looked up right now. Do not guess whether a reminder was sent or paid — hand off to the team.' }
+    return answer({ error: 'The payment reminder could not be looked up right now. Do not guess whether a reminder was sent or paid — hand off to the team.' })
   }
+}
+
+async function getMyPaymentReminder(db, args) {
+  return (await loadPaymentReminder(db, args)).result
 }
 
 // MIAHATCH.2 — the account reads that have a un1t.online source.
