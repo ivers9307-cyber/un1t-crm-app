@@ -63,8 +63,10 @@ describe('RaceConfirmedPage — an unpaid entry', () => {
     await advance(22_000)
     expect(screen.queryByText('Almost there…')).toBeNull()
     expect(screen.getByText('Payment not confirmed')).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toMatch(/have not had confirmation of your payment/)
-    expect(screen.getByRole('link', { name: /Complete payment/ }).getAttribute('href')).toBe(`/event-pay/${P1}`)
+    expect(screen.getByRole('status').textContent).toMatch(/have not had confirmation of a payment/)
+    // CHECKOUTEND.2 — no pay link: the read names no checkout.
+    expect(screen.queryByRole('link', { name: /Complete payment/ })).toBeNull()
+    expect(screen.getByRole('link', { name: /Register again/ })).toBeTruthy()
     // The poll has stopped: no more reads until the customer asks.
     const reads = fetchMock.mock.calls.length
     await advance(10_000)
@@ -90,15 +92,6 @@ describe('RaceConfirmedPage — an unpaid entry', () => {
     // settling: the sentence covers both, and registering again is offered.
     expect(screen.getByRole('status').textContent).toMatch(/If you have paid.*If your checkout expired or did not go through, register again/)
     expect(screen.getByRole('link', { name: /Register again/ }).getAttribute('href')).toBe('/event/gym-a-nov1-1000')
-  })
-
-  it('with an open checkout there is no "Register again"', async () => {
-    vi.useFakeTimers()
-    serve(() => ok(ENTRY))
-    page()
-    await settle()
-    await advance(22_000)
-    expect(screen.queryByRole('link', { name: /Register again/ })).toBeNull()
   })
 
   it('"Check again" is ONE read, not a fresh poll', async () => {

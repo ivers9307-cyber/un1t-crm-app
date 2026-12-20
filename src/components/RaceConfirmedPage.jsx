@@ -21,7 +21,7 @@ const POLL_EVERY_MS = 2000
 // unpaid entry is still inside the poll's budget.
 //   confirmed    paid (or free): the pass, as before.
 //   finalising   unpaid, the poll is still running: as before.
-//   unconfirmed  unpaid and the poll gave up: pay link and "Check again".
+//   unconfirmed  unpaid and the poll gave up: "Check again" and "Register again".
 //   lapsed       unpaid past the event's hold: never resumed, register again.
 //   cancelled    the entry was cancelled.
 //   placed       a solo entrant staff placed into a team.
@@ -53,7 +53,6 @@ const STATE_COPY = {
   other: { title: 'Your entry', body: 'There is nothing to pay for this entry. Contact the event team if you have a question about it.' },
 }
 const ACTION_COPY = {
-  complete_payment: 'Complete payment',
   check_again: 'Check again',
   checking: 'Checking…',
   register_again: 'Register again',
@@ -153,7 +152,7 @@ export default function RaceConfirmedPage({ slug, registrationId, brandName = ''
 
   const state = pageState(data, polling)
   const isConfirmed = state === 'confirmed'
-  const noCheckout = state === 'unconfirmed' && !data.payment_id
+  const noCheckout = state === 'unconfirmed'
   const copy = (noCheckout ? STATE_COPY.unconfirmed_no_checkout : STATE_COPY[state]) || STATE_COPY.other
   // The pass (QR, facts, calendar) and "What's next" belong to an entry that
   // is confirmed or may still be: not to a cancelled, lapsed or other one.
@@ -213,12 +212,6 @@ export default function RaceConfirmedPage({ slug, registrationId, brandName = ''
 
           {state === 'unconfirmed' && (
             <div className="mt-5 flex flex-col items-center gap-3">
-              {data.payment_id && (
-                <a href={`/event-pay/${data.payment_id}`} className="lp-btn w-full">
-                  <span>{ACTION_COPY.complete_payment}</span>
-                  <span className="lp-btn-arrow">→</span>
-                </a>
-              )}
               <button type="button" onClick={checkAgain} disabled={checking} className="inline-flex items-center gap-2 text-sm font-semibold underline underline-offset-4 text-white/90 hover:text-white disabled:opacity-50">
                 {checking && <Loader2 size={14} className="animate-spin" />}
                 {checking ? ACTION_COPY.checking : ACTION_COPY.check_again}

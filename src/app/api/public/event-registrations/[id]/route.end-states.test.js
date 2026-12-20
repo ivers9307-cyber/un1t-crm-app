@@ -3,7 +3,7 @@
 // only while it can still be paid. No contact detail and no policy object
 // ever leaves.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fakeDb, eqOf } from '@/lib/event-waitlist.test-helpers'
+import { fakeDb } from '@/lib/event-waitlist.test-helpers'
 
 let db
 let row
@@ -45,48 +45,25 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers() })
 
 describe('GET /api/public/event-registrations/[id] — end states', () => {
-  it('an unpaid entry inside its hold carries its open checkout id, and is not lapsed', async () => {
+  it('an unpaid entry inside its hold is not lapsed, and no payment id or payment read leaves (CHECKOUTEND.2)', async () => {
     const body = await get()
-    expect(body.data).toEqual(expect.objectContaining({ status: 'pending_payment', lapsed: false, lapsed_message: null, payment_id: P1 }))
-    expect(eqOf(paymentReads()[0], 'id')).toBe(P1)
-  })
-
-  it.each(['failed', 'abandoned', 'completed', 'refunded'])('a %s active payment is not offered as a pay link', async (status) => {
-    payment = { data: { id: P1, status, kind: 'entry' }, error: null }
-    expect((await get()).data.payment_id).toBeNull()
-  })
-
-  it('a price-difference payment is never offered from this page', async () => {
-    payment = { data: { id: P1, status: 'pending', kind: 'move_gap' }, error: null }
-    expect((await get()).data.payment_id).toBeNull()
-  })
-
-  it('an unreadable or missing payment answers no pay link, and the read still succeeds', async () => {
-    payment = { data: null, error: { message: 'boom' } }
-    const failed = await get()
-    expect(failed.success).toBe(true)
-    expect(failed.data.payment_id).toBeNull()
-    payment = { data: null, error: null }
-    expect((await get()).data.payment_id).toBeNull()
+    expect(body.data).toEqual(expect.objectContaining({ status: 'pending_payment', lapsed: false, lapsed_message: null }))
+    expect('payment_id' in body.data).toBe(false)
+    expect(JSON.stringify(body)).not.toContain(P1)
+    expect(paymentReads()).toHaveLength(0)
   })
 
   it('an unpaid entry past the hold is lapsed, with the operator\'s sentence, and no pay link (it is never resumed)', async () => {
     row = { ...ROW, registered_at: new Date(NOW - 25 * HOUR).toISOString() }
     const body = await get()
-    expect(body.data).toEqual(expect.objectContaining({ lapsed: true, lapsed_message: 'Your hold on Mobility ended after 24 hours.', payment_id: null }))
+    expect(body.data).toEqual(expect.objectContaining({ lapsed: true, lapsed_message: 'Your hold on Mobility ended after 24 hours.' }))
     expect(paymentReads()).toHaveLength(0)
   })
 
   it.each(['confirmed', 'cancelled', 'placed'])('a %s entry is neither lapsed nor payable, and no payment is read', async (status) => {
     row = { ...ROW, status, registered_at: new Date(NOW - 500 * HOUR).toISOString() }
     const body = await get()
-    expect(body.data).toEqual(expect.objectContaining({ status, lapsed: false, lapsed_message: null, payment_id: null }))
-    expect(paymentReads()).toHaveLength(0)
-  })
-
-  it('an entry with no active payment has no pay link', async () => {
-    row = { ...ROW, active_payment_id: null }
-    expect((await get()).data.payment_id).toBeNull()
+    expect(body.data).toEqual(expect.objectContaining({ status, lapsed: false, lapsed_message: null }))
     expect(paymentReads()).toHaveLength(0)
   })
 
