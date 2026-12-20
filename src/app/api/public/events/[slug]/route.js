@@ -13,6 +13,7 @@ import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
 import { createServerClient } from '@/lib/supabase'
 import { loadForMode } from '@/lib/event-signups'
 import { eventIsPublic } from '@/lib/host-events'
+import { bookingFeeCentsPerTicket } from '@/lib/event-hosts'
 import { isHostAnchorLocation, pickAudienceVenueName } from '@/lib/event-comms-location'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
 import { getOrgBrandName } from '@/lib/location-branding'
@@ -55,7 +56,7 @@ export async function GET(request, props) {
       charity_enabled, charity, find_team, pricing_tiers, registration_questions, duration_minutes, wave_window_minutes,
       waves:race_waves ( id, start_time, capacity, label, display_order ),
       locations:location_id ( id, name, address, timezone, is_host_anchor, organization_id ),
-      host:event_hosts!host_id ( name )
+      host:event_hosts!host_id ( name, payment_provider, platform_fee_cents )
     `)
     .eq('slug', params.slug)
     .eq('active', true)
@@ -203,6 +204,10 @@ export async function GET(request, props) {
       waves: publicWaves,
       registration_state,
       host_name: data.host?.name || null,
+      // EVENTFEE.1 — the flat fee checkout adds to each ticket of a paid order
+      // (a host on the Stripe Connect rail), from the charge's own function.
+      // Only the number leaves: the host row itself is stripped above.
+      booking_fee_cents_per_ticket: bookingFeeCentsPerTicket(data.host) || null,
       organization_name: organizationName,
       pricing: await buildPublicPricing(db, data, now),
       calendar: await buildPublicCalendar(db, data),

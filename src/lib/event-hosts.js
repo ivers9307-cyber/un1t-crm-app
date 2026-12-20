@@ -57,6 +57,18 @@ export function computeApplicationFeeCents(host, seatCount) {
 }
 
 /**
+ * EVENTFEE.1 — the booking fee one ticket carries, for the surfaces that state
+ * a hosted event's price before checkout (the public event page, Mia). It is
+ * the charge's own sum for one seat, so what is shown cannot drift from what
+ * createRacePayment adds: a paid order pays this × its seats, a free one none.
+ * @param {object|null} host  event_hosts row (payment_provider, platform_fee_cents), or null
+ * @returns {number} cents per ticket; 0 when the event adds no fee
+ */
+export function bookingFeeCentsPerTicket(host) {
+  return computeApplicationFeeCents(host, 1)
+}
+
+/**
  * Whether a host can currently take money. A stripe_connect host must have
  * completed Stripe onboarding (charges_enabled) before its events can sell
  * paid tickets. Internal/Revolut events are always chargeable.

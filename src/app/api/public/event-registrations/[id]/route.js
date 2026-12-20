@@ -8,12 +8,21 @@
 // return the captain's email or phone — even though the buyer just
 // went through checkout, exposing PII via a UUID-keyed public route
 // would leak if the URL got shared.
+//
+// End states for the confirmed page (it must never say "finalising" forever):
+//   lapsed          an unpaid entry past the event's hold (`pendingLapsed`, the
+//                   entry page's rule), with the operator's `lapsed_message`.
+// No payment id leaves (CHECKOUTEND.2): a registration id is not a secret
+// (check-in and entry tokens carry it), so this read never names a checkout.
+// An unpaid entry is sent back to the event page, where registering again
+// resumes or replaces it.
 
 import { NextResponse } from 'next/server'
 import { eventCalendarLinks, eventLocationText } from '@/lib/event-calendar-links'
 import { zoneOfLocation } from '@/lib/location-time'
 import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
 import { createServerClient } from '@/lib/supabase'
+import { pendingLapsed, lapsedMessage } from '@/lib/entry-policy'
 import { signCheckinToken } from '@/lib/event-checkin-tokens'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
 
@@ -38,7 +47,7 @@ export async function GET(request, props) {
     .select(`
       id, status, registered_at, team_composition,
       race:race_event_id (
-        id, name, slug, kind, race_date, location_id, venue_name, venue_address, duration_minutes,
+        id, name, slug, kind, race_date, location_id, venue_name, venue_address, duration_minutes, entry_policy,
         locations:location_id ( name, address, timezone, is_host_anchor )
       ),
       wave:wave_id ( id, start_time, label ),
@@ -71,6 +80,10 @@ export async function GET(request, props) {
     ? { id: data.teams.id, name: data.teams.name, size: data.teams.size, team_members: withQr(data.teams.team_members) }
     : null
 
+  // ENTRYPOLICY.1 — an unpaid entry past its hold is lapsed (the entry page's
+  // rule): it is never resumed, so the page offers "Register again", not pay.
+  const lapsed = pendingLapsed(data, Date.now(), data.race || null)
+
   return NextResponse.json({
     success: true,
     data: {
@@ -78,6 +91,8 @@ export async function GET(request, props) {
       status: data.status,
       registered_at: data.registered_at,
       team_composition: data.team_composition,
+      lapsed,
+      lapsed_message: lapsed ? lapsedMessage(data.race || null) : null,
       // EVENT-COPY.1 / CALENDAR.1 — the page's "Where" is the venue text
       // (venue address → venue name → the public location); a host anchor's
       // internal label never leaves, and the zone/anchor flags stay server-side.

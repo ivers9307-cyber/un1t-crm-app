@@ -34,7 +34,8 @@ import {
 } from './event-hosts'
 import { syncOrderFromRacePayment } from './orders'
 import { emitEvent, applyTagRules, EVENT_TYPES } from './contact-events'
-import { triggerSequencesForOrderStatus } from './sequences'
+import { triggerSequencesForOrderStatus, triggerSequencesForRaceRegistered } from './sequences'
+import { releasePromoForEntry } from './promo-codes'
 import { addEventAttendeesToHostList } from './host-contact-list'
 import { logWarn, logError } from './log'
 import { GAP_PAYMENT_KIND, completeGapPayment } from './race-gap-payment'
@@ -404,12 +405,26 @@ export async function markRacePaymentStatus({ db, payment, revolutState, revolut
   if (updates.status === 'completed' && payment.race_registration_id) {
     // Zero rows is normal (already confirmed, or an operator edit stands).
     // The payment is committed, so a failed write is logged, never thrown.
-    const { error: regErr } = await db.from('race_registrations')
+    const { data: confirmedRows, error: regErr } = await db.from('race_registrations')
       .update({ status: 'confirmed' })
       .eq('id', payment.race_registration_id)
       .eq('status', 'pending_payment') // don't clobber operator edits
+      .select('id')
     if (regErr) {
       logError('race-payments', 'payment completed but the registration was NOT confirmed; confirm it by hand', { err: regErr, paymentId: payment.id, registrationId: payment.race_registration_id })
+    }
+    // EVENTSEQ.1 — the entry is confirmed HERE, so the race_registered
+    // follow-up starts here and not at registration (someone who never paid
+    // used to get it). Only the write that moved the row from pending_payment
+    // starts it: a webhook and the status page cannot both, an entry staff
+    // confirmed by hand was started by that route, and an entry cancelled
+    // meanwhile starts nothing. Best-effort; never fails the payment.
+    if (Array.isArray(confirmedRows) && confirmedRows.length > 0) {
+      try {
+        await triggerSequencesForRaceRegistered(payment.race_registration_id)
+      } catch (e) {
+        logWarn('race-payments', 'race_registered trigger failed after the payment confirmed the entry', { err: e, registrationId: payment.race_registration_id })
+      }
     }
     // HOST-EMAIL.1 — registration confirmed by the payment: sync the host's
     // contact list. Fire-and-forget with its own catch — never affects the
@@ -418,6 +433,23 @@ export async function markRacePaymentStatus({ db, payment, revolutState, revolut
       await addEventAttendeesToHostList(db, payment.race_event_id)
     } catch (e) {
       logError('race-payments', 'host contact list sync (payment completed) failed', { err: e })
+    }
+  }
+
+  // EVENTSEQ.1 — the checkout was abandoned (a cancelled Revolut order, an
+  // expired Stripe session: neither can be paid any more), so a discounted
+  // entry that is still unpaid gives its promo use back. releasePromoForEntry
+  // releases once per entry and only for one still pending_payment that was
+  // never paid, so a price-difference link (its entry is confirmed) and a
+  // second observer both release nothing. NOT on 'failed': this state machine
+  // lets a failed payment complete later, and that entry must still hold its
+  // use. Best-effort; never fails the status change.
+  if (updates.status === 'abandoned' && payment.race_registration_id && payment.kind !== GAP_PAYMENT_KIND) {
+    try {
+      const released = await releasePromoForEntry(db, payment.race_registration_id)
+      if (!released.ok) logWarn('race-payments', 'promo use not given back after an abandoned checkout', { err: released.error, paymentId: payment.id, registrationId: payment.race_registration_id })
+    } catch (e) {
+      logWarn('race-payments', 'promo use not given back after an abandoned checkout', { err: e, paymentId: payment.id, registrationId: payment.race_registration_id })
     }
   }
 
