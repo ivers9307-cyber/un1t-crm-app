@@ -16,7 +16,7 @@
 // (mig 707), falling back to the nearest event's hero.
 
 import { notFound } from 'next/navigation'
-import { headers } from 'next/headers'
+import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
 import { createServerClient } from '@/lib/supabase'
 import HostListSignup from '@/components/HostListSignup'
 import HostPublicEvents from '@/components/host/HostPublicEvents'
@@ -128,9 +128,9 @@ export async function generateMetadata(props) {
       logWarn('host-public-metadata', 'event heroes unreadable; using host branding', { err, hostId: host.id })
     }
     const orgName = await getOrgBrandName(db, host.organization_id)
-    const requestHeaders = await headers()
-    const origin = `${requestHeaders.get('x-forwarded-proto') || 'https'}://${requestHeaders.get('host')}`
-    const path = new URL(`/h/${encodeURIComponent(params.slug)}`, origin).href
+    // EVENTSHARE.1 — the page's one address is on the tenant's customer host
+    // (the host's anchor studio's), whichever host this request came in on.
+    const path = `${await resolveCustomerBaseUrl(db, host.anchor_location_id || null)}/h/${encodeURIComponent(params.slug)}`
     return hostPageMetadata({ host, events, orgName, path, page: 'events' })
   } catch {
     return {}

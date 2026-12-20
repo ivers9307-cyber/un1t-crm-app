@@ -97,6 +97,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A time in a component both the server and the browser render goes through `formatRecordTime` with `useViewerZone()`, in the record's studio zone; `toLocale…` with no zone is a hydration error.
 - A day on a staff screen goes through `formatRecordDay` in the record's studio zone (`zoneForStudio`); a `date` column is a calendar day and is never re-zoned.
 - A public page lives outside auth-gated segments and goes on **four** allowlists (proxy, AppShell, brands, tenant domains), for its whole flow.
+- A public event, host or series page states one address, built on `resolveCustomerBaseUrl` (canonical, `og:url`, structured data, the sitemap), never on the request's host; every reader of `tenant_domains` orders by `created_at`, then `id`.
 - `?edit=1` on `/welcome` is a staff preview; hand blocks to a client only through `clientSafeBlocks()`.
 - Every non-submit `<button>` in a `<form>` has `type="button"`.
 
@@ -150,6 +151,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A fixed set of people is a saved list (`src/lib/contact-lists.js`, the `contact_list` audience field), made by snapshot and deleted only by a person when nothing unsent still names it; a caller that builds one audience several times resolves its virtual fields once (`virtualSets`).
 - Uploads over ~4.5 MB go direct to Storage; bucket limits and their route constants change together.
 - A host a tenant typed is dialled only after `src/lib/public-address.js` calls it public, on a socket pinned to the judged addresses (`pinnedLookup`), with no redirect followed and a deadline; a sequence email step reads only its own studio's template, and a sequence's webhook address stops working when its trigger leaves `webhook`.
+- An event's share card (`event-share-image.js`) draws only text `cardText` keeps (the bundled font's own glyphs, proved by its test) and fetches only a logo in this project's own Storage (`ownStorageUrl`); nothing else is requested while it draws.
 - A manual TV push or clear stamps today's dated image overridden; the automatic HYROX board never does.
 - Branding lives on `company_settings`, read with `getLocationBranding()`.
 - A Claude model name is typed only in `src/lib/ai-models.js` (its price, retirement date and what it refuses live there too); a call site imports its job's entry from `MODEL_FOR`. Read `refuses` before moving a job to another model.

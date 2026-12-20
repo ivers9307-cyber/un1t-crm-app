@@ -479,10 +479,6 @@ export const EXEMPT = {
   // content the tenant chose to publish, resolved by its public identifier
   // (slug / public_path + active/published flags). Mirrors the
   // /api/public/* exemptions above.
-  'src/app/event/[slug]/page.js': {
-    race_events:
-      'Public event page (page twin of /api/public/events/[slug]): row resolved by published slug + active=true + status=published; the page shell only uses name/description for OG metadata — the signup widget fetches through the public API.',
-  },
   'src/app/embed/event/[slug]/page.js': {
     race_events:
       'Public iframe-embeddable signup for a published slug — same resolution and surface as /event/[slug].',

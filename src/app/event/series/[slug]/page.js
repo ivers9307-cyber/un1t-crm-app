@@ -9,7 +9,7 @@
 // defaults; the hero is the first upcoming date's.
 
 import { notFound } from 'next/navigation'
-import { headers } from 'next/headers'
+import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
 import { createServerClient } from '@/lib/supabase'
 import { loadSeriesPage, seriesCards, seriesPageCopy } from '@/lib/event-series'
 import { pickHostBranding } from '@/lib/host-public-page'
@@ -39,12 +39,14 @@ export async function generateMetadata(props) {
     const orgName = await orgNameFor(db, page.series.location_id)
     const title = orgName ? `${copy.headline} — ${orgName}` : copy.headline
     const { heroUrl } = pickHostBranding({}, page.dates)
-    const requestHeaders = await headers()
-    const origin = `${requestHeaders.get('x-forwarded-proto') || 'https'}://${requestHeaders.get('host')}`
+    // EVENTSHARE.1 — the series page's one address is on the tenant's customer
+    // host (its studio's), whichever host this request came in on.
+    const url = `${await resolveCustomerBaseUrl(db, page.series.location_id || null)}/event/series/${encodeURIComponent(params.slug)}`
     return {
       title,
       description: copy.blurb,
-      openGraph: { title, description: copy.blurb, siteName: orgName || undefined, type: 'website', url: new URL(`/event/series/${encodeURIComponent(params.slug)}`, origin).href, ...(heroUrl ? { images: [{ url: heroUrl }] } : {}) },
+      alternates: { canonical: url },
+      openGraph: { title, description: copy.blurb, siteName: orgName || undefined, type: 'website', url, ...(heroUrl ? { images: [{ url: heroUrl }] } : {}) },
       twitter: { card: 'summary_large_image' },
     }
   } catch {

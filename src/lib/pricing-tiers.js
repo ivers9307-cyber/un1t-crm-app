@@ -22,7 +22,7 @@ import { z } from 'zod'
 import { LIVE_REGISTRATION_STATUSES } from './audience-filter'
 import { holdingPlaces } from './entry-policy'
 import { formatInZone, DEFAULT_TZ } from '@shared/zoned-time'
-import { logError } from './log'
+import { logError, logWarn } from './log'
 
 export const MAX_TIERS = 8
 
@@ -180,6 +180,23 @@ export function publicPricing({ race, nowMs = Date.now(), soldByTier = {} }) {
     group: g ? { min_people: g.min_people, price_cents: g.price_cents } : null,
     prices_by_headcount,
   }
+}
+
+/**
+ * The buyer's view of an event's prices, read: publicPricing with the sold
+ * count the tiers need. The public event payload and the page's structured
+ * data (EVENTSHARE.1) both ask here, so the two state one price. A failed
+ * sold-count read shows the base price (logged), never a failed page: the
+ * booking itself re-resolves with the count and refuses to price blind.
+ */
+export async function loadPublicPricing(db, race, nowMs = Date.now()) {
+  if (resolvePricingTiers(race).length === 0) return publicPricing({ race, nowMs, soldByTier: {} })
+  const sold = await loadSoldByTier(db, { eventId: race.id, race, nowMs })
+  if (!sold.ok) {
+    logWarn('public-event', 'tier sold-count unreadable; showing the base price', { eventId: race.id })
+    return { base_cents: race.non_member_fee_cents ?? null, current: null, next: null, group: null, prices_by_headcount: null }
+  }
+  return publicPricing({ race, nowMs, soldByTier: sold.soldByTier })
 }
 
 const euro = (cents) => `€${(Number(cents) / 100).toFixed(2)}`
