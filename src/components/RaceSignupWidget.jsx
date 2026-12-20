@@ -189,6 +189,15 @@ const KIND_COPY = {
 
 const copyFor = (k) => KIND_COPY[k] || KIND_COPY.race
 
+// EVENTFEE.1 — the booking fee a hosted event's checkout adds per ticket. The
+// same words for every kind; "Entry" and "Booking fee" match the payment step.
+const BOOKING_FEE_COPY = {
+  inline: (fee) => ` + ${fee} booking fee`,
+  row: (fee) => `Plus a ${fee} booking fee per ticket on a paid booking`,
+  entryLabel: 'Entry',
+  feeLabel: (seats, fee) => (seats > 1 ? `Booking fee (${seats} × ${fee})` : 'Booking fee'),
+}
+
 // CHARITY.8 — a redirect checkout returns to /event/<slug>?donation=<id>
 // (and &cancelled=1 when abandoned). useSearchParams needs a Suspense
 // boundary for the static shell, so it is read here, under the widget's
@@ -492,6 +501,13 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
   const memberSubtotal = memberPricing && memberFeeCents != null ? memberFeeCents * memberCount : 0
   const nonMemberSubtotal = nonMemberFeeCents != null ? nonMemberFeeCents * nonMemberCount : 0
   const totalCents = memberSubtotal + nonMemberSubtotal
+  // EVENTFEE.1 — a hosted event's checkout adds a flat fee per ticket to a
+  // paid order (every seat, a member's free one included) and none to a free
+  // one. `payableCents` is what the payment step will charge, before any promo
+  // code: a code is only judged on submit, so the page cannot preview it.
+  const feePerTicketCents = Number(race?.booking_fee_cents_per_ticket) > 0 ? Number(race.booking_fee_cents_per_ticket) : 0
+  const bookingFeeCents = totalCents > 0 ? feePerTicketCents * (memberCount + nonMemberCount) : 0
+  const payableCents = totalCents + bookingFeeCents
 
   // MEMRATE.1 — the preview must not state a rate the server hasn't
   // confirmed. An email's rate is confirmed once its check has answered
@@ -792,10 +808,15 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
   const submitLabel = submitting
     ? 'Submitting…'
     : totalCents > 0 && !ratePending && !amountPending
-      ? copy.submitPaidLabel(fmtMoney(totalCents))
+      ? copy.submitPaidLabel(fmtMoney(payableCents))
       : copy.submitFreeLabel
 
-  const liveTotalLabel = ratePending || amountPending ? '—' : totalCents > 0 ? fmtMoney(totalCents) : 'Free'
+  const liveTotalLabel = ratePending || amountPending ? '—' : totalCents > 0 ? fmtMoney(payableCents) : 'Free'
+  // EVENTFEE.1 — the fee named beside the price: inline on the plain
+  // "per person" line, its own row under the member, tier and entry-amount lines.
+  const feeNoteInline = feePerTicketCents > 0 && !entryAmount && !tierPricing && !memberPricing && nonMemberFeeCents > 0
+  const feeNoteRow = feePerTicketCents > 0 && !feeNoteInline
+    && !!(entryAmount || tierPricing || (memberPricing && memberFeeCents > 0) || nonMemberFeeCents > 0)
 
   // Dark input / label / error class recipes (design-system tokens).
   const inputCls = (invalid) =>
@@ -897,10 +918,16 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
               <span>
                 {memberPricing && nonMemberFeeCents != null
                   ? `Members ${memberFeeCents != null ? fmtMoney(memberFeeCents) : 'free'} · Non-members ${fmtMoney(nonMemberFeeCents)}`
-                  : `${fmtMoney(nonMemberFeeCents ?? memberFeeCents)} per person`}
+                  : `${fmtMoney(nonMemberFeeCents ?? memberFeeCents)} per person${feeNoteInline ? BOOKING_FEE_COPY.inline(fmtMoney(feePerTicketCents)) : ''}`}
               </span>
             </div>
           ) : null}
+          {feeNoteRow && (
+            <div className="flex items-start gap-3">
+              <Info size={16} className="text-white/40 mt-0.5 shrink-0" />
+              <span>{BOOKING_FEE_COPY.row(fmtMoney(feePerTicketCents))}</span>
+            </div>
+          )}
           {/* EVENT-PRICEBOX.1 — the member-rate reminder beside the price
               (the form's notice repeats it). Same copy source as that notice. */}
           {memberPricing && (
@@ -940,6 +967,19 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
               {nonMemberCount > 0 && (
                 <div>{nonMemberCount} × non-member {nonMemberFeeCents != null ? fmtMoney(nonMemberFeeCents) : 'free'}</div>
               )}
+            </div>
+          )}
+          {/* EVENTFEE.1 — what the total is made of, as the payment step itemises it. */}
+          {!ratePending && !amountPending && bookingFeeCents > 0 && (
+            <div className="text-[12px] text-white/55 mt-3 space-y-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <span>{BOOKING_FEE_COPY.entryLabel}</span>
+                <span className="tabular-nums">{fmtMoney(totalCents)}</span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <span>{BOOKING_FEE_COPY.feeLabel(memberCount + nonMemberCount, fmtMoney(feePerTicketCents))}</span>
+                <span className="tabular-nums">{fmtMoney(bookingFeeCents)}</span>
+              </div>
             </div>
           )}
         </div>

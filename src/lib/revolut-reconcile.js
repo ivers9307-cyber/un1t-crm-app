@@ -91,6 +91,7 @@ import { resolveCharitySettings } from './charity-donations'
 import { RAFFLE_ORDER_COLS, resolveRaffleOrderByRef, markRaffleOrderPaymentStatus, runPaidRaffleOrderEffects } from './raffle-online'
 import { logError, logWarn } from './log'
 import { sweepRevolutRefunds, REFUND_CONFIRM_BUDGET } from './revolut-refund-confirm'
+import { RECONCILE_TICK_MS, stableHash, isDueInWindow, paginate } from './reconcile-backoff'
 
 const LOG_MODULE = 'revolut-reconcile'
 
@@ -106,28 +107,14 @@ export const RECONCILE_BUDGET = 50
 export const RECONCILE_RUN_DEADLINE_MS = 240_000
 /** The cron's own getOrder: one retry and a shorter timeout than a webhook's. */
 const cronGetOrder = (ref) => revolutGetOrder(ref, { timeoutMs: 8_000, retries: 1 })
-/** The cron's period: the unit of the backoff. */
-export const RECONCILE_TICK_MS = 15 * 60_000
-const HOURLY_FROM_MS = 2 * 60 * 60_000
-const SIX_HOURLY_FROM_MS = 24 * 60 * 60_000
-/** Rows per page of a candidate list (under the 1,000-row select cap). */
-const PAGE = 500
+// The backoff clock, the id hash and the list pager are shared with the
+// Stripe reconcile (src/lib/reconcile-backoff.js).
+export { RECONCILE_TICK_MS, stableHash, isDueInWindow }
 
 export const DOMAINS = ['car_deposit', 'car_deposit_superseded', 'race_payment', 'class_booking', 'trial_purchase', 'offer_purchase', 'donation', 'raffle_order']
 
 /** Revolut order states that end a payment; anything else is still in flight. */
 const TERMINAL = new Set(['completed', 'failed', 'cancelled'])
-
-/** FNV-1a over a string: a stable small hash to spread rows across ticks. */
-export function stableHash(str) {
-  let h = 0x811c9dc5
-  const s = String(str || '')
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i)
-    h = Math.imul(h, 0x01000193) >>> 0
-  }
-  return h >>> 0
-}
 
 /**
  * Pure: is this row due a provider check on the tick that contains `nowMs`?
@@ -137,15 +124,6 @@ export function stableHash(str) {
  */
 export function isDue({ id, createdAtMs, nowMs }) {
   return isDueInWindow({ id, createdAtMs, nowMs, minAgeMs: RECONCILE_MIN_AGE_MS, maxAgeMs: RECONCILE_MAX_AGE_MS })
-}
-
-/** isDue's backoff over any [minAgeMs, maxAgeMs] window (the receipt sweep's is 15 min .. 7 days). */
-export function isDueInWindow({ id, createdAtMs, nowMs, minAgeMs, maxAgeMs }) {
-  const age = nowMs - createdAtMs
-  if (!Number.isFinite(age) || age < minAgeMs || age > maxAgeMs) return false
-  const period = age < HOURLY_FROM_MS ? 1 : age < SIX_HOURLY_FROM_MS ? 4 : 24
-  const tick = Math.floor(nowMs / RECONCILE_TICK_MS)
-  return (tick + stableHash(id)) % period === 0
 }
 
 /**
@@ -161,18 +139,6 @@ export function selectBatch(candidates, nowMs, budget = RECONCILE_BUDGET) {
     .sort((a, b) => (a.createdAtMs - b.createdAtMs) || String(a.id).localeCompare(String(b.id)))
   const batch = due.slice(0, Math.max(0, budget))
   return { batch, due: due.length, overBudget: due.length - batch.length }
-}
-
-/** Page a list query to the end; `page(from, to)` returns the query for one page. */
-async function paginate(page) {
-  const out = []
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await page(from, from + PAGE - 1)
-    if (error) throw error
-    const rows = Array.isArray(data) ? data : []
-    out.push(...rows)
-    if (rows.length < PAGE) return out
-  }
 }
 
 // ── Candidate lists: the window is applied in SQL, the backoff in isDue ─────

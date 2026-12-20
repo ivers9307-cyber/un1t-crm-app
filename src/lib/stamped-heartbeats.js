@@ -112,6 +112,7 @@ export const STAMPED_HEARTBEATS = Object.freeze([
   'stale-job-watchdog',
   'strava-import',
   'stripe-connect-apple-pay-domains',
+  'stripe-reconcile',
   'swap-cover-sweep',
   'sweep-car-document-orphans',
   'sweep-stale-push-tokens',
