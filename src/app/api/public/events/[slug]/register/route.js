@@ -44,7 +44,7 @@ import { applyTierPricing } from '@/lib/pricing-tiers'
 import { resolveCharitySettings } from '@/lib/charity-donations'
 import { resolveEntryAmountSettings, validateEntryAmount, priceRaceAtChosenAmount } from '@/lib/charity-entry-amount'
 import { resolveRegistrationQuestions, validateAnswers } from '@/lib/registration-questions'
-import { normalizeCode, computeDiscountCents, promoCodeError, claimPromoRedemption, releasePromoRedemption } from '@/lib/promo-codes'
+import { normalizeCode, computeDiscountCents, promoCodeError, claimPromoRedemption, releasePromoRedemption, entryEverPaid, releasePromoForDeletedEntry } from '@/lib/promo-codes'
 import { createRacePayment, refreshRacePaymentFromProvider } from '@/lib/race-payments'
 import { sendRaceConfirmations } from '@/lib/race-confirmations'
 import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
@@ -166,6 +166,32 @@ async function resolveRebookState(db, reg, race) {
     }
   }
   return { regStatus, livePaymentId }
+}
+
+/**
+ * EVENTSEQ.1 — clear a stale entry a rebook found, and give back the promo use
+ * of one that was never paid for. Order matters: the paid check first (while
+ * the entry's payments are still there, and only when the row names a code),
+ * then the delete, asking for the row it removed, then the use of THAT row
+ * (releasePromoForDeletedEntry). A delete that fails removes nothing and gives
+ * nothing back; a use that could not be given back is logged and the rebook
+ * goes on.
+ * @param {object} row  the stale registration as read (id, status, promo_code_id)
+ * @param {(q:object)=>object} [scope]  extra filters on the delete
+ * @returns {Promise<{error: object|null}>}
+ */
+async function clearStaleEntry(db, row, scope = (q) => q) {
+  const paid = row.promo_code_id ? await entryEverPaid(db, row.id) : undefined
+  const { data: gone, error } = await scope(db.from('race_registrations').delete().eq('id', row.id))
+    .select('id, promo_code_id')
+  if (error) return { error }
+  try {
+    const released = await releasePromoForDeletedEntry(db, Array.isArray(gone) ? gone[0] : gone, { statusBefore: row.status, paid })
+    if (!released.ok) logWarn('race-register', 'promo use not given back for an unpaid entry cleared by a rebook', { registrationId: row.id, promo_code_id: released.codeId, err: released.error })
+  } catch (e) {
+    logWarn('race-register', 'promo use not given back for an unpaid entry cleared by a rebook', { registrationId: row.id, err: e })
+  }
+  return { error: null }
 }
 
 /**
@@ -601,7 +627,7 @@ export async function POST(request, props) {
   if (findTeam) {
     const { data: ownSolos, error: ownErr } = await db
       .from('race_registrations')
-      .select('id, status, active_payment_id, registered_at, team_id, team:teams ( name )')
+      .select('id, status, active_payment_id, registered_at, promo_code_id, team_id, team:teams ( name )')
       .eq('race_event_id', race.id)
       .eq('contact_id', captainContactId)
       .eq('looking_for_team', true)
@@ -639,11 +665,7 @@ export async function POST(request, props) {
     // Every remaining row is this contact's own stale pending entry. Its team
     // row goes with it (FINDTEAM.9), once nothing else points at that team.
     for (const { row } of states) {
-      const { error: delErr } = await db
-        .from('race_registrations')
-        .delete()
-        .eq('id', row.id)
-        .eq('contact_id', captainContactId)
+      const { error: delErr } = await clearStaleEntry(db, row, (q) => q.eq('contact_id', captainContactId)) // EVENTSEQ.1
       if (delErr) {
         return NextResponse.json({ success: false, error: 'Could not clear your earlier unfinished entry. Please try again.' }, { status: 500 })
       }
@@ -718,7 +740,7 @@ export async function POST(request, props) {
   if (!findTeam) {
     const { data: teamReg } = await db
       .from('race_registrations')
-      .select('id, status, active_payment_id, registered_at')
+      .select('id, status, active_payment_id, registered_at, promo_code_id')
       .eq('race_event_id', race.id)
       .eq('team_id', teamId)
       .maybeSingle()
@@ -770,7 +792,7 @@ export async function POST(request, props) {
       // with no usable payment, or ENTRYPOLICY.1 lapsed: an unpaid entry past
       // its hold): clear it so the flow below inserts a fresh registration and
       // mints a NEW payment session.
-      const { error: staleErr } = await db.from('race_registrations').delete().eq('id', teamReg.id)
+      const { error: staleErr } = await clearStaleEntry(db, teamReg) // EVENTSEQ.1
       if (staleErr) {
         return NextResponse.json({ success: false, error: 'Could not clear the earlier unfinished entry. Please try again.' }, { status: 500 })
       }
@@ -1010,15 +1032,6 @@ export async function POST(request, props) {
     return NextResponse.json({ success: false, error: regErr.message }, { status: 500 })
   }
 
-  // Fire the race_registered sequence trigger (Tier 1A). Best-effort —
-  // never blocks the registration response. Enrols every team member
-  // with a contact_id, not just the captain.
-  try {
-    await triggerSequencesForRaceRegistered(registration.id)
-  } catch (e) {
-    logWarn('race-register', `race_registered trigger failed`, { err: e })
-  }
-
   // ─── kick off the payment (or mark paid for free entry) ──────────
   let paymentResult
   try {
@@ -1059,6 +1072,21 @@ export async function POST(request, props) {
       error: `Could not start payment: ${e.message || 'unknown error'}`,
       code: 'payment_init_failed',
     }, { status: 502 })
+  }
+
+  // Fire the race_registered sequence trigger (Tier 1A) for an entry that is
+  // CONFIRMED now: a free one (its payment row is written, so it is kept).
+  // EVENTSEQ.1 — a paid entry is still pending_payment here and starts
+  // nothing; markRacePaymentStatus starts it when the payment confirms the
+  // entry, so someone who never pays is never sent "you're registered".
+  // Best-effort — never blocks the registration response. Enrols every team
+  // member with a contact_id, not just the captain.
+  if (initialStatus === 'confirmed') {
+    try {
+      await triggerSequencesForRaceRegistered(registration.id)
+    } catch (e) {
+      logWarn('race-register', `race_registered trigger failed`, { err: e })
+    }
   }
 
   // EVENT-WAITLIST.1 — booked through a waitlist offer: mark that row

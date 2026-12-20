@@ -125,7 +125,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A "customer needs a person" push (Mia's handoff, the SLA escalation) rides `AGENT_HANDOFF_PUSH_CATEGORY`, never the `whatsapp` or `instagram` chat category.
 - Mia's 60-second soft-handoff gap holds back only the customer's holding message: the thread still goes in the staff queue and staff are alerted, once a minute per thread (`claimStaffAlert`).
 - A refund reaches its booking only through `applyRefundToSource`, by the choice saved on `order_refunds` when the refund is claimed (`runOrderRefund`); a cancel or a move never refunds.
-- An event promo code's use is taken by `claimPromoRedemption` before the discounted entry exists and given back if the entry is not kept; nothing else writes `redeemed_count`.
+- An event promo code's use is taken by `claimPromoRedemption` before the discounted entry exists and given back if the entry is not kept: an unpaid entry abandoned, cleared, cancelled or deleted goes through `releasePromoForEntry` or, once deleted, `releasePromoForDeletedEntry` (once per entry; a paid entry keeps its use); nothing else writes `redeemed_count`.
 - A customer's own entry move passes `customer: true` (the target's booking window and members-only gate apply); a host's test email goes only to the signed-in person's own address; a decided class-fee appeal stays closed (`appealDecided`).
 - A `brief_ready` push (a studio agent's brief is ready) goes to the job's list at any hour, once per run, and never carries a customer's name: counts only.
 - A new path that takes money for a new sale calls `notifyNewSale` (`src/lib/sale-alert.js`); sale alerts go to owners and managers only and ring at any hour by the owner's choice.
