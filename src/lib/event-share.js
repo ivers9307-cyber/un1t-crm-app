@@ -281,7 +281,7 @@ export function eventJsonLd({ event, baseUrl, brand, pricing = null, nowMs = Dat
   const description = plainDescription(event.description, 1000)
   const organizer = (typeof event?.host?.name === 'string' && event.host.name.trim()) || brand || ''
   const state = eventRegistrationState(event, { nowMs, zone })
-  const opensMs = Date.parse(event?.registration_opens_at || '')
+  const opensMs = bookingWindow(event, { now: nowMs, zone }).opensAtMs
   const offer = {
     '@type': 'Offer',
     url,
@@ -289,7 +289,7 @@ export function eventJsonLd({ event, baseUrl, brand, pricing = null, nowMs = Dat
     priceCurrency: event?.payment_currency || 'EUR',
     ...(state === 'open' ? { availability: 'https://schema.org/InStock' } : {}),
     ...(state === 'full' ? { availability: 'https://schema.org/SoldOut' } : {}),
-    ...(Number.isFinite(opensMs) ? { validFrom: isoWithOffset(opensMs, zone) } : {}),
+    ...(opensMs != null ? { validFrom: isoWithOffset(opensMs, zone) } : {}),
   }
   return {
     '@context': 'https://schema.org',

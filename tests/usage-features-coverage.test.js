@@ -24,6 +24,8 @@ const WEB_NOT_STAFF = new Set([
   'use-the-app', 'cancel', 'pay-done', 'fee-appeal', 'pay-link', 'oauth', '.well-known',
   // /buy/[token]: customer opens a WhatsApp payment link, then goes on to un1t.online's checkout (STAFFPAYLINK.1)
   'buy',
+  // /sitemap.xml: a route handler for search engines, not a page (EVENTSHARE.1)
+  'sitemap.xml',
 ])
 
 // Staff routes deliberately filed under `other`, with the reason.
