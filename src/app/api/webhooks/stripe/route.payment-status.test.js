@@ -12,6 +12,7 @@ vi.mock('@/lib/orders', () => ({ syncOrderFromRacePayment: vi.fn() }))
 vi.mock('@/lib/stripe-held-refund', () => ({ finishHeldStripeRefund: vi.fn() }))
 vi.mock('@/lib/donation-payments', () => ({
   DONATION_COLS: 'id, status',
+  DONATION_EVENT_COLS: 'id, charity',
   resolveDonationByRef: vi.fn(),
   markDonationPaymentStatus: vi.fn(),
   markDonationRefunded: vi.fn(),

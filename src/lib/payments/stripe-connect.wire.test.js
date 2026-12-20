@@ -23,7 +23,7 @@ const fakeFetch = async (url, init) => {
 const client = new Stripe('sk_test_wire', { httpClient: Stripe.createFetchHttpClient(fakeFetch), maxNetworkRetries: 0, telemetry: false })
 vi.mock('../stripe', () => ({ getStripe: () => client }))
 
-const { refundPayment, getPayment } = await import('./stripe-connect.js')
+const { refundPayment, getPayment, createPayment } = await import('./stripe-connect.js')
 
 beforeEach(() => { requests.length = 0; answers.length = 0 })
 
@@ -44,6 +44,31 @@ describe('Stripe Connect calls name the connected account in the header, never a
     const sent = new URLSearchParams(refund.body)
     expect(Object.fromEntries(sent)).toEqual({ payment_intent: 'pi_1', amount: '100', 'metadata[un1t_order_refund_id]': 'r1' })
     for (const req of requests) expect(`${req.url} ${req.body}`).not.toMatch(/stripeAccount/i)
+  })
+
+  // STRIPERECON.1 — the buyer address and the expiry go as form fields; the
+  // caller's idempotency key does not go at all.
+  it('createPayment: customer_email and expires_at are sent, with Stripe-Account and no Idempotency-Key of ours', async () => {
+    answers.push({ id: 'cs_3', object: 'checkout.session', client_secret: 'cs_3_secret' })
+    const before = Math.floor(Date.now() / 1000)
+    const r = await createPayment({
+      amountCents: 2000, currency: 'EUR', description: 'Test event', returnUrl: 'https://crm.example.test/back',
+      metadata: { domain: 'un1t_race' }, connectedAccountId: 'acct_host', applicationFeeCents: 100,
+      idempotencyKey: 'reg-1', customer: { email: 'buyer@example.test' }, expirePendingAfter: 'PT2H',
+    })
+    expect(r.providerRef).toBe('cs_3')
+    expect(requests).toHaveLength(1)
+    const [create] = requests
+    expect(create.method).toBe('POST')
+    expect(create.url).toMatch(/\/v1\/checkout\/sessions$/)
+    expect(create.headers['stripe-account']).toBe('acct_host')
+    expect(create.headers['idempotency-key']).not.toBe('reg-1')
+    const form = new URLSearchParams(create.body)
+    expect(form.get('customer_email')).toBe('buyer@example.test')
+    const expiresAt = Number(form.get('expires_at'))
+    expect(expiresAt).toBeGreaterThanOrEqual(before + 7200)
+    expect(expiresAt).toBeLessThanOrEqual(before + 7200 + 5)
+    expect(create.body).not.toMatch(/stripeAccount|idempotency/i)
   })
 
   it('getPayment: the session read carries Stripe-Account and no parameter', async () => {
