@@ -424,6 +424,9 @@ export const EXEMPT = {
   'src/app/api/public/events/[slug]/waitlist/route.js': {
     race_events: 'EVENT-WAITLIST.1 public waitlist join: race_events row resolved by published slug + active/published flags (the same row the public event page serves); the waitlist row is written at that event\'s own location_id by joinWaitlist. Answers only the new row id.',
   },
+  'src/app/api/public/events/[slug]/notify-open/route.js': {
+    race_events: 'OPENSOON.1 public "tell me when booking opens": race_events row resolved by published slug + active/published flags (the same row the public event page serves); the event_open_notices row is written at that event\'s own race_event_id/location_id by requestOpenNotice and no other tenant\'s rows are read. Rate-limited per slug and IP. Answers only success or a refusal.',
+  },
   'src/app/api/public/events/[slug]/donate/route.js': {
     race_events: 'CHARITY.5 public donation start: race_events row resolved by published slug + active/published flags (the same row the public event page serves); the donations row is inserted under that event\'s own race_event_id/location_id and no other tenant\'s rows are read. Rate-limited per slug and IP.',
   },

@@ -16,6 +16,20 @@
 // (check-in and entry tokens carry it), so this read never names a checkout.
 // An unpaid entry is sent back to the event page, where registering again
 // resumes or replaces it.
+//
+// EVENTCONFIRM.1 — for the same reason NO entry-manage token or manage link
+// leaves here: /event/entry/<token> is opened by a signed token that travels
+// only in the confirmation email. This read says only, as two booleans,
+// whether a confirmation email was SENT for this entry (`email.sent`: the
+// send-once stamp race_payments.confirmation_email_sent_at on the entry's own
+// entry payment, never a top-up's) and whether that email carries the link
+// (`email.manage_link`), so the page points at an email only when one went.
+// A free or paid entry is stamped by sendRaceConfirmations (the register
+// route for a free one, the Revolut and Stripe settle paths for a paid one);
+// a lead-gen sign-up has no payment and no email, an entry confirmed by hand
+// has no stamp, and an email the consent gate held is not stamped. The
+// share and map links are built from public facts (event name, day, page,
+// venue address) on the event location's tenant host.
 
 import { NextResponse } from 'next/server'
 import { eventCalendarLinks, eventLocationText } from '@/lib/event-calendar-links'
@@ -25,6 +39,10 @@ import { createServerClient } from '@/lib/supabase'
 import { pendingLapsed, lapsedMessage } from '@/lib/entry-policy'
 import { signCheckinToken } from '@/lib/event-checkin-tokens'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { eventPublicUrl, eventShareText, eventWhatsappShareUrl, mapsSearchUrl } from '@/lib/event-share-links'
+import { eventDateLong } from '@/lib/event-day'
+import { confirmationEmailHasManageLink } from '@/lib/event-email'
+import { GAP_PAYMENT_KIND } from '@/lib/registration-entry'
 
 export const runtime = 'nodejs'
 
@@ -48,6 +66,7 @@ export async function GET(request, props) {
       id, status, registered_at, team_composition,
       race:race_event_id (
         id, name, slug, kind, race_date, location_id, venue_name, venue_address, duration_minutes, entry_policy,
+        confirmation_email_template_id, confirmation_email_intro,
         locations:location_id ( name, address, timezone, is_host_anchor )
       ),
       wave:wave_id ( id, start_time, label ),
@@ -84,6 +103,12 @@ export async function GET(request, props) {
   // rule): it is never resumed, so the page offers "Register again", not pay.
   const lapsed = pendingLapsed(data, Date.now(), data.race || null)
 
+  const emailed = await confirmationEmailSent(db, data)
+
+  // One resolve for the calendar and the share links: the EVENT LOCATION's
+  // tenant host (floors to the CRM host), never the request's own host.
+  const baseUrl = await resolveCustomerBaseUrl(db, data.race?.location_id || null)
+
   return NextResponse.json({
     success: true,
     data: {
@@ -100,9 +125,36 @@ export async function GET(request, props) {
       wave: data.wave,
       team,
       // CALENDAR.1 — the entry's session as calendar links on the tenant host.
-      calendar: eventCalendarLinks({ event: data.race, wave: data.wave, zone: zoneOfLocation(data.race?.locations), baseUrl: await resolveCustomerBaseUrl(db, data.race?.location_id || null) }),
+      calendar: eventCalendarLinks({ event: data.race, wave: data.wave, zone: zoneOfLocation(data.race?.locations), baseUrl }),
+      // EVENTCONFIRM.1 — the event's page to pass on, and what the email holds.
+      share: publicShare(data.race, baseUrl),
+      email: { sent: emailed, manage_link: emailed && confirmationEmailHasManageLink(data.race) },
     },
   })
+}
+
+// Was a confirmation email sent for this entry? Only the stamp answers: a
+// read that fails, or no stamped entry payment, is "no" (the page then says
+// nothing about an email). Never for a lead-gen sign-up.
+async function confirmationEmailSent(db, registration) {
+  if (registration.status !== 'confirmed' || registration.race?.kind === 'lead_gen') return false
+  const { data, error } = await db
+    .from('race_payments')
+    .select('kind, confirmation_email_sent_at')
+    .eq('race_registration_id', registration.id)
+    .not('confirmation_email_sent_at', 'is', null)
+    .limit(20)
+  if (error || !Array.isArray(data)) return false
+  return data.some((p) => p.kind !== GAP_PAYMENT_KIND && !!p.confirmation_email_sent_at)
+}
+
+// The event's canonical page, a ready share sentence and a wa.me link. Public
+// facts only. null for a registration whose event is gone.
+function publicShare(race, baseUrl) {
+  const url = eventPublicUrl(baseUrl, race?.slug)
+  if (!url) return null
+  const facts = { name: race.name, dateLabel: eventDateLong(race.race_date), url }
+  return { url, title: eventShareText({ ...facts, url: null }), text: eventShareText(facts), whatsapp_url: eventWhatsappShareUrl(facts) }
 }
 
 // The race as the confirmed page may see it: identity, the safe venue text,
@@ -113,6 +165,9 @@ function publicRace(race) {
   return {
     id: race.id, name: race.name, slug: race.slug, kind: race.kind, race_date: race.race_date, location_id: race.location_id,
     where: eventLocationText(race),
+    // A maps search for the venue's ADDRESS only (the host's typed address,
+    // else a real studio's): never an anchor's label, never a bare name.
+    map_url: mapsSearchUrl((typeof race.venue_address === 'string' && race.venue_address.trim()) || (anchor ? null : race.locations?.address) || null),
     locations: { name: anchor ? null : (race.locations?.name ?? null), address: anchor ? null : (race.locations?.address ?? null) },
   }
 }

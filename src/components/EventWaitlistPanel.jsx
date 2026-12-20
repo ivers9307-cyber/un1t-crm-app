@@ -45,6 +45,11 @@ export function offerResultMessage(counts) {
   return extra.length ? `${base} ${extra.join('; ')}.` : base
 }
 
+/** OPENSOON.1 — who is waiting to hear that booking has opened. Exported for the tests. */
+export function openNoticesLine(n) {
+  return `${n} ${n === 1 ? 'person has' : 'people have'} asked to be emailed when booking opens. They are told once, automatically.`
+}
+
 /** One sentence about what a single offer did. Exported for the tests. */
 export function offerOneMessage(name, data) {
   if (data?.result === 'offered') return `Space offered to ${name}.`
@@ -55,6 +60,8 @@ export function offerOneMessage(name, data) {
 export default function EventWaitlistPanel({ listUrl, offerUrl, removeUrlFor = null, dark = false }) {
   const [rows, setRows] = useState(null)
   const [waiting, setWaiting] = useState(0)
+  // OPENSOON.1 — people who asked for one email when booking opens (null = not known).
+  const [openNotices, setOpenNotices] = useState(null)
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
   const [busy, setBusy] = useState(null) // 'offer' | rowId
@@ -69,6 +76,7 @@ export default function EventWaitlistPanel({ listUrl, offerUrl, removeUrlFor = n
       }
       setRows(j.data?.rows || [])
       setWaiting(Number(j.data?.waiting) || 0)
+      setOpenNotices(Number.isInteger(j.data?.open_notices) ? j.data.open_notices : null)
       setError(null)
     } catch (e) {
       setError(e.message || 'Network error')
@@ -173,6 +181,9 @@ export default function EventWaitlistPanel({ listUrl, offerUrl, removeUrlFor = n
           </button>
         )}
       </div>
+      {openNotices > 0 && (
+        <p className={`${c.sub} mb-2`}>{openNoticesLine(openNotices)}</p>
+      )}
       {error && <p role="alert" className={`${c.error} mb-2`}>{error}</p>}
       {notice && <p role="status" className={`${c.notice} mb-2`}>{notice}</p>}
       {rows === null && !error && <p className={c.sub}>Loading the waitlist…</p>}
