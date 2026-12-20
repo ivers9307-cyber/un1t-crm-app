@@ -4,20 +4,76 @@
 //
 // Polls the registration once on load. If the status is still
 // pending_payment (webhook hasn't landed yet), polls every 2s for up
-// to 20 seconds before showing a "we're working on it" message —
-// in practice the webhook beats the redirect 99% of the time.
+// to 20 seconds — in practice the webhook beats the redirect 99% of the
+// time. Every other outcome is an end state with its own words and way
+// forward (`pageState`, `STATE_COPY`): the page never says "finalising"
+// for an entry that is cancelled, lapsed, or still unpaid after the poll.
 
 import { useEffect, useState, useRef } from 'react'
 import Link from 'next/link'
 import { Loader2, AlertCircle, Calendar, BadgeCheck, QrCode } from 'lucide-react'
 import { timeRowLabel } from '@/lib/event-time-slots'
 
+const POLL_BUDGET_MS = 20_000
+const POLL_EVERY_MS = 2000
+
+// Which of the page's states an entry is in. `polling` is true only while an
+// unpaid entry is still inside the poll's budget.
+//   confirmed    paid (or free): the pass, as before.
+//   finalising   unpaid, the poll is still running: as before.
+//   unconfirmed  unpaid and the poll gave up: pay link and "Check again".
+//   lapsed       unpaid past the event's hold: never resumed, register again.
+//   cancelled    the entry was cancelled.
+//   placed       a solo entrant staff placed into a team.
+//   other        any other status: one neutral sentence.
+export function pageState(data, polling) {
+  const status = data?.status
+  if (status === 'confirmed') return 'confirmed'
+  if (status === 'pending_payment') {
+    if (data.lapsed) return 'lapsed'
+    return polling ? 'finalising' : 'unconfirmed'
+  }
+  if (status === 'cancelled') return 'cancelled'
+  if (status === 'placed') return 'placed'
+  return 'other'
+}
+
+// The header's words for each state that is not `confirmed` (whose line names
+// the team and event, below). `lapsed` shows the operator's own sentence when
+// the event has one (`lapsed_message`), as the entry page does.
+const STATE_COPY = {
+  finalising: { title: 'Almost there…', body: 'Finalising your payment — this should only take a moment.' },
+  unconfirmed: { title: 'Payment not confirmed', body: 'We have not had confirmation of your payment yet, so your place is not confirmed. If you have paid, it can take a few minutes to reach us.' },
+  lapsed: { title: 'Entry lapsed', body: 'This entry was not paid for in time, so its place was released.' },
+  // No open checkout to offer: either the payment is still settling, or the
+  // checkout failed or expired inside the hold. One sentence true of both.
+  unconfirmed_no_checkout: { title: 'Payment not confirmed', body: 'We have not had confirmation of a payment for this entry, so your place is not confirmed. If you have paid, it can take a few minutes to reach us: check again shortly. If your checkout expired or did not go through, register again.' },
+  cancelled: { title: 'Entry cancelled', body: 'This entry has been cancelled.' },
+  placed: { title: 'Placed in a team', body: 'This entry has been placed in a team.' },
+  other: { title: 'Your entry', body: 'There is nothing to pay for this entry. Contact the event team if you have a question about it.' },
+}
+const ACTION_COPY = {
+  complete_payment: 'Complete payment',
+  check_again: 'Check again',
+  checking: 'Checking…',
+  register_again: 'Register again',
+  check_failed: 'We could not check just now. Try again in a moment.',
+  load_failed: 'We could not load your entry. Check your connection and try again.',
+}
+
 // `brandName` (optional): names the organisation on the verified-member badge.
 export default function RaceConfirmedPage({ slug, registrationId, brandName = '' }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [polling, setPolling] = useState(false)
+  // "Try again" (nothing loaded yet) starts the poll afresh; "Check again"
+  // (an entry is on screen) is ONE read, never another 20 seconds of polling.
+  const [attempt, setAttempt] = useState(0)
+  const [checking, setChecking] = useState(false)
+  // A "Check again" read that was refused or dropped: a short plain note.
+  const [checkFailed, setCheckFailed] = useState(false)
   const stoppedAt = useRef(null)
+  const loaded = useRef(false)
 
   useEffect(() => {
     if (!registrationId) {
@@ -26,38 +82,62 @@ export default function RaceConfirmedPage({ slug, registrationId, brandName = ''
     }
     let cancelled = false
     let pollTimer = null
-    stoppedAt.current = Date.now() + 20_000 // 20s budget
+    const singleRead = loaded.current
+    stoppedAt.current = Date.now() + (singleRead ? 0 : POLL_BUDGET_MS)
 
     async function tick() {
       try {
         const r = await fetch(`/api/public/event-registrations/${registrationId}`, { cache: 'no-store' })
         const j = await r.json()
         if (cancelled) return
+        setChecking(false)
         if (!j.success) {
-          setError(j.error || 'Could not load registration')
+          setPolling(false)
+          // A refusal on a later read (a rate limit, say) keeps what the page
+          // already shows; only a first read with no answer is an error page.
+          if (!loaded.current) setError({ message: j.error || 'Could not load registration', retry: false })
+          else if (singleRead) setCheckFailed(true)
           return
         }
+        loaded.current = true
+        setError(null)
         setData(j.data)
-        if (j.data.status === 'pending_payment' && Date.now() < stoppedAt.current) {
+        // A lapsed entry is still pending_payment, and is never resumed: stop.
+        if (j.data.status === 'pending_payment' && !j.data.lapsed && Date.now() < stoppedAt.current) {
           setPolling(true)
-          pollTimer = setTimeout(tick, 2000)
+          pollTimer = setTimeout(tick, POLL_EVERY_MS)
         } else {
           setPolling(false)
         }
-      } catch (e) {
-        if (!cancelled) setError(e.message || 'Network error')
+      } catch {
+        if (cancelled) return
+        // A dropped connection or an unreadable answer: the poll stops. With
+        // an entry already on screen it becomes "not confirmed yet" with
+        // "Check again"; with nothing loaded, a plain sentence and a retry.
+        setChecking(false)
+        setPolling(false)
+        if (!loaded.current) setError({ message: ACTION_COPY.load_failed, retry: true })
+        else if (singleRead) setCheckFailed(true)
       }
     }
     tick()
     return () => { cancelled = true; if (pollTimer) clearTimeout(pollTimer) }
-  }, [registrationId])
+  }, [registrationId, attempt])
+
+  const checkAgain = () => { setChecking(true); setCheckFailed(false); setError(null); setAttempt((n) => n + 1) }
 
   if (error) {
+    const message = typeof error === 'string' ? error : error.message
     return (
       <div className="min-h-screen bg-black text-white flex items-center justify-center p-6">
         <div className="lp-card-glow rounded-2xl p-8 max-w-sm text-center">
           <AlertCircle size={32} className="mx-auto text-red-400 mb-3" />
-          <p className="text-white/70">{error}</p>
+          <p className="text-white/70">{message}</p>
+          {error.retry && (
+            <button type="button" onClick={checkAgain} className="mt-4 text-sm font-semibold underline underline-offset-4 text-white/90 hover:text-white">
+              Try again
+            </button>
+          )}
         </div>
       </div>
     )
@@ -71,7 +151,16 @@ export default function RaceConfirmedPage({ slug, registrationId, brandName = ''
     )
   }
 
-  const isConfirmed = data.status === 'confirmed'
+  const state = pageState(data, polling)
+  const isConfirmed = state === 'confirmed'
+  const noCheckout = state === 'unconfirmed' && !data.payment_id
+  const copy = (noCheckout ? STATE_COPY.unconfirmed_no_checkout : STATE_COPY[state]) || STATE_COPY.other
+  // The pass (QR, facts, calendar) and "What's next" belong to an entry that
+  // is confirmed or may still be: not to a cancelled, lapsed or other one.
+  const showPass = state === 'confirmed' || state === 'finalising' || state === 'unconfirmed'
+  // An ended entry is drawn in a neutral tone; one still waiting, in amber.
+  const waiting = state === 'finalising' || state === 'unconfirmed'
+  const eventPath = `/event/${slug}`
   const race = data.race || {}
   const team = data.team || {}
   const wave = data.wave
@@ -104,22 +193,54 @@ export default function RaceConfirmedPage({ slug, registrationId, brandName = ''
                 <path className="lp-check-path" d="M20 6 9 17l-5-5" />
               </svg>
             </div>
-          ) : (
+          ) : state === 'finalising' ? (
             <div className="w-[60px] h-[60px] mx-auto mb-5 rounded-full grid place-items-center bg-amber-500/10 border border-amber-500/30 text-amber-400">
-              <Loader2 size={28} className={polling ? 'animate-spin' : ''} />
+              <Loader2 size={28} className="animate-spin" />
+            </div>
+          ) : (
+            <div className={`w-[60px] h-[60px] mx-auto mb-5 rounded-full grid place-items-center border ${waiting ? 'bg-amber-500/10 border-amber-500/30 text-amber-400' : 'bg-white/5 border-white/15 text-white/60'}`}>
+              <AlertCircle size={28} />
             </div>
           )}
           <h1 className="text-3xl font-bold uppercase tracking-tight">
-            {isConfirmed ? 'You\'re in' : 'Almost there…'}
+            {isConfirmed ? 'You\'re in' : copy.title}
           </h1>
-          <p className="text-sm text-white/60 mt-2">
+          <p className="text-sm text-white/60 mt-2" role={isConfirmed || state === 'finalising' ? undefined : 'status'}>
             {isConfirmed
               ? <>Team <strong className="text-white font-semibold">{team.name}</strong> is registered for {race.name}.</>
-              : 'Finalising your payment — this should only take a moment.'}
+              : state === 'lapsed' && data.lapsed_message ? data.lapsed_message : copy.body}
           </p>
+
+          {state === 'unconfirmed' && (
+            <div className="mt-5 flex flex-col items-center gap-3">
+              {data.payment_id && (
+                <a href={`/event-pay/${data.payment_id}`} className="lp-btn w-full">
+                  <span>{ACTION_COPY.complete_payment}</span>
+                  <span className="lp-btn-arrow">→</span>
+                </a>
+              )}
+              <button type="button" onClick={checkAgain} disabled={checking} className="inline-flex items-center gap-2 text-sm font-semibold underline underline-offset-4 text-white/90 hover:text-white disabled:opacity-50">
+                {checking && <Loader2 size={14} className="animate-spin" />}
+                {checking ? ACTION_COPY.checking : ACTION_COPY.check_again}
+              </button>
+              {checkFailed && <p className="text-xs text-white/60" role="alert">{ACTION_COPY.check_failed}</p>}
+              {noCheckout && (
+                <a href={eventPath} className="text-sm font-semibold underline underline-offset-4 text-white/90 hover:text-white">
+                  {ACTION_COPY.register_again}
+                </a>
+              )}
+            </div>
+          )}
+          {state === 'lapsed' && (
+            <a href={eventPath} className="lp-btn w-full mt-5">
+              <span>{ACTION_COPY.register_again}</span>
+              <span className="lp-btn-arrow">→</span>
+            </a>
+          )}
         </div>
 
         {/* ── Ticket pass ────────────────────────────────────────── */}
+        {showPass && (
         <div className="lp-card-glow rounded-2xl overflow-hidden">
           {/* top: event eyebrow + check-in QR */}
           <div className="p-6 pb-5 text-center">
@@ -236,16 +357,19 @@ export default function RaceConfirmedPage({ slug, registrationId, brandName = ''
             )}
           </div>
         </div>
+        )}
 
         {/* ── What's next ────────────────────────────────────────── */}
+        {showPass && (
         <div className="mt-6 p-4 rounded-xl bg-white/[0.03] border border-white/10 text-xs text-white/60 leading-relaxed">
           <strong className="block text-white/90 mb-1 font-semibold">What&apos;s next:</strong>
           We&apos;ll email a reminder the day before with parking + check-in details. Arrive 10-15 minutes
           before your wave. Bring water, a towel, and your race-day energy. See you on the start line.
         </div>
+        )}
 
         <div className="mt-6 text-center">
-          <Link href={`/event/${slug}`} className="text-sm text-white/60 hover:text-white underline underline-offset-4">
+          <Link href={eventPath} className="text-sm text-white/60 hover:text-white underline underline-offset-4">
             ← Back to {race.name || 'race'} signup
           </Link>
         </div>

@@ -13,48 +13,45 @@
 // (STRIPEDISPUTE.1), so no dedup table is needed here. A checkout session
 // settles a sale only when Stripe says it is paid (a delayed method completes
 // unpaid; the async_payment events then decide). Returns 200 for
-// handled/unrecognised events so Stripe doesn't disable the endpoint. The two
-// non-2xx answers are a bad signature (400) and a dispute that could not be
-// recorded (500): nothing else re-sends a dispute, so Stripe's own retry is the
-// only way a database or Stripe blip does not lose it.
+// handled/unrecognised events so Stripe doesn't disable the endpoint. The
+// non-2xx answers are a bad signature (400), a dispute that could not be
+// recorded (500: nothing else re-sends a dispute, so Stripe's own retry is the
+// only way a database or Stripe blip does not lose it), and a paid entry or
+// donation whose settle FAILED (500, STRIPERECON.1: the money was taken, so
+// Stripe is asked to send the event again; the stripe-reconcile cron is the
+// second net).
 
 import { NextResponse } from 'next/server'
 import { verifyStripeWebhook, getStripe } from '@/lib/stripe'
 import { createServerClient } from '@/lib/supabase'
-import { resolveRacePaymentByProviderRef, markRacePaymentStatus } from '@/lib/race-payments'
+import { resolveRacePaymentByProviderRef } from '@/lib/race-payments'
 import { syncOrderFromRacePayment } from '@/lib/orders'
-import { sendRaceConfirmations, sendGapPaidEmail } from '@/lib/race-confirmations'
+import {
+  settleStripeRacePayment, releaseStripeRacePayment, settleStripeDonation, releaseStripeDonation,
+} from '@/lib/stripe-checkout-settle'
 import { refundPatchFromCharge } from '@/lib/stripe-refund-sync'
 import { STRIPE_DISPUTE_EVENTS, recordStripeDispute } from '@/lib/stripe-disputes'
 import { finishHeldStripeRefund } from '@/lib/stripe-held-refund'
 import { resolveClassBookingPaymentByRef, markClassBookingPaymentStatus } from '@/lib/class-booking-payments'
 import { alertClassBookingSale } from '@/lib/sale-alert-sources'
 import { ringSaleAfterResponse } from '@/lib/sale-alert'
-import {
-  DONATION_COLS,
-  resolveDonationByRef,
-  markDonationPaymentStatus,
-  markDonationRefunded,
-  runPaidDonationSideEffects,
-} from '@/lib/donation-payments'
-import { resolveCharitySettings } from '@/lib/charity-donations'
+import { resolveDonationByRef, markDonationRefunded } from '@/lib/donation-payments'
 import { publishClassBookingJob } from '@/lib/qstash'
 import { logWarn, logError } from '@/lib/log'
 import { GAP_PAYMENT_KIND } from '@/lib/registration-entry'
 import { registerCheckoutDomainsForAccount } from '@/lib/payments/apple-pay-domains'
+import { SETTLED_PAYMENT_STATUSES } from '@/lib/payments/stripe-connect'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-
-const DONATION_EVENT_COLS = 'id, name, slug, location_id, host_id, sending_location_id, charity_enabled, charity, payment_currency'
 
 // A Checkout Session COMPLETES before the money moves when the buyer pays by a
 // delayed method (a bank debit, where the connected account offers one): Stripe
 // then says payment_status 'unpaid' and sends
 // checkout.session.async_payment_succeeded or _failed later. A sale is settled
 // only on a session Stripe itself calls paid, the same rule as the adapter's
-// status read (getPayment) and the wallet top-up.
-const SETTLED_PAYMENT_STATUSES = ['paid', 'no_payment_required']
+// status read (getPayment) and the wallet top-up. The list is the adapter's
+// SETTLED_PAYMENT_STATUSES.
 const SETTLING_EVENTS = ['checkout.session.completed', 'checkout.session.async_payment_succeeded']
 // The pending sale is released: 'cancelled' for a checkout nobody finished,
 // 'failed' for a delayed payment the bank refused.
@@ -63,41 +60,90 @@ const RELEASE_STATE_BY_EVENT = {
   'checkout.session.async_payment_failed': { state: 'failed', donationState: 'failed' },
 }
 
-// CHARITY.7 — a donation's Checkout Session completed. Mark, RE-READ the row
-// (side effects get it as stored, never a guess), then run the stamp-keyed side
-// effects on every observation of a paid row: a Stripe retry reaches here on an
-// already-paid donation and the stamps make the effects idempotent. The event
-// is read whatever its charity switch says now: the money was taken. An
-// unreadable event row skips both steps (logged) so a later observation redoes
-// them.
-async function settleDonationCompleted(db, session) {
-  const donation = await resolveDonationByRef(db, session.id)
-  if (!donation) return
-  const { data: race, error: raceErr } = await db.from('race_events').select(DONATION_EVENT_COLS).eq('id', donation.race_event_id).maybeSingle()
-  if (raceErr || !race) {
-    logWarn('stripe-webhook', 'donation event row unreadable', { donationId: donation.id, err: raceErr })
-    return
-  }
-  const marked = await markDonationPaymentStatus({
-    db,
-    donation,
-    providerState: 'completed',
-    providerAmount: Number.isFinite(session.amount_total) ? session.amount_total : null,
-    multiplier: resolveCharitySettings(race).match_multiplier,
-  })
-  const { data: fresh, error: readErr } = await db.from('donations').select(DONATION_COLS).eq('id', donation.id).maybeSingle()
-  if (readErr || !fresh) {
-    logWarn('stripe-webhook', 'donation re-read after mark failed', { donationId: donation.id, err: readErr })
-    return
-  }
-  if (fresh.status === 'paid') {
-    try {
-      // observerWon: only the delivery that flipped the row sends in the first minute.
-      await runPaidDonationSideEffects({ db, donation: fresh, race, ipAddress: null, observerWon: marked?.changed === true })
-    } catch (e) {
-      logWarn('stripe-webhook', 'donation paid side effects failed', { err: e, donationId: donation.id })
+// A paid Checkout Session: settle the sale it belongs to. Answers 200, except
+// when an entry's or a donation's settle FAILED (STRIPERECON.1). Handled
+// outside POST's catch-all on purpose, like a dispute: before this, a lookup or
+// a status write that failed was answered 200, Stripe never sent the event
+// again, and the buyer had paid for a row left pending. What throws out of the
+// entry and donation paths is a failure (a read that errored, a status write
+// that failed, a donation whose event row was unreadable), and Stripe's retry
+// is safe: the status marks are compare-and-set and a donation's effects are
+// stamp-keyed. NOT repaired by a retry (or by the cron): for an entry or a
+// price difference, what follows the mark (the confirmation email, landing
+// the move) is run only by the observer whose write landed, so a crash
+// between the mark and those effects loses them. "Nothing to do" does not throw: a
+// session with no row of ours, a compare-and-set another observer won, and an
+// email that failed after the settle landed all answer 200.
+async function handleSettlingEvent(event) {
+  const session = event.data.object
+  if (!SETTLED_PAYMENT_STATUSES.includes(session.payment_status)) {
+    // Completed, not paid: record nothing and wait for the async event.
+    // Anything but 'unpaid' is a status this code does not know: say so.
+    if (session.payment_status !== 'unpaid') {
+      logWarn('stripe-webhook', 'completed session with an unknown payment_status; nothing settled', {
+        sessionId: session.id, paymentStatus: session.payment_status ?? null, type: event.type,
+      })
     }
+    return NextResponse.json({ received: true })
   }
+  const amountCents = Number.isFinite(session.amount_total) ? session.amount_total : null
+
+  if (session.metadata?.domain === 'un1t_class_booking') {
+    // A class-funnel intro payment. Separate lifecycle from race_payments
+    // (class_booking_requests) — resolve + release are both idempotent, so
+    // a Stripe retry after a first successful release is a safe no-op. A
+    // failure here is still logged and answered 200, as it always was.
+    try {
+      const db = createServerClient()
+      const row = await resolveClassBookingPaymentByRef(db, session.id)
+      if (row) {
+        const { released } = await markClassBookingPaymentStatus({
+          db,
+          request: row,
+          providerState: 'completed',
+          providerAmount: amountCents,
+        })
+        if (released) {
+          try {
+            await publishClassBookingJob(row.id)
+          } catch {
+            // Queue publish is best-effort here — the row is already 'queued'
+            // in the DB, which is the durable guarantee; a drain/poll path
+            // still picks it up. Never let a queue hiccup fail the webhook.
+          }
+          // SALEALERT.1 — the first paid transition: ring the studio's owners and managers.
+          ringSaleAfterResponse(() => alertClassBookingSale(db, row, { paidAmountCents: amountCents }))
+        }
+      }
+    } catch (e) {
+      logWarn('stripe-webhook', 'handler failed', { err: e, type: event?.type })
+    }
+    return NextResponse.json({ received: true })
+  }
+
+  try {
+    const db = createServerClient()
+    if (session.metadata?.domain === 'un1t_donation') {
+      // CHARITY.7 — resolveDonationByRef throws on a failed read.
+      const donation = await resolveDonationByRef(db, session.id)
+      if (donation) await settleStripeDonation({ db, donation, amountCents, logModule: 'stripe-webhook' })
+    } else {
+      // A third-party host's ticket payment (or a move's price difference)
+      // succeeded. throwOnError: a failed read is not "no such payment".
+      const payment = await resolveRacePaymentByProviderRef(db, session.id, { throwOnError: true })
+      if (payment) await settleStripeRacePayment({ db, payment, amountCents, logModule: 'stripe-webhook' })
+    }
+  } catch (e) {
+    logError('stripe-webhook', 'paid session not settled; asking Stripe to redeliver', {
+      err: e,
+      sessionId: session.id || null,
+      type: event.type,
+      domain: session.metadata?.domain || null,
+      account: event.account || null,
+    })
+    return NextResponse.json({ success: false, error: 'Payment not settled' }, { status: 500 })
+  }
+  return NextResponse.json({ received: true })
 }
 
 export async function POST(request) {
@@ -133,6 +179,10 @@ export async function POST(request) {
     return NextResponse.json({ received: true })
   }
 
+  // STRIPERECON.1 — a paid session. Also outside the catch-all: a settle that
+  // FAILED answers 500 so Stripe retries (handleSettlingEvent).
+  if (SETTLING_EVENTS.includes(event.type)) return handleSettlingEvent(event)
+
   try {
     if (event.type === 'account.updated') {
       const account = event.data.object
@@ -160,77 +210,6 @@ export async function POST(request) {
           await registerCheckoutDomainsForAccount(db, account.id)
         }
       }
-    } else if (SETTLING_EVENTS.includes(event.type)) {
-      // A third-party host's ticket payment succeeded. markRacePaymentStatus
-      // confirms the registration + projects the order + fires sequences
-      // (idempotent — safe on Stripe retries); then send confirmations once.
-      const session = event.data.object
-      if (!SETTLED_PAYMENT_STATUSES.includes(session.payment_status)) {
-        // Completed, not paid: record nothing and wait for the async event.
-        // Anything but 'unpaid' is a status this code does not know: say so.
-        if (session.payment_status !== 'unpaid') {
-          logWarn('stripe-webhook', 'completed session with an unknown payment_status; nothing settled', {
-            sessionId: session.id, paymentStatus: session.payment_status ?? null, type: event.type,
-          })
-        }
-        return NextResponse.json({ received: true })
-      }
-      const db = createServerClient()
-      if (session.metadata?.domain === 'un1t_class_booking') {
-        // A class-funnel intro payment. Separate lifecycle from race_payments
-        // (class_booking_requests) — resolve + release are both idempotent, so
-        // a Stripe retry after a first successful release is a safe no-op.
-        const row = await resolveClassBookingPaymentByRef(db, session.id)
-        if (row) {
-          const { released } = await markClassBookingPaymentStatus({
-            db,
-            request: row,
-            providerState: 'completed',
-            providerAmount: Number.isFinite(session.amount_total) ? session.amount_total : null,
-          })
-          if (released) {
-            try {
-              await publishClassBookingJob(row.id)
-            } catch {
-              // Queue publish is best-effort here — the row is already 'queued'
-              // in the DB, which is the durable guarantee; a drain/poll path
-              // still picks it up. Never let a queue hiccup fail the webhook.
-            }
-            // SALEALERT.1 — the first paid transition: ring the studio's owners and managers.
-            ringSaleAfterResponse(() => alertClassBookingSale(db, row, { paidAmountCents: Number.isFinite(session.amount_total) ? session.amount_total : null }))
-          }
-        }
-        return NextResponse.json({ received: true })
-      }
-      if (session.metadata?.domain === 'un1t_donation') {
-        await settleDonationCompleted(db, session)
-        return NextResponse.json({ received: true })
-      }
-      const payment = await resolveRacePaymentByProviderRef(db, session.id)
-      if (payment) {
-        const result = await markRacePaymentStatus({
-          db,
-          payment,
-          revolutState: 'completed',
-          revolutAmount: Number.isFinite(session.amount_total) ? session.amount_total : null,
-        })
-        if (result.applied?.status === 'completed' && payment.kind === GAP_PAYMENT_KIND) {
-          // EVENT-MOVE.5 — a paid price difference: markRacePaymentStatus
-          // settled the move; the payer gets the gap receipt, never the
-          // entry confirmation.
-          try {
-            await sendGapPaidEmail({ db, paymentId: payment.id })
-          } catch (e) {
-            logWarn('stripe-webhook', 'gap receipt failed', { err: e, paymentId: payment.id })
-          }
-        } else if (result.applied?.status === 'completed') {
-          try {
-            await sendRaceConfirmations({ db, paymentId: payment.id })
-          } catch (e) {
-            logWarn('stripe-webhook', 'race confirmations failed', { err: e, paymentId: payment.id })
-          }
-        }
-      }
     } else if (RELEASE_STATE_BY_EVENT[event.type]) {
       // The checkout expired, or a delayed payment failed: no money was taken.
       // Each state machine leaves an already-paid row alone.
@@ -244,13 +223,11 @@ export async function POST(request) {
       }
       if (session.metadata?.domain === 'un1t_donation') {
         const donation = await resolveDonationByRef(db, session.id)
-        if (donation) await markDonationPaymentStatus({ db, donation, providerState: release.donationState, providerAmount: null })
+        if (donation) await releaseStripeDonation({ db, donation, state: release.donationState })
         return NextResponse.json({ received: true })
       }
       const payment = await resolveRacePaymentByProviderRef(db, session.id)
-      if (payment) {
-        await markRacePaymentStatus({ db, payment, revolutState: release.state, revolutAmount: null })
-      }
+      if (payment) await releaseStripeRacePayment({ db, payment, state: release.state })
     } else if (event.type === 'charge.refunded') {
       // A refund issued Stripe-side (host dashboard refund) never hits our
       // staff refund route, so sync it into race_payments here or

@@ -17,6 +17,7 @@ vi.mock('@/lib/stripe-held-refund', () => ({ finishHeldStripeRefund: vi.fn(async
 vi.mock('@/lib/class-booking-payments', () => ({ resolveClassBookingPaymentByRef: vi.fn(), markClassBookingPaymentStatus: vi.fn() }))
 vi.mock('@/lib/donation-payments', () => ({
   DONATION_COLS: 'id, status',
+  DONATION_EVENT_COLS: 'id, charity',
   resolveDonationByRef: vi.fn(),
   markDonationPaymentStatus: vi.fn(),
   markDonationRefunded: vi.fn(),
@@ -408,5 +409,114 @@ describe('POST /api/webhooks/stripe — a completed session settles only when St
     expect(markRacePaymentStatus).toHaveBeenCalledTimes(1)
     expect(markRacePaymentStatus).toHaveBeenCalledWith(expect.objectContaining({ payment: ENTRY, revolutState: 'failed', revolutAmount: null }))
     expect(sendRaceConfirmations).not.toHaveBeenCalled()
+  })
+})
+
+// STRIPERECON.1 — a paid session whose settle did not land because something
+// FAILED answers non-2xx, so Stripe sends the event again. "Nothing to do"
+// (an unknown session, a compare-and-set another observer won) and a failed
+// email after the settle landed still answer 200.
+describe('POST /api/webhooks/stripe — a settle that failed asks Stripe to redeliver (STRIPERECON.1)', () => {
+  const DON = { id: 'd1', status: 'awaiting_payment', race_event_id: 'ev1', connected_account_id: 'acct_1' }
+  const ENTRY = { id: 'p1', kind: 'entry', status: 'pending' }
+  const paid = (domain, type = 'checkout.session.completed') => ({
+    type, account: 'acct_1', data: { object: { id: 'cs_1', amount_total: 1500, payment_status: 'paid', metadata: domain ? { domain } : {} } },
+  })
+  let raceRead
+  beforeEach(() => {
+    raceRead = { data: { id: 'ev1' }, error: null }
+    const chain = (table) => {
+      const c = { select: () => c, eq: () => c, maybeSingle: async () => (table === 'donations' ? { data: { ...DON, status: 'paid' }, error: null } : raceRead) }
+      return c
+    }
+    createServerClient.mockReturnValue({ from: vi.fn(chain) })
+    resolveRacePaymentByProviderRef.mockResolvedValue(ENTRY)
+    markRacePaymentStatus.mockResolvedValue({ applied: { status: 'completed' }, state_changed: true })
+    resolveDonationByRef.mockResolvedValue(DON)
+    markDonationPaymentStatus.mockResolvedValue({ status: 'paid', changed: true })
+    runPaidDonationSideEffects.mockResolvedValue({})
+  })
+
+  it('reads the entry so that a failed read throws instead of reading as "no such payment"', async () => {
+    verifyStripeWebhook.mockReturnValue(paid())
+    await POST(req())
+    expect(resolveRacePaymentByProviderRef).toHaveBeenCalledWith(expect.anything(), 'cs_1', { throwOnError: true })
+  })
+  it.each(['checkout.session.completed', 'checkout.session.async_payment_succeeded'])('%s: an entry lookup that failed answers 500 and marks nothing', async (type) => {
+    verifyStripeWebhook.mockReturnValue(paid(null, type))
+    resolveRacePaymentByProviderRef.mockRejectedValue(new Error('connection reset'))
+    const res = await POST(req())
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ success: false, error: 'Payment not settled' })
+    expect(markRacePaymentStatus).not.toHaveBeenCalled()
+    expect(logError).toHaveBeenCalledWith('stripe-webhook', expect.stringContaining('asking Stripe to redeliver'), expect.objectContaining({ sessionId: 'cs_1', type }))
+  })
+  it('an entry status write that failed answers 500 and sends no confirmation', async () => {
+    verifyStripeWebhook.mockReturnValue(paid())
+    markRacePaymentStatus.mockResolvedValue({ applied: null, state_changed: false, error: new Error('deadlock detected') })
+    const res = await POST(req())
+    expect(res.status).toBe(500)
+    expect(JSON.stringify(await res.json())).not.toContain('deadlock')
+    expect(sendRaceConfirmations).not.toHaveBeenCalled()
+  })
+  it('a status write that throws answers 500', async () => {
+    verifyStripeWebhook.mockReturnValue(paid())
+    markRacePaymentStatus.mockRejectedValue(new Error('boom'))
+    expect((await POST(req())).status).toBe(500)
+  })
+  it('a compare-and-set another observer won answers 200 and sends nothing', async () => {
+    verifyStripeWebhook.mockReturnValue(paid())
+    markRacePaymentStatus.mockResolvedValue({ applied: null, state_changed: false })
+    expect((await POST(req())).status).toBe(200)
+    expect(sendRaceConfirmations).not.toHaveBeenCalled()
+  })
+  it('a session with no row of ours answers 200', async () => {
+    verifyStripeWebhook.mockReturnValue(paid())
+    resolveRacePaymentByProviderRef.mockResolvedValue(null)
+    expect((await POST(req())).status).toBe(200)
+    expect(markRacePaymentStatus).not.toHaveBeenCalled()
+  })
+  it('a confirmation email that failed after the settle landed answers 200', async () => {
+    verifyStripeWebhook.mockReturnValue(paid())
+    sendRaceConfirmations.mockRejectedValueOnce(new Error('postmark down'))
+    expect((await POST(req())).status).toBe(200)
+    expect(logWarn).toHaveBeenCalledWith('stripe-webhook', 'race confirmations failed', expect.objectContaining({ paymentId: 'p1' }))
+  })
+
+  it('a donation lookup that failed answers 500', async () => {
+    verifyStripeWebhook.mockReturnValue(paid('un1t_donation'))
+    resolveDonationByRef.mockRejectedValue(new Error('connection reset'))
+    expect((await POST(req())).status).toBe(500)
+    expect(markDonationPaymentStatus).not.toHaveBeenCalled()
+  })
+  it('a donation whose event row could not be read answers 500 and marks nothing', async () => {
+    verifyStripeWebhook.mockReturnValue(paid('un1t_donation'))
+    raceRead = { data: null, error: new Error('timeout') }
+    expect((await POST(req())).status).toBe(500)
+    expect(markDonationPaymentStatus).not.toHaveBeenCalled()
+  })
+  it('a donation status write that failed answers 500 and runs no paid side effects', async () => {
+    verifyStripeWebhook.mockReturnValue(paid('un1t_donation'))
+    markDonationPaymentStatus.mockRejectedValue(new Error('deadlock detected'))
+    expect((await POST(req())).status).toBe(500)
+    expect(runPaidDonationSideEffects).not.toHaveBeenCalled()
+  })
+  it('a donation receipt that failed after the mark answers 200', async () => {
+    verifyStripeWebhook.mockReturnValue(paid('un1t_donation'))
+    runPaidDonationSideEffects.mockRejectedValue(new Error('postmark down'))
+    expect((await POST(req())).status).toBe(200)
+  })
+
+  it('a class booking settle that throws keeps answering 200 (unchanged)', async () => {
+    verifyStripeWebhook.mockReturnValue(paid('un1t_class_booking'))
+    resolveClassBookingPaymentByRef.mockRejectedValue(new Error('boom'))
+    expect((await POST(req())).status).toBe(200)
+  })
+  it('a release (expired checkout) that fails keeps answering 200 (unchanged)', async () => {
+    verifyStripeWebhook.mockReturnValue({ type: 'checkout.session.expired', data: { object: { id: 'cs_1', payment_status: 'unpaid', metadata: {} } } })
+    markRacePaymentStatus.mockResolvedValue({ applied: null, state_changed: false, error: new Error('deadlock detected') })
+    expect((await POST(req())).status).toBe(200)
+    resolveRacePaymentByProviderRef.mockRejectedValue(new Error('boom'))
+    expect((await POST(req())).status).toBe(200)
   })
 })

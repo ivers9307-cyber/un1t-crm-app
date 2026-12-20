@@ -104,6 +104,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A new cron is `export const GET = defineCron({ heartbeat }, run)` with its own `maxDuration`, a `vercel.json` entry, a `cron_heartbeats` row and its row name on `STAMPED_HEARTBEATS`; it stamps only a run that did not fail.
 - Webhooks are idempotent and answer 200 for unknown events; high-volume ones queue.
 - A new Revolut payment table needs a reconcile domain in `src/lib/revolut-reconcile.js`.
+- A new sale table on the Stripe Checkout rail needs a reconcile domain in `src/lib/stripe-reconcile.js`; a paid session whose settle failed answers Stripe non-2xx, and the webhook and the cron settle only through `src/lib/stripe-checkout-settle.js`.
 - A Stripe dispute that was not recorded answers non-2xx so Stripe retries (`recordStripeDispute`); a new sale table on the Stripe rail goes in its `SOURCES`, and only `DEDUCTING_DISPUTE_STATUSES` says when a dispute comes off host earnings.
 - A Stripe Checkout Session settles a sale only when Stripe calls it paid (`SETTLED_PAYMENT_STATUSES`); a delayed method is decided by the `async_payment_succeeded`/`_failed` events.
 - A queued webhook event is never marked processed when it recorded nothing.

@@ -8,12 +8,30 @@
 // return the captain's email or phone — even though the buyer just
 // went through checkout, exposing PII via a UUID-keyed public route
 // would leak if the URL got shared.
+//
+// End states for the confirmed page (it must never say "finalising" forever):
+//   lapsed          an unpaid entry past the event's hold (`pendingLapsed`, the
+//                   entry page's rule), with the operator's `lapsed_message`.
+//   payment_id      the entry's open checkout, so the page can link "Complete
+//                   payment" to /event-pay/<id>. Only for an unpaid entry still
+//                   inside its hold whose active payment is an entry payment
+//                   still `pending`; null otherwise. A registration id is not
+//                   a secret (check-in and entry tokens carry it), so what the
+//                   id opens must be harmless: it names only a checkout nobody
+//                   has paid, and the payment read behind it returns no contact
+//                   detail. All a stranger could do with it is pay for someone
+//                   else's unpaid entry. A confirmed, cancelled, placed or
+//                   lapsed entry answers null, so no paid payment, receipt or
+//                   refund is ever reachable this way.
 
 import { NextResponse } from 'next/server'
 import { eventCalendarLinks, eventLocationText } from '@/lib/event-calendar-links'
 import { zoneOfLocation } from '@/lib/location-time'
 import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
 import { createServerClient } from '@/lib/supabase'
+import { pendingLapsed, lapsedMessage } from '@/lib/entry-policy'
+import { GAP_PAYMENT_KIND } from '@/lib/registration-entry'
+import { logWarn } from '@/lib/log'
 import { signCheckinToken } from '@/lib/event-checkin-tokens'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
 
@@ -36,9 +54,9 @@ export async function GET(request, props) {
   const { data, error } = await db
     .from('race_registrations')
     .select(`
-      id, status, registered_at, team_composition,
+      id, status, registered_at, team_composition, active_payment_id,
       race:race_event_id (
-        id, name, slug, kind, race_date, location_id, venue_name, venue_address, duration_minutes,
+        id, name, slug, kind, race_date, location_id, venue_name, venue_address, duration_minutes, entry_policy,
         locations:location_id ( name, address, timezone, is_host_anchor )
       ),
       wave:wave_id ( id, start_time, label ),
@@ -71,6 +89,11 @@ export async function GET(request, props) {
     ? { id: data.teams.id, name: data.teams.name, size: data.teams.size, team_members: withQr(data.teams.team_members) }
     : null
 
+  // ENTRYPOLICY.1 — an unpaid entry past its hold is lapsed (the entry page's
+  // rule): it is never resumed, so the page offers "Register again", not pay.
+  const lapsed = pendingLapsed(data, Date.now(), data.race || null)
+  const paymentId = await openPaymentId(db, data, lapsed)
+
   return NextResponse.json({
     success: true,
     data: {
@@ -78,6 +101,9 @@ export async function GET(request, props) {
       status: data.status,
       registered_at: data.registered_at,
       team_composition: data.team_composition,
+      lapsed,
+      lapsed_message: lapsed ? lapsedMessage(data.race || null) : null,
+      payment_id: paymentId,
       // EVENT-COPY.1 / CALENDAR.1 — the page's "Where" is the venue text
       // (venue address → venue name → the public location); a host anchor's
       // internal label never leaves, and the zone/anchor flags stay server-side.
@@ -88,6 +114,26 @@ export async function GET(request, props) {
       calendar: eventCalendarLinks({ event: data.race, wave: data.wave, zone: zoneOfLocation(data.race?.locations), baseUrl: await resolveCustomerBaseUrl(db, data.race?.location_id || null) }),
     },
   })
+}
+
+// The id of the entry's open checkout, or null. Only an unpaid entry inside
+// its hold has one, and only while its active payment is an entry payment
+// still `pending` (a failed, expired, paid or refunded one cannot be paid at
+// /event-pay). A read that fails answers null: the page then offers "Check
+// again" and the event page instead of a pay link.
+async function openPaymentId(db, reg, lapsed) {
+  if (reg.status !== 'pending_payment' || lapsed || !reg.active_payment_id) return null
+  const { data: pay, error } = await db
+    .from('race_payments')
+    .select('id, status, kind')
+    .eq('id', reg.active_payment_id)
+    .maybeSingle()
+  if (error) {
+    logWarn('public-event-registration', 'active payment unreadable; no pay link offered', { err: error, registrationId: reg.id })
+    return null
+  }
+  if (!pay || pay.status !== 'pending' || pay.kind === GAP_PAYMENT_KIND) return null
+  return pay.id
 }
 
 // The race as the confirmed page may see it: identity, the safe venue text,

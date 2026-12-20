@@ -59,6 +59,13 @@ const ordinal = (n) => `${n}${n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`
 const memberOf = (brand) => (brand ? `${brand} member` : 'member')
 const accountOf = (brand) => (brand ? `${brand} account` : 'member account')
 
+// The register request got no answer the page can read (connection dropped,
+// or a gateway page instead of JSON). Whether the entry was made is unknown,
+// so the sentence claims nothing about it. Submitting again is safe: no money
+// moves at this step, and the server resumes an unpaid entry's open checkout,
+// replaces a stale one, or says the team is already registered.
+const SUBMIT_NETWORK_ERROR = 'We could not reach the server. Check your connection and try again.'
+
 const KIND_COPY = {
   race: {
     sidebarTimeOne: (t) => `Wave at ${t}`,
@@ -182,6 +189,15 @@ const KIND_COPY = {
 
 const copyFor = (k) => KIND_COPY[k] || KIND_COPY.race
 
+// EVENTFEE.1 — the booking fee a hosted event's checkout adds per ticket. The
+// same words for every kind; "Entry" and "Booking fee" match the payment step.
+const BOOKING_FEE_COPY = {
+  inline: (fee) => ` + ${fee} booking fee`,
+  row: (fee) => `Plus a ${fee} booking fee per ticket on a paid booking`,
+  entryLabel: 'Entry',
+  feeLabel: (seats, fee) => (seats > 1 ? `Booking fee (${seats} × ${fee})` : 'Booking fee'),
+}
+
 // CHARITY.8 — a redirect checkout returns to /event/<slug>?donation=<id>
 // (and &cancelled=1 when abandoned). useSearchParams needs a Suspense
 // boundary for the static shell, so it is read here, under the widget's
@@ -291,7 +307,16 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
   const checkTimers = useRef({})
 
   const [submitting, setSubmitting] = useState(false)
+  // One request at a time: a ref, because two submits (the form's button and
+  // the mobile sticky bar's) can land before `submitting` re-renders.
+  const submitInFlight = useRef(false)
   const [submitError, setSubmitError] = useState(null)
+  // The error slot sits above the form's own button; a submit from the mobile
+  // sticky bar can leave it off screen, so it is scrolled into view when set.
+  const submitErrorRef = useRef(null)
+  useEffect(() => {
+    if (submitError) submitErrorRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  }, [submitError])
   const [fieldErrors, setFieldErrors] = useState({})
 
   // EVENTS-PROMO.1 — optional discount code. Validated + applied
@@ -476,6 +501,13 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
   const memberSubtotal = memberPricing && memberFeeCents != null ? memberFeeCents * memberCount : 0
   const nonMemberSubtotal = nonMemberFeeCents != null ? nonMemberFeeCents * nonMemberCount : 0
   const totalCents = memberSubtotal + nonMemberSubtotal
+  // EVENTFEE.1 — a hosted event's checkout adds a flat fee per ticket to a
+  // paid order (every seat, a member's free one included) and none to a free
+  // one. `payableCents` is what the payment step will charge, before any promo
+  // code: a code is only judged on submit, so the page cannot preview it.
+  const feePerTicketCents = Number(race?.booking_fee_cents_per_ticket) > 0 ? Number(race.booking_fee_cents_per_ticket) : 0
+  const bookingFeeCents = totalCents > 0 ? feePerTicketCents * (memberCount + nonMemberCount) : 0
+  const payableCents = totalCents + bookingFeeCents
 
   // MEMRATE.1 — the preview must not state a rate the server hasn't
   // confirmed. An email's rate is confirmed once its check has answered
@@ -574,40 +606,55 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
           ? `${captainName.trim()} (+${teamSize - 1})`
           : captainName.trim())
 
+    if (submitInFlight.current) return
+    submitInFlight.current = true
     setSubmitting(true)
-    const res = await fetch(`/api/public/events/${slug}/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(await turnstile.headers()) },
-      body: JSON.stringify({
-        // FINDTEAM.4 — a solo entry sends find_team and no team_name, team_size
-        // or members: the server forces size 1 and names the team itself.
-        ...(findTeam
-          ? { find_team: true }
-          : { team_name: outboundTeamName, team_size: teamSize }),
-        ...(waveId ? { wave_id: waveId } : {}),
-        captain_name: captainName.trim(),
-        captain_email: captainEmail.trim().toLowerCase(),
-        captain_phone: captainPhone.trim(),
-        ...(findTeam ? {} : {
-          members: members.map((m) => ({
-            name: m.name.trim(),
-            email: m.email.trim() || null,
-          })),
+    // A dropped connection, or an answer that is not JSON (a gateway's 502
+    // page), must never leave the buttons on "Submitting…": the request is
+    // wrapped, the flag is always cleared, and the customer can try again.
+    let res
+    let json
+    try {
+      res = await fetch(`/api/public/events/${slug}/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(await turnstile.headers()) },
+        body: JSON.stringify({
+          // FINDTEAM.4 — a solo entry sends find_team and no team_name, team_size
+          // or members: the server forces size 1 and names the team itself.
+          ...(findTeam
+            ? { find_team: true }
+            : { team_name: outboundTeamName, team_size: teamSize }),
+          ...(waveId ? { wave_id: waveId } : {}),
+          captain_name: captainName.trim(),
+          captain_email: captainEmail.trim().toLowerCase(),
+          captain_phone: captainPhone.trim(),
+          ...(findTeam ? {} : {
+            members: members.map((m) => ({
+              name: m.name.trim(),
+              email: m.email.trim() || null,
+            })),
+          }),
+          source: 'race_signup_widget',
+          // HOSTSTATS.1 — where this tab came from (null when nothing was kept).
+          attribution: readEventAttribution(),
+          marketing_consent: marketingConsent,
+          ...(questions.length > 0 ? { answers: { entry: answers.entry, people: liveRoster.map((_, i) => answers.people[i] || {}) } } : {}),
+          ...(promoCode.trim() ? { promo_code: promoCode.trim() } : {}),
+          ...(entryAmount && chosenEntryCents ? { entry_amount_cents: chosenEntryCents } : {}),
+          ...(waitlistToken ? { waitlist_token: waitlistToken } : {}),
         }),
-        source: 'race_signup_widget',
-        // HOSTSTATS.1 — where this tab came from (null when nothing was kept).
-        attribution: readEventAttribution(),
-        marketing_consent: marketingConsent,
-        ...(questions.length > 0 ? { answers: { entry: answers.entry, people: liveRoster.map((_, i) => answers.people[i] || {}) } } : {}),
-        ...(promoCode.trim() ? { promo_code: promoCode.trim() } : {}),
-        ...(entryAmount && chosenEntryCents ? { entry_amount_cents: chosenEntryCents } : {}),
-        ...(waitlistToken ? { waitlist_token: waitlistToken } : {}),
-      }),
-    })
-    const json = await res.json()
-    setSubmitting(false)
+      })
+      json = await res.json()
+    } catch {
+      setSubmitError(SUBMIT_NETWORK_ERROR)
+      return
+    } finally {
+      submitInFlight.current = false
+      setSubmitting(false)
+    }
 
-    if (!res.ok || json.success === false) {
+    if (!res.ok || !json || json.success === false) {
+      json = json || {}
       // A rejected promo code is recoverable — surface it next to the
       // promo field so the customer can fix it + retry, not as a generic
       // registration failure.
@@ -761,10 +808,15 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
   const submitLabel = submitting
     ? 'Submitting…'
     : totalCents > 0 && !ratePending && !amountPending
-      ? copy.submitPaidLabel(fmtMoney(totalCents))
+      ? copy.submitPaidLabel(fmtMoney(payableCents))
       : copy.submitFreeLabel
 
-  const liveTotalLabel = ratePending || amountPending ? '—' : totalCents > 0 ? fmtMoney(totalCents) : 'Free'
+  const liveTotalLabel = ratePending || amountPending ? '—' : totalCents > 0 ? fmtMoney(payableCents) : 'Free'
+  // EVENTFEE.1 — the fee named beside the price: inline on the plain
+  // "per person" line, its own row under the member, tier and entry-amount lines.
+  const feeNoteInline = feePerTicketCents > 0 && !entryAmount && !tierPricing && !memberPricing && nonMemberFeeCents > 0
+  const feeNoteRow = feePerTicketCents > 0 && !feeNoteInline
+    && !!(entryAmount || tierPricing || (memberPricing && memberFeeCents > 0) || nonMemberFeeCents > 0)
 
   // Dark input / label / error class recipes (design-system tokens).
   const inputCls = (invalid) =>
@@ -866,10 +918,16 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
               <span>
                 {memberPricing && nonMemberFeeCents != null
                   ? `Members ${memberFeeCents != null ? fmtMoney(memberFeeCents) : 'free'} · Non-members ${fmtMoney(nonMemberFeeCents)}`
-                  : `${fmtMoney(nonMemberFeeCents ?? memberFeeCents)} per person`}
+                  : `${fmtMoney(nonMemberFeeCents ?? memberFeeCents)} per person${feeNoteInline ? BOOKING_FEE_COPY.inline(fmtMoney(feePerTicketCents)) : ''}`}
               </span>
             </div>
           ) : null}
+          {feeNoteRow && (
+            <div className="flex items-start gap-3">
+              <Info size={16} className="text-white/40 mt-0.5 shrink-0" />
+              <span>{BOOKING_FEE_COPY.row(fmtMoney(feePerTicketCents))}</span>
+            </div>
+          )}
           {/* EVENT-PRICEBOX.1 — the member-rate reminder beside the price
               (the form's notice repeats it). Same copy source as that notice. */}
           {memberPricing && (
@@ -909,6 +967,19 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
               {nonMemberCount > 0 && (
                 <div>{nonMemberCount} × non-member {nonMemberFeeCents != null ? fmtMoney(nonMemberFeeCents) : 'free'}</div>
               )}
+            </div>
+          )}
+          {/* EVENTFEE.1 — what the total is made of, as the payment step itemises it. */}
+          {!ratePending && !amountPending && bookingFeeCents > 0 && (
+            <div className="text-[12px] text-white/55 mt-3 space-y-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <span>{BOOKING_FEE_COPY.entryLabel}</span>
+                <span className="tabular-nums">{fmtMoney(totalCents)}</span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <span>{BOOKING_FEE_COPY.feeLabel(memberCount + nonMemberCount, fmtMoney(feePerTicketCents))}</span>
+                <span className="tabular-nums">{fmtMoney(bookingFeeCents)}</span>
+              </div>
             </div>
           )}
         </div>
@@ -1264,7 +1335,7 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
           </label>
 
           {submitError && (
-            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm flex items-start gap-2">
+            <div ref={submitErrorRef} role="alert" className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm flex items-start gap-2">
               <AlertCircle size={14} className="mt-0.5 shrink-0" /> {submitError}
             </div>
           )}
