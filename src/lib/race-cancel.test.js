@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { registrationPaidCents, cancelRaceRegistration, moveRegistrationWave, countPlacedInto, placedSolosRefusal } from './race-cancel.js'
 import { fakeDb } from './event-waitlist.test-helpers'
+import { createFakeDb } from '../../tests/helpers/fake-db.js'
 
 // db.from('race_payments')…limit(n) -> { data: rows }; no placed-into rows.
 function mockDb(rows) {
@@ -186,3 +187,61 @@ describe('moveRegistrationWave — the unpaid hold on the target wave', () => {
   })
 })
 
+
+// EVENTSEQ.1 — an entry cancelled before it was ever paid gives its promo use
+// back, once; an entry that was paid keeps it (today's rule: the buyer bought,
+// and a refund is a person's separate decision).
+describe('cancelRaceRegistration — the promo use of a discounted entry', () => {
+  const seed = ({ status = 'pending_payment', payments = [] } = {}) => createFakeDb({
+    tables: {
+      promo_codes: [{ id: 'pc1', location_id: 'L1', code: 'TEN', discount_type: 'fixed', discount_value: 1000, max_redemptions: 5, redeemed_count: 3, active: true }],
+      race_registrations: [{ id: 'r1', race_event_id: 'e1', team_id: 't1', status, promo_code_id: 'pc1', promo_discount_cents: 1000 }],
+      race_payments: payments,
+    },
+  })
+  const pay = (over) => ({ id: 'p1', race_event_id: 'e1', race_registration_id: 'r1', amount_cents: 1500, status: 'pending', completed_at: null, ...over })
+  const uses = (db) => db.tables.promo_codes[0].redeemed_count
+
+  it('an unpaid entry: cancelled, and the use comes back', async () => {
+    const db = seed({ payments: [pay()] })
+    expect(await cancelRaceRegistration(db, 'r1')).toEqual({ ok: true })
+    expect(db.tables.race_registrations[0]).toMatchObject({ status: 'cancelled', promo_code_id: null, promo_discount_cents: 1000 })
+    expect(uses(db)).toBe(2)
+  })
+
+  it('cancelling it again gives nothing more back', async () => {
+    const db = seed({ payments: [pay()] })
+    await cancelRaceRegistration(db, 'r1')
+    expect(await cancelRaceRegistration(db, 'r1')).toEqual({ ok: true, alreadyCancelled: true })
+    expect(uses(db)).toBe(2)
+  })
+
+  it('an entry whose checkout was already abandoned and released is not released twice by its cancel', async () => {
+    const db = seed({ payments: [pay({ status: 'abandoned' })] })
+    db.tables.race_registrations[0].promo_code_id = null
+    db.tables.promo_codes[0].redeemed_count = 2
+    await cancelRaceRegistration(db, 'r1')
+    expect(uses(db)).toBe(2)
+  })
+
+  it('a paid entry keeps its use when cancelled', async () => {
+    const db = seed({ status: 'confirmed', payments: [pay({ status: 'completed', completed_at: '2026-12-01T10:00:00Z' })] })
+    expect(await cancelRaceRegistration(db, 'r1')).toEqual({ ok: true })
+    expect(db.tables.race_registrations[0]).toMatchObject({ status: 'cancelled', promo_code_id: 'pc1' })
+    expect(uses(db)).toBe(3)
+  })
+
+  it('a paid entry refunded and then cancelled keeps its use', async () => {
+    const db = seed({ status: 'confirmed', payments: [pay({ status: 'refunded', completed_at: '2026-12-01T10:00:00Z' })] })
+    await cancelRaceRegistration(db, 'r1')
+    expect(uses(db)).toBe(3)
+  })
+
+  it('a release that cannot be read never fails the cancel', async () => {
+    const db = createFakeDb({
+      tables: { promo_codes: [], race_payments: [], race_registrations: [{ id: 'r1', race_event_id: 'e1', team_id: 't1', status: 'pending_payment', promo_code_id: null }] },
+      errors: { race_payments: { select: { message: 'boom' } } },
+    })
+    expect(await cancelRaceRegistration(db, 'r1')).toEqual({ ok: true })
+  })
+})

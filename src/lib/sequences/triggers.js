@@ -551,11 +551,16 @@ export async function triggerSequencesForTagsAdded(contactId, addedTags) {
 /**
  * Race-registered trigger (Tier 1A).
  *
- * Called from /api/public/events/[slug]/register and from
- * /api/events/[id]/teams (manual operator add) right after a
- * race_registration row is created. Pulls the registration's team
+ * Called when an entry is CONFIRMED (EVENTSEQ.1): a free entry and a lead-gen
+ * sign-up from /api/public/events/[slug]/register, a manual operator add
+ * (/api/events/[id]/teams), a paid entry from markRacePaymentStatus when its
+ * payment confirms it, and a pending entry staff confirm by hand
+ * (/api/event-registrations/[id]). Pulls the registration's team
  * + members and enrols EVERY member (with a contact_id) into
  * any matching trigger_type='race_registered' sequence.
+ *
+ * An entry still awaiting payment enrols nobody, whoever calls: someone who
+ * never pays is not registered.
  *
  * trigger_config:
  *   - race_event_id (optional) — restrict to one race
@@ -565,16 +570,23 @@ export async function triggerSequencesForTagsAdded(contactId, addedTags) {
 export async function triggerSequencesForRaceRegistered(registrationId) {
   const db = createServerClient()
   try {
-    const { data: reg } = await db
+    const { data: reg, error: regErr } = await db
       .from('race_registrations')
       .select(`
-        id, race_event_id, team_id,
+        id, status, race_event_id, team_id,
         race:race_event_id ( id, location_id ),
         teams:team_id ( id, team_members ( contact_id ) )
       `)
       .eq('id', registrationId)
       .single()
+    // A read that failed is said out loud: nobody is enrolled, and silence
+    // would make it a lost sequence nobody could trace.
+    if (regErr) {
+      logWarn('sequences', `race_registered trigger: registration ${registrationId} could not be read; nobody enrolled`, { err: regErr })
+      return
+    }
     if (!reg?.race?.location_id) return
+    if (reg.status === 'pending_payment') return
     const memberContactIds = (reg.teams?.team_members || [])
       .map((m) => m.contact_id)
       .filter(Boolean)
@@ -618,7 +630,8 @@ export async function triggerSequencesForRaceRegistered(registrationId) {
  *
  * Called from /api/registrations/[id]/race-finish after the
  * registration's race_finished_at is stamped. Enrols every team
- * member with a contact_id.
+ * member with a contact_id. Like race_registered (EVENTSEQ.1), it enrols
+ * nobody for an entry still awaiting payment.
  *
  * trigger_config:
  *   - race_event_id (optional)
@@ -628,16 +641,23 @@ export async function triggerSequencesForRaceRegistered(registrationId) {
 export async function triggerSequencesForRaceFinished(registrationId) {
   const db = createServerClient()
   try {
-    const { data: reg } = await db
+    const { data: reg, error: regErr } = await db
       .from('race_registrations')
       .select(`
-        id, race_event_id, team_id,
+        id, status, race_event_id, team_id,
         race:race_event_id ( id, location_id ),
         teams:team_id ( id, team_members ( contact_id ) )
       `)
       .eq('id', registrationId)
       .single()
+    // A read that failed is said out loud: nobody is enrolled, and silence
+    // would make it a lost sequence nobody could trace.
+    if (regErr) {
+      logWarn('sequences', `race_finished trigger: registration ${registrationId} could not be read; nobody enrolled`, { err: regErr })
+      return
+    }
     if (!reg?.race?.location_id) return
+    if (reg.status === 'pending_payment') return
     const memberContactIds = (reg.teams?.team_members || [])
       .map((m) => m.contact_id)
       .filter(Boolean)
