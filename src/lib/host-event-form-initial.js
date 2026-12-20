@@ -31,6 +31,8 @@ export function hostEventFormInitial(event) {
     pricing_tiers: event.pricing_tiers ?? null,
     registration_questions: event.registration_questions ?? null,
     duration_minutes: event.duration_minutes ?? null,
+    // EVENTFORM.1 — whether signup requires a phone (mig 920).
+    phone_required: event.phone_required,
     hero_image_url: event.hero_image_url,
     accent_hex: event.accent_hex,
     venue_name: event.venue_name,

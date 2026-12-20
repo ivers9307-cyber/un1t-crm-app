@@ -114,6 +114,9 @@ export async function POST(request) {
       pricing_tiers: input.pricing_tiers ?? null,
       registration_questions: input.registration_questions ?? null,
       duration_minutes: input.duration_minutes ?? null,
+      // EVENTFORM.1 (mig 920) — named only when the form states it; otherwise
+      // the column's own default decides (a new event does not require a phone).
+      ...(typeof input.phone_required === 'boolean' ? { phone_required: input.phone_required } : {}),
       ...defaults,
     })
     .select('id, slug')

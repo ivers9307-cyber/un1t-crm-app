@@ -405,6 +405,9 @@ export const EXEMPT = {
   'src/app/api/public/events/[slug]/route.js': {
     race_events: 'Public event page: race_events row resolved by published slug + active/published flags.',
   },
+  'src/app/api/public/events/[slug]/promo-check/route.js': {
+    race_events: 'EVENTFORM.1 promo code preview: race_events row resolved by published slug + active/published flags (the same row the public event page serves). The code is then read from promo_codes at that event\'s own location_id only, and nothing is written; one generic refusal for every code that does not apply. Rate-limited per studio and IP.',
+  },
   'src/app/api/public/events/[slug]/calendar.ics/route.js': {
     race_events: 'CALENDAR.1 add-to-calendar file: race_events row resolved by published slug + active/published flags (the same row the public event page serves); reads one row, writes nothing, rate-limited per IP.',
   },
