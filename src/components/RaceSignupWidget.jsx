@@ -59,6 +59,13 @@ const ordinal = (n) => `${n}${n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`
 const memberOf = (brand) => (brand ? `${brand} member` : 'member')
 const accountOf = (brand) => (brand ? `${brand} account` : 'member account')
 
+// The register request got no answer the page can read (connection dropped,
+// or a gateway page instead of JSON). Whether the entry was made is unknown,
+// so the sentence claims nothing about it. Submitting again is safe: no money
+// moves at this step, and the server resumes an unpaid entry's open checkout,
+// replaces a stale one, or says the team is already registered.
+const SUBMIT_NETWORK_ERROR = 'We could not reach the server. Check your connection and try again.'
+
 const KIND_COPY = {
   race: {
     sidebarTimeOne: (t) => `Wave at ${t}`,
@@ -300,7 +307,16 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
   const checkTimers = useRef({})
 
   const [submitting, setSubmitting] = useState(false)
+  // One request at a time: a ref, because two submits (the form's button and
+  // the mobile sticky bar's) can land before `submitting` re-renders.
+  const submitInFlight = useRef(false)
   const [submitError, setSubmitError] = useState(null)
+  // The error slot sits above the form's own button; a submit from the mobile
+  // sticky bar can leave it off screen, so it is scrolled into view when set.
+  const submitErrorRef = useRef(null)
+  useEffect(() => {
+    if (submitError) submitErrorRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  }, [submitError])
   const [fieldErrors, setFieldErrors] = useState({})
 
   // EVENTS-PROMO.1 — optional discount code. Validated + applied
@@ -590,40 +606,55 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
           ? `${captainName.trim()} (+${teamSize - 1})`
           : captainName.trim())
 
+    if (submitInFlight.current) return
+    submitInFlight.current = true
     setSubmitting(true)
-    const res = await fetch(`/api/public/events/${slug}/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(await turnstile.headers()) },
-      body: JSON.stringify({
-        // FINDTEAM.4 — a solo entry sends find_team and no team_name, team_size
-        // or members: the server forces size 1 and names the team itself.
-        ...(findTeam
-          ? { find_team: true }
-          : { team_name: outboundTeamName, team_size: teamSize }),
-        ...(waveId ? { wave_id: waveId } : {}),
-        captain_name: captainName.trim(),
-        captain_email: captainEmail.trim().toLowerCase(),
-        captain_phone: captainPhone.trim(),
-        ...(findTeam ? {} : {
-          members: members.map((m) => ({
-            name: m.name.trim(),
-            email: m.email.trim() || null,
-          })),
+    // A dropped connection, or an answer that is not JSON (a gateway's 502
+    // page), must never leave the buttons on "Submitting…": the request is
+    // wrapped, the flag is always cleared, and the customer can try again.
+    let res
+    let json
+    try {
+      res = await fetch(`/api/public/events/${slug}/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(await turnstile.headers()) },
+        body: JSON.stringify({
+          // FINDTEAM.4 — a solo entry sends find_team and no team_name, team_size
+          // or members: the server forces size 1 and names the team itself.
+          ...(findTeam
+            ? { find_team: true }
+            : { team_name: outboundTeamName, team_size: teamSize }),
+          ...(waveId ? { wave_id: waveId } : {}),
+          captain_name: captainName.trim(),
+          captain_email: captainEmail.trim().toLowerCase(),
+          captain_phone: captainPhone.trim(),
+          ...(findTeam ? {} : {
+            members: members.map((m) => ({
+              name: m.name.trim(),
+              email: m.email.trim() || null,
+            })),
+          }),
+          source: 'race_signup_widget',
+          // HOSTSTATS.1 — where this tab came from (null when nothing was kept).
+          attribution: readEventAttribution(),
+          marketing_consent: marketingConsent,
+          ...(questions.length > 0 ? { answers: { entry: answers.entry, people: liveRoster.map((_, i) => answers.people[i] || {}) } } : {}),
+          ...(promoCode.trim() ? { promo_code: promoCode.trim() } : {}),
+          ...(entryAmount && chosenEntryCents ? { entry_amount_cents: chosenEntryCents } : {}),
+          ...(waitlistToken ? { waitlist_token: waitlistToken } : {}),
         }),
-        source: 'race_signup_widget',
-        // HOSTSTATS.1 — where this tab came from (null when nothing was kept).
-        attribution: readEventAttribution(),
-        marketing_consent: marketingConsent,
-        ...(questions.length > 0 ? { answers: { entry: answers.entry, people: liveRoster.map((_, i) => answers.people[i] || {}) } } : {}),
-        ...(promoCode.trim() ? { promo_code: promoCode.trim() } : {}),
-        ...(entryAmount && chosenEntryCents ? { entry_amount_cents: chosenEntryCents } : {}),
-        ...(waitlistToken ? { waitlist_token: waitlistToken } : {}),
-      }),
-    })
-    const json = await res.json()
-    setSubmitting(false)
+      })
+      json = await res.json()
+    } catch {
+      setSubmitError(SUBMIT_NETWORK_ERROR)
+      return
+    } finally {
+      submitInFlight.current = false
+      setSubmitting(false)
+    }
 
-    if (!res.ok || json.success === false) {
+    if (!res.ok || !json || json.success === false) {
+      json = json || {}
       // A rejected promo code is recoverable — surface it next to the
       // promo field so the customer can fix it + retry, not as a generic
       // registration failure.
@@ -1304,7 +1335,7 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
           </label>
 
           {submitError && (
-            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm flex items-start gap-2">
+            <div ref={submitErrorRef} role="alert" className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm flex items-start gap-2">
               <AlertCircle size={14} className="mt-0.5 shrink-0" /> {submitError}
             </div>
           )}

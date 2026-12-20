@@ -119,3 +119,52 @@ describe('GET /api/public/event-payments/[id] — is_date_change', () => {
     for (const cols of globalThis.__selects) expect(cols).toMatch(/\bmetadata\b/)
   })
 })
+
+// The payment page's end states read only what this answer already carries:
+// the status, the event's slug and the entry's id and status. A payment that
+// has left `pending` is never sent back to the provider.
+describe('GET /api/public/event-payments/[id] — an entry payment that is no longer pending', () => {
+  it.each(['failed', 'abandoned', 'refunded', 'completed'])('a %s entry payment answers its status, the event slug and the entry, unrefreshed', async (status) => {
+    globalThis.__rows = [{ data: { ...ROW, kind: 'entry', status, move: null, registration: { ...ROW.registration, status: 'pending_payment' } }, error: null }]
+    const json = await (await get()).json()
+    expect(json.data).toEqual(expect.objectContaining({ status, kind: 'entry', expired: false }))
+    expect(json.data.race.slug).toBe('hatch-oct25-1100')
+    expect(json.data.registration).toEqual({ id: 'r1', status: 'pending_payment', team_name: 'The Crushers', team_size: 2 })
+    expect(refreshRacePaymentFromProvider).not.toHaveBeenCalled()
+    expect(globalThis.__selects).toHaveLength(1)
+  })
+})
+
+// A pending entry payment whose entry has lapsed must not be payable: the read
+// says so with one boolean, by the registration read's own rule
+// (`pendingLapsed`), and the policy it was judged by never leaves.
+describe('GET /api/public/event-payments/[id] — entry_lapsed', () => {
+  const HOUR = 3_600_000
+  const at = (hoursAgo) => new Date(Date.now() - hoursAgo * HOUR).toISOString()
+  const entry = (reg, race = {}) => ({ ...ROW, kind: 'entry', status: 'abandoned', move: null,
+    race: { ...ROW.race, entry_policy: { unpaid_hold_hours: 24 }, ...race },
+    registration: reg ? { ...ROW.registration, ...reg } : null })
+  const read = async (row) => { globalThis.__rows = [{ data: row, error: null }]; return (await get()).json() }
+
+  it('an unpaid entry past the event\'s hold is lapsed; inside it, not', async () => {
+    expect((await read(entry({ status: 'pending_payment', registered_at: at(25) }))).data.entry_lapsed).toBe(true)
+    expect((await read(entry({ status: 'pending_payment', registered_at: at(1) }))).data.entry_lapsed).toBe(false)
+  })
+  it('a confirmed entry, a missing entry and a price difference are never lapsed', async () => {
+    expect((await read(entry({ status: 'confirmed', registered_at: at(500) }))).data.entry_lapsed).toBe(false)
+    expect((await read(entry(null))).data.entry_lapsed).toBe(false)
+    expect((await read({ ...entry({ status: 'pending_payment', registered_at: at(500) }), kind: 'move_gap' })).data.entry_lapsed).toBe(false)
+  })
+  it('the policy and the entry\'s date never leave, and both selects read them', async () => {
+    const row = { ...entry({ status: 'pending_payment', registered_at: at(25) }), status: 'pending' }
+    globalThis.__rows = [{ data: row, error: null }, { data: row, error: null }]
+    const json = await (await get()).json()
+    expect(json.data.entry_lapsed).toBe(true)
+    expect(JSON.stringify(json)).not.toMatch(/entry_policy|unpaid_hold_hours|registered_at/)
+    expect(globalThis.__selects).toHaveLength(2)
+    for (const cols of globalThis.__selects) {
+      expect(cols).toMatch(/\bentry_policy\b/)
+      expect(cols).toMatch(/\bregistered_at\b/)
+    }
+  })
+})
