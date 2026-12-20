@@ -461,10 +461,9 @@ export const EXEMPT = {
     race_events: 'CHARITY.7 signature-verified donations webhook: the event row is read by the donation\'s own race_event_id (never by caller input) for the match multiplier and the paid side effects.',
     raffle_orders: 'RAFFLE.3 signature-verified webhook, raffle order path: the re-read is by the order\'s own id, taken from resolveRaffleOrderByRef on the provider\'s order id from the verified payload — the provider\'s order id IS the row identity.',
   },
-  'src/app/api/webhooks/stripe/route.js': {
-    donations: 'CHARITY.7 signature-verified Stripe webhook (constructEvent): the post-mark re-read is by the row\'s own id, taken from resolveDonationByRef on the verified Checkout Session id — the provider\'s session id IS the row identity.',
-    race_events: 'CHARITY.7 signature-verified Stripe webhook: the donation\'s event row is read by the donation\'s own race_event_id (never by caller input) for the match multiplier and the paid side effects.',
-  },
+  // STRIPERECON.1 — the Stripe webhook's donation reads (the event row and the
+  // post-mark re-read) moved to src/lib/stripe-checkout-settle.js, shared with
+  // the stripe-reconcile cron; they still read by the donation's own ids.
   // XEROHOOK.1 — the Xero webhook's car / bill lookups moved to
   // src/lib/xero/webhook-events.js (shared with the dead-letter replayer);
   // they still resolve the row by the provider's invoice id, the row identity.
