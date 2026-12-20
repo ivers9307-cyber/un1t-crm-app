@@ -27,13 +27,18 @@ vi.mock('@/lib/supabase', () => ({
     },
   }),
 }))
+// HOSTEARN.1 — one ledger read, summarised twice (all time and the window).
+const LEDGER = { events: [], lines: [], currency: 'EUR' }
 vi.mock('@/lib/host-revenue', () => ({
-  getHostRevenue: vi.fn(async (_db, _id, opts) => {
-    if (opts?.sinceIso) {
+  loadHostLedger: vi.fn(async () => {
+    if (state.revenueThrows) throw new Error('boom')
+    return LEDGER
+  }),
+  summarizeHostLedger: vi.fn((_ledger, _events, window) => {
+    if (window?.startMs != null) {
       if (state.windowThrows) throw new Error('boom')
       return state.windowRevenue
     }
-    if (state.revenueThrows) throw new Error('boom')
     return state.revenue
   }),
 }))
@@ -167,7 +172,7 @@ describe('host overview page', () => {
     ]
     state.fill = { ok: true, sessions: [{ id: 'w1', label: null, time: '09:00', capacity: 10, booked: 4, full: false }], booked: 4, capacity: 10 }
     state.stats = { ok: true, stats: { views: 120, unique_visitors: 80, confirmed: 4, conversion_pct: 5, waitlist: { waiting: 2, offered: 0, claimed: 0 } } }
-    state.revenue = { currency: 'EUR', totals: {}, perEvent: [{ event_id: 'u1', paidCount: 3, gross_cents: 9000, net_to_host_cents: 8000 }] }
+    state.revenue = { currency: 'EUR', totals: {}, perEvent: [{ event_id: 'u1', paidCount: 3, gross_cents: 9000, net_to_host_cents: 8500, net_cents: 8000, net_basis: 'before_fees' }] }
     const el = await Page()
     expect(headings(el)).toContain('Next up')
     const t = text(el)
@@ -179,7 +184,7 @@ describe('host overview page', () => {
     expect(t).toContain('5% booked')
     expect(t).toContain('Net so far')
     expect(t).toContain('€80.00')
-    expect(t).toContain('3 sold')
+    expect(t).toContain('3 sold · before processing fees')
     const h = hrefs(el)
     expect(h).toContain('/host/events/u1/attendees')
     expect(h).toContain('/event/s-u1')
@@ -214,15 +219,17 @@ describe('host overview page', () => {
     expect(t).not.toMatch(/Booked\s*0/)
   })
 
-  it('labels the money tile gross for a non-Stripe host', async () => {
+  it('labels the money tile ticket sales after refunds for a non-Stripe host', async () => {
     state.host = { id: 'h1', name: 'Host One', payment_provider: 'revolut', charges_enabled: false }
     state.events = [ev('u1', 'published', '2026-12-05')]
-    state.revenue = { currency: 'EUR', totals: {}, perEvent: [{ event_id: 'u1', paidCount: 2, gross_cents: 5000, net_to_host_cents: 4000 }] }
+    state.revenue = { currency: 'EUR', totals: {}, perEvent: [{ event_id: 'u1', paidCount: 2, gross_cents: 5200, net_to_host_cents: 0, net_cents: 5000, net_basis: 'before_fees' }] }
     const el = await Page()
     const t = text(el)
-    expect(t).toContain('Gross so far')
+    expect(t).toContain('Ticket sales so far')
     expect(t).not.toContain('Net so far')
     expect(t).toContain('€50.00')
+    expect(t).toContain('2 sold · after refunds')
+    expect(t).not.toContain('processing fees')
     expect(t).not.toContain("Stripe account isn't")
   })
 
@@ -287,14 +294,14 @@ describe('host overview page', () => {
     it('sits between Next up and Coming up and shows the four figures', async () => {
       state.events = [ev('u1', 'published', '2026-12-05'), ev('u2', 'published', '2026-12-06')]
       state.rollup = { bookings: 12, views: 340, signups: 5, contacts: 48 }
-      state.windowRevenue = { currency: 'EUR', totals: { gross_cents: 20000, net_to_host_cents: 18000 }, perEvent: [] }
+      state.windowRevenue = { currency: 'EUR', totals: { gross_cents: 20000, net_to_host_cents: 19000, net_cents: 18000, net_basis: 'after_fees' }, perEvent: [] }
       const el = await Page()
       const hs = headings(el)
       expect(hs.indexOf('Last 30 days')).toBeGreaterThan(hs.indexOf('Next up'))
       expect(hs.indexOf('Last 30 days')).toBeLessThan(hs.indexOf('Coming up'))
       const b = block(text(el))
       expect(b).toContain('Bookings12')
-      expect(b).toContain('Net earned€180.00')
+      expect(b).toContain('Net earned€180.00Event page views')
       expect(b).toContain('Event page views340across all events')
       expect(b).toContain('List signups548 contacts')
     })
@@ -316,12 +323,18 @@ describe('host overview page', () => {
       expect(block(text(await Page()))).toContain('Net earnedunavailable')
     })
 
-    it('shows Gross collected, not Net earned, for a non-Stripe host', async () => {
+    it('says before processing fees under Net earned until every fee is recorded', async () => {
+      state.events = [ev('u1', 'published', '2026-12-05')]
+      state.windowRevenue = { currency: 'EUR', totals: { net_cents: 18000, net_basis: 'partial_fees' }, perEvent: [] }
+      expect(block(text(await Page()))).toContain('Net earned€180.00before some processing fees')
+    })
+
+    it('shows Ticket sales after refunds, not Net earned, for a non-Stripe host', async () => {
       state.host = { id: 'h1', name: 'Host One', payment_provider: 'revolut', charges_enabled: false }
       state.events = [ev('u1', 'published', '2026-12-05')]
-      state.windowRevenue = { currency: 'EUR', totals: { gross_cents: 5000, net_to_host_cents: 4000 }, perEvent: [] }
+      state.windowRevenue = { currency: 'EUR', totals: { gross_cents: 5200, net_to_host_cents: 0, net_cents: 5000, net_basis: 'before_fees' }, perEvent: [] }
       const b = block(text(await Page()))
-      expect(b).toContain('Gross collected€50.00')
+      expect(b).toContain('Ticket sales€50.00after refunds')
       expect(b).not.toContain('Net earned')
     })
 
@@ -332,12 +345,19 @@ describe('host overview page', () => {
     })
 
     it('asks for the window from 30 days before today at local midnight', async () => {
-      const { getHostRevenue } = await import('@/lib/host-revenue')
+      const { loadHostLedger, summarizeHostLedger } = await import('@/lib/host-revenue')
+      loadHostLedger.mockClear()
+      summarizeHostLedger.mockClear()
       const { loadHostRollup } = await import('@/lib/host-rollup')
       state.events = [ev('u1', 'published', '2026-12-05')]
       await Page()
       expect(loadHostRollup).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ hostId: 'h1', eventIds: ['u1'], sinceDay: '2026-10-10', sinceIso: '2026-10-09T23:00:00.000Z' }))
-      expect(getHostRevenue).toHaveBeenCalledWith(expect.anything(), 'h1', { sinceIso: '2026-10-09T23:00:00.000Z' })
+      // The payments and disputes are read once; both figures are cut from that one ledger.
+      expect(loadHostLedger).toHaveBeenCalledTimes(1)
+      expect(loadHostLedger).toHaveBeenCalledWith(expect.anything(), 'h1')
+      expect(summarizeHostLedger).toHaveBeenCalledTimes(2)
+      expect(summarizeHostLedger).toHaveBeenCalledWith(LEDGER, LEDGER.events)
+      expect(summarizeHostLedger).toHaveBeenCalledWith(LEDGER, LEDGER.events, { startMs: Date.parse('2026-10-09T23:00:00.000Z') })
     })
 
     it('is absent when the events read fails', async () => {

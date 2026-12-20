@@ -7,7 +7,7 @@ vi.mock('@shared/events', () => ({ todayIsoIn: vi.fn((z) => `today-in-${z}`) }))
 import { getLocationZone } from '@/lib/location-time'
 import { logWarn } from '@/lib/log'
 import {
-  groupHostEvents, eventLandingHref, loadHostEvent, moneyLabel, eventMoneyCents,
+  groupHostEvents, eventLandingHref, loadHostEvent, moneyLabel, moneyBasis, netTitle, isStripeHost, eventMoneyCents,
   loadPublicRatingAverages, loadHostToday, HOST_STATUS_CHIP, formatHostMoney, hostEventDetail, attendeeCounts,
 } from './host-portal'
 import { HOST_CHIP, HOST_CHIP_TONE } from '@/components/host/host-ui'
@@ -94,11 +94,40 @@ describe('loadHostEvent', () => {
 })
 
 describe('moneyLabel / eventMoneyCents', () => {
-  it('is net for stripe_connect and gross for anything else', () => {
-    expect(moneyLabel({ payment_provider: 'stripe_connect' })).toBe('net')
-    expect(moneyLabel({ payment_provider: 'revolut' })).toBe('gross')
-    expect(eventMoneyCents({ payment_provider: 'revolut' }, { net_to_host_cents: 0, gross_cents: 5000 })).toBe(5000)
-    expect(eventMoneyCents({ payment_provider: 'stripe_connect' }, { net_to_host_cents: 4200, gross_cents: 5000 })).toBe(4200)
+  const stripe = { payment_provider: 'stripe_connect' }
+  const direct = { payment_provider: 'revolut' }
+
+  // HOSTEARN.1
+  it('the figure is the net from host-revenue.js for every host, never the charge or the ticket price', () => {
+    const row = { net_cents: 4107, net_to_host_cents: 4500, gross_cents: 4700 }
+    expect(eventMoneyCents(stripe, row)).toBe(4107)
+    expect(eventMoneyCents(direct, row)).toBe(4107)
+    expect(eventMoneyCents(stripe, null)).toBeUndefined()
+    expect(isStripeHost(stripe)).toBe(true)
+    expect(isStripeHost(direct)).toBe(false)
+  })
+
+  it('a Stripe host\'s net is plain only when every processing fee in it is recorded', () => {
+    expect(moneyLabel(stripe, { net_basis: 'after_fees' })).toBe('net')
+    expect(moneyBasis(stripe, { net_basis: 'after_fees' })).toBeNull()
+    expect(moneyLabel(stripe, { net_basis: 'before_fees' })).toBe('net before processing fees')
+    expect(moneyLabel(stripe, { net_basis: 'partial_fees' })).toBe('net before some processing fees')
+    // No basis is not assumed to be the good one.
+    expect(moneyLabel(stripe, {})).toBe('net before processing fees')
+    expect(moneyLabel(stripe)).toBe('net before processing fees')
+  })
+
+  it('the tile title has three states for a Stripe host, and a partial net is never called before processing fees', () => {
+    expect(netTitle(stripe, { net_basis: 'after_fees' })).toBe('Net')
+    expect(netTitle(stripe, { net_basis: 'before_fees' })).toBe('Net before processing fees')
+    expect(netTitle(stripe, { net_basis: 'partial_fees' })).toBe('Net before some processing fees')
+    expect(netTitle(stripe, {})).toBe('Net before processing fees')
+    expect(netTitle(direct, { net_basis: 'partial_fees' })).toBe('After refunds')
+  })
+
+  it('a non-Stripe host never sees the word net: their figure is after refunds', () => {
+    expect(moneyLabel(direct, { net_basis: 'after_fees' })).toBe('after refunds')
+    expect(moneyBasis(direct, { net_basis: 'before_fees' })).toBe('after refunds')
   })
 })
 
@@ -171,7 +200,7 @@ describe('hostEventDetail', () => {
   const stripe = { payment_provider: 'stripe_connect' }
   const direct = { payment_provider: 'revolut' }
   const event = { race_date: '2026-12-05', kind: 'run', active: true }
-  const row = { paidCount: 3, gross_cents: 9000, net_to_host_cents: 8000 }
+  const row = { paidCount: 3, gross_cents: 9000, net_to_host_cents: 8500, net_cents: 8000, net_basis: 'after_fees' }
 
   it('is the date and kind only with no revenue row', () => {
     expect(hostEventDetail(stripe, event, null, 'EUR')).toBe('2026-12-05 · run')
@@ -180,9 +209,12 @@ describe('hostEventDetail', () => {
   it('shows sold and net for a Stripe host', () => {
     expect(hostEventDetail(stripe, event, row, 'EUR')).toBe('2026-12-05 · run · 3 sold · €80.00 net')
   })
-  it('shows gross, never net, for a non-Stripe host', () => {
+  it('says before processing fees when the fees are not recorded', () => {
+    expect(hostEventDetail(stripe, event, { ...row, net_basis: 'before_fees' }, 'EUR')).toBe('2026-12-05 · run · 3 sold · €80.00 net before processing fees')
+  })
+  it('shows after refunds, never net, for a non-Stripe host', () => {
     const d = hostEventDetail(direct, event, row, 'EUR')
-    expect(d).toBe('2026-12-05 · run · 3 sold · €90.00 gross')
+    expect(d).toBe('2026-12-05 · run · 3 sold · €80.00 after refunds')
     expect(d).not.toContain('net')
   })
   it('appends the rating suffix only when a rating is given', () => {

@@ -7,7 +7,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentHost } from '@/lib/host-auth'
-import { getHostRevenue } from '@/lib/host-revenue'
+import { loadHostLedger, summarizeHostLedger } from '@/lib/host-revenue'
 import { createServerClient } from '@/lib/supabase'
 import { loadEventStats } from '@/lib/event-stats'
 import { loadSessionFill } from '@/lib/host-session-fill'
@@ -22,7 +22,8 @@ import {
   groupHostEvents,
   eventLandingHref,
   formatHostMoney,
-  moneyLabel,
+  isStripeHost,
+  moneyBasis,
   eventMoneyCents,
   hostEventDetail,
 } from '@/lib/host-portal'
@@ -124,23 +125,29 @@ export default async function HostOverviewPage() {
         && eventCarriesHireFee({ ...e, host_id: host.id }, { venue_hire_fee_cents: billing.fee_cents }))
     : []
 
+  // HOSTEARN.1 — the payments and disputes are read ONCE; the all-time figures
+  // and the last 30 days are both cut from that one ledger.
+  let ledger = null
   let revenue = null
   try {
-    revenue = await getHostRevenue(db, host.id)
+    ledger = await loadHostLedger(db, host.id)
+    revenue = summarizeHostLedger(ledger, ledger.events)
   } catch (e) {
     logWarn('host-overview', 'revenue unavailable', { err: e })
   }
-  // Last 30 days: a windowed revenue read beside the all-time one above.
+  // Last 30 days: the same ledger, from 30 days before today at local midnight.
   const sinceDay = addDaysISO(today, -30)
   const sinceMs = zonedWallClockToInstant(sinceDay, '00:00', zone)
   const sinceIso = Number.isFinite(sinceMs) ? new Date(sinceMs).toISOString() : null
   let windowRevenue = null
   let rollup = { bookings: null, views: null, signups: null, contacts: null }
   if (sinceIso) {
-    try {
-      windowRevenue = await getHostRevenue(db, host.id, { sinceIso })
-    } catch (e) {
-      logWarn('host-overview', 'windowed revenue unavailable', { err: e })
+    if (ledger) {
+      try {
+        windowRevenue = summarizeHostLedger(ledger, ledger.events, { startMs: sinceMs })
+      } catch (e) {
+        logWarn('host-overview', 'windowed revenue unavailable', { err: e })
+      }
     }
     rollup = await loadHostRollup(db, { hostId: host.id, eventIds: list.map((e) => e.id), sinceIso, sinceDay })
   }
@@ -166,7 +173,9 @@ export default async function HostOverviewPage() {
   const unavailable = (n) => (n === null || n === undefined ? 'unavailable' : n)
   const revenueByEvent = new Map((revenue?.perEvent || []).map((r) => [r.event_id, r]))
   const cur = revenue?.currency || 'EUR'
-  const label = moneyLabel(host)
+  // HOSTEARN.1 — every money tile is the net from host-revenue.js; its sub
+  // line says what that net leaves out (moneyBasis).
+  const stripeHost = isStripeHost(host)
 
   // Next up: the soonest upcoming event that is actually on sale (published
   // AND active; one the host took off sale is not "next").
@@ -217,7 +226,7 @@ export default async function HostOverviewPage() {
           {tile({ label: 'Booked', value: booked, sub: bookedSub })}
           {tile({ label: 'Waitlist', value: statsOk ? st.waitlist.waiting : 'unavailable' })}
           {tile({ label: 'Page views', value: statsOk ? st.views : 'unavailable', sub: statsOk && st.conversion_pct !== null && st.conversion_pct !== undefined ? `${st.conversion_pct}% booked` : null })}
-          {tile({ label: `${label === 'net' ? 'Net' : 'Gross'} so far`, value: rev ? formatHostMoney(eventMoneyCents(host, rev), cur) : revenue === null ? 'unavailable' : '—', sub: rev ? `${rev.paidCount} sold` : null })}
+          {tile({ label: stripeHost ? 'Net so far' : 'Ticket sales so far', value: rev ? formatHostMoney(eventMoneyCents(host, rev), cur) : revenue === null ? 'unavailable' : '—', sub: rev ? [`${rev.paidCount} sold`, moneyBasis(host, rev)].filter(Boolean).join(' · ') : null })}
         </div>
       </div>
     )
@@ -283,10 +292,11 @@ export default async function HostOverviewPage() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {tile({ label: 'Bookings', value: unavailable(rollup.bookings) })}
           {tile({
-            label: label === 'net' ? 'Net earned' : 'Gross collected',
+            label: stripeHost ? 'Net earned' : 'Ticket sales',
             value: windowRevenue
-              ? formatHostMoney(label === 'net' ? windowRevenue.totals.net_to_host_cents : windowRevenue.totals.gross_cents, windowRevenue.currency || cur)
+              ? formatHostMoney(eventMoneyCents(host, windowRevenue.totals), windowRevenue.currency || cur)
               : 'unavailable',
+            sub: windowRevenue ? moneyBasis(host, windowRevenue.totals) : null,
           })}
           {tile({ label: 'Event page views', value: unavailable(rollup.views), sub: 'across all events' })}
           {tile({ label: 'List signups', value: unavailable(rollup.signups), sub: rollup.contacts === null ? null : `${rollup.contacts} contacts` })}
