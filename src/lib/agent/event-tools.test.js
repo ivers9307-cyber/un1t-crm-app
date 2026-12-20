@@ -88,6 +88,33 @@ describe('shapeEventsForAgent', () => {
     ])
   })
 
+  // EVENTFEE.1 — a hosted event's checkout adds a booking fee per ticket; the
+  // price Mia relays says so, from the charge's own function.
+  describe('booking fee on a hosted event', () => {
+    const paid = { ...base, non_member_fee_cents: 1800 }
+    const stripeHost = { payment_provider: 'stripe_connect', platform_fee_cents: 200 }
+    const priceOf = (e) => shapeEventsForAgent([e], {}, now, 'https://x.example.test')[0].price
+    it('a Stripe-Connect host: the price names the fee', () => {
+      expect(priceOf({ ...paid, host: stripeHost })).toBe('€18 per person, plus a €2 booking fee per ticket on a paid booking')
+    })
+    it('member pricing keeps its copy and gains the fee', () => {
+      expect(priceOf({ ...paid, member_pricing_enabled: true, host: stripeHost }))
+        .toBe('Free for members / €18 non-members, plus a €2 booking fee per ticket on a paid booking')
+    })
+    it('a free event carries no fee', () => {
+      expect(priceOf({ ...base, host: stripeHost })).toBe('Free')
+    })
+    it("no host, or a host on the Revolut rail: the price is unchanged", () => {
+      expect(priceOf(paid)).toBe('€18 per person')
+      expect(priceOf({ ...paid, host: null })).toBe('€18 per person')
+      expect(priceOf({ ...paid, host: { payment_provider: 'revolut', platform_fee_cents: 200 } })).toBe('€18 per person')
+    })
+    it('never hands the model the host row', () => {
+      const out = shapeEventsForAgent([{ ...paid, host: stripeHost }], {}, now, 'https://x.example.test')
+      expect(JSON.stringify(out)).not.toMatch(/payment_provider|platform_fee_cents|stripe/)
+    })
+  })
+
   // The model must never receive a number it could relay to a customer
   // (owner invariant 2). `limited` is the coarse urgency signal instead.
   it('never exposes a spot count, and flags a nearly-full wave as limited', () => {
