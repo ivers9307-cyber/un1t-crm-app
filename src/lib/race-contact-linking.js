@@ -112,7 +112,7 @@ function holderFrom(rows, normalisedEmail, where) {
  * the explicit .in('location_id', …) keeps the query legibly location-scoped.
  * Returns the contact_id or null; never throws.
  */
-async function findContactInOrg(db, locationId, normalisedEmail) {
+export async function findContactInOrg(db, locationId, normalisedEmail) {
   const { data: loc } = await db
     .from('locations')
     .select('organization_id')

@@ -60,11 +60,23 @@ describe('GET /api/public/event-registrations/[id] — end states', () => {
     expect(paymentReads()).toHaveLength(0)
   })
 
-  it.each(['confirmed', 'cancelled', 'placed'])('a %s entry is neither lapsed nor payable, and no payment is read', async (status) => {
+  it.each(['cancelled', 'placed'])('a %s entry is neither lapsed nor payable, and no payment is read', async (status) => {
     row = { ...ROW, status, registered_at: new Date(NOW - 500 * HOUR).toISOString() }
     const body = await get()
     expect(body.data).toEqual(expect.objectContaining({ status, lapsed: false, lapsed_message: null }))
     expect(paymentReads()).toHaveLength(0)
+  })
+
+  // EVENTCONFIRM.1 — a confirmed entry's payments are read for ONE thing: was
+  // the confirmation email sent. Two columns, and only a boolean leaves.
+  it('a confirmed entry is neither lapsed nor payable; its payments are read only for the email stamp', async () => {
+    row = { ...ROW, status: 'confirmed', registered_at: new Date(NOW - 500 * HOUR).toISOString() }
+    const body = await get()
+    expect(body.data).toEqual(expect.objectContaining({ status: 'confirmed', lapsed: false, lapsed_message: null }))
+    const reads = paymentReads()
+    expect(reads).toHaveLength(1)
+    expect(reads[0].ops.find((o) => o[0] === 'select')[1]).toBe('kind, confirmation_email_sent_at')
+    expect(JSON.stringify(body)).not.toMatch(/payment_id|checkout|confirmation_email_sent_at/)
   })
 
   it('the policy object and the payment row never leave', async () => {

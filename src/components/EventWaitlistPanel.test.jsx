@@ -4,7 +4,7 @@
 // Remove (staff only), Offer now (confirm, then the round's result).
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { render, cleanup, screen, fireEvent, waitFor } from '@testing-library/react'
-import EventWaitlistPanel, { offerResultMessage, offerOneMessage } from './EventWaitlistPanel.jsx'
+import EventWaitlistPanel, { offerResultMessage, offerOneMessage, openNoticesLine } from './EventWaitlistPanel.jsx'
 
 const ROWS = [
   { id: 'a', name: 'Ann Example', email: 'ann@example.test', phone: '0870000000', headcount: 2, status: 'waiting', created_at: '2026-10-09T10:00:00Z', last_offered_at: null, offer_count: 0 },
@@ -136,5 +136,21 @@ describe('Offer space (WAITLISTONE.1)', () => {
     expect(offerOneMessage('Ann', { result: 'offered' })).toBe('Space offered to Ann.')
     expect(offerOneMessage('Ann', { result: 'failed' })).toMatch(/could not be sent/)
     expect(offerOneMessage('Ann', { result: 'not_sent' })).toMatch(/opted out/)
+  })
+})
+
+describe('booking-opens notices (OPENSOON.1)', () => {
+  it('says how many asked to be emailed when booking opens, as a count only', async () => {
+    fetchMock.mockImplementation(async () => jsonRes({ success: true, data: { rows: [], waiting: 0, open_notices: 3 } }))
+    staff()
+    expect(await screen.findByText(openNoticesLine(3))).toBeTruthy()
+    expect(openNoticesLine(1)).toMatch(/^1 person has asked/)
+  })
+
+  it('says nothing when nobody asked, or when the count could not be read', async () => {
+    fetchMock.mockImplementation(async () => jsonRes({ success: true, data: { rows: ROWS, waiting: 2, open_notices: null } }))
+    staff()
+    await screen.findByText('Ann Example')
+    expect(screen.queryByText(/asked to be emailed when booking opens/)).toBeNull()
   })
 })

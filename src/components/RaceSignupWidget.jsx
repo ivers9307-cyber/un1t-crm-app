@@ -43,10 +43,11 @@ import EventWaitlistForm from './EventWaitlistForm.jsx'
 import DonateCard, { CharityRaisedStrip, DonateJumpLink, OrDivider } from './DonateCard.jsx'
 import RaffleBuyCard from './RaffleBuyCard.jsx'
 import { useTurnstile } from '@/components/useTurnstile'
+// Kind-keyed copy (KIND_COPY) lives in src/lib/event-kind-copy.js, shared
+// with the confirmed page. Adding a new kind = one entry there.
+import { copyFor, accountOf } from '@/lib/event-kind-copy'
+import EventOpensSoon from './EventOpensSoon.jsx'
 
-// Kind-keyed copy. Adding a new kind = one entry. The 'race' entry
-// holds the original strings so the operator-visible UX for races
-// is byte-identical to before the multi-kind extension.
 // TEAMMATE-COPY.1 — teammate inputs are numbered ordinally ("2nd name",
 // "3rd name") rather than "Member N": on a page that verifies UN1T
 // membership for pricing, "Member" read as a membership claim, and
@@ -54,141 +55,12 @@ import { useTurnstile } from '@/components/useTurnstile'
 // team (captain = 1), so this only ever sees 2..8.
 const ordinal = (n) => `${n}${n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`
 
-// W1.S1b — the members-only copy names the studio's brand (the payload's
-// organization_name, HOST-CONSENT.1), never a literal gym; with no brand it
-// reads as plain "member".
-const memberOf = (brand) => (brand ? `${brand} member` : 'member')
-const accountOf = (brand) => (brand ? `${brand} account` : 'member account')
-
 // The register request got no answer the page can read (connection dropped,
 // or a gateway page instead of JSON). Whether the entry was made is unknown,
 // so the sentence claims nothing about it. Submitting again is safe: no money
 // moves at this step, and the server resumes an unpaid entry's open checkout,
 // replaces a stale one, or says the team is already registered.
 const SUBMIT_NETWORK_ERROR = 'We could not reach the server. Check your connection and try again.'
-
-const KIND_COPY = {
-  race: {
-    sidebarTimeOne: (t) => `Wave at ${t}`,
-    showWavePicker: true,
-    showTeamName: true,
-    headingTitle: 'Register your team',
-    headingSubtitle: "You're registering as the team captain. Add your teammates below.",
-    captainSectionLabel: 'You (team captain)',
-    membersSectionLabel: 'Your teammates',
-    sizeLabel: 'Team size *',
-    sizeButtonSuffix: 'person',
-    submitFreeLabel: 'Register team',
-    submitPaidLabel: (price) => `Register and pay ${price}`,
-    closedFull: 'This race is full.',
-    closedNotYet: "Registration hasn't opened yet for this race.",
-    closedClosed: 'Registration has closed for this race.',
-    membersOnlyExtra: (brand) => ` This race is members-only: every team member must be a verified ${memberOf(brand)}.`,
-    membersOnlyBlock: (n, brand) =>
-      `This is a members-only race. We couldn't verify membership for ${n} team member(s). Make sure everyone uses the email on their ${accountOf(brand)}.`,
-  },
-  workshop: {
-    sidebarTimeOne: (t) => `Starts at ${t}`,
-    showWavePicker: false,
-    showTeamName: false,
-    headingTitle: 'Book your spot',
-    headingSubtitle: "Add anyone joining you below — every spot captures a name and email.",
-    captainSectionLabel: 'Your details',
-    membersSectionLabel: 'Other attendees',
-    sizeLabel: 'How many spots? *',
-    sizeButtonSuffix: 'spot',
-    submitFreeLabel: 'Book spot',
-    submitPaidLabel: (price) => `Book and pay ${price}`,
-    closedFull: 'This workshop is full.',
-    closedNotYet: "Bookings haven't opened yet for this workshop.",
-    closedClosed: 'Bookings have closed for this workshop.',
-    membersOnlyExtra: (brand) => ` This workshop is members-only: every attendee must be a verified ${memberOf(brand)}.`,
-    membersOnlyBlock: (n, brand) =>
-      `This is a members-only workshop. We couldn't verify membership for ${n} attendee(s). Make sure everyone uses the email on their ${accountOf(brand)}.`,
-  },
-  seminar: {
-    sidebarTimeOne: (t) => `Starts at ${t}`,
-    showWavePicker: false,
-    showTeamName: false,
-    headingTitle: 'Book your spot',
-    headingSubtitle: "Add anyone joining you below — every spot captures a name and email.",
-    captainSectionLabel: 'Your details',
-    membersSectionLabel: 'Other attendees',
-    sizeLabel: 'How many spots? *',
-    sizeButtonSuffix: 'spot',
-    submitFreeLabel: 'Book spot',
-    submitPaidLabel: (price) => `Book and pay ${price}`,
-    closedFull: 'This seminar is full.',
-    closedNotYet: "Bookings haven't opened yet for this seminar.",
-    closedClosed: 'Bookings have closed for this seminar.',
-    membersOnlyExtra: (brand) => ` This seminar is members-only: every attendee must be a verified ${memberOf(brand)}.`,
-    membersOnlyBlock: (n, brand) =>
-      `This is a members-only seminar. We couldn't verify membership for ${n} attendee(s). Make sure everyone uses the email on their ${accountOf(brand)}.`,
-  },
-  open_day: {
-    sidebarTimeOne: (t) => `Starts at ${t}`,
-    showWavePicker: false,
-    showTeamName: false,
-    headingTitle: 'Reserve your spot',
-    headingSubtitle: "Add anyone joining you below — every spot captures a name and email.",
-    captainSectionLabel: 'Your details',
-    membersSectionLabel: 'Other attendees',
-    sizeLabel: 'How many spots? *',
-    sizeButtonSuffix: 'spot',
-    submitFreeLabel: 'Reserve spot',
-    submitPaidLabel: (price) => `Reserve and pay ${price}`,
-    closedFull: 'This open day is full.',
-    closedNotYet: "Reservations haven't opened yet for this open day.",
-    closedClosed: 'Reservations have closed for this open day.',
-    membersOnlyExtra: (brand) => ` This open day is members-only: every attendee must be a verified ${memberOf(brand)}.`,
-    membersOnlyBlock: (n, brand) =>
-      `This is a members-only open day. We couldn't verify membership for ${n} attendee(s). Make sure everyone uses the email on their ${accountOf(brand)}.`,
-  },
-  masterclass: {
-    sidebarTimeOne: (t) => `Starts at ${t}`,
-    showWavePicker: false,
-    showTeamName: false,
-    headingTitle: 'Book your spot',
-    headingSubtitle: "Add anyone joining you below — every spot captures a name and email.",
-    captainSectionLabel: 'Your details',
-    membersSectionLabel: 'Other attendees',
-    sizeLabel: 'How many spots? *',
-    sizeButtonSuffix: 'spot',
-    submitFreeLabel: 'Book spot',
-    submitPaidLabel: (price) => `Book and pay ${price}`,
-    closedFull: 'This masterclass is full.',
-    closedNotYet: "Bookings haven't opened yet for this masterclass.",
-    closedClosed: 'Bookings have closed for this masterclass.',
-    membersOnlyExtra: (brand) => ` This masterclass is members-only: every attendee must be a verified ${memberOf(brand)}.`,
-    membersOnlyBlock: (n, brand) =>
-      `This is a members-only masterclass. We couldn't verify membership for ${n} attendee(s). Make sure everyone uses the email on their ${accountOf(brand)}.`,
-  },
-  // Lead Gen — a pure name/email/phone capture form. No team, no wave,
-  // no pricing. The size selector hides itself (allowed_team_sizes is
-  // [1]); team-name + wave picker are off; isLeadGen tells the submit
-  // handler to skip the wave requirement.
-  lead_gen: {
-    sidebarTimeOne: () => '',
-    showWavePicker: false,
-    showTeamName: false,
-    isLeadGen: true,
-    headingTitle: 'Sign up',
-    headingSubtitle: "Pop your details in below and we'll be in touch.",
-    captainSectionLabel: 'Your details',
-    membersSectionLabel: '',
-    sizeLabel: '',
-    sizeButtonSuffix: '',
-    submitFreeLabel: 'Sign up',
-    submitPaidLabel: () => 'Sign up',
-    closedFull: 'This form is closed.',
-    closedNotYet: "This form isn't open yet.",
-    closedClosed: 'This form is closed.',
-    membersOnlyExtra: () => '',
-    membersOnlyBlock: () => '',
-  },
-}
-
-const copyFor = (k) => KIND_COPY[k] || KIND_COPY.race
 
 // EVENTFORM.1 — room under the page for the mobile sticky action bar: its own
 // height (7rem covers the bar) plus the phone's home-indicator inset, which
@@ -1149,10 +1021,22 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
         </div>
       )}
 
-      {isClosed && (
+      {isClosed && regState !== 'not_yet_open' && (
         <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-sm flex items-start gap-2">
           <AlertCircle size={14} className="mt-0.5 shrink-0" /> {closeMsg}
         </div>
+      )}
+
+      {/* OPENSOON.1 — not open yet: say when booking opens (studio clock) and
+          offer one email when it does. */}
+      {regState === 'not_yet_open' && (
+        <EventOpensSoon
+          slug={slug}
+          opensAt={race.registration_opens_at || null}
+          zone={race.locations?.timezone || null}
+          notYetCopy={closeMsg}
+          opensLabel={copy.opensLabel}
+        />
       )}
 
       {/* EVENT-WAITLIST.1 — sold out (and only then): join the waitlist.
