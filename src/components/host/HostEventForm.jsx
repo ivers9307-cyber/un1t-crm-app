@@ -88,7 +88,7 @@ function SectionHead({ children, desc }) {
 const panelCls = `${HOST_PANEL} scroll-mt-24`
 
 // brandName (W1.S1c): the host's organisation, resolved by the server page.
-export default function HostEventForm({ mode = 'create', initial = null, eventId = null, brandName = PLATFORM_NAME, status = null, studios = [], studioLocked = false }) {
+export default function HostEventForm({ mode = 'create', initial = null, eventId = null, brandName = PLATFORM_NAME, status = null, studios = [], studioLocked = false, publishBlockers = null }) {
   const router = useRouter()
   const isEdit = mode === 'edit'
 
@@ -1027,7 +1027,7 @@ export default function HostEventForm({ mode = 'create', initial = null, eventId
         {isEdit && canPublish && (
           dirty
             ? <span className="text-sm text-host-hint">Save your changes before publishing.</span>
-            : <span className="text-sm"><HostSubmitButton eventId={eventId} /></span>
+            : <span className="text-sm"><HostSubmitButton eventId={eventId} blockers={publishBlockers} /></span>
         )}
         <GuardedLink href={cancelHref} className={HOST_BTN_GHOST}>
           Cancel

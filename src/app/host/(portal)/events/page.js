@@ -10,6 +10,7 @@ import { getHostRevenue } from '@/lib/host-revenue'
 import { createServerClient } from '@/lib/supabase'
 import { HOST_EVENT_STATUS_LABEL, HOST_PUBLISHABLE_STATUSES } from '@/lib/host-events'
 import { listHostSeries } from '@/lib/event-series'
+import { loadHostPublishBlockers } from '@/lib/event-publish-checks'
 import { logWarn } from '@/lib/log'
 import {
   loadHostToday,
@@ -80,6 +81,12 @@ export default async function HostEventsPage() {
     logWarn('host-events', 'ratings unavailable', { err: e })
   }
 
+  // PUBLISHCHECK.1 — what stops each unpublished event going on sale, shown at
+  // its Publish button. Display only: the publish route judges again.
+  const publishBlockers = await loadHostPublishBlockers(
+    db, host, list.filter((e) => HOST_PUBLISHABLE_STATUSES.includes(e.status)).map((e) => e.id),
+  )
+
   function detailFor(e, withRating) {
     return hostEventDetail(host, e, revenueByEvent.get(e.id), cur, { rating: withRating ? ratings?.get(e.id) : null })
   }
@@ -95,7 +102,9 @@ export default async function HostEventsPage() {
               key={e.id}
               event={e}
               detail={detailFor(e, false)}
-              action={HOST_PUBLISHABLE_STATUSES.includes(e.status) ? <HostSubmitButton eventId={e.id} /> : null}
+              action={HOST_PUBLISHABLE_STATUSES.includes(e.status)
+                ? <HostSubmitButton eventId={e.id} blockers={publishBlockers.get(e.id) || null} setupHref={`/host/events/${e.id}/setup`} />
+                : null}
             />
           ))}
         </ul>

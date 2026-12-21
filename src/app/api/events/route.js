@@ -29,6 +29,8 @@ import { isRaceKind, orderEventsForBrowse } from '@shared/events'
 import { eventToday } from '@/lib/event-day'
 import { sharedEventsOrFilterFor } from '@/lib/event-visibility'
 import { EventCreateSchema } from '@/lib/event-save-schemas'
+import { getLocationZone } from '@/lib/location-time'
+import { runPublishChecks, publishBlockedBody } from '@/lib/event-publish-checks'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -240,6 +242,37 @@ export async function POST(request) {
     }
   }
 
+  // PUBLISHCHECK.1 — a staff-made event is born published, so one saved Active
+  // is on sale from this insert: it is judged first, on its studio's clock. A
+  // blocked create answers 409 with the reasons and inserts nothing. For staff
+  // a passed date, a started session or closed booking never blocks (a race is
+  // made late on race day): they ride the 201 as `warnings`. One saved with
+  // Active off is not on sale and is not judged.
+  let publishWarnings = []
+  if (body.active !== false) {
+    let zone
+    try { zone = await getLocationZone(db, body.location_id) } catch { zone = undefined }
+    const checks = await runPublishChecks(db, {
+      kind: body.kind ?? 'race',
+      host_id: body.host_id ?? null,
+      race_date: body.kind === 'lead_gen' ? null : body.race_date,
+      registration_opens_at: body.registration_opens_at ?? null,
+      registration_closes_at: body.registration_closes_at ?? null,
+      allowed_team_sizes: body.allowed_team_sizes,
+      non_member_fee_cents: body.non_member_fee_cents ?? null,
+      member_pricing_enabled: body.member_pricing_enabled ?? false,
+      member_fee_cents: body.member_fee_cents ?? null,
+      pricing_tiers: body.pricing_tiers ?? null,
+      charity_enabled: body.charity_enabled ?? false,
+      charity: body.charity ?? null,
+      waves: body.waves || [],
+    }, { audience: 'staff', zone })
+    if (checks.blockers.length > 0) {
+      return NextResponse.json(publishBlockedBody(checks.blockers), { status: 409 })
+    }
+    publishWarnings = checks.warnings
+  }
+
   // EVENT-SLUG.1 — the public URL reads as place-date-time
   // (after every authorisation check above: a refused caller costs no
   // database read; the role sweep pins that).
@@ -352,7 +385,7 @@ export async function POST(request) {
   // lead_gen events have no waves — skip the whole block.
   const sortedWaves = [...(body.waves || [])].sort((a, b) => (a.start_time || '').localeCompare(b.start_time || ''))
   if (sortedWaves.length === 0) {
-    return NextResponse.json({ success: true, data: { ...data, waves: [] } }, { status: 201 })
+    return NextResponse.json({ success: true, data: { ...data, waves: [] }, ...(publishWarnings.length > 0 ? { warnings: publishWarnings } : {}) }, { status: 201 })
   }
   const waveRows = sortedWaves.map((w, i) => ({
     race_event_id: data.id,
@@ -380,5 +413,5 @@ export async function POST(request) {
     return NextResponse.json({ success: false, error: `Race created but waves failed: ${wavesErr.message}` }, { status: 400 })
   }
 
-  return NextResponse.json({ success: true, data: { ...data, waves: insertedWaves } }, { status: 201 })
+  return NextResponse.json({ success: true, data: { ...data, waves: insertedWaves }, ...(publishWarnings.length > 0 ? { warnings: publishWarnings } : {}) }, { status: 201 })
 }

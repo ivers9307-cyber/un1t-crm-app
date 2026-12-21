@@ -4,12 +4,17 @@
 // host must be in the caller's org (IDOR guard). (HOST-PORTAL.3)
 // HOSTAUTOPUB.1 — hosts now publish with no review, so this only decides rows
 // left in pending_review from before (the /settings/hosts queue calls it).
+// PUBLISHCHECK.1 — an approval puts the event on sale, so it asks publishChecks
+// first: a blocked approval answers 409 with the reasons in `issues` and writes
+// nothing. A rejection is never judged. For staff the date and booking-window
+// findings never block: they ride the 200 as `warnings`.
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/with-auth'
 import { canReviewHostEvents } from '@/lib/host-event-review-access'
 import { loadHostForOrg } from '@/lib/hosts'
 import { notifyHostEventReviewed } from '@/lib/host-notifications'
 import { logError } from '@/lib/log'
+import { PUBLISH_CHECK_COLS, publishChecks, publishBlockedBody } from '@/lib/event-publish-checks'
 import { z } from 'zod'
 
 export const runtime = 'nodejs'
@@ -38,12 +43,21 @@ export const POST = withAuth({
     return NextResponse.json({ success: false, error: 'A reason is required to reject.' }, { status: 400 })
   }
 
-  const { data: event } = await db.from('race_events').select('id, host_id, status, name, slug, location_id').eq('id', params.id).maybeSingle()
+  const { data: event } = await db.from('race_events').select(`name, slug, location_id, ${PUBLISH_CHECK_COLS}`).eq('id', params.id).maybeSingle()
   if (!event || !event.host_id) return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 })
   const host = await loadHostForOrg(db, event.host_id, orgId)
   if (!host) return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 })
   if (event.status !== 'pending_review') {
     return NextResponse.json({ success: false, error: `Event is ${event.status}, not pending review.` }, { status: 409 })
+  }
+
+  // PUBLISHCHECK.1 — the host row is the one the org guard just read (HOST_COLS
+  // carries its Stripe facts), so "could not check" cannot arise here.
+  let warnings = []
+  if (parsed.data.action === 'approve') {
+    const checks = publishChecks(event, { host, audience: 'staff' })
+    if (checks.blockers.length > 0) return NextResponse.json(publishBlockedBody(checks.blockers), { status: 409 })
+    warnings = checks.warnings
   }
 
   const nowIso = new Date().toISOString()
@@ -74,5 +88,5 @@ export const POST = withAuth({
     await notifyHostEventReviewed({ db, event, host, action: parsed.data.action, reason: parsed.data.reason?.trim() || null })
   } catch (e) { logError('host-event-review', 'notify host failed', { err: e }) }
 
-  return NextResponse.json({ success: true, data: { id: event.id, status: patch.status } })
+  return NextResponse.json({ success: true, data: { id: event.id, status: patch.status }, ...(warnings.length > 0 ? { warnings } : {}) })
 })
