@@ -291,6 +291,10 @@ export default function RaceEventForm({ race, locationId: initialLocationId, own
   // for all kinds.
   const [memberPricingEnabled, setMemberPricingEnabled] = useState(!!race?.member_pricing_enabled)
   const [membersOnly, setMembersOnly] = useState(!!race?.members_only)
+  // EVENTFORM.1 — whether signup requires a phone (race_events.phone_required,
+  // mig 920). A new event starts optional; an existing one keeps what is
+  // stored, and only an explicit false there reads as optional.
+  const [phoneRequired, setPhoneRequired] = useState(race ? race.phone_required !== false : false)
   // EVENTS-LOC.2: shared = event appears in every location's list.
   const [shared, setShared] = useState(!!race?.shared)
   const [memberFee, setMemberFee] = useState(
@@ -668,6 +672,7 @@ export default function RaceEventForm({ race, locationId: initialLocationId, own
       active,
       member_pricing_enabled: memberPricingEnabled,
       members_only: membersOnly,
+      phone_required: phoneRequired,
       shared,
       // EVENTS-HOST.4 — payout routing. '' → null = internal (Revolut).
       host_id: hostId || null,
@@ -1393,6 +1398,25 @@ export default function RaceEventForm({ race, locationId: initialLocationId, own
         <div>
           <label className="block text-sm text-un1t-subtle mb-1">Questions at signup <span className="text-un1t-muted">(optional)</span></label>
           <RegistrationQuestionsEditor value={registrationQuestions} onChange={setRegistrationQuestions} />
+        </div>
+
+        {/* EVENTFORM.1 — the phone field is always on the form; this decides
+            whether a booking can be made without one. */}
+        <div className="flex items-center justify-between gap-3 pt-2 border-t border-un1t-border">
+          <div>
+            <div className="text-sm text-un1t-text">Require a phone number</div>
+            <div className="text-[11px] text-un1t-subtle">When off, the signup form still asks for a phone number but people can book without one. WhatsApp reminders reach only people who gave a number.</div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={phoneRequired}
+            aria-label="Require a phone number"
+            onClick={() => setPhoneRequired(v => !v)}
+            className={`shrink-0 w-10 h-5 rounded-full ${phoneRequired ? 'bg-amber-500' : 'bg-un1t-border'}`}
+          >
+            <div className={`w-4 h-4 rounded-full bg-white transition-transform ${phoneRequired ? 'translate-x-5' : 'translate-x-0.5'}`} />
+          </button>
         </div>
 
         <div className="flex items-center justify-between gap-3 pt-2 border-t border-un1t-border">

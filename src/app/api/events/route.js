@@ -293,6 +293,9 @@ export async function POST(request) {
       active: body.active ?? true,
       member_pricing_enabled: body.member_pricing_enabled ?? false,
       members_only: body.members_only ?? false,
+      // EVENTFORM.1 (mig 920) — named only when the body states it; otherwise
+      // the column's own default decides (a new event does not require a phone).
+      ...(typeof body.phone_required === 'boolean' ? { phone_required: body.phone_required } : {}),
       shared: body.shared ?? false,
       // EVENTS-HOST.4 — payment routing. NULL = internal (Revolut).
       host_id: body.host_id ?? null,

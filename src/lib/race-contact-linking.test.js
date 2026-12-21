@@ -614,3 +614,38 @@ describe('findOrCreateRaceContact — contact_studios lead row (ORGCONTACTS.1)',
     expect(upserts).toEqual([])
   })
 })
+
+// EVENTFORM.1 — an event may not require a phone (race_events.phone_required,
+// mig 920), so an entrant can arrive with none. The contact is found by email
+// alone and made with a null phone: a missing phone never matches, collides
+// with or duplicates anyone.
+describe('findOrCreateRaceContact — no phone', () => {
+  it('creates the contact with a null phone', async () => {
+    for (const phone of [null, undefined, '']) {
+      const { db, calls } = makeDb({ atLocation: null, anywhere: null, insertedId: 'fresh-id' })
+      expect(await findOrCreateRaceContact({ db, ...base, phone, restrictToLocation: true })).toBe('fresh-id')
+      expect(calls.inserted).toMatchObject({ email: 'sam@example.com', phone: null })
+    }
+  })
+  it('the same email with no phone is the same contact, never a second one', async () => {
+    const { db, calls } = makeDb({ atLocation: { id: 'here' } })
+    expect(await findOrCreateRaceContact({ db, ...base, phone: null, restrictToLocation: true })).toBe('here')
+    expect(calls.inserted).toBeNull()
+  })
+  it('never looks a person up by phone', async () => {
+    const cols = []
+    const { db } = makeDb({ atLocation: null, anywhere: null })
+    const from = db.from.bind(db)
+    db.from = (...a) => {
+      const b = from(...a)
+      for (const m of ['eq', 'in', 'ilike']) {
+        const orig = b[m]
+        b[m] = function (col, ...rest) { cols.push(col); return orig.call(this, col, ...rest) }
+      }
+      return b
+    }
+    await findOrCreateRaceContact({ db, ...base, phone: '0871234567', restrictToLocation: true })
+    expect(cols.length).toBeGreaterThan(0)
+    expect(cols.some((c) => /phone/.test(String(c)))).toBe(false)
+  })
+})
