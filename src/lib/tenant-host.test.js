@@ -73,3 +73,59 @@ describe('tenant-host (W1.L1)', () => {
     expect(await resolveCustomerBaseUrl(db, 'loc-a1')).toBe('https://crm.repset.ie')
   })
 })
+
+// EVENTSHARE.1 — the same rule for a whole organisation at once (the sitemap).
+describe('customerHostsForOrg', () => {
+  it('maps each location to its customer host by the resolver\'s own rule', async () => {
+    const { customerHostsForOrg } = await import('./tenant-host')
+    const { createFakeDb } = await import('../../tests/helpers/fake-db.js')
+    const db = createFakeDb({ tables: {
+      organizations: [{ id: 'org-a', slug: 'gym-a' }],
+      tenant_domains: [
+        { id: 'd1', hostname: 'north.gym-a.example.test', organization_id: 'org-a', source: 'custom', active: true, location_id: 'loc-a2' },
+        { id: 'd2', hostname: 'old.gym-a.example.test', organization_id: 'org-a', source: 'custom', active: false, location_id: null },
+        { id: 'd3', hostname: 'www.gym-b.example.test', organization_id: 'org-b', source: 'custom', active: true, location_id: null },
+      ],
+    } })
+    expect([...await customerHostsForOrg(db, 'org-a', ['loc-a1', 'loc-a2'])]).toEqual([
+      ['loc-a1', 'gym-a.repset.ie'], // no row of its own: the organisation's platform host
+      ['loc-a2', 'north.gym-a.example.test'],
+    ])
+  })
+  it('throws when a read fails, and never guesses a host', async () => {
+    const { customerHostsForOrg } = await import('./tenant-host')
+    const { createFakeDb } = await import('../../tests/helpers/fake-db.js')
+    const db = createFakeDb({ tables: { tenant_domains: [] }, errors: { tenant_domains: { select: { message: 'boom' } } } })
+    await expect(customerHostsForOrg(db, 'org-a', ['loc-a1'])).rejects.toThrow(/read failed/)
+  })
+})
+
+// EVENTSHARE.2 — two active whole-org domains: the oldest decides, on every read.
+describe('two active whole-organisation domains', () => {
+  const tables = () => ({
+    organizations: [{ id: 'org-a', slug: 'gym-a' }],
+    locations: [{ id: 'loc-a1', organization_id: 'org-a' }],
+    tenant_domains: [
+      { id: 'd-new', hostname: 'new.gym-a.example.test', organization_id: 'org-a', source: 'custom', active: true, location_id: null, created_at: '2026-06-01T00:00:00+00:00' },
+      { id: 'd-old', hostname: 'old.gym-a.example.test', organization_id: 'org-a', source: 'custom', active: true, location_id: null, created_at: '2026-01-01T00:00:00+00:00' },
+      { id: 'd-b', hostname: 'same-day-b.gym-a.example.test', organization_id: 'org-a', source: 'custom', active: false, location_id: null, created_at: '2025-01-01T00:00:00+00:00' },
+    ],
+  })
+  it('the canonical resolver and the sitemap resolver pick the same, oldest, domain', async () => {
+    const { customerHostsForOrg } = await import('./tenant-host')
+    const { createFakeDb } = await import('../../tests/helpers/fake-db.js')
+    _resetTenantHostCache()
+    expect(await resolveCustomerBaseUrl(createFakeDb({ tables: tables() }), 'loc-a1')).toBe('https://old.gym-a.example.test')
+    expect((await customerHostsForOrg(createFakeDb({ tables: tables() }), 'org-a', ['loc-a1'])).get('loc-a1')).toBe('old.gym-a.example.test')
+  })
+  it('rows made at the same moment are decided by id', async () => {
+    const { createFakeDb } = await import('../../tests/helpers/fake-db.js')
+    const t = tables()
+    t.tenant_domains = [
+      { id: 'd-2', hostname: 'two.gym-a.example.test', organization_id: 'org-a', source: 'custom', active: true, location_id: null, created_at: '2026-01-01T00:00:00+00:00' },
+      { id: 'd-1', hostname: 'one.gym-a.example.test', organization_id: 'org-a', source: 'custom', active: true, location_id: null, created_at: '2026-01-01T00:00:00+00:00' },
+    ]
+    _resetTenantHostCache()
+    expect(await resolveCustomerBaseUrl(createFakeDb({ tables: t }), 'loc-a1')).toBe('https://one.gym-a.example.test')
+  })
+})

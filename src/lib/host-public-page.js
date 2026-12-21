@@ -47,7 +47,9 @@ export function hostPageEvents(rows, today) {
   return orderEventsForBrowse(rows, today).upcoming
 }
 
-/** Social previews for either host page. `path` is the full public page URL;
+/** Social previews for either host page. `path` is the full public page URL
+ * on the tenant's customer host (EVENTSHARE.1: it is the canonical address
+ * too, so a page reached on another host still names its one address);
  * `page` is 'events' or 'join'; events arrive upcoming and nearest-first.
  */
 export function hostPageMetadata({ host, events, orgName, path, page }) {
@@ -63,6 +65,7 @@ export function hostPageMetadata({ host, events, orgName, path, page }) {
   return {
     title,
     description,
+    alternates: { canonical: path },
     openGraph: {
       title,
       description,

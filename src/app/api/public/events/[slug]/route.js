@@ -5,7 +5,7 @@
 // info sidebar. Mirrors the shape of /api/public/events/[slug].
 
 import { NextResponse } from 'next/server'
-import { resolvePricingTiers, loadSoldByTier, publicPricing } from '@/lib/pricing-tiers'
+import { loadPublicPricing } from '@/lib/pricing-tiers'
 import { eventCalendarLinks } from '@/lib/event-calendar-links'
 import { zoneOfLocation } from '@/lib/location-time'
 import { bookingWindow } from '@/lib/event-booking-window'
@@ -213,7 +213,9 @@ export async function GET(request, props) {
       // Only the number leaves: the host row itself is stripped above.
       booking_fee_cents_per_ticket: bookingFeeCentsPerTicket(data.host) || null,
       organization_name: organizationName,
-      pricing: await buildPublicPricing(db, data, now),
+      // TIERS.1 — the buyer's view of the tiers: the tier one person gets now,
+      // what follows, the group price; never a count.
+      pricing: await loadPublicPricing(db, data, now),
       calendar: await buildPublicCalendar(db, data),
     },
   })
@@ -236,20 +238,6 @@ async function buildPublicCalendar(db, race) {
     logWarn('public-event', 'calendar links unavailable', { err, eventId: race.id })
   }
   return { by_wave }
-}
-
-// TIERS.1 — the buyer's view of the tiers: the tier one person gets now, what
-// follows, the group price; never a count. A failed sold-count read shows the
-// base price (logged), never a failed page: the booking itself re-resolves
-// with the count and refuses to price blind.
-async function buildPublicPricing(db, race, nowMs) {
-  if (resolvePricingTiers(race).length === 0) return publicPricing({ race, nowMs, soldByTier: {} })
-  const sold = await loadSoldByTier(db, { eventId: race.id, race, nowMs })
-  if (!sold.ok) {
-    logWarn('public-event', 'tier sold-count unreadable; showing the base price', { eventId: race.id })
-    return { base_cents: race.non_member_fee_cents ?? null, current: null, next: null, group: null, prices_by_headcount: null }
-  }
-  return publicPricing({ race, nowMs, soldByTier: sold.soldByTier })
 }
 
 // CHARITY.4 — the donor-facing charity block, or null when the event has not

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { placeToken, dateToken, timeToken, eventSlug, shouldRederiveSlug, uniqueEventSlug, redirectTargetForSlug, RESERVED_EVENT_SLUGS } from './event-slug'
+import { placeToken, dateToken, timeToken, eventSlug, shouldRederiveSlug, uniqueEventSlug, RESERVED_EVENT_SLUGS } from './event-slug'
 
 describe('placeToken', () => {
   it('strips UN1T and bracketed text and keeps the first word, lowercase', () => {
@@ -128,27 +128,6 @@ describe('uniqueEventSlug', () => {
   })
   it('treats a read error as taken (never hands back a slug it could not check)', async () => {
     expect(await uniqueEventSlug(fakeDb({ failFirst: true }), 'x')).toBe('x-2')
-  })
-})
-
-describe('redirectTargetForSlug', () => {
-  const db = () => fakeDb({
-    live: [{ id: 'a', slug: 'hatch-oct18-1230' }],
-    aliases: [{ old_slug: 'pride-training-club-4', race_event_id: 'a' }, { old_slug: 'orphan', race_event_id: 'gone' }],
-  })
-  it('is null for a live slug (live always wins)', async () => {
-    expect(await redirectTargetForSlug(db(), 'hatch-oct18-1230')).toBeNull()
-  })
-  it('returns the live slug for a retired alias', async () => {
-    expect(await redirectTargetForSlug(db(), 'pride-training-club-4')).toBe('hatch-oct18-1230')
-  })
-  it('is null for an unknown slug and for an alias whose event is gone', async () => {
-    expect(await redirectTargetForSlug(db(), 'nope')).toBeNull()
-    expect(await redirectTargetForSlug(db(), 'orphan')).toBeNull()
-  })
-  it('is null when the lookup fails (the page renders as before)', async () => {
-    expect(await redirectTargetForSlug(fakeDb({ failFirst: true }), 'pride-training-club-4')).toBeNull()
-    expect(await redirectTargetForSlug({ from: () => { throw new Error('down') } }, 'x')).toBeNull()
   })
 })
 

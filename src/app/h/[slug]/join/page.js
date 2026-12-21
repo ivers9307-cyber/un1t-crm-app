@@ -15,7 +15,7 @@
 
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { headers } from 'next/headers'
+import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
 import { createServerClient } from '@/lib/supabase'
 import HostListSignup from '@/components/HostListSignup'
 import { poppinsBody as poppins } from '@/fonts/poppins'
@@ -68,9 +68,9 @@ export async function generateMetadata(props) {
       logWarn('host-public-metadata', 'event heroes unreadable; using host branding', { err, hostId: host.id })
     }
     const orgName = await getOrgBrandName(db, host.organization_id)
-    const requestHeaders = await headers()
-    const origin = `${requestHeaders.get('x-forwarded-proto') || 'https'}://${requestHeaders.get('host')}`
-    const path = new URL(`/h/${encodeURIComponent(params.slug)}/join`, origin).href
+    // EVENTSHARE.1 — the page's one address is on the tenant's customer host
+    // (the host's anchor studio's), whichever host this request came in on.
+    const path = `${await resolveCustomerBaseUrl(db, host.anchor_location_id || null)}/h/${encodeURIComponent(params.slug)}/join`
     return hostPageMetadata({ host, events, orgName, path, page: 'join' })
   } catch {
     return {}

@@ -111,26 +111,6 @@ export async function uniqueEventSlug(db, base, { excludeId = null } = {}) {
   return `${base}-${Date.now()}`
 }
 
-/**
- * Where should /event/[slug] send a visitor? `null` when the slug is live
- * (or unknown, or the lookup failed — the page then renders as before and
- * the widget shows its own not-found); the LIVE slug when `slug` is a
- * retired alias of a renamed event. Live always wins over an alias.
- */
-export async function redirectTargetForSlug(db, slug) {
-  try {
-    // .maybeSingle(): slug is unique (mig 451); 0 rows means "not live".
-    const live = await db.from('race_events').select('id').eq('slug', slug).maybeSingle()
-    if (live.error || live.data) return null
-    // .maybeSingle(): old_slug is the primary key.
-    const alias = await db
-      .from('race_event_slug_aliases')
-      .select('race_events:race_event_id ( slug )')
-      .eq('old_slug', slug)
-      .maybeSingle()
-    const target = alias.data?.race_events?.slug
-    return target && target !== slug ? target : null
-  } catch {
-    return null
-  }
-}
+// EVENTSHARE.1 — where /event/[slug] sends a visitor who arrives on a
+// retired slug is decided by `loadSharedEvent` (src/lib/event-share.js),
+// which answers live, alias, missing or "could not read" in one place.
