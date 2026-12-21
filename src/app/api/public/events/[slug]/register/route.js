@@ -5,7 +5,8 @@
 //
 // Flow (mig 084 update — adds member validation + payment kickoff):
 //   1. Validate body shape
-//   2. Look up race by slug; check it's active + within registration window
+//   2. Look up race by slug; check it's active + within registration window;
+//      judge the phone by the event's own rule (EVENTFORM.1: required or not)
 //   3. Validate team_size against allowed_team_sizes
 //   4. Wave validation (mig 083) + per-wave capacity check
 //   5. Find-or-create the captain contact
@@ -39,12 +40,12 @@ import { createServerClient } from '@/lib/supabase'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
 import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { validateBody } from '@/lib/validate'
-import { validateTeamRoster, computeTeamPricing } from '@/lib/member-validation'
-import { applyTierPricing } from '@/lib/pricing-tiers'
+import { validateEntryRoster, priceEntryRoster, judgeEntryPromo } from '@/lib/event-entry-pricing'
+import { eventPhoneRequired, judgeEntryPhone } from '@/lib/event-entry-phone'
 import { resolveCharitySettings } from '@/lib/charity-donations'
-import { resolveEntryAmountSettings, validateEntryAmount, priceRaceAtChosenAmount } from '@/lib/charity-entry-amount'
+import { resolveEntryAmountSettings, validateEntryAmount } from '@/lib/charity-entry-amount'
 import { resolveRegistrationQuestions, validateAnswers } from '@/lib/registration-questions'
-import { normalizeCode, computeDiscountCents, promoCodeError, claimPromoRedemption, releasePromoRedemption, entryEverPaid, releasePromoForDeletedEntry } from '@/lib/promo-codes'
+import { claimPromoRedemption, releasePromoRedemption, entryEverPaid, releasePromoForDeletedEntry } from '@/lib/promo-codes'
 import { createRacePayment, refreshRacePaymentFromProvider } from '@/lib/race-payments'
 import { sendRaceConfirmations } from '@/lib/race-confirmations'
 import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
@@ -76,15 +77,12 @@ const RegisterSchema = z.object({
   wave_id: z.string().uuid().optional(),
   captain_name: z.string().trim().min(1).max(200),
   captain_email: z.string().email().max(320),
-  // Phone is REQUIRED for event signups (operator follow-up / race-day
-  // contact). Trim, require >= 7 digits so an empty or junk value is
-  // rejected even if the client check is bypassed.
-  captain_phone: z
-    .string()
-    .trim()
-    .min(1, 'Phone number is required')
-    .max(50)
-    .refine((v) => v.replace(/\D/g, '').length >= 7, 'Enter a valid phone number'),
+  // EVENTFORM.1 — whether a phone is REQUIRED is the event's own setting
+  // (race_events.phone_required, mig 920), so the schema only bounds it; the
+  // handler judges it once the event is read (judgeEntryPhone: a phone that
+  // is given needs >= 7 digits either way, so a junk value is rejected even
+  // if the client check is bypassed).
+  captain_phone: z.string().trim().max(50).nullable().optional(),
   members: z.array(z.object({
     name: z.string().trim().min(1).max(200),
     email: z.string().email().max(320).nullable().optional(),
@@ -259,7 +257,7 @@ export async function POST(request, props) {
       registration_opens_at, registration_closes_at, active, status,
       member_pricing_enabled, member_fee_cents, non_member_fee_cents,
       members_only, payment_currency, create_in_glofox, host_id, find_team, entry_policy, pricing_tiers, registration_questions,
-      charity_enabled, charity,
+      charity_enabled, charity, phone_required,
       waves:race_waves ( id, start_time, capacity, label ),
       locations:location_id ( timezone )
     `)
@@ -277,6 +275,18 @@ export async function POST(request, props) {
   if (!race || !eventIsPublic(race)) {
     return NextResponse.json({ success: false, error: 'Race not found' }, { status: 404 })
   }
+
+  // EVENTFORM.1 — the phone, by the event's own rule. Judged before anything
+  // is written; `captainPhone` (the trimmed number, or null when the event
+  // does not require one and none was given) is the only phone used below.
+  const judgedPhone = judgeEntryPhone(body.captain_phone, { required: eventPhoneRequired(race) })
+  if (!judgedPhone.ok) {
+    return NextResponse.json({
+      success: false, error: judgedPhone.error, code: 'invalid_phone',
+      issues: [{ path: 'captain_phone', message: judgedPhone.error }],
+    }, { status: 400 })
+  }
+  const captainPhone = judgedPhone.phone
 
   // HOST-MASTER.4 — third-party host events place/match contacts at the org
   // MASTER location (Stillorgan), exempt-on-create; internal events unchanged.
@@ -352,7 +362,7 @@ export async function POST(request, props) {
   if (race.kind === 'lead_gen') {
     const leadName = (body.captain_name || '').trim()
     const leadEmail = body.captain_email.toLowerCase().trim()
-    const leadPhone = (body.captain_phone || '').trim()
+    const leadPhone = captainPhone
 
     const contactId = await findOrCreateRaceContact({
       db, locationId: contactLocationId, email: leadEmail, name: leadName, phone: leadPhone,
@@ -576,7 +586,7 @@ export async function POST(request, props) {
     locationId: contactLocationId,
     email: captainEmail,
     name: body.captain_name,
-    phone: body.captain_phone || null,
+    phone: captainPhone,
     insertFields: contactInsertFields,
   })
   if (!captainContactId) {
@@ -819,24 +829,10 @@ export async function POST(request, props) {
     })),
   ]
 
-  let validatedRoster
   // CHARITYENTRY.1 — a chosen amount has no member rate, so only a
-  // members_only event still needs the lookup.
-  if ((race.member_pricing_enabled && chosenEntryCents == null) || race.members_only) {
-    validatedRoster = await validateTeamRoster({
-      db,
-      members: fullRoster,
-      locationId: race.location_id,
-    })
-  } else {
-    validatedRoster = fullRoster.map((m) => ({
-      name: m.name,
-      email: m.email,
-      is_member: false,
-      member_contact_id: null,
-      status: 'not_applicable',
-    }))
-  }
+  // members_only event still needs the lookup (validateEntryRoster, shared
+  // with the promo preview).
+  const validatedRoster = await validateEntryRoster(db, { race, roster: fullRoster, chosenEntryCents })
 
   // members_only gate. Reject if any team member couldn't be verified.
   if (race.members_only) {
@@ -872,18 +868,15 @@ export async function POST(request, props) {
   // TIERS.1 — the tier this entry gets (early bird, capacity tier, group
   // price) replaces the non-member fee before the breakdown. A failed tier
   // read never prices blind: 503, nothing inserted.
-  const priced = await applyTierPricing(db, { race, headcount: validatedRoster.length })
+  // Pricing breakdown (priceEntryRoster, shared with the promo preview).
+  // CHARITYENTRY.1 — a chosen amount replaces the tier/member price outright.
+  const priced = await priceEntryRoster(db, { race, validatedRoster, chosenEntryCents })
   if (!priced.ok) {
     if (findTeam) await discardSoloTeam(db, teamId) // FINDTEAM.9
     return NextResponse.json({ success: false, error: 'Pricing is unavailable right now. Please try again in a moment.', code: 'pricing_unavailable' }, { status: 503 })
   }
-  // Pricing breakdown.
-  // CHARITYENTRY.1 — a chosen amount replaces the tier/member price outright.
-  const pricing = computeTeamPricing({
-    validatedRoster,
-    race: chosenEntryCents != null ? priceRaceAtChosenAmount(priced.race, chosenEntryCents) : priced.race,
-  })
-  const appliedTier = chosenEntryCents != null ? null : priced.tier
+  const pricing = priced.pricing
+  const appliedTier = priced.tier
 
   // ── Promo code (EVENTS-PROMO.1) ──────────────────────────────────────────
   // Applied to the ticket amount BEFORE the per-ticket booking fee. A bad code
@@ -893,29 +886,17 @@ export async function POST(request, props) {
   // early refusal, the claim is what holds the limit. Note: a 100%-off /
   // free-total code makes the booking fully free (no booking fee) via the
   // existing amount<=0 path.
-  let appliedPromo = null
-  let promoDiscountCents = 0
-  const rawPromo = normalizeCode(body.promo_code)
-  if (rawPromo) {
-    // Exact match on the normalized (uppercased) code — never ILIKE with raw
-    // customer input (a '%' would wildcard-match any code).
-    const { data: code } = await db
-      .from('promo_codes')
-      .select('id, event_id, discount_type, discount_value, max_redemptions, redeemed_count, member_only, expires_at, active')
-      .eq('location_id', race.location_id)
-      .eq('code', rawPromo)
-      .maybeSingle()
-    const err = code
-      ? promoCodeError(code, { eventId: race.id, isMemberOrder: (pricing.member_count || 0) > 0 })
-      : 'That code isn’t valid.'
-    if (err) {
-      if (findTeam) await discardSoloTeam(db, teamId) // FINDTEAM.9
-      return NextResponse.json({ success: false, error: err, code: 'invalid_promo_code' }, { status: 400 })
-    }
-    promoDiscountCents = computeDiscountCents(code, pricing.total_cents)
-    pricing.total_cents = Math.max(0, pricing.total_cents - promoDiscountCents)
-    appliedPromo = code
+  // The read and the judgement are judgeEntryPromo (exact match on the
+  // normalised code; never a pattern match on customer input), the same call
+  // the page's promo preview makes.
+  const judgedPromo = await judgeEntryPromo(db, { race, promoCode: body.promo_code, pricing })
+  if (!judgedPromo.ok) {
+    if (findTeam) await discardSoloTeam(db, teamId) // FINDTEAM.9
+    return NextResponse.json({ success: false, error: judgedPromo.error, code: 'invalid_promo_code' }, { status: 400 })
   }
+  const appliedPromo = judgedPromo.code
+  const promoDiscountCents = judgedPromo.discountCents
+  if (appliedPromo) pricing.total_cents = judgedPromo.totalCents
 
   // Refresh team_members for THIS registration's roster, stamping
   // member-validation results AND contact_id linkage (mig 086).
@@ -1049,7 +1030,7 @@ export async function POST(request, props) {
       captain: {
         name: body.captain_name,
         email: captainEmail,
-        phone: body.captain_phone || null,
+        phone: captainPhone,
       },
       pricing,
       returnUrl,

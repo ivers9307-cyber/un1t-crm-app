@@ -38,6 +38,7 @@ import { tierPriceLabel, groupPriceLabel, effectiveNonMemberFee } from '@/lib/pr
 import { resolveRegistrationQuestions, validateAnswers } from '@/lib/registration-questions'
 import { rememberEventAttribution, readEventAttribution } from '@/lib/event-attribution'
 import { eurosToCents, validateEntryAmount } from '@/lib/charity-entry-amount'
+import { judgeEntryPhone } from '@/lib/event-entry-phone'
 import EventWaitlistForm from './EventWaitlistForm.jsx'
 import DonateCard, { CharityRaisedStrip, DonateJumpLink, OrDivider } from './DonateCard.jsx'
 import RaffleBuyCard from './RaffleBuyCard.jsx'
@@ -61,6 +62,12 @@ const ordinal = (n) => `${n}${n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`
 // replaces a stale one, or says the team is already registered.
 const SUBMIT_NETWORK_ERROR = 'We could not reach the server. Check your connection and try again.'
 
+// EVENTFORM.1 — room under the page for the mobile sticky action bar: its own
+// height (7rem covers the bar) plus the phone's home-indicator inset, which
+// the bar adds to its own padding. Without the inset the bar covered the last
+// of the form (the bot check, the submit button) on a phone with one.
+const STICKY_BAR_CLEARANCE = 'pb-[calc(7rem+env(safe-area-inset-bottom))]'
+
 // EVENTFEE.1 — the booking fee a hosted event's checkout adds per ticket. The
 // same words for every kind; "Entry" and "Booking fee" match the payment step.
 const BOOKING_FEE_COPY = {
@@ -68,6 +75,44 @@ const BOOKING_FEE_COPY = {
   row: (fee) => `Plus a ${fee} booking fee per ticket on a paid booking`,
   entryLabel: 'Entry',
   feeLabel: (seats, fee) => (seats > 1 ? `Booking fee (${seats} × ${fee})` : 'Booking fee'),
+}
+
+// EVENTFORM.1 — the buyer fields' words. The fields keep their placeholder
+// look; `label` is what a screen reader (and the browser's autofill) is told.
+// Phone is required or optional by the event's own setting (phone_required).
+const FIELD_COPY = {
+  teamName: 'Team name',
+  name: { label: 'Your name', placeholder: 'Your name *' },
+  email: { label: 'Your email', placeholder: 'Your email *' },
+  phone: {
+    label: (required) => (required ? 'Your phone' : 'Your phone (optional)'),
+    placeholder: (required) => (required ? 'Your phone *' : 'Your phone (optional)'),
+  },
+  // n = the person's place on the roster (the registrant is 1).
+  memberName: (kind, n) => (kind === 'race' ? `${ordinal(n)} name` : `Attendee ${n} name`),
+  memberEmail: (kind, n) => (kind === 'race' ? `${ordinal(n)} email` : `Attendee ${n} email`),
+}
+
+// EVENTFORM.1 — the promo code's Apply button. The server's own sentences
+// (a refusal, a spent budget) are shown as sent; these are the page's.
+const PROMO_COPY = {
+  label: 'Promo code',
+  placeholder: 'Have a code? Enter it here',
+  apply: 'Apply',
+  checking: 'Checking…',
+  discountLabel: 'Promo code',
+  applied: (off, total) => `Code applied: ${off} off. ${total}`,
+  newTotal: (total) => `New total ${total}.`,
+  nothingToPay: 'Nothing to pay.',
+  refused: "This code can't be used for this booking",
+  // A live unpaid booking was resumed: the register route hands back its
+  // payment as it was first priced, before it reads any code. A lapsed unpaid
+  // booking is cleared and re-priced on the next attempt (ENTRYPOLICY.1), so
+  // "book again once it has lapsed" is true.
+  resumedTitle: 'You already have an unpaid booking for this event',
+  resumedBody: 'It is still at its original price: the promo code was not applied to it. You can pay for it now, or leave it unpaid until it lapses and then book again with the code.',
+  resumedContinue: 'Continue to payment',
+  unreachable: 'We could not check that code just now. You can still book: the code is checked again when you do.',
 }
 
 // CHARITY.8 — a redirect checkout returns to /event/<slug>?donation=<id>
@@ -131,7 +176,9 @@ function QuestionField({ q, fieldKey, value, onChange, error, inputCls, errCls }
 }
 
 export default function RaceSignupWidget({ slug, embedded = false }) {
-  const turnstile = useTurnstile()
+  // EVENTFORM.1 — inline: the check sits in the form above the submit button,
+  // never in the corner the mobile sticky bar covers.
+  const { headers: turnstileHeaders, attachSlot: attachTurnstileSlot } = useTurnstile({ inline: true })
   // When embedded in a cross-site iframe, post-submit navigation must
   // break OUT of the iframe (otherwise the confirmation / payment page
   // renders trapped inside the embed). go() targets the top window when
@@ -192,11 +239,19 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
   const [fieldErrors, setFieldErrors] = useState({})
 
   // EVENTS-PROMO.1 — optional discount code. Validated + applied
-  // server-side at /register; the discounted total shows at the payment
-  // step (no live preview here by design). `promoError` surfaces a 400
-  // invalid_promo_code inline so the customer can fix + retry.
+  // server-side at /register, which stays the judge. `promoError` surfaces a
+  // 400 invalid_promo_code inline so the customer can fix + retry.
+  // EVENTFORM.1 — Apply asks the read-only promo-check route what the code
+  // would take off and keeps the answer with the booking it was given for
+  // (`key`): a different code, seat count, email or entry amount is a
+  // different booking, so the answer stops counting without being cleared.
   const [promoCode, setPromoCode] = useState('')
   const [promoError, setPromoError] = useState(null)
+  const [promoApplied, setPromoApplied] = useState(null)
+  const [promoChecking, setPromoChecking] = useState(false)
+  // The payment of a resumed unpaid booking the buyer has not been sent to
+  // yet, because they had a code in the field that is not on it.
+  const [resumedPaymentId, setResumedPaymentId] = useState(null)
   // CHARITYENTRY.1 — the per-person amount typed on a choose-your-amount
   // charity day. null = untouched, so the box shows the suggested amount.
   const [entryAmountText, setEntryAmountText] = useState(null)
@@ -422,12 +477,64 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
   const isLeadGen = kind === 'lead_gen'
   // FINDTEAM.4 — offered on races only; the server already omits the block elsewhere.
   const findTeamEnabled = kind === 'race' && !!race?.find_team?.enabled
+  // EVENTFORM.1 — the event's own setting; only an explicit false is optional.
+  const phoneRequired = race?.phone_required !== false
+
+  // EVENTFORM.1 — the booking a promo answer was given for. The answer counts
+  // only while every part of this still reads the same.
+  const promoKey = JSON.stringify([
+    promoCode.trim().toUpperCase(), findTeam, teamSize, liveRoster.map((m) => m.email), chosenEntryCents,
+  ])
+  const promo = promoApplied && promoApplied.key === promoKey ? promoApplied : null
+
+  // One guard for the Apply button and for Enter in the field.
+  const canApply = !!promoCode.trim() && !promoChecking && !amountPending
+
+  async function applyPromo() {
+    const code = promoCode.trim()
+    if (!canApply) return
+    const key = promoKey
+    setPromoError(null)
+    setPromoApplied(null)
+    setPromoChecking(true)
+    let res
+    let json
+    try {
+      res = await fetch(`/api/public/events/${slug}/promo-check`, {
+        method: 'POST',
+        // Its own bot-check token: one is single use, and the submit asks for
+        // the next (useTurnstile resets the widget each time one is taken).
+        headers: { 'Content-Type': 'application/json', ...(await turnstileHeaders()) },
+        body: JSON.stringify({
+          promo_code: code,
+          ...(findTeam ? { find_team: true } : { team_size: teamSize }),
+          emails: liveRoster.map((m) => (validateEmail(m.email) ? m.email : null)),
+          ...(entryAmount && chosenEntryCents ? { entry_amount_cents: chosenEntryCents } : {}),
+        }),
+      })
+      json = await res.json()
+    } catch {
+      setPromoError(PROMO_COPY.unreachable)
+      return
+    } finally {
+      setPromoChecking(false)
+    }
+    if (res.ok && json?.success && json.data?.applies) {
+      setPromoApplied({ key, ...json.data })
+      return
+    }
+    // A judged "no" carries the server's one sentence; a spent budget its own.
+    if (res.ok && json?.success) setPromoError(json.data?.message || PROMO_COPY.refused)
+    else if (res.status === 429 && json?.error) setPromoError(json.error)
+    else setPromoError(PROMO_COPY.unreachable)
+  }
 
   async function handleSubmit(e) {
     e.preventDefault()
     setSubmitError(null)
     setFieldErrors({})
     setPromoError(null)
+    setResumedPaymentId(null)
 
     const errors = {}
     // Team name required only for races. Non-race kinds synthesise
@@ -437,8 +544,10 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
     if (!copy.isLeadGen && !waveId) errors.wave_id = copy.showWavePicker ? 'Pick a wave' : (race?.waves?.length || 0) > 1 ? 'Pick a time' : 'No time slot available'
     if (!captainName.trim()) errors.captain_name = 'Your name is required'
     if (!validateEmail(captainEmail)) errors.captain_email = 'Valid email required'
-    if (!captainPhone.trim()) errors.captain_phone = 'Phone number is required'
-    else if (captainPhone.replace(/\D/g, '').length < 7) errors.captain_phone = 'Enter a valid phone number'
+    // EVENTFORM.1 — the rule the server holds: required or not by the event's
+    // setting, and a number that is given must look like one either way.
+    const judgedPhone = judgeEntryPhone(captainPhone, { required: phoneRequired })
+    if (!judgedPhone.ok) errors.captain_phone = judgedPhone.error
     members.forEach((m, i) => {
       if (!m.name.trim()) errors[`member_${i}_name`] = 'Name required'
       if (m.email && !validateEmail(m.email)) errors[`member_${i}_email`] = 'Invalid email'
@@ -489,7 +598,7 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
     try {
       res = await fetch(`/api/public/events/${slug}/register`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(await turnstile.headers()) },
+        headers: { 'Content-Type': 'application/json', ...(await turnstileHeaders()) },
         body: JSON.stringify({
           // FINDTEAM.4 — a solo entry sends find_team and no team_name, team_size
           // or members: the server forces size 1 and names the team itself.
@@ -499,7 +608,7 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
           ...(waveId ? { wave_id: waveId } : {}),
           captain_name: captainName.trim(),
           captain_email: captainEmail.trim().toLowerCase(),
-          captain_phone: captainPhone.trim(),
+          ...(captainPhone.trim() ? { captain_phone: captainPhone.trim() } : {}),
           ...(findTeam ? {} : {
             members: members.map((m) => ({
               name: m.name.trim(),
@@ -531,11 +640,14 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
       // promo field so the customer can fix it + retry, not as a generic
       // registration failure.
       if (res.status === 400 && json.code === 'invalid_promo_code') {
+        // The preview no longer stands: the total, the breakdown and both
+        // buttons go back to the price without it.
+        setPromoApplied(null)
         setPromoError(json.error || 'That code isn’t valid.')
         return
       }
       // QUESTIONS.1 — the server's answer issues land on their fields.
-      if (res.status === 400 && (json.code === 'invalid_answers' || json.code === 'invalid_entry_amount') && Array.isArray(json.issues)) {
+      if (res.status === 400 && (json.code === 'invalid_answers' || json.code === 'invalid_entry_amount' || json.code === 'invalid_phone') && Array.isArray(json.issues)) {
         setFieldErrors(Object.fromEntries(json.issues.map((i) => [i.path, i.message])))
         return
       }
@@ -544,6 +656,13 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
     }
 
     const payment = json.data?.payment
+    // A resumed unpaid booking carries no code. With one in the field, say so
+    // instead of landing the buyer on the old price without a word.
+    if (payment?.resumed && payment.id && promoCode.trim()) {
+      setPromoApplied(null)
+      setResumedPaymentId(payment.id)
+      return
+    }
     if (payment?.free) {
       go(`/event/${slug}/confirmed?registration=${json.data.registration_id}`)
     } else if (payment?.id) {
@@ -677,13 +796,20 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
 
   // Dynamic submit label — identical logic to the pre-reskin button;
   // shared by the desktop submit and the mobile sticky action bar.
+  // EVENTFORM.1 — with a code applied the figures are the promo-check route's
+  // own (entry less the discount, the fee on a paid order, none when the
+  // total reaches zero); without one, the page's as before.
+  const shownEntryCents = promo ? promo.entry_cents : totalCents
+  const shownFeeCents = promo ? promo.booking_fee_cents : bookingFeeCents
+  const shownPayableCents = promo ? promo.payable_cents : payableCents
+  const somethingToPay = promo ? promo.payable_cents > 0 : totalCents > 0
   const submitLabel = submitting
     ? 'Submitting…'
-    : totalCents > 0 && !ratePending && !amountPending
-      ? copy.submitPaidLabel(fmtMoney(payableCents))
+    : somethingToPay && !ratePending && !amountPending
+      ? copy.submitPaidLabel(fmtMoney(shownPayableCents))
       : copy.submitFreeLabel
 
-  const liveTotalLabel = ratePending || amountPending ? '—' : totalCents > 0 ? fmtMoney(payableCents) : 'Free'
+  const liveTotalLabel = ratePending || amountPending ? '—' : somethingToPay ? fmtMoney(shownPayableCents) : 'Free'
   // EVENTFEE.1 — the fee named beside the price: inline on the plain
   // "per person" line, its own row under the member, tier and entry-amount lines.
   const feeNoteInline = feePerTicketCents > 0 && !entryAmount && !tierPricing && !memberPricing && nonMemberFeeCents > 0
@@ -700,6 +826,15 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
   // Stable per-slug form id so the fixed mobile action bar (rendered
   // outside the <form>) can submit it via the `form` attribute.
   const formId = `event-signup-form-${slug}`
+  // EVENTFORM.1 — a field's id, its error's id, and the two attributes that
+  // tie an error to its field for a screen reader.
+  const fid = (key) => `${formId}-${key}`
+  const errProps = (key) => (fieldErrors[key]
+    ? { 'aria-invalid': true, 'aria-describedby': `${fid(key)}-error` }
+    : {})
+  const fieldError = (key) => (fieldErrors[key]
+    ? <p id={`${fid(key)}-error`} className={errCls}>{fieldErrors[key]}</p>
+    : null)
 
   // CHARITY.8 — donations on: the side-by-side page. Never in the embed.
   const charityOn = !embedded && !!race.charity?.enabled
@@ -842,16 +977,25 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
             </div>
           )}
           {/* EVENTFEE.1 — what the total is made of, as the payment step itemises it. */}
-          {!ratePending && !amountPending && bookingFeeCents > 0 && (
+          {/* EVENTFORM.1 — an applied code is its own line between the two. */}
+          {!ratePending && !amountPending && (shownFeeCents > 0 || promo) && (
             <div className="text-[12px] text-white/55 mt-3 space-y-1">
               <div className="flex items-baseline justify-between gap-3">
                 <span>{BOOKING_FEE_COPY.entryLabel}</span>
-                <span className="tabular-nums">{fmtMoney(totalCents)}</span>
+                <span className="tabular-nums">{fmtMoney(shownEntryCents)}</span>
               </div>
-              <div className="flex items-baseline justify-between gap-3">
-                <span>{BOOKING_FEE_COPY.feeLabel(memberCount + nonMemberCount, fmtMoney(feePerTicketCents))}</span>
-                <span className="tabular-nums">{fmtMoney(bookingFeeCents)}</span>
-              </div>
+              {promo && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <span>{PROMO_COPY.discountLabel}</span>
+                  <span className="tabular-nums">−{fmtMoney(promo.discount_cents)}</span>
+                </div>
+              )}
+              {shownFeeCents > 0 && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <span>{BOOKING_FEE_COPY.feeLabel(memberCount + nonMemberCount, fmtMoney(feePerTicketCents))}</span>
+                  <span className="tabular-nums">{fmtMoney(shownFeeCents)}</span>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -920,8 +1064,8 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
               the event has 2+ times (EVENT-MULTITIME.1) — a single
               time is auto-selected and shown in the details block. */}
           {pickerWaves.length > 0 && (
-            <div>
-              <label className={labelCls}>{copy.showWavePicker ? 'Pick your wave *' : 'Choose your time *'}</label>
+            <div role="group" aria-labelledby={fid('wave-label')} aria-describedby={fieldErrors.wave_id ? `${fid('wave_id')}-error` : undefined}>
+              <span id={fid('wave-label')} className={labelCls}>{copy.showWavePicker ? 'Pick your wave *' : 'Choose your time *'}</span>
               <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-3 gap-2">
                 {pickerWaves.map((w) => {
                   const full = !!w.is_full
@@ -961,7 +1105,7 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
                   More start times are released as these waves fill.
                 </p>
               )}
-              {fieldErrors.wave_id && <p className={errCls}>{fieldErrors.wave_id}</p>}
+              {fieldError('wave_id')}
             </div>
           )}
 
@@ -969,22 +1113,28 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
               team_name from the captain + group size on submit. */}
           {copy.showTeamName && !findTeam && (
             <div>
-              <label className={labelCls}>Team name *</label>
+              <label htmlFor={fid('team_name')} className={labelCls}>{FIELD_COPY.teamName} *</label>
               <input
+                id={fid('team_name')}
+                name="team-name"
                 type="text"
                 required
+                autoComplete="off"
+                autoCapitalize="words"
+                enterKeyHint="next"
                 value={teamName}
                 onChange={e => setTeamName(e.target.value)}
                 placeholder="The Iron Dogs"
                 className={inputCls(!!fieldErrors.team_name)}
+                {...errProps('team_name')}
               />
-              {fieldErrors.team_name && <p className={errCls}>{fieldErrors.team_name}</p>}
+              {fieldError('team_name')}
             </div>
           )}
 
           {((race.allowed_team_sizes || []).length > 1 || findTeamEnabled) && (
-            <div>
-              <label className={labelCls}>{copy.sizeLabel}</label>
+            <div role="group" aria-labelledby={fid('size-label')}>
+              <span id={fid('size-label')} className={labelCls}>{copy.sizeLabel}</span>
               <div className="flex flex-wrap gap-2">
                 {findTeamEnabled && (
                   <button
@@ -1031,20 +1181,39 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
           <div className="pt-4 border-t border-white/10">
             <div className={sectionEyebrow}>{copy.captainSectionLabel}</div>
             <div className="space-y-2.5">
+              {/* EVENTFORM.1 — the buyer's own details: labelled for a screen
+                  reader (the placeholder stays the visible prompt) and named
+                  for the browser's autofill and the phone's keyboard. */}
+              <label htmlFor={fid('captain_name')} className="sr-only">{FIELD_COPY.name.label}</label>
               <input
+                id={fid('captain_name')}
+                name="name"
                 type="text"
                 required
-                placeholder="Your name *"
+                autoComplete="name"
+                autoCapitalize="words"
+                enterKeyHint="next"
+                placeholder={FIELD_COPY.name.placeholder}
                 value={captainName}
                 onChange={e => setCaptainName(e.target.value)}
                 className={inputCls(!!fieldErrors.captain_name)}
+                {...errProps('captain_name')}
               />
-              {fieldErrors.captain_name && <p className={errCls}>{fieldErrors.captain_name}</p>}
+              {fieldError('captain_name')}
               <div>
+                <label htmlFor={fid('captain_email')} className="sr-only">{FIELD_COPY.email.label}</label>
                 <input
+                  id={fid('captain_email')}
+                  name="email"
                   type="email"
+                  inputMode="email"
                   required
-                  placeholder="Your email *"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  placeholder={FIELD_COPY.email.placeholder}
                   value={captainEmail}
                   onChange={e => {
                     setCaptainEmail(e.target.value)
@@ -1052,6 +1221,7 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
                   }}
                   onBlur={() => scheduleMemberCheck(captainEmail)}
                   className={inputCls(!!fieldErrors.captain_email)}
+                  {...errProps('captain_email')}
                 />
                 <MemberStatusBadge
                   email={captainEmail}
@@ -1063,18 +1233,26 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
                   onRetry={() => scheduleMemberCheck(captainEmail)}
                   brand={race.organization_name || ''}
                 />
-                {fieldErrors.captain_email && <p className={errCls}>{fieldErrors.captain_email}</p>}
+                {fieldError('captain_email')}
               </div>
               <div>
+                {/* EVENTFORM.1 — required or optional by the event's setting. */}
+                <label htmlFor={fid('captain_phone')} className="sr-only">{FIELD_COPY.phone.label(phoneRequired)}</label>
                 <input
+                  id={fid('captain_phone')}
+                  name="tel"
                   type="tel"
-                  required
-                  placeholder="Your phone *"
+                  inputMode="tel"
+                  required={phoneRequired}
+                  autoComplete="tel"
+                  enterKeyHint="next"
+                  placeholder={FIELD_COPY.phone.placeholder(phoneRequired)}
                   value={captainPhone}
                   onChange={e => setCaptainPhone(e.target.value)}
                   className={inputCls(!!fieldErrors.captain_phone)}
+                  {...errProps('captain_phone')}
                 />
-                {fieldErrors.captain_phone && <p className={errCls}>{fieldErrors.captain_phone}</p>}
+                {fieldError('captain_phone')}
                 {/* QUESTIONS.1 — the captain's person questions, then the entry questions. */}
                 {personQuestions.map((q) => (
                   <QuestionField key={q.id} q={q} fieldKey={`member_0_${q.id}`} value={answers.people[0]?.[q.id]} onChange={(v) => setPersonAnswer(0, q.id, v)} error={fieldErrors[`member_0_${q.id}`]} inputCls={inputCls} errCls={errCls} />
@@ -1093,21 +1271,40 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
                 {members.map((m, i) => (
                   <div key={i} className="space-y-1.5">
                     <div className="grid grid-cols-2 gap-2">
+                      {/* EVENTFORM.1 — someone else's details: autofill is off,
+                          or the browser writes the buyer's own name and email
+                          into every row. */}
                       <div>
+                        <label htmlFor={fid(`member_${i}_name`)} className="sr-only">{FIELD_COPY.memberName(kind, i + 2)}</label>
                         <input
+                          id={fid(`member_${i}_name`)}
+                          name={`person-${i + 2}-label`}
                           type="text"
                           required
-                          placeholder={kind === 'race' ? `${ordinal(i + 2)} name *` : `Attendee ${i + 2} name *`}
+                          autoComplete="off"
+                          autoCapitalize="words"
+                          enterKeyHint="next"
+                          placeholder={`${FIELD_COPY.memberName(kind, i + 2)} *`}
                           value={m.name}
                           onChange={e => setMembers(prev => prev.map((x, j) => j === i ? { ...x, name: e.target.value } : x))}
                           className={inputCls(!!fieldErrors[`member_${i}_name`])}
+                          {...errProps(`member_${i}_name`)}
                         />
-                        {fieldErrors[`member_${i}_name`] && <p className={errCls}>{fieldErrors[`member_${i}_name`]}</p>}
+                        {fieldError(`member_${i}_name`)}
                       </div>
                       <div>
+                        <label htmlFor={fid(`member_${i}_email`)} className="sr-only">{FIELD_COPY.memberEmail(kind, i + 2)}</label>
                         <input
+                          id={fid(`member_${i}_email`)}
+                          name={`person-${i + 2}-contact`}
                           type="email"
-                          placeholder={kind === 'race' ? `${ordinal(i + 2)} email` : `Attendee ${i + 2} email`}
+                          inputMode="email"
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          enterKeyHint="next"
+                          placeholder={FIELD_COPY.memberEmail(kind, i + 2)}
                           value={m.email}
                           onChange={e => {
                             const next = e.target.value
@@ -1116,8 +1313,9 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
                           }}
                           onBlur={() => scheduleMemberCheck(m.email)}
                           className={inputCls(!!fieldErrors[`member_${i}_email`])}
+                          {...errProps(`member_${i}_email`)}
                         />
-                        {fieldErrors[`member_${i}_email`] && <p className={errCls}>{fieldErrors[`member_${i}_email`]}</p>}
+                        {fieldError(`member_${i}_email`)}
                       </div>
                     </div>
                     <MemberStatusBadge
@@ -1158,34 +1356,61 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
                     if (fieldErrors.entry_amount) setFieldErrors(prev => ({ ...prev, entry_amount: undefined }))
                   }}
                   aria-invalid={!!fieldErrors.entry_amount}
+                  aria-describedby={fieldErrors.entry_amount ? `${fid('entry_amount')}-error` : undefined}
                   className={`${inputCls(!!fieldErrors.entry_amount)} pl-8`}
                 />
               </div>
               <p className="text-[11px] text-white/45 mt-1">
                 Pay what you like, from {fmtMoney(entryAmount.min_cents)}.
               </p>
-              {fieldErrors.entry_amount && <p className={errCls}>{fieldErrors.entry_amount}</p>}
+              {fieldError('entry_amount')}
             </div>
           )}
 
           {/* EVENTS-PROMO.1 — optional discount code. Only shown on
-              paid events (nothing to discount otherwise). No live
-              preview by design — the discounted total shows at the
-              payment step. An invalid code comes back as a 400 and
-              is surfaced inline here so the customer can retry. */}
+              paid events (nothing to discount otherwise).
+              EVENTFORM.1 — Apply previews the discount (the read-only
+              promo-check route); the code is still sent on submit and
+              the register route judges it, so a code it then refuses
+              comes back as a 400 and is surfaced inline here. Enter in
+              the field applies the code instead of submitting the form. */}
           {showPricingCard && (
             <div className="pt-4 border-t border-white/10">
-              <label className={labelCls}>Promo code</label>
-              <input
-                type="text"
-                value={promoCode}
-                onChange={e => { setPromoCode(e.target.value); if (promoError) setPromoError(null) }}
-                placeholder="Have a code? Enter it here"
-                autoCapitalize="characters"
-                autoComplete="off"
-                className={inputCls(!!promoError)}
-              />
-              {promoError && <p className={errCls}>{promoError}</p>}
+              <label htmlFor={fid('promo_code')} className={labelCls}>{PROMO_COPY.label}</label>
+              <div className="flex items-stretch gap-2">
+                <input
+                  id={fid('promo_code')}
+                  name="promo-code"
+                  type="text"
+                  value={promoCode}
+                  onChange={e => { setPromoCode(e.target.value); if (promoError) setPromoError(null) }}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (canApply) applyPromo() } }}
+                  placeholder={PROMO_COPY.placeholder}
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="done"
+                  aria-invalid={promoError ? true : undefined}
+                  aria-describedby={promoError ? `${fid('promo_code')}-error` : promo ? `${fid('promo_code')}-applied` : undefined}
+                  className={`${inputCls(!!promoError)} min-w-0 flex-1`}
+                />
+                <button
+                  type="button"
+                  onClick={applyPromo}
+                  disabled={!canApply}
+                  className="shrink-0 rounded-xl border border-white/15 bg-white/5 px-4 text-sm font-semibold text-white hover:border-white/40 transition-colors disabled:opacity-50 disabled:pointer-events-none"
+                >
+                  {promoChecking ? PROMO_COPY.checking : PROMO_COPY.apply}
+                </button>
+              </div>
+              {promoError && <p id={`${fid('promo_code')}-error`} role="alert" className={errCls}>{promoError}</p>}
+              {promo && !promoError && (
+                <p id={`${fid('promo_code')}-applied`} role="status" className="text-[12px] text-emerald-300 mt-1.5 inline-flex items-center gap-1.5">
+                  <Check size={12} className="shrink-0" />
+                  {PROMO_COPY.applied(fmtMoney(promo.discount_cents), promo.payable_cents > 0 ? PROMO_COPY.newTotal(fmtMoney(promo.payable_cents)) : PROMO_COPY.nothingToPay)}
+                </p>
+              )}
             </div>
           )}
 
@@ -1195,6 +1420,7 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
               PECR / GDPR soft opt-in. Operator-side helper
               excludes ClassPass contacts regardless.
               HOST-CONSENT.1 — hosted events name both lists. */}
+          <div>
           <label className="flex items-start gap-2.5 text-[12px] text-white/55 cursor-pointer select-none">
             <input
               type="checkbox"
@@ -1217,6 +1443,28 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
               )}
             </span>
           </label>
+
+          {/* EVENTFORM.1 — the bot check's place: in the flow, above the
+              submit button, so the mobile sticky bar never covers it. It
+              shares the consent line's item of the stack, so while it is
+              empty it adds no gap; the box brings its own top margin when
+              Cloudflare asks for a tick (useTurnstile). */}
+          <div ref={attachTurnstileSlot} data-turnstile-slot="" />
+          </div>
+
+          {resumedPaymentId && (
+            <div data-testid="resumed-notice" role="alert" className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-100 text-sm">
+              <p className="font-semibold">{PROMO_COPY.resumedTitle}</p>
+              <p className="mt-1 text-amber-100/85">{PROMO_COPY.resumedBody}</p>
+              <button
+                type="button"
+                onClick={() => go(`/event-pay/${resumedPaymentId}`)}
+                className="mt-3 rounded-xl border border-amber-300/40 bg-amber-300/10 px-4 py-2 text-sm font-semibold text-amber-50 hover:border-amber-300/70 transition-colors"
+              >
+                {PROMO_COPY.resumedContinue}
+              </button>
+            </div>
+          )}
 
           {submitError && (
             <div ref={submitErrorRef} role="alert" className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm flex items-start gap-2">
@@ -1334,7 +1582,7 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
           them, then the event story full width below. Otherwise the
           two-column page (or the embed) exactly as before. */}
       {charityOn ? (
-        <div className="max-w-6xl mx-auto px-5 pb-28 pt-10">
+        <div className={`max-w-6xl mx-auto px-5 ${STICKY_BAR_CLEARANCE} pt-10`}>
           <CharityRaisedStrip charity={race.charity} currency={race.payment_currency || 'EUR'} brand={race.organization_name || ''} />
           {/* CHARITY.13 — items-start so the donate card hugs its content instead of
               stretching to the taller signup card; the OR rule still spans the row. */}
@@ -1430,7 +1678,7 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
       ) : (
       <div className={embedded
         ? 'max-w-xl mx-auto px-4 py-6'
-        : 'max-w-6xl mx-auto px-5 pb-28 pt-10 grid gap-10 md:grid-cols-[1fr_420px] md:items-start'}>
+        : `max-w-6xl mx-auto px-5 ${STICKY_BAR_CLEARANCE} pt-10 grid gap-10 md:grid-cols-[1fr_420px] md:items-start`}>
         {/* Compact event header — embed only (the hero is hidden there) */}
         {embedded && (
           <div className="mb-5">

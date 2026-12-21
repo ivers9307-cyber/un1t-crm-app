@@ -57,6 +57,24 @@ export function computeApplicationFeeCents(host, seatCount) {
 }
 
 /**
+ * What an entry's checkout charges, from its priced total: the ticket amount,
+ * the booking fee on top, and their sum. A free order (total 0, a 100% code
+ * included) pays no fee; a paid one pays the fee on every seat. The one sum
+ * for the charge (createRacePayment) and for the page's promo preview
+ * (/api/public/events/[slug]/promo-check), so the two cannot disagree.
+ * @param {object|null} host  event_hosts row, or null (internal event)
+ * @param {{ total_cents?: number, member_count?: number, non_member_count?: number }} pricing
+ * @returns {{ amountCents: number, applicationFeeCents: number, chargeCents: number }}
+ */
+export function entryCharge(host, pricing) {
+  const amountCents = Math.max(0, Number(pricing?.total_cents || 0))
+  if (amountCents <= 0) return { amountCents: 0, applicationFeeCents: 0, chargeCents: 0 }
+  const seatCount = Number(pricing?.member_count || 0) + Number(pricing?.non_member_count || 0)
+  const applicationFeeCents = computeApplicationFeeCents(host, seatCount)
+  return { amountCents, applicationFeeCents, chargeCents: amountCents + applicationFeeCents }
+}
+
+/**
  * EVENTFEE.1 — the booking fee one ticket carries, for the surfaces that state
  * a hosted event's price before checkout (the public event page, Mia). It is
  * the charge's own sum for one seat, so what is shown cannot drift from what

@@ -28,7 +28,7 @@ import { isoDurationFromHours } from './revolut-order-fields'
 import {
   resolveEventHost,
   resolvePaymentProvider,
-  computeApplicationFeeCents,
+  entryCharge,
   hostCanTakePayments,
   PROVIDER_STRIPE_CONNECT,
 } from './event-hosts'
@@ -173,9 +173,9 @@ export async function createRacePayment({ db, race, registration, captain, prici
   if (providerName === PROVIDER_STRIPE_CONNECT && !hostCanTakePayments(host)) {
     throw new Error("This event host hasn't finished connecting their Stripe account — payments can't be taken yet.")
   }
-  const seatCount = Number(pricing.member_count || 0) + Number(pricing.non_member_count || 0)
-  const applicationFee = computeApplicationFeeCents(host, seatCount) // 0 for internal/Revolut
-  const chargeAmount = amount + applicationFee                       // customer pays ticket + booking fee
+  // entryCharge: the fee on every seat of a paid order (0 for internal/Revolut);
+  // the customer pays ticket + booking fee. The promo preview uses the same sum.
+  const { applicationFeeCents: applicationFee, chargeCents: chargeAmount } = entryCharge(host, pricing)
 
   const created = await paymentsFor(providerName).createPayment({
     amountCents: chargeAmount,

@@ -28,7 +28,7 @@ async function loadRace(db, id) {
       registration_opens_at, registration_closes_at,
       allowed_team_sizes, active, created_at, updated_at,
       member_pricing_enabled, member_fee_cents, non_member_fee_cents,
-      members_only, payment_currency, tv_logos, shared, host_id,
+      members_only, phone_required, payment_currency, tv_logos, shared, host_id,
       hero_image_url, accent_hex,
       confirmation_email_subject, confirmation_email_intro,
       reminder_email_subject, reminder_email_intro,

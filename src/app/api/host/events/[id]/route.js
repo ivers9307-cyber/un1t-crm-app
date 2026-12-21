@@ -30,7 +30,7 @@ export const dynamic = 'force-dynamic'
 async function loadOwn(db, session, id) {
   const { data } = await db
     .from('race_events')
-    .select('id, host_id, location_id, status, kind, name, slug, description, race_date, registration_opens_at, registration_closes_at, allowed_team_sizes, non_member_fee_cents, hero_image_url, accent_hex, venue_name, venue_address, venue_location_id, confirmation_email_subject, confirmation_email_intro, reminder_email_subject, reminder_email_intro, rating_email_subject, rating_email_intro, series_id, pricing_tiers, registration_questions, duration_minutes, race_waves ( id, start_time, capacity, label, display_order )')
+    .select('id, host_id, location_id, status, kind, name, slug, description, race_date, registration_opens_at, registration_closes_at, allowed_team_sizes, non_member_fee_cents, hero_image_url, accent_hex, venue_name, venue_address, venue_location_id, confirmation_email_subject, confirmation_email_intro, reminder_email_subject, reminder_email_intro, rating_email_subject, rating_email_intro, series_id, pricing_tiers, registration_questions, duration_minutes, phone_required, race_waves ( id, start_time, capacity, label, display_order )')
     .eq('id', id)
     .maybeSingle()
   if (!data || data.host_id !== session.host.id) return null
@@ -134,6 +134,9 @@ export async function PUT(request, props) {
     rating_email_subject: input.rating_email_subject ?? null,
     rating_email_intro: input.rating_email_intro ?? null,
     ...('series_id' in input ? { series_id: input.series_id ?? null } : {}),
+    // EVENTFORM.1 (mig 920) — only when the body states it: a form loaded
+    // before the switch existed must not change the event's setting.
+    ...(typeof input.phone_required === 'boolean' ? { phone_required: input.phone_required } : {}),
   }).eq('id', current.id)
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
 
