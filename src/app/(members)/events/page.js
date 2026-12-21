@@ -9,7 +9,7 @@ import { redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
-import { Plus, Flag, ExternalLink, Users, Tag } from 'lucide-react'
+import { Plus, Flag, ExternalLink, Users, Tag, BarChart3 } from 'lucide-react'
 import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
 import { formatSignupSummary, sumWaveCapacity } from '@/lib/event-signups'
 import { ADMIN_ROLES } from '@/lib/schemas'
@@ -20,6 +20,7 @@ import { showsDonationsLink } from '@/lib/charity-donations'
 import DuplicateEventButton from '@/components/DuplicateEventButton'
 import { logWarn } from '@/lib/log'
 import { previewEventUrl } from '@/lib/event-attribution'
+import { staffReportAccess } from '@/lib/event-reports-load'
 
 export const dynamic = 'force-dynamic'
 
@@ -151,6 +152,16 @@ export default async function EventsIndexPage(props) {
       <div className="flex items-start justify-between gap-4 mb-2">
         <h2 className="text-2xl font-bold">Events</h2>
         <div className="flex items-center gap-2">
+          {/* EVENTREPORTS.1: the reports carry money, so the link shows only to
+              someone the page will let in (Manager+ with events here). */}
+          {staffReportAccess(user).allowed && (
+            <Link
+              href="/events/reports"
+              className="inline-flex items-center gap-1.5 text-xs border border-un1t-border text-un1t-subtle px-3 py-1.5 rounded-md hover:text-un1t-text hover:bg-un1t-border/40 font-medium"
+            >
+              <BarChart3 size={12} /> Reports
+            </Link>
+          )}
           <Link
             href="/events/promo-codes"
             className="inline-flex items-center gap-1.5 text-xs border border-un1t-border text-un1t-subtle px-3 py-1.5 rounded-md hover:text-un1t-text hover:bg-un1t-border/40 font-medium"

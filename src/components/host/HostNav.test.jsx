@@ -27,8 +27,8 @@ describe('isNavActive', () => {
     expect(isNavActive('/host/pages', YOUR_PAGE)).toBe(false)
   })
 
-  it('lists the seven places in order', () => {
-    expect(LINKS.map((l) => l.label)).toEqual(['Overview', 'Events', 'Contacts', 'Emails', 'Earnings', 'Billing', 'Your page'])
+  it('lists the eight places in order', () => {
+    expect(LINKS.map((l) => l.label)).toEqual(['Overview', 'Events', 'Contacts', 'Emails', 'Earnings', 'Reports', 'Billing', 'Your page'])
   })
 
   it('prefix-matches Contacts on a nested detail path', () => {
