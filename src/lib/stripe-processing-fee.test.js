@@ -73,7 +73,7 @@ describe('recordStripeProcessingFee', () => {
     const { client, retrieve } = makeStripe(sessionWith(bt()))
     expect(await recordStripeProcessingFee(db, payment(), { stripe: client })).toBe(93)
     // The connected account is the LAST argument (STRIPEACCT.1).
-    expect(retrieve).toHaveBeenCalledWith('cs_1', { expand: ['payment_intent.latest_charge.balance_transaction'] }, { stripeAccount: 'acct_host' })
+    expect(retrieve).toHaveBeenCalledWith('cs_1', { expand: ['payment_intent.latest_charge.balance_transaction'] }, { stripeAccount: 'acct_host', timeout: 10_000 })
     expect(db.writes).toEqual([{ table: 'race_payments', patch: { provider_fee_cents: 93 }, filters: [['eq', 'id', 'pay-1'], ['is', 'provider_fee_cents', null]] }])
   })
 

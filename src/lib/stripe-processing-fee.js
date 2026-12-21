@@ -17,6 +17,10 @@ import { logWarn } from './log'
 
 const SCOPE = 'stripe-processing-fee'
 const STRIPE_RAIL = 'stripe_connect'
+// One read's limit. A fee is information: a slow Stripe leaves it unrecorded
+// (the backfill passes the payment and can be run again) rather than holding
+// a webhook or a backfill page past its own deadline.
+const READ_TIMEOUT_MS = 10_000
 
 /**
  * The processing fee in a Stripe balance transaction, in minor units, or null
@@ -41,6 +45,49 @@ export function processingFeeFromBalanceTransaction(bt, currency) {
   return total
 }
 
+/** Whether a payment is one whose fee Stripe can be asked for. Pure. */
+function feeReadable(payment) {
+  if (!payment?.id || payment.payment_provider !== STRIPE_RAIL) return false
+  if (!payment.payment_provider_ref || !payment.connected_account_id) return false
+  return Number(payment.amount_cents) > 0
+}
+
+// One Stripe read: the payment's Checkout Session with its charge's balance
+// transaction. Throws what Stripe throws.
+async function fetchProcessingFee(client, payment) {
+  // The connected account is a request OPTION: it goes in the LAST argument
+  // (STRIPEACCT.1).
+  const session = await client.checkout.sessions.retrieve(
+    payment.payment_provider_ref,
+    { expand: ['payment_intent.latest_charge.balance_transaction'] },
+    { stripeAccount: payment.connected_account_id, timeout: READ_TIMEOUT_MS },
+  )
+  const bt = session?.payment_intent?.latest_charge?.balance_transaction
+  return processingFeeFromBalanceTransaction(bt, payment.currency)
+}
+
+/**
+ * FEEBACKFILL.1 — read a payment's processing fee from Stripe and store
+ * NOTHING: the preview half of the backfill. `reason` says why there is no
+ * fee: 'not_eligible' (not a Stripe Connect payment with something paid),
+ * 'not_readable' (Stripe has no usable balance transaction) or 'read_failed'
+ * (the call to Stripe failed). Never throws.
+ *
+ * @param {object} payment  the same shape recordStripeProcessingFee takes
+ * @param {{ stripe?: object }} [deps]
+ * @returns {Promise<{ fee: number|null, reason: string|null }>}
+ */
+export async function readStripeProcessingFee(payment, { stripe = null } = {}) {
+  if (!feeReadable(payment)) return { fee: null, reason: 'not_eligible' }
+  try {
+    const fee = await fetchProcessingFee(stripe || getStripe(), payment)
+    return fee === null ? { fee: null, reason: 'not_readable' } : { fee, reason: null }
+  } catch (e) {
+    logWarn(SCOPE, 'processing fee preview read failed', { err: e, paymentId: payment.id })
+    return { fee: null, reason: 'read_failed' }
+  }
+}
+
 /**
  * Read a completed Stripe Connect payment's processing fee from Stripe and
  * store it. Writes only a row whose fee is still NULL, so a repeat is
@@ -53,19 +100,8 @@ export function processingFeeFromBalanceTransaction(bt, currency) {
  */
 export async function recordStripeProcessingFee(db, payment, { stripe = null } = {}) {
   try {
-    if (!payment?.id || payment.payment_provider !== STRIPE_RAIL) return null
-    if (!payment.payment_provider_ref || !payment.connected_account_id) return null
-    if (!(Number(payment.amount_cents) > 0)) return null
-    const client = stripe || getStripe()
-    // The connected account is a request OPTION: it goes in the LAST argument
-    // (STRIPEACCT.1).
-    const session = await client.checkout.sessions.retrieve(
-      payment.payment_provider_ref,
-      { expand: ['payment_intent.latest_charge.balance_transaction'] },
-      { stripeAccount: payment.connected_account_id },
-    )
-    const bt = session?.payment_intent?.latest_charge?.balance_transaction
-    const fee = processingFeeFromBalanceTransaction(bt, payment.currency)
+    if (!feeReadable(payment)) return null
+    const fee = await fetchProcessingFee(stripe || getStripe(), payment)
     if (fee === null) {
       logWarn(SCOPE, 'no processing fee readable from Stripe yet; left unrecorded', { paymentId: payment.id })
       return null

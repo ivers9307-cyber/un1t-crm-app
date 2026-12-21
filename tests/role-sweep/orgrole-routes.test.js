@@ -62,6 +62,7 @@ import * as orgUsage from '@/app/api/settings/org-usage/route.js'
 import * as eventFees from '@/app/api/accounting/event-fees/route.js'
 import * as backfillHostContacts from '@/app/api/admin/backfill-host-contacts/route.js'
 import * as hostBackfill from '@/app/api/hosts/[id]/backfill-campaign-events/route.js'
+import * as feeBackfill from '@/app/api/hosts/[id]/backfill-stripe-fees/route.js'
 import * as staffDevices from '@/app/api/staff-devices/route.js'
 import * as nudge from '@/app/api/staff-devices/nudge/route.js'
 
@@ -205,6 +206,9 @@ describeOrgAdminRoute('GET /api/accounting/event-fees', { call: () => eventFees.
 describeOrgAdminRoute('POST /api/admin/backfill-host-contacts', { call: () => backfillHostContacts.POST(), tables: orgTables })
 describeOrgAdminRoute('POST /api/hosts/[id]/backfill-campaign-events', {
   call: () => hostBackfill.POST(bare('POST', '?dry=1'), params({ id: 'host-1' })), tables: orgTables,
+})
+describeOrgAdminRoute('POST /api/hosts/[id]/backfill-stripe-fees', {
+  call: () => feeBackfill.POST(bare('POST', '?dry=1'), params({ id: 'host-1' })), tables: orgTables,
 })
 describeOrgAdminRoute('GET /api/staff-devices', { call: () => staffDevices.GET(), tables: orgTables })
 describeOrgAdminRoute('POST /api/staff-devices/nudge', {

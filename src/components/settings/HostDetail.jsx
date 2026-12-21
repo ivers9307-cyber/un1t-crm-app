@@ -23,6 +23,7 @@ import { hostCanTakePayments, PROVIDER_STRIPE_CONNECT } from '@/lib/event-hosts'
 import { sanitizeDomainLabel } from '@/lib/postmark-domains'
 import { PLATFORM_NAME } from '@/lib/brand-name'
 import HostVenueHireCard from './HostVenueHireCard'
+import HostStripeFeeBackfill from './HostStripeFeeBackfill'
 
 function centsToEuroInput(cents) {
   const n = Number(cents)
@@ -1184,6 +1185,12 @@ export default function HostDetail({ hostId, canBackfill = false, brand = '', ca
       {/* Venue hire (HIREFEE.1) — the card on file and the host's venue hire
           fees, with Waive, Retry now and Refund. */}
       <HostVenueHireCard hostId={hostId} host={host} canRefund={canRefund} onHostChanged={refreshHostQuietly} />
+
+      {/* FEEBACKFILL.1 — an organisation-admin job, like the Postmark back-fill
+          below; only a host paid through Stripe has fees to fill in. */}
+      {canBackfill && host.stripe_connected_account_id && (
+        <HostStripeFeeBackfill hostId={hostId} />
+      )}
 
       {/* Email sending (HOST-EMAIL.2) — the host's dedicated Postmark sending
           domain: provision, DNS records, verification, kill switch. Keyed on
