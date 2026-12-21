@@ -53,6 +53,7 @@ function ReviewItem({ event, onReviewed }) {
         body: JSON.stringify(body),
       })
       const j = await res.json().catch(() => ({}))
+      // PUBLISHCHECK.1 — a blocked approval's `error` carries its reasons.
       if (!res.ok || !j.success) throw new Error(j.error || `HTTP ${res.status}`)
       onReviewed(event.id)
     } catch (e) {

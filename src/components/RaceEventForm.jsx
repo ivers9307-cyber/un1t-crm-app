@@ -464,6 +464,8 @@ export default function RaceEventForm({ race, locationId: initialLocationId, own
   const [venueChoice, setVenueChoice] = useState(race?.held_offsite ? 'offsite' : (race?.venue_location_id || ''))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
+  // PUBLISHCHECK.1 — why a save that would put the event on sale was refused.
+  const [publishIssues, setPublishIssues] = useState([])
 
   function onNameChange(v) {
     setName(v)
@@ -567,6 +569,7 @@ export default function RaceEventForm({ race, locationId: initialLocationId, own
   async function handleSubmit(e) {
     e.preventDefault()
     setError(null)
+    setPublishIssues([])
 
     if (!name.trim()) { setError('Name is required.'); return }
     if (!meta.isLeadGen && !raceDate) { setError(`${meta.dateLabel} is required.`); return }
@@ -749,7 +752,11 @@ export default function RaceEventForm({ race, locationId: initialLocationId, own
     setSaving(false)
 
     if (!res.ok || json.success === false) {
-      setError(json.error || `Save failed (${res.status})`)
+      // PUBLISHCHECK.1 — a blocked save: the reasons as a list (the route's
+      // `error` carries the same reasons in one line, for a client with no list).
+      const blocked = json.code === 'publish_blocked' && Array.isArray(json.issues) && json.issues.length > 0
+      setPublishIssues(blocked ? json.issues : [])
+      setError(blocked ? 'This event cannot go on sale yet. Fix these, or switch Active off to save it.' : (json.error || `Save failed (${res.status})`))
       return
     }
     router.push('/events')
@@ -764,7 +771,15 @@ export default function RaceEventForm({ race, locationId: initialLocationId, own
 
       {error && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3 inline-flex items-start gap-2">
-          <AlertCircle size={14} className="mt-0.5 shrink-0" /> {error}
+          <AlertCircle size={14} className="mt-0.5 shrink-0" />
+          <div>
+            {error}
+            {publishIssues.length > 0 && (
+              <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                {publishIssues.map((issue) => <li key={issue.code}>{issue.message}</li>)}
+              </ul>
+            )}
+          </div>
         </div>
       )}
 
@@ -1807,21 +1822,25 @@ export default function RaceEventForm({ race, locationId: initialLocationId, own
         )}
       </div>
 
-      {isEditing && (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5 flex items-center justify-between">
-          <div>
-            <div className="text-sm text-un1t-text">Active</div>
-            <div className="text-[11px] text-un1t-subtle">Inactive {meta.value === 'race' ? 'races' : 'events'} are hidden from public signup but kept for history.</div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActive(v => !v)}
-            className={`shrink-0 w-10 h-5 rounded-full ${active ? 'bg-emerald-500' : 'bg-un1t-border'}`}
-          >
-            <div className={`w-4 h-4 rounded-full bg-white transition-transform ${active ? 'translate-x-5' : 'translate-x-0.5'}`} />
-          </button>
+      {/* PUBLISHCHECK.1 — shown on create too: an event saved Active is on
+          sale at once and is checked first, so a new event that is not ready
+          can be saved with Active off. */}
+      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5 flex items-center justify-between">
+        <div>
+          <div className="text-sm text-un1t-text">Active</div>
+          <div className="text-[11px] text-un1t-subtle">Inactive {meta.value === 'race' ? 'races' : 'events'} are hidden from public signup but kept for history.</div>
         </div>
-      )}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={active}
+          aria-label="Active"
+          onClick={() => setActive(v => !v)}
+          className={`shrink-0 w-10 h-5 rounded-full ${active ? 'bg-emerald-500' : 'bg-un1t-border'}`}
+        >
+          <div className={`w-4 h-4 rounded-full bg-white transition-transform ${active ? 'translate-x-5' : 'translate-x-0.5'}`} />
+        </button>
+      </div>
 
       <button
         type="submit"

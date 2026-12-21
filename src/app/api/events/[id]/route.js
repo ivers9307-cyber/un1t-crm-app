@@ -12,6 +12,8 @@ import { ADMIN_ROLES, MANAGER_ROLES } from '@/lib/schemas'
 import { judgeEventOwnerChange } from '@/lib/event-owner'
 import { EventUpdateSchema } from '@/lib/event-save-schemas'
 import { judgeVenueStudioForEventLocation } from '@/lib/event-venue-studio'
+import { getLocationZone } from '@/lib/location-time'
+import { PUBLISH_CHECK_COLS, runPublishChecks, publishBlockedBody, saveMakesChargeable } from '@/lib/event-publish-checks'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -19,6 +21,10 @@ export const dynamic = 'force-dynamic'
 // The body schema lives in src/lib/event-save-schemas.js (OPENAPI-EVENTS.1),
 // where the OpenAPI spec reads the same object; re-exported under its old name.
 export const UpdateSchema = EventUpdateSchema
+
+// PUBLISHCHECK.1 — the body keys that decide whether a booking charges
+// anything and who is paid (eventTakesMoney, the host).
+const CHARGE_KEYS = ['non_member_fee_cents', 'member_pricing_enabled', 'member_fee_cents', 'pricing_tiers', 'charity_enabled', 'charity', 'host_id']
 
 async function loadRace(db, id) {
   return db
@@ -108,7 +114,7 @@ export async function PUT(request, props) {
   const db = createServerClient()
   const { data: existing, error: lookupErr } = await db
     .from('race_events')
-    .select('id, location_id, host_id, venue_hire_fee_cents, confirmation_email_template_id, reminder_email_template_id')
+    .select('id, location_id, host_id, active, status, venue_hire_fee_cents, confirmation_email_template_id, reminder_email_template_id')
     .eq('id', params.id)
     .single()
   if (lookupErr || !existing) {
@@ -239,6 +245,48 @@ export async function PUT(request, props) {
     if (!venueStudio.ok) return NextResponse.json({ success: false, error: venueStudio.error }, { status: 400 })
   }
 
+  // PUBLISHCHECK.1 — two moments of this save are judged, on the event AS THE
+  // SAVE WOULD LEAVE IT, before anything is written (blocked = 409, the reasons):
+  //   - switching Active back ON puts a published event on sale again: the full
+  //     checks. For staff a passed date or closed booking never blocks (a past
+  //     event must be able to come back): those are `warnings` on the 200.
+  //   - a save that leaves an event ON SALE but makes it chargeable where it
+  //     was not (saveMakesChargeable: a free event given a price, a paid one
+  //     given another host): the Stripe part alone.
+  // Any other save asks nothing: an event left on sale, paid as it was with
+  // the host it had, is never judged again, nor one left off sale.
+  let publishWarnings = []
+  const published = existing.status === 'published'
+  const turningOn = published && body.active === true && existing.active === false
+  const staysOnSale = published && existing.active === true && body.active !== false
+  const touchesCharge = CHARGE_KEYS.some((k) => body[k] !== undefined)
+  if (turningOn || (staysOnSale && touchesCharge)) {
+    const { data: stored, error: storedErr } = await db
+      .from('race_events')
+      .select(PUBLISH_CHECK_COLS)
+      .eq('id', params.id)
+      .single()
+    if (storedErr || !stored) {
+      return NextResponse.json({ success: false, error: 'The event could not be checked. Nothing changed. Try again.' }, { status: 500 })
+    }
+    const after = { ...stored, active: true }
+    for (const k of ['race_date', 'registration_opens_at', 'registration_closes_at', 'allowed_team_sizes', ...CHARGE_KEYS]) {
+      if (body[k] !== undefined) after[k] = body[k]
+    }
+    if (body.waves) after.waves = body.waves
+    if (turningOn || saveMakesChargeable(stored, after)) {
+      // A move to another studio is judged on that studio's clock; an unread
+      // zone leaves the stored studio's.
+      let zone
+      if (ownerChanging) {
+        try { zone = await getLocationZone(db, ownerLocationId) } catch { zone = undefined }
+      }
+      const checks = await runPublishChecks(db, after, { audience: 'staff', zone, only: turningOn ? null : 'stripe' })
+      if (checks.blockers.length > 0) return NextResponse.json(publishBlockedBody(checks.blockers), { status: 409 })
+      publishWarnings = checks.warnings
+    }
+  }
+
   // Pull waves out before building the race_events update payload —
   // they go to a different table.
   const wavesInput = body.waves
@@ -328,7 +376,7 @@ export async function PUT(request, props) {
 
   // Re-load with waves joined for the response.
   const { data: refreshed } = await loadRace(db, params.id)
-  return NextResponse.json({ success: true, data: refreshed })
+  return NextResponse.json({ success: true, data: refreshed, ...(publishWarnings.length > 0 ? { warnings: publishWarnings } : {}) })
 }
 
 export async function DELETE(_request, props) {

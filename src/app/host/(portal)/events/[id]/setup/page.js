@@ -16,6 +16,8 @@ import HostEventForm from '@/components/host/HostEventForm'
 import { hostEventFormInitial } from '@/lib/host-event-form-initial'
 import { listVenueStudios } from '@/lib/event-venue-studio'
 import { readStudioLock } from '@/lib/host-hire-fee-lock'
+import { HOST_PUBLISHABLE_STATUSES } from '@/lib/host-events'
+import { loadHostPublishBlockers } from '@/lib/event-publish-checks'
 import { HOST_NOTICE, HOST_NOTICE_TONE } from '@/components/host/host-ui'
 
 export const dynamic = 'force-dynamic'
@@ -45,6 +47,11 @@ export default async function HostEventSetup(props) {
   // locks the picker (fail closed); the PUT judges again either way.
   const lock = await readStudioLock(db, event)
   const studioLocked = !lock.ok || lock.locked
+  // PUBLISHCHECK.1 — what stops the SAVED event going on sale, shown at the
+  // form's Publish button. Display only: the publish route judges again.
+  const publishBlockers = HOST_PUBLISHABLE_STATUSES.includes(event.status)
+    ? (await loadHostPublishBlockers(db, session.host, [event.id])).get(event.id) || []
+    : []
 
   return (
     <div>
@@ -53,7 +60,7 @@ export default async function HostEventSetup(props) {
           <span className="font-semibold">{brand.name} asked for changes:</span> {event.rejected_reason}
         </div>
       )}
-      <HostEventForm mode="edit" eventId={event.id} initial={initial} brandName={brand.name} status={event.status} studios={studios} studioLocked={studioLocked} />
+      <HostEventForm mode="edit" eventId={event.id} initial={initial} brandName={brand.name} status={event.status} studios={studios} studioLocked={studioLocked} publishBlockers={publishBlockers} />
     </div>
   )
 }
