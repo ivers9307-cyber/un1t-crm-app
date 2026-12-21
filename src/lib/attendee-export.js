@@ -52,6 +52,7 @@ export async function fetchEventAttendees(db, eventId) {
       `)
       .eq('race_event_id', eventId)
       .order('registered_at', { ascending: true })
+      .order('id', { ascending: true }) // a unique last key: a page boundary cannot skip or repeat an entry
       .range(from, from + PAGE - 1)
     if (error) throw new Error(`attendee export: registrations query failed: ${error.message}`)
     regs.push(...(data || []))
@@ -70,6 +71,7 @@ export async function fetchEventAttendees(db, eventId) {
         .select('race_registration_id, contact_phone, created_at')
         .in('race_registration_id', regIds)
         .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
         .range(from, from + PAGE - 1)
       payments.push(...(data || []))
       if (!data || data.length < PAGE) break

@@ -1,5 +1,8 @@
 // HOSTSTATS.1 — the Signups card: how many saw the page, how many booked,
-// where they came from, and how the waitlist is going. Pure render (server
+// where they came from, and how the waitlist is going. "People booked" is
+// heads (a booking for four is four), with the number of bookings under it;
+// "Visitors who booked" is the share of visitors still on record who made a
+// booking, a dash when it is not known (see event-stats.js). Pure render (server
 // or client); `dark` for the host portal (its theme tokens, light or dark),
 // the CRM's light classes for staff.
 //
@@ -37,8 +40,8 @@ export default function EventSignupsCard({ stats, dark = false }) {
       <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
         <Figure label="Page views" value={stats.views} figure={figure} muted={muted} />
         <Figure label="Visitors" value={stats.unique_visitors} figure={figure} muted={muted} />
-        <Figure label="Booked" value={stats.confirmed} figure={figure} muted={muted} />
-        <Figure label="Conversion" value={conversion} figure={figure} muted={muted} />
+        <Figure label="People booked" value={stats.people} sub={`in ${stats.bookings} booking${stats.bookings === 1 ? '' : 's'}`} figure={figure} muted={muted} />
+        <Figure label="Visitors who booked" value={conversion} figure={figure} muted={muted} />
       </dl>
       {sources.length > 0 && (
         <div className="mt-4">
@@ -48,7 +51,7 @@ export default function EventSignupsCard({ stats, dark = false }) {
               <li key={s.source} className="flex items-center justify-between gap-3 py-1.5">
                 <span className="truncate">{s.label || s.source}</span>
                 <span className={`shrink-0 tabular-nums text-xs ${muted}`}>
-                  {s.views} view{s.views === 1 ? '' : 's'} · {s.booked} booked
+                  {s.views} view{s.views === 1 ? '' : 's'} · {s.people} {s.people === 1 ? 'person' : 'people'} booked
                 </span>
               </li>
             ))}
@@ -67,11 +70,12 @@ export default function EventSignupsCard({ stats, dark = false }) {
   )
 }
 
-function Figure({ label, value, figure, muted }) {
+function Figure({ label, value, sub = null, figure, muted }) {
   return (
     <div>
       <dt className={`text-xs ${muted}`}>{label}</dt>
       <dd className={`mt-0.5 tabular-nums ${figure}`}>{value}</dd>
+      {sub && <dd className={`text-xs ${muted}`}>{sub}</dd>}
     </div>
   )
 }
