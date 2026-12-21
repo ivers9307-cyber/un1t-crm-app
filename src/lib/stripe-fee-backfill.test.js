@@ -50,7 +50,7 @@ describe('backfillStripeProcessingFees', () => {
     expect([1, 2, 3].map(feeOf)).toEqual([null, null, null])
     expect(db.calls.some((c) => c.op === 'update' || c.update)).toBe(false)
     // The connected account rides in the LAST argument (STRIPEACCT.1).
-    expect(stripe.retrieve.mock.calls[0][2]).toEqual({ stripeAccount: ACCT })
+    expect(stripe.retrieve.mock.calls[0][2]).toEqual({ stripeAccount: ACCT, timeout: 10_000 })
   })
 
   it('a live run stores Stripe\'s figure on this host\'s unrecorded payments only', async () => {
@@ -68,6 +68,14 @@ describe('backfillStripeProcessingFees', () => {
     const s = await backfillStripeProcessingFees(db, { host: HOST, dry: false, stripe: stripe.client })
     expect(s).toMatchObject({ scanned: 3, readable: 1, written: 1, unreadable: 2, unreadable_ids: [id(1), id(2)], next_after: id(3), done: true })
     expect([1, 2, 3].map(feeOf)).toEqual([null, null, 88])
+  })
+
+  it('fills a payment that was later refunded in full: its fee was still charged', async () => {
+    db.tables.race_payments.push(pay(9, { status: 'refunded' }))
+    const stripe = makeStripe({ cs_1: 93, cs_2: 101, cs_3: 88, cs_9: 77 })
+    const s = await backfillStripeProcessingFees(db, { host: HOST, dry: false, stripe: stripe.client })
+    expect(s).toMatchObject({ outstanding: 4, scanned: 4, written: 4 })
+    expect(feeOf(9)).toBe(77)
   })
 
   it('pages by the cursor, oldest id first', async () => {

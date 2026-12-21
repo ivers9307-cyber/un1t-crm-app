@@ -17,6 +17,10 @@ import { logWarn } from './log'
 
 const SCOPE = 'stripe-processing-fee'
 const STRIPE_RAIL = 'stripe_connect'
+// One read's limit. A fee is information: a slow Stripe leaves it unrecorded
+// (the backfill passes the payment and can be run again) rather than holding
+// a webhook or a backfill page past its own deadline.
+const READ_TIMEOUT_MS = 10_000
 
 /**
  * The processing fee in a Stripe balance transaction, in minor units, or null
@@ -56,7 +60,7 @@ async function fetchProcessingFee(client, payment) {
   const session = await client.checkout.sessions.retrieve(
     payment.payment_provider_ref,
     { expand: ['payment_intent.latest_charge.balance_transaction'] },
-    { stripeAccount: payment.connected_account_id },
+    { stripeAccount: payment.connected_account_id, timeout: READ_TIMEOUT_MS },
   )
   const bt = session?.payment_intent?.latest_charge?.balance_transaction
   return processingFeeFromBalanceTransaction(bt, payment.currency)

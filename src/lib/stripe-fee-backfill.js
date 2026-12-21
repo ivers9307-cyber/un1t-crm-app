@@ -1,7 +1,7 @@
 // FEEBACKFILL.1 — Stripe's processing fee for host event payments that
 // completed before the fee was recorded (HOSTEARN.1, mig 919).
 //
-// One page of ONE host's completed Stripe Connect payments whose
+// One page of ONE host's completed (or since refunded) Stripe Connect payments whose
 // provider_fee_cents is still NULL, oldest id first. For each, Stripe is asked
 // for its own figure (stripe-processing-fee.js: never a percentage):
 //
@@ -21,6 +21,9 @@ import { readStripeProcessingFee, recordStripeProcessingFee } from './stripe-pro
 export const FEE_BACKFILL_PAGE_MAX = 100
 const DEADLINE_MS = 45_000
 const UNREADABLE_IDS_MAX = 20
+// A payment refunded in full was still charged a fee, and the earnings ledger
+// (host-revenue.js) counts it, so it is filled in too.
+const PAID_STATUSES = ['completed', 'refunded']
 const COLUMNS = 'id, payment_provider, payment_provider_ref, connected_account_id, currency, amount_cents'
 
 /**
@@ -51,7 +54,7 @@ export async function backfillStripeProcessingFees(db, {
     .from('race_payments')
     .select('id', { count: 'exact', head: true })
     .eq('payment_provider', 'stripe_connect')
-    .eq('status', 'completed')
+    .in('status', PAID_STATUSES)
     .eq('connected_account_id', accountId)
     .is('provider_fee_cents', null)
     .gt('amount_cents', 0)
@@ -63,7 +66,7 @@ export async function backfillStripeProcessingFees(db, {
     .from('race_payments')
     .select(COLUMNS)
     .eq('payment_provider', 'stripe_connect')
-    .eq('status', 'completed')
+    .in('status', PAID_STATUSES)
     .eq('connected_account_id', accountId)
     .is('provider_fee_cents', null)
     .gt('amount_cents', 0)
