@@ -1,8 +1,8 @@
 'use client'
 
 // Host-portal header navigation (HOST-GROWTH.A). Persistent on every (portal)
-// page: seven places (Overview / Events / Contacts / Emails / Earnings / Billing /
-// Your page) with an active state. It sits on its own full-width row under the
+// page: eight places (Overview / Events / Contacts / Emails / Earnings / Reports /
+// Billing / Your page) with an active state. It sits on its own full-width row under the
 // brand row at every width and scrolls inside itself; the active link is
 // scrolled into view so a place on the right is never off-screen on a phone.
 // Client component only for usePathname and the scroll: no data fetching.
@@ -18,6 +18,7 @@ export const LINKS = [
   { href: '/host/contacts', label: 'Contacts', exact: false },
   { href: '/host/emails', label: 'Emails', exact: false },
   { href: '/host/earnings', label: 'Earnings', exact: false },
+  { href: '/host/reports', label: 'Reports', exact: false },
   { href: '/host/billing', label: 'Billing', exact: false },
   { href: '/host/page', label: 'Your page', exact: false },
 ]
