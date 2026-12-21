@@ -136,6 +136,9 @@ describe('duplicateEvent', () => {
     expect(DUPLICATE_COLUMNS).toContain('pricing_tiers')
     expect(DUPLICATE_COLUMNS).toContain('registration_questions')
     expect(DUPLICATE_COLUMNS).toContain('duration_minutes')
+    // EVENTFORM.1 — a copy keeps its source's phone setting (mig 920); left out,
+    // every copy would take the column default and stop requiring a phone.
+    expect(DUPLICATE_COLUMNS).toContain('phone_required')
     expect(DUPLICATE_COLUMNS).toContain('wave_window_minutes') // WAVEWIN.2
   })
   // RATINGCOPY.1 — the copy list carried every other email copy pair but not this one.

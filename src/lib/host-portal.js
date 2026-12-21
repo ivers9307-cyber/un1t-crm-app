@@ -26,13 +26,47 @@ export function formatHostMoney(cents, currency) {
   }
 }
 
-/** Stripe-Connect hosts see net; everyone else collects directly and sees gross. */
-export function moneyLabel(host) {
-  return host?.payment_provider === 'stripe_connect' ? 'net' : 'gross'
+// HOSTEARN.1 — the one money figure a host row or tile shows is the NET from
+// host-revenue.js (ticket sales less refunds, disputes held and the processing
+// fees that are recorded). These three say honestly what that net is.
+
+/** A Stripe-Connect host is paid on their own Stripe account; everyone else is collected for by the studio. */
+export const isStripeHost = (host) => host?.payment_provider === 'stripe_connect'
+
+/** The net for a totals or per-event row from host-revenue.js. */
+export function eventMoneyCents(_host, figures) {
+  return figures?.net_cents
 }
 
-export function eventMoneyCents(host, perEventRow) {
-  return moneyLabel(host) === 'net' ? perEventRow?.net_to_host_cents : perEventRow?.gross_cents
+/**
+ * What the net leaves out, or null when it leaves nothing out. A Stripe host's
+ * net is "before processing fees" until every fee in it is recorded (a missing
+ * basis is not assumed known). A non-Stripe host's processing fees are never
+ * recorded here, so their figure is only ever "after refunds".
+ */
+export function moneyBasis(host, figures) {
+  if (!isStripeHost(host)) return 'after refunds'
+  if (figures?.net_basis === 'after_fees') return null
+  return figures?.net_basis === 'partial_fees' ? 'before some processing fees' : 'before processing fees'
+}
+
+/**
+ * The title of a net tile, on every host surface. Three states for a Stripe
+ * host: "Net" (every fee recorded), "Net before processing fees" (none) and
+ * "Net before some processing fees" (some: the recorded ones are already off
+ * the figure, so it is never called plain "before processing fees").
+ */
+export function netTitle(host, figures) {
+  const basis = moneyBasis(host, figures)
+  if (!isStripeHost(host)) return 'After refunds'
+  return basis ? `Net ${basis}` : 'Net'
+}
+
+/** The words after the figure in a list row: "net", "net before processing fees", "after refunds". */
+export function moneyLabel(host, figures) {
+  const basis = moneyBasis(host, figures)
+  if (!isStripeHost(host)) return basis
+  return basis ? `net ${basis}` : 'net'
 }
 
 /**
@@ -42,7 +76,7 @@ export function eventMoneyCents(host, perEventRow) {
  */
 export function hostEventDetail(host, event, revenueRow, currency, { rating = null } = {}) {
   let d = `${event.race_date || '—'} · ${event.kind}${event.active ? '' : ' · inactive'}`
-  if (revenueRow) d += ` · ${revenueRow.paidCount} sold · ${formatHostMoney(eventMoneyCents(host, revenueRow), currency)} ${moneyLabel(host)}`
+  if (revenueRow) d += ` · ${revenueRow.paidCount} sold · ${formatHostMoney(eventMoneyCents(host, revenueRow), currency)} ${moneyLabel(host, revenueRow)}`
   if (rating) d += ` · ★ ${rating.average} (${rating.count})`
   return d
 }

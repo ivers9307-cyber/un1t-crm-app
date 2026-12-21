@@ -72,6 +72,9 @@ export const EventCreateFields = z.object({
   // Member pricing (mig 084).
   member_pricing_enabled: z.boolean().optional(),
   members_only: z.boolean().optional(),
+  // EVENTFORM.1 (mig 920) — whether the signup form requires a phone number.
+  // Left out on create, the column's default applies (not required).
+  phone_required: z.boolean().optional(),
   // EVENTS-LOC.2: when true, this event shows in every location's list.
   shared: z.boolean().optional(),
   // EVENTS-HOST.4: nullable FK -> event_hosts. NULL = internal UN1T event
@@ -179,6 +182,9 @@ export const EventUpdateFields = z.object({
   // Member pricing (mig 084).
   member_pricing_enabled: z.boolean().optional(),
   members_only: z.boolean().optional(),
+  // EVENTFORM.1 (mig 920) — whether the signup form requires a phone number.
+  // Left out on create, the column's default applies (not required).
+  phone_required: z.boolean().optional(),
   // EVENTS-LOC.2: shared = show this event in every location's list.
   shared: z.boolean().optional(),
   // EVENTS-HOST.4: reassign the payee. NULL = internal UN1T (Revolut);

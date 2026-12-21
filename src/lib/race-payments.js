@@ -28,7 +28,7 @@ import { isoDurationFromHours } from './revolut-order-fields'
 import {
   resolveEventHost,
   resolvePaymentProvider,
-  computeApplicationFeeCents,
+  entryCharge,
   hostCanTakePayments,
   PROVIDER_STRIPE_CONNECT,
 } from './event-hosts'
@@ -40,6 +40,7 @@ import { addEventAttendeesToHostList } from './host-contact-list'
 import { logWarn, logError } from './log'
 import { GAP_PAYMENT_KIND, completeGapPayment } from './race-gap-payment'
 import { runRacePaymentCompletedEffects } from './race-payment-completed'
+import { recordStripeProcessingFee } from './stripe-processing-fee'
 import { after } from 'next/server'
 
 /**
@@ -172,9 +173,9 @@ export async function createRacePayment({ db, race, registration, captain, prici
   if (providerName === PROVIDER_STRIPE_CONNECT && !hostCanTakePayments(host)) {
     throw new Error("This event host hasn't finished connecting their Stripe account — payments can't be taken yet.")
   }
-  const seatCount = Number(pricing.member_count || 0) + Number(pricing.non_member_count || 0)
-  const applicationFee = computeApplicationFeeCents(host, seatCount) // 0 for internal/Revolut
-  const chargeAmount = amount + applicationFee                       // customer pays ticket + booking fee
+  // entryCharge: the fee on every seat of a paid order (0 for internal/Revolut);
+  // the customer pays ticket + booking fee. The promo preview uses the same sum.
+  const { applicationFeeCents: applicationFee, chargeCents: chargeAmount } = entryCharge(host, pricing)
 
   const created = await paymentsFor(providerName).createPayment({
     amountCents: chargeAmount,
@@ -380,6 +381,16 @@ export async function markRacePaymentStatus({ db, payment, revolutState, revolut
   }
   if (!Array.isArray(written) || written.length === 0) {
     return { applied: null, state_changed: false }
+  }
+
+  // KEEP THIS BLOCK HERE: directly after the compare-and-set write above (so
+  // only the caller whose write landed asks Stripe) and BEFORE the gap branch
+  // below (which returns, and a price difference has a processing fee too).
+  // HOSTEARN.1 — a Stripe payment just completed: record what Stripe took for
+  // processing it, off the response path. It never throws and never blocks
+  // the completion; an unread fee stays NULL ("not recorded").
+  if (updates.status === 'completed' && payment.payment_provider === PROVIDER_STRIPE_CONNECT) {
+    await runAfterResponse(() => recordStripeProcessingFee(db, { ...payment, ...updates }))
   }
 
   // EVENT-MOVE.5 — a PRICE DIFFERENCE landed, not an entry. It settles the

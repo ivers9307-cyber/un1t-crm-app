@@ -23,6 +23,7 @@ import { resolveFindTeamSettings, isSoloClosedForWave } from '@/lib/find-team'
 import { loadRaffleForEvent, publicRaffleBlock } from '@/lib/raffle-online'
 import { getLocationZone } from '@/lib/location-time'
 import { logWarn } from '@/lib/log'
+import { eventPhoneRequired } from '@/lib/event-entry-phone'
 
 export const runtime = 'nodejs'
 // Force-dynamic so wave / fee edits in the operator UI show up
@@ -53,7 +54,7 @@ export async function GET(request, props) {
       member_pricing_enabled, member_fee_cents, non_member_fee_cents,
       members_only, payment_currency,
       hero_image_url, accent_hex, active, status,
-      charity_enabled, charity, find_team, pricing_tiers, registration_questions, duration_minutes, wave_window_minutes,
+      charity_enabled, charity, find_team, pricing_tiers, registration_questions, duration_minutes, wave_window_minutes, phone_required,
       waves:race_waves ( id, start_time, capacity, label, display_order ),
       locations:location_id ( id, name, address, timezone, is_host_anchor, organization_id ),
       host:event_hosts!host_id ( name, payment_provider, platform_fee_cents )
@@ -204,6 +205,9 @@ export async function GET(request, props) {
       waves: publicWaves,
       registration_state,
       host_name: data.host?.name || null,
+      // EVENTFORM.1 — whether the form's phone field is required (mig 920);
+      // the register route judges by the same rule (eventPhoneRequired).
+      phone_required: eventPhoneRequired(data),
       // EVENTFEE.1 — the flat fee checkout adds to each ticket of a paid order
       // (a host on the Stripe Connect rail), from the charge's own function.
       // Only the number leaves: the host row itself is stripped above.

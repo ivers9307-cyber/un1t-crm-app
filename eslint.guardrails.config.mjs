@@ -574,6 +574,8 @@ const config = [
       'src/components/RaceSignupWidget.jsx',
       // EVENT-WAITLIST.1 — rendered only inside RaceSignupWidget's dark card.
       'src/components/EventWaitlistForm.jsx',
+      // EVENTCONFIRM.1 — rendered only inside RaceSignupWidget's dark card.
+      'src/components/EventOpensSoon.jsx',
       'src/components/RaceConfirmedPage.jsx',
       'src/components/RaceCheckoutPage.jsx',
       'src/app/host/**', 'src/components/host/**', 'src/lib/host-portal.js',

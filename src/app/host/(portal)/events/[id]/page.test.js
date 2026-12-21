@@ -39,7 +39,8 @@ const EVENT = {
 }
 const SESSIONS = [{ id: 'w1', label: 'Morning', time: '10:00', capacity: 30, booked: 8, full: false }]
 const STATS = { views: 120, unique_visitors: 80, confirmed: 12, conversion_pct: 15, waitlist: { waiting: 4, offered: 2, claimed: 1 } }
-const REV = { currency: 'EUR', perEvent: [{ event_id: 'e1', paidCount: 10, gross_cents: 50000, net_to_host_cents: 45000 }] }
+// HOSTEARN.1 — buyers were charged 500.00; 470.00 of it was tickets; 450.00 is left after a refund.
+const REV = { currency: 'EUR', perEvent: [{ event_id: 'e1', paidCount: 10, gross_cents: 50000, ticket_sales_cents: 47000, net_cents: 45000, net_basis: 'before_fees' }] }
 
 function text(n) {
   if (n == null || typeof n === 'boolean') return ''
@@ -99,7 +100,8 @@ describe('host event Overview page', () => {
     expect(t).toContain('15% of visitors booked')
     expect(t).toContain('Net to you')
     expect(t).toContain('€450.00')
-    expect(t).toContain('€500.00 gross')
+    expect(t).toContain('€470.00 ticket sales · before processing fees')
+    expect(t).not.toContain('€500.00')
     expect(find(el, SessionFillBars).props.sessions).toEqual(SESSIONS)
     expect(t).toContain('Early bird €25 · 6 of 20 left · then standard €35')
     expect(hrefs(el)).toContain('/host/events/e1/setup')
@@ -139,14 +141,15 @@ describe('host event Overview page', () => {
     expect(t).not.toContain('€450.00')
   })
 
-  it('shows Gross and no net for a non-Stripe host', async () => {
+  it('shows After refunds and no net for a non-Stripe host', async () => {
     session.host.payment_provider = null
     const t = await render()
-    expect(t).toContain('Gross')
-    expect(t).toContain('€500.00')
+    expect(t).toContain('After refunds')
+    expect(t).toContain('€450.00')
+    expect(t).toContain('€470.00 ticket sales')
     expect(t).not.toContain('Net to you')
-    expect(t).not.toContain('€450.00')
-    expect(t).not.toContain('gross')
+    expect(t).not.toContain('processing fees')
+    expect(t).not.toContain('€500.00')
   })
 
   it('does not read sold-by-tier when the event has no tiers', async () => {

@@ -1,6 +1,8 @@
 // Event checkout discount codes (EVENTS-PROMO.1). Validation + discount maths,
-// and the claim that takes one use of a code (unit-tested). The DB load lives in
-// the public register route (the only caller that applies a code).
+// and the claim that takes one use of a code (unit-tested). The DB load and the
+// judgement of a typed code live in judgeEntryPromo (src/lib/event-entry-pricing.js),
+// called by the public register route (the only caller that applies a code and
+// the only one that claims a use) and by the read-only promo preview.
 
 /** Canonical form for storage + lookup: trimmed, uppercased. */
 export function normalizeCode(code) {

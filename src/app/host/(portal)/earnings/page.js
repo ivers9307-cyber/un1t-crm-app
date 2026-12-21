@@ -9,7 +9,7 @@ import { getHostRevenue } from '@/lib/host-revenue'
 import { createServerClient } from '@/lib/supabase'
 import { PLATFORM_NAME } from '@/lib/brand-name'
 import { logWarn } from '@/lib/log'
-import { formatHostMoney, eventMoneyCents, moneyLabel } from '@/lib/host-portal'
+import { formatHostMoney, eventMoneyCents, moneyLabel, netTitle, isStripeHost } from '@/lib/host-portal'
 import { HostPayoutsProvider, HostBalance, HostPayoutList } from '@/components/host/HostPayouts'
 import HostStatements from '@/components/host/HostStatements'
 import { HOST_EYEBROW, HOST_H1, HOST_HINT, HOST_LIST, HOST_META, HOST_ROW } from '@/components/host/host-ui'
@@ -30,34 +30,43 @@ export default async function HostEarningsPage() {
   }
   const cur = revenue?.currency || 'EUR'
 
-  // Only Stripe-Connect hosts have a platform booking fee + a settled "net to host"
-  // (mig 381 columns). Revolut/internal hosts collect directly, so those columns
-  // are NULL (→0) and would misrepresent as "€0 net" — show them gross only.
-  const isStripe = session.host.payment_provider === 'stripe_connect'
-  const label = moneyLabel(session.host)
+  // HOSTEARN.1 — every figure is one of five labelled lines from
+  // host-revenue.js: gross ticket sales (the buyer's booking fee is not in
+  // it), refunds, disputes held, payment processing fees and the net. A fee
+  // that is not recorded is said to be not recorded, never shown as 0, and the
+  // net then says it is before processing fees. A non-Stripe host is collected
+  // for by the studio: no processing fee is ever recorded for them, so they
+  // see sales, refunds and what is left after refunds.
+  const isStripe = isStripeHost(session.host)
+  const t = revenue?.totals || {}
+  const feesKnown = t.fee_known_count || 0
+  const feesExpected = t.fee_expected_count || 0
+  const allFeesKnown = t.net_basis === 'after_fees'
+  const money = (cents) => formatHostMoney(cents, cur)
 
   const tiles = !revenue
     ? []
-    : isStripe
-      ? [
-          { label: 'Gross collected', value: formatHostMoney(revenue.totals.gross_cents, cur) },
-          // W1.S1c: the per-ticket fee is the platform's money rail (Stripe
-          // Connect application fee), so it carries the platform name.
-          { label: `${PLATFORM_NAME} booking fees`, value: formatHostMoney(revenue.totals.fee_cents, cur) },
-          { label: 'Net to you', value: formatHostMoney(revenue.totals.net_to_host_cents, cur) },
-          { label: 'Refunded', value: formatHostMoney(revenue.totals.refunded_cents, cur) },
-        ]
-      : [
-          { label: 'Gross collected', value: formatHostMoney(revenue.totals.gross_cents, cur) },
-          { label: 'Refunded', value: formatHostMoney(revenue.totals.refunded_cents, cur) },
-        ]
+    : [
+        { label: 'Gross ticket sales', value: money(t.ticket_sales_cents) },
+        { label: 'Refunds', value: money(t.refunds_cents) },
+      ]
   // STRIPEDISPUTE.1 — money Stripe is holding or has kept after a card dispute.
   // Shown only when there is some, so most hosts never see the tile.
-  const disputedCents = revenue?.totals?.disputed_cents || 0
-  if (disputedCents > 0) tiles.push({ label: 'Disputed', value: formatHostMoney(disputedCents, cur) })
+  const disputedCents = t.disputes_cents || 0
+  if (disputedCents > 0) tiles.push({ label: 'Disputes held', value: money(disputedCents) })
+  if (revenue && isStripe) {
+    tiles.push({
+      label: 'Payment processing fees',
+      value: feesKnown > 0 || feesExpected === 0 ? money(t.processing_fee_cents) : 'Not recorded',
+      sub: allFeesKnown || feesKnown === 0 ? null : `for ${feesKnown} of ${feesExpected} payments`,
+    })
+  }
+  // One title for every host and state (netTitle): a partial net is "before
+  // some processing fees", never "before processing fees".
+  if (revenue) tiles.push({ label: netTitle(session.host, t), value: money(t.net_cents) })
   const tilesGridCls = tiles.length >= 4
     ? 'grid grid-cols-2 sm:grid-cols-4 gap-3'
-    : 'grid grid-cols-2 gap-3 max-w-md'
+    : 'grid grid-cols-2 sm:grid-cols-3 gap-3 max-w-2xl'
 
   const hasSales = !!revenue && revenue.totals.paidCount > 0
   const perEvent = hasSales ? revenue.perEvent || [] : []
@@ -69,7 +78,7 @@ export default async function HostEarningsPage() {
       {hasSales && (
         <p className={`${HOST_META} mt-2`}>
           {revenue.totals.paidCount} paid booking{revenue.totals.paidCount === 1 ? '' : 's'} ·{' '}
-          {formatHostMoney(revenue.totals.net_collected_cents, cur)} collected after refunds{disputedCents > 0 ? ' and disputes' : ''}
+          {money(eventMoneyCents(session.host, t))} {moneyLabel(session.host, t)}
         </p>
       )}
       {isStripe && session.host.stripe_connected_account_id && (
@@ -89,13 +98,25 @@ export default async function HostEarningsPage() {
           <p className={HOST_HINT}>No ticket sales yet.</p>
         ) : (
           <div className={tilesGridCls}>
-            {tiles.map((t) => (
-              <div key={t.label} className="rounded-xl border border-host-border bg-host-panel px-4 py-3">
-                <p className={HOST_META}>{t.label}</p>
-                <p className="text-lg font-semibold mt-1 tabular-nums">{t.value}</p>
+            {tiles.map((tl) => (
+              <div key={tl.label} className="rounded-xl border border-host-border bg-host-panel px-4 py-3">
+                <p className={HOST_META}>{tl.label}</p>
+                <p className="text-lg font-semibold mt-1 tabular-nums">{tl.value}</p>
+                {tl.sub ? <p className={`${HOST_META} mt-0.5`}>{tl.sub}</p> : null}
               </div>
             ))}
           </div>
+        )}
+        {hasSales && isStripe && (
+          <p className={`${HOST_HINT} mt-3`}>
+            The booking fee is paid by the buyer on top of the ticket price and goes to {PLATFORM_NAME}. It is not in these figures.
+            {allFeesKnown ? '' : ' Stripe takes its processing fee from each payment before it reaches your balance. That fee is not recorded here for every payment, so your Stripe dashboard has the exact payouts.'}
+          </p>
+        )}
+        {hasSales && isStripe && (
+          <p className={`${HOST_HINT} mt-2`}>
+            These figures come from the bookings and refunds made here. A refund made directly in Stripe, and Stripe&apos;s own dispute fees, can differ. Your Stripe dashboard is the record of your payouts.
+          </p>
         )}
       </section>
 
@@ -111,7 +132,7 @@ export default async function HostEarningsPage() {
                     <span className="block font-medium truncate">{r.name}</span>
                     <span className={`block ${HOST_META}`}>{r.race_date || '—'} · {r.paidCount} sold</span>
                   </span>
-                  <span className="shrink-0 text-sm tabular-nums" title={label}>
+                  <span className="shrink-0 text-sm tabular-nums" title={moneyLabel(session.host, r)}>
                     {formatHostMoney(eventMoneyCents(session.host, r), cur)}
                   </span>
                 </Link>

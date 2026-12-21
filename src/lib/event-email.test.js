@@ -584,3 +584,14 @@ describe('event merge tags — EVENT-MOVE.6', () => {
     expect(htmlBody).toContain('Need another date? https://crm.test/event/entry/a.b?x=1&amp;y=2')
   })
 })
+
+describe('{{manage_url}} with inner spaces (EVENTCONFIRM.1)', () => {
+  it('the sender fills it, spaced or not, and a $ in the link is literal', async () => {
+    const { applyEventMergeTags, confirmationEmailHasManageLink } = await import('./event-email')
+    const extras = { manage_url: 'https://gym.example.test/event/entry/a$&b' }
+    expect(applyEventMergeTags('Change: {{manage_url}} / {{ manage_url }} / {{  manage_url}}', {}, extras))
+      .toBe('Change: https://gym.example.test/event/entry/a$&b / https://gym.example.test/event/entry/a$&b / https://gym.example.test/event/entry/a$&b')
+    expect(confirmationEmailHasManageLink({ confirmation_email_intro: 'x {{ manage_url }}' })).toBe(true)
+    expect(confirmationEmailHasManageLink({ confirmation_email_intro: 'x {{manage url}}' })).toBe(false)
+  })
+})

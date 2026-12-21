@@ -7,6 +7,7 @@
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/with-auth'
 import { resolveStaffWaitlistEvent, listEventWaitlist } from '@/lib/event-waitlist-access'
+import { countOpenNotices } from '@/lib/event-open-notices'
 import { logError } from '@/lib/log'
 
 export const runtime = 'nodejs'
@@ -24,5 +25,7 @@ export const GET = withAuth({ permission: null, location: false }, async ({ user
     logError('event-waitlist', 'staff list read failed', { err: list.error, eventId: ctx.race.id })
     return NextResponse.json({ success: false, error: 'load_failed', message: 'The waitlist could not be read. Try again.' }, { status: 500 })
   }
-  return NextResponse.json({ success: true, data: { rows: list.rows, waiting: list.waiting } })
+  // OPENSOON.1 — how many asked to be told when booking opens (null = unreadable).
+  const openNotices = await countOpenNotices(ctx.db, ctx.race)
+  return NextResponse.json({ success: true, data: { rows: list.rows, waiting: list.waiting, open_notices: openNotices } })
 })

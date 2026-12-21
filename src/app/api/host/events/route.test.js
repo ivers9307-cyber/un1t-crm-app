@@ -124,3 +124,22 @@ describe('POST /api/host/events', () => {
     expect(db.queries.some((q) => q.table === 'race_events' && q.action === 'delete')).toBe(true)
   })
 })
+
+// EVENTFORM.1 — whether signup requires a phone (race_events.phone_required, mig 920).
+describe('POST /api/host/events: the phone setting', () => {
+  const inserted = () => db.queries.find((q) => q.table === 'race_events' && q.action === 'insert').payload
+  it('a body that does not state it leaves the column to its default (a new event: not required)', async () => {
+    expect((await post(BODY)).status).toBe(200)
+    expect(inserted()).not.toHaveProperty('phone_required')
+  })
+  it('writes the switch either way when the form states it', async () => {
+    await post({ ...BODY, phone_required: true })
+    expect(inserted().phone_required).toBe(true)
+    db.queries.length = 0
+    await post({ ...BODY, phone_required: false })
+    expect(inserted().phone_required).toBe(false)
+  })
+  it('refuses anything but a boolean', async () => {
+    expect((await post({ ...BODY, phone_required: 'yes' })).status).toBe(400)
+  })
+})

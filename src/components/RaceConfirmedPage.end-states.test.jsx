@@ -175,7 +175,7 @@ describe('RaceConfirmedPage — ended entries', () => {
     expect(screen.queryByText(/What's next/)).toBeNull()
     expect(screen.queryByRole('link', { name: /Complete payment/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull()
-    expect(screen.getByRole('link', { name: /Back to Hatch 10K signup/ })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Back to Hatch 10K/ })).toBeTruthy()
   })
 })
 

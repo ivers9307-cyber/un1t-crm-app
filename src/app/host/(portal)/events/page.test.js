@@ -63,7 +63,7 @@ function text(el) {
 }
 function headings(el) { const out = []; walk(el, (n) => { if (n.type === 'h2') out.push(text(n)) }); return out }
 const ev = (id, status, race_date, extra = {}) => ({ id, name: `Event ${id}`, slug: `s-${id}`, race_date, status, kind: 'run', active: true, ...extra })
-const revRow = (id, paidCount, gross, net) => ({ event_id: id, paidCount, gross_cents: gross, net_to_host_cents: net })
+const revRow = (id, paidCount, gross, net, net_basis = 'after_fees') => ({ event_id: id, paidCount, gross_cents: gross, net_cents: net, net_basis })
 
 beforeEach(() => {
   state.signedOut = false
@@ -137,14 +137,14 @@ describe('host events page', () => {
     expect(all(el, HostPastEvents)).toHaveLength(0)
   })
 
-  it('says gross, never net, for a non-Stripe host', async () => {
+  it('says after refunds, never net, for a non-Stripe host', async () => {
     state.host = { id: 'h1', payment_provider: 'revolut' }
     state.events = [ev('u1', 'published', '2026-12-05')]
     state.revenue = { currency: 'EUR', totals: {}, perEvent: [revRow('u1', 3, 9000, 8000)] }
     const el = await Page()
     const detail = all(el, HostEventRow)[0].props.detail
     expect(detail).toContain('3 sold')
-    expect(detail).toContain('€90.00 gross')
+    expect(detail).toContain('€80.00 after refunds')
     expect(detail).not.toContain('net')
   })
 
@@ -152,7 +152,9 @@ describe('host events page', () => {
     state.events = [ev('u1', 'published', '2026-12-05')]
     state.revenue = { currency: 'EUR', totals: {}, perEvent: [revRow('u1', 3, 9000, 8000)] }
     const el = await Page()
-    expect(all(el, HostEventRow)[0].props.detail).toContain('€80.00 net')
+    expect(all(el, HostEventRow)[0].props.detail).toMatch(/€80\.00 net$/)
+    state.revenue = { currency: 'EUR', totals: {}, perEvent: [revRow('u1', 3, 9000, 8000, 'before_fees')] }
+    expect(all(await Page(), HostEventRow)[0].props.detail).toContain('€80.00 net before processing fees')
   })
 
   it('omits the sold figure for an event with no payments', async () => {
