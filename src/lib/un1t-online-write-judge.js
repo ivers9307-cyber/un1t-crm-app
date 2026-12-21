@@ -23,7 +23,7 @@
 //   asked for) or un1t.online's code beside the already-booked hint. Always
 //   branch on `verdict`.
 
-export const UN1T_WRITE_OPS = Object.freeze(['create_client', 'forgot_password', 'trial', 'book', 'cancel', 'checkout', 'trial_regrant', 'fee_charge', 'move', 'promo_grant', 'comp_credits'])
+export const UN1T_WRITE_OPS = Object.freeze(['create_client', 'forgot_password', 'trial', 'book', 'cancel', 'checkout', 'trial_regrant', 'fee_charge', 'move', 'promo_grant', 'comp_credits', 'set_coaches'])
 const OPS = new Set(UN1T_WRITE_OPS)
 
 // From the token's `GET /api-token` permissions[]. Fail closed.
@@ -50,6 +50,9 @@ export const REQUIRED_PERMISSIONS = Object.freeze({
   // UN1TCOMP.1 — staff's complimentary credits: the same POST /credits/grant
   // as the trial re-grant, then its check read (the credits ledger).
   comp_credits: Object.freeze(['credits:create', 'credits:read']),
+  // CLASSCOACH.2 — PATCH /events/{id} (x-permission events:update), then its
+  // check read GET /events/{id} (events:read).
+  set_coaches: Object.freeze(['events:update', 'events:read']),
 })
 
 /**
@@ -180,12 +183,32 @@ function cancelMatches(body, bookingId) {
   return true
 }
 
+/**
+ * CLASSCOACH.2 — the coach ids on a class as un1t.online answers it
+ * (EventResponseDto.coaches[].user_id), or null when it names no readable
+ * list: a missing list is never "no coach".
+ */
+export function coachIdsOf(event) {
+  if (!isObj(event) || !Array.isArray(event.coaches)) return null
+  const ids = event.coaches.map((c) => (isObj(c) ? idOf(c.user_id ?? (isObj(c.user) ? c.user.id : undefined)) : null))
+  return ids.every(Boolean) ? ids : null
+}
+
+const coachKey = (ids) => [...new Set(ids.map((id) => String(id).toLowerCase()))].sort().join(',')
+
+/** Is this answer the class we asked about, holding exactly these coaches? */
+export function classHoldsCoaches(event, { eventId, studioId, coachIds } = {}) {
+  const got = coachIdsOf(event)
+  return got !== null && Array.isArray(coachIds)
+    && sameId(event.id, eventId) && sameId(event.studio_id, studioId) && coachKey(got) === coachKey(coachIds)
+}
+
 // The id each op is judged on, read from the body without judging it.
 function opIdIn(op, data) {
   if (!data) return null
   if (op === 'trial' || op === 'fee_charge') return idOf(data.transactionId)
   if (op === 'checkout') return typeof data.checkoutUrl === 'string' && data.checkoutUrl ? data.checkoutUrl : null
-  if (op === 'book' || op === 'create_client' || op === 'cancel' || op === 'move') return idOf(data.id)
+  if (op === 'book' || op === 'create_client' || op === 'cancel' || op === 'move' || op === 'set_coaches') return idOf(data.id)
   return null
 }
 
@@ -306,6 +329,13 @@ export function judgeUn1tWrite(op, { status, body, expect } = {}, table = UN1T_R
       const amount = data?.original_amount
       if (amount !== undefined && amount !== null && Number(amount) !== Number(want.amount)) return verdict('unknown', { code: MISMATCH })
       return verdict('done', { id: idOf(data?.id) })
+    }
+    case 'set_coaches': {
+      // CLASSCOACH.2 — the answer is the whole class: done only when it is our
+      // class, at our studio, holding exactly the coaches sent.
+      const id = idOf(data?.id)
+      if (!id) return verdict('unknown')
+      return classHoldsCoaches(data, want) ? verdict('done', { id }) : verdict('unknown', { code: MISMATCH })
     }
     default:
       return verdict('unknown')

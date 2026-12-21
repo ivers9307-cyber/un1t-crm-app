@@ -28,7 +28,7 @@ describe('ClassCoachPreviewDialog', () => {
     show()
     await screen.findByText('1 of 4 classes have a coach on the published roster')
     expect(fetchMock.mock.calls[0][0]).toBe('/api/schedule/class-coaches?location_id=loc1&start_date=2027-01-11')
-    expect(screen.getByText(/nothing is sent to un1t\.online/i)).toBeTruthy()
+    expect(screen.getByText(/sends nothing to un1t\.online/i)).toBeTruthy()
   })
 
   it('lists each class under its day with its coaches or what is missing', async () => {

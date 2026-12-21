@@ -863,7 +863,7 @@ describe('fix round 1', () => {
     expect(UN1T_OP_POLICY).toEqual({
       book: 'verify', cancel: 'verify', create_client: 'verify',
       forgot_password: 'never', trial: 'never', checkout: 'idempotent', trial_regrant: 'never',
-      fee_charge: 'idempotent', move: 'verify', promo_grant: 'never', comp_credits: 'never',
+      fee_charge: 'idempotent', move: 'verify', promo_grant: 'never', comp_credits: 'never', set_coaches: 'verify',
     })
     expect(Object.isFrozen(UN1T_OP_POLICY)).toBe(true)
   })

@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, AlertCircle, RefreshCw, Unplug, PlugZap } from 'lucide-react'
 import { DEFAULT_APP_SECTION_COPY } from '@/lib/un1t-online-app-links'
+import ClassCoachSyncCard from './ClassCoachSyncCard'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const EXPIRY_WARN_DAYS = 30
@@ -387,6 +388,8 @@ export default function Un1tOnlineIntegrationTab({ location, canEdit }) {
           </div>
         </div>
       )}
+
+      {write && connected && <ClassCoachSyncCard locationId={location.id} writesEnabled={!!write.writes_enabled} />}
 
       {run && (
         <div data-testid="un1t-last-run" className="border border-un1t-border rounded-md p-3 text-xs space-y-1">

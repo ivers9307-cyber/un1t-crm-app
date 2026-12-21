@@ -14,6 +14,7 @@
 import { getLocationZone, dayRangeMsIn, addDaysISO } from './location-time'
 import { matchCoachesToClasses, summariseClassCoaches } from './class-coach-match'
 import { shiftKindOf } from '@shared/shift-kind'
+import { UN1T_EVENT_PREFIX } from './manual-timetable'
 
 function flatten(a) {
   const b = a.shift_blocks
@@ -41,13 +42,29 @@ function flatten(a) {
  */
 export async function loadClassCoachPreview(db, { locationId, weekStart }) {
   const weekEnd = addDaysISO(weekStart, 6)
+  const { rows, error } = await loadClassCoachRows(db, { locationId, startDate: weekStart, endDate: weekEnd })
+  if (error) return { data: null, error }
+  const classes = rows.map(({ event_id: _eventId, ...c }) => c)
+  return {
+    data: { week_start: weekStart, week_end: weekEnd, classes, summary: summariseClassCoaches(classes) },
+    error: null,
+  }
+}
+
+/**
+ * The matcher's rows for the studio days startDate to endDate (inclusive),
+ * each with its bare un1t.online class id (`event_id`). Same contract: never
+ * throws, and a failed read is an error with no rows. Keep the span to a few
+ * weeks: the reads are one page (1,000 rows) each.
+ * @returns {Promise<{ rows: Array<object>|null, error: null | { message: string } }>}
+ */
+export async function loadClassCoachRows(db, { locationId, startDate, endDate }) {
   try {
     const zone = await getLocationZone(db, locationId)
-    const { startMs, endMs } = dayRangeMsIn(weekStart, weekEnd, zone)
-    // A studio's week is tens of classes and shifts, far under the 1,000 cap.
+    const { startMs, endMs } = dayRangeMsIn(startDate, endDate, zone)
     const [classes, shifts] = await Promise.all([
       db.from('class_occurrences')
-        .select('id, name, starts_at, ends_at')
+        .select('id, name, starts_at, ends_at, glofox_event_id')
         .eq('location_id', locationId)
         .eq('source_platform', 'un1t_online')
         .is('cancelled_at', null)
@@ -58,19 +75,19 @@ export async function loadClassCoachPreview(db, { locationId, weekStart }) {
       db.from('shift_assignments')
         .select('id, profile_id, status, start_time_override, end_time_override, profiles!profile_id(full_name), shift_blocks!inner(id, location_id, block_date, start_time, end_time, rosters(status), shift_templates(start_time, end_time, kind))')
         .eq('shift_blocks.location_id', locationId)
-        .gte('shift_blocks.block_date', weekStart)
-        .lte('shift_blocks.block_date', weekEnd)
+        .gte('shift_blocks.block_date', startDate)
+        .lte('shift_blocks.block_date', endDate)
         .order('id', { ascending: true }),
     ])
     const error = classes.error || shifts.error
-    if (error) return { data: null, error: { message: error.message } }
+    if (error) return { rows: null, error: { message: error.message } }
 
+    // class_occurrences keys a un1t.online class 'un1t:<id>'.
+    const eventIds = new Map(classes.data.map((c) => [c.id, String(c.glofox_event_id ?? '').replace(UN1T_EVENT_PREFIX, '')]))
     const rows = matchCoachesToClasses(classes.data, shifts.data.map(flatten), zone)
-    return {
-      data: { week_start: weekStart, week_end: weekEnd, classes: rows, summary: summariseClassCoaches(rows) },
-      error: null,
-    }
+      .map((r) => ({ ...r, event_id: eventIds.get(r.id) }))
+    return { rows, error: null }
   } catch (err) {
-    return { data: null, error: { message: err?.message || 'class coach preview read failed' } }
+    return { rows: null, error: { message: err?.message || 'class coach preview read failed' } }
   }
 }

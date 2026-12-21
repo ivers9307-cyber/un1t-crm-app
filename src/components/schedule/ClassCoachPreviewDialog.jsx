@@ -61,7 +61,7 @@ export default function ClassCoachPreviewDialog({ locationId, weekStart, weekLab
   return (
     <Modal open onClose={onClose} title={`Class coaches, ${weekLabel}`} size="lg">
       <p className="mb-4 text-sm text-un1t-subtle">
-        The coach each class would get from this week&apos;s roster. This is a preview: nothing is sent to un1t.online.
+        The coach each class gets from this week&apos;s roster. Opening this sends nothing to un1t.online.
       </p>
       {error ? (
         <ScheduleErrorBanner title="Could not load the preview" message={error} onRetry={retry} />

@@ -132,6 +132,9 @@ export const UN1T_OP_POLICY = Object.freeze({
   // idempotency-key on POST /credits/grant, so it is never re-sent: after a
   // 5xx or no reply the credits ledger read can only report a landing.
   comp_credits: 'never',
+  // CLASSCOACH.2 — the check read (GET /events/{id}) shows who is on the class;
+  // setting the same coaches twice changes nothing.
+  set_coaches: 'verify',
 })
 
 // The policy for `op`; a caller-given one must match. TypeError otherwise.
@@ -194,9 +197,14 @@ const ENDPOINTS = Object.freeze([
   // staff-reviewed late-cancel or no-show fee on the member's default card.
   // Never paymentMethodId: the default card is the only card it charges.
   { method: 'POST', path: /^\/purchases\/charge-custom$/, ops: ['fee_charge'], keys: ['userId', 'amount', 'currency', 'description'], needsKey: true },
+  // Inside setClassCoaches only (CLASSCOACH.2): the coach slot of one class.
+  // coachIds is the only key: a class's time, size, title and access are never
+  // the CRM's to change.
+  { method: 'PATCH', path: /^\/events\/[A-Za-z0-9][A-Za-z0-9_-]*$/, ops: ['set_coaches'], keys: ['coachIds'], idLists: ['coachIds'] },
 ])
 const BANNED_BODY_KEYS = Object.freeze(['bypassCredit', 'forceRefund', 'promoCode'])
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const isIdList = (v) => Array.isArray(v) && v.length <= 10 && v.every((id) => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id))
 const isScalar = (v) => v === null || ['string', 'number', 'boolean'].includes(typeof v)
 
 /**
@@ -215,8 +223,10 @@ function assertEndpoint(op, method, path, body) {
   if (banned) throw new TypeError(`un1t.online write: '${banned[0]}' is never sent`)
   const extra = entries.find(([k]) => !ep.keys.includes(k))
   if (extra) throw new TypeError(`un1t.online write: '${extra[0]}' is not in the ${where} body`)
-  // Scalars only: an object or array value is never what the snapshot sends.
-  const nested = entries.find(([, v]) => !isScalar(v))
+  // Scalars only, but for a key the endpoint declares as a list of ids.
+  const badList = entries.find(([k, v]) => ep.idLists?.includes(k) && !isIdList(v))
+  if (badList) throw new TypeError(`un1t.online write: '${badList[0]}' must be a list of ids`)
+  const nested = entries.find(([k, v]) => !ep.idLists?.includes(k) && !isScalar(v))
   if (nested) throw new TypeError(`un1t.online write: '${nested[0]}' must be a plain value`)
   if (!ep.ops.includes(op)) throw new TypeError(`un1t.online write: op '${op}' may not call ${where}`)
   return ep
