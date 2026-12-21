@@ -51,4 +51,24 @@ describe('EventSignupsCard', () => {
     render(<EventSignupsCard stats={null} />)
     expect(screen.getByText('Signup stats unavailable right now.')).toBeTruthy()
   })
+  // EVENTFUNNEL.1
+  it('shows the funnel under the figures, each step with its share of the visitors', () => {
+    const funnel = { since: '2026-12-01T10:00:00.000Z', visitors: 40, started: 20, submitted: 10, checkout_opened: 8, paid: 5, took_payment: true }
+    render(<EventSignupsCard stats={{ ...STATS, funnel }} />)
+    const list = screen.getByText('From visit to booking').parentElement.querySelector('ol')
+    expect([...list.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      'Visitors40', 'Started the form20 · 50%', 'Submitted10 · 25%', 'Opened checkout8 · 20%', 'Paid5 · 13%',
+    ])
+  })
+  it('a free event (took_payment false) has no checkout line and ends on Booked', () => {
+    const funnel = { since: '2026-12-01T10:00:00.000Z', visitors: 4, started: 2, submitted: 1, checkout_opened: 0, paid: 1, took_payment: false }
+    render(<EventSignupsCard stats={{ ...STATS, funnel }} dark />)
+    const list = screen.getByText('From visit to booking').parentElement.querySelector('ol')
+    expect([...list.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Visitors4', 'Started the form2 · 50%', 'Submitted1 · 25%', 'Booked1 · 25%'])
+  })
+  it('no funnel on record: the block is left out, not shown as zeros', () => {
+    render(<EventSignupsCard stats={{ ...STATS, funnel: null }} />)
+    expect(screen.queryByText('From visit to booking')).toBeNull()
+    expect(screen.queryByText('Started the form')).toBeNull()
+  })
 })

@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import {
   EVENT_ATTRIBUTION_KEY, rememberEventAttribution, readEventAttribution,
   sanitiseEventAttribution, sourceOf, referrerSourceLabel, attributionSourceLabel,
+  isPaymentProviderHost, isPaymentReturn, isPreviewVisit, previewEventUrl, sendEventStep, EVENT_PREVIEW_KEY,
 } from './event-attribution'
 
 const HC = '80000000-0000-4000-8000-000000000001'
@@ -63,7 +64,7 @@ describe('sanitiseEventAttribution (server)', () => {
 describe('sourceOf / referrerSourceLabel / attributionSourceLabel', () => {
   it('derives the source in order: campaign, utm_source, referrer, direct', () => {
     expect(sourceOf({ host_campaign_id: HC, utm_source: 'ig', referrer_host: 'x.com' })).toBe('host_email')
-    expect(sourceOf({ host_campaign_id: null, utm_source: 'IG', referrer_host: 'x.com' })).toBe('ig')
+    expect(sourceOf({ host_campaign_id: null, utm_source: 'IG', referrer_host: 'x.com' })).toBe('instagram')
     expect(sourceOf({ host_campaign_id: null, utm_source: null, referrer_host: 't.co' })).toBe('x')
     expect(sourceOf({ host_campaign_id: null, utm_source: null, referrer_host: null })).toBe('direct')
   })
@@ -90,5 +91,111 @@ describe('sourceOf / referrerSourceLabel / attributionSourceLabel', () => {
     expect(attributionSourceLabel('whatsapp')).toBe('WhatsApp')
     expect(attributionSourceLabel('qr')).toBe('QR code')
     expect(attributionSourceLabel('example.org')).toBe('example.org')
+  })
+})
+
+// EVENTFUNNEL.1
+describe('one word per network', () => {
+  it('ig, insta and instagram.com are instagram; fb is facebook; wa is whatsapp; other words are kept', () => {
+    for (const u of ['ig', 'IG', 'insta', 'Instagram.com', 'instagram']) expect(sourceOf({ utm_source: u })).toBe('instagram')
+    expect(sourceOf({ utm_source: 'fb' })).toBe('facebook')
+    expect(sourceOf({ utm_source: 'wa' })).toBe('whatsapp')
+    expect(sourceOf({ utm_source: 'igloo' })).toBe('igloo')
+    expect(sanitiseEventAttribution({ utm_source: 'ig' })).toMatchObject({ utm_source: 'ig', source: 'instagram' })
+  })
+})
+
+describe('a payment provider is never a source', () => {
+  it('knows the providers\' hosts and nothing that only looks like one', () => {
+    for (const h of ['merchant.revolut.com', 'revolut.com', 'checkout.revolut.com', 'checkout.stripe.com', 'stripe.com', 'js.stripe.com', 'Checkout.Stripe.com', 'merchant.revolut.com:8443']) expect(isPaymentProviderHost(h)).toBe(true)
+    for (const h of ['notstripe.com', 'stripe.com.example.test', 'revolut.example.test', 'instagram.com', '', null]) expect(isPaymentProviderHost(h)).toBe(false)
+  })
+  it('a referrer from one is dropped: the visit reads as if it had no referrer', () => {
+    expect(sanitiseEventAttribution({ referrer: 'https://merchant.revolut.com/pay/x' })).toMatchObject({ referrer_host: null, source: 'direct' })
+    expect(sanitiseEventAttribution({ referrer: 'https://checkout.stripe.com:8443/c/pay', utm_source: 'ig' })).toMatchObject({ referrer_host: null, source: 'instagram' })
+    expect(sourceOf({ referrer_host: 'merchant.revolut.com' })).toBe('direct')
+    expect(sourceOf({ utm_source: 'checkout.stripe.com', referrer_host: 'l.instagram.com' })).toBe('instagram')
+  })
+  it('isPaymentReturn reads the raw first touch', () => {
+    expect(isPaymentReturn({ referrer: 'https://merchant.revolut.com/' })).toBe(true)
+    expect(isPaymentReturn({ referrer: 'https://l.instagram.com/' })).toBe(false)
+    expect(isPaymentReturn({ referrer: 'not a url' })).toBe(false)
+    expect(isPaymentReturn(null)).toBe(false)
+  })
+})
+
+describe('click ids', () => {
+  it('the browser keeps them with the first touch', () => {
+    rememberEventAttribution({ search: '?fbclid=AbC_1-2.3&gclid=g1&ttclid=t1', referrer: '' })
+    expect(readEventAttribution()).toMatchObject({ fbclid: 'AbC_1-2.3', gclid: 'g1', ttclid: 't1' })
+  })
+  it('the server keeps a plain token of at most 200 characters and drops anything else', () => {
+    expect(sanitiseEventAttribution({ fbclid: 'AbC_1-2.3', gclid: ' g1 ' }).click_ids).toEqual({ fbclid: 'AbC_1-2.3', gclid: 'g1' })
+    expect(sanitiseEventAttribution({ fbclid: '<script>', gclid: 'x'.repeat(201), ttclid: 7 }).click_ids).toBeNull()
+    expect(sanitiseEventAttribution({ ttclid: 'x'.repeat(200) }).click_ids).toEqual({ ttclid: 'x'.repeat(200) })
+    expect(sanitiseEventAttribution({}).click_ids).toBeNull()
+  })
+  it('gclid and ttclid name their network when nothing better does; fbclid never decides', () => {
+    expect(sanitiseEventAttribution({ gclid: 'g1' }).source).toBe('google')
+    expect(sanitiseEventAttribution({ ttclid: 't1' }).source).toBe('tiktok')
+    expect(sanitiseEventAttribution({ fbclid: 'f1' }).source).toBe('direct')
+    expect(sanitiseEventAttribution({ fbclid: 'f1', referrer: 'https://l.instagram.com/' }).source).toBe('instagram')
+    // A utm_source or a known referrer still wins; an unknown referrer does not.
+    expect(sanitiseEventAttribution({ gclid: 'g1', utm_source: 'newsletter' }).source).toBe('newsletter')
+    expect(sanitiseEventAttribution({ gclid: 'g1', referrer: 'https://l.facebook.com/' }).source).toBe('facebook')
+    expect(sanitiseEventAttribution({ gclid: 'g1', referrer: 'https://example.org/' }).source).toBe('google')
+  })
+})
+
+describe('staff and host previews', () => {
+  it('previewEventUrl adds the mark, keeping a query and a hash', () => {
+    expect(previewEventUrl('/event/mob')).toBe('/event/mob?preview=1')
+    expect(previewEventUrl('https://un1t.example.test/event/mob?wl=t#top')).toBe('https://un1t.example.test/event/mob?wl=t&preview=1#top')
+    expect(previewEventUrl('')).toBe('')
+  })
+  it('a landing with ?preview=1 marks the tab for good; one without does not', () => {
+    rememberEventAttribution({ search: '?utm_source=instagram', referrer: '' })
+    expect(isPreviewVisit()).toBe(false)
+    rememberEventAttribution({ search: '?preview=1', referrer: '' })
+    expect(isPreviewVisit()).toBe(true)
+    expect(window.sessionStorage.getItem(EVENT_PREVIEW_KEY)).toBe('1')
+    rememberEventAttribution({ search: '', referrer: '' })
+    expect(isPreviewVisit()).toBe(true)
+  })
+  it('the mark is taken off the address bar, and the rest of the query stays', () => {
+    window.history.replaceState({}, '', '/event/mob?wl=tok&preview=1')
+    rememberEventAttribution()
+    expect(isPreviewVisit()).toBe(true)
+    expect(window.location.search).toBe('?wl=tok')
+    window.history.replaceState({}, '', '/')
+  })
+})
+
+describe('sendEventStep (browser)', () => {
+  const calls = () => globalThis.fetch.mock.calls
+  beforeEach(() => { vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true }))) })
+  it('posts the step with the tab session, once per tab and event', () => {
+    rememberEventAttribution({ search: '', referrer: '' })
+    sendEventStep('mob', 'form_start')
+    sendEventStep('mob', 'form_start')
+    expect(calls().length).toBe(1)
+    expect(calls()[0][0]).toBe('/api/public/events/mob/step')
+    expect(JSON.parse(calls()[0][1].body)).toEqual({ session_id: readEventAttribution().session_id, step: 'form_start' })
+    sendEventStep('mob', 'checkout_opened')
+    sendEventStep('other', 'form_start')
+    expect(calls().length).toBe(3)
+  })
+  it('sends nothing for an unknown step, with no session, or from a preview; never throws', () => {
+    sendEventStep('mob', 'form_start') // nothing remembered yet
+    rememberEventAttribution({ search: '', referrer: '' })
+    sendEventStep('mob', 'paid')
+    expect(calls().length).toBe(0)
+    rememberEventAttribution({ search: '?preview=1', referrer: '' })
+    sendEventStep('mob', 'form_start')
+    expect(calls().length).toBe(0)
+    window.sessionStorage.clear()
+    rememberEventAttribution({ search: '', referrer: '' })
+    globalThis.fetch.mockImplementation(() => { throw new Error('offline') })
+    expect(() => sendEventStep('mob', 'checkout_opened')).not.toThrow()
   })
 })

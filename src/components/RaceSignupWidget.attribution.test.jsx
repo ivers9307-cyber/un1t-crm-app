@@ -34,6 +34,7 @@ async function renderWidget() {
 }
 const viewCall = (m) => m.mock.calls.find(([u]) => String(u).endsWith('/view'))
 const registerCall = (m) => m.mock.calls.find(([u]) => String(u).endsWith('/register'))
+const stepCalls = (m) => m.mock.calls.filter(([u]) => String(u).endsWith('/step')).map(([, init]) => JSON.parse(init.body))
 async function submit(fetchMock) {
   const form = document.getElementById('event-signup-form-mob')
   for (const el of form.querySelectorAll('input')) {
@@ -69,5 +70,41 @@ describe('RaceSignupWidget — page view + attribution', () => {
     const body = await submit(fetchMock)
     expect(viewCall(fetchMock)).toBeUndefined()
     expect(body.attribution).toBeNull()
+  })
+  // EVENTFUNNEL.1
+  it('sends "form_start" once, on the first touch of a form control, and not before', async () => {
+    const fetchMock = await renderWidget()
+    expect(stepCalls(fetchMock)).toEqual([])
+    const email = screen.getByPlaceholderText('Your email *')
+    fireEvent.focus(email)
+    fireEvent.change(email, { target: { value: 'ann@example.test' } })
+    fireEvent.change(email, { target: { value: 'ann2@example.test' } })
+    const view = JSON.parse(viewCall(fetchMock)[1].body)
+    expect(stepCalls(fetchMock)).toEqual([{ session_id: view.session_id, step: 'form_start' }])
+  })
+  it('sends "checkout_opened" when a paid booking is handed to the payment page, not for a free one', async () => {
+    const free = await renderWidget()
+    await submit(free)
+    expect(stepCalls(free).map((s) => s.step)).toEqual(['form_start'])
+    cleanup()
+    window.sessionStorage.clear()
+    const paid = vi.fn((url) => {
+      if (String(url).endsWith('/register')) return Promise.resolve(jsonRes({ success: true, data: { registration_id: 'r1', payment: { id: 'pay-1' } } }))
+      return Promise.resolve(jsonRes({ success: true, data: RACE }))
+    })
+    vi.stubGlobal('fetch', paid)
+    render(<RaceSignupWidget slug="mob" />)
+    await screen.findByPlaceholderText('Your email *')
+    await submit(paid)
+    await waitFor(() => expect(stepCalls(paid).map((s) => s.step)).toEqual(['form_start', 'checkout_opened']))
+  })
+  it('a staff or host preview (?preview=1) sends no view and no step, and the booking still goes through', async () => {
+    window.history.replaceState({}, '', '/event/mob?preview=1')
+    const fetchMock = await renderWidget()
+    const body = await submit(fetchMock)
+    expect(viewCall(fetchMock)).toBeUndefined()
+    expect(stepCalls(fetchMock)).toEqual([])
+    expect(body.attribution.session_id).toBeTruthy()
+    expect(window.location.search).toBe('')
   })
 })

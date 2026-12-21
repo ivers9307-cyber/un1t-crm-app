@@ -10,6 +10,13 @@
 // repeat; a short page ends the run, MAX_PAGES bounds it (the backlog drains
 // over following nights). A failed read or delete returns ok:false with
 // what was deleted so far; nothing here throws.
+//
+// EVENTFUNNEL.1 — event_funnel_steps (mig 922) is purged in the same run, on
+// the same cutoff and in the same paged way, after the views: a step is read
+// only against a view of the same visit, so it has no use once that is gone.
+// The result's `deleted` and `pages` stay the views' own; the steps are
+// `steps_deleted`. One heartbeat still: the row is stamped only when both
+// tables purged cleanly, with the same keys as before.
 
 import { stampHeartbeat } from '@/lib/cron-heartbeat'
 import { PURGE_EVENT_PAGE_VIEWS_HEARTBEAT } from '@/lib/cron-arm-health'
@@ -23,28 +30,37 @@ export function eventPageViewsCutoff(nowMs = Date.now()) {
   return new Date(nowMs - EVENT_PAGE_VIEWS_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString()
 }
 
-export async function purgeEventPageViews(db, { nowMs = Date.now() } = {}) {
-  const cutoff = eventPageViewsCutoff(nowMs)
+async function purgeTable(db, table, cutoff) {
   let deleted = 0
   let pages = 0
   for (;;) {
-    if (pages >= MAX_PAGES) return { ok: true, deleted, pages, cutoff, capped: true }
+    if (pages >= MAX_PAGES) return { ok: true, deleted, pages, capped: true }
     const { data, error } = await db
-      .from('event_page_views')
+      .from(table)
       .select('id')
       .lt('created_at', cutoff)
       .order('created_at', { ascending: true })
       .range(0, PURGE_PAGE - 1)
-    if (error) return { ok: false, error, deleted, pages, cutoff }
+    if (error) return { ok: false, error, deleted, pages }
     const ids = (Array.isArray(data) ? data : []).map((r) => r.id)
     if (ids.length === 0) break
-    const { error: delErr } = await db.from('event_page_views').delete().in('id', ids).lt('created_at', cutoff)
-    if (delErr) return { ok: false, error: delErr, deleted, pages, cutoff }
+    const { error: delErr } = await db.from(table).delete().in('id', ids).lt('created_at', cutoff)
+    if (delErr) return { ok: false, error: delErr, deleted, pages }
     deleted += ids.length
     pages += 1
     if (ids.length < PURGE_PAGE) break
   }
-  return { ok: true, deleted, pages, cutoff }
+  return { ok: true, deleted, pages }
+}
+
+export async function purgeEventPageViews(db, { nowMs = Date.now() } = {}) {
+  const cutoff = eventPageViewsCutoff(nowMs)
+  const views = await purgeTable(db, 'event_page_views', cutoff)
+  if (!views.ok) return { ok: false, error: views.error, deleted: views.deleted, pages: views.pages, cutoff }
+  const steps = await purgeTable(db, 'event_funnel_steps', cutoff)
+  if (!steps.ok) return { ok: false, error: steps.error, deleted: views.deleted, pages: views.pages, steps_deleted: steps.deleted, cutoff }
+  const capped = views.capped === true || steps.capped === true
+  return { ok: true, deleted: views.deleted, pages: views.pages, steps_deleted: steps.deleted, cutoff, ...(capped ? { capped: true } : {}) }
 }
 
 /** The arm as the parent cron calls it: run, then stamp our own row only on a clean run. */
