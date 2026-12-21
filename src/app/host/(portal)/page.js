@@ -225,7 +225,7 @@ export default async function HostOverviewPage() {
         <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
           {tile({ label: 'Booked', value: booked, sub: bookedSub })}
           {tile({ label: 'Waitlist', value: statsOk ? st.waitlist.waiting : 'unavailable' })}
-          {tile({ label: 'Page views', value: statsOk ? st.views : 'unavailable', sub: statsOk && st.conversion_pct !== null && st.conversion_pct !== undefined ? `${st.conversion_pct}% booked` : null })}
+          {tile({ label: 'Page views', value: statsOk ? st.views : 'unavailable', sub: statsOk && st.conversion_pct !== null && st.conversion_pct !== undefined ? `${st.conversion_pct}% of visitors booked` : null })}
           {tile({ label: stripeHost ? 'Net so far' : 'Ticket sales so far', value: rev ? formatHostMoney(eventMoneyCents(host, rev), cur) : revenue === null ? 'unavailable' : '—', sub: rev ? [`${rev.paidCount} sold`, moneyBasis(host, rev)].filter(Boolean).join(' · ') : null })}
         </div>
       </div>

@@ -10,7 +10,7 @@ const state = {
   rollup: { bookings: 0, views: 0, signups: 0, contacts: 0 }, windowRevenue: null, windowThrows: false,
   recent: new Map(), billing: null, billingThrows: false,
   fill: { ok: true, sessions: [], booked: 0, capacity: null },
-  stats: { ok: true, stats: { views: 0, unique_visitors: 0, confirmed: 0, conversion_pct: null, waitlist: { waiting: 0, offered: 0, claimed: 0 } } },
+  stats: { ok: true, stats: { views: 0, unique_visitors: 0, bookings: 0, people: 0, conversion_pct: null, waitlist: { waiting: 0, offered: 0, claimed: 0 } } },
 }
 
 vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn() }))
@@ -100,7 +100,7 @@ beforeEach(() => {
   state.billing = { fee_cents: 15000, currency: 'EUR', card: { brand: 'visa', last4: '4242', exp_month: 8, exp_year: 2028 }, consent_at: '2026-11-01T00:00:00Z', fees: [] }
   state.billingThrows = false
   state.fill = { ok: true, sessions: [], booked: 0, capacity: null }
-  state.stats = { ok: true, stats: { views: 0, unique_visitors: 0, confirmed: 0, conversion_pct: null, waitlist: { waiting: 0, offered: 0, claimed: 0 } } }
+  state.stats = { ok: true, stats: { views: 0, unique_visitors: 0, bookings: 0, people: 0, conversion_pct: null, waitlist: { waiting: 0, offered: 0, claimed: 0 } } }
 })
 
 describe('host overview page', () => {
@@ -171,7 +171,7 @@ describe('host overview page', () => {
       ev('u1', 'published', '2026-12-05', { race_waves: [{ id: 'w1', start_time: '09:00:00', capacity: 10, label: null, display_order: 0 }] }),
     ]
     state.fill = { ok: true, sessions: [{ id: 'w1', label: null, time: '09:00', capacity: 10, booked: 4, full: false }], booked: 4, capacity: 10 }
-    state.stats = { ok: true, stats: { views: 120, unique_visitors: 80, confirmed: 4, conversion_pct: 5, waitlist: { waiting: 2, offered: 0, claimed: 0 } } }
+    state.stats = { ok: true, stats: { views: 120, unique_visitors: 80, bookings: 4, people: 4, conversion_pct: 5, waitlist: { waiting: 2, offered: 0, claimed: 0 } } }
     state.revenue = { currency: 'EUR', totals: {}, perEvent: [{ event_id: 'u1', paidCount: 3, gross_cents: 9000, net_to_host_cents: 8500, net_cents: 8000, net_basis: 'before_fees' }] }
     const el = await Page()
     expect(headings(el)).toContain('Next up')
@@ -181,7 +181,7 @@ describe('host overview page', () => {
     expect(t).toContain('The Hall')
     expect(t).toContain('4 / 10')
     expect(t).toContain('120')
-    expect(t).toContain('5% booked')
+    expect(t).toContain('5% of visitors booked')
     expect(t).toContain('Net so far')
     expect(t).toContain('€80.00')
     expect(t).toContain('3 sold · before processing fees')

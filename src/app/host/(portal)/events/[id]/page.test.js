@@ -38,7 +38,7 @@ const EVENT = {
   allowed_team_sizes: null,
 }
 const SESSIONS = [{ id: 'w1', label: 'Morning', time: '10:00', capacity: 30, booked: 8, full: false }]
-const STATS = { views: 120, unique_visitors: 80, confirmed: 12, conversion_pct: 15, waitlist: { waiting: 4, offered: 2, claimed: 1 } }
+const STATS = { views: 120, unique_visitors: 80, bookings: 12, people: 12, conversion_pct: 15, waitlist: { waiting: 4, offered: 2, claimed: 1 } }
 // HOSTEARN.1 — buyers were charged 500.00; 470.00 of it was tickets; 450.00 is left after a refund.
 const REV = { currency: 'EUR', perEvent: [{ event_id: 'e1', paidCount: 10, gross_cents: 50000, ticket_sales_cents: 47000, net_cents: 45000, net_basis: 'before_fees' }] }
 

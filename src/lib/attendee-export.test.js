@@ -59,3 +59,27 @@ describe('attendeeCsvResponse', () => {
     expect(res.headers.get('content-disposition')).toBe('attachment; filename="event-attendees.csv"')
   })
 })
+
+// EVENTSTATS.1 — the registrations read pages on a unique last sort key, so
+// two entries made in the same instant cannot be skipped or repeated at a
+// page boundary.
+describe('fetchEventAttendees paging', () => {
+  it('orders by registered_at then id and reads every page', async () => {
+    const { fakeDb } = await import('@/lib/event-waitlist.test-helpers')
+    const { fetchEventAttendees } = await import('./attendee-export')
+    const full = Array.from({ length: 1000 }, (_, i) => ({ id: `r${i}` }))
+    let page = 0
+    const db = fakeDb((q) => {
+      if (q.table !== 'race_registrations') return { data: [], error: null }
+      page += 1
+      return { data: page === 1 ? full : [{ id: 'r1000' }], error: null }
+    })
+    const regs = await fetchEventAttendees(db, 'e1')
+    expect(regs).toHaveLength(1001)
+    const reads = db.queries.filter((q) => q.table === 'race_registrations')
+    expect(reads.map((q) => q.ops.find((o) => o[0] === 'range').slice(1))).toEqual([[0, 999], [1000, 1999]])
+    for (const q of reads) {
+      expect(q.ops.filter((o) => o[0] === 'order').map((o) => o[1])).toEqual(['registered_at', 'id'])
+    }
+  })
+})

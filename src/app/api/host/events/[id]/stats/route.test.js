@@ -15,7 +15,7 @@ const { loadEventStats } = await import('@/lib/event-stats')
 const { GET } = await import('./route.js')
 
 const E1 = 'e0000000-0000-4000-8000-0000000000e1'
-const STATS = { views: 3, unique_visitors: 2, registrations: 2, confirmed: 1, conversion_pct: 50, by_source: [], waitlist: { waiting: 0, offered: 0, claimed: 0 }, capped: false }
+const STATS = { views: 3, unique_visitors: 2, registrations: 2, bookings: 1, people: 1, visitors_booked: 1, conversion_pct: 50, conversion_since: '2026-11-01T10:00:00Z', by_source: [], waitlist: { waiting: 0, offered: 0, claimed: 0 }, capped: false }
 const get = () => GET(new Request(`https://crm.test/api/host/events/${E1}/stats`), { params: Promise.resolve({ id: E1 }) })
 
 beforeEach(() => {
