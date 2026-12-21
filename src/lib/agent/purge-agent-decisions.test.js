@@ -1,29 +1,19 @@
 // MIAMEASURE.1 — the 180-day retention purge of the record of Mia's turns
-// (public.agent_decisions, mig 436).
+// (public.agent_decisions, mig 436). It runs inside /api/cron/purge-agent-runs
+// (CRONLIMIT.1), whose own test proves when its heartbeat row is stamped.
 //
-// WHAT IT MUST DO:
-//   • refuse without CRON_SECRET (401, nothing read, nothing stamped);
-//   • delete rows older than RETENTION_DAYS in .range() pages, with the
-//     cutoff predicate riding along on every delete, and leave younger rows;
-//   • stamp the heartbeat on a clean run (an idle run too) and ONLY on a
-//     clean run: a delete error answers 500 and does not stamp.
+// WHAT IT MUST DO: delete rows older than RETENTION_DAYS in .range() pages, with
+// the cutoff predicate riding along on every delete, leave younger rows, and
+// answer ok: false when a scan or a delete failed.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
-vi.mock('@/lib/cron-heartbeat', () => ({ stampHeartbeat: vi.fn(async () => {}) }))
-
-import { GET, RETENTION_DAYS, PURGE_PAGE_SIZE, retentionCutoff } from './route'
-import { createServerClient } from '@/lib/supabase'
-import { stampHeartbeat } from '@/lib/cron-heartbeat'
+import { purgeAgentDecisions, RETENTION_DAYS, PURGE_PAGE_SIZE, retentionCutoff } from './purge-agent-decisions.js'
 
 const NOW = Date.parse('2026-11-01T10:00:00Z')
 const DAY = 24 * 60 * 60 * 1000
 const daysAgo = (d) => new Date(NOW - d * DAY).toISOString()
 const CUTOFF = new Date(NOW - RETENTION_DAYS * DAY).toISOString()
-
-const req = (secret = 'shh') =>
-  new Request('https://x.test/api/cron/purge-agent-decisions', { headers: { authorization: `Bearer ${secret}` } })
 
 const row = (id, ageDays) => ({ id, created_at: daysAgo(ageDays) })
 
@@ -75,36 +65,13 @@ function makeDb(rows, { failDelete = false, failScan = false } = {}) {
 let db
 function setupDb(rows, opts) {
   db = makeDb(rows, opts)
-  createServerClient.mockImplementation(() => db)
   return db
 }
 
-beforeEach(() => {
-  vi.clearAllMocks()
-  vi.useFakeTimers()
-  vi.setSystemTime(NOW)
-  process.env.CRON_SECRET = 'shh'
-})
+beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW) })
+afterEach(() => { vi.useRealTimers() })
 
-describe('refuses without CRON_SECRET', () => {
-  it('401s on a wrong secret and touches nothing', async () => {
-    setupDb([row('old', 200)])
-    const res = await GET(req('wrong'))
-    expect(res.status).toBe(401)
-    expect(db._state.tables).toEqual([])
-    expect(stampHeartbeat).not.toHaveBeenCalled()
-  })
-
-  it('401s when CRON_SECRET is unset rather than running open', async () => {
-    delete process.env.CRON_SECRET
-    setupDb([row('old', 200)])
-    expect((await GET(req())).status).toBe(401)
-    expect(db._state.tables).toEqual([])
-    expect(stampHeartbeat).not.toHaveBeenCalled()
-  })
-})
-
-describe('deletes rows older than 180 days in pages and stamps', () => {
+describe('deletes rows older than 180 days in pages', () => {
   it('RETENTION_DAYS is 180 and the cutoff is that many days before now', () => {
     expect(RETENTION_DAYS).toBe(180)
     expect(retentionCutoff(NOW)).toBe(CUTOFF)
@@ -114,12 +81,7 @@ describe('deletes rows older than 180 days in pages and stamps', () => {
     const old = Array.from({ length: PURGE_PAGE_SIZE + 5 }, (_, i) => row(`old-${i}`, 200 + (i % 50)))
     setupDb([...old, row('young-1', 179), row('young-2', 1)])
 
-    const res = await GET(req())
-    expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body.success).toBe(true)
-    expect(body.data.deleted).toBe(PURGE_PAGE_SIZE + 5)
-    expect(body.data.cutoff).toBe(CUTOFF)
+    expect(await purgeAgentDecisions(db)).toEqual({ ok: true, outcome: { cutoff: CUTOFF, deleted: PURGE_PAGE_SIZE + 5 } })
 
     expect(db._state.rows.map(r => r.id).sort()).toEqual(['young-1', 'young-2'])
     expect(new Set(db._state.tables)).toEqual(new Set(['agent_decisions']))
@@ -136,36 +98,18 @@ describe('deletes rows older than 180 days in pages and stamps', () => {
       expect(d.filters).toContainEqual(['lt', 'created_at', CUTOFF])
       expect(d.filters).toContainEqual(['in', 'id', expect.any(Array)])
     }
-
-    expect(stampHeartbeat).toHaveBeenCalledTimes(1)
-    expect(stampHeartbeat).toHaveBeenCalledWith('purge-agent-decisions', { cutoff: CUTOFF, deleted: PURGE_PAGE_SIZE + 5 })
   })
 
-  it('an idle run (nothing past retention) still stamps', async () => {
+  it('an idle run (nothing past retention) is a clean run', async () => {
     setupDb([row('young', 10)])
-    const res = await GET(req())
-    expect(res.status).toBe(200)
-    expect((await res.json()).data.deleted).toBe(0)
+    expect(await purgeAgentDecisions(db)).toEqual({ ok: true, outcome: { cutoff: CUTOFF, deleted: 0 } })
     expect(db._state.deletes).toEqual([])
-    expect(stampHeartbeat).toHaveBeenCalledWith('purge-agent-decisions', { cutoff: CUTOFF, deleted: 0 })
   })
 })
 
-describe('does not stamp when a delete errors', () => {
-  it('answers 500 with a fixed error and leaves the heartbeat alone', async () => {
-    setupDb([row('old', 200)], { failDelete: true })
-    const res = await GET(req())
-    expect(res.status).toBe(500)
-    const body = await res.json()
-    expect(body.success).toBe(false)
-    expect(body.error).toBe('purge failed: delete failed')
-    expect(JSON.stringify(body)).not.toContain('boom')
-    expect(stampHeartbeat).not.toHaveBeenCalled()
-  })
-
-  it('a failed scan does not stamp either', async () => {
-    setupDb([row('old', 200)], { failScan: true })
-    expect((await GET(req())).status).toBe(500)
-    expect(stampHeartbeat).not.toHaveBeenCalled()
+describe('says when it failed', () => {
+  it.each([{ failDelete: true }, { failScan: true }])('%o answers ok: false', async (opts) => {
+    setupDb([row('old', 200)], opts)
+    expect(await purgeAgentDecisions(db)).toMatchObject({ ok: false, outcome: { deleted: 0 } })
   })
 })
