@@ -42,6 +42,7 @@ import { getCurrentUser, assertLocationAccess, hasRoleAtLocation, hasRoleAtAnyLo
 import { canOverrideStaffPassword } from '@/lib/staff-access'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { validateBody } from '@/lib/validate'
+import { generateStrongPassword } from '@/lib/strong-password'
 
 // Validate body SHAPE only — auth/permission logic is unchanged.
 // newPassword is optional (server generates if missing/generateRandom=true).
@@ -58,18 +59,6 @@ export const PasswordOverrideSchema = z.object({
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-
-// Strong-but-speakable random password: 16 chars from a curated set
-// that avoids visually-similar pairs (0/O, 1/l/I) and shell-special
-// chars. Crypto-random source.
-function generatePassword() {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%&*'
-  const bytes = new Uint8Array(16)
-  crypto.getRandomValues(bytes)
-  let out = ''
-  for (const b of bytes) out += alphabet[b % alphabet.length]
-  return out
-}
 
 function getClientIp(request) {
   return (
@@ -122,7 +111,7 @@ export async function POST(request) {
   // either way.
   let finalPassword
   if (generateRandom || !newPassword) {
-    finalPassword = generatePassword()
+    finalPassword = generateStrongPassword(16)
   } else if (typeof newPassword !== 'string' || newPassword.length < 12) {
     return NextResponse.json({
       success: false,
