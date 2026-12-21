@@ -18,6 +18,7 @@ const { createServerClient } = await import('@/lib/supabase')
 const { getCurrentUser } = await import('@/lib/auth')
 const { notifyUsersOnce, notifyUsersAtRolesOnce } = await import('@/lib/push-dedup')
 const { fakeDb, queriesOf } = await import('@/lib/time-off.test-helpers')
+const { validatePasswordComplexity } = await import('@/lib/schemas')
 const { GET, DELETE } = await import('./route.js')
 
 const ID = '10000000-0000-0000-0000-000000000001'
@@ -40,6 +41,15 @@ const SUMMARY = {
   kept: { past_shifts: 40, time_off_requests: 3, contractor_invoices: 2 },
 }
 
+// Supabase Auth refuses the WHOLE update when the password breaks the project's
+// policy, so the fake does too: a mock that accepts anything hid a hex password
+// that could never have been accepted.
+const authUpdate = (authError) => async (_id, attrs) => {
+  const error = authError
+    || (validatePasswordComplexity(attrs.password) ? { message: 'Password should contain at least one character of each' } : null)
+  return { data: {}, error }
+}
+
 function makeDb({ profile = PROFILE, rpcData = SUMMARY, rpcError = null, contact = null, hostUser = null, identityError = null, authError = null, recordError = null } = {}) {
   const db = fakeDb((q) => {
     if (q.table === 'profiles' && q.action === 'select') return { data: profile, error: profile ? null : { message: 'no rows' } }
@@ -51,7 +61,7 @@ function makeDb({ profile = PROFILE, rpcData = SUMMARY, rpcError = null, contact
     throw new Error(`unexpected ${q.action} on ${q.table}`)
   })
   db.rpc = vi.fn(async () => ({ data: rpcData, error: rpcError }))
-  db.auth = { admin: { updateUserById: vi.fn(async () => ({ data: {}, error: authError })), deleteUser: vi.fn() } }
+  db.auth = { admin: { updateUserById: vi.fn(authUpdate(authError)), deleteUser: vi.fn() } }
   const remove = vi.fn(async () => ({ error: null }))
   db.storage = { from: vi.fn(() => ({ list: async () => ({ data: [{ name: 'photo.jpg' }], error: null }), remove })) }
   db.__remove = remove
@@ -122,7 +132,25 @@ describe('DELETE /api/staff/[id]/permanent — the tombstone', () => {
     const [id, attrs] = db.auth.admin.updateUserById.mock.calls[0]
     expect(id).toBe(ID)
     expect(attrs).toMatchObject({ email: `deleted+${ID}@deleted.invalid`, email_confirm: true, ban_duration: '876000h', user_metadata: { full_name: null } })
-    expect(attrs.password).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('sends a password Supabase accepts: all four character classes, within bcrypt\'s 72 bytes, never the same twice', async () => {
+    const seen = new Set()
+    for (let i = 0; i < 50; i++) {
+      const db = makeDb(); createServerClient.mockReturnValue(db)
+      const body = await (await DELETE(req(), props)).json()
+      const { password } = db.auth.admin.updateUserById.mock.calls[0][1]
+      expect(password).toMatch(/[a-z]/)
+      expect(password).toMatch(/[A-Z]/)
+      expect(password).toMatch(/[0-9]/)
+      expect(password).toMatch(/[^a-zA-Z0-9]/)
+      expect(password.length).toBeGreaterThanOrEqual(32)
+      expect(Buffer.byteLength(password, 'utf8')).toBeLessThanOrEqual(72)
+      expect(body.data).toMatchObject({ auth: 'ban', auth_completed: true })
+      expect(body.warning).toBeUndefined()
+      seen.add(password)
+    }
+    expect(seen.size).toBe(50)
   })
 
   it('leaves the login alone when the same person is a member, a host, or we could not tell', async () => {
