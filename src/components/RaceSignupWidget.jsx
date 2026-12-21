@@ -36,7 +36,7 @@ import { timePickerWaves, initialWaveId, formatTimeChoices } from '@/lib/event-t
 import { resolveWaveWindowMinutes } from '@/lib/wave-window'
 import { tierPriceLabel, groupPriceLabel, effectiveNonMemberFee } from '@/lib/pricing-tiers'
 import { resolveRegistrationQuestions, validateAnswers } from '@/lib/registration-questions'
-import { rememberEventAttribution, readEventAttribution } from '@/lib/event-attribution'
+import { rememberEventAttribution, readEventAttribution, isPreviewVisit, sendEventStep } from '@/lib/event-attribution'
 import { eurosToCents, validateEntryAmount } from '@/lib/charity-entry-amount'
 import { judgeEntryPhone } from '@/lib/event-entry-phone'
 import EventWaitlistForm from './EventWaitlistForm.jsx'
@@ -272,8 +272,11 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
   // page was viewed (once per mount; the server dedupes per session per
   // day). Best-effort: a tab with no usable storage has no session id and
   // sends nothing; a failed beacon is never surfaced.
+  // EVENTFUNNEL.1 — a staff preview (a tab opened with ?preview=1 from the
+  // CRM's events page) is not a visit: nothing is sent.
   useEffect(() => {
     rememberEventAttribution()
+    if (isPreviewVisit()) return
     const a = readEventAttribution()
     if (!a?.session_id) return
     try {
@@ -285,6 +288,20 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
       }).catch(() => {})
     } catch { /* telemetry only */ }
   }, [slug])
+
+  // EVENTFUNNEL.1 — the two funnel steps only the browser knows. "Started the
+  // form" is the first time the visitor touches a control of the signup form;
+  // "opened checkout" is the moment they are sent to the payment page (both
+  // rails mount there). Once per tab each, fire-and-forget (sendEventStep):
+  // neither can slow or fail a booking.
+  const noteFormStart = (e) => {
+    if (e?.target?.closest && !e.target.closest('input, select, textarea, button, label')) return
+    sendEventStep(slug, 'form_start')
+  }
+  const goToCheckout = (paymentId) => {
+    sendEventStep(slug, 'checkout_opened')
+    go(`/event-pay/${paymentId}`)
+  }
 
   // Initial load
   useEffect(() => {
@@ -666,7 +683,7 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
     if (payment?.free) {
       go(`/event/${slug}/confirmed?registration=${json.data.registration_id}`)
     } else if (payment?.id) {
-      go(`/event-pay/${payment.id}`)
+      goToCheckout(payment.id)
     } else {
       go(`/event/${slug}/confirmed?registration=${json.data.registration_id}`)
     }
@@ -1058,7 +1075,7 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
         </div>
       )}
 
-      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
+      <form id={formId} onSubmit={handleSubmit} onFocusCapture={noteFormStart} onChangeCapture={noteFormStart} onClickCapture={noteFormStart} className="space-y-4">
         <fieldset disabled={isClosed} className="space-y-4">
           {/* Wave / time picker. Races always; other kinds only when
               the event has 2+ times (EVENT-MULTITIME.1) — a single
@@ -1458,7 +1475,7 @@ export default function RaceSignupWidget({ slug, embedded = false }) {
               <p className="mt-1 text-amber-100/85">{PROMO_COPY.resumedBody}</p>
               <button
                 type="button"
-                onClick={() => go(`/event-pay/${resumedPaymentId}`)}
+                onClick={() => goToCheckout(resumedPaymentId)}
                 className="mt-3 rounded-xl border border-amber-300/40 bg-amber-300/10 px-4 py-2 text-sm font-semibold text-amber-50 hover:border-amber-300/70 transition-colors"
               >
                 {PROMO_COPY.resumedContinue}

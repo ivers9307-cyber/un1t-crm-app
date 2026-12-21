@@ -19,7 +19,8 @@ const REGS = [
 ]
 const WAIT = [{ status: 'waiting' }, { status: 'waiting' }, { status: 'offered' }, { status: 'claimed' }, { status: 'expired' }]
 
-const dbWith = ({ views = VIEWS, regs = REGS, wait = WAIT, fail = null } = {}) => fakeDb((q) => {
+const dbWith = ({ views = VIEWS, regs = REGS, wait = WAIT, steps = [], fail = null } = {}) => fakeDb((q) => {
+  if (fail !== q.table && q.table === 'event_funnel_steps') return { data: steps, error: null }
   if (fail === q.table) return { data: null, error: { message: 'boom' } }
   if (q.table === 'event_page_views') return { data: views, error: null }
   if (q.table === 'race_registrations') return { data: regs, error: null }
@@ -36,6 +37,8 @@ describe('loadEventStats', () => {
       // One confirmed booking of four people: 1 booking, 4 people.
       views: 3, unique_visitors: 2, registrations: 2, bookings: 1, people: 4,
       visitors_booked: 1, conversion_pct: 50, conversion_since: '2026-11-01T10:00:00Z',
+      // No step row on record: no funnel, rather than "0 started the form".
+      funnel: null,
       // per source counts CONFIRMED entries only (the pending one under
       // 'unknown' adds nothing, and a bucket with no views and no bookings is dropped).
       by_source: [
@@ -45,7 +48,7 @@ describe('loadEventStats', () => {
       waitlist: { waiting: 2, offered: 1, claimed: 1 },
       capped: false,
     })
-    for (const t of ['event_page_views', 'race_registrations', 'event_waitlist']) {
+    for (const t of ['event_page_views', 'race_registrations', 'event_waitlist', 'event_funnel_steps']) {
       const q = db.queries.find((x) => x.table === t)
       expect(q.ops).toEqual(expect.arrayContaining([['eq', 'race_event_id', 'e1']]))
       // A page boundary is stable only under a unique last sort key.
@@ -136,7 +139,7 @@ describe('loadEventStats', () => {
     expect(r.stats.by_source[8]).toEqual({ source: 'other', label: 'Other', views: 4 + 3 + 2 + 1, bookings: 1, people: 1 })
   })
   it('a read error on any table is { ok: false }', async () => {
-    for (const t of ['event_page_views', 'race_registrations', 'event_waitlist']) {
+    for (const t of ['event_page_views', 'race_registrations', 'event_waitlist', 'event_funnel_steps']) {
       const r = await loadEventStats(dbWith({ fail: t }), 'e1')
       expect(r.ok).toBe(false)
       expect(r.error).toBeTruthy()
@@ -158,5 +161,103 @@ describe('loadEventStats', () => {
     const ranges = db.queries.filter((q) => q.table === 'event_page_views').map((q) => q.ops.find((o) => o[0] === 'range').slice(1))
     expect(ranges[0]).toEqual([0, 999])
     expect(ranges[1]).toEqual([1000, 1999])
+  })
+})
+
+// EVENTFUNNEL.1
+describe('loadEventStats — the funnel', () => {
+  const view = (session_id, created_at) => ({ session_id, source: 'direct', created_at })
+  const step = (session_id, s, created_at) => ({ session_id, step: s, created_at })
+  // As production writes them: a paid entry's active payment carries the
+  // amount and the rail; a FREE entry has an active payment row too, with
+  // amount 0 and provider 'free' (createRacePayment).
+  const PAID = { amount_cents: 2500, payment_provider: 'stripe_connect' }
+  const FREE = { amount_cents: 0, payment_provider: 'free' }
+  const reg = (session_id, status, registered_at, paid = true) => ({ status, registered_at, payment: paid ? PAID : FREE, attribution: session_id ? { source: 'direct', session_id } : null, teams: team(1) })
+  const funnelOf = async (o) => (await loadEventStats(dbWith({ wait: [], ...o }), 'e1')).stats.funnel
+
+  it('counts distinct visitor sessions at each step', async () => {
+    const views = [...['a', 'b', 'c', 'd'].map((s, i) => view(s, `2026-12-01T10:0${i}:00Z`)), view('e', '2026-12-01T10:30:00Z')]
+    const steps = [
+      step('a', 'form_start', '2026-12-01T10:10:00Z'), step('b', 'form_start', '2026-12-01T10:11:00Z'),
+      step('c', 'form_start', '2026-12-01T10:12:00Z'), step('d', 'form_start', '2026-12-01T10:13:00Z'),
+      step('a', 'checkout_opened', '2026-12-01T10:20:00Z'), step('b', 'checkout_opened', '2026-12-01T10:21:00Z'),
+    ]
+    const regs = [
+      reg('a', 'confirmed', '2026-12-01T10:19:00Z'),
+      reg('b', 'pending_payment', '2026-12-01T10:20:00Z'),
+      reg('c', 'cancelled', '2026-12-01T10:22:00Z'),
+      reg(null, 'confirmed', '2026-12-01T11:00:00Z'), // staff-added: no visit
+    ]
+    expect(await funnelOf({ views, steps, regs })).toEqual({
+      since: '2026-12-01T10:10:00.000Z', visitors: 5, started: 4, submitted: 3, checkout_opened: 2, paid: 1, took_payment: true,
+    })
+  })
+  it('a later step implies the earlier ones, so a lost beacon cannot make a step pass the one before', async () => {
+    const views = [view('a', '2026-12-01T10:00:00Z'), view('b', '2026-12-01T10:05:30Z'), view('c', '2026-12-01T10:02:00Z')]
+    // a: only the form beacon. b: booked and paid with no beacon at all. c: opened checkout, its form beacon lost.
+    const steps = [step('a', 'form_start', '2026-12-01T10:05:00Z'), step('c', 'checkout_opened', '2026-12-01T10:06:00Z')]
+    const regs = [reg('b', 'confirmed', '2026-12-01T10:07:00Z')]
+    expect(await funnelOf({ views, steps, regs })).toMatchObject({ visitors: 3, started: 3, submitted: 2, checkout_opened: 2, paid: 1 })
+  })
+  it('an event from before step tracking: the funnel opens with its first step, not with its oldest view', async () => {
+    const views = [
+      view('old1', '2026-09-01T10:00:00Z'), view('old2', '2026-09-02T10:00:00Z'),
+      view('new1', '2026-12-01T10:00:00Z'), view('new2', '2026-12-02T10:00:00Z'),
+    ]
+    const regs = [reg('old1', 'confirmed', '2026-09-01T10:05:00Z'), reg('new1', 'confirmed', '2026-12-01T10:09:00Z')]
+    const steps = [step('new1', 'form_start', '2026-12-01T10:03:00Z')]
+    const { stats } = await loadEventStats(dbWith({ views, regs, steps, wait: [] }), 'e1')
+    // The headline is unchanged: both visitors who booked, of four.
+    expect(stats).toMatchObject({ unique_visitors: 4, visitors_booked: 2, conversion_since: '2026-09-01T10:00:00Z' })
+    expect(stats.funnel).toMatchObject({ since: '2026-12-01T10:03:00.000Z', visitors: 2, started: 1, submitted: 1, paid: 1 })
+    // And with no step row at all there is no funnel.
+    expect(await funnelOf({ views, regs, steps: [] })).toBeNull()
+  })
+  it('a tab open since before step tracking does not pull the earlier visitors in', async () => {
+    // "tab" first viewed the page three weeks before its first step; two other
+    // visitors looked in between, when no step was being counted.
+    const views = [
+      view('tab', '2026-11-10T10:00:00Z'), view('pre1', '2026-11-15T10:00:00Z'), view('pre2', '2026-11-20T10:00:00Z'),
+      view('post', '2026-12-02T10:00:00Z'),
+    ]
+    const steps = [step('tab', 'form_start', '2026-12-01T10:00:00Z')]
+    const regs = [reg('pre1', 'confirmed', '2026-12-03T10:00:00Z')]
+    // The window opens at the step's own time; "tab" is in (it left a step), the two before it are not.
+    expect(await funnelOf({ views, steps, regs })).toMatchObject({ since: '2026-12-01T10:00:00.000Z', visitors: 2, started: 1, submitted: 0, paid: 0 })
+  })
+  it('a step from a visit that is not on record opens the window at its own time and is not counted', async () => {
+    const views = [view('a', '2026-12-01T09:00:00Z'), view('b', '2026-12-01T12:00:00Z')]
+    const steps = [step('gone', 'form_start', '2026-12-01T10:00:00Z')]
+    expect(await funnelOf({ views, steps, regs: [] })).toMatchObject({ since: '2026-12-01T10:00:00.000Z', visitors: 1, started: 0, submitted: 0, checkout_opened: 0, paid: 0 })
+  })
+  it('a free booking opened no checkout; an event that took no payment says so', async () => {
+    const views = [view('a', '2026-12-01T10:00:00Z'), view('b', '2026-12-01T10:06:00Z')]
+    const steps = [step('a', 'form_start', '2026-12-01T10:05:00Z')]
+    // The free entry carries its amount-0 'free' payment row, as production does.
+    expect(reg('a', 'confirmed', '2026-12-01T10:06:00Z', false).payment).toEqual({ amount_cents: 0, payment_provider: 'free' })
+    const free = await funnelOf({ views, steps, regs: [reg('a', 'confirmed', '2026-12-01T10:06:00Z', false)] })
+    expect(free).toMatchObject({ started: 1, submitted: 1, checkout_opened: 0, paid: 1, took_payment: false })
+    // The payment is read from the row the entry's active_payment_id names (two FKs join these tables).
+    const db = dbWith({ views, steps, regs: [], wait: [] })
+    await loadEventStats(db, 'e1')
+    expect(db.queries.find((q) => q.table === 'race_registrations').ops[0][1]).toContain('payment:race_payments!active_payment_id ( amount_cents, payment_provider )')
+    const mixed = await funnelOf({ views, steps, regs: [reg('a', 'confirmed', '2026-12-01T10:06:00Z', false), reg('b', 'confirmed', '2026-12-01T10:07:00Z', true)] })
+    expect(mixed).toMatchObject({ started: 2, submitted: 2, checkout_opened: 1, paid: 2, took_payment: true })
+  })
+  it('no funnel when the conversion window is unknown or the steps read is capped', async () => {
+    const steps = [step('s1', 'form_start', '2026-11-01T10:01:00Z')]
+    expect(await funnelOf({ views: [{ session_id: 's1', source: 'direct', created_at: null }], steps })).toBeNull()
+    const page = Array.from({ length: 1000 }, (_, i) => step(`x${i}`, 'form_start', '2026-11-01T10:01:00Z'))
+    const db = fakeDb((q) => {
+      if (q.table === 'event_page_views') return { data: VIEWS, error: null }
+      if (q.table === 'event_funnel_steps') return { data: page, error: null }
+      return { data: [], error: null }
+    })
+    const { stats } = await loadEventStats(db, 'e1')
+    expect(stats.funnel).toBeNull()
+    expect(stats.capped).toBe(true)
+    // The headline conversion does not depend on the steps read.
+    expect(stats.conversion_pct).toBe(0)
   })
 })

@@ -70,7 +70,17 @@ describe('register route: attribution', () => {
     expect(inserted().payload.attribution).toEqual({
       session_id: 'sess-000001', host_campaign_id: HC, referrer_host: 'l.instagram.com',
       utm_source: 'Instagram', utm_medium: null, utm_campaign: null, utm_content: null, source: 'host_email',
+      click_ids: null,
     })
+  })
+  // EVENTFUNNEL.1
+  it('keeps the click ids, and a buyer back from the payment page is not a referral from it', async () => {
+    const res = await post({ ...SOLO, attribution: { session_id: 'sess-000001', fbclid: 'AbC_1', gclid: 'g-1', referrer: 'https://merchant.revolut.com/pay/x' } })
+    expect(res.status).toBe(200)
+    expect(inserted().payload.attribution).toMatchObject({ referrer_host: null, source: 'google', click_ids: { fbclid: 'AbC_1', gclid: 'g-1' } })
+    db = registerDb()
+    await post({ ...SOLO, attribution: { session_id: 'sess-000001', utm_source: 'ig', referrer: 'https://checkout.stripe.com/c/pay' } })
+    expect(inserted().payload.attribution).toMatchObject({ referrer_host: null, source: 'instagram' })
   })
   it('no attribution sent → null stored', async () => {
     expect((await post(SOLO)).status).toBe(200)

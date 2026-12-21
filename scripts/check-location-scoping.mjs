@@ -421,6 +421,9 @@ export const EXEMPT = {
   'src/app/api/public/events/[slug]/view/route.js': {
     race_events: 'HOSTSTATS.1 page-view beacon: race_events row resolved by published slug + active/published (the same row the public event page serves); writes one event_page_views row keyed by that event id and reads nothing else about it.',
   },
+  'src/app/api/public/events/[slug]/step/route.js': {
+    race_events: 'EVENTFUNNEL.1 funnel-step beacon: race_events row resolved by published slug + active/published (the same row the public event page serves); writes one event_funnel_steps row keyed by that event id (a session id and a step name, nothing a person typed) and reads nothing else about it.',
+  },
   'src/app/api/public/events/[slug]/display/route.js': {
     race_events: 'Public race-day display for a published slug (TV screen at the venue).',
   },

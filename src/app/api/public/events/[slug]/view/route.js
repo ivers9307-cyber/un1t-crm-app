@@ -7,6 +7,12 @@
 // the event payload, so the beacon reveals nothing new). Telemetry never
 // 5xxs the visitor: a failed insert is logged and answered `recorded:false`.
 // Rate-limited per slug + IP like the event payload. No auth — public page.
+//
+// EVENTFUNNEL.1 — two visits are not page views and answer `recorded:false`
+// with nothing written: a signed-in staff member or host looking at the page
+// (isStaffOrHostViewer), and a tab whose first touch came from a payment
+// provider (isPaymentReturn: a buyer coming back from paying). The click ids
+// the tab arrived with are kept on the row (`click_ids`), never shown.
 
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
@@ -16,6 +22,8 @@ import { validateBody } from '@/lib/validate'
 import { eventIsPublic } from '@/lib/host-events'
 import { zoneOfLocation, todayStrIn } from '@/lib/location-time'
 import { resolveEventAttribution } from '@/lib/event-attribution-server'
+import { isPaymentReturn } from '@/lib/event-attribution'
+import { isStaffOrHostViewer } from '@/lib/event-viewer'
 import { logWarn } from '@/lib/log'
 
 export const runtime = 'nodejs'
@@ -51,6 +59,9 @@ export async function POST(request, props) {
     return NextResponse.json({ success: true, data: { recorded: false } })
   }
   if (!race || !eventIsPublic(race)) return notFound()
+  if (isPaymentReturn(body.attribution) || await isStaffOrHostViewer()) {
+    return NextResponse.json({ success: true, data: { recorded: false } })
+  }
 
   const a = await resolveEventAttribution(db, body.attribution, race, { requestHost: new URL(request.url).host })
   const { error: insErr } = await db.from('event_page_views').insert({
@@ -60,6 +71,7 @@ export async function POST(request, props) {
     utm_campaign: a?.utm_campaign ?? null,
     utm_content: a?.utm_content ?? null,
     referrer_host: a?.referrer_host ?? null,
+    click_ids: a?.click_ids ?? null,
     day: todayStrIn(zoneOfLocation(race.locations)),
   })
   if (insErr) {

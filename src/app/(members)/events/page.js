@@ -19,6 +19,7 @@ import { sharedEventsOrFilterFor } from '@/lib/event-visibility'
 import { showsDonationsLink } from '@/lib/charity-donations'
 import DuplicateEventButton from '@/components/DuplicateEventButton'
 import { logWarn } from '@/lib/log'
+import { previewEventUrl } from '@/lib/event-attribution'
 
 export const dynamic = 'force-dynamic'
 
@@ -271,7 +272,7 @@ export default async function EventsIndexPage(props) {
                             and keep each label on one line. */}
                         <div className="inline-flex flex-wrap justify-end items-center gap-x-3 gap-y-1 [&>*]:whitespace-nowrap">
                           <a
-                            href={publicUrl}
+                            href={previewEventUrl(publicUrl)}
                             target="_blank"
                             rel="noreferrer"
                             className="text-[11px] text-un1t-subtle hover:text-un1t-text inline-flex items-center gap-1"
@@ -453,7 +454,7 @@ export default async function EventsIndexPage(props) {
                       editHref="/events/{id}/edit"
                     />
                     <a
-                      href={publicUrl}
+                      href={previewEventUrl(publicUrl)}
                       target="_blank"
                       rel="noreferrer"
                       className="ml-auto px-3 py-1.5 rounded-md text-un1t-subtle inline-flex items-center gap-1"

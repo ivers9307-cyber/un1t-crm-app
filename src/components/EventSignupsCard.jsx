@@ -6,6 +6,13 @@
 // or client); `dark` for the host portal (its theme tokens, light or dark),
 // the CRM's light classes for staff.
 //
+// EVENTFUNNEL.1 — under the figures, the funnel: of the visitors counted
+// since step tracking began at this event, how many started the form,
+// submitted it, opened checkout and paid, each with its share of those
+// visitors. No `funnel` = not known for this event (see event-stats.js), and
+// the block is left out. An event that took no payment has no checkout line
+// and its last step reads "Booked".
+//
 // The figures are operator-facing (a host or a staff member), so plain
 // literals are fine. `stats` null = the lib could not read: say so rather
 // than show zeros that look like an answer.
@@ -33,6 +40,17 @@ export default function EventSignupsCard({ stats, dark = false }) {
   const wl = stats.waitlist || { waiting: 0, offered: 0, claimed: 0 }
   const showWaitlist = (wl.waiting || 0) + (wl.offered || 0) + (wl.claimed || 0) > 0
   const sources = Array.isArray(stats.by_source) ? stats.by_source : []
+  const funnel = stats.funnel || null
+  const funnelSteps = funnel
+    ? [
+        ['Visitors', funnel.visitors],
+        ['Started the form', funnel.started],
+        ['Submitted', funnel.submitted],
+        ...(funnel.took_payment ? [['Opened checkout', funnel.checkout_opened]] : []),
+        [funnel.took_payment ? 'Paid' : 'Booked', funnel.paid],
+      ]
+    : []
+  const share = (n) => (funnel && funnel.visitors > 0 ? `${Math.round((n / funnel.visitors) * 100)}%` : '')
 
   return (
     <section aria-label="Signups" className={`mt-6 ${shell}`}>
@@ -43,6 +61,21 @@ export default function EventSignupsCard({ stats, dark = false }) {
         <Figure label="People booked" value={stats.people} sub={`in ${stats.bookings} booking${stats.bookings === 1 ? '' : 's'}`} figure={figure} muted={muted} />
         <Figure label="Visitors who booked" value={conversion} figure={figure} muted={muted} />
       </dl>
+      {funnelSteps.length > 0 && (
+        <div className="mt-4">
+          <h3 className={`text-xs ${muted}`}>From visit to booking</h3>
+          <ol className={`mt-1.5 divide-y ${dark ? 'divide-host-border' : 'divide-current/10'} text-sm`}>
+            {funnelSteps.map(([label, n], i) => (
+              <li key={label} className="flex items-center justify-between gap-3 py-1.5">
+                <span className="truncate">{label}</span>
+                <span className={`shrink-0 tabular-nums text-xs ${muted}`}>
+                  {n}{i > 0 && share(n) ? ` · ${share(n)}` : ''}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       {sources.length > 0 && (
         <div className="mt-4">
           <h3 className={`text-xs ${muted}`}>Where they came from</h3>
