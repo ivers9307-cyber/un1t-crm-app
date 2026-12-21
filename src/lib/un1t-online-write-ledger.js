@@ -64,6 +64,9 @@ export const ledgerKey = Object.freeze({
   // (a booking can be moved back and forth), so moveBooking confirms it with
   // its check read before it trusts it.
   move: (loc, bookingId, eventId) => `move:${part('loc', loc)}:${part('bookingId', bookingId)}:${part('eventId', eventId)}`,
+  // CLASSCOACH.2 (mig 923): one key per class. A done row is never read back:
+  // the caller reads the class itself before every write.
+  coaches: (loc, eventId) => `coaches:${part('loc', loc)}:${part('eventId', eventId)}`,
   // UN1TCOMP.1 (mig 788): one key per form submission (the card's request id),
   // so a double click is one grant and the next grant is a new key.
   comp: (loc, un1tUserId, requestId) => `comp:${part('loc', loc)}:${part('un1tUserId', un1tUserId)}:${part('requestId', requestId)}`,

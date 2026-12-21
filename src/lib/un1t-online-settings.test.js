@@ -9,7 +9,7 @@ const OFF = {
   hiddenClassKeywords: [],
   sendsWelcome: false,
   welcomeSetsLogin: false,
-  sendsBookingConfirmation: false,
+  sendsBookingConfirmation: false, classCoachesEnabled: false,
   appLinks: appLinksFrom(null),
 }
 
@@ -106,6 +106,16 @@ function fakeDb({ row = null, error = null, throws = null } = {}) {
     },
   }
 }
+
+describe('CLASSCOACH.2 — the class coach switch', () => {
+  it('counts only as a literal true with writes on', () => {
+    const on = (block) => un1tWriteSettingsFrom({ un1t_online: block }).classCoachesEnabled
+    expect(on({ writes_enabled: true, class_coaches_enabled: true })).toBe(true)
+    expect(on({ class_coaches_enabled: true })).toBe(false)
+    expect(on({ writes_enabled: true, class_coaches_enabled: 'true' })).toBe(false)
+    expect(on({ writes_enabled: true })).toBe(false)
+  })
+})
 
 describe('readUn1tWriteSettings', () => {
   it('returns the location facts and the parsed settings, reading named columns by id', async () => {

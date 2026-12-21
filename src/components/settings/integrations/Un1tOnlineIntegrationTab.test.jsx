@@ -9,6 +9,8 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn() }) }))
 
+// CLASSCOACH.2: the card loads its own data and has its own test.
+vi.mock('./ClassCoachSyncCard', () => ({ default: () => null }))
 import Un1tOnlineIntegrationTab from './Un1tOnlineIntegrationTab.jsx'
 
 const LOC = { id: 'a0000000-0000-4000-8000-000000000001', name: 'Hatch' }

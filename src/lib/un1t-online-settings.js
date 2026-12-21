@@ -30,6 +30,7 @@ const isTrue = (v) => v === true
  * @returns {{ writesEnabled: boolean, funnelEnabled: boolean, trialProductId: string|null,
  *   hiddenClassKeywords: string[], sendsWelcome: boolean, welcomeSetsLogin: boolean,
  *   sendsBookingConfirmation: boolean,
+ *   classCoachesEnabled: boolean,
  *   appLinks: { iosUrl: string|null, androidUrl: string|null, heading: string, body: string } }}
  */
 export function un1tWriteSettingsFrom(settings) {
@@ -47,6 +48,8 @@ export function un1tWriteSettingsFrom(settings) {
     sendsWelcome: isTrue(block.un1t_sends_welcome),
     welcomeSetsLogin: isTrue(block.un1t_welcome_sets_login),
     sendsBookingConfirmation: isTrue(block.un1t_sends_booking_confirmation),
+    // CLASSCOACH.2 — the roster fills class coaches; counts only with writes on.
+    classCoachesEnabled: writesEnabled && isTrue(block.class_coaches_enabled),
     appLinks: appLinksFrom(settings),
   }
 }

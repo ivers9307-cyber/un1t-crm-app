@@ -81,6 +81,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - `/offers` sells through one rule, `offerRail()`; un1t.online purchases are recorded only by `sweepUn1tOfferPurchases`.
 - An offer with no end date is a standing offer (`isStandingOffer`), not a sale: the sweep settles only its own page checkouts, its buyer gets no sale tag, and nothing promises a bonus.
 - un1t.online writes live only in `un1t-online-write.js` and `un1t-online-write-ops.js`, with a fixed, guarded set of credit and charge functions; never a refund.
+- A un1t.online class's coach is set only by `syncClassCoaches` (from the published roster, behind the studio's `class_coaches_enabled` switch) and only while the class still holds what the CRM last set (`decideClassCoach`, read live just before): a coach a person set is never changed, and `setClassCoaches` sends `coachIds` and nothing else about a class.
 - A Glofox member's password is never stored.
 - A Stripe call puts `{ stripeAccount }` in its LAST argument (`retrieve(id, undefined, { stripeAccount })`): as the second argument of an id-first call Stripe refuses it.
 - A host's Stripe connected account is made only by `ensureHostConnectedAccount` (`host-stripe-setup.js`: an idempotency key from the host id and the parameters sent, one retry under a fixed second key, a write only where the row holds none); what is ready is the stored row (`hostPaymentsState`), never a return address.

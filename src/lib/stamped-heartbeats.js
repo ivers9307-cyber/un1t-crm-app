@@ -27,6 +27,7 @@ export const STAMPED_HEARTBEATS = Object.freeze([
   'checklist-sweep',
   'churn-radar-snapshot',
   'class-climate',
+  'class-coach-sync',
   'class-fees',
   'close-stale-impersonations',
   'connection-health',

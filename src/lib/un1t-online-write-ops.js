@@ -15,7 +15,7 @@ import {
   phoneForms,
   _un1tWriteInternals,
 } from './un1t-online-write.js'
-import { scrubMessage, classifyRefusal } from './un1t-online-write-judge.js'
+import { scrubMessage, classifyRefusal, classHoldsCoaches, coachIdsOf } from './un1t-online-write-judge.js'
 import { Un1tSettingsReadError, readUn1tWriteSettings } from './un1t-online-settings.js'
 import { finishAttempt, findDone, ledgerKey, listResetAttempts, resetAttemptNo, UN1T_IN_FLIGHT_MS } from './un1t-online-write-ledger.js'
 import { applyUn1tWriteToMirror } from './un1t-online-mirror-write.js'
@@ -660,6 +660,58 @@ async function lateWindowOf(db, writer, { locationId, contactId, un1tUserId, boo
     logWarn(LOG_MODULE, 'late-window check failed; move refused, nothing sent', fields({ locationId: writer.locationId, op: 'move', code: err?.code ?? L.WINDOW_UNREADABLE }))
     return unreadable
   }
+}
+
+// ── setClassCoaches ────────────────────────────────────────────────────────
+
+/**
+ * CLASSCOACH.2 — who is on a class now: `GET /events/{id}`. null when the
+ * answer is not this class at this studio, or names no coach list (never read
+ * as "no coach"). Ids, start and status only: the answer also embeds the
+ * bookings and the coaches' names and emails. Throws what writer.read throws.
+ * @returns {Promise<{ coachIds: string[], startsAt: string|null, status: string }|null>}
+ */
+export async function readClassCoaches(writer, eventId) {
+  const row = await writer.read(`/events/${encodeURIComponent(eventId)}`)
+  const coachIds = coachIdsOf(row)
+  if (!coachIds || !sameIdText(row.id, eventId) || !sameIdText(row.studio_id, writer.studioId)) return null
+  return { coachIds, startsAt: typeof row.start_time === 'string' ? row.start_time : null, status: statusOf(row) }
+}
+
+/**
+ * CLASSCOACH.2 — put exactly these coaches on one class (`[]` clears it):
+ * PATCH /events/{id} { coachIds }, and nothing else about the class. Whether
+ * the CRM may touch this class is the caller's to decide first
+ * (class-coach-sync-rules.js), from a read made just before.
+ * @param {{ locationId: string, eventId: string, coachIds: string[], origin: string }} args  bare un1t.online ids
+ * @returns {Promise<object>} Un1tWriteResult. done: id = the class id.
+ */
+export async function setClassCoaches(db, args = {}, deps = {}) {
+  const { writerFactory = createUn1tWriter } = deps
+  const { locationId, eventId, coachIds, origin } = args
+  requireBareId('setClassCoaches', 'eventId', eventId)
+  if (!Array.isArray(coachIds)) throw new TypeError('setClassCoaches: coachIds must be a list')
+  for (const id of coachIds) requireBareId('setClassCoaches', 'coachIds', id)
+  const writer = await writerFactory(db, locationId)
+  const refused = await opRefusal(writer, 'set_coaches')
+  if (refused) return refused
+  const body = { coachIds }
+  writer.assertAllowed('set_coaches', 'PATCH', `/events/${eventId}`, body)
+
+  const expect = { eventId, studioId: writer.studioId, coachIds }
+  const verify = async () => {
+    const row = await writer.read(`/events/${encodeURIComponent(eventId)}`)
+    if (classHoldsCoaches(row, expect)) return { state: 'landed', id: eventId }
+    return { state: coachIdsOf(row) && sameIdText(row.id, eventId) ? 'absent' : 'unknown', id: null }
+  }
+  return attemptWrite(db, writer, {
+    attempt: { op: 'set_coaches', key: ledgerKey.coaches(locationId, eventId), target: eventId, origin },
+    policy: 'verify',
+    verify,
+    send: (row) => writer.send('PATCH', `/events/${eventId}`, {
+      body, policy: 'verify', verify, op: 'set_coaches', origin, ledgerId: row.id, expect,
+    }),
+  })
 }
 
 // ── createClient ───────────────────────────────────────────────────────────
