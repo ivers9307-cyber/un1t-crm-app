@@ -16,7 +16,7 @@ import { useRouter } from 'next/navigation'
 import { Check, X } from 'lucide-react'
 import { createBrowserClient } from '@/lib/supabase'
 import { passwordRequirements, validatePasswordComplexity } from '@/lib/schemas'
-import { HOST_BTN_PRIMARY, HOST_EYEBROW, HOST_HINT, HOST_INPUT, HOST_LABEL, HOST_NOTICE, HOST_NOTICE_TONE, HOST_SECTION } from '@/components/host/host-ui'
+import { HOST_BTN_PRIMARY, HOST_EYEBROW, HOST_HINT, HOST_INPUT, HOST_LABEL, HOST_LINK, HOST_NOTICE, HOST_NOTICE_TONE, HOST_SECTION } from '@/components/host/host-ui'
 import { parseRecoveryLink, establishRecoverySession } from '@/lib/recovery-link'
 
 export default function HostSetPasswordForm({ brand }) {
@@ -110,7 +110,7 @@ export default function HostSetPasswordForm({ brand }) {
 
           {!ready && !error && (
             <div className={`${HOST_NOTICE} ${HOST_NOTICE_TONE.warn}`}>
-              Verifying your invite…
+              Verifying your link…
             </div>
           )}
 
@@ -135,6 +135,10 @@ export default function HostSetPasswordForm({ brand }) {
           </div>
 
           {error && <p className="text-sm text-host-bad">{error}</p>}
+          {/* HOSTSETUP.1: a link that did not verify is fixed from the login page ("Forgot password?"). */}
+          {error && !ready && (
+            <p className={HOST_HINT}><a href="/host/login" className={HOST_LINK}>Back to sign in</a></p>
+          )}
 
           <button type="submit" disabled={loading || !ready} className={`${HOST_BTN_PRIMARY} w-full`}>
             {loading ? 'Setting…' : 'Set password & sign in'}

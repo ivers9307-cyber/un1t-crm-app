@@ -39,7 +39,10 @@ import { HOST_IMPERSONATE_COOKIE, impersonationHostQueryAllowed } from './host-i
 const HOST_PORTAL_COLS =
   'id, name, email, organization_id, payment_provider, ' +
   'charges_enabled, payouts_enabled, details_submitted, ' +
-  'stripe_connected_account_id, onboarding_completed_at, platform_fee_cents'
+  'stripe_connected_account_id, onboarding_completed_at, platform_fee_cents, ' +
+  // HOSTSETUP.1: when the row was last written, so the portal home does not
+  // ask Stripe about a status it stored a moment ago.
+  'updated_at'
 
 /**
  * The current host, or null. `null` means "not a host session" — the caller

@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
 import { verifyHostOnboardingToken } from '@/lib/host-onboarding-tokens'
 import { retrieveAccountStatus } from '@/lib/payments/stripe-connect'
+import { hostStripeStatusUpdates } from '@/lib/host-stripe-setup'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
 import { resolveHostOrgBrand } from '@/lib/host-org-brand'
 
@@ -62,15 +63,7 @@ export async function GET(request, props) {
       charges = !!st.chargesEnabled
       payouts = !!st.payoutsEnabled
       details = !!st.detailsSubmitted
-      const updates = {
-        charges_enabled: st.chargesEnabled,
-        payouts_enabled: st.payoutsEnabled,
-        details_submitted: st.detailsSubmitted,
-        requirements_currently_due: st.requirementsCurrentlyDue,
-      }
-      if (st.chargesEnabled && !host.onboarding_completed_at) {
-        updates.onboarding_completed_at = new Date().toISOString()
-      }
+      const updates = hostStripeStatusUpdates(host, st)
       await db.from('event_hosts').update(updates).eq('id', host.id)
     } catch {
       // Stripe unreachable / unconfigured — fall back to the DB snapshot.

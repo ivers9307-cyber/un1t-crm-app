@@ -45,7 +45,7 @@ export function renderHostPortalAccessEmail({ url, brand: orgBrand = null }) {
       <p style="text-align:center;margin:24px 0;">
         <a href="${safeUrl}" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:600;">Set your password</a>
       </p>
-      <p style="margin:16px 0 0;font-size:13px;color:#6b7280;line-height:1.6;">This link is unique to you and works once. If it has expired, ask ${brand} for a new one. If you weren't expecting this email, you can ignore it.</p>
+      <p style="margin:16px 0 0;font-size:13px;color:#6b7280;line-height:1.6;">This link is unique to you and works once. If it has expired, use &quot;Forgot password?&quot; on the sign-in page to get a new one. If you weren't expecting this email, you can ignore it.</p>
     </div>
   </div>
 </body>

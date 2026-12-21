@@ -7,7 +7,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 vi.mock('@/lib/supabase', () => ({ createBrowserClient: vi.fn(() => ({})) }))
 vi.mock('@/lib/recovery-link', () => ({
   parseRecoveryLink: vi.fn(() => ({ flowType: 'invite' })),
-  // Never settles: the form stays on "Verifying your invite…", which is all this test needs.
+  // Never settles: the form stays on "Verifying your link…", which is all this test needs.
   establishRecoverySession: vi.fn(() => new Promise(() => {})),
 }))
 

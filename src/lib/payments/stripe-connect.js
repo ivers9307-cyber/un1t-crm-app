@@ -30,9 +30,14 @@ export const SETTLED_PAYMENT_STATUSES = ['paid', 'no_payment_required']
  * full Stripe dashboard, is merchant of record, and Stripe bears negative-
  * balance liability — the lowest-liability posture for a platform that is not
  * a licensed payments business.
+ *
+ * `idempotencyKey` (HOSTSETUP.1): a caller that may run twice for one owner
+ * (two presses, two tabs, a retry after its own row write failed) passes a
+ * key derived from that owner, and Stripe answers the second call with the
+ * account it made for the first instead of making another.
  * @returns {Promise<string>} the connected account id (acct_…)
  */
-export async function createConnectedAccount({ name, email, hostId, locationId, country = 'IE' }) {
+export async function createConnectedAccount({ name, email, hostId, locationId, country = 'IE', idempotencyKey }) {
   const stripe = getStripe()
   const account = await stripe.accounts.create({
     type: 'standard',
@@ -40,7 +45,7 @@ export async function createConnectedAccount({ name, email, hostId, locationId, 
     email: email || undefined,
     business_profile: name ? { name } : undefined,
     metadata: { un1t_host_id: hostId || '', un1t_location_id: locationId || '' },
-  })
+  }, idempotencyKey ? { idempotencyKey } : undefined)
   return account.id
 }
 
@@ -66,9 +71,18 @@ export async function createOnboardingLink({ accountId, refreshUrl, returnUrl })
  * exited the flow — the truth is here (and via the account.updated webhook).
  * @returns {Promise<{ chargesEnabled: boolean, payoutsEnabled: boolean, detailsSubmitted: boolean, requirementsCurrentlyDue: string[] }>}
  */
-export async function retrieveAccountStatus(accountId) {
+export async function retrieveAccountStatus(accountId, { timeoutMs, maxNetworkRetries } = {}) {
   const stripe = getStripe()
-  const a = await stripe.accounts.retrieve(accountId)
+  // HOSTSETUP.1: a caller with a deadline of its own (the host portal home,
+  // which a page render waits on) passes `timeoutMs` and `maxNetworkRetries`;
+  // left out, the call is as it always was. Request options go in the LAST
+  // argument, with `undefined` for the params (see getPayment below).
+  const requestOpts = {}
+  if (Number.isFinite(timeoutMs)) requestOpts.timeout = timeoutMs
+  if (Number.isFinite(maxNetworkRetries)) requestOpts.maxNetworkRetries = maxNetworkRetries
+  const a = Object.keys(requestOpts).length > 0
+    ? await stripe.accounts.retrieve(accountId, undefined, requestOpts)
+    : await stripe.accounts.retrieve(accountId)
   return {
     chargesEnabled: !!a.charges_enabled,
     payoutsEnabled: !!a.payouts_enabled,
