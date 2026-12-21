@@ -30,10 +30,10 @@
 // flex item narrower than the content box (browser check in the GRID.1 PR).
 
 import Link from 'next/link'
-import { ChevronLeft, ChevronRight, Send, Users, User, CalendarDays, CalendarRange, CalendarOff, Check, Copy, Settings, Columns3, Rows3 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Send, Users, User, CalendarDays, CalendarRange, CalendarOff, Check, Copy, Settings, Columns3, Rows3, UserCheck } from 'lucide-react'
 import MoreMenu from './MoreMenu'
 
-const MORE_ICONS = { 'time-off': CalendarOff, select: Check, 'copy-week': Copy, 'copy-month': Copy, templates: Settings }
+const MORE_ICONS = { 'time-off': CalendarOff, select: Check, 'copy-week': Copy, 'copy-month': Copy, 'class-coaches': UserCheck, templates: Settings }
 
 const NAV_BTN =
   'p-2 rounded-lg hover:bg-un1t-border/50 text-un1t-subtle hover:text-un1t-text transition-colors ' +
@@ -47,12 +47,12 @@ const segment = (on) =>
 export default function RosterToolbar({
   viewType, periodLabel, onPrev, onNext, onToday, statusChip,
   viewMode, onViewMode, onViewType,
-  model, onSelectToggle, onCopyWeek, onCopyMonth, onPublish, publishing,
+  model, onSelectToggle, onCopyWeek, onCopyMonth, onClassCoaches, onPublish, publishing,
   layout = 'days', onLayout,
 }) {
   const period = viewType === 'month' ? 'month' : 'week'
   // Menu key → the handler ScheduleCalendar has always had for that action.
-  const HANDLERS = { select: onSelectToggle, 'copy-week': onCopyWeek, 'copy-month': onCopyMonth }
+  const HANDLERS = { select: onSelectToggle, 'copy-week': onCopyWeek, 'copy-month': onCopyMonth, 'class-coaches': onClassCoaches }
 
   return (
     <div data-testid="schedule-toolbar" className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

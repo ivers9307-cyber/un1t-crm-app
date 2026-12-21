@@ -78,6 +78,7 @@ import SchedulePartialLoadNote, {
   STAFF_UNAVAILABLE_MESSAGE, TEMPLATES_UNAVAILABLE_MESSAGE,
 } from './schedule/SchedulePartialLoadNote'
 import RosterChangeLogDrawer from './schedule/RosterChangeLogDrawer'
+import ClassCoachPreviewDialog from './schedule/ClassCoachPreviewDialog'
 // REPLACE.1b — "Offer to team" in the block dialog.
 import { useShiftOffers } from './schedule/useShiftOffers'
 import OfferToTeamControl from './schedule/OfferToTeamControl'
@@ -255,6 +256,8 @@ export default function ScheduleCalendar({ user, onRangeChange, onDataChange, fo
   // drawer is open. The period is captured at click time so the drawer keeps
   // describing the period it was opened for.
   const [changeLog, setChangeLog] = useState(null)
+  // CLASSCOACH.1 — { weekStart, label } while the class coach preview is open.
+  const [classCoachWeek, setClassCoachWeek] = useState(null)
   // Where focus goes back to when the drawer closes. Safari and Firefox on
   // macOS do not focus a button on click, so Modal's own "where did focus come
   // from" reads <body> there and needs to be told.
@@ -1310,6 +1313,7 @@ export default function ScheduleCalendar({ user, onRangeChange, onDataChange, fo
     selectMode,
     selectedCount: selectedBlockIds.size,
     copying,
+    classCoaches: user.activeLocation?.membership_source === 'un1t_online',
   })
 
   // ROSTERVIS.1 — whether the period on screen is published. The
@@ -1361,6 +1365,7 @@ export default function ScheduleCalendar({ user, onRangeChange, onDataChange, fo
         onSelectToggle={toggleSelectMode}
         onCopyWeek={handleCopyWeek}
         onCopyMonth={handleCopyMonth}
+        onClassCoaches={() => setClassCoachWeek({ weekStart: formatDate(weekStart), label: weekLabel })}
         onPublish={handlePublishClick}
         publishing={publishing}
         layout={rosterLayout}
@@ -1987,6 +1992,15 @@ export default function ScheduleCalendar({ user, onRangeChange, onDataChange, fo
           onSubmit={submitPublish}
           onClose={() => setPublishModal(null)}
           publishing={publishing}
+        />
+      )}
+
+      {classCoachWeek && (
+        <ClassCoachPreviewDialog
+          locationId={locationId}
+          weekStart={classCoachWeek.weekStart}
+          weekLabel={classCoachWeek.label}
+          onClose={() => setClassCoachWeek(null)}
         />
       )}
 

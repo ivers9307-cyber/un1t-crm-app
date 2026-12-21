@@ -264,7 +264,7 @@ export function monthCellLines(blocks, { todayIso, isManager = false, limit = 3 
  * Icons are attached by RosterToolbar (by key); this stays a pure data shape.
  * `checked` present = a menuitemcheckbox. `href` present = a link, not a button.
  */
-export function rosterToolbarModel({ isManager = false, viewType = 'week', selectMode = false, selectedCount = 0, copying = false } = {}) {
+export function rosterToolbarModel({ isManager = false, viewType = 'week', selectMode = false, selectedCount = 0, copying = false, classCoaches = false } = {}) {
   if (!isManager) {
     return { timeOffInline: true, moreItems: [], moreLabel: 'More', moreActive: false, showPublish: false, showLayoutToggle: false }
   }
@@ -291,6 +291,10 @@ export function rosterToolbarModel({ isManager = false, viewType = 'week', selec
       },
       { key: 'copy-week', label: 'Copy last week', disabled: copying, title: "Duplicate last week's shifts into this week" },
       { key: 'copy-month', label: 'Copy last month', disabled: copying, title: "Duplicate last month's shifts into this month" },
+      // CLASSCOACH.1 — week view of a un1t.online studio only.
+      ...(classCoaches && viewType === 'week'
+        ? [{ key: 'class-coaches', label: 'Class coaches', title: 'See which rostered coach each un1t.online class would get' }]
+        : []),
       { key: 'templates', label: 'Manage templates', href: '/settings/shifts', title: 'Add, edit, or retire the shift templates that build this roster' },
     ],
   }

@@ -299,6 +299,14 @@ describe('rosterToolbarModel', () => {
     expect(m.moreItems).toHaveLength(5)
   })
 
+  // CLASSCOACH.1
+  it('Class coaches is in More only for a un1t.online studio in week view, before Manage templates', () => {
+    const keys = (over) => rosterToolbarModel({ ...base, ...over }).moreItems.map((i) => i.key)
+    expect(keys({ classCoaches: true })).toEqual(['time-off', 'select', 'copy-week', 'copy-month', 'class-coaches', 'templates'])
+    expect(keys({ classCoaches: true, viewType: 'month' })).not.toContain('class-coaches')
+    expect(keys({ classCoaches: true, isManager: false })).toEqual([])
+  })
+
   it('a coach: Time off inline, no More, no Publish', () => {
     const m = rosterToolbarModel({ ...base, isManager: false })
     expect(m.moreItems).toEqual([])
