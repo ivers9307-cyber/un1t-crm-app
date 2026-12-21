@@ -124,7 +124,7 @@ export async function sendRaceConfirmations({ db, paymentId }) {
     .select(`
       id, contact_id, contact_email, contact_phone, contact_name,
       amount_cents, currency, member_count, non_member_count,
-      member_fee_cents, non_member_fee_cents, status, kind,
+      member_fee_cents, non_member_fee_cents, status, kind, metadata,
       confirmation_email_sent_at,
       race_event_id, race_registration_id,
       race:race_event_id (
@@ -248,6 +248,9 @@ export async function sendRaceConfirmations({ db, paymentId }) {
     teamMembers: teamMembersWithQr,
     captainFirstName: (payment.contact_name || '').split(' ')[0] || '',
     amountLabel: payment.amount_cents > 0 ? fmtMoney(payment.amount_cents, payment.currency) : 'Free entry',
+    // HOSTTOOLS.1 — an entry a host added by hand (a comp, but also someone
+    // who paid cash): the email says nothing about what was paid.
+    hideAmount: addedByHand(payment),
     memberCount: payment.member_count || 0,
     nonMemberCount: payment.non_member_count || 0,
     memberFeeLabel: payment.member_fee_cents != null ? fmtMoney(payment.member_fee_cents, payment.currency) : null,
@@ -365,6 +368,11 @@ async function stampSendOnce(db, paymentId, column, result, leg) {
  * confirmation's historic markup byte-for-byte (event-email.test.js).
  */
 function buildInfoRows(ctx, breakdownLine, { teamSizeRow }) {
+  // HOSTTOOLS.1 — no "Total paid" row for an entry added by hand: "Free entry"
+  // is not true of someone who paid the host in cash.
+  const paidRow = ctx.hideAmount
+    ? ''
+    : `<tr><td style="padding:8px 0;color:#666;vertical-align:top">Total paid</td><td style="padding:8px 0;font-weight:600">${escapeHtml(ctx.amountLabel)}${breakdownLine}</td></tr>`
   const teamSize = teamSizeRow
     ? `<tr><td style="padding:8px 0;color:#666">Team size</td><td style="padding:8px 0;font-weight:600">${ctx.teamSize}-person</td></tr>
     `
@@ -372,7 +380,12 @@ function buildInfoRows(ctx, breakdownLine, { teamSizeRow }) {
   return `    <tr><td style="padding:8px 0;color:#666;width:120px">Date</td><td style="padding:8px 0;font-weight:600">${escapeHtml(ctx.raceDateLabel)}</td></tr>
     ${ctx.waveLabel ? `<tr><td style="padding:8px 0;color:#666">${ctx.waveRowLabel || 'Wave'}</td><td style="padding:8px 0;font-weight:600">${escapeHtml(ctx.waveLabel)}</td></tr>` : ''}
     ${ctx.locationName ? `<tr><td style="padding:8px 0;color:#666">Where</td><td style="padding:8px 0;font-weight:600">${escapeHtml(ctx.locationName)}</td></tr>` : ''}
-    ${teamSize}<tr><td style="padding:8px 0;color:#666;vertical-align:top">Total paid</td><td style="padding:8px 0;font-weight:600">${escapeHtml(ctx.amountLabel)}${breakdownLine}</td></tr>`
+    ${teamSize}${paidRow}`
+}
+
+/** Was this zero-amount payment row written for an entry a host added by hand? */
+function addedByHand(payment) {
+  return !!payment && !(payment.amount_cents > 0) && !!payment.metadata?.manual_entry
 }
 
 /** "1 × member €20.00 · 1 × non-member €30.00" under Total paid, or ''. */
@@ -519,9 +532,9 @@ async function sendEmail({ db, payment, ctx: baseCtx, commsLocationId }) {
     location: ctx.locationName,
     manage_url: ctx.manageUrl || '',
     // CHARITYENTRY.1 — what this entry paid (total, and per person).
-    amount: ctx.amountLabel || '',
+    amount: ctx.hideAmount ? '' : (ctx.amountLabel || ''),
     // Blank on a mixed member/non-member entry, where there is no one rate.
-    amount_per_person: ctx.memberCount > 0 ? '' : (ctx.nonMemberFeeLabel || ''),
+    amount_per_person: ctx.hideAmount || ctx.memberCount > 0 ? '' : (ctx.nonMemberFeeLabel || ''),
   }
 
   const { subject, htmlBody } = await resolveEventEmail({
@@ -655,7 +668,7 @@ export async function sendRegistrationMovedEmail(db, { registrationId, moveId })
   }
   const { data: payments, error: payErr } = await db
     .from('race_payments')
-    .select('id, kind, amount_cents, currency, status, contact_email, member_count, non_member_count, member_fee_cents, non_member_fee_cents, created_at')
+    .select('id, kind, amount_cents, currency, status, contact_email, member_count, non_member_count, member_fee_cents, non_member_fee_cents, metadata, created_at')
     .eq('race_registration_id', registrationId)
     .order('created_at', { ascending: false })
     .limit(10)
@@ -720,6 +733,7 @@ export async function sendRegistrationMovedEmail(db, { registrationId, moveId })
     teamMembers: teamMembersWithQr,
     captainFirstName,
     amountLabel,
+    hideAmount: addedByHand(payment),
     memberCount: payment?.member_count || 0,
     nonMemberCount: payment?.non_member_count || 0,
     memberFeeLabel: payment?.member_fee_cents != null ? fmtMoney(payment.member_fee_cents, currency) : null,

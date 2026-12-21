@@ -12,6 +12,9 @@ import { hasPermissionAtAnyLocation, hasPermissionForLocation } from '@/lib/perm
 import RaceTeamsManager from '@/components/RaceTeamsManager'
 import EventSignupsCard from '@/components/EventSignupsCard'
 import { loadEventStats } from '@/lib/event-stats'
+import EventSalesChart from '@/components/EventSalesChart'
+import { loadEventSalesSeries } from '@/lib/event-sales-series'
+import { logWarn } from '@/lib/log'
 import { hasRoleAtLocation } from '@/lib/role-at-location'
 import { MANAGER_ROLES } from '@/lib/schemas'
 import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
@@ -50,6 +53,16 @@ export default async function RaceTeamsPage(props) {
 
   // HOSTSTATS.1 — the same Signups card the host sees, for staff.
   const statsRes = await loadEventStats(db, race.id)
+  // HOSTTOOLS.1 — bookings per day, the chart the host's Insights tab shows.
+  // A failed or capped read says "unavailable"; it never fails the page.
+  let series = null
+  try {
+    const seriesRes = await loadEventSalesSeries(db, race.id)
+    series = seriesRes.ok ? seriesRes.series : null
+    if (!seriesRes.ok) logWarn('event-stats', 'bookings over time unavailable', { reason: seriesRes.reason, err: seriesRes.error, eventId: race.id })
+  } catch (e) {
+    logWarn('event-stats', 'bookings over time failed', { err: e, eventId: race.id })
+  }
 
   return (
     <div className="p-6 max-w-5xl mx-auto">
@@ -67,6 +80,9 @@ export default async function RaceTeamsPage(props) {
       </header>
       <div className="mb-6">
         <EventSignupsCard stats={statsRes.ok ? statsRes.stats : null} />
+        <div className="mt-4">
+          <EventSalesChart series={series} />
+        </div>
       </div>
       {/* GATES-2 — Cancel entry calls POST /api/registrations/[id]/cancel,
           which requires MANAGER_ROLES at the event's studio. EVENT-MOVE.1 —

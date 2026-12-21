@@ -74,7 +74,7 @@ export const MAX_SOURCES = 8
 // after the day (they still booked). A solo who was paired into a team is
 // 'placed': their head is on the team's own entry, so it is not counted here
 // again, but the visit that made the booking still converted.
-const BOOKED_STATUSES = new Set(['confirmed', 'no_show'])
+export const BOOKED_STATUSES = new Set(['confirmed', 'no_show'])
 const CONVERTED_STATUSES = new Set(['confirmed', 'no_show', 'placed'])
 
 async function readAll(makeQuery) {

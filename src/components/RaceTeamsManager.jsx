@@ -12,6 +12,7 @@ import { Plus, Trash2, Loader2, AlertCircle, Users, Check, X, Pencil, Star, Badg
 import AnswerList from '@/components/AnswerList'
 import MoveEntryDialog from './MoveEntryDialog'
 import EventWaitlistPanel from './EventWaitlistPanel'
+import { matchesAttendeeQuery, staffRegistrationFields } from '@/lib/attendee-search'
 
 // GATES-2 — `canCancelEntries` (the page's MANAGER_ROLES-at-the-event's-studio
 // decision, the cancel route's rule) gates Cancel entry. Defaults closed.
@@ -35,6 +36,9 @@ export default function RaceTeamsManager({ race, canCancelEntries = false, canMo
   // could not be emailed). Amber, dismissable, separate from actionError.
   const [actionNotice, setActionNotice] = useState(null)
   const [movedOut, setMovedOut] = useState([])
+  // HOSTTOOLS.1 — find an entry by name, email or team name. The list below is
+  // the whole event (the route reads every entry), so this only filters it.
+  const [query, setQuery] = useState('')
 
   const waves = (race?.waves || []).slice().sort((a, b) =>
     (a.display_order ?? 0) - (b.display_order ?? 0) || (a.start_time || '').localeCompare(b.start_time || '')
@@ -72,6 +76,8 @@ export default function RaceTeamsManager({ race, canCancelEntries = false, canMo
       </div>
     )
   }
+
+  const shown = registrations.filter((r) => matchesAttendeeQuery(staffRegistrationFields(r), query))
 
   return (
     <div className="space-y-4">
@@ -141,8 +147,28 @@ export default function RaceTeamsManager({ race, canCancelEntries = false, canMo
         onError={setActionError}
       />
 
+      {registrations.length > 0 && (
+        <div>
+          <label htmlFor="team-search" className="sr-only">Find an entry</label>
+          <input
+            id="team-search"
+            type="search"
+            autoComplete="off"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Find by name, email or team"
+            className="w-full sm:max-w-sm rounded-md border border-un1t-border bg-un1t-surface px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-subtle"
+          />
+          {query.trim() !== '' && (
+            <p role="status" className="mt-1.5 text-xs text-un1t-subtle">
+              {shown.length === 0 ? 'No entry on this event matches.' : `${shown.length} of ${registrations.length} ${registrations.length === 1 ? 'entry' : 'entries'}`}
+            </p>
+          )}
+        </div>
+      )}
+
       <div className="space-y-3">
-        {registrations.map((reg) => (
+        {shown.map((reg) => (
           <TeamCard
             key={reg.id}
             registration={reg}

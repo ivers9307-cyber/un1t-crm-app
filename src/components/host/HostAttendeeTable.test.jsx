@@ -128,3 +128,61 @@ describe('HostAttendeeTable — Refund', () => {
     vi.unstubAllGlobals()
   })
 })
+
+// HOSTTOOLS.1 — the search box filters the rows already on the page.
+describe('HostAttendeeTable — search', () => {
+  const find = (value) => fireEvent.change(screen.getByLabelText('Find an attendee'), { target: { value } })
+
+  it('filters by a person\'s name, an email or the team name, and says how many are shown', () => {
+    render(<HostAttendeeTable entries={entries} movedOut={[]} />)
+    find('dan')
+    expect(screen.getAllByRole('row')).toHaveLength(2) // header + The Crushers
+    expect(screen.getByText('1 of 2 entries')).toBeTruthy()
+    find('m@x.ie')
+    expect(screen.getByText('Mark Kelly', { selector: 'span' })).toBeTruthy()
+    expect(screen.queryByText('The Crushers')).toBeNull()
+    find('crushers')
+    expect(screen.getByText('The Crushers')).toBeTruthy()
+    find('')
+    expect(screen.getAllByRole('row')).toHaveLength(3)
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+  it('says so when nobody matches, and % and _ are plain text', () => {
+    render(<HostAttendeeTable entries={entries} movedOut={[]} />)
+    for (const q of ['zzz', '%', '_']) {
+      find(q)
+      expect(screen.getByText('Nobody on this event matches.')).toBeTruthy()
+      expect(screen.queryByRole('table')).toBeNull()
+    }
+  })
+  it('has no search box on an empty list', () => {
+    render(<HostAttendeeTable entries={[]} movedOut={[]} />)
+    expect(screen.queryByLabelText('Find an attendee')).toBeNull()
+    expect(screen.getByText('No attendees yet.')).toBeTruthy()
+  })
+})
+
+// HOSTTOOLS.1 — "Add attendee" is offered only when the page hands in addAttendee.
+describe('HostAttendeeTable — Add attendee', () => {
+  const addAttendee = { eventId: 'e1', sizes: [1], waves: [{ id: 'w1', label: '10:00' }] }
+
+  it('is not offered without it (admin view-as, an event switched off)', () => {
+    render(<HostAttendeeTable entries={entries} movedOut={[]} />)
+    expect(screen.queryByRole('button', { name: 'Add attendee' })).toBeNull()
+  })
+  it('is offered on an empty list too, opens the dialog, and refreshes the list when someone was added', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ success: true, data: { name: 'Sam Example', email: 'sam@example.test', emailed: true, duplicate: false, over_capacity: false } }) }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<HostAttendeeTable entries={[]} movedOut={[]} addAttendee={addAttendee} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add attendee' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add attendee' })
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Sam Example' } })
+    fireEvent.change(within(dialog).getByLabelText('Email'), { target: { value: 'sam@example.test' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add attendee' }))
+    await waitFor(() => expect(within(dialog).getByText('Sam Example was added and their ticket was emailed to sam@example.test.')).toBeTruthy())
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/host/events/e1/attendees')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    expect(refresh).toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})

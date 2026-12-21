@@ -252,4 +252,43 @@ describe('POST /api/events/[id]/teams — a name never takes over a team (EVENTT
     expect(res.status).toBe(409)
     expect(writesToT1()).toHaveLength(0)
   })
+  // HOSTTOOLS.1 — the entry is now made by createManualEntry (shared with the
+  // host's "Add attendee"). The staff route writes exactly what it wrote
+  // before: the same contact lookup, roster and registration, and no payment row.
+  it('writes what it always wrote: the event-studio contact, the roster, a confirmed entry, and no payment row', async () => {
+    answer({ captain: 'c-other' })
+    const res = await post()
+    expect(res.status).toBe(200)
+    expect(findOrCreateRaceContact).toHaveBeenCalledTimes(1)
+    const args = findOrCreateRaceContact.mock.calls[0][0]
+    expect(Object.keys(args).sort()).toEqual(['db', 'email', 'locationId', 'name'])
+    expect(args).toMatchObject({ locationId: L1, email: 'ann@example.test', name: 'Ann' })
+    const inserted = (table) => globalThis.__calls.filter((c) => c.table === table).flatMap((c) => c.ops.filter((o) => o[0] === 'insert').map((o) => o[1]))
+    expect(inserted('team_members')).toEqual([[{ team_id: 't-new', contact_id: 'c1', name: 'Ann', email: 'ann@example.test', role: 'captain', is_member: false, member_validation_status: 'not_applicable' }]])
+    expect(inserted('race_registrations')).toEqual([{ race_event_id: EV, team_id: 't-new', contact_id: 'c1', wave_id: W, status: 'confirmed', team_composition: 'all_non_members' }])
+    expect(globalThis.__calls.some((c) => c.table === 'race_payments')).toBe(false)
+    expect((await res.json()).data).toEqual({ registration_id: 'reg1', team_id: 't-new', team_name: 'Rockets 2', registered_at: '2026-10-09T12:00:00Z' })
+  })
+
+  it.each(['insert', 'delete'])('a roster %s that fails ends the add before any entry is confirmed', async (op) => {
+    answer({ captain: 'c-other' })
+    globalThis.__answer = ((prev) => (table, ops) => (table === 'team_members' && ops.some((o) => o[0] === op) ? { data: null, error: { message: 'boom' } } : prev(table, ops)))(globalThis.__answer)
+    const res = await post()
+    expect(res.status).toBe(500)
+    expect((await res.json()).success).toBe(false)
+    expect(globalThis.__calls.some((c) => c.table === 'race_registrations' && c.ops.some((o) => o[0] === 'insert'))).toBe(false)
+  })
+
+  it('still refuses a size the event does not allow, a short roster and a time of another event, with the same words', async () => {
+    answer({ captain: 'c-other' })
+    const bad = async (body) => {
+      const res = await POST(new Request(`http://localhost/api/events/${EV}/teams`, { method: 'POST', body: JSON.stringify({ ...BODY, ...body }), headers: { 'content-type': 'application/json' } }), props)
+      return [res.status, (await res.json()).error]
+    }
+    expect(await bad({ team_size: 2 })).toEqual([400, "Member count (1) doesn't match team size (2)."])
+    expect(await bad({ wave_id: 'f0000000-0000-4000-8000-0000000000f9' })).toEqual([400, 'Selected wave does not belong to this race.'])
+    globalThis.__answer = ((prev) => (table, ops) => (table === 'race_events' ? { data: { id: EV, location_id: L1, allowed_team_sizes: [2, 4], waves: [{ id: W }] }, error: null } : prev(table, ops)))(globalThis.__answer)
+    expect(await bad({})).toEqual([400, 'Team size must be one of 2, 4.'])
+    expect(globalThis.__calls.some((c) => c.ops.some((o) => o[0] === 'insert'))).toBe(false)
+  })
 })

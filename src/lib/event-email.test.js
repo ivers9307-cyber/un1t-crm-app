@@ -147,6 +147,14 @@ describe('confirmation email — characterization (default look)', () => {
     expect(html).toContain('€40.00')
   })
 
+  it('an entry added by hand (hideAmount) has no "Total paid" row and nothing about money (HOSTTOOLS.1)', () => {
+    const html = buildConfirmationEmailHtml({ ...CONFIRM_CTX, amountLabel: 'Free entry', hideAmount: true })
+    expect(html).not.toContain('Total paid')
+    expect(html).not.toContain('Free entry')
+    expect(html).not.toContain('non-member')
+    expect(html).toContain('>Team size</td>')
+  })
+
   it('labels the start-time row "Time" for a non-race event (EVENT-MULTITIME.1)', () => {
     const html = buildConfirmationEmailHtml({ ...CONFIRM_CTX, waveLabel: '08:00', waveRowLabel: 'Time' })
     expect(html).toContain('>Time</td><td style="padding:8px 0;font-weight:600">08:00</td>')
