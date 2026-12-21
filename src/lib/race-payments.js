@@ -73,12 +73,17 @@ import { after } from 'next/server'
  * @param {object} args.captain             { name, email, phone }
  * @param {object} args.pricing             output of computeTeamPricing
  * @param {string} args.returnUrl           where Revolut sends the buyer post-payment
+ * @param {{ metadata?: object, startSequences?: boolean }} [args.freeEntry]
+ *   HOSTTOOLS.1 — read by the free path only, for an entry a host added by
+ *   hand: `metadata` is stored on the payment row (how a report tells a comp
+ *   from a free booking), and `startSequences: false` leaves the
+ *   order_completed sequences unstarted. Absent, the free path is unchanged.
  * @returns {Promise<{
  *   payment: object,
  *   checkout: { token: string|null, url: string|null, free: boolean }
  * }>}
  */
-export async function createRacePayment({ db, race, registration, captain, pricing, returnUrl, cancelUrl }) {
+export async function createRacePayment({ db, race, registration, captain, pricing, returnUrl, cancelUrl, freeEntry = null }) {
   const amount = Number(pricing?.total_cents || 0)
   const currency = race?.payment_currency || 'EUR'
 
@@ -102,6 +107,8 @@ export async function createRacePayment({ db, race, registration, captain, prici
         status: 'completed',
         payment_provider: 'free',
         completed_at: new Date().toISOString(),
+        // HOSTTOOLS.1 — an entry added by hand says so on its payment row.
+        ...(freeEntry?.metadata ? { metadata: freeEntry.metadata } : {}),
       })
       .select('*')
       .single()
@@ -149,7 +156,8 @@ export async function createRacePayment({ db, race, registration, captain, prici
       if (registration.contact_id) {
         await applyTagRules({ db, contactId: registration.contact_id })
         // Free entry → fire order_completed sequence trigger (Tier 1A).
-        await triggerSequencesForOrderStatus({
+        // HOSTTOOLS.1 — not for an entry added by hand with "email them" off.
+        if (freeEntry?.startSequences !== false) await triggerSequencesForOrderStatus({
           contactId: registration.contact_id,
           locationId: race.location_id,
           status: 'completed',

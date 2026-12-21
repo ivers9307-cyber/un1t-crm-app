@@ -1,5 +1,5 @@
-// Attendees tab of a host's event page (HOSTPORTAL.2): the roster, the Export
-// CSV link and the waitlist. The layout above renders the header and tab strip;
+// Attendees tab of a host's event page (HOSTPORTAL.2): the roster (with its
+// search and "Add attendee", HOSTTOOLS.1), the Export CSV link and the waitlist. The layout above renders the header and tab strip;
 // this page repeats the gate (getCurrentHost + loadHostEvent) because a layout
 // is never the only gate. Only JSON-safe plain objects cross into the client
 // table.
@@ -8,11 +8,13 @@ import { notFound, redirect } from 'next/navigation'
 import { getCurrentHost } from '@/lib/host-auth'
 import { createServerClient } from '@/lib/supabase'
 import { loadHostEvent, attendeeCounts } from '@/lib/host-portal'
+import { everPublished } from '@/lib/event-slug'
 import { fetchEventAttendees } from '@/lib/attendee-export'
 import { loadMoveHistory } from '@/lib/registration-move-history'
 import { entryLabel } from '@/lib/registration-entry'
 import { resolveRegistrationQuestions, answersForDisplay } from '@/lib/registration-questions'
 import { readHostRefundables } from '@/lib/host-refund'
+import { allowedPartySizes } from '@/lib/manual-entry-party'
 import { logError } from '@/lib/log'
 import HostAttendeeTable from '@/components/host/HostAttendeeTable'
 import EventWaitlistPanel from '@/components/EventWaitlistPanel'
@@ -26,7 +28,8 @@ export default async function HostEventAttendees(props) {
   if (!session) redirect('/host/login')
 
   const db = createServerClient()
-  const race = await loadHostEvent(db, session.host.id, params.id, 'id, host_id, registration_questions')
+  const race = await loadHostEvent(db, session.host.id, params.id,
+    'id, host_id, registration_questions, active, status, submitted_at, reviewed_at, allowed_team_sizes, locations:location_id ( is_host_anchor ), waves:race_waves ( id, start_time, label, display_order )')
   if (!race) notFound()
 
   const regs = await fetchEventAttendees(db, params.id)
@@ -80,6 +83,21 @@ export default async function HostEventAttendees(props) {
   })
   const { bookings, confirmed, people } = attendeeCounts(regs)
 
+  // HOSTTOOLS.1 — "Add attendee" (a comp, someone who paid cash). Not offered
+  // under admin view-as (the route refuses it), at an event switched off, or
+  // at one that has never been on sale (the route's own rule).
+  const beenOnSale = race.status === 'published' || (race.status !== 'rejected' && everPublished(race))
+  const addAttendee = !session.impersonatedBy && race.active !== false && beenOnSale
+    ? {
+        eventId: race.id,
+        sizes: allowedPartySizes(race),
+        waves: (Array.isArray(race.waves) ? race.waves : [])
+          .slice()
+          .sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0) || String(a.start_time || '').localeCompare(String(b.start_time || '')))
+          .map((w) => ({ id: w.id, label: w.label || String(w.start_time || '').slice(0, 5) })),
+      }
+    : null
+
   return (
     <div>
       <div className="flex items-center justify-between gap-4 flex-wrap">
@@ -96,7 +114,7 @@ export default async function HostEventAttendees(props) {
         )}
       </div>
 
-      <HostAttendeeTable entries={entries} movedOut={movedOut} />
+      <HostAttendeeTable entries={entries} movedOut={movedOut} addAttendee={addAttendee} />
 
       {/* EVENT-WAITLIST.1 — read-only list + Offer now (own events only). */}
       <EventWaitlistPanel

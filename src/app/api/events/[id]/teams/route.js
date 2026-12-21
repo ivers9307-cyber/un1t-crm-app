@@ -13,8 +13,7 @@ import { getCurrentUser, assertLocationAccessOr404 } from '@/lib/auth'
 import { hasPermissionAtAnyLocation, hasPermissionForLocation } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import { validateBody } from '@/lib/validate'
-import { findOrCreateRaceContact } from '@/lib/race-contact-linking'
-import { resolveEventTeam } from '@/lib/event-team'
+import { createManualEntry } from '@/lib/manual-entry'
 import { triggerSequencesForRaceRegistered } from '@/lib/sequences'
 import { addEventAttendeesToHostList } from '@/lib/host-contact-list'
 import { logError } from '@/lib/log'
@@ -158,145 +157,25 @@ export async function POST(request, props) {
     return NextResponse.json({ success: false, error: 'Races feature is disabled at this location' }, { status: 403 })
   }
 
-  // Validate team size against allowed sizes.
-  if (Array.isArray(race.allowed_team_sizes) && !race.allowed_team_sizes.includes(body.team_size)) {
-    return NextResponse.json({
-      success: false,
-      error: `Team size must be one of ${race.allowed_team_sizes.join(', ')}.`,
-    }, { status: 400 })
-  }
-  if (body.members.length !== body.team_size) {
-    return NextResponse.json({
-      success: false,
-      error: `Member count (${body.members.length}) doesn't match team size (${body.team_size}).`,
-    }, { status: 400 })
-  }
-  // Validate wave belongs to this race.
-  const waveIds = (race.waves || []).map((w) => w.id)
-  if (!waveIds.includes(body.wave_id)) {
-    return NextResponse.json({
-      success: false,
-      error: 'Selected wave does not belong to this race.',
-    }, { status: 400 })
-  }
-
-  // Find-or-create the team. Captain is the first member with role=captain
-  // (or the first member if none specified). Captain's contact is
-  // resolved via findOrCreateRaceContact (CLASSIFY.2: no stage set on
-  // insert; deal trigger populates pipeline_stage_slug later).
-  let teamName = body.team_name.trim()
-  const captainIdx = body.members.findIndex((m) => m.role === 'captain')
-  const captain = body.members[captainIdx >= 0 ? captainIdx : 0]
-  let captainContactId = null
-  if (captain.email) {
-    captainContactId = await findOrCreateRaceContact({
-      db,
-      locationId: race.location_id,
-      email: captain.email,
-      name: captain.name,
-    })
-  }
-
-  // EVENTTEAM.1 — the team row comes from resolveEventTeam: a name only
-  // reuses a row that is already this captain's team with no entry at another
-  // event; anything else gets a fresh row under the next free suffixed name.
-  const resolved = await resolveEventTeam(db, {
-    locationId: race.location_id,
-    raceEventId: params.id,
-    name: body.team_name,
-    size: body.team_size,
-    captainContactId,
+  // HOSTTOOLS.1 — the entry itself (size, roster and wave checks, contacts,
+  // the team row, the confirmed registration) is createManualEntry, the one
+  // core this route shares with the host's "Add attendee". No payment flow.
+  const entry = await createManualEntry(db, {
+    race,
+    teamName: body.team_name,
+    teamSize: body.team_size,
+    waveId: body.wave_id,
+    members: body.members,
   })
-  if (!resolved.ok) {
+  if (!entry.ok) {
     return NextResponse.json({
       success: false,
-      error: resolved.reason === 'read_failed' ? 'Could not check the team name. Please try again.' : 'Could not create team.',
-    }, { status: resolved.reason === 'read_failed' ? 503 : 500 })
+      error: entry.error,
+      ...(entry.code ? { code: entry.code } : {}),
+    }, { status: entry.status })
   }
-  const teamId = resolved.teamId
-  teamName = resolved.teamName
-  if (resolved.reused) {
-    // The captain's own team: refuse before touching its roster if it is
-    // already entered here, then take the new size.
-    const { data: here, error: hereErr } = await db
-      .from('race_registrations')
-      .select('id')
-      .eq('race_event_id', params.id)
-      .eq('team_id', teamId)
-      .limit(1)
-    if (hereErr) {
-      return NextResponse.json({ success: false, error: 'Could not check the existing entry. Please try again.' }, { status: 503 })
-    }
-    if (here && here.length > 0) {
-      return NextResponse.json({
-        success: false,
-        error: `Team "${teamName}" is already registered for this race.`,
-        code: 'already_registered',
-      }, { status: 409 })
-    }
-    const { error: sizeErr } = await db.from('teams').update({ size: body.team_size }).eq('id', teamId)
-    if (sizeErr) {
-      return NextResponse.json({ success: false, error: 'Could not update the team.' }, { status: 500 })
-    }
-  }
-
-  // Reset members. Operator-added teams skip member-validation —
-  // is_member stays false, member_validation_status='not_applicable'.
-  // EVERY member with an email gets find-or-create contact linkage
-  // (mig 086) so race results map back to contact profiles.
-  await db.from('team_members').delete().eq('team_id', teamId)
-  const captainPos = captainIdx >= 0 ? captainIdx : 0
-  const memberRows = []
-  for (let i = 0; i < body.members.length; i++) {
-    const m = body.members[i]
-    const normalisedEmail = m.email ? m.email.toLowerCase().trim() : null
-    let contactId = i === captainPos ? captainContactId : null
-    if (!contactId && normalisedEmail) {
-      contactId = await findOrCreateRaceContact({
-        db,
-        locationId: race.location_id,
-        email: normalisedEmail,
-        name: m.name,
-      })
-    }
-    memberRows.push({
-      team_id: teamId,
-      contact_id: contactId,
-      name: m.name,
-      email: normalisedEmail,
-      role: i === captainPos ? 'captain' : 'member',
-      is_member: false,
-      member_validation_status: 'not_applicable',
-    })
-  }
-  await db.from('team_members').insert(memberRows)
-
-  // Insert the registration. Manual ops-added teams are status=confirmed
-  // immediately — no payment flow. metadata flags this as manual so
-  // future reports can distinguish operator-added vs public signups.
-  const { data: registration, error: regErr } = await db
-    .from('race_registrations')
-    .insert({
-      race_event_id: params.id,
-      team_id: teamId,
-      contact_id: captainContactId,
-      wave_id: body.wave_id,
-      status: 'confirmed',
-      team_composition: 'all_non_members',
-    })
-    .select('id, registered_at')
-    .single()
-
-  if (regErr) {
-    if (regErr.code === '23505' || /duplicate|unique/i.test(regErr.message || '')) {
-      return NextResponse.json({
-        success: false,
-        error: `Team "${teamName}" is already registered for this race.`,
-        code: 'already_registered',
-      }, { status: 409 })
-    }
-    return NextResponse.json({ success: false, error: regErr.message }, { status: 500 })
-  }
+  const registration = { id: entry.registrationId, registered_at: entry.registeredAt }
+  const { teamId, teamName } = entry
 
   // Fire the race_registered sequence trigger (Tier 1A). Best-effort.
   try {

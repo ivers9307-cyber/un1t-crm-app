@@ -21,6 +21,8 @@ vi.mock('@/lib/supabase', () => ({
   }),
 }))
 vi.mock('@/lib/event-stats', () => ({ loadEventStats: vi.fn() }))
+vi.mock('@/lib/event-sales-series', () => ({ loadEventSalesSeries: vi.fn() }))
+vi.mock('@/components/EventSalesChart', () => ({ default: function EventSalesChart() { return null } }))
 vi.mock('@/components/EventSignupsCard', () => ({ default: function EventSignupsCard() { return null } }))
 vi.mock('@/components/host/HostEventRatings', () => ({ default: function HostEventRatings() { return null } }))
 
@@ -28,6 +30,8 @@ const { default: Page } = await import('./page.js')
 const { getCurrentHost } = await import('@/lib/host-auth')
 const { loadEventStats } = await import('@/lib/event-stats')
 const { default: EventSignupsCard } = await import('@/components/EventSignupsCard')
+const { loadEventSalesSeries } = await import('@/lib/event-sales-series')
+const { default: EventSalesChart } = await import('@/components/EventSalesChart')
 const { default: HostEventRatings } = await import('@/components/host/HostEventRatings')
 
 function find(el, type) {
@@ -38,12 +42,15 @@ function find(el, type) {
 }
 const params = { params: Promise.resolve({ id: 'e1' }) }
 const STATS = { views: 10 }
+const SERIES = { days: [], total_people: 0 }
 
 beforeEach(() => {
   state.event = { id: 'e1', host_id: 'h1' }
   getCurrentHost.mockResolvedValue({ host: { id: 'h1' } })
   loadEventStats.mockReset()
   loadEventStats.mockResolvedValue({ ok: true, stats: STATS })
+  loadEventSalesSeries.mockReset()
+  loadEventSalesSeries.mockResolvedValue({ ok: true, series: SERIES })
 })
 
 describe('host event Insights tab', () => {
@@ -56,6 +63,7 @@ describe('host event Insights tab', () => {
     state.event = { id: 'e1', host_id: 'someone-else' }
     await expect(Page(params)).rejects.toThrow('NOT_FOUND')
     expect(loadEventStats).not.toHaveBeenCalled()
+    expect(loadEventSalesSeries).not.toHaveBeenCalled()
   })
 
   it('passes the stats to the dark signups card and the event id to ratings', async () => {
@@ -74,5 +82,23 @@ describe('host event Insights tab', () => {
     loadEventStats.mockRejectedValue(new Error('boom'))
     const el = await Page(params)
     expect(find(el, EventSignupsCard).props.stats).toBeNull()
+  })
+})
+
+// HOSTTOOLS.1 — bookings over time, for the host's own event only.
+describe('host event Insights tab: bookings over time', () => {
+  it("reads the series for the host's own event and hands it to the dark chart", async () => {
+    const el = await Page(params)
+    expect(loadEventSalesSeries.mock.calls[0][1]).toBe('e1')
+    expect(find(el, EventSalesChart).props).toEqual({ series: SERIES, dark: true })
+  })
+
+  it('hands the chart null when the read failed or was capped, so it says unavailable', async () => {
+    loadEventSalesSeries.mockResolvedValue({ ok: false, reason: 'capped' })
+    expect(find(await Page(params), EventSalesChart).props.series).toBeNull()
+    loadEventSalesSeries.mockRejectedValue(new Error('boom'))
+    const el = await Page(params)
+    expect(find(el, EventSalesChart).props.series).toBeNull()
+    expect(find(el, EventSignupsCard).props.stats).toEqual(STATS)
   })
 })
