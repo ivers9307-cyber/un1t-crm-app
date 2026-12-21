@@ -1,9 +1,4 @@
-import { defineCron } from '@/lib/define-cron'
 import { logError, logInfo } from '@/lib/log'
-
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-export const maxDuration = 120
 
 /** How long a record of one of Mia's turns is kept (the owner's call, 8 Dec 2026). */
 export const RETENTION_DAYS = 180
@@ -23,7 +18,7 @@ export function retentionCutoff(nowMs = Date.now()) {
 }
 
 /**
- * GET /api/cron/purge-agent-decisions — MIAMEASURE.1 turn-record retention.
+ * MIAMEASURE.1 turn-record retention.
  *
  * public.agent_decisions (mig 436) holds one row for each of Mia's turns:
  * whether she replied, why, which tools she called, and (MIAMEASURE.1) what
@@ -41,15 +36,15 @@ export function retentionCutoff(nowMs = Date.now()) {
  * A short page ends the run; MAX_PAGES bounds it. The cutoff predicate rides
  * along on every delete as belt and braces.
  *
- * FAILURE: a failed scan or delete answers 500 (detail in the log only) and
- * does NOT stamp the heartbeat. An idle run (nothing past retention) DOES
- * stamp: the cron ran and was right to do nothing.
+ * Run daily by /api/cron/purge-agent-runs as an arm (CRONLIMIT.1: Vercel allows
+ * 100 cron jobs a project), which stamps this purge's own heartbeat row,
+ * 'purge-agent-decisions' (mig 905), only for a run that answers ok. An idle run
+ * is ok; a failed scan or delete is not (detail in the log only).
  *
- * defineCron owns the CRON_SECRET check and the heartbeat stamp. Heartbeat
- * row ships with mig 905, applied right after this code deploys; vercel.json
- * 04:55 UTC.
+ * @param {object} db  service-role client
+ * @returns {Promise<{ ok: boolean, outcome: { cutoff: string, deleted: number } }>}
  */
-export const GET = defineCron({ heartbeat: 'purge-agent-decisions' }, async ({ db }) => {
+export async function purgeAgentDecisions(db) {
   const cutoff = retentionCutoff(Date.now())
 
   let deleted = 0
@@ -91,10 +86,10 @@ export const GET = defineCron({ heartbeat: 'purge-agent-decisions' }, async ({ d
 
   const outcome = { cutoff, deleted }
   logInfo('cron.purge-agent-decisions', 'run complete', { ...outcome, retention_days: RETENTION_DAYS, pages, cap_reached: capReached })
-  return { body: { data: { ...outcome, retention_days: RETENTION_DAYS, pages, cap_reached: capReached } }, outcome }
-})
+  return { ok: true, outcome }
+}
 
 function fail(what, err, progress) {
   logError('cron.purge-agent-decisions', `${what} — not stamping`, { err: err.message, ...progress })
-  return { ok: false, body: { error: `purge failed: ${what}`, data: progress } }
+  return { ok: false, outcome: { cutoff: progress.cutoff, deleted: progress.deleted } }
 }

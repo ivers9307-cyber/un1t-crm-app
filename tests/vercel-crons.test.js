@@ -50,6 +50,15 @@ describe('vercel.json crons — every entry maps to a route', () => {
   })
 })
 
+describe('vercel.json crons — the plan limit', () => {
+  // CRONLIMIT.1: Vercel refuses the whole DEPLOY above 100, after a build that
+  // passes, so nothing in CI showed it and main could not ship. At the limit, a
+  // new job rides an existing cron as an arm (src/lib/cron-arm-health.js).
+  it('schedules no more than the 100 jobs Vercel allows a project', () => {
+    expect(crons.length).toBeLessThanOrEqual(100)
+  })
+})
+
 describe('vercel.json crons — no path is listed twice', () => {
   it('names no duplicated path', () => {
     const dupes = [...countByPath()].filter(([, n]) => n > 1).map(([p]) => p)
