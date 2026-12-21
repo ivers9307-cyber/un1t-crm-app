@@ -26,6 +26,7 @@ vi.mock('@/components/landing-page/ClassFunnelCheckout', () => ({ default: (prop
 import PaidTrialFunnel from './PaidTrialFunnel'
 import { fireBrowserLead, fireBrowserInitiateCheckout } from '@/lib/meta-pixel-lead'
 import { trackFunnelStep } from '@/lib/funnel-track'
+import { parseFunnelEvent } from '@/lib/funnel-events'
 
 const STILLORGAN = {
   key: 'stillorgan', label: 'Stillorgan Village', sellable: true,
@@ -58,7 +59,13 @@ let pollClass
 let classList
 let fetchMock
 let pollData
+// TRIALSTEPS.1 — what the card posts to the CRM's step endpoint, kept apart
+// from the purchase POSTs, and any step the route's own validator would drop.
+let steps
+let stepsDropped
 beforeEach(() => {
+  steps = []
+  stepsDropped = []
   pollData = {}
   checkout.props = null
   window.sessionStorage.clear()
@@ -72,6 +79,12 @@ beforeEach(() => {
   vi.mocked(fireBrowserInitiateCheckout).mockClear()
   fetchMock = vi.fn(async (url, init) => {
     const u = String(url)
+    if (u === '/api/public/funnel-event') {
+      const body = JSON.parse(init.body)
+      steps.push(body)
+      if (!parseFunnelEvent(body)) stepsDropped.push(body.step)
+      return { ok: true, status: 200, json: async () => ({ success: true }) }
+    }
     if (init?.method === 'POST') {
       posts.push({ url: u, body: JSON.parse(init.body) })
       const queued = answers[u]
@@ -83,7 +96,11 @@ beforeEach(() => {
   })
   vi.stubGlobal('fetch', fetchMock)
 })
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
+afterEach(() => {
+  cleanup(); vi.useRealTimers(); vi.unstubAllGlobals()
+  // TRIALSTEPS.1 — in every test: a step the card sends is one the route keeps.
+  expect(stepsDropped).toEqual([])
+})
 
 const PURCHASE_ID = '11111111-1111-1111-1111-111111111111'
 // The fake clock moves inside act() (CLAUDE.md): React renders on the act queue.
@@ -1020,5 +1037,290 @@ describe('HATCHTRACK.1 — Hatch retry, first touch, pixel', () => {
     fireEvent.click(submitButton())
     await screen.findByText('Already a member.')
     expect(fireBrowserLead).toHaveBeenCalledWith(expect.objectContaining({ pixelIds: ['39174085025538525'] }))
+  })
+})
+
+// TRIALSTEPS.1 — every step the card reports to the Pixel is also saved by the
+// CRM (POST /api/public/funnel-event, funnel 'trial'), under the studio the
+// card is on, with the ad tags the visit arrived with and nothing that says
+// who the visitor is. The Pixel and Vercel are told what they always were.
+describe('TRIALSTEPS.1 — the steps are saved by the CRM', () => {
+  const PAY = { status: 200, body: { success: true, data: { purchaseId: PURCHASE_ID, checkout: { provider: 'revolut', token: 'tok' }, amount_cents: 3900, currency: 'EUR', product_name: 'The 14 Day Reset' } } }
+  const AD_QUERY = 'utm_campaign=reset&utm_content=reset-video-1&utm_term=broad&utm_source=ig&utm_medium=paid&meta_ad_id=120000000000000001&fbclid=CLICK1'
+  const FB_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Mobile/15E148 [FBAN/FBIOS;FBAV/480.0]'
+  const names = () => steps.map((s) => s.step)
+  const stepCalls = () => fetchMock.mock.calls.filter((c) => String(c[0]) === '/api/public/funnel-event')
+  afterEach(() => { vi.restoreAllMocks() })
+
+  async function toStillorganCheckout(props = {}) {
+    answers['/api/public/trial-purchases'] = PAY
+    render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="stillorgan" {...props} />)
+    await pickClass()
+    fillDetails()
+    fireEvent.click(submitButton())
+    await screen.findByTestId('checkout')
+  }
+
+  it('a buyer from an ad leaves one row per step, each under the studio with the ad tags and one session id', async () => {
+    window.history.replaceState(null, '', `/trial?studio=stillorgan&${AD_QUERY}`)
+    await toStillorganCheckout()
+    act(() => { checkout.props.onPaid() })
+    expect(names()).toEqual(['view', 'class_chosen', 'checkout_view', 'paid'])
+    const sid = steps[0].session_id
+    expect(sid).toMatch(/^[a-z0-9]+-[a-z0-9]+$/)
+    for (const s of steps) {
+      expect(s).toEqual({
+        location_path: 'stillorgan', funnel: 'trial', step: s.step, session_id: sid,
+        ad_provider: 'meta', ad_external_id: '120000000000000001',
+        utm_campaign: 'reset', utm_content: 'reset-video-1', utm_term: 'broad',
+        meta: { studio: 'stillorgan', utm_source: 'ig', utm_medium: 'paid' },
+      })
+    }
+  })
+
+  it('a visitor with no ad tags leaves rows that name the studio and the session, and no ad', async () => {
+    render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="stillorgan" />)
+    await pickClass()
+    expect(names()).toEqual(['view', 'class_chosen'])
+    for (const s of steps) {
+      expect(s).toEqual({ location_path: 'stillorgan', funnel: 'trial', step: s.step, session_id: steps[0].session_id, meta: { studio: 'stillorgan' } })
+    }
+  })
+
+  it('no step says who the visitor is: not a name, an email, a phone number, a click id or a purchase', async () => {
+    window.history.replaceState(null, '', `/trial?studio=stillorgan&${AD_QUERY}`)
+    await toStillorganCheckout()
+    act(() => { checkout.props.onPaid() })
+    expect(posts[0].body).toMatchObject({ first_name: 'Sam', last_name: 'Byrne', email: 'sam@example.com', phone: '0871234567' })
+    expect(steps).toHaveLength(4)
+    const sent = JSON.stringify(steps)
+    for (const secret of ['Sam', 'Byrne', 'sam@example.com', '0871234567', 'CLICK1', PURCHASE_ID, 'lead-id-123']) expect(sent).not.toContain(secret)
+    const allowed = ['location_path', 'page', 'studio', 'funnel', 'step', 'session_id', 'ad_provider', 'ad_external_id', 'utm_campaign', 'utm_content', 'utm_term', 'meta']
+    for (const s of steps) {
+      expect(Object.keys(s).filter((k) => !allowed.includes(k))).toEqual([])
+      expect(Object.keys(s.meta).filter((k) => !['studio', 'code', 'utm_source', 'utm_medium'].includes(k))).toEqual([])
+    }
+  })
+
+  it('on a page, a Hatch Street buyer is saved by the page and the studio\'s public path, up to the hand-over to the hosted checkout', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, search: '', pathname: '/trial', assign })
+    answers['/api/public/trial-purchases'] = { status: 200, body: { success: true, data: { purchaseId: 'p-1', redirect_url: 'https://checkout.example.test/c/abc', amount_cents: 3900, currency: 'EUR', product_name: 'The UN1T Trial' } } }
+    render(<PaidTrialFunnel studios={[{ ...STILLORGAN, publicPath: 'stillorgan' }, { ...HATCH, publicPath: 'hatch-street' }]} initialStudio="hatch" hatchTerms={HATCH_TERMS} page="trial" />)
+    await pickClass()
+    fillDetails()
+    fireEvent.click(screen.getByRole('checkbox', { name: /I accept Hatch Street's/ }))
+    fireEvent.click(submitButton())
+    await waitFor(() => expect(assign).toHaveBeenCalled())
+    expect(names()).toEqual(['view', 'class_chosen', 'checkout_view', 'hatch_redirect'])
+    for (const s of steps) {
+      expect(s).toMatchObject({ page: 'trial', studio: 'hatch-street', funnel: 'trial', meta: { studio: 'hatch' } })
+      expect(s).not.toHaveProperty('location_path')
+    }
+  })
+
+  it('a studio page\'s own card is saved by that page', async () => {
+    render(<PaidTrialFunnel studios={[{ ...STILLORGAN, publicPath: 'stillorgan' }]} initialStudio="stillorgan" page="stillorgan" returnPath="/stillorgan" />)
+    await screen.findByRole('button', { name: /Mon, 5 Jan/ })
+    expect(steps).toEqual([{ page: 'stillorgan', studio: 'stillorgan', funnel: 'trial', step: 'view', session_id: steps[0].session_id, meta: { studio: 'stillorgan' } }])
+  })
+
+  // The page opened on the studio choice (no `?studio=`, as the ads always
+  // carry). No studio is chosen yet and a row has to belong to one, so the
+  // landing is saved once under each studio the choice offers.
+  it('a page that opens on the studio choice is saved as picker_view under each studio it offers, before anything is chosen', async () => {
+    window.history.replaceState(null, '', `/trial?${AD_QUERY}`)
+    render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} />)
+    const sid = steps[0]?.session_id
+    expect(sid).toMatch(/^[a-z0-9]+-[a-z0-9]+$/)
+    const ad = { ad_provider: 'meta', ad_external_id: '120000000000000001', utm_campaign: 'reset', utm_content: 'reset-video-1', utm_term: 'broad' }
+    expect(steps).toEqual([
+      { location_path: 'stillorgan', funnel: 'trial', step: 'picker_view', session_id: sid, ...ad, meta: { studio: 'stillorgan', utm_source: 'ig', utm_medium: 'paid' } },
+      { location_path: 'hatch-street', funnel: 'trial', step: 'picker_view', session_id: sid, ...ad, meta: { studio: 'hatch', utm_source: 'ig', utm_medium: 'paid' } },
+    ])
+  })
+
+  it('on a page, the studio choice is saved by the page and each studio\'s public path', async () => {
+    render(<PaidTrialFunnel studios={[{ ...STILLORGAN, publicPath: 'stillorgan' }, { ...HATCH, publicPath: 'hatch-street' }]} page="trial" />)
+    const sid = steps[0]?.session_id
+    expect(steps).toEqual([
+      { page: 'trial', studio: 'stillorgan', funnel: 'trial', step: 'picker_view', session_id: sid, meta: { studio: 'stillorgan' } },
+      { page: 'trial', studio: 'hatch-street', funnel: 'trial', step: 'picker_view', session_id: sid, meta: { studio: 'hatch' } },
+    ])
+  })
+
+  it('a studio that is not for sale is not on the choice, so it gets no picker_view; a page that sells nowhere saves nothing', async () => {
+    render(<PaidTrialFunnel studios={[STILLORGAN, { ...HATCH, sellable: false }]} />).unmount()
+    expect(steps.map((s) => [s.step, s.location_path])).toEqual([['picker_view', 'stillorgan']])
+    steps.length = 0
+    render(<PaidTrialFunnel studios={[{ ...STILLORGAN, sellable: false }, { ...HATCH, sellable: false }]} />)
+    expect(steps).toEqual([])
+  })
+
+  it('choosing on the studio choice saves that studio\'s view and the choice; going back to the choice is not a second landing', async () => {
+    render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} />)
+    expect(names()).toEqual(['picker_view', 'picker_view'])
+    steps.length = 0
+    fireEvent.click(screen.getByRole('button', { name: /Hatch Street/ }))
+    expect(names()).toEqual(['view', 'studio_chosen'])
+    for (const s of steps) expect(s).toMatchObject({ location_path: 'hatch-street', meta: { studio: 'hatch' } })
+    // Changing studio: the other studio's view and choice are its own rows.
+    fireEvent.click(screen.getByRole('button', { name: 'Change studio' }))
+    fireEvent.click(screen.getByRole('button', { name: /Stillorgan Village/ }))
+    expect(names()).toEqual(['view', 'studio_chosen', 'view', 'studio_chosen'])
+    for (const s of steps.slice(2)) expect(s).toMatchObject({ location_path: 'stillorgan', meta: { studio: 'stillorgan' } })
+    // Back again: the choice is saved, the view is not counted twice.
+    fireEvent.click(screen.getByRole('button', { name: 'Change studio' }))
+    fireEvent.click(screen.getByRole('button', { name: /Hatch Street/ }))
+    expect(names()).toEqual(['view', 'studio_chosen', 'view', 'studio_chosen', 'studio_chosen'])
+    expect(steps[4]).toMatchObject({ location_path: 'hatch-street', meta: { studio: 'hatch' } })
+    expect(new Set(steps.map((s) => s.session_id)).size).toBe(1)
+  })
+
+  it('a page that opens with the studio already chosen, as the ads send people, has no picker_view', async () => {
+    render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="hatch" hatchTerms={HATCH_TERMS} />)
+    await screen.findByRole('button', { name: /Mon, 5 Jan/ })
+    expect(steps.map((s) => [s.step, s.location_path])).toEqual([['view', 'hatch-street']])
+  })
+
+  it('a visitor who arrived on one studio and changes to the other is seen at both', async () => {
+    render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="stillorgan" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Change studio' }))
+    fireEvent.click(screen.getByRole('button', { name: /Hatch Street/ }))
+    expect(steps.map((s) => [s.step, s.location_path])).toEqual([['view', 'stillorgan'], ['view', 'hatch-street'], ['studio_chosen', 'hatch-street']])
+  })
+
+  it('carrying on without a class is its own step', async () => {
+    classList = { success: true, data: { classes: [], campaign: { configured: true, timetable_unavailable: false } } }
+    render(<PaidTrialFunnel studios={[STILLORGAN]} initialStudio="stillorgan" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue without picking a class' }))
+    expect(names()).toEqual(['view', 'class_skipped'])
+  })
+
+  it('a refusal is saved with its reason, and the request for help after it', async () => {
+    vi.mocked(trackFunnelStep).mockClear()
+    answers['/api/public/trial-purchases'] = { status: 200, body: { success: false, code: 'trial_used', error: 'Had one.', help: { cta_label: 'I need help' } } }
+    answers['/api/public/trial-purchases/help'] = { status: 200, body: { success: true, data: { message: 'We will call.', purchaseId: 'p-help' } } }
+    render(<PaidTrialFunnel studios={[STILLORGAN]} initialStudio="stillorgan" />)
+    await pickClass()
+    fillDetails()
+    fireEvent.click(submitButton())
+    await screen.findByText('Had one.')
+    fireEvent.click(screen.getByRole('button', { name: 'I need help' }))
+    await screen.findByText('We will call.')
+    expect(names()).toEqual(['view', 'class_chosen', 'refused', 'help_sent'])
+    expect(steps[2].meta).toEqual({ studio: 'stillorgan', code: 'trial_used' })
+    expect(steps[3].meta).toEqual({ studio: 'stillorgan' })
+    expect(vi.mocked(trackFunnelStep).mock.calls).toEqual([
+      ['trial_view'],
+      ['trial_class_chosen', { studio: 'stillorgan' }],
+      ['trial_refused', { studio: 'stillorgan', code: 'trial_used' }],
+      ['trial_help_sent', { studio: 'stillorgan' }],
+    ])
+  })
+
+  it('a checkout put back in front of a returning Stillorgan buyer is a step', async () => {
+    vi.useFakeTimers()
+    pollData = { resumable: true, checkout: { provider: 'revolut', token: 'tok-resume', url: null }, product_name: 'The 14 Day Reset' }
+    render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} resumePurchaseId={PURCHASE_ID} />)
+    await advance(300)
+    await advance(3000)
+    expect(screen.getByTestId('checkout')).toBeTruthy()
+    expect(steps.map((s) => [s.step, s.location_path])).toEqual([['view', 'stillorgan'], ['checkout_resumed', 'stillorgan']])
+  })
+
+  it('a Hatch buyer back without paying: the "continue to payment" screen and the way back to the checkout are steps', async () => {
+    vi.useFakeTimers()
+    pollData = { retryable: true }
+    window.history.replaceState(null, '', `/trial?studio=hatch&purchase=${PURCHASE_ID}`)
+    const assign = vi.fn()
+    vi.stubGlobal('location', Object.assign(new URL(window.location.href), { assign }))
+    answers[`/api/public/trial-purchases/${PURCHASE_ID}/checkout`] = { status: 200, body: { success: true, data: { purchaseId: PURCHASE_ID, redirect_url: 'https://checkout.example.test/c/again', reused: true } } }
+    render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="hatch" resumePurchaseId={PURCHASE_ID} hatchTerms={HATCH_TERMS} />)
+    await advance(400)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Continue to payment/ })) })
+    await advance(0)
+    expect(assign).toHaveBeenCalledWith('https://checkout.example.test/c/again')
+    expect(steps.map((s) => [s.step, s.location_path])).toEqual([['view', 'hatch-street'], ['hatch_retry_view', 'hatch-street'], ['hatch_retry', 'hatch-street']])
+  })
+
+  it('copying the link inside Facebook is a step', async () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(FB_UA)
+    vi.stubGlobal('navigator', Object.assign(Object.create(window.navigator), { clipboard: { writeText: vi.fn(async () => {}) } }))
+    await toStillorganCheckout()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link to open in your browser' }))
+    await screen.findByRole('button', { name: /Link copied/ })
+    expect(names()).toEqual(['view', 'class_chosen', 'checkout_view', 'copy_link'])
+  })
+
+  it('the session id is kept for the tab, so a reload or a return from a checkout is the same visit', async () => {
+    render(<PaidTrialFunnel studios={[STILLORGAN]} initialStudio="stillorgan" />).unmount()
+    render(<PaidTrialFunnel studios={[STILLORGAN]} initialStudio="stillorgan" resumePurchaseId={PURCHASE_ID} cancelled />)
+    expect(names()).toEqual(['view', 'view'])
+    expect(steps[1].session_id).toBe(steps[0].session_id)
+  })
+
+  it('with no session storage the steps are still saved, under one id for the page load', async () => {
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => { throw new Error('denied') })
+    render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="stillorgan" />)
+    await pickClass()
+    expect(names()).toEqual(['view', 'class_chosen'])
+    expect(steps[0].session_id).toMatch(/^[a-z0-9]+-[a-z0-9]+$/)
+    expect(steps[1].session_id).toBe(steps[0].session_id)
+  })
+
+  // The step endpoint here is a plain function, not a spy: a spy handles the
+  // rejection of a promise it returns, which would hide a missing handler.
+  it.each([
+    ['fails', () => Promise.reject(new Error('offline'))],
+    ['cannot be called at all', () => { throw new TypeError('no fetch here') }],
+  ])('a step endpoint that %s never gets in the way of buying, and nothing is left unhandled', async (_how, down) => {
+    const tried = []
+    const unhandled = []
+    const onUnhandled = (e) => unhandled.push(e)
+    process.on('unhandledRejection', onUnhandled)
+    vi.stubGlobal('fetch', (url, init) => {
+      if (String(url) !== '/api/public/funnel-event') return fetchMock(url, init)
+      tried.push(JSON.parse(init.body).step)
+      return down()
+    })
+    try {
+      await toStillorganCheckout()
+      act(() => { checkout.props.onPaid() })
+      expect(screen.getByText('Payment received')).toBeTruthy()
+      await new Promise((r) => setTimeout(r, 0)) // the moment Node reports a rejection nobody handled
+    } finally { process.off('unhandledRejection', onUnhandled) }
+    expect(tried).toEqual(['view', 'class_chosen', 'checkout_view', 'paid']) // each tried once, none retried
+    expect(unhandled).toEqual([])
+  })
+
+  it("the editor's preview saves nothing, reports nothing and keeps no session id", async () => {
+    vi.mocked(trackFunnelStep).mockClear()
+    render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} preview />)
+    fireEvent.click(screen.getByRole('button', { name: /Stillorgan Village/ }))
+    await pickClass()
+    expect(screen.getByPlaceholderText('First name').disabled).toBe(true)
+    expect(stepCalls()).toHaveLength(0)
+    expect(trackFunnelStep).not.toHaveBeenCalled()
+    expect(window.sessionStorage.getItem('campaign_sid')).toBeNull()
+  })
+
+  it('the Pixel and Vercel are told exactly what they were told before', async () => {
+    vi.mocked(trackFunnelStep).mockClear()
+    answers['/api/public/trial-purchases'] = PAY
+    render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} />)
+    fireEvent.click(screen.getByRole('button', { name: /Stillorgan Village/ }))
+    await pickClass()
+    fillDetails()
+    fireEvent.click(submitButton())
+    await screen.findByTestId('checkout')
+    act(() => { checkout.props.onPaid() })
+    expect(vi.mocked(trackFunnelStep).mock.calls).toEqual([
+      ['trial_view'],
+      ['trial_studio_chosen', { studio: 'stillorgan' }],
+      ['trial_class_chosen', { studio: 'stillorgan' }],
+      ['trial_checkout_view', { studio: 'stillorgan' }],
+      ['trial_paid', { studio: 'stillorgan' }],
+    ])
   })
 })

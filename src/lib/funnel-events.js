@@ -1,5 +1,6 @@
-// funnel-events.js — validate/normalize a /start funnel step event for the
-// public capture endpoint (/api/public/funnel-event). Pure; the route handles
+// funnel-events.js — validate/normalize a funnel step event (/start, a
+// campaign page, the cookie banner, the paid trial card) for the public
+// capture endpoint (/api/public/funnel-event). Pure; the route handles
 // location resolution + the DB insert. Low-trust input (public endpoint), so
 // every field is allowlisted/capped and an unknown step is rejected.
 import { cleanAdValue } from './campaign-funnel-attribution'
@@ -17,6 +18,23 @@ export const VALID_STEPS = [
   'consent_accept',
   'consent_reject',
   'consent_custom',
+  // TRIALSTEPS.1 — the paid trial card, funnel 'trial' (PaidTrialFunnel): the
+  // steps it reports to the Pixel as `trial_<step>`, under the same names
+  // without the prefix. Its `view` is the one at the top of this list.
+  // `picker_view` is the CRM's alone: a page that opened on the studio choice.
+  'picker_view',
+  'studio_chosen',
+  'class_chosen',
+  'class_skipped',
+  'checkout_view',
+  'hatch_redirect',
+  'paid',
+  'refused',
+  'help_sent',
+  'checkout_resumed',
+  'copy_link',
+  'hatch_retry',
+  'hatch_retry_view',
 ]
 
 const cap = (v, n = 200) => (v == null ? null : String(v).slice(0, n))

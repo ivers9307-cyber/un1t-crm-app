@@ -65,4 +65,28 @@ describe('parseFunnelEvent', () => {
     expect(VALID_STEPS).toContain('booked_class')
     expect(VALID_STEPS).toContain('slots_view')
   })
+
+  // TRIALSTEPS.1 — the paid trial card (funnel 'trial') saves the steps it
+  // already reports to the Pixel, under the same names without `trial_`, and
+  // one of its own: `picker_view`, a page that opened on the studio choice.
+  const TRIAL_STEPS = [
+    'view', 'picker_view', 'studio_chosen', 'class_chosen', 'class_skipped', 'checkout_view', 'hatch_redirect', 'paid',
+    'refused', 'help_sent', 'checkout_resumed', 'copy_link', 'hatch_retry', 'hatch_retry_view',
+  ]
+  it.each(TRIAL_STEPS)('TRIALSTEPS.1: accepts the paid trial step %s', (step) => {
+    const out = parseFunnelEvent({ funnel: 'trial', step, session_id: 's', meta: { studio: 'hatch' } })
+    expect(out).toMatchObject({ funnel: 'trial', step, session_id: 's', meta: { studio: 'hatch' } })
+  })
+
+  it('TRIALSTEPS.1: the Pixel spelling of a step (trial_view) is not a step', () => {
+    expect(parseFunnelEvent({ funnel: 'trial', step: 'trial_view', session_id: 's' })).toBeNull()
+  })
+
+  it('TRIALSTEPS.1: a parsed event has the same fields whatever else the body carried', () => {
+    const out = parseFunnelEvent({
+      funnel: 'trial', step: 'checkout_view', session_id: 's', meta: { studio: 'stillorgan' },
+      first_name: 'Sam', email: 'sam@example.test', phone: '0871234567', ip: '203.0.113.9', purchase_id: 'p-1',
+    })
+    expect(Object.keys(out).sort()).toEqual(['ad_external_id', 'ad_provider', 'funnel', 'meta', 'session_id', 'step', 'utm_campaign', 'utm_content', 'utm_term'])
+  })
 })
