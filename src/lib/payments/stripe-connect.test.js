@@ -5,18 +5,19 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { retrieve, create, sessionsCreate } = vi.hoisted(() => ({
-  retrieve: vi.fn(), create: vi.fn(), sessionsCreate: vi.fn(),
+const { retrieve, create, sessionsCreate, accountsRetrieve, accountsCreate } = vi.hoisted(() => ({
+  retrieve: vi.fn(), create: vi.fn(), sessionsCreate: vi.fn(), accountsRetrieve: vi.fn(), accountsCreate: vi.fn(),
 }))
 
 vi.mock('../stripe', () => ({
   getStripe: () => ({
     checkout: { sessions: { retrieve, create: sessionsCreate } },
     refunds: { create },
+    accounts: { retrieve: accountsRetrieve, create: accountsCreate },
   }),
 }))
 
-const { refundPayment, createPayment, getPayment } = await import('./stripe-connect.js')
+const { refundPayment, createPayment, getPayment, retrieveAccountStatus, createConnectedAccount } = await import('./stripe-connect.js')
 
 beforeEach(() => {
   retrieve.mockReset()
@@ -170,6 +171,30 @@ describe('stripe-connect createPayment: buyer email and session expiry', () => {
   it('never hands the caller\'s idempotency key to Stripe', async () => {
     const [, opts] = await sent({ idempotencyKey: 'r1', expirePendingAfter: 'PT2H', customer: { email: 'buyer@example.test' } })
     expect(opts).toEqual({ stripeAccount: 'acct_host' })
+  })
+})
+
+// HOSTSETUP.1
+describe('stripe-connect onboarding: request options', () => {
+  beforeEach(() => {
+    accountsRetrieve.mockReset()
+    accountsCreate.mockReset()
+    accountsRetrieve.mockResolvedValue({ charges_enabled: true, payouts_enabled: false, details_submitted: true, requirements: { currently_due: ['x'] } })
+    accountsCreate.mockResolvedValue({ id: 'acct_new' })
+  })
+
+  it('retrieveAccountStatus passes a timeout and a retry count in the LAST argument, and nothing by default', async () => {
+    expect(await retrieveAccountStatus('acct_1')).toEqual({ chargesEnabled: true, payoutsEnabled: false, detailsSubmitted: true, requirementsCurrentlyDue: ['x'] })
+    expect(accountsRetrieve).toHaveBeenLastCalledWith('acct_1')
+    await retrieveAccountStatus('acct_1', { timeoutMs: 4000, maxNetworkRetries: 0 })
+    expect(accountsRetrieve).toHaveBeenLastCalledWith('acct_1', undefined, { timeout: 4000, maxNetworkRetries: 0 })
+  })
+
+  it('createConnectedAccount hands Stripe the idempotency key as a request option, only when given one', async () => {
+    expect(await createConnectedAccount({ name: 'A host', email: 'host@example.test', hostId: 'h1', idempotencyKey: 'k1' })).toBe('acct_new')
+    expect(accountsCreate).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'standard', email: 'host@example.test', metadata: { un1t_host_id: 'h1', un1t_location_id: '' } }), { idempotencyKey: 'k1' })
+    await createConnectedAccount({ name: 'A host', hostId: 'h1' })
+    expect(accountsCreate.mock.calls.at(-1)[1]).toBeUndefined()
   })
 })
 

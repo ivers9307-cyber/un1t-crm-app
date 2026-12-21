@@ -82,6 +82,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - un1t.online writes live only in `un1t-online-write.js` and `un1t-online-write-ops.js`, with a fixed, guarded set of credit and charge functions; never a refund.
 - A Glofox member's password is never stored.
 - A Stripe call puts `{ stripeAccount }` in its LAST argument (`retrieve(id, undefined, { stripeAccount })`): as the second argument of an id-first call Stripe refuses it.
+- A host's Stripe connected account is made only by `ensureHostConnectedAccount` (`host-stripe-setup.js`: an idempotency key from the host id and the parameters sent, one retry under a fixed second key, a write only where the row holds none); what is ready is the stored row (`hostPaymentsState`), never a return address.
 - A host's venue hire fee is charged only by `host-hire-stripe.js`, on the platform account, and every attempt first asks Stripe for the fee's PaymentIntents, so a host is never charged twice.
 
 **Web and mobile boundary**: full text in [`docs/rules/mobile.md`](docs/rules/mobile.md).
@@ -122,6 +123,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A `whatsapp_marketing` opt-out in `consent_log` is the person's own act in WhatsApp only for the sources in `WA_OPT_OUT_SOURCES` (`src/lib/whatsapp-broadcast-replies.js`); a form with the box left unticked writes one too. A broadcast's replies and opt-outs are counted only there, when its page is opened, from columns that hold no message text.
 - A public form's tick never overturns a person's own opt-out: `applyFormMarketingConsent` holds the channel unless the caller proves who is acting (`identityVerified`, the WhatsApp Flow only); a new consent source gets a verdict in `PROTECTED_OPT_OUT_SOURCE`.
 - A public budget reads the client address only through `getClientIp()` and is keyed on the tenant as the route resolves it; a public booking passes `publicBookingRefusal`, and every public limit fails open.
+- A host's forgotten password is reset only through `/api/public/host-password-reset` (`host-password-reset.js`): one answer for every address, sent after the response, only to a login with a `host_users` row and no `profiles` row.
 - An unregistered `sendPush` category fails closed; pass the bare category name.
 - A "customer needs a person" push (Mia's handoff, the SLA escalation) rides `AGENT_HANDOFF_PUSH_CATEGORY`, never the `whatsapp` or `instagram` chat category.
 - Mia's 60-second soft-handoff gap holds back only the customer's holding message: the thread still goes in the staff queue and staff are alerted, once a minute per thread (`claimStaffAlert`).

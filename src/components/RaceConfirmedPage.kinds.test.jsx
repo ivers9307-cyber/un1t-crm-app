@@ -130,7 +130,9 @@ describe('RaceConfirmedPage by kind (EVENTCONFIRM.1)', () => {
     fireEvent.click(await screen.findByRole('button', { name: CONFIRMED_EXTRAS_COPY.share }))
     await screen.findByText(CONFIRMED_EXTRAS_COPY.copied)
     await act(async () => { vi.advanceTimersByTime(2500) })
-    expect(screen.queryByText(CONFIRMED_EXTRAS_COPY.copied)).toBeNull()
+    // The reset timer can be set a tick after the label shows, so on a slow
+    // runner one advance may land before it exists: wait for the label to go.
+    await waitFor(() => expect(screen.queryByText(CONFIRMED_EXTRAS_COPY.copied)).toBeNull(), { timeout: 4000 })
     vi.useRealTimers()
   })
 

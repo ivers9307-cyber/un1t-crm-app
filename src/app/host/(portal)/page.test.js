@@ -14,7 +14,7 @@ const state = {
 }
 
 vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn() }))
-vi.mock('@/lib/host-auth', () => ({ getCurrentHost: vi.fn(async () => (state.signedOut ? null : { host: state.host })) }))
+vi.mock('@/lib/host-auth', () => ({ getCurrentHost: vi.fn(async () => (state.signedOut ? null : { host: state.host, ...(state.impersonatedBy ? { impersonatedBy: state.impersonatedBy } : {}) })) }))
 vi.mock('@/lib/supabase', () => ({
   createServerClient: () => ({
     from: () => {
@@ -23,6 +23,8 @@ vi.mock('@/lib/supabase', () => ({
       b.eq = () => b
       b.order = () => b
       b.limit = async () => ({ data: state.eventsError ? null : state.events, error: state.eventsError })
+      // HOSTSETUP.1 — the sender read, made only while the setup list is open.
+      b.maybeSingle = async () => { state.senderReads += 1; return { data: state.sender, error: null } }
       return b
     },
   }),
@@ -57,9 +59,24 @@ vi.mock('@/lib/host-portal', async (orig) => ({
   loadHostToday: vi.fn(async () => ({ zone: 'Europe/Dublin', today: '2026-11-09' })),
 }))
 vi.mock('@/components/host/HostEventRow', () => ({ default: function HostEventRow() { return null } }))
+// HOSTSETUP.1 — the list is judged by its own tests; here it is the props the page hands it.
+vi.mock('@/components/host/HostSetupChecklist', () => ({ default: function HostSetupChecklist() { return null } }))
+vi.mock('@/lib/host-stripe-setup', async (orig) => ({
+  ...(await orig()),
+  refreshHostStripeStatus: vi.fn(async (_db, host) => (state.refreshed ? { ...host, ...state.refreshed } : host)),
+}))
+vi.mock('@/lib/event-publish-checks', async (orig) => ({
+  ...(await orig()),
+  loadHostPublishBlockers: vi.fn(async () => state.blockers),
+}))
 
 const { default: Page } = await import('./page.js')
 const { default: HostEventRow } = await import('@/components/host/HostEventRow')
+const { default: HostSetupChecklist } = await import('@/components/host/HostSetupChecklist')
+const { refreshHostStripeStatus } = await import('@/lib/host-stripe-setup')
+const { loadHostPublishBlockers } = await import('@/lib/event-publish-checks')
+const READY = { stripe_connected_account_id: 'acct_1', charges_enabled: true }
+const setup = (el) => all(el, HostSetupChecklist)[0]?.props
 
 function walk(el, visit) {
   if (!el || typeof el !== 'object') return
@@ -89,6 +106,13 @@ const ev = (id, status, race_date, extra = {}) => ({
 beforeEach(() => {
   state.signedOut = false
   state.host = { id: 'h1', name: 'Host One', payment_provider: 'stripe_connect', charges_enabled: true }
+  state.impersonatedBy = null
+  state.refreshed = null
+  state.blockers = new Map()
+  state.sender = { sender_domain_verified: false, sender_email: null }
+  state.senderReads = 0
+  refreshHostStripeStatus.mockClear()
+  loadHostPublishBlockers.mockClear()
   state.events = []
   state.eventsError = null
   state.revenue = { currency: 'EUR', totals: {}, perEvent: [] }
@@ -124,13 +148,14 @@ describe('host overview page', () => {
     expect(text(await Page())).toContain('Nothing on sale yet — create an event.')
   })
 
-  it('keeps the Stripe warning above the unavailable line when the events read fails', async () => {
-    state.host = { ...state.host, charges_enabled: false }
+  it('still says where payments stand when the events read fails', async () => {
+    state.host = { ...state.host, stripe_connected_account_id: 'acct_1', charges_enabled: false }
     state.eventsError = { message: 'boom' }
-    const t = text(await Page())
-    expect(t).toContain("Your Stripe account isn't fully connected yet")
-    expect(t).toContain('Your events are unavailable right now.')
-    expect(t.indexOf("Your Stripe account")).toBeLessThan(t.indexOf('Your events are unavailable'))
+    const el = await Page()
+    expect(text(el)).toContain('Your events are unavailable right now.')
+    const { checklist } = setup(el)
+    expect(checklist.show).toBe(true)
+    expect(checklist.items.map((i) => i.key)).toEqual(['payments'])
   })
 
   it('shows the reviewer note for a needs-changes event with a link to it', async () => {
@@ -150,11 +175,77 @@ describe('host overview page', () => {
     expect(headings(el)).not.toContain('Needs your attention')
   })
 
-  it('shows the Stripe warning under Needs your attention for an unconnected Stripe host', async () => {
-    state.host = { ...state.host, charges_enabled: false }
-    const el = await Page()
-    expect(headings(el)).toContain('Needs your attention')
-    expect(text(el)).toContain("Your Stripe account isn't fully connected yet")
+  describe('Get set up (HOSTSETUP.1)', () => {
+    it('a Stripe host with no account gets the list, and no separate Stripe warning', async () => {
+      state.host = { ...state.host, charges_enabled: false }
+      const el = await Page()
+      const { checklist, viewOnly } = setup(el)
+      expect(viewOnly).toBe(false)
+      expect(checklist.show).toBe(true)
+      expect(checklist.items.map((i) => [i.key, i.done])).toEqual([['payments', false], ['event', false], ['on_sale', false], ['sender', false]])
+      expect(checklist.items[0]).toMatchObject({ state: 'none', actionLabel: 'Set up payments' })
+      expect(headings(el)).not.toContain('Needs your attention')
+      expect(text(el)).not.toContain("Stripe account isn't")
+    })
+
+    it('asks Stripe how a started account stands, and shows what came back, not a return address', async () => {
+      state.host = { ...state.host, stripe_connected_account_id: 'acct_1', charges_enabled: false }
+      state.events = [ev('u1', 'published', '2026-12-05')]
+      expect(setup(await Page()).checklist.items[0]).toMatchObject({ key: 'payments', state: 'started', actionLabel: 'Finish setting up payments' })
+      expect(refreshHostStripeStatus).toHaveBeenCalledWith(expect.anything(), state.host, { viewOnly: false })
+
+      state.refreshed = { charges_enabled: true }
+      expect(setup(await Page()).checklist).toBeNull()
+    })
+
+    it('hides the list, and makes none of its reads, once everything is done', async () => {
+      state.host = { ...state.host, ...READY }
+      state.events = [ev('u1', 'published', '2026-12-05')]
+      expect(setup(await Page()).checklist).toBeNull()
+      expect(state.senderReads).toBe(0)
+      expect(loadHostPublishBlockers).not.toHaveBeenCalled()
+    })
+
+    it('names what stops the next event going on sale, from the publish checks, for the host’s own event only', async () => {
+      state.host = { ...state.host, ...READY }
+      state.events = [ev('d1', 'draft', '2026-12-05')]
+      state.blockers = new Map([['d1', [{ code: 'no_sessions', message: 'Add at least one session with a start time.', fix: 'event' }]]])
+      const { checklist } = setup(await Page())
+      expect(loadHostPublishBlockers).toHaveBeenCalledWith(expect.anything(), state.host, ['d1'])
+      const onSale = checklist.items.find((i) => i.key === 'on_sale')
+      expect(onSale).toMatchObject({ done: false, href: '/host/events/d1/setup', reasons: [{ code: 'no_sessions', message: 'Add at least one session with a start time.' }] })
+    })
+
+    it('publish checks that could not be read say nothing about why', async () => {
+      state.host = { ...state.host, ...READY }
+      state.events = [ev('d1', 'draft', '2026-12-05')]
+      state.blockers = new Map() // the reader's answer for a failed read
+      const onSale = setup(await Page()).checklist.items.find((i) => i.key === 'on_sale')
+      expect(onSale.detail).toBe('Event d1 is not on sale yet.')
+      expect(onSale.reasons).toBeUndefined()
+    })
+
+    it('a Revolut host is shown nothing about payments', async () => {
+      state.host = { id: 'h1', name: 'Host One', payment_provider: 'revolut', charges_enabled: false }
+      const { checklist } = setup(await Page())
+      expect(checklist.items.map((i) => i.key)).toEqual(['event', 'on_sale', 'sender'])
+      expect(JSON.stringify(checklist)).not.toMatch(/stripe/i)
+    })
+
+    it('the sending address is told with the organisation’s name, as staff’s to set up', async () => {
+      state.host = { ...state.host, ...READY }
+      const sender = setup(await Page()).checklist.items.find((i) => i.key === 'sender')
+      expect(sender).toMatchObject({ info: true, done: false })
+      expect(sender.detail).toContain('Brand X sets up your sending address')
+    })
+
+    it('view-as is passed down, so the Stripe button is not offered', async () => {
+      state.host = { ...state.host, charges_enabled: false }
+      state.impersonatedBy = { id: 'admin' }
+      expect(setup(await Page()).viewOnly).toBe(true)
+      // ...and the live Stripe read is told so (it then asks and writes nothing)
+      expect(refreshHostStripeStatus).toHaveBeenCalledWith(expect.anything(), state.host, { viewOnly: true })
+    })
   })
 
   it('shows the welcome line and today in the anchor zone', async () => {

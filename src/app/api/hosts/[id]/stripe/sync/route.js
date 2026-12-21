@@ -10,6 +10,7 @@ import { withAuth } from '@/lib/with-auth'
 import { logError } from '@/lib/log'
 import { HOST_COLS, loadHostForOrg } from '@/lib/hosts'
 import { retrieveAccountStatus } from '@/lib/payments/stripe-connect'
+import { hostStripeStatusUpdates } from '@/lib/host-stripe-setup'
 import { registerCheckoutDomainsForAccount } from '@/lib/payments/apple-pay-domains'
 
 export const runtime = 'nodejs'
@@ -37,15 +38,7 @@ export const POST = withAuth({ permission: null, location: false }, async ({ use
 
   try {
     const st = await retrieveAccountStatus(host.stripe_connected_account_id)
-    const updates = {
-      charges_enabled: st.chargesEnabled,
-      payouts_enabled: st.payoutsEnabled,
-      details_submitted: st.detailsSubmitted,
-      requirements_currently_due: st.requirementsCurrentlyDue,
-    }
-    if (st.chargesEnabled && !host.onboarding_completed_at) {
-      updates.onboarding_completed_at = new Date().toISOString()
-    }
+    const updates = hostStripeStatusUpdates(host, st)
     const { data, error } = await db
       .from('event_hosts')
       .update(updates)

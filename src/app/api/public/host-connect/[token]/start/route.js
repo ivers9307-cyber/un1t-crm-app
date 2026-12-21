@@ -10,8 +10,10 @@ import { NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
 import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
 import { verifyHostOnboardingToken } from '@/lib/host-onboarding-tokens'
-import { createConnectedAccount, createOnboardingLink } from '@/lib/payments/stripe-connect'
+import { createOnboardingLink } from '@/lib/payments/stripe-connect'
+import { ensureHostConnectedAccount } from '@/lib/host-stripe-setup'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { logError } from '@/lib/log'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -46,15 +48,8 @@ export async function POST(request, props) {
   }
 
   try {
-    let accountId = host.stripe_connected_account_id
-    if (!accountId) {
-      accountId = await createConnectedAccount({ name: host.name, email: host.email, hostId: host.id })
-      const { error: upErr } = await db
-        .from('event_hosts')
-        .update({ stripe_connected_account_id: accountId })
-        .eq('id', host.id)
-      if (upErr) return NextResponse.json({ success: false, error: upErr.message }, { status: 500 })
-    }
+    // HOSTSETUP.1: one account per host, whoever presses and however often.
+    const accountId = await ensureHostConnectedAccount(db, host)
     // W1.L3b — Stripe sends the host back to the token page on the tenant
     // host of their anchor location (NULL → the CRM host); both paths are
     // served there since W1.L2.
@@ -66,8 +61,11 @@ export async function POST(request, props) {
     })
     return NextResponse.json({ success: true, data: { url } })
   } catch (e) {
+    // Fixed text, as the staff and portal routes answer: never Stripe's or
+    // the database's own. The token is not logged.
+    logError('host-connect-start', 'Stripe onboarding failed', { hostId: host.id, err: e?.message })
     return NextResponse.json(
-      { success: false, error: `Stripe onboarding failed: ${e.message || 'unknown'}` },
+      { success: false, error: 'Stripe onboarding failed. Try again.' },
       { status: 502 },
     )
   }
