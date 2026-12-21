@@ -71,7 +71,6 @@
 // the function again on a tombstone is safe: it answers already_tombstoned
 // and writes nothing.
 
-import { randomBytes } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
@@ -84,6 +83,7 @@ import {
   coverNoticesByLocation, swapCounterparties, AUTH_BAN_DURATION,
 } from '@/lib/staff-tombstone'
 import { readLoginDisposition } from '@/lib/staff-login-access'
+import { generateStrongPassword } from '@/lib/strong-password'
 
 export const runtime = 'nodejs'
 
@@ -153,7 +153,7 @@ async function finishTombstoneAuth(db, id) {
     const { error: authErr } = await db.auth.admin.updateUserById(id, {
       email: tombstoneEmail(id),
       email_confirm: true,
-      password: randomBytes(32).toString('hex'),
+      password: generateStrongPassword(64),
       ban_duration: AUTH_BAN_DURATION,
       user_metadata: { full_name: null },
     })

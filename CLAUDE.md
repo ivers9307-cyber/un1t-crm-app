@@ -36,6 +36,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - User metadata never decides access: `invited_for: 'staff'` mints an inactive, role-less profile, and project sign-ups stay off.
 - A studio PIN attempt is written before its PIN is matched (`reserveAttempt`) and the lockout is read again with it in place; a PIN change is limited by a limiter that refuses when it cannot be read (`failClosed`) and answers one generic refusal.
 - A staff profile and its auth user are **never deleted**; use `tombstone_staff_profile()`, and list profiles through `excludeNonPeople()`.
+- A password the server makes up for a Supabase login comes only from `generateStrongPassword()` (`src/lib/strong-password.js`): one that breaks the policy loses the whole auth update, ban included.
 - A host's contact list shows the name the person gave that host (`host_contacts.submitted_name`) and a blocked mailbox only when the host's own send met it (`fetchHostContactRows`), never the organisation's stored contact facts.
 - The morning sales brief reads promo claimers from `corp_promos` and `corp_promo_claims` by whatever promos exist: a new promo or claim page writes its claims there (or is added to `promoClaimersWithoutPurchase`), and nothing in the brief names a promo.
 - A trial, for the sales brief, is whatever the studio's **Trial products** list (`locations.settings.trial_products`), a paid-trial landing page sale or the platform's own free trial says; the brief names no product, price or promo, and the chip is the product's own name.
