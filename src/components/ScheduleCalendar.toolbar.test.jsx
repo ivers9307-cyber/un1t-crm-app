@@ -44,6 +44,7 @@ function mockFetch() {
   return vi.fn((url) => {
     const u = String(url)
     const body = u.includes('/api/schedule/blocks') ? { success: true, data: [BLOCK] }
+      : u.includes('/api/schedule/class-coaches') ? { success: true, data: { classes: [], summary: { total: 0 } } }
       : u.includes('contractor-spend') || u.includes('week-cost') ? { success: true, data: null }
         : { success: true, data: [] }
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
@@ -115,6 +116,23 @@ describe('roster toolbar wiring (ROSTERLOOK.1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Copy last week' }))
     expect(await screen.findByText('Exact copy')).toBeTruthy()
+  })
+
+  // CLASSCOACH.1
+  it('Class coaches opens the preview for the week on screen, at a un1t.online studio only', async () => {
+    await renderCalendar()
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    expect(screen.queryByRole('menuitem', { name: 'Class coaches' })).toBeNull()
+    cleanup()
+
+    await renderCalendar({ ...MANAGER, activeLocation: { ...MANAGER.activeLocation, membership_source: 'un1t_online' } })
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Class coaches' }))
+    expect(await screen.findByRole('dialog', { name: /^Class coaches/ })).toBeTruthy()
+    const monday = new Date()
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
+    const urls = global.fetch.mock.calls.map(([u]) => String(u))
+    expect(urls).toContain(`/api/schedule/class-coaches?location_id=loc1&start_date=${iso(monday)}`)
   })
 
   it('Select multiple, reached through More, turns select mode on and marks the menu button', async () => {
