@@ -12,6 +12,13 @@
 // The roster read is the screen's own and nothing waits behind the sales
 // read: it settles later, by itself, into its own card (loading, then the
 // figures or "unavailable"), so a slow one never holds up "Attendees & check in".
+//
+// W19b — the ways into the three door tools: a walk-up paid by link and the
+// waitlist (managers), and the raffle till (anyone who sees events here, and
+// only once GET /api/events/[id]/raffle?summary=1 said a raffle is open for
+// sales). That raffle read is a second fire-and-settle read: nothing awaits it
+// and a failure hides the raffle link, never the screen. Only the one fact
+// (open or not) is kept in state.
 import { useState, useCallback } from 'react'
 import { View, Text, ScrollView, Pressable, ActivityIndicator, Linking, RefreshControl } from 'react-native'
 import Constants from 'expo-constants'
@@ -20,9 +27,10 @@ import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
 import { getCheckinRoster } from '../../../lib/event-checkin-api'
-import { getEventSales } from '../../../lib/event-tools-api'
+import { getEventSales, getEventRaffle } from '../../../lib/event-tools-api'
 import { canManageEntries, solosHeading } from '../../../lib/event-entries'
 import { solosWaiting } from '../../../lib/event-sales'
+import { canWalkUp, raffleOpen, WALK_UP_LINK_LABEL, WAITLIST_LINK_LABEL, RAFFLE_LINK_LABEL } from '../../../lib/event-door-tools'
 import EventSalesCard from '../../../components/EventSalesCard'
 import { eventDateLabel, eventKindBadgeClasses } from '../../../lib/events-api'
 import { eventKindLabel, isRaceKind } from 'shared/events'
@@ -49,6 +57,7 @@ export default function EventDetail() {
 
   const [data, setData] = useState(null)
   const [sales, setSales] = useState(null) // what api() returned; null until the first answer
+  const [raffleIsOpen, setRaffleIsOpen] = useState(false) // one fact only: the route's answer is never kept
   const [refreshing, setRefreshing] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -69,7 +78,17 @@ export default function EventDetail() {
       .catch(() => setSales({ success: false }))
   }, [id, activeLocation?.id, canManage])
 
-  async function onRefresh() { setRefreshing(true); loadSales(); await load(); setRefreshing(false) }
+  // W19b: is there a raffle open for sales? (Anyone who may see events here:
+  // the till is open to them.) Fire-and-settle like the sales read: never
+  // awaited, and a failure only hides the raffle link.
+  const loadRaffle = useCallback(() => {
+    if (!canView) return
+    getEventRaffle(id, { locationId: activeLocation?.id })
+      .then((res) => setRaffleIsOpen(raffleOpen(res)))
+      .catch(() => setRaffleIsOpen(false))
+  }, [id, activeLocation?.id, canView])
+
+  async function onRefresh() { setRefreshing(true); loadSales(); loadRaffle(); await load(); setRefreshing(false) }
 
   useFocusEffect(useCallback(() => {
     if (!canView) { setLoading(false); return undefined }
@@ -77,11 +96,16 @@ export default function EventDetail() {
     setLoading(true)
     load().finally(() => { if (alive) setLoading(false) })
     loadSales()
+    loadRaffle()
     return () => { alive = false }
-  }, [canView, load, loadSales]))
+  }, [canView, load, loadSales, loadRaffle]))
 
   // Solo entrants waiting: a number from the sales answer, or null (not known).
   const solos = canManage ? solosWaiting(sales) : null
+
+  // W19b: the door tools. The routes decide again, at the event's studio.
+  const showWalkUp = canView && canWalkUp(profile)
+  const showRaffle = canView && raffleIsOpen
 
   const event = data?.event
   const counts = data?.counts
@@ -183,6 +207,42 @@ export default function EventDetail() {
             >
               <Ionicons name="person-add-outline" size={18} color="#111827" />
               <Text className="text-base font-semibold text-un1t-text ml-2">{typeof solos === 'number' ? solosHeading(solos) : 'Solo entrants looking for a team'}</Text>
+            </Pressable>
+          ) : null}
+
+          {showWalkUp ? (
+            <Pressable
+              onPress={() => router.push(`/events/walk-up/${id}`)}
+              accessibilityRole="button"
+              className="border border-un1t-border rounded-2xl py-3.5 min-h-[48px] items-center flex-row justify-center mb-2 active:bg-un1t-border/40"
+            >
+              <Ionicons name="qr-code-outline" size={18} color="#111827" />
+              <Text className="text-base font-semibold text-un1t-text ml-2">{WALK_UP_LINK_LABEL}</Text>
+            </Pressable>
+          ) : null}
+
+          {/* No read the screen already makes says whether anyone is waiting,
+              so this is a plain way in, with no count. */}
+          {canManage ? (
+            <Pressable
+              onPress={() => router.push(`/events/waitlist/${id}`)}
+              accessibilityRole="button"
+              className="border border-un1t-border rounded-2xl py-3.5 min-h-[48px] items-center flex-row justify-center mb-2 active:bg-un1t-border/40"
+            >
+              <Ionicons name="hourglass-outline" size={18} color="#111827" />
+              <Text className="text-base font-semibold text-un1t-text ml-2">{WAITLIST_LINK_LABEL}</Text>
+            </Pressable>
+          ) : null}
+
+          {/* Only when the server said this event has a raffle open for sales. */}
+          {showRaffle ? (
+            <Pressable
+              onPress={() => router.push(`/events/raffle/${id}`)}
+              accessibilityRole="button"
+              className="border border-un1t-border rounded-2xl py-3.5 min-h-[48px] items-center flex-row justify-center mb-2 active:bg-un1t-border/40"
+            >
+              <Ionicons name="ticket-outline" size={18} color="#111827" />
+              <Text className="text-base font-semibold text-un1t-text ml-2">{RAFFLE_LINK_LABEL}</Text>
             </Pressable>
           ) : null}
 
