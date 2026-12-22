@@ -9,6 +9,8 @@
 // Pure (no DB/network) so they unit-test under Node. IO (reading race_checkins
 // + stamping `checked_in` onto each member) lives in the check-in API + page.
 
+import { matchesAttendeeQuery } from './attendee-search'
+
 function membersOf(registration) {
   const members = registration?.team?.team_members
   return Array.isArray(members) ? members : []
@@ -102,17 +104,12 @@ export function buildCheckinView(registrations, { tab = 'arrive', query = '' } =
       if (m?.checked_in) { g.present += 1; present += 1 }
     }
 
-    const teamMatch = q && String(reg.team?.name || '').toLocaleLowerCase('en-IE').includes(q)
+    // DOORMODE.1 — the same matching as the attendee lists (attendee-search.js):
+    // every word typed, in any order, accents and case ignored.
     const visible = members
       .filter((m) => (tab === 'arrive' ? !m.checked_in : tab === 'in' ? !!m.checked_in : true))
-      .map((m) => {
-        const email = String(m.email || '').toLocaleLowerCase('en-IE')
-        const nameMatch = !q || String(m.name || '').toLocaleLowerCase('en-IE').includes(q)
-        const emailMatch = !!q && email.includes(q)
-        return { ...m, emailMatch, _match: !q || teamMatch || nameMatch || emailMatch }
-      })
-      .filter((m) => m._match)
-      .map(({ _match, ...m }) => m)
+      .filter((m) => !q || matchesAttendeeQuery([reg.team?.name, m.name, m.email], q))
+      .map((m) => ({ ...m, emailMatch: !!q && !!m.email && matchesAttendeeQuery([m.email], q) }))
     if (visible.length) g.entries.push({ reg, members: visible })
   }
 

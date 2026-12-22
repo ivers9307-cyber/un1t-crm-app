@@ -1,7 +1,14 @@
 // POST / DELETE /api/events/[id]/checkin — per-person event attendance.
 //
 // POST   { team_member_id, race_registration_id }  → mark present (idempotent)
+// POST   { code }  → the same, for a ticket QR the web door scanned (DOORMODE.1):
+//        `code` is untrusted text; anything but a ticket this server signed
+//        for THIS event answers 404 not_a_ticket and reads and writes nothing
 // DELETE ?team_member_id=…&race_registration_id=…  → undo
+// GET    the door list (the phone app and the web door's refresh)
+//
+// A repeat of a check-in already made answers 200 with already_checked_in and
+// checked_in_at, writes nothing and emits nothing.
 //
 // Gated by the 'races' feature permission (door staff use it) + per-location
 // access. Writes go through the service-role client; race_checkins has a
@@ -15,18 +22,18 @@ import { getCurrentUser, assertLocationAccessOr404 } from '@/lib/auth'
 import { hasPermissionAtAnyLocation, hasPermissionForLocation } from '@/lib/permissions'
 import { validateBody } from '@/lib/validate'
 import { uuidLike } from '@/lib/schemas'
-import { emitEvent, EVENT_TYPES } from '@/lib/contact-events'
-import { checkinCounts } from '@/lib/event-checkins'
 import { sumWaveCapacity } from '@/lib/event-signups'
 import { checkinStatusRefusal } from '@/lib/placed-checkin'
-import { resolveCheckinTarget as resolve } from '@/lib/event-checkin-write'
+import { resolveCheckinTarget as resolve, readDoorCode, writeCheckin, checkinAnswer, loadCheckinRoster, doorListAnswer, DOOR_EVENT_COLUMNS, NOT_A_TICKET } from '@/lib/event-checkin-write'
+import { DOOR_CODE_MAX } from '@/lib/door-code'
+import { logError } from '@/lib/log'
 
 export const runtime = 'nodejs'
 
-const Schema = z.object({
-  team_member_id: uuidLike,
-  race_registration_id: uuidLike,
-})
+const Schema = z.union([
+  z.object({ team_member_id: uuidLike, race_registration_id: uuidLike }),
+  z.object({ code: z.string().min(1).max(DOOR_CODE_MAX) }),
+])
 
 export async function POST(request, props) {
   const params = await props.params
@@ -38,7 +45,14 @@ export async function POST(request, props) {
 
   const validation = await validateBody(request, Schema)
   if (!validation.ok) return validation.response
-  const { team_member_id, race_registration_id } = validation.data
+  let { team_member_id, race_registration_id } = validation.data
+  const scanned = typeof validation.data.code === 'string'
+  if (scanned) {
+    const named = readDoorCode(validation.data.code, params.id)
+    if (!named) return NextResponse.json(NOT_A_TICKET, { status: 404 })
+    team_member_id = named.memberId
+    race_registration_id = named.registrationId
+  }
 
   const db = createServerClient()
   const r = await resolve(db, params.id, race_registration_id, team_member_id)
@@ -55,32 +69,12 @@ export async function POST(request, props) {
   const refusal = checkinStatusRefusal(r.registrationStatus)
   if (refusal) return NextResponse.json({ success: false, error: refusal, code: 'not_checkable', status: r.registrationStatus }, { status: 409 })
 
-  const { error } = await db.from('race_checkins').insert({
-    race_registration_id: r.registrationId,
-    team_member_id: r.member.id,
-    contact_id: r.member.contact_id || null,
-    location_id: r.locationId,
-    checked_in_by: user.id,
-  })
-  // UNIQUE(registration, member) → a re-tap is a clean no-op, not an error.
-  if (error && !/duplicate|unique|23505/i.test(error.message || '')) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 400 })
+  const written = await writeCheckin(db, r, { eventId: params.id, checkedInBy: user.id, via: scanned ? 'web_scan' : null })
+  if (written.error) {
+    logError('event-checkin', 'check-in insert failed', { err: written.error, eventId: params.id, registrationId: r.registrationId })
+    return NextResponse.json({ success: false, error: 'Could not check them in. Try again.' }, { status: 500 })
   }
-
-  if (r.member.email) {
-    await emitEvent({
-      db,
-      eventType: EVENT_TYPES.RACE_CHECKED_IN,
-      contactEmail: r.member.email,
-      contactId: r.member.contact_id || null,
-      locationId: r.locationId,
-      sourceType: 'race_registration',
-      sourceId: r.registrationId,
-      metadata: { event_id: params.id, team_member_id: r.member.id },
-    })
-  }
-
-  return NextResponse.json({ success: true, data: { checked_in: true } })
+  return NextResponse.json({ success: true, data: checkinAnswer(r, written) })
 }
 
 export async function DELETE(request, props) {
@@ -119,8 +113,10 @@ export async function DELETE(request, props) {
 }
 
 // GET — the confirmed roster + per-member check-in state + live counts.
-// Powers the mobile check-in screen (the web page server-loads its own copy);
-// service-role read avoids client-side RLS/embed pitfalls.
+// Powers the mobile check-in screen and the web door's refresh (DOORMODE.1);
+// service-role read avoids client-side RLS/embed pitfalls. Every field the
+// phone app reads is unchanged; `others`, and each member's `pay`,
+// `checked_in_at` and paid_* fields, are additions.
 export async function GET(_request, props) {
   const params = await props.params
   const user = await getCurrentUser()
@@ -132,14 +128,7 @@ export async function GET(_request, props) {
   const db = createServerClient()
   const { data: race } = await db
     .from('race_events')
-    .select(`
-      id, name, location_id, race_date, kind, slug, start_time, capacity, capacity_mode, active,
-      waves:race_waves ( id, start_time, label, display_order, capacity ),
-      registrations:race_registrations (
-        id, status, wave_id,
-        teams ( id, name, team_members ( id, name, email, contact_id ) )
-      )
-    `)
+    .select(`id, name, location_id, race_date, kind, slug, start_time, capacity, capacity_mode, active, ${DOOR_EVENT_COLUMNS}`)
     .eq('id', params.id)
     .single()
   if (!race) return NextResponse.json({ success: false, error: 'Event not found' }, { status: 404 })
@@ -150,39 +139,11 @@ export async function GET(_request, props) {
     return NextResponse.json({ success: false, error: 'Events feature is disabled at this location' }, { status: 403 })
   }
 
-  const confirmed = (race.registrations || []).filter((r) => r.status === 'confirmed')
-  const regIds = confirmed.map((r) => r.id)
-  let checkedSet = new Set()
-  if (regIds.length) {
-    const { data: checks } = await db
-      .from('race_checkins')
-      .select('race_registration_id, team_member_id')
-      .in('race_registration_id', regIds)
-    checkedSet = new Set((checks || []).map((c) => `${c.race_registration_id}:${c.team_member_id}`))
+  const roster = await loadCheckinRoster(db, race, { withPaid: true })
+  if (roster.error) {
+    logError('event-checkin', 'door list read failed', { err: roster.error, eventId: params.id })
+    return NextResponse.json({ success: false, error: 'Could not load the list. Try again.' }, { status: 500 })
   }
-
-  const wavesById = new Map((race.waves || []).map((w) => [w.id, w]))
-  const registrations = confirmed
-    .map((r) => {
-      const w = wavesById.get(r.wave_id)
-      return {
-        id: r.id,
-        wave_label: w ? (w.label || (w.start_time ? String(w.start_time).slice(0, 5) : null)) : null,
-        _order: w?.display_order ?? 999,
-        team: {
-          name: r.teams?.name || 'Entry',
-          team_members: (r.teams?.team_members || []).map((m) => ({
-            id: m.id,
-            name: m.name || m.email || 'Member',
-            email: m.email || null,
-            checked_in: checkedSet.has(`${r.id}:${m.id}`),
-          })),
-        },
-      }
-    })
-    .sort((a, b) => a._order - b._order || a.team.name.localeCompare(b.team.name))
-
-  const counts = checkinCounts(registrations.map((r) => ({ status: 'confirmed', team: r.team })))
   return NextResponse.json({
     success: true,
     data: {
@@ -198,8 +159,7 @@ export async function GET(_request, props) {
         capacity_mode: race.capacity_mode,
         active: race.active,
       },
-      registrations,
-      counts,
+      ...doorListAnswer(roster),
     },
   })
 }
