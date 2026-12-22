@@ -24,7 +24,9 @@ import { logWarn } from './log'
 
 const LOG_MODULE = 'class-coach-sync'
 const ORIGIN = 'roster_sync'
-export const MAX_CLASSES_PER_RUN = 10
+// Up to three requests each: the read, the change, and a second read when the
+// change's answer does not say who is on the class.
+export const MAX_CLASSES_PER_RUN = 6
 const DAYS_AHEAD = 28
 
 /**
