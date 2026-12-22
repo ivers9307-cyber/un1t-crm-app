@@ -73,7 +73,7 @@ export default function ClassCoachSyncCard({ locationId, writesEnabled }) {
           </label>
           <div className="text-un1t-subtle">
             {writesEnabled
-              ? 'Checked every 15 minutes for the next four weeks, up to 10 classes at a time, soonest first. A coach someone set by hand in un1t.online is never changed.'
+              ? 'Checked every 15 minutes for the next four weeks, up to 6 classes at a time, soonest first. A coach someone set by hand in un1t.online is never changed.'
               : 'Turn writes on first.'}
           </div>
           <div className="pt-1 font-medium text-un1t-text">Who is who in un1t.online</div>

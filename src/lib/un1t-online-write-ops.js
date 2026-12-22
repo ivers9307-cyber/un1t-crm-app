@@ -664,15 +664,19 @@ async function lateWindowOf(db, writer, { locationId, contactId, un1tUserId, boo
 
 // ── setClassCoaches ────────────────────────────────────────────────────────
 
+// un1t.online leaves `coaches` out of a class unless the read asks for it (seen
+// live, 22 Dec 2026; its own calendar asks the same way).
+const classWithCoaches = (eventId) => `/events/${encodeURIComponent(eventId)}?include=coaches`
+
 /**
- * CLASSCOACH.2 — who is on a class now: `GET /events/{id}`. null when the
+ * CLASSCOACH.2 — who is on a class now: `GET /events/{id}?include=coaches`. null when the
  * answer is not this class at this studio, or names no coach list (never read
  * as "no coach"). Ids, start and status only: the answer also embeds the
  * bookings and the coaches' names and emails. Throws what writer.read throws.
  * @returns {Promise<{ coachIds: string[], startsAt: string|null, status: string }|null>}
  */
 export async function readClassCoaches(writer, eventId) {
-  const row = await writer.read(`/events/${encodeURIComponent(eventId)}`)
+  const row = await writer.read(classWithCoaches(eventId))
   const coachIds = coachIdsOf(row)
   const idMatches = sameIdText(row?.id, eventId)
   const studioMatches = sameIdText(row?.studio_id, writer.studioId)
@@ -709,7 +713,7 @@ export async function setClassCoaches(db, args = {}, deps = {}) {
 
   const expect = { eventId, studioId: writer.studioId, coachIds }
   const verify = async () => {
-    const row = await writer.read(`/events/${encodeURIComponent(eventId)}`)
+    const row = await writer.read(classWithCoaches(eventId))
     if (classHoldsCoaches(row, expect)) return { state: 'landed', id: eventId }
     return { state: coachIdsOf(row) && sameIdText(row.id, eventId) ? 'absent' : 'unknown', id: null }
   }

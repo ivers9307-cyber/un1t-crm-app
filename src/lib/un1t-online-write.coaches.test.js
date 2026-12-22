@@ -76,6 +76,25 @@ describe('setClassCoaches', () => {
   })
 })
 
+// un1t.online leaves `coaches` out of a class unless the read asks for it
+// (found live, 22 Dec 2026).
+describe('the coach list has to be asked for', () => {
+  const bare = () => { const { coaches: _coaches, ...rest } = event([]); return ok(rest) }
+  const asked = (t) => t.fetchImpl.calls.filter((c) => c.key === GET).map((c) => new URL(c.url).searchParams.get('include'))
+
+  it('asks for it when reading a class', async () => {
+    const t = await setup({ [GET]: [ok(event([A]))] })
+    await readClassCoaches(t.writer, EVENT)
+    expect(asked(t)).toEqual(['coaches'])
+  })
+  it('settles a write whose answer leaves it out by reading the class, and sends once', async () => {
+    const t = await setup({ [PATCH]: [bare()], [GET]: [ok(event([A]))] })
+    expect(await setClassCoaches(t.db, args([A]), t.deps)).toMatchObject({ verdict: 'done', id: EVENT })
+    expect(asked(t)).toEqual(['coaches'])
+    expect(t.fetchImpl.writes()).toHaveLength(1)
+  })
+})
+
 describe('readClassCoaches', () => {
   it('returns the coach ids, start and status, and no personal detail', async () => {
     const t = await setup({ [GET]: [ok(event([A]))] })
