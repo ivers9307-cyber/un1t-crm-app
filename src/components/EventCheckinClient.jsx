@@ -10,10 +10,37 @@
 // Every tap shows an Undo toast. Optimistic updates with revert-on-failure.
 // CHECKINPAID.1: a member carrying paid_cents shows the amount beside the name.
 // Talks to /api/events/[id]/checkin (+ /all). Phone-browser friendly.
+//
+// DOORMODE.1 — the door tool, for staff and hosts alike:
+//   - Scan: the phone's rear camera reads the ticket QR (the browser's own
+//     BarcodeDetector, src/lib/door-scan.js); a browser without it, or a
+//     blocked camera, says so in a line and leaves the list. The scanned text
+//     goes to the same POST the tap uses, as { code }.
+//   - Every scan and tap ends in one large answer (words, an icon and a
+//     colour: src/lib/door-result.js), in a live region.
+//   - Each row says how the entry stands for money (a label, never an amount
+//     here: `pay`).
+//   - The list refreshes from the GET of the same route while the tab is
+//     visible (src/lib/door-poll.js); a check-in this device has just made,
+//     is sending or is holding unsent is never overwritten by a poll.
+//   - A check-in that got no answer is kept in localStorage by row id
+//     (src/lib/door-queue.js) and sent when the connection returns. A browser
+//     that gives the page no storage has no queue: it says so once, and a
+//     check-in with no answer fails aloud.
+//   - At phone width the rows, tabs and buttons are at least 44px tall and
+//     the Scan button sits under the thumb.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Search, Check, ChevronDown, ChevronRight, QrCode, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Search, Check, ChevronDown, ChevronRight, QrCode, X, AlertTriangle, XCircle, CheckCircle2, Clock } from 'lucide-react'
 import { buildCheckinView, defaultOpenGroup } from '@/lib/event-checkins'
+import { matchesAttendeeQuery } from '@/lib/attendee-search'
+import { parseDoorCode, peekDoorCode, DOOR_CODE_MAX } from '@/lib/door-code'
+import { queueKey, itemKey, readQueue, writeQueue, enqueue, dequeue, splitQueue, replayQueue, classifyStatus, doorStorage, isStuck, QUEUE_CAP } from '@/lib/door-queue'
+import { createPoller, mergeRoster, memberKey } from '@/lib/door-poll'
+import { startScanner, createScanDebounce, cameraBlockedByPolicy, reloadPage, SCANNER_MESSAGE } from '@/lib/door-scan'
+import { doorResult, PAY_LABEL, PAY_TONE } from '@/lib/door-result'
+import { formatRecordTime } from '@/lib/record-time'
+import { useViewerZone } from '@/lib/use-viewer-zone'
 
 // HOSTCHECKIN.1 — the host portal's theme tokens for the same page. Every
 // class is written out in full (Tailwind only builds classes it can see).
@@ -37,7 +64,34 @@ const HOST_CLASSES = {
   'text-emerald-800': 'text-host-ok',
   'text-emerald-700': 'text-host-ok',
   'text-red-700': 'text-host-bad',
+  'text-red-800': 'text-host-bad',
+  'bg-red-500/10': 'bg-host-bad-bg',
+  'border-red-500/40': 'border-host-bad-edge',
+  'text-amber-800': 'text-host-warn',
+  'bg-amber-500/10': 'bg-host-warn-bg',
+  'border-amber-500/40': 'border-host-warn-edge',
+  'border-emerald-500/40': 'border-host-ok-edge',
 }
+
+// One look per tone: a colour, and an icon beside words that say it too.
+const TONE = {
+  ok: { box: 'bg-emerald-500/10 border-emerald-500/40 text-emerald-800', Icon: CheckCircle2 },
+  warn: { box: 'bg-amber-500/10 border-amber-500/40 text-amber-800', Icon: AlertTriangle },
+  bad: { box: 'bg-red-500/10 border-red-500/40 text-red-800', Icon: XCircle },
+}
+const CHIP = {
+  ok: 'bg-emerald-500/10 text-emerald-700',
+  bad: 'bg-red-500/10 text-red-700',
+  warn: 'bg-amber-500/10 text-amber-800',
+  plain: 'bg-un1t-bg text-un1t-subtle',
+}
+const RESULT_MS = 6000
+
+function nameIn(rows, others, regId, memberId) {
+  const reg = rows.find((r) => r.id === regId) || others.find((r) => r.id === regId)
+  return reg?.team?.team_members?.find((m) => m.id === memberId)?.name || null
+}
+const AT = { weekday: 'short', hour: '2-digit', minute: '2-digit' }
 
 // CHECKINPAID.1 — what a person paid (set on the staff roster only): '€25', '€12.50'.
 function formatPaid(cents, currency) {
@@ -58,69 +112,231 @@ const TABS = [
 /**
  * Props: eventId, isRace, registrations; apiBase (default the staff routes,
  * `/api/events/<id>/checkin`; hosts pass `/api/host/events/<id>/checkin`);
- * host (the host portal's theme).
+ * host (the host portal's theme); others (entries that cannot come in:
+ * unpaid or cancelled, shown only to a search); zone (the event studio's
+ * zone, for "already checked in at"); readOnly (an admin viewing as the host:
+ * the list, and no check-in).
  */
-export default function EventCheckinClient({ eventId, isRace, registrations: initial, apiBase = null, host = false }) {
+export default function EventCheckinClient({ eventId, isRace, registrations: initial, others: initialOthers = [], apiBase = null, host = false, zone = null, readOnly = false }) {
   const base = apiBase || `/api/events/${eventId}/checkin`
   const th = (cls) => (host ? cls.split(/\s+/).map((c) => HOST_CLASSES[c] || c).join(' ') : cls)
+  const viewerZone = useViewerZone()
   const [registrations, setRegistrations] = useState(initial || [])
+  const [others, setOthers] = useState(initialOthers || [])
   const [query, setQuery] = useState('')
   const [tab, setTab] = useState('arrive')
   const [busy, setBusy] = useState({})
-  const [toast, setToast] = useState(null) // { text, undo }
-  const [error, setError] = useState(null)
+  const [toast, setToast] = useState(null) // { tone, title, detail, undo }
+  const [queue, setQueue] = useState([]) // unsent check-ins: [{ r, m, t }]
+  const [refusals, setRefusals] = useState([]) // unsent check-ins the server refused
+  const [queueNote, setQueueNote] = useState(null)
+  const [stale, setStale] = useState(null) // why the list could not be refreshed: 'network' | 'auth'
+  const [noStorage, setNoStorage] = useState(false) // the browser keeps nothing for this page
+  const [stuck, setStuck] = useState(() => new Set()) // unsent check-ins the server keeps failing on
+  const [nowMs, setNowMs] = useState(0) // the clock the day-old rule is read against
+  const [scan, setScan] = useState({ on: false, message: null })
   const toastTimer = useRef(null)
+  const rosterRef = useRef(initial || [])
+  const othersRef = useRef(initialOthers || [])
+  const queueRef = useRef([])
+  const inFlight = useRef(new Map()) // memberKey → the checked_in being sent
+  const settled = useRef(new Map()) // memberKey → { value, at } this device's last answer
+  const replaying = useRef(false)
+  const storageRef = useRef(null) // this page's localStorage, or null (doorStorage)
+  const unsaved = useRef(false) // the queue is in memory only: the last write did not stick
+  const sendingKey = useRef(null) // the queued check-in a replay is sending right now
+  const undoAfter = useRef(new Set()) // taken back while it was being sent: undo it once it lands
+  const failures = useRef(new Map()) // itemKey → server errors in a row (door-queue.js)
+  const pollerRef = useRef(null)
+  const videoRef = useRef(null)
+  const scanBusy = useRef(false)
+  const debounce = useRef(createScanDebounce())
+  const onCodeRef = useRef(null)
+  const storeKey = queueKey(host ? 'host' : 'staff', eventId)
+
+  useEffect(() => { rosterRef.current = registrations }, [registrations])
+  useEffect(() => { othersRef.current = others }, [others])
 
   const view = useMemo(() => buildCheckinView(registrations, { tab, query }), [registrations, tab, query])
   // Counts and the default open time come from the full roster, not the tab.
   const all = useMemo(() => buildCheckinView(registrations, { tab: 'all' }), [registrations])
   const [open, setOpen] = useState(() => new Set([defaultOpenGroup(buildCheckinView(initial || [], { tab: 'all' }).groups)].filter(Boolean)))
+  const queued = useMemo(() => new Set(queue.map(itemKey)), [queue])
 
   useEffect(() => () => clearTimeout(toastTimer.current), [])
 
-  function showToast(text, undo) {
+  const showToast = useCallback((next) => {
     clearTimeout(toastTimer.current)
-    setToast({ text, undo })
-    toastTimer.current = setTimeout(() => setToast(null), 5000)
-  }
+    setToast(next)
+    // A refusal stays until the next answer or a tap on it; the rest clear.
+    if (next && next.tone !== 'bad') toastTimer.current = setTimeout(() => setToast(null), RESULT_MS)
+  }, [])
 
   function setMembers(regId, fn) {
     setRegistrations((prev) => prev.map((r) => (r.id !== regId ? r : { ...r, team: { ...r.team, team_members: r.team.team_members.map(fn) } })))
   }
+  const setChecked = (regId, memberId, checked, at = null) =>
+    setMembers(regId, (m) => (m.id === memberId ? { ...m, checked_in: checked, checked_in_at: checked ? (at || m.checked_in_at || null) : null } : m))
 
-  async function setOne(regId, member, next, { withToast = true } = {}) {
-    setBusy((b) => ({ ...b, [member.id]: true }))
-    setError(null)
-    setMembers(regId, (m) => (m.id === member.id ? { ...m, checked_in: next } : m))
-    try {
-      const res = next
-        ? await fetch(base, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ team_member_id: member.id, race_registration_id: regId }),
-          })
-        : await fetch(
-            `${base}?team_member_id=${encodeURIComponent(member.id)}&race_registration_id=${encodeURIComponent(regId)}`,
-            { method: 'DELETE' },
-          )
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok || json.success === false) throw new Error(json.error || 'failed')
-      if (withToast) {
-        showToast(next ? `${member.name} checked in` : `${member.name} marked not in`, () => setOne(regId, member, !next, { withToast: false }))
+  function findRow(regId, memberId) {
+    for (const r of rosterRef.current) {
+      if (r.id !== regId) continue
+      const m = r.team.team_members.find((x) => x.id === memberId)
+      if (m) return { reg: r, member: m }
+    }
+    return null
+  }
+  const nameOf = (regId, memberId) => nameIn(rosterRef.current, othersRef.current, regId, memberId)
+  function partyOf(regId) {
+    const reg = rosterRef.current.find((r) => r.id === regId)
+    if (!reg) return null
+    const n = reg.team.team_members.length
+    const wave = [reg.wave_time, reg.wave_label && reg.wave_label !== reg.wave_time ? reg.wave_label : null].filter(Boolean).join(' · ')
+    return [n > 1 ? `Party of ${n}` : null, wave || null].filter(Boolean).join(' · ') || null
+  }
+  const whenText = (at) => (at && zone ? formatRecordTime(at, zone, AT, 'en-IE', viewerZone) : null)
+
+  function persistQueue(next) {
+    queueRef.current = next
+    setQueue(next)
+    const saved = writeQueue(storageRef.current, storeKey, next)
+    unsaved.current = !saved && next.length > 0
+    return saved
+  }
+  const settle = (key, value) => settled.current.set(key, { value, at: Date.now() })
+
+  // What a poll that began at `startedAt` must not overwrite.
+  function holdFor(startedAt) {
+    const hold = new Map()
+    for (const [key, s] of settled.current) {
+      if (s.at >= startedAt) hold.set(key, s.value)
+      else if (Date.now() - s.at > 5 * 60_000) settled.current.delete(key)
+    }
+    for (const [key, value] of inFlight.current) hold.set(key, value)
+    for (const item of queueRef.current) if (!undoAfter.current.has(itemKey(item))) hold.set(itemKey(item), true)
+    return hold
+  }
+
+  async function send(body) {
+    const res = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    return { status: res.status, json: await res.json().catch(() => ({})) }
+  }
+  const sendItem = (item) => send({ team_member_id: item.m, race_registration_id: item.r })
+
+  // The check-in was not taken: no answer at all, or (`server`) an answer that
+  // the server could not take it. Keep it on this device and say which.
+  function keepUnsent(regId, memberId, name, { server = false } = {}) {
+    // Nowhere to keep it: it is not checked in, and the screen says so.
+    if (!storageRef.current) {
+      settle(memberKey(regId, memberId), false)
+      setChecked(regId, memberId, false)
+      showToast(doorResult({ network: !server, server, name }))
+      return
+    }
+    const q = enqueue(queueRef.current, { r: regId, m: memberId, t: Date.now() })
+    if (q.full) {
+      setChecked(regId, memberId, false)
+      showToast({ tone: 'bad', title: 'Could not check in', detail: `${server ? 'The server could not take it' : 'No connection'}, and this device already holds ${QUEUE_CAP} unsent check-ins. Send them first.` })
+      return
+    }
+    const saved = persistQueue(q.items)
+    setChecked(regId, memberId, true)
+    const r = doorResult({ queued: true, server, name })
+    showToast({ ...r, detail: saved ? r.detail : `${r.detail} This browser could not save it: keep this page open.`, undo: () => uncheck(regId, { id: memberId, name: name || 'They' }) })
+  }
+
+  // The server answered: show it, and make the row say the same.
+  function applyAnswer(res, { regId, memberId, name, withUndo = true }) {
+    const data = res.json?.data || {}
+    const ok = classifyStatus(res.status) === 'ok' && res.json?.success !== false
+    const landedReg = data.race_registration_id || regId
+    const landedMember = data.team_member_id || memberId
+    if (ok) {
+      if (landedReg && landedMember) {
+        settle(memberKey(landedReg, landedMember), true)
+        setChecked(landedReg, landedMember, true, data.checked_in_at || new Date().toISOString())
       }
-      if (next && query) setQuery('') // ready for the next name at the door
+      const who = data.name || name
+      const r = doorResult({ status: res.status, json: res.json, name: who, at: whenText(data.checked_in_at) })
+      const detail = r.kind === 'checked_in' ? partyOf(landedReg) : r.detail
+      const undo = withUndo && r.kind === 'checked_in' && landedReg && landedMember ? () => uncheck(landedReg, { id: landedMember, name: who || 'They' }) : null
+      showToast({ ...r, detail, undo })
+      return true
+    }
+    if (regId && memberId) {
+      settle(memberKey(regId, memberId), false)
+      setChecked(regId, memberId, false)
+    }
+    showToast(doorResult({ status: res.status, json: res.json, name }))
+    return false
+  }
+
+  async function checkIn(regId, member) {
+    const key = memberKey(regId, member.id)
+    if (readOnly || inFlight.current.has(key)) return
+    inFlight.current.set(key, true)
+    setBusy((b) => ({ ...b, [member.id]: true }))
+    setChecked(regId, member.id, true)
+    let res = null
+    try { res = await send({ team_member_id: member.id, race_registration_id: regId }) } catch { res = null }
+    inFlight.current.delete(key)
+    setBusy((b) => ({ ...b, [member.id]: false }))
+    if (!res || classifyStatus(res.status) === 'retry') return keepUnsent(regId, member.id, member.name, { server: !!res })
+    if (applyAnswer(res, { regId, memberId: member.id, name: member.name }) && query) setQuery('') // ready for the next name at the door
+  }
+
+  async function deleteCheckin(regId, memberId) {
+    try {
+      const res = await fetch(`${base}?team_member_id=${encodeURIComponent(memberId)}&race_registration_id=${encodeURIComponent(regId)}`, { method: 'DELETE' })
+      const json = await res.json().catch(() => ({}))
+      return res.ok && json.success !== false
     } catch {
-      setMembers(regId, (m) => (m.id === member.id ? { ...m, checked_in: !next } : m))
-      setError(`Could not update ${member.name}. Check the connection and try again.`)
-    } finally {
-      setBusy((b) => ({ ...b, [member.id]: false }))
+      return false
+    }
+  }
+
+  async function uncheck(regId, member) {
+    const key = memberKey(regId, member.id)
+    if (readOnly || inFlight.current.has(key)) return
+    if (queueRef.current.some((i) => itemKey(i) === key)) {
+      if (sendingKey.current === key) {
+        // A replay is sending it this moment. The undo wins: the row reads
+        // "not in" now, and flush() undoes it on the server once it has landed.
+        undoAfter.current.add(key)
+        inFlight.current.set(key, false)
+      } else {
+        // Never sent: taking it back is taking it off this device.
+        failures.current.delete(key)
+        persistQueue(dequeue(queueRef.current, key))
+      }
+      setChecked(regId, member.id, false)
+      showToast({ tone: 'warn', title: `${member.name} marked not in`, detail: null })
+      return
+    }
+    const before = findRow(regId, member.id)?.member?.checked_in_at || null
+    inFlight.current.set(key, false)
+    setBusy((b) => ({ ...b, [member.id]: true }))
+    setChecked(regId, member.id, false)
+    const ok = await deleteCheckin(regId, member.id)
+    inFlight.current.delete(key)
+    setBusy((b) => ({ ...b, [member.id]: false }))
+    if (ok) {
+      settle(key, false)
+      showToast({ tone: 'warn', title: `${member.name} marked not in`, detail: null, undo: () => checkIn(regId, member) })
+    } else {
+      settle(key, true)
+      setChecked(regId, member.id, true, before)
+      showToast({ tone: 'bad', title: 'Could not undo', detail: `${member.name} is still checked in. Check the connection and try again.` })
     }
   }
 
   async function checkInAll(reg) {
-    const before = new Map(reg.team.team_members.map((m) => [m.id, m.checked_in]))
-    setError(null)
+    if (readOnly) return
+    const before = new Map(reg.team.team_members.map((m) => [m.id, m]))
+    const keys = reg.team.team_members.map((m) => memberKey(reg.id, m.id))
+    for (const k of keys) inFlight.current.set(k, true)
     setMembers(reg.id, (m) => ({ ...m, checked_in: true }))
+    let ok = false
     try {
       const res = await fetch(`${base}/all`, {
         method: 'POST',
@@ -128,15 +344,223 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
         body: JSON.stringify({ race_registration_id: reg.id }),
       })
       const json = await res.json().catch(() => ({}))
-      if (!res.ok || json.success === false) throw new Error()
+      ok = res.ok && json.success !== false
+    } catch { ok = false }
+    for (const k of keys) { inFlight.current.delete(k); if (ok) settle(k, true) }
+    if (ok) {
       const label = isRace && reg.team.team_members.length > 1 ? reg.team.name : `${reg.team.team_members.length} people`
-      showToast(`${label} checked in`, null)
+      showToast({ tone: 'ok', title: `${label} checked in`, detail: null })
       if (query) setQuery('')
-    } catch {
-      setMembers(reg.id, (m) => ({ ...m, checked_in: before.has(m.id) ? before.get(m.id) : m.checked_in }))
-      setError('Could not check them in. Check the connection and try again.')
+    } else {
+      setMembers(reg.id, (m) => {
+        const was = before.get(m.id)
+        if (!was) return m
+        settle(memberKey(reg.id, m.id), !!was.checked_in)
+        return { ...m, checked_in: was.checked_in, checked_in_at: was.checked_in_at ?? null }
+      })
+      showToast({ tone: 'bad', title: 'Could not check them in', detail: 'Check the connection and try again.' })
     }
   }
+
+  // Send what this device is holding, oldest first. Check-ins older than a day,
+  // and ones the server keeps failing on, wait for a person (`items` is then
+  // the ones they chose, and `force` sends them whatever their history).
+  async function flush(items = null, { force = false } = {}) {
+    if (replaying.current || readOnly) return
+    const list = items || splitQueue(queueRef.current, Date.now()).fresh
+    if (!list.length) return
+    replaying.current = true
+    try {
+      const out = await replayQueue(list, async (item) => {
+        const key = itemKey(item)
+        // Taken back since this pass began: it is not sent.
+        if (!queueRef.current.some((i) => itemKey(i) === key)) return { skip: true }
+        sendingKey.current = key
+        try { return await sendItem(item) } finally { sendingKey.current = null }
+      }, { failures: failures.current, force })
+      let next = queueRef.current
+      let sentCount = 0
+      for (const { item, json } of out.sent) {
+        const key = itemKey(item)
+        next = dequeue(next, key)
+        if (undoAfter.current.has(key)) continue // undone below
+        sentCount += 1
+        settle(key, true)
+        setChecked(item.r, item.m, true, json?.data?.checked_in_at || new Date(item.t).toISOString())
+      }
+      const refused = []
+      for (const { item, status, json } of out.refused) {
+        const key = itemKey(item)
+        next = dequeue(next, key)
+        settle(key, false)
+        const name = nameOf(item.r, item.m)
+        setChecked(item.r, item.m, false)
+        if (undoAfter.current.delete(key)) { inFlight.current.delete(key); continue } // already taken back: nothing to tell
+        const r = doorResult({ status, json, name })
+        refused.push({ key, name: name || 'Someone no longer on this list', reason: r.detail || r.title })
+      }
+      // Taken back while its send was out, and the send got no answer: it
+      // leaves the device, and the next refresh shows what the server holds.
+      for (const item of out.remaining) {
+        const key = itemKey(item)
+        if (!undoAfter.current.delete(key)) continue
+        next = dequeue(next, key)
+        failures.current.delete(key)
+        inFlight.current.delete(key)
+        settle(key, false)
+      }
+      if (next !== queueRef.current) persistQueue(next)
+      // Taken back while its send was out, and the send landed: undo it there too.
+      for (const { item } of out.sent) {
+        const key = itemKey(item)
+        if (!undoAfter.current.delete(key)) continue
+        const undone = await deleteCheckin(item.r, item.m)
+        inFlight.current.delete(key)
+        settle(key, !undone)
+        setChecked(item.r, item.m, !undone)
+        if (!undone) showToast({ tone: 'bad', title: 'Could not undo', detail: `${nameOf(item.r, item.m) || 'They'} is still checked in. Check the connection and try again.` })
+      }
+      setStuck(new Set(queueRef.current.filter((i) => isStuck(failures.current, i)).map(itemKey)))
+      if (sentCount) showToast({ tone: 'ok', title: sentCount === 1 ? '1 saved check-in sent' : `${sentCount} saved check-ins sent`, detail: null })
+      if (refused.length) setRefusals((prev) => [...prev.filter((p) => !refused.some((x) => x.key === p.key)), ...refused])
+      setQueueNote({
+        auth: 'You are signed out. Sign in again, then send them.',
+        server: 'Could not send: server error. Will keep trying.',
+        network: 'Could not send: no connection. Will keep trying.',
+      }[out.stopped || (force && out.remaining.length ? 'server' : '')] || null)
+    } finally {
+      replaying.current = false
+    }
+  }
+  const flushRef = useRef(flush)
+  const holdRef = useRef(holdFor)
+  useEffect(() => { flushRef.current = flush; holdRef.current = holdFor })
+
+  // The stored queue (after hydration: the server never sees localStorage),
+  // then the refresh loop, the connection coming back and the tab's visibility.
+  useEffect(() => {
+    storageRef.current = doorStorage(window)
+    setNoStorage(!storageRef.current)
+    const stored = readQueue(storageRef.current, storeKey)
+    if (stored.length) {
+      queueRef.current = stored
+      setQueue(stored)
+      setNowMs(Date.now())
+      const held = new Set(stored.map(itemKey))
+      setRegistrations((prev) => prev.map((r) => ({ ...r, team: { ...r.team, team_members: r.team.team_members.map((m) => (held.has(memberKey(r.id, m.id)) ? { ...m, checked_in: true } : m)) } })))
+    }
+    const poller = createPoller({
+      visible: () => document.visibilityState !== 'hidden',
+      load: async () => {
+        await flushRef.current()
+        const res = await fetch(base, { method: 'GET', headers: { Accept: 'application/json' } })
+        const json = await res.json().catch(() => null)
+        if (!res.ok || !json?.success || !Array.isArray(json.data?.registrations)) throw Object.assign(new Error('list'), { signedOut: res.status === 401 })
+        return json.data
+      },
+      onData: (data, { startedAt }) => {
+        setStale(null)
+        setNowMs(Date.now())
+        setRegistrations((prev) => mergeRoster(prev, data.registrations, holdRef.current(startedAt)))
+        if (Array.isArray(data.others)) setOthers(data.others)
+      },
+      onError: (err) => { setStale(err?.signedOut ? 'auth' : 'network'); setNowMs(Date.now()) },
+    })
+    pollerRef.current = poller
+    poller.start()
+    const onVisible = () => {
+      if (document.visibilityState === 'hidden') setScan((s) => (s.on ? { on: false, message: null } : s))
+      else poller.kick()
+    }
+    const onOnline = () => poller.kick()
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onOnline)
+    if (stored.length) poller.kick()
+    return () => {
+      poller.stop()
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [base, storeKey])
+
+  // Scan mode: the camera runs only while it is on; turning it off, hiding
+  // the tab and leaving the page all stop the stream (the effect's cleanup).
+  useEffect(() => {
+    if (!scan.on) return undefined
+    let stop = null
+    let cancelled = false
+    ;(async () => {
+      const started = await startScanner({ video: videoRef.current, win: window, onCode: (text) => onCodeRef.current?.(text) })
+      if (cancelled) { if (started.ok) started.stop(); return }
+      if (!started.ok) { setScan({ on: false, message: SCANNER_MESSAGE[started.reason] || SCANNER_MESSAGE.camera_failed }); return }
+      stop = started.stop
+    })()
+    return () => { cancelled = true; if (stop) stop() }
+  }, [scan.on])
+
+  // The door page's own camera policy only arrives with a full page load: a
+  // page reached by an in-app link is reloaded once, and scanning resumes.
+  // Never while a reload would lose a check-in: one on its way to the server,
+  // or one held in memory that the browser would not save.
+  const reloadKey = `door-scan-reload:${eventId}`
+  function toggleScan() {
+    showToast(null)
+    if (!scan.on && cameraBlockedByPolicy(document)) {
+      let tried = false
+      try { tried = window.sessionStorage.getItem(reloadKey) === '1' } catch { tried = true }
+      if (!tried && (inFlight.current.size > 0 || replaying.current || scanBusy.current || unsaved.current)) {
+        setScan({ on: false, message: SCANNER_MESSAGE.reload_later })
+        return
+      }
+      if (!tried) {
+        try { window.sessionStorage.setItem(reloadKey, '1') } catch { /* no storage: fall through to the message */ }
+        reloadPage(window)
+        return
+      }
+      setScan({ on: false, message: SCANNER_MESSAGE.denied })
+      return
+    }
+    setScan((sc) => ({ on: !sc.on, message: null }))
+  }
+  useEffect(() => {
+    let resume = false
+    try {
+      resume = window.sessionStorage.getItem(reloadKey) === '1'
+      if (resume) window.sessionStorage.removeItem(reloadKey)
+    } catch { resume = false }
+    if (resume && !readOnly) setScan(cameraBlockedByPolicy(document) ? { on: false, message: SCANNER_MESSAGE.denied } : { on: true, message: null })
+  }, [reloadKey, readOnly])
+
+  async function handleScan(text) {
+    // Every sighting is noted, even one that is not acted on: a ticket held in
+    // view while its request is out is still the same scan when it lands.
+    const fresh = debounce.current(text, Date.now())
+    if (readOnly || scanBusy.current || !fresh) return
+    // Untrusted text. The server decides; this only keeps an over-long read off the wire.
+    if (typeof text !== 'string' || text.length > DOOR_CODE_MAX) { showToast(doorResult({ status: 404, json: { code: 'not_a_ticket' } })); return }
+    const parsed = parseDoorCode(text)
+    const named = parsed ? peekDoorCode(parsed.token) : null
+    const key = named ? memberKey(named.registrationId, named.memberId) : null
+    scanBusy.current = true
+    if (key) inFlight.current.set(key, true)
+    let res = null
+    try { res = await send({ code: text }) } catch { res = null }
+    if (key) inFlight.current.delete(key)
+    scanBusy.current = false
+    if (res && classifyStatus(res.status) !== 'retry') {
+      applyAnswer(res, { regId: named?.registrationId || null, memberId: named?.memberId || null, name: named ? nameOf(named.registrationId, named.memberId) : null })
+      return
+    }
+    const server = !!res
+    if (!storageRef.current) { showToast(doorResult({ network: !server, server })); return }
+    // Not taken. Only a person already on this device's list can be held.
+    if (!named || named.eventId !== eventId || (parsed.eventId && parsed.eventId !== eventId)) { showToast(doorResult({ status: 404, json: { code: 'not_a_ticket' } })); return }
+    const row = findRow(named.registrationId, named.memberId)
+    if (!row) { showToast({ tone: 'bad', title: 'Could not check in', detail: `${server ? 'The server could not take it' : 'No connection'}, and this ticket is not on the list this device has. Try again shortly.` }); return }
+    if (row.member.checked_in) { showToast(doorResult({ status: 200, json: { success: true, data: { already_checked_in: true, name: row.member.name } }, at: whenText(row.member.checked_in_at) })); return }
+    keepUnsent(named.registrationId, named.memberId, row.member.name, { server })
+  }
+  useEffect(() => { onCodeRef.current = handleScan })
 
   function toggleGroup(key) {
     setOpen((prev) => {
@@ -147,23 +571,70 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
     })
   }
 
+  const split = splitQueue(queue, nowMs)
+  const parked = split.fresh.filter((i) => stuck.has(itemKey(i)))
+  const sendable = split.fresh.length - parked.length
+  const discard = (item) => {
+    const key = itemKey(item)
+    failures.current.delete(key)
+    persistQueue(dequeue(queueRef.current, key))
+    setStuck((prev) => { const next = new Set(prev); next.delete(key); return next })
+    settle(key, false)
+    setChecked(item.r, item.m, false)
+  }
+  // Unsent check-ins that wait for a person: each with Send and Discard.
+  const heldPanel = (items, title) => (
+    <div className={th("mb-3 p-3 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-800 text-sm")}>
+      <p className="font-medium">{title}</p>
+      <ul className="mt-2 space-y-2">
+        {items.map((item) => (
+          <li key={itemKey(item)} className="flex flex-wrap items-center justify-between gap-2">
+            <span>{nameIn(registrations, others, item.r, item.m) || 'Someone no longer on this list'}</span>
+            <span className="inline-flex gap-2">
+              <button type="button" onClick={() => flush([item], { force: true })} className={th("min-h-[44px] md:min-h-0 px-3 md:py-1 rounded-md border border-amber-500/40 font-medium")}>Send</button>
+              <button type="button" onClick={() => discard(item)} className={th("min-h-[44px] md:min-h-0 px-3 md:py-1 rounded-md border border-amber-500/40")}>Discard</button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+  const otherMatches = query.trim()
+    ? others.flatMap((r) => r.team.team_members.filter((m) => matchesAttendeeQuery([r.team.name, m.name, m.email], query)).map((m) => ({ reg: r, member: m })))
+    : []
   const pct = all.expected ? Math.round((all.present / all.expected) * 100) : 0
   const searching = query.trim().length > 0
   const countFor = Object.fromEntries(all.groups.map((g) => [g.key, g]))
   const tabCount = { arrive: all.toArrive, in: all.present, all: all.expected }
+  const tone = toast ? (TONE[toast.tone] || TONE.ok) : null
 
   return (
-    <div>
+    <div className="pb-24 md:pb-0">
       <div className={th("sticky top-0 z-10 -mx-6 px-6 pt-2 pb-3 mb-3 bg-un1t-bg/95 backdrop-blur border-b border-un1t-border")}>
         <div className={th("flex items-center justify-between gap-3 text-sm")}>
-          <span className={th("font-medium text-un1t-text")}>{all.present} of {all.expected} in</span>
-          <span className={th("inline-flex items-center gap-1 text-[11px] text-un1t-subtle")}>
-            <QrCode size={13} aria-hidden="true" /> Ticket QR: scan with your phone camera
-          </span>
+          <span className={th("font-medium text-un1t-text text-base md:text-sm")} role="status" aria-live="polite">{all.present} of {all.expected} in</span>
         </div>
         <div className={th("h-1.5 rounded-full bg-un1t-border/60 overflow-hidden mt-2")} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Checked in">
           <div className={th("h-full bg-emerald-500 transition-all")} style={{ width: `${pct}%` }} />
         </div>
+        {(queue.length > 0 || stale) && (
+          <div className={th("mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800")} role="status" aria-live="polite">
+            <span className="inline-flex items-center gap-1.5">
+              <Clock size={13} aria-hidden="true" />
+              {[
+                queue.length > 0 ? `${queue.length} ${queue.length === 1 ? 'check-in' : 'check-ins'} waiting to send` : null,
+                queue.length > 0 ? queueNote : null,
+                stale === 'auth' && !(queue.length > 0 && queueNote) ? 'You are signed out. Sign in again to refresh this list.' : null,
+                stale === 'network' && queue.length === 0 ? 'No connection: this list may be out of date' : null,
+              ].filter(Boolean).join(' · ')}
+            </span>
+            {sendable > 0 && (
+              <button type="button" onClick={() => flush()} className={th("min-h-[44px] md:min-h-0 px-3 md:py-1 rounded-md border border-amber-500/40 font-medium")}>
+                Send now
+              </button>
+            )}
+          </div>
+        )}
         <div className={th("relative mt-3")}>
           <Search size={14} className={th("absolute left-3 top-1/2 -translate-y-1/2 text-un1t-subtle")} aria-hidden="true" />
           <input
@@ -171,10 +642,10 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
             onChange={(e) => setQuery(e.target.value)}
             placeholder={isRace ? 'Search name, email or team' : 'Search name or email'}
             aria-label="Search attendees"
-            className={th("w-full pl-9 pr-8 py-2 bg-un1t-surface border border-un1t-border rounded-md text-sm text-un1t-text")}
+            className={th("w-full pl-9 pr-10 py-3 md:py-2 bg-un1t-surface border border-un1t-border rounded-md text-base md:text-sm text-un1t-text")}
           />
           {searching && (
-            <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className={th("absolute right-2 top-1/2 -translate-y-1/2 text-un1t-subtle hover:text-un1t-text")}>
+            <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className={th("absolute right-0 top-1/2 -translate-y-1/2 w-11 h-11 md:w-8 md:h-8 inline-flex items-center justify-center text-un1t-subtle hover:text-un1t-text")}>
               <X size={14} />
             </button>
           )}
@@ -187,7 +658,7 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
               role="tab"
               aria-selected={tab === t.key}
               onClick={() => setTab(t.key)}
-              className={th(`py-1.5 rounded-md text-xs border ${tab === t.key ? 'bg-un1t-surface border-un1t-muted text-un1t-text font-medium' : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'}`)}
+              className={th(`min-h-[44px] md:min-h-0 py-1.5 rounded-md text-sm md:text-xs border ${tab === t.key ? 'bg-un1t-surface border-un1t-muted text-un1t-text font-medium' : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'}`)}
             >
               {t.label} {tabCount[t.key]}
             </button>
@@ -195,7 +666,46 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
         </div>
       </div>
 
-      {error && <p role="alert" className={th("text-sm text-red-700 mb-3")}>{error}</p>}
+      {/* Outside the sticky bar: its backdrop blur would trap a fixed child. */}
+      {!readOnly && (
+        <button
+          type="button"
+          onClick={toggleScan}
+          aria-expanded={scan.on}
+          className={th("fixed bottom-4 right-4 z-30 min-h-[56px] px-5 rounded-full shadow-lg md:static md:mb-3 md:min-h-0 md:px-3 md:py-2 md:rounded-md md:shadow-none inline-flex items-center gap-2 text-base md:text-sm font-medium bg-un1t-text text-un1t-bg")}
+        >
+          <QrCode size={18} aria-hidden="true" /> {scan.on ? 'Stop scanning' : 'Scan ticket'}
+        </button>
+      )}
+
+      {readOnly && <p className={th("text-sm text-un1t-subtle mb-3")}>You are viewing as this host: the list is shown, and check-in is switched off.</p>}
+
+      {scan.on && (
+        <div className={th("mb-3 rounded-lg overflow-hidden border border-un1t-border bg-un1t-surface")}>
+          <video ref={videoRef} playsInline muted autoPlay aria-label="Camera: point it at the ticket QR" className="w-full max-h-[50vh] bg-black object-cover" />
+          <p className={th("px-3 py-2 text-xs text-un1t-subtle")}>Point the camera at the QR on the ticket.</p>
+        </div>
+      )}
+      {scan.message && <p role="alert" className={th("text-sm text-amber-800 mb-3")}>{scan.message}</p>}
+
+      {noStorage && !readOnly && (
+        <p className={th("text-sm text-amber-800 mb-3")}>This browser will not keep anything for this page, so a check-in made with no connection cannot be saved for later. It will say it failed: tap it again when the signal is back.</p>
+      )}
+
+      {split.stale.length > 0 && heldPanel(split.stale, `${split.stale.length} ${split.stale.length === 1 ? 'check-in' : 'check-ins'} from more than a day ago ${split.stale.length === 1 ? 'was' : 'were'} never sent`)}
+      {parked.length > 0 && heldPanel(parked, `${parked.length} ${parked.length === 1 ? 'check-in' : 'check-ins'} could not be sent: the server would not take ${parked.length === 1 ? 'it' : 'them'}`)}
+
+      {refusals.length > 0 && (
+        <div role="alert" className={th("mb-3 p-3 rounded-lg border border-red-500/40 bg-red-500/10 text-red-800 text-sm")}>
+          <p className="font-medium">
+            {refusals.length === 1 ? 'A saved check-in was not accepted' : `${refusals.length} saved check-ins were not accepted`}
+          </p>
+          <ul className="mt-1 space-y-1">
+            {refusals.map((r) => <li key={r.key}>{r.name}: {r.reason}</li>)}
+          </ul>
+          <button type="button" onClick={() => setRefusals([])} className={th("mt-2 min-h-[44px] md:min-h-0 px-3 md:py-1 rounded-md border border-red-500/40 font-medium")}>OK</button>
+        </div>
+      )}
 
       {view.groups.every((g) => g.entries.length === 0) && !view.grouped ? (
         <p className={th("text-sm text-un1t-subtle py-10 text-center")}>
@@ -217,7 +727,7 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
                     type="button"
                     onClick={() => toggleGroup(g.key)}
                     aria-expanded={isOpen}
-                    className={th("w-full flex items-center justify-between gap-2 px-3 py-2.5 bg-un1t-bg border-b border-un1t-border text-left text-sm")}
+                    className={th("w-full min-h-[48px] md:min-h-0 flex items-center justify-between gap-2 px-3 py-2.5 bg-un1t-bg border-b border-un1t-border text-left text-sm")}
                   >
                     <span className={th(`inline-flex items-center gap-1.5 min-w-0 truncate ${isOpen ? 'font-medium text-un1t-text' : 'text-un1t-subtle'}`)}>
                       {isOpen ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
@@ -245,48 +755,57 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
                           <span className={th("text-xs font-medium text-un1t-text truncate")}>
                             {isRace ? reg.team.name : `Booked together · ${everyone.length}`}
                           </span>
-                          {!allIn && (
+                          {!allIn && !readOnly && (
                             <button
                               type="button"
                               onClick={() => checkInAll(reg)}
-                              className={th("shrink-0 text-[11px] px-2.5 py-1 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text")}
+                              className={th("shrink-0 min-h-[44px] md:min-h-0 text-xs md:text-[11px] px-3 md:px-2.5 py-1 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text")}
                             >
                               {everyone.length === 2 ? 'Check in both' : 'Check in all'}
                             </button>
                           )}
                         </div>
                       )}
-                      {members.map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => setOne(reg.id, m, !m.checked_in)}
-                          disabled={!!busy[m.id]}
-                          aria-pressed={!!m.checked_in}
-                          className={th(`w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left text-sm disabled:opacity-60 ${
-                            m.checked_in ? 'bg-emerald-500/10 text-emerald-800' : 'text-un1t-text hover:bg-un1t-bg'
-                          }`)}
-                        >
-                          <span className={th("min-w-0 truncate")}>
-                            {m.name}
-                            {together && !isRace && m.name !== lead && lead ? <span className={th("text-xs text-un1t-subtle")}> · with {lead.split(/\s+/)[0]}</span> : null}
-                            {m.emailMatch && m.email ? <span className={th("block text-xs text-un1t-subtle truncate")}>{m.email}</span> : null}
-                          </span>
-                          {m.paid_cents > 0 ? (
-                            <span className={th("ml-auto shrink-0 text-xs tabular-nums text-un1t-subtle")} aria-label={`Paid ${formatPaid(m.paid_cents, m.paid_currency)}${m.paid_for > 1 ? ` for ${m.paid_for}` : ''}`}>
-                              {formatPaid(m.paid_cents, m.paid_currency)}{m.paid_for > 1 ? ` for ${m.paid_for}` : ''}
-                            </span>
-                          ) : null}
-                          <span
-                            className={th(`shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full border ${
-                              m.checked_in ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-un1t-muted'
+                      {members.map((m) => {
+                        const waiting = queued.has(memberKey(reg.id, m.id)) && !!m.checked_in
+                        const at = m.checked_in && !waiting ? whenText(m.checked_in_at) : null
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => (m.checked_in ? uncheck(reg.id, m) : checkIn(reg.id, m))}
+                            disabled={readOnly || !!busy[m.id]}
+                            aria-pressed={!!m.checked_in}
+                            className={th(`w-full min-h-[56px] md:min-h-0 flex items-center justify-between gap-3 px-3 py-3 md:py-2.5 text-left text-base md:text-sm disabled:opacity-60 ${
+                              waiting ? 'bg-amber-500/10 text-amber-800' : m.checked_in ? 'bg-emerald-500/10 text-emerald-800' : 'text-un1t-text hover:bg-un1t-bg'
                             }`)}
-                            aria-hidden="true"
                           >
-                            {m.checked_in ? <Check size={14} /> : null}
-                          </span>
-                        </button>
-                      ))}
+                            <span className={th("min-w-0 truncate")}>
+                              {m.name}
+                              {together && !isRace && m.name !== lead && lead ? <span className={th("text-xs text-un1t-subtle")}> · with {lead.split(/\s+/)[0]}</span> : null}
+                              {m.emailMatch && m.email ? <span className={th("block text-xs text-un1t-subtle truncate")}>{m.email}</span> : null}
+                              {waiting ? <span className={th("block text-xs text-amber-800")}>Checked in — waiting to send</span> : null}
+                              {at ? <span className={th("block text-xs text-emerald-700")}>In · {at}</span> : null}
+                            </span>
+                            {m.pay && PAY_LABEL[m.pay] ? (
+                              <span className={th(`ml-auto shrink-0 text-[11px] px-2 py-0.5 rounded-full ${CHIP[PAY_TONE[m.pay]] || CHIP.plain}`)}>{PAY_LABEL[m.pay]}</span>
+                            ) : null}
+                            {m.paid_cents > 0 ? (
+                              <span className={th(`${m.pay && PAY_LABEL[m.pay] ? '' : 'ml-auto '}shrink-0 text-xs tabular-nums text-un1t-subtle`)} aria-label={`Paid ${formatPaid(m.paid_cents, m.paid_currency)}${m.paid_for > 1 ? ` for ${m.paid_for}` : ''}`}>
+                                {formatPaid(m.paid_cents, m.paid_currency)}{m.paid_for > 1 ? ` for ${m.paid_for}` : ''}
+                              </span>
+                            ) : null}
+                            <span
+                              className={th(`shrink-0 inline-flex items-center justify-center w-7 h-7 md:w-6 md:h-6 rounded-full border ${
+                                waiting ? 'border-amber-500/40 text-amber-800' : m.checked_in ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-un1t-muted'
+                              }`)}
+                              aria-hidden="true"
+                            >
+                              {waiting ? <Clock size={14} /> : m.checked_in ? <Check size={14} /> : null}
+                            </span>
+                          </button>
+                        )
+                      })}
                     </div>
                   )
                 })}
@@ -299,20 +818,51 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
         </div>
       )}
 
-      {toast && (
-        <div role="status" className={th("sticky bottom-4 mt-4 mx-auto max-w-sm flex items-center justify-between gap-3 px-4 py-2.5 rounded-lg bg-un1t-text text-un1t-bg text-sm")}>
-          <span className={th("truncate")}>{toast.text}</span>
-          {toast.undo && (
-            <button
-              type="button"
-              onClick={() => { const u = toast.undo; setToast(null); u() }}
-              className={th("shrink-0 font-medium underline underline-offset-2")}
-            >
-              Undo
-            </button>
-          )}
-        </div>
+      {otherMatches.length > 0 && (
+        <section aria-label="Not on the door list" className={th("mt-4 border border-un1t-border rounded-lg overflow-hidden bg-un1t-surface")}>
+          <h2 className={th("px-3 py-2 text-xs font-medium text-un1t-subtle bg-un1t-bg border-b border-un1t-border")}>Not on the door list</h2>
+          {otherMatches.map(({ reg, member }) => (
+            <div key={`${reg.id}:${member.id}`} className={th("min-h-[56px] md:min-h-0 flex items-center justify-between gap-3 px-3 py-3 md:py-2.5 text-base md:text-sm text-un1t-text border-b border-un1t-border last:border-b-0")}>
+              <span className={th("min-w-0 truncate")}>
+                {member.name}
+                {member.email ? <span className={th("block text-xs text-un1t-subtle truncate")}>{member.email}</span> : null}
+              </span>
+              <span className={th(`shrink-0 text-[11px] px-2 py-0.5 rounded-full ${CHIP.bad}`)}>
+                {reg.status === 'pending_payment' ? PAY_LABEL.pending : reg.refunded ? 'Cancelled · refunded' : PAY_LABEL.cancelled}
+              </span>
+            </div>
+          ))}
+        </section>
       )}
+
+      {/* One live region for every answer: words, an icon and a colour. */}
+      <div role="status" aria-live="polite" aria-atomic="true" className="sticky bottom-20 md:bottom-4 z-20 mt-4 mx-auto max-w-md">
+        {toast && (
+          <div className={th(`flex items-start gap-3 px-4 py-3 rounded-lg border shadow-lg bg-un1t-surface`)}>
+            <span className={th(`shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-full border ${tone.box}`)} aria-hidden="true">
+              <tone.Icon size={22} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className={th("block text-lg font-semibold leading-snug text-un1t-text")}>{toast.title}</span>
+              {toast.detail ? <span className={th("block text-sm text-un1t-subtle")}>{toast.detail}</span> : null}
+            </span>
+            {toast.undo && (
+              <button
+                type="button"
+                onClick={() => { const u = toast.undo; showToast(null); u() }}
+                className={th("shrink-0 min-h-[44px] px-2 font-medium underline underline-offset-2 text-un1t-text")}
+              >
+                Undo
+              </button>
+            )}
+            {!toast.undo && (
+              <button type="button" onClick={() => showToast(null)} aria-label="Dismiss" className={th("shrink-0 w-11 h-11 inline-flex items-center justify-center text-un1t-subtle hover:text-un1t-text")}>
+                <X size={16} />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

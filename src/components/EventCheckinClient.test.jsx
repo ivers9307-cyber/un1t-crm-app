@@ -24,7 +24,7 @@ beforeEach(() => {
   fetchMock = vi.fn(async () => ok())
   vi.stubGlobal('fetch', fetchMock)
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear() })
 
 describe('EventCheckinClient — one time', () => {
   it('lists people still to arrive, by first name, with no time headers', () => {
@@ -51,12 +51,14 @@ describe('EventCheckinClient — one time', () => {
     expect(await screen.findByRole('button', { name: /^Zoe Example/ })).toBeTruthy()
   })
 
-  it('a failed tap reverts and says so', async () => {
-    fetchMock.mockResolvedValue({ ok: false, status: 500, json: async () => ({ success: false }) })
+  it('a refused tap reverts and says so', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 400, json: async () => ({ success: false, error: 'That person is not on this registration' }) })
     render(<EventCheckinClient eventId="e1" isRace={false} registrations={ONE_TIME} />)
     fireEvent.click(screen.getByRole('button', { name: /^Zoe Example/ }))
-    expect((await screen.findByRole('alert')).textContent).toMatch(/Could not update Zoe Example/)
+    expect(await screen.findByText('Not checked in')).toBeTruthy()
+    expect(screen.getByText('That person is not on this registration')).toBeTruthy()
     expect(screen.getByText('1 of 4 in')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Zoe Example/, pressed: false })).toBeTruthy()
   })
 
   it('the In tab lists who is in; search shows the email it matched', () => {

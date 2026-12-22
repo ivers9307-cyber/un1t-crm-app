@@ -15,7 +15,9 @@ vi.mock('@/lib/supabase', () => ({
       const b = {}
       b.select = () => b
       b.eq = () => b
-      b.in = async () => ({ data: table === 'race_checkins' ? [{ race_registration_id: 'r1', team_member_id: 'm1' }] : [], error: null })
+      b.order = () => b
+      b.in = () => b
+      b.range = async () => ({ data: table === 'race_checkins' ? [{ race_registration_id: 'r1', team_member_id: 'm1' }] : [], error: null })
       b.maybeSingle = async () => ({ data: race, error: null })
       return b
     },
@@ -45,6 +47,16 @@ describe('/host/events/[id]/checkin', () => {
     expect(client.props.registrations.map((r) => r.id)).toEqual(['r1'])
     expect(client.props.registrations[0]).toMatchObject({ wave_time: '12:30' })
     expect(client.props.registrations[0].team.team_members[0].checked_in).toBe(true)
+    // DOORMODE.1 — the cancelled entry is handed over apart (search only), and
+    // a host's own session may check people in.
+    expect(client.props.others.map((r) => [r.id, r.status])).toEqual([['r2', 'cancelled']])
+    expect(client.props.readOnly).toBe(false)
+  })
+
+  it('an admin viewing as the host gets the list with check-in switched off', async () => {
+    session = { host: { id: 'h1' }, impersonatedBy: { id: 'u-admin' } }
+    const el = await Page({ params: Promise.resolve({ id: 'e1' }) })
+    expect(el.props.children.props.readOnly).toBe(true)
   })
 
   it('404s another host\'s event and sends a signed-out visitor to sign in', async () => {
