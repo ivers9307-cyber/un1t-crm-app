@@ -21,7 +21,7 @@ import { withHostAuth } from '@/lib/with-host-auth'
 import { validateBody } from '@/lib/validate'
 import { uuidLike } from '@/lib/schemas'
 import { checkinStatusRefusal } from '@/lib/placed-checkin'
-import { resolveCheckinTarget, readDoorCode, writeCheckin, checkinAnswer, loadCheckinRoster, doorListAnswer, DOOR_EVENT_COLUMNS, NOT_A_TICKET } from '@/lib/event-checkin-write'
+import { resolveCheckinTarget, readDoorCode, writeCheckin, checkinAnswer, loadCheckinRoster, doorListAnswer, NOT_A_TICKET } from '@/lib/event-checkin-write'
 import { DOOR_CODE_MAX } from '@/lib/door-code'
 import { loadHostEvent } from '@/lib/host-portal'
 import { logError } from '@/lib/log'
@@ -48,9 +48,18 @@ async function resolveForHost(db, host, eventId, registrationId, memberId) {
   return { r }
 }
 
+// Written out, not built from DOOR_EVENT_COLUMNS: tests/host-event-columns-guard reads a
+// loadHostEvent column list only as a literal. Keep it the same as that constant.
+const DOOR_COLUMNS = `id, host_id, kind,
+  waves:race_waves ( id, start_time, label, display_order, capacity ),
+  registrations:race_registrations (
+    id, status, wave_id, contact_id, placed_into_registration_id,
+    teams ( id, name, team_members ( id, name, email, contact_id ) )
+  )`
+
 export const GET = withHostAuth(async ({ host, db, params }) => {
   if (!uuidLike.safeParse(params?.id).success) return notFound()
-  const race = await loadHostEvent(db, host.id, params.id, `id, host_id, kind, ${DOOR_EVENT_COLUMNS}`)
+  const race = await loadHostEvent(db, host.id, params.id, DOOR_COLUMNS)
   if (!race) return notFound()
   const roster = await loadCheckinRoster(db, race)
   if (roster.error) {

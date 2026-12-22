@@ -10,13 +10,20 @@ import { notFound, redirect } from 'next/navigation'
 import { getCurrentHost } from '@/lib/host-auth'
 import { createServerClient } from '@/lib/supabase'
 import { loadHostEvent } from '@/lib/host-portal'
-import { loadCheckinRoster, DOOR_EVENT_COLUMNS } from '@/lib/event-checkin-write'
+import { loadCheckinRoster } from '@/lib/event-checkin-write'
 import { getLocationZone } from '@/lib/location-time'
 import EventCheckinClient from '@/components/EventCheckinClient'
 
 export const dynamic = 'force-dynamic'
 
-const COLUMNS = `id, host_id, kind, location_id, ${DOOR_EVENT_COLUMNS}`
+// Written out, not built from DOOR_EVENT_COLUMNS: tests/host-event-columns-guard reads a
+// loadHostEvent column list only as a literal. Keep it the same as that constant.
+const COLUMNS = `id, host_id, kind, location_id,
+  waves:race_waves ( id, start_time, label, display_order, capacity ),
+  registrations:race_registrations (
+    id, status, wave_id, contact_id, placed_into_registration_id,
+    teams ( id, name, team_members ( id, name, email, contact_id ) )
+  )`
 
 export default async function HostEventCheckin(props) {
   const params = await props.params
