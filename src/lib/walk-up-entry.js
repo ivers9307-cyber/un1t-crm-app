@@ -197,7 +197,8 @@ export function walkUpFormOptions(race) {
 
 /** The customer's pay page for a payment, on the event studio's own customer host. */
 async function payUrlFor(db, race, paymentId) {
-  return `${await resolveCustomerBaseUrl(db, race.location_id)}/event-pay/${paymentId}`
+  const baseUrl = await resolveCustomerBaseUrl(db, race.location_id)
+  return `${baseUrl}/event-pay/${paymentId}`
 }
 
 /** The link as a QR picture (a PNG data URL), or null when it could not be drawn. */
