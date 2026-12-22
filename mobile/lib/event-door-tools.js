@@ -225,21 +225,23 @@ export const WAITLIST_OFFER_UNKNOWN = 'The offer may or may not have been sent. 
 
 const ON_LIST = ['waiting', 'offered']
 
-function offeredWhen(iso, zone) {
+// viewerZone is the device's by default; a caller (a test) may name it, so the
+// zone suffix a viewer elsewhere sees does not depend on the machine's clock.
+function offeredWhen(iso, zone, viewerZone) {
   if (!iso) return null
   try {
     const day = studioDateLabel(iso, zone)
-    const time = studioTimeLabel(iso, zone)
+    const time = viewerZone ? studioTimeLabel(iso, zone, viewerZone) : studioTimeLabel(iso, zone)
     return [day || null, time || null].filter(Boolean).join(', ') || null
   } catch {
     return null
   }
 }
 
-function waitlistState(row, zone) {
+function waitlistState(row, zone, viewerZone) {
   if (row.status === 'waiting') return { label: 'Waiting', tone: 'warn' }
   if (row.status === 'offered') {
-    const when = offeredWhen(row.last_offered_at, zone)
+    const when = offeredWhen(row.last_offered_at, zone, viewerZone)
     return { label: when ? `Offered ${when}` : 'Offered', tone: 'plain' }
   }
   if (row.status === 'claimed') return { label: 'Booked', tone: 'ok' }
@@ -259,7 +261,7 @@ function waitlistState(row, zone) {
  *   rows: Array<{ id: string, position: number|null, name: string, party: string,
  *     state: { label: string, tone: string }, canOffer: boolean, offeredBefore: boolean }> }}
  */
-export function waitlistView(res, { zone, canManage = false } = {}) {
+export function waitlistView(res, { zone, viewerZone, canManage = false } = {}) {
   if (routeMissing(res)) return { state: 'failed', note: UPDATE_PENDING }
   if (!isEnvelope(res) || res.success !== true || !isEnvelope(res.data) || !Array.isArray(res.data.rows)) {
     return { state: 'failed', note: listLoadError(res, 'the waitlist') }
@@ -274,7 +276,7 @@ export function waitlistView(res, { zone, canManage = false } = {}) {
       position: onList ? position : null,
       name: clean(row.name) || 'No name given',
       party: plural(Number.isFinite(people) && people > 0 ? people : 1, 'person', 'people'),
-      state: waitlistState(row, zone),
+      state: waitlistState(row, zone, viewerZone),
       canOffer: onList && canManage === true,
       offeredBefore: row.status === 'offered',
     }

@@ -223,8 +223,15 @@ describe('waitlist — the list', () => {
   ]
   const res = { success: true, data: { rows, waiting: 3 } }
 
+  it('a viewer in another zone sees the studio zone named after the time', () => {
+    const view = waitlistView(res, { zone: 'Europe/Dublin', viewerZone: 'America/New_York', canManage: true })
+    expect(view.rows[0].state.label).toMatch(/^Offered 3 Oct 2026, 14:05 \S+$/)
+  })
+
   it('keeps the server\'s order, numbers the people still on it, and words every state', () => {
-    const view = waitlistView(res, { zone: 'Europe/Dublin', canManage: true })
+    // The viewer is named too: a device in another zone adds the studio's zone
+    // suffix, so without it the label would depend on the machine running the test.
+    const view = waitlistView(res, { zone: 'Europe/Dublin', viewerZone: 'Europe/Dublin', canManage: true })
     expect(view.state).toBe('ok')
     expect(view.waiting).toBe(3)
     expect(view.rows.map((r) => [r.id, r.position, r.name, r.party, r.state.label, r.canOffer])).toEqual([
