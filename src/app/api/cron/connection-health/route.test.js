@@ -5,10 +5,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
 vi.mock('@/lib/cron-heartbeat', () => ({ stampHeartbeat: vi.fn() }))
+vi.mock('@/lib/ops-alerts', () => ({ sendOpsAlert: vi.fn() }))
 
 import { GET } from './route.js'
 import { createServerClient } from '@/lib/supabase'
 import { stampHeartbeat } from '@/lib/cron-heartbeat'
+import { sendOpsAlert } from '@/lib/ops-alerts'
+import { createFakeDb } from '../../../../../tests/helpers/fake-db.js'
 
 const PAST = new Date(Date.now() - 86400000).toISOString()
 
@@ -25,7 +28,12 @@ function fakeDb(rows, { readError = null, updateError = null } = {}) {
     },
   }
   const db = {
-    from() {
+    from(table) {
+      // The quiet check's read: a message arrived just now.
+      if (table === 'instagram_messages') {
+        const b = { select: () => b, eq: () => b, or: () => b, order: () => b, limit: () => b, maybeSingle: async () => ({ data: { created_at: new Date().toISOString() }, error: null }) }
+        return b
+      }
       return {
         select: () => builder.select(),
         update(patch) {
@@ -82,6 +90,49 @@ describe('GET /api/cron/connection-health', () => {
     const body = await res.json()
     expect(body).toEqual({ success: false, checked: 1, updated: 0, failed: 1 })
     expect(JSON.stringify(body)).not.toContain('raw db text')
+    expect(stampHeartbeat).not.toHaveBeenCalled()
+  })
+})
+
+// IGQUIET.1 — Meta can stop delivering while every setting still reads On.
+describe('GET /api/cron/connection-health: a quiet Instagram', () => {
+  const LOC = 'a0000000-0000-4000-8000-000000000001'
+  const ago = (days) => new Date(Date.now() - days * 86400000).toISOString()
+  const seed = ({ last = ago(5), errors = {}, platform = 'instagram' } = {}) => createFakeDb({
+    tables: {
+      channel_connections: [{ id: 'ig', location_id: LOC, platform, is_active: true, status: 'connected', last_error: null, token_expires_at: null, created_at: ago(90) }],
+      instagram_messages: [{ id: 'm', location_id: LOC, direction: 'inbound', source: null, created_at: last }],
+      locations: [{ id: LOC, name: 'Studio', organization_id: 'org-1' }],
+    },
+    errors,
+  })
+
+  it('flags the row and alerts the organisation', async () => {
+    const db = seed()
+    createServerClient.mockReturnValue(db)
+    expect((await GET(req())).status).toBe(200)
+    expect(db.tables.channel_connections[0]).toMatchObject({ status: 'action_needed' })
+    expect(db.tables.channel_connections[0].last_error).toMatch(/^No Instagram messages have arrived since/)
+    expect(sendOpsAlert).toHaveBeenCalledTimes(1)
+    expect(sendOpsAlert.mock.calls[0][0]).toMatchObject({ organizationId: 'org-1', locationId: LOC })
+    expect(stampHeartbeat).toHaveBeenCalled()
+  })
+
+  it('says nothing when messages are arriving, or for another platform', async () => {
+    for (const db of [seed({ last: ago(1) }), seed({ platform: 'glofox' })]) {
+      createServerClient.mockReturnValue(db)
+      await GET(req())
+      expect(db.tables.channel_connections[0].status).toBe('connected')
+    }
+    expect(sendOpsAlert).not.toHaveBeenCalled()
+  })
+
+  it('a failed message read judges nothing and withholds the stamp', async () => {
+    const db = seed({ errors: { instagram_messages: { select: { message: 'raw db text' } } } })
+    createServerClient.mockReturnValue(db)
+    expect(await (await GET(req())).json()).toMatchObject({ failed: 1, updated: 0 })
+    expect(db.tables.channel_connections[0].status).toBe('connected')
+    expect(sendOpsAlert).not.toHaveBeenCalled()
     expect(stampHeartbeat).not.toHaveBeenCalled()
   })
 })

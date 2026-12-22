@@ -6,6 +6,7 @@ import { MANAGER_ROLES } from '@/lib/schemas'
 import {
   maskConnectionRow, buildConnectionPatch, SUPPORTED_PLATFORMS,
   externalAccountHeldElsewhere, ACCOUNT_CONNECTED_ELSEWHERE,
+  isWrongInstagramToken, WRONG_INSTAGRAM_TOKEN,
 } from '@/lib/agent/channels'
 import { validateBody } from '@/lib/validate'
 import { canEditMiaSettings } from '@/lib/agent/settings-access'
@@ -124,6 +125,9 @@ export async function POST(request, props) {
   }
   if (!SUPPORTED_PLATFORMS.includes(body.platform)) {
     return NextResponse.json({ success: false, error: `platform must be one of: ${SUPPORTED_PLATFORMS.join(', ')}` }, { status: 400 })
+  }
+  if (isWrongInstagramToken(body.platform, body.access_token)) {
+    return NextResponse.json({ success: false, code: 'wrong_token_kind', error: WRONG_INSTAGRAM_TOKEN }, { status: 400 })
   }
 
   const db = createServerClient()

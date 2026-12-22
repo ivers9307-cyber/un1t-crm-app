@@ -6,6 +6,7 @@ import { MANAGER_ROLES } from '@/lib/schemas'
 import {
   maskConnectionRow, buildConnectionPatch, SUPPORTED_PLATFORMS,
   externalAccountHeldElsewhere, ACCOUNT_CONNECTED_ELSEWHERE,
+  isWrongInstagramToken, WRONG_INSTAGRAM_TOKEN,
 } from '@/lib/agent/channels'
 import { validateBody } from '@/lib/validate'
 import { canEditMiaSettings } from '@/lib/agent/settings-access'
@@ -91,6 +92,9 @@ export async function PATCH(request, props) {
   if (typeof body.agent_enabled === 'boolean' && body.agent_enabled !== !!existing.agent_enabled &&
       !canEditMiaSettings(user, locationId)) {
     return NextResponse.json({ success: false, error: MIA_SWITCH_OWNER_ONLY }, { status: 403 })
+  }
+  if (isWrongInstagramToken(existing.platform, body.access_token)) {
+    return NextResponse.json({ success: false, code: 'wrong_token_kind', error: WRONG_INSTAGRAM_TOKEN }, { status: 400 })
   }
 
   // An account id is active at one studio only: inbound messages find their
