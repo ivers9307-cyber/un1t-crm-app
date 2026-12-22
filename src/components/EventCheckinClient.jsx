@@ -12,9 +12,10 @@
 // Talks to /api/events/[id]/checkin (+ /all). Phone-browser friendly.
 //
 // DOORMODE.1 — the door tool, for staff and hosts alike:
-//   - Scan: the phone's rear camera reads the ticket QR (the browser's own
-//     BarcodeDetector, src/lib/door-scan.js); a browser without it, or a
-//     blocked camera, says so in a line and leaves the list. The scanned text
+//   - Scan: the phone's rear camera reads the ticket QR (src/lib/door-scan.js:
+//     the browser's own BarcodeDetector, or jsQR where there is none, loaded
+//     only then and only when Scan is pressed); a browser that can do neither,
+//     or a blocked camera, says so in a line and leaves the list. The scanned text
 //     goes to the same POST the tap uses, as { code }.
 //   - Every scan and tap ends in one large answer (words, an icon and a
 //     colour: src/lib/door-result.js), in a live region.
