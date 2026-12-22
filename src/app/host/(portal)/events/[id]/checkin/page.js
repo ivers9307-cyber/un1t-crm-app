@@ -3,25 +3,20 @@
 // /events/[id]/checkin (EventCheckinClient), in the host portal's theme and
 // talking to /api/host/events/[id]/checkin. The layout above renders the
 // header and tabs; this page repeats the gate because a layout is never the
-// only gate. Confirmed entries only.
+// only gate. Confirmed entries on the door list; unpaid and cancelled ones are
+// handed over apart, for the search only (DOORMODE.1).
 
 import { notFound, redirect } from 'next/navigation'
 import { getCurrentHost } from '@/lib/host-auth'
 import { createServerClient } from '@/lib/supabase'
 import { loadHostEvent } from '@/lib/host-portal'
-import { loadCheckinRoster } from '@/lib/event-checkin-write'
+import { loadCheckinRoster, DOOR_EVENT_COLUMNS } from '@/lib/event-checkin-write'
+import { getLocationZone } from '@/lib/location-time'
 import EventCheckinClient from '@/components/EventCheckinClient'
 
 export const dynamic = 'force-dynamic'
 
-const COLUMNS = `
-  id, host_id, kind,
-  waves:race_waves ( id, start_time, label, display_order ),
-  registrations:race_registrations (
-    id, status, wave_id,
-    teams ( id, name, team_members ( id, name, email ) )
-  )
-`
+const COLUMNS = `id, host_id, kind, location_id, ${DOOR_EVENT_COLUMNS}`
 
 export default async function HostEventCheckin(props) {
   const params = await props.params
@@ -34,6 +29,11 @@ export default async function HostEventCheckin(props) {
 
   const roster = await loadCheckinRoster(db, race)
   if (roster.error) throw roster.error
+  // DOORMODE.1 — "already checked in at" is written on the event studio's
+  // clock; a zone that cannot be read shows no time. An admin viewing as the
+  // host sees the list with check-in switched off (the routes refuse it too).
+  let zone = null
+  try { zone = await getLocationZone(db, race.location_id) } catch { zone = null }
 
   return (
     <div className="mt-6">
@@ -41,6 +41,9 @@ export default async function HostEventCheckin(props) {
         eventId={race.id}
         isRace={(race.kind || 'race') === 'race'}
         registrations={roster.rows}
+        others={roster.others}
+        zone={zone}
+        readOnly={!!session.impersonatedBy}
         apiBase={`/api/host/events/${race.id}/checkin`}
         host
       />

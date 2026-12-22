@@ -3,7 +3,15 @@
 // A host checks people in at the door of one of their OWN events (404
 // otherwise), the twin of the staff route /api/events/[id]/checkin:
 //   POST   { team_member_id, race_registration_id }  → mark present (idempotent)
+//   POST   { code }  → the same, for a ticket QR the door scanned (DOORMODE.1):
+//          untrusted text; anything but a ticket signed for THIS event is 404
+//          not_a_ticket, and a ticket for another host's event is 404 too
 //   DELETE ?team_member_id=…&race_registration_id=…  → undo
+//   GET    the door list, for the door's refresh: the names and emails people
+//          gave THIS host on this event, a payment label (no amounts), and
+//          nothing from the organisation's contact records
+// An admin viewing as the host may read the list; every write is refused
+// (403 view_as), as on the other host routes that change something.
 // Same resolution (a placed solo entry follows to its team), same rows in
 // race_checkins (checked_in_by stays empty: a host is not a staff profile),
 // same race.checked_in contact event. A cancelled or unpaid entry is refused.
@@ -12,15 +20,20 @@ import { NextResponse } from 'next/server'
 import { withHostAuth } from '@/lib/with-host-auth'
 import { validateBody } from '@/lib/validate'
 import { uuidLike } from '@/lib/schemas'
-import { emitEvent, EVENT_TYPES } from '@/lib/contact-events'
 import { checkinStatusRefusal } from '@/lib/placed-checkin'
-import { resolveCheckinTarget } from '@/lib/event-checkin-write'
+import { resolveCheckinTarget, readDoorCode, writeCheckin, checkinAnswer, loadCheckinRoster, doorListAnswer, DOOR_EVENT_COLUMNS, NOT_A_TICKET } from '@/lib/event-checkin-write'
+import { DOOR_CODE_MAX } from '@/lib/door-code'
+import { loadHostEvent } from '@/lib/host-portal'
 import { logError } from '@/lib/log'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const Schema = z.object({ team_member_id: uuidLike, race_registration_id: uuidLike })
+const Schema = z.union([
+  z.object({ team_member_id: uuidLike, race_registration_id: uuidLike }),
+  z.object({ code: z.string().min(1).max(DOOR_CODE_MAX) }),
+])
+const viewAs = () => NextResponse.json({ success: false, code: 'view_as', error: 'Check-in is not available while viewing as a host. Check people in from the event in the CRM.' }, { status: 403 })
 const notFound = () => NextResponse.json({ success: false, error: 'Not found' }, { status: 404 })
 
 // The person, on a registration of this event, of an event this host owns.
@@ -35,10 +48,30 @@ async function resolveForHost(db, host, eventId, registrationId, memberId) {
   return { r }
 }
 
-export const POST = withHostAuth(async ({ host, db, request, params }) => {
+export const GET = withHostAuth(async ({ host, db, params }) => {
+  if (!uuidLike.safeParse(params?.id).success) return notFound()
+  const race = await loadHostEvent(db, host.id, params.id, `id, host_id, kind, ${DOOR_EVENT_COLUMNS}`)
+  if (!race) return notFound()
+  const roster = await loadCheckinRoster(db, race)
+  if (roster.error) {
+    logError('host-checkin', 'door list read failed', { err: roster.error, eventId: params.id })
+    return NextResponse.json({ success: false, error: 'Could not load the list. Try again.' }, { status: 500 })
+  }
+  return NextResponse.json({ success: true, data: doorListAnswer(roster) })
+})
+
+export const POST = withHostAuth(async ({ session, host, db, request, params }) => {
+  if (session.impersonatedBy) return viewAs()
   const validation = await validateBody(request, Schema)
   if (!validation.ok) return validation.response
-  const { team_member_id, race_registration_id } = validation.data
+  let { team_member_id, race_registration_id } = validation.data
+  const scanned = typeof validation.data.code === 'string'
+  if (scanned) {
+    const named = uuidLike.safeParse(params?.id).success ? readDoorCode(validation.data.code, params.id) : null
+    if (!named) return NextResponse.json(NOT_A_TICKET, { status: 404 })
+    team_member_id = named.memberId
+    race_registration_id = named.registrationId
+  }
 
   const { r, response } = await resolveForHost(db, host, params?.id, race_registration_id, team_member_id)
   if (response) return response
@@ -46,35 +79,16 @@ export const POST = withHostAuth(async ({ host, db, request, params }) => {
   const refusal = checkinStatusRefusal(r.registrationStatus)
   if (refusal) return NextResponse.json({ success: false, error: refusal, code: 'not_checkable', status: r.registrationStatus }, { status: 409 })
 
-  const { error } = await db.from('race_checkins').insert({
-    race_registration_id: r.registrationId,
-    team_member_id: r.member.id,
-    contact_id: r.member.contact_id || null,
-    location_id: r.locationId,
-    checked_in_by: null,
-  })
-  // UNIQUE(registration, member) → a re-tap is a clean no-op, not an error.
-  if (error && !/duplicate|unique|23505/i.test(error.message || '')) {
-    logError('host-checkin', 'check-in insert failed', { err: error, eventId: params.id, registrationId: r.registrationId })
+  const written = await writeCheckin(db, r, { eventId: params.id, via: scanned ? 'host_scan' : 'host' })
+  if (written.error) {
+    logError('host-checkin', 'check-in insert failed', { err: written.error, eventId: params.id, registrationId: r.registrationId })
     return NextResponse.json({ success: false, error: 'Could not check them in. Try again.' }, { status: 500 })
   }
-
-  if (r.member.email) {
-    await emitEvent({
-      db,
-      eventType: EVENT_TYPES.RACE_CHECKED_IN,
-      contactEmail: r.member.email,
-      contactId: r.member.contact_id || null,
-      locationId: r.locationId,
-      sourceType: 'race_registration',
-      sourceId: r.registrationId,
-      metadata: { event_id: params.id, team_member_id: r.member.id, via: 'host' },
-    })
-  }
-  return NextResponse.json({ success: true, data: { checked_in: true } })
+  return NextResponse.json({ success: true, data: checkinAnswer(r, written) })
 })
 
-export const DELETE = withHostAuth(async ({ host, db, request, params }) => {
+export const DELETE = withHostAuth(async ({ session, host, db, request, params }) => {
+  if (session.impersonatedBy) return viewAs()
   const url = new URL(request.url)
   const memberId = url.searchParams.get('team_member_id') || ''
   const registrationId = url.searchParams.get('race_registration_id') || ''
