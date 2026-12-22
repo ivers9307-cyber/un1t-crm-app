@@ -263,6 +263,7 @@ export async function withFreshToken(locationId, options = {}) {
 
   let accessToken = conn.access_token
   let refreshToken = conn.refresh_token
+  let freshConn = conn
   if (needsRefresh) {
     const refreshed = await refreshAccessToken(conn.refresh_token)
     accessToken = refreshed.access_token
@@ -277,6 +278,9 @@ export async function withFreshToken(locationId, options = {}) {
       })
       .eq('id', conn.id)
     if (upErr) throw new XeroError(`Failed to persist refreshed Xero token: ${upErr.message}`)
+    // XEROHONEST.1 — a caller reads the token off `conn` too (listConnectedTenants),
+    // so it must hold the one just issued, not the expired one that was loaded.
+    freshConn = { ...conn, access_token: accessToken, refresh_token: refreshToken, expires_at: newExpiresAt }
   }
 
   // Authenticated fetch helper. `path` is appended to XERO_API_BASE
@@ -348,5 +352,5 @@ export async function withFreshToken(locationId, options = {}) {
     return json
   }
 
-  return { conn, xfetch }
+  return { conn: freshConn, xfetch }
 }
