@@ -468,3 +468,18 @@ describe('GET /api/locations/[id]/channels — can_edit_agent (MIANITS)', () => 
     expect(await flagFor(STAFF_A_HEAD_COACH_B, LOC_B)).toBe(false)
   })
 })
+
+// IGQUIET.1 — graph.instagram.com cannot read a Facebook token.
+describe('POST /api/locations/[id]/channels: a Facebook token for Instagram', () => {
+  it('is refused with where to get the right one, writing nothing and never echoing it', async () => {
+    const db = makeDb()
+    createServerClient.mockReturnValue(db)
+    getCurrentUser.mockResolvedValue(MANAGER_A)
+    const res = await POST(post(LOC_A, { ...VALID, access_token: ' EAAsynthetic987654 ' }), props(LOC_A))
+    expect(res.status).toBe(400)
+    const text = await res.text()
+    expect(JSON.parse(text)).toMatchObject({ success: false, code: 'wrong_token_kind' })
+    expect(text).not.toContain('synthetic987654')
+    expect(db.writes).toEqual([])
+  })
+})
