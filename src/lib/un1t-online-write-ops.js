@@ -674,7 +674,16 @@ async function lateWindowOf(db, writer, { locationId, contactId, un1tUserId, boo
 export async function readClassCoaches(writer, eventId) {
   const row = await writer.read(`/events/${encodeURIComponent(eventId)}`)
   const coachIds = coachIdsOf(row)
-  if (!coachIds || !sameIdText(row.id, eventId) || !sameIdText(row.studio_id, writer.studioId)) return null
+  const idMatches = sameIdText(row?.id, eventId)
+  const studioMatches = sameIdText(row?.studio_id, writer.studioId)
+  if (!coachIds || !idMatches || !studioMatches) {
+    // Field names only: the values hold members' and coaches' details.
+    logWarn(LOG_MODULE, 'class answer not usable', {
+      locationId: writer.locationId, eventId, idMatches, studioMatches,
+      coachList: Array.isArray(row?.coaches), fields: isObj(row) ? Object.keys(row) : typeof row,
+    })
+    return null
+  }
   return { coachIds, startsAt: typeof row.start_time === 'string' ? row.start_time : null, status: statusOf(row) }
 }
 

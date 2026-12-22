@@ -122,15 +122,18 @@ export async function syncClassCoaches(db, locationId, deps = {}) {
       break
     }
     let live
+    let why = 'unreadable'
     try {
       live = await readClassCoaches(writer, row.event_id)
     } catch (err) {
       if (err instanceof Un1tWriteRefused) return stopFor(err.code, err.result?.retryable)
-      live = null
+      // The reason, never the message: it is all that says what to fix.
+      why = String(err?.code ?? (err?.status ? `http_${err.status}` : err?.name ?? why))
+      logWarn(LOG_MODULE, 'class could not be read', { locationId, eventId: row.event_id, code: why, status: err?.status ?? null })
     }
     if (!live) {
       out.failed++
-      await save(row.event_id, { last_code: 'unreadable' })
+      await save(row.event_id, { last_code: why })
       continue
     }
     // Moved or cancelled since the CRM last read the timetable: the roster was

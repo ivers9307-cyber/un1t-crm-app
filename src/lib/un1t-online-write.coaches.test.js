@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('./log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
 vi.mock('./error-events', () => ({ recordErrorEvent: vi.fn(async () => {}) }))
 
+import { logWarn } from './log'
 import { createUn1tWriter, _resetUn1tWriteStateForTests } from './un1t-online-write.js'
 import { setClassCoaches, readClassCoaches } from './un1t-online-write-ops.js'
 import { judgeUn1tWrite, REQUIRED_PERMISSIONS } from './un1t-online-write-judge.js'
@@ -79,6 +80,14 @@ describe('readClassCoaches', () => {
   it('returns the coach ids, start and status, and no personal detail', async () => {
     const t = await setup({ [GET]: [ok(event([A]))] })
     expect(await readClassCoaches(t.writer, EVENT)).toEqual({ coachIds: [A], startsAt: '2026-12-24T09:00:00.000Z', status: 'scheduled' })
+  })
+  it('says in the log which part of an answer it could not use, and nothing personal', async () => {
+    const t = await setup({ [GET]: [ok(event([A], { studio_id: undefined }))] })
+    await readClassCoaches(t.writer, EVENT)
+    expect(logWarn).toHaveBeenCalledTimes(1)
+    const said = JSON.stringify(logWarn.mock.calls[0])
+    expect(logWarn.mock.calls[0][2]).toMatchObject({ idMatches: true, studioMatches: false, coachList: true })
+    expect(said).not.toMatch(/example\.test/)
   })
   it('is null when the answer is another class, another studio, or names no coach list', async () => {
     for (const over of [{ id: 'other' }, { studio_id: 'other' }, { coaches: undefined }]) {
