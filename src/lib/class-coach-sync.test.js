@@ -18,10 +18,10 @@ const live = (n, coachIds, over = {}) => ok({ id: EV(n), studio_id: STUDIO, stat
 const LINKS = [{ location_id: LOC, profile_id: 'p1', un1t_user_id: A }, { location_id: LOC, profile_id: 'p2', un1t_user_id: B }]
 const saved = (over) => ({ location_id: LOC, un1t_event_id: EV(1), coach_ids: null, pending_ids: null, manual: false, last_code: null, checked_at: '2026-12-22T09:45:00Z', ...over })
 
-async function run({ rows = [row()], routes = {}, states = [], on = true, perms = [...ALL_PERMS, 'events:read', 'events:update'], ...dbOpts } = {}) {
+async function run({ rows = [row()], routes = {}, states = [], links = LINKS, on = true, perms = [...ALL_PERMS, 'events:read', 'events:update'], ...dbOpts } = {}) {
   const made = makeDb({
     settings: { un1t_online: { writes_enabled: true, class_coaches_enabled: on } },
-    tables: { un1t_coach_links: LINKS, un1t_class_coaches: states },
+    tables: { un1t_coach_links: links, un1t_class_coaches: states },
     ...dbOpts,
   })
   const fetchImpl = makeFetch({ 'GET /api-token': [selfRes(perms)], ...routes })
@@ -136,5 +136,38 @@ describe('syncClassCoaches', () => {
     expect((await run({ rows: { rows: null, error: { message: 'x' } } })).out).toMatchObject({ ok: false, reason: 'read_failed' })
     expect((await run({ fail: { 'un1t_coach_links.select': { code: 'X' } } })).out).toMatchObject({ ok: false, reason: 'read_failed' })
     expect((await run({ perms: ALL_PERMS })).out).toMatchObject({ ok: false, reason: 'UN1T_PERMISSION_MISSING' })
+  })
+
+  // CLASSCOACH.3
+  describe('matching by name', () => {
+    const NEW = [row(1, { coaches: [{ profile_id: 'p3', name: 'Alex Example' }] })]
+    const LIST = ok([{ id: A, first_name: 'ALEX', last_name: 'Example ', status: 'active' }])
+    const writes = { [`GET /events/${EV(1)}`]: [live(1, [])], [`PATCH /events/${EV(1)}`]: [live(1, [A])] }
+
+    it('matches a new coach with the same name and fills their class in the same run', async () => {
+      const t = await run({ rows: NEW, links: [], routes: { 'GET /users/coaches': [LIST], ...writes } })
+      expect(t.out).toMatchObject({ ok: true, set: 1, matched: 1 })
+      expect(t.store.un1t_coach_links).toEqual([expect.objectContaining({ location_id: LOC, profile_id: 'p3', un1t_user_id: A })])
+    })
+
+    it('never overrides "Not a coach there", and does not ask un1t.online', async () => {
+      const t = await run({ rows: NEW, links: [{ location_id: LOC, profile_id: 'p3', un1t_user_id: null }] })
+      expect(t.fetchImpl.calls).toEqual([])
+      expect(t.store.un1t_coach_links[0].un1t_user_id).toBeNull()
+    })
+
+    it('does not list coaches when everyone rostered is matched', async () => {
+      const t = await run({ routes: writes })
+      expect(t.fetchImpl.calls.some((c) => c.path?.includes('/users/coaches') || c.url?.includes('/users/coaches'))).toBe(false)
+      expect(t.out.set).toBe(1)
+    })
+
+    it('a list that cannot be read, or a match that cannot be saved, still fills the matched classes', async () => {
+      const rows = [row(1), row(2, { coaches: NEW[0].coaches })]
+      const unread = await run({ rows, routes: { 'GET /users/coaches': [res(500, {}), res(500, {}), res(500, {}), res(500, {})], ...writes } })
+      expect(unread.out).toMatchObject({ ok: true, set: 1, matched: 0 })
+      const unsaved = await run({ rows, links: [LINKS[0]], routes: { 'GET /users/coaches': [ok([{ id: B, name: 'Alex Example' }])], ...writes }, fail: { 'un1t_coach_links.upsert': { code: '23505' } } })
+      expect(unsaved.out).toMatchObject({ ok: true, set: 1, matched: 0 })
+    })
   })
 })
