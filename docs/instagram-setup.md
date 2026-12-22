@@ -18,8 +18,9 @@ Console: developers.facebook.com → app **UN1T communications platform** → In
    IG account to be Professional; no Facebook Page or Business-portfolio ownership needed.
 2. **Webhook Subscription toggle ON** for the account row (already on).
 3. **Phone step — allow message access**: IG app → Settings → Messages and story replies →
-   Message controls → **Connected tools → Allow access to messages: ON**. Without this,
-   webhooks silently never deliver.
+   Message controls → **Connected tools → Allow access to messages: ON** (Meta's documented
+   path). Not every version of the app shows it there (it could not be found on 22 Dec 2026,
+   and messages still arrived), so send a test message before hunting for it.
 4. **Configure webhooks** (section "3. Configure webhooks" on the same page): callback URL
    `https://crm.un1tdublin.com/api/webhooks/instagram`, verify token = the value of
    **`INSTAGRAM_WEBHOOK_VERIFY_TOKEN`** (set it in Vercel first — any random string, e.g.
@@ -32,7 +33,9 @@ Console: developers.facebook.com → app **UN1T communications platform** → In
      without this env var every IG webhook is rejected with an invalid signature.
 6. **Generate the token**: "Generate token" next to the account row → log in as the IG
    account → copy the Instagram User token (long-lived, ~60 days). No never-expire option
-   exists on this flavor — the weekly cron keeps it rolled from here on.
+   exists on this flavor — the weekly cron keeps it rolled from here on. It starts with `IG`
+   (`IGAA`, `IGAF`…); one starting `EAA` is a Facebook token and the CRM refuses it. If the
+   Instagram login window is stuck on its cookie question, use another browser.
 
 ## Connect in the CRM
 
@@ -89,6 +92,18 @@ implemented):
    data-handling answers already backed by the public authority-requests policy.
 3. On approval: general-public DMs flow. Announce internally; watch the first week's volume.
 4. Optional later flip: the Mia toggle → she goes live on IG.
+
+## Messages stopped arriving
+
+Incoming messages come by webhook and do not use the token, so a new token does not bring them
+back. The daily connection check flags the studio after 5 days without one and emails the
+organisation's ops alert addresses (Settings → Usage), then weekly.
+
+1. Send the gym a test message from another Instagram account.
+2. If it does not arrive: on the API-setup page, section 2, switch the account's **Webhook
+   Subscription** off and on, **even if it already says On**. That is what restored delivery on
+   22 Dec 2026 after seven weeks of nothing.
+3. Send another test message. Ones sent while it was broken stay in the Instagram app only.
 
 ## Known limitations (accepted)
 

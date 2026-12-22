@@ -225,3 +225,25 @@ describe('ConnectionsSection — Mia per-channel switch is owner-only (MIANITS)'
     expect(JSON.parse(calls('PATCH')[0][1].body).agent_enabled).toBe(true)
   })
 })
+
+// IGQUIET.1 — a saved token used to read Connected whatever the row said.
+describe('ConnectionsSection: a problem on the connection', () => {
+  it.each([['error', 'Error'], ['action_needed', 'Action needed']])('status %s shows %s and the reason', async (status, label) => {
+    mockFetch({ gets: [ok([{ ...LIVE_IG, status, last_error: 'The reason' }])] })
+    render(<ConnectionsSection locationId={LOC} embedded />)
+    expect(await screen.findByText(label)).toBeTruthy()
+    expect(screen.getByText('The reason')).toBeTruthy()
+    expect(screen.queryByText('Connected')).toBeNull()
+  })
+
+  it('a refused token shows why and keeps what was typed', async () => {
+    mockFetch({ gets: [ok([LIVE_IG])], patch: reply(400, { success: false, code: 'wrong_token_kind', error: 'That is a Facebook token' }) })
+    render(<ConnectionsSection locationId={LOC} embedded />)
+    const button = await screen.findByRole('button', { name: 'Update Instagram' })
+    const input = screen.getByText('Instagram access token', { exact: false }).parentElement.querySelector('input')
+    fireEvent.change(input, { target: { value: 'EAAsynthetic' } })
+    fireEvent.click(button)
+    expect(await screen.findByText('That is a Facebook token')).toBeTruthy()
+    expect(input.value).toBe('EAAsynthetic')
+  })
+})
