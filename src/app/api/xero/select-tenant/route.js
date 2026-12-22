@@ -152,6 +152,8 @@ export async function POST(request) {
       // this connection.
       accounts_last_synced_at: null,
       contacts_last_synced_at: null,
+      // And the last try, or the new org's contact list waits up to a day.
+      contacts_sync_tried_at: null,
       tax_rates_last_synced_at: null,
     })
     .eq('location_id', locationId)
