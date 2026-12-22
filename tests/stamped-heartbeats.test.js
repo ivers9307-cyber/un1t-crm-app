@@ -26,7 +26,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { codeOf } from './helpers/js-code.js'
-import { STAMPED_HEARTBEATS } from '../src/lib/stamped-heartbeats.js'
+import { PAUSED_CRONS, STAMPED_HEARTBEATS } from '../src/lib/stamped-heartbeats.js'
 
 const root = path.resolve(import.meta.dirname, '..')
 const SRC = path.join(root, 'src')
@@ -257,10 +257,11 @@ describe('shapes the scan reads, or refuses', () => {
 })
 
 describe('STAMPED_HEARTBEATS', () => {
-  it('is exactly what the code stamps, less the routes that never stamp', () => {
+  it('is exactly what the code stamps, less the routes that never stamp and the paused crons', () => {
     const listed = new Set(STAMPED_HEARTBEATS)
-    const add = [...stamped.keys()].filter((n) => !(n in NEVER_STAMPED) && !listed.has(n)).sort()
-    const remove = STAMPED_HEARTBEATS.filter((n) => !stamped.has(n) || n in NEVER_STAMPED)
+    const paused = new Set(PAUSED_CRONS)
+    const add = [...stamped.keys()].filter((n) => !(n in NEVER_STAMPED) && !paused.has(n) && !listed.has(n)).sort()
+    const remove = STAMPED_HEARTBEATS.filter((n) => !stamped.has(n) || n in NEVER_STAMPED || paused.has(n))
     expect({ add, remove }, "add a new cron's row name to src/lib/stamped-heartbeats.js, and take a retired one off; a name to add that is no cron_heartbeats row is some other heartbeat: key the scan read, so rename that key").toEqual({ add: [], remove: [] })
   })
 
@@ -283,5 +284,23 @@ describe('STAMPED_HEARTBEATS', () => {
       expect(scheduledPaths, `${name} is scheduled now: seed its row, stamp it and list it`).not.toContain(`/api/cron/${name}`)
       expect(STAMPED_HEARTBEATS).not.toContain(name)
     }
+  })
+})
+
+// CRONPAUSE.1 — a paused cron keeps its route and loses its schedule and its row.
+describe('PAUSED_CRONS', () => {
+  it('is frozen and sorted, with no duplicates', () => {
+    expect(Object.isFrozen(PAUSED_CRONS)).toBe(true)
+    expect([...PAUSED_CRONS]).toEqual([...new Set(PAUSED_CRONS)].sort())
+  })
+
+  it('names only crons that still have a route that stamps them', () => {
+    const gone = PAUSED_CRONS.filter((name) => !stamped.get(name)?.has(`src/app/api/cron/${name}/route.js`))
+    expect(gone, 'a cron whose route is deleted comes off PAUSED_CRONS').toEqual([])
+  })
+
+  it('names no scheduled cron', () => {
+    const running = PAUSED_CRONS.filter((name) => scheduledPaths.includes(`/api/cron/${name}`))
+    expect(running, 'scheduled again: move the name to STAMPED_HEARTBEATS and seed its cron_heartbeats row').toEqual([])
   })
 })
