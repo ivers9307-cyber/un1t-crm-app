@@ -125,6 +125,8 @@ const BASE_SCHEMA = `
     contacts_sync_error text, car_sales_account_code text, tax_rates_last_synced_at timestamptz,
     tax_rates_sync_error text
   );
+  -- mig 927 reads this table to put back the last real contact sync.
+  CREATE TABLE public.xero_contacts (id uuid PRIMARY KEY, location_id uuid, last_synced_at timestamptz);
   CREATE TABLE public.contact_external_integrations (
     id uuid PRIMARY KEY, contact_id uuid, provider text, external_athlete_id text, access_token text,
     refresh_token text, expires_at timestamptz, scopes text, auto_export_enabled boolean DEFAULT true,

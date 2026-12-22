@@ -6,8 +6,10 @@
 //   refreshStaleSupplierList  The CRM's copy of a studio's Xero contacts was
 //     only refreshed by hand, and went months stale. Once a day per connected
 //     studio it is pulled again. One studio per call, claimed by a
-//     compare-and-set on contacts_last_synced_at: two overlapping pulls would
-//     each sweep the other's rows as stale and empty the list.
+//     compare-and-set on contacts_sync_tried_at: two overlapping pulls would
+//     each sweep the other's rows as stale and empty the list. The claim is a
+//     TRY, never a sync: only pullContacts stamps contacts_last_synced_at, once
+//     the list is really in (XEROHONEST.1).
 //
 //   rematchUnmatchedSuppliers  A row flagged "New supplier" or "No VAT rate" is
 //     looked at again when something that could clear it has changed since it
@@ -26,6 +28,12 @@ import { recheckInvoiceRow } from '@/lib/invoices-queue/prepare'
 const MODULE = 'supplier-refresh'
 export const SUPPLIER_LIST_MAX_AGE_MS = 24 * 60 * 60 * 1000
 export const REMATCH_LIMIT = 25
+
+/**
+ * When a studio's list was last pulled or last tried, whichever is later (0: never).
+ * @param {{ contacts_last_synced_at: string|null, contacts_sync_tried_at: string|null }} c
+ */
+const lastLookMs = (c) => Math.max(Date.parse(c.contacts_last_synced_at || '') || 0, Date.parse(c.contacts_sync_tried_at || '') || 0)
 // The reasons a later look can clear without a person: the supplier may now be
 // matched, and (VATRATE.1) the VAT rate may now be derived.
 const RECHECKED_REASONS = ['new_supplier', 'no_vat_rate']
@@ -47,25 +55,25 @@ export async function refreshStaleSupplierList(db, deps = {}) {
     const cutoff = now.getTime() - SUPPLIER_LIST_MAX_AGE_MS
     const { data, error } = await db
       .from('xero_connections')
-      .select('location_id, contacts_last_synced_at')
+      .select('location_id, contacts_last_synced_at, contacts_sync_tried_at')
       .order('location_id', { ascending: true })
     if (error || !Array.isArray(data)) return { refreshed: null }
 
     const stale = data
-      .filter((c) => c.location_id && (!c.contacts_last_synced_at || Date.parse(c.contacts_last_synced_at) < cutoff))
-      // Never-synced first, then the oldest.
-      .sort((a, b) => (Date.parse(a.contacts_last_synced_at || '') || 0) - (Date.parse(b.contacts_last_synced_at || '') || 0))
+      .filter((c) => c.location_id && lastLookMs(c) < cutoff)
+      // Never looked at first, then the oldest.
+      .sort((a, b) => lastLookMs(a) - lastLookMs(b))
     const target = stale[0]
     if (!target) return { refreshed: null }
 
     // Claim: only the tick that moves the stamp off the value it read pulls.
     let claim = db
       .from('xero_connections')
-      .update({ contacts_last_synced_at: now.toISOString() })
+      .update({ contacts_sync_tried_at: now.toISOString() })
       .eq('location_id', target.location_id)
-    claim = target.contacts_last_synced_at
-      ? claim.eq('contacts_last_synced_at', target.contacts_last_synced_at)
-      : claim.is('contacts_last_synced_at', null)
+    claim = target.contacts_sync_tried_at
+      ? claim.eq('contacts_sync_tried_at', target.contacts_sync_tried_at)
+      : claim.is('contacts_sync_tried_at', null)
     const { data: claimed, error: claimErr } = await claim.select('location_id')
     if (claimErr || !Array.isArray(claimed) || claimed.length === 0) return { refreshed: null }
 
@@ -73,7 +81,7 @@ export async function refreshStaleSupplierList(db, deps = {}) {
       await (deps.pull || pullContacts)(target.location_id)
       return { refreshed: target.location_id }
     } catch (e) {
-      // The stamp stays, so a broken connection is tried once a day, not every tick.
+      // The try stays stamped, so a broken connection is tried once a day, not every tick.
       logWarn(MODULE, 'could not refresh the Xero contact list', { location_id: target.location_id, error: messageOf(e) })
       return { refreshed: null }
     }
