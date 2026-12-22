@@ -62,6 +62,20 @@ describe('proactive compose paths send an explicit effort', () => {
     expect(bodyOfLastCall().output_config).toEqual({ effort: 'low' })
   })
 
+  // MIATRACE.1 — neither path's prompt is read again an hour later: a sweep's
+  // next nudge follows within minutes or not at all (18 of 22 cache reads in
+  // 60 days came inside five minutes), so the one-hour write price bought
+  // nothing. Both ask for the five-minute cache.
+  it('both paths write the five-minute cache, not the one-hour one', async () => {
+    await composeFollowupText({
+      location: LOCATION, settings: SETTINGS, historyRows: [],
+      instruction: 'x', companyName: 'UN1T', knowledge: [],
+    })
+    expect(bodyOfLastCall().system[0].cache_control).toEqual({ type: 'ephemeral' })
+    await composeSuggestionText(LOCATION, SETTINGS, [], 'x', 'UN1T', undefined)
+    expect(bodyOfLastCall().system[0].cache_control).toEqual({ type: 'ephemeral' })
+  })
+
   // MIA-SONNET5 — the cap moved 300 → 600 on both paths: Sonnet 5's tokenizer
   // adds ~31% and adaptive thinking shares the same ceiling, and a truncated
   // nudge would go out as a real customer message.
