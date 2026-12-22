@@ -45,6 +45,7 @@ import {
   resolveAgentEffort,
   AGENT_MESSAGE_SOURCE,
   defaultHoldingMessage,
+  defaultAttachmentHoldingMessage,
   DEFAULT_NO_CREDITS_HANDOFF_TEXT,
   DEFAULT_ACCOUNT_CONFLICT_HANDOFF_TEXT,
   resolveAutoVerify,
@@ -95,12 +96,25 @@ import { agentReplyPatch, handoffRequestPatch } from '@/lib/inbox-state'
 import { withActionOutcome, actionOutcome } from './action-status'
 import { openRequestsBlockFor } from './open-requests'
 import { mayDropDraft } from './draft-drop'
+import { createPrefixWatch } from './thinking-prefix'
 
-// MIA-SONNET5 — Claude Sonnet 5. Reaches previous Opus-tier quality on
-// agentic work, and Mia was unusually cheap to migrate: she never sent
-// temperature/top_p (which Sonnet 5 rejects) and never used assistant
-// prefills, so the request shape carried over unchanged.
-// AIMODELS.1 — the name itself lives in @/lib/ai-models (MODEL_FOR.mia).
+// The model the turn runs on. AIMODELS.1: the name itself lives in
+// @/lib/ai-models (MODEL_FOR.mia), and that one line is the whole of a model
+// change PROVIDED the requests below hold nothing the new model refuses.
+// agent-model.test.js checks that against the list for every file that sends
+// this model.
+//
+// MIAMODEL.1 moved it from Claude Sonnet 5 to Claude Sonnet 5.5. Same prices
+// and the same token counts (cache reads cost half). What the move needed:
+//   - nothing in the request: she never sent a sampling parameter, a forced
+//     tool choice or thinking switched off, the three shapes it refuses;
+//   - the answer limits below raised, because it thinks briefly before most
+//     replies and that thinking is counted inside the limit;
+//   - thinking-prefix.js, because it ties a thinking block to the prompt and
+//     tools it was made under, and a turn here can change both part-way.
+// Text she writes between tool calls can now come back as an empty thinking
+// block where it used to be a text block. Nothing reads it: only the text of
+// the final answer is sent.
 export const AGENT_MODEL = MODEL_FOR.mia
 
 // Sonnet 5 runs ADAPTIVE thinking when `thinking` is omitted, where Sonnet 4.6
@@ -272,15 +286,16 @@ const MODEL_RETRY_AFTER_CAP_MS = 5_000
 // before handing off rather than sending a cut-off (possibly sentinel-
 // splitting) reply.
 //
-// MIA-SONNET5 — doubled from 600/1000. Two independent reasons, both measured
-// rather than guessed: Sonnet 5's tokenizer produces ~31% more tokens for the
-// same text (9,059 → 11,907 on Mia's real prefix), so a 4.6-tuned ceiling is
-// tighter than it looks; and max_tokens now also has to cover adaptive
-// thinking, which is cheap here but not free at higher effort. A typical turn
-// measures 60-115 output tokens, so this is ~10x headroom — the cap exists to
-// stop a runaway, not to shape the reply (the prompt does that).
-export const MODEL_MAX_TOKENS = 1200
-const MODEL_MAX_TOKENS_RETRY = 2400
+// MIAMODEL.1 — 3000/6000, from 1200/2400. The limit covers the model's
+// thinking as well as the reply, and from `medium` effort up Claude Sonnet
+// 5.5 thinks briefly before almost every reply. At 1200 a turn that reasoned
+// about a re-listed timetable could be cut before it had written a word, and
+// a cut answer is never sent: it costs a second call, then a handoff. The
+// reply itself is still 60 to 115 tokens; the limit exists to stop a runaway,
+// not to shape the reply (the prompt does that). It is not raised further
+// because one call has MODEL_TIMEOUT_MS to finish in.
+export const MODEL_MAX_TOKENS = 3000
+const MODEL_MAX_TOKENS_RETRY = 6000
 // Cost/abuse ceilings (operator-overridable via settings.customer_agent.limits).
 const DEFAULT_LIMITS = { convHour: 20, locDay: 500 }
 
@@ -1295,10 +1310,16 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
       // Per-tool throw counter: one bad call is recoverable, the same tool
       // failing twice in a turn is not.
       const toolThrows = new Map()
+      // MIAMODEL.1 — a thinking block may go back only under the prompt and
+      // tools it was made under. A verify or a studio choice re-plans the
+      // turn; the watch then leaves the earlier thinking out of the request.
+      const prefixWatch = createPrefixWatch()
       while (iterations-- > 0 && !done) {
         // MIAHATCH.2 — the block this request sends (a verify mid-turn can
         // change it for the next iteration; the last one sent wins).
         trace.toolBlock = plan.block
+        const tools = toolsForPlan(plan, { bookingFlow: toolCtx.bookingFlow?.offered === true })
+        prefixWatch.beforeRequest({ system, tools, messages })
         // SAAS4-M1 — metered via the shared wrapper (source: mia_auto_reply);
         // each tool-loop iteration is one API call and one usage event.
         const callStartedMs = Date.now()
@@ -1312,7 +1333,7 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
               output_config: { effort: agentEffort },
               system,
               messages,
-              tools: toolsForPlan(plan, { bookingFlow: toolCtx.bookingFlow?.offered === true }),
+              tools,
             },
             { apiKey, locationId, source: 'mia_auto_reply' },
             {
@@ -2267,7 +2288,11 @@ async function softHandoff(db, adapter, { conversationId, locationId, recipient,
   if (!owesHolding && !owesStaffAlert) {
     return { handled: false, reason: 'soft_handoff_debounced' }
   }
-  const holding = (settings?.holding_message || '').trim() || defaultHoldingMessage(brand)
+  // MIACARE.1 — something she could not open gets its own sentence: the
+  // general one reads as if the picture had been seen.
+  const holding = reason === 'unsupported_type'
+    ? ((settings?.attachment_holding_message || '').trim() || defaultAttachmentHoldingMessage(brand))
+    : ((settings?.holding_message || '').trim() || defaultHoldingMessage(brand))
   const now = new Date().toISOString()
   const voicedHolding = owesHolding && voice && typeof adapter.sendVoice === 'function'
     ? await sendVoiceReply(db, adapter, { conversationId, locationId, recipient, contactId, connection, settings, text: holding, kind: 'handoff', trace: voice.trace, voiceLocationId: voice.voiceLocationId || null, holding: true, stamp: { agent_last_reply_at: true } })

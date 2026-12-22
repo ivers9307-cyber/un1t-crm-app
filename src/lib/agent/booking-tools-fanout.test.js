@@ -18,12 +18,16 @@ vi.mock('@/lib/glofox', async (importOriginal) => ({
   glofoxCredentialsForLocation: vi.fn(async () => ({ branchId: 'b', apiKey: 'k', apiToken: 't' })),
   missingGlofoxCredentialsForLocation: vi.fn(() => []),
   fetchUserBookingsResult: vi.fn(),
+  // MIACARE.1: the timetable read behind a completed cancellation. Unreadable
+  // unless a test says otherwise, so every older test's answer is unchanged.
+  fetchUpcomingEvents: vi.fn(async () => ({ ok: false, events: [] })),
   cancelBooking: vi.fn(async () => ({ ok: true, status: 200, body: {} })),
 }))
 vi.mock('./approval-notify', () => ({ notifyAgentApprovalRequest: vi.fn(async () => {}) }))
 
 import * as glofox from '@/lib/glofox'
 import { executeBookingTool, NOT_READ_BACK_NOTE } from './booking-tools'
+import { REBOOK_NOTE } from './rebook-options'
 
 const BOOKING_ID = '64bb00000000000000000001'
 const OTHER_BOOKING_ID = '64bb00000000000000000002'
@@ -115,6 +119,7 @@ beforeEach(() => {
   glofox.glofoxCredentialsForLocation.mockResolvedValue({ branchId: 'b', apiKey: 'k', apiToken: 't' })
   glofox.missingGlofoxCredentialsForLocation.mockReturnValue([])
   glofox.cancelBooking.mockResolvedValue({ ok: true, status: 200, body: {} })
+  glofox.fetchUpcomingEvents.mockResolvedValue({ ok: false, events: [] })
 })
 
 describe('list_my_upcoming_bookings fans out across every linked account', () => {
@@ -577,5 +582,107 @@ describe('MIARESULT.1: cancel_class_booking names the class from the booking row
       cancelled: true, class_name: 'SWEAT45', class_time: 'Mon 15 Jun, 18:00', read_back: false, message: NOT_READ_BACK_NOTE,
     })
     expect(glofox.cancelBooking).toHaveBeenCalled()
+  })
+})
+
+// MIACARE.1 — a cancellation that went through carries the next sessions of
+// the same class, read from the timetable after the cancel. The read is best
+// effort: nothing about it can change whether, or how, the cancel is reported.
+describe('MIACARE.1: a completed cancellation carries the next sessions of the same class', () => {
+  // Sunday 14 June 2026, 07:15 in Dublin; the turn is the day before.
+  const START_SEC = Date.parse('2026-06-14T06:15:00Z') / 1000
+  const NOW_MS = Date.parse('2026-06-13T09:00:00Z')
+  const EVENT_ID = '64ee00000000000000000001'
+  const ev = (id, name, startIso, extra = {}) => ({ _id: id, name, time_start: Date.parse(startIso) / 1000, size: 20, booked: 5, ...extra })
+  const WEEK = [
+    ev(EVENT_ID, 'SWEAT45', '2026-06-14T06:15:00Z'),
+    ev('64ee00000000000000000002', 'LIFT45', '2026-06-14T08:00:00Z'),
+    ev('64ee00000000000000000003', 'SWEAT45', '2026-06-15T17:00:00Z', { booked: 20 }),
+    ev('64ee00000000000000000004', 'SWEAT45', '2026-06-16T06:15:00Z'),
+    ev('64ee00000000000000000005', 'Sweat45', '2026-06-17T17:00:00Z'),
+    ev('64ee00000000000000000006', 'SWEAT45', '2026-06-18T06:15:00Z'),
+  ]
+  const held = (row = {}) => bookingsByMember({
+    'gf-1': { ok: true, bookings: [{ _id: BOOKING_ID, status: 'BOOKED', event_name: 'SWEAT45', time_start: START_SEC, model_id: EVENT_ID, ...row }] },
+    'gf-2': { ok: true, bookings: [] },
+  })
+  const turn = (mode = 'auto') => ({
+    ...ctx(stubDb([], { contacts: TWIN_GROUP })), settings: { booking_mode: mode }, nowMs: NOW_MS, zone: 'Europe/Dublin',
+  })
+  const DONE = { cancelled: true, class_name: 'SWEAT45', class_time: 'Sun 14 Jun, 07:15', day: 'tomorrow' }
+  const cancel = (mode) => executeBookingTool('cancel_class_booking', { booking_id: BOOKING_ID, class_name: 'SWEAT45' }, turn(mode))
+
+  it('the next two with space, never the one cancelled, a full one or another class', async () => {
+    held()
+    glofox.fetchUpcomingEvents.mockResolvedValue({ ok: true, events: WEEK })
+    const res = await cancel()
+
+    expect(res).toMatchObject(DONE)
+    expect(res.other_sessions.note).toBe(REBOOK_NOTE)
+    expect(res.other_sessions.classes.map((c) => [c.event_id, c.name, c.time])).toEqual([
+      ['64ee00000000000000000004', 'SWEAT45', 'Tue 16 Jun, 07:15'],
+      ['64ee00000000000000000005', 'Sweat45', 'Wed 17 Jun, 18:00'],
+    ])
+    // Each row is one the booking tool takes as it is.
+    expect(res.other_sessions.classes[0]).toMatchObject({ starts_at: '2026-06-16T06:15:00.000Z', full: false })
+  })
+
+  it('reads the timetable once, after the cancel, for the seven days the class list covers', async () => {
+    held()
+    const order = []
+    glofox.cancelBooking.mockImplementation(async () => { order.push('cancel'); return { ok: true, status: 200, body: {} } })
+    glofox.fetchUpcomingEvents.mockImplementation(async () => { order.push('timetable'); return { ok: true, events: WEEK } })
+    await cancel()
+
+    expect(order).toEqual(['cancel', 'timetable'])
+    const [, window] = glofox.fetchUpcomingEvents.mock.calls[0]
+    expect(window.start).toBe(Math.floor(NOW_MS / 1000))
+    expect(window.end - window.start).toBe(7 * 86400)
+  })
+
+  it('a timetable that cannot be read leaves the answer exactly as it was', async () => {
+    held()
+    glofox.fetchUpcomingEvents.mockResolvedValue({ ok: false, events: [] })
+    expect(await cancel()).toEqual(DONE)
+    glofox.fetchUpcomingEvents.mockRejectedValue(new Error('timetable down'))
+    expect(await cancel()).toEqual(DONE)
+  })
+
+  it('no other session of that class: nothing is added', async () => {
+    held()
+    glofox.fetchUpcomingEvents.mockResolvedValue({ ok: true, events: WEEK.slice(0, 2) })
+    expect(await cancel()).toEqual(DONE)
+  })
+
+  it('a booking the read did not find: the timetable is not read and nothing is offered', async () => {
+    bookingsByMember({ 'gf-1': { ok: true, bookings: [] }, 'gf-2': { ok: true, bookings: [] } })
+    glofox.fetchUpcomingEvents.mockResolvedValue({ ok: true, events: WEEK })
+    const res = await cancel()
+
+    expect(res).toMatchObject({ cancelled: true, read_back: false })
+    expect(res).not.toHaveProperty('other_sessions')
+    expect(glofox.fetchUpcomingEvents).not.toHaveBeenCalled()
+  })
+
+  it('a booking row that does not say which session it is: nothing is offered', async () => {
+    held({ model_id: undefined })
+    glofox.fetchUpcomingEvents.mockResolvedValue({ ok: true, events: WEEK })
+    const res = await cancel()
+
+    expect(res).toEqual(DONE)
+  })
+
+  it('a cancellation that did not go through, or went to the team, reads no timetable', async () => {
+    held()
+    glofox.fetchUpcomingEvents.mockResolvedValue({ ok: true, events: WEEK })
+    glofox.cancelBooking.mockResolvedValue({ ok: false, status: 400, body: { message_code: 'TOO_LATE' } })
+    const refused = await cancel()
+    expect(refused).toMatchObject({ cancelled: false })
+    expect(refused).not.toHaveProperty('other_sessions')
+
+    const queued = await cancel('draft')
+    expect(queued).toMatchObject({ requested: true })
+    expect(queued).not.toHaveProperty('other_sessions')
+    expect(glofox.fetchUpcomingEvents).not.toHaveBeenCalled()
   })
 })
