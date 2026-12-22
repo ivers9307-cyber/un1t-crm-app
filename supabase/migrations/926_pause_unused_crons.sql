@@ -1,4 +1,4 @@
--- 926 — CRONPAUSE.1: sixteen crons nothing uses come off the schedule, and
+-- 926 — CRONPAUSE.1: fifteen crons nothing uses come off the schedule, and
 -- their heartbeat rows go with them.
 --
 -- Their vercel.json entries go in the same PR; their routes stay. A row left
@@ -25,7 +25,6 @@
 --   run-challenge-events           0 * * * *        86400    7200
 --   run-strava-exports             */2 * * * *        120      90
 --   strava-import                  */5 * * * *        300     600
---   sync-segment-memberships       */5 * * * *        300     600
 --   wallet-monthly-reset           10 5 * * *     2678400  259200
 --   wallet-overage-draws           10 3 * * *       86400   21600
 
@@ -45,7 +44,6 @@ DELETE FROM public.cron_heartbeats WHERE name IN (
   'run-challenge-events',
   'run-strava-exports',
   'strava-import',
-  'sync-segment-memberships',
   'wallet-monthly-reset',
   'wallet-overage-draws'
 );

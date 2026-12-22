@@ -106,6 +106,7 @@ export const STAMPED_HEARTBEATS = Object.freeze([
   'sweep-stale-push-tokens',
   'sync-class-knowledge',
   'sync-class-occurrences',
+  'sync-segment-memberships',
   'trial-checkout-abandoned-sweep',
   'trial-checkout-purchase-sweep',
   'trial-done-outreach',
@@ -139,7 +140,6 @@ export const PAUSED_CRONS = Object.freeze([
   'run-challenge-events',
   'run-strava-exports',
   'strava-import',
-  'sync-segment-memberships',
   'wallet-monthly-reset',
   'wallet-overage-draws',
 ])
