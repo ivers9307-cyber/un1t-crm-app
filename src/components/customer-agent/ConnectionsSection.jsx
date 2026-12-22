@@ -17,7 +17,7 @@ const IG_FIELDS = [
   { key: 'external_account_id', label: 'Instagram professional account ID', placeholder: '17841...', secret: false },
   { key: 'app_id', label: 'Instagram app ID', placeholder: '2691...', secret: false },
   { key: 'page_id', label: 'Facebook Page ID (not used by Instagram Login — leave blank)', placeholder: '', secret: false },
-  { key: 'access_token', label: 'Instagram access token (from the app dashboard / business login)', placeholder: 'IGAA...', secret: true },
+  { key: 'access_token', label: 'Instagram access token (from the app dashboard / business login)', placeholder: 'IG...', secret: true },
   { key: 'app_secret', label: 'Instagram app secret (also set as INSTAGRAM_APP_SECRET env)', placeholder: 'paste to set', secret: true },
 ]
 
@@ -160,6 +160,12 @@ export default function ConnectionsSection({ locationId, locationName, embedded 
 
   const inputCls = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text'
   const igLive = !!(igConn && igConn.has_access_token)
+  // A saved token is not proof it works: a problem on the row wins (IGQUIET.1).
+  const igProblem = igLive && (igConn.status === 'error' || igConn.status === 'action_needed')
+  const igChip = !igLive ? { text: 'Not connected', cls: 'bg-gray-100 text-gray-600' }
+    : igConn.status === 'error' ? { text: 'Error', cls: 'bg-red-500/10 text-red-700' }
+      : igProblem ? { text: 'Action needed', cls: 'bg-amber-500/10 text-amber-700' }
+        : { text: 'Connected', cls: 'bg-green-100 text-green-700' }
 
   const unknownCard = (
     <div className="border border-un1t-border rounded-md px-4 py-4">
@@ -178,14 +184,18 @@ export default function ConnectionsSection({ locationId, locationName, embedded 
         <div className="flex items-center justify-between mb-3">
           <div className="text-sm font-medium text-un1t-text">
             Instagram
-            <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${igLive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
-              {igLive ? 'Connected' : 'Not connected'}
+            <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${igChip.cls}`}>
+              {igChip.text}
             </span>
           </div>
           {igConn && (
             <button onClick={disconnectInstagram} className="text-xs text-red-600 hover:underline">Disconnect</button>
           )}
         </div>
+
+        {igProblem && igConn.last_error && (
+          <p className="text-sm text-un1t-text mb-3">{igConn.last_error}</p>
+        )}
 
         <p className="text-xs text-un1t-muted mb-3">
           Connect this studio&apos;s Instagram via the Instagram Login API: add the account under the

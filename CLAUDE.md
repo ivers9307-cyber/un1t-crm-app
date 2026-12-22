@@ -76,6 +76,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - Only Stillorgan is on Glofox; Hatch Street's members come from un1t.online.
 - A Glofox lookup is per studio but a contact's email is unique per organisation: resolve misses with `findGlofoxCrossoverContact`.
 - An id an inbound webhook finds its studio by (an Instagram account id, a Glofox branch id) is active at one studio only: a save that would give it a second holder answers 409, and a resolver that finds two routes the event to neither (`{ ambiguous: true }`).
+- An Instagram connection is judged by what its webhook delivers: the daily `connection-health` cron flags and emails after 5 days with no delivery (`instagram-quiet.js`; a CRM-sent reply never counts), and a Facebook token (`EAA`) is refused for Instagram on save.
 - A row keyed by a bare Glofox id (`glofox_invoices`, `glofox_services`) is written only through `writeGlofoxRowForStudio`; an InBody backfill takes its person from the server's own pending request, never from the bridge.
 - The CRM never reminds, rewards or pushes for un1t.online bookings (`crmMayActOnClassBooking`).
 - `/offers` sells through one rule, `offerRail()`; un1t.online purchases are recorded only by `sweepUn1tOfferPurchases`.
