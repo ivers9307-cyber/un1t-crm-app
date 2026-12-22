@@ -570,7 +570,7 @@ describe('the camera scanner', () => {
     view.unmount()
     expect(track.stop).toHaveBeenCalledTimes(3)
     const n = jsqr.decode.mock.calls.length
-    await vi.advanceTimersByTimeAsync(2_000)
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000) })
     expect(jsqr.decode.mock.calls.length).toBe(n)
   })
 
