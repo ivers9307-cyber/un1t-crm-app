@@ -152,7 +152,8 @@ describe('scan says when someone was already checked in', () => {
   it('a repeat scan answers already_checked_in, a first one does not', async () => {
     regs[SOLO] = soloRow({ status: 'confirmed', placed_into_registration_id: null })
     const first = await (await postScan(SOLO, SOLO_M)).json()
-    expect(first.data.already_checked_in).toBeUndefined()
+    // The scan route answers through the tap route's checkinAnswer: false, not absent.
+    expect(first.data.already_checked_in).toBe(false)
     db = fakeDb((q) => {
       if (q.table === 'race_registrations') return { data: regs[eqOf(q, 'id')] ?? null, error: null }
       if (q.table === 'race_checkins') return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } }
