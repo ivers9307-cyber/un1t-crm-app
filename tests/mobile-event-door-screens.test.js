@@ -42,6 +42,11 @@ describe('W18 — phone event check-in screens (wiring)', () => {
     expect(ROSTER).toMatch(/useStudioZone\(\)/)
   })
 
+  it('the scanner words a repeat with the first check-in time, in the studio zone', () => {
+    expect(SCAN).toMatch(/const zone = useStudioZone\(\)/)
+    expect(SCAN).toMatch(/doorOutcome\(res, \{ at: checkedInAtLabel\(res\?\.data\?\.checked_in_at, zone\) \}\)/)
+  })
+
   it('the scanner calls the named functions', () => {
     for (const name of ['doorOutcome', 'createScanGate', 'holdsTicket']) expect(calls(SCAN, name), name).toBe(true)
     expect(SCAN).toMatch(/onBarcodeScanned=\{handleScan\}/)
