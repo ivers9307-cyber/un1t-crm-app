@@ -96,6 +96,8 @@ export default async function RaceTeamsPage(props) {
         // FINDTEAM.6 — Place in team / Pair up call POST /api/registrations/[id]/place
         // and POST /api/events/[id]/pair-solos: manager+ at the event's studio.
         canPlaceSolos={hasRoleAtLocation(user, race.location_id, MANAGER_ROLES)}
+        // Add team calls POST /api/events/[id]/teams: manager+ at the event's studio.
+        canAddEntries={hasRoleAtLocation(user, race.location_id, MANAGER_ROLES)}
         currency={race.payment_currency || 'EUR'}
         customerOrigin={customerOrigin}
       />

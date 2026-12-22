@@ -61,6 +61,8 @@ describe('/events/[id]/teams — canCancelEntries at the event\'s studio', () =>
     expect(manager.props.canCancelEntries).toBe(expected)
     // EVENT-WAITLIST.1 — the waitlist routes apply the same rule.
     expect(manager.props.canManageWaitlist).toBe(expected)
+    // Add team (POST /api/events/[id]/teams) is manager+ at the event's studio too.
+    expect(manager.props.canAddEntries).toBe(expected)
   })
 })
 

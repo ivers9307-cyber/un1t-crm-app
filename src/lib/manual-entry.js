@@ -10,9 +10,11 @@
 // starts nothing (no sequence, no email): what follows the entry is the
 // caller's, so the staff route keeps doing exactly what it did.
 //
-// The caller has already decided who may add to this event (staff: `races` at
-// the event's studio; host: the event is their own). `race` is the row the
-// caller authorised on, with its `waves`.
+// The caller has already decided who may add to this event (staff: `races`
+// and a manager role at the event's studio; host: the event is their own) and
+// has put the capacity step in front of this (manualCapacityGate,
+// manual-entry-capacity.js): nothing here counts places. `race` is the row
+// the caller authorised on, with its `waves`.
 //
 // Three things a caller may vary, all defaulting to the staff route's
 // behaviour:

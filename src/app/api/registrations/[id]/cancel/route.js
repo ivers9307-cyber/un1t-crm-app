@@ -8,7 +8,7 @@ import { cancelRaceRegistration, placedSolosRefusal } from '@/lib/race-cancel'
 // AGENT-EVENTS.3 — operator cancellation for a race/event
 // registration (the first cancel primitive these rows have had).
 // Capacity frees implicitly: wave counts exclude cancelled rows.
-// Refunds, if any, are decided and processed by a human in Revolut.
+// It never refunds: a refund, if any, is a person's decision, made from Orders.
 // withAuth only signs the caller in: manager+ somewhere, then at the event's
 // studio (404 outside the caller's studios), stay here in their old order.
 export const POST = withAuth({ permission: null, location: false }, async ({ user, db, params }) => {
