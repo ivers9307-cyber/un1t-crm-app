@@ -118,8 +118,18 @@ function durationSeconds(raw) {
 function checkoutExpiresAt(expirePendingAfter, nowMs) {
   const seconds = durationSeconds(expirePendingAfter)
   if (seconds == null) return null
-  const life = Math.min(SESSION_MAX_LIFE_S, Math.max(SESSION_MIN_LIFE_S, seconds))
-  return Math.floor(nowMs / 1000) + life
+  return Math.floor(nowMs / 1000) + checkoutLifeSeconds(expirePendingAfter)
+}
+
+/**
+ * How long a Checkout Session made for this hold takes payment, in seconds:
+ * checkoutExpiresAt's own clamp, for a caller that tells a person how long
+ * their link works. With no readable hold it is Stripe's own limit.
+ */
+export function checkoutLifeSeconds(expirePendingAfter) {
+  const seconds = durationSeconds(expirePendingAfter)
+  if (seconds == null) return SESSION_MAX_LIFE_S
+  return Math.min(SESSION_MAX_LIFE_S, Math.max(SESSION_MIN_LIFE_S, seconds))
 }
 
 /** The buyer's address for `customer_email`, or null: Stripe refuses the whole session for a malformed one. */

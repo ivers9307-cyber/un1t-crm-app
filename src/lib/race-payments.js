@@ -78,12 +78,15 @@ import { after } from 'next/server'
  *   hand: `metadata` is stored on the payment row (how a report tells a comp
  *   from a free booking), and `startSequences: false` leaves the
  *   order_completed sequences unstarted. Absent, the free path is unchanged.
+ * @param {object|null} [args.paymentMetadata]
+ *   W19b — read by the PAID path only: stored as the payment row's `metadata`
+ *   (a staff walk-up: `{ walk_up: true, created_by: <staff profile id>, over_capacity: boolean|null }`). Absent, nothing is stored.
  * @returns {Promise<{
  *   payment: object,
  *   checkout: { token: string|null, url: string|null, free: boolean }
  * }>}
  */
-export async function createRacePayment({ db, race, registration, captain, pricing, returnUrl, cancelUrl, freeEntry = null }) {
+export async function createRacePayment({ db, race, registration, captain, pricing, returnUrl, cancelUrl, freeEntry = null, paymentMetadata = null }) {
   const amount = Number(pricing?.total_cents || 0)
   const currency = race?.payment_currency || 'EUR'
 
@@ -233,6 +236,8 @@ export async function createRacePayment({ db, race, registration, captain, prici
       connected_account_id: host?.stripe_connected_account_id || null,
       application_fee_cents: applicationFee || null,
       net_to_host_cents: providerName === PROVIDER_STRIPE_CONNECT ? amount : null,
+      // W19b — a walk-up says so on its payment row (metadata.walk_up).
+      ...(paymentMetadata ? { metadata: paymentMetadata } : {}),
     })
     .select('*')
     .single()
