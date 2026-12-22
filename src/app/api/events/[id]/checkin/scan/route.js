@@ -7,6 +7,10 @@
 // check-in follows placed_into_registration_id and lands on the team they
 // joined (their member row there, by contact, else email), never on the dead
 // solo row.
+//
+// A repeat scan answers 200 with already_checked_in and checked_in_at, as the
+// tap route (/api/events/[id]/checkin) does; a first scan carries the same
+// fields (false, null). `checked_in` and `name` are what older readers use.
 
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
@@ -15,9 +19,9 @@ import { withAuth } from '@/lib/with-auth'
 import { logError } from '@/lib/log'
 import { hasPermissionAtAnyLocation, hasPermissionForLocation } from '@/lib/permissions'
 import { validateBody } from '@/lib/validate'
-import { emitEvent, EVENT_TYPES } from '@/lib/contact-events'
 import { verifyCheckinToken } from '@/lib/event-checkin-tokens'
-import { followPlacementForCheckin, isPlacedRedirect, checkinStatusRefusal, isAlreadyCheckedIn } from '@/lib/placed-checkin'
+import { followPlacementForCheckin, isPlacedRedirect, checkinStatusRefusal } from '@/lib/placed-checkin'
+import { writeCheckin, checkinAnswer } from '@/lib/event-checkin-write'
 
 export const runtime = 'nodejs'
 
@@ -81,36 +85,14 @@ export const POST = withAuth({ permission: null, location: false }, async ({ use
   const refusal = checkinStatusRefusal(registrationStatus)
   if (refusal) return NextResponse.json({ success: false, error: refusal, code: 'not_checkable', status: registrationStatus }, { status: 409 })
 
-  const { error } = await db.from('race_checkins').insert({
-    race_registration_id: registrationId,
-    team_member_id: member.id,
-    contact_id: member.contact_id || null,
-    location_id: locationId,
-    checked_in_by: user.id,
-  })
-  const already = isAlreadyCheckedIn(error)
-  if (error && !already) {
-    logError('event-checkin-scan', 'check-in insert failed', { registrationId, code: error.code || null, err: error.message })
-    return NextResponse.json({ success: false, error: 'Could not check them in. Try again.' }, { status: 400 })
+  // One write and one answer with the tap route (writeCheckin, checkinAnswer):
+  // a repeat scan says already_checked_in and when the first one was made,
+  // writes nothing and records no second race.checked_in event.
+  const target = { member, locationId, registrationId }
+  const written = await writeCheckin(db, target, { eventId: params.id, checkedInBy: user.id, via: 'qr' })
+  if (written.error) {
+    logError('event-checkin-scan', 'check-in insert failed', { registrationId, code: written.error.code || null, err: written.error.message })
+    return NextResponse.json({ success: false, error: 'Could not check them in. Try again.' }, { status: 500 })
   }
-  // A repeat scan used to answer exactly like a first one, so door staff could
-  // not tell a reused or shared code from a new arrival.
-  if (already) {
-    return NextResponse.json({ success: true, data: { checked_in: true, already_checked_in: true, name: member.name || member.email || 'Attendee' } })
-  }
-
-  if (member.email) {
-    await emitEvent({
-      db,
-      eventType: EVENT_TYPES.RACE_CHECKED_IN,
-      contactEmail: member.email,
-      contactId: member.contact_id || null,
-      locationId,
-      sourceType: 'race_registration',
-      sourceId: registrationId,
-      metadata: { event_id: params.id, team_member_id: member.id, via: 'qr' },
-    })
-  }
-
-  return NextResponse.json({ success: true, data: { checked_in: true, name: member.name || member.email || 'Attendee' } })
+  return NextResponse.json({ success: true, data: checkinAnswer(target, written) })
 })
