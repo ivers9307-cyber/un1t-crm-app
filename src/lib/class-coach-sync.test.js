@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('./log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
 vi.mock('./error-events', () => ({ recordErrorEvent: vi.fn(async () => {}) }))
 
+import { logWarn } from './log'
 import { createUn1tWriter, _resetUn1tWriteStateForTests } from './un1t-online-write.js'
 import { syncClassCoaches, MAX_CLASSES_PER_RUN } from './class-coach-sync.js'
 import { LOC, STUDIO, res, ok, makeFetch, makeDb, selfRes, ALL_PERMS } from './un1t-online-write.test-helpers.js'
@@ -69,6 +70,18 @@ describe('syncClassCoaches', () => {
     const t = await run({ states: [saved({ coach_ids: [A] })] })
     expect(t.out.ok).toBe(true)
     expect(t.fetchImpl.calls).toEqual([])
+  })
+
+  it('records why a class could not be read, and logs it', async () => {
+    const refused = (status, code) => res(status, { success: false, error: { status, code, message: 'no' } })
+    for (const [answer, code] of [[refused(403, 'FORBIDDEN'), 'http_403'], [refused(400, 'SOME_CODE'), 'SOME_CODE'], [live(1, [], { studio_id: undefined }), 'unreadable']]) {
+      vi.clearAllMocks(); _resetUn1tWriteStateForTests()
+      const t = await run({ routes: { [`GET /events/${EV(1)}`]: [answer] } })
+      expect(t.out, code).toMatchObject({ set: 0, failed: 1 })
+      expect(t.state[0].last_code).toBe(code)
+      expect(logWarn, code).toHaveBeenCalled()
+      expect(t.fetchImpl.writes()).toEqual([])
+    }
   })
 
   it('leaves a class whose shift is not published', async () => {
