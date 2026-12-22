@@ -18,7 +18,9 @@ import {
   GIVING_RULE,
   EVENT_FACTS_RULE,
   HISTORY_DATES_RULE,
+  SENDER_MARKS_RULE,
 } from './prompt'
+import { SENDER_MARKS, OWN_MARK } from './sender-marks'
 
 describe('buildKnowledgeBlock', () => {
   it('returns an explicit empty notice when there is no knowledge', () => {
@@ -468,6 +470,20 @@ describe('buildCachedSystem (Anthropic system blocks)', () => {
     expect(last.type).toBe('text')
     expect(last.cache_control).toBeUndefined()
     expect(last.text).toContain('2026-06-18')
+  })
+
+  it('MIATRACE.1: a caller whose next call comes in the same run asks for the five-minute cache', () => {
+    const blocks = buildCachedSystem(opts, { cache: '5m' })
+    expect(blocks[0].cache_control).toEqual({ type: 'ephemeral' })
+    // Only the mark differs: the text is the one the live turn sends.
+    expect(blocks.map((b) => b.text)).toEqual(buildCachedSystem(opts).map((b) => b.text))
+    expect(blocks[blocks.length - 1].cache_control).toBeUndefined()
+  })
+
+  it('any other value keeps the one-hour cache', () => {
+    expect(buildCachedSystem(opts, { cache: '1h' })[0].cache_control).toEqual({ type: 'ephemeral', ttl: '1h' })
+    expect(buildCachedSystem(opts, { cache: 'forever' })[0].cache_control).toEqual({ type: 'ephemeral', ttl: '1h' })
+    expect(buildCachedSystem(opts, {})[0].cache_control).toEqual({ type: 'ephemeral', ttl: '1h' })
   })
 
   it('emits only the stable block (still cached) when there is no volatile content', () => {
@@ -1193,9 +1209,40 @@ describe('what is on offer right now (MIAPAGES.1)', () => {
     // It sits with the line about earlier studio messages, not under events.
     for (const [name, prompt] of Object.entries(VARIANTS)) {
       expect(prompt.indexOf(HISTORY_DATES_RULE), name).toBeLessThan(prompt.indexOf('## Races, workshops and special events'))
-      expect(prompt.indexOf(HISTORY_DATES_RULE), name).toBeGreaterThan(prompt.indexOf('Earlier messages the studio sent this person'))
+      expect(prompt.indexOf(HISTORY_DATES_RULE), name).toBeGreaterThan(prompt.indexOf(SENDER_MARKS_RULE))
     }
     expect(HISTORY_DATES_RULE).not.toMatch(/[—–]|limited|spaces|capacity|at this studio/i)
+    // MIAVIEW.1: "a mark" alone could now mean a sender mark.
+    expect(HISTORY_DATES_RULE).toContain('When no line carries a [sent mark, everything is from today.')
+  })
+
+  // MIAVIEW.1
+  it('every variant says whose the studio\'s messages are, once, and no longer calls them all hers', () => {
+    for (const [name, prompt] of Object.entries(VARIANTS)) {
+      expect(prompt.split(SENDER_MARKS_RULE), name).toHaveLength(2)
+      expect(prompt, name).not.toContain('YOUR own previous messages')
+      expect(prompt.indexOf(SENDER_MARKS_RULE), name).toBe(prompt.indexOf(HISTORY_DATES_RULE) - SENDER_MARKS_RULE.length - 1)
+    }
+    // Every mark the formatter writes is explained, in the formatter's own spelling.
+    for (const mark of [...Object.values(SENDER_MARKS), OWN_MARK]) expect(SENDER_MARKS_RULE).toContain(mark.trim())
+    expect(SENDER_MARKS_RULE).toContain('A mark covers the whole message it starts.')
+    expect(SENDER_MARKS_RULE).toContain('A message with no mark, or one that starts with [you], is yours.')
+    expect(SENDER_MARKS_RULE).toContain('Never write one of these marks yourself.')
+    // No dashes, no handoff wording, none of the un1t.online prompts' banned words.
+    expect(SENDER_MARKS_RULE).not.toMatch(/[—–]|limited|spaces|capacity|at this studio|hand ?off/i)
+  })
+
+  it('MIAVIEW.1: the bookings block rides the uncached suffix only, before the open requests', () => {
+    const block = '## What this member is booked into, read when this message arrived\n{"bookings":[]}\nrule'
+    const requests = '## Asked for in this chat, still with the team\n- A class booking.\nrule'
+    const VIEW_OPTS = { businessName: 'Studio', today: '2026-12-08' }
+    const withBoth = buildCustomerSystemPromptParts({ ...VIEW_OPTS, bookingsInViewBlock: block, openRequestsBlock: requests })
+    const without = buildCustomerSystemPromptParts({ ...VIEW_OPTS, openRequestsBlock: requests })
+    expect(withBoth.stable).toBe(without.stable)
+    expect(withBoth.volatile).toContain(block)
+    expect(withBoth.volatile.indexOf(block)).toBeLessThan(withBoth.volatile.indexOf(requests))
+    expect(buildCustomerSystemPromptParts({ ...VIEW_OPTS, bookingsInViewBlock: '   ' }).volatile).toBe(buildCustomerSystemPromptParts(VIEW_OPTS).volatile)
+    expect(buildCustomerSystemPromptParts({ ...VIEW_OPTS, bookingsInViewBlock: { bookings: [] } }).volatile).toBe(buildCustomerSystemPromptParts(VIEW_OPTS).volatile)
   })
 
   // MIAEVENTFACTS.1
@@ -1312,5 +1359,106 @@ describe('when to say nothing', () => {
     const { CUSTOMER_AGENT_BASE_PROMPT } = await import('./prompt')
     expect(CUSTOMER_AGENT_BASE_PROMPT).toContain('Say it once, plainly, then stop.')
     expect(CUSTOMER_AGENT_BASE_PROMPT).toContain("Use the customer's first name sparingly")
+  })
+})
+
+// MIAHANDOFF.1 — one handoff rule. The hard rules said "if the answer isn't
+// in KNOWLEDGE, hand off", the events section said "a missing event detail is
+// not a reason to hand off", and the list of reasons ended with "You are
+// unsure", with no word on unsure of what. The nightly reviewer counted about
+// 32 handoff problems in 60 days, in both directions.
+describe('one handoff rule (MIAHANDOFF.1)', () => {
+  const SRC = { key: 'un1t_online', label: 'un1t.online' }
+  const VARIANTS = {
+    glofox: renderCustomerAgentBasePrompt(),
+    no_booking: renderCustomerAgentBasePrompt({ key: 'none', label: 'No membership source' }, { bookings: false, bookingUrl: 'https://book.test' }),
+    un1t_read: renderCustomerAgentBasePrompt(SRC, { bookings: false, bookingUrl: 'https://book.test', un1tVariant: 'read' }),
+    un1t_read_dual: renderCustomerAgentBasePrompt(SRC, { bookings: false, bookingUrl: 'https://book.test', un1tVariant: 'read', multiStudio: true, un1tStudioName: 'Hatch Street' }),
+    un1t_full: renderCustomerAgentBasePrompt(SRC, { bookings: false, bookingUrl: 'https://book.test', un1tVariant: 'full', multiStudio: true, un1tStudioName: 'Hatch Street' }),
+  }
+  const START = '## When to hand off to a human'
+  const END = '## How to hand off'
+  const section = (prompt) => prompt.slice(prompt.indexOf(START), prompt.indexOf(END))
+  const each = (check) => { for (const [name, prompt] of Object.entries(VARIANTS)) check(prompt, name) }
+
+  it('every variant has the section once, with its three cases in order', () => {
+    each((prompt, name) => {
+      expect(prompt.split(START), name).toHaveLength(2)
+      const s = section(prompt)
+      const always = s.indexOf('1. ALWAYS hand off')
+      const fact = s.indexOf('2. A FACT YOU DO NOT HAVE')
+      const unsure = s.indexOf('3. WHEN YOU ARE UNSURE')
+      expect(always, name).toBeGreaterThan(0)
+      expect(fact, name).toBeGreaterThan(always)
+      expect(unsure, name).toBeGreaterThan(fact)
+      expect(s, name).toContain('the first one wins')
+    })
+  })
+
+  it('the reasons a person is always needed all sit in the first case', () => {
+    each((prompt, name) => {
+      const s = section(prompt)
+      const first = s.slice(s.indexOf('1. ALWAYS hand off'), s.indexOf('2. A FACT YOU DO NOT HAVE'))
+      expect(first, name).toContain('what someone is ENTITLED to')
+      expect(first, name).toContain('a complaint, mentions an injury or medical issue, a dispute, or anything legal')
+      expect(first, name).toContain('asks to speak to a human, or seems upset')
+      expect(first, name).toMatch(/billing\/payment change|membership, payments, class bookings or account/)
+    })
+  })
+
+  it('a fact she does not have is never guessed; a section that covers the gap is followed; otherwise it is a knowledge_gap handoff', () => {
+    each((prompt, name) => {
+      const s = section(prompt)
+      const fact = s.slice(s.indexOf('2. A FACT YOU DO NOT HAVE'), s.indexOf('3. WHEN YOU ARE UNSURE'))
+      expect(fact, name).toContain('it is not in KNOWLEDGE and none of your tools gives it')
+      expect(fact, name).toContain('Never guess it')
+      expect(fact, name).toContain("for an event: say you do not have it and send the event's link")
+      expect(fact, name).toContain('It is not a handoff.')
+      expect(fact, name).toContain('Otherwise hand off as knowledge_gap.')
+    })
+  })
+
+  it('unsure what they mean is one question; unsure what she may do is a handoff', () => {
+    each((prompt, name) => {
+      const s = section(prompt)
+      const unsure = s.slice(s.indexOf('3. WHEN YOU ARE UNSURE'))
+      expect(unsure, name).toContain('ask one short question. That is a reply, not a handoff.')
+      expect(unsure, name).toContain('Unsure whether you may say or do something, or a tool result looks wrong: hand off.')
+    })
+  })
+
+  it('the two bare lines that pulled against the rest are gone', () => {
+    each((prompt, name) => {
+      expect(prompt, name).not.toContain('- You are unsure.')
+      expect(prompt, name).not.toContain("- The question needs a fact you don't have in KNOWLEDGE.")
+      expect(prompt, name).not.toContain('Hand off when ANY of these are true:')
+    })
+  })
+
+  it('the hard rule points at the section and gives no second rule of its own', () => {
+    each((prompt, name) => {
+      expect(prompt, name).toContain('do NOT guess or invent it: follow "When to hand off to a human" below.')
+      expect(prompt, name).not.toContain('hand off to a human instead')
+    })
+  })
+
+  it('agrees with the events section it points at', () => {
+    expect(EVENT_FACTS_RULE).toContain('say you do not have that detail and send the event\'s link')
+    expect(EVENT_FACTS_RULE).toContain('A missing event detail is not a reason to hand off')
+  })
+
+  it('the category the second case names is one the handoff line accepts', () => {
+    each((prompt, name) => {
+      expect(prompt.slice(prompt.indexOf(END)), name).toContain('- knowledge_gap: the question needs a fact that is not in KNOWLEDGE.')
+    })
+  })
+
+  it('no new line holds a long dash', () => {
+    const NEW_LINE = /^(A handoff puts|1\. ALWAYS|2\. A FACT|3\. WHEN|- Never guess it|- When a section above|- Otherwise hand off|- Unsure )/
+    each((prompt, name) => {
+      const lines = section(prompt).split('\n').filter((l) => NEW_LINE.test(l))
+      expect(lines, name).toHaveLength(9)
+      for (const line of lines) expect(line, name).not.toMatch(/[—–]/)
+    })
   })
 })

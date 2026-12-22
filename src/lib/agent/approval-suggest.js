@@ -143,7 +143,7 @@ export function zonedDateString(nowMs, zone) {
 // MIAORG.1 Task 6 (T6-D) — `capability` is what the prompt may offer at this
 // studio: { bookings, bookingUrl }. Absent or bookings true is the Glofox
 // render, byte-identical to before (the link is ignored).
-export async function composeAgentText(location, settings, historyRows, instruction, companyName, signal, membershipSource = null, { bookings = true, bookingUrl = null, knowledge = [] } = {}) {
+export async function composeAgentText(location, settings, historyRows, instruction, companyName, signal, membershipSource = null, { bookings = true, bookingUrl = null, knowledge = [], channel = null } = {}) {
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) return { error: 'no_api_key' }
   const system = buildCachedSystem({
@@ -162,10 +162,11 @@ export async function composeAgentText(location, settings, historyRows, instruct
     // to a hand-off however much the studio had written.
     knowledge: knowledge || [],
     today: zonedDateString(Date.now(), zoneOfLocation(location)),
-  })
+  }, { cache: '5m' }) // MIATRACE.1: no conversation behind this call; see buildCachedSystem
   const messages = [
     // MIAHISTORYDATES.1 — the same dated history the customer reply reads.
-    ...formatHistoryForClaude(historyRows || [], { zone: zoneOfLocation(location) }),
+    // MIAVIEW.1 — `channel` (the request's own) marks who sent each studio message.
+    ...formatHistoryForClaude(historyRows || [], { zone: zoneOfLocation(location), channel }),
     { role: 'user', content: instruction },
   ]
   try {
@@ -269,8 +270,10 @@ const MESSAGES_TABLE_BY_CHANNEL = {
 // on whatsapp_messages only (mig 808); naming them on Instagram would fail the
 // whole read (tests/voice-transcript-select-guard.test.js).
 export const HISTORY_COLUMNS_BY_CHANNEL = {
-  whatsapp: 'direction, body, message_type, created_at, transcript, transcript_status',
-  instagram: 'direction, body, message_type, created_at',
+  // MIAVIEW.1 — and the columns that say who sent a studio message
+  // (sender-marks.js): source on both, sent_by and broadcast_id on WhatsApp.
+  whatsapp: 'direction, body, message_type, created_at, source, sent_by, broadcast_id, transcript, transcript_status',
+  instagram: 'direction, body, message_type, created_at, source',
 }
 
 /**
@@ -341,7 +344,7 @@ export async function composeApprovalSuggestion(db, row, { signal } = {}) {
   const composed = await composeAgentText(
     location, settings, historyRows, instruction, branding.companyName, signal,
     { key: provider.key, label: provider.label },
-    { bookings, bookingUrl: bookings ? null : (settings?.booking_url || null), knowledge: knowledgeRead.rows },
+    { bookings, bookingUrl: bookings ? null : (settings?.booking_url || null), knowledge: knowledgeRead.rows, channel: row.channel },
   )
   if (composed.error) return { error: composed.error }
 

@@ -7,6 +7,7 @@ import { logWarn } from '@/lib/log'
 import { compactTurnMeasure } from './turn-measure'
 import { isHandoffCategory } from './handoff-category'
 import { ACTION_OUTCOMES } from './action-status'
+import { traceSafeInput } from './trace-input'
 
 // Mig 444 caps — the meta column is a debug trace, not an archive: a runaway
 // tool input (a pasted essay reaching save_lead_details) must not balloon the
@@ -41,7 +42,9 @@ export function compactDecisionMeta(trace = {}, at = {}) {
     meta.tools = tools.slice(0, META_MAX_TOOLS).map((t) => {
       let input
       try {
-        const s = JSON.stringify(t.input ?? {})
+        // MIATRACE.1 — which class, booking or date; never a person's own
+        // details or words (trace-input.js).
+        const s = JSON.stringify(traceSafeInput(t.input))
         input = s.length > META_MAX_INPUT_CHARS ? s.slice(0, META_MAX_INPUT_CHARS) + '…' : s
       } catch {
         input = '{}'
@@ -99,6 +102,9 @@ export function compactDecisionMeta(trace = {}, at = {}) {
   if (typeof trace.toolBlock === 'string' && trace.toolBlock) meta.tool_block = trace.toolBlock.slice(0, 20)
   // MIAASKSTUDIO.1 — the studio the customer named this turn (choose_studio): an id only.
   if (typeof trace.chosenStudioId === 'string' && trace.chosenStudioId) meta.chosen_studio = trace.chosenStudioId
+  // MIAVIEW.1 — the member's upcoming bookings were in the prompt as the turn
+  // started: a flag only, never the list.
+  if (trace.bookingsInView === true) meta.bookings_in_view = true
   // MIAGAPS.1 — which of the nine fixed kinds of handoff this was. Only a
   // word from the list is stored.
   if (isHandoffCategory(trace.handoffCategory)) meta.handoff_category = trace.handoffCategory

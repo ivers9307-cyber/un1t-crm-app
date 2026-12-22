@@ -32,7 +32,7 @@
 // every field today's studio editor shows is here exactly once.
 
 import {
-  defaultHoldingMessage, defaultWelcomeGreeting, DEFAULT_BOOKING_CTA_LABEL, DEFAULT_BOOKING_FLOW_TEXT,
+  defaultHoldingMessage, defaultAttachmentHoldingMessage, defaultWelcomeGreeting, DEFAULT_BOOKING_CTA_LABEL, DEFAULT_BOOKING_FLOW_TEXT,
   DEFAULT_FLOW_BOOKING_ACK_TEXT, DEFAULT_FLOW_BOOKING_HOLDING_TEXT, DEFAULT_FLOW_BOOKING_DUPLICATE_TEXT,
 } from '@/lib/agent/default-copy'
 import { productName } from '@/lib/brand-name'
@@ -110,6 +110,10 @@ const FIELDS = [
     help: 'Sent to the customer when the agent hands the chat to a human.',
     // No brand at the organisation, so no default to show: say what blank does.
     org: { placeholder: undefined, help: 'Sent to the customer when the agent hands the chat to a human. Blank = the default, built from each studio\'s brand.' } },
+  { id: 'attachment_holding_message', paths: ['attachment_holding_message'], kind: 'text', section: 'handoffs', scope: 'both', maxLength: 500,
+    label: 'Message for a picture or file', placeholder: (ctx) => defaultAttachmentHoldingMessage(ctx.brand.companyName),
+    help: 'Sent when a customer sends a picture, a file or anything else the agent cannot open. A person is alerted as well, and the agent stays on for their next text.',
+    org: { placeholder: undefined, help: 'Sent when a customer sends a picture, a file or anything else the agent cannot open. Blank = the default, built from each studio\'s brand.' } },
 
   // ── Bookings and sales ──────────────────────────────────────
   { id: 'booking_mode', paths: ['booking_mode'], kind: 'select', section: 'bookings', scope: 'studio', label: 'Class bookings',

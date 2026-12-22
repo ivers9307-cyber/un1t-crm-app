@@ -45,6 +45,7 @@ import {
   resolveAgentEffort,
   AGENT_MESSAGE_SOURCE,
   defaultHoldingMessage,
+  defaultAttachmentHoldingMessage,
   DEFAULT_NO_CREDITS_HANDOFF_TEXT,
   DEFAULT_ACCOUNT_CONFLICT_HANDOFF_TEXT,
   resolveAutoVerify,
@@ -94,13 +95,27 @@ import { isBsuid } from '@/lib/whatsapp-address'
 import { agentReplyPatch, handoffRequestPatch } from '@/lib/inbox-state'
 import { withActionOutcome, actionOutcome } from './action-status'
 import { openRequestsBlockFor } from './open-requests'
+import { bookingsInViewBlockFor, BOOKINGS_IN_VIEW_TOOL } from './bookings-in-view'
 import { mayDropDraft } from './draft-drop'
+import { createPrefixWatch } from './thinking-prefix'
 
-// MIA-SONNET5 — Claude Sonnet 5. Reaches previous Opus-tier quality on
-// agentic work, and Mia was unusually cheap to migrate: she never sent
-// temperature/top_p (which Sonnet 5 rejects) and never used assistant
-// prefills, so the request shape carried over unchanged.
-// AIMODELS.1 — the name itself lives in @/lib/ai-models (MODEL_FOR.mia).
+// The model the turn runs on. AIMODELS.1: the name itself lives in
+// @/lib/ai-models (MODEL_FOR.mia), and that one line is the whole of a model
+// change PROVIDED the requests below hold nothing the new model refuses.
+// agent-model.test.js checks that against the list for every file that sends
+// this model.
+//
+// MIAMODEL.1 moved it from Claude Sonnet 5 to Claude Sonnet 5.5. Same prices
+// and the same token counts (cache reads cost half). What the move needed:
+//   - nothing in the request: she never sent a sampling parameter, a forced
+//     tool choice or thinking switched off, the three shapes it refuses;
+//   - the answer limits below raised, because it thinks briefly before most
+//     replies and that thinking is counted inside the limit;
+//   - thinking-prefix.js, because it ties a thinking block to the prompt and
+//     tools it was made under, and a turn here can change both part-way.
+// Text she writes between tool calls can now come back as an empty thinking
+// block where it used to be a text block. Nothing reads it: only the text of
+// the final answer is sent.
 export const AGENT_MODEL = MODEL_FOR.mia
 
 // Sonnet 5 runs ADAPTIVE thinking when `thinking` is omitted, where Sonnet 4.6
@@ -272,15 +287,16 @@ const MODEL_RETRY_AFTER_CAP_MS = 5_000
 // before handing off rather than sending a cut-off (possibly sentinel-
 // splitting) reply.
 //
-// MIA-SONNET5 — doubled from 600/1000. Two independent reasons, both measured
-// rather than guessed: Sonnet 5's tokenizer produces ~31% more tokens for the
-// same text (9,059 → 11,907 on Mia's real prefix), so a 4.6-tuned ceiling is
-// tighter than it looks; and max_tokens now also has to cover adaptive
-// thinking, which is cheap here but not free at higher effort. A typical turn
-// measures 60-115 output tokens, so this is ~10x headroom — the cap exists to
-// stop a runaway, not to shape the reply (the prompt does that).
-export const MODEL_MAX_TOKENS = 1200
-const MODEL_MAX_TOKENS_RETRY = 2400
+// MIAMODEL.1 — 3000/6000, from 1200/2400. The limit covers the model's
+// thinking as well as the reply, and from `medium` effort up Claude Sonnet
+// 5.5 thinks briefly before almost every reply. At 1200 a turn that reasoned
+// about a re-listed timetable could be cut before it had written a word, and
+// a cut answer is never sent: it costs a second call, then a handoff. The
+// reply itself is still 60 to 115 tokens; the limit exists to stop a runaway,
+// not to shape the reply (the prompt does that). It is not raised further
+// because one call has MODEL_TIMEOUT_MS to finish in.
+export const MODEL_MAX_TOKENS = 3000
+const MODEL_MAX_TOKENS_RETRY = 6000
 // Cost/abuse ceilings (operator-overridable via settings.customer_agent.limits).
 const DEFAULT_LIMITS = { convHour: 20, locDay: 500 }
 
@@ -849,6 +865,8 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
       answeredThroughIso,
       // MIAHISTORYDATES.1 — earlier days carry their date, on the studio's clock.
       zone,
+      // MIAVIEW.1 — a studio message that was not hers says whose it was.
+      channel: adapter.name,
     })
     if (historyReason) return { handled: false, reason: historyReason, ...(trailing ? { trailing } : {}) }
 
@@ -1214,6 +1232,19 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
     // MIAFIX.1 (8) — the organisation's other studios, read once per turn
     // (null on a failed read, logged: the turn goes without their links).
     let orgStudioLinks
+    // The plan's own prompt options, kept so the system can be built again
+    // from the same plan when only systemOpts changed (MIAVIEW.1).
+    let planExtra = null
+    const buildSystem = () => {
+      const otherStudiosBlock = otherStudiosBlockFor(orgStudioLinks, plan)
+      const studioChoiceBlock = buildStudioChoiceBlock(plan.studioChoices)
+      system = buildCachedSystem({
+        ...(planExtra && !plan.sameAsToday ? { ...systemOpts, ...planExtra } : systemOpts),
+        ...(otherStudiosBlock ? { otherStudiosBlock } : {}),
+        ...(studioChoiceBlock ? { studioChoiceBlock } : {}),
+        bookingFlow: toolCtx.bookingFlow?.offered === true,
+      })
+    }
     const settleTurn = async ({ keepIfKey } = {}) => {
       let next = await resolveTurnPlan(planArgs(), actionStudios)
       if (keepIfKey !== undefined && planKey(next) === keepIfKey) {
@@ -1231,16 +1262,48 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
       }
       applyPlan(next)
       if (orgStudioLinks === undefined) orgStudioLinks = await readOrgStudioLinks(db, { organizationId: loc?.organization_id || null, threadLocationId: locationId }, actionStudios)
-      const otherStudiosBlock = otherStudiosBlockFor(orgStudioLinks, next)
-      const studioChoiceBlock = buildStudioChoiceBlock(next.studioChoices)
-      system = buildCachedSystem({
-        ...(extra && !next.sameAsToday ? { ...systemOpts, ...extra } : systemOpts),
-        ...(otherStudiosBlock ? { otherStudiosBlock } : {}),
-        ...(studioChoiceBlock ? { studioChoiceBlock } : {}),
-        bookingFlow: toolCtx.bookingFlow?.offered === true,
-      })
+      planExtra = extra
+      buildSystem()
     }
     await settleTurn()
+
+    // MIAVIEW.1 — a member who is verified as the turn starts has their
+    // upcoming bookings read once, here, and put in the prompt's uncached
+    // suffix: half her replies used to spend a whole model round trip asking
+    // for this list. It is the tool's own executor behind the tool loop's own
+    // refusals (a member of another studio only, a tool this turn's studio
+    // cannot run), so nothing is shown that a call would not have returned.
+    // Never throws and never holds the turn longer than its own short wait;
+    // an answer that is not certain shows nothing and she calls the tool.
+    const bookingsInView = await bookingsInViewBlockFor({
+      verified: !!toolCtx.verifiedContactId,
+      offered: toolsForPlan(plan, { bookingFlow: toolCtx.bookingFlow?.offered === true }).some((t) => t?.name === BOOKINGS_IN_VIEW_TOOL),
+      locationId,
+      read: async () => {
+        if (BOOKING_SYSTEM_TOOL_NAMES.has(BOOKINGS_IN_VIEW_TOOL)
+          && toolCtx.memberStudios && !toolCtx.memberStudios.readFailed
+          && otherStudioOnly(toolCtx.memberStudios.studios, locationId)) return null
+        const execCtx = await executorCtxFor(BOOKINGS_IN_VIEW_TOOL, {}, toolCtx, actionStudios)
+        if (!execCtx || refuseToolForTurn(BOOKINGS_IN_VIEW_TOOL, execCtx)) return null
+        return executeBookingTool(BOOKINGS_IN_VIEW_TOOL, {}, execCtx)
+      },
+    })
+    if (bookingsInView) {
+      systemOpts.bookingsInViewBlock = bookingsInView
+      // The decision row says the list was in front of her, so a reply that
+      // names a booking without a tool call is not read as a guess.
+      trace.bookingsInView = true
+      buildSystem()
+    }
+    // The list belongs to the account and the studios it was read for. A
+    // verify or a studio choice later in the turn can change either, so the
+    // list is taken out and the system built again without it; from there she
+    // reads bookings with the tool. True when there was a list to take out.
+    const dropBookingsInView = () => {
+      if (!systemOpts.bookingsInViewBlock) return false
+      systemOpts.bookingsInViewBlock = null
+      return true
+    }
 
     // MIAASKSTUDIO.1 — choose_studio: match the name against this turn's
     // choices, keep it on the conversation, and re-plan with it. A failed
@@ -1263,7 +1326,7 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
         applyMemberStudios({ ...toolCtx.memberStudios, chosenLocationId: chosenStudioId })
       }
       trace.chosenStudioId = chosenStudioId
-      await settleTurn({ keepIfKey: planKey(plan) })
+      await settleTurn(dropBookingsInView() ? {} : { keepIfKey: planKey(plan) })
       return { chosen: match.name, message: `Saved: they mean ${match.name}. You now have ${match.name}'s tools: carry on with what they asked for.` }
     }
 
@@ -1295,10 +1358,16 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
       // Per-tool throw counter: one bad call is recoverable, the same tool
       // failing twice in a turn is not.
       const toolThrows = new Map()
+      // MIAMODEL.1 — a thinking block may go back only under the prompt and
+      // tools it was made under. A verify or a studio choice re-plans the
+      // turn; the watch then leaves the earlier thinking out of the request.
+      const prefixWatch = createPrefixWatch()
       while (iterations-- > 0 && !done) {
         // MIAHATCH.2 — the block this request sends (a verify mid-turn can
         // change it for the next iteration; the last one sent wins).
         trace.toolBlock = plan.block
+        const tools = toolsForPlan(plan, { bookingFlow: toolCtx.bookingFlow?.offered === true })
+        prefixWatch.beforeRequest({ system, tools, messages })
         // SAAS4-M1 — metered via the shared wrapper (source: mia_auto_reply);
         // each tool-loop iteration is one API call and one usage event.
         const callStartedMs = Date.now()
@@ -1312,7 +1381,7 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
               output_config: { effort: agentEffort },
               system,
               messages,
-              tools: toolsForPlan(plan, { bookingFlow: toolCtx.bookingFlow?.offered === true }),
+              tools,
             },
             { apiKey, locationId, source: 'mia_auto_reply' },
             {
@@ -1507,8 +1576,9 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
                 // MIAHATCH.2 — and the tool block with it. A changed block, or
                 // a changed un1t studio or set of facts studios, sends its own
                 // tools AND matching system blocks from the next iteration; an
-                // unchanged plan keeps the system built once.
-                await settleTurn({ keepIfKey: planKey(plan) })
+                // unchanged plan keeps the system built once (unless the
+                // bookings list in it was read for the account before this one).
+                await settleTurn(dropBookingsInView() ? {} : { keepIfKey: planKey(plan) })
               }
             }
             // MIARESULT.1 — an action's result is shown to the model with how
@@ -2267,7 +2337,11 @@ async function softHandoff(db, adapter, { conversationId, locationId, recipient,
   if (!owesHolding && !owesStaffAlert) {
     return { handled: false, reason: 'soft_handoff_debounced' }
   }
-  const holding = (settings?.holding_message || '').trim() || defaultHoldingMessage(brand)
+  // MIACARE.1 — something she could not open gets its own sentence: the
+  // general one reads as if the picture had been seen.
+  const holding = reason === 'unsupported_type'
+    ? ((settings?.attachment_holding_message || '').trim() || defaultAttachmentHoldingMessage(brand))
+    : ((settings?.holding_message || '').trim() || defaultHoldingMessage(brand))
   const now = new Date().toISOString()
   const voicedHolding = owesHolding && voice && typeof adapter.sendVoice === 'function'
     ? await sendVoiceReply(db, adapter, { conversationId, locationId, recipient, contactId, connection, settings, text: holding, kind: 'handoff', trace: voice.trace, voiceLocationId: voice.voiceLocationId || null, holding: true, stamp: { agent_last_reply_at: true } })
@@ -2336,7 +2410,9 @@ export const whatsappAdapter = {
   conversationsTable: 'whatsapp_conversations',
   messagesTable: 'whatsapp_messages',
   // VOICENOTE.1 — WhatsApp rows carry the voice-note transcript (mig 808).
-  historyColumns: `${BASE_HISTORY_COLUMNS}, transcript, transcript_status, voice_kind`,
+  // MIAVIEW.1 — sent_by and broadcast_id decide a message's sender mark
+  // (sender-marks.js); only their presence is read, never the ids.
+  historyColumns: `${BASE_HISTORY_COLUMNS}, transcript, transcript_status, voice_kind, sent_by, broadcast_id`,
   nameColumn: 'wa_profile_name',
   pushCategory: AGENT_HANDOFF_PUSH_CATEGORY, // HANDOFFALERT.1
   handoffType: 'whatsapp_agent_handoff',

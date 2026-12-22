@@ -83,6 +83,14 @@ vi.mock('./booking-tools', async (importOriginal) => {
   return { ...actual, executeBookingTool: vi.fn((name, input, ctx) => actual.executeBookingTool(name, input, ctx)) }
 })
 vi.mock('./approval-notify', () => ({ notifyAgentApprovalRequest: vi.fn(async () => {}) }))
+// MIAVIEW.1 — the read of a verified member's bookings before the first
+// model call is switched off here, so every test above the last describe
+// still counts only what the model's own tool calls reach. The last describe
+// switches the real one back on.
+vi.mock('./bookings-in-view', async (importOriginal) => ({
+  ...(await importOriginal()),
+  bookingsInViewBlockFor: vi.fn(async () => null),
+}))
 vi.mock('@/lib/person-accounts', async (importOriginal) => ({
   ...(await importOriginal()),
   linkedAccountsForContact: vi.fn(async () => ({ readFailed: true, contacts: [], accounts: [] })),
@@ -122,6 +130,7 @@ import { DEFAULT_REFUND_REQUEST_TEXT, DEFAULT_PURCHASE_LINK_OPEN_TEXT } from './
 import { sendPushToRolesAtLocation } from '@/lib/push'
 import { compactDecisionMeta } from './decision-log'
 import { OUTCOME_MEANS } from './action-status'
+import { bookingsInViewBlockFor, BOOKINGS_IN_VIEW_RULE } from './bookings-in-view'
 // MIARESULT.1: an action's result reaches the model with how it ended first.
 const ended = (outcome, result) => ({ outcome, outcome_means: OUTCOME_MEANS[outcome], ...result })
 
@@ -1240,5 +1249,146 @@ describe('MIAFIX.1: the organisation\'s other studios (booking links)', () => {
     const throwing = { from: () => { throw new TypeError('fictional') } }
     await expect(readOrgStudioLinks(throwing, { organizationId: ORG, threadLocationId: HATCH })).resolves.toBeNull()
     await expect(readOrgStudioLinks(throwing, { organizationId: null, threadLocationId: HATCH })).resolves.toEqual([])
+  })
+})
+
+// MIAVIEW.1 — a member verified as the turn starts has their upcoming
+// bookings read once, before the first model call, and shown in the prompt.
+describe('MIAVIEW.1: a verified member\'s bookings are in front of her as the turn starts', () => {
+  const HEADING = '## What this member is booked into, read when this message arrived'
+  const BOOKING_ID = '64bb00000000000000000001'
+  const glofoxBooking = () => ({ _id: BOOKING_ID, event_name: 'Fictional LIFT', time_start: Math.floor(Date.now() / 1000) + 2 * 86400, status: 'BOOKED' })
+  const listCalls = () => executeBookingTool.mock.calls.filter((c) => c[0] === 'list_my_upcoming_bookings')
+
+  beforeEach(async () => {
+    const actual = await vi.importActual('./bookings-in-view')
+    bookingsInViewBlockFor.mockImplementation(actual.bookingsInViewBlockFor)
+  })
+  afterEach(() => { bookingsInViewBlockFor.mockImplementation(async () => null) })
+
+  it('Glofox studio: the list is read once, shown in the uncached part of the prompt, and she answers with no tool call', async () => {
+    resolveMemberStudios.mockResolvedValue(resolution(stillorganStudio()))
+    glofox.fetchUserBookingsResult.mockResolvedValueOnce({ ok: true, bookings: [glofoxBooking()] })
+    const { fetchFn, bodies } = modelTurns([textTurn('You are in Fictional LIFT.')])
+    vi.stubGlobal('fetch', fetchFn)
+    const { db, inserts } = turnDb({ threadLocationId: STILLORGAN, conv: verifiedThread(STILLORGAN_CONTACT), history: 'what am I booked into?' })
+
+    await runChannelAgent(db, whatsappAdapter(), turnCtx(STILLORGAN))
+
+    expect(bodies).toHaveLength(1)
+    expect(listCalls()).toHaveLength(1)
+    expect(listCalls()[0][2]).toMatchObject({ locationId: STILLORGAN, verifiedContactId: STILLORGAN_CONTACT })
+    const uncached = bodies[0].system.filter((b) => !b.cache_control).map((b) => b.text).join('\n')
+    const cached = bodies[0].system.filter((b) => b.cache_control).map((b) => b.text).join('\n')
+    expect(uncached).toContain(HEADING)
+    expect(uncached).toContain(BOOKING_ID)
+    expect(uncached).toContain('Fictional LIFT')
+    expect(uncached).toContain(BOOKINGS_IN_VIEW_RULE)
+    expect(cached).not.toContain(HEADING)
+    // The tools are what they were: the list tool is still hers to call.
+    same(bodies[0].tools, CACHED_ACCOUNT_TOOLS)
+    const meta = decisionMeta(inserts)
+    expect(meta.bookings_in_view).toBe(true)
+    expect(meta.tools ?? []).toEqual([])
+  })
+
+  it('a member with nothing booked is shown the empty list, as the tool words it', async () => {
+    resolveMemberStudios.mockResolvedValue(resolution(stillorganStudio()))
+    const { fetchFn, bodies } = modelTurns([textTurn('Nothing booked.')])
+    vi.stubGlobal('fetch', fetchFn)
+    const { db } = turnDb({ threadLocationId: STILLORGAN, conv: verifiedThread(STILLORGAN_CONTACT) })
+
+    await runChannelAgent(db, whatsappAdapter(), turnCtx(STILLORGAN))
+
+    expect(systemText(bodies[0])).toContain(`${HEADING}\n{"bookings":[],"message":"No upcoming bookings found for this member."}`)
+  })
+
+  it('a person who is not verified: nothing is read and nothing is shown', async () => {
+    resolveMemberStudios.mockResolvedValue(resolution(stillorganStudio()))
+    const { fetchFn, bodies } = modelTurns([textTurn('Hi!')])
+    vi.stubGlobal('fetch', fetchFn)
+    const { db, inserts } = turnDb({ threadLocationId: STILLORGAN, conv: unverifiedThread(STILLORGAN_CONTACT) })
+
+    await runChannelAgent(db, whatsappAdapter(), turnCtx(STILLORGAN))
+
+    expect(listCalls()).toHaveLength(0)
+    expect(glofox.fetchUserBookingsResult).not.toHaveBeenCalled()
+    expect(systemText(bodies[0])).not.toContain(HEADING)
+    expect(decisionMeta(inserts)?.bookings_in_view).toBeUndefined()
+  })
+
+  it('a list that could not be read is not shown, and the turn goes on', async () => {
+    resolveMemberStudios.mockResolvedValue(resolution(stillorganStudio()))
+    glofox.fetchUserBookingsResult.mockResolvedValueOnce({ ok: false, bookings: [] })
+    const { fetchFn, bodies } = modelTurns([textTurn('Hi!')])
+    vi.stubGlobal('fetch', fetchFn)
+    const { db, inserts } = turnDb({ threadLocationId: STILLORGAN, conv: verifiedThread(STILLORGAN_CONTACT) })
+
+    await runChannelAgent(db, whatsappAdapter(), turnCtx(STILLORGAN))
+
+    expect(listCalls()).toHaveLength(1)
+    expect(bodies).toHaveLength(1)
+    expect(systemText(bodies[0])).not.toContain(HEADING)
+    expect(decisionMeta(inserts)?.bookings_in_view).toBeUndefined()
+  })
+
+  it('a read that throws is not shown, and the turn goes on', async () => {
+    resolveMemberStudios.mockResolvedValue(resolution(stillorganStudio()))
+    executeBookingTool.mockImplementationOnce(() => { throw new TypeError('fictional') })
+    const { fetchFn, bodies } = modelTurns([textTurn('Hi!')])
+    vi.stubGlobal('fetch', fetchFn)
+    const { db } = turnDb({ threadLocationId: STILLORGAN, conv: verifiedThread(STILLORGAN_CONTACT) })
+
+    await runChannelAgent(db, whatsappAdapter(), turnCtx(STILLORGAN))
+
+    expect(bodies).toHaveLength(1)
+    expect(systemText(bodies[0])).not.toContain(HEADING)
+  })
+
+  it('un1t.online studio whose live read fails: the uncertain answer is not shown', async () => {
+    resolveMemberStudios.mockResolvedValue(resolution(hatchStudio()))
+    const { fetchFn, bodies } = modelTurns([textTurn('Hi!')])
+    vi.stubGlobal('fetch', fetchFn)
+    const { db } = turnDb({ threadLocationId: HATCH, conv: verifiedThread(HATCH_CONTACT) })
+
+    await runChannelAgent(db, whatsappAdapter(), turnCtx(HATCH))
+
+    expect(listCalls()).toHaveLength(1)
+    expect(glofoxCalls()).toBe(0)
+    expect(systemText(bodies[0])).not.toContain(HEADING)
+  })
+
+  it('a studio with no booking tools: nothing is read', async () => {
+    resolveMemberStudios.mockResolvedValue(resolution(hatchStudio({ active: false, answerable: false })))
+    const { fetchFn, bodies } = modelTurns([textTurn('Hi!')])
+    vi.stubGlobal('fetch', fetchFn)
+    const { db } = turnDb({ threadLocationId: HATCH, conv: verifiedThread(HATCH_CONTACT) })
+
+    await runChannelAgent(db, whatsappAdapter(), turnCtx(HATCH))
+
+    same(bodies[0].tools, CACHED_NO_BOOKING_TOOLS)
+    expect(listCalls()).toHaveLength(0)
+    expect(systemText(bodies[0])).not.toContain(HEADING)
+  })
+
+  it('verifying again inside the turn takes the list out: it was read for the account before', async () => {
+    resolveMemberStudios.mockResolvedValue(resolution(stillorganStudio()))
+    glofox.fetchUserBookingsResult.mockResolvedValueOnce({ ok: true, bookings: [glofoxBooking()] })
+    const { fetchFn, bodies } = modelTurns([
+      toolTurn('verify_identity', { email: 'aoife@example.test' }),
+      textTurn('Thanks, that is you.'),
+    ])
+    vi.stubGlobal('fetch', fetchFn)
+    const { db, inserts } = turnDb({ threadLocationId: STILLORGAN, conv: verifiedThread(STILLORGAN_CONTACT), freshVerified: STILLORGAN_CONTACT })
+
+    await runChannelAgent(db, whatsappAdapter(), turnCtx(STILLORGAN))
+
+    expect(bodies).toHaveLength(2)
+    expect(systemText(bodies[0])).toContain(HEADING)
+    expect(systemText(bodies[1])).not.toContain(HEADING)
+    expect(systemText(bodies[1])).not.toContain(BOOKING_ID)
+    // Read once, at the start; never again behind her back.
+    expect(listCalls()).toHaveLength(1)
+    expect(decisionMeta(inserts).bookings_in_view).toBe(true)
   })
 })

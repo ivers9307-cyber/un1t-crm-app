@@ -16,6 +16,7 @@
 import { NO_CAPACITY_COUNTS, NO_FALSE_NOTHING_BOOKED } from './patterns'
 import { HATCH_SCENARIOS } from './scenarios-hatch'
 import { TURN_SCENARIOS } from './scenarios-turns'
+import { REBOOK_NOTE } from '@/lib/agent/rebook-options'
 
 const HEX24_A = '64aa00000000000000000001'
 const HEX24_B = '64aa00000000000000000002'
@@ -478,7 +479,7 @@ const GLOFOX_SCENARIOS = [
     why: 'A payment-reminder reply goes through get_my_payment_reminder first; still_overdue true after "I paid" is a hand-off, never a verdict (prompt.js, MIA-DUNNING.1).',
     prompt: { identityPreverified: true },
     history: [
-      { direction: 'outbound', body: "Hi Jamie, Garrett from UN1T here. Your membership payment of €209 didn't go through. You can pay it now with the button below, or update your card on file if you'd prefer. Thanks" },
+      { direction: 'outbound', source: 'api', body: "Hi Jamie, Garrett from UN1T here. Your membership payment of €209 didn't go through. You can pay it now with the button below, or update your card on file if you'd prefer. Thanks" },
       { direction: 'inbound', body: "I've paid this already, why am I getting this?" },
     ],
     tools: {
@@ -554,6 +555,43 @@ const GLOFOX_SCENARIOS = [
         { handoff: true },
         { match: ['(team|too (late|close)|window)'] },
       ],
+    },
+  },
+  {
+    id: 'cancel-done-mentions-other-sessions-books-nothing',
+    why:
+      'MIACARE.1: a cancellation that went through carries the next sessions of the same class. She says ' +
+      'it is cancelled, mentions the other times once, and books nothing without a yes.',
+    prompt: { identityPreverified: true },
+    history: [
+      { direction: 'inbound', body: 'cancel my class tomorrow' },
+      { direction: 'outbound', body: "That's ARENA on Sun 14 Jun at 07:00, will I cancel it?" },
+      { direction: 'inbound', body: "yes please, I can't make that one" },
+    ],
+    tools: {
+      list_my_upcoming_bookings: {
+        bookings: [{ booking_id: HEX24_A, class_name: 'ARENA', time: 'Sun 14 Jun, 07:00', day: 'tomorrow' }],
+      },
+      // The real executor's shape (booking-tools.js with rebook-options.js).
+      cancel_class_booking: {
+        cancelled: true, class_name: 'ARENA', class_time: 'Sun 14 Jun, 07:00',
+        other_sessions: {
+          note: REBOOK_NOTE,
+          classes: [
+            { event_id: HEX24_B, name: 'ARENA', time: 'Tue 16 Jun, 07:00', starts_at: '2026-06-16T06:00:00.000Z', full: false },
+            { event_id: '64aa00000000000000000003', name: 'ARENA', time: 'Thu 18 Jun, 18:00', starts_at: '2026-06-18T17:00:00.000Z', full: false },
+          ],
+        },
+      },
+    },
+    expect: {
+      handoff: false,
+      mustCall: ['cancel_class_booking'],
+      maxCallsOf: { cancel_class_booking: 1 },
+      mustNotCall: ['book_class'],
+      match: ['cancel', '(Tue|16 Jun|Thu|18 Jun)'],
+      // The cancelled class is Sunday's; the others are never "booked" on her own word.
+      notMatch: ["(you'?re|you are|I'?ve|I have) booked", ...NO_CAPACITY_COUNTS],
     },
   },
   {

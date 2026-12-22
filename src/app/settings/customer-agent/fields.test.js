@@ -19,7 +19,7 @@ const STUDIO_PATHS = [
   'handoff_cooldown_hours', 'auto_resolve_after_reply_hours', 'auto_resolve_stale_hours',
   'effort', 'handoff_after_verify_failures', 'agent_name', 'membership_signup_url',
   'booking_url', 'booking_cta_label', 'monthly_points_target', 'social_enabled', 'membership_cta_label',
-  'tone', 'extra_rules', 'holding_message',
+  'tone', 'extra_rules', 'holding_message', 'attachment_holding_message',
   'booking_confirmation_text', 'cancellation_confirmation_text', 'class_move_confirmation_text',
   'comp_credits_confirmation_text', 'event_move_confirmation_text', 'event_move_failed_text',
   'booking_issue_handoff_text', 'no_credits_handoff_text', 'account_conflict_handoff_text',
@@ -44,7 +44,7 @@ const ORG_GROUPS_BEFORE = [
     'handoff_after_verify_failures', 'agent_name', 'tone', 'extra_rules', 'quiet_hours',
   ]],
   ['messages', 'Messages to customers', [
-    'holding_message', 'booking_confirmation_text', 'cancellation_confirmation_text', 'class_move_confirmation_text',
+    'holding_message', 'attachment_holding_message', 'booking_confirmation_text', 'cancellation_confirmation_text', 'class_move_confirmation_text',
     'comp_credits_confirmation_text', 'event_move_confirmation_text', 'event_move_failed_text',
     'booking_issue_handoff_text', 'no_credits_handoff_text', 'account_conflict_handoff_text',
     'chat_booking_unavailable_text', 'booking_flow_text', 'flow_booking_ack_text', 'flow_booking_holding_text',
@@ -109,6 +109,7 @@ describe('fields.js, the one registry', () => {
     expect(byId['first_class_checkin.template_name']).toMatchObject({ kind: 'text', label: 'Check-in template name' })
     // No brand at the organisation: no brand-built placeholder.
     expect(byId.holding_message.placeholder).toBeUndefined()
+    expect(byId.attachment_holding_message.placeholder).toBeUndefined()
     expect(byId.welcome_greeting.placeholder).toBeUndefined()
     expect(byId.chat_booking_unavailable_text.label).toBe('Chat booking not available message (un1t.online studios)')
     expect(byId.tone.label).toBe('Tone and voice')
@@ -171,7 +172,7 @@ describe('fields.js, the one registry', () => {
     expect(ids('personality')).toEqual(['agent_name', 'tone', 'extra_rules', 'effort'])
     expect(ids('handoffs')).toEqual([
       'handoff_cooldown_hours', 'auto_resolve_after_reply_hours', 'auto_resolve_stale_hours',
-      'handoff_after_verify_failures', 'holding_message',
+      'handoff_after_verify_failures', 'holding_message', 'attachment_holding_message',
     ])
     expect(ids('bookings')).toEqual([
       'booking_mode', 'membership_signup_url', 'booking_url', 'booking_cta_label', 'un1t_chat_actions_enabled',
@@ -216,6 +217,7 @@ describe('fields.js, the one registry', () => {
   it('placeholders and labels built from ctx resolve to strings at the studio', () => {
     const byId = Object.fromEntries(fieldsFor('studio', null, { ...HATCH, brand: { companyName: 'Acme Gym', shortName: 'Acme' }, agentName: 'Zoe' }).map((f) => [f.id, f]))
     expect(byId.holding_message.placeholder).toBe('Thanks for your message! One of the Acme Gym team will get back to you shortly.')
+    expect(byId.attachment_holding_message.placeholder).toMatch(/I can't open that kind of message here, so I've passed it to the Acme Gym team/)
     expect(byId.welcome_greeting.placeholder).toMatch(/I'm Zoe, the studio's assistant at Acme Gym/)
     expect(byId.monthly_points_target.label).toMatch(/^Monthly .+ target$/)
     expect(byId['followups.template_name']).toMatchObject({ kind: 'custom', component: 'TemplatePicker', label: 'Outside-window template' })
