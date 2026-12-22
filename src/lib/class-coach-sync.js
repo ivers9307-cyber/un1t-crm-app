@@ -15,6 +15,7 @@
 import { addDaysISO, getLocationZone } from './location-time'
 import { dateKeyIn } from '@shared/zoned-time'
 import { loadClassCoachRows } from './class-coach-preview-data'
+import { listUn1tCoaches, matchCoachesByName } from './class-coach-links'
 import { desiredCoachIds, needsLook, decideClassCoach } from './class-coach-sync-rules'
 import { readUn1tWriteSettings } from './un1t-online-settings'
 import { createUn1tWriter, Un1tWriteRefused, UN1T_WRITE_CODES as C } from './un1t-online-write'
@@ -30,14 +31,14 @@ const DAYS_AHEAD = 28
  * @param {object} db service-role client
  * @param {string} locationId
  * @param {{ writerFactory?: Function, loadRows?: Function, now?: () => Date, deadlineMs?: number }} [deps]
- * @returns {Promise<{ ok: boolean, off?: boolean, reason?: string, set: number, manual: number,
+ * @returns {Promise<{ ok: boolean, off?: boolean, reason?: string, matched: number, set: number, manual: number,
  *   failed: number, deferred: number }>}  counts only. ok false: the studio's run failed.
  * Rejects only when the studio's settings, zone or ledger could not be read;
  * nothing is in doubt then.
  */
 export async function syncClassCoaches(db, locationId, deps = {}) {
   const { writerFactory = createUn1tWriter, loadRows = loadClassCoachRows, now = () => new Date(), deadlineMs = Infinity } = deps
-  const out = { ok: true, set: 0, manual: 0, failed: 0, deferred: 0 }
+  const out = { ok: true, matched: 0, set: 0, manual: 0, failed: 0, deferred: 0 }
 
   const { settings } = await readUn1tWriteSettings(db, locationId)
   if (!settings.classCoachesEnabled) return { ...out, off: true }
@@ -58,6 +59,36 @@ export async function syncClassCoaches(db, locationId, deps = {}) {
   ])
   if (linkRead.error || stateRead.error) return { ...out, ok: false, reason: 'read_failed' }
   const links = new Map(linkRead.data.map((l) => [l.profile_id, l.un1t_user_id]))
+
+  let writer = null
+  const getWriter = async () => (writer ??= await writerFactory(db, locationId))
+
+  // A rostered coach nobody has matched yet (no row; a null one is a person's
+  // "Not a coach there") is matched to the un1t.online coach of the same name.
+  // Never in the way of the rest: a failure leaves them off, as before.
+  const unmatched = [...new Map(upcoming
+    .filter((r) => r.status === 'filled')
+    .flatMap((r) => r.coaches)
+    .filter((c) => !links.has(c.profile_id))
+    .map((c) => [c.profile_id, c])).values()]
+  if (unmatched.length > 0) {
+    try {
+      const coaches = await listUn1tCoaches(await getWriter())
+      for (const m of matchCoachesByName(unmatched, coaches, new Set(links.values()))) {
+        // Never over a choice made since the links were read.
+        const { data, error: linkError } = await db.from('un1t_coach_links')
+          .upsert({ location_id: locationId, ...m, updated_by: null }, { onConflict: 'location_id,profile_id', ignoreDuplicates: true })
+          .select('profile_id')
+        if (linkError) logWarn(LOG_MODULE, 'name match not saved', { locationId, code: linkError.code ?? null })
+        if (linkError || !data?.length) continue
+        links.set(m.profile_id, m.un1t_user_id)
+        out.matched++
+      }
+    } catch (err) {
+      logWarn(LOG_MODULE, 'coaches could not be matched by name', { locationId, code: err?.code ?? err?.name ?? null })
+    }
+  }
+
   const states = new Map(stateRead.data.map((s) => [s.un1t_event_id, s]))
 
   const due = upcoming
@@ -75,7 +106,7 @@ export async function syncClassCoaches(db, locationId, deps = {}) {
     return !saveError
   }
 
-  const writer = await writerFactory(db, locationId)
+  await getWriter()
   // A spent budget or a slow permission check is not a fault: try next run.
   const stopFor = (code, retryable) => (retryable ? out : { ...out, ok: false, reason: code })
   try {

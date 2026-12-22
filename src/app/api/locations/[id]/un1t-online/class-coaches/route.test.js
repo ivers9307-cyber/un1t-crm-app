@@ -41,7 +41,6 @@ function fakeDb() {
       const c = { table, op: 'select', filters: [] }
       const b = {
         upsert: (row) => { c.op = 'upsert'; c.row = row; writes.push(c); return b },
-        delete: () => { c.op = 'delete'; writes.push(c); return b },
         then: (ok, no) => Promise.resolve(c.op === 'upsert' ? { error: upsertError } : { data: rows[table] ?? [], error: null }).then(ok, no),
       }
       for (const m of ['select', 'in', 'is', 'neq', 'not', 'order']) b[m] = () => b
@@ -111,8 +110,10 @@ describe('class coach settings', () => {
     expect((await patch({ link: { profile_id: P1, un1t_user_id: U1 } })).status).toBe(409)
   })
 
-  it('removes a match at this studio', async () => {
+  it('remembers "Not a coach there", so the name match never undoes it', async () => {
     expect((await patch({ link: { profile_id: P1, un1t_user_id: null } })).status).toBe(200)
-    expect(writes[0]).toMatchObject({ op: 'delete', filters: [['location_id', L1], ['profile_id', P1]] })
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toMatchObject({ op: 'upsert', row: { location_id: L1, profile_id: P1, un1t_user_id: null, updated_by: 'u1' } })
+    expect((await patch({ link: { profile_id: P9, un1t_user_id: null } })).status).toBe(400)
   })
 })

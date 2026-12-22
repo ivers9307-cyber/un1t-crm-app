@@ -106,7 +106,7 @@ export default function ClassCoachSyncCard({ locationId, writesEnabled }) {
               ))}
             </ul>
           )}
-          <div className="text-un1t-subtle">A rostered coach who is not matched here is left off the class.</div>
+          <div className="text-un1t-subtle">A rostered coach with the same full name in un1t.online is matched automatically. Anyone else needs matching here, or they are left off the class. Your choices here are never changed.</div>
         </>
       )}
     </section>

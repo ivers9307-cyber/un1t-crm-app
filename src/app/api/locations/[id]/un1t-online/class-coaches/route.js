@@ -7,14 +7,17 @@
 //   PATCH { enabled } or { link: { profile_id, un1t_user_id | null } }
 //
 // Masters only, like every un1t.online write setting, and judged at the studio
-// in the URL. Links are made by hand: the two systems can hold different emails
-// for one person. No email leaves this route.
+// in the URL. The sync matches a rostered coach whose name is the same in both
+// (CLASSCOACH.3); a choice made here always stands, "Not a coach there"
+// included, which is why that is saved as a row with a null un1t_user_id and
+// never as a delete. No email leaves this route.
 
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withAuth } from '@/lib/with-auth'
 import { uuidLike } from '@/lib/schemas'
 import { excludeNonPeople } from '@/lib/staff-tombstone'
+import { listUn1tCoaches } from '@/lib/class-coach-links'
 import { mergeLocationSettings } from '@/lib/location-settings'
 import { readUn1tWriteSettings } from '@/lib/un1t-online-settings'
 import { createUn1tWriter } from '@/lib/un1t-online-write'
@@ -24,7 +27,6 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 const LOG = 'un1t-class-coaches'
-const COACH_PAGES = 3
 const fail = (status, error) => NextResponse.json({ success: false, error }, { status })
 
 const PatchSchema = z.union([
@@ -51,11 +53,7 @@ async function readStaff(db, locationId) {
 async function readCoaches(db, locationId) {
   try {
     const writer = await createUn1tWriter(db, locationId, { sleep: async () => { throw new Error('a page load does not wait') } })
-    const rows = await writer.readAll('/users/coaches', { maxPages: COACH_PAGES })
-    return rows
-      .filter((c) => c?.id)
-      .map((c) => ({ id: String(c.id), name: c.name || [c.first_name, c.last_name].filter(Boolean).join(' ') || 'Unnamed coach', active: c.status === 'active' }))
-      .sort((a, b) => a.name.localeCompare(b.name))
+    return (await listUn1tCoaches(writer)).map(({ id, name, active }) => ({ id, name, active }))
   } catch (err) {
     logError(LOG, 'un1t.online coach list failed', { locationId, code: err?.code ?? err?.name ?? 'error' })
     return null
@@ -103,16 +101,12 @@ export const PATCH = withAuth({ permission: null, location: 'param', master: tru
 })
 
 async function saveLink(db, user, locationId, { profile_id, un1t_user_id }) {
-  if (un1t_user_id === null) {
-    const { error } = await db.from('un1t_coach_links').delete().eq('location_id', locationId).eq('profile_id', profile_id)
-    if (error) return fail(503, 'Could not save. Try again.')
-    return NextResponse.json({ success: true, data: { profile_id, un1t_user_id } })
-  }
-  const [staffRead, coaches] = await Promise.all([readStaff(db, locationId), readCoaches(db, locationId)])
+  const none = un1t_user_id === null
+  const [staffRead, coaches] = await Promise.all([readStaff(db, locationId), none ? [] : readCoaches(db, locationId)])
   if (staffRead.error) return fail(503, 'Could not save. Try again.')
   if (!coaches) return fail(503, 'un1t.online did not answer, so nothing was saved. Try again in a minute.')
   if (!staffRead.staff.some((s) => s.id === profile_id)) return fail(400, 'That person is not on this studio\'s staff.')
-  if (!coaches.some((c) => c.id === un1t_user_id)) return fail(400, 'That coach is not at this studio in un1t.online.')
+  if (!none && !coaches.some((c) => c.id === un1t_user_id)) return fail(400, 'That coach is not at this studio in un1t.online.')
   const { error } = await db.from('un1t_coach_links').upsert(
     { location_id: locationId, profile_id, un1t_user_id, updated_by: user.id, updated_at: new Date().toISOString() },
     { onConflict: 'location_id,profile_id' },

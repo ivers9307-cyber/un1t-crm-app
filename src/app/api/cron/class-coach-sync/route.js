@@ -25,7 +25,7 @@ export const GET = defineCron({ heartbeat: CRON_NAME }, async ({ db }) => {
   if (error) return { ok: false, body: { error: 'Could not list locations' } }
 
   const deadlineMs = Date.now() + BUDGET_MS
-  const totals = { studios: 0, studios_failed: 0, set: 0, manual: 0, failed: 0, deferred: 0 }
+  const totals = { studios: 0, studios_failed: 0, matched: 0, set: 0, manual: 0, failed: 0, deferred: 0 }
   for (const { id: locationId } of eligible) {
     let r
     try {
@@ -40,7 +40,7 @@ export const GET = defineCron({ heartbeat: CRON_NAME }, async ({ db }) => {
       totals.studios_failed++
       logWarn(CRON_NAME, 'studio did not complete', { locationId, reason: r.reason ?? 'threw' })
     }
-    for (const k of ['set', 'manual', 'failed', 'deferred']) totals[k] += r[k] ?? 0
+    for (const k of ['matched', 'set', 'manual', 'failed', 'deferred']) totals[k] += r[k] ?? 0
   }
   return { ok: totals.studios === 0 || totals.studios_failed < totals.studios, body: totals, outcome: totals }
 })
