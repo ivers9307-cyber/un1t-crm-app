@@ -106,7 +106,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 
 **Scheduled jobs and webhooks**: full text in [`docs/rules/crons-webhooks.md`](docs/rules/crons-webhooks.md).
 - A new cron is `export const GET = defineCron({ heartbeat }, run)` with its own `maxDuration`, a `vercel.json` entry, a `cron_heartbeats` row and its row name on `STAMPED_HEARTBEATS`; it stamps only a run that did not fail.
-- Vercel refuses a deploy with more than 100 cron jobs, after a build that passes, and `vercel.json` is at 100: a new job rides an existing cron as an arm with its own heartbeat row (`tests/vercel-crons.test.js`).
+- Vercel refuses a deploy with more than 100 cron jobs, after a build that passes (`tests/vercel-crons.test.js`): near the limit a new job rides an existing cron as an arm with its own heartbeat row. A cron nothing uses is paused, not left running: off `vercel.json`, its name on `PAUSED_CRONS`, its row deleted, its route kept.
 - Webhooks are idempotent and answer 200 for unknown events; high-volume ones queue.
 - A new Revolut payment table needs a reconcile domain in `src/lib/revolut-reconcile.js`.
 - A new sale table on the Stripe Checkout rail needs a reconcile domain in `src/lib/stripe-reconcile.js`; a paid session whose settle failed answers Stripe non-2xx, and the webhook and the cron settle only through `src/lib/stripe-checkout-settle.js`.

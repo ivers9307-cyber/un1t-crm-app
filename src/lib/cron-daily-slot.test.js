@@ -2,6 +2,7 @@
 // under test, so nothing here can pass by reading the host clock.
 process.env.TZ = 'America/Los_Angeles'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { PAUSED_CRONS } from '@/lib/stamped-heartbeats'
 
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
 
@@ -87,7 +88,9 @@ describe('TZ.6 slot table', () => {
     const crons = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).crons
     for (const [cron, slot] of Object.entries(DAILY_SLOTS)) {
       const entries = crons.filter((c) => c.path === `/api/cron/${slot.rides || cron}`)
-      expect(entries.map((e) => e.schedule), cron).toEqual([`${minuteOf(cron)} * * * *`])
+      // A paused cron keeps its slot for when it comes back, and has no entry.
+      const expected = PAUSED_CRONS.includes(cron) ? [] : [`${minuteOf(cron)} * * * *`]
+      expect(entries.map((e) => e.schedule), cron).toEqual(expected)
     }
   })
 
