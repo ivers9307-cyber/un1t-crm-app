@@ -71,6 +71,17 @@ export function soloTeamName(fullName) {
 }
 
 /**
+ * Is this a solo entrant still waiting for a team? The one rule for "waiting":
+ * the Teams page's "Looking for a team" list and the count the staff app's
+ * event screen shows (GET /api/events/[id]/sales) both ask it.
+ * @param {{ status?: string, looking_for_team?: boolean }|null|undefined} reg
+ * @returns {boolean}
+ */
+export function isSoloWaiting(reg) {
+  return reg?.status === 'confirmed' && !!reg?.looking_for_team
+}
+
+/**
  * Does this registration use up a team slot in a `teams`-capacity wave? A solo
  * still looking for a team is a person, not a team, so it does not; once placed
  * (status 'placed') it joins an existing team's slot. Confirmed only, or

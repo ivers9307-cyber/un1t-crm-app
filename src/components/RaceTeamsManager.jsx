@@ -13,6 +13,7 @@ import AnswerList from '@/components/AnswerList'
 import MoveEntryDialog from './MoveEntryDialog'
 import EventWaitlistPanel from './EventWaitlistPanel'
 import { matchesAttendeeQuery, staffRegistrationFields } from '@/lib/attendee-search'
+import { isSoloWaiting } from '@/lib/find-team'
 
 // GATES-2 — `canCancelEntries` (the page's MANAGER_ROLES-at-the-event's-studio
 // decision, the cancel route's rule) gates Cancel entry. Defaults closed.
@@ -402,7 +403,7 @@ const paidText = (reg) => (reg?.payment?.status === 'completed' ? 'Paid' : (reg?
 // Solo entrants (confirmed, looking_for_team) waiting for a team. Anyone who can
 // open the page sees the list; Place in team / Pair up need `canPlace`.
 function LookingForTeamGroup({ raceId, registrations, waves, canPlace, onChanged, onError }) {
-  const solos = registrations.filter((r) => r.status === 'confirmed' && r.looking_for_team)
+  const solos = registrations.filter(isSoloWaiting)
   const [ticked, setTicked] = useState([])
   const [pairing, setPairing] = useState(false)
   if (solos.length === 0) return null
