@@ -7,8 +7,12 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { render, cleanup, screen, fireEvent, waitFor, act } from '@testing-library/react'
 
 vi.mock('@/lib/door-scan', async (importOriginal) => ({ ...(await importOriginal()), reloadPage: vi.fn() }))
+// DOORSCAN.2 — jsQR, the reader for a browser with no BarcodeDetector. `gone`
+// stands for a decoder that could not be loaded.
+const jsqr = vi.hoisted(() => ({ decode: null, gone: false }))
+vi.mock('jsqr', () => ({ get default() { return jsqr.gone ? undefined : (...a) => jsqr.decode(...a) } }))
 
-const { reloadPage } = await import('@/lib/door-scan')
+const { reloadPage, SCANNER_MESSAGE } = await import('@/lib/door-scan')
 const { default: EventCheckinClient } = await import('./EventCheckinClient.jsx')
 import { queueKey, QUEUE_CAP, QUEUE_STALE_MS } from '@/lib/door-queue'
 import { signCheckinToken } from '@/lib/event-checkin-tokens'
@@ -36,6 +40,8 @@ const tap = (name) => fireEvent.click(screen.getByRole('button', { name }))
 let fetchMock
 beforeEach(() => {
   reloadPage.mockClear()
+  jsqr.decode = vi.fn(() => null)
+  jsqr.gone = false
   fetchMock = vi.fn(async () => okIn())
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -488,15 +494,105 @@ describe('the camera scanner', () => {
   }
   const ticket = (eventId = EVENT, r = 'r1', m = 'm1') => `https://crm.example.test/events/${eventId}/checkin/scan?t=${signCheckinToken({ eventId, registrationId: r, memberId: m }, 'any')}`
 
-  it('without BarcodeDetector it says scanning is not supported and leaves the list; the camera is never asked for', async () => {
-    const gum = vi.fn()
+  // A phone with a camera and no BarcodeDetector (iPhone Safari, Firefox).
+  function plainCamera() {
+    const track = { stop: vi.fn() }
+    const gum = vi.fn(async () => ({ getTracks: () => [track] }))
     Object.defineProperty(window.navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: gum } })
+    vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async () => {})
+    vi.spyOn(window.HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(1280)
+    vi.spyOn(window.HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(720)
+    const ctx = { drawImage: vi.fn(), getImageData: vi.fn(() => ({ data: new Uint8ClampedArray(4) })) }
+    const getContext = vi.spyOn(window.HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx)
+    return { track, gum, ctx, getContext }
+  }
+
+  it('without BarcodeDetector it reads the ticket with jsQR: one POST down the same route, once however long the ticket stays in view', async () => {
+    vi.useFakeTimers()
+    const code = ticket()
+    let inView = true
+    const { gum, ctx, getContext } = plainCamera()
+    jsqr.decode = vi.fn(() => (inView ? { data: code } : null))
+    fetchMock.mockImplementation(async (url, init) => (init?.method === 'POST' ? okIn({ name: 'Zoe Example', race_registration_id: 'r1', team_member_id: 'm1' }) : list(ROSTER())))
+    render(<EventCheckinClient eventId={EVENT} isRace={false} registrations={ROSTER()} />)
+    await act(async () => { tap('Scan ticket'); await vi.advanceTimersByTimeAsync(1_000) })
+    expect(gum).toHaveBeenCalledWith({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+    expect(screen.getByText('Zoe Example checked in')).toBeTruthy()
+    expect(posts(fetchMock)).toHaveLength(1)
+    expect(posts(fetchMock)[0][0]).toBe('/api/events/e1/checkin')
+    expect(JSON.parse(posts(fetchMock)[0][1].body)).toEqual({ code })
+    // Frames are scaled down (1280x720 to 640x360) and jsQR is not asked to invert.
+    expect(ctx.drawImage).toHaveBeenLastCalledWith(expect.any(window.HTMLVideoElement), 0, 0, 640, 360)
+    expect(jsqr.decode).toHaveBeenLastCalledWith(expect.any(Uint8ClampedArray), 640, 360, { inversionAttempts: 'dontInvert' })
+    // Held in view for 20 seconds: still one check-in, and never more than
+    // eight frames a second, all on the one canvas.
+    const before = jsqr.decode.mock.calls.length
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
+    expect(posts(fetchMock)).toHaveLength(1)
+    const perSecond = (jsqr.decode.mock.calls.length - before) / 20
+    expect(perSecond).toBeGreaterThan(4)
+    expect(perSecond).toBeLessThanOrEqual(8)
+    expect(getContext).toHaveBeenCalledTimes(1)
+    // Out of view for longer than the window, then shown again: a new scan.
+    inView = false
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_000) })
+    inView = true
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+    expect(posts(fetchMock)).toHaveLength(2)
+  })
+
+  it('on the jsQR reader the camera and the decoding stop on Stop, when the tab is hidden and when the page is left', async () => {
+    vi.useFakeTimers()
+    const { track, gum } = plainCamera()
+    const view = render(<EventCheckinClient eventId={EVENT} isRace={false} registrations={ROSTER()} />)
+    const quiet = async () => {
+      const n = jsqr.decode.mock.calls.length
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000) })
+      expect(jsqr.decode.mock.calls.length).toBe(n)
+    }
+    await act(async () => { tap('Scan ticket'); await vi.advanceTimersByTimeAsync(1_000) })
+    expect(jsqr.decode.mock.calls.length).toBeGreaterThan(0)
+    await act(async () => { tap('Stop scanning') })
+    expect(track.stop).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('video')).toBeNull()
+    await quiet()
+
+    await act(async () => { tap('Scan ticket'); await vi.advanceTimersByTimeAsync(1_000) })
+    expect(gum).toHaveBeenCalledTimes(2)
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(track.stop).toHaveBeenCalledTimes(2)
+    await quiet()
+    visibility.mockRestore()
+
+    await act(async () => { tap('Scan ticket'); await vi.advanceTimersByTimeAsync(1_000) })
+    expect(gum).toHaveBeenCalledTimes(3)
+    view.unmount()
+    expect(track.stop).toHaveBeenCalledTimes(3)
+    const n = jsqr.decode.mock.calls.length
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(jsqr.decode.mock.calls.length).toBe(n)
+  })
+
+  it('when the decoder cannot be loaded it says scanning is not supported, stops the camera and leaves the list', async () => {
+    jsqr.gone = true
+    const { track, gum } = plainCamera()
     render(<EventCheckinClient eventId={EVENT} isRace={false} registrations={ROSTER()} />)
     tap('Scan ticket')
     expect((await screen.findByRole('alert')).textContent).toMatch(/Scanning is not supported in this browser\. Find the person in the list/)
-    expect(gum).not.toHaveBeenCalled()
+    expect(gum).toHaveBeenCalledTimes(1)
+    expect(track.stop).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('button', { name: /^Zoe Example/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Scan ticket' })).toBeTruthy()
+    expect(document.querySelector('video')).toBeNull()
+    expect(posts(fetchMock)).toHaveLength(0)
+  })
+
+  it('with no camera API at all it says so and never loads the decoder', async () => {
+    render(<EventCheckinClient eventId={EVENT} isRace={false} registrations={ROSTER()} />)
+    tap('Scan ticket')
+    expect((await screen.findByRole('alert')).textContent).toBe(SCANNER_MESSAGE.no_camera)
+    expect(jsqr.decode).not.toHaveBeenCalled()
     expect(document.querySelector('video')).toBeNull()
   })
 
@@ -550,6 +646,7 @@ describe('the camera scanner', () => {
     expect(posts(fetchMock)).toHaveLength(1)
     expect(posts(fetchMock)[0][0]).toBe('/api/host/events/e1/checkin')
     expect(JSON.parse(posts(fetchMock)[0][1].body)).toEqual({ code })
+    expect(jsqr.decode).not.toHaveBeenCalled() // the browser read it: jsQR is never used
     expect(screen.getByText('2 of 4 in')).toBeTruthy()
     // Out of view for less than the window, then back: still the same scan.
     inView = false
