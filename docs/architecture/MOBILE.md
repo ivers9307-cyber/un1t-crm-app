@@ -37,6 +37,10 @@ The Supabase URL + anon key are the same values used by the web app (in `un1t-cr
 | `app/schedule/time-off-new.jsx` | Modal — type segmented control, date stepper, reason field. |
 | `app/(tabs)/more.jsx` | iOS-style settings list — account, location switcher, sign out. |
 
+### Event tools (W19)
+
+The event screen (`app/(staff)/events/[id].jsx`) shows live sales to managers (`components/EventSalesCard.jsx`, `GET /api/events/[id]/sales`) and leads to two screens: `events/entries/[id].jsx` (move an entry to another time of the same event, cancel an entry) and `events/solos/[id].jsx` (place a solo entrant in a team). They call the staff web's routes through `lib/event-tools-api.js`; decisions and wording live in `lib/event-entries.js` and `lib/event-sales.js`. A move to another date, pairing solos, refunds, adding entries, the waitlist and the raffle stay on the web. Detail: [`docs/events.md`](../events.md), "Event tools in the phone app".
+
 ### Per-user mobile feature flags
 
 Stored under `profile_locations.permissions.mobile.<key>` per assignment (mig 058 — was profile-wide on `profiles.permissions.mobile` until mig 058 moved it). JSONB allows arbitrary keys, so adding a new feature is just an entry in `MOBILE_PERMISSIONS` and `DEFAULT_MOBILE_PERMISSIONS_BY_ROLE` inside **`shared/permissions.js`** — the single source of truth imported by both `src/components/StaffForm.jsx` (web admin) and `mobile/lib/permissions.js` (iOS app). Adding the entry there auto-flows everywhere; `npm run check:mobile-parity` enforces that web and mobile permission sets stay aligned. Read on mobile via `lib/permissions.js → canMobile(profile, key, activeLocation)`. The `activeLocation` arg now carries `permissions` (the active assignment's blob, surfaced by `/api/mobile/me`); `canMobile` reads it at tier 2, falls through to `DEFAULT_MOBILE_PERMISSIONS_BY_ROLE[profile.role]` at tier 3. Switching active location flips both the gate and the per-location override since the mobile app re-fetches `/api/mobile/me`.
