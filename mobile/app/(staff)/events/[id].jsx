@@ -93,7 +93,7 @@ export default function EventDetail() {
             </MetaRow>
             {Number.isFinite(event.capacity) && event.capacity > 0 ? (
               <MetaRow icon="people-outline">
-                Capacity {event.capacity} {event.capacity_mode === 'people' ? 'people' : 'teams'}
+                Capacity {event.capacity} {event.capacity_mode === 'people' ? 'people' : isRaceKind(event.kind) ? 'teams' : 'signups'}
               </MetaRow>
             ) : null}
             <MetaRow icon={event.active === false ? 'pause-circle-outline' : 'checkmark-circle-outline'}>

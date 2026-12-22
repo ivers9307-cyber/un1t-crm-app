@@ -1,7 +1,16 @@
 // EVENT-CHECKIN.D — in-app QR scanner for event check-in. A general scanner:
 // each attendee's QR self-contains its event (parseCheckinQr → {eventId,token}),
-// so one screen handles the whole race day. The signed token is re-verified
-// server-side (POST /api/events/[id]/checkin/scan). Reuses the `races` perm.
+// so one screen handles every event of the day, of any kind. The signed token
+// is re-verified server-side (POST /api/events/[id]/checkin/scan). Reuses the
+// `races` perm.
+//
+// W18 — one ticket is one request: the camera reports a code many times a
+// second, so a gate held in a ref (createScanGate) takes it once, ignores every
+// sighting while a request is out or its answer is on screen, and holds the
+// same ticket, once it has checked someone in, until it has been out of view
+// for a few seconds (any other answer lets it be read again at once). The answer is
+// worded by doorOutcome: "Already checked in", "Not paid" and "Cancelled" are
+// their own states, and a request that got no answer is never a success.
 //
 // expo-camera is a NATIVE module → this screen ships only in a native build,
 // NOT over OTA. The manual roster (races/checkin/[id]) is always the fallback.
@@ -15,6 +24,14 @@ import { canMobile } from '../../../lib/permissions'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { parseCheckinQr } from '../../../lib/event-checkin-qr'
 import { scanCheckin } from '../../../lib/event-checkin-api'
+import { doorOutcome, createScanGate, holdsTicket } from '../../../lib/event-door'
+
+// A tone is a colour AND an icon, and the title says it in words.
+const LOOK = {
+  ok: { bg: 'bg-green-600', icon: 'checkmark' },
+  warn: { bg: 'bg-amber-500', icon: 'warning-outline' },
+  bad: { bg: 'bg-red-600', icon: 'close' },
+}
 
 export default function MobileCheckinScanner() {
   const router = useRouter()
@@ -22,9 +39,11 @@ export default function MobileCheckinScanner() {
   const canView = canMobile(profile, 'races', activeLocation)
 
   const [permission, requestPermission] = useCameraPermissions()
-  const [locked, setLocked] = useState(false) // pause scanning while a result shows
   const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState(null) // { ok, name? , msg? }
+  const [result, setResult] = useState(null) // doorOutcome's { kind, tone, title, detail }
+  // Not state: a second sighting arrives before any re-render could say "locked".
+  const gateRef = useRef(null)
+  if (!gateRef.current) gateRef.current = createScanGate()
   const askedRef = useRef(false)
 
   // Ask for camera access once on mount if we can.
@@ -36,21 +55,32 @@ export default function MobileCheckinScanner() {
   }, [permission, requestPermission])
 
   const handleScan = useCallback(async ({ data }) => {
-    setLocked(true)
+    // Asked on EVERY sighting, so a ticket still held to the camera keeps its hold.
+    if (!gateRef.current.take(data, Date.now())) return
     const parsed = parseCheckinQr(data)
     if (!parsed) {
-      setResult({ ok: false, msg: 'That’s not a check-in code.' })
+      setResult({ kind: 'not_a_code', tone: 'bad', title: 'Not checked in', detail: 'That’s not a check-in code.' })
       return
     }
     setBusy(true)
-    const res = await scanCheckin(parsed.eventId, { token: parsed.token, locationId: activeLocation?.id })
+    let res = null
+    try {
+      res = await scanCheckin(parsed.eventId, { token: parsed.token, locationId: activeLocation?.id })
+    } catch {
+      res = null
+    }
     setBusy(false)
-    setResult(res.success === false
-      ? { ok: false, msg: res.error || 'Check-in failed.' }
-      : { ok: true, name: res.data?.name || 'Checked in', already: res.data?.already_checked_in === true })
+    setResult(doorOutcome(res))
   }, [activeLocation?.id])
 
-  function scanNext() { setResult(null); setLocked(false) }
+  // Only a ticket that checked someone in (now or before) stays held while it
+  // is in view. Any other answer forgets it, so it can be read again at once.
+  function scanNext() {
+    gateRef.current.release({ forget: !holdsTicket(result?.kind) })
+    setResult(null)
+  }
+
+  const look = result ? (LOOK[result.tone] || LOOK.bad) : null
 
   return (
     <View className="flex-1 bg-black">
@@ -60,7 +90,7 @@ export default function MobileCheckinScanner() {
         <View className="flex-1 items-center justify-center px-6 bg-un1t-bg">
           <Ionicons name="lock-closed-outline" size={28} color="#94A3B8" />
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">Check-in is manager+ and only where events are enabled.</Text>
+          <Text className="text-xs text-un1t-subtle text-center mt-1">Check-in is only available where events are enabled for you.</Text>
         </View>
       ) : !permission ? (
         <View className="flex-1 items-center justify-center"><ActivityIndicator color="#FFFFFF" /></View>
@@ -74,7 +104,7 @@ export default function MobileCheckinScanner() {
               : 'Enable camera access for Repset in Settings to scan check-in codes.'}
           </Text>
           {permission.canAskAgain && (
-            <Pressable onPress={requestPermission} className="bg-blue-600 rounded-xl px-5 py-2.5 active:opacity-80">
+            <Pressable onPress={requestPermission} accessibilityRole="button" className="bg-blue-600 rounded-xl px-5 py-2.5 min-h-[44px] justify-center active:opacity-80">
               <Text className="text-white text-sm font-semibold">Allow camera</Text>
             </Pressable>
           )}
@@ -85,7 +115,7 @@ export default function MobileCheckinScanner() {
             style={{ flex: 1 }}
             facing="back"
             barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-            onBarcodeScanned={locked ? undefined : handleScan}
+            onBarcodeScanned={handleScan}
           />
 
           {/* Aiming guide */}
@@ -105,20 +135,16 @@ export default function MobileCheckinScanner() {
                   <Text className="text-white text-base mt-3">Checking in…</Text>
                 </>
               ) : (
-                <View className="items-center">
-                  <View className={`w-16 h-16 rounded-full items-center justify-center ${result.ok ? 'bg-green-600' : 'bg-red-600'}`}>
-                    <Ionicons name={result.ok ? 'checkmark' : 'close'} size={36} color="#FFFFFF" />
+                <View className="items-center" accessibilityRole="alert" accessibilityLiveRegion="assertive">
+                  <View className={`w-16 h-16 rounded-full items-center justify-center ${look.bg}`}>
+                    <Ionicons name={look.icon} size={36} color="#FFFFFF" />
                   </View>
-                  <Text className="text-white text-xl font-bold mt-4 text-center">
-                    {result.ok ? result.name : 'Not checked in'}
-                  </Text>
-                  <Text className="text-white/80 text-sm mt-1 text-center">
-                    {result.ok ? (result.already ? 'Already checked in earlier' : 'Checked in ✓') : result.msg}
-                  </Text>
-                  <Pressable onPress={scanNext} className="bg-white rounded-xl px-6 py-3 mt-6 active:opacity-80">
-                    <Text className="text-black text-base font-semibold">Scan next</Text>
+                  <Text className="text-white text-xl font-bold mt-4 text-center">{result.title}</Text>
+                  {result.detail ? <Text className="text-white/80 text-sm mt-1 text-center">{result.detail}</Text> : null}
+                  <Pressable onPress={scanNext} accessibilityRole="button" className="bg-white rounded-xl px-6 py-3 mt-6 active:opacity-80">
+                    <Text className="text-black text-base font-semibold">Scan a ticket</Text>
                   </Pressable>
-                  <Pressable onPress={() => router.back()} className="px-6 py-3 mt-1 active:opacity-60">
+                  <Pressable onPress={() => router.back()} accessibilityRole="button" className="px-6 py-3 mt-1 min-h-[44px] justify-center active:opacity-60">
                     <Text className="text-white/70 text-sm">Done</Text>
                   </Pressable>
                 </View>
