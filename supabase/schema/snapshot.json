@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "through_migration": 927,
+  "through_migration": 928,
   "latest_applied_version": "20261220232424",
   "relations": {
     "ac_devices": {"kind":"table","rls":true,"columns":[["id","uuid",false,true],["location_id","uuid",false,false],["label","text",false,false],["provider","text",false,false],["provider_device_id","text",false,false],["default_mode","text",true,true],["default_temp_c","integer",true,true],["default_fan","text",true,true],["session_minutes","integer",true,true],["enabled","boolean",false,true],["created_at","timestamp with time zone",false,true],["updated_at","timestamp with time zone",false,true],["device_group","text",true,false],["external_auto_off_minutes","integer",true,false],["last_state","jsonb",true,false],["last_state_at","timestamp with time zone",true,false]]},
@@ -471,6 +471,7 @@
     ["touch_contact_goals_updated_at","","trigger",false],
     ["touch_hr_provider_connections_updated_at","","trigger",false],
     ["touch_service_integrations_updated_at","","trigger",false],
+    ["trial_page_step_counts","p_location uuid, p_page uuid, p_since timestamp with time zone, p_until timestamp with time zone, p_tag_limit integer","jsonb",false],
     ["un1t_bookings_stamp_cancelled_at","","trigger",false],
     ["un1t_mirror_keep_crm_write","","trigger",false],
     ["update_holiday_allowance","","trigger",false],

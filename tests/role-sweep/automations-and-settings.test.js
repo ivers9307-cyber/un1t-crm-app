@@ -1,5 +1,6 @@
 // ROLESWEEP.1a — automations, agent knowledge, segments, class categories,
-// the Pulse journey lane and the ads refresh judge the role / permission at
+// the Pulse journey lane, the ads refresh and the ads trial page steps judge
+// the role / permission at
 // the location they act on (a row's, the body's or the query's), never at the
 // caller's ACTIVE studio (`user.role`, `hasPermission(user, …)`).
 // Harness: tests/helpers/role-gate-probe.js (a refused caller never reaches a
@@ -29,6 +30,7 @@ import * as segments from '@/app/api/segments/route.js'
 import * as classCategories from '@/app/api/settings/class-categories/route.js'
 import * as journey from '@/app/api/pulse/journey/route.js'
 import * as adsRefresh from '@/app/api/dashboard/ads/refresh/route.js'
+import * as adsTrialSteps from '@/app/api/dashboard/ads/trial-steps/route.js'
 
 const T = { getCurrentUser, createServerClient, describe, it, expect }
 const json = (method, body) => new Request('http://localhost/api/x', {
@@ -118,6 +120,13 @@ describeGate('GET /api/pulse/journey?location_id=', {
 // ── ads refresh: permission dashboard_ads at body.locationId ──────────────
 describeGate('POST /api/dashboard/ads/refresh', {
   call: (loc) => adsRefresh.POST(json('POST', { locationId: loc })),
+  forbidden: { status: 403, body: { success: false, error: 'Forbidden' } },
+  hidden: NOT_MEMBER, cases: permissionCases('dashboard_ads'),
+}, T)
+
+// ── trial page steps (TRIALPANEL.1): permission dashboard_ads at ?location_id ──
+describeGate('GET /api/dashboard/ads/trial-steps?location_id=', {
+  call: (loc) => adsTrialSteps.GET(get(`location_id=${loc}`)),
   forbidden: { status: 403, body: { success: false, error: 'Forbidden' } },
   hidden: NOT_MEMBER, cases: permissionCases('dashboard_ads'),
 }, T)
