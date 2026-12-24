@@ -1,4 +1,5 @@
 import './globals.css'
+import { figtree } from '@/fonts/figtree'
 import AppShellServer from '@/components/AppShellServer'
 import StudioLockOverlay from '@/components/StudioLockOverlay'
 import CookieConsent from '@/components/CookieConsent'
@@ -113,7 +114,7 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html lang="en" className={figtree.variable}>
       <body>
         <AppShellServer>{children}</AppShellServer>
         {/* STUDIO-PIN.3 — idle-lock overlay. Self-disables when the

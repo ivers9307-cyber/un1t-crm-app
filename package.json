@@ -31,6 +31,7 @@
     "check:rpc-names": "node scripts/check-rpc-names.mjs",
     "check:schema-snapshot": "node scripts/check-schema-snapshot.mjs",
     "check:types": "node scripts/check-types.mjs",
+    "check:look": "node scripts/check-look-ratchet.mjs",
     "db:types": "node scripts/generate-db-types.mjs",
     "changelog": "node scripts/changelog.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",

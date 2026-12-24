@@ -6,7 +6,8 @@
 // unit-tested in styles.js (tableState / cellValue).
 //
 // columns: [{ key, header, accessor?|render?, className?, align? }]
-import { tableState, cellValue } from './styles.js'
+import clsx from 'clsx'
+import { tableState, cellValue, tableRowClasses, isRowActivation } from './styles.js'
 
 function alignClass(align) {
   if (align === 'right') return 'text-right'
@@ -20,7 +21,8 @@ function alignClass(align) {
  * @param {Array<object>} props.rows
  * @param {boolean} [props.loading]
  * @param {React.ReactNode} [props.empty]  shown when there are no rows
- * @param {(row:object)=>void} [props.onRowClick]
+ * @param {(row:object)=>void} [props.onRowClick]  also makes each row a Tab
+ *   stop that answers to Enter and Space. The row keeps its table role.
  * @param {(row:object,i:number)=>string} [props.rowKey]  defaults to row.id ?? index
  */
 export default function Table({
@@ -36,12 +38,12 @@ export default function Table({
   const colSpan = columns.length || 1
 
   return (
-    <div className={className}>
-      <table className="w-full border-collapse text-sm">
+    <div className={clsx('green:overflow-x-auto', className)}>
+      <table className="w-full border-collapse text-sm green:text-[15px] green:tabular-nums">
         <thead>
-          <tr className="border-b border-un1t-border text-left text-xs uppercase tracking-wide text-un1t-muted">
+          <tr className="border-b border-un1t-border text-left text-xs uppercase tracking-wide text-un1t-muted green:text-[15px] green:normal-case green:tracking-normal">
             {columns.map((col) => (
-              <th key={col.key} className={`py-2 px-3 font-medium ${alignClass(col.align)}`}>
+              <th key={col.key} scope="col" className={`py-2 px-3 font-medium ${alignClass(col.align)}`}>
                 {col.header}
               </th>
             ))}
@@ -62,13 +64,16 @@ export default function Table({
             <tr
               key={rowKey ? rowKey(row, i) : (row?.id ?? i)}
               onClick={onRowClick ? () => onRowClick(row) : undefined}
-              className={
-                'border-b border-un1t-border/60 ' +
-                (onRowClick ? 'cursor-pointer hover:bg-un1t-surface' : '')
-              }
+              tabIndex={onRowClick ? 0 : undefined}
+              onKeyDown={onRowClick ? (e) => {
+                if (!isRowActivation(e)) return
+                e.preventDefault() // Space would scroll the page
+                onRowClick(row)
+              } : undefined}
+              className={tableRowClasses({ clickable: Boolean(onRowClick) })}
             >
               {columns.map((col) => (
-                <td key={col.key} className={`py-2 px-3 text-un1t-text ${alignClass(col.align)} ${col.className || ''}`}>
+                <td key={col.key} className={`py-2 px-3 text-un1t-text green:py-[13px] ${alignClass(col.align)} ${col.className || ''}`}>
                   {cellValue(row, col)}
                 </td>
               ))}

@@ -19,7 +19,7 @@ export default function Card({ title, actions, padding = 'md', className, childr
       {hasHeader && (
         <div className="mb-3 flex items-center justify-between gap-3">
           {title != null && (
-            <h3 className="text-sm font-semibold text-un1t-text">{title}</h3>
+            <h3 className="text-sm font-semibold text-un1t-text green:text-lg green:font-bold green:leading-tight">{title}</h3>
           )}
           {actions != null && <div className="flex items-center gap-2">{actions}</div>}
         </div>

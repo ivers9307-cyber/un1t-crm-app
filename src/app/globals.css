@@ -2,6 +2,70 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── Staff looks (LOOK.1) ─────────────────────────────────────────────
+   Each colour is space-separated RGB channels, read by the un1t-* and tone-*
+   classes in tailwind.config.js. :root is the classic look, so a page with no
+   data-look (every customer, host and TV page) keeps today's colours. Only
+   the signed-in staff shell sets data-look (src/components/LookScope.jsx). */
+:root {
+  --un1t-bg: 255 255 255; /* #FFFFFF */
+  --un1t-surface: 247 248 250; /* #F7F8FA */
+  --un1t-border: 226 229 233; /* #E2E5E9 */
+  --un1t-muted: 148 163 184; /* #94A3B8 */
+  --un1t-subtle: 100 116 139; /* #64748B */
+  --un1t-text: 17 24 39; /* #111827 */
+  --un1t-accent: 30 41 59; /* #1E293B */
+  --un1t-accent-hover: 17 24 39; /* #111827 */
+  --un1t-menu: 247 248 250; /* #F7F8FA */
+  --un1t-selected: 247 248 250; /* #F7F8FA */
+  --un1t-control: 247 248 250; /* #F7F8FA */
+  --un1t-control-hover: 226 229 233; /* #E2E5E9 */
+  --un1t-danger: 220 38 38; /* #DC2626 */
+  --un1t-danger-hover: 185 28 28; /* #B91C1C */
+  --un1t-disabled-text: 148 163 184; /* #94A3B8 */
+  --un1t-tone-mint: 231 248 242; /* #E7F8F2 */
+  --un1t-tone-mint-ink: 4 120 87; /* #047857 */
+  --un1t-tone-apricot: 254 245 231; /* #FEF5E7 */
+  --un1t-tone-apricot-ink: 146 64 14; /* #92400E */
+  --un1t-tone-plum: 243 239 254; /* #F3EFFE */
+  --un1t-tone-plum-ink: 109 40 217; /* #6D28D9 */
+  --un1t-tone-rose: 253 236 236; /* #FDECEC */
+  --un1t-tone-rose-ink: 185 28 28; /* #B91C1C */
+  --un1t-tone-neutral: 241 243 246; /* #F1F3F6 */
+  --un1t-tone-neutral-ink: 71 85 105; /* #475569 */
+}
+[data-look='green'] {
+  --un1t-bg: 255 255 255; /* #FFFFFF */
+  --un1t-surface: 243 246 244; /* #F3F6F4 */
+  --un1t-border: 221 228 225; /* #DDE4E1 */
+  --un1t-muted: 85 98 94; /* #55625E */
+  --un1t-subtle: 85 98 94; /* #55625E */
+  --un1t-text: 23 34 31; /* #17221F */
+  --un1t-accent: 15 122 95; /* #0F7A5F */
+  --un1t-accent-hover: 11 102 80; /* #0B6650 */
+  --un1t-menu: 15 61 53; /* #0F3D35 */
+  --un1t-selected: 233 245 239; /* #E9F5EF */
+  --un1t-control: 238 242 240; /* #EEF2F0 */
+  --un1t-control-hover: 223 230 227; /* #DFE6E3 */
+  --un1t-danger: 173 36 23; /* #AD2417 */
+  --un1t-danger-hover: 138 28 17; /* #8A1C11 */
+  --un1t-disabled-text: 107 119 115; /* #6B7773 */
+  --un1t-tone-mint: 211 236 227; /* #D3ECE3 */
+  --un1t-tone-mint-ink: 12 68 55; /* #0C4437 */
+  --un1t-tone-apricot: 253 227 200; /* #FDE3C8 */
+  --un1t-tone-apricot-ink: 107 54 6; /* #6B3606 */
+  --un1t-tone-plum: 230 220 245; /* #E6DCF5 */
+  --un1t-tone-plum-ink: 67 37 111; /* #43256F */
+  --un1t-tone-rose: 251 220 215; /* #FBDCD7 */
+  --un1t-tone-rose-ink: 138 28 17; /* #8A1C11 */
+  --un1t-tone-neutral: 238 242 240; /* #EEF2F0 */
+  --un1t-tone-neutral-ink: 61 74 70; /* #3D4A46 */
+  --text-xs-size: 0.8125rem;
+  --text-xs-line: 1.125rem;
+  font-family: var(--font-staff), ui-sans-serif, system-ui, sans-serif;
+  color: rgb(var(--un1t-text));
+}
+
 body {
   @apply bg-un1t-bg text-un1t-text;
 }

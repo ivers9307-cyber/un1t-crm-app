@@ -191,6 +191,8 @@ describe('root site name resolves by host (CHROME.1 / W1.L4)', () => {
     vi.doMock('next/headers', () => ({ headers: async () => new Headers({ host: 'gym-a.repset.ie' }) }))
     vi.doMock('@/lib/default-favicon', () => ({ resolveDefaultFaviconUrl: async ({ host }) => `/f-${host}.png` }))
     vi.doMock('@/lib/default-site-name', () => ({ resolveDefaultSiteName: async ({ host }) => (host === 'gym-a.repset.ie' ? 'Acme Fitness' : 'WRONG HOST') }))
+    // next/font exists only inside a Next build.
+    vi.doMock('@/fonts/figtree', () => ({ figtree: { variable: 'font' } }))
     vi.doMock('@/components/AppShellServer', () => ({ default: () => null }))
     vi.doMock('@/components/StudioLockOverlay', () => ({ default: () => null }))
     vi.doMock('@/components/CookieConsent', () => ({ default: () => null }))
@@ -199,6 +201,7 @@ describe('root site name resolves by host (CHROME.1 / W1.L4)', () => {
     vi.doUnmock('next/headers')
     vi.doUnmock('@/lib/default-favicon')
     vi.doUnmock('@/lib/default-site-name')
+    vi.doUnmock('@/fonts/figtree')
     vi.doUnmock('@/components/AppShellServer')
     vi.doUnmock('@/components/StudioLockOverlay')
     vi.doUnmock('@/components/CookieConsent')
