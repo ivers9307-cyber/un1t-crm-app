@@ -20,6 +20,7 @@ import { publicPageSegmentMatches } from '@/lib/page-slug'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 import { Analytics } from '@vercel/analytics/next'
 import UsageTracker from './UsageTracker'
+import LookScope from './LookScope'
 
 // NOTE: '/event-pay' must be listed SEPARATELY from '/event' — the matcher
 // is `pathname === p || startsWith(p + '/')`, so '/event' does NOT cover
@@ -87,7 +88,7 @@ const PUBLIC_PATHS = ['/login', '/auth/callback', '/reset-password', '/welcome',
 // segment). The root layout is not re-rendered on a soft navigation, so the
 // header describes the visit's first page; the list is the same for every
 // path, so it still answers after a client hop.
-export default function AppShell({ user, children, isLinkedHost = false, isPublicPage = false, publicPageSlugs = [] }) {
+export default function AppShell({ user, children, isLinkedHost = false, isPublicPage = false, publicPageSlugs = [], look }) {
   const pathname = usePathname()
   const router = useRouter()
   // Hooks must run before any early return — keep them at the top so the
@@ -147,6 +148,7 @@ export default function AppShell({ user, children, isLinkedHost = false, isPubli
   const isAccountTier = !isPlatformTier && isAccountTierPath(pathname)
 
   return (
+    <LookScope look={look}>
     <div className="flex h-screen overflow-hidden bg-un1t-bg">
       {/* USAGE.1 — staff app usage recording (renders nothing; skips
           masters, view-as and support sessions). */}
@@ -236,5 +238,6 @@ export default function AppShell({ user, children, isLinkedHost = false, isPubli
       <SpeedInsights />
       <Analytics />
     </div>
+    </LookScope>
   )
 }

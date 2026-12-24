@@ -217,7 +217,7 @@ npm run lint         # eslint for src/
 
 **CI mirror, run before pushing:**
 ```bash
-npm test && npm run lint && npm run check:mobile-parity && npm run check:mobile-imports && npm run check:mobile-lint && npm run check:route-guards && npm run check:location-scoping && npm run check:rls-restrictive && npm run check:guardrails && npm run check:select-columns && npm run check:rpc-names && npm run check:schema-snapshot && npm run check:types && npm run check:bundle-sql && npm run check:ota-paths
+npm test && npm run lint && npm run check:mobile-parity && npm run check:mobile-imports && npm run check:mobile-lint && npm run check:route-guards && npm run check:location-scoping && npm run check:rls-restrictive && npm run check:guardrails && npm run check:select-columns && npm run check:rpc-names && npm run check:schema-snapshot && npm run check:types && npm run check:bundle-sql && npm run check:ota-paths && npm run check:look
 ```
 
 - `main` is protected: a PR is required, **Test & lint** and **Next build** must pass, and the branch must be up to date.
@@ -256,7 +256,8 @@ gh pr create --base main --fill
 ## Coding and extending
 
 Full list in [`docs/rules/conventions.md`](docs/rules/conventions.md).
-- UI primitives come from `@/components/ui`, coloured with the light-theme `un1t-*` tokens; status chips are `bg-<c>-500/10 text-<c>-700`.
+- UI primitives come from `@/components/ui`, coloured with the light-theme `un1t-*` tokens; status chips are `Tag` (a chip not yet moved over is `bg-<c>-500/10 text-<c>-700`).
+- The staff CRM has two looks: colours are CSS variables (`globals.css`), `resolveLook()` picks classic or green, and only `LookScope` in AppShell writes `data-look`, never a customer, host or TV page; check a changed screen in both.
 - No new `console.log` in production paths; fire-and-forget side effects never fail the main response.
 - Deprecated columns stay on disk until a later migration drops them.
 - Quote bracketed paths (`[id]`) in zsh.

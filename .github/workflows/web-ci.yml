@@ -536,6 +536,14 @@ jobs:
       - name: Database types
         run: npm run check:types
 
+      # LOOK.1: the staff CRM redesign. Counts hand styling on staff screens
+      # (typed colours, text below 12px, raw buttons and tables, browser
+      # pop-ups, home-made overlays) and fails when a total rises above its
+      # ceiling in .look-ratchet.json. A ceiling that is too high only prints
+      # a note. See scripts/check-look-ratchet.mjs.
+      - name: Look ratchet (staff screens)
+        run: npm run check:look
+
       # Phase 0b of the Repset merge — the staff + member mobile apps are
       # merging into ONE binary, after which staff-app JS ships to every
       # member phone. Nothing secret-shaped may live in mobile/** or

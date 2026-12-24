@@ -12,7 +12,8 @@
 //   </Field>
 // `children` may be a render-prop (receives { id, aria-describedby,
 // aria-invalid }) or a plain node (caller wires its own ids).
-import { fieldIds, fieldDescribedBy } from './styles.js'
+import clsx from 'clsx'
+import { fieldIds, fieldDescribedBy, FIELD_CONTROL } from './styles.js'
 
 /**
  * @param {object} props
@@ -37,19 +38,19 @@ export default function Field({ id, label, hint, error, required = false, classN
   }
 
   return (
-    <div className={className}>
+    <div className={clsx(FIELD_CONTROL, className)}>
       {label != null && (
-        <label htmlFor={ids.control} className="mb-1 block text-sm font-medium text-un1t-text">
+        <label htmlFor={ids.control} className="mb-1 block text-sm font-medium text-un1t-text green:mb-1.5 green:text-[15px] green:font-semibold">
           {label}
-          {required && <span className="ml-0.5 text-stage-lost" aria-hidden="true">*</span>}
+          {required && <span className="ml-0.5 text-stage-lost green:text-un1t-danger" aria-hidden="true">*</span>}
         </label>
       )}
       {typeof children === 'function' ? children(controlProps) : children}
       {hasHint && (
-        <p id={ids.hint} className="mt-1 text-xs text-un1t-subtle">{hint}</p>
+        <p id={ids.hint} className="mt-1 text-xs text-un1t-subtle green:mt-[5px] green:text-sm">{hint}</p>
       )}
       {hasError && (
-        <p id={ids.error} className="mt-1 text-xs text-stage-lost" role="alert">{error}</p>
+        <p id={ids.error} className="mt-1 text-xs text-stage-lost green:mt-[5px] green:text-sm green:font-semibold green:text-un1t-danger" role="alert">{error}</p>
       )}
     </div>
   )
