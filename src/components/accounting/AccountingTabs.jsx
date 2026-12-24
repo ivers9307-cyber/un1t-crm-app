@@ -3,6 +3,7 @@
 'use client'
 
 import { useState } from 'react'
+import { tabClasses } from '@/components/ui'
 import CoverageBoard from '@/components/accounting/CoverageBoard'
 import PayablesPanel from '@/components/accounting/PayablesPanel'
 import ExceptionsPanel from '@/components/accounting/ExceptionsPanel'
@@ -26,13 +27,16 @@ export default function AccountingTabs({ locationName }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-1">
+      {/* Panels, not pages, so these are buttons in the Tabs style: Tabs
+          itself draws links. */}
+      <div role="group" aria-label="Accounting sections" className="flex max-w-3xl flex-wrap rounded-xl border border-un1t-border bg-un1t-surface p-1 green:-ml-3 green:max-w-none green:gap-1 green:rounded-none green:border-0 green:bg-transparent green:p-0">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => open(t.id)}
-            className={`text-xs px-3 py-1.5 rounded ${active === t.id ? 'bg-un1t-text text-un1t-bg' : 'bg-gray-500/10 text-gray-700'}`}
+            aria-pressed={active === t.id}
+            className={tabClasses({ active: active === t.id })}
           >
             {t.label}
           </button>

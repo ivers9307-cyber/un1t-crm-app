@@ -10,7 +10,9 @@
 // is purely the operator's situational awareness + controls.
 
 import { useState } from 'react'
-import { Eye, PencilLine, X, ShieldAlert } from 'lucide-react'
+import clsx from 'clsx'
+import { Eye, ShieldAlert } from 'lucide-react'
+import { Button } from '@/components/ui'
 
 export default function SupportBanner({ user }) {
   const [busy, setBusy] = useState(false)
@@ -46,53 +48,33 @@ export default function SupportBanner({ user }) {
     }
   }
 
-  // Read-only = calm slate/indigo (safe); act-on-behalf = amber caution
-  // (writes are LIVE against a tenant).
-  const wrap = readOnly
-    ? 'bg-indigo-600 text-white border-indigo-700'
-    : 'bg-amber-500 text-un1t-bg border-amber-600'
-  const btnBase = readOnly
-    ? 'bg-white/15 hover:bg-white/25 text-white'
-    : 'bg-un1t-bg/90 hover:bg-un1t-bg text-amber-700'
+  // Read-only = calm plum (safe); act-on-behalf = apricot caution
+  // (writes are LIVE against a tenant). The words say which, not the colour alone.
+  const Icon = readOnly ? Eye : ShieldAlert
 
   return (
-    <div className={`text-sm flex items-center justify-between gap-3 px-4 py-2 shrink-0 border-b ${wrap}`}>
-      <div className="flex items-center gap-2 min-w-0">
-        {readOnly ? <Eye size={16} className="shrink-0" /> : <ShieldAlert size={16} className="shrink-0" />}
-        <span className="truncate">
-          {readOnly ? (
-            <>
-              <strong>Support mode: READ-ONLY</strong>
-              <span className="opacity-80"> · {tenant}</span>
-              <span className="opacity-70"> — writes are disabled</span>
-            </>
-          ) : (
-            <>
-              <strong>Acting on behalf of</strong>
-              <span className="opacity-90"> · {tenant}</span>
-              <span className="opacity-75"> — changes are LIVE</span>
-            </>
-          )}
-        </span>
-      </div>
-      <div className="flex items-center gap-2 shrink-0">
-        <button
-          type="button"
-          onClick={switchMode}
-          disabled={busy}
-          className={`flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-md disabled:opacity-50 ${btnBase}`}
-        >
-          {readOnly ? <PencilLine size={12} /> : <Eye size={12} />}
+    <div
+      role="status"
+      className={clsx(
+        'flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-un1t-border px-4 py-2 text-sm sm:px-7 green:border-b-0 green:text-[15px] print:hidden',
+        readOnly ? 'bg-tone-plum text-tone-plum-ink' : 'bg-tone-apricot text-tone-apricot-ink',
+      )}
+    >
+      <Icon size={18} aria-hidden="true" className="shrink-0" />
+      <p className="min-w-0 flex-[1_1_200px]">
+        {readOnly ? (
+          <><strong className="font-bold">Support mode, read-only: {tenant}.</strong> Changes are switched off.</>
+        ) : (
+          <><strong className="font-bold">Acting on behalf of {tenant}.</strong> Changes are live.</>
+        )}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" onClick={switchMode} disabled={busy}>
           {readOnly ? 'Act on behalf' : 'Back to read-only'}
-        </button>
-        <button
-          type="button"
-          onClick={exit}
-          disabled={busy}
-          className={`flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-md disabled:opacity-50 ${btnBase}`}
-        >
-          <X size={12} /> {busy ? 'Exiting…' : 'Exit'}
-        </button>
+        </Button>
+        <Button variant="secondary" onClick={exit} disabled={busy}>
+          {busy ? 'Exiting…' : 'Exit'}
+        </Button>
       </div>
     </div>
   )

@@ -789,7 +789,7 @@ function BulkActionBar({
   const markableCount = markableRows.length
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-un1t-border bg-un1t-bg/95 backdrop-blur p-4 max-h-[60vh] overflow-y-auto">
+    <div className="fixed inset-x-0 bottom-[var(--phone-bar,0px)] z-40 border-t border-un1t-border bg-un1t-bg/95 backdrop-blur p-4 max-h-[60vh] overflow-y-auto">
       <div className="max-w-7xl mx-auto flex items-center gap-3 flex-wrap">
         <span className="text-sm text-un1t-text font-medium">
           {selectedCount} selected

@@ -19,7 +19,7 @@
 // CRM in a regular browser sees no overlay.
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Lock, Delete } from 'lucide-react'
+import PinPad from './signin/PinPad'
 
 const IDLE_MS = 5 * 60 * 1000        // 5 minutes
 const HEARTBEAT_MS = 60 * 1000        // every minute when active
@@ -139,61 +139,19 @@ export default function StudioLockOverlay() {
 
   if (!enabled || !locked) return null
 
+  // Solid, so nothing behind it can be read; it scrolls on a short screen.
   return (
-    <div className="fixed inset-0 z-[9999] bg-un1t-bg/95 backdrop-blur-md flex items-center justify-center p-6">
-      <div className="w-full max-w-xs">
-        <div className="text-center mb-8">
-          <Lock size={28} className="mx-auto text-un1t-subtle mb-3" />
-          <div className="text-xs uppercase tracking-widest text-un1t-subtle mb-2">Locked</div>
-          <div className="text-2xl font-bold text-un1t-text">Enter your PIN</div>
-        </div>
-
-        <div className="flex items-center justify-center gap-3">
-          {[0,1,2,3].map((i) => (
-            <div
-              key={i}
-              className={`w-4 h-4 rounded-full border-2 transition-colors ${
-                error
-                  ? 'bg-red-500/30 border-red-500/70'
-                  : pin.length > i
-                    ? 'bg-un1t-text border-un1t-text'
-                    : 'bg-transparent border-un1t-border'
-              }`}
-            />
-          ))}
-        </div>
-
-        {error && (
-          <div className="text-center text-xs text-red-400 mt-3">{error}</div>
-        )}
-
-        <div className="mt-6 grid grid-cols-3 gap-3">
-          {['1','2','3','4','5','6','7','8','9'].map((d) => (
-            <button
-              key={d}
-              onClick={() => appendDigit(d)}
-              disabled={submitting}
-              className="aspect-square rounded-2xl bg-un1t-surface border border-un1t-border text-un1t-text text-2xl font-semibold hover:bg-un1t-border/40 disabled:opacity-40 active:scale-95 transition-transform"
-            >
-              {d}
-            </button>
-          ))}
-          <div></div>
-          <button
-            onClick={() => appendDigit('0')}
-            disabled={submitting}
-            className="aspect-square rounded-2xl bg-un1t-surface border border-un1t-border text-un1t-text text-2xl font-semibold hover:bg-un1t-border/40 disabled:opacity-40 active:scale-95 transition-transform"
-          >
-            0
-          </button>
-          <button
-            onClick={backspace}
-            disabled={submitting || pin.length === 0}
-            className="aspect-square rounded-2xl bg-un1t-surface border border-un1t-border text-un1t-subtle hover:bg-un1t-border/40 disabled:opacity-40 flex items-center justify-center"
-          >
-            <Delete size={22} />
-          </button>
-        </div>
+    <div className="fixed inset-0 z-[9999] overflow-y-auto bg-un1t-menu text-un1t-text green:text-un1t-bg">
+      <div className="flex min-h-full flex-col items-center justify-center px-4 py-6">
+        <PinPad
+          titleAs="h2"
+          value={pin}
+          error={error}
+          status={submitting ? 'Signing you in' : 'Locked'}
+          disabled={submitting}
+          onDigit={appendDigit}
+          onErase={backspace}
+        />
       </div>
     </div>
   )

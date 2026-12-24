@@ -288,7 +288,7 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
   }
 
   return (
-    <div className={`flex ${embedded ? 'h-full' : 'h-[calc(100vh-4rem)]'} bg-un1t-bg`}>
+    <div className={`flex ${embedded ? 'h-full' : 'h-[calc(100vh-4rem-var(--phone-bar,0px))]'} bg-un1t-bg`}>
       {/* Conversation list (hidden in embedded mode — the unified queue replaces it) */}
       <div className={`${embedded ? 'hidden' : selectedId ? 'hidden md:flex' : 'flex'} flex-col w-full md:w-80 border-r border-un1t-border`}>
         <div className="flex items-center justify-between p-4 border-b border-un1t-border">

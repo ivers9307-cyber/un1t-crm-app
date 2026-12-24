@@ -52,28 +52,28 @@ describe('OAuthConsentForm', () => {
     expect(await screen.findByText('Claude')).toBeTruthy()
     expect(oauth.getAuthorizationDetails).toHaveBeenCalledWith('auth-1')
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
-    expect(screen.getByRole('button', { name: /approve/i }).disabled).toBe(false)
+    expect(screen.getByRole('button', { name: 'Connect' }).disabled).toBe(false)
   })
 
   it('renders the client name and disables Approve with the reason when the org switch is off', async () => {
     form({ ok: false, reason: 'mcp_disabled' })
     await screen.findByText('Claude')
-    expect(screen.getByRole('button', { name: /approve/i }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: 'Connect' }).disabled).toBe(true)
     expect(screen.getByText(MCP_OFF)).toBeTruthy()
-    expect(screen.getByRole('button', { name: /deny/i }).disabled).toBe(false)
+    expect(screen.getByRole('button', { name: 'Don’t connect' }).disabled).toBe(false)
   })
 
   it('disables Approve with the reason when the mcp_access permission is missing', async () => {
     form({ ok: false, reason: 'mcp_access_permission' })
     await screen.findByText('Claude')
-    expect(screen.getByRole('button', { name: /approve/i }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: 'Connect' }).disabled).toBe(true)
     expect(screen.getByText(NO_MCP_ACCESS)).toBeTruthy()
   })
 
   it('calls approveAuthorization and assigns the redirect_url', async () => {
     form()
     await screen.findByText('Claude')
-    fireEvent.click(screen.getByRole('button', { name: /approve/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://claude.ai/cb?code=x'))
     expect(oauth.approveAuthorization).toHaveBeenCalledWith('auth-1', { skipBrowserRedirect: true })
   })
@@ -81,7 +81,7 @@ describe('OAuthConsentForm', () => {
   it('calls denyAuthorization and assigns the redirect_url, even when ineligible', async () => {
     form({ ok: false, reason: 'mcp_disabled' })
     await screen.findByText('Claude')
-    fireEvent.click(screen.getByRole('button', { name: /deny/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Don’t connect' }))
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://claude.ai/cb?error=access_denied'))
     expect(oauth.denyAuthorization).toHaveBeenCalledWith('auth-1', { skipBrowserRedirect: true })
   })
@@ -90,14 +90,14 @@ describe('OAuthConsentForm', () => {
     oauth.getAuthorizationDetails.mockResolvedValue({ data: { redirect_url: 'https://claude.ai/cb?code=already' }, error: null })
     form()
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://claude.ai/cb?code=already'))
-    expect(screen.queryByRole('button', { name: /approve/i })).toBe(null)
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBe(null)
   })
 
   it('shows an error inline when the request cannot be read, and offers no Approve', async () => {
     oauth.getAuthorizationDetails.mockResolvedValue({ data: null, error: { message: 'authorization request expired' } })
     form()
     expect(await screen.findByText(/authorization request expired/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /approve/i })).toBe(null)
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBe(null)
     expect(assign).not.toHaveBeenCalled()
   })
 
@@ -105,7 +105,7 @@ describe('OAuthConsentForm', () => {
     oauth.approveAuthorization.mockResolvedValue({ data: null, error: { message: 'boom' } })
     form()
     await screen.findByText('Claude')
-    fireEvent.click(screen.getByRole('button', { name: /approve/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
     expect(await screen.findByText(/boom/)).toBeTruthy()
     expect(assign).not.toHaveBeenCalled()
   })
@@ -113,14 +113,14 @@ describe('OAuthConsentForm', () => {
   it('does not call approve when the form is ineligible (button is disabled)', async () => {
     form({ ok: false, reason: 'mcp_access_permission' })
     await screen.findByText('Claude')
-    fireEvent.click(screen.getByRole('button', { name: /approve/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
     expect(oauth.approveAuthorization).not.toHaveBeenCalled()
   })
 
-  it('shows the redirect host beside the client name', async () => {
+  it('says where the browser will be sent, because a name alone proves nothing', async () => {
     form()
     await screen.findByText('Claude')
-    expect(screen.getByText('(claude.ai)')).toBeTruthy()
+    expect(screen.getByText('claude.ai')).toBeTruthy()
   })
 
   it('falls back to the name alone when redirect_uri is missing or unparseable', async () => {
@@ -129,8 +129,8 @@ describe('OAuthConsentForm', () => {
       oauth.getAuthorizationDetails.mockResolvedValue({ data: { ...DETAILS, redirect_uri }, error: null })
       form()
       await screen.findByText('Claude')
-      expect(screen.queryByText(/\(.*\)/)).toBe(null)
-      expect(screen.getByRole('button', { name: /approve/i })).toBeTruthy()
+      expect(screen.queryByText(/sent to/)).toBe(null)
+      expect(screen.getByRole('button', { name: 'Connect' })).toBeTruthy()
     }
   })
 

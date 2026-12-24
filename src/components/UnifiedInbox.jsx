@@ -322,7 +322,7 @@ export default function UnifiedInbox({ locationId, timezone = null, userId, init
   // covers the impatient path.
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] bg-un1t-bg">
+    <div className="flex h-[calc(100vh-4rem-var(--phone-bar,0px))] bg-un1t-bg">
       {/* ── Unified queue ── */}
       <div className={`${selected ? 'hidden md:flex' : 'flex'} flex-col w-full md:w-96 border-r border-un1t-border bg-un1t-surface`}>
         <div className="flex items-center justify-between p-4 border-b border-un1t-border">

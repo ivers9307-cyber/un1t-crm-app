@@ -18,6 +18,7 @@ import { hasPermissionAtAnyLocation } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import { mcpEnabledOrgIds } from '@/lib/mcp/auth'
 import OAuthConsentForm from '@/components/OAuthConsentForm'
+import { SignInHeading, SignInNotice } from '@/components/signin/SignInFrame'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,9 +35,10 @@ export default async function OAuthConsentPage({ searchParams }) {
 
   if (!authorizationId) {
     return (
-      <main className="min-h-screen bg-un1t-bg flex items-center justify-center px-4 py-16">
-        <p className="text-sm text-un1t-muted">This link is incomplete. Start the connection again from the app.</p>
-      </main>
+      <>
+        <SignInHeading>Connect an app</SignInHeading>
+        <SignInNotice tone="apricot">This link is incomplete. Start the connection again from the app.</SignInNotice>
+      </>
     )
   }
 
@@ -53,11 +55,10 @@ export default async function OAuthConsentPage({ searchParams }) {
   // session, so the grant would land on the master. Refuse; no Approve path.
   if (user.impersonatingFrom) {
     return (
-      <main className="min-h-screen bg-un1t-bg flex items-center justify-center px-4 py-16">
-        <p role="alert" className="text-sm text-un1t-text">
-          Stop viewing as another user before connecting an app.
-        </p>
-      </main>
+      <>
+        <SignInHeading>Connect an app</SignInHeading>
+        <SignInNotice tone="apricot">Stop viewing as another user before connecting an app.</SignInNotice>
+      </>
     )
   }
 
@@ -72,12 +73,10 @@ export default async function OAuthConsentPage({ searchParams }) {
       : { ok: true, reason: null }
 
   return (
-    <main className="min-h-screen bg-un1t-bg flex items-center justify-center px-4 py-16">
-      <OAuthConsentForm
-        authorizationId={authorizationId}
-        eligibility={eligibility}
-        personName={user.full_name || user.email || ''}
-      />
-    </main>
+    <OAuthConsentForm
+      authorizationId={authorizationId}
+      eligibility={eligibility}
+      personName={user.full_name || user.email || ''}
+    />
   )
 }

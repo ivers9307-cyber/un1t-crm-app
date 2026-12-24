@@ -1,39 +1,22 @@
 'use client'
 
-// Sidebar dropdown for masters: pick a user to impersonate. Lazy-
-// loads the full users list on first open (cached for the lifetime
-// of this component instance — re-mount = re-fetch). Fast filter
-// as you type.
+// The "View as user" panel for masters, opened from the account menu
+// (menu/AccountMenu.jsx owns open and close). Lazy-loads the full users list
+// on first open (cached for the lifetime of this component instance: re-mount
+// = re-fetch). Fast filter as you type.
 
-import { useEffect, useRef, useState } from 'react'
-import { UserCog, Search, ChevronDown, Crown, ShieldCheck } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import clsx from 'clsx'
+import { Search } from 'lucide-react'
+import { menuPanelClass } from './menu/MenuFrame'
+import { roleLabel } from './menu/role-label'
 
-const ROLE_BADGES = {
-  master: { label: 'Master', cls: 'bg-amber-500/30 text-amber-300', icon: Crown },
-  owner: { label: 'Owner', cls: 'bg-purple-500/20 text-purple-700', icon: ShieldCheck },
-  manager: { label: 'Manager', cls: 'bg-blue-500/20 text-blue-700' },
-  head_coach: { label: 'Head Coach', cls: 'bg-emerald-500/20 text-emerald-700' },
-  staff: { label: 'Staff', cls: 'bg-gray-500/20 text-gray-700' },
-}
-
-export default function ImpersonatePicker() {
-  const [open, setOpen] = useState(false)
+export default function ImpersonatePicker({ open }) {
   const [users, setUsers] = useState(null)
   const [loading, setLoading] = useState(false)
   const [filter, setFilter] = useState('')
   const [error, setError] = useState(null)
   const [busyId, setBusyId] = useState(null)
-  const ref = useRef(null)
-
-  // Close on outside click.
-  useEffect(() => {
-    if (!open) return
-    function onClick(e) {
-      if (ref.current && !ref.current.contains(e.target)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onClick)
-    return () => document.removeEventListener('mousedown', onClick)
-  }, [open])
 
   // Lazy load on first open.
   useEffect(() => {
@@ -83,76 +66,64 @@ export default function ImpersonatePicker() {
     )
   })
 
-  return (
-    <div className="px-2 py-1 relative" ref={ref}>
-      <button
-        onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-amber-700 hover:bg-amber-500/10 rounded-md border border-amber-500/30"
-      >
-        <span className="flex items-center gap-2">
-          <UserCog size={14} /> View as user
-        </span>
-        <ChevronDown size={14} className={open ? 'rotate-180 transition' : 'transition'} />
-      </button>
+  if (!open) return null
 
-      {open && (
-        // Anchored ABOVE the trigger because the picker lives at the
-        // bottom of the sidebar — opening downward gets clipped by
-        // the viewport. bottom-full + mb-1 puts it directly above
-        // the button; max-h-[60vh] + overflow-auto on the inner
-        // list keeps it scrollable when the user list is long.
-        <div className="absolute left-2 right-2 bottom-full mb-1 bg-un1t-surface border border-un1t-border rounded-lg shadow-xl z-50 max-h-[60vh] flex flex-col">
-          <div className="p-2 border-b border-un1t-border">
-            <div className="flex items-center gap-2 bg-un1t-bg border border-un1t-border rounded-md px-2 py-1">
-              <Search size={12} className="text-un1t-subtle" />
-              <input
-                autoFocus
-                value={filter}
-                onChange={e => setFilter(e.target.value)}
-                placeholder="Search name / email / role…"
-                className="flex-1 bg-transparent text-xs text-un1t-text placeholder:text-un1t-muted focus:outline-none"
-              />
-            </div>
-          </div>
-          <div className="flex-1 overflow-auto">
-            {loading && <p className="p-3 text-xs text-un1t-subtle">Loading…</p>}
-            {error && <p className="p-3 text-xs text-red-400">{error}</p>}
-            {!loading && !error && filtered.length === 0 && (
-              <p className="p-3 text-xs text-un1t-subtle">No users match.</p>
-            )}
-            {filtered.map(u => {
-              const badge = ROLE_BADGES[u.role] || { label: u.role, cls: 'bg-gray-500/20 text-gray-700' }
-              const BadgeIcon = badge.icon
-              return (
-                <button
-                  key={u.id}
-                  onClick={() => impersonate(u.id)}
-                  disabled={busyId === u.id}
-                  className="w-full text-left px-3 py-2 hover:bg-un1t-border/40 disabled:opacity-50 border-b border-un1t-border/40 last:border-0"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm text-un1t-text truncate">
-                      {u.full_name}
-                      {!u.active && <span className="ml-2 text-[10px] text-un1t-muted">(inactive)</span>}
-                    </span>
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded ${badge.cls} inline-flex items-center gap-1`}>
-                      {BadgeIcon && <BadgeIcon size={9} />}
-                      {badge.label}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-un1t-subtle truncate">
-                    {u.email}
-                    {u.locations?.length > 0 && <> · {u.locations.join(', ')}</>}
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-          <div className="p-2 border-t border-un1t-border text-[11px] text-un1t-muted text-center">
-            <a href="/settings/impersonate" className="hover:text-un1t-text">Open full picker →</a>
-          </div>
-        </div>
-      )}
+  return (
+    // Opens upwards: its button is at the foot of the menu.
+    <div
+      role="dialog"
+      aria-label="View as user"
+      className={clsx(menuPanelClass, 'bottom-full left-0 mb-2 flex max-h-[70vh] w-full flex-col md:w-[340px]')}
+    >
+      <div className="px-3 pt-2.5">
+        <p className="text-lg font-bold leading-tight">View as user</p>
+        <p className="text-sm text-un1t-subtle">See the CRM as they see it</p>
+      </div>
+      <label className="mx-3 my-2.5 flex min-h-[44px] items-center gap-2.5 rounded-md border border-un1t-muted px-3 text-un1t-subtle focus-within:border-un1t-accent green:rounded-[10px]">
+        <Search size={18} aria-hidden="true" className="shrink-0" />
+        <span className="sr-only">Find a person</span>
+        <input
+          autoFocus
+          value={filter}
+          onChange={e => setFilter(e.target.value)}
+          placeholder="Name, email or role"
+          className="min-w-0 flex-1 bg-transparent text-base text-un1t-text placeholder:text-un1t-subtle focus:outline-none md:text-sm md:green:text-[15px]"
+        />
+      </label>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {loading && <p className="p-3 text-sm text-un1t-subtle">Loading…</p>}
+        {error && <p role="alert" className="p-3 text-sm text-un1t-danger">{error}</p>}
+        {!loading && !error && filtered.length === 0 && (
+          <p className="p-3 text-sm text-un1t-subtle">No users match.</p>
+        )}
+        {filtered.map(u => (
+          <button
+            key={u.id}
+            type="button"
+            onClick={() => impersonate(u.id)}
+            disabled={busyId === u.id}
+            className="flex min-h-[54px] w-full items-center gap-3 rounded-md px-3 py-1.5 text-left hover:bg-un1t-control disabled:opacity-50 green:rounded-[10px]"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">
+                {u.full_name}
+                {!u.active && <span className="font-normal text-un1t-subtle"> (inactive)</span>}
+              </span>
+              <span className="block truncate text-sm text-un1t-subtle">
+                {u.email}
+                {u.locations?.length > 0 && <> · {u.locations.join(', ')}</>}
+              </span>
+            </span>
+            <span className="shrink-0 text-sm text-un1t-subtle">{roleLabel(u.role)}</span>
+          </button>
+        ))}
+      </div>
+      <a
+        href="/settings/impersonate"
+        className="flex min-h-[44px] shrink-0 items-center justify-center rounded-md text-sm font-semibold text-un1t-accent hover:bg-un1t-control green:rounded-[10px] green:text-[15px]"
+      >
+        See everyone
+      </a>
     </div>
   )
 }

@@ -447,7 +447,7 @@ function BulkActionBar({
   onLocationChange, onRoleChange, onApply, onClear,
 }) {
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 bg-un1t-bg border border-un1t-border rounded-lg shadow-2xl p-4 flex items-center gap-3 max-w-[95vw]">
+    <div className="fixed bottom-[calc(1rem+var(--phone-bar,0px))] left-1/2 -translate-x-1/2 z-40 bg-un1t-bg border border-un1t-border rounded-lg shadow-2xl p-4 flex items-center gap-3 max-w-[95vw]">
       <div className="text-sm font-medium text-un1t-text whitespace-nowrap">
         {selectedCount} selected
       </div>

@@ -41,16 +41,18 @@ describe('CommunicationsTabs — 375px survivability (COMMSLAYOUT.2)', () => {
     expect(labels).toEqual(['WhatsApp & Instagram inbox', 'Mail'])
   })
 
-  it('renders only Inbox when canMail is false', () => {
+  // LOOK.1: one tab is no choice, so the strip goes. What matters is that the
+  // tab the person may not open is never offered and never polled.
+  it('offers no Mail, and no strip, when canMail is false', () => {
     render(<CommunicationsTabs canWhatsapp canMail={false} />)
-    expect(screen.getByRole('link', { name: /^WhatsApp & Instagram inbox$/ })).toBeTruthy()
-    expect(screen.queryByRole('link', { name: /^Mail$/ })).toBeNull()
+    expect(screen.queryAllByRole('link')).toHaveLength(0)
+    expect(polled.mock.calls.filter(([o]) => o.enabled).map(([o]) => o.url)).not.toContain('/api/email/mail/count?scope=all')
   })
 
-  it('renders only Mail when canWhatsapp is false', () => {
+  it('offers no inbox, and no strip, when canWhatsapp is false', () => {
     render(<CommunicationsTabs canWhatsapp={false} canMail />)
-    expect(screen.queryByRole('link', { name: /^WhatsApp & Instagram inbox$/ })).toBeNull()
-    expect(screen.getByRole('link', { name: /^Mail$/ })).toBeTruthy()
+    expect(screen.queryAllByRole('link')).toHaveLength(0)
+    expect(polled.mock.calls.filter(([o]) => o.enabled).map(([o]) => o.url)).not.toContain('/api/whatsapp/unread-count')
   })
 
   it('renders nothing when neither gate is open', () => {
@@ -233,7 +235,7 @@ describe('CommunicationsTabs — the Mail tab (INBOX-SURFACE.C / RETIRE-TICKETS.
 
   it('polls its own endpoint and renders the count as a badge', () => {
     polled.mockImplementation(({ url }) => (url === '/api/email/mail/count?scope=all' ? 4 : 0))
-    render(<CommunicationsTabs canWhatsapp={false} canMail />)
+    render(<CommunicationsTabs {...ALL} />)
     expect(screen.getByRole('link', { name: /Mail/ }).textContent).toContain('4')
   })
 
@@ -257,7 +259,7 @@ describe('CommunicationsTabs — the Mail tab (INBOX-SURFACE.C / RETIRE-TICKETS.
 
   it('renders no badge on the Mail tab when its count is zero', () => {
     polled.mockReturnValue(0)
-    render(<CommunicationsTabs canWhatsapp={false} canMail />)
+    render(<CommunicationsTabs {...ALL} />)
     expect(screen.getByRole('link', { name: /^Mail$/ }).textContent).toBe('Mail')
   })
 })
