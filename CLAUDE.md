@@ -257,7 +257,8 @@ gh pr create --base main --fill
 
 Full list in [`docs/rules/conventions.md`](docs/rules/conventions.md).
 - UI primitives come from `@/components/ui`, coloured with the light-theme `un1t-*` tokens; status chips are `Tag` (a chip not yet moved over is `bg-<c>-500/10 text-<c>-700`).
-- The staff CRM has two looks: colours are CSS variables (`globals.css`), `resolveLook()` picks classic or green, and only `LookScope` in AppShell writes `data-look`, never a customer, host or TV page; check a changed screen in both.
+- The staff CRM has two looks: colours are CSS variables (`globals.css`), `resolveLook()` picks classic or green, and only `LookScope` writes `data-look` (AppShell, and `HostLook` on the staff sign-in pages), never a customer, host or TV page; check a changed screen in both.
+- The menu and the phone bar show an entry only through `canSeeNavItem` (`src/lib/nav-visibility.js`); anything a page fixes to the bottom of the window sits above the bar with `var(--phone-bar,0px)`.
 - No new `console.log` in production paths; fire-and-forget side effects never fail the main response.
 - Deprecated columns stay on disk until a later migration drops them.
 - Quote bracketed paths (`[id]`) in zsh.
