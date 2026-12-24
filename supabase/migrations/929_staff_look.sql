@@ -1,8 +1,7 @@
 -- 929 LOOK.1: which look the staff CRM is drawn in, per organisation and,
 -- optionally, per person.
 --
--- NOT APPLIED when this file was written. ORDER: apply it BEFORE the code
--- deploys. Either order is safe: the live code never reads the columns, and
+-- Applied to live on 24 Dec 2026, before the code deployed. Either order is safe: the live code never reads the columns, and
 -- the new code treats a missing or unreadable value as the classic look.
 --
 --   * organizations.staff_look text NOT NULL DEFAULT 'classic': every
