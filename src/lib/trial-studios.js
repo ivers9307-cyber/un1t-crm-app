@@ -11,6 +11,8 @@ import {
   loadPageBySlug, mergedBlocksFor, studioPublicPath, studioAttribution, studioPageBlocksFor, isPageVisible,
 } from '@/lib/landing-pages'
 import { logWarn } from '@/lib/log'
+// The page whose studio rows are the paid trial's studios (the /trial page).
+import { TRIAL_PAGE_SLUG } from '@/lib/trial-page-slug'
 
 export const TRIAL_STUDIOS = Object.freeze([
   Object.freeze({ key: 'stillorgan', publicPath: 'stillorgan' }),
@@ -24,9 +26,6 @@ export function studioByKey(key) {
 }
 
 const embedded = (v) => (Array.isArray(v) ? v[0] : v) || null
-
-// The page whose studio rows are the paid trial's studios (the /trial page).
-const TRIAL_PAGE_SLUG = 'trial'
 
 /**
  * Every studio with its paid_trial block, location and, for a un1t.online

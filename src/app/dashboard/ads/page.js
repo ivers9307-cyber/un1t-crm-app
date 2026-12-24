@@ -20,12 +20,14 @@ import { hasPermission } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import { loadAdsDashboard } from '@/lib/ads/read'
 import { loadFunnel } from '@/lib/ads/funnel'
+import { loadTrialSteps } from '@/lib/ads/trial-steps'
 import { EmptyState } from '@/components/ui'
 import AdsKpiStrip from '@/components/dashboard/AdsKpiStrip'
 import AdsPerAdTable from '@/components/dashboard/AdsPerAdTable'
 import AdsTrendChart from '@/components/dashboard/AdsTrendChartLazy'
 import AdsRefreshButton from '@/components/dashboard/AdsRefreshButton'
 import AdsFunnelPanel from '@/components/dashboard/AdsFunnelPanel'
+import AdsTrialStepsPanel from '@/components/dashboard/AdsTrialStepsPanel'
 import { zoneOfLocation } from '@/lib/location-time'
 
 export const dynamic = 'force-dynamic'
@@ -51,6 +53,9 @@ export default async function AdsDashboardPage() {
   const locationId = user.activeLocation.id
   const dash = await loadAdsDashboard(db, locationId, 30)
   const funnel = await loadFunnel(db, locationId, 30)
+  // TRIALPANEL.1: the €39 trial page's steps, for this studio only (the same
+  // scoping as everything above: the active studio, behind dashboard_ads).
+  const trialSteps = await loadTrialSteps(db, locationId)
 
   const { data: accounts } = await db
     .from('ad_accounts')
@@ -100,6 +105,15 @@ export default async function AdsDashboardPage() {
             <AdsPerAdTable rows={dash.perAd} />
           </div>
         </>
+      )}
+
+      {/* The €39 trial page's steps (funnel_events, funnel 'trial'): what the ads
+          sell now. Shown only where the organisation has a trial page; the key
+          gives each studio its own period choice. */}
+      {trialSteps.available && (
+        <div className="mt-6">
+          <AdsTrialStepsPanel key={locationId} locationId={locationId} initial={trialSteps} />
+        </div>
       )}
 
       {/* Funnel drop-off (from funnel_events) — independent of ad-spend data,
