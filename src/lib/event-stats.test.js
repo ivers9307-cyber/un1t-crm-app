@@ -145,6 +145,23 @@ describe('loadEventStats', () => {
       expect(r.error).toBeTruthy()
     }
   })
+  it('bookingsOnly reads the registrations alone and counts them as the full answer does', async () => {
+    const full = await loadEventStats(dbWith(), 'e1')
+    const db = dbWith()
+    const r = await loadEventStats(db, 'e1', { bookingsOnly: true })
+    expect(r).toEqual({ ok: true, stats: { registrations: 2, bookings: 1, people: 4, capped: false } })
+    expect(r.stats.people).toBe(full.stats.people)
+    expect(r.stats.bookings).toBe(full.stats.bookings)
+    expect([...new Set(db.queries.map((q) => q.table))]).toEqual(['race_registrations'])
+    // A failed registrations read is still a failure; the other tables cannot fail it.
+    expect((await loadEventStats(dbWith({ fail: 'race_registrations' }), 'e1', { bookingsOnly: true })).ok).toBe(false)
+    expect((await loadEventStats(dbWith({ fail: 'event_page_views' }), 'e1', { bookingsOnly: true })).ok).toBe(true)
+  })
+  it('without the option every table is still read', async () => {
+    const db = dbWith()
+    await loadEventStats(db, 'e1')
+    expect([...new Set(db.queries.map((q) => q.table))].sort()).toEqual(['event_funnel_steps', 'event_page_views', 'event_waitlist', 'race_registrations'])
+  })
   it('pages past the 1,000-row cap and flags a capped read', async () => {
     const page = Array.from({ length: 1000 }, (_, i) => ({ session_id: `s${i}`, source: 'direct', created_at: '2026-11-01T10:00:00Z' }))
     let calls = 0

@@ -2,6 +2,9 @@
 //
 // GET  — the raffle page's whole state: the raffle (or null), its sales, its
 //        draws (with the winning ticket number and buyer) and the totals.
+//        With `?summary=1` (W19b, the phone's till): only what a till needs to
+//        decide and sell — the raffle's id, name, open flag and prices. The
+//        sales and the draws are not read at all, so no buyer leaves the server.
 // POST — managers: create the event's raffle, or update its name, single
 //        price and ticket options. A change applies to later sales only.
 //
@@ -44,9 +47,32 @@ function closesLocal(iso, zone) {
   return { date: p.dateKey, time: `${String(p.h).padStart(2, '0')}:${String(p.mi).padStart(2, '0')}` }
 }
 
-export const GET = withAuth({ permission: null, location: false }, async ({ user, params }) => {
+/** What a till needs of a raffle row, and nothing else. */
+function tillSummary(raffle) {
+  if (!raffle) return null
+  return {
+    id: raffle.id,
+    name: raffle.name,
+    sales_open: raffle.sales_open === true,
+    currency: raffle.currency,
+    ticket_price_cents: raffle.ticket_price_cents,
+    ticket_options: Array.isArray(raffle.ticket_options)
+      ? raffle.ticket_options.map((o) => ({ tickets: o?.tickets, price_cents: o?.price_cents }))
+      : [],
+  }
+}
+
+export const GET = withAuth({ permission: null, location: false }, async ({ user, params, request }) => {
   const ctx = await resolveStaffRaffleEvent(user, params?.id)
   if (ctx.response) return ctx.response
+  if (new URL(request.url).searchParams.get('summary') === '1') {
+    const { data: row, error } = await loadRaffle(ctx.db, ctx.race)
+    if (error) {
+      logError('raffle', 'raffle read failed', { err: error, eventId: ctx.race.id })
+      return NextResponse.json({ success: false, error: 'The raffle could not be read. Try again.' }, { status: 500 })
+    }
+    return NextResponse.json({ success: true, data: { raffle: tillSummary(row), event: { id: ctx.race.id, name: ctx.race.name } } })
+  }
   const state = await loadRaffleState(ctx.db, ctx.race)
   if (state.error) {
     logError('raffle', 'state read failed', { err: state.error, eventId: ctx.race.id })

@@ -101,18 +101,26 @@ const tookMoney = (r) => {
 
 const round1 = (n) => Math.round(n * 10) / 10
 
+const NOT_READ = { rows: [], capped: false }
+
 /**
+ * @param {object} db
+ * @param {string} eventId
+ * @param {{ bookingsOnly?: boolean }} [opts]  W19: read the registrations
+ *   only and answer just `{ registrations, bookings, people, capped }`, by the
+ *   same counting as the full answer (the staff app's live sales shows those
+ *   and nothing else). Default false: the full card, unchanged.
  * @returns {Promise<{ ok: true, stats } | { ok: false, error }>}
  */
-export async function loadEventStats(db, eventId) {
+export async function loadEventStats(db, eventId, { bookingsOnly = false } = {}) {
   const byId = (q) => q.order('id', { ascending: true })
-  const views = await readAll(() => byId(db.from('event_page_views').select('session_id, source, created_at').eq('race_event_id', eventId).order('created_at', { ascending: true })))
+  const views = bookingsOnly ? NOT_READ : await readAll(() => byId(db.from('event_page_views').select('session_id, source, created_at').eq('race_event_id', eventId).order('created_at', { ascending: true })))
   if (views.error) return { ok: false, error: views.error }
   const regs = await readAll(() => byId(db.from('race_registrations').select('status, registered_at, attribution, payment:race_payments!active_payment_id ( amount_cents, payment_provider ), teams:team_id ( size, team_members ( id ) )').eq('race_event_id', eventId).order('registered_at', { ascending: true })))
   if (regs.error) return { ok: false, error: regs.error }
-  const wait = await readAll(() => byId(db.from('event_waitlist').select('status').eq('race_event_id', eventId).order('created_at', { ascending: true })))
+  const wait = bookingsOnly ? NOT_READ : await readAll(() => byId(db.from('event_waitlist').select('status').eq('race_event_id', eventId).order('created_at', { ascending: true })))
   if (wait.error) return { ok: false, error: wait.error }
-  const steps = await readAll(() => byId(db.from('event_funnel_steps').select('session_id, step, created_at').eq('race_event_id', eventId).order('created_at', { ascending: true })))
+  const steps = bookingsOnly ? NOT_READ : await readAll(() => byId(db.from('event_funnel_steps').select('session_id, step, created_at').eq('race_event_id', eventId).order('created_at', { ascending: true })))
   if (steps.error) return { ok: false, error: steps.error }
 
   const sessions = new Set()
@@ -183,6 +191,9 @@ export async function loadEventStats(db, eventId) {
     b.bookings += 1
     b.people += heads
   }
+  // Views, the waitlist and the funnel were not read: answer only what was.
+  if (bookingsOnly) return { ok: true, stats: { registrations, bookings, people, capped: regs.capped } }
+
   const waitlist = { waiting: 0, offered: 0, claimed: 0 }
   for (const w of wait.rows) if (w.status in waitlist) waitlist[w.status] += 1
 

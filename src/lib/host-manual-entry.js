@@ -53,62 +53,17 @@ import { claimWaitlistByEmail } from '@/lib/event-waitlist'
 import { resolveMasterLocationId } from '@/lib/host-events'
 import { judgeEntryPhone } from '@/lib/event-entry-phone'
 import { allowedPartySizes, manualEntryRoster } from '@/lib/manual-entry-party'
-import { wouldFit, spotsLeft } from '@/lib/event-signups'
-import { holdingPlaces } from '@/lib/entry-policy'
-import { LIVE_REGISTRATION_STATUSES } from '@/lib/audience-filter'
+import { manualCapacityGate, judgeManualCapacity, placesLeftLine } from '@/lib/manual-entry-capacity'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { logError, logWarn } from '@/lib/log'
 
-export { allowedPartySizes, manualEntryRoster }
+export { allowedPartySizes, manualEntryRoster, judgeManualCapacity }
 
 export const DOUBLE_PRESS_WINDOW_MS = 2 * 60_000
 export const MANUAL_ENTRY_REASON_MAX = 120
-const PAGE = 1000
 const refuse = (status, code, message, extra = {}) => ({ ok: false, status, code, message, ...extra })
 
 const waveLabel = (w) => w?.label || String(w?.start_time || '').slice(0, 5)
-
-/** Every live entry in one start time, paged; throws when a page cannot be read. */
-async function readWaveEntries(db, raceId, waveId) {
-  const rows = []
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db
-      .from('race_registrations')
-      .select('id, status, registered_at, looking_for_team, team:teams ( size )')
-      .eq('race_event_id', raceId)
-      .eq('wave_id', waveId)
-      .in('status', LIVE_REGISTRATION_STATUSES)
-      .order('id', { ascending: true })
-      .range(from, from + PAGE - 1)
-    if (error) throw new Error(`manual entry: wave entries read failed: ${error.message}`)
-    rows.push(...(data || []))
-    if (!data || data.length < PAGE) break
-  }
-  return rows
-}
-
-/**
- * Would a party of `partySize` fit the start time? The same count every other
- * gate uses (holdingPlaces + wouldFit, by the event's capacity mode).
- * @returns {Promise<{ known: true, fits: boolean, spotsLeft: number|null } | { known: false }>}
- */
-export async function judgeManualCapacity(db, { race, wave, partySize, nowMs = Date.now() }) {
-  if (!wave || wave.capacity === null || wave.capacity === undefined) return { known: true, fits: true, spotsLeft: null }
-  const mode = race.capacity_mode === 'people' ? 'people' : 'teams'
-  let rows
-  try {
-    rows = await readWaveEntries(db, race.id, wave.id)
-  } catch (err) {
-    logError('host-manual-entry', 'capacity could not be read', { err, eventId: race.id, waveId: wave.id })
-    return { known: false }
-  }
-  const holding = holdingPlaces(rows, nowMs, race)
-  return {
-    known: true,
-    fits: wouldFit(wave.capacity, holding, mode, partySize, { held: true }),
-    spotsLeft: spotsLeft(wave.capacity, holding, mode, { held: true }),
-  }
-}
 
 /**
  * The entry this host already added for this email, lead name and party size
@@ -215,23 +170,21 @@ export async function addHostManualEntry(db, { host, race, input, nowMs = Date.n
   if (pressed) return asDuplicate(pressed)
 
   // Capacity. Never passed silently: over the limit needs the host's own yes.
-  const capacity = await judgeManualCapacity(db, { race, wave, partySize, nowMs })
-  const confirmed = input.confirm_over_capacity === true
-  if (!confirmed) {
-    if (!capacity.known) return refuse(503, 'capacity_unknown', 'The places left could not be checked. Try again.')
-    if (!capacity.fits) {
-      const left = capacity.spotsLeft
-      const where = wave && waves.length > 1 ? waveLabel(wave) : 'This event'
-      const who = partySize === 1 ? 'this person' : `these ${partySize}`
-      return refuse(409, 'over_capacity',
-        left > 0
-          ? `${where} has ${left} ${left === 1 ? 'place' : 'places'} left. Adding ${who} puts it over its limit.`
-          : `${where} is full. Adding ${who} puts it over its limit.`,
-        { spots_left: left })
-    }
+  // The step itself is manualCapacityGate, the one the staff "Add team" uses.
+  const gate = await manualCapacityGate(db, { race, wave, partySize, confirmed: input.confirm_over_capacity === true, nowMs })
+  if (!gate.ok) {
+    if (gate.code === 'capacity_unknown') return refuse(503, 'capacity_unknown', 'The places left could not be checked. Try again.')
+    const left = gate.spotsLeft
+    const where = wave && waves.length > 1 ? waveLabel(wave) : 'This event'
+    const who = partySize === 1 ? 'this person' : `these ${partySize}`
+    return refuse(409, 'over_capacity',
+      left > 0
+        ? placesLeftLine(where, left, partySize)
+        : `${where} is full. Adding ${who} puts it over its limit.`,
+      { spots_left: left })
   }
   // null = the count could not be read and the host had already said yes.
-  const overCapacity = capacity.known ? !capacity.fits : null
+  const overCapacity = gate.overCapacity
 
   // Two presses that arrive together: only the first goes on to write.
   const lockKey = pressKey(race.id, host.id, email, name, partySize)

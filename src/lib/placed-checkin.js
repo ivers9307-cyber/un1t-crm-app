@@ -67,5 +67,5 @@ export function checkinStatusRefusal(status) {
 
 /** True when a race_checkins insert failed only because the person is already in. */
 export function isAlreadyCheckedIn(error) {
-  return !!error && /duplicate|unique|23505/i.test(error.message || '')
+  return !!error && (error.code === '23505' || /duplicate|unique|23505/i.test(error.message || ''))
 }

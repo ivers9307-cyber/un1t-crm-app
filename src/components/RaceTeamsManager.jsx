@@ -13,6 +13,7 @@ import AnswerList from '@/components/AnswerList'
 import MoveEntryDialog from './MoveEntryDialog'
 import EventWaitlistPanel from './EventWaitlistPanel'
 import { matchesAttendeeQuery, staffRegistrationFields } from '@/lib/attendee-search'
+import { isSoloWaiting } from '@/lib/find-team'
 
 // GATES-2 — `canCancelEntries` (the page's MANAGER_ROLES-at-the-event's-studio
 // decision, the cancel route's rule) gates Cancel entry. Defaults closed.
@@ -25,9 +26,12 @@ import { matchesAttendeeQuery, staffRegistrationFields } from '@/lib/attendee-se
 // POST /api/registrations/[id]/place and POST /api/events/[id]/pair-solos) gates
 // the Place in team / Pair up controls. The "Looking for a team" list itself shows
 // to anyone who can open the page. Defaults closed.
+// `canAddEntries` (races + MANAGER_ROLES at the event's studio, the rule of
+// POST /api/events/[id]/teams) gates Add team; without it a plain line says
+// who can. Defaults closed.
 // W1.L3b — `customerOrigin` is the event's tenant-host origin (the page resolves
 // it with resolveCustomerBaseUrl); the copied payment link is minted on it.
-export default function RaceTeamsManager({ race, canCancelEntries = false, canMoveEntries = false, canManageWaitlist = false, canPlaceSolos = false, currency = 'EUR', customerOrigin = '' }) {
+export default function RaceTeamsManager({ race, canCancelEntries = false, canMoveEntries = false, canManageWaitlist = false, canPlaceSolos = false, canAddEntries = false, currency = 'EUR', customerOrigin = '' }) {
   const [registrations, setRegistrations] = useState(null)
   const [loadError, setLoadError] = useState(null)
   const [showAddForm, setShowAddForm] = useState(false)
@@ -109,7 +113,7 @@ export default function RaceTeamsManager({ race, canCancelEntries = false, canMo
               <Download size={12} /> Export CSV
             </a>
           )}
-          {!showAddForm && (
+          {canAddEntries && !showAddForm && (
             <button
               type="button"
               onClick={() => setShowAddForm(true)}
@@ -118,10 +122,13 @@ export default function RaceTeamsManager({ race, canCancelEntries = false, canMo
               <Plus size={12} /> Add team
             </button>
           )}
+          {!canAddEntries && (
+            <span className="text-xs text-un1t-subtle">Only a manager can add a team.</span>
+          )}
         </div>
       </div>
 
-      {showAddForm && (
+      {canAddEntries && showAddForm && (
         <AddTeamForm
           race={race}
           waves={waves}
@@ -255,6 +262,8 @@ function shortRaceDate(d) {
 
 // ─── Add team form ───────────────────────────────────────────────
 
+const FULL_TIME_LINE = 'That time is full. If you add them anyway, the event will be over its limit.'
+
 function AddTeamForm({ race, waves, onCancel, onAdded, onError }) {
   const sizes = (race.allowed_team_sizes || [1, 2, 4]).slice().sort((a, b) => a - b)
   const [teamName, setTeamName] = useState('')
@@ -264,6 +273,10 @@ function AddTeamForm({ race, waves, onCancel, onAdded, onError }) {
     Array.from({ length: sizes[0] }, (_, i) => ({ name: '', email: '', role: i === 0 ? 'captain' : 'member' }))
   )
   const [busy, setBusy] = useState(false)
+  // The time is full: the route's own sentence (full, or N places left and
+  // not enough for this party), until the person adds anyway or changes the
+  // time or the size (the answer was about that time and that size).
+  const [full, setFull] = useState(null)
 
   // Reshape members when size changes.
   useEffect(() => {
@@ -278,6 +291,11 @@ function AddTeamForm({ race, waves, onCancel, onAdded, onError }) {
 
   async function handleSubmit(e) {
     e.preventDefault()
+    await submit(false)
+  }
+
+  // `confirmOverCapacity` is the person's own "Add anyway" press, never a default.
+  async function submit(confirmOverCapacity) {
     if (!teamName.trim()) return onError('Team name is required.')
     if (!waveId) return onError('Pick a wave.')
     for (const m of members) {
@@ -298,10 +316,17 @@ function AddTeamForm({ race, waves, onCancel, onAdded, onError }) {
             email: m.email.trim() || null,
             role: i === 0 ? 'captain' : 'member',
           })),
+          ...(confirmOverCapacity ? { confirm_over_capacity: true } : {}),
         }),
       })
       const j = await r.json()
+      if (r.status === 409 && j.code === 'over_capacity') {
+        setFull({ message: (typeof j.error === 'string' && j.error) || FULL_TIME_LINE })
+        setBusy(false)
+        return
+      }
       if (!r.ok || j.success === false) {
+        setFull(null)
         onError(j.error || `Add failed (${r.status})`)
         setBusy(false)
         return
@@ -327,14 +352,14 @@ function AddTeamForm({ race, waves, onCancel, onAdded, onError }) {
         />
         <select
           value={teamSize}
-          onChange={(e) => setTeamSize(Number(e.target.value))}
+          onChange={(e) => { setTeamSize(Number(e.target.value)); setFull(null) }}
           className="bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm"
         >
           {sizes.map((s) => <option key={s} value={s}>{s}-person</option>)}
         </select>
         <select
           value={waveId}
-          onChange={(e) => setWaveId(e.target.value)}
+          onChange={(e) => { setWaveId(e.target.value); setFull(null) }}
           className="bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm"
         >
           {waves.map((w) => (
@@ -366,6 +391,19 @@ function AddTeamForm({ race, waves, onCancel, onAdded, onError }) {
           </div>
         ))}
       </div>
+      {full && (
+        <div role="alert" className="bg-amber-500/10 border border-amber-500/30 text-amber-700 text-sm rounded-md p-3 flex flex-wrap items-center gap-3">
+          <span>{full.message}</span>
+          <button
+            type="button"
+            onClick={() => submit(true)}
+            disabled={busy}
+            className="ml-auto text-xs border border-amber-500/40 text-amber-700 px-3 py-1.5 rounded-md hover:bg-amber-500/10 disabled:opacity-40"
+          >
+            Add anyway
+          </button>
+        </div>
+      )}
       <div className="flex justify-end gap-2 pt-2">
         <button
           type="button"
@@ -402,7 +440,7 @@ const paidText = (reg) => (reg?.payment?.status === 'completed' ? 'Paid' : (reg?
 // Solo entrants (confirmed, looking_for_team) waiting for a team. Anyone who can
 // open the page sees the list; Place in team / Pair up need `canPlace`.
 function LookingForTeamGroup({ raceId, registrations, waves, canPlace, onChanged, onError }) {
-  const solos = registrations.filter((r) => r.status === 'confirmed' && r.looking_for_team)
+  const solos = registrations.filter(isSoloWaiting)
   const [ticked, setTicked] = useState([])
   const [pairing, setPairing] = useState(false)
   if (solos.length === 0) return null
@@ -721,10 +759,9 @@ function TeamCard({ registration, placedIntoName = null, waves, onChanged, onErr
 
   // AGENT-EVENTS.3 follow-up — soft-cancel: frees the spot and keeps
   // the registration + payment history (vs Remove, which deletes the
-  // row). Refunds, if any, are decided and processed manually in
-  // Revolut — this never touches money.
+  // row). It never touches money: a refund is made from Orders.
   async function cancelRegistration() {
-    if (!confirm(`Cancel team "${team?.name}"'s entry? The spot is freed but the registration and any payment record are kept. Refunds (if due) are handled separately in Revolut.`)) return
+    if (!confirm(`Cancel team "${team?.name}"'s entry? The spot is freed but the registration and any payment record are kept. This does not refund them. A refund is made from Orders.`)) return
     setBusy(true)
     try {
       const r = await fetch(`/api/registrations/${registration.id}/cancel`, { method: 'POST' })
@@ -949,7 +986,7 @@ function TeamCard({ registration, placedIntoName = null, waves, onChanged, onErr
                 onClick={cancelRegistration}
                 disabled={busy}
                 className="text-[11px] text-un1t-subtle hover:text-amber-700 inline-flex items-center gap-1"
-                title="Cancel this entry — frees the spot, keeps the registration and payment history (refunds handled in Revolut)"
+                title="Cancel this entry — frees the spot, keeps the registration and payment history. This does not refund them. A refund is made from Orders."
               >
                 <Ban size={11} /> Cancel entry
               </button>

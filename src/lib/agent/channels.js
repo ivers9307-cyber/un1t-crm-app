@@ -52,6 +52,20 @@ export function isFreshSecret(value) {
   return true
 }
 
+// IGQUIET.1 — the refusal when a Facebook token is pasted for Instagram.
+export const WRONG_INSTAGRAM_TOKEN =
+  'That is a Facebook token (it starts with EAA), which does not work for Instagram. In the Meta app, open Instagram, then "API setup with Instagram login", and use Generate token there. The right one starts with IG.'
+
+/**
+ * Is this a freshly pasted Facebook token on an Instagram connection? Every
+ * Instagram call goes to graph.instagram.com, which cannot read one, yet a
+ * save used to show Connected. Only the known wrong kind is refused: the
+ * letters after "IG" vary (IGAA and IGAF both work). Messenger does use EAA tokens. Pure.
+ */
+export function isWrongInstagramToken(platform, token) {
+  return platform === 'instagram' && isFreshSecret(token) && String(token).trim().startsWith('EAA')
+}
+
 /**
  * Shape a DB row for the browser: mask every secret field and add a
  * has_<field> boolean so the UI can show "set / not set". Pure.

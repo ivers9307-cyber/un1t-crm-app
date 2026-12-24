@@ -18,7 +18,11 @@ export const dynamic = 'force-dynamic'
 const Schema = z.object({ race_registration_id: uuidLike })
 const notFound = () => NextResponse.json({ success: false, error: 'Not found' }, { status: 404 })
 
-export const POST = withHostAuth(async ({ host, db, request, params }) => {
+export const POST = withHostAuth(async ({ session, host, db, request, params }) => {
+  // DOORMODE.1 — an admin viewing as the host looks; they do not check people in.
+  if (session.impersonatedBy) {
+    return NextResponse.json({ success: false, code: 'view_as', error: 'Check-in is not available while viewing as a host. Check people in from the event in the CRM.' }, { status: 403 })
+  }
   const validation = await validateBody(request, Schema)
   if (!validation.ok) return validation.response
   const { race_registration_id } = validation.data
