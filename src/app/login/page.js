@@ -10,11 +10,12 @@
 
 import { Suspense, useState, useEffect, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Lock, Mail } from 'lucide-react'
+import { Mail } from 'lucide-react'
+import { Button, Field } from '@/components/ui'
+import SignInFrame, { SignInHeading, SignInNotice, SIGN_IN_BUTTON, SIGN_IN_INPUT, SIGN_IN_LINK } from '@/components/signin/SignInFrame'
 import { createBrowserClient } from '@/lib/supabase'
 import { safeInternalPath } from '@/lib/urlish'
 import { DEACTIVATED_MESSAGE, isBannedSignInError, fetchAccountState } from '@/lib/login-account-state'
-import { PLATFORM_NAME } from '@/lib/brand-name'
 
 // useSearchParams wants dynamic rendering; the Suspense boundary lets Next.js
 // skip prerender at build time (permanent React 19 / Next 16 pattern).
@@ -30,6 +31,11 @@ const CONFIRM_ERRORS = {
   link_expired: 'That login link has expired or was already used. Request a fresh one below.',
   link_invalid: 'That login link was not valid. Request a fresh one below.',
 }
+
+// Which messages mean "wait or try again" (the rest are refusals), and the one
+// that gets a line of help. The words themselves come from the handlers below.
+const WAIT_OR_RETRY = /^(That login link|Too many requests)/
+const WRONG_DETAILS = /^Invalid login credentials/i
 
 function LoginInner() {
   const router = useRouter()
@@ -154,7 +160,7 @@ function LoginInner() {
       } else {
         // Success, or an unknown email: identical message so a login attempt
         // can't confirm whether an email is a staff account.
-        setSuccess(`If that's a staff account, a login link is on its way to ${email}. Check your email.`)
+        setSuccess(`If ${email} is a staff account, a login link is on its way.`)
       }
     } catch {
       setError("Couldn't send the link. Try again, or use a password below.")
@@ -208,7 +214,7 @@ function LoginInner() {
       })
       if (error) throw error
       logAuthEvent({ action: 'auth.password_reset_requested', email })
-      setSuccess('Check your email for a password reset link.')
+      setSuccess(`If ${email} is a staff account, a password reset link is on its way.`)
     } catch (err) {
       setError(err.message || 'Could not send the link.')
     } finally {
@@ -222,108 +228,101 @@ function LoginInner() {
     setSuccess(null)
   }
 
-  const inputClass =
-    'w-full bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted'
-  const primaryBtn =
-    'w-full px-4 py-2 rounded-md bg-un1t-text text-un1t-bg text-sm font-semibold hover:bg-un1t-accent disabled:opacity-50'
-  const linkBtn = 'text-xs text-un1t-subtle hover:text-un1t-text underline underline-offset-2'
-
-  const alerts = (
-    <>
-      {error && <p className="text-xs text-red-400">{error}</p>}
-      {success && (
-        <p className="text-xs text-green-700 bg-green-500/10 border border-green-500/30 rounded p-2">{success}</p>
+  const alerts = error && (
+    <SignInNotice tone={WAIT_OR_RETRY.test(error) ? 'apricot' : 'rose'} className="mb-[18px]">
+      {error}
+      {WRONG_DETAILS.test(error) && <span className="mt-0.5 block font-normal">Check both, or use an email link instead.</span>}
+    </SignInNotice>
+  )
+  const emailField = (
+    <Field id="login-email" label="Email" className="mb-[18px]">
+      {(props) => (
+        <input {...props} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} disabled={busy} autoComplete="email" className={SIGN_IN_INPUT} />
       )}
-    </>
+    </Field>
+  )
+  const modeLink = (next, words) => (
+    <Button variant="ghost" className={SIGN_IN_LINK} onClick={() => switchMode(next)}>{words}</Button>
   )
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-un1t-bg p-4">
-      <div className="w-full max-w-sm">
-        {/* Logo / wordmark */}
-        <div className="text-center mb-8">
-          {branding?.logo_url ? (
-            <img src={branding.logo_url} alt={branding.company_name || 'Logo'} className="h-12 mx-auto object-contain" />
-          ) : (
-            <h1 className="text-3xl font-bold tracking-wider text-un1t-text">{branding?.company_name || PLATFORM_NAME}</h1>
+    <SignInFrame
+      brandName={branding?.company_name}
+      logoUrl={branding?.logo_url}
+      // CHROME.1: the PLATFORM footer, not the gym's. The gym's own identity
+      // is the wordmark, which resolves from company_settings; this small
+      // print names the product the operator is signing in to.
+      footer={<p>Repset</p>}
+    >
+      {accountNotice && (
+        <SignInNotice role="status" className="mb-6">{accountNotice}</SignInNotice>
+      )}
+
+      {success ? (
+        <LinkSent message={success} onBack={() => setSuccess(null)} />
+      ) : (
+        <>
+          {mode === 'magic' && (
+            <form onSubmit={handleMagicLink}>
+              <SignInHeading lead="We’ll email you a link to sign in.">Sign in</SignInHeading>
+              {emailField}
+              {alerts}
+              <Button type="submit" size="lg" loading={busy} disabled={!email} className={SIGN_IN_BUTTON}>
+                {busy ? 'Sending…' : 'Email me a login link'}
+              </Button>
+              <div className="mt-3">{modeLink('password', 'Sign in with a password instead')}</div>
+            </form>
           )}
-          <p className="text-sm text-un1t-subtle mt-2">Lead Management</p>
-        </div>
 
-        {accountNotice && (
-          <p role="status" className="mb-4 text-xs text-amber-700 bg-amber-500/10 border border-amber-500/30 rounded p-2">
-            {accountNotice}
-          </p>
-        )}
+          {mode === 'password' && (
+            <form onSubmit={handlePassword}>
+              <SignInHeading lead="Use your work email and password.">Sign in</SignInHeading>
+              {emailField}
+              <Field id="login-password" label="Password" className="mb-[18px]">
+                {(props) => (
+                  <input {...props} type="password" required value={password} onChange={(e) => setPassword(e.target.value)} disabled={busy} autoComplete="current-password" className={SIGN_IN_INPUT} />
+                )}
+              </Field>
+              {alerts}
+              <Button type="submit" size="lg" loading={busy} disabled={!email || !password} className={SIGN_IN_BUTTON}>
+                {busy ? 'Signing in…' : 'Sign in'}
+              </Button>
+              <div className="mt-3 flex flex-wrap justify-between gap-x-4">
+                {modeLink('magic', 'Use a login link')}
+                {modeLink('forgot', 'Reset password')}
+              </div>
+            </form>
+          )}
 
-        {mode === 'magic' && (
-          <form onSubmit={handleMagicLink} className="space-y-3">
-            <p className="text-xs text-un1t-subtle inline-flex items-center gap-1.5">
-              <Mail size={12} /> Enter your email and we'll send you a login link.
-            </p>
-            <label className="block">
-              <span className="block text-xs text-un1t-subtle mb-1">Email</span>
-              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} disabled={busy} placeholder="you@un1t.ie" autoComplete="email" className={inputClass} />
-            </label>
-            <button type="submit" disabled={busy || !email} className={primaryBtn}>
-              {busy ? 'Sending…' : 'Email me a login link'}
-            </button>
-            {alerts}
-            <div className="pt-1 text-center">
-              <button type="button" onClick={() => switchMode('password')} className={linkBtn}>
-                Sign in with a password instead
-              </button>
-            </div>
-          </form>
-        )}
+          {mode === 'forgot' && (
+            <form onSubmit={handleForgot}>
+              <SignInHeading lead="We’ll email you a link to choose a new one.">Reset your password</SignInHeading>
+              {emailField}
+              {alerts}
+              <Button type="submit" size="lg" loading={busy} disabled={!email} className={SIGN_IN_BUTTON}>
+                {busy ? 'Sending…' : 'Send reset link'}
+              </Button>
+              <div className="mt-3">{modeLink('magic', 'Back to sign in')}</div>
+            </form>
+          )}
+        </>
+      )}
+    </SignInFrame>
+  )
+}
 
-        {mode === 'password' && (
-          <form onSubmit={handlePassword} className="space-y-3">
-            <p className="text-xs text-un1t-subtle inline-flex items-center gap-1.5">
-              <Lock size={12} /> Sign in with your password.
-            </p>
-            <label className="block">
-              <span className="block text-xs text-un1t-subtle mb-1">Email</span>
-              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} disabled={busy} placeholder="you@un1t.ie" autoComplete="email" className={inputClass} />
-            </label>
-            <label className="block">
-              <span className="block text-xs text-un1t-subtle mb-1">Password</span>
-              <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} disabled={busy} placeholder="••••••••" autoComplete="current-password" className={inputClass} />
-            </label>
-            <button type="submit" disabled={busy || !email || !password} className={primaryBtn}>
-              {busy ? 'Signing in…' : 'Sign in'}
-            </button>
-            {alerts}
-            <div className="pt-1 flex items-center justify-between">
-              <button type="button" onClick={() => switchMode('magic')} className={linkBtn}>Use a login link</button>
-              <button type="button" onClick={() => switchMode('forgot')} className={linkBtn}>Reset password</button>
-            </div>
-          </form>
-        )}
-
-        {mode === 'forgot' && (
-          <form onSubmit={handleForgot} className="space-y-3">
-            <p className="text-xs text-un1t-subtle">Enter your email and we'll send you a reset link.</p>
-            <label className="block">
-              <span className="block text-xs text-un1t-subtle mb-1">Email</span>
-              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} disabled={busy} placeholder="you@un1t.ie" autoComplete="email" className={inputClass} />
-            </label>
-            <button type="submit" disabled={busy || !email} className={primaryBtn}>
-              {busy ? 'Sending…' : 'Send reset link'}
-            </button>
-            {alerts}
-            <div className="pt-1 text-center">
-              <button type="button" onClick={() => switchMode('magic')} className={linkBtn}>Back to sign in</button>
-            </div>
-          </form>
-        )}
-
-        {/* CHROME.1 — the PLATFORM footer, not the gym's. The gym's own
-            identity is the <h1> above, which already resolves from
-            company_settings (operator-editable); this small print names
-            the product the operator is signing in to. */}
-        <p className="text-center text-xs text-un1t-muted mt-8">Repset</p>
+// What the next step is after asking for a link. It replaces the form, so
+// focus moves to its heading and a screen reader reads on from there.
+function LinkSent({ message, onBack }) {
+  const headingRef = useRef(null)
+  useEffect(() => { headingRef.current?.focus() }, [])
+  return (
+    <>
+      <div aria-hidden="true" className="mb-5 grid h-[60px] w-[60px] place-items-center rounded-lg bg-tone-mint text-un1t-accent green:rounded-[16px]">
+        <Mail size={28} strokeWidth={1.75} />
       </div>
-    </div>
+      <SignInHeading headingRef={headingRef} lead={message}>Check your email</SignInHeading>
+      <Button variant="ghost" className={SIGN_IN_LINK} onClick={onBack}>Use a different email</Button>
+    </>
   )
 }

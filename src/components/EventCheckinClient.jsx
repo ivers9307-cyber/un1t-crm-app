@@ -673,7 +673,7 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
           type="button"
           onClick={toggleScan}
           aria-expanded={scan.on}
-          className={th("fixed bottom-4 right-4 z-30 min-h-[56px] px-5 rounded-full shadow-lg md:static md:mb-3 md:min-h-0 md:px-3 md:py-2 md:rounded-md md:shadow-none inline-flex items-center gap-2 text-base md:text-sm font-medium bg-un1t-text text-un1t-bg")}
+          className={th("fixed bottom-[calc(1rem+var(--phone-bar,0px))] right-4 z-30 min-h-[56px] px-5 rounded-full shadow-lg md:static md:mb-3 md:min-h-0 md:px-3 md:py-2 md:rounded-md md:shadow-none inline-flex items-center gap-2 text-base md:text-sm font-medium bg-un1t-text text-un1t-bg")}
         >
           <QrCode size={18} aria-hidden="true" /> {scan.on ? 'Stop scanning' : 'Scan ticket'}
         </button>

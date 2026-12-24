@@ -44,17 +44,11 @@
 //    is not a reintroduction of local-state-only switching. See
 //    src/app/(team)/schedule/page.js.
 //
-// Style: kept the existing underline (border-b-2) look rather than
-// borrowing HubTabs' pill strip — (team)/layout.js already wraps every
-// /schedule/* page in HubTabs' pill strip one level up, so a second pill
-// strip directly underneath would read as one doubled control. The
-// underline treatment (this file already had it; CalendlyTabs uses the
-// same idiom) visually demotes this to a second-level strip, which is
-// the accepted stacked pattern.
+// The strip is Tabs in components/ui, like the hub strip one level up in
+// (team)/layout.js.
 
-import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { CalendarClock, BarChart3, Receipt, UserCheck, Wallet, CalendarOff, ArrowLeftRight, CalendarX, BadgeCheck, Scale } from 'lucide-react'
+import { Tabs } from '@/components/ui'
 import { MANAGER_ROLES } from '@/lib/schemas'
 import { hasPermission } from '@/lib/permissions'
 
@@ -104,57 +98,38 @@ export default function ScheduleTabs({ user }) {
   // (pay rates) is withheld from them, and staff hours, time off, roster
   // coverage and utilisation remain theirs (src/lib/report-access.js).
   const tabs = [
-    { key: 'schedule',  label: 'Schedule',   icon: CalendarClock,  href: ROOT_HREF,                    show: true },
+    { id: 'schedule',  label: 'Schedule', href: ROOT_HREF,                    show: true },
     // AVAIL.1 — every staff member's own availability, so no gate.
-    { key: 'availability', label: 'Availability', icon: CalendarX, href: '/schedule/availability', show: true },
-    { key: 'reporting',  label: 'Reporting',  icon: BarChart3,      href: `${ROOT_HREF}?view=reporting`, show: isManager },
-    { key: 'time-off',   label: 'Time Off',   icon: CalendarOff,    href: '/schedule/time-off',          show: isManager },
-    { key: 'swaps',      label: 'Swaps',      icon: ArrowLeftRight, href: '/schedule/swaps',             show: isManager },
+    { id: 'availability', label: 'Availability', href: '/schedule/availability', show: true },
+    { id: 'reporting',  label: 'Reporting', href: `${ROOT_HREF}?view=reporting`, show: isManager },
+    { id: 'time-off',   label: 'Time Off', href: '/schedule/time-off',          show: isManager },
+    { id: 'swaps',      label: 'Swaps', href: '/schedule/swaps',             show: isManager },
     // LEAVEBAL.1 — the team's holiday allowance (days) and lieu (hours); same
     // gate as Time Off / Swaps (the page and its routes re-judge per studio).
-    { key: 'leave-balances', label: 'Leave balances', icon: Scale, href: '/schedule/leave-balances', show: isManager },
-    { key: 'invoices',   label: 'Invoices',   icon: Receipt,        href: '/schedule/invoices',          show: showInvoices },
-    { key: 'expenses',   label: 'Expenses',   icon: Wallet,         href: '/schedule/expenses',          show: showExpenses },
-    { key: 'attendance', label: 'Attendance', icon: UserCheck,      href: '/schedule/attendance',        show: showAttendance },
+    { id: 'leave-balances', label: 'Leave balances', href: '/schedule/leave-balances', show: isManager },
+    { id: 'invoices',   label: 'Invoices', href: '/schedule/invoices',          show: showInvoices },
+    { id: 'expenses',   label: 'Expenses', href: '/schedule/expenses',          show: showExpenses },
+    { id: 'attendance', label: 'Attendance', href: '/schedule/attendance',        show: showAttendance },
     // QUALS.1 — everyone: managers manage the studio's records, everyone else
     // sees their own (the page decides which; its routes re-judge).
-    { key: 'qualifications', label: 'Qualifications', icon: BadgeCheck, href: '/schedule/qualifications', show: true },
+    { id: 'qualifications', label: 'Qualifications', href: '/schedule/qualifications', show: true },
   ].filter(t => t.show)
 
   // Longest-match, CalendlyTabs/HubTabs style — with one wrinkle: Schedule
   // and Reporting both live at the /schedule pathname and are told apart
   // by the ?view= search param instead of the path.
   const isActive = (tab) => {
-    if (tab.key === 'schedule') return pathname === ROOT_HREF && view !== 'reporting'
-    if (tab.key === 'reporting') return pathname === ROOT_HREF && view === 'reporting'
+    if (tab.id === 'schedule') return pathname === ROOT_HREF && view !== 'reporting'
+    if (tab.id === 'reporting') return pathname === ROOT_HREF && view === 'reporting'
     return pathname === tab.href || pathname.startsWith(`${tab.href}/`)
   }
 
   return (
-    // TABWRAP.1 — seven (eight since AVAIL.1) tabs don't fit a phone. They used to shrink until
-    // "Time Off" wrapped onto two lines; now each label stays on one line and
-    // the strip scrolls sideways instead. The scroll is phone-only (max-sm):
-    // a scrolling box clips the tabs' -mb-px overlap onto the grey rule, so the
-    // phone strip gets one pixel of bottom padding to keep the underline whole,
-    // and desktop keeps its exact layout.
-    <div className="flex items-center gap-1 mb-6 border-b border-un1t-border max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:pb-px max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden">
-      {tabs.map(tab => {
-        const active = isActive(tab)
-        return (
-          <Link
-            key={tab.key}
-            href={tab.href}
-            className={`flex shrink-0 items-center gap-2 whitespace-nowrap px-4 py-3 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              active
-                ? 'border-un1t-text text-un1t-text'
-                : 'border-transparent text-un1t-subtle hover:text-un1t-text'
-            }`}
-          >
-            <tab.icon size={16} />
-            {tab.label}
-          </Link>
-        )
-      })}
-    </div>
+    <Tabs
+      tabs={tabs}
+      activeId={tabs.find(isActive)?.id ?? ''}
+      label="Schedule pages"
+      className="mb-6"
+    />
   )
 }

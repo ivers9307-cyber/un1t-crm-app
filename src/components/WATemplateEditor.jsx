@@ -440,7 +440,7 @@ export default function WATemplateEditor({ template, locationId, userId, events 
   }
 
   return (
-    <div className="flex flex-col h-screen">
+    <div className="flex flex-col h-[calc(100vh-var(--phone-bar,0px))]">
       {/* Top bar */}
       <div className="flex items-center justify-between px-5 py-3 border-b border-un1t-border bg-un1t-surface shrink-0">
         <div className="flex items-center gap-4">

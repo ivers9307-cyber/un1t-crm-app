@@ -5,13 +5,13 @@ import { Fragment, useState, useEffect } from 'react'
 import Sidebar from './Sidebar'
 import AccountShell from './account/AccountShell'
 import PlatformShell from './platform/PlatformShell'
+import StudioPhoneBar, { AccountPhoneBar, PlatformPhoneBar } from './PhoneBar'
 import ImpersonationBanner from './ImpersonationBanner'
 import SupportBanner from './SupportBanner'
 import PendingContractsAlert from './PendingContractsAlert'
 import CommandPalette from './CommandPalette'
 import { isAccountTierPath } from '@/lib/account-nav'
 import { isPlatformTierPath } from '@/lib/platform-nav'
-import { PLATFORM_NAME } from '@/lib/brand-name'
 import { publicPageSegmentMatches } from '@/lib/page-slug'
 // PERF.3 — Vercel SpeedInsights + Analytics mount in the authenticated
 // branch below (NOT the root layout) so /login and the public booking/
@@ -94,6 +94,18 @@ export default function AppShell({ user, children, isLinkedHost = false, isPubli
   // Hooks must run before any early return — keep them at the top so the
   // hook order is stable across the public/protected branches below.
   const [mobileOpen, setMobileOpen] = useState(false)
+  // On a phone the menu covers the page, so arriving somewhere closes it.
+  useEffect(() => { setMobileOpen(false) }, [pathname])
+  useEffect(() => {
+    if (!mobileOpen) return undefined
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      setMobileOpen(false)
+      document.querySelector('[data-phone-more]')?.focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [mobileOpen])
 
   // '/' is the marketing site's front door: on un1tdublin.com the proxy
   // rewrites the bare root to /welcome (the split chooser) while the
@@ -147,9 +159,18 @@ export default function AppShell({ user, children, isLinkedHost = false, isPubli
   const isPlatformTier = !!user.isMaster && isPlatformTierPath(pathname)
   const isAccountTier = !isPlatformTier && isAccountTierPath(pathname)
 
+  const closeMenu = () => setMobileOpen(false)
+  const phoneBar = {
+    menuOpen: mobileOpen,
+    onMore: () => setMobileOpen((open) => !open),
+    onNavigate: closeMenu,
+  }
+
   return (
     <LookScope look={look}>
-    <div className="flex h-screen overflow-hidden bg-un1t-bg">
+    {/* --phone-bar is the bar's height, 0 from 768px. The dynamic height keeps
+        the bar above a phone browser's own toolbar. */}
+    <div className="flex h-screen flex-col overflow-hidden bg-un1t-bg [--phone-bar:calc(65px+env(safe-area-inset-bottom))] max-md:supports-[height:100dvh]:h-[100dvh] md:flex-row md:[--phone-bar:0px]">
       {/* USAGE.1 — staff app usage recording (renders nothing; skips
           masters, view-as and support sessions). */}
       <UsageTracker user={user} />
@@ -162,42 +183,24 @@ export default function AppShell({ user, children, isLinkedHost = false, isPubli
       >
         Skip to content
       </a>
-      {/* Mobile top bar */}
-      <div className="md:hidden fixed top-0 inset-x-0 z-40 flex items-center gap-3 px-4 h-14 bg-un1t-surface border-b border-un1t-border">
-        <button
-          onClick={() => setMobileOpen(true)}
-          aria-label="Open menu"
-          className="p-1.5 -ml-1.5 text-un1t-text"
-        >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-        </button>
-        <span className="font-bold tracking-wider text-un1t-text">
-          {isPlatformTier
-            ? 'Repset · Platform'
-            : isAccountTier
-              ? (user?.activeOrganization?.name || 'Account')
-              : (user?.activeLocation?.name || PLATFORM_NAME)}
-        </span>
-      </div>
-
       {isPlatformTier ? (
         /* Platform tier — master cross-tenant console shell. */
-        <PlatformShell user={user} mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
+        <PlatformShell user={user} mobileOpen={mobileOpen} onNavigate={closeMenu} />
       ) : isAccountTier ? (
         /* Account tier — org-level nav shell. */
-        <AccountShell user={user} mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
+        <AccountShell user={user} mobileOpen={mobileOpen} onNavigate={closeMenu} />
       ) : (
         <>
           {/* Global ⌘K command palette — search/jump/create from anywhere. */}
           <CommandPalette user={user} />
 
           {/* Sidebar */}
-          <Sidebar user={user} isLinkedHost={isLinkedHost} mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
+          <Sidebar user={user} isLinkedHost={isLinkedHost} mobileOpen={mobileOpen} onNavigate={closeMenu} />
         </>
       )}
 
       {/* Main content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden max-md:pt-[env(safe-area-inset-top)]">
         {/* SUPPORT-ACCESS — a tenant support session takes precedence over
             the plain impersonation banner (a read-only support session
             impersonates the tenant owner, so `impersonatingFrom` is also
@@ -226,12 +229,18 @@ export default function AppShell({ user, children, isLinkedHost = false, isPubli
             location switch (not on normal navigation), so it forces the
             re-fetch exactly when it's needed. Fragment = no extra DOM,
             zero layout impact. */}
-        <main id="main-content" className="flex-1 overflow-y-auto pt-14 md:pt-0">
+        <main id="main-content" className="flex-1 overflow-y-auto">
           <Fragment key={user?.activeLocation?.id ?? 'no-location'}>
             {children}
           </Fragment>
         </main>
       </div>
+
+      {isPlatformTier
+        ? <PlatformPhoneBar {...phoneBar} />
+        : isAccountTier
+          ? <AccountPhoneBar user={user} {...phoneBar} />
+          : <StudioPhoneBar user={user} {...phoneBar} />}
 
       {/* PERF.3 — Speed Insights + Analytics only on authenticated
           pages. Public surfaces return before this branch. */}

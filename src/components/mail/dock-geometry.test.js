@@ -28,7 +28,7 @@ import { CONTAINER as READER } from './MailDock.jsx'
 import { DOCK_BY_READER, MIN_BY_READER } from './ComposeDock.jsx'
 
 // ── The shell numbers every compose-side constant is derived from ─────────
-const SIDEBAR_PX = 224      // Sidebar.jsx `md:w-56`
+const SIDEBAR_PX = 224      // room the dock keeps for the menu; menu/MenuFrame.jsx is `md:w-[212px]`
 const HUB_PAD_PX = 48       // CommsShell.jsx `p-6` — 24 each side
 const MARGIN_PX = 16        // the cards' right-4, mirrored as a left margin
 const GAP_PX = 32           // the visual gap between a bar and the card beside it
@@ -273,7 +273,10 @@ describe('dock geometry — the width terms that must agree (MAILFIX-DOCK.1)', (
     // A sidebar or hub-padding change invalidates every compose-side
     // constant; a shell that stops being `relative` silently turns
     // MailDock's % into the viewport. Each is pinned to its source.
-    expect(source('../Sidebar.jsx')).toMatch(/\bmd:w-56\b/)
+    // The menu may be narrower than the room kept for it, never wider.
+    const menuPx = Number(source('../menu/MenuFrame.jsx').match(/'[^']*\bmd:w-\[(\d+)px\]/)?.[1])
+    expect(menuPx).toBeGreaterThan(0)
+    expect(menuPx).toBeLessThanOrEqual(SIDEBAR_PX)
     expect(source('../communications/CommsShell.jsx')).toMatch(/'p-6'/)
     const surface = source('./MailSurface.jsx')
     expect(surface).toMatch(/const shellClasses =\s*'relative flex flex-col [^']*\bborder\b[^']*\boverflow-hidden\b/)

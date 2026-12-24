@@ -6,7 +6,9 @@
 // the redirect_url Supabase returns.
 
 import { useEffect, useState } from 'react'
-import { Button, Card } from '@/components/ui'
+import { Check } from 'lucide-react'
+import { Button, Loading } from '@/components/ui'
+import { SignInHeading, SignInNotice } from '@/components/signin/SignInFrame'
 import { createBrowserClient } from '@/lib/supabase'
 
 // Fixed by the MCP.1 brief; shown verbatim next to a disabled Approve.
@@ -16,9 +18,9 @@ const REFUSALS = {
 }
 
 const CAPABILITIES = [
-  'Read your studios’ roster, members and classes.',
-  'Create shifts, contacts and activities, only where your role allows.',
-  'Act as you: it sees and does no more than you can, and you can disconnect it any time from your Account page.',
+  'Read your studios’ rota, members and classes',
+  'Create shifts, contacts and activities, only where your role allows',
+  'Act as you: it sees and does no more than you can',
 ]
 
 // Dynamic client registration lets anyone register a client called "Claude"
@@ -105,63 +107,66 @@ export default function OAuthConsentForm({ authorizationId, eligibility, personN
 
   if (phase === 'loading' || phase === 'redirecting') {
     return (
-      <p className="text-sm text-un1t-muted" role="status">
-        {phase === 'loading' ? 'Loading connection request…' : 'Taking you back to the app…'}
-      </p>
+      <Loading inline label={phase === 'loading' ? 'Loading connection request…' : 'Taking you back to the app…'} />
     )
   }
 
   if (phase === 'error') {
     return (
-      <Card className="w-full max-w-md">
-        <p className="text-sm text-red-700" role="alert">{error}</p>
-      </Card>
+      <>
+        <SignInHeading>Connect an app</SignInHeading>
+        <SignInNotice>{error}</SignInNotice>
+      </>
     )
   }
 
   const refusal = eligibility?.ok ? null : REFUSALS[eligibility?.reason] || REFUSALS.mcp_disabled
+  const host = redirectHost(details.redirect_uri)
 
   return (
-    <Card className="w-full max-w-md" title="Connect an app">
-      <p className="text-sm text-un1t-text">
-        <span className="font-semibold">{details.client?.name || 'An app'}</span>
-        {redirectHost(details.redirect_uri) && (
-          <span className="text-un1t-muted"> ({redirectHost(details.redirect_uri)})</span>
-        )}
-        {' '}wants to connect to your account{personName ? <> as {personName}</> : null}.
-      </p>
-      <p className="mt-3 text-sm text-un1t-muted">If you approve, it can:</p>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-un1t-text">
-        {CAPABILITIES.map((line) => <li key={line}>{line}</li>)}
+    <>
+      <SignInHeading lead={<>It will be able to use the CRM as you{personName ? <>, {personName}</> : null}.</>}>
+        Connect <span>{details.client?.name || 'an app'}</span>?
+      </SignInHeading>
+      <ul>
+        {CAPABILITIES.map((line) => (
+          <li key={line} className="flex gap-3.5 border-t border-un1t-border py-[13px]">
+            <Check size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-un1t-accent" aria-hidden="true" />
+            <span>{line}</span>
+          </li>
+        ))}
       </ul>
+      <p className="border-t border-un1t-border pb-[22px] pt-3.5 text-un1t-subtle">
+        {host && <>You’ll be sent to <b className="font-semibold text-un1t-text [overflow-wrap:anywhere]">{host}</b>. </>}
+        You can disconnect it at any time from your Account page.
+      </p>
 
       {refusal && (
-        <p className="mt-4 text-sm text-amber-700" role="note">{refusal}</p>
+        <SignInNotice tone="apricot" role="note" className="mb-[18px]">{refusal}</SignInNotice>
       )}
-      {error && (
-        <p className="mt-4 text-sm text-red-700" role="alert">{error}</p>
-      )}
+      {error && <SignInNotice className="mb-[18px]">{error}</SignInNotice>}
 
-      <div className="mt-5 flex gap-2">
+      <div className="flex gap-2.5">
         <Button
-          type="button"
-          variant="primary"
+          size="lg"
+          className="flex-1 !min-h-[50px]"
           disabled={!eligibility?.ok || busy !== null}
           loading={busy === 'approve'}
           onClick={() => decide('approve')}
         >
-          Approve
+          Connect
         </Button>
         <Button
-          type="button"
+          size="lg"
           variant="secondary"
+          className="flex-1 !min-h-[50px]"
           disabled={busy !== null}
           loading={busy === 'deny'}
           onClick={() => decide('deny')}
         >
-          Deny
+          Don’t connect
         </Button>
       </div>
-    </Card>
+    </>
   )
 }

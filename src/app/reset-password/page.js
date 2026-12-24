@@ -7,6 +7,10 @@ import { createBrowserClient } from '@/lib/supabase'
 import { passwordRequirements, validatePasswordComplexity } from '@/lib/schemas'
 import { parseRecoveryLink, establishRecoverySession } from '@/lib/recovery-link'
 import { PLATFORM_NAME } from '@/lib/brand-name'
+import { Button } from '@/components/ui'
+
+// Customers and event hosts land here too, and nothing on the page can say who
+// the visitor is without a lookup, so it keeps the classic look (no HostLook).
 
 export default function ResetPasswordPage() {
   const [password, setPassword] = useState('')
@@ -169,7 +173,7 @@ export default function ResetPasswordPage() {
           ) : (
             <h1 className="text-3xl font-bold tracking-wider text-un1t-text">{branding?.company_name || PLATFORM_NAME}</h1>
           )}
-          <p className="text-sm text-gray-500 mt-1">Lead Management</p>
+          <p className="text-sm text-un1t-subtle mt-1">Lead Management</p>
         </div>
 
         <form onSubmit={handleReset} className="bg-un1t-surface border border-un1t-border rounded-lg p-6 space-y-4">
@@ -187,7 +191,7 @@ export default function ResetPasswordPage() {
           {/* Once the link has failed, the "verifying…" banner is a lie —
               only show it while the handshake is still in flight. */}
           {!ready && !error && (
-            <div className="bg-yellow-500/10 border border-yellow-500/30 text-yellow-700 text-xs rounded-md p-3">
+            <div className="bg-tone-apricot text-tone-apricot-ink text-xs rounded-md p-3">
               {flowType === 'invite'
                 ? 'Verifying your invitation… If this persists, ask the person who invited you to send a fresh link.'
                 : 'Verifying your reset link… If this persists, request a new link from the login page.'}
@@ -195,8 +199,9 @@ export default function ResetPasswordPage() {
           )}
 
           <div>
-            <label className="block text-xs font-medium text-un1t-subtle mb-1.5">New Password</label>
+            <label htmlFor="new-password" className="block text-xs font-medium text-un1t-subtle mb-1.5">New Password</label>
             <input
+              id="new-password"
               type="password"
               required
               minLength={8}
@@ -209,7 +214,7 @@ export default function ResetPasswordPage() {
               {passwordRequirements.map(r => {
                 const ok = r.test(password || '')
                 return (
-                  <li key={r.id} className={`flex items-center gap-2 text-xs ${ok ? 'text-green-400' : 'text-un1t-muted'}`}>
+                  <li key={r.id} className={`flex items-center gap-2 text-xs ${ok ? 'text-tone-mint-ink' : 'text-un1t-subtle'}`}>
                     {ok ? <Check size={12} /> : <X size={12} />}
                     <span>{r.label}</span>
                   </li>
@@ -219,8 +224,9 @@ export default function ResetPasswordPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-un1t-subtle mb-1.5">Confirm Password</label>
+            <label htmlFor="confirm-password" className="block text-xs font-medium text-un1t-subtle mb-1.5">Confirm Password</label>
             <input
+              id="confirm-password"
               type="password"
               required
               minLength={8}
@@ -232,20 +238,16 @@ export default function ResetPasswordPage() {
           </div>
 
           {error && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-3">
+            <div role="alert" className="bg-tone-rose text-tone-rose-ink text-xs rounded-md p-3">
               {error}
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={loading || !ready}
-            className="w-full bg-un1t-text text-un1t-bg font-medium text-sm py-2.5 rounded-md hover:bg-un1t-accent transition-colors disabled:opacity-50"
-          >
+          <Button type="submit" size="lg" disabled={loading || !ready} className="w-full !text-sm">
             {loading
               ? (flowType === 'invite' ? 'Setting…' : 'Updating…')
               : (flowType === 'invite' ? 'Set Password & Sign In' : 'Update Password')}
-          </button>
+          </Button>
         </form>
 
         <p className="text-center text-xs text-un1t-muted mt-6">{PLATFORM_NAME}</p>

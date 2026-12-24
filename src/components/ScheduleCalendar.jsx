@@ -2025,7 +2025,7 @@ export default function ScheduleCalendar({ user, onRangeChange, onDataChange, fo
           add/remove from the selection without losing the picker.
           Cancel exits select mode + clears selection. */}
       {selectMode && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 bg-un1t-surface border-t border-amber-500/50 shadow-2xl shadow-amber-500/10">
+        <div className="fixed bottom-[var(--phone-bar,0px)] left-0 right-0 z-40 bg-un1t-surface border-t border-amber-500/50 shadow-2xl shadow-amber-500/10">
           <div className="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3 flex-wrap">
             <div className="flex items-center gap-2 text-sm">
               <Check size={16} className="text-amber-700" />
@@ -2082,7 +2082,7 @@ export default function ScheduleCalendar({ user, onRangeChange, onDataChange, fo
       {/* Standalone toast — shows after a successful assign that
           closed select mode, so the operator sees what happened. */}
       {!selectMode && toast && (
-        <div key={toast.id} data-toast-id={toast.id} className={`fixed bottom-4 right-4 z-40 max-w-md rounded-md border px-4 py-3 text-sm shadow-2xl ${
+        <div key={toast.id} data-toast-id={toast.id} className={`fixed bottom-[calc(1rem+var(--phone-bar,0px))] right-4 z-40 max-w-md rounded-md border px-4 py-3 text-sm shadow-2xl ${
           toast.kind === 'error' ? 'border-red-500/50 bg-red-500/10 text-red-700' :
           toast.kind === 'warning' ? 'border-amber-500/50 bg-amber-500/10 text-amber-700' :
           'border-emerald-500/50 bg-emerald-500/10 text-emerald-700'

@@ -1,42 +1,13 @@
 'use client'
 
-// Top-of-page segmented control that matches the iOS app's Home-tab
-// segmented control. Active segment is derived from the URL pathname,
-// not local state — sub-routes are real Next pages so a refresh / share
-// link works.
-
-import Link from 'next/link'
+// The strip at the top of /dashboard/*. The current segment comes from the
+// URL, not local state: sub-routes are real Next pages, so a refresh or a
+// shared link works.
 import { usePathname } from 'next/navigation'
-import clsx from 'clsx'
+import { Tabs } from '@/components/ui'
 
 export default function DashboardTabs({ segments }) {
-  const pathname = usePathname()
-  return (
-    // max-w scales with segment count — five tabs (SIDEBAR-IA.1 added
-    // Churn + Leads) need more room than the original three.
-    <div
-      className={clsx(
-        'flex p-1 bg-un1t-surface border border-un1t-border rounded-xl mb-6',
-        segments.length > 3 ? 'max-w-2xl' : 'max-w-md'
-      )}
-    >
-      {segments.map(s => {
-        const active = pathname === s.href || pathname.startsWith(s.href + '/')
-        return (
-          <Link
-            key={s.id}
-            href={s.href}
-            className={clsx(
-              'flex-1 text-center py-2 rounded-lg text-sm transition-colors',
-              active
-                ? 'bg-un1t-text text-un1t-bg font-semibold'
-                : 'text-un1t-subtle hover:text-un1t-text'
-            )}
-          >
-            {s.label}
-          </Link>
-        )
-      })}
-    </div>
-  )
+  // The classic strip is a box whose tabs share its width, so it is capped.
+  const cap = segments.length > 3 ? 'max-w-2xl' : 'max-w-md'
+  return <Tabs tabs={segments} pathname={usePathname()} label="Dashboard pages" className={`${cap} green:max-w-none`} />
 }
