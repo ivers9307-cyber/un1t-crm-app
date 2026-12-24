@@ -14,12 +14,13 @@
 // (trial_page_step_counts, mig 928) and src/lib/ads/trial-steps.js.
 
 import { useEffect, useState } from 'react'
-import { Card, Table, Button, Loading } from '@/components/ui'
+import { Table, Button, Loading } from '@/components/ui'
+import { Notice, Section, StepBar } from '@/components/dashboard/Report'
 import { formatRecordDay, formatRecordTime } from '@/lib/record-time'
 import { useViewerZone } from '@/lib/use-viewer-zone'
 import { TRIAL_STEP_RANGES, DEFAULT_TRIAL_STEP_RANGE } from '@/lib/ads/trial-step-ranges'
 
-const SELECT = 'rounded-md border border-un1t-border bg-un1t-surface px-2 py-1.5 text-sm text-un1t-text'
+const SELECT = 'min-h-[44px] rounded-lg border border-un1t-border bg-un1t-bg px-3 text-sm text-un1t-text green:rounded-[10px] green:border-un1t-muted'
 const COUNTED_FROM = { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }
 
 const num = (v) => Number(v || 0).toLocaleString('en-IE')
@@ -66,26 +67,22 @@ function Stages({ stages }) {
     if (i > 0 && s.dropFromPrev > worstDrop) { worstDrop = s.dropFromPrev; worstIdx = i }
   })
   return (
-    <ol className="space-y-2.5">
+    <ol className="space-y-4">
       {stages.map((s, i) => (
         <li key={s.key}>
-          <div className="flex items-center justify-between text-sm mb-1">
-            <span className="text-un1t-text">{s.label}</span>
-            <span className="tabular-nums text-un1t-subtle">{top > 0 ? `${num(s.visits)} · ${s.pctOfTop}%` : num(s.visits)}</span>
-          </div>
-          <div className="h-2.5 rounded-full bg-black/5 overflow-hidden">
-            <div
-              className={`h-full rounded-full ${i === worstIdx ? 'bg-amber-500' : 'bg-blue-500'}`}
-              style={{ width: `${s.visits > 0 ? Math.max(s.pctOfTop, 1) : 0}%` }}
-            />
-          </div>
+          <StepBar
+            label={s.label}
+            figure={top > 0 ? `${num(s.visits)} · ${s.pctOfTop}%` : num(s.visits)}
+            percent={s.visits > 0 ? Math.max(s.pctOfTop, 1) : 0}
+            flagged={i === worstIdx}
+          />
           {i > 0 && s.dropFromPrev > 0 && (
-            <div className={`text-xs mt-0.5 ${i === worstIdx ? 'text-amber-700 font-medium' : 'text-un1t-subtle'}`}>
-              −{s.dropFromPrev}% from previous{i === worstIdx ? ' — biggest drop' : ''}
+            <div className={`mt-1 text-sm ${i === worstIdx ? 'font-medium text-tone-apricot-ink' : 'text-un1t-subtle'}`}>
+              −{s.dropFromPrev}% from previous{i === worstIdx ? ', biggest drop' : ''}
             </div>
           )}
           {s.key === 'class' && (s.chose > 0 || s.skipped > 0) && (
-            <div className="text-xs mt-0.5 text-un1t-subtle">{num(s.chose)} chose a class · {num(s.skipped)} skipped</div>
+            <div className="mt-1 text-sm text-un1t-subtle">{num(s.chose)} chose a class · {num(s.skipped)} skipped</div>
           )}
         </li>
       ))}
@@ -131,16 +128,15 @@ export default function AdsTrialStepsPanel({ locationId, initial }) {
   const quiet = !!data && stages.every((s) => !s.visits) && !data.pickerVisits && ads.length === 0
 
   return (
-    <Card padding="md">
-      <div className="flex items-start justify-between gap-3 mb-4">
-        <div>
-          <div className="text-sm font-bold text-un1t-text">Trial page steps</div>
-          <div className="text-xs text-un1t-subtle">Visits to {pagePath} at this studio{days ? ` · ${days}` : ''}</div>
-        </div>
+    <Section
+      title="Trial page steps"
+      action={(
         <select aria-label="Date range" className={SELECT} value={range} onChange={(e) => setRange(e.target.value)}>
           {TRIAL_STEP_RANGES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
         </select>
-      </div>
+      )}
+    >
+      <p className="py-3 text-sm text-un1t-subtle">Visits to {pagePath} at this studio{days ? ` · ${days}` : ''}</p>
 
       {loading && <Loading inline />}
 
@@ -156,9 +152,9 @@ export default function AdsTrialStepsPanel({ locationId, initial }) {
       )}
 
       {data?.recorded && data.countedFrom && (
-        <p className="rounded-lg bg-amber-500/10 text-amber-700 text-xs px-3 py-2 mb-4">
+        <Notice className="mb-4">
           Counted from {formatRecordTime(data.countedFrom, shown.window?.zone, COUNTED_FROM, 'en-IE', viewerZone)}, when this studio&apos;s first step was recorded. Nothing before that is counted, sales included.
-        </p>
+        </Notice>
       )}
 
       {data?.recorded && quiet && <p className="text-sm text-un1t-subtle">No visits or sales in this period.</p>}
@@ -168,16 +164,16 @@ export default function AdsTrialStepsPanel({ locationId, initial }) {
           <Stages stages={stages} />
 
           {data.pickerVisits > 0 && (
-            <div className="mt-4 rounded-lg bg-un1t-surface border border-un1t-border px-3 py-2">
+            <div className="mt-6 border-t border-un1t-border pt-3">
               <div className="text-sm text-un1t-text">{visits(data.pickerVisits)} opened {pagePath} with no studio picked · {num(data.choseStudio)} chose this studio</div>
-              <div className="text-xs text-un1t-subtle">The same visits are filed under every studio the page offers: read this number once, never add it across studios.</div>
+              <div className="text-sm text-un1t-subtle">The same visits are filed under every studio the page offers: read this number once, never add it across studios.</div>
             </div>
           )}
 
           {ads.length > 0 && (
-            <div className="mt-5">
-              <div className="text-sm font-bold text-un1t-text">By ad</div>
-              <div className="text-xs text-un1t-subtle mb-1">The ad name the link carried (utm_content). A visit that arrived with none has no ad tag.</div>
+            <div className="mt-8">
+              <h3 className="text-sm font-bold text-un1t-text green:text-base">By ad</h3>
+              <div className="mb-1 text-sm text-un1t-subtle">The ad name the link carried (utm_content). A visit that arrived with none has no ad tag.</div>
               <Table
                 className="overflow-x-auto"
                 columns={AD_COLUMNS}
@@ -185,7 +181,7 @@ export default function AdsTrialStepsPanel({ locationId, initial }) {
                 rowKey={(row) => (row.tag == null ? 'untagged' : `tag:${row.tag}`)}
               />
               {data.moreAds > 0 && (
-                <p className="text-xs text-un1t-subtle mt-2">{num(data.moreAds)} more ad {data.moreAds === 1 ? 'tag' : 'tags'} not shown.</p>
+                <p className="mt-2 text-sm text-un1t-subtle">{num(data.moreAds)} more ad {data.moreAds === 1 ? 'tag' : 'tags'} not shown.</p>
               )}
             </div>
           )}
@@ -195,6 +191,6 @@ export default function AdsTrialStepsPanel({ locationId, initial }) {
           </p>
         </>
       )}
-    </Card>
+    </Section>
   )
 }

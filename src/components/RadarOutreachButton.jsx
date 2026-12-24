@@ -11,7 +11,8 @@
 // dropping this button onto every radar row costs a single request.
 
 import { useState, useRef, useEffect, useCallback, createContext, useContext } from 'react'
-import { MessageCircle, X } from 'lucide-react'
+import { X } from 'lucide-react'
+import { Button, Loading } from '@/components/ui'
 
 // UN1TRADAR.3 — whether the studio has a WhatsApp number switched on (the
 // radar GETs' `outreachAvailable`). A radar page provides it once; a row's
@@ -40,7 +41,7 @@ async function fetchTemplatesOnce() {
 export default function RadarOutreachButton({ outreachAvailable, ...props }) {
   const fromPage = useContext(RadarOutreachAvailable)
   if ((outreachAvailable ?? fromPage) === false) {
-    return <span className="inline-flex items-center gap-1 px-1 py-1 text-xs text-un1t-subtle"><MessageCircle size={13} />{NO_NUMBER_NOTE}</span>
+    return <span className="order-last px-3 py-1 text-sm text-un1t-subtle">{NO_NUMBER_NOTE}</span>
   }
   return <OutreachPicker {...props} />
 }
@@ -85,66 +86,49 @@ function OutreachPicker({ contactName, disabled, busy, onSelect }) {
 
   return (
     <div className="relative inline-block" ref={ref}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        disabled={disabled}
-        className="inline-flex items-center gap-1 rounded-md border border-un1t-border bg-un1t-bg px-2.5 py-1 text-xs font-medium text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
-      >
-        <MessageCircle size={13} />
+      <Button type="button" size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen((v) => !v)} disabled={disabled} className="max-md:min-h-[44px]">
         WhatsApp
-      </button>
+      </Button>
 
       {open && (
-        <div className="absolute left-0 z-20 mt-1 w-72 rounded-lg border border-un1t-border bg-un1t-bg p-2 shadow-xl">
-          <div className="flex items-start justify-between gap-2 px-1 pb-1.5">
-            <p className="text-[11px] font-semibold text-un1t-subtle">
+        <div className="absolute left-0 z-20 mt-1 w-72 rounded-xl border border-un1t-border bg-un1t-bg p-2 shadow-xl max-md:fixed max-md:inset-x-4 max-md:bottom-24 max-md:w-auto">
+          <div className="flex items-center justify-between gap-2 pl-2">
+            <p className="text-sm font-semibold text-un1t-text">
               Send a WhatsApp to {contactName || 'this contact'}
             </p>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="shrink-0 text-un1t-muted hover:text-un1t-text"
-              aria-label="Close"
-            >
-              <X size={13} />
-            </button>
+            <Button type="button" size="icon" variant="ghost" icon={X} onClick={() => setOpen(false)} aria-label="Close" className="shrink-0 max-md:h-11 max-md:w-11" />
           </div>
 
-          {loading && <p className="px-1 py-3 text-xs text-un1t-subtle">Loading templates…</p>}
-          {error && <p className="px-1 py-3 text-xs text-red-400">{error}</p>}
+          {loading && <Loading label="Loading templates…" size="sm" />}
+          {error && <p role="alert" className="px-2 py-3 text-sm text-un1t-danger">{error}</p>}
 
           {!loading && !error && sendable.length === 0 && (
-            <p className="px-1 py-3 text-xs text-un1t-subtle">
+            <p className="px-2 py-3 text-sm text-un1t-subtle">
               No approved utility templates yet. Create one under WhatsApp &rarr; Templates
               (category: Utility) and sync.
             </p>
           )}
 
           {!loading && !error && sendable.length > 0 && (
-            <ul className="max-h-64 overflow-y-auto">
+            <ul className="max-h-64 divide-y divide-un1t-border overflow-y-auto">
               {sendable.map((t) => (
                 <li key={t.name}>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => pick(t.name)}
-                    className="w-full rounded-md px-2 py-1.5 text-left hover:bg-un1t-border/40 disabled:opacity-50"
+                    className="min-h-[44px] w-full rounded-md px-2 py-2 text-left text-sm hover:bg-un1t-control disabled:opacity-50"
                   >
-                    <span className="block text-xs font-medium text-un1t-text">{t.name}</span>
-                    {t.bodyText && (
-                      <span className="mt-0.5 block text-[11px] leading-snug text-un1t-subtle">
-                        {t.bodyText}
-                      </span>
-                    )}
+                    <span className="block font-semibold text-un1t-text">{t.name}</span>
+                    {t.bodyText && <span className="mt-0.5 block text-un1t-subtle">{t.bodyText}</span>}
                   </button>
                 </li>
               ))}
             </ul>
           )}
 
-          <p className="mt-1 border-t border-un1t-border px-1 pt-1.5 text-[10px] text-un1t-muted">
-            Utility message &mdash; a one-off, not marketing.
+          <p className="mt-1 border-t border-un1t-border px-2 pt-2 text-xs text-un1t-subtle">
+            Utility message: a one-off, not marketing.
           </p>
         </div>
       )}

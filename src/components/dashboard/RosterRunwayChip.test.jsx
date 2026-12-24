@@ -27,14 +27,14 @@ describe('RosterRunwayChip', () => {
     expect(html).toContain('Studio North: week of 28 Sep is not ready')
     expect(html).toContain('Starts in 9 days: 34 of 34 shifts have no coach, not published.')
     expect(html).toContain('data-severity="amber"')
-    expect(html).toContain('text-amber-700')
-    expect(html).not.toContain('text-red-700')
+    expect(html).toContain('text-tone-apricot-ink')
+    expect(html).not.toContain('text-tone-rose-ink')
   })
 
   it('is red inside five days, and drops the studio name when there is only one', () => {
     const html = renderToStaticMarkup(<RosterRunwayChip runway={{ ...RUNWAY, daysAway: 4, severity: 'red' }} />)
     expect(html).toContain('data-severity="red"')
-    expect(html).toContain('text-red-700')
+    expect(html).toContain('text-tone-rose-ink')
     expect(html).toContain('Week of 28 Sep is not ready')
   })
 })

@@ -9,6 +9,8 @@ import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import { loadEngagementChurn } from '@/lib/engagement-analytics-data'
+import { EmptyState } from '@/components/ui'
+import { BlockError } from '@/components/dashboard/BusinessBlocks'
 import EngagementReport from '@/components/dashboard/EngagementReport'
 import { membershipStateForPage, membershipSettingsHref, canManageMembershipSource, providesCapability } from '@/lib/membership/state-for-page'
 import MembershipSourceGate from '@/components/MembershipSourceGate'
@@ -28,21 +30,21 @@ export default async function DashboardEngagementPage() {
   // engagement data yet".
   const membership = await membershipStateForPage(db, locId)
   let report = null
+  let failed = false
   if (providesCapability(membership, 'memberships')) { // UN1TCAP.1: configured is not enough
     // Best-effort — a query failure must not blank the dashboard chrome.
     try {
       report = await loadEngagementChurn(db, locId)
     } catch {
-      report = null
+      failed = true
     }
   }
 
   return (
     <>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Does community keep members? This compares each friend-count tier against churn-risk and
-        attendance — the data behind &ldquo;members with more friends churn less&rdquo; — and tracks
-        app + social adoption.
+      <p className="mb-7 max-w-3xl text-sm text-un1t-subtle">
+        Does community keep members? This compares members by how many friends they have in the app
+        with their churn risk and attendance, and shows how many use it.
       </p>
       <MembershipSourceGate
         state={membership}
@@ -50,9 +52,9 @@ export default async function DashboardEngagementPage() {
         settingsHref={membershipSettingsHref(locId)}
         canManage={canManageMembershipSource(user, locId)}
       >
-        {report
-          ? <EngagementReport report={report} />
-          : <p className="text-sm text-un1t-muted">No engagement data yet for this location.</p>}
+        {report ? <EngagementReport report={report} /> : null}
+        {failed ? <BlockError label="Engagement figures" /> : null}
+        {!report && !failed ? <EmptyState padding="md" title="No engagement data yet for this location." /> : null}
       </MembershipSourceGate>
     </>
   )

@@ -17,11 +17,6 @@
 
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import {
-  Calendar, CalendarX, AlertCircle, AlertTriangle, ClipboardCheck, Inbox, MessagesSquare,
-  Radar, CheckSquare, Flag, Mail, Receipt, FileText, Wallet, Zap,
-  ArrowLeftRight, Users, Handshake, ShoppingBag,
-} from 'lucide-react'
 import { getCurrentUser, getUserLocationIds, hasRoleAtLocation } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
@@ -39,30 +34,13 @@ import { fetchTodayFeed } from '@/lib/today-feed-data'
 import { assembleHomeQueue, queueCountLabel, groupQueueRows } from '@/lib/home-queue'
 import { todayStrIn, zoneOfLocation } from '@/lib/location-time'
 import { relativeTime } from '@/lib/mail/conversation-display'
-import {
-  KpiCard, KpiRow, SectionHeader, ListCard, PendingRow,
-} from '@/components/dashboard/Cards'
+import { formatRecordDay } from '@/lib/record-time'
+import { AlertTile, Aside, Notice, Quiet, Row, Rows, Section } from '@/components/dashboard/Report'
 import MonthRoster from '@/components/dashboard/MonthRoster'
 import MyRequests from '@/components/dashboard/MyRequests'
 import SwapActions from '@/components/dashboard/SwapActions'
 import OfferedShifts from '@/components/dashboard/OfferedShifts'
-
-// Icon per triage row id (assembleTodayFeed in shared/today-feed.js owns
-// the ids). Kept here — icons are a web rendering concern. HOME.3 —
-// 'approvals', 'issues', 'invoices' and 'whatsapp' no longer render from
-// this map (those sources moved to the item-level queue below); the
-// entries stay so a future today-feed row of the same id doesn't need a
-// new icon decision.
-const FEED_ICONS = {
-  approvals: <ClipboardCheck size={16} />,
-  issues: <AlertCircle size={16} />,
-  invoices: <Inbox size={16} />,
-  whatsapp: <MessagesSquare size={16} />,
-  bookings: <Calendar size={16} />,
-  churn: <Radar size={16} />,
-  tasks: <CheckSquare size={16} />,
-  lowfill: <Flag size={16} />,
-}
+import OnWithYouToday from '@/components/dashboard/OnWithYouToday'
 
 // HOME.3's assembleHomeQueue (src/lib/home-queue.js) covers approvals
 // (which already folds in the issues + invoices-queue approval
@@ -86,37 +64,11 @@ const QUEUE_MIGRATED_IDS = ['approvals', 'issues', 'invoices', 'whatsapp']
 // One line of context under a feed row: the detail string (e.g. the
 // churn delta) followed by up to three item labels.
 function feedSubtitle(row) {
-  const items = (row.items || []).map((it) =>
-    it.sublabel ? `${it.label} (${it.sublabel})` : it.label)
+  const items = (row.items || []).map((it) => {
+    const note = /^\d{4}-\d{2}-\d{2}$/.test(it.sublabel || '') ? formatRecordDay(it.sublabel) : it.sublabel
+    return note ? `${it.label} (${note})` : it.label
+  })
   return [row.detail, ...items].filter(Boolean).join(' · ') || undefined
-}
-
-// Icon per home-queue row source. Mail and inbox map directly; every
-// approvals provider key (src/lib/approvals/providers/*.js) gets its own
-// icon so the flat/grouped queue list doesn't render one generic glyph
-// for eleven very different kinds of approval. Falls back to the generic
-// approvals icon for any provider key added later without an update here.
-const QUEUE_SOURCE_ICONS = {
-  issues: <AlertCircle size={16} />,
-  invoices_queue: <Receipt size={16} />,
-  contractor_invoices: <FileText size={16} />,
-  fte_expenses: <Wallet size={16} />,
-  agent_requests: <Zap size={16} />,
-  time_off: <Calendar size={16} />,
-  // LEAVECANCEL.1 — a request to cancel approved leave (owner/master only).
-  time_off_cancellations: <CalendarX size={16} />,
-  shift_swaps: <ArrowLeftRight size={16} />,
-  rosters: <ClipboardCheck size={16} />,
-  hyrox_sessions: <Users size={16} />,
-  host_events: <Handshake size={16} />,
-  offer_purchases: <ShoppingBag size={16} />,
-  mail: <Mail size={16} />,
-  inbox: <MessagesSquare size={16} />,
-}
-const DEFAULT_QUEUE_ICON = <ClipboardCheck size={16} />
-
-function queueRowIcon(row) {
-  return QUEUE_SOURCE_ICONS[row.source] || DEFAULT_QUEUE_ICON
 }
 
 // host_events is the one org-wide approval provider (see home-queue.js) —
@@ -127,22 +79,25 @@ function queueRowSubtitle(row) {
   return row.subtitle ? `${row.subtitle} · org-wide` : 'org-wide'
 }
 
-// Renders one ListCard's worth of queue rows (either the flat list or a
-// single group's slice) — isLast is always relative to the array passed
-// in, so a grouped section's border logic is self-contained.
 function QueueRows({ rows }) {
-  return rows.map((row, i) => (
-    <PendingRow
-      key={`${row.source}-${row.id}`}
-      icon={queueRowIcon(row)}
-      title={row.title}
-      subtitle={queueRowSubtitle(row)}
-      time={relativeTime(row.occurredAt)}
-      href={row.href}
-      isLast={i === rows.length - 1}
-    />
-  ))
+  return (
+    <Rows>
+      {rows.map((row) => (
+        <Row
+          key={`${row.source}-${row.id}`}
+          title={row.title}
+          subtitle={queueRowSubtitle(row)}
+          end={relativeTime(row.occurredAt)}
+          href={row.href}
+        />
+      ))}
+    </Rows>
+  )
 }
+
+const DAY_MONTH = { day: 'numeric', month: 'long' }
+const LINK = 'inline-flex min-h-[44px] items-center text-sm font-semibold text-un1t-accent hover:underline md:min-h-0'
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 export const dynamic = 'force-dynamic'
 
@@ -185,7 +140,7 @@ export default async function PersonalDashboardPage() {
   ])
   if (!res.success) {
     return (
-      <p className="text-sm text-red-500">Failed to load dashboard: {res.error}</p>
+      <Notice tone="rose" role="alert">Failed to load dashboard: {res.error}. Refresh the page to try again.</Notice>
     )
   }
 
@@ -270,213 +225,144 @@ export default async function PersonalDashboardPage() {
   // who only ever work at one gym.
   const showLocation = (user.locations || []).length > 1
 
-  return (
-    <>
-      {/* HOME.3 — the needs-attention queue. First thing on the page:
-          the merged, item-level list from assembleHomeQueue (approvals,
-          email, unified WhatsApp/Instagram inbox), one row per
-          item rather than one row per source-count — each deep-links
-          straight into its own surface. Always rendered (unlike the old
-          count-level feed, which hid itself entirely when empty) so an
-          empty queue reads as a confirmed "all clear", not an absent
-          section a viewer can't tell from a loading gap. */}
-      <div className="mb-4 max-w-5xl">
-        <SectionHeader title="Needs attention" count={queueCountLabel(queue.total, queue.rows.length)} />
+  // A manager's phone shows what needs them before their own roster; anyone
+  // else's shows the roster first. Wide screens show both side by side.
+  const attentionFirst = isManager || isOwnerSomewhere
+  const hasAlerts = pendingApprovals > 0 || rosterRunways.length > 0 || (isManager && (staffingGaps.total > 0 || incompletePay.count > 0))
+
+  const attention = (
+    <Aside key="attention" className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+      {/* HOME.3: one row per approval, email or conversation, each a link into
+          its own page. Always drawn, so an empty queue reads as a confirmed
+          "all clear" and not as a missing section. */}
+      <Section title="Needs attention" count={queueCountLabel(queue.total, queue.rows.length)} line={false}>
         {queue.counts.mail === null && (
-          // EMAIL-TICKET-CLEANUP.2 — a failed mailbox-visibility lookup
-          // is "we don't know", never a confident zero; say so instead
-          // of silently omitting the mail source.
-          <p className="px-1 mb-2 text-xs text-un1t-subtle">Email unavailable right now</p>
+          // EMAIL-TICKET-CLEANUP.2: a failed mailbox read is "we don't know",
+          // never a confident zero.
+          <Quiet className="!py-1">Email unavailable right now</Quiet>
         )}
-        {queueRowsDelayed && (
-          <p className="px-1 mb-2 text-xs text-un1t-subtle">Some sources may be delayed</p>
-        )}
+        {queueRowsDelayed && <Quiet className="!py-1">Some sources may be delayed</Quiet>}
         {queueEmpty ? (
-          <ListCard empty emptyText="Nothing needs your attention" />
+          <p className="rounded-xl bg-un1t-bg px-4 py-4 text-sm text-un1t-subtle">Nothing needs your attention</p>
         ) : queueGroups ? (
-          // 3+ distinct sources present — subheader each with its own
-          // TRUE count and a "View all" link into the full surface,
-          // rather than one undifferentiated 30-row wall.
-          queueGroups.map((group) => (
-            <div key={group.key}>
-              <SectionHeader
+          // Three or more sources: a heading each, with its own true count.
+          <div className="space-y-5 pt-1">
+            {queueGroups.map((group) => (
+              <Section
+                key={group.key}
+                as="h3"
                 title={group.label}
                 count={group.count}
-                action={(
-                  <Link href={group.href} className="text-xs text-un1t-subtle hover:text-un1t-text">
-                    View all
-                  </Link>
-                )}
-              />
-              <ListCard>
+                action={<Link href={group.href} className={LINK}>View all</Link>}
+              >
                 <QueueRows rows={group.rows} />
-              </ListCard>
-            </div>
-          ))
+              </Section>
+            ))}
+          </div>
         ) : queue.rows.length > 0 ? (
-          <ListCard>
-            <QueueRows rows={queue.rows} />
-          </ListCard>
+          <div className="border-t border-un1t-border"><QueueRows rows={queue.rows} /></div>
         ) : null}
-      </div>
+      </Section>
 
-      {/* TODAY-FEED.1 — the remaining today-feed rows that are NOT
-          home-queue sources (anything not in QUEUE_MIGRATED_IDS): today's
-          bookings, churn watch, tasks due, low-fill classes today, plus
-          any future today-feed source by default. The queue-owned rows
-          are filtered out here — those sources render item-level in the
-          queue above instead (and fetchTodayFeed above didn't even
-          compute them — see the `skip` call). Renders nothing when none
-          apply, same as before. */}
+      {/* TODAY-FEED.1: every feed row the queue does not own. */}
       {secondaryFeedRows.length > 0 && (
-        <div className="mb-4 max-w-5xl">
-          <SectionHeader title="Also today" count={secondaryFeedRows.length} />
-          <ListCard>
-            {secondaryFeedRows.map((row, i) => (
-              <PendingRow
+        <Section title="Also today" count={secondaryFeedRows.length}>
+          <Rows>
+            {secondaryFeedRows.map((row) => (
+              <Row
                 key={row.id}
-                icon={FEED_ICONS[row.id]}
                 title={row.label}
                 subtitle={feedSubtitle(row)}
-                time={String(row.count)}
+                end={<span className="text-xl font-bold tabular-nums text-un1t-text">{row.count}</span>}
                 href={row.href}
-                isLast={i === secondaryFeedRows.length - 1}
               />
             ))}
-          </ListCard>
-        </div>
+          </Rows>
+        </Section>
       )}
 
-      {/* Roster — month calendar (default) or two-week view, toggled
-          by the Week | Month control inside MonthRoster. */}
-      <div className="mb-4 max-w-5xl">
-        <MonthRoster
-          weeks={buildMonthMatrix(monthStartIso, monthEndIso, monthShifts, todayIso)}
-          monthLabel={`${new Date(monthStartIso + 'T00:00:00').toLocaleDateString('en-IE', { day: 'numeric', month: 'short' })} – ${new Date(monthEndIso + 'T00:00:00').toLocaleDateString('en-IE', { day: 'numeric', month: 'short' })}`}
-          monthSummary={`${shiftsThisMonth} shift${shiftsThisMonth === 1 ? '' : 's'} · ${hoursThisMonth}h`}
-          weekPanels={[
-            { title: 'This week', startIso: weekStartIso, endIso: weekEndIso, shifts: weekShifts },
-            { title: 'Next week', startIso: nextWeekStartIso, endIso: nextWeekEndIso, shifts: nextWeekShifts },
-          ]}
-          showLocation={showLocation}
-          employmentType={user.employment_type}
-        />
+      <OnWithYouToday locationId={user.activeLocation?.id} todayIso={todayIso} currentProfileId={user.id} />
+    </Aside>
+  )
+
+  const roster = (
+    <div key="roster" className="min-w-0 space-y-9 lg:col-start-1">
+      <MonthRoster
+        weeks={buildMonthMatrix(monthStartIso, monthEndIso, monthShifts, todayIso)}
+        monthLabel={`${formatRecordDay(monthStartIso, zone, DAY_MONTH)} to ${formatRecordDay(monthEndIso, zone, DAY_MONTH)}`}
+        monthSummary={`${plural(shiftsThisMonth, 'shift')}, ${plural(hoursThisMonth, 'hour')}`}
+        weekPanels={[
+          { title: 'This week', startIso: weekStartIso, endIso: weekEndIso, shifts: weekShifts },
+          { title: 'Next week', startIso: nextWeekStartIso, endIso: nextWeekEndIso, shifts: nextWeekShifts },
+        ]}
+        todayIso={todayIso}
+        showLocation={showLocation}
+        employmentType={user.employment_type}
+      />
+
+      <div className="grid gap-x-9 gap-y-8 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
+        {/* CT-P3b: accept or decline a swap offered to you, claim an open one.
+            Draws nothing when there is none. */}
+        <SwapActions locationId={user.activeLocation?.id} />
+        {/* REPLACE.1b: shifts a manager offered to the team that I could take. */}
+        <OfferedShifts locationId={user.activeLocation?.id} />
+        <MyRequests postedSwaps={myPostedSwaps || []} timeOff={myPendingTimeOff} zone={zone} />
+      </div>
+    </div>
+  )
+
+  return (
+    <>
+      <div className="mb-5">
+        <h2 className="text-xl font-bold text-un1t-text green:text-2xl">
+          {formatRecordDay(todayIso, zone, { weekday: 'long', day: 'numeric', month: 'long' })}
+        </h2>
+        <p className="text-sm text-un1t-subtle [&>a]:inline-block [&>a]:underline [&>a]:underline-offset-4 max-md:[&>a]:py-3">
+          <Link href="/schedule">{plural(hoursThisWeek, 'hour')} on {plural(shiftsThisWeek, 'shift')} this week</Link>
+          {', '}
+          {unreadInbox > 0
+            ? <Link href="/communications">{plural(unreadInbox, 'unread message')}</Link>
+            : 'no unread messages'}
+        </p>
       </div>
 
-      <KpiRow>
-        <KpiCard label="This week" value={`${hoursThisWeek}h`} sublabel={`${shiftsThisWeek} shift${shiftsThisWeek === 1 ? '' : 's'}`} href="/schedule" />
-        <KpiCard
-          label="Inbox"
-          value={unreadInbox}
-          sublabel={unreadInbox === 1 ? 'unread message' : 'unread messages'}
-          accent={unreadInbox > 0 ? 'text-un1t-text' : 'text-un1t-muted'}
-          href={unreadInbox > 0 ? '/communications' : undefined}
-        />
-      </KpiRow>
-
-      {/* Roster v2 phase 5 — pending roster approvals for owners.
-          Most operationally urgent of the three roster chips
-          (it's actively blocking staff from seeing their schedule),
-          so it goes first in the alert stack. */}
-      {isOwnerSomewhere && pendingApprovals > 0 && (
-        <Link
-          href="/schedule/approvals"
-          className="block mt-3 p-3 rounded-lg border border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/15 transition-colors"
-        >
-          <div className="flex items-start gap-3">
-            <ClipboardCheck size={16} className="text-blue-600 mt-0.5 flex-shrink-0" />
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium text-blue-800">
-                {pendingApprovals} roster{pendingApprovals === 1 ? '' : 's'} waiting for approval
-              </div>
-              <div className="text-xs text-blue-700/90 mt-0.5">
-                Manager-submitted draft{pendingApprovals === 1 ? '' : 's'} over budget. Staff can&apos;t see their shifts until you approve.
-              </div>
-            </div>
-          </div>
-        </Link>
-      )}
-
-      {/* Roster v2 phase 2 — unstaffed-block alert for managers/owners.
-          Empty future shift_blocks across the user's locations;
-          customers will be in the studio either way, so loud surfacing
-          here matches the "demand window" model. */}
-      {/* ROSTERVIS.1 — red while any shift has no coach at all, amber when
-          every gap is a below-minimum one. */}
-      {isManager && staffingGaps.total > 0 && (
-        <Link
-          href="/schedule"
-          className={`block mt-3 p-3 rounded-lg border transition-colors ${
-            staffingGaps.empty > 0
-              ? 'border-red-500/40 bg-red-500/10 hover:bg-red-500/15'
-              : 'border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/15'
-          }`}
-        >
-          <div className="flex items-start gap-3">
-            <AlertCircle size={16} className={`${staffingGaps.empty > 0 ? 'text-red-600' : 'text-amber-600'} mt-0.5 flex-shrink-0`} />
-            <div className="flex-1 min-w-0">
-              <div className={`text-sm font-medium ${staffingGaps.empty > 0 ? 'text-red-700' : 'text-amber-700'}`}>
-                {staffingGapsHeadline(staffingGaps)}
-              </div>
-              <div className={`text-xs mt-0.5 ${staffingGaps.empty > 0 ? 'text-red-700/80' : 'text-amber-700/90'}`}>
-                {staffingGapsBreakdown(staffingGaps)}. Click to open the schedule.
-              </div>
-            </div>
-          </div>
-        </Link>
-      )}
-
-      {/* RUNWAY.1 — an upcoming week, inside 10 days, that is not built or not
-          published. One chip per studio this user can publish at; the studio
-          is named only when the user has more than one. */}
-      {rosterRunways.map((r) => (
-        <RosterRunwayChip key={r.id} runway={r.runway} locationName={showLocation ? r.name : ''} />
-      ))}
-
-      {/* Roster v2 phase 3 — pay-data completeness for managers.
-          Phase 4's cost panel zero-costs anyone whose employment
-          fields are missing, which silently understates labour
-          spend. Surfacing here gives the operator a chance to fix
-          before the budget panel goes live in mig 071. */}
-      {isManager && incompletePay.count > 0 && (
-        <Link
-          href="/settings/staff"
-          className="block mt-3 p-3 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/15 transition-colors"
-        >
-          <div className="flex items-start gap-3">
-            <AlertTriangle size={16} className="text-amber-600 mt-0.5 flex-shrink-0" />
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium text-amber-800">
-                {incompletePay.count} staff member{incompletePay.count === 1 ? '' : 's'} missing pay data
-              </div>
-              <div className="text-xs text-amber-700/90 mt-0.5">
-                {incompletePay.sample.slice(0, 3).map(p => p.name).join(', ')}
-                {incompletePay.count > 3 && ` and ${incompletePay.count - 3} more`}
-                {' — '}
-                without a rate or contracted hours, their shifts cost €0 in the budget panel.
-              </div>
-            </div>
-          </div>
-        </Link>
-      )}
-
-      {/* REPLACE.1b — shifts a manager offered to the team that I could take
-          ("Shifts up for grabs", Claim). Renders nothing when none is. */}
-      <OfferedShifts locationId={user.activeLocation?.id} />
-
-      {/* CT-P3b — coach self-service swap surfaces: accept/decline swaps
-          offered to you, claim open-pool swaps, and "on with you today".
-          Renders nothing when all three lists are empty. */}
-      <SwapActions
-        locationId={user.activeLocation?.id}
-        todayIso={todayIso}
-        currentProfileId={user.id}
-      />
-
-      <MyRequests
-        postedSwaps={myPostedSwaps || []}
-        timeOff={myPendingTimeOff}
-      />
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[auto_1fr] lg:gap-x-9">
+        {/* Most urgent first: a roster waiting for approval keeps staff from
+            seeing their shifts. */}
+        {hasAlerts && <div className="grid content-start gap-2.5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))] lg:col-start-1 lg:row-start-1">
+          {isOwnerSomewhere && pendingApprovals > 0 && (
+            <AlertTile
+              href="/schedule/approvals"
+              tone="plum"
+              title={`${plural(pendingApprovals, 'roster')} waiting for approval`}
+              detail={`Manager-submitted draft${pendingApprovals === 1 ? '' : 's'} over budget. Staff can't see their shifts until you approve.`}
+            />
+          )}
+          {/* ROSTERVIS.1: rose while any shift has no coach at all, apricot when
+              every gap is a below-minimum one. */}
+          {isManager && staffingGaps.total > 0 && (
+            <AlertTile
+              href="/schedule"
+              tone={staffingGaps.empty > 0 ? 'rose' : 'apricot'}
+              title={staffingGapsHeadline(staffingGaps)}
+              detail={staffingGapsBreakdown(staffingGaps)}
+            />
+          )}
+          {/* RUNWAY.1: one per studio this user can publish at; the studio is
+              named only when the user has more than one. */}
+          {rosterRunways.map((r) => (
+            <RosterRunwayChip key={r.id} runway={r.runway} locationName={showLocation ? r.name : ''} />
+          ))}
+          {isManager && incompletePay.count > 0 && (
+            <AlertTile
+              href="/settings/staff"
+              title={`${plural(incompletePay.count, 'staff member')} missing pay data`}
+              detail={`${incompletePay.sample.slice(0, 3).map(p => p.name).join(', ')}${incompletePay.count > 3 ? ` and ${incompletePay.count - 3} more` : ''}. Without a rate or contracted hours, their shifts cost €0 in the budget panel.`}
+            />
+          )}
+        </div>}
+        {attentionFirst ? [attention, roster] : [roster, attention]}
+      </div>
     </>
   )
 }

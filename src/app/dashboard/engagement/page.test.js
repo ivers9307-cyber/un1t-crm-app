@@ -37,11 +37,20 @@ describe('/dashboard/engagement — membership source gate (W1.M3a)', () => {
     expect(html).not.toContain('data-membership-state')
   })
 
-  it('configured, a failed report query: the old "No engagement data yet" line (unchanged)', async () => {
+  it('configured, no report to show: "No engagement data yet"', async () => {
+    membershipStateForPage.mockResolvedValue({ source: 'glofox', state: 'configured', label: 'Glofox', capabilities: CAPS })
+    loadEngagementChurn.mockResolvedValue(null)
+    const html = renderToStaticMarkup(await Page())
+    expect(html).toContain('No engagement data yet for this location.')
+    expect(html).not.toContain('couldn')
+  })
+
+  it('configured, a failed report query: says it could not load, never that there is no data', async () => {
     membershipStateForPage.mockResolvedValue({ source: 'glofox', state: 'configured', label: 'Glofox', capabilities: CAPS })
     loadEngagementChurn.mockRejectedValue(new Error('timeout'))
     const html = renderToStaticMarkup(await Page())
-    expect(html).toContain('No engagement data yet for this location.')
+    expect(html).toContain('Engagement figures couldn&#x27;t load')
+    expect(html).not.toContain('No engagement data yet')
   })
 
   it('none: the gate copy with the owner link; the report query does not run', async () => {

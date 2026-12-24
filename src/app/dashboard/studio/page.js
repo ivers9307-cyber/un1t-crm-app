@@ -51,16 +51,18 @@ const TARGETS = {
   trialConversionPct: 40,
 }
 
-const UNAVAILABLE = 'unavailable'
+const UNAVAILABLE = 'Figure unavailable'
 
-function toneAbove(value, target) {
+const ON_TARGET = { tone: 'mint', label: 'On target' }
+
+function atLeast(value, target) {
   if (value == null) return undefined
-  return value >= target ? 'text-green-700' : 'text-amber-700'
+  return value >= target ? ON_TARGET : { tone: 'apricot', label: 'Below target' }
 }
 
-function toneBelow(value, target) {
+function atMost(value, target) {
   if (value == null) return undefined
-  return value <= target ? 'text-green-700' : 'text-amber-700'
+  return value <= target ? ON_TARGET : { tone: 'apricot', label: 'Above target' }
 }
 
 // {success,data} → data | null; a rejected promise is also null. Each
@@ -180,7 +182,6 @@ async function LocationColumn({ user, location }) {
         settingsHref={membershipSettingsHref(location.id)}
         canManage={canManageMembershipSource(user, location.id)}
         padding="md"
-        className="bg-un1t-surface border border-un1t-border rounded-2xl"
       />
     )
   }
@@ -229,7 +230,7 @@ async function LocationColumn({ user, location }) {
           label="MRR"
           value={mrr ? euros(mrr.mrrCents) : null}
           sublabel={mrr
-            ? `${mrr.recurringMembers} billing now · ${euros(mrr.yieldCents) ?? '—'}/member yield`
+            ? `${mrr.recurringMembers} billing now · ${euros(mrr.yieldCents) ?? 'unknown'}/member yield`
             : UNAVAILABLE}
         />
         <ScoreCell
@@ -240,9 +241,7 @@ async function LocationColumn({ user, location }) {
           sublabel={growth
             ? `${growth.recurringStarts} started · ${growth.recurringCancels} cancelled`
             : UNAVAILABLE}
-          accent={growth && growth.netRecurring !== 0
-            ? (growth.netRecurring > 0 ? 'text-green-700' : 'text-red-700')
-            : undefined}
+          danger={growth?.netRecurring < 0}
           delta={growth?.netRecurringDelta}
           windowDays={W}
         />
@@ -260,7 +259,7 @@ async function LocationColumn({ user, location }) {
           sublabel={acq
             ? `${acq.newMembers} of ${acq.leads} leads · target ${TARGETS.trialConversionPct}%`
             : UNAVAILABLE}
-          accent={toneAbove(acq?.conversionPct, TARGETS.trialConversionPct)}
+          target={atLeast(acq?.conversionPct, TARGETS.trialConversionPct)}
           delta={acq?.conversionDelta}
           deltaFormat={n => `${n}pp`}
           windowDays={W}
@@ -272,7 +271,7 @@ async function LocationColumn({ user, location }) {
           sublabel={churn
             ? `${churn.total} cancels · ${churn.early} early / ${churn.tenured} tenured`
             : UNAVAILABLE}
-          accent={churn?.total > 0 ? 'text-red-700' : undefined}
+          danger={churn?.total > 0}
           delta={churn?.churnCentsDelta}
           deltaHigherIsBetter={false}
           deltaFormat={n => euros(n)}
@@ -284,7 +283,7 @@ async function LocationColumn({ user, location }) {
           sublabel={radarSummary
             ? `${radarSummary.overdue} member${radarSummary.overdue === 1 ? '' : 's'} overdue${radarSummary.overdueValueEstimated ? `, ${ESTIMATE_NOTE}` : ''}`
             : UNAVAILABLE}
-          accent={radarSummary?.overdue > 0 ? 'text-red-700' : undefined}
+          danger={radarSummary?.overdue > 0}
           href="/dashboard/churn-radar"
         />
       </ScoreGrid>
@@ -331,7 +330,7 @@ async function LocationColumn({ user, location }) {
             sublabel={engagement
               ? `${engagement.activeMembers} of ${engagement.members} monthly recurring · target ${TARGETS.activeRatePct}%`
               : UNAVAILABLE}
-            accent={toneAbove(engagement?.activeRatePct, TARGETS.activeRatePct)}
+            target={atLeast(engagement?.activeRatePct, TARGETS.activeRatePct)}
           />
           <ScoreCell
             label="Visits / member / wk"
@@ -339,7 +338,7 @@ async function LocationColumn({ user, location }) {
             sublabel={engagement
               ? `across ${engagement.members} monthly recurring · target ${TARGETS.visitsPerMemberWeek}`
               : UNAVAILABLE}
-            accent={toneAbove(engagement?.visitsPerMemberWeek, TARGETS.visitsPerMemberWeek)}
+            target={atLeast(engagement?.visitsPerMemberWeek, TARGETS.visitsPerMemberWeek)}
           />
           <ScoreCell
             label="At risk"
@@ -347,7 +346,7 @@ async function LocationColumn({ user, location }) {
             sublabel={radarSummary
               ? `${radarSummary.highRisk} high risk · ${euros(radarSummary.revenueAtRiskCents)} at stake`
               : UNAVAILABLE}
-            accent={radarSummary?.highRisk > 0 ? 'text-amber-700' : undefined}
+            target={radarSummary?.highRisk > 0 ? { tone: 'apricot', label: 'Needs a look' } : undefined}
             href="/dashboard/churn-radar"
           />
           <ScoreCell
@@ -370,13 +369,13 @@ async function LocationColumn({ user, location }) {
             sublabel={floor
               ? `${floor.fillPct7d != null ? `${floor.fillPct7d}% last 7d · ` : ''}target ${TARGETS.fillPct}%`
               : UNAVAILABLE}
-            accent={toneAbove(floor?.fillPct, TARGETS.fillPct)}
+            target={atLeast(floor?.fillPct, TARGETS.fillPct)}
           />
           <ScoreCell
             label="No-show rate 28d"
             value={floor?.noShowPct != null ? `${floor.noShowPct}%` : null}
             sublabel={attendanceShown ? `target under ${TARGETS.noShowPct}%` : UNAVAILABLE}
-            accent={toneBelow(floor?.noShowPct, TARGETS.noShowPct)}
+            target={atMost(floor?.noShowPct, TARGETS.noShowPct)}
           />
           <ScoreCell
             label="New-joiner activation"
@@ -393,7 +392,7 @@ async function LocationColumn({ user, location }) {
             sublabel={attendanceShown ? `across ${floor.classes} classes` : UNAVAILABLE}
           />
         </ScoreGrid>
-        <div className="mt-2">
+        <div className="mt-5">
           <FloorTable rows={floor?.groupTable || []} groupedBy={floor?.groupedBy} bookingKpis={bookingKpis} />
         </div>
       </RoleSection>
@@ -425,10 +424,10 @@ export default async function StudioDashboardPage() {
 
   return (
     <>
-      <div className={`grid gap-6 ${locations.length > 1 ? 'lg:grid-cols-2' : ''}`}>
+      <div className={`grid gap-x-10 gap-y-12 ${locations.length > 1 ? 'lg:grid-cols-2' : ''}`}>
         {locations.map(loc => (
-          <div key={loc.id}>
-            <h2 className="text-sm font-semibold text-un1t-text mb-2 px-1">{loc.name}</h2>
+          <div key={loc.id} className="min-w-0">
+            <h2 className="text-lg font-bold text-un1t-text green:text-xl">{loc.name}</h2>
             <Suspense fallback={<BlockSkeleton lines={8} />}>
               <LocationColumn user={user} location={loc} />
             </Suspense>
@@ -436,8 +435,8 @@ export default async function StudioDashboardPage() {
         ))}
       </div>
       {hidden > 0 ? (
-        <p className="text-xs text-un1t-subtle mt-3 px-1">
-          {hidden} more studio{hidden === 1 ? '' : 's'} not shown — switch location to view.
+        <p className="mt-4 text-sm text-un1t-subtle">
+          {hidden} more studio{hidden === 1 ? '' : 's'} not shown. Switch location to view.
         </p>
       ) : null}
       <NotTrackedYet />

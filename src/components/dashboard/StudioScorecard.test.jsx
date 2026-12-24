@@ -12,7 +12,7 @@ const ROWS = [{ label: 'HYROX', classes: 40, fillPct: 80, noShowPct: null }]
 describe('FloorTable footer', () => {
   it('Glofox source (bookingKpis true): keeps the per-coach / Glofox trainer names note', () => {
     const html = renderToStaticMarkup(<FloorTable rows={ROWS} groupedBy="class" bookingKpis />)
-    expect(html).toContain('Split by class — per-coach arrives once Glofox trainer names are mapped.')
+    expect(html).toContain('Split by class. Per-coach figures arrive once Glofox trainer names are mapped.')
   })
 
   it('defaults to the Glofox note when bookingKpis is not passed', () => {
@@ -24,7 +24,7 @@ describe('FloorTable footer', () => {
     const html = renderToStaticMarkup(<FloorTable rows={ROWS} groupedBy="class" bookingKpis={false} />)
     expect(html).toContain('Split by class.')
     expect(html).not.toContain('Glofox')
-    expect(html).not.toContain('per-coach')
+    expect(html).not.toMatch(/per-coach/i)
   })
 
   it('no footer when grouped by coach', () => {
