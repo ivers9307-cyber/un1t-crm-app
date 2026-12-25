@@ -5,20 +5,25 @@
 // empty state.
 'use client'
 
-import { useEffect, useState } from 'react'
-import { Card, EmptyState, Loading } from '@/components/ui'
+import { useCallback, useEffect, useState } from 'react'
+import { EmptyState, Loading, Tag } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import RecordTable from '@/components/requests/RecordTable'
+import ReadProblem from '@/components/money/ReadProblem'
+import { readProblem } from '@/components/money/answers'
 
 const eur = (n) =>
   n == null
-    ? '—'
+    ? null
     : new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' }).format(Number(n) || 0)
 
-const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-IE') : '—')
+const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-IE') : null)
+const state = (code) => (code || '').replaceAll('_', ' ') || null
 
 function XeroLink({ url }) {
   if (!url) return null
   return (
-    <a href={url} target="_blank" rel="noreferrer" className="text-xs text-blue-700 hover:underline">
+    <a href={url} target="_blank" rel="noreferrer" className={`${TEXT_LINK} inline-flex min-h-[44px] items-center whitespace-nowrap md:min-h-0`}>
       Open in Xero
     </a>
   )
@@ -27,53 +32,39 @@ function XeroLink({ url }) {
 function Section({ title, tone, intro, rows, columns }) {
   if (!rows || rows.length === 0) return null
   return (
-    <Card>
-      <div className="flex items-center gap-2 mb-1">
-        <h3 className={`text-sm font-semibold ${tone}`}>{title}</h3>
-        <span className="text-xs px-2 py-0.5 rounded bg-gray-500/10 text-gray-700">{rows.length}</span>
-      </div>
-      {intro ? <p className="text-xs text-un1t-subtle mb-3">{intro}</p> : null}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs text-un1t-subtle border-b border-un1t-border">
-              {columns.map((c) => (
-                <th key={c.label} className="py-1.5 pr-4 font-medium">{c.label}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-b border-un1t-border/50">
-                {columns.map((c) => (
-                  <td key={c.label} className="py-2 pr-4 align-top">{c.render(r)}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Card>
+    <section className="space-y-2">
+      <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold text-un1t-text">{title} <Tag tone={tone}>{rows.length}</Tag></h2>
+      <p className="max-w-prose text-sm text-un1t-subtle">{intro}</p>
+      <RecordTable rows={rows} rowKey={(r) => r.id} columns={columns} />
+    </section>
   )
 }
+
+const NAME = { key: 'name', header: 'Invoice', lead: true, render: (r) => r.subject || r.id }
+const BILL = { key: 'bill', header: 'Bill number', render: (r) => r.xero_bill_number || null }
+const SENT = { key: 'sent', header: 'Forwarded', render: (r) => day(r.forwarded_at) }
+const STATE = { key: 'state', header: 'Status', render: (r) => state(r.status) }
+const OPEN = { key: 'open', header: <span className="sr-only">Link</span>, bare: true, render: (r) => (r.xero_deep_link_url ? <XeroLink url={r.xero_deep_link_url} /> : null) }
 
 export default function ExceptionsPanel() {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
 
-  useEffect(() => {
-    let cancelled = false
-    ;(async () => {
+  const load = useCallback(async () => {
+    setError(null)
+    try {
       const res = await fetch('/api/accounting/exceptions')
-      const json = await res.json().catch(() => ({}))
-      if (cancelled) return
-      if (!json.success) setError(json.error || 'Failed to load exceptions')
+      const json = await res.json()
+      if (!json.success) setError(json.error || 'Could not load the exceptions. Try again.')
       else setData(json.data)
-    })()
-    return () => { cancelled = true }
+    } catch (e) {
+      setError(readProblem(e, 'the exceptions'))
+    }
   }, [])
 
-  if (error) return <div className="text-sm px-3 py-2 rounded bg-red-500/10 text-red-700">{error}</div>
+  useEffect(() => { load() }, [load])
+
+  if (error) return <ReadProblem title="The exceptions could not be loaded" onRetry={load}>{error}</ReadProblem>
   if (!data) return <Loading />
 
   const total =
@@ -81,77 +72,54 @@ export default function ExceptionsPanel() {
     data.receiptless.length + data.stuckRows.length
 
   if (total === 0) {
-    return <EmptyState title="No exceptions" description="The pipeline is clean — nothing needs your attention here. 🎉" />
+    return <EmptyState title="No exceptions" description="Nothing needs your attention here." />
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-8">
       <Section
-        title="VAT mismatches — Xero booked ≠ receipt"
-        tone="text-red-700"
+        title="VAT in Xero does not match the receipt"
+        tone="rose"
         intro="The VAT Xero derived from the account's default rate differs from what the receipt shows. Fix the line's tax rate on the bill (or the account default) before the VAT return."
         rows={data.vatMismatches}
         columns={[
-          { label: 'Invoice', render: (r) => <span className="text-un1t-text">{r.subject || r.id}</span> },
-          { label: 'Xero tax', render: (r) => eur(r.xero_total_tax) },
-          { label: 'Receipt tax', render: (r) => eur(r.ocr_tax) },
-          { label: 'Forwarded', render: (r) => day(r.forwarded_at) },
-          { label: '', render: (r) => <XeroLink url={r.xero_deep_link_url} /> },
+          NAME,
+          { key: 'xero', header: 'Xero tax', align: 'right', render: (r) => eur(r.xero_total_tax) },
+          { key: 'receipt', header: 'Receipt tax', align: 'right', render: (r) => eur(r.ocr_tax) },
+          SENT, OPEN,
         ]}
       />
       <Section
-        title="Draft bills aging in Xero"
-        tone="text-amber-700"
+        title="Draft bills waiting in Xero"
+        tone="apricot"
         intro="Drafts are excluded from VAT returns and can't be matched to bank lines until approved in Xero."
         rows={data.agingDrafts}
-        columns={[
-          { label: 'Invoice', render: (r) => <span className="text-un1t-text">{r.subject || r.id}</span> },
-          { label: 'Bill #', render: (r) => r.xero_bill_number || '—' },
-          { label: 'Forwarded', render: (r) => day(r.forwarded_at) },
-          { label: 'Status checked', render: (r) => day(r.xero_bill_status_synced_at) },
-          { label: '', render: (r) => <XeroLink url={r.xero_deep_link_url} /> },
-        ]}
+        columns={[NAME, BILL, SENT, { key: 'checked', header: 'Status checked', render: (r) => day(r.xero_bill_status_synced_at) }, OPEN]}
       />
       <Section
         title="Bills missing their document"
-        tone="text-red-700"
-        intro="The bill exists in Xero but the source file never attached — retry from the invoices inbox so the document travels with the bill."
+        tone="rose"
+        intro="The bill exists in Xero but the source file never attached. Try again from the invoices inbox so the document travels with the bill."
         rows={data.unattached}
         columns={[
-          { label: 'Invoice', render: (r) => <span className="text-un1t-text">{r.subject || r.id}</span> },
-          { label: 'Bill #', render: (r) => r.xero_bill_number || '—' },
-          {
-            label: 'Error',
-            render: (r) => (
-              <span className="text-xs text-un1t-subtle" title={r.xero_error || ''}>
-                {(r.xero_error || '').slice(0, 120)}{(r.xero_error || '').length > 120 ? '…' : ''}
-              </span>
-            ),
-          },
-          { label: '', render: (r) => <XeroLink url={r.xero_deep_link_url} /> },
+          NAME, BILL,
+          { key: 'error', header: 'Error', render: (r) => (r.xero_error ? <span className="text-un1t-subtle" title={r.xero_error}>{r.xero_error.slice(0, 120)}{r.xero_error.length > 120 ? '…' : ''}</span> : null) },
+          OPEN,
         ]}
       />
       <Section
-        title="Receiptless expenses (no document expected)"
-        tone="text-gray-700"
-        intro="Mileage/cash expenses — legitimate, listed so coverage checks don't read them as missing receipts."
+        title="Expenses with no receipt expected"
+        tone="neutral"
+        intro="Mileage and cash expenses. Listed so they are not read as missing receipts."
         rows={data.receiptless}
-        columns={[
-          { label: 'Expense', render: (r) => <span className="text-un1t-text">{r.subject || r.id}</span> },
-          { label: 'Status', render: (r) => r.status },
-          { label: 'Forwarded', render: (r) => day(r.forwarded_at) },
-        ]}
+        columns={[{ ...NAME, header: 'Expense' }, STATE, SENT]}
       />
       <Section
-        title="Stuck in the queue >7 days"
-        tone="text-amber-700"
-        intro="Still working through review — worth a look if anything has been sitting a while."
+        title="In the queue for more than 7 days"
+        tone="apricot"
+        intro="Still working through review. Worth a look if anything has been sitting a while."
         rows={data.stuckRows}
-        columns={[
-          { label: 'Item', render: (r) => <span className="text-un1t-text">{r.subject || r.id}</span> },
-          { label: 'Status', render: (r) => r.status },
-          { label: 'Received', render: (r) => day(r.received_at) },
-        ]}
+        columns={[{ ...NAME, header: 'Item' }, STATE, { key: 'received', header: 'Received', render: (r) => day(r.received_at) }]}
       />
     </div>
   )

@@ -10,10 +10,10 @@ import ExceptionsPanel from '@/components/accounting/ExceptionsPanel'
 import RunsHealthPanel from '@/components/accounting/RunsHealthPanel'
 
 const TABS = [
-  { id: 'coverage', label: 'Coverage' },
-  { id: 'payables', label: 'Payables' },
+  { id: 'coverage', label: 'Receipts' },
+  { id: 'payables', label: 'Bills to pay' },
   { id: 'exceptions', label: 'Exceptions' },
-  { id: 'health', label: 'Runs & health' },
+  { id: 'health', label: 'Runs and health' },
 ]
 
 export default function AccountingTabs({ locationName }) {

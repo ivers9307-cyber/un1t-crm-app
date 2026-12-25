@@ -9,6 +9,7 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
+import { PageHeader } from '@/components/ui'
 import AccountingTabs from '@/components/accounting/AccountingTabs'
 import HuntInboxesCard from '@/components/accounting/HuntInboxesCard'
 import EventFeesCard from '@/components/accounting/EventFeesCard'
@@ -22,18 +23,15 @@ export default async function AccountingPage() {
   if (!hasPermission(user, 'accounting_hub')) redirect('/dashboard')
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      <h1 className="text-xl font-semibold text-un1t-text mb-1">Accounting</h1>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Receipt coverage, aged payables, and bookkeeping health for this location.
-      </p>
-      <div className="mb-6 space-y-6">
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <PageHeader title="Accounting" context="Receipts to match, bills to pay and bookkeeping health for this location." />
+      <AccountingTabs locationName={user.activeLocation?.name || ''} />
+      <div className="mt-8 space-y-5">
         <HuntInboxesCard />
         {/* C18 ORGROLE.1 — the org-wide event-fee report is for organisation
             admins (GET /api/accounting/event-fees' rule). */}
         {isActiveOrgAdmin(user) && <EventFeesCard />}
       </div>
-      <AccountingTabs locationName={user.activeLocation?.name || ''} />
     </div>
   )
 }

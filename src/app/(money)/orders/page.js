@@ -7,6 +7,7 @@ import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { MANAGER_ROLES } from '@/lib/schemas'
+import { PageHeader } from '@/components/ui'
 import OrdersTable from '@/components/OrdersTable'
 import OrdersSummary from '@/components/OrdersSummary'
 
@@ -20,15 +21,14 @@ export default async function OrdersIndexPage() {
   if (!hasPermission(user, 'orders')) redirect('/')
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold text-un1t-text">Orders</h1>
-        <p className="text-sm text-un1t-subtle mt-1">
-          Every payment the CRM takes: races, car deposits, trials, offers, class bookings, donations, payment links and class fees.
-        </p>
-      </header>
-      <OrdersSummary />
-      <OrdersTable />
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <PageHeader
+        title="Orders"
+        context="Every payment the CRM takes: races, car deposits, trials, offers, class bookings, donations, payment links and class fees."
+      />
+      <OrdersSummary>
+        <OrdersTable />
+      </OrdersSummary>
     </div>
   )
 }

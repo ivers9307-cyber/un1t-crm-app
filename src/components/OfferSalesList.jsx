@@ -5,6 +5,9 @@
 // button POSTs the fulfil route and refreshes the server data.
 import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { Button, EmptyState, Tag } from '@/components/ui'
+import { Notice } from '@/components/contact/profile-ui'
+import { NOT_KNOWN, changeProblem } from '@/components/money/answers'
 import { formatRecordTime } from '@/lib/record-time'
 import { useViewerZone } from '@/lib/use-viewer-zone'
 
@@ -22,7 +25,9 @@ export function paidAtLabel(iso, zone, viewerZone = null) {
   }, 'en-IE', viewerZone)
 }
 
-export default function OfferSalesList({ pending, fulfilled, timezone = null }) {
+// `pendingFailed`: the waiting sales could not all be read, so none shown is not
+// the same as none waiting.
+export default function OfferSalesList({ pending, fulfilled, timezone = null, pendingFailed = false }) {
   const viewerZone = useViewerZone()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -36,14 +41,14 @@ export default function OfferSalesList({ pending, fulfilled, timezone = null }) 
     try {
       const r = await fetch(`/api/offer-purchases/${id}/fulfil`, { method: 'POST' })
       const j = await r.json().catch(() => ({}))
-      if (!r.ok || !j.success) throw new Error(j.error || 'Could not mark fulfilled')
+      if (!r.ok || !j.success) throw new Error(j.error || NOT_KNOWN)
       // The fulfil route emails the buyer; say so, and say when it didn't.
       setNotice(j.data?.emailed
         ? 'Marked fulfilled. Confirmation emailed to the buyer.'
-        : 'Marked fulfilled. The confirmation email did NOT send — use Send confirmation below.')
+        : 'Marked fulfilled. The confirmation email did not send. Use Send confirmation below.')
       router.refresh()
     } catch (e) {
-      setError(e.message)
+      setError(changeProblem(e))
     } finally {
       setBusy(null)
     }
@@ -56,10 +61,10 @@ export default function OfferSalesList({ pending, fulfilled, timezone = null }) 
     try {
       const r = await fetch(`/api/offer-purchases/${id}/send-confirmation`, { method: 'POST' })
       const j = await r.json().catch(() => ({}))
-      if (!r.ok || !j.success) throw new Error(j.error || 'Could not send confirmation')
+      if (!r.ok || !j.success) throw new Error(j.error || NOT_KNOWN)
       setNotice(`Confirmation sent to ${j.data?.to || 'the buyer'}.`)
     } catch (e) {
-      setError(e.message)
+      setError(changeProblem(e))
     } finally {
       setBusy(null)
     }
@@ -67,58 +72,53 @@ export default function OfferSalesList({ pending, fulfilled, timezone = null }) 
 
   return (
     <div className="space-y-8">
-      {error && <p className="text-sm text-red-700 bg-red-500/10 rounded px-3 py-2">{error}</p>}
-      {notice && <p className="text-sm text-green-700 bg-green-500/10 rounded px-3 py-2">{notice}</p>}
+      {(error || notice) && (
+        <div className="space-y-2">
+          {error && <Notice role="alert">{error}</Notice>}
+          {notice && <Notice role="status" tone="mint">{notice}</Notice>}
+        </div>
+      )}
 
-      <section>
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-un1t-subtle mb-3">
-          Awaiting setup ({pending.length})
+      <section aria-labelledby="offers-waiting">
+        <h2 id="offers-waiting" className="mb-2 text-lg font-bold text-un1t-text">
+          Awaiting setup{pendingFailed ? '' : ` (${pending.length})`}
         </h2>
         {pending.length === 0 ? (
-          <p className="text-sm text-un1t-subtle">Nothing waiting. New sales land here the moment they pay.</p>
+          <EmptyState
+            padding="md"
+            title={pendingFailed ? 'Not known' : 'Nothing waiting'}
+            description={pendingFailed ? 'The sales waiting to be set up could not be read.' : 'New sales land here the moment they pay.'}
+          />
         ) : (
-          <ul className="space-y-3">
+          <ul className="divide-y divide-un1t-border border-y border-un1t-border">
             {pending.map((r) => (
               <li
                 key={r.id}
-                className={`rounded-lg border p-4 flex flex-wrap items-center gap-3 justify-between bg-un1t-bg ${focus === r.id ? 'border-un1t-text' : 'border-un1t-border'}`}
+                aria-current={focus === r.id ? 'true' : undefined}
+                className={`flex flex-wrap items-center justify-between gap-3 py-4 ${focus === r.id ? 'bg-un1t-selected px-3' : ''}`}
               >
-                <div className="min-w-0">
-                  <p className="font-medium text-un1t-text">{r.buyer_name || r.buyer_email}</p>
-                  <p className="text-sm text-un1t-subtle">
-                    {r.offer?.name} ({r.offer?.bonus_headline}) · {euro(r.amount_cents)} · paid {paidAtLabel(r.paid_at, timezone, viewerZone)}
+                <div className="min-w-0 max-w-full space-y-0.5 break-words text-sm text-un1t-subtle">
+                  <p className="text-base font-semibold text-un1t-text">{r.buyer_name || r.buyer_email}</p>
+                  <p>
+                    {r.offer?.name} ({r.offer?.bonus_headline}) · <span className="font-semibold text-un1t-text">{euro(r.amount_cents)}</span> · paid {paidAtLabel(r.paid_at, timezone, viewerZone)}
                   </p>
-                  <p className="text-sm text-un1t-subtle">{r.buyer_email}{r.buyer_phone ? ` · ${r.buyer_phone}` : ''}</p>
+                  <p>{r.buyer_email}{r.buyer_phone ? ` · ${r.buyer_phone}` : ''}</p>
                   {r.payment_provider === 'un1t_online' && (
                     <>
-                      <p className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <span className="inline-block px-2 py-0.5 rounded bg-blue-500/10 text-blue-700 text-xs">un1t.online</span>
-                        {r.origin === 'off_page' && (
-                          <span className="inline-block px-2 py-0.5 rounded bg-amber-500/10 text-amber-700 text-xs">Bought in app/desk</span>
-                        )}
+                      <p className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <Tag tone="plum">un1t.online</Tag>
+                        {r.origin === 'off_page' && <Tag tone="apricot">Bought in app/desk</Tag>}
                       </p>
-                      <p className="text-sm text-un1t-text">Paid in un1t.online. Add the bonus there.</p>
-                      {r.last_error && <p className="text-xs text-un1t-muted">{r.last_error}</p>}
+                      <p className="text-un1t-text">Paid in un1t.online. Add the bonus there.</p>
+                      {r.last_error && <p>{r.last_error}</p>}
                     </>
                   )}
                 </div>
-                <div className="shrink-0 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => sendConfirmation(r.id)}
-                    disabled={busy === r.id}
-                    className="px-3 py-2 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text text-sm disabled:opacity-50"
-                  >
-                    Send confirmation
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => markFulfilled(r.id)}
-                    disabled={busy === r.id}
-                    className="px-4 py-2 rounded-md bg-un1t-text text-un1t-bg text-sm font-medium disabled:opacity-50"
-                  >
+                <div className="flex flex-wrap items-center gap-2 max-md:w-full max-md:[&>button]:min-h-[44px] max-md:[&>button]:flex-1">
+                  <Button variant="ghost" onClick={() => sendConfirmation(r.id)} disabled={busy === r.id}>Send confirmation</Button>
+                  <Button variant="secondary" onClick={() => markFulfilled(r.id)} disabled={busy === r.id}>
                     {busy === r.id ? 'Saving…' : 'Mark fulfilled'}
-                  </button>
+                  </Button>
                 </div>
               </li>
             ))}
@@ -127,25 +127,19 @@ export default function OfferSalesList({ pending, fulfilled, timezone = null }) 
       </section>
 
       {fulfilled.length > 0 && (
-        <section>
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-un1t-subtle mb-3">Recently fulfilled</h2>
-          <ul className="space-y-2">
+        <section aria-labelledby="offers-done">
+          <h2 id="offers-done" className="mb-2 text-lg font-bold text-un1t-text">Recently fulfilled</h2>
+          <ul className="divide-y divide-un1t-border border-y border-un1t-border">
             {fulfilled.map((r) => (
-              <li key={r.id} className="text-sm text-un1t-subtle flex flex-wrap items-center gap-2">
-                <span className="inline-block px-2 py-0.5 rounded bg-green-500/10 text-green-700 text-xs">Done</span>
-                <span className="text-un1t-text">{r.buyer_name || r.buyer_email}</span>
-                <span>· {r.offer?.name} · {euro(r.amount_cents)}</span>
+              <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm text-un1t-subtle">
+                <Tag tone="mint">Done</Tag>
+                <span className="min-w-0 break-words"><span className="font-medium text-un1t-text">{r.buyer_name || r.buyer_email}</span> · {r.offer?.name} · {euro(r.amount_cents)}</span>
                 {/* Available here too: anything fulfilled before the buyer
                     email existed never got one, and re-sends are a routine
                     "it went to spam" fix. */}
-                <button
-                  type="button"
-                  onClick={() => sendConfirmation(r.id)}
-                  disabled={busy === r.id}
-                  className="ml-auto px-3 py-1 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text text-xs disabled:opacity-50"
-                >
+                <Button variant="ghost" size="sm" className="ml-auto max-md:min-h-[44px]" onClick={() => sendConfirmation(r.id)} disabled={busy === r.id}>
                   {busy === r.id ? 'Sending…' : 'Send confirmation'}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
