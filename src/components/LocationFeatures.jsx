@@ -12,9 +12,13 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, AlertCircle, ChevronRight } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { WEB_PERMISSIONS, MOBILE_PERMISSIONS, isFeatureGatedByLocation, isFeatureEnabledAtLocation } from '@shared/permissions'
 import { BUNDLE_KEYS, BUNDLE_LABELS } from '@shared/permission-bundles'
+import FormSection from './FormSection'
+import NoteStrip from './NoteStrip'
+import { FormGroup } from './staff-form/FormMenu'
+import { HINT, SwitchRow } from './staff-form/parts'
 import { nextRawFeatureValue, isBundleDenied, bundleDenialNote } from '@/lib/feature-toggle-ui'
 
 // BUNDLES.5 — was a hand-rolled `isOn(features, key)` mirror of
@@ -29,29 +33,7 @@ function isOn(features, key) {
   return isFeatureEnabledAtLocation({ features }, key)
 }
 
-function FeatureToggle({ on, onToggle, busy, label, hint, disabled, deniedNote }) {
-  const isDisabled = busy || disabled
-  return (
-    <div className="flex items-start justify-between gap-3 py-2">
-      <div className="flex-1 min-w-0">
-        <div className="text-sm text-un1t-text">{label}</div>
-        {hint && <div className="text-[11px] text-un1t-subtle mt-0.5">{hint}</div>}
-        {deniedNote && <div className="text-[11px] text-amber-600 mt-0.5">{deniedNote} — flip the bundle to change this</div>}
-      </div>
-      <button
-        type="button"
-        onClick={onToggle}
-        disabled={isDisabled}
-        title={deniedNote || undefined}
-        aria-label={`${label} toggle`}
-        className={`shrink-0 w-10 h-5 rounded-full transition-colors disabled:opacity-40 ${on ? 'bg-green-500' : 'bg-un1t-border'}`}
-        aria-pressed={on}
-      >
-        <div className={`w-4 h-4 rounded-full bg-white transition-transform ${on ? 'translate-x-5' : 'translate-x-0.5'}`} />
-      </button>
-    </div>
-  )
-}
+const LIST = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,290px),1fr))] gap-x-8 [&>*]:border-t [&>*]:border-un1t-border'
 
 export default function LocationFeatures({ location }) {
   const router = useRouter()
@@ -97,124 +79,86 @@ export default function LocationFeatures({ location }) {
       // new features map on next render).
       router.refresh()
     } catch (e) {
-      setError(e.message || 'Network error')
+      setError(e instanceof TypeError
+        ? 'No answer came back, so this may or may not be saved. Check your connection and reload the page to see.'
+        : e.message)
       setFeatures(features)
     } finally {
       setBusyKey(null)
     }
   }
 
-  // SETTINGS.1 follow-up — collapsed by default. The full toggle list
-  // is long (20 web + ~15 mobile features); the operator usually opens
-  // this section to flip one thing, not browse it. Using <details>
-  // gives us accessible expand/collapse without React state plumbing.
-  // `webFeaturesOpen` / `mobileFeaturesOpen` aren't strictly needed —
-  // the native <details> element handles open state. We use a single
-  // wrapper <details> around the whole component so one click expands
-  // both sub-sections.
+  function row(kind, f) {
+    const denied = isBundleDenied(features, f.key)
+    return (
+      <SwitchRow
+        key={`${kind}-${f.key}`}
+        label={f.label}
+        name={`${f.label} toggle`}
+        hint={f.hint}
+        checked={isOn(features, f.key)}
+        onChange={() => toggle(f.key)}
+        disabled={busyKey === f.key || denied}
+        title={denied ? bundleDenialNote(f.key) : undefined}
+        warning={denied ? `${bundleDenialNote(f.key)}. Turn the bundle on to change this.` : null}
+      />
+    )
+  }
 
+  // Bundles render FIRST (BUNDLES.5 Task 3): the few switches most masters
+  // want. The single features are a closed list below them, because people come
+  // to flip one thing, not to browse.
   return (
-    <details className="bg-un1t-surface border border-un1t-border rounded-lg group">
-      <summary className="cursor-pointer list-none px-5 py-4 flex items-center justify-between">
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-semibold text-un1t-text">Per-location feature toggles</div>
-          <div className="text-xs text-un1t-subtle mt-0.5">
-            {BUNDLE_KEYS.length} bundles + {webFeatures.length + mobileFeatures.length} fine-grained features — click to expand.
-            Toggling off hides a feature for every user at this location.
-          </div>
-        </div>
-        <ChevronRight size={14} className="text-un1t-subtle transition-transform group-open:rotate-90 shrink-0" />
-      </summary>
+    <div className="space-y-6">
+      <div className="sticky top-0 z-20 space-y-3 bg-un1t-bg empty:hidden">
+        {error && <NoteStrip>{error}</NoteStrip>}
+        {savedAt && !error && (
+          <p role="status" className="py-1 text-sm font-medium text-tone-mint-ink">Saved at {savedAt.toLocaleTimeString()}</p>
+        )}
+      </div>
 
-      <div className="border-t border-un1t-border p-5 space-y-5">
-        <div>
-          <p className="text-xs text-un1t-subtle">
-            Toggle features off to hide them for every user at this location.
-            User-level permissions and role defaults are still applied <em>within</em> the features that are on.
-          </p>
-          {error && (
-            <div className="mt-3 bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2 flex items-start gap-2">
-              <AlertCircle size={12} className="mt-0.5" /> {error}
-            </div>
-          )}
-          {savedAt && !error && (
-            <div className="mt-3 text-[11px] text-green-500 inline-flex items-center gap-1">
-              <Check size={11} /> Saved at {savedAt.toLocaleTimeString()}
-            </div>
-          )}
-        </div>
-
-        {/* BUNDLES.5 Task 3 — bundles render FIRST, above the
-            fine-grained keys: this is the ≤8-flag SaaS provisioning
-            surface most masters actually want, with the ~35
-            fine-grained keys demoted to an "Advanced" details below. */}
-        <section>
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">Bundles</h4>
-          <p className="text-[11px] text-un1t-subtle mb-2">
-            Each bundle gates a whole hub (or the Cars module) at once. Turning a bundle off hides
-            every feature it owns, everywhere — including fine-grained keys below that also happen
-            to belong to it.
-          </p>
-          <div className="divide-y divide-un1t-border/40 border border-un1t-border rounded-md px-3">
-            {BUNDLE_KEYS.map(key => (
-              <FeatureToggle
+      <FormGroup id="feature-bundles" label="Bundles">
+        <FormSection
+          title="Bundles"
+          hint="Each bundle switches a whole area on or off for every user at this studio, straight away. Turning one off hides everything in it, including the single features below that belong to it. What each person may do is still decided by their role and their own permissions."
+        >
+          <div className={LIST}>
+            {BUNDLE_KEYS.map((key) => (
+              <SwitchRow
                 key={`bundle-${key}`}
-                on={isOn(features, key)}
-                onToggle={() => toggle(key)}
-                busy={busyKey === key}
                 label={BUNDLE_LABELS[key]}
+                name={`${BUNDLE_LABELS[key]} toggle`}
+                checked={isOn(features, key)}
+                onChange={() => toggle(key)}
+                disabled={busyKey === key}
               />
             ))}
           </div>
-        </section>
+        </FormSection>
+      </FormGroup>
 
-        <details>
-          <summary className="cursor-pointer list-none text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">
-            Advanced — fine-grained feature keys
+      <FormGroup id="feature-single" label="Single features">
+        <details className="group rounded-xl border border-un1t-border bg-un1t-surface green:rounded-[16px] green:border-0">
+          <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 rounded-xl p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent sm:p-5 [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0">
+              <span className="block text-base font-semibold text-un1t-text green:text-lg green:font-bold">Single features</span>
+              <span className={`mt-0.5 block ${HINT}`}>{webFeatures.length + mobileFeatures.length} switches, for turning off one thing on its own.</span>
+            </span>
+            <ChevronDown size={16} className="shrink-0 text-un1t-subtle transition-transform group-open:rotate-180" aria-hidden="true" />
           </summary>
-
-          <div className="space-y-5 mt-3">
-            <section>
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">Web features</h4>
-              <div className="divide-y divide-un1t-border/40 border border-un1t-border rounded-md px-3">
-                {webFeatures.map(f => (
-                  <FeatureToggle
-                    key={`web-${f.key}`}
-                    on={isOn(features, f.key)}
-                    onToggle={() => toggle(f.key)}
-                    busy={busyKey === f.key}
-                    label={f.label}
-                    hint={f.hint}
-                    disabled={isBundleDenied(features, f.key)}
-                    deniedNote={isBundleDenied(features, f.key) ? bundleDenialNote(f.key) : null}
-                  />
-                ))}
-              </div>
+          <div className="space-y-6 px-4 pb-4 sm:px-5 sm:pb-5">
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold text-un1t-text green:text-base">Web features</h3>
+              <div className={LIST}>{webFeatures.map((f) => row('web', f))}</div>
             </section>
-
-            <section>
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">Mobile features</h4>
-              <p className="text-[11px] text-un1t-subtle mb-2">
-                Notification preferences (per-user) are intentionally not listed here.
-              </p>
-              <div className="divide-y divide-un1t-border/40 border border-un1t-border rounded-md px-3">
-                {mobileFeatures.map(f => (
-                  <FeatureToggle
-                    key={`mobile-${f.key}`}
-                    on={isOn(features, f.key)}
-                    onToggle={() => toggle(f.key)}
-                    busy={busyKey === f.key}
-                    label={f.label}
-                    hint={f.hint}
-                    disabled={isBundleDenied(features, f.key)}
-                    deniedNote={isBundleDenied(features, f.key) ? bundleDenialNote(f.key) : null}
-                  />
-                ))}
-              </div>
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold text-un1t-text green:text-base">Mobile features</h3>
+              <p className={HINT}>Each person&apos;s own notification choices are not listed here.</p>
+              <div className={LIST}>{mobileFeatures.map((f) => row('mobile', f))}</div>
             </section>
           </div>
         </details>
-      </div>
-    </details>
+      </FormGroup>
+    </div>
   )
 }

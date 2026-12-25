@@ -87,7 +87,7 @@ describe('TrialProductsCard', () => {
       await mount(glofox())
       fireEvent.click(box(/^The Trial: One month/))
       const warning = screen.getByText(WARNING)
-      expect(warning.className).toContain('text-amber-700')
+      expect(warning.className).toContain('text-tone-apricot-ink')
     })
 
     it('typing the days clears it, and emptying the box brings it back', async () => {
@@ -243,7 +243,9 @@ describe('TrialProductsCard', () => {
     global.fetch = vi.fn(() => refuse('Could not read the studio settings. Try again.'))
     render(<TrialProductsCard locationId={LOC_ID} />)
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch('Could not read the studio settings. Try again.'))
-    expect(screen.queryByRole('button')).toBeNull()
+    // Nothing to tick and nothing to save: the one button reads it again.
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Try again'])
   })
 
   it('every button states its type', async () => {

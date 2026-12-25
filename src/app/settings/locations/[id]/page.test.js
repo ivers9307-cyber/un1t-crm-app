@@ -297,6 +297,7 @@ describe('/settings/locations/[id] — old Integrations-tab URLs redirect into t
       if (!n || typeof n !== 'object') return
       if (Array.isArray(n)) { n.forEach(walk); return }
       if (typeof n.props?.href === 'string') hrefs.push(n.props.href)
+      walk(n.props?.context) // the line under the page title
       walk(n.props?.children)
     }
     walk(tree)

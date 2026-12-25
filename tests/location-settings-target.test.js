@@ -38,7 +38,9 @@ const PAGE = 'src/app/settings/locations/[id]/page.js'
 const DRAWER = 'src/components/settings/IntegrationsHubDrawer.jsx'
 const ROOTS = [PAGE, DRAWER]
 const IMPORT_RE = /\bfrom\s+['"](@\/components\/[^'"]+|\.{1,2}\/[^'"]+)['"]/g
-const FETCH_RE = /\bfetch\(\s*(?:([`'"])((?:(?!\1)[\s\S])*?)\1|([A-Za-z_$][\w$.]*))/g
+// sendSave and useStored (src/components/location-settings/save.js) take the URL
+// as their first argument, so their calls are read exactly like a fetch.
+const FETCH_RE = /\b(?:fetch|sendSave|useStored)\(\s*(?:([`'"])((?:(?!\1)[\s\S])*?)\1|([A-Za-z_$][\w$.]*))/g
 
 // An /api path (query stripped) that is not /api/locations/${…} but names the
 // location in its query or body. Checked 28 Sep 2026 against origin/main.
@@ -64,6 +66,7 @@ const REVIEWED = {
 const REVIEWED_DYNAMIC = {
   'src/components/customer-agent/ConnectionsSection.jsx :: url': 'url is `/api/locations/${locationId}/channels[/${igConn.id}]`, built on the lines above the fetch.',
   'src/components/settings/EmailMailboxesCard.jsx :: url': 'fetch(url) inside send(); every send() call passes `/api/locations/${locationId}/email/…`.',
+  'src/components/location-settings/save.js :: url': 'the fetch(url) inside sendSave() and useStored(); every call of either is scanned like a fetch.',
   'src/components/settings/whatsapp/OrgWhatsAppNumbers.jsx :: ${base}/numbers': 'INTEGONE.3: base is `/api/organizations/${organizationId}/whatsapp`, the organisation in the path (organisation admin; no studio is acted on).',
   'src/components/settings/whatsapp/OrgWhatsAppNumbers.jsx :: ${base}/numbers/${number.id}': 'INTEGONE.3: same base, one number of that organisation by id.',
   'src/components/settings/IntegrationsHubDrawer.jsx :: hubLocationContextUrl': 'hubLocationContextUrl(locationId) is `/api/integrations/hub/locations/${locationId}`, the drawer\'s own location in the path.',
@@ -129,6 +132,8 @@ describe('the scan', () => {
     expect(fetchTargets("fetch('/api/studio-management/ac/devices', {})")).toEqual([{ kind: 'api', path: '/api/studio-management/ac/devices' }])
     expect(fetchTargets('fetch(\n  `/api/settings/ads?locationId=${id}`\n)')).toEqual([{ kind: 'api', path: '/api/settings/ads' }])
     expect(fetchTargets('fetch(path, { cache: "no-store" })')).toEqual([{ kind: 'dynamic', text: 'path' }])
+    expect(fetchTargets("await sendSave(\n  '/api/settings/branding', {})")).toEqual([{ kind: 'api', path: '/api/settings/branding' }])
+    expect(fetchTargets('useStored(`/api/settings/branding?location_id=${id}`, apply)')).toEqual([{ kind: 'api', path: '/api/settings/branding' }])
     expect(fetchTargets('fetch(`${base}/x`)')).toEqual([{ kind: 'dynamic', text: '${base}/x' }])
     expect(fetchTargets('fetch(`/api/locations/${location.id}/ac-devices?include_disabled=1`)')).toEqual([])
     expect(fetchTargets("fetch('https://nominatim.openstreetmap.org/search?q=x')")).toEqual([])

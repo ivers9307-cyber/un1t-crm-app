@@ -12,28 +12,37 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, Clock, Copy, Check, AlertTriangle, Lock } from 'lucide-react'
+import { Check, Copy } from 'lucide-react'
+import { Button, Field, Tag } from '@/components/ui'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
+import { TEXT_LINK } from '@/components/field-classes'
+import { FULL, HINT, ON_CARD, TextField, WARN_BOX } from '@/components/staff-form/parts'
 import { tenantPlansHref } from '@/lib/tenant-wizard'
 
-// Light-theme chip recipe (bg-*-500/10 + -700 text) per the guardrails lint.
-const STATUS_CHIP = {
-  live: { label: 'Live', className: 'bg-green-500/10 text-green-700' },
-  verifying: { label: 'Verifying', className: 'bg-amber-500/10 text-amber-700' },
-  pending: { label: 'Pending', className: 'bg-amber-500/10 text-amber-700' },
-  failed: { label: 'Failed', className: 'bg-red-500/10 text-red-700' },
-  disabled: { label: 'Disabled', className: 'bg-un1t-border text-un1t-subtle' },
-  not_configured: { label: 'Not set up', className: 'bg-un1t-border text-un1t-subtle' },
+const STATUS_TAG = {
+  live: { label: 'Live', tone: 'mint' },
+  verifying: { label: 'Verifying', tone: 'apricot' },
+  pending: { label: 'Pending', tone: 'apricot' },
+  failed: { label: 'Failed', tone: 'rose' },
+  disabled: { label: 'Disabled', tone: 'neutral' },
+  not_configured: { label: 'Not set up', tone: 'neutral' },
 }
 
 function orgQuery(organizationId) {
   return organizationId ? `?organization_id=${encodeURIComponent(organizationId)}` : ''
 }
 
-function CopyButton({ value }) {
+function CopyButton({ value, what }) {
   const [copied, setCopied] = useState(false)
   return (
-    <button
+    <Button
       type="button"
+      variant="secondary"
+      size="sm"
+      icon={copied ? Check : Copy}
+      className={`shrink-0 ${ON_CARD}`}
+      aria-label={copied ? `Copied ${what}` : `Copy ${what}`}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value)
@@ -41,24 +50,9 @@ function CopyButton({ value }) {
           setTimeout(() => setCopied(false), 1500)
         } catch { /* clipboard unavailable */ }
       }}
-      className="inline-flex items-center gap-1 text-xs text-un1t-subtle hover:text-un1t-text shrink-0"
-      aria-label="Copy to clipboard"
     >
-      {copied ? <Check size={13} className="text-green-700" /> : <Copy size={13} />}
       {copied ? 'Copied' : 'Copy'}
-    </button>
-  )
-}
-
-function RecordVerifiedChip({ verified }) {
-  const chip = verified
-    ? { label: 'Verified', className: 'bg-green-500/10 text-green-700', Icon: CheckCircle2 }
-    : { label: 'Pending', className: 'bg-amber-500/10 text-amber-700', Icon: Clock }
-  const { Icon } = chip
-  return (
-    <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${chip.className}`}>
-      <Icon size={12} /> {chip.label}
-    </span>
+    </Button>
   )
 }
 
@@ -92,7 +86,7 @@ export default function EmailDomainWizard({ initialState, organizationId, featur
       setState(json.data)
       return true
     } catch {
-      setError('Network error — please try again.')
+      setError('No answer came back, so this may or may not have gone through. Everything you typed is still here. Check your connection and reload the page to see before you try again.')
       return false
     } finally {
       setBusy(false)
@@ -105,16 +99,12 @@ export default function EmailDomainWizard({ initialState, organizationId, featur
   // the tenant's). Documented in docs/architecture/INTEGRATIONS.md.
   if (!state.account_configured) {
     return (
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-6">
-        <div className="flex items-center gap-2 mb-2">
-          <AlertTriangle size={16} className="text-un1t-subtle" />
-          <h2 className="text-base font-semibold">Not available on this deployment yet</h2>
-        </div>
-        <p className="text-sm text-un1t-subtle">
-          Platform Postmark account token is not configured — ask Repset support to enable tenant sending
+      <FormSection title="Not available on this deployment yet">
+        <p className={`max-w-prose ${HINT}`}>
+          Platform Postmark account token is not configured: ask Repset support to enable tenant sending
           domains on this deployment. Nothing on your side is missing.
         </p>
-      </div>
+      </FormSection>
     )
   }
 
@@ -126,42 +116,36 @@ export default function EmailDomainWizard({ initialState, organizationId, featur
   if (!state.addon_active) {
     const plans = Array.isArray(featurePlans) ? featurePlans : []
     return (
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-6">
-        <div className="flex items-center gap-2 mb-2">
-          <Lock size={16} className="text-un1t-subtle" />
-          <h2 className="text-base font-semibold">Your own sending domain</h2>
-        </div>
-        <p className="text-sm text-un1t-subtle mb-3">
+      <FormSection title="Your own sending domain">
+        <p className={`max-w-prose ${HINT}`}>
           Send from your own verified domain (e.g. hello@mail.yourgym.com) on a dedicated Postmark
-          server — your own sender reputation, streams and analytics, separate from every other
+          server, with your own sender reputation, streams and analytics, separate from every other
           tenant.
         </p>
-        <p className="text-sm text-un1t-subtle mb-3">
-          Comes with the plan that includes email marketing — ask your account manager to pin it to one
+        <p className={`max-w-prose ${HINT}`}>
+          Comes with the plan that includes email marketing: ask your account manager to pin it to one
           of your locations. Until then your email sends from the shared platform address.
         </p>
         {plans.length > 0 && (
-          <ul className="text-sm mb-3 space-y-1">
+          <ul className="space-y-2 text-sm">
             {plans.map((p) => (
               <li key={p.id} className="flex items-center gap-2">
-                <span className="text-un1t-text font-medium">{p.name}</span>
-                <span className="text-xs bg-un1t-border text-un1t-subtle px-1.5 py-0.5 rounded">
-                  {p.kind === 'addon' ? 'add-on' : 'plan'}
-                </span>
+                <span className="font-medium text-un1t-text">{p.name}</span>
+                <Tag tone="plum">{p.kind === 'addon' ? 'add-on' : 'plan'}</Tag>
               </li>
             ))}
           </ul>
         )}
         {organizationId && (
-          <Link href={tenantPlansHref(organizationId)} className="text-sm underline">
+          <Link href={tenantPlansHref(organizationId)} className={`text-sm ${TEXT_LINK}`}>
             Pin a plan for this organisation
           </Link>
         )}
-      </div>
+      </FormSection>
     )
   }
 
-  const statusChip = STATUS_CHIP[state.status] || STATUS_CHIP.not_configured
+  const status = STATUS_TAG[state.status] || STATUS_TAG.not_configured
 
   // ── 3. Enter domain (not yet provisioned) ──────────────────────────
   // Also when a server exists but no domain was ever attached (a first
@@ -171,13 +155,10 @@ export default function EmailDomainWizard({ initialState, organizationId, featur
   const noDomainYet = state.status === 'not_configured' || !state.sending_domain
   if (noDomainYet) {
     return (
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-6">
-        <h2 className="text-base font-semibold mb-1">Set up your sending domain</h2>
-        <p className="text-sm text-un1t-subtle mb-4">
-          Enter a subdomain you control (a subdomain like <code className="text-un1t-text">mail.yourgym.com</code>{' '}
-          is recommended so it can&apos;t clash with your website records). We&apos;ll create your dedicated
-          mail server and give you the DNS records to add.
-        </p>
+      <FormSection
+        title="Set up your sending domain"
+        hint={<>Enter a subdomain you control, like <code className="text-un1t-text">mail.yourgym.com</code>, so it can&apos;t clash with your website records. We&apos;ll create your dedicated mail server and give you the DNS records to add.</>}
+      >
         <form
           onSubmit={async (e) => {
             e.preventDefault()
@@ -187,64 +168,30 @@ export default function EmailDomainWizard({ initialState, organizationId, featur
               from_name: fromName.trim() || undefined,
             })
           }}
-          className="space-y-4 max-w-lg"
+          className="max-w-lg space-y-4"
         >
-          <label className="block text-sm">
-            <span className="text-un1t-subtle">Sending domain</span>
-            <input
-              type="text"
-              value={domain}
-              onChange={(e) => setDomain(e.target.value)}
-              placeholder="mail.yourgym.com"
-              className="mt-1 w-full bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm"
-              required
-            />
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <label className="block text-sm">
-              <span className="text-un1t-subtle">From address (local part)</span>
-              <input
-                type="text"
-                value={fromLocal}
-                onChange={(e) => setFromLocal(e.target.value)}
-                placeholder="hello"
-                className="mt-1 w-full bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="text-un1t-subtle">From name (optional)</span>
-              <input
-                type="text"
-                value={fromName}
-                onChange={(e) => setFromName(e.target.value)}
-                placeholder="Your Gym"
-                className="mt-1 w-full bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm"
-              />
-            </label>
+          <TextField id="domain-name" label="Sending domain" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="mail.yourgym.com" required />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="domain-from-local" label="From address (the part before the @)">
+              {(control) => <input {...control} type="text" value={fromLocal} onChange={(e) => setFromLocal(e.target.value)} placeholder="hello" className={FULL} />}
+            </Field>
+            <Field id="domain-from-name" label="From name (optional)">
+              {(control) => <input {...control} type="text" value={fromName} onChange={(e) => setFromName(e.target.value)} placeholder="Your Gym" className={FULL} />}
+            </Field>
           </div>
           {domain.trim() && (
-            <p className="text-xs text-un1t-subtle">
+            <p className={`break-words ${HINT}`}>
               Mail will send from{' '}
               <code className="text-un1t-text">{(fromLocal.trim() || 'hello')}@{domain.trim()}</code>.
             </p>
           )}
           {!error && state.status !== 'not_configured' && state.last_error && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3">
-              The last attempt did not finish: {state.last_error} Enter the domain again to retry.
-            </div>
+            <NoteStrip>The last attempt did not finish: {state.last_error} Enter the domain again to retry.</NoteStrip>
           )}
-          {error && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3">{error}</div>
-          )}
-          <button
-            type="submit"
-            disabled={busy || !domain.trim()}
-            className="bg-un1t-text text-un1t-bg px-4 py-2 rounded-lg text-sm font-medium hover:bg-un1t-accent transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {busy ? 'Creating…' : 'Create sending domain'}
-          </button>
+          {error && <NoteStrip>{error}</NoteStrip>}
+          <Button type="submit" loading={busy} disabled={!domain.trim()} className="max-md:min-h-[44px]">Create sending domain</Button>
         </form>
-      </div>
+      </FormSection>
     )
   }
 
@@ -252,97 +199,60 @@ export default function EmailDomainWizard({ initialState, organizationId, featur
   const isLive = state.status === 'live'
 
   return (
-    <div className="space-y-4">
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5">
-        <div className="flex items-center justify-between flex-wrap gap-2 mb-1">
-          <div>
-            <div className="text-xs text-un1t-subtle uppercase tracking-wide mb-0.5">Sending domain</div>
-            <div className="text-lg font-semibold">{state.sending_domain}</div>
-          </div>
-          <span className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${statusChip.className}`}>
-            {statusChip.label}
-          </span>
-        </div>
+    <div className="space-y-5">
+      <FormSection title={<span className="break-all">{state.sending_domain}</span>} action={<Tag tone={status.tone}>{status.label}</Tag>}>
         {state.from_email && (
-          <p className="text-sm text-un1t-subtle">
+          <p className={`break-words ${HINT}`}>
             From <code className="text-un1t-text">{state.from_name ? `${state.from_name} <${state.from_email}>` : state.from_email}</code>
           </p>
         )}
-        {state.last_error && (
-          <div className="mt-3 bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3 flex items-start gap-2">
-            <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-            <span>{state.last_error}</span>
-          </div>
-        )}
-      </div>
-
-      {isLive ? (
-        <div className="bg-green-500/10 border border-green-500/30 text-green-700 text-sm rounded-lg p-4 flex items-start gap-2">
-          <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
-          <span>
+        {state.last_error && <NoteStrip>{state.last_error}</NoteStrip>}
+        {isLive ? (
+          <p className="rounded-lg bg-tone-mint px-3 py-2 text-sm text-tone-mint-ink">
             Your domain is verified and live. All of your organisation&apos;s email now sends from
             your own domain on your dedicated mail server.
-          </span>
-        </div>
-      ) : (
-        <div className="bg-amber-500/10 border border-amber-500/30 text-amber-700 text-sm rounded-lg p-4">
-          Add these records to your domain&apos;s DNS at your registrar, then click Verify. It can take
-          a few minutes (occasionally up to an hour) for DNS changes to propagate. Your mail keeps
-          sending from the shared domain until this one is verified.
-        </div>
-      )}
+          </p>
+        ) : (
+          <p className={WARN_BOX}>
+            Add these records to your domain&apos;s DNS at your registrar, then click Verify. DNS changes
+            take a few minutes to spread, occasionally up to an hour. Your mail keeps sending from the
+            shared domain until this one is verified.
+          </p>
+        )}
+      </FormSection>
 
-      {/* DNS records */}
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-        <div className="text-sm font-medium mb-3">DNS records</div>
-        <div className="space-y-3">
-          {(state.records || []).map((rec) => (
-            <div key={rec.purpose} className="border border-un1t-border rounded-lg p-3">
-              <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium">{rec.purpose}</span>
-                  <span className="text-xs bg-un1t-border text-un1t-subtle px-1.5 py-0.5 rounded">{rec.type}</span>
+      <FormSection title="DNS records">
+        <div className="divide-y divide-un1t-border border-t border-un1t-border">
+          {(state.records || []).map((rec) => {
+            const verified = rec.purpose === 'DKIM' ? state.dkim_verified : state.return_path_verified
+            return (
+              <div key={rec.purpose} className="space-y-3 py-4 last:pb-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold text-un1t-text">{rec.purpose}</h3>
+                  <Tag tone="neutral">{rec.type}</Tag>
+                  <span className="ml-auto"><Tag tone={verified ? 'mint' : 'apricot'}>{verified ? 'Verified' : 'Pending'}</Tag></span>
                 </div>
-                <RecordVerifiedChip
-                  verified={rec.purpose === 'DKIM' ? state.dkim_verified : state.return_path_verified}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs text-un1t-subtle">Name / host</div>
-                    <code className="text-xs text-un1t-text break-all">{rec.name}</code>
+                {[['Name / host', rec.name, 'name'], ['Value', rec.value, 'value']].map(([label, value, what]) => (
+                  <div key={what} className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className={HINT}>{label}</p>
+                      <code className="break-all text-sm text-un1t-text">{value}</code>
+                    </div>
+                    <CopyButton value={value} what={`the ${rec.purpose} ${what}`} />
                   </div>
-                  <CopyButton value={rec.name} />
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs text-un1t-subtle">Value</div>
-                    <code className="text-xs text-un1t-text break-all">{rec.value}</code>
-                  </div>
-                  <CopyButton value={rec.value} />
-                </div>
+                ))}
               </div>
-            </div>
-          ))}
-          {(!state.records || state.records.length === 0) && (
-            <p className="text-xs text-un1t-subtle">No DNS records to show yet.</p>
-          )}
+            )
+          })}
+          {(!state.records || state.records.length === 0) && <p className={`pt-4 ${HINT}`}>No DNS records to show yet.</p>}
         </div>
-      </div>
+      </FormSection>
 
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3">{error}</div>
-      )}
+      {error && <NoteStrip>{error}</NoteStrip>}
 
-      <button
-        type="button"
-        onClick={() => post(`/api/settings/email-domain/verify`)}
-        disabled={busy}
-        className="bg-un1t-text text-un1t-bg px-4 py-2 rounded-lg text-sm font-medium hover:bg-un1t-accent transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {busy ? 'Checking…' : isLive ? 'Re-check DNS' : 'Verify'}
-      </button>
+      <Button type="button" onClick={() => post(`/api/settings/email-domain/verify`)} loading={busy} className="max-md:min-h-[44px]">
+        {isLive ? 'Re-check DNS' : 'Verify'}
+      </Button>
     </div>
   )
 }

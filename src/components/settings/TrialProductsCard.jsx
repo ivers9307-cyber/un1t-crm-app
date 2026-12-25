@@ -1,20 +1,20 @@
 'use client'
 
 // TRIALPRODUCTS.2 — which products are TRIALS at this studio (Settings →
-// Locations → <name> → Details, below the Programmes board rules). An owner
+// Locations → <name> → Trials and leads). An owner
 // ticks Glofox memberships (or single plans of one) or un1t.online products;
 // the morning sales brief flags anyone who buys one while the trial lasts.
 // Reads + writes via /api/locations/[id]/trial-products
 // (locations.settings.trial_products). Read-only for anyone the route would
 // refuse: the GET says who may edit (can_edit), as on ProgrammeBoardRulesCard.
 
-import { useEffect, useMemo, useState } from 'react'
-import { Check, AlertTriangle } from 'lucide-react'
-import { Button, Card, Field, Loading } from '@/components/ui'
+import { useMemo, useState } from 'react'
+import { Button, Field, Tag } from '@/components/ui'
 import { trialProductKey, MAX_TRIAL_PRODUCTS, TRIAL_DAYS_MIN, TRIAL_DAYS_MAX } from '@/lib/trial-products-shape'
-
-const LOAD_FAILED = 'Could not load the trial products'
-const SAVE_FAILED = 'Could not save'
+import { INPUT } from '../field-classes'
+import { HINT, ON_CARD } from '../staff-form/parts'
+import { Problem, SaveRow, SettingSection } from '../location-settings/parts'
+import { sendSave, useSavedFlash, useStored } from '../location-settings/save'
 
 // The Days box holds text; empty means "use the platform's own expiry".
 const daysText = (days) => (days == null ? '' : String(days))
@@ -66,14 +66,13 @@ const snapshot = (entries) => JSON.stringify(
 )
 
 export default function TrialProductsCard({ locationId }) {
-  const [loading, setLoading] = useState(true)
   const [platform, setPlatform] = useState(null)
   const [options, setOptions] = useState([])
   const [canEdit, setCanEdit] = useState(false)
   const [entries, setEntries] = useState({})
   const [saved, setSaved] = useState('[]')
   const [saving, setSaving] = useState(false)
-  const [savedFlash, setSavedFlash] = useState(false)
+  const [savedFlash, flashSaved] = useSavedFlash()
   const [error, setError] = useState(null)
 
   function apply(data) {
@@ -85,20 +84,7 @@ export default function TrialProductsCard({ locationId }) {
     setSaved(snapshot(next))
   }
 
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    fetch(`/api/locations/${locationId}/trial-products`)
-      .then((r) => r.json())
-      .then((j) => {
-        if (cancelled) return
-        if (!j?.success) { setError(j?.error || LOAD_FAILED); return }
-        apply(j.data)
-      })
-      .catch((e) => { if (!cancelled) setError(e?.message || LOAD_FAILED) })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
-  }, [locationId])
+  const [state, reload, reason] = useStored(`/api/locations/${locationId}/trial-products`, apply)
 
   const groups = useMemo(() => toGroups(options, platform), [options, platform])
   const optionKeys = useMemo(() => new Set(groups.flatMap((g) => [g.head, ...g.plans]).filter(Boolean).map((r) => r.key)), [groups])
@@ -131,22 +117,11 @@ export default function TrialProductsCard({ locationId }) {
   async function save() {
     if (invalidDays || tooMany) return
     setSaving(true); setError(null)
-    try {
-      const res = await fetch(`/api/locations/${locationId}/trial-products`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ products }),
-      })
-      const j = await res.json()
-      if (!j?.success) { setError(j?.error || SAVE_FAILED); return }
-      apply(j.data)
-      setSavedFlash(true)
-      setTimeout(() => setSavedFlash(false), 2000)
-    } catch (e) {
-      setError(e?.message || SAVE_FAILED)
-    } finally {
-      setSaving(false)
-    }
+    const { data, error: problem } = await sendSave(`/api/locations/${locationId}/trial-products`, { products })
+    setSaving(false)
+    if (problem) { setError(problem); return }
+    apply(data)
+    flashSaved()
   }
 
   // One tick row; `covered` is a plan under a membership ticked as a whole.
@@ -157,22 +132,22 @@ export default function TrialProductsCard({ locationId }) {
     const bad = ticked && !daysValid(entry.days)
     return (
       <li key={row.key} className={indent ? 'ml-7' : undefined}>
-        <div className="flex items-start gap-2">
+        <div className="flex items-start gap-3">
           <input
             id={boxId}
             type="checkbox"
             checked={ticked || covered}
             disabled={locked || covered}
             onChange={() => toggle(row, group)}
-            className="mt-1 h-4 w-4 rounded border-un1t-border text-un1t-accent disabled:opacity-60"
+            className="mt-3 h-5 w-5 shrink-0 accent-un1t-accent disabled:opacity-60 md:mt-2"
           />
-          <label htmlFor={boxId} className="min-w-0 text-sm text-un1t-text">
+          <label htmlFor={boxId} className="flex min-h-[44px] min-w-0 flex-1 flex-wrap items-center gap-x-2 text-sm font-medium text-un1t-text md:min-h-[36px]">
             {row.name}
-            {row.detail ? <span className="ml-2 text-xs text-un1t-subtle">{row.detail}</span> : null}
+            {row.detail ? <span className="font-normal text-un1t-subtle">{row.detail}</span> : null}
           </label>
         </div>
         {ticked && !covered && (
-          <div className="ml-6 mt-2 max-w-xs">
+          <div className="mb-3 ml-8 mt-1 max-w-sm">
             <Field
               id={`trial-days-${row.key}`}
               label="Days"
@@ -190,16 +165,16 @@ export default function TrialProductsCard({ locationId }) {
                   value={entry.days}
                   disabled={locked}
                   onChange={(e) => setDays(row.key, e.target.value)}
-                  className="block w-28 rounded-lg border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text disabled:opacity-60"
+                  className={`${INPUT} block w-28`}
                 />
               )}
             </Field>
             {row.platform_days != null && (
-              <p className="mt-1 text-xs text-un1t-subtle">Platform: {row.platform_days} days</p>
+              <p className={`mt-1 ${HINT}`}>Platform: {row.platform_days} days</p>
             )}
             {/* No length from the platform and none typed: the brief cannot read this trial's end. */}
             {row.platform_days == null && String(entry.days ?? '').trim() === '' && (
-              <p className="mt-1 text-xs text-amber-700">
+              <p className="mt-1 text-sm text-tone-apricot-ink">
                 No length on the platform: type the days, or the end date will read unknown.
               </p>
             )}
@@ -210,83 +185,54 @@ export default function TrialProductsCard({ locationId }) {
   }
 
   return (
-    <Card title="Trial products">
-      <p className="text-sm text-un1t-subtle">
-        Tick the products that are trials at this studio. Anyone who buys one is flagged on the morning sales brief while the trial lasts, however it was sold.
-      </p>
+    <SettingSection
+      title="Trial products"
+      hint="Tick the products that are trials at this studio. Anyone who buys one is flagged on the morning sales brief while the trial lasts, however it was sold."
+      state={state} what="the trial products" onRetry={reload} reason={reason}
+    >
+      {platform === null && <p className={HINT}>This studio has no membership platform connected.</p>}
+      {platform !== null && groups.length === 0 && <p className={HINT}>No products found for this studio yet.</p>}
 
-      {loading ? (
-        <Loading inline size="sm" className="mt-4 text-un1t-subtle" />
-      ) : (
-        <div className="mt-4 space-y-4">
-          {platform === null && !error && (
-            <p className="text-sm text-un1t-subtle">This studio has no membership platform connected.</p>
-          )}
-          {platform !== null && groups.length === 0 && (
-            <p className="text-sm text-un1t-subtle">No products found for this studio yet.</p>
-          )}
+      {groups.length > 0 && (
+        <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+          {groups.map((group) => {
+            const whole = Boolean(group.head && entries[group.head.key])
+            return (
+              <li key={group.product_id} className="py-1.5">
+                <ul>
+                  {group.head && renderRow(group.head, group)}
+                  {group.plans.map((plan) => renderRow(plan, group, { indent: Boolean(group.head), covered: whole }))}
+                </ul>
+              </li>
+            )
+          })}
+        </ul>
+      )}
 
-          {groups.length > 0 && (
-            <ul className="space-y-3">
-              {groups.map((group) => {
-                const whole = Boolean(group.head && entries[group.head.key])
-                return (
-                  <li key={group.product_id}>
-                    <ul className="space-y-2">
-                      {group.head && renderRow(group.head, group)}
-                      {group.plans.map((plan) => renderRow(plan, group, { indent: Boolean(group.head), covered: whole }))}
-                    </ul>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-
-          {stale.length > 0 && (
-            <ul className="space-y-2">
-              {stale.map(([key, entry]) => (
-                <li key={key} className="flex flex-wrap items-center gap-3 rounded-lg border border-un1t-border bg-un1t-bg px-3 py-2">
-                  <span className="min-w-0 break-all text-sm text-un1t-text">
-                    {entry.plan_code ? `${entry.product_id} (plan ${entry.plan_code})` : entry.product_id}
-                  </span>
-                  <span className="rounded bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700">No longer on the platform</span>
-                  {canEdit && (
-                    <Button type="button" variant="secondary" size="sm" disabled={saving} onClick={() => remove(key)}>
-                      Remove
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {platform !== null && (
-            <p className="text-xs text-un1t-subtle">Trials sold through a trial landing page count without being ticked.</p>
-          )}
-
-          {(canEdit || savedFlash) && (
-            <div className="flex items-center gap-3">
+      {stale.length > 0 && (
+        <ul className="divide-y divide-un1t-border">
+          {stale.map(([key, entry]) => (
+            <li key={key} className="flex flex-wrap items-center gap-3 py-2">
+              <span className="min-w-0 break-all text-sm text-un1t-text">
+                {entry.plan_code ? `${entry.product_id} (plan ${entry.plan_code})` : entry.product_id}
+              </span>
+              <Tag tone="apricot">No longer on the platform</Tag>
               {canEdit && (
-                <Button type="button" onClick={save} loading={saving} disabled={!dirty || invalidDays || tooMany}>
-                  Save trial products
+                <Button type="button" variant="secondary" size="sm" className={ON_CARD} disabled={saving} onClick={() => remove(key)}>
+                  Remove
                 </Button>
               )}
-              {savedFlash && (
-                <span className="flex items-center gap-1 text-sm text-green-700" role="status">
-                  <Check className="h-4 w-4" aria-hidden="true" /> Saved.
-                </span>
-              )}
-            </div>
-          )}
-        </div>
+            </li>
+          ))}
+        </ul>
       )}
 
-      {tooMany && <p className="mt-2 text-sm text-red-700">At most {MAX_TRIAL_PRODUCTS} trial products.</p>}
-      {error && (
-        <p className="mt-2 flex items-center gap-1 text-sm text-red-700" role="alert">
-          <AlertTriangle className="h-4 w-4" aria-hidden="true" /> {error}
-        </p>
-      )}
-    </Card>
+      {platform !== null && <p className={HINT}>Trials sold through a trial landing page count without being ticked.</p>}
+      {tooMany && <Problem>At most {MAX_TRIAL_PRODUCTS} trial products.</Problem>}
+      <SaveRow
+        canEdit={canEdit} label="Save trial products" error={error} saving={saving} saved={savedFlash} savedText="Saved."
+        disabled={!dirty || invalidDays || tooMany} onSave={save}
+      />
+    </SettingSection>
   )
 }
