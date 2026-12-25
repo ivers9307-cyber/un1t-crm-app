@@ -2,7 +2,7 @@
 //
 // Thin presentational shell over buttonClasses() (see styles.js, where
 // the variant/size logic is unit-tested). Replaces the per-feature
-// *Button.jsx wrappers (CloneSequenceButton, DeleteTemplateButton, …)
+// *Button.jsx wrappers (CloneSequenceButton, …)
 // which each re-implemented spinner + disabled + colour handling.
 //
 // No 'use client' directive: this component has no hooks/state, so it

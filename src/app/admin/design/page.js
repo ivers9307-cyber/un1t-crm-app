@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { readPersonalLook, resolveLook } from '@/lib/staff-look'
+import { excludeNonPeople } from '@/lib/staff-tombstone'
 import DesignSamples from '@/components/design/DesignSamples'
 import LookSwitch from '@/components/design/LookSwitch'
 
@@ -14,9 +15,10 @@ export default async function DesignPage() {
   if (!user || user.profileRole !== 'master') redirect('/')
 
   const db = createServerClient()
-  const [personal, { data: organizations, error }] = await Promise.all([
+  const [personal, { data: organizations, error }, { data: people, error: peopleError }] = await Promise.all([
     readPersonalLook(db, user.id),
     db.from('organizations').select('id, name, staff_look').eq('active', true).order('name'),
+    excludeNonPeople(db.from('profiles').select('id, full_name, email, staff_look')).eq('active', true).order('full_name'),
   ])
 
   return (
@@ -25,6 +27,7 @@ export default async function DesignPage() {
         personal={personal}
         look={resolveLook({ personal, organization: user.activeOrganization?.staff_look })}
         organizations={error ? null : organizations}
+        people={peopleError ? null : people.filter((p) => p.id !== user.id)}
         viewingAs={!!user.impersonatingFrom}
       />
       <DesignSamples />
