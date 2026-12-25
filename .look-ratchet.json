@@ -1,9 +1,9 @@
 {
   "totals": {
-    "colours": 234,
+    "colours": 188,
     "tinyText": 9,
     "buttons": 402,
-    "tables": 21,
+    "tables": 18,
     "browserDialogs": 1,
     "overlays": 5
   },
@@ -181,15 +181,7 @@
     "src/components/inbox/WAComposer.jsx": {"buttons":2},
     "src/components/inbox/WAMessageBubble.jsx": {"buttons":1},
     "src/components/inbox/WATemplatePicker.jsx": {"buttons":1},
-    "src/components/incentives/DebtPanel.jsx": {"colours":14},
-    "src/components/incentives/EnterFigures.jsx": {"colours":1},
-    "src/components/incentives/IncentivePlansAdmin.jsx": {"colours":3,"tables":1},
-    "src/components/incentives/InputForms.jsx": {"colours":4},
     "src/components/incentives/KpiTable.jsx": {"tables":1},
-    "src/components/incentives/PlanList.jsx": {"tables":1},
-    "src/components/incentives/PlanView.jsx": {"colours":8},
-    "src/components/incentives/QuarterList.jsx": {"colours":6,"tables":1},
-    "src/components/incentives/format.js": {"colours":10},
     "src/components/invoices/InboxList.jsx": {"buttons":1},
     "src/components/invoices/InboxToolbar.jsx": {"buttons":1},
     "src/components/invoices/XeroAccountPicker.jsx": {"buttons":2},

@@ -46,11 +46,11 @@ export const isEnteredKpi = (key) => ENTERED_KPIS.has(key)
  *   `passFail` is the older name for `entered`.
  */
 export function kpiStatus(level, { entered = false, passFail = false } = {}) {
-  if (level === 'target' || level === 'stretch') return { words: 'On target', Icon: CheckCircle2, tone: 'bg-green-500/10 text-green-700' }
-  if (level === 'threshold') return { words: 'Earning half', Icon: TrendingUp, tone: 'bg-amber-500/10 text-amber-700' }
-  if (level === 'none') return { words: 'Below threshold', Icon: MinusCircle, tone: 'bg-red-500/10 text-red-700' }
-  if (entered || passFail) return { words: AWAITING, Icon: Hourglass, tone: 'bg-blue-500/10 text-blue-700' }
-  return { words: NOT_TRACKED, Icon: HelpCircle, tone: 'bg-gray-500/10 text-gray-700' }
+  if (level === 'target' || level === 'stretch') return { words: 'On target', Icon: CheckCircle2, tone: 'mint' }
+  if (level === 'threshold') return { words: 'Earning half', Icon: TrendingUp, tone: 'apricot' }
+  if (level === 'none') return { words: 'Below threshold', Icon: MinusCircle, tone: 'rose' }
+  if (entered || passFail) return { words: AWAITING, Icon: Hourglass, tone: 'plum' }
+  return { words: NOT_TRACKED, Icon: HelpCircle, tone: 'neutral' }
 }
 
 export { CircleDot }

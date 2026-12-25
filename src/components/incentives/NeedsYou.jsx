@@ -1,27 +1,46 @@
 // INCPLAN.2 — the admin's to-do list of figures that are due and not yet entered. Each row links to
 // the plan page's entry panel. A failed read says so: it never reads "Nothing needs you".
 import Link from 'next/link'
+import { ChevronDown } from 'lucide-react'
+import NoteStrip from '@/components/NoteStrip'
+import { dayLabel } from './format'
+import { NAME_LINK, PlanSection } from './parts'
+
+const dueSince = (day) => (/^\d{4}-\d{2}-\d{2}/.test(String(day)) ? dayLabel(day) : day)
 
 export const entryHref = (item) => `/dashboard/plan/${item.plan_id}#enter-${item.kind}-${item.period}`
 
+/** How many show before the rest fold away, so a long list never buries what is under it. */
+const SHOWN = 8
+const LIST = 'divide-y divide-un1t-border border-un1t-border'
+
+const Row = ({ item }) => (
+  <li className="flex flex-wrap items-center justify-between gap-x-4 py-1.5 text-sm">
+    <Link href={entryHref(item)} className={`inline-flex min-h-[44px] min-w-0 items-center md:min-h-[32px] ${NAME_LINK}`}>{item.label}</Link>
+    <span className="text-un1t-subtle">Due since {dueSince(item.due_since)}</span>
+  </li>
+)
+const rowKey = (item) => `${item.plan_id}|${item.kind}|${item.location_id ?? ''}|${item.period}`
+
 export default function NeedsYou({ items = [], error = false }) {
+  const rest = items.slice(SHOWN)
   return (
-    <section aria-labelledby="needs-you-heading" className="rounded-xl border border-un1t-border bg-white p-4">
-      <h2 id="needs-you-heading" className="text-sm font-semibold text-un1t-text">Needs you</h2>
+    <PlanSection as="h2" id="needs-you-heading" title="Needs you" note={!error && items.length > 0 ? `${items.length} to enter` : null}>
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-un1t-subtle">We could not check what needs you just now. Reload to try again.</p>
+        <NoteStrip>We could not check what needs you just now. Reload to try again.</NoteStrip>
       ) : items.length === 0 ? (
-        <p className="mt-2 text-sm text-un1t-subtle">Nothing needs you</p>
+        <p className="text-sm text-un1t-subtle">Nothing needs you</p>
       ) : (
-        <ul className="mt-2 divide-y divide-un1t-border">
-          {items.map((item) => (
-            <li key={`${item.plan_id}|${item.kind}|${item.location_id ?? ''}|${item.period}`} className="flex items-baseline justify-between gap-3 py-2 text-sm">
-              <Link href={entryHref(item)} className="underline underline-offset-2 text-un1t-text">{item.label}</Link>
-              <span className="shrink-0 text-xs text-un1t-subtle">Due since {item.due_since}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className={`${LIST} border-y`}>{items.slice(0, SHOWN).map((item) => <Row key={rowKey(item)} item={item} />)}</ul>
+          {rest.length > 0 && (
+            <details className="group">
+              <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1 text-sm font-semibold text-un1t-accent">{rest.length} more <ChevronDown className="h-4 w-4 group-open:rotate-180" aria-hidden="true" /></summary>
+              <ul className={`${LIST} border-y`}>{rest.map((item) => <Row key={rowKey(item)} item={item} />)}</ul>
+            </details>
+          )}
+        </>
       )}
-    </section>
+    </PlanSection>
   )
 }

@@ -3,31 +3,24 @@
 // admin confirms it with the three conditions met. The base rise starts the month after it was
 // delivered. Figures that could not be read are said so: never "not delivered" or a zero.
 import { CheckCircle2, Hourglass, CircleDashed, HelpCircle } from 'lucide-react'
+import { Tag } from '@/components/ui'
+import { PlanSection } from './parts'
 import { euro, dayLabel, monthLabel, nextMonth, NOT_KNOWN } from './format'
 
 const NOT_READ = 'Could not be read just now'
 const STEP = 0.1 // shared/incentive-scoring.js DEBT_STEP
 
-function Chip({ Icon, tone, children }) {
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-      {children}
-    </span>
-  )
-}
-
 const MILESTONE_STATES = {
-  confirmed: { Icon: CheckCircle2, tone: 'bg-green-500/10 text-green-700', words: 'Confirmed' },
-  reached: { Icon: Hourglass, tone: 'bg-blue-500/10 text-blue-700', words: 'Reached, awaiting confirmation' },
-  not_yet: { Icon: CircleDashed, tone: 'bg-gray-500/10 text-gray-700', words: 'Not yet' },
+  confirmed: { Icon: CheckCircle2, tone: 'mint', words: 'Confirmed' },
+  reached: { Icon: Hourglass, tone: 'plum', words: 'Reached, awaiting confirmation' },
+  not_yet: { Icon: CircleDashed, tone: 'neutral', words: 'Not yet' },
 }
 
 function Row({ label, children }) {
   return (
     <div>
-      <dt className="text-xs uppercase tracking-wide text-un1t-subtle">{label}</dt>
-      <dd className="mt-0.5 text-sm text-un1t-text">{children}</dd>
+      <dt className="text-sm text-un1t-subtle">{label}</dt>
+      <dd className="mt-0.5 text-base font-semibold text-un1t-text">{children}</dd>
     </div>
   )
 }
@@ -37,7 +30,7 @@ function Debt({ terms, debt }) {
   if (!debt || debt.unreadable) {
     return (
       <p className="text-sm text-un1t-subtle">
-        <Chip Icon={HelpCircle} tone="bg-gray-500/10 text-gray-700">{NOT_READ}</Chip>
+        <Tag icon={HelpCircle} tone="neutral">{NOT_READ}</Tag>
         <span className="ml-2">The debt figures could not be read just now.</span>
       </p>
     )
@@ -47,21 +40,21 @@ function Debt({ terms, debt }) {
   const reached = new Set(debt.reached || [])
   const opening = euro(debt.opening)
   return (
-    <div className="space-y-3">
+    <div className="space-y-5">
       <dl className="grid gap-3 sm:grid-cols-3">
         <Row label="Opening balance">{opening ?? 'Not entered yet'}</Row>
         <Row label="Latest balance">{latest ? `${euro(latest.amount)} on ${dayLabel(latest.day)}` : 'Not entered yet'}</Row>
         <Row label="Earned from milestones">{euro(debt.earned) ?? NOT_KNOWN}</Row>
       </dl>
-      <ol className="space-y-1">
+      <ol className="divide-y divide-un1t-border border-y border-un1t-border">
         {Array.from({ length: count }, (_, i) => i + 1).map((n) => {
           const state = MILESTONE_STATES[confirmed.has(n) ? 'confirmed' : reached.has(n) ? 'reached' : 'not_yet']
           const bar = typeof debt.opening === 'number' ? euro(debt.opening * (1 - n * STEP)) : null
           return (
-            <li key={n} className="flex flex-wrap items-center gap-2 text-sm text-un1t-text">
-              <span className="font-medium">Milestone {n}</span>
-              <span className="text-un1t-subtle">{bar ? `balance at or below ${bar}` : `${n * 10}% below the opening balance`}</span>
-              <Chip Icon={state.Icon} tone={state.tone}>{state.words}</Chip>
+            <li key={n} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm text-un1t-text green:text-[15px]">
+              <span className="font-medium max-md:flex-1">Milestone {n}</span>
+              <span className="min-w-0 text-un1t-subtle max-md:order-last max-md:w-full md:flex-1">{bar ? `balance at or below ${bar}` : `${n * 10}% below the opening balance`}</span>
+              <Tag icon={state.Icon} tone={state.tone}>{state.words}</Tag>
             </li>
           )
         })}
@@ -80,15 +73,15 @@ function Debt({ terms, debt }) {
 
 function BaseRise({ rise, baseRise, inputsUnreadable }) {
   let status
-  if (inputsUnreadable) status = <Chip Icon={HelpCircle} tone="bg-gray-500/10 text-gray-700">{NOT_READ}</Chip>
+  if (inputsUnreadable) status = <Tag icon={HelpCircle} tone="neutral">{NOT_READ}</Tag>
   else if (baseRise?.delivered_on) {
     status = (
       <span className="inline-flex flex-wrap items-center gap-2">
-        <Chip Icon={CheckCircle2} tone="bg-green-500/10 text-green-700">Delivered {dayLabel(baseRise.delivered_on)}</Chip>
+        <Tag icon={CheckCircle2} tone="mint">Delivered {dayLabel(baseRise.delivered_on)}</Tag>
         <span>The raise starts in {monthLabel(nextMonth(baseRise.delivered_on))}.</span>
       </span>
     )
-  } else status = <Chip Icon={CircleDashed} tone="bg-gray-500/10 text-gray-700">Not delivered yet</Chip>
+  } else status = <Tag icon={CircleDashed} tone="neutral">Not delivered yet</Tag>
   return (
     <dl className="grid gap-3 sm:grid-cols-2">
       <Row label="Base rise condition">{rise.condition}</Row>
@@ -107,12 +100,11 @@ function BaseRise({ rise, baseRise, inputsUnreadable }) {
 export default function DebtPanel({ terms, debt, baseRise, inputsUnreadable }) {
   if (!terms?.debt && !terms?.base_rise) return null
   return (
-    <section aria-labelledby="debt-heading" className="space-y-4 rounded-xl border border-un1t-border bg-white p-4">
-      <h3 id="debt-heading" className="text-sm font-semibold text-un1t-text">
-        {terms.debt ? 'Debt milestones and base rise' : 'Base rise'}
-      </h3>
-      {terms.debt && <Debt terms={terms} debt={debt} />}
-      {terms.base_rise && <BaseRise rise={terms.base_rise} baseRise={baseRise} inputsUnreadable={inputsUnreadable} />}
-    </section>
+    <PlanSection id="debt-heading" title={terms.debt ? 'Debt milestones and base rise' : 'Base rise'}>
+      <div className="space-y-5">
+        {terms.debt && <Debt terms={terms} debt={debt} />}
+        {terms.base_rise && <BaseRise rise={terms.base_rise} baseRise={baseRise} inputsUnreadable={inputsUnreadable} />}
+      </div>
+    </PlanSection>
   )
 }

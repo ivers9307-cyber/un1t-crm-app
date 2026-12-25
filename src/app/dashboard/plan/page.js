@@ -11,6 +11,7 @@ import { logError } from '@/lib/log'
 import { loadPlanList } from '@/lib/incentive-plan-detail'
 import { isOrgAdminSomewhere } from '@/lib/org-admin'
 import { EmptyState } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
 import PlanList from '@/components/incentives/PlanList'
 import NeedsYou from '@/components/incentives/NeedsYou'
 
@@ -38,12 +39,12 @@ export default async function PlanIndexPage() {
     }
   }
   return (
-    <div className="space-y-4">
+    <div className="space-y-8">
       {(needs || needsFailed) && <NeedsYou items={needs || []} error={needsFailed} />}
       <PlanList rows={rows} />
       {isOrgAdminSomewhere(user) && (
         <p className="text-sm text-un1t-subtle">
-          Add a plan, change its terms or end it in <Link href="/settings/incentive-plans" className="underline">settings</Link>.
+          Add a plan, change its terms or end it in <Link href="/settings/incentive-plans" className={`relative max-md:after:absolute max-md:after:-inset-x-2 max-md:after:-inset-y-3.5 max-md:after:content-[''] ${TEXT_LINK}`}>settings</Link>.
         </p>
       )}
     </div>

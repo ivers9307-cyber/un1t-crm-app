@@ -25,6 +25,14 @@ describe('NeedsYou', () => {
     expect(screen.queryByText('Nothing needs you')).toBeNull()
   })
 
+  it('counts every item and folds away what is past the first eight', () => {
+    render(<NeedsYou items={Array.from({ length: 10 }, (_, i) => item({ period: `2027-${String(i + 1).padStart(2, '0')}`, label: `Item ${i + 1}` }))} />)
+    expect(screen.getByText('10 to enter')).toBeTruthy()
+    const fold = screen.getByText('2 more').closest('details')
+    expect(fold.querySelectorAll('a')).toHaveLength(2)
+    expect(document.querySelectorAll('a')).toHaveLength(10)
+  })
+
   it('says when it could not check, never "Nothing needs you"', () => {
     render(<NeedsYou items={[]} error />)
     expect(screen.getByText(/could not check/i)).toBeTruthy()

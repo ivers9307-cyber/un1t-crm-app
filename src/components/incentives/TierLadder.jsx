@@ -1,5 +1,6 @@
 // INCPLAN.1 — the tier ladder: Base, Tier 1..3 with the one being paid outlined, and one native
 // <progress> per studio (it has the progressbar role built in) toward the next tier's count.
+import { PlanSection } from './parts'
 import { NOT_TRACKED } from './format'
 
 /** The next tier a studio has not reached, from its count; null when it is at the top. */
@@ -48,18 +49,15 @@ export default function TierLadder({ terms, studios, counts, paidTier }) {
   const tiers = [...terms.tiers].sort((a, b) => a.tier - b.tier)
   const topFor = (id) => Math.max(...tiers.map((t) => t.thresholds?.[id] ?? 0), 1)
   return (
-    <section aria-labelledby="tier-ladder-heading" className="rounded-xl border border-un1t-border bg-white p-4">
-      <h3 id="tier-ladder-heading" className="mb-3 text-sm font-semibold text-un1t-text">
-        Members for each tier <span className="font-normal text-un1t-subtle">(this month, provisional)</span>
-      </h3>
+    <PlanSection id="tier-ladder-heading" title="Members for each tier" note="this month, provisional">
       <ol className="mb-4 flex flex-wrap gap-2 text-sm">
         {[{ tier: 0, label: 'Base' }, ...tiers.map((t) => ({ tier: t.tier, label: `Tier ${t.tier}` }))].map((t) => (
           <li
             key={t.tier}
             aria-current={paidTier === t.tier ? 'true' : undefined}
-            className={`rounded-lg border px-3 py-1 ${paidTier === t.tier ? 'border-un1t-text font-semibold text-un1t-text' : 'border-un1t-border text-un1t-subtle'}`}
+            className={`rounded-lg border px-3 py-1.5 ${paidTier === t.tier ? 'border-un1t-accent font-semibold text-un1t-text green:bg-un1t-selected' : 'border-un1t-border text-un1t-subtle'}`}
           >
-            <span>{t.label}</span>{paidTier === t.tier && <span className="ml-1 text-xs">(paid now)</span>}
+            <span>{t.label}</span>{paidTier === t.tier && <span className="ml-1 text-sm">(paid now)</span>}
           </li>
         ))}
       </ol>
@@ -68,6 +66,6 @@ export default function TierLadder({ terms, studios, counts, paidTier }) {
           <StudioBar key={s.id} terms={terms} studio={s} entry={counts?.[s.id]} ladderTop={topFor(s.id)} />
         ))}
       </div>
-    </section>
+    </PlanSection>
   )
 }
