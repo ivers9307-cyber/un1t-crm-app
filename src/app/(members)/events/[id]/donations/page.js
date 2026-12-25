@@ -6,8 +6,10 @@ import Link from 'next/link'
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser, assertLocationAccess } from '@/lib/auth'
 import { hasPermissionAtAnyLocation, hasPermissionForLocation } from '@/lib/permissions'
+import { PageHeader } from '@/components/ui'
 import EventDonationsList from '@/components/EventDonationsList'
 import { hasRoleAtLocation } from '@/lib/role-at-location'
+import { formatRecordDay } from '@/lib/record-time'
 import { MANAGER_ROLES } from '@/lib/schemas'
 import { ArrowLeft } from 'lucide-react'
 
@@ -33,19 +35,14 @@ export default async function EventDonationsPage(props) {
   if (!hasPermissionForLocation(user, race.location_id, 'races')) redirect('/')
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <Link href="/events" className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text mb-3">
-        <ArrowLeft size={14} /> Back to Races
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <Link href="/events" className="mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text md:min-h-0">
+        <ArrowLeft size={16} aria-hidden="true" /> Back to events
       </Link>
-      <header className="mb-5">
-        <div className="text-[11px] uppercase tracking-wider text-un1t-subtle">Donations</div>
-        <h1 className="text-2xl font-semibold text-un1t-text">{race.name}</h1>
-        <p className="text-xs text-un1t-subtle mt-1">
-          {new Date(race.race_date).toLocaleDateString('en-IE', {
-            weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
-          })}
-        </p>
-      </header>
+      <PageHeader
+        title="Donations"
+        context={[race.name, formatRecordDay(race.race_date, null, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })].filter(Boolean).join(' · ')}
+      />
       {/* Mark as refunded calls POST /api/events/[id]/donations/[donationId]/refunded,
           which requires MANAGER_ROLES at the event's studio. */}
       <EventDonationsList

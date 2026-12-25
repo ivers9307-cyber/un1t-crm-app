@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser, assertLocationAccess } from '@/lib/auth'
 import { hasPermissionAtAnyLocation, hasPermissionForLocation } from '@/lib/permissions'
+import { PageHeader } from '@/components/ui'
 import RafflePanel from '@/components/raffle/RafflePanel'
 import { ArrowLeft } from 'lucide-react'
 
@@ -30,14 +31,11 @@ export default async function EventRafflePage(props) {
   if (!hasPermissionForLocation(user, race.location_id, 'races')) redirect('/')
 
   return (
-    <div className="p-4 md:p-6 max-w-5xl mx-auto">
-      <Link href="/events" className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text mb-3">
-        <ArrowLeft size={14} /> Back to Races
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <Link href="/events" className="mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text md:min-h-0">
+        <ArrowLeft size={16} aria-hidden="true" /> Back to events
       </Link>
-      <header className="mb-4">
-        <div className="text-[11px] uppercase tracking-wider text-un1t-subtle">Raffle</div>
-        <h1 className="text-2xl font-semibold text-un1t-text">{race.name}</h1>
-      </header>
+      <PageHeader title="Raffle" context={race.name} />
       <RafflePanel raceId={race.id} />
     </div>
   )
