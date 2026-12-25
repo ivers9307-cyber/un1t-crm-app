@@ -1,4 +1,5 @@
 // INCPLAN.1 — the summary row: pay now, KPI bonus this year, next tier.
+import { ENDED, lastDayNote } from '@shared/incentive-words'
 import { euro, NOT_KNOWN, bonusWords, nextTierWords } from './format'
 
 /** One figure. An amount is drawn large; an answer in words is not, so a long one still fits. */
@@ -22,8 +23,10 @@ function Figure({ label, value, note }) {
  *   `lines` beyond base and tier (a debt milestone due this month) are named in the note, so it adds up to the total.
  * @param {{ amount: number|null, quarters: number, of?: number|null }} [props.bonusSoFar]  the detail's bonus_so_far
  * @param {boolean} [props.inputsUnreadable]  the entered figures could not be read: the base is unknown
+ * @param {{ ends_on?: string|null }|null} [props.endedPlan]  the plan, once it has ended: it pays nothing now and
+ *   has no next tier, so "Pay now" says Ended with its last day (what it paid is in the pay due list)
  */
-export default function PlanSummary({ terms, paidTier, pay, bonusSoFar, nextTier, inputsUnreadable = false }) {
+export default function PlanSummary({ terms, paidTier, pay, bonusSoFar, nextTier, inputsUnreadable = false, endedPlan = null }) {
   const tiers = [...terms.tiers].sort((a, b) => a.tier - b.tier)
   const current = paidTier === null ? null : (tiers.find((t) => t.tier === paidTier)?.supplement ?? 0)
   const total = euro(pay?.total)
@@ -39,9 +42,11 @@ export default function PlanSummary({ terms, paidTier, pay, bonusSoFar, nextTier
       : undefined
   return (
     <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-3">
-      <Figure label="Pay now (provisional)" value={total ?? NOT_KNOWN} note={payNote} />
+      {endedPlan
+        ? <Figure label="Pay now" value={ENDED} note={lastDayNote(endedPlan)} />
+        : <Figure label="Pay now (provisional)" value={total ?? NOT_KNOWN} note={payNote} />}
       <Figure label="KPI bonus this year" value={bonus.value} note={bonus.note} />
-      <Figure label="Next tier" value={nextTierWords(nextTier, paidTier)} />
+      {!endedPlan && <Figure label="Next tier" value={nextTierWords(nextTier, paidTier)} />}
     </dl>
   )
 }

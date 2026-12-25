@@ -32,6 +32,13 @@ describe('PlanList', () => {
   })
 })
 
+describe('PlanList pay now', () => {
+  it('an ended plan says Ended, never a figure for this month', () => {
+    render(<PlanList rows={[row({ state: 'ended', ends_on: '2026-12-01', provisional_pay: { total: 1100 } })]} />)
+    expect(screen.getAllByRole('cell')[1].textContent).toBe('Ended')
+  })
+})
+
 describe('PlanList bonus so far', () => {
   const cell = (r) => {
     render(<PlanList rows={[r]} />)

@@ -245,6 +245,8 @@ export async function loadPlanDetail(db, plan, { user = null } = {}) {
 
   return {
     plan,
+    // 'active', 'ending' or 'ended' on the plan's studio day: an ended plan shows no pay for today.
+    state: planState(plan, today),
     person: { id: plan.profile_id, name: person.data?.full_name ?? null },
     version: { id: version.id, effective_from: version.effective_from, terms },
     versions: versions

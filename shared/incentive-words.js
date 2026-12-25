@@ -145,6 +145,12 @@ export function planStateLabel(row) {
   return null
 }
 
+/** What "Pay now" says for a plan that has ended: it pays nothing now, so never a figure for today. */
+export const ENDED = 'Ended'
+
+/** An ended plan's last day in words, or null when it has none. */
+export const lastDayNote = (plan) => (plan?.ends_on ? `Last day ${dayLabel(plan.ends_on)}` : null)
+
 /** The profit check by its state only: passed, missed or not entered. Never its minimum or result. */
 export function profitCheckWords(passed) {
   if (passed === true) return 'Passed'
