@@ -56,7 +56,7 @@ describe('Check voice setup', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Check voice setup' }))
     expect(await screen.findByText('Key: found')).toBeTruthy()
     expect(screen.getByText('eleven_v4_turbo: refused (HTTP 422)')).toBeTruthy()
-    expect(screen.getByText('eleven_flash_v2_5: accepted · WhatsApp voice-note format (Ogg)')).toBeTruthy()
+    expect(screen.getByText('eleven_flash_v2_5: accepted, WhatsApp voice-note format (Ogg)')).toBeTruthy()
     expect(screen.getByText(/Not ready/)).toBeTruthy()
   })
   it('no button without edit rights', async () => {
