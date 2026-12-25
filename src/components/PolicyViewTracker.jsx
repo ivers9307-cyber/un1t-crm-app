@@ -184,24 +184,32 @@ export default function PolicyViewTracker({ slug, body }) {
   }, [])
 
   return (
-    <article className="bg-white text-gray-900 rounded-lg p-6 md:p-8 my-6 border border-un1t-border">
-      <div className="whitespace-pre-wrap font-serif text-sm md:text-base leading-relaxed">
+    <article className="mt-6 border-t border-un1t-border pt-6 text-un1t-text">
+      <div className="max-w-[68ch] whitespace-pre-wrap break-words text-base leading-7">
         {sections.map((s, i) => (
           <section
             key={i}
             ref={(el) => { if (s.heading) sectionRefs.current[s.heading] = el }}
             data-heading={s.heading || ''}
           >
-            {s.content}
+            <SectionText section={s} />
             {i < sections.length - 1 && '\n'}
           </section>
         ))}
       </div>
       {error && (
-        <div className="mt-4 text-[11px] text-amber-700 italic">
-          (Note: view tracking failed to start — {error}. You can still read this policy normally.)
-        </div>
+        <p className="mt-4 text-sm text-un1t-subtle">
+          (Note: view tracking failed to start: {error}. You can still read this policy normally.)
+        </p>
       )}
     </article>
   )
+}
+
+// The same characters as before; the heading line is only drawn heavier.
+function SectionText({ section: { heading, content } }) {
+  if (!heading) return content
+  const end = content.indexOf('\n')
+  const line = end === -1 ? content : content.slice(0, end)
+  return <><strong className="text-[17px] font-bold">{line}</strong>{content.slice(line.length)}</>
 }

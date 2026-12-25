@@ -10,6 +10,9 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Button } from '@/components/ui'
+import { CARD_NOTE } from './approvals/card-styles'
+import { TOUCH } from './contracts/look'
 import { CONTRACT_PDF_MISSING_MESSAGE } from '@/lib/contract-gates'
 
 export default function ContractPdfGenerateButton({ contractId, canGenerate = false }) {
@@ -35,20 +38,15 @@ export default function ContractPdfGenerateButton({ contractId, canGenerate = fa
   }
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-amber-700">{CONTRACT_PDF_MISSING_MESSAGE}</span>
+    <div className="flex w-full flex-col gap-2">
+      <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${CARD_NOTE.warn}`}>
+        <span className="min-w-0 flex-[1_1_240px]">{CONTRACT_PDF_MISSING_MESSAGE}</span>
         {canGenerate && !done && (
-          <button
-            type="button"
-            onClick={handleGenerate}
-            disabled={busy}
-            className="text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
-          >{busy ? 'Generating…' : 'Generate PDF'}</button>
+          <Button size="sm" variant="secondary" className={TOUCH} disabled={busy} onClick={handleGenerate}>{busy ? 'Generating…' : 'Generate PDF'}</Button>
         )}
       </div>
-      {done && <p className="text-xs text-emerald-700">PDF generated. The download link is ready.</p>}
-      {error && <p className="text-xs text-red-700">{error}</p>}
+      {done && <p role="status" className={CARD_NOTE.ok}>PDF generated. The download link is ready.</p>}
+      {error && <p role="alert" className={CARD_NOTE.bad}>{error}</p>}
     </div>
   )
 }

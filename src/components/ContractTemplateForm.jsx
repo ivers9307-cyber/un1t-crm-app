@@ -5,9 +5,8 @@
 // fake-data substitution); single-column on mobile with a tab
 // toggle.
 //
-// Variables panel:
-//   - Read-only list of profile-derived auto-fills (full_name,
-//     annual_salary, hourly_rate, ...). Click to insert at cursor.
+// Variables:
+//   - Read-only list of profile-derived auto-fills (AutoFillHelp).
 //   - Editable list of custom variables (key/label/type/required).
 //     New ones can be added; existing ones can be removed.
 //
@@ -19,8 +18,14 @@
 import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Trash2, FileText } from 'lucide-react'
+import { Button, Field } from '@/components/ui'
 import { renderTemplate, profileVariables } from '@/lib/contracts'
 import ContractBody from '@/components/ContractBody'
+import AutoFillHelp from './contracts/AutoFillHelp'
+import FormSection from './FormSection'
+import { INPUT, chipClasses } from './field-classes'
+import { CARD_NOTE } from './approvals/card-styles'
+import { FORM_ACTIONS, PAPER, TOUCH } from './contracts/look'
 
 const SAMPLE_PROFILE = {
   full_name: 'Sample Recipient',
@@ -33,11 +38,8 @@ const SAMPLE_PROFILE = {
   contracted_hours_per_week: 37.5,
 }
 
-// Reference table rendered under the markdown editor. Each row is
-// a variable that's auto-filled from the recipient's profile (or
-// computed) at issue time. Group is just for visual section
-// headers — keeps identity / compensation / dates separated so
-// the table scans quickly.
+// What the CRM fills in from the recipient's profile (or works out) at issue
+// time, grouped so the list under the editor scans quickly.
 const PROFILE_VAR_HELP = [
   { group: 'Identity', key: 'full_name',           sample: 'Sarah Doe',                       desc: 'Recipient\'s full name from their profile.' },
   { group: 'Identity', key: 'email',               sample: 'sarah@un1tdublin.com',            desc: 'Recipient\'s email address.' },
@@ -141,85 +143,64 @@ export default function ContractTemplateForm({ initial, isEdit = false, previewZ
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      {/* Top row — name + employment_type + description */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-sm text-un1t-subtle mb-1">Template name</label>
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={e => setName(e.target.value)}
-            placeholder="e.g. Coach FTE Contract v1"
-            className="w-full bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 text-sm"
-          />
+      <FormSection title="About this template">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="template-name" label="Template name" required>
+            {(p) => (
+              <input {...p} type="text" required value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Coach FTE Contract v1" className={`w-full ${INPUT}`} />
+            )}
+          </Field>
+          <Field id="template-type" label="Employment type">
+            {(p) => (
+              <select {...p} value={employmentType} onChange={e => setEmploymentType(e.target.value)} className={`w-full ${INPUT}`}>
+                <option value="both">FTE or contractor</option>
+                <option value="fte">FTE only</option>
+                <option value="contractor">Contractor only</option>
+              </select>
+            )}
+          </Field>
         </div>
-        <div>
-          <label className="block text-sm text-un1t-subtle mb-1">Employment type</label>
-          <select
-            value={employmentType}
-            onChange={e => setEmploymentType(e.target.value)}
-            className="w-full bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 text-sm"
-          >
-            <option value="both">FTE or contractor</option>
-            <option value="fte">FTE only</option>
-            <option value="contractor">Contractor only</option>
-          </select>
-        </div>
-      </div>
+        <Field id="template-description" label="Description (optional)">
+          {(p) => (
+            <input {...p} type="text" value={description} onChange={e => setDescription(e.target.value)} placeholder="Internal note, not shown to the recipient" className={`w-full ${INPUT}`} />
+          )}
+        </Field>
+        {isEdit && (
+          <label className="flex min-h-[44px] items-center gap-3 text-sm text-un1t-text">
+            <input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)} className="h-4 w-4 shrink-0 accent-un1t-accent" />
+            Active (appears in the issue picker)
+          </label>
+        )}
+      </FormSection>
 
-      <div>
-        <label className="block text-sm text-un1t-subtle mb-1">Description (optional)</label>
-        <input
-          type="text"
-          value={description}
-          onChange={e => setDescription(e.target.value)}
-          placeholder="Internal note — not shown to the recipient"
-          className="w-full bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 text-sm"
-        />
-      </div>
-
-      {/* Custom variables manager */}
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-semibold">Custom variables</h3>
-          <button
-            type="button"
-            onClick={addVar}
-            className="text-xs px-2 py-1 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text inline-flex items-center gap-1"
-          >
-            <Plus size={11} /> Add
-          </button>
-        </div>
-        <p className="text-[11px] text-un1t-subtle mb-3">
-          Custom variables are filled in by the issuer at issue time (e.g. start_date, notice_period).
-          Profile-derived variables are auto-filled — no need to declare those here.
-        </p>
+      <FormSection
+        title="Details to ask for"
+        hint="The issuer fills these in at issue time (e.g. start_date, notice_period). What the recipient's profile already holds is filled in automatically, so it does not belong here."
+        action={<Button size="sm" variant="secondary" icon={Plus} className={TOUCH} onClick={addVar}>Add</Button>}
+      >
         {vars.length === 0 ? (
-          <p className="text-xs text-un1t-muted italic">No custom variables. Add one if your template references something not in the profile.</p>
+          <p className="text-sm text-un1t-subtle">None yet. Add one if the text needs something that is not in the profile.</p>
         ) : (
-          <div className="space-y-2">
+          <ul className="divide-y divide-un1t-border">
             {vars.map((v, idx) => (
-              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-start">
+              <li key={idx} className="grid grid-cols-[1fr_auto] items-center gap-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.6fr_7rem_1.2fr_auto_auto]">
                 <input
                   type="text"
+                  aria-label={`Key, detail ${idx + 1}`}
                   value={v.key}
                   onChange={e => updateVar(idx, { key: e.target.value.replace(/[^a-zA-Z0-9_]/g, '') })}
                   placeholder="key (e.g. start_date)"
-                  className="sm:col-span-2 bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-xs font-mono"
+                  className={`font-mono max-sm:col-span-2 ${INPUT}`}
                 />
                 <input
                   type="text"
+                  aria-label={`Label, detail ${idx + 1}`}
                   value={v.label}
                   onChange={e => updateVar(idx, { label: e.target.value })}
-                  placeholder="label shown in wizard"
-                  className="sm:col-span-3 bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-xs"
+                  placeholder="label the issuer sees"
+                  className={`max-sm:col-span-2 ${INPUT}`}
                 />
-                <select
-                  value={v.type}
-                  onChange={e => updateVar(idx, { type: e.target.value })}
-                  className="sm:col-span-2 bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-xs"
-                >
+                <select aria-label={`Type, detail ${idx + 1}`} value={v.type} onChange={e => updateVar(idx, { type: e.target.value })} className={`max-sm:col-span-2 ${INPUT}`}>
                   <option value="text">text</option>
                   <option value="number">number</option>
                   <option value="date">date</option>
@@ -231,144 +212,62 @@ export default function ContractTemplateForm({ initial, isEdit = false, previewZ
                     match the wizard's own input rendering. */}
                 <input
                   type={v.type === 'date' ? 'date' : 'text'}
+                  aria-label={`Default, detail ${idx + 1}`}
                   value={v.default || ''}
                   onChange={e => updateVar(idx, { default: e.target.value })}
                   placeholder="default (optional)"
-                  className="sm:col-span-2 bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-xs"
+                  className={`max-sm:col-span-2 ${INPUT}`}
                 />
-                <label className="sm:col-span-2 flex items-center gap-1.5 text-xs text-un1t-subtle">
-                  <input
-                    type="checkbox"
-                    checked={!!v.required}
-                    onChange={e => updateVar(idx, { required: e.target.checked })}
-                  />
+                <label className="flex min-h-[44px] items-center gap-2 text-sm text-un1t-text">
+                  <input type="checkbox" checked={!!v.required} onChange={e => updateVar(idx, { required: e.target.checked })} className="h-4 w-4 shrink-0 accent-un1t-accent" />
                   Required
                 </label>
-                <button
-                  type="button"
-                  onClick={() => removeVar(idx)}
-                  className="sm:col-span-1 text-un1t-subtle hover:text-red-700 inline-flex items-center justify-center"
-                  title="Remove variable"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
+                <Button size="icon" variant="ghost" icon={Trash2} aria-label={`Remove ${v.label || v.key || `detail ${idx + 1}`}`} title="Remove" className="justify-self-end max-md:h-11 max-md:w-11" onClick={() => removeVar(idx)} />
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-      </div>
+      </FormSection>
 
-      {/* Mobile tab toggle */}
-      <div className="md:hidden flex border-b border-un1t-border">
-        <button
-          type="button"
-          onClick={() => setTab('write')}
-          className={`flex-1 py-2 text-sm ${tab === 'write' ? 'border-b-2 border-un1t-text' : 'text-un1t-subtle'}`}
-        >Write</button>
-        <button
-          type="button"
-          onClick={() => setTab('preview')}
-          className={`flex-1 py-2 text-sm ${tab === 'preview' ? 'border-b-2 border-un1t-text' : 'text-un1t-subtle'}`}
-        >Preview</button>
-      </div>
-
-      {/* Two-pane editor / preview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className={`${tab === 'preview' ? 'hidden md:block' : ''}`}>
-          <label className="block text-sm text-un1t-subtle mb-1">Body (markdown)</label>
-          <textarea
-            value={body}
-            onChange={e => setBody(e.target.value)}
-            rows={20}
-            className="w-full bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 text-sm font-mono"
-            placeholder="# Contract&#10;&#10;This Agreement is between {{legal_entity_name}} and {{full_name}}..."
-          />
-          <details className="mt-3 text-xs text-un1t-subtle" open>
-            <summary className="cursor-pointer font-semibold text-un1t-text mb-2">
-              Available auto-fill variables
-            </summary>
-            <p className="text-[11px] text-un1t-subtle mb-2">
-              Drop these directly into the body — they&apos;re replaced with the recipient&apos;s real
-              values at issue time. The custom variables you defined above appear in the issue
-              wizard for the issuer to fill in.
-            </p>
-            <div className="overflow-x-auto border border-un1t-border rounded-md">
-              <table className="w-full text-[11px] min-w-[480px]">
-                <thead className="bg-un1t-border/30">
-                  <tr className="text-left text-un1t-subtle uppercase tracking-wider text-[10px]">
-                    <th className="px-3 py-2">Variable</th>
-                    <th className="px-3 py-2">Sample</th>
-                    <th className="px-3 py-2">Notes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(() => {
-                    const out = []
-                    let lastGroup = null
-                    PROFILE_VAR_HELP.forEach(v => {
-                      if (v.group !== lastGroup) {
-                        out.push(
-                          <tr key={`g-${v.group}`}>
-                            <td colSpan={3} className="px-3 pt-3 pb-1 text-[10px] uppercase tracking-wider text-un1t-muted">
-                              {v.group}
-                            </td>
-                          </tr>
-                        )
-                        lastGroup = v.group
-                      }
-                      out.push(
-                        <tr key={v.key} className="border-t border-un1t-border/40 align-top">
-                          <td className="px-3 py-2"><code className="text-un1t-text">{`{{${v.key}}}`}</code></td>
-                          <td className="px-3 py-2 text-un1t-muted font-mono">{v.sample}</td>
-                          <td className="px-3 py-2 text-un1t-subtle">{v.desc}</td>
-                        </tr>
-                      )
-                    })
-                    return out
-                  })()}
-                </tbody>
-              </table>
-            </div>
-          </details>
+      <section aria-label="Contract text">
+        {/* A phone shows one side at a time. */}
+        <div className="mb-3 flex gap-2 md:hidden">
+          <button type="button" aria-pressed={tab === 'write'} onClick={() => setTab('write')} className={chipClasses(tab === 'write')}>Write</button>
+          <button type="button" aria-pressed={tab === 'preview'} onClick={() => setTab('preview')} className={chipClasses(tab === 'preview')}>Preview</button>
         </div>
-        <div className={`${tab === 'write' ? 'hidden md:block' : ''}`}>
-          <label className="block text-sm text-un1t-subtle mb-1">Live preview</label>
-          <div className="bg-white text-gray-900 border border-un1t-border rounded-md p-4 min-h-[400px]">
-            {preview ? <ContractBody markdown={preview} /> : <span className="text-gray-400 text-sm">Start typing in the body…</span>}
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div className={`min-w-0 ${tab === 'preview' ? 'hidden md:block' : ''}`}>
+            <Field id="template-body" label="Contract text (markdown)">
+              {(p) => (
+                <textarea
+                  {...p}
+                  value={body}
+                  onChange={e => setBody(e.target.value)}
+                  rows={20}
+                  className={`w-full font-mono leading-relaxed ${INPUT}`}
+                  placeholder="# Contract&#10;&#10;This Agreement is between {{legal_entity_name}} and {{full_name}}..."
+                />
+              )}
+            </Field>
+            <AutoFillHelp items={PROFILE_VAR_HELP} />
           </div>
-          <p className="text-[10px] text-un1t-muted mt-1">
-            Preview uses sample profile data ({SAMPLE_PROFILE.full_name}, salary {`{{annual_salary}}`} etc.). At issue time the recipient&apos;s real values replace these.
-          </p>
+          <div className={`min-w-0 ${tab === 'write' ? 'hidden md:block' : ''}`}>
+            <h2 className="mb-1.5 text-sm font-medium text-un1t-text green:text-[15px] green:font-semibold">Live preview</h2>
+            <div className={`min-h-[400px] break-words ${PAPER}`}>
+              {preview ? <ContractBody markdown={preview} /> : <span className="text-sm text-gray-500">Start typing in the text…</span>}
+            </div>
+            <p className="mt-2 text-sm text-un1t-subtle">
+              Preview uses sample profile data ({SAMPLE_PROFILE.full_name}, salary {`{{annual_salary}}`} etc.). At issue time the recipient&apos;s real values replace these.
+            </p>
+          </div>
         </div>
-      </div>
+      </section>
 
-      {isEdit && (
-        <label className="flex items-center gap-2 text-sm text-un1t-subtle">
-          <input
-            type="checkbox"
-            checked={active}
-            onChange={e => setActive(e.target.checked)}
-          />
-          Active (appears in the issue picker)
-        </label>
-      )}
+      {error && <p role="alert" className={CARD_NOTE.bad}>{error}</p>}
 
-      {error && <p className="text-sm text-red-700">{error}</p>}
-
-      <div className="flex items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => router.push('/contracts/templates')}
-          className="text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text"
-        >Cancel</button>
-        <button
-          type="submit"
-          disabled={busy || !name || !body}
-          className="text-xs bg-un1t-text text-un1t-bg px-4 py-1.5 rounded-md font-medium hover:bg-un1t-accent disabled:opacity-50"
-        >
-          <FileText size={12} className="inline -mt-0.5 mr-1" />
-          {busy ? 'Saving…' : isEdit ? 'Save changes' : 'Create template'}
-        </button>
+      <div className={`justify-end ${FORM_ACTIONS}`}>
+        <Button variant="secondary" onClick={() => router.push('/contracts/templates')}>Cancel</Button>
+        <Button type="submit" icon={FileText} disabled={busy || !name || !body}>{busy ? 'Saving…' : isEdit ? 'Save changes' : 'Create template'}</Button>
       </div>
     </form>
   )

@@ -7,14 +7,9 @@
 // clean single-page document with the contract body + dual
 // signature block visible.
 
-export default function ContractPrintButton({ className }) {
-  return (
-    <button
-      type="button"
-      onClick={() => window.print()}
-      className={className || 'text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text'}
-    >
-      Print / Save as PDF
-    </button>
-  )
+import { Button } from '@/components/ui'
+import { TOUCH } from './contracts/look'
+
+export default function ContractPrintButton() {
+  return <Button size="sm" variant="secondary" className={TOUCH} onClick={() => window.print()}>Print / Save as PDF</Button>
 }

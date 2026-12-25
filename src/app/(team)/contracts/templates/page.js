@@ -8,6 +8,12 @@ import { Plus, FileText, ChevronRight } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { canManageContractsInOrg } from '@/lib/contract-gates'
+import { logError } from '@/lib/log'
+import { EmptyState, PageHeader, Tag, buttonClasses } from '@/components/ui'
+import BackLink from '@/components/BackLink'
+import LoadProblem from '@/components/LoadProblem'
+import { LIST } from '@/components/requests/row-styles'
+import { TOUCH } from '@/components/contracts/look'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,80 +39,66 @@ export default async function TemplatesPage() {
   const orgId = user.activeOrganization?.id
   const db = createServerClient()
   let rows = []
+  let failed = false
   if (user.isMaster || orgId) {
     let query = db
       .from('contract_templates')
       .select('id, name, description, employment_type, version, active, updated_at')
       .order('updated_at', { ascending: false })
     if (!user.isMaster) query = query.eq('organization_id', orgId)
-    const { data: templates } = await query
+    const { data: templates, error } = await query
+    if (error) logError('contracts', 'template list read failed', { err: error.message })
+    failed = !!error
     rows = templates || []
   }
 
   return (
-    <div className="p-6 md:p-8 max-w-5xl">
-      <div className="flex items-start justify-between gap-3 mb-2">
-        <div>
-          <Link href="/contracts" className="text-xs text-un1t-subtle hover:text-un1t-text">
-            ← Contracts
+    <div className="max-w-5xl px-4 py-5 md:px-8">
+      <BackLink href="/contracts">Contracts</BackLink>
+      <PageHeader
+        title="Templates"
+        context={<>
+          Reusable contract texts with <code>{'{{variable}}'}</code> placeholders. Issuing fills them in from the
+          person&apos;s profile and the details you add, and keeps the finished text on the contract.
+        </>}
+        action={(
+          <Link href="/contracts/templates/new" className={buttonClasses({ className: TOUCH })}>
+            <Plus size={16} aria-hidden="true" /> New template
           </Link>
-          <h2 className="text-2xl font-bold mt-1">Templates</h2>
-        </div>
-        <Link
-          href="/contracts/templates/new"
-          className="inline-flex items-center gap-1.5 text-xs bg-un1t-text text-un1t-bg px-3 py-1.5 rounded-md hover:bg-un1t-accent font-medium"
-        >
-          <Plus size={12} /> New template
-        </Link>
-      </div>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Reusable contract bodies with <code className="text-xs">{'{{variable}}'}</code> placeholders. The
-        issue wizard merges in profile + custom values at issue time and freezes the rendered text on
-        the contract row.
-      </p>
+        )}
+      />
 
-      {rows.length === 0 ? (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg p-8 text-center">
-          <FileText size={28} className="mx-auto text-un1t-subtle mb-3" />
-          <p className="text-sm text-un1t-subtle mb-4">No templates yet.</p>
-          <Link
-            href="/contracts/templates/new"
-            className="inline-flex items-center gap-1.5 text-xs bg-un1t-text text-un1t-bg px-3 py-1.5 rounded-md hover:bg-un1t-accent font-medium"
-          >
-            <Plus size={12} /> Create your first template
-          </Link>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {rows.map(t => (
-            <Link
-              key={t.id}
-              href={`/contracts/templates/${t.id}`}
-              className="block bg-un1t-surface border border-un1t-border rounded-lg p-4 hover:border-un1t-muted/60"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium text-un1t-text">{t.name}</span>
-                    {!t.active && (
-                      <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-gray-500/20 text-gray-600">
-                        Archived
-                      </span>
-                    )}
-                    <span className="text-[10px] uppercase tracking-wider text-un1t-muted">
-                      v{t.version}
-                    </span>
-                  </div>
-                  {t.description && (
-                    <p className="text-xs text-un1t-subtle mt-1 truncate">{t.description}</p>
-                  )}
-                  <p className="text-[11px] text-un1t-muted mt-1">{TYPE_LABEL[t.employment_type]}</p>
-                </div>
-                <ChevronRight size={16} className="text-un1t-muted shrink-0 mt-1" />
-              </div>
+      {failed ? (
+        <LoadProblem title="The templates did not load" />
+      ) : rows.length === 0 ? (
+        <EmptyState
+          icon={<FileText size={24} />}
+          title="No templates yet."
+          action={(
+            <Link href="/contracts/templates/new" className={buttonClasses({ variant: 'secondary', className: TOUCH })}>
+              <Plus size={16} aria-hidden="true" /> Create your first template
             </Link>
+          )}
+        />
+      ) : (
+        <ul className={LIST}>
+          {rows.map(t => (
+            <li key={t.id}>
+              <Link href={`/contracts/templates/${t.id}`} className="flex items-center gap-3 px-2 py-3 hover:bg-un1t-control">
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="break-words text-base font-semibold text-un1t-text">{t.name}</span>
+                    <span className="text-sm text-un1t-subtle">v{t.version}</span>
+                    {!t.active && <Tag>Archived</Tag>}
+                  </span>
+                  {t.description && <span className="block break-words text-sm text-un1t-text">{t.description}</span>}
+                  <span className="block text-sm text-un1t-subtle">{TYPE_LABEL[t.employment_type]}</span>
+                </span>
+                <ChevronRight size={16} className="shrink-0 text-un1t-muted" aria-hidden="true" />
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   )

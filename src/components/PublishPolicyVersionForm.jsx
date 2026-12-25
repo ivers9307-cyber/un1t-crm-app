@@ -7,7 +7,12 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Send } from 'lucide-react'
+import { Send } from 'lucide-react'
+import { Button, Field } from '@/components/ui'
+import FormSection from './FormSection'
+import { INPUT } from './field-classes'
+import { CARD_NOTE } from './approvals/card-styles'
+import { useAsk } from './use-ask'
 
 function todayISO() {
   const d = new Date()
@@ -24,6 +29,7 @@ export default function PublishPolicyVersionForm({ slug, nextVersionNumber }) {
   const [effectiveDate, setEffectiveDate] = useState(todayISO())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [ask, askDialog] = useAsk()
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -36,7 +42,12 @@ export default function PublishPolicyVersionForm({ slug, nextVersionNumber }) {
       setError('Effective date is required.')
       return
     }
-    if (!confirm(`Publish v${nextVersionNumber}? Every active employee will need to re-acknowledge.`)) return
+    const ok = await ask({
+      title: `Publish v${nextVersionNumber}?`,
+      body: 'Every active employee will show as not opened until they open the new version.',
+      confirmLabel: `Publish v${nextVersionNumber}`,
+    })
+    if (!ok) return
     setBusy(true)
     try {
       const res = await fetch(`/api/admin/policies/${encodeURIComponent(slug)}/versions`, {
@@ -66,66 +77,47 @@ export default function PublishPolicyVersionForm({ slug, nextVersionNumber }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 border border-un1t-border rounded-lg p-4">
-      <div className="text-xs text-un1t-subtle">
-        Publishing as <strong>v{nextVersionNumber}</strong>. Once published, the previous version
-        becomes archived and every active employee will be prompted to read and
-        re-acknowledge the new version.
-      </div>
-
-      <div>
-        <label className="block text-xs uppercase tracking-wider text-un1t-subtle mb-1">Body</label>
-        <textarea
-          rows={16}
-          value={bodyMarkdown}
-          onChange={(e) => setBodyMarkdown(e.target.value)}
-          placeholder="Paste the policy text here. Plain text with ALL-CAPS headings and numbered sections renders best."
-          className="w-full bg-un1t-surface border border-un1t-border rounded-md p-3 text-sm font-mono text-un1t-text"
-        />
-        <div className="text-[10px] text-un1t-muted mt-1">{bodyMarkdown.length.toLocaleString()} / 200,000 characters</div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label className="block text-xs uppercase tracking-wider text-un1t-subtle mb-1">Effective date</label>
-          <input
-            type="date"
-            value={effectiveDate}
-            onChange={(e) => setEffectiveDate(e.target.value)}
-            className="w-full bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-          />
+    <form onSubmit={handleSubmit}>
+      <FormSection
+        title="Publish new version"
+        hint={<>Publishing as <strong>v{nextVersionNumber}</strong>. Once published, the previous version becomes archived and every active employee shows as not opened until they open the new one.</>}
+      >
+        <Field id="policy-body" label="Policy text" hint={`${bodyMarkdown.length.toLocaleString()} / 200,000 characters`}>
+          {(p) => (
+            <textarea
+              {...p}
+              rows={16}
+              value={bodyMarkdown}
+              onChange={(e) => setBodyMarkdown(e.target.value)}
+              placeholder="Paste the policy text here. Plain text with ALL-CAPS headings and numbered sections renders best."
+              className={`w-full leading-relaxed ${INPUT}`}
+            />
+          )}
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
+          <Field id="policy-effective" label="Effective date">
+            {(p) => <input {...p} type="date" value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} className={`w-full ${INPUT}`} />}
+          </Field>
+          <Field id="policy-summary" label="Change summary (optional, shown to staff)">
+            {(p) => (
+              <input
+                {...p}
+                type="text"
+                value={changeSummary}
+                onChange={(e) => setChangeSummary(e.target.value)}
+                placeholder="e.g. Updated sick-pay procedure to match Sick Leave Act 2022."
+                maxLength={2000}
+                className={`w-full ${INPUT}`}
+              />
+            )}
+          </Field>
         </div>
-        <div>
-          <label className="block text-xs uppercase tracking-wider text-un1t-subtle mb-1">
-            Change summary <span className="text-un1t-muted normal-case tracking-normal">(optional, shown to staff)</span>
-          </label>
-          <input
-            type="text"
-            value={changeSummary}
-            onChange={(e) => setChangeSummary(e.target.value)}
-            placeholder="e.g. Updated sick-pay procedure to match Sick Leave Act 2022."
-            maxLength={2000}
-            className="w-full bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-          />
+        {error && <p role="alert" className={CARD_NOTE.bad}>{error}</p>}
+        <div className="flex justify-end">
+          <Button type="submit" icon={Send} disabled={busy} className="max-md:min-h-[44px] max-md:w-full">{busy ? 'Publishing…' : `Publish v${nextVersionNumber}`}</Button>
         </div>
-      </div>
-
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-500 rounded-md px-3 py-2 text-xs">
-          {error}
-        </div>
-      )}
-
-      <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={busy}
-          className="inline-flex items-center gap-2 bg-un1t-text text-un1t-bg px-4 py-2 rounded-md text-sm font-medium hover:bg-un1t-accent disabled:opacity-50"
-        >
-          {busy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-          {busy ? 'Publishing…' : `Publish v${nextVersionNumber}`}
-        </button>
-      </div>
+      </FormSection>
+      {askDialog}
     </form>
   )
 }

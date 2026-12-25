@@ -18,23 +18,21 @@ import { createServerClient } from '@/lib/supabase'
 import { getContractingEntity } from '@/lib/contracting-entity'
 import { contractZone, contractDay } from '@/lib/contract-display-time'
 import { viewerZoneOf } from '@/lib/display-zone'
+import { logError } from '@/lib/log'
+import { EmptyState, PageHeader, Tag } from '@/components/ui'
+import BackLink from '@/components/BackLink'
+import LoadProblem from '@/components/LoadProblem'
+import { LIST } from '@/components/requests/row-styles'
+import { RECIPIENT_STATUS } from '@/components/contracts/look'
 
 export const dynamic = 'force-dynamic'
-
-const STATUS_BADGE = {
-  issued:   { label: 'Awaiting your signature', class: 'bg-blue-500/15 text-blue-700' },
-  viewed:   { label: 'Awaiting your signature', class: 'bg-amber-500/15 text-amber-700' },
-  signed:   { label: 'Signed', class: 'bg-emerald-500/15 text-emerald-700' },
-  declined: { label: 'Declined', class: 'bg-red-500/15 text-red-700' },
-  revoked:  { label: 'Withdrawn', class: 'bg-gray-500/15 text-gray-600' },
-}
 
 export default async function MyContractsPage() {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
   const db = createServerClient()
-  const { data: contracts } = await db
+  const { data: contracts, error } = await db
     .from('contracts')
     .select(`
       id, status, issued_at, signed_at,
@@ -44,6 +42,7 @@ export default async function MyContractsPage() {
     .eq('profile_id', user.id)
     .neq('status', 'draft')
     .order('issued_at', { ascending: false })
+  if (error) logError('account/contracts', 'list read failed', { err: error.message })
 
   // W1.S2 — the issuing company is the active organisation's contracting
   // entity (org_settings legal entity → brand → organisation name).
@@ -57,74 +56,53 @@ export default async function MyContractsPage() {
   const archive = rows.filter(r => r.status !== 'issued' && r.status !== 'viewed')
 
   return (
-    <div className="p-6 md:p-8 max-w-3xl">
-      <Link href="/account" className="text-xs text-un1t-subtle hover:text-un1t-text">
-        ← Account
-      </Link>
-      <h2 className="text-2xl font-bold mt-1 mb-2">Your contracts</h2>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Documents {issuer} has issued to you. Sign pending contracts to confirm receipt;
-        signed copies stay here for your records.
-      </p>
+    <div className="max-w-3xl px-4 py-5 md:px-8">
+      <BackLink href="/account">Account</BackLink>
+      <PageHeader
+        title="Your contracts"
+        context={`Documents ${issuer} has issued to you. Sign pending contracts to confirm receipt; signed copies stay here for your records.`}
+      />
 
-      {rows.length === 0 ? (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg p-8 text-center">
-          <FileText size={28} className="mx-auto text-un1t-subtle mb-3" />
-          <p className="text-sm text-un1t-subtle">No contracts on file yet.</p>
-        </div>
+      {error ? (
+        <LoadProblem title="Your contracts did not load" />
+      ) : rows.length === 0 ? (
+        <EmptyState icon={<FileText size={24} />} title="No contracts on file yet." />
       ) : (
-        <>
-          {pending.length > 0 && (
-            <section className="mb-8">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">
-                Action required ({pending.length})
-              </h3>
-              <ContractList rows={pending} fmtDate={fmtDate} />
-            </section>
-          )}
-          {archive.length > 0 && (
-            <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">
-                Archive
-              </h3>
-              <ContractList rows={archive} fmtDate={fmtDate} />
-            </section>
-          )}
-        </>
+        <div className="space-y-8">
+          {pending.length > 0 && <ContractList title={`Action required (${pending.length})`} rows={pending} fmtDate={fmtDate} />}
+          {archive.length > 0 && <ContractList title="Archive" rows={archive} fmtDate={fmtDate} />}
+        </div>
       )}
     </div>
   )
 }
 
-function ContractList({ rows, fmtDate }) {
+function ContractList({ title, rows, fmtDate }) {
   return (
-    <div className="space-y-2">
-      {rows.map(r => {
-        const badge = STATUS_BADGE[r.status] || { label: r.status, class: 'bg-un1t-border text-un1t-subtle' }
-        return (
-          <Link
-            key={r.id}
-            href={`/account/contracts/${r.id}`}
-            className="block bg-un1t-surface border border-un1t-border rounded-lg p-4 hover:border-un1t-muted/60"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="font-medium text-un1t-text">{r.template?.name || 'Contract'}</div>
-                <div className="text-[11px] text-un1t-subtle mt-0.5">
-                  Issued {fmtDate(r, r.issued_at)}
-                  {r.signed_at && ` · Signed ${fmtDate(r, r.signed_at)}`}
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full ${badge.class}`}>
-                  {badge.label}
+    <section>
+      <h2 className="mb-2 text-base font-semibold text-un1t-text green:text-lg green:font-bold">{title}</h2>
+      <ul className={LIST}>
+        {rows.map(r => {
+          const status = RECIPIENT_STATUS[r.status] || { label: r.status, tone: 'neutral' }
+          return (
+            <li key={r.id}>
+              <Link href={`/account/contracts/${r.id}`} className="flex items-center gap-3 px-2 py-3 hover:bg-un1t-control">
+                <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5 md:flex-row md:items-center md:justify-between md:gap-4">
+                  <span className="block min-w-0">
+                    <span className="block break-words text-base font-semibold text-un1t-text">{r.template?.name || 'Contract'}</span>
+                    <span className="block text-sm text-un1t-subtle">
+                      Issued {fmtDate(r, r.issued_at)}
+                      {r.signed_at && ` · Signed ${fmtDate(r, r.signed_at)}`}
+                    </span>
+                  </span>
+                  <Tag tone={status.tone}>{status.label}</Tag>
                 </span>
-                <ChevronRight size={16} className="text-un1t-muted" />
-              </div>
-            </div>
-          </Link>
-        )
-      })}
-    </div>
+                <ChevronRight size={16} className="shrink-0 text-un1t-muted" aria-hidden="true" />
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }

@@ -15,6 +15,10 @@ import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { currentVersionOpenCounts, policyOrgIdFor } from '@/lib/policies'
 import { canManagePolicies } from '@/lib/policies-access'
+import { logError } from '@/lib/log'
+import { EmptyState, PageHeader, Tag } from '@/components/ui'
+import LoadProblem from '@/components/LoadProblem'
+import { LIST } from '@/components/requests/row-styles'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,7 +40,7 @@ export default async function AdminPoliciesPage() {
   if (!orgId) notFound()
 
   const db = createServerClient()
-  const { data: policies } = await db
+  const { data: policies, error } = await db
     .from('policies')
     .select(`
       id, slug, title, description, active, display_order, created_at,
@@ -45,6 +49,7 @@ export default async function AdminPoliciesPage() {
     .eq('organization_id', orgId)
     .order('active', { ascending: false })
     .order('display_order')
+  if (error) logError('policies', 'list read failed', { err: error.message })
 
   const currentVersionIds = (policies || [])
     .map((p) => (p.policy_versions || []).find((v) => v.is_current)?.id)
@@ -58,59 +63,50 @@ export default async function AdminPoliciesPage() {
   const { viewerCount, activeStaffCount } = await currentVersionOpenCounts(currentVersionIds, user)
 
   return (
-    <div className="p-6 md:p-8 max-w-4xl">
-      <h2 className="text-2xl font-bold mb-1">Policies</h2>
-      <p className="text-sm text-un1t-subtle mb-6 max-w-2xl">
-        Manage the policies staff can read. Publishing a new version
-        resets the view-tracking state — every active employee shows
-        as "not opened" until they next open the new version.
-      </p>
+    <div className="max-w-4xl px-4 py-5 md:px-8">
+      <PageHeader
+        title="Policies"
+        context={'Manage the policies staff can read. Publishing a new version resets the view tracking: every active employee shows as "not opened" until they next open the new version.'}
+      />
 
-      <div className="border border-un1t-border rounded-lg overflow-hidden">
-        {(policies || []).map((p, i) => {
-          const ver = (p.policy_versions || []).find((v) => v.is_current)
-          const viewers = ver ? viewerCount.get(ver.id) || 0 : 0
-          return (
-            <Link
-              key={p.id}
-              href={`/policies/manage/${p.slug}`}
-              className={`flex items-center gap-4 px-4 py-3 hover:bg-un1t-border/30 transition-colors ${
-                i < policies.length - 1 ? 'border-b border-un1t-border' : ''
-              }`}
-            >
-              <FileText size={18} className="text-un1t-subtle shrink-0" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-un1t-text font-medium truncate">{p.title}</span>
-                  {ver && (
-                    <span className="text-[10px] uppercase tracking-wider text-un1t-muted">
-                      v{ver.version_number}
+      {error ? (
+        <LoadProblem title="The policies did not load" />
+      ) : (policies || []).length === 0 ? (
+        <EmptyState icon={<FileText size={24} />} title="No policies yet." />
+      ) : (
+        <ul className={LIST}>
+          {policies.map((p) => {
+            const ver = (p.policy_versions || []).find((v) => v.is_current)
+            const viewers = ver ? viewerCount.get(ver.id) || 0 : 0
+            return (
+              <li key={p.id}>
+                <Link href={`/policies/manage/${p.slug}`} className="flex items-center gap-3 px-2 py-3 hover:bg-un1t-control">
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="break-words text-base font-semibold text-un1t-text">{p.title}</span>
+                      {ver && <span className="text-sm text-un1t-subtle">v{ver.version_number}</span>}
+                      {!p.active && <Tag>Archived</Tag>}
                     </span>
-                  )}
-                  {!p.active && (
-                    <span className="text-[10px] uppercase tracking-wider text-un1t-muted bg-un1t-border/40 px-1.5 py-0.5 rounded">
-                      Archived
+                    <span className="block text-sm text-un1t-subtle">
+                      {ver
+                        ? `Effective ${fmtDate(ver.effective_date)} · published ${fmtDate(ver.published_at)}`
+                        : 'No version published'}
                     </span>
-                  )}
-                </div>
-                <div className="text-xs text-un1t-subtle truncate">
-                  {ver
-                    ? `Effective ${fmtDate(ver.effective_date)} · published ${fmtDate(ver.published_at)}`
-                    : 'No version published'}
-                </div>
-              </div>
-              <div className="text-right shrink-0">
-                <div className="text-sm text-un1t-text tabular-nums">
-                  {viewers}
-                  {activeStaffCount != null && <span className="text-un1t-muted"> / {activeStaffCount}</span>}
-                </div>
-                <div className="text-[10px] uppercase tracking-wider text-un1t-muted">opened</div>
-              </div>
-              <ChevronRight size={14} className="text-un1t-muted shrink-0" />
-            </Link>
-          )
-        })}
-      </div>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-base font-semibold tabular-nums text-un1t-text">
+                      {viewers}
+                      {activeStaffCount != null && <span className="font-normal text-un1t-subtle"> / {activeStaffCount}</span>}
+                    </span>
+                    <span className="block text-sm text-un1t-subtle">opened</span>
+                  </span>
+                  <ChevronRight size={16} className="shrink-0 text-un1t-muted" aria-hidden="true" />
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }
