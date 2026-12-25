@@ -71,6 +71,18 @@ describe('ContactForm — phone-only (PHONEONLY.1)', () => {
     expect(JSON.parse(init.body)).toMatchObject({ email: null, phone: '087 123 4567', name: 'Walk' })
   })
 
+  // LOOK.4 — the create route takes no null name part, so a first name alone was refused.
+  it('leaves a blank last name out of a new contact', async () => {
+    let view
+    await act(async () => { view = render(<ContactForm locationId={LOC} />) })
+    fireEvent.change(view.container.querySelector('#contact-first-name'), { target: { value: 'Walk' } })
+    fireEvent.change(view.container.querySelector('#contact-phone'), { target: { value: '087 123 4567' } })
+    await act(async () => { fireEvent.submit(view.container.querySelector('form')) })
+    const body = JSON.parse(posts()[0][1].body)
+    expect(body.first_name).toBe('Walk')
+    expect('last_name' in body).toBe(false)
+  })
+
   it('asks for one of the two when both are blank', async () => {
     let view
     await act(async () => { view = render(<ContactForm locationId={LOC} />) })

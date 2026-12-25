@@ -100,8 +100,10 @@ export default function ContactForm({ contact = null, onCancelHref = '/contacts'
 
     const payload = {
       name: fullName || email.trim() || phone.trim(),
-      first_name: trimmedFirst || null,
-      last_name: trimmedLast || null,
+      // The create route refuses a null name part, so a blank one is left out;
+      // on edit null is what clears it.
+      first_name: trimmedFirst || (isEditing ? null : undefined),
+      last_name: trimmedLast || (isEditing ? null : undefined),
       // Omitted when blank: the create route takes null, the edit route
       // takes no key (a phone-only contact keeps no email).
       ...(email.trim() ? { email: email.trim() } : isEditing ? {} : { email: null }),
