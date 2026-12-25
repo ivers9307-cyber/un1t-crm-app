@@ -3,11 +3,15 @@ import { getCurrentUser, getUserLocationIds } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { MapPin, ChevronRight } from 'lucide-react'
+import { ChevronRight, Plus } from 'lucide-react'
+import { Button, PageHeader, Tag } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import LoadProblem from '@/components/LoadProblem'
 import { visibleSettingsTree } from '@/lib/settings-tree'
 import { excludeNonPeople } from '@/lib/staff-tombstone'
 import { Suspense } from 'react'
 import XeroCallbackNotice from '@/components/settings/XeroCallbackNotice'
+import { groupHref } from '@/components/settings/settings-frame'
 
 // SETTINGS.2g Task 3 — the settings index is now a thin renderer over
 // SETTINGS_TREE (src/lib/settings-tree.js): this page's job is (a) the
@@ -29,196 +33,178 @@ import XeroCallbackNotice from '@/components/settings/XeroCallbackNotice'
 //     became its own `staff-new` CTA row per the Task 3 spec.
 //   - The flat card grid (SETTINGS.3-6) replaced by the 7-group tree
 //     (SETTINGS.2g Task 3).
+//   - LOOK.7.1: one group at a time, chosen by ?group= (the column on the left,
+//     SettingsNav, on a wide screen; the list of groups below `xl`). No group,
+//     or one this person does not have, is Workspace.
 
 export const dynamic = 'force-dynamic'
 
-// Per-row live counts this page computes and the static tree can't.
-// Keyed by row id, same id space as SETTINGS_TREE rows.
+const LINES = 'divide-y divide-un1t-border border-y border-un1t-border'
+const ROW = 'flex min-h-[44px] items-center justify-between gap-4 py-3.5'
+const ROW_LINK =
+  `${ROW} group focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent`
+
+function RowWords({ title, badge, children }) {
+  return (
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-2 font-semibold text-un1t-text group-hover:underline group-hover:decoration-un1t-muted group-hover:underline-offset-4">
+        {title}
+        {badge}
+      </div>
+      <p className="mt-0.5 text-sm text-un1t-subtle">{children}</p>
+    </div>
+  )
+}
+
+const chevron = <ChevronRight size={18} className="shrink-0 text-un1t-subtle" aria-hidden="true" />
+
+/** The staff row carries the head count; a count that did not load says so, never 0. */
 function badgeFor(rowId, { staffCount }) {
-  if (rowId === 'staff') return staffCount || 0
-  return null
+  if (rowId !== 'staff') return null
+  return staffCount == null ? <Tag tone="apricot">Count did not load</Tag> : <Tag>{staffCount}</Tag>
 }
 
 function SettingsRow({ row, badge }) {
-  const Icon = row.icon
-  const inner = (
-    <div className="flex items-center gap-3">
-      {Icon && <Icon size={16} className="text-un1t-subtle shrink-0" />}
-      <div>
-        <div className="text-un1t-text flex items-center gap-2">
-          {row.label}
-          {badge != null && (
-            <span className="text-xs bg-un1t-border text-un1t-subtle px-2 py-0.5 rounded-full">{badge}</span>
-          )}
-        </div>
-        <div className="text-xs text-un1t-subtle mt-0.5">{row.description}</div>
-      </div>
-    </div>
-  )
-
-  // href: null rows are the Security group's "coming soon" placeholders
-  // (SETTINGS_TREE — 2FA, SSO). Rendered inert: no Link, no hover state.
   if (!row.href) {
     return (
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4 flex items-center justify-between text-sm opacity-70">
-        {inner}
-        <span className="text-xs bg-un1t-border text-un1t-subtle px-2 py-0.5 rounded-full shrink-0">Coming soon</span>
+      <div className={ROW}>
+        <RowWords title={row.label} badge={badge}>{row.description}</RowWords>
+        <Tag className="shrink-0">Coming soon</Tag>
       </div>
     )
   }
-
   return (
-    <Link
-      href={row.href}
-      className="bg-un1t-surface border border-un1t-border hover:border-un1t-subtle rounded-lg p-4 flex items-center justify-between text-sm group transition-colors"
-    >
-      {inner}
-      <ChevronRight size={16} className="text-un1t-subtle group-hover:text-un1t-text shrink-0" />
+    <Link href={row.href} className={ROW_LINK}>
+      <RowWords title={row.label} badge={badge}>{row.description}</RowWords>
+      {chevron}
     </Link>
   )
 }
 
 function LocationsSection({ isMaster, locations, canEdit }) {
   return (
-    <div className="mb-4">
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2">
-          <MapPin size={16} className="text-un1t-subtle" />
-          <span className="text-sm font-medium text-un1t-text">Locations</span>
-          <span className="text-xs bg-un1t-border text-un1t-subtle px-2 py-0.5 rounded-full">{locations.length}</span>
-        </div>
-        {isMaster && (
-          <Link
-            href="/settings/locations/new"
-            className="text-xs bg-un1t-text text-un1t-bg px-3 py-1.5 rounded-md hover:bg-un1t-accent transition-colors font-medium"
-          >
-            Add Location
-          </Link>
-        )}
+    <section className="mb-8">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-lg font-bold text-un1t-text">
+          Locations
+          {locations && <Tag>{locations.length}</Tag>}
+        </h2>
+        {isMaster && <Button as={Link} href="/settings/locations/new" size="sm" icon={Plus} className="max-md:h-11">Add location</Button>}
       </div>
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg divide-y divide-un1t-border">
-        {locations.map((loc) => (
-          <div key={loc.id} className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium">{loc.name}</p>
-              <p className="text-xs text-un1t-subtle mt-0.5">{loc.address || loc.slug}</p>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className={`text-xs px-2 py-0.5 rounded-full ${loc.active ? 'bg-green-500/20 text-green-700' : 'bg-red-500/20 text-red-700'}`}>
-                {loc.active ? 'Active' : 'Inactive'}
-              </span>
-              {/* The edit page admits masters and owners at the studio only
-                  (guardMasterOrOwner); a manager clicking Edit was bounced home. */}
-              {canEdit(loc.id) && (
-                <Link href={`/settings/locations/${loc.id}`} className="text-xs text-blue-700 hover:text-blue-800">
-                  Edit
-                </Link>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+      {locations == null ? (
+        <LoadProblem title="The locations could not be loaded." />
+      ) : (
+        <ul className={LINES}>
+          {locations.map((loc) => (
+            <li key={loc.id} className={ROW}>
+              <RowWords title={loc.name}>{loc.address || loc.slug}</RowWords>
+              <div className="flex shrink-0 items-center gap-4">
+                <Tag tone={loc.active ? 'mint' : 'neutral'}>{loc.active ? 'Active' : 'Inactive'}</Tag>
+                {/* The edit page admits masters and owners at the studio only
+                    (guardMasterOrOwner); a manager clicking Edit was bounced home. */}
+                {canEdit(loc.id) && (
+                  <Link href={`/settings/locations/${loc.id}`} aria-label={`Edit ${loc.name}`} className={`${TEXT_LINK} inline-flex min-h-[44px] items-center text-sm md:min-h-0`}>
+                    Edit
+                  </Link>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
+
+/** Below `xl`, where the column of groups is not shown: the groups, one a line. */
+function GroupList({ groups }) {
+  return (
+    <ul className={`xl:hidden ${LINES}`}>
+      {groups.map((g) => (
+        <li key={g.id}>
+          <Link href={groupHref(g.id)} className={ROW_LINK}>
+            <RowWords title={g.label}>{g.holds.join(', ')}</RowWords>
+            {chevron}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const listOf = (res) => (res.error ? null : res.data || [])
 
 /**
  * The hub's two counts, scoped to what the caller may see (SETTINGSSCOPE.1).
  * Exported for the test. Tombstoned staff hold no profile_locations row, so
  * the per-studio count needs no tombstone filter; the master count keeps one.
- * @returns {Promise<{ staffCount: number, locations: object[] }>}
+ * A count or list that could not be read is null, never 0 or empty.
+ * @returns {Promise<{ staffCount: number|null, locations: object[]|null }>}
  */
 export async function loadSettingsHubCounts(db, { isMaster, myLocationIds }) {
   if (isMaster) {
-    const [{ count }, locationsRes] = await Promise.all([
+    const [{ count, error }, locationsRes] = await Promise.all([
       // STAFFDELETE.1 — permanently deleted staff keep a row; they are not staff.
       excludeNonPeople(db.from('profiles').select('id', { count: 'exact', head: true })),
       db.from('locations').select('id, name, slug, address, active').eq('is_host_anchor', false).order('created_at'),
     ])
-    return { staffCount: count || 0, locations: locationsRes.data || [] }
+    return { staffCount: error ? null : count || 0, locations: listOf(locationsRes) }
   }
   if (!myLocationIds.length) return { staffCount: 0, locations: [] }
   const [membersRes, locationsRes] = await Promise.all([
     db.from('profile_locations').select('profile_id').in('location_id', myLocationIds),
     db.from('locations').select('id, name, slug, address, active').in('id', myLocationIds).eq('is_host_anchor', false).order('created_at'),
   ])
-  const staffCount = new Set((membersRes.data || []).map((r) => r.profile_id)).size
-  return { staffCount, locations: locationsRes.data || [] }
+  const staffCount = membersRes.error ? null : new Set((membersRes.data || []).map((r) => r.profile_id)).size
+  return { staffCount, locations: listOf(locationsRes) }
 }
 
-export default async function SettingsPage() {
+export default async function SettingsPage(props) {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
-  // Permission gate honoured for every role. The page contains links
-  // into staff/* and locations/* sub-pages — those have their own
-  // owner-only role gate independent of this permission, so an owner
-  // who toggles `settings` off still can't accidentally lock themselves
-  // out of admin operations (they navigate via direct URL).
   if (!hasPermission(user, 'settings')) redirect('/')
 
+  const asked = (await props?.searchParams)?.group
   const db = createServerClient()
-  // We only need counts on this index page — the full staff list lives
-  // at /settings/staff. Pull head=true + count so we don't drag 50+ rows
-  // + profile_locations joins for what's effectively a badge.
-  // SETTINGSSCOPE.1 (audit 2026-11-15, item 9): both reads used to be
-  // estate-wide on the service-role client, so any `settings` holder (every
-  // manager and owner by default) saw every organisation's studios and a
-  // staff count for the whole platform. A master still sees the estate; anyone
-  // else sees the studios they belong to and the staff at those studios.
   const isMaster = user.profileRole === 'master' || user.role === 'master'
   const myLocationIds = getUserLocationIds(user)
   const { staffCount, locations } = await loadSettingsHubCounts(db, { isMaster, myLocationIds })
 
   const hasPerm = (key) => hasPermission(user, key)
   const tree = visibleSettingsTree(user, hasPerm)
-
-  // The interactive Locations list is NOT gated by anything beyond this
-  // page's own `settings` permission (matches pre-Task-3 behaviour — every
-  // settings-permission holder always saw it; only the Add Location CTA
-  // was master-only). It must render regardless of whether the Workspace
-  // GROUP survives visibleSettingsTree's filtering for this user (e.g. a
-  // manager with none of Workspace's other rows — holidays/class-
-  // categories need MANAGER_ROLES they may lack, hosts needs ADMIN_ROLES,
-  // the admin-* rows are masterOnly — would otherwise lose the Locations
-  // list entirely, a real regression from the old ungated section). So
-  // Workspace is rendered unconditionally, with its Locations subsection
-  // first, and whatever tree rows survive for it appended after.
-  const workspaceRows = tree.find((g) => g.id === 'workspace')?.rows || []
-  const otherGroups = tree.filter((g) => g.id !== 'workspace')
+  // Workspace always shows: it holds the locations.
+  const groups = tree.some((g) => g.id === 'workspace') ? tree : [{ id: 'workspace', label: 'Workspace', rows: [] }, ...tree]
+  const chosen = groups.find((g) => g.id === asked)
+  const group = chosen || groups.find((g) => g.id === 'workspace')
 
   return (
-    <div className="p-8 max-w-4xl">
-      <h2 className="text-2xl font-bold mb-1">Settings</h2>
-      <p className="text-sm text-un1t-subtle mb-8">Manage your team, locations, communications, and permissions</p>
-
+    <div className="max-w-[824px] px-4 pb-8 pt-4 md:px-8">
       {/* CHANNELREAD.1 — the Xero OAuth callback's fallback landing page (a
           state it could not use carries no location); show its outcome. */}
       <Suspense fallback={null}>
         <XeroCallbackNotice className="mb-6" />
       </Suspense>
 
-      <div className="mb-10">
-        <h3 className="text-lg font-semibold mb-4">Workspace</h3>
-        <LocationsSection isMaster={user.role === 'master'} locations={locations} canEdit={(id) => isMaster || user.rolesByLocation?.[id] === 'owner'} />
-        {workspaceRows.length > 0 && (
-          <div className="space-y-2">
-            {workspaceRows.map((row) => (
+      {!chosen && (
+        <>
+          <PageHeader title="Settings" context="Manage your team, locations, communications, and permissions" className="xl:hidden" />
+          <GroupList groups={groups.map((g) => ({ ...g, holds: [...(g.id === 'workspace' ? ['Locations'] : []), ...g.rows.map((r) => r.label)] }))} />
+        </>
+      )}
+
+      <div className={chosen ? undefined : 'max-xl:hidden'}>
+        <PageHeader title={group.label} />
+        {group.id === 'workspace' && (
+          <LocationsSection isMaster={user.role === 'master'} locations={locations} canEdit={(id) => isMaster || user.rolesByLocation?.[id] === 'owner'} />
+        )}
+        {group.rows.length > 0 && (
+          <div className={LINES}>
+            {group.rows.map((row) => (
               <SettingsRow key={row.id} row={row} badge={badgeFor(row.id, { staffCount })} />
             ))}
           </div>
         )}
       </div>
-
-      {otherGroups.map((group) => (
-        <div key={group.id} className="mb-10">
-          <h3 className="text-lg font-semibold mb-4">{group.label}</h3>
-          <div className="space-y-2">
-            {group.rows.map((row) => (
-              <SettingsRow key={row.id} row={row} badge={badgeFor(row.id, { staffCount })} />
-            ))}
-          </div>
-        </div>
-      ))}
     </div>
   )
 }

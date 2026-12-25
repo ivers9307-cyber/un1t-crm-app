@@ -1,6 +1,10 @@
 'use client'
 
 import { useState } from 'react'
+import { Button, EmptyState } from '@/components/ui'
+import { chipClasses } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
+import { LIST } from '@/components/requests/row-styles'
 
 const CATEGORIES = ['cardio', 'strength', 'conditioning']
 
@@ -11,6 +15,7 @@ export default function ClassCategoriesManager({ locationId, initialSeen }) {
   const [error, setError] = useState(null)
 
   function setCategory(className, category) {
+    setSavedAt(null)
     setRows((prev) => prev.map((r) => (r.class_name === className ? { ...r, category: category || null } : r)))
   }
 
@@ -33,22 +38,23 @@ export default function ClassCategoriesManager({ locationId, initialSeen }) {
   }
 
   if (rows.length === 0) {
-    return <p className="text-sm text-un1t-subtle">No classes detected yet. Once the bridge sees classes (or Glofox occurrences sync), they&apos;ll appear here to tag.</p>
+    return <EmptyState title="No classes detected yet" description="Once the bridge sees classes (or Glofox occurrences sync), they'll appear here to tag." />
   }
 
   return (
-    <div>
-      <ul className="divide-y divide-un1t-border rounded-2xl border border-un1t-border bg-white">
+    <div className="space-y-4">
+      <ul className={LIST}>
         {rows.map((r) => (
-          <li key={r.class_name} className="flex items-center gap-3 px-4 py-3">
-            <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.class_name}</span>
-            <div className="flex items-center gap-1.5">
+          <li key={r.class_name} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+            <span className="min-w-0 flex-[1_1_180px] break-words font-medium text-un1t-text">{r.class_name}</span>
+            <div role="group" aria-label={r.class_name} className="flex flex-wrap items-center gap-2">
               {CATEGORIES.map((c) => (
                 <button
                   key={c}
                   type="button"
+                  aria-pressed={r.category === c}
                   onClick={() => setCategory(r.class_name, r.category === c ? null : c)}
-                  className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${r.category === c ? 'bg-un1t-accent text-white' : 'border border-un1t-border text-un1t-subtle hover:bg-un1t-surface'}`}
+                  className={`${chipClasses(r.category === c)} capitalize`}
                 >
                   {c}
                 </button>
@@ -58,18 +64,11 @@ export default function ClassCategoriesManager({ locationId, initialSeen }) {
         ))}
       </ul>
 
-      {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
+      {error && <NoteStrip>{error}</NoteStrip>}
 
-      <div className="mt-4 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={save}
-          disabled={saving}
-          className="rounded-md bg-un1t-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
-        >
-          {saving ? 'Saving…' : 'Save categories'}
-        </button>
-        {savedAt && !saving && <span className="text-xs text-emerald-700">Saved</span>}
+      <div className="flex items-center gap-3">
+        <Button onClick={save} loading={saving} className="max-md:h-11">{saving ? 'Saving…' : 'Save categories'}</Button>
+        <span role="status" className="text-sm font-medium text-tone-mint-ink">{savedAt && !saving ? 'Saved' : ''}</span>
       </div>
     </div>
   )

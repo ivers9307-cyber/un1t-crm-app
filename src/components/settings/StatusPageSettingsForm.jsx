@@ -7,7 +7,10 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Button } from '@/components/ui'
+import { Button, Loading } from '@/components/ui'
+import { INPUT as CONTROL, TEXT_LINK } from '@/components/field-classes'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
 import { ExternalLink } from 'lucide-react'
 import {
   OVERRIDE_SERVICE_KEYS,
@@ -111,104 +114,94 @@ export default function StatusPageSettingsForm() {
     }
   }
 
+  // The fields go blank with the answer: a reset that fails keeps them.
   function resetToDefaults() {
-    const blank = emptyForm()
-    setForm(blank)
-    save(blank)
+    save(emptyForm())
   }
 
-  if (loading) return <p className="text-sm text-un1t-subtle">Loading…</p>
+  if (loading) return <Loading />
   if (loadFailed) return <ReadFailedNote what="the status page copy" onRetry={() => load()} />
 
   const d = defaults || {}
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4">
       {publicPath ? (
         <Link
           href={`/welcome/${publicPath}/status`}
           target="_blank"
-          className="inline-flex items-center gap-1.5 text-sm text-mia hover:underline font-medium"
+          className={`${TEXT_LINK} inline-flex min-h-[44px] items-center gap-1.5 text-sm`}
         >
-          View the live status page <ExternalLink size={13} />
+          View the live status page <ExternalLink size={16} aria-hidden="true" />
         </Link>
       ) : (
-        <p className="text-xs text-un1t-subtle">This location has no public page path yet, so the status page isn’t reachable publicly.</p>
+        <p className="text-sm text-un1t-subtle">This location has no public page path yet, so the status page isn’t reachable publicly.</p>
       )}
 
-      {/* Brand */}
-      <section className="space-y-2">
-        <h2 className="text-sm font-semibold text-un1t-text">Brand name</h2>
+      <FormSection title="Brand name">
         <input
           type="text"
+          aria-label="Brand name"
           value={form.brand}
           onChange={(e) => { setSaved(false); setForm((f) => ({ ...f, brand: e.target.value })) }}
           placeholder={d.brand || 'Brand shown on the status page'}
-          className="w-full bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-subtle"
+          className={INPUT}
         />
-      </section>
+      </FormSection>
 
-      {/* Overall verdict states */}
-      <section className="space-y-4">
-        <h2 className="text-sm font-semibold text-un1t-text">Overall status message</h2>
-        {OVERRIDE_VERDICT_KEYS.map((k) => (
-          <div key={k} className="rounded-lg border border-un1t-border p-4 space-y-3 bg-un1t-surface">
-            <div className="text-xs font-semibold uppercase tracking-wider text-un1t-muted">{VERDICT_TITLE[k]}</div>
-            <Labeled label="Badge">
-              <input type="text" value={form.verdict[k].tag} placeholder={d.verdict?.[k]?.tag || ''}
-                onChange={(e) => setVerdict(k, 'tag', e.target.value)} className={INPUT} />
-            </Labeled>
-            <Labeled label="Headline">
-              <input type="text" value={form.verdict[k].headline} placeholder={d.verdict?.[k]?.headline || ''}
-                onChange={(e) => setVerdict(k, 'headline', e.target.value)} className={INPUT} />
-            </Labeled>
-            <Labeled label="Message">
-              <textarea rows={2} value={form.verdict[k].subline} placeholder={d.verdict?.[k]?.subline || ''}
-                onChange={(e) => setVerdict(k, 'subline', e.target.value)} className={INPUT} />
-            </Labeled>
-          </div>
-        ))}
-      </section>
+      <h2 className="pt-4 text-lg font-bold text-un1t-text">Overall status message</h2>
+      {OVERRIDE_VERDICT_KEYS.map((k) => (
+        <FormSection key={k} title={VERDICT_TITLE[k]}>
+          <Labeled label="Badge">
+            <input type="text" value={form.verdict[k].tag} placeholder={d.verdict?.[k]?.tag || ''}
+              onChange={(e) => setVerdict(k, 'tag', e.target.value)} className={INPUT} />
+          </Labeled>
+          <Labeled label="Headline">
+            <input type="text" value={form.verdict[k].headline} placeholder={d.verdict?.[k]?.headline || ''}
+              onChange={(e) => setVerdict(k, 'headline', e.target.value)} className={INPUT} />
+          </Labeled>
+          <Labeled label="Message">
+            <textarea rows={2} value={form.verdict[k].subline} placeholder={d.verdict?.[k]?.subline || ''}
+              onChange={(e) => setVerdict(k, 'subline', e.target.value)} className={INPUT} />
+          </Labeled>
+        </FormSection>
+      ))}
 
-      {/* Per-service copy */}
-      <section className="space-y-4">
-        <h2 className="text-sm font-semibold text-un1t-text">Services</h2>
-        {OVERRIDE_SERVICE_KEYS.map((k) => (
-          <div key={k} className="rounded-lg border border-un1t-border p-4 space-y-3 bg-un1t-surface">
-            <div className="text-xs font-semibold uppercase tracking-wider text-un1t-muted">{d.services?.[k]?.label || k}</div>
-            <Labeled label="Service name">
-              <input type="text" value={form.services[k].label} placeholder={d.services?.[k]?.label || ''}
-                onChange={(e) => setSvc(k, 'label', e.target.value)} className={INPUT} />
-            </Labeled>
-            <Labeled label="When operational">
-              <input type="text" value={form.services[k].ok} placeholder={d.services?.[k]?.ok || ''}
-                onChange={(e) => setSvc(k, 'ok', e.target.value)} className={INPUT} />
-            </Labeled>
-            <Labeled label="When there’s a problem">
-              <input type="text" value={form.services[k].bad} placeholder={d.services?.[k]?.bad || ''}
-                onChange={(e) => setSvc(k, 'bad', e.target.value)} className={INPUT} />
-            </Labeled>
-          </div>
-        ))}
-      </section>
+      <h2 className="pt-4 text-lg font-bold text-un1t-text">Services</h2>
+      {OVERRIDE_SERVICE_KEYS.map((k) => (
+        <FormSection key={k} title={d.services?.[k]?.label || k}>
+          <Labeled label="Service name">
+            <input type="text" value={form.services[k].label} placeholder={d.services?.[k]?.label || ''}
+              onChange={(e) => setSvc(k, 'label', e.target.value)} className={INPUT} />
+          </Labeled>
+          <Labeled label="When operational">
+            <input type="text" value={form.services[k].ok} placeholder={d.services?.[k]?.ok || ''}
+              onChange={(e) => setSvc(k, 'ok', e.target.value)} className={INPUT} />
+          </Labeled>
+          <Labeled label="When there’s a problem">
+            <input type="text" value={form.services[k].bad} placeholder={d.services?.[k]?.bad || ''}
+              onChange={(e) => setSvc(k, 'bad', e.target.value)} className={INPUT} />
+          </Labeled>
+        </FormSection>
+      ))}
 
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      {error ? <NoteStrip>{error}</NoteStrip> : null}
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 max-md:[&>button]:h-11">
         <Button onClick={() => save()} loading={saving} variant="primary">Save</Button>
-        <Button onClick={resetToDefaults} variant="ghost" disabled={saving}>Reset to defaults</Button>
-        {saved ? <span className="text-sm text-green-700">Saved ✓</span> : null}
+        <Button onClick={resetToDefaults} variant="secondary" disabled={saving}>Reset to defaults</Button>
+        <span role="status" className="text-sm font-medium text-tone-mint-ink">{saved ? 'Saved' : ''}</span>
       </div>
     </div>
   )
 }
 
-const INPUT = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-subtle'
+const INPUT = `${CONTROL} w-full`
 
 function Labeled({ label, children }) {
   return (
     <label className="block">
-      <span className="block text-xs text-un1t-subtle mb-1">{label}</span>
+      <span className="mb-1 block text-sm font-medium text-un1t-text green:mb-1.5 green:font-semibold">{label}</span>
       {children}
     </label>
   )

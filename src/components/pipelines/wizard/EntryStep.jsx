@@ -3,10 +3,13 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Field, Loading } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
 import { TRIAL_MATCHES } from '@shared/pipelines/offer-config.js'
 import {
   entryDescription, entryTypeHelp, TRIAL_MATCH_LABELS, ENTRY_TYPE_LABELS, ENTRY_EMPTY_STATE, ENTRY_EMPTY_DEFAULT,
 } from '@/lib/pipeline-wizard'
+import { CHECKBOX, SELECT } from './styles'
 
 // The help under "Who enters". A lead source's help links to the studio's
 // Lead sources card (Settings → Locations → <studio>) when the studio is known.
@@ -14,7 +17,7 @@ function EntryHelp({ type, studioName, locationId }) {
   const text = entryTypeHelp(type, studioName)
   if (!text) return null
   if (type === 'lead_source' && locationId) {
-    return <Link href={`/settings/locations/${locationId}`} className="underline">{text}</Link>
+    return <Link href={`/settings/locations/${locationId}`} className={TEXT_LINK}>{text}</Link>
   }
   return text
 }
@@ -69,7 +72,7 @@ export default function EntryStep({ state, dispatch, locationId, entryTypes, dis
         <Field id="wiz-entry-type" label="Who enters" hint={help}>
           {(p) => (
             <select {...p} disabled={disabled} value={type || ''} onChange={(e) => dispatch({ type: 'setEntryType', entryType: e.target.value })}
-              className="rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text">
+              className={SELECT}>
               {[...new Set([...(type && !types.includes(type) ? [type] : []), ...types])].map((t) => (
                 <option key={t} value={t}>{ENTRY_TYPE_LABELS[t] || t}</option>
               ))}
@@ -77,12 +80,12 @@ export default function EntryStep({ state, dispatch, locationId, entryTypes, dis
           )}
         </Field>
       )}
-      {!showTypes && help && <p className="text-xs text-un1t-subtle">{help}</p>}
+      {!showTypes && help && <p className="text-sm text-un1t-subtle">{help}</p>}
       {type === 'trial_purchase' && (
         <Field id="wiz-match" label="Match on">
           {(p) => (
             <select {...p} disabled={disabled} value={match || ''} onChange={(e) => dispatch({ type: 'setEntryMatch', match: e.target.value })}
-              className="rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text">
+              className={SELECT}>
               {TRIAL_MATCHES.map((m) => <option key={m} value={m}>{TRIAL_MATCH_LABELS[m] || m}</option>)}
             </select>
           )}
@@ -91,21 +94,21 @@ export default function EntryStep({ state, dispatch, locationId, entryTypes, dis
       <fieldset>
         <legend className="mb-2 text-sm font-medium text-un1t-text">{entryDescription(entry)}</legend>
         {opts.loading && <Loading inline label="Loading options" />}
-        {!opts.loading && opts.error && <p className="text-sm text-red-700" role="alert">{opts.error}</p>}
+        {!opts.loading && opts.error && <NoteStrip>{opts.error}</NoteStrip>}
         {!opts.loading && !opts.error && options.length === 0 && (
           <p className="text-sm text-un1t-subtle">
             {empty
-              ? <Link href={empty.href} className="underline">{empty.text}</Link>
+              ? <Link href={empty.href} className={TEXT_LINK}>{empty.text}</Link>
               : ENTRY_EMPTY_DEFAULT}
           </p>
         )}
         {!opts.loading && options.length > 0 && (
-          <ul className="space-y-2">
+          <ul className="divide-y divide-un1t-border border-y border-un1t-border">
             {options.map((o) => (
               <li key={o.value}>
-                <label className="flex items-start gap-2 text-sm text-un1t-text">
-                  <input type="checkbox" className="mt-0.5" disabled={disabled} checked={picked.has(o.value)} onChange={() => toggle(o.value)} />
-                  <span>
+                <label className="flex min-h-[44px] items-center gap-3 py-2 text-sm text-un1t-text">
+                  <input type="checkbox" className={CHECKBOX} disabled={disabled} checked={picked.has(o.value)} onChange={() => toggle(o.value)} />
+                  <span className="min-w-0 break-words">
                     {o.label}
                     {o.label !== o.value && <span className="ml-1 text-xs text-un1t-subtle">({o.value})</span>}
                     {o.hint && <span className="block text-xs text-un1t-subtle">{o.hint}</span>}

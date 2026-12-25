@@ -16,17 +16,13 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
+import NoteStrip from '@/components/NoteStrip'
 import {
   xeroCallbackNotice,
   hasXeroCallbackParams,
   withoutXeroCallbackParams,
 } from '@/lib/xero/callback-notice'
-
-const TONE = {
-  success: 'bg-emerald-500/10 text-emerald-700',
-  error: 'bg-red-500/10 text-red-700',
-}
 
 export default function XeroCallbackNotice({ className = '' }) {
   const searchParams = useSearchParams()
@@ -43,19 +39,13 @@ export default function XeroCallbackNotice({ className = '' }) {
   }, [query, pathname, router])
 
   if (!notice) return null
+  if (notice.tone === 'error') return <NoteStrip onDismiss={() => setNotice(null)} className={className}>{notice.text}</NoteStrip>
   return (
-    <div
-      role={notice.tone === 'error' ? 'alert' : 'status'}
-      className={`flex items-start justify-between gap-3 rounded px-3 py-2 text-sm ${TONE[notice.tone]} ${className}`}
-    >
-      <p>{notice.text}</p>
-      <button
-        type="button"
-        onClick={() => setNotice(null)}
-        aria-label="Dismiss"
-        className="shrink-0 rounded p-0.5 opacity-70 hover:opacity-100"
-      >
-        <X size={14} aria-hidden="true" />
+    <div role="status" className={`flex items-start gap-2 rounded-lg bg-tone-mint p-3 text-sm text-tone-mint-ink ${className}`}>
+      <Check size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <p className="min-w-0 flex-1">{notice.text}</p>
+      <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" className="-my-3 -mr-3 grid h-11 w-11 shrink-0 place-items-center">
+        <X size={16} aria-hidden="true" />
       </button>
     </div>
   )

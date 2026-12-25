@@ -7,7 +7,7 @@
 // before anyone saw it. The copy flow already re-reads first (TPLCLONE.1).
 
 import React from 'react'
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, act } from '@testing-library/react'
 
 import ShiftTemplateManager from '@/components/ShiftTemplateManager'
@@ -33,7 +33,6 @@ function mockFetch(templates, mutation) {
   })
 }
 
-beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true) })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 describe('a deactivate / reactivate warning survives the reload (D4 UINITS.1)', () => {
@@ -41,6 +40,7 @@ describe('a deactivate / reactivate warning survives the reload (D4 UINITS.1)', 
     global.fetch = mockFetch([MORNING], { success: true, propagation: { deactivatedBlocksDeleted: 0 }, warning: WARNING })
     await act(async () => { render(<ShiftTemplateManager user={MANAGER} />) })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Deactivate the Morning template' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Deactivate template' })) })
     expect(screen.getByText(WARNING)).toBeTruthy()
     expect(screen.getByText('The template changed, but the calendar did not fully follow')).toBeTruthy()
     // and the list was re-read (initial load + reload)
@@ -60,6 +60,7 @@ describe('a deactivate / reactivate warning survives the reload (D4 UINITS.1)', 
     global.fetch = mockFetch([MORNING], { success: true, propagation: { deactivatedBlocksDeleted: 0 } })
     await act(async () => { render(<ShiftTemplateManager user={MANAGER} />) })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Deactivate the Morning template' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Deactivate template' })) })
     expect(screen.queryByText('The template changed, but the calendar did not fully follow')).toBeNull()
     expect(screen.getByText(/Deactivated/)).toBeTruthy()
   })

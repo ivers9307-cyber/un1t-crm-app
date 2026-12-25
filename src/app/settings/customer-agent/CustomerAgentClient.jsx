@@ -135,7 +135,7 @@ export default function CustomerAgentClient({ canEdit = false, orgDefaults = nul
   if (loading) return <div className="p-6 text-sm text-un1t-muted">Loading…</div>
   if (loadFailed || !settings) {
     return (
-      <div className="max-w-3xl">
+      <div className="max-w-3xl px-4 pb-8 pt-4 md:px-8">
         <h1 className="text-xl font-bold text-un1t-text mb-4">Customer Agent</h1>
         <ReadFailedNote what="the customer agent settings" onRetry={() => reload()} />
       </div>
@@ -166,7 +166,7 @@ export default function CustomerAgentClient({ canEdit = false, orgDefaults = nul
   ]
 
   return (
-    <div className="max-w-5xl">
+    <div className="max-w-5xl px-4 pb-8 pt-4 md:px-8">
       <header className="mb-6">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-xl font-bold text-un1t-text">Customer Agent</h1>

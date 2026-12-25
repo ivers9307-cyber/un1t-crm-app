@@ -1,11 +1,13 @@
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
 import { getCurrentUser, guardMasterOrOwner } from '@/lib/auth'
 import { MANAGER_ROLES } from '@/lib/schemas'
 import { createServerClient } from '@/lib/supabase'
 import { locationsWithWhatsApp } from '@/lib/whatsapp-config'
 import { renderInputsFor } from '@/lib/pipeline-board-followups'
 import { RECIPES } from '@shared/pipelines/recipes.js'
+import { PageHeader } from '@/components/ui'
+import BackLink from '@/components/BackLink'
+import { PAGE } from '@/components/settings/SettingsPage'
 import BoardWizard from '@/components/pipelines/BoardWizard'
 
 export const dynamic = 'force-dynamic'
@@ -49,9 +51,9 @@ export default async function NewBoardPage(props) {
   const hasWhatsapp = await hasWhatsappAt(createServerClient(), location.id)
 
   return (
-    <div className="p-8 max-w-4xl">
-      <Link href="/settings/pipelines" className="text-sm text-un1t-accent">Pipelines</Link>
-      <h1 className="text-2xl font-bold mt-1 mb-6">New board</h1>
+    <div className={`${PAGE} max-w-[824px]`}>
+      <BackLink href="/settings/pipelines">Pipelines</BackLink>
+      <PageHeader title="New board" />
       <BoardWizard
         locationId={location.id}
         studioName={location.name || ''}

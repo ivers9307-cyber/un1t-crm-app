@@ -24,7 +24,7 @@ describe('BoardReport', () => {
     expect(screen.getByText('History before a stage rename is not counted.')).toBeTruthy()
     expect(screen.getByText(/Offer revenue .*117\.00 from 3 purchases/)).toBeTruthy()
     expect(screen.getByText(/Offer revenue \(all time\) €117\.00/)).toBeTruthy()
-    expect(screen.getByText('Nobody entered this board in 7 days.').className).toContain('text-amber-700')
+    expect(screen.getByText('Nobody entered this board in 7 days.').className).toContain('text-tone-apricot-ink')
     expect(screen.getByText('33%')).toBeTruthy()
   })
   it('hides revenue when null', async () => {

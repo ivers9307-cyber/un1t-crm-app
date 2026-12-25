@@ -1,7 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { Button, Card, Loading, Modal } from '@/components/ui'
+import { Button, Loading, Modal, Tag } from '@/components/ui'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
+import LoadProblem from '@/components/maintenance/LoadProblem'
 import { RECIPES } from '@shared/pipelines/recipes.js'
 import {
   initialWizardState, wizardReducer, stateFromBoard, settingsConfig, stepErrors,
@@ -16,7 +19,7 @@ import MiaNotesStep from './wizard/MiaNotesStep'
 import BoardLaunchPanel from './BoardLaunchPanel'
 import BoardReport from './BoardReport'
 import NoWhatsappNotice from './NoWhatsappNotice'
-import { boardStatus, followupChip, placementCadence, HEALTH_UNREAD_NOTICE } from './BoardList'
+import { Chip, boardStatus, followupChip, placementCadence, HEALTH_UNREAD_NOTICE } from './BoardList'
 
 export const SWITCH_OFF_NOTE = 'Switch the board off to change this.'
 export const REPLACE_CONFIRM = 'The current message stops now. The new wording starts once Meta approves it, usually within a few hours.'
@@ -86,16 +89,6 @@ async function call(url, method = 'GET', body) {
 function errorText(json, fallback) {
   const issues = Array.isArray(json?.issues) ? json.issues.map((i) => i?.message).filter(Boolean) : []
   return [json?.error || fallback, ...issues].join(' ')
-}
-
-function Section({ title, children, note }) {
-  return (
-    <Card>
-      <h2 className="mb-3 text-lg font-semibold text-un1t-text">{title}</h2>
-      {note && <p className="mb-3 text-sm text-un1t-subtle">{note}</p>}
-      {children}
-    </Card>
-  )
 }
 
 /** "a", "a and b", "a, b and c". */
@@ -195,6 +188,13 @@ export default function BoardSettings({ boardId, locationId, studioName = '', bo
     return () => { cancelled = true }
   }, [fetchBoard, applyBoard])
 
+  async function retryLoad() {
+    setLoad({ loading: true, error: null })
+    const r = await fetchBoard()
+    if (!r.error) applyBoard(r.data)
+    setLoad({ loading: false, error: r.error || null })
+  }
+
   // After a follow-up action or a switch on/off: the server's board again,
   // keeping any unsaved board edits; only the touched pack's wording reloads.
   async function refresh(packKey = null) {
@@ -227,24 +227,22 @@ export default function BoardSettings({ boardId, locationId, studioName = '', bo
   const dirty = Object.keys(patch).length > 0
 
   if (load.loading) return <Loading label="Loading the board" />
-  if (load.error) return <Card><p className="text-sm text-red-700" role="alert">{load.error}</p></Card>
+  if (load.error) return <LoadProblem what={load.error} onRetry={retryLoad} />
 
   const stages = [...(board.stages || [])].sort((a, b) => a.display_order - b.display_order)
 
   if (board.board_type == null) {
     return (
-      <Card>
-        <h2 className="text-lg font-semibold text-un1t-text">{board.name}</h2>
-        <p className="mt-1 text-sm text-un1t-text">{LEGACY_NOTICE}</p>
-        <ul className="mt-3 space-y-1">
-          {stages.map((st) => <li key={st.id} className="text-sm text-un1t-text">{st.name}</li>)}
+      <FormSection title={board.name} hint={LEGACY_NOTICE}>
+        <ul className="divide-y divide-un1t-border">
+          {stages.map((st) => <li key={st.id} className="py-2 text-sm text-un1t-text">{st.name}</li>)}
         </ul>
-      </Card>
+      </FormSection>
     )
   }
 
   if (!recipe) {
-    return <Card><p className="text-sm text-red-700" role="alert">This board uses a recipe this page doesn&apos;t know.</p></Card>
+    return <NoteStrip>This board uses a recipe this page doesn&apos;t know.</NoteStrip>
   }
 
   const { canEdit, canEditWording } = flags
@@ -389,27 +387,23 @@ export default function BoardSettings({ boardId, locationId, studioName = '', bo
   return (
     <div className="space-y-4">
       {!canEdit && (
-        <Card>
-          <p className="text-sm text-un1t-text">
-            {canEditWording
-              ? 'Only owners can change this board. You can change its follow-ups.'
-              : 'Only owners can change this board.'}
-          </p>
-        </Card>
+        <p className="text-sm text-un1t-subtle">
+          {canEditWording
+            ? 'Only owners can change this board. You can change its follow-ups.'
+            : 'Only owners can change this board.'}
+        </p>
       )}
 
-      <Section title="Status">
+      <FormSection title="Status">
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`rounded-full px-2 py-0.5 text-xs ${on ? 'bg-green-500/10 text-green-700' : 'bg-gray-500/10 text-gray-700'}`}>
-            {on ? 'On' : 'Off'}
-          </span>
-          <span className="text-sm text-un1t-subtle">{boardStatus(board)}</span>
+          <Tag tone={on ? 'mint' : 'neutral'}>{on ? 'On' : 'Off'}</Tag>
+          {!['On', 'Off'].includes(boardStatus(board)) && <span className="text-sm text-un1t-subtle">{boardStatus(board)}</span>}
           {canEdit && on && (
-            <Button type="button" variant="secondary" size="sm" className="ml-auto" onClick={() => { setOffError(null); setConfirmOff(true) }}>Turn off</Button>
+            <Button type="button" variant="secondary" size="sm" className="ml-auto max-md:h-11" onClick={() => { setOffError(null); setConfirmOff(true) }}>Turn off</Button>
           )}
         </div>
-        <p className="mt-2 text-sm text-un1t-subtle">{BASELINE_NOTE[placementCadence(board)]}</p>
-      </Section>
+        <p className="max-w-prose text-sm text-un1t-subtle">{BASELINE_NOTE[placementCadence(board)]}</p>
+      </FormSection>
 
       {board.board_type === 'offer' && <BoardReport boardId={boardId} stages={board.stages || []} />}
 
@@ -417,63 +411,63 @@ export default function BoardSettings({ boardId, locationId, studioName = '', bo
         <BoardLaunchPanel board={board} followups={board.followups || []} hasWhatsapp={hasWhatsapp} onEnabled={() => refresh()} />
       )}
 
-      <Section title="Name, offer and signer">
+      <FormSection title="Name, offer and signer">
         <NameOfferStep state={state} dispatch={dispatch} fields={['name', 'offer', 'signer']} disabled={!canEdit} />
         {canEdit && (
-          <p className="mt-2 text-xs text-un1t-subtle">
+          <p className="max-w-prose text-sm text-un1t-subtle">
             {FILLED_IN_NOTE}
           </p>
         )}
-      </Section>
+      </FormSection>
 
-      <Section title="Who enters" note={lockNote}>
+      <FormSection title="Who enters" hint={lockNote}>
         <EntryStep state={state} dispatch={dispatch} locationId={locationId} entryTypes={ENTRY_TYPES_BY_MODULE[board.module] || ENTRY_TYPES_BY_MODULE.offer} disabled={structureLocked} />
-      </Section>
+      </FormSection>
 
-      <Section title="Stages" note={lockNote ? `${lockNote} Stage names can change any time.` : null}>
+      <FormSection title="Stages" hint={lockNote ? `${lockNote} Stage names can change any time.` : null}>
         <StagesStep state={state} dispatch={dispatch} structureLocked={on} disabled={!canEdit} />
-      </Section>
+      </FormSection>
 
-      <Section title="Timings" note={lockNote}>
+      <FormSection title="Timings" hint={lockNote}>
         <NameOfferStep state={state} dispatch={dispatch} fields={['days']} disabled={structureLocked} />
-      </Section>
+      </FormSection>
 
-      <Section title="Priority" note={lockNote}>
+      <FormSection title="Priority" hint={lockNote}>
         <NameOfferStep state={state} dispatch={dispatch} fields={['priority']} disabled={structureLocked} />
-      </Section>
+      </FormSection>
 
-      <Section title="Notes for Mia">
+      <FormSection title="Notes for Mia">
         <MiaNotesStep state={state} dispatch={dispatch} disabled={!canEdit} />
-      </Section>
+      </FormSection>
 
       {canEdit && (
-        <Card>
+        <div className="space-y-3 border-y border-un1t-border py-4">
           {showErrors && errors.length > 0 && (
-            <ul className="mb-3 space-y-1" role="alert">
-              {errors.map((e) => <li key={e} className="text-sm text-red-700">{e}</li>)}
+            <ul className="space-y-1 rounded-lg bg-tone-rose p-3" role="alert">
+              {errors.map((e) => <li key={e} className="text-sm text-tone-rose-ink">{e}</li>)}
             </ul>
           )}
-          {saveError && <p className="mb-3 text-sm text-red-700" role="alert">{saveError}</p>}
+          {saveError && <NoteStrip>{saveError}</NoteStrip>}
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" disabled={!dirty} loading={saving} onClick={save}>Save</Button>
+            <Button type="button" className="max-md:h-11" disabled={!dirty} loading={saving} onClick={save}>Save</Button>
             {!dirty && saved && <span className="text-sm text-un1t-subtle">Saved.</span>}
             {dirty && <span className="text-sm text-un1t-subtle">You have unsaved changes.</span>}
           </div>
           {staleNames.length > 0 && (
-            <p className="mt-3 text-sm text-amber-700" role="status">{staleWordingNotice(stale.labels, staleNames)}</p>
+            <NoteStrip tone="apricot">{staleWordingNotice(stale.labels, staleNames)}</NoteStrip>
           )}
-        </Card>
+        </div>
       )}
 
-      <Section title="Follow-ups">
-        {noWa && <div className="mb-3"><NoWhatsappNotice /></div>}
+      <FormSection title="Follow-ups">
+        {noWa && <NoWhatsappNotice />}
         {board.wording_unread && (
-          <p className="mb-3 text-sm text-amber-700">Could not read the current wording just now. Reload the page to try again.</p>
+          <p className="text-sm text-tone-apricot-ink">Could not read the current wording just now. Reload the page to try again.</p>
         )}
         {board.health_unread && (
-          <p className="mb-3 text-sm text-amber-700">{HEALTH_UNREAD_NOTICE}</p>
+          <p className="text-sm text-tone-apricot-ink">{HEALTH_UNREAD_NOTICE}</p>
         )}
-        <ul className="space-y-4">
+        <ul className="divide-y divide-un1t-border">
           {stages.map((stage) => {
             const pack = packForBoardStage(recipe, stage)
             const chip = followupChip(board.followups, stage.id)
@@ -501,11 +495,11 @@ export default function BoardSettings({ boardId, locationId, studioName = '', bo
               && Object.entries(editing.before).every(([ref, body]) => state.bodies[pack.key]?.[ref] === body)
             const wErrors = isEditing && pack ? wordingErrors(pack) : []
             return (
-              <li key={stage.id} className="rounded-lg border border-un1t-border p-3">
+              <li key={stage.id} className="py-4 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium text-un1t-text">{stage.name}</span>
-                  {pack && <span className={`rounded-full px-2 py-0.5 text-xs ${chip.tone}`}>{chip.label}</span>}
-                  {pack && <span className="text-xs text-un1t-subtle">{pack.name}</span>}
+                  <h3 className="text-sm font-semibold text-un1t-text">{stage.name}</h3>
+                  {pack && <Chip chip={chip} />}
+                  {pack && <span className="text-sm text-un1t-subtle">{pack.name}</span>}
                 </div>
                 {!pack && <p className="mt-1 text-sm text-un1t-subtle">No follow-up for this stage.</p>}
                 {pack && !isEditing && (
@@ -513,7 +507,7 @@ export default function BoardSettings({ boardId, locationId, studioName = '', bo
                     {pack.templates.map((t) => {
                       const text = row?.body_texts?.[t.ref]
                       return text ? (
-                        <p key={t.ref} className="whitespace-pre-wrap rounded-md bg-un1t-surface p-2 text-sm text-un1t-text">{text}</p>
+                        <p key={t.ref} className="whitespace-pre-wrap rounded-lg border border-un1t-border bg-un1t-bg p-3 text-sm text-un1t-text">{text}</p>
                       ) : null
                     })}
                     {row && !row.body_texts && !unreadable && (
@@ -523,29 +517,29 @@ export default function BoardSettings({ boardId, locationId, studioName = '', bo
                 )}
                 {pack && isEditing && (
                   <div className="mt-3 space-y-3">
-                    {editing?.fromStandard && <p className="text-sm text-amber-700">{OLD_WORDING_UNKNOWN_NOTE}</p>}
+                    {editing?.fromStandard && <p className="text-sm text-tone-apricot-ink">{OLD_WORDING_UNKNOWN_NOTE}</p>}
                     <div>
-                      <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => startFromStandard(pack)}>
+                      <Button type="button" size="sm" variant="ghost" className="max-md:h-11" disabled={busy} onClick={() => startFromStandard(pack)}>
                         {START_FROM_STANDARD}
                       </Button>
                     </div>
                     <FollowupsStep state={state} dispatch={dispatch} packKeys={[pack.key]} />
-                    {dirty && <p className="text-sm text-amber-700">Save the board first: the preview and Meta use the saved offer name and sign-off.</p>}
-                    <div className="flex flex-wrap gap-2">
+                    {dirty && <p className="text-sm text-tone-apricot-ink">Save the board first: the preview and Meta use the saved offer name and sign-off.</p>}
+                    <div className="flex flex-wrap gap-2 max-md:[&>button]:h-11">
                       <Button type="button" size="sm" loading={busy} disabled={installBlocked || wErrors.length > 0 || dirty || (rejected && unchanged)}
                         onClick={() => saveWording(stage, pack, row)}>
                         Save wording
                       </Button>
                       <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={cancelEditing}>Cancel</Button>
                     </div>
-                    {installBlocked && <p className="text-sm text-amber-700">{OWNER_ONLY_INSTALL_NOTE}</p>}
+                    {installBlocked && <p className="text-sm text-tone-apricot-ink">{OWNER_ONLY_INSTALL_NOTE}</p>}
                   </div>
                 )}
-                {pack && rejected && <p className="mt-2 text-sm text-red-700">{canEdit ? REJECTED_NOTE : OWNER_ONLY_REJECTED_NOTE}</p>}
-                {pack && wordingUnknown && canEditWording && <p className="mt-2 text-sm text-amber-700">{WORDING_UNKNOWN_NOTE}</p>}
-                {note.error && <p className="mt-2 text-sm text-red-700" role="alert">{note.error}</p>}
+                {pack && rejected && <p className="mt-2 text-sm text-tone-rose-ink">{canEdit ? REJECTED_NOTE : OWNER_ONLY_REJECTED_NOTE}</p>}
+                {pack && wordingUnknown && canEditWording && <p className="mt-2 text-sm text-tone-apricot-ink">{WORDING_UNKNOWN_NOTE}</p>}
+                {note.error && <NoteStrip className="mt-3">{note.error}</NoteStrip>}
                 {pack && canEditWording && !isEditing && (
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-3 flex flex-wrap gap-2 max-md:[&>button]:h-11">
                     {!noWa && (
                       <Button type="button" size="sm" variant="secondary" disabled={!!fuBusy || !!editing || wordingUnknown} onClick={() => startEditing(stage, pack, offUnreadable)}>
                         Change wording
@@ -575,7 +569,7 @@ export default function BoardSettings({ boardId, locationId, studioName = '', bo
             )
           })}
         </ul>
-      </Section>
+      </FormSection>
 
       <Modal
         open={confirmOff}
@@ -589,7 +583,7 @@ export default function BoardSettings({ boardId, locationId, studioName = '', bo
         )}
       >
         <p className="text-sm text-un1t-text">{TURN_OFF_CONFIRM}</p>
-        {offError && <p className="mt-2 text-sm text-red-700" role="alert">{offError}</p>}
+        {offError && <NoteStrip className="mt-3">{offError}</NoteStrip>}
       </Modal>
 
       <Modal

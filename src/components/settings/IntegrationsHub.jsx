@@ -821,7 +821,7 @@ export default function IntegrationsHub({
         title="Your integrations"
         sub="Connect, test and disconnect these yourself. Connecting is owner-only; other staff see read-only health. Anything that needs you shows up in the strip above."
       />
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
 
         {/* Membership source (INTEGONE.1) — which system holds memberships at
             each location. First: Glofox and un1t.online hang off it. */}
@@ -1231,7 +1231,7 @@ export default function IntegrationsHub({
         title="Managed by the platform"
         sub="These run for every gym out of the box. Nothing to connect; shown here so you can see health at a glance."
       />
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
 
         {/* AI agent */}
         <HubCard
@@ -1321,7 +1321,7 @@ export default function IntegrationsHub({
         hidden
         sub="Org-gated, excluded, or UN1T studio customisation. Tenants never see these cards; platform OAuth apps (Garmin, Apple Health) stay in /settings/service-credentials."
       />
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
 
         {/* UniFi Access */}
         <HubCard

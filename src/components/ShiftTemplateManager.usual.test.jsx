@@ -47,7 +47,7 @@ async function renderManager({ staff = STAFF, staffFail = false } = {}) {
   return { writes, reads }
 }
 
-const save = async (label = 'Save Changes') => {
+const save = async (label = 'Save changes') => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: label })) })
 }
 
