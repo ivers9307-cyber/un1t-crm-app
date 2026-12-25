@@ -15,6 +15,8 @@ import { loadCheckinRoster, DOOR_EVENT_COLUMNS } from '@/lib/event-checkin-write
 import { getLocationZone } from '@/lib/location-time'
 import { formatRecordDay } from '@/lib/record-time'
 import { ArrowLeft } from 'lucide-react'
+import { PageHeader } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,19 +53,15 @@ export default async function EventCheckinPage(props) {
   const isRace = (race.kind || 'race') === 'race'
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
-      <Link href="/events" className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text mb-3">
-        <ArrowLeft size={14} /> Back to Events
+    <div className="mx-auto max-w-3xl px-4 py-5 md:px-8">
+      <Link href="/events" className={`${TEXT_LINK} mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm`}>
+        <ArrowLeft size={16} aria-hidden="true" /> Back to events
       </Link>
-      <header className="mb-5">
-        <div className="text-[11px] uppercase tracking-wider text-un1t-subtle">Check-in</div>
-        <h1 className="text-2xl font-semibold text-un1t-text">{race.name}</h1>
-        {race.race_date && (
-          <p className="text-xs text-un1t-subtle mt-1">
-            {formatRecordDay(race.race_date, zone, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-          </p>
-        )}
-      </header>
+      <PageHeader
+        className="!mb-3"
+        title={race.name}
+        context={['Check-in', race.race_date && formatRecordDay(race.race_date, zone, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })].filter(Boolean).join(' · ')}
+      />
       <EventCheckinClient eventId={race.id} isRace={isRace} registrations={registrations} others={roster.others} zone={zone} />
     </div>
   )

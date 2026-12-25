@@ -1,7 +1,10 @@
+import Link from 'next/link'
+import { ArrowLeft } from 'lucide-react'
 import { redirect, notFound } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser, assertLocationAccess, hasRoleAtLocation } from '@/lib/auth'
 import { hasPermissionAtAnyLocation, hasPermissionForLocation } from '@/lib/permissions'
+import { PageHeader } from '@/components/ui'
 import RaceEventForm from '@/components/RaceEventForm'
 import { eventOwnerOptions } from '@/lib/event-owner'
 import { ADMIN_ROLES } from '@/lib/schemas'
@@ -47,9 +50,11 @@ export default async function EditRacePage(props) {
     : []
 
   return (
-    <div className="p-8 max-w-2xl">
-      <h2 className="text-2xl font-bold mb-1">Edit event</h2>
-      <p className="text-sm text-un1t-subtle mb-6">{race.name}</p>
+    <div className="max-w-3xl px-4 py-5 md:px-8">
+      <Link href="/events" className="mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text md:min-h-0">
+        <ArrowLeft size={16} aria-hidden="true" /> Back to events
+      </Link>
+      <PageHeader title="Edit event" context={race.name} />
       <RaceEventForm race={race} locationId={race.location_id} ownerName={ownerLoc?.name || null} ownerOptions={ownerOptions} />
     </div>
   )

@@ -5,6 +5,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { render, cleanup, screen, fireEvent, waitFor } from '@testing-library/react'
 import EventWaitlistPanel, { offerResultMessage, offerOneMessage, openNoticesLine } from './EventWaitlistPanel.jsx'
+import { answerAsk } from './answer-ask.test-helper.js'
 
 const ROWS = [
   { id: 'a', name: 'Ann Example', email: 'ann@example.test', phone: '0870000000', headcount: 2, status: 'waiting', created_at: '2026-10-09T10:00:00Z', last_offered_at: null, offer_count: 0 },
@@ -42,22 +43,34 @@ describe('EventWaitlistPanel', () => {
     staff()
     await screen.findByText('Ann Example')
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0])
+    expect(answerAsk(true)).toBe('Take Ann Example off the waitlist?')
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/events/e1/waitlist/a', { method: 'DELETE' }))
-    expect(confirm).toHaveBeenCalledWith('Take Ann Example off the waitlist?')
+    expect(confirm).not.toHaveBeenCalled()
   })
 
   it('Offer now asks, runs the round, says what happened', async () => {
     staff()
     fireEvent.click(await screen.findByRole('button', { name: 'Offer now (everyone)' }))
+    expect(answerAsk(true)).toMatch(/emails everyone on the list again/)
     await screen.findByText('Offered to 2 people.')
     expect(fetchMock).toHaveBeenCalledWith('/api/events/e1/waitlist/offer', { method: 'POST' })
-    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/emails everyone on the list again/))
   })
 
   it('a cancelled confirm does nothing', async () => {
-    confirm.mockReturnValue(false)
     staff()
     fireEvent.click(await screen.findByRole('button', { name: 'Offer now (everyone)' }))
+    answerAsk(false)
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+  })
+
+  it('hosts keep the browser question, in the words they had; No sends nothing', async () => {
+    confirm.mockReturnValue(false)
+    render(<EventWaitlistPanel dark listUrl="/api/host/events/e1/waitlist" offerUrl="/api/host/events/e1/waitlist/offer" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Offer now (everyone)' }))
+    expect(confirm).toHaveBeenCalledWith('Offer the spot to everyone on the waitlist now? This emails everyone on the list again, even people offered in the last 24 hours. The first to book gets it.')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Offer space' })[0])
+    expect(confirm).toHaveBeenCalledWith('Offer a space to Ann Example? Only they are emailed (and WhatsApped if they gave a number). Nothing holds the place, so it still goes to whoever books first.')
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
   })
 

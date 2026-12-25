@@ -60,7 +60,7 @@ describe('ContactHeaderBand — each day on its studio\'s clock', () => {
   )
 
   it('"added" is the day the contact was made at their home studio', () => {
-    expect(text(band())).toContain('· added 14 Jul 2026')
+    expect(text(band())).toContain('added 14 Jul 2026')
   })
 
   it('"Last attended" is on the clock of the studio the page reads it for', () => {

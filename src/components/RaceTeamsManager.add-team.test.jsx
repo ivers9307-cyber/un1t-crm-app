@@ -8,6 +8,7 @@
 import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest'
 import { render, cleanup, screen, fireEvent, waitFor } from '@testing-library/react'
 import RaceTeamsManager from './RaceTeamsManager.jsx'
+import { answerAsk } from './answer-ask.test-helper.js'
 
 const race = { id: 'e1', allowed_team_sizes: [1], waves: [{ id: 'w1', start_time: '09:00:00', label: 'Wave 1', display_order: 0 }] }
 const registration = { id: 'r1', status: 'confirmed', wave_id: 'w1', payment: null, teams: { id: 't1', name: 'Team One', size: 1, team_members: [] } }
@@ -94,13 +95,10 @@ describe('RaceTeamsManager — Add team', () => {
 
 describe('RaceTeamsManager — the cancel confirm', () => {
   it('says cancelling does not refund, and where a refund is made', async () => {
-    const confirm = vi.fn(() => false)
-    vi.stubGlobal('confirm', confirm)
     render(<RaceTeamsManager race={race} canCancelEntries />)
     await screen.findByText(/1 team registered/)
     fireEvent.click(screen.getByRole('button', { name: /Cancel entry/ }))
-    expect(confirm).toHaveBeenCalledTimes(1)
-    const words = confirm.mock.calls[0][0]
+    const words = answerAsk(false)
     expect(words).toContain('This does not refund them. A refund is made from Orders.')
     expect(screen.getByRole('button', { name: /Cancel entry/ }).getAttribute('title')).toContain('This does not refund them. A refund is made from Orders.')
     expect(words).not.toMatch(/Revolut/)

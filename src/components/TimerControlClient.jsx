@@ -6,6 +6,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Play, Pause, Square, SkipForward, SkipBack, Plus, Pencil, Trash2 } from 'lucide-react'
+import { Button, Loading, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { useAsk } from '@/components/use-ask'
 import { buildTimeline, computeEffectiveElapsedMs, resolveTimerState, SEG_COLOR } from '@/lib/class-timer'
 import { createBrowserClient } from '@/lib/supabase'
 import TimerTemplateEditor from '@/components/TimerTemplateEditor'
@@ -46,6 +49,8 @@ const PRESETS = [
 
 export default function TimerControlClient({ locationId }) {
   const [templates, setTemplates] = useState([])
+  const [listState, setListState] = useState('loading') // 'loading' | 'ready' | 'failed'
+  const [ask, askDialog] = useAsk()
   const [run, setRun] = useState(null)
   const [suggestion, setSuggestion] = useState(null) // { className, template } | null
   const [busy, setBusy] = useState(false)
@@ -56,8 +61,9 @@ export default function TimerControlClient({ locationId }) {
     try {
       const r = await fetch(`/api/timer/templates?location_id=${locationId}`, { cache: 'no-store' })
       const j = await r.json()
-      if (j.success) setTemplates(j.templates || [])
-    } catch { /* transient */ }
+      if (j.success) { setTemplates(j.templates || []); setListState('ready') }
+      else setListState((v) => (v === 'ready' ? v : 'failed'))
+    } catch { setListState((v) => (v === 'ready' ? v : 'failed')) }
   }
   async function loadActive() {
     try {
@@ -135,7 +141,7 @@ export default function TimerControlClient({ locationId }) {
   }
 
   async function deleteTemplate(id) {
-    if (!confirm('Delete this timer?')) return
+    if (!(await ask({ title: 'Delete this timer?', confirmLabel: 'Delete the timer', cancelLabel: 'Keep it', danger: true }))) return
     setBusy(true); setError(null)
     try {
       const r = await fetch(`/api/timer/templates/${id}`, { method: 'DELETE' })
@@ -148,10 +154,8 @@ export default function TimerControlClient({ locationId }) {
   const existingNames = new Set(templates.map((t) => t.name))
 
   return (
-    <div className="space-y-6">
-      {error && (
-        <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>
-      )}
+    <div className="max-w-3xl space-y-8">
+      {error && <NoteStrip>{error}</NoteStrip>}
 
       {!run && suggestion && (
         <SuggestionBanner suggestion={suggestion} busy={busy} onStart={() => start(suggestion.template.id)} />
@@ -160,39 +164,32 @@ export default function TimerControlClient({ locationId }) {
       {run ? (
         <RunControl run={run} busy={busy} onControl={control} />
       ) : (
-        <section className="rounded-2xl border border-un1t-border bg-white p-5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">Start a timer</h3>
-            <button type="button" onClick={() => setEditing('new')}
-              className="inline-flex items-center gap-1.5 rounded-md border border-un1t-border px-2.5 py-1 text-xs font-medium hover:bg-un1t-surface">
-              <Plus size={13} /> New timer
-            </button>
+        <section>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-un1t-text green:font-bold">Start a timer</h2>
+            <Button variant="secondary" size="sm" icon={Plus} className="max-md:h-11" onClick={() => setEditing('new')}>New timer</Button>
           </div>
-          {templates.length === 0 ? (
-            <p className="mt-1 text-sm text-un1t-subtle">No timers yet — build one, or quick-add a preset below.</p>
+          {listState === 'loading' ? (
+            <Loading label="Loading the timers…" />
+          ) : listState === 'failed' ? (
+            <NoteStrip>
+              <p>Could not load the timers.</p>
+              <Button variant="secondary" size="sm" className="mt-2 max-md:h-11" onClick={loadTemplates}>Try again</Button>
+            </NoteStrip>
+          ) : templates.length === 0 ? (
+            <p className="text-sm text-un1t-subtle">No timers yet. Build one, or quick-add a preset below.</p>
           ) : (
-            <ul className="mt-3 divide-y divide-un1t-border">
+            <ul className="divide-y divide-un1t-border border-y border-un1t-border">
               {templates.map((t) => (
-                <li key={t.id} className="flex items-center justify-between gap-3 py-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{t.name}</p>
-                    <p className="text-xs text-un1t-subtle">{fmtClock((t.total_seconds || 0) * 1000)} total</p>
+                <li key={t.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-base font-semibold text-un1t-text">{t.name}</p>
+                    <p className="text-sm tabular-nums text-un1t-subtle">{fmtClock((t.total_seconds || 0) * 1000)} total</p>
                   </div>
                   <div className="flex items-center gap-1">
-                    <button type="button" disabled={busy} onClick={() => setEditing(t)}
-                      className="rounded p-1.5 text-un1t-subtle hover:bg-un1t-surface" aria-label="Edit">
-                      <Pencil size={15} />
-                    </button>
-                    <button type="button" disabled={busy} onClick={() => deleteTemplate(t.id)}
-                      className="rounded p-1.5 text-un1t-subtle hover:bg-un1t-surface" aria-label="Delete">
-                      <Trash2 size={15} />
-                    </button>
-                    <button
-                      type="button" disabled={busy} onClick={() => start(t.id)}
-                      className="ml-1 inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
-                    >
-                      <Play size={14} /> Start
-                    </button>
+                    <Button icon={Play} className="h-11 max-sm:flex-1 sm:order-last sm:ml-1" disabled={busy} onClick={() => start(t.id)} aria-label={`Start ${t.name}`}>Start</Button>
+                    <Button variant="ghost" size="icon" icon={Pencil} className="h-11 w-11" disabled={busy} onClick={() => setEditing(t)} aria-label={`Edit ${t.name}`} />
+                    <Button variant="ghost" size="icon" icon={Trash2} className="h-11 w-11" disabled={busy} onClick={() => deleteTemplate(t.id)} aria-label={`Delete ${t.name}`} />
                   </div>
                 </li>
               ))}
@@ -202,17 +199,14 @@ export default function TimerControlClient({ locationId }) {
       )}
 
       {!run && (
-        <section className="rounded-2xl border border-un1t-border bg-white p-5">
-          <h3 className="text-sm font-semibold">Quick add a preset</h3>
-          <p className="mt-1 text-xs text-un1t-subtle">Seed a common format, then tweak it with the editor.</p>
+        <section>
+          <h2 className="text-lg font-semibold text-un1t-text green:font-bold">Quick add a preset</h2>
+          <p className="mt-1 text-sm text-un1t-subtle">Add a common format, then change it with the editor.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {PRESETS.map((p) => (
-              <button
-                key={p.name} type="button" disabled={busy || existingNames.has(p.name)} onClick={() => createPreset(p)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-un1t-border px-3 py-1.5 text-sm font-medium hover:bg-un1t-surface disabled:opacity-40"
-              >
-                <Plus size={14} /> {p.name}{existingNames.has(p.name) ? ' ✓' : ''}
-              </button>
+              <Button key={p.name} variant="secondary" size="sm" icon={Plus} className="max-md:h-11" disabled={busy || existingNames.has(p.name)} onClick={() => createPreset(p)}>
+                {p.name.replace(' — ', ': ')}{existingNames.has(p.name) ? ' (added)' : ''}
+              </Button>
             ))}
           </div>
         </section>
@@ -226,6 +220,7 @@ export default function TimerControlClient({ locationId }) {
           onSaved={() => { setEditing(null); loadTemplates() }}
         />
       )}
+      {askDialog}
     </div>
   )
 }
@@ -235,27 +230,20 @@ export default function TimerControlClient({ locationId }) {
 function SuggestionBanner({ suggestion, busy, onStart }) {
   const { className, template } = suggestion
   return (
-    <section className="rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-emerald-800">
-            <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-emerald-500 align-middle" />
-            {className} is on now
-          </p>
-          <p className="mt-0.5 text-xs text-emerald-700">
-            Load “{template.name}” ({fmtClock((template.total_seconds || 0) * 1000)})?
-          </p>
-        </div>
-        <button
-          type="button" disabled={busy} onClick={onStart}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
-        >
-          <Play size={14} /> Load timer
-        </button>
+    <section className="flex flex-col gap-3 rounded-xl bg-tone-mint p-4 text-tone-mint-ink sm:flex-row sm:items-center sm:justify-between green:rounded-[16px]">
+      <div className="min-w-0">
+        <p className="text-base font-semibold">{className} is on now</p>
+        <p className="mt-0.5 text-sm">
+          Load “{template.name}” ({fmtClock((template.total_seconds || 0) * 1000)})?
+        </p>
       </div>
+      <Button icon={Play} className="h-11 shrink-0" disabled={busy} onClick={onStart}>Load timer</Button>
     </section>
   )
 }
+
+// Finger-tall at every width: a coach presses these mid-class.
+const BIG = 'h-14'
 
 function RunControl({ run, busy, onControl }) {
   const timeline = useMemo(
@@ -274,48 +262,39 @@ function RunControl({ run, busy, onControl }) {
   const tint = st.currentStep ? (SEG_COLOR[st.currentStep.type] || '#64748B') : '#64748B'
 
   return (
-    <section className="rounded-2xl border border-un1t-border bg-white p-5">
-      <div className="flex items-center justify-between">
-        <p className="truncate text-sm font-semibold">{run.name || 'Class timer'}</p>
-        {paused && <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Paused</span>}
+    <section className="rounded-xl border border-un1t-border bg-un1t-surface p-4 sm:p-5 green:rounded-[16px] green:border-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="min-w-0 break-words text-lg font-semibold text-un1t-text">{run.name || 'Class timer'}</h2>
+        {paused ? <Tag tone="apricot">Paused</Tag> : !st.finished && <Tag tone="mint">Running</Tag>}
       </div>
 
-      <div className="mt-3 flex items-baseline gap-3">
-        <span className="text-4xl font-bold tabular-nums" style={{ color: st.finished ? undefined : tint }}>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span className="text-6xl font-bold tabular-nums text-un1t-text">
           {st.finished ? 'Done' : fmtClock(st.segmentRemainingMs)}
         </span>
-        {!st.finished && <span className="text-lg font-medium text-un1t-subtle">{st.currentStep?.label}</span>}
+        {!st.finished && (
+          <span className="inline-flex items-center gap-2 text-xl font-semibold text-un1t-text">
+            {/* The same colour the TV shows for this part. */}
+            <span className="h-4 w-4 rounded-full" style={{ backgroundColor: tint }} aria-hidden="true" />
+            {st.currentStep?.label}
+          </span>
+        )}
       </div>
-      <p className="mt-1 text-xs text-un1t-subtle">
-        {st.roundCount ? `Round ${st.roundIndex}/${st.roundCount} · ` : ''}
+      <p className="mt-2 text-sm tabular-nums text-un1t-subtle">
+        {st.roundCount ? `Round ${st.roundIndex} of ${st.roundCount} · ` : ''}
         {st.nextStep && !st.finished ? `next: ${st.nextStep.label} ${fmtClock(st.nextStep.seconds * 1000)} · ` : ''}
-        {fmtClock(st.totalElapsedMs)} / {fmtClock(st.totalRemainingMs)} total
+        {fmtClock(st.totalElapsedMs)} gone, {fmtClock(st.totalRemainingMs)} left
       </p>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button type="button" disabled={busy} onClick={() => onControl('skip', 'prev')}
-          className="inline-flex items-center gap-1.5 rounded-md border border-un1t-border px-3 py-1.5 text-sm font-medium hover:bg-un1t-surface disabled:opacity-50">
-          <SkipBack size={14} /> Prev
-        </button>
+      <div className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:items-center">
         {paused ? (
-          <button type="button" disabled={busy} onClick={() => onControl('resume')}
-            className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50">
-            <Play size={14} /> Resume
-          </button>
+          <Button size="lg" icon={Play} className={`${BIG} max-sm:col-span-2`} disabled={busy} onClick={() => onControl('resume')}>Resume</Button>
         ) : (
-          <button type="button" disabled={busy} onClick={() => onControl('pause')}
-            className="inline-flex items-center gap-1.5 rounded-md bg-un1t-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50">
-            <Pause size={14} /> Pause
-          </button>
+          <Button size="lg" icon={Pause} className={`${BIG} max-sm:col-span-2`} disabled={busy} onClick={() => onControl('pause')}>Pause</Button>
         )}
-        <button type="button" disabled={busy} onClick={() => onControl('skip', 'next')}
-          className="inline-flex items-center gap-1.5 rounded-md border border-un1t-border px-3 py-1.5 text-sm font-medium hover:bg-un1t-surface disabled:opacity-50">
-          Next <SkipForward size={14} />
-        </button>
-        <button type="button" disabled={busy} onClick={() => onControl('stop')}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-50">
-          <Square size={14} /> Stop
-        </button>
+        <Button variant="secondary" size="lg" icon={SkipBack} className={BIG} disabled={busy} onClick={() => onControl('skip', 'prev')}>Prev</Button>
+        <Button variant="secondary" size="lg" icon={SkipForward} className={BIG} disabled={busy} onClick={() => onControl('skip', 'next')}>Next</Button>
+        <Button variant="danger" size="lg" icon={Square} className={`${BIG} max-sm:col-span-2 sm:ml-auto`} disabled={busy} onClick={() => onControl('stop')}>Stop</Button>
       </div>
     </section>
   )

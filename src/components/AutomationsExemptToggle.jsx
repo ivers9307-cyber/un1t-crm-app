@@ -12,6 +12,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Tag } from '@/components/ui'
 
 export default function AutomationsExemptToggle({ contactId, initial, canToggle = false }) {
   const router = useRouter()
@@ -42,26 +43,26 @@ export default function AutomationsExemptToggle({ contactId, initial, canToggle 
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex flex-wrap items-center gap-1.5">
       {value && (
-        <span
+        <Tag
+          tone="apricot"
           title="Host-sourced contact — automatic sequence/automation enrolment is blocked. Manual enrolment still works."
-          className="text-[10px] font-medium uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700"
         >
           No auto-enrol
-        </span>
+        </Tag>
       )}
       {canToggle && (
         <button
           type="button"
           onClick={toggle}
           disabled={busy}
-          className="text-[11px] text-un1t-subtle hover:text-un1t-text underline underline-offset-2 disabled:opacity-50"
+          className="text-sm text-un1t-subtle underline underline-offset-2 hover:text-un1t-text disabled:opacity-50 max-md:min-h-[44px] max-md:px-1"
         >
           {busy ? 'Saving…' : value ? 'Allow auto-enrol' : 'Block auto-enrol'}
         </button>
       )}
-      {error && <span className="text-[11px] text-red-700">{error}</span>}
+      {error && <span className="text-sm text-un1t-danger">{error}</span>}
     </span>
   )
 }

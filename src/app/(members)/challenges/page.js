@@ -7,7 +7,11 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Trophy, Pencil, Trash2, Loader2 } from 'lucide-react'
+import { Plus, Trophy, Pencil, Trash2 } from 'lucide-react'
+import { Button, EmptyState, Loading, Modal, PageHeader } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { useAsk } from '@/components/use-ask'
+import { formatRecordDay } from '@/lib/record-time'
 import ChallengeForm from '@/components/ChallengeForm'
 import { challengePhase } from '@/lib/challenges'
 import { productName } from '@/lib/brand-name'
@@ -29,11 +33,9 @@ function metricLabel(metric, brandShort) {
 
 const PHASE_ORDER  = ['active', 'upcoming', 'ended']
 const PHASE_LABEL  = { active: 'Active', upcoming: 'Upcoming', ended: 'Past' }
-const PHASE_TONE   = {
-  active:   'bg-emerald-500/15 text-emerald-700',
-  upcoming: 'bg-sky-500/15 text-sky-700',
-  ended:    'bg-gray-500/15 text-gray-500',
-}
+const PAGE = 'max-w-6xl px-4 py-5 md:px-8'
+const INTRO = 'Member engagement challenges at this location: leaderboards and collective goals tracked against HR session data.'
+const day = (d) => formatRecordDay(d, null) || d
 
 export default function ChallengesPage() {
   const router = useRouter()
@@ -43,6 +45,7 @@ export default function ChallengesPage() {
   const [modal,       setModal]       = useState(null)  // null | 'new' | { editing: challenge }
   const [deleting,    setDeleting]    = useState(null)  // id being deleted
   const [deleteError, setDeleteError] = useState(null)
+  const [ask, askDialog] = useAsk()
   const [brands,      setBrands]      = useState({})    // location_id → short brand (W1.S1b)
 
   // --- fetch ---
@@ -70,7 +73,13 @@ export default function ChallengesPage() {
 
   // --- delete ---
   async function handleDelete(c) {
-    if (!window.confirm(`Delete "${c.name}"? This cannot be undone.`)) return
+    if (!(await ask({
+      title: `Delete "${c.name}"?`,
+      body: 'This cannot be undone.',
+      confirmLabel: 'Delete the challenge',
+      cancelLabel: 'Keep it',
+      danger: true,
+    }))) return
     setDeleteError(null)
     setDeleting(c.id)
     try {
@@ -117,16 +126,22 @@ export default function ChallengesPage() {
   // --- render ---
   if (challenges === null && !loadError) {
     return (
-      <div className="p-8 flex items-center gap-2 text-un1t-subtle text-sm">
-        <Loader2 size={14} className="animate-spin" /> Loading challenges…
+      <div className={PAGE}>
+        <PageHeader title="Challenges" context={INTRO} />
+        <Loading label="Loading challenges…" />
       </div>
     )
   }
 
   if (loadError) {
     return (
-      <div className="p-8 text-sm text-red-700">
-        {loadError}
+      <div className={PAGE}>
+        <PageHeader title="Challenges" context={INTRO} />
+        <NoteStrip>
+          <p className="font-semibold">Could not load the challenges</p>
+          <p>{loadError}</p>
+          <Button variant="secondary" size="sm" className="mt-2 max-md:h-11" onClick={load}>Try again</Button>
+        </NoteStrip>
       </div>
     )
   }
@@ -134,151 +149,63 @@ export default function ChallengesPage() {
   const isEditing = modal && modal !== 'new'
 
   return (
-    <div className="p-8 max-w-4xl">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4 mb-2">
-        <h2 className="text-2xl font-bold">Challenges</h2>
-        <button
-          type="button"
-          onClick={openNew}
-          className="inline-flex items-center gap-1.5 text-xs bg-un1t-text text-un1t-bg px-3 py-1.5 rounded-md hover:bg-un1t-accent font-medium"
-        >
-          <Plus size={12} /> New challenge
-        </button>
-      </div>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Member engagement challenges at this location — leaderboards and collective goals tracked against HR session data.
-      </p>
+    <div className={PAGE}>
+      <PageHeader
+        title="Challenges"
+        context={INTRO}
+        action={challenges.length > 0 && <Button icon={Plus} className="max-md:h-11" onClick={openNew}>New challenge</Button>}
+      />
 
-      {deleteError && (
-        <div className="mb-4 bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3">
-          {deleteError}
-        </div>
-      )}
+      {deleteError && <NoteStrip className="mb-4">{deleteError}</NoteStrip>}
 
-      {/* Modal (inline) */}
       {modal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
-          onClick={(e) => { if (e.target === e.currentTarget) closeModal() }}
-        >
-          <div className="bg-un1t-bg border border-un1t-border rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-un1t-text">
-                {isEditing ? `Edit "${modal.editing.name}"` : 'New challenge'}
-              </h3>
-              <button
-                type="button"
-                onClick={closeModal}
-                className="text-xs text-un1t-subtle hover:text-un1t-text px-2 py-1 rounded"
-              >
-                Cancel
-              </button>
-            </div>
-            <ChallengeForm
-              challenge={isEditing ? modal.editing : undefined}
-              locationId={locationId}
-              onSaved={onSaved}
-            />
-          </div>
-        </div>
+        <Modal open onClose={closeModal} title={isEditing ? `Edit "${modal.editing.name}"` : 'New challenge'}>
+          <ChallengeForm
+            challenge={isEditing ? modal.editing : undefined}
+            locationId={locationId}
+            onSaved={onSaved}
+          />
+        </Modal>
       )}
 
-      {/* Empty state */}
       {challenges.length === 0 && (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg p-8 text-center">
-          <Trophy size={28} className="mx-auto text-un1t-subtle mb-3" />
-          <p className="text-sm text-un1t-subtle mb-4">
-            No challenges yet. Create one to get started.
-          </p>
-          <button
-            type="button"
-            onClick={openNew}
-            className="inline-flex items-center gap-1.5 text-xs bg-un1t-text text-un1t-bg px-3 py-1.5 rounded-md hover:bg-un1t-accent font-medium"
-          >
-            <Plus size={12} /> Create the first one
-          </button>
-        </div>
+        <EmptyState
+          icon={<Trophy size={28} aria-hidden="true" />}
+          title="No challenges yet"
+          description="Create one to get started."
+          action={<Button icon={Plus} className="max-md:h-11" onClick={openNew}>New challenge</Button>}
+        />
       )}
 
-      {/* Phase sections */}
       {PHASE_ORDER.map((phase) => {
         const rows = grouped[phase] || []
         if (rows.length === 0) return null
         return (
           <section key={phase} className="mb-8">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-3">
-              {PHASE_LABEL[phase]}
-            </h3>
-            <div className="bg-un1t-surface border border-un1t-border rounded-lg overflow-hidden">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-un1t-border text-un1t-subtle text-[11px] uppercase tracking-wider">
-                    <th className="text-left p-3">Name</th>
-                    <th className="text-left p-3">Mode</th>
-                    <th className="text-left p-3">Metric</th>
-                    <th className="text-left p-3">Dates</th>
-                    <th className="text-right p-3">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-un1t-border">
-                  {rows.map((c) => (
-                    <tr key={c.id} className="hover:bg-un1t-border/20">
-                      {/* Name + phase chip */}
-                      <td className="p-3">
-                        <div className="font-medium text-un1t-text">{c.name}</div>
-                        <span className={`inline-block mt-0.5 text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full ${PHASE_TONE[phase]}`}>
-                          {PHASE_LABEL[phase]}
-                        </span>
-                      </td>
-                      {/* Mode */}
-                      <td className="p-3 text-un1t-subtle text-xs">
-                        {MODE_LABEL[c.mode] || c.mode}
-                        {c.mode === 'collective' && c.target != null && (
-                          <span className="ml-1 text-un1t-muted">
-                            (target: {c.target.toLocaleString()})
-                          </span>
-                        )}
-                      </td>
-                      {/* Metric */}
-                      <td className="p-3 text-un1t-subtle text-xs">
-                        {metricLabel(c.metric, brands[c.location_id])}
-                      </td>
-                      {/* Dates */}
-                      <td className="p-3 text-un1t-subtle text-xs whitespace-nowrap">
-                        {c.starts_on} → {c.ends_on}
-                      </td>
-                      {/* Actions */}
-                      <td className="p-3 text-right">
-                        <div className="inline-flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => openEdit(c)}
-                            className="inline-flex items-center gap-1 text-[11px] text-un1t-subtle hover:text-un1t-text"
-                          >
-                            <Pencil size={11} /> Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(c)}
-                            disabled={deleting === c.id}
-                            className="inline-flex items-center gap-1 text-[11px] text-un1t-subtle hover:text-red-700 disabled:opacity-40"
-                          >
-                            {deleting === c.id
-                              ? <Loader2 size={11} className="animate-spin" />
-                              : <Trash2 size={11} />}
-                            Delete
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <h2 className="mb-2 text-lg font-semibold text-un1t-text green:font-bold">{PHASE_LABEL[phase]}</h2>
+            <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+              {rows.map((c) => (
+                <li key={c.id} className="flex flex-col gap-2 py-3 text-sm md:flex-row md:items-center md:gap-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-base font-semibold text-un1t-text">{c.name}</p>
+                    <p className="text-un1t-subtle">
+                      {MODE_LABEL[c.mode] || c.mode}
+                      {c.mode === 'collective' && c.target != null && ` (target: ${c.target.toLocaleString()})`}
+                      {' · '}{metricLabel(c.metric, brands[c.location_id])}
+                    </p>
+                  </div>
+                  <p className="shrink-0 tabular-nums text-un1t-subtle">{day(c.starts_on)} to {day(c.ends_on)}</p>
+                  <div className="flex shrink-0 gap-2">
+                    <Button variant="secondary" size="sm" icon={Pencil} className="max-md:h-11" onClick={() => openEdit(c)}>Edit</Button>
+                    <Button variant="ghost" size="sm" icon={Trash2} className="max-md:h-11" onClick={() => handleDelete(c)} loading={deleting === c.id}>Delete</Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </section>
         )
       })}
+      {askDialog}
     </div>
   )
 }

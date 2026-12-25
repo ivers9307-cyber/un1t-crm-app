@@ -9,46 +9,48 @@
 // paying for it. Once loaded, stays in memory for the session.
 
 import { useState, useCallback } from 'react'
-import { ChevronDown, ChevronRight, ShieldCheck, Loader2, AlertCircle, ArrowDown, ArrowUp, Download } from 'lucide-react'
+import { ChevronDown, ChevronRight, ArrowDown, ArrowUp, Download } from 'lucide-react'
+import { Button, Card, Loading, Tag } from '@/components/ui'
+import { Notice, TOUCH } from '@/components/contact/profile-ui'
 
 // Every `source` string a live consent_log row actually carries, as of the
 // GAPS-P6 audit. An unmapped source falls back to the raw slug (fmtSource) —
 // readable, but a compliance officer should not have to decode
 // `leadcap1_scope_correction` on their own, so the known set is spelled out.
 const SOURCE_LABELS = {
-  preference_centre:        { label: 'Customer self-service',     tone: 'blue' },
-  admin_panel:              { label: 'Admin panel',               tone: 'amber' },
-  auto_classpass:           { label: 'Auto (ClassPass)',          tone: 'purple' },
-  auto_classpass_backfill:  { label: 'Auto (ClassPass backfill)', tone: 'purple' },
-  un1t_online_sync:         { label: 'un1t.online sync',          tone: 'purple' },
-  glofox_sync:              { label: 'Glofox sync',               tone: 'purple' },
+  preference_centre:        { label: 'Customer self-service',     tone: 'neutral' },
+  admin_panel:              { label: 'Admin panel',               tone: 'apricot' },
+  auto_classpass:           { label: 'Auto (ClassPass)',          tone: 'plum' },
+  auto_classpass_backfill:  { label: 'Auto (ClassPass backfill)', tone: 'plum' },
+  un1t_online_sync:         { label: 'un1t.online sync',          tone: 'plum' },
+  glofox_sync:              { label: 'Glofox sync',               tone: 'plum' },
   // `one_click_unsubscribe` is the slug the unsubscribe route actually writes
   // (src/app/api/unsubscribe/[token]/route.js). A transposed
   // `unsubscribe_one_click` sat here too until GAPS-P7.2 — a label for a value
   // nothing has ever written, which read as evidence that the value exists.
-  one_click_unsubscribe:    { label: 'One-click unsubscribe',     tone: 'blue' },
+  one_click_unsubscribe:    { label: 'One-click unsubscribe',     tone: 'neutral' },
   // CONSENT.4 — public-form soft opt-in / explicit opt-out captured
   // alongside a booking or event registration submission.
-  booking_form:             { label: 'Booking form',              tone: 'emerald' },
-  event_form:               { label: 'Event registration form',   tone: 'emerald' },
-  waitlist_form:            { label: 'Waitlist form',             tone: 'emerald' },
-  host_mailing_list:        { label: 'Host mailing list',         tone: 'emerald' },
+  booking_form:             { label: 'Booking form',              tone: 'mint' },
+  event_form:               { label: 'Event registration form',   tone: 'mint' },
+  waitlist_form:            { label: 'Waitlist form',             tone: 'mint' },
+  host_mailing_list:        { label: 'Host mailing list',         tone: 'mint' },
   // CONSENT.5 — operator-driven CSV import migrating consent from
   // an external platform (Mailchimp / Klaviyo / etc).
-  bulk_import:              { label: 'Bulk import',               tone: 'amber' },
+  bulk_import:              { label: 'Bulk import',               tone: 'apricot' },
   // WhatsApp: an inbound STOP/START keyword, Meta's own in-app marketing
   // preference control, and the Flow booking form's consent tick.
-  whatsapp_keyword:         { label: 'WhatsApp STOP/START',       tone: 'blue' },
-  meta_user_preferences:    { label: 'Meta in-app preference',    tone: 'blue' },
-  whatsapp_flow:            { label: 'WhatsApp Flow',             tone: 'emerald' },
+  whatsapp_keyword:         { label: 'WhatsApp STOP/START',       tone: 'neutral' },
+  meta_user_preferences:    { label: 'Meta in-app preference',    tone: 'neutral' },
+  whatsapp_flow:            { label: 'WhatsApp Flow',             tone: 'mint' },
   // Postmark-side signals: the recipient told the ESP, not us.
-  postmark_one_click_unsubscribe: { label: 'One-click unsubscribe (Postmark)', tone: 'blue' },
-  postmark_hard_bounce:     { label: 'Hard bounce (Postmark)',    tone: 'gray' },
-  postmark_spam_complaint:  { label: 'Spam complaint (Postmark)', tone: 'gray' },
-  postmark_suppression_backfill: { label: 'Postmark suppression backfill', tone: 'gray' },
+  postmark_one_click_unsubscribe: { label: 'One-click unsubscribe (Postmark)', tone: 'neutral' },
+  postmark_hard_bounce:     { label: 'Hard bounce (Postmark)',    tone: 'neutral' },
+  postmark_spam_complaint:  { label: 'Spam complaint (Postmark)', tone: 'neutral' },
+  postmark_suppression_backfill: { label: 'Postmark suppression backfill', tone: 'neutral' },
   // An administrative correction, not a decision the customer made — mig 488
   // deliberately excludes it when deciding whether someone withdrew consent.
-  leadcap1_scope_correction: { label: 'Scope correction (admin)', tone: 'amber' },
+  leadcap1_scope_correction: { label: 'Scope correction (admin)', tone: 'apricot' },
 }
 
 const CHANNEL_LABELS = {
@@ -60,14 +62,6 @@ const CHANNEL_LABELS = {
   whatsapp_administrative: 'WhatsApp · transactional',
 }
 
-const TONE_CLASS = {
-  blue:    'bg-blue-500/10 text-blue-700 border-blue-500/30',
-  amber:   'bg-amber-500/10 text-amber-700 border-amber-500/30',
-  purple:  'bg-purple-500/10 text-purple-700 border-purple-500/30',
-  emerald: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30',
-  gray:    'bg-un1t-border/30 text-un1t-subtle border-un1t-border',
-}
-
 // Sources where the person themselves acted — the "By" column says
 // "customer" rather than "system" for these.
 const CUSTOMER_SOURCES = new Set([
@@ -77,7 +71,7 @@ const CUSTOMER_SOURCES = new Set([
 ])
 
 function fmtSource(s) {
-  return SOURCE_LABELS[s] || { label: s || 'unknown', tone: 'gray' }
+  return SOURCE_LABELS[s] || { label: s || 'unknown', tone: 'neutral' }
 }
 function fmtChannel(c) { return CHANNEL_LABELS[c] || c }
 function fmtDate(iso) {
@@ -125,22 +119,22 @@ export default function ContactConsentHistoryCard({ contactId }) {
   }
 
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg">
-      <div className="w-full flex items-center justify-between gap-2 hover:bg-un1t-border/10 rounded-lg">
+    <Card padding="none">
+      <div className="flex w-full flex-wrap items-center justify-between gap-x-2 pr-4">
         <button
           type="button"
           onClick={toggle}
-          className="flex-1 flex items-center gap-2 p-4 text-left"
+          aria-expanded={open}
+          className="flex min-h-[44px] flex-1 items-center gap-2 p-4 text-left"
         >
           {open
-            ? <ChevronDown size={14} className="text-un1t-subtle" />
-            : <ChevronRight size={14} className="text-un1t-subtle" />}
-          <ShieldCheck size={14} className="text-un1t-subtle" />
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
+            ? <ChevronDown size={16} className="shrink-0 text-un1t-subtle" aria-hidden="true" />
+            : <ChevronRight size={16} className="shrink-0 text-un1t-subtle" aria-hidden="true" />}
+          <h3 className="text-sm font-semibold text-un1t-text green:text-lg green:font-bold green:leading-tight">
             Consent history
           </h3>
           {loaded && (
-            <span className="ml-1 text-[11px] text-un1t-muted tabular-nums">
+            <span className="ml-1 text-sm tabular-nums text-un1t-subtle">
               {rows.length}{truncated ? '+' : ''} event{rows.length === 1 ? '' : 's'}
             </span>
           )}
@@ -152,33 +146,32 @@ export default function ContactConsentHistoryCard({ contactId }) {
             while the browser streams it straight to disk with the session
             cookie attached. Always available — answering a SAR must not
             require expanding a collapsed card first. */}
-        <a
+        <Button
+          as="a"
+          variant="secondary"
+          size="sm"
+          icon={Download}
           href={`/api/contacts/${contactId}/consent-log?format=csv`}
           download
-          className="mr-4 inline-flex items-center gap-1.5 px-2 py-1 rounded border border-un1t-border text-[11px] text-un1t-subtle hover:bg-un1t-border/20"
+          className={`max-sm:mb-3 max-sm:ml-4 ${TOUCH}`}
           title="Download this contact's full consent history as CSV (subject-access request)"
         >
-          <Download size={11} /> Export CSV
-        </a>
+          Export CSV
+        </Button>
       </div>
 
       {open && (
         <div className="px-4 pb-4 border-t border-un1t-border">
           {loading && (
-            <div className="flex items-center gap-2 text-xs text-un1t-muted py-3">
-              <Loader2 size={12} className="animate-spin" /> loading…
-            </div>
+            <div className="py-3"><Loading size="sm" inline label="Loading the consent history…" /></div>
           )}
 
           {!loading && error && (
-            <div className="flex items-start gap-2 text-xs text-red-700 bg-red-500/10 border border-red-500/30 rounded p-2 my-3">
-              <AlertCircle size={12} className="mt-0.5 shrink-0" />
-              <span>{error}</span>
-            </div>
+            <Notice className="my-3">{error}</Notice>
           )}
 
           {!loading && loaded && rows.length === 0 && (
-            <p className="text-xs text-un1t-muted italic py-3">
+            <p className="py-3 text-sm text-un1t-subtle">
               No consent events on file.
             </p>
           )}
@@ -186,46 +179,43 @@ export default function ContactConsentHistoryCard({ contactId }) {
           {!loading && loaded && rows.length > 0 && (
             <>
               <div className="overflow-x-auto pt-3">
-                <table className="w-full text-xs">
+                <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-left text-[10px] uppercase tracking-wider text-un1t-muted border-b border-un1t-border">
-                      <th className="py-1.5 pr-3 font-medium">When</th>
-                      <th className="py-1.5 pr-3 font-medium">Action</th>
-                      <th className="py-1.5 pr-3 font-medium">Channel</th>
-                      <th className="py-1.5 pr-3 font-medium">Source</th>
-                      <th className="py-1.5 pr-3 font-medium">Location</th>
-                      <th className="py-1.5 pr-3 font-medium">By</th>
+                    <tr className="border-b text-left text-xs text-un1t-subtle border-un1t-border">
+                      <th className="py-2 pr-3 font-medium">When</th>
+                      <th className="py-2 pr-3 font-medium">Action</th>
+                      <th className="py-2 pr-3 font-medium">Channel</th>
+                      <th className="py-2 pr-3 font-medium">Source</th>
+                      <th className="py-2 pr-3 font-medium">Location</th>
+                      <th className="py-2 pr-3 font-medium">By</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((r) => {
                       const { label: srcLabel, tone } = fmtSource(r.source)
-                      const tonecls = TONE_CLASS[tone] || TONE_CLASS.gray
                       const ActionIcon = r.action === 'opt_in' ? ArrowUp : ArrowDown
-                      const actionCls = r.action === 'opt_in' ? 'text-emerald-600' : 'text-rose-600'
+                      const actionCls = r.action === 'opt_in' ? 'text-tone-mint-ink' : 'text-tone-rose-ink'
                       return (
-                        <tr key={r.id} className="border-b border-un1t-border/40 last:border-0">
-                          <td className="py-1.5 pr-3 text-un1t-subtle tabular-nums whitespace-nowrap">
+                        <tr key={r.id} className="border-b border-un1t-border last:border-0">
+                          <td className="py-2 pr-3 text-un1t-subtle tabular-nums whitespace-nowrap">
                             {fmtDate(r.created_at)}
                           </td>
-                          <td className="py-1.5 pr-3">
+                          <td className="py-2 pr-3">
                             <span className={`inline-flex items-center gap-1 ${actionCls} font-medium`}>
-                              <ActionIcon size={11} />
+                              <ActionIcon size={14} aria-hidden="true" />
                               {r.action === 'opt_in' ? 'Opt-in' : 'Opt-out'}
                             </span>
                           </td>
-                          <td className="py-1.5 pr-3 text-un1t-text">{fmtChannel(r.channel)}</td>
-                          <td className="py-1.5 pr-3">
-                            <span className={`inline-block px-1.5 py-0.5 rounded border text-[10px] ${tonecls}`}>
-                              {srcLabel}
-                            </span>
+                          <td className="py-2 pr-3 text-un1t-text">{fmtChannel(r.channel)}</td>
+                          <td className="py-2 pr-3">
+                            <Tag tone={tone}>{srcLabel}</Tag>
                           </td>
-                          <td className="py-1.5 pr-3 text-un1t-subtle">
-                            {r.location_name || <span className="text-un1t-muted">—</span>}
+                          <td className="py-2 pr-3 text-un1t-subtle">
+                            {r.location_name || <span className="text-un1t-subtle">—</span>}
                           </td>
-                          <td className="py-1.5 pr-3 text-un1t-subtle">
+                          <td className="py-2 pr-3 text-un1t-subtle">
                             {r.performed_by_name || (
-                              <span className="text-un1t-muted italic">
+                              <span className="text-un1t-subtle">
                                 {CUSTOMER_SOURCES.has(r.source) ? 'customer' : 'system'}
                               </span>
                             )}
@@ -243,7 +233,7 @@ export default function ContactConsentHistoryCard({ contactId }) {
                   button two inches away that returns the whole history,
                   uncapped, and does not have database access anyway. */}
               {truncated && (
-                <p className="text-[11px] text-amber-700 mt-2">
+                <p className="mt-2 text-sm text-tone-apricot-ink">
                   Showing the most recent 500 events. Use <b>Export CSV</b> above for this
                   contact&apos;s complete history.
                 </p>
@@ -252,6 +242,6 @@ export default function ContactConsentHistoryCard({ contactId }) {
           )}
         </div>
       )}
-    </div>
+    </Card>
   )
 }

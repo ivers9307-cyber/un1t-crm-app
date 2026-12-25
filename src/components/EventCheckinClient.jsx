@@ -42,6 +42,8 @@ import { startScanner, createScanDebounce, cameraBlockedByPolicy, reloadPage, SC
 import { doorResult, PAY_LABEL, PAY_TONE } from '@/lib/door-result'
 import { formatRecordTime } from '@/lib/record-time'
 import { useViewerZone } from '@/lib/use-viewer-zone'
+import { buttonClasses } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
 
 // HOSTCHECKIN.1 — the host portal's theme tokens for the same page. Every
 // class is written out in full (Tailwind only builds classes it can see).
@@ -73,6 +75,37 @@ const HOST_CLASSES = {
   'border-amber-500/40': 'border-host-warn-edge',
   'border-emerald-500/40': 'border-host-ok-edge',
 }
+
+// The staff CRM's own classes for the same page. The class strings below are
+// the ones HOST_CLASSES maps from, so a change of look for staff goes here (or
+// in the second argument of `th`), never in the strings: that would change what
+// a host sees. Rows and buttons stay a finger tall at every width, because the
+// door is worked from a tablet as often as a phone.
+const STAFF_CLASSES = {
+  '-mx-6': '-mx-4 md:-mx-8',
+  'px-6': 'px-4 md:px-8',
+  'md:min-h-0': '',
+  'md:text-sm': '',
+  'md:text-xs': '',
+  'text-[11px]': 'text-xs',
+  'md:text-[11px]': '',
+  'bg-un1t-border/60': 'bg-un1t-control',
+  'bg-emerald-500': 'bg-tone-mint-ink',
+  'border-emerald-500': 'border-tone-mint-ink',
+  'bg-emerald-500/10': 'bg-tone-mint',
+  'text-emerald-800': 'text-tone-mint-ink',
+  'text-emerald-700': 'text-tone-mint-ink',
+  'border-emerald-500/40': 'border-transparent',
+  'text-red-700': 'text-tone-rose-ink',
+  'text-red-800': 'text-tone-rose-ink',
+  'bg-red-500/10': 'bg-tone-rose',
+  'border-red-500/40': 'border-tone-rose-ink',
+  'text-amber-800': 'text-tone-apricot-ink',
+  'bg-amber-500/10': 'bg-tone-apricot',
+  'border-amber-500/40': 'border-tone-apricot-ink',
+}
+const STAFF_LIST = 'border-y border-un1t-border'
+const STAFF_CHIP = 'rounded-md px-2 py-0.5 text-xs font-semibold green:rounded-[8px] green:text-[13px]'
 
 // One look per tone: a colour, and an icon beside words that say it too.
 const TONE = {
@@ -120,7 +153,12 @@ const TABS = [
  */
 export default function EventCheckinClient({ eventId, isRace, registrations: initial, others: initialOthers = [], apiBase = null, host = false, zone = null, readOnly = false }) {
   const base = apiBase || `/api/events/${eventId}/checkin`
-  const th = (cls) => (host ? cls.split(/\s+/).map((c) => HOST_CLASSES[c] || c).join(' ') : cls)
+  // `staffCls` stands in for the staff side alone, where the shape differs too.
+  const th = (cls, staffCls = null) => {
+    if (!host && staffCls != null) return staffCls
+    const map = host ? HOST_CLASSES : STAFF_CLASSES
+    return cls.split(/\s+/).map((c) => (host ? map[c] || c : map[c] ?? c)).join(' ')
+  }
   const viewerZone = useViewerZone()
   const [registrations, setRegistrations] = useState(initial || [])
   const [others, setOthers] = useState(initialOthers || [])
@@ -585,7 +623,7 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
   }
   // Unsent check-ins that wait for a person: each with Send and Discard.
   const heldPanel = (items, title) => (
-    <div className={th("mb-3 p-3 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-800 text-sm")}>
+    <div className={th("mb-3 p-3 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-800 text-sm", 'mb-4 rounded-lg bg-tone-apricot p-3 text-sm text-tone-apricot-ink')}>
       <p className="font-medium">{title}</p>
       <ul className="mt-2 space-y-2">
         {items.map((item) => (
@@ -613,13 +651,13 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
     <div className="pb-24 md:pb-0">
       <div className={th("sticky top-0 z-10 -mx-6 px-6 pt-2 pb-3 mb-3 bg-un1t-bg/95 backdrop-blur border-b border-un1t-border")}>
         <div className={th("flex items-center justify-between gap-3 text-sm")}>
-          <span className={th("font-medium text-un1t-text text-base md:text-sm")} role="status" aria-live="polite">{all.present} of {all.expected} in</span>
+          <span className={th("font-medium text-un1t-text text-base md:text-sm", 'text-lg font-semibold text-un1t-text tabular-nums')} role="status" aria-live="polite">{all.present} of {all.expected} in</span>
         </div>
-        <div className={th("h-1.5 rounded-full bg-un1t-border/60 overflow-hidden mt-2")} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Checked in">
+        <div className={th("h-1.5 rounded-full bg-un1t-border/60 overflow-hidden mt-2", 'mt-2 h-2 overflow-hidden rounded-full bg-un1t-control')} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Checked in">
           <div className={th("h-full bg-emerald-500 transition-all")} style={{ width: `${pct}%` }} />
         </div>
         {(queue.length > 0 || stale) && (
-          <div className={th("mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800")} role="status" aria-live="polite">
+          <div className={th("mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800", 'mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-tone-apricot px-3 py-2 text-sm font-medium text-tone-apricot-ink')} role="status" aria-live="polite">
             <span className="inline-flex items-center gap-1.5">
               <Clock size={13} aria-hidden="true" />
               {[
@@ -643,7 +681,7 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
             onChange={(e) => setQuery(e.target.value)}
             placeholder={isRace ? 'Search name, email or team' : 'Search name or email'}
             aria-label="Search attendees"
-            className={th("w-full pl-9 pr-10 py-3 md:py-2 bg-un1t-surface border border-un1t-border rounded-md text-base md:text-sm text-un1t-text")}
+            className={th("w-full pl-9 pr-10 py-3 md:py-2 bg-un1t-surface border border-un1t-border rounded-md text-base md:text-sm text-un1t-text", `${INPUT} min-h-[48px] w-full pl-9 pr-11 text-base`)}
           />
           {searching && (
             <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className={th("absolute right-0 top-1/2 -translate-y-1/2 w-11 h-11 md:w-8 md:h-8 inline-flex items-center justify-center text-un1t-subtle hover:text-un1t-text")}>
@@ -659,7 +697,7 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
               role="tab"
               aria-selected={tab === t.key}
               onClick={() => setTab(t.key)}
-              className={th(`min-h-[44px] md:min-h-0 py-1.5 rounded-md text-sm md:text-xs border ${tab === t.key ? 'bg-un1t-surface border-un1t-muted text-un1t-text font-medium' : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'}`)}
+              className={th(`min-h-[44px] md:min-h-0 py-1.5 rounded-md text-sm md:text-xs border ${tab === t.key ? 'bg-un1t-surface border-un1t-muted text-un1t-text font-medium' : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'}`, `min-h-[44px] rounded-lg border px-2 text-sm font-semibold tabular-nums ${tab === t.key ? 'border-un1t-accent bg-un1t-accent text-white green:bg-un1t-selected green:text-un1t-text' : 'border-un1t-border bg-un1t-bg text-un1t-subtle hover:border-un1t-muted hover:text-un1t-text'}`)}
             >
               {t.label} {tabCount[t.key]}
             </button>
@@ -673,7 +711,7 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
           type="button"
           onClick={toggleScan}
           aria-expanded={scan.on}
-          className={th("fixed bottom-[calc(1rem+var(--phone-bar,0px))] right-4 z-30 min-h-[56px] px-5 rounded-full shadow-lg md:static md:mb-3 md:min-h-0 md:px-3 md:py-2 md:rounded-md md:shadow-none inline-flex items-center gap-2 text-base md:text-sm font-medium bg-un1t-text text-un1t-bg")}
+          className={th("fixed bottom-[calc(1rem+var(--phone-bar,0px))] right-4 z-30 min-h-[56px] px-5 rounded-full shadow-lg md:static md:mb-3 md:min-h-0 md:px-3 md:py-2 md:rounded-md md:shadow-none inline-flex items-center gap-2 text-base md:text-sm font-medium bg-un1t-text text-un1t-bg", buttonClasses({ size: 'lg', className: 'fixed bottom-[calc(1rem+var(--phone-bar,0px))] right-4 z-30 !min-h-[56px] !rounded-full !px-6 !text-base shadow-lg md:static md:mb-4 md:!rounded-lg md:shadow-none' }))}
         >
           <QrCode size={18} aria-hidden="true" /> {scan.on ? 'Stop scanning' : 'Scan ticket'}
         </button>
@@ -682,22 +720,22 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
       {readOnly && <p className={th("text-sm text-un1t-subtle mb-3")}>You are viewing as this host: the list is shown, and check-in is switched off.</p>}
 
       {scan.on && (
-        <div className={th("mb-3 rounded-lg overflow-hidden border border-un1t-border bg-un1t-surface")}>
+        <div className={th("mb-3 rounded-lg overflow-hidden border border-un1t-border bg-un1t-surface", 'mb-4 overflow-hidden rounded-xl bg-un1t-surface')}>
           <video ref={videoRef} playsInline muted autoPlay aria-label="Camera: point it at the ticket QR" className="w-full max-h-[50vh] bg-black object-cover" />
-          <p className={th("px-3 py-2 text-xs text-un1t-subtle")}>Point the camera at the QR on the ticket.</p>
+          <p className={th("px-3 py-2 text-xs text-un1t-subtle", 'px-3 py-2 text-sm text-un1t-subtle')}>Point the camera at the QR on the ticket.</p>
         </div>
       )}
-      {scan.message && <p role="alert" className={th("text-sm text-amber-800 mb-3")}>{scan.message}</p>}
+      {scan.message && <p role="alert" className={th("text-sm text-amber-800 mb-3", 'mb-4 rounded-lg bg-tone-apricot p-3 text-sm text-tone-apricot-ink')}>{scan.message}</p>}
 
       {noStorage && !readOnly && (
-        <p className={th("text-sm text-amber-800 mb-3")}>This browser will not keep anything for this page, so a check-in made with no connection cannot be saved for later. It will say it failed: tap it again when the signal is back.</p>
+        <p className={th("text-sm text-amber-800 mb-3", 'mb-4 rounded-lg bg-tone-apricot p-3 text-sm text-tone-apricot-ink')}>This browser will not keep anything for this page, so a check-in made with no connection cannot be saved for later. It will say it failed: tap it again when the signal is back.</p>
       )}
 
       {split.stale.length > 0 && heldPanel(split.stale, `${split.stale.length} ${split.stale.length === 1 ? 'check-in' : 'check-ins'} from more than a day ago ${split.stale.length === 1 ? 'was' : 'were'} never sent`)}
       {parked.length > 0 && heldPanel(parked, `${parked.length} ${parked.length === 1 ? 'check-in' : 'check-ins'} could not be sent: the server would not take ${parked.length === 1 ? 'it' : 'them'}`)}
 
       {refusals.length > 0 && (
-        <div role="alert" className={th("mb-3 p-3 rounded-lg border border-red-500/40 bg-red-500/10 text-red-800 text-sm")}>
+        <div role="alert" className={th("mb-3 p-3 rounded-lg border border-red-500/40 bg-red-500/10 text-red-800 text-sm", 'mb-4 rounded-lg bg-tone-rose p-3 text-sm text-tone-rose-ink')}>
           <p className="font-medium">
             {refusals.length === 1 ? 'A saved check-in was not accepted' : `${refusals.length} saved check-ins were not accepted`}
           </p>
@@ -710,10 +748,10 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
 
       {view.groups.every((g) => g.entries.length === 0) && !view.grouped ? (
         <p className={th("text-sm text-un1t-subtle py-10 text-center")}>
-          {searching ? 'No matching attendees.' : tab === 'arrive' ? 'Everyone is in.' : tab === 'in' ? 'Nobody is checked in yet.' : 'Nobody is booked.'}
+          {searching ? 'No matching attendees.' : tab === 'arrive' ? (!host && all.expected === 0 ? 'Nobody is booked in yet.' : 'Everyone is in.') : tab === 'in' ? 'Nobody is checked in yet.' : 'Nobody is booked.'}
         </p>
       ) : (
-        <div className={th("border border-un1t-border rounded-lg overflow-hidden bg-un1t-surface")}>
+        <div className={th("border border-un1t-border rounded-lg overflow-hidden bg-un1t-surface", STAFF_LIST)}>
           {(view.grouped ? all.groups : view.groups).map((g) => {
             const shown = view.groups.find((v) => v.key === g.key)
             const entries = shown?.entries || []
@@ -728,19 +766,19 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
                     type="button"
                     onClick={() => toggleGroup(g.key)}
                     aria-expanded={isOpen}
-                    className={th("w-full min-h-[48px] md:min-h-0 flex items-center justify-between gap-2 px-3 py-2.5 bg-un1t-bg border-b border-un1t-border text-left text-sm")}
+                    className={th("w-full min-h-[48px] md:min-h-0 flex items-center justify-between gap-2 px-3 py-2.5 bg-un1t-bg border-b border-un1t-border text-left text-sm", 'flex min-h-[48px] w-full items-center justify-between gap-2 border-b border-un1t-border bg-un1t-surface px-3 py-2 text-left text-base')}
                   >
                     <span className={th(`inline-flex items-center gap-1.5 min-w-0 truncate ${isOpen ? 'font-medium text-un1t-text' : 'text-un1t-subtle'}`)}>
                       {isOpen ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
                       {[g.time, g.label && g.label !== g.time ? g.label : null].filter(Boolean).join(' · ') || 'No time'}
                     </span>
-                    <span className={th(`shrink-0 text-xs ${done ? 'text-emerald-700 font-medium' : 'text-un1t-subtle'}`)}>
+                    <span className={th(`shrink-0 text-xs ${done ? 'text-emerald-700 font-medium' : 'text-un1t-subtle'}`, `shrink-0 text-sm tabular-nums ${done ? 'font-semibold text-tone-mint-ink' : 'text-un1t-subtle'}`)}>
                       {done ? `All ${c.expected} in` : `${c.present} of ${c.expected} in`}
                     </span>
                   </button>
                 )}
                 {isOpen && entries.length === 0 && view.grouped && (
-                  <p className={th("px-3 py-3 text-xs text-un1t-subtle border-b border-un1t-border")}>
+                  <p className={th("px-3 py-3 text-xs text-un1t-subtle border-b border-un1t-border", 'border-b border-un1t-border px-3 py-3 text-sm text-un1t-subtle')}>
                     {tab === 'arrive' ? 'Everyone in this time is in.' : tab === 'in' ? 'Nobody in this time is checked in yet.' : 'Nobody is booked in this time.'}
                   </p>
                 )}
@@ -753,14 +791,14 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
                     <div key={reg.id} className={th(`border-b border-un1t-border last:border-b-0 ${together ? 'border-l-[3px] border-l-un1t-muted' : ''}`)}>
                       {together && (
                         <div className={th("flex items-center justify-between gap-2 px-3 pt-2")}>
-                          <span className={th("text-xs font-medium text-un1t-text truncate")}>
+                          <span className={th("text-xs font-medium text-un1t-text truncate", 'truncate text-sm font-semibold text-un1t-subtle')}>
                             {isRace ? reg.team.name : `Booked together · ${everyone.length}`}
                           </span>
                           {!allIn && !readOnly && (
                             <button
                               type="button"
                               onClick={() => checkInAll(reg)}
-                              className={th("shrink-0 min-h-[44px] md:min-h-0 text-xs md:text-[11px] px-3 md:px-2.5 py-1 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text")}
+                              className={th("shrink-0 min-h-[44px] md:min-h-0 text-xs md:text-[11px] px-3 md:px-2.5 py-1 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text", buttonClasses({ variant: 'secondary', size: 'sm', className: 'min-h-[44px] shrink-0' }))}
                             >
                               {everyone.length === 2 ? 'Check in both' : 'Check in all'}
                             </button>
@@ -789,7 +827,7 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
                               {at ? <span className={th("block text-xs text-emerald-700")}>In · {at}</span> : null}
                             </span>
                             {m.pay && PAY_LABEL[m.pay] ? (
-                              <span className={th(`ml-auto shrink-0 text-[11px] px-2 py-0.5 rounded-full ${CHIP[PAY_TONE[m.pay]] || CHIP.plain}`)}>{PAY_LABEL[m.pay]}</span>
+                              <span className={th(`ml-auto shrink-0 text-[11px] px-2 py-0.5 rounded-full ${CHIP[PAY_TONE[m.pay]] || CHIP.plain}`, `ml-auto shrink-0 ${STAFF_CHIP} ${th(CHIP[PAY_TONE[m.pay]] || CHIP.plain)}`)}>{PAY_LABEL[m.pay]}</span>
                             ) : null}
                             {m.paid_cents > 0 ? (
                               <span className={th(`${m.pay && PAY_LABEL[m.pay] ? '' : 'ml-auto '}shrink-0 text-xs tabular-nums text-un1t-subtle`)} aria-label={`Paid ${formatPaid(m.paid_cents, m.paid_currency)}${m.paid_for > 1 ? ` for ${m.paid_for}` : ''}`}>
@@ -820,15 +858,15 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
       )}
 
       {otherMatches.length > 0 && (
-        <section aria-label="Not on the door list" className={th("mt-4 border border-un1t-border rounded-lg overflow-hidden bg-un1t-surface")}>
-          <h2 className={th("px-3 py-2 text-xs font-medium text-un1t-subtle bg-un1t-bg border-b border-un1t-border")}>Not on the door list</h2>
+        <section aria-label="Not on the door list" className={th("mt-4 border border-un1t-border rounded-lg overflow-hidden bg-un1t-surface", `mt-6 ${STAFF_LIST}`)}>
+          <h2 className={th("px-3 py-2 text-xs font-medium text-un1t-subtle bg-un1t-bg border-b border-un1t-border", 'border-b border-un1t-border bg-un1t-surface px-3 py-2 text-base font-semibold text-un1t-text')}>Not on the door list</h2>
           {otherMatches.map(({ reg, member }) => (
             <div key={`${reg.id}:${member.id}`} className={th("min-h-[56px] md:min-h-0 flex items-center justify-between gap-3 px-3 py-3 md:py-2.5 text-base md:text-sm text-un1t-text border-b border-un1t-border last:border-b-0")}>
               <span className={th("min-w-0 truncate")}>
                 {member.name}
                 {member.email ? <span className={th("block text-xs text-un1t-subtle truncate")}>{member.email}</span> : null}
               </span>
-              <span className={th(`shrink-0 text-[11px] px-2 py-0.5 rounded-full ${CHIP.bad}`)}>
+              <span className={th(`shrink-0 text-[11px] px-2 py-0.5 rounded-full ${CHIP.bad}`, `shrink-0 ${STAFF_CHIP} ${th(CHIP.bad)}`)}>
                 {reg.status === 'pending_payment' ? PAY_LABEL.pending : reg.refunded ? 'Cancelled · refunded' : PAY_LABEL.cancelled}
               </span>
             </div>
@@ -839,7 +877,7 @@ export default function EventCheckinClient({ eventId, isRace, registrations: ini
       {/* One live region for every answer: words, an icon and a colour. */}
       <div role="status" aria-live="polite" aria-atomic="true" className="sticky bottom-20 md:bottom-4 z-20 mt-4 mx-auto max-w-md">
         {toast && (
-          <div className={th(`flex items-start gap-3 px-4 py-3 rounded-lg border shadow-lg bg-un1t-surface`)}>
+          <div className={th(`flex items-start gap-3 px-4 py-3 rounded-lg border shadow-lg bg-un1t-surface`, 'flex items-start gap-3 rounded-xl border border-un1t-border bg-un1t-bg px-4 py-3 shadow-lg')}>
             <span className={th(`shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-full border ${tone.box}`)} aria-hidden="true">
               <tone.Icon size={22} />
             </span>

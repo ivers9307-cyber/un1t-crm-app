@@ -32,8 +32,8 @@ export function salesSummary(series) {
 export default function EventSalesChart({ series, dark = false }) {
   const shell = dark
     ? 'rounded-xl border border-host-border bg-host-panel p-4 text-host-text'
-    : 'rounded-lg border border-un1t-border bg-un1t-surface p-4 text-un1t-text'
-  const heading = dark ? HOST_EYEBROW : 'text-[11px] uppercase tracking-wider text-un1t-subtle'
+    : 'rounded-xl border border-un1t-border bg-un1t-surface p-4 text-un1t-text green:rounded-[16px] green:border-0 sm:p-5'
+  const heading = dark ? HOST_EYEBROW : 'text-base font-semibold text-un1t-text'
   const muted = dark ? 'text-host-hint' : 'text-un1t-subtle'
   const barTone = dark ? 'text-host-hint' : 'text-un1t-subtle'
   const lineTone = dark ? 'text-host-accent' : 'text-un1t-accent'

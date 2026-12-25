@@ -14,8 +14,9 @@
 // POST → /api/contacts/[id]/kudos. Every non-submit button is type="button".
 
 import { useState } from 'react'
-import { Sparkles, AlertCircle, Check } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { Card, Button, Field } from '@/components/ui'
+import { FIELD, Notice, TOUCH } from '@/components/contact/profile-ui'
 
 const MAX = 500
 
@@ -70,21 +71,15 @@ export default function SendKudosCard({ contactId, sessionId = null }) {
 
   return (
     <Card title="Send kudos">
-      <p className="text-xs text-un1t-subtle mb-3">
+      <p className="mb-3 text-sm text-un1t-subtle">
         A short note of encouragement your member sees in their app.
       </p>
       <form onSubmit={submit} className="space-y-3">
         {error && (
-          <p className="text-xs text-red-700 flex items-center gap-1">
-            <AlertCircle size={12} className="shrink-0" />
-            {error}
-          </p>
+          <Notice>{error}</Notice>
         )}
         {sent && !error && (
-          <p className="text-xs text-green-700 flex items-center gap-1">
-            <Check size={12} className="shrink-0" />
-            Kudos sent.
-          </p>
+          <Notice tone="mint">Kudos sent.</Notice>
         )}
 
         <Field id="kudos-message" label="Message">
@@ -96,13 +91,13 @@ export default function SendKudosCard({ contactId, sessionId = null }) {
               rows={3}
               maxLength={MAX}
               placeholder="Great work today — you smashed that session! 🎉"
-              className="w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text"
+              className={FIELD}
             />
           )}
         </Field>
 
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {EMOJI_CHOICES.map((e) => {
               const active = emoji === e
               return (
@@ -113,10 +108,10 @@ export default function SendKudosCard({ contactId, sessionId = null }) {
                   aria-pressed={active}
                   aria-label={`Kudos emoji ${e}`}
                   className={
-                    'flex h-8 w-8 items-center justify-center rounded-full text-base transition ' +
+                    'flex h-11 w-11 md:h-9 md:w-9 items-center justify-center rounded-full text-base transition ' +
                     (active
                       ? 'bg-un1t-accent/10 ring-1 ring-un1t-accent'
-                      : 'bg-un1t-bg hover:bg-un1t-border/40')
+                      : 'bg-un1t-surface hover:bg-un1t-border/40')
                   }
                 >
                   {e}
@@ -124,13 +119,13 @@ export default function SendKudosCard({ contactId, sessionId = null }) {
               )
             })}
           </div>
-          <span className={'text-xs ' + (tooLong ? 'text-red-700' : 'text-un1t-subtle')}>
+          <span className={'text-xs ' + (tooLong ? 'text-un1t-danger' : 'text-un1t-subtle')}>
             {message.length}/{MAX}
           </span>
         </div>
 
         <div>
-          <Button type="submit" size="sm" icon={Sparkles} loading={busy} disabled={!canSend}>
+          <Button type="submit" size="sm" className={TOUCH} icon={Sparkles} loading={busy} disabled={!canSend}>
             Send kudos
           </Button>
         </div>

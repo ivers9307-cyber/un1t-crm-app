@@ -27,25 +27,13 @@
 
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { Layers, Archive } from 'lucide-react'
+import { tabClasses } from '@/components/ui/styles'
+import { chipClasses } from './field-classes'
 
 const VIEWS = [
   { id: 'active',  label: 'Funnel',     Icon: Layers },
   { id: 'dormant', label: 'Off funnel', Icon: Archive },
 ]
-
-const tabClass = (on) =>
-  `relative px-4 py-2 text-sm font-medium border-b-2 -mb-px inline-flex items-center gap-1.5 transition-colors ${
-    on
-      ? 'border-emerald-500 text-un1t-text'
-      : 'border-transparent text-un1t-subtle hover:text-un1t-text'
-  }`
-
-const badgeClass = (on) =>
-  `ml-1 inline-flex items-center justify-center min-w-[20px] px-1.5 py-0.5 text-[10px] font-semibold rounded-full tabular-nums ${
-    on
-      ? 'bg-emerald-500/20 text-emerald-700 border border-emerald-500/40'
-      : 'bg-un1t-border/30 text-un1t-subtle border border-un1t-border'
-  }`
 
 export default function PipelineViewSwitcher({
   pipelines = [],
@@ -89,15 +77,16 @@ export default function PipelineViewSwitcher({
   return (
     <>
       {pipelines.length > 1 && (
-        <div className="border-b border-un1t-border flex items-center gap-1 mb-4">
+        <div role="group" aria-label="Boards" className="flex w-full items-center gap-1 overflow-x-auto border-b border-un1t-border pb-2">
           {pipelines.map((p) => {
             const on = p.key === activePipelineKey
             return (
               <button
                 key={p.key}
                 type="button"
+                aria-current={on ? 'page' : undefined}
                 onClick={() => goBoard(p.key)}
-                className={tabClass(on)}
+                className={`${tabClasses({ active: on })} !flex-none`}
               >
                 {p.name}
               </button>
@@ -107,7 +96,7 @@ export default function PipelineViewSwitcher({
       )}
 
       {!isManual && hasDormant && (
-        <div className="border-b border-un1t-border flex items-center gap-1 mb-4">
+        <div role="group" aria-label="Part of the board" className="flex items-center gap-1.5">
           {VIEWS.map(({ id, label, Icon }) => {
             const on = view === id
             const count = counts[id] ?? 0
@@ -115,12 +104,13 @@ export default function PipelineViewSwitcher({
               <button
                 key={id}
                 type="button"
+                aria-current={on ? 'page' : undefined}
                 onClick={() => goView(id)}
-                className={tabClass(on)}
+                className={chipClasses(on)}
               >
-                <Icon size={14} />
+                <Icon size={16} aria-hidden="true" />
                 {label}
-                <span className={badgeClass(on)}>{count.toLocaleString()}</span>
+                <span className="font-semibold tabular-nums">{count.toLocaleString()}</span>
               </button>
             )
           })}

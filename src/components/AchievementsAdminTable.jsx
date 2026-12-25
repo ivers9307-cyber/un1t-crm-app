@@ -12,9 +12,15 @@
 import { createContext, useContext, useState } from 'react'
 import {
   Plus, Pencil, Trash2, ArrowUp, ArrowDown, Power, PowerOff,
-  RefreshCw, FlaskConical, Save, X, ChevronDown, ChevronUp, Loader2,
-  CheckCircle2,
+  RefreshCw, ChevronDown, ChevronUp,
 } from 'lucide-react'
+import { Button, EmptyState, Tag, useToast } from '@/components/ui'
+import FormSection from './FormSection'
+import NoteStrip from './NoteStrip'
+import { INPUT } from './field-classes'
+import { useAsk } from './use-ask'
+
+const IPT = `${INPUT} w-full`
 
 const RULE_TYPES = [
   { value: 'first_event',         label: 'First event' },
@@ -46,6 +52,8 @@ export default function AchievementsAdminTable({ initialRules, eventTypes, locat
   const [adding, setAdding] = useState(false)
   const [globalError, setGlobalError] = useState(null)
   const [busyMap, setBusyMap] = useState({})
+  const [ask, askDialog] = useAsk()
+  const toast = useToast()
 
   function setBusy(id, state) {
     setBusyMap((m) => ({ ...m, [id]: state }))
@@ -93,10 +101,12 @@ export default function AchievementsAdminTable({ initialRules, eventTypes, locat
   }
 
   async function deleteRule(id, slug, earnedCount) {
-    const msg = earnedCount > 0
-      ? `Delete "${slug}"? This will remove ${earnedCount} earned achievement${earnedCount === 1 ? '' : 's'} from members. They'll lose this badge.`
-      : `Delete "${slug}"?`
-    if (!confirm(msg)) return
+    const lost = earnedCount == null
+      ? 'How many members hold this badge could not be read. Anyone who does will lose it.'
+      : earnedCount > 0
+        ? `This will remove ${earnedCount} earned achievement${earnedCount === 1 ? '' : 's'} from members. They'll lose this badge.`
+        : null
+    if (!(await ask({ title: `Delete "${slug}"?`, body: lost, confirmLabel: 'Delete the rule', cancelLabel: 'Keep it', danger: true }))) return
     setBusy(id, 'deleting')
     const res = await fetch(`/api/admin/achievements/${id}`, { method: 'DELETE' })
     const json = await res.json()
@@ -126,7 +136,11 @@ export default function AchievementsAdminTable({ initialRules, eventTypes, locat
   }
 
   async function backfillRule(id, slug) {
-    if (!confirm(`Backfill "${slug}" against all members? This grants the achievement retroactively to anyone who already qualifies.`)) return
+    if (!(await ask({
+      title: `Backfill "${slug}" against all members?`,
+      body: 'This grants the achievement retroactively to anyone who already qualifies.',
+      confirmLabel: 'Grant it',
+    }))) return
     setBusy(id, 'backfilling')
     setGlobalError(null)
     const res = await fetch(`/api/admin/achievements/${id}/backfill`, { method: 'POST' })
@@ -136,165 +150,100 @@ export default function AchievementsAdminTable({ initialRules, eventTypes, locat
       setGlobalError(json.error || 'Backfill failed')
       return
     }
-    alert(`Backfill complete: granted ${json.granted} of ${json.candidates_total} candidates (skipped ${json.already_earned} who already had it).`)
+    toast.success(`Backfill complete: granted ${json.granted} of ${json.candidates_total} candidates (skipped ${json.already_earned} who already had it).`)
     await refresh()
   }
 
   return (
     <PointsLabelContext.Provider value={pointsLabel}>
-    <div>
-      {globalError && (
-        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {globalError}
-        </div>
-      )}
+      {globalError && <NoteStrip className="mb-4">{globalError}</NoteStrip>}
 
       <TestPanel />
 
-      <div className="mt-6 mb-3 flex items-center justify-between">
+      <div className="mb-3 mt-6 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-un1t-subtle">{rules.length} rules ({rules.filter((r) => r.is_active).length} active)</p>
-        {!adding && (
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            className="inline-flex items-center gap-1 rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white hover:bg-neutral-700"
-          >
-            <Plus size={14} /> New rule
-          </button>
-        )}
+        {!adding && <Button icon={Plus} className="max-md:h-11" onClick={() => setAdding(true)}>New rule</Button>}
       </div>
 
       {adding && (
-        <div className="mb-4 rounded-xl border border-neutral-300 bg-neutral-50 p-4">
-          <RuleEditor
-            isCreate
-            eventTypes={eventTypes}
-            locations={locations}
-            onCancel={() => setAdding(false)}
-            onSubmit={createRule}
-          />
+        <div className="mb-4">
+          <FormSection title="New rule">
+            <RuleEditor
+              isCreate
+              eventTypes={eventTypes}
+              locations={locations}
+              onCancel={() => setAdding(false)}
+              onSubmit={createRule}
+            />
+          </FormSection>
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
-        <table className="w-full text-sm">
-          <thead className="bg-neutral-50 text-left text-xs uppercase text-un1t-subtle">
-            <tr>
-              <th className="w-10 px-3 py-2"></th>
-              <th className="px-3 py-2">Name</th>
-              <th className="px-3 py-2">Slug</th>
-              <th className="px-3 py-2">Category</th>
-              <th className="px-3 py-2">Type</th>
-              <th className="px-3 py-2">Tier</th>
-              <th className="px-3 py-2 text-right">Earned</th>
-              <th className="px-3 py-2 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rules.map((r, i) => (
-              <RuleRow
-                key={r.id}
-                rule={r}
-                expanded={expandedId === r.id}
-                onToggleExpand={() => setExpandedId(expandedId === r.id ? null : r.id)}
-                onMoveUp={i > 0 ? () => moveRule(r.id, 'up') : null}
-                onMoveDown={i < rules.length - 1 ? () => moveRule(r.id, 'down') : null}
-                onToggleActive={() => patchRule(r.id, { is_active: !r.is_active })}
-                onBackfill={() => backfillRule(r.id, r.slug)}
-                onDelete={() => deleteRule(r.id, r.slug, r.earned_count)}
-                onSubmitEdit={(patch) => patchRule(r.id, patch).then((ok) => ok && setExpandedId(null))}
-                eventTypes={eventTypes}
-                locations={locations}
-                busy={busyMap[r.id]}
-              />
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      {rules.length === 0 ? (
+        <EmptyState title="No rules yet" description="Add one with New rule." />
+      ) : (
+        <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+          {rules.map((r, i) => (
+            <RuleRow
+              key={r.id}
+              rule={r}
+              expanded={expandedId === r.id}
+              onToggleExpand={() => setExpandedId(expandedId === r.id ? null : r.id)}
+              onMoveUp={i > 0 ? () => moveRule(r.id, 'up') : null}
+              onMoveDown={i < rules.length - 1 ? () => moveRule(r.id, 'down') : null}
+              onToggleActive={() => patchRule(r.id, { is_active: !r.is_active })}
+              onBackfill={() => backfillRule(r.id, r.slug)}
+              onDelete={() => deleteRule(r.id, r.slug, r.earned_count)}
+              onSubmitEdit={(patch) => patchRule(r.id, patch).then((ok) => ok && setExpandedId(null))}
+              eventTypes={eventTypes}
+              locations={locations}
+              busy={busyMap[r.id]}
+            />
+          ))}
+        </ul>
+      )}
+      {askDialog}
     </PointsLabelContext.Provider>
   )
 }
 
 // ── Single row ────────────────────────────────────────────────
 
+const ICON_TAP = 'max-md:h-11 max-md:w-11'
+const plain = (v) => String(v || '').replaceAll('_', ' ')
+
 function RuleRow({
   rule, expanded, onToggleExpand, onMoveUp, onMoveDown, onToggleActive,
   onBackfill, onDelete, onSubmitEdit, eventTypes, locations, busy,
 }) {
+  const typeLabel = RULE_TYPES.find((t) => t.value === rule.rule_type)?.label || rule.rule_type
   return (
-    <>
-      <tr className={`border-t border-neutral-200 ${rule.is_active ? '' : 'opacity-50'}`}>
-        <td className="px-3 py-2">
-          <div className="flex flex-col gap-0.5">
-            <button
-              type="button"
-              onClick={onMoveUp}
-              disabled={!onMoveUp}
-              className="rounded p-0.5 text-neutral-500 hover:bg-neutral-100 disabled:opacity-30 disabled:cursor-default"
-              title="Move up"
-            >
-              <ArrowUp size={12} />
-            </button>
-            <button
-              type="button"
-              onClick={onMoveDown}
-              disabled={!onMoveDown}
-              className="rounded p-0.5 text-neutral-500 hover:bg-neutral-100 disabled:opacity-30 disabled:cursor-default"
-              title="Move down"
-            >
-              <ArrowDown size={12} />
-            </button>
-          </div>
-        </td>
-        <td className="px-3 py-2 font-medium">{rule.name}</td>
-        <td className="px-3 py-2 font-mono text-xs text-un1t-subtle">{rule.slug}</td>
-        <td className="px-3 py-2 text-xs">{rule.category}</td>
-        <td className="px-3 py-2 text-xs">{rule.rule_type}</td>
-        <td className="px-3 py-2 text-xs">T{rule.tier}</td>
-        <td className="px-3 py-2 text-right tabular-nums">{rule.earned_count}</td>
-        <td className="px-3 py-2 text-right">
-          <div className="inline-flex items-center gap-1">
-            <button
-              type="button"
-              onClick={onToggleActive}
-              className="rounded p-1 text-neutral-500 hover:bg-neutral-100"
-              title={rule.is_active ? 'Deactivate' : 'Activate'}
-            >
-              {rule.is_active ? <Power size={14} className="text-emerald-600" /> : <PowerOff size={14} />}
-            </button>
-            <button
-              type="button"
-              onClick={onBackfill}
-              disabled={busy === 'backfilling'}
-              className="rounded p-1 text-neutral-500 hover:bg-neutral-100 disabled:opacity-50"
-              title="Backfill against all members"
-            >
-              {busy === 'backfilling' ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-            </button>
-            <button
-              type="button"
-              onClick={onToggleExpand}
-              className="rounded p-1 text-neutral-500 hover:bg-neutral-100"
-              title="Edit"
-            >
-              <Pencil size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={onDelete}
-              disabled={busy === 'deleting'}
-              className="rounded p-1 text-red-600 hover:bg-red-50 disabled:opacity-50"
-              title="Delete"
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
-        </td>
-      </tr>
+    <li className="py-3 text-sm">
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="break-words text-base font-semibold text-un1t-text">{rule.name}</span>
+            {!rule.is_active && <Tag>Off</Tag>}
+          </p>
+          <p className="break-words text-un1t-subtle">
+            <span className="inline-block first-letter:uppercase">{plain(rule.category)}</span> · {typeLabel} · Tier {rule.tier} · {rule.slug}
+          </p>
+        </div>
+        <p className="shrink-0 tabular-nums text-un1t-subtle md:w-32 md:text-right">
+          {rule.earned_count == null ? 'Earned: not known' : `Earned by ${rule.earned_count}`}
+        </p>
+        <div className="flex shrink-0 flex-wrap items-center max-md:-ml-3">
+          <Button variant="ghost" size="icon" icon={ArrowUp} className={ICON_TAP} onClick={onMoveUp} disabled={!onMoveUp} title="Move up" aria-label={`Move ${rule.name} up`} />
+          <Button variant="ghost" size="icon" icon={ArrowDown} className={ICON_TAP} onClick={onMoveDown} disabled={!onMoveDown} title="Move down" aria-label={`Move ${rule.name} down`} />
+          <Button variant="ghost" size="icon" icon={rule.is_active ? PowerOff : Power} className={ICON_TAP} onClick={onToggleActive} title={rule.is_active ? 'Deactivate' : 'Activate'} aria-label={`${rule.is_active ? 'Deactivate' : 'Activate'} ${rule.name}`} />
+          <Button variant="ghost" size="icon" icon={RefreshCw} className={ICON_TAP} onClick={onBackfill} loading={busy === 'backfilling'} title="Backfill against all members" aria-label={`Backfill ${rule.name} against all members`} />
+          <Button variant="ghost" size="icon" icon={Trash2} className={ICON_TAP} onClick={onDelete} loading={busy === 'deleting'} title="Delete" aria-label={`Delete ${rule.name}`} />
+          <Button variant="secondary" size="sm" icon={Pencil} className="ml-1 max-md:h-11" onClick={onToggleExpand} aria-expanded={expanded} title="Edit" aria-label={`Edit ${rule.name}`}>Edit</Button>
+        </div>
+      </div>
       {expanded && (
-        <tr className="border-t border-neutral-200 bg-neutral-50">
-          <td colSpan={8} className="px-3 py-3">
+        <div className="mt-3">
+          <FormSection title={`Edit ${rule.name}`}>
             <RuleEditor
               rule={rule}
               eventTypes={eventTypes}
@@ -302,10 +251,10 @@ function RuleRow({
               onCancel={onToggleExpand}
               onSubmit={onSubmitEdit}
             />
-          </td>
-        </tr>
+          </FormSection>
+        </div>
       )}
-    </>
+    </li>
   )
 }
 
@@ -344,14 +293,14 @@ function RuleEditor({ rule, isCreate, eventTypes, locations, onCancel, onSubmit 
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3">
+    <form onSubmit={submit} className="space-y-4">
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <Field label="Name" required>
           <input
             type="text" required
             value={form.name}
             onChange={(e) => field('name', e.target.value)}
-            className="ipt"
+            className={IPT}
           />
         </Field>
         <Field label="Slug" hint={isCreate ? 'lowercase_underscored, immutable' : 'cannot be changed'}>
@@ -360,14 +309,14 @@ function RuleEditor({ rule, isCreate, eventTypes, locations, onCancel, onSubmit 
             value={form.slug}
             onChange={(e) => field('slug', e.target.value)}
             disabled={!isCreate}
-            className="ipt font-mono text-xs"
+            className={IPT}
           />
         </Field>
         <Field label="Category">
           <select
             value={form.category}
             onChange={(e) => field('category', e.target.value)}
-            className="ipt"
+            className={IPT}
           >
             {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
@@ -379,7 +328,7 @@ function RuleEditor({ rule, isCreate, eventTypes, locations, onCancel, onSubmit 
           rows={2}
           value={form.description}
           onChange={(e) => field('description', e.target.value)}
-          className="ipt"
+          className={IPT}
         />
       </Field>
 
@@ -389,7 +338,7 @@ function RuleEditor({ rule, isCreate, eventTypes, locations, onCancel, onSubmit 
             type="text"
             value={form.icon}
             onChange={(e) => field('icon', e.target.value)}
-            className="ipt"
+            className={IPT}
           />
         </Field>
         <Field label="Family" hint="groups tiers">
@@ -397,7 +346,7 @@ function RuleEditor({ rule, isCreate, eventTypes, locations, onCancel, onSubmit 
             type="text"
             value={form.family}
             onChange={(e) => field('family', e.target.value)}
-            className="ipt"
+            className={IPT}
           />
         </Field>
         <Field label="Tier (1–4)">
@@ -405,7 +354,7 @@ function RuleEditor({ rule, isCreate, eventTypes, locations, onCancel, onSubmit 
             type="number" min="1" max="4"
             value={form.tier}
             onChange={(e) => field('tier', parseInt(e.target.value, 10))}
-            className="ipt"
+            className={IPT}
           />
         </Field>
         <Field label="Sort order">
@@ -413,7 +362,7 @@ function RuleEditor({ rule, isCreate, eventTypes, locations, onCancel, onSubmit 
             type="number"
             value={form.sort_order}
             onChange={(e) => field('sort_order', parseInt(e.target.value, 10))}
-            className="ipt"
+            className={IPT}
           />
         </Field>
       </div>
@@ -424,7 +373,7 @@ function RuleEditor({ rule, isCreate, eventTypes, locations, onCancel, onSubmit 
             value={form.rule_type}
             onChange={(e) => field('rule_type', e.target.value)}
             disabled={!isCreate}
-            className="ipt"
+            className={IPT}
           >
             {RULE_TYPES.map((rt) => <option key={rt.value} value={rt.value}>{rt.label}</option>)}
           </select>
@@ -440,24 +389,11 @@ function RuleEditor({ rule, isCreate, eventTypes, locations, onCancel, onSubmit 
         </div>
       </div>
 
-      <div className="flex items-center gap-3 pt-2">
-        <button
-          type="submit"
-          disabled={busy}
-          className="inline-flex items-center gap-1 rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
-        >
-          {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-          {isCreate ? 'Create' : 'Save'}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="inline-flex items-center gap-1 text-sm font-medium text-un1t-subtle hover:text-neutral-900"
-        >
-          <X size={14} /> Cancel
-        </button>
+      <div className="flex flex-wrap items-center gap-3 pt-2">
+        <Button type="submit" className="max-md:h-11" loading={busy}>{isCreate ? 'Create' : 'Save'}</Button>
+        <Button variant="ghost" className="max-md:h-11" onClick={onCancel}>Cancel</Button>
         {!isCreate && (
-          <label className="ml-auto inline-flex items-center gap-2 text-sm">
+          <label className="ml-auto inline-flex min-h-[44px] items-center gap-2 text-sm text-un1t-text md:min-h-0">
             <input
               type="checkbox"
               checked={form.is_active}
@@ -467,16 +403,6 @@ function RuleEditor({ rule, isCreate, eventTypes, locations, onCancel, onSubmit 
           </label>
         )}
       </div>
-
-      <style jsx>{`
-        :global(.ipt) {
-          width: 100%; padding: 0.4rem 0.6rem;
-          border: 1px solid #d4d4d8; border-radius: 6px;
-          background: white; font-size: 0.875rem;
-        }
-        :global(.ipt:focus) { outline: none; border-color: #71717a; box-shadow: 0 0 0 1px #71717a; }
-        :global(.ipt:disabled) { background: #f4f4f5; color: #71717a; }
-      `}</style>
     </form>
   )
 }
@@ -491,7 +417,7 @@ function ConfigEditor({ ruleType, config, onChange, eventTypes, locations }) {
     return (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Event">
-          <select className="ipt" value={config.event || 'session'} onChange={(e) => set({ event: e.target.value, event_type_id: undefined, location_id: undefined })}>
+          <select className={IPT} value={config.event || 'session'} onChange={(e) => set({ event: e.target.value, event_type_id: undefined, location_id: undefined })}>
             <option value="session">First session</option>
             <option value="z5_minute">First Z5 minute</option>
             <option value="class_type">First of a class type</option>
@@ -500,7 +426,7 @@ function ConfigEditor({ ruleType, config, onChange, eventTypes, locations }) {
         </Field>
         {config.event === 'class_type' && (
           <Field label="Class type">
-            <select className="ipt" value={config.event_type_id || ''} onChange={(e) => set({ event_type_id: e.target.value || undefined })}>
+            <select className={IPT} value={config.event_type_id || ''} onChange={(e) => set({ event_type_id: e.target.value || undefined })}>
               <option value="">Select…</option>
               {eventTypes.map((et) => <option key={et.id} value={et.id}>{et.name}</option>)}
             </select>
@@ -508,7 +434,7 @@ function ConfigEditor({ ruleType, config, onChange, eventTypes, locations }) {
         )}
         {config.event === 'location_visit' && (
           <Field label="Location">
-            <select className="ipt" value={config.location_id || ''} onChange={(e) => set({ location_id: e.target.value || undefined })}>
+            <select className={IPT} value={config.location_id || ''} onChange={(e) => set({ location_id: e.target.value || undefined })}>
               <option value="">Select…</option>
               {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select>
@@ -522,10 +448,10 @@ function ConfigEditor({ ruleType, config, onChange, eventTypes, locations }) {
     return (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Days required" required>
-          <input className="ipt" type="number" min="2" value={config.days || ''} onChange={(e) => set({ days: parseInt(e.target.value, 10) || 0 })} />
+          <input className={IPT} type="number" min="2" value={config.days || ''} onChange={(e) => set({ days: parseInt(e.target.value, 10) || 0 })} />
         </Field>
         <Field label="Gap tolerance (days)" hint="0 = strict consecutive">
-          <input className="ipt" type="number" min="0" value={config.gap_tolerance_days || 0} onChange={(e) => set({ gap_tolerance_days: parseInt(e.target.value, 10) || 0 })} />
+          <input className={IPT} type="number" min="0" value={config.gap_tolerance_days || 0} onChange={(e) => set({ gap_tolerance_days: parseInt(e.target.value, 10) || 0 })} />
         </Field>
       </div>
     )
@@ -535,17 +461,17 @@ function ConfigEditor({ ruleType, config, onChange, eventTypes, locations }) {
     return (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label="Field">
-          <select className="ipt" value={config.field || 'effort_points'} onChange={(e) => set({ field: e.target.value })}>
+          <select className={IPT} value={config.field || 'effort_points'} onChange={(e) => set({ field: e.target.value })}>
             {FIELDS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
           </select>
         </Field>
         <Field label="Period">
-          <select className="ipt" value={config.period || 'all_time'} onChange={(e) => set({ period: e.target.value })}>
+          <select className={IPT} value={config.period || 'all_time'} onChange={(e) => set({ period: e.target.value })}>
             {PERIODS.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
         </Field>
         <Field label="Threshold" required>
-          <input className="ipt" type="number" min="1" value={config.threshold || ''} onChange={(e) => set({ threshold: parseInt(e.target.value, 10) || 0 })} />
+          <input className={IPT} type="number" min="1" value={config.threshold || ''} onChange={(e) => set({ threshold: parseInt(e.target.value, 10) || 0 })} />
         </Field>
       </div>
     )
@@ -555,7 +481,7 @@ function ConfigEditor({ ruleType, config, onChange, eventTypes, locations }) {
     return (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Predicate">
-          <select className="ipt" value={config.predicate || 'all_zones_present'} onChange={(e) => set({ predicate: e.target.value, threshold: undefined })}>
+          <select className={IPT} value={config.predicate || 'all_zones_present'} onChange={(e) => set({ predicate: e.target.value, threshold: undefined })}>
             <option value="all_zones_present">All zones present</option>
             <option value="sustained_z5">Sustained Z5 (seconds)</option>
             <option value="new_personal_record">New personal record (per class type)</option>
@@ -563,7 +489,7 @@ function ConfigEditor({ ruleType, config, onChange, eventTypes, locations }) {
         </Field>
         {config.predicate === 'sustained_z5' && (
           <Field label="Threshold (seconds)">
-            <input className="ipt" type="number" min="60" value={config.threshold || 60} onChange={(e) => set({ threshold: parseInt(e.target.value, 10) || 60 })} />
+            <input className={IPT} type="number" min="60" value={config.threshold || 60} onChange={(e) => set({ threshold: parseInt(e.target.value, 10) || 60 })} />
           </Field>
         )}
       </div>
@@ -574,13 +500,13 @@ function ConfigEditor({ ruleType, config, onChange, eventTypes, locations }) {
     return (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Class type" required>
-          <select className="ipt" value={config.event_type_id || ''} onChange={(e) => set({ event_type_id: e.target.value || undefined })}>
+          <select className={IPT} value={config.event_type_id || ''} onChange={(e) => set({ event_type_id: e.target.value || undefined })}>
             <option value="">Select…</option>
             {eventTypes.map((et) => <option key={et.id} value={et.id}>{et.name}</option>)}
           </select>
         </Field>
         <Field label="Count required">
-          <input className="ipt" type="number" min="1" value={config.count || ''} onChange={(e) => set({ count: parseInt(e.target.value, 10) || 0 })} />
+          <input className={IPT} type="number" min="1" value={config.count || ''} onChange={(e) => set({ count: parseInt(e.target.value, 10) || 0 })} />
         </Field>
       </div>
     )
@@ -589,7 +515,7 @@ function ConfigEditor({ ruleType, config, onChange, eventTypes, locations }) {
   if (ruleType === 'location_visit') {
     return (
       <Field label="Distinct locations required">
-        <input className="ipt" type="number" min="2" value={config.location_count || ''} onChange={(e) => set({ location_count: parseInt(e.target.value, 10) || 0 })} />
+        <input className={IPT} type="number" min="2" value={config.location_count || ''} onChange={(e) => set({ location_count: parseInt(e.target.value, 10) || 0 })} />
       </Field>
     )
   }
@@ -619,66 +545,55 @@ function TestPanel() {
   }
 
   return (
-    <div className="rounded-xl border border-neutral-200 bg-white">
+    <div className="rounded-xl border border-un1t-border bg-un1t-surface green:rounded-[16px] green:border-0">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-medium hover:bg-neutral-50"
+        aria-expanded={open}
+        className="flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-3 text-left text-base font-semibold text-un1t-text"
       >
-        <span className="inline-flex items-center gap-2"><FlaskConical size={14} /> Test against contact (read-only preview)</span>
-        {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        Test against a contact (read-only preview)
+        {open ? <ChevronUp size={18} aria-hidden="true" /> : <ChevronDown size={18} aria-hidden="true" />}
       </button>
       {open && (
-        <div className="border-t border-neutral-200 px-4 py-3">
-          <p className="mb-3 text-xs text-un1t-subtle">
+        <div className="border-t border-un1t-border px-4 py-4">
+          <p className="mb-3 max-w-prose text-sm text-un1t-subtle">
             Paste a contact ID. We&apos;ll run every active rule against
-            their session history and show what would unlock — without
+            their session history and show what would unlock, without
             writing anything.
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               type="text"
               value={contactId}
               onChange={(e) => setContactId(e.target.value)}
               placeholder="contact uuid"
-              className="ipt font-mono text-xs"
-              style={{ flex: 1 }}
+              aria-label="Contact ID"
+              className={`${INPUT} flex-1`}
             />
-            <button
-              type="button"
-              onClick={run}
-              disabled={busy || !contactId.trim()}
-              className="inline-flex items-center gap-1 rounded-md bg-neutral-900 px-3 py-2 text-xs font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
-            >
-              {busy ? <Loader2 size={12} className="animate-spin" /> : <FlaskConical size={12} />}
-              Run
-            </button>
+            <Button variant="secondary" className="max-md:h-11" onClick={run} loading={busy} disabled={!contactId.trim()}>Run</Button>
           </div>
 
-          {result && !result.ok && (
-            <p className="mt-3 text-sm text-red-600">{result.error}</p>
-          )}
+          {result && !result.ok && <NoteStrip className="mt-3">{result.error}</NoteStrip>}
           {result?.ok && result.fired.length === 0 && (
             <p className="mt-3 text-sm text-un1t-subtle">
               No rules would fire for this contact ({result.sessions_in_window} sessions in window).
             </p>
           )}
           {result?.ok && result.fired.length > 0 && (
-            <div className="mt-3">
-              <p className="mb-2 text-xs text-un1t-subtle">
+            <div className="mt-4">
+              <p className="mb-2 text-sm text-un1t-subtle">
                 {result.fired.length} rule{result.fired.length === 1 ? '' : 's'} would fire (across {result.sessions_in_window} sessions):
               </p>
-              <ul className="space-y-1">
+              <ul className="divide-y divide-un1t-border border-y border-un1t-border">
                 {result.fired.map((f) => (
-                  <li key={f.rule_id} className="flex items-center justify-between rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm">
-                    <span className="inline-flex items-center gap-2">
-                      <CheckCircle2 size={14} className={f.already_earned_at ? 'text-neutral-400' : 'text-emerald-600'} />
-                      <span className="font-medium">{f.name}</span>
-                      <span className="font-mono text-xs text-un1t-subtle">{f.slug}</span>
+                  <li key={f.rule_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                    <span className="min-w-0 break-words">
+                      <span className="font-medium text-un1t-text">{f.name}</span> <span className="text-un1t-subtle">{f.slug}</span>
                     </span>
-                    {f.already_earned_at && (
-                      <span className="text-xs text-un1t-subtle">already earned {new Date(f.already_earned_at).toLocaleDateString()}</span>
-                    )}
+                    {f.already_earned_at
+                      ? <span className="text-un1t-subtle">already earned {new Date(f.already_earned_at).toLocaleDateString()}</span>
+                      : <Tag tone="mint">Would unlock</Tag>}
                   </li>
                 ))}
               </ul>
@@ -686,13 +601,6 @@ function TestPanel() {
           )}
         </div>
       )}
-      <style jsx>{`
-        :global(.ipt) {
-          width: 100%; padding: 0.4rem 0.6rem;
-          border: 1px solid #d4d4d8; border-radius: 6px;
-          background: white; font-size: 0.875rem;
-        }
-      `}</style>
     </div>
   )
 }
@@ -702,8 +610,8 @@ function TestPanel() {
 function Field({ label, hint, required, children }) {
   return (
     <label className="block">
-      <span className="mb-0.5 block text-xs font-medium text-neutral-700">
-        {label}{required && <span className="text-red-600"> *</span>}
+      <span className="mb-1 block text-sm font-medium text-un1t-text">
+        {label}{required && <span className="text-tone-rose-ink"> *</span>}
         {hint && <span className="ml-2 font-normal text-un1t-subtle">{hint}</span>}
       </span>
       {children}

@@ -142,8 +142,8 @@ export function compareToBaseline(scan, baseline) {
 }
 
 export const BASELINE = {
-  'src/components/AudienceBuilder.jsx :: STAGE_LABELS': { count: 1, reason: 'fallback for code-built boards' },
-  'src/components/AudienceBuilder.jsx :: options': { count: 1, reason: 'existing board semantics' },
+  'src/components/audience-builder/fields.js :: STAGE_LABELS': { count: 1, reason: 'fallback for code-built boards' },
+  'src/components/audience-builder/fields.js :: options': { count: 1, reason: 'existing board semantics' },
   'src/components/ContactsTable.jsx :: statusBadge': { count: 1, reason: 'fallback for code-built boards' },
   'src/components/ContactsView.jsx :: STATUSES': { count: 1, reason: 'existing board semantics' },
   'src/components/DealCard.jsx :: statusColors': { count: 1, reason: 'fallback for code-built boards' },

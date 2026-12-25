@@ -16,6 +16,7 @@ import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { MANAGER_ROLES } from '@/lib/schemas'
+import { PageHeader } from '@/components/ui'
 import PromoCodesManager from '@/components/PromoCodesManager'
 
 export const dynamic = 'force-dynamic'
@@ -43,16 +44,14 @@ export default async function PromoCodesPage() {
   }
 
   return (
-    <div className="p-8 max-w-5xl">
-      <Link href="/events" className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text mb-3">
-        <ArrowLeft size={14} /> Back to Events
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <Link href="/events" className="mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text md:min-h-0">
+        <ArrowLeft size={16} aria-hidden="true" /> Back to events
       </Link>
-      <h2 className="text-2xl font-bold text-un1t-text">Promo codes</h2>
-      <p className="text-sm text-un1t-subtle mt-1 mb-6">
-        Discount codes customers can enter at event checkout. Tie a code to one event or leave it global (any event at this location).
-        Codes are case-insensitive and stored uppercase.
-      </p>
-
+      <PageHeader
+        title="Promo codes"
+        context="Discount codes customers can enter at event checkout. Tie a code to one event, or let it work on any event at this location."
+      />
       <PromoCodesManager events={events} />
     </div>
   )

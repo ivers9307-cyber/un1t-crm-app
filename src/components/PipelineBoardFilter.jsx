@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { Search, X, Clock, UserX } from 'lucide-react'
+import { INPUT, chipClasses } from './field-classes'
 import { BOARD_SEARCH_MAX } from '@/lib/pipeline-board-filter'
 import { CONTACT_WINDOW_DAYS } from '@/lib/contact-log'
 
@@ -56,12 +57,12 @@ export default function PipelineBoardFilter({ q = null, stuck = false, nocontact
   return (
     <form
       role="search"
-      className="flex flex-wrap items-center gap-2 mb-3"
+      className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:flex-1"
       onSubmit={(e) => { e.preventDefault(); go() }}
     >
-      <label className="relative flex-1 min-w-[12rem] max-w-sm">
+      <label className="relative w-full sm:w-64">
         <span className="sr-only">Search the board by name</span>
-        <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-un1t-subtle pointer-events-none" aria-hidden="true" />
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-un1t-subtle pointer-events-none" aria-hidden="true" />
         <input
           type="search"
           value={text}
@@ -69,16 +70,16 @@ export default function PipelineBoardFilter({ q = null, stuck = false, nocontact
           maxLength={BOARD_SEARCH_MAX}
           placeholder="Search by name"
           autoComplete="off"
-          className="w-full h-9 pl-8 pr-8 text-sm rounded-lg border border-un1t-border bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent"
+          className={`${INPUT} w-full !pl-9 !pr-10 [&::-webkit-search-cancel-button]:hidden`}
         />
         {text && (
           <button
             type="button"
             onClick={() => { setText(''); go({ nextQ: '' }) }}
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-un1t-subtle hover:text-un1t-text"
+            className="absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-lg text-un1t-subtle md:h-9 md:w-9 hover:text-un1t-text"
             aria-label="Clear search"
           >
-            <X size={14} aria-hidden="true" />
+            <X size={16} aria-hidden="true" />
           </button>
         )}
       </label>
@@ -87,14 +88,10 @@ export default function PipelineBoardFilter({ q = null, stuck = false, nocontact
         type="button"
         aria-pressed={stuck}
         onClick={() => go({ nextStuck: !stuck })}
-        className={`inline-flex items-center gap-1.5 h-9 px-3 text-sm rounded-lg border transition-colors ${
-          stuck
-            ? 'bg-red-500/10 text-red-700 border-red-500/40'
-            : 'bg-white text-un1t-subtle border-un1t-border hover:text-un1t-text'
-        }`}
+        className={chipClasses(stuck)}
         title="Cards 21 or more days in their column (the red age line)"
       >
-        <Clock size={14} aria-hidden="true" />
+        <Clock size={16} aria-hidden="true" />
         Stuck 21+ days
       </button>
       )}
@@ -103,14 +100,10 @@ export default function PipelineBoardFilter({ q = null, stuck = false, nocontact
         type="button"
         aria-pressed={nocontact}
         onClick={() => go({ nextNocontact: !nocontact })}
-        className={`inline-flex items-center gap-1.5 h-9 px-3 text-sm rounded-lg border transition-colors ${
-          nocontact
-            ? 'bg-blue-500/10 text-blue-700 border-blue-500/40'
-            : 'bg-white text-un1t-subtle border-un1t-border hover:text-un1t-text'
-        }`}
+        className={chipClasses(nocontact)}
         title={`People with no call, WhatsApp or email logged here in the last ${CONTACT_WINDOW_DAYS} days`}
       >
-        <UserX size={14} aria-hidden="true" />
+        <UserX size={16} aria-hidden="true" />
         Not contacted
       </button>
       )}

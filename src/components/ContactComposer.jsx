@@ -20,6 +20,9 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { MessageCircle, Send, StickyNote, Mail } from 'lucide-react'
+import { Button, Card } from '@/components/ui'
+import { INPUT, chipClasses } from '@/components/field-classes'
+import { FIELD, Notice, TOUCH } from '@/components/contact/profile-ui'
 import {
   resolveContactEmailSend, contactEmailFooter, mailboxesFromListResponse, defaultMailboxId,
   MAILBOXES_UNAVAILABLE,
@@ -35,11 +38,10 @@ function ChannelPill({ active, onClick, icon: Icon, label }) {
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded font-medium ${
-        active ? 'bg-un1t-text text-un1t-bg' : 'border border-un1t-border text-un1t-subtle hover:text-un1t-text'
-      }`}
+      aria-pressed={active}
+      className={chipClasses(active)}
     >
-      <Icon size={11} /> {label}
+      <Icon size={14} aria-hidden="true" /> {label}
     </button>
   )
 }
@@ -223,13 +225,13 @@ export default function ContactComposer({
   ].filter((p) => p.available)
 
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4 mb-5">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
+    <Card>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-un1t-text green:text-lg green:font-bold green:leading-tight">
           {channel === 'note' ? 'Add a note' : `Message ${contactName || 'contact'}`}
         </h3>
         {pills.length > 1 && (
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {pills.map((p) => (
               <ChannelPill
                 key={p.id}
@@ -244,9 +246,7 @@ export default function ContactComposer({
       </div>
 
       {flash && (
-        <p className="mb-2 text-xs text-green-700 bg-green-500/10 border border-green-500/30 rounded px-2 py-1.5">
-          {flash}
-        </p>
+        <Notice tone="mint" className="mb-2" role="status">{flash}</Notice>
       )}
 
       {/* Note */}
@@ -258,18 +258,20 @@ export default function ContactComposer({
             rows={3}
             maxLength={20000}
             placeholder={`Add a note about ${contactName || 'this contact'}…`}
-            className="w-full bg-un1t-bg border border-un1t-border rounded p-2 text-sm text-un1t-text placeholder:text-un1t-muted resize-none focus:outline-none focus:border-un1t-muted"
+            className={`${FIELD} resize-none`}
           />
-          <div className="flex items-center justify-between mt-2">
-            <span className="text-[11px] text-un1t-muted">Visible to staff only · syncs to Glofox</span>
-            <button
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-un1t-subtle">Visible to staff only · syncs to Glofox</span>
+            <Button
               type="button"
               disabled={sending || !text.trim()}
               onClick={saveNote}
-              className="inline-flex items-center gap-1 text-xs px-3 py-1 bg-un1t-text text-un1t-bg rounded font-medium hover:bg-un1t-accent disabled:opacity-50"
+              size="sm"
+              icon={StickyNote}
+              className={TOUCH}
             >
-              <StickyNote size={12} /> {sending ? 'Saving…' : 'Save note'}
-            </button>
+              {sending ? 'Saving…' : 'Save note'}
+            </Button>
           </div>
         </div>
       )}
@@ -278,32 +280,34 @@ export default function ContactComposer({
       {channel === 'whatsapp' && waAvailable && (
         windowClosed ? (
           <div>
-            <p className="text-xs text-un1t-muted mb-2">
+            <p className="mb-2 text-sm text-un1t-subtle">
               The 24-hour WhatsApp window is closed. Pick a utility template to reopen the
               conversation.
             </p>
             {sendable.length === 0 ? (
-              <p className="text-xs text-un1t-subtle">
+              <p className="text-sm text-un1t-subtle">
                 No approved utility templates yet. Add one under WhatsApp &rarr; Templates
                 (category: Utility) and sync.
               </p>
             ) : (
-              <ul className="space-y-1.5">
+              <ul className="divide-y divide-un1t-border">
                 {sendable.map((t) => (
                   <li key={t.name}
-                    className="flex items-start gap-2 rounded border border-un1t-border bg-un1t-bg p-2">
+                    className="flex items-start gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium text-un1t-text">{t.name}</p>
-                      {t.bodyText && <p className="text-[11px] text-un1t-subtle mt-0.5">{t.bodyText}</p>}
+                      <p className="break-words text-sm font-medium text-un1t-text">{t.name}</p>
+                      {t.bodyText && <p className="mt-0.5 break-words text-sm text-un1t-subtle">{t.bodyText}</p>}
                     </div>
-                    <button
+                    <Button
                       type="button"
+                      variant="secondary"
+                      size="sm"
                       disabled={sending}
                       onClick={() => sendTemplate(t.name)}
-                      className="shrink-0 text-xs px-2.5 py-1 bg-un1t-text text-un1t-bg rounded font-medium hover:bg-un1t-accent disabled:opacity-50"
+                      className={`shrink-0 ${TOUCH}`}
                     >
                       Send
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -317,20 +321,22 @@ export default function ContactComposer({
               rows={3}
               maxLength={4096}
               placeholder={`Message ${contactName || 'the customer'} on WhatsApp…`}
-              className="w-full bg-un1t-bg border border-un1t-border rounded p-2 text-sm text-un1t-text placeholder:text-un1t-muted resize-none focus:outline-none focus:border-un1t-muted"
+              className={`${FIELD} resize-none`}
             />
-            <div className="flex items-center justify-between mt-2">
-              <span className="text-[11px] text-un1t-muted">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-un1t-subtle">
                 Free-texting open{whatsappWindowExpiresAt ? ` · closes ${formatWhen(whatsappWindowExpiresAt)}` : ''}
               </span>
-              <button
+              <Button
                 type="button"
                 disabled={sending || !text.trim()}
                 onClick={sendWhatsAppText}
-                className="inline-flex items-center gap-1 text-xs px-3 py-1 bg-un1t-text text-un1t-bg rounded font-medium hover:bg-un1t-accent disabled:opacity-50"
+                size="sm"
+                icon={Send}
+                className={TOUCH}
               >
-                <Send size={12} /> {sending ? 'Sending…' : 'Send'}
-              </button>
+                {sending ? 'Sending…' : 'Send'}
+              </Button>
             </div>
           </div>
         )
@@ -340,9 +346,9 @@ export default function ContactComposer({
       {channel === 'email' && emailAvailable && (
         <div>
           {emailBlocked ? (
-            <p className="text-xs text-amber-400">
+            <Notice tone="apricot">
               This contact&rsquo;s email is bounced, complained or unsubscribed — sends are blocked.
-            </p>
+            </Notice>
           ) : (
             <>
               <input
@@ -350,7 +356,7 @@ export default function ContactComposer({
                 onChange={(e) => setSubject(e.target.value)}
                 maxLength={300}
                 placeholder="Subject"
-                className="w-full mb-2 bg-un1t-bg border border-un1t-border rounded px-2 py-1.5 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
+                className={`mb-2 ${FIELD}`}
               />
               <textarea
                 value={text}
@@ -358,21 +364,21 @@ export default function ContactComposer({
                 rows={3}
                 maxLength={20000}
                 placeholder={`Email ${contactName || 'the customer'}…`}
-                className="w-full bg-un1t-bg border border-un1t-border rounded p-2 text-sm text-un1t-text placeholder:text-un1t-muted resize-none focus:outline-none focus:border-un1t-muted"
+                className={`${FIELD} resize-none`}
               />
               {/* MAIL-READER.1 — no signature preview in a composer. The
                   Mail path still rides /compose, which appends the sender's
                   effective signature for the chosen account's studio; the
                   read-only copy of it now lives only on the account page,
                   beside the field that edits it. */}
-              <div className="flex items-center justify-between mt-2 gap-2">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                 {emailPlan.path === 'mail' ? (
-                  <label className="flex min-w-0 items-center gap-1.5 text-[11px] text-un1t-muted">
+                  <label className="flex min-w-0 items-center gap-1.5 text-xs text-un1t-subtle">
                     From
                     <select
                       value={mailboxId || ''}
                       onChange={(e) => setMailboxId(e.target.value)}
-                      className="min-w-0 max-w-[240px] truncate rounded border border-un1t-border bg-un1t-bg px-1.5 py-1 text-[11px] text-un1t-text focus:outline-none focus:border-un1t-muted"
+                      className={`max-w-[240px] truncate ${INPUT}`}
                     >
                       {mailboxes.map(m => (
                         <option key={m.id} value={m.id}>
@@ -384,16 +390,18 @@ export default function ContactComposer({
                 ) : (
                   // Awaiting / unavailable / company wording — one string,
                   // derived from the same inputs the click resolves.
-                  <span className="text-[11px] text-un1t-muted">{emailFooter}</span>
+                  <span className="text-xs text-un1t-subtle">{emailFooter}</span>
                 )}
-                <button
+                <Button
                   type="button"
                   disabled={sending || awaitingAccounts || !text.trim() || !subject.trim()}
                   onClick={sendEmail}
-                  className="inline-flex items-center gap-1 text-xs px-3 py-1 bg-un1t-text text-un1t-bg rounded font-medium hover:bg-un1t-accent disabled:opacity-50"
+                  size="sm"
+                  icon={Send}
+                  className={TOUCH}
                 >
-                  <Send size={12} /> {sending ? 'Sending…' : 'Send email'}
-                </button>
+                  {sending ? 'Sending…' : 'Send email'}
+                </Button>
               </div>
             </>
           )}
@@ -401,10 +409,8 @@ export default function ContactComposer({
       )}
 
       {error && (
-        <p className="mt-2 text-xs text-red-700 bg-red-500/10 border border-red-500/30 rounded px-2 py-1.5">
-          {error}
-        </p>
+        <Notice className="mt-2">{error}</Notice>
       )}
-    </div>
+    </Card>
   )
 }

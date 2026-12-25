@@ -23,7 +23,8 @@ import { redirect } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
-import { cardClasses } from '@/components/ui'
+import { cardClasses, PageHeader } from '@/components/ui'
+import { chipClasses } from '@/components/field-classes'
 import { staffReportAccess, loadStaffReportScope, buildEventReports } from '@/lib/event-reports-load'
 import { REPORT_PERIODS, periodOf } from '@/lib/event-reports'
 import EventReportsView from '@/components/EventReportsView'
@@ -33,17 +34,17 @@ export const dynamic = 'force-dynamic'
 
 const KIT = {
   panel: cardClasses({ padding: 'md' }),
-  title: 'text-sm font-semibold text-un1t-text',
-  hint: 'text-xs text-un1t-subtle',
-  meta: 'text-xs text-un1t-subtle',
-  figure: 'text-xl font-semibold text-un1t-text tabular-nums',
-  tile: 'rounded-lg border border-un1t-border px-4 py-3',
-  th: 'py-2 px-3 text-xs font-medium uppercase tracking-wide text-un1t-muted border-b border-un1t-border',
+  title: 'text-base font-semibold text-un1t-text green:text-lg green:font-bold',
+  hint: 'max-w-prose text-sm text-un1t-subtle',
+  meta: 'text-sm text-un1t-subtle',
+  figure: 'text-2xl font-bold text-un1t-text tabular-nums',
+  tile: 'min-w-0',
+  th: 'whitespace-nowrap py-2 pr-4 text-sm font-medium text-un1t-subtle border-b border-un1t-border last:pr-0',
   tr: 'border-b border-un1t-border last:border-0',
-  td: 'py-2 px-3 text-un1t-text align-top',
+  td: 'py-2.5 pr-4 text-un1t-text align-top last:pr-0',
 }
-const CHOICE = 'text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text hover:bg-un1t-border/40'
-const CHOICE_ON = 'text-xs px-3 py-1.5 rounded-md border border-un1t-text bg-un1t-text text-un1t-bg font-medium'
+
+const CHOICES = '-mx-4 mb-2 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:flex-wrap md:px-0'
 
 export default async function EventReportsPage(props) {
   const searchParams = await props.searchParams
@@ -89,35 +90,41 @@ export default async function EventReportsPage(props) {
   ]
 
   return (
-    <div className="p-8 max-w-5xl">
-      <Link href="/events" className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text mb-3">
-        <ArrowLeft size={14} /> Back to Events
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <Link href="/events" className="mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text md:min-h-0">
+        <ArrowLeft size={16} aria-hidden="true" /> Back to events
       </Link>
-      <h2 className="text-2xl font-bold text-un1t-text">Event reports</h2>
-      <p className="text-sm text-un1t-subtle mt-1 mb-5">
-        {user.activeLocation?.name ? `${user.activeLocation.name}. ` : ''}
-        Events dated in the chosen period, and every upcoming event.
-        {reports ? ` ${reports.event_count} ${reports.event_count === 1 ? 'event' : 'events'}.` : ''}
-      </p>
+      <PageHeader
+        title="Event reports"
+        context={(
+          <>
+            {user.activeLocation?.name ? `${user.activeLocation.name}. ` : ''}
+            Events dated in the chosen period, and every upcoming event.
+            {reports ? ` ${reports.event_count} ${reports.event_count === 1 ? 'event' : 'events'}.` : ''}
+          </>
+        )}
+      />
 
-      <div className="flex flex-wrap items-center gap-2 mb-3">
+      <nav aria-label="Period" className={CHOICES}>
         {REPORT_PERIODS.map((p) => (
           <Link key={p.key} href={href({ period: p.key })} aria-current={p.key === period.key ? 'true' : undefined}
-                className={p.key === period.key ? CHOICE_ON : CHOICE}>{p.label}</Link>
+                className={chipClasses(p.key === period.key)}>{p.label}</Link>
         ))}
-      </div>
+      </nav>
       {hosts.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 mb-6">
+        <nav aria-label="Whose events" className={CHOICES}>
           {showChoices.map((c) => (
             <Link key={c.id} href={href({ show: c.id })} aria-current={c.id === show ? 'true' : undefined}
-                  className={c.id === show ? CHOICE_ON : CHOICE}>{c.label}</Link>
+                  className={chipClasses(c.id === show)}>{c.label}</Link>
           ))}
-        </div>
+        </nav>
       )}
 
+      <div className="mt-5">
       {reports
         ? <EventReportsView reports={reports} kit={KIT} scope="staff" />
-        : <p className="text-sm text-un1t-subtle mt-6">The reports are unavailable right now.</p>}
+        : <p role="alert" className="rounded-lg bg-tone-rose p-3 text-sm text-tone-rose-ink">The reports are unavailable right now. Reload the page to try again.</p>}
+      </div>
     </div>
   )
 }

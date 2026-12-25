@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { ExternalLink, Copy, Check, Trash2, Loader2 } from 'lucide-react'
+import { ExternalLink, Copy, Check, Trash2 } from 'lucide-react'
+import { Button, ConfirmDialog } from '@/components/ui'
 import { useRouter } from 'next/navigation'
 
 // ROLEUI.1 — canDelete is the page's decision (canManageEventType in
@@ -14,10 +15,9 @@ export default function EventActions({ slug, eventId, eventName, canDelete = fal
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [error, setError] = useState(null)
 
-  const bookingUrl = `${window?.location?.origin || ''}/book/${slug}`
-  const embedCode = `<iframe src="${bookingUrl}" style="width:100%;min-height:700px;border:none;" title="Book Now"></iframe>`
-
   function copyEmbed() {
+    const bookingUrl = `${window?.location?.origin || ''}/book/${slug}`
+    const embedCode = `<iframe src="${bookingUrl}" style="width:100%;min-height:700px;border:none;" title="Book Now"></iframe>`
     navigator.clipboard.writeText(embedCode)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
@@ -50,79 +50,41 @@ export default function EventActions({ slug, eventId, eventName, canDelete = fal
 
   return (
     <>
-      <div className="flex items-center gap-2">
-        <a
-          href={`/book/${slug}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-xs px-3 py-1.5 rounded border border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-text/30 transition-colors flex items-center gap-1.5"
-        >
-          <ExternalLink size={12} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button as="a" variant="secondary" size="sm" icon={ExternalLink} href={`/book/${slug}`} target="_blank" rel="noopener noreferrer">
           Preview
-        </a>
-        <button
-          onClick={copyEmbed}
-          className="text-xs px-3 py-1.5 rounded border border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-text/30 transition-colors flex items-center gap-1.5"
-        >
-          {copied ? <Check size={12} /> : <Copy size={12} />}
+        </Button>
+        <Button variant="secondary" size="sm" icon={copied ? Check : Copy} onClick={copyEmbed} title="Copy the code that puts this booking page on a website">
           {copied ? 'Copied!' : 'Embed'}
-        </button>
+        </Button>
         {eventId && canDelete && (
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={Trash2}
+            className="!text-un1t-danger"
             onClick={() => setConfirmOpen(true)}
-            className="text-xs px-3 py-1.5 rounded border border-un1t-border text-un1t-subtle hover:text-red-500 hover:border-red-500/40 transition-colors flex items-center gap-1.5"
             title="Hide this booking type from the public page (preserves history)"
           >
-            <Trash2 size={12} />
             Delete
-          </button>
+          </Button>
         )}
       </div>
 
-      {confirmOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-          onClick={() => !deleting && setConfirmOpen(false)}
-          role="dialog"
-          aria-modal="true"
-        >
-          <div
-            className="bg-un1t-surface border border-un1t-border rounded-lg max-w-md w-full p-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-base font-semibold text-un1t-text mb-2">
-              Delete &ldquo;{eventName || 'this booking type'}&rdquo;?
-            </h3>
-            <p className="text-sm text-un1t-subtle mb-4">
-              The booking type will be hidden from the public page so no new bookings can be made.
-              Existing booking history is preserved — you can re-enable later by editing the type
-              and toggling Active back on.
-            </p>
-            {error && (
-              <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md px-3 py-2 mb-3">
-                {error}
-              </div>
-            )}
-            <div className="flex items-center justify-end gap-2">
-              <button
-                onClick={() => setConfirmOpen(false)}
-                disabled={deleting}
-                className="text-xs px-3 py-2 rounded border border-un1t-border text-un1t-subtle hover:text-un1t-text"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDelete}
-                disabled={deleting}
-                className="text-xs px-3 py-2 rounded bg-red-500 hover:bg-red-600 text-white inline-flex items-center gap-1.5 disabled:opacity-50"
-              >
-                {deleting ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
-                {deleting ? 'Deleting…' : 'Delete'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={confirmOpen}
+        danger
+        title={`Delete “${eventName || 'this booking type'}”?`}
+        confirmLabel="Delete booking type"
+        busy={deleting}
+        error={error}
+        onConfirm={handleDelete}
+        onClose={() => setConfirmOpen(false)}
+      >
+        The booking type will be hidden from the public page so no new bookings can be made.
+        Existing booking history is preserved. You can re-enable it later by editing the type
+        and toggling Active back on.
+      </ConfirmDialog>
     </>
   )
 }

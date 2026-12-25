@@ -36,6 +36,8 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
+import { PageHeader } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
 import AchievementsAdminTable from '@/components/AchievementsAdminTable'
 import { getLocationBranding } from '@/lib/location-branding'
 import { productName } from '@/lib/brand-name'
@@ -78,26 +80,26 @@ export default async function AdminAchievementsPage() {
   }
   const rules = (rulesRes.data || []).map((r) => ({
     ...r,
-    earned_count: earnedCounts[r.id] || 0,
+    // A read that failed is not known, never 0.
+    earned_count: earnedRes.error ? null : earnedCounts[r.id] || 0,
   }))
 
   return (
-    <div className="p-8 max-w-7xl">
-      <h2 className="text-2xl font-bold mb-1">Achievements</h2>
-      <p className="text-sm text-un1t-subtle mb-8 max-w-3xl">
-        The badges members can earn. Each rule is data-driven —
-        change a threshold without a code change. Rule type and
-        config define how detection runs against each session;
-        backfill applies a new rule retroactively to all members
-        who already qualify. Renaming a rule is fine; deleting one
-        will remove all earned instances of it.
-      </p>
-      <AchievementsAdminTable
-        initialRules={rules}
-        eventTypes={eventTypesRes.data || []}
-        locations={locationsRes.data || []}
-        pointsLabel={pointsLabel}
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <PageHeader
+        title="Achievements"
+        context="The badges members can earn. Each rule is checked against every session; backfill grants it to members who already qualify. Renaming a rule is fine; deleting one removes it from everyone who earned it."
       />
+      {rulesRes.error ? (
+        <NoteStrip>Could not load the rules. Reload the page to try again.</NoteStrip>
+      ) : (
+        <AchievementsAdminTable
+          initialRules={rules}
+          eventTypes={eventTypesRes.data || []}
+          locations={locationsRes.data || []}
+          pointsLabel={pointsLabel}
+        />
+      )}
     </div>
   )
 }

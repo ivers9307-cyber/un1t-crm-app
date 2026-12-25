@@ -14,6 +14,8 @@ import { useState } from 'react'
 import {
   Mail, Calendar, MessageSquare, CheckSquare, Clock, BookOpen, ArrowRight, MessageCircle, UserCheck,
 } from 'lucide-react'
+import { Tag } from '@/components/ui'
+import { chipClasses } from '@/components/field-classes'
 import { timelineFilterGroup } from '@/lib/contact-view'
 import { formatRecordTime } from '@/lib/record-time'
 import { useViewerZone } from '@/lib/use-viewer-zone'
@@ -21,29 +23,29 @@ import LeftByStaff, { PERSON_NOTE, leftByPerson } from './LeftByStaff'
 import StudioTag from './StudioTag'
 
 const activityIcons = {
-  note: { bg: 'bg-blue-500/20', color: 'text-blue-700', label: 'Note' },
-  call: { bg: 'bg-yellow-500/20', color: 'text-yellow-700', label: 'Call' },
-  email: { bg: 'bg-purple-500/20', color: 'text-purple-700', label: 'Email' },
-  meeting: { bg: 'bg-green-500/20', color: 'text-green-700', label: 'Meeting' },
-  task: { bg: 'bg-orange-500/20', color: 'text-orange-700', label: 'Task' },
-  booking: { bg: 'bg-indigo-500/20', color: 'text-indigo-700', label: 'Booking' },
-  pipeline: { bg: 'bg-emerald-500/20', color: 'text-emerald-700', label: 'Pipeline' },
-  whatsapp_sent: { bg: 'bg-green-500/20', color: 'text-green-700', label: 'WhatsApp Sent' },
-  whatsapp_received: { bg: 'bg-green-500/20', color: 'text-green-700', label: 'WhatsApp Received' },
-  sms_sent: { bg: 'bg-cyan-500/20', color: 'text-cyan-700', label: 'SMS Sent' },
+  note: { bg: 'bg-tone-neutral', color: 'text-tone-neutral-ink', label: 'Note' },
+  call: { bg: 'bg-tone-neutral', color: 'text-tone-neutral-ink', label: 'Call' },
+  email: { bg: 'bg-tone-neutral', color: 'text-tone-neutral-ink', label: 'Email' },
+  meeting: { bg: 'bg-tone-plum', color: 'text-tone-plum-ink', label: 'Meeting' },
+  task: { bg: 'bg-tone-apricot', color: 'text-tone-apricot-ink', label: 'Task' },
+  booking: { bg: 'bg-tone-plum', color: 'text-tone-plum-ink', label: 'Booking' },
+  pipeline: { bg: 'bg-tone-mint', color: 'text-tone-mint-ink', label: 'Pipeline' },
+  whatsapp_sent: { bg: 'bg-tone-neutral', color: 'text-tone-neutral-ink', label: 'WhatsApp sent' },
+  whatsapp_received: { bg: 'bg-tone-neutral', color: 'text-tone-neutral-ink', label: 'WhatsApp received' },
+  sms_sent: { bg: 'bg-tone-neutral', color: 'text-tone-neutral-ink', label: 'SMS sent' },
   // CONTACTLOG.1 — a call, WhatsApp or email staff logged by hand.
-  contact_log: { bg: 'bg-sky-500/20', color: 'text-sky-700', label: 'Contact logged' },
+  contact_log: { bg: 'bg-tone-neutral', color: 'text-tone-neutral-ink', label: 'Contact logged' },
 }
 
 // NOTEAUTHOR.1 — a note a person left stands out in orange (the look, and why
 // it is built the way it is, live in ./LeftByStaff). A row is told by
 // `leftByPerson`, which mergeTimeline and aggregatePerson stamp from the one
 // rule (src/lib/note-author.js): nothing in this file decides who wrote a
-// note, and every other row keeps the classes it always had. The body takes
+// note, and no other row carries the orange. The body takes
 // the main text colour and the date steps up one shade, so both stay easy to
-// read on the tint; `last:rounded-b-lg` keeps the tint and the edge inside the
+// read on the tint; `last:rounded-b-xl` keeps the tint and the edge inside the
 // card's rounded corners when the highlighted row is the last one.
-const PERSON_ROW = `p-4 flex gap-3 ${PERSON_NOTE.surface} last:rounded-b-lg`
+const PERSON_ROW = `p-4 flex gap-3 ${PERSON_NOTE.surface} last:rounded-b-xl`
 
 // TIMELINEZONE.1 — a row's time is written on the clock of the studio the row
 // was filed at, the same by the server and by the browser (formatRecordTime,
@@ -64,17 +66,14 @@ const FILTERS = [
 
 export function TimelineFilterPills({ filter, onChange }) {
   return (
-    <div className="flex gap-1 flex-wrap">
+    <div className="flex flex-wrap gap-1.5">
       {FILTERS.map((f) => (
         <button
           key={f.id}
           type="button"
           onClick={() => onChange(f.id)}
-          className={`text-[11px] px-2 py-0.5 rounded font-medium ${
-            filter === f.id
-              ? 'bg-un1t-text text-un1t-bg'
-              : 'border border-un1t-border text-un1t-subtle hover:text-un1t-text'
-          }`}
+          aria-pressed={filter === f.id}
+          className={chipClasses(filter === f.id)}
         >
           {f.label}
         </button>
@@ -107,44 +106,40 @@ export default function ContactTimeline({
     return (
       <div className="divide-y divide-un1t-border">
         {person.timeline.length === 0 && (
-          <p className="text-sm text-un1t-muted text-center py-12">{emptyText}</p>
+          <p className="px-4 py-10 text-center text-sm text-un1t-subtle">{emptyText}</p>
         )}
         {person.timeline.map((item, i) => {
           const acct = person.accounts.find((a) => a.contactId === item.sourceContactId)
           const byPerson = leftByPerson(item)
           return (
             <div key={`${item.sourceContactId}-${i}`} className={byPerson ? PERSON_ROW : 'p-4 flex gap-3'}>
-              <div className={`mt-1 shrink-0 w-7 h-7 rounded-full flex items-center justify-center ${byPerson ? PERSON_NOTE.bubble : 'bg-un1t-text/[0.06]'}`}>
-                <Clock size={14} className={byPerson ? PERSON_NOTE.icon : 'text-un1t-subtle'} />
+              <div className={`mt-1 shrink-0 w-7 h-7 rounded-full flex items-center justify-center ${byPerson ? PERSON_NOTE.bubble : 'bg-tone-neutral'}`}>
+                <Clock size={14} className={byPerson ? PERSON_NOTE.icon : 'text-tone-neutral-ink'} />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className={byPerson ? `text-xs font-medium uppercase ${PERSON_NOTE.label}` : 'text-xs font-medium text-un1t-subtle uppercase'}>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className={`shrink-0 first-letter:uppercase text-sm font-semibold ${byPerson ? PERSON_NOTE.label : 'text-un1t-subtle'}`}>
                       {item.type || 'Event'}
                       {byPerson && <LeftByStaff />}
                     </span>
                     {/* GLOFOX-NOTES — provenance chip on the grouped
                         timeline too (matches the single-account view). */}
                     {item.source === 'glofox' && (
-                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-slate-500/10 text-slate-700">
-                        Glofox
-                      </span>
+                      <Tag>Glofox</Tag>
                     )}
                     {/* Tag the source account when the group has more
                         than one, so a merged timeline stays legible. */}
                     {acct?.name && (
-                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-un1t-text/[0.06] text-un1t-subtle truncate">
-                        {acct.name}
-                      </span>
+                      <Tag className="max-w-full"><span className="truncate">{acct.name}</span></Tag>
                     )}
                   </div>
-                  <span className={`text-xs ${byPerson ? PERSON_NOTE.date : 'text-un1t-muted'} whitespace-nowrap`}>
+                  <span className={`text-xs shrink-0 ${byPerson ? PERSON_NOTE.date : 'text-un1t-subtle'} whitespace-nowrap`}>
                     {item.createdAt ? rowTime(item.createdAt, item.locationId) : ''}
                   </span>
                 </div>
                 {(item.body || item.title) && (
-                  <p className={`text-sm mt-1 whitespace-pre-wrap ${byPerson ? PERSON_NOTE.body : 'text-un1t-subtle'}`}>{item.body || item.title}</p>
+                  <p className={`text-sm mt-1 whitespace-pre-wrap break-words ${byPerson ? PERSON_NOTE.body : 'text-un1t-subtle'}`}>{item.body || item.title}</p>
                 )}
               </div>
             </div>
@@ -161,13 +156,13 @@ export default function ContactTimeline({
   return (
     <div>
       {showFilters && (
-        <div className="px-4 pt-3">
+        <div className="px-4 pb-3 pt-3">
           <TimelineFilterPills filter={filter} onChange={setFilter} />
         </div>
       )}
       <div className="divide-y divide-un1t-border">
         {items.length === 0 && (
-          <p className="text-sm text-un1t-muted text-center py-12">{emptyText}</p>
+          <p className="px-4 py-10 text-center text-sm text-un1t-subtle">{emptyText}</p>
         )}
         {items.map((item, i) => {
           const iconConfig = activityIcons[item.activityType] || activityIcons.task
@@ -187,35 +182,33 @@ export default function ContactTimeline({
                 <IconComponent size={14} className={byPerson ? PERSON_NOTE.icon : iconConfig.color} />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className={byPerson ? `text-xs font-medium uppercase ${PERSON_NOTE.label}` : 'text-xs font-medium text-un1t-subtle uppercase'}>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className={`shrink-0 first-letter:uppercase text-sm font-semibold ${byPerson ? PERSON_NOTE.label : 'text-un1t-subtle'}`}>
                       {iconConfig.label}
                       {byPerson && <LeftByStaff />}
                     </span>
                     {item.type === 'activity' && item.activityType !== 'note' && (
-                      <span className="text-sm font-medium">{item.subject}</span>
+                      <span className="min-w-0 break-words text-sm font-medium text-un1t-text">{item.subject}</span>
                     )}
                     {/* GLOFOX-NOTES.7 — provenance chip. Glofox-synced
                         activities already appear in this unified timeline;
                         this just makes the source obvious so staff don't
                         mistake a front-desk Glofox note for a CRM one. */}
                     {item.type === 'activity' && item.source === 'glofox' && (
-                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-slate-500/10 text-slate-700">
-                        Glofox
-                      </span>
+                      <Tag>Glofox</Tag>
                     )}
                     <StudioTag locationId={item.location_id} names={studioNames} />
                   </div>
-                  <span className={`text-xs ${byPerson ? PERSON_NOTE.date : 'text-un1t-muted'}`}>
+                  <span className={`text-xs shrink-0 ${byPerson ? PERSON_NOTE.date : 'text-un1t-subtle'}`}>
                     {rowTime(item.date, item.location_id)}
                   </span>
                 </div>
-                <p className={`text-sm mt-1 whitespace-pre-wrap ${byPerson ? PERSON_NOTE.body : 'text-un1t-subtle'}`}>
+                <p className={`text-sm mt-1 whitespace-pre-wrap break-words ${byPerson ? PERSON_NOTE.body : 'text-un1t-subtle'}`}>
                   {item.content || item.note || item.description || ''}
                 </p>
                 {item.type === 'activity' && item.done && item.activityType !== 'pipeline' && item.activityType !== 'booking' && (
-                  <span className="text-xs text-green-400 mt-1 inline-block">Completed</span>
+                  <Tag tone="mint" className="mt-1.5">Completed</Tag>
                 )}
               </div>
             </div>

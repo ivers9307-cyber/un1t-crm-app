@@ -50,14 +50,14 @@ describe('TasksPage (C148)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Toggle done' }))
     await waitFor(() => expect(calls).toHaveLength(1))
     expect(calls[0]).toEqual({ url: '/api/activities/tasks/t-1/status', method: 'POST', body: { status: 'done' } })
-    expect(alert).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toBe('')
   })
 
   it('a refused status change goes back and says why', async () => {
     answer = REFUSED
     open()
     fireEvent.click(screen.getByRole('button', { name: 'Toggle done' }))
-    await waitFor(() => expect(alert).toHaveBeenCalledWith('No Tasks permission at this location'))
+    await waitFor(() => expect(screen.getByText('No Tasks permission at this location')).toBeTruthy())
     expect(screen.getByText('Call back').className).not.toMatch(/line-through/)
   })
 

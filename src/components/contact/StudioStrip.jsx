@@ -6,22 +6,23 @@
 // (actingStudioOptions); "All studios" shows everything and acts nowhere.
 // Server component, no state. Replaces CARDLENS.6's ActingStudioBar.
 import Link from 'next/link'
+import { Tag } from '@/components/ui'
+import { chipClasses } from '@/components/field-classes'
 import { formatMoney, relativeTime } from './format'
 
 const PLATFORM = {
-  glofox: { label: 'Glofox', cls: 'bg-orange-500/10 text-orange-700' },
-  un1t_online: { label: 'un1t.online', cls: 'bg-blue-500/10 text-blue-700' },
-  none: { label: 'CRM only', cls: 'bg-slate-500/10 text-slate-700' },
+  glofox: { label: 'Glofox' },
+  un1t_online: { label: 'un1t.online' },
+  none: { label: 'CRM only' },
 }
 const KIND_LABEL = { member: 'Member', client: 'Client', lead: 'Lead' }
-const CHIP = 'text-[10px] font-medium px-1.5 py-0.5 rounded-full whitespace-nowrap'
 
 export function owedLabel(m) {
   if (m.overdue) {
     const amount = m.owedCents > 0 ? formatMoney(m.owedCents, 'EUR') : null
-    return { text: amount ? `${amount} overdue` : `Overdue · amount not ${m.amountNotEur ? 'in EUR' : 'reported'}`, cls: 'bg-red-500/10 text-red-700' }
+    return { text: amount ? `${amount} overdue` : `Overdue · amount not ${m.amountNotEur ? 'in EUR' : 'reported'}`, tone: 'rose' }
   }
-  if (m.owedCents === 0) return { text: 'Nothing owed', cls: 'bg-slate-500/10 text-slate-700' }
+  if (m.owedCents === 0) return { text: 'Nothing owed', tone: 'neutral' }
   return null
 }
 
@@ -40,19 +41,17 @@ function Tile({ m }) {
   return (
     <>
       <span className="flex w-full items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-un1t-text truncate">{m.name}</span>
-        <span className="flex shrink-0 items-center gap-1">
-          {m.primary && <span className={`${CHIP} bg-slate-500/10 text-slate-700`}>Primary</span>}
-          <span className={`${CHIP} ${p.cls}`}>{p.label}</span>
-        </span>
+        <span className="min-w-0 truncate font-semibold text-un1t-text">{m.name}</span>
+        <span className="shrink-0 text-sm text-un1t-subtle">{p.label}</span>
       </span>
-      <span className="flex flex-wrap gap-1">
-        <span className={`${CHIP} ${m.status === 'active' ? 'bg-emerald-500/10 text-emerald-700' : 'bg-gray-500/10 text-gray-700'}`}>
+      <span className="flex flex-wrap gap-1.5">
+        {m.primary && <Tag>Primary</Tag>}
+        <Tag tone={m.status === 'active' ? 'mint' : 'neutral'}>
           {KIND_LABEL[m.kind] || m.kind || 'Studio'} · {m.status === 'active' ? 'Active' : 'Ended'}
-        </span>
-        {owed && <span className={`${CHIP} ${owed.cls}`}>{owed.text}</span>}
+        </Tag>
+        {owed && <Tag tone={owed.tone} className="max-md:whitespace-normal">{owed.text}</Tag>}
       </span>
-      <dl className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs">
+      <dl className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
         <Fact label="Plan" value={m.plan} />
         {m.creditsLine && <Fact label="Credits" value={m.creditsLine} />}
         <Fact label="Attended 30d" value={m.attended30d} />
@@ -63,7 +62,7 @@ function Tile({ m }) {
   )
 }
 
-const TILE = 'flex flex-col items-start gap-2 rounded-lg bg-un1t-surface p-3 text-left'
+const TILE = 'flex flex-col items-start gap-2.5 rounded-xl p-4 text-left'
 
 // CARDLENS.11 — a studio link keeps the rest of the page's query (the first
 // value of a repeated key), replacing only `studio`.
@@ -84,21 +83,18 @@ export default function StudioStrip({ memberships = [], options = [], actingId =
   const acting = lensAll ? null : (options || []).find((o) => o.locationId === actingId) || null
   const actingMembership = acting ? memberships.find((x) => x.locationId === acting.locationId) : null
   const bookings = acting ? (PLATFORM[actingMembership?.platform || acting.source]?.label || 'the CRM') : null
-  const pill = (on) => `text-xs font-medium px-3 py-1.5 rounded-md border ${on
-    ? 'bg-un1t-text text-un1t-bg border-un1t-text'
-    : 'bg-un1t-surface text-un1t-text border-un1t-border hover:bg-un1t-bg'}`
   return (
     <section aria-label="Studios" className="mb-5 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Studios</h2>
-        <Link href={studioHref(query, 'all')} aria-current={lensAll ? 'true' : undefined} className={pill(lensAll)}>All studios</Link>
+        <h2 className="font-semibold text-un1t-text">Studios</h2>
+        <Link href={studioHref(query, 'all')} aria-current={lensAll ? 'true' : undefined} className={chipClasses(lensAll)}>All studios</Link>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {memberships.map((m) => {
           const on = !lensAll && m.locationId === actingId
-          const border = on ? 'border-2 border-un1t-text' : 'border border-un1t-border'
+          const border = on ? 'border border-un1t-accent bg-un1t-selected ring-1 ring-un1t-accent' : 'border border-un1t-border bg-un1t-bg'
           return actable.has(m.locationId) ? (
-            <Link key={m.locationId} href={studioHref(query, m.locationId)} aria-current={on ? 'true' : undefined} className={`${TILE} ${border} hover:bg-un1t-bg`}>
+            <Link key={m.locationId} href={studioHref(query, m.locationId)} aria-current={on ? 'true' : undefined} className={`${TILE} ${border} hover:border-un1t-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-un1t-accent`}>
               <Tile m={m} />
             </Link>
           ) : (
@@ -108,7 +104,7 @@ export default function StudioStrip({ memberships = [], options = [], actingId =
           )
         })}
       </div>
-      <p className="text-xs text-un1t-subtle">
+      <p className="text-sm text-un1t-subtle">
         {lensAll
           ? 'Viewing all studios. Pick a studio to message, book or add a note.'
           : acting

@@ -20,6 +20,8 @@
 import { useState, useEffect } from 'react'
 import { Copy, Check, KeyRound, AlertTriangle, RefreshCw } from 'lucide-react'
 import { Modal, Button } from '@/components/ui'
+import { chipClasses } from '@/components/field-classes'
+import { FIELD, Notice, TOUCH } from '@/components/contact/profile-ui'
 
 export default function PasswordOverrideModal({
   open,
@@ -101,14 +103,14 @@ export default function PasswordOverrideModal({
       size="md"
       title={<span className="inline-flex items-center gap-2"><KeyRound size={16} /> Override password</span>}
     >
-      <p className="text-xs text-un1t-subtle mb-4">
+      <p className="mb-4 text-sm text-un1t-subtle">
         Setting a new password for <strong className="text-un1t-text">{targetLabel}</strong>.
         All their existing sessions will be signed out immediately.
       </p>
 
       {!newPassword ? (
         <>
-          <div className="inline-flex border border-un1t-border rounded-md overflow-hidden mb-3">
+          <div className="mb-3 flex flex-wrap gap-2">
             {[
               { key: 'random', label: 'Generate random', Icon: RefreshCw },
               { key: 'manual', label: 'Type a password', Icon: KeyRound },
@@ -117,32 +119,32 @@ export default function PasswordOverrideModal({
                 key={key}
                 type="button"
                 onClick={() => setMode(key)}
-                className={`inline-flex items-center gap-1.5 text-xs px-3 py-1.5 ${
-                  mode === key ? 'bg-un1t-border text-un1t-text' : 'text-un1t-subtle hover:bg-un1t-border/30'
-                }`}
+                aria-pressed={mode === key}
+                className={chipClasses(mode === key)}
               >
-                <Icon size={12} /> {label}
+                <Icon size={14} aria-hidden="true" /> {label}
               </button>
             ))}
           </div>
 
           {mode === 'manual' && (
             <div className="mb-3">
-              <label className="block text-xs text-un1t-subtle mb-1">New password</label>
+              <label htmlFor="override-password" className="mb-1 block text-sm font-medium text-un1t-text">New password</label>
               <input
+                id="override-password"
                 type="text"
                 autoFocus
                 value={manualPassword}
                 onChange={(e) => setManualPassword(e.target.value)}
                 placeholder="Type or paste the new password"
-                className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
+                className={`${FIELD} font-mono`}
               />
-              <div className="flex items-center justify-between mt-1">
-                <p className="text-[10px] text-un1t-muted">
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-un1t-subtle">
                   Text input (not password-masked) so you can verify what you&apos;re sending.
                 </p>
-                <p className={`text-[10px] font-mono ${
-                  manualPassword.length >= 12 ? 'text-emerald-400' : 'text-amber-400'
+                <p className={`text-xs font-mono ${
+                  manualPassword.length >= 12 ? 'text-tone-mint-ink' : 'text-tone-apricot-ink'
                 }`}>
                   {manualPassword.length} / 12 chars
                   {manualPassword.length < 12 && manualPassword.length > 0 && (
@@ -153,29 +155,29 @@ export default function PasswordOverrideModal({
             </div>
           )}
 
-          <label className="block text-xs text-un1t-subtle mb-1">Reason (optional)</label>
+          <label htmlFor="override-reason" className="mb-1 block text-sm font-medium text-un1t-text">Reason (optional)</label>
           <input
+            id="override-reason"
             type="text"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="e.g. forgot password, locked out, member at front desk"
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted mb-3"
+            className={`mb-2 ${FIELD}`}
           />
-          <p className="text-[10px] text-un1t-muted mb-3">
+          <p className="mb-3 text-xs text-un1t-subtle">
             Saved to the audit log alongside who you are and when. Helps explain later if anyone asks why this account&apos;s password changed.
           </p>
 
           {error && (
-            <p className="text-xs text-red-400 mb-3 flex items-center gap-1">
-              <AlertTriangle size={12} /> {error}
-            </p>
+            <Notice className="mb-3" role="alert">{error}</Notice>
           )}
 
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+            <Button variant="ghost" size="sm" className={TOUCH} onClick={onClose}>Cancel</Button>
             <Button
               variant="primary"
               size="sm"
+              className={TOUCH}
               loading={busy}
               disabled={tooShort}
               onClick={submit}
@@ -189,34 +191,34 @@ export default function PasswordOverrideModal({
         </>
       ) : (
         <>
-          <div className="bg-amber-500/10 border border-amber-500/30 rounded-md p-3 mb-3">
-            <p className="text-xs text-amber-200 flex items-start gap-1.5">
-              <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+          <Notice tone="apricot" className="mb-3">
+            <p className="flex items-start gap-1.5">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
               <span>
                 Copy this now. Once you close the modal, the password is gone — only you and the user should know it. We never store it.
               </span>
             </p>
-          </div>
+          </Notice>
 
-          <div className="bg-un1t-bg border border-un1t-border rounded-md p-3 mb-4 flex items-center gap-2">
+          <div className="mb-4 rounded-lg bg-un1t-surface p-3 flex items-center gap-2">
             <code className="text-base font-mono text-un1t-text flex-1 break-all select-all">
               {newPassword}
             </code>
-            <Button variant="secondary" size="sm" icon={copied ? Check : Copy} onClick={copyPassword}>
+            <Button variant="secondary" size="sm" className={TOUCH} icon={copied ? Check : Copy} onClick={copyPassword}>
               {copied ? 'Copied' : 'Copy'}
             </Button>
           </div>
 
-          <p className="text-xs text-un1t-subtle mb-1">
+          <p className="mb-1 text-sm text-un1t-subtle">
             <strong className="text-un1t-text">{targetLabel}&apos;s</strong> existing sessions have been signed out.
             They&apos;ll need to log in with the new password.
           </p>
-          <p className="text-[11px] text-un1t-muted mb-4">
+          <p className="mb-4 text-xs text-un1t-subtle">
             Tell them to change it themselves after their first login (Account → Change password).
           </p>
 
           <div className="flex justify-end">
-            <Button variant="primary" size="sm" onClick={onClose}>I&apos;ve copied it — close</Button>
+            <Button variant="primary" size="sm" className={TOUCH} onClick={onClose}>I&apos;ve copied it — close</Button>
           </div>
         </>
       )}

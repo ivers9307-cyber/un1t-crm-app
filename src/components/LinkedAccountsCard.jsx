@@ -16,14 +16,14 @@
 // On success: router.refresh() to reload server-side data.
 // On failure: inline error per row (doesn't crash the card).
 //
-// Confirmation uses the native confirm() pattern (same as
-// ContactEditDeleteActions.jsx in this codebase).
+// Both changes are confirmed in the shared dialog first.
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Link2, AlertCircle } from 'lucide-react'
-import { Card, Button } from '@/components/ui'
-import { initials, accountStatusLabel, accountStatusTone, formatLastSeen } from '@/lib/person-view'
+import { Link2 } from 'lucide-react'
+import { Card, Button, ConfirmDialog, Tag } from '@/components/ui'
+import { ROW, TOUCH } from '@/components/contact/profile-ui'
+import { initials, accountStatusLabel, formatLastSeen } from '@/lib/person-view'
 import { zoneForStudio } from '@/lib/record-time'
 import dynamic from 'next/dynamic'
 
@@ -31,13 +31,18 @@ import dynamic from 'next/dynamic'
 // search-input JS cost on initial render.
 const LinkAccountModal = dynamic(() => import('./LinkAccountModal'), { ssr: false })
 
+// Tag tone per account status; anything else is neutral. The words come from
+// accountStatusLabel (src/lib/person-view.js).
+const STATUS_TONES = {
+  member: 'mint', credit_member: 'mint', classpass_payg: 'plum', trial: 'plum', tour: 'apricot', ex_member: 'neutral',
+}
+
 // ─── Row component ─────────────────────────────────────────────────────────
 
 function AccountRow({ account, onSetPrimary, onUnlink, busy, error, canManage, zone }) {
   const { name, status, glofoxMemberId, isPrimary, attended30d, lastAttendedAt } = account
   const abbr = initials(name)
   const labelText = accountStatusLabel(status)
-  const toneCls = accountStatusTone(status)
   const isBusy = busy?.contactId === account.contactId ? busy.action : null
 
   // Per-account activity summary: "6 visits/30d · last 12 Jun 2026"
@@ -56,13 +61,13 @@ function AccountRow({ account, onSetPrimary, onUnlink, busy, error, canManage, z
     // own line beneath it instead of crushing the meta text. The
     // identity keeps a min-width floor so it never collapses to a
     // single word-per-line column (the old bug).
-    <div className="flex flex-wrap items-start gap-x-3 gap-y-2 py-2.5 border-b border-un1t-border/50 last:border-b-0">
+    <div className={`flex flex-wrap items-start gap-x-3 gap-y-2 ${ROW}`}>
       {/* Avatar + identity — grows to fill, never shrinks below ~11rem */}
       <div className="flex items-start gap-3 min-w-[11rem] flex-1">
         {/* Avatar */}
         <div
           aria-hidden="true"
-          className="flex-none h-8 w-8 rounded-full bg-un1t-text/[0.06] flex items-center justify-center text-xs font-semibold text-un1t-text"
+          className="grid h-9 w-9 flex-none place-items-center rounded-full bg-tone-mint text-xs font-semibold text-tone-mint-ink"
         >
           {abbr}
         </div>
@@ -70,30 +75,23 @@ function AccountRow({ account, onSetPrimary, onUnlink, busy, error, canManage, z
         {/* Name + meta */}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-medium text-un1t-text truncate">{name || '—'}</span>
+            <span className="min-w-0 break-words text-sm font-medium text-un1t-text">{name || '—'}</span>
             {isPrimary && (
-              <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-un1t-text/[0.08] text-un1t-text">
-                Primary
-              </span>
+              <Tag>Primary</Tag>
             )}
             {status && (
-              <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${toneCls}`}>
-                {labelText}
-              </span>
+              <Tag tone={STATUS_TONES[status] || 'neutral'}>{labelText}</Tag>
             )}
           </div>
           {glofoxMemberId && (
-            <p className="text-[11px] text-un1t-muted mt-0.5 break-words">Member #{glofoxMemberId}</p>
+            <p className="mt-0.5 break-words text-sm text-un1t-subtle">Member #{glofoxMemberId}</p>
           )}
           {/* Per-account activity strip — shows which account carries the visits */}
           {activityLine && (
-            <p className="text-[11px] text-un1t-muted mt-0.5">{activityLine}</p>
+            <p className="mt-0.5 text-sm text-un1t-subtle">{activityLine}</p>
           )}
           {error && error.contactId === account.contactId && (
-            <p className="text-[11px] text-red-700 mt-0.5 flex items-center gap-1">
-              <AlertCircle size={10} className="shrink-0" />
-              {error.message}
-            </p>
+            <p role="alert" className="mt-0.5 text-sm text-un1t-danger">{error.message}</p>
           )}
         </div>
       </div>
@@ -105,6 +103,7 @@ function AccountRow({ account, onSetPrimary, onUnlink, busy, error, canManage, z
           <Button
             variant="ghost"
             size="sm"
+            className={TOUCH}
             loading={isBusy === 'primary'}
             disabled={!!busy}
             onClick={() => onSetPrimary(account.contactId)}
@@ -115,6 +114,7 @@ function AccountRow({ account, onSetPrimary, onUnlink, busy, error, canManage, z
         <Button
           variant="ghost"
           size="sm"
+          className={TOUCH}
           loading={isBusy === 'unlink'}
           disabled={!!busy}
           onClick={() => onUnlink(account.contactId, name)}
@@ -141,12 +141,13 @@ export default function LinkedAccountsCard({ person, contactId, locationId, canM
   const [busy, setBusy] = useState(null)
   // error: { contactId, message } or null
   const [rowError, setRowError] = useState(null)
+  // The change waiting for a yes: { action, contactId, label } or null.
+  const [asking, setAsking] = useState(null)
 
   const accounts = person?.accounts || []
   const hasMultiple = accounts.length >= 2
 
   async function handleSetPrimary(targetContactId) {
-    if (!window.confirm('Make this the primary account? The primary contact is the one used for outreach and de-duplication.')) return
     setBusy({ contactId: targetContactId, action: 'primary' })
     setRowError(null)
     try {
@@ -166,9 +167,7 @@ export default function LinkedAccountsCard({ person, contactId, locationId, canM
     }
   }
 
-  async function handleUnlink(targetContactId, name) {
-    const label = name || 'this account'
-    if (!window.confirm(`Unlink ${label} from this person group? The account will become standalone again.`)) return
+  async function handleUnlink(targetContactId) {
     setBusy({ contactId: targetContactId, action: 'unlink' })
     setRowError(null)
     try {
@@ -191,27 +190,15 @@ export default function LinkedAccountsCard({ person, contactId, locationId, canM
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <>
-      <Card
-        title="Linked accounts"
-        actions={canManage ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={Link2}
-            onClick={() => setModalOpen(true)}
-          >
-            {hasMultiple ? 'Link another' : 'Link a duplicate'}
-          </Button>
-        ) : null}
-      >
+      <Card title="Linked accounts">
         {hasMultiple ? (
           <div>
             {accounts.map((account) => (
               <AccountRow
                 key={account.contactId}
                 account={account}
-                onSetPrimary={handleSetPrimary}
-                onUnlink={handleUnlink}
+                onSetPrimary={(id) => setAsking({ action: 'primary', contactId: id })}
+                onUnlink={(id, name) => setAsking({ action: 'unlink', contactId: id, label: name || 'this account' })}
                 busy={busy}
                 error={rowError}
                 canManage={canManage}
@@ -225,7 +212,36 @@ export default function LinkedAccountsCard({ person, contactId, locationId, canM
             {canManage && <> Use &ldquo;Link a duplicate&rdquo; to group multiple Glofox or ClassPass accounts that belong to the same real person.</>}
           </p>
         )}
+        {/* Under the list: beside the title it does not fit the narrow column. */}
+        {canManage && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className={`mt-3 ${TOUCH}`}
+            icon={Link2}
+            onClick={() => setModalOpen(true)}
+          >
+            {hasMultiple ? 'Link another' : 'Link a duplicate'}
+          </Button>
+        )}
       </Card>
+
+      <ConfirmDialog
+        open={asking !== null}
+        title={asking?.action === 'unlink' ? `Unlink ${asking.label} from this person group?` : 'Make this the primary account?'}
+        confirmLabel={asking?.action === 'unlink' ? 'Unlink account' : 'Make primary'}
+        onClose={() => setAsking(null)}
+        onConfirm={() => {
+          const { action, contactId: id } = asking
+          setAsking(null)
+          if (action === 'unlink') handleUnlink(id)
+          else handleSetPrimary(id)
+        }}
+      >
+        {asking?.action === 'unlink'
+          ? 'The account will become standalone again.'
+          : 'The primary contact is the one used for outreach and de-duplication.'}
+      </ConfirmDialog>
 
       {canManage && modalOpen && (
         <LinkAccountModal

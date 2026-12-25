@@ -6,6 +6,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, cleanup, screen, fireEvent, waitFor } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { getBoardModule } from '@shared/pipelines/index.js'
+import { TAG_TONES } from '@/components/ui/styles'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -35,11 +36,11 @@ const NEW_SLUGS = [
 
 describe('REBOOK.1 — the Hatch board\'s Rebook column', () => {
   const rebook = getBoardModule('acquisition_un1t').stages.find((s) => s.slug === 'rebook')
-  it('has a Kanban colour matching its module row, labels, and a light-card chip', () => {
+  it('has a Kanban colour matching its module row, labels, and a contacts-list tag tone', () => {
     expect(stageColors.rebook).toBe(rebook.color)
     expect(AUDIENCE_LABELS.rebook).toMatch(/^Rebook/)
     expect(RECLASSIFY_LABELS.rebook).toBe('Rebook')
-    expect(statusBadge.rebook).toMatch(/^bg-[a-z]+-500\/20 text-[a-z]+-700$/)
+    expect(TAG_TONES).toHaveProperty(statusBadge.rebook)
   })
 })
 
@@ -61,8 +62,8 @@ describe('the eight new stage slugs', () => {
       expect(RECLASSIFY_LABELS[slug], slug).toMatch(/^(€39 Trial|Programmes) — /)
     }
   })
-  it('each has a contacts-list chip in the light-card recipe (bg-*-500/20 + text-*-700)', () => {
-    for (const slug of NEW_SLUGS) expect(statusBadge[slug], slug).toMatch(/^bg-[a-z]+-500\/20 text-[a-z]+-700$/)
+  it('each has a contacts-list tag in one of the shared tones', () => {
+    for (const slug of NEW_SLUGS) expect(Object.keys(TAG_TONES), slug).toContain(statusBadge[slug])
   })
 })
 
@@ -104,7 +105,7 @@ describe('PIPEBUILD.2d — stage display from data', () => {
     cleanup()
     const contact = { id: 'c1', name: 'Pat', location_id: 'l-1', tags: [], studio_stage_slug: 'new_lead' }
     render(<ContactsTable contacts={[contact]} locationId="l-1" crossoverContext={{}} />)
-    expect(screen.getAllByText('new lead')[0].className).toContain(statusBadge.new_lead)
+    expect(screen.getAllByText('new lead')[0].className).toContain(TAG_TONES[statusBadge.new_lead])
   })
 
   it('unknownSlugUsesStageNameWhenLoaded', async () => {
@@ -114,7 +115,7 @@ describe('PIPEBUILD.2d — stage display from data', () => {
     const contact = { id: 'c1', name: 'Pat', location_id: 'l-1', tags: [], studio_stage_slug: 'vip_intro' }
     render(<ContactsTable contacts={[contact]} locationId="l-1" crossoverContext={{}} />)
     const chip = screen.getAllByText('VIP intro')[0]
-    expect(chip.className).toContain('bg-slate-500/10 text-slate-700')
+    expect(chip.className).toContain(TAG_TONES.neutral)
     cleanup()
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: true, status: 200,

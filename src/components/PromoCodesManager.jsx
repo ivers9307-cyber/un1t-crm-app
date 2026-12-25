@@ -11,11 +11,13 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { AlertCircle, CheckCircle2, Plus, Trash2 } from 'lucide-react'
-import { Button, Card, Field, Table } from '@/components/ui'
+import { Plus, Tag as TagIcon } from 'lucide-react'
+import { Button, ConfirmDialog, EmptyState, Field, Loading, Tag } from '@/components/ui'
+import { INPUT } from './field-classes'
+import FormSection from './FormSection'
 
-const inputClass =
-  'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted'
+const inputClass = `${INPUT} w-full`
+const ERROR = 'rounded-lg bg-tone-rose p-3 text-sm text-tone-rose-ink'
 
 // ── Formatters ────────────────────────────────────────────────────
 function valueLabel(row) {
@@ -24,19 +26,21 @@ function valueLabel(row) {
 }
 
 function usedLabel(row) {
-  const cap = row.max_redemptions == null ? '∞' : row.max_redemptions
-  return `${row.redeemed_count ?? 0} / ${cap}`
+  const used = row.redeemed_count ?? 0
+  return row.max_redemptions == null ? `Used ${used}, no limit` : `Used ${used} of ${row.max_redemptions}`
 }
 
 function expiryLabel(iso) {
-  if (!iso) return 'Never'
+  if (!iso) return 'Never expires'
   const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleDateString('en-IE', { dateStyle: 'medium' })
+  if (Number.isNaN(d.getTime())) return 'Expiry not known'
+  const past = d.getTime() < Date.now()
+  return `${past ? 'Expired' : 'Expires'} ${d.toLocaleDateString('en-IE', { dateStyle: 'medium' })}`
 }
 
 export default function PromoCodesManager({ events = [] }) {
-  const [codes, setCodes] = useState([])
+  const [codes, setCodes] = useState(null) // null until a read has worked
+  const [removing, setRemoving] = useState(null) // the code the dialog asks about
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState(null)
   const [listError, setListError] = useState(null)
@@ -79,7 +83,6 @@ export default function PromoCodesManager({ events = [] }) {
   }
 
   async function remove(row) {
-    if (!window.confirm(`Delete code ${row.code}? Past redemptions keep their record.`)) return
     setBusyId(row.id)
     try {
       const res = await fetch(`/api/promo-codes/${row.id}`, { method: 'DELETE' })
@@ -90,96 +93,65 @@ export default function PromoCodesManager({ events = [] }) {
       setListError(e.message)
     } finally {
       setBusyId(null)
+      setRemoving(null)
     }
   }
 
-  function scopeCell(row) {
-    const label = row.event_id
-      ? (eventNameById.get(row.event_id) || 'Specific event')
-      : 'Global'
-    return (
-      <span className="inline-flex flex-wrap items-center gap-1.5">
-        <span className={row.event_id ? 'text-un1t-text' : 'text-un1t-subtle'}>{label}</span>
-        {row.member_only && (
-          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-700">
-            Members
-          </span>
-        )}
-      </span>
-    )
-  }
-
-  const columns = [
-    { key: 'code', header: 'Code', render: (r) => <span className="font-mono font-medium text-un1t-text">{r.code}</span> },
-    { key: 'type', header: 'Type', render: (r) => (r.discount_type === 'percent' ? 'Percent' : 'Fixed') },
-    { key: 'value', header: 'Value', render: (r) => valueLabel(r) },
-    { key: 'scope', header: 'Scope', render: scopeCell },
-    { key: 'used', header: 'Used', render: (r) => usedLabel(r) },
-    { key: 'expiry', header: 'Expiry', render: (r) => expiryLabel(r.expires_at) },
-    {
-      key: 'active',
-      header: 'Status',
-      render: (r) => (
-        <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full ${
-          r.active ? 'bg-emerald-500/10 text-emerald-700' : 'bg-gray-500/10 text-gray-700'
-        }`}>
-          {r.active ? 'Active' : 'Inactive'}
-        </span>
-      ),
-    },
-    {
-      key: 'actions',
-      header: '',
-      align: 'right',
-      render: (r) => (
-        <div className="inline-flex items-center gap-3 whitespace-nowrap">
-          <button
-            type="button"
-            onClick={() => toggleActive(r)}
-            disabled={busyId === r.id}
-            className="text-[11px] text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
-          >
-            {r.active ? 'Deactivate' : 'Activate'}
-          </button>
-          <button
-            type="button"
-            onClick={() => remove(r)}
-            disabled={busyId === r.id}
-            className="inline-flex items-center gap-1 text-[11px] text-red-700 hover:text-red-800 disabled:opacity-50"
-          >
-            <Trash2 size={11} /> Delete
-          </button>
-        </div>
-      ),
-    },
-  ]
+  const scopeLabel = (row) => (row.event_id ? (eventNameById.get(row.event_id) || 'Specific event') : 'Any event')
 
   return (
-    <div className="space-y-8">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <section aria-labelledby="promo-list" className="min-w-0 max-lg:order-last">
+        <h2 id="promo-list" className="mb-2 text-lg font-bold text-un1t-text">
+          Codes{codes ? ` (${codes.length})` : ''}
+        </h2>
+        {listError && <div role="alert" className={`mb-3 ${ERROR}`}>{listError}</div>}
+        {!codes ? (
+          loading && <Loading label="Loading codes…" />
+        ) : codes.length === 0 ? (
+          <EmptyState icon={<TagIcon size={28} aria-hidden="true" />} title="No promo codes yet" description="Create one with the form on this page." />
+        ) : (
+          <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+            {codes.map((r) => (
+              <li key={r.id} className="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="break-all font-mono font-semibold text-un1t-text">{r.code}</span>
+                    <span className="text-sm font-semibold text-un1t-text">{valueLabel(r)} off</span>
+                    <Tag tone={r.active ? 'mint' : 'neutral'}>{r.active ? 'Active' : 'Inactive'}</Tag>
+                    {r.member_only && <Tag tone="plum">Members only</Tag>}
+                  </p>
+                  <p className="mt-0.5 break-words text-sm text-un1t-subtle">
+                    {[scopeLabel(r), usedLabel(r), expiryLabel(r.expires_at)].join(' · ')}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Button variant="secondary" size="sm" className="max-md:min-h-[44px]" disabled={busyId === r.id} onClick={() => toggleActive(r)}>
+                    {r.active ? 'Deactivate' : 'Activate'}
+                  </Button>
+                  <Button variant="ghost" size="sm" className="max-md:min-h-[44px]" disabled={busyId === r.id} onClick={() => setRemoving(r)}>
+                    Delete
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <CreateForm events={events} onCreated={fetchList} />
 
-      <div>
-        <div className="flex items-center justify-between gap-3 mb-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
-            Codes · {codes.length}
-          </h3>
-        </div>
-        {listError && (
-          <div className="mb-3 text-xs text-red-700 bg-red-500/10 border border-red-500/30 rounded p-2 inline-flex items-start gap-1.5">
-            <AlertCircle size={12} className="mt-0.5 shrink-0 text-red-600" /> {listError}
-          </div>
-        )}
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg overflow-hidden">
-          <Table
-            className="overflow-x-auto"
-            columns={columns}
-            rows={codes}
-            loading={loading}
-            empty="No promo codes yet. Create one above."
-            rowKey={(r) => r.id}
-          />
-        </div>
-      </div>
+      <ConfirmDialog
+        open={!!removing}
+        title={`Delete code ${removing?.code || ''}?`}
+        confirmLabel="Delete code"
+        danger
+        busy={!!removing && busyId === removing.id}
+        onConfirm={() => remove(removing)}
+        onClose={() => setRemoving(null)}
+      >
+        Past redemptions keep their record.
+      </ConfirmDialog>
     </div>
   )
 }
@@ -283,14 +255,10 @@ function CreateForm({ events, onCreated }) {
   const isPercent = discountType === 'percent'
 
   return (
-    <Card className="space-y-4">
-      <div>
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">New code</h3>
-      </div>
-
+    <FormSection title="New code">
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Field id="promo-code" label="Code" required hint="Case-insensitive; stored uppercase.">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
+          <Field id="promo-code" label="Code" required hint="Capitals or small letters both work.">
             {(props) => (
               <input
                 {...props}
@@ -339,7 +307,7 @@ function CreateForm({ events, onCreated }) {
             )}
           </Field>
 
-          <Field id="promo-event" label="Applies to" hint="Leave global to allow any event at this location.">
+          <Field id="promo-event" label="Applies to" hint="Any event means any event at this location.">
             {(props) => (
               <select
                 {...props}
@@ -347,7 +315,7 @@ function CreateForm({ events, onCreated }) {
                 onChange={(ev) => setEventId(ev.target.value)}
                 className={inputClass}
               >
-                <option value="">Global — any event</option>
+                <option value="">Any event</option>
                 {events.map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.name}{e.race_date ? ` (${e.race_date})` : ''}
@@ -385,31 +353,23 @@ function CreateForm({ events, onCreated }) {
           </Field>
         </div>
 
-        <label className="inline-flex items-center gap-2 text-sm text-un1t-text">
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-un1t-text md:min-h-0">
           <input
             type="checkbox"
             checked={memberOnly}
             onChange={(ev) => setMemberOnly(ev.target.checked)}
-            className="h-4 w-4 rounded border-un1t-border text-un1t-accent focus:ring-un1t-accent"
+            className="h-5 w-5 shrink-0 accent-un1t-accent"
           />
           Members only
         </label>
 
-        {error && (
-          <div className="text-xs text-red-700 bg-red-500/10 border border-red-500/30 rounded p-2 inline-flex items-start gap-1.5">
-            <AlertCircle size={12} className="mt-0.5 shrink-0 text-red-600" /> {error}
-          </div>
-        )}
-        {success && (
-          <div className="text-xs text-emerald-700 bg-emerald-500/10 border border-emerald-500/30 rounded p-2 inline-flex items-start gap-1.5">
-            <CheckCircle2 size={12} className="mt-0.5 shrink-0 text-emerald-600" /> Code created ✓
-          </div>
-        )}
+        {error && <div role="alert" className={ERROR}>{error}</div>}
+        {success && <div role="status" className="rounded-lg bg-tone-mint p-3 text-sm text-tone-mint-ink">Code created.</div>}
 
         <Button type="submit" loading={submitting} icon={submitting ? undefined : Plus}>
           {submitting ? 'Creating…' : 'Create code'}
         </Button>
       </form>
-    </Card>
+    </FormSection>
   )
 }

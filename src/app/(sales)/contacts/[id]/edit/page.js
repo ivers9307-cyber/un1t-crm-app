@@ -14,6 +14,7 @@ import { getCurrentUser } from '@/lib/auth'
 import { canWriteContact, canOpenContactEditor } from '@/lib/contact-page-gates'
 import { studiosOfContact } from '@/lib/contact-studios'
 import ContactForm from '@/components/ContactForm'
+import { PageHeader } from '@/components/ui'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,9 +41,8 @@ export default async function EditContactPage(props) {
   if (!canOpenContactEditor(user, contact.location_id, relationshipStudioIds)) redirect('/')
 
   return (
-    <div className="p-8 max-w-2xl">
-      <h2 className="text-2xl font-bold mb-1">Edit contact</h2>
-      <p className="text-sm text-un1t-subtle mb-6">{contact.name}</p>
+    <div className="max-w-3xl px-4 py-5 md:px-8">
+      <PageHeader title="Edit contact" context={contact.name} />
       <ContactForm contact={contact} onCancelHref={`/contacts/${contact.id}`} />
     </div>
   )

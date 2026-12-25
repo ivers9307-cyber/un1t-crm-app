@@ -22,18 +22,13 @@
 // (the route 409s, and we surface that verbatim).
 
 import { useCallback, useEffect, useState } from 'react'
-import { Smartphone, Search, Link2, Unlink } from 'lucide-react'
-import { Modal, Button } from '@/components/ui'
-
-// Light-theme chip recipe (bg-<c>-500/10 + text-<c>-700 — the -700 ramp
-// is the contrast rule for text on light cards).
-const CHIP = 'text-[11px] font-medium px-2 py-0.5 rounded-full'
+import { Search, Link2, Unlink } from 'lucide-react'
+import { Modal, Button, Card, Loading, Tag } from '@/components/ui'
+import { FIELD, Notice, TOUCH } from '@/components/contact/profile-ui'
 
 function StaffChip() {
   return (
-    <span className={`${CHIP} bg-amber-500/10 text-amber-700`} title="This auth user also has a staff profile — the dual staff+member case">
-      Staff account
-    </span>
+    <Tag tone="plum" title="This auth user also has a staff profile — the dual staff+member case">Staff account</Tag>
   )
 }
 
@@ -144,28 +139,20 @@ export default function ContactAppAccountCard({ contactId, contactName }) {
   const account = state?.account || null
 
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-3 flex items-center gap-1.5">
-        <Smartphone size={12} /> App account
-      </h3>
-
+    <Card title="App account">
       {loadError && (
-        <p className="text-xs text-red-700 bg-red-500/10 border border-red-500/30 rounded px-2 py-1.5 mb-2">
-          {loadError}
-        </p>
+        <Notice className="mb-2">{loadError}</Notice>
       )}
 
       {!state && !loadError && (
-        <p className="text-sm text-un1t-muted">Loading…</p>
+        <Loading size="sm" inline />
       )}
 
       {state && state.linked && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`${CHIP} bg-emerald-500/10 text-emerald-700`}>
-            {account?.maskedEmail || 'Linked (auth user missing)'}
-          </span>
+          <Tag tone={account?.maskedEmail ? 'mint' : 'apricot'}>{account?.maskedEmail || 'Linked (auth user missing)'}</Tag>
           {account?.staff && <StaffChip />}
-          <Button variant="ghost" size="sm" icon={Unlink} onClick={() => setDialog('unlink')}>
+          <Button variant="ghost" size="sm" className={TOUCH} icon={Unlink} onClick={() => setDialog('unlink')}>
             Unlink
           </Button>
         </div>
@@ -173,8 +160,8 @@ export default function ContactAppAccountCard({ contactId, contactName }) {
 
       {state && !state.linked && (
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm text-un1t-muted">No app account linked.</p>
-          <Button variant="secondary" size="sm" icon={Link2} onClick={() => setDialog('link')}>
+          <p className="text-sm text-un1t-subtle">No app account linked.</p>
+          <Button variant="secondary" size="sm" className={TOUCH} icon={Link2} onClick={() => setDialog('link')}>
             Link app account
           </Button>
         </div>
@@ -211,7 +198,8 @@ export default function ContactAppAccountCard({ contactId, contactName }) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="email@example.com"
-              className="flex-1 min-w-0 rounded-md border border-un1t-border bg-un1t-bg px-3 py-1.5 text-sm"
+              aria-label="Email of the app sign-in"
+              className={FIELD}
               autoFocus
             />
             <Button type="submit" variant="secondary" icon={Search} loading={busy} disabled={!email.trim()}>
@@ -220,21 +208,19 @@ export default function ContactAppAccountCard({ contactId, contactName }) {
           </form>
 
           {search && search.found && (
-            <div className="flex flex-wrap items-center gap-2 border border-un1t-border rounded-md p-2.5">
-              <span className={`${CHIP} bg-emerald-500/10 text-emerald-700`}>{search.maskedEmail}</span>
+            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-un1t-surface p-3">
+              <Tag tone="mint">{search.maskedEmail}</Tag>
               {search.staff && <StaffChip />}
             </div>
           )}
           {search && !search.found && (
-            <p className="text-sm text-un1t-muted">
+            <p className="text-sm text-un1t-subtle">
               No app account with that email. This tool never creates accounts —
               send an app invite instead.
             </p>
           )}
           {dialogError && (
-            <p className="text-xs text-red-700 bg-red-500/10 border border-red-500/30 rounded px-2 py-1.5">
-              {dialogError}
-            </p>
+            <Notice role="alert">{dialogError}</Notice>
           )}
         </div>
       </Modal>
@@ -261,17 +247,15 @@ export default function ContactAppAccountCard({ contactId, contactName }) {
           </p>
           {account?.maskedEmail && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`${CHIP} bg-emerald-500/10 text-emerald-700`}>{account.maskedEmail}</span>
+              <Tag tone="mint">{account.maskedEmail}</Tag>
               {account?.staff && <StaffChip />}
             </div>
           )}
           {dialogError && (
-            <p className="text-xs text-red-700 bg-red-500/10 border border-red-500/30 rounded px-2 py-1.5">
-              {dialogError}
-            </p>
+            <Notice role="alert">{dialogError}</Notice>
           )}
         </div>
       </Modal>
-    </div>
+    </Card>
   )
 }

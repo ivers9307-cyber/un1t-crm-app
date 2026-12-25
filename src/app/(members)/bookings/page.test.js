@@ -119,8 +119,29 @@ describe('/bookings: the Needs outcome tab', () => {
   })
 
   it('the other filters keep their pill and bell', async () => {
-    const html = await render('upcoming')
+    const html = await render('all')
     expect(ids(html, 'status-toggle').length).toBeGreaterThan(0)
     expect(ids(html, 'outcome-buttons')).toEqual([])
+  })
+
+  it('the upcoming page asks "Did they come?" first, for the same set, then lists upcoming with pill and bell', async () => {
+    const html = await render()
+    expect(ids(html, 'outcome-buttons').sort()).toEqual(['ended-1', 'ended-2', 'ended-today'])
+    expect(html.indexOf('Did they come?')).toBeLessThan(html.indexOf('data-testid="status-toggle"'))
+    expect(ids(html, 'status-toggle')).toEqual(ids(html, 'skip-toggle'))
+    expect(ids(html, 'status-toggle')).toContain('tomorrow')
+    expect(html).not.toContain('outcome-bulk')
+  })
+
+  it('shows the first five and links to the rest', async () => {
+    tables.bookings = Array.from({ length: 7 }, (_, i) => bk(`ended-${i}`))
+    const html = await render()
+    expect(ids(html, 'outcome-buttons')).toHaveLength(5)
+    expect(html).toMatch(/href="\/bookings\?filter=needs_outcome"[^>]*>See all 7</)
+  })
+
+  it('nothing waiting: no "Did they come?" section', async () => {
+    tables.bookings = [bk('tomorrow', { booking_date: '2026-11-02' })]
+    expect(await render()).not.toContain('Did they come?')
   })
 })

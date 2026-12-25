@@ -33,6 +33,7 @@ function text(el) {
     if (n == null || typeof n === 'boolean') return
     if (typeof n === 'string' || typeof n === 'number') { s += n; return }
     if (Array.isArray(n)) { n.forEach(go); return }
+    go(n.props?.context) // the line under a PageHeader's title
     go(n.props?.children)
   }
   go(el)

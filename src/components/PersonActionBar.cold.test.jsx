@@ -29,7 +29,6 @@ beforeEach(() => {
     calls.push({ url: String(url), method: init?.method, body: init?.body ? JSON.parse(init.body) : null })
     return new Promise((resolve) => { answer = resolve })
   }))
-  vi.stubGlobal('alert', vi.fn())
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
@@ -108,9 +107,31 @@ describe('PersonActionBar — the Cold item', () => {
 
     await act(async () => { answer({ ok: false, status: 403, json: async () => ({ success: false, error: 'No Pipeline permission at this location' }) }) })
 
-    expect(alert).toHaveBeenCalledWith('No Pipeline permission at this location')
+    // A dialog that stays until it is closed, where a browser alert used to be.
+    expect(screen.getByRole('dialog', { name: 'Pipeline not changed' }).textContent).toContain('No Pipeline permission at this location')
     expect(router.refresh).not.toHaveBeenCalled()
     expect(onColdToggled).not.toHaveBeenCalled()
     expect(trigger().disabled).toBe(false)
+
+    const footer = screen.getAllByRole('button', { name: 'Close' }).at(-1)
+    fireEvent.click(footer)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(calls).toHaveLength(1)
+  })
+
+  it('a press that never reached the server says so too', async () => {
+    fetch.mockImplementationOnce(() => Promise.reject(new Error('offline')))
+    render(bar())
+    press('Mark as Cold')
+    await act(async () => {})
+    expect(screen.getByRole('dialog').textContent).toContain('Could not update pipeline status')
+    expect(router.refresh).not.toHaveBeenCalled()
+  })
+
+  it('the large trigger offers the same menu', () => {
+    render(bar({ large: true }))
+    expect(trigger().textContent).toBe('Actions')
+    fireEvent.click(trigger())
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent.trim())).toEqual(['Task', 'Mark as Cold'])
   })
 })

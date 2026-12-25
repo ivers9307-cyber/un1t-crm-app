@@ -44,9 +44,9 @@ describe('TasksPage — overdue follows the studio zone (TZ.11a)', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       vi.setSystemTime(new Date('2026-11-01T03:30:00Z'))
-      expect(card({ timezone: 'Europe/Dublin' })).toContain('border-red-500/30')
-      expect(card({})).toContain('border-red-500/30') // no zone: the Dublin floor, as before
-      expect(card({ timezone: 'America/New_York' })).not.toContain('border-red-500/30')
+      expect(card({ timezone: 'Europe/Dublin' })).toContain('Overdue')
+      expect(card({})).toContain('Overdue') // no zone: the Dublin floor, as before
+      expect(card({ timezone: 'America/New_York' })).not.toContain('Overdue')
     } finally {
       vi.useRealTimers()
     }

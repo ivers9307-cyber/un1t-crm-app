@@ -27,5 +27,5 @@ const TABS = [
 // The two addresses overlap (/bookings/event-types sits under /bookings);
 // Tabs lights only the longest match.
 export default function CalendlyTabs() {
-  return <Tabs tabs={TABS} pathname={usePathname()} label="Bookings pages" className="mb-5 max-w-md green:max-w-none" />
+  return <Tabs tabs={TABS} pathname={usePathname()} label="Bookings pages" className="max-w-md green:max-w-none" />
 }

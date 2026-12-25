@@ -8,6 +8,8 @@ import { Tv } from 'lucide-react'
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser, assertLocationAccess } from '@/lib/auth'
 import { hasPermissionAtAnyLocation, hasPermissionForLocation } from '@/lib/permissions'
+import { PageHeader, Button } from '@/components/ui'
+import { formatRecordDay } from '@/lib/record-time'
 import RaceControlPanel from '@/components/RaceControlPanel'
 import { getLocationBranding } from '@/lib/location-branding'
 
@@ -45,27 +47,30 @@ export default async function RaceControlPage(props) {
   const { companyName: brand } = await getLocationBranding(db, race.location_id)
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold">{race.name} — Race control</h2>
-          <p className="text-sm text-un1t-subtle mt-0.5">
-            {race.race_date}{race.start_time ? ` · first wave ${race.start_time.slice(0, 5)}` : ''} · auto-refreshes every 2 seconds
-          </p>
-        </div>
-        {race.slug && (
-          <Link
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <PageHeader
+        title={race.name}
+        context={[
+          'Race control',
+          formatRecordDay(race.race_date, null, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+          race.start_time && `first wave ${race.start_time.slice(0, 5)}`,
+          'refreshes every 2 seconds',
+        ].filter(Boolean).join(' · ')}
+        action={race.slug && (
+          <Button
+            as={Link}
+            variant="secondary"
+            icon={Tv}
+            className="max-md:h-11"
             href={`/event/${race.slug}/display`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 border border-un1t-border text-un1t-subtle text-sm font-medium px-4 py-2 rounded-lg hover:text-un1t-text hover:border-un1t-muted transition-colors"
             title="Public TV-friendly board for the studio screen"
           >
-            <Tv size={16} />
             Open TV view
-          </Link>
+          </Button>
         )}
-      </div>
+      />
       <RaceControlPanel raceId={race.id} brand={brand} />
     </div>
   )

@@ -15,7 +15,7 @@
 // shows up in the timeline / upcoming list right away.
 
 import { useRouter } from 'next/navigation'
-import { CalendarPlus } from 'lucide-react'
+import { Card } from '@/components/ui'
 import BookPanel from '@/components/BookPanel'
 
 export default function ContactBookingCard({
@@ -29,10 +29,7 @@ export default function ContactBookingCard({
   const router = useRouter()
   const canWhatsApp = !!waConversationId && !!waWindowOpen
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-3 flex items-center gap-1.5">
-        <CalendarPlus size={12} /> Book a session
-      </h3>
+    <Card title="Book a session">
       <BookPanel
         contactId={contactId}
         locationId={locationId}
@@ -43,12 +40,12 @@ export default function ContactBookingCard({
         notifyLabel="Also send a WhatsApp confirmation"
         onBooked={() => router.refresh()}
       />
-      <p className="mt-3 text-[11px] text-un1t-subtle leading-relaxed">
+      <p className="mt-3 text-sm text-un1t-subtle">
         A confirmation email/SMS is sent automatically per the customer&apos;s preferences.
         {waConversationId && !waWindowOpen
           ? ' Their WhatsApp 24-hour window is closed, so a WhatsApp confirmation cannot be sent right now.'
           : ''}
       </p>
-    </div>
+    </Card>
   )
 }
