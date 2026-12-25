@@ -140,7 +140,8 @@ export default function YourCards({ rows, data, scope, locations, nameById, scop
                   key={o.id}
                   type="button"
                   onClick={() => setManaging({ cardKey: 'whatsapp-numbers', orgId: o.id })}
-                  className={linkBtn()}
+                  // A long company name wraps on a phone, it does not widen the page.
+                  className={`${linkBtn()} max-md:h-auto max-md:max-w-full max-md:shrink max-md:whitespace-normal max-md:py-2 max-md:text-left`}
                 >
                   {managedOrgs.length > 1 && o.name ? `Organisation numbers · ${o.name}` : 'Organisation numbers'}
                 </button>

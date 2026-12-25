@@ -212,7 +212,7 @@ export default function PersonActionBar({
         aria-busy={busy || undefined}
         className={large
           ? buttonClasses({ variant: 'secondary', className: `disabled:cursor-wait ${TOUCH}` })
-          : 'shrink-0 rounded p-0.5 -m-0.5 text-un1t-subtle hover:text-un1t-text disabled:cursor-wait'}
+          : "relative max-md:after:absolute max-md:after:-inset-x-3 max-md:after:-inset-y-3.5 max-md:after:content-[''] shrink-0 rounded p-0.5 -m-0.5 text-un1t-subtle hover:text-un1t-text disabled:cursor-wait"}
         title="Actions"
         aria-label={large ? undefined : 'Actions'}
         aria-haspopup="menu"

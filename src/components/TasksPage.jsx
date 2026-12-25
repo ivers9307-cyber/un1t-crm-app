@@ -344,7 +344,7 @@ function TaskFacts({ task, zone }) {
       {task.priority && <Tag tone={priority?.tone || 'neutral'}>{priority?.label || task.priority}</Tag>}
       {task.project && <Tag>{task.project}</Tag>}
       {task.contacts && (
-        <Link href={`/contacts/${task.contacts.id}`} className="inline-flex items-center gap-1 font-medium text-un1t-text hover:underline" onClick={e => e.stopPropagation()}>
+        <Link href={`/contacts/${task.contacts.id}`} className="relative max-md:after:absolute max-md:after:-inset-x-2 max-md:after:-inset-y-3 max-md:after:content-[''] inline-flex items-center gap-1 font-medium text-un1t-text hover:underline" onClick={e => e.stopPropagation()}>
           <User size={14} aria-hidden="true" /> {task.contacts.name}
         </Link>
       )}

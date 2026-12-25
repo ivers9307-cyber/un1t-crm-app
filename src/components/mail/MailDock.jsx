@@ -108,7 +108,7 @@ export default function MailDock({
       <div
         onClick={min ? onRestore : undefined}
         className={`hidden shrink-0 items-center gap-2 px-3 md:flex ${
-          min ? 'cursor-pointer bg-un1t-text py-1.5 text-un1t-bg' : 'border-b border-un1t-border bg-un1t-surface py-1 text-un1t-subtle'
+          min ? 'cursor-pointer bg-un1t-text py-1.5 text-un1t-bg green:bg-un1t-menu' : 'border-b border-un1t-border bg-un1t-surface py-1 text-un1t-subtle'
         }`}
       >
         {/* Open, the conversation's own heading names it just below, so only the

@@ -34,7 +34,7 @@ const VIEW_ICONS = { inbox: Inbox, needs_reply: Clock, sent: Send, archived: Arc
 // scrolls sideways, so folders, studios and accounts stay reachable without
 // taking the list's height.
 const pill = (active) => `inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm transition-colors max-md:h-11 ${
-  active ? 'bg-un1t-text font-semibold text-un1t-bg' : 'text-un1t-subtle hover:bg-un1t-control hover:text-un1t-text'
+  active ? 'bg-un1t-text font-semibold text-un1t-bg green:bg-un1t-selected green:text-un1t-menu' : 'text-un1t-subtle hover:bg-un1t-control hover:text-un1t-text'
 }`
 
 /**

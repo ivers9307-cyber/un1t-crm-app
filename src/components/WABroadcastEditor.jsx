@@ -315,6 +315,8 @@ export default function WABroadcastEditor({ broadcast, signoff = null, templates
 
   return (
     <div>
+      {/* The name on screen is a field, so the page's heading is for screen readers. */}
+      <h1 className="sr-only">{broadcast?.name || 'WhatsApp broadcast'}</h1>
       {/* COMMS-IA.1 — the shared send-detail chrome. This view used to render
           bare, outside the Communications shell, with its own full-viewport
           top bar; the name field and the send controls are body state, so they

@@ -1,7 +1,7 @@
 {
   "totals": {
     "colours": 234,
-    "tinyText": 15,
+    "tinyText": 9,
     "buttons": 402,
     "tables": 21,
     "browserDialogs": 1,
@@ -15,8 +15,8 @@
     "src/app/(operations)/tv-displays/TemplateEditor.jsx": {"colours":9,"tinyText":1},
     "src/app/(operations)/tv-displays/TvSchedule.jsx": {"buttons":1},
     "src/app/(operations)/tv-displays/ZonePushEditor.jsx": {"colours":2,"buttons":7},
-    "src/app/(team)/contracts/[id]/page.js": {"colours":6,"tinyText":3},
-    "src/app/account/contracts/[id]/page.js": {"colours":6,"tinyText":3},
+    "src/app/(team)/contracts/[id]/page.js": {"colours":6},
+    "src/app/account/contracts/[id]/page.js": {"colours":6},
     "src/app/admin/fleet/FleetAdmin.jsx": {"buttons":1},
     "src/app/communications/(marketing-era)/sent/SendsTable.jsx": {"tables":1},
     "src/app/communications/(marketing-era)/sent/page.js": {"buttons":1},

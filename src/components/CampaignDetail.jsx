@@ -230,7 +230,7 @@ export default function CampaignDetail({ campaign, recipients = [], stats = null
         channel="email"
         title={
           <div className="min-w-0">
-            <h2 className="break-words text-xl font-bold text-un1t-text">{campaign.name}</h2>
+            <h1 className="break-words text-xl font-bold text-un1t-text">{campaign.name}</h1>
             <p className="break-words text-sm text-un1t-subtle">{campaign.subject || 'No subject'}</p>
           </div>
         }

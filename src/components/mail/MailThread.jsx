@@ -488,7 +488,7 @@ export default function MailThread({
     {mergeToast && mergeToast.ids.length > 0 && typeof document !== 'undefined' && createPortal(
       <div
         role="status"
-        className="fixed bottom-4 right-4 z-50 flex max-w-sm flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-un1t-text px-4 py-2.5 text-sm text-un1t-bg shadow-lg max-md:bottom-[calc(77px+env(safe-area-inset-bottom))] max-md:left-4"
+        className="fixed bottom-4 right-4 z-50 flex max-w-sm flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-un1t-text green:bg-un1t-menu px-4 py-2.5 text-sm text-un1t-bg shadow-lg max-md:bottom-[calc(77px+env(safe-area-inset-bottom))] max-md:left-4"
       >
         <span>
           Merged {mergeToast.ids.length} conversation{mergeToast.ids.length === 1 ? '' : 's'} into this one.

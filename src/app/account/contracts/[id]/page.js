@@ -144,8 +144,8 @@ export default async function AccountContractDetail(props) {
             />
           ) : (
             <div>
-              <p className="text-[10px] uppercase tracking-wider text-gray-500">Employee / Contractor</p>
-              <p className="mt-2 italic text-gray-400 text-sm">
+              <p className="text-xs text-gray-600">Employee / Contractor</p>
+              <p className="mt-2 italic text-gray-600 text-sm">
                 {pending ? 'Awaiting your signature below' : '—'}
               </p>
             </div>
@@ -193,11 +193,11 @@ export default async function AccountContractDetail(props) {
 function SignatureBlock({ label, name, timestamp, ip, zone, viewerZone }) {
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-wider text-gray-500">{label}</p>
+      <p className="text-xs text-gray-600">{label}</p>
       <p className="mt-2 font-serif text-2xl italic" style={{ fontFamily: 'Georgia, serif' }}>
         {name || ''}
       </p>
-      <p className="text-[10px] text-gray-500 mt-1">
+      <p className="text-xs text-gray-600 mt-1">
         Signed {contractSignedStamp(timestamp, zone, viewerZone)}
         {ip ? ` · ${ip}` : ''}
       </p>

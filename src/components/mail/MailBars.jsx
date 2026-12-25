@@ -61,7 +61,7 @@ export function MailListBar({ queryText, onQueryText, showOwner, ownerFilter, on
             onClick={() => onDensity(d)}
             aria-pressed={density === d}
             className={`px-2.5 py-1 text-xs font-medium transition-colors max-md:min-h-[44px] ${
-              density === d ? 'bg-un1t-text text-un1t-bg' : 'bg-un1t-bg text-un1t-subtle hover:text-un1t-text'
+              density === d ? 'bg-un1t-text text-un1t-bg green:bg-un1t-selected green:text-un1t-menu' : 'bg-un1t-bg text-un1t-subtle hover:text-un1t-text'
             }`}
           >
             {d === 'compact' ? 'Compact' : 'Comfortable'}

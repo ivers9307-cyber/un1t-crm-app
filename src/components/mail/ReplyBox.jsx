@@ -719,7 +719,7 @@ export default function ReplyBox({
 function ModePill({ active, onClick, icon: Icon, label, tone }) {
   const activeClasses = tone === 'note'
     ? 'border-tone-apricot-ink bg-tone-apricot font-semibold text-tone-apricot-ink'
-    : 'border-transparent bg-un1t-text font-semibold text-un1t-bg'
+    : 'border-transparent bg-un1t-text font-semibold text-un1t-bg green:bg-un1t-selected green:text-un1t-menu'
   return (
     <button
       type="button"

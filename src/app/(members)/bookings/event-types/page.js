@@ -119,7 +119,7 @@ export default async function BookingTypesPage(props) {
                 <div className="w-1.5 shrink-0 self-stretch rounded-full" style={{ backgroundColor: event.color }} />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Link href={`/bookings/event-types/${event.id}`} className="break-words text-base font-semibold text-un1t-text hover:underline">
+                    <Link href={`/bookings/event-types/${event.id}`} className="relative max-md:after:absolute max-md:after:-inset-x-2 max-md:after:-inset-y-3 max-md:after:content-[''] break-words text-base font-semibold text-un1t-text hover:underline">
                       {event.name}
                     </Link>
                     {!event.active && <Tag>Inactive</Tag>}
