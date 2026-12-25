@@ -41,13 +41,13 @@ afterEach(cleanup)
 describe('TimeOffManager accessibility (ROSTER-FIX.6b)', () => {
   it('opens the request form as a labelled dialog and gives focus back to the trigger', async () => {
     await renderManager()
-    const trigger = screen.getByRole('button', { name: /Request Time Off/ })
+    const trigger = screen.getByRole('button', { name: /Request time off/ })
     trigger.focus()
     fireEvent.click(trigger)
 
     const dialog = screen.getByRole('dialog')
     expect(dialog.getAttribute('aria-modal')).toBe('true')
-    expect(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent).toBe('Request Time Off')
+    expect(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent).toBe('Request time off')
     expect(dialog.contains(document.activeElement)).toBe(true)
 
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -57,7 +57,7 @@ describe('TimeOffManager accessibility (ROSTER-FIX.6b)', () => {
 
   it('keeps a half-filled request through a backdrop click (ROSTER-FIX.6b-9)', async () => {
     await renderManager()
-    fireEvent.click(screen.getByRole('button', { name: /Request Time Off/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Request time off/ }))
     const backdrop = () => screen.getByRole('dialog').parentElement
 
     // Empty, the backdrop is a harmless way out.
@@ -65,7 +65,7 @@ describe('TimeOffManager accessibility (ROSTER-FIX.6b)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
 
     // One field in, it is not: `dismissOnBackdrop={!dirty}`.
-    fireEvent.click(screen.getByRole('button', { name: /Request Time Off/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Request time off/ }))
     // The date inputs carry no programmatic label yet (a separate finding),
     // so this reaches the first one by type rather than by name.
     fireEvent.change(document.querySelector('input[type="date"]'), { target: { value: '2026-10-01' } })
@@ -79,7 +79,7 @@ describe('TimeOffManager accessibility (ROSTER-FIX.6b)', () => {
 
   it('names the approve and reject icons after the request they decide', async () => {
     await renderManager()
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Team Requests' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Team requests' })) })
 
     expect(screen.getByRole('button', { name: 'Approve Holiday request from Sam Demo' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Reject Holiday request from Sam Demo' })).toBeTruthy()
@@ -87,7 +87,7 @@ describe('TimeOffManager accessibility (ROSTER-FIX.6b)', () => {
 
   it('leaves no unnamed button on the page', async () => {
     await renderManager()
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Team Requests' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Team requests' })) })
     for (const btn of screen.getAllByRole('button')) {
       const name = (btn.getAttribute('aria-label') || btn.textContent || '').trim()
       expect(name.length, btn.outerHTML.slice(0, 160)).toBeGreaterThan(0)

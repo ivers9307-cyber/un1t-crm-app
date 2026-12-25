@@ -50,7 +50,7 @@ describe('ShiftCard', () => {
     const items = screen.getByTestId('shift-coaches').querySelectorAll('li')
     expect(Array.from(items).map((li) => li.textContent)).toEqual(['Coach A', 'Coach B'])
     for (const li of items) expect(li.className).toMatch(/\btext-sm\b/)
-    expect(screen.getByTestId('shift-template').className).toMatch(/text-\[11px\]/)
+    expect(screen.getByTestId('shift-template').className).toMatch(/\btext-xs\b/)
   })
 
   it('shows the FULL template name and repeats it as a title for when it truncates', () => {
@@ -76,14 +76,14 @@ describe('ShiftCard', () => {
     expect(card.getAttribute('style')).toBeNull()
     expect(card.innerHTML).not.toMatch(/#EC4899|background-color/i)
     expect(card.getAttribute('data-tone')).toBe('neutral')
-    expect(card.className).toMatch(/\bbg-un1t-bg\b/)
-    expect(card.className).toMatch(/\bborder-un1t-border\b/)
+    expect(card.className).toMatch(/\bbg-un1t-surface\b/)
+    expect(card.className).not.toMatch(/tone-/)
   })
 
   it('an unknown tone falls back to the neutral surface rather than none', () => {
     const model = { ...shiftCardModel(BLOCK, [], null, { isManager: true }), tone: 'not-a-tone' }
     render(<ShiftCard model={model} dayLabel="Monday 21 September" onActivate={() => {}} />)
-    expect(screen.getByTestId('shift-card').className).toMatch(/\bbg-un1t-bg\b/)
+    expect(screen.getByTestId('shift-card').className).toMatch(/\bbg-un1t-surface\b/)
   })
 
   // 🔴 Tailwind's sr-only is position:absolute + white-space:nowrap. Inside the
@@ -108,28 +108,36 @@ describe('ShiftCard', () => {
     expect(card.textContent).not.toMatch(/17/)
   })
 
-  it('short: amber border and "1 of 2", said in words too', () => {
+  it('short: apricot and "1 of 2", said in words too', () => {
     const { card } = renderCard({ assignments: [on('u2', 'Coach A')], staffing: { status: 'short', count: 1, min: 2 } })
     expect(card.getAttribute('data-status')).toBe('short')
-    expect(card.className).toMatch(/border-amber-500\/60/)
+    expect(card.className).toMatch(/bg-tone-apricot/)
     const badge = screen.getByTestId('short-staffed-badge')
     expect(badge.textContent).toBe('Below minimum: 1 of 2')
     expect(badge.getAttribute('title')).toBe('Below minimum: 1 of 2 coaches')
   })
 
-  it('empty: red DASHED border and "Needs coach" as real text', () => {
+  it('empty: rose DASHED border and "Needs coach" as real text', () => {
     const { card } = renderCard({ assignments: [], staffing: { status: 'empty', count: 0, min: 1 } })
     expect(card.getAttribute('data-status')).toBe('empty')
     expect(card.className).toMatch(/border-dashed/)
-    expect(card.className).toMatch(/border-red-500\/60/)
+    expect(card.className).toMatch(/border-tone-rose-ink/)
     expect(screen.getByTestId('needs-coach-badge').textContent).toBe('Needs coach')
     expect(screen.queryByTestId('shift-coaches')).toBeNull()
+  })
+
+  it('a shift staff cannot see yet says so in words', () => {
+    renderCard({ unpublished: true })
+    expect(screen.getByTestId('shift-unpublished').textContent).toBe('Not published')
+    cleanup()
+    renderCard()
+    expect(screen.queryByTestId('shift-unpublished')).toBeNull()
   })
 
   it('a past empty shift is history, not an alarm', () => {
     const { card } = renderCard({ assignments: [], staffing: null })
     expect(card.getAttribute('data-status')).toBe('ok')
-    expect(card.className).not.toMatch(/border-red|border-amber/)
+    expect(card.className).not.toMatch(/tone-/)
     expect(screen.getByText('No coach (past)')).toBeTruthy()
   })
 
@@ -173,11 +181,11 @@ describe('ShiftCard', () => {
     expect(screen.queryByTestId('short-staffed-badge')).toBeNull()
     expect(screen.queryByTestId('needs-coach-badge')).toBeNull()
     expect(card.getAttribute('data-status')).toBe('ok')
-    expect(card.className).not.toMatch(/border-amber|border-red/)
+    expect(card.className).not.toMatch(/tone-/)
     expect(card.textContent).not.toMatch(/\d+ of \d+|\d+\s*\/\s*\d+|17/)
     // Their own shift is still marked as theirs.
-    expect(card.className).toMatch(/ring-blue-400\/50/)
-    expect(screen.getByText('Coach A').className).toMatch(/text-blue-700/)
+    expect(card.className).toMatch(/ring-un1t-accent/)
+    expect(screen.getByTestId('shift-mine').textContent).toBe('You')
   })
 })
 
@@ -187,21 +195,18 @@ describe('ShiftCard — admin shifts (SHIFTTYPE.1)', () => {
     render(<ShiftCard model={model} dayLabel="Monday 21 September" onActivate={() => {}} />)
     const card = screen.getByTestId('shift-card')
     expect(card.getAttribute('data-tone')).toBe('admin')
-    expect(card.className).toMatch(/\bbg-slate-500\/10\b/)
-    expect(card.className).not.toMatch(/border-dashed|border-red|border-amber/)
+    expect(card.className).toMatch(/\bbg-un1t-bg\b/)
+    expect(card.className).not.toMatch(/border-dashed|tone-/)
     expect(screen.getByTestId('shift-kind').textContent).toBe('Admin')
-    // The chip sits ON the slate surface, so a slate fill alone has no edge.
-    const chip = screen.getByTestId('shift-kind')
-    expect(chip.className).toMatch(/\bborder\b/)
-    expect(chip.className).toMatch(/\bborder-slate-300\b/)
-    expect(chip.className).toMatch(/\btext-slate-700\b/)
+    // The outline is its edge: the page behind it is white too.
+    expect(card.className).toMatch(/\bborder-un1t-border\b/)
     expect(screen.queryByTestId('needs-coach-badge')).toBeNull()
     expect(screen.getByText('Nobody assigned')).toBeTruthy()
   })
 
   it('a class card keeps the neutral surface and has no kind tag', () => {
     renderCard()
-    expect(screen.getByTestId('shift-card').className).toMatch(/\bbg-un1t-bg\b/)
+    expect(screen.getByTestId('shift-card').className).toMatch(/\bbg-un1t-surface\b/)
     expect(screen.queryByTestId('shift-kind')).toBeNull()
   })
 })

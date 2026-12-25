@@ -165,7 +165,7 @@ describe('states the strip used to show above the calendar now show in the dialo
   it('a failed overview says so inside the dialog, not nowhere', async () => {
     const opener = await renderHarness({}, { success: false, error: 'Forbidden' })
     const dialog = openFrom(opener)
-    expect(dialog.textContent).toMatch(/Overview: Forbidden/)
+    expect(dialog.textContent).toMatch(/The overview could not be loaded: Forbidden/)
   })
 
   it('a day the overview did not return says so', async () => {

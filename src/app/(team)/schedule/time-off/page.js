@@ -28,7 +28,7 @@ export default async function TimeOffPage() {
   const canDecideCancellations = hasRoleAtLocation(user, user.activeLocation?.id, LEAVE_CANCEL_DECIDER_ROLES)
 
   return (
-    <div className="px-4 py-6 sm:p-8">
+    <div className="px-4 py-5 md:px-8">
       {/* SCHED.9 — one of the two real convergence targets for the old
           inline "Approvals" tab (see ScheduleTabs.jsx). */}
       <ScheduleTabs user={user} />

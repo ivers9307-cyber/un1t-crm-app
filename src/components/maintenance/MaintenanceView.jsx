@@ -13,6 +13,8 @@
 // equipment_inspect holder needs.
 
 import { useState } from 'react'
+import { PageHeader } from '@/components/ui'
+import { chipClasses } from '@/components/field-classes'
 import DueTab from './DueTab'
 import TypesTab from './TypesTab'
 import EquipmentTab from './EquipmentTab'
@@ -30,29 +32,14 @@ export default function MaintenanceView({ canAdmin, timeZone }) {
   const [tab, setTab] = useState(canAdmin ? 'equipment' : 'due')
 
   return (
-    <div className="space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-un1t-text">Maintenance</h1>
-        <p className="text-sm text-un1t-muted">
-          Equipment register, inspection checklists and schedules.
-        </p>
-      </div>
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <PageHeader title="Maintenance" context="Equipment register, inspection checklists and schedules." />
 
-      <div className="flex gap-2 border-b border-un1t-border">
+      <div role="group" aria-label="Maintenance section" className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:flex-wrap md:px-0">
         {TABS.map((t) => (
           // type="button" is REQUIRED — a bare <button> defaults to
           // type="submit" and will submit any form it ends up inside.
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTab(t.key)}
-            className={
-              'px-3 py-2 text-sm ' +
-              (tab === t.key
-                ? 'border-b-2 border-un1t-accent font-medium text-un1t-text'
-                : 'text-un1t-muted hover:text-un1t-text')
-            }
-          >
+          <button key={t.key} type="button" onClick={() => setTab(t.key)} aria-pressed={tab === t.key} className={chipClasses(tab === t.key)}>
             {t.label}
           </button>
         ))}

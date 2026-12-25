@@ -6,12 +6,16 @@
 
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ChevronLeft } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { listVersions, policyOrgIdFor } from '@/lib/policies'
 import PublishPolicyVersionForm from '@/components/PublishPolicyVersionForm'
 import { canManagePolicies } from '@/lib/policies-access'
+import { logError } from '@/lib/log'
+import { PageHeader, Tag } from '@/components/ui'
+import BackLink from '@/components/BackLink'
+import LoadProblem from '@/components/LoadProblem'
+import { LIST } from '@/components/requests/row-styles'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,72 +41,63 @@ export default async function AdminPolicyDetailPage({ params }) {
   if (!orgId) notFound()
 
   const db = createServerClient()
-  const { data: policy } = await db
+  const { data: policy, error } = await db
     .from('policies')
     .select('id, slug, title, description, active')
     .eq('organization_id', orgId)
     .eq('slug', slug)
     .maybeSingle()
+  if (error) {
+    logError('policies', 'policy read failed', { slug, err: error.message })
+    return (
+      <div className="max-w-4xl px-4 py-5 md:px-8">
+        <BackLink href="/policies/manage">All policies</BackLink>
+        <LoadProblem title="This policy did not load" />
+      </div>
+    )
+  }
   if (!policy) notFound()
 
   const versions = await listVersions(policy.id)
   const currentVersion = versions.find((v) => v.is_current)
 
   return (
-    <div className="p-6 md:p-8 max-w-4xl">
-      <Link href="/policies/manage" className="inline-flex items-center gap-1 text-xs text-un1t-subtle hover:text-un1t-text mb-4">
-        <ChevronLeft size={12} /> All policies
-      </Link>
-
-      <h2 className="text-2xl font-bold mb-1">{policy.title}</h2>
-      {policy.description && (
-        <p className="text-sm text-un1t-subtle mb-6 max-w-2xl">{policy.description}</p>
-      )}
+    <div className="max-w-4xl px-4 py-5 md:px-8">
+      <BackLink href="/policies/manage">All policies</BackLink>
+      <PageHeader title={policy.title} context={policy.description || undefined} />
 
       <section className="mb-8">
-        <h3 className="text-xs uppercase tracking-wider text-un1t-subtle font-semibold mb-3">Version history</h3>
-        <div className="border border-un1t-border rounded-lg overflow-hidden">
-          {versions.length === 0 && (
-            <div className="px-4 py-8 text-center text-sm text-un1t-muted">No versions yet.</div>
-          )}
-          {versions.map((v, i) => (
-            <Link
-              key={v.id}
-              href={`/policies/manage/${policy.slug}/versions/${v.version_number}`}
-              className={`flex items-center gap-4 px-4 py-3 hover:bg-un1t-border/30 transition-colors ${
-                i < versions.length - 1 ? 'border-b border-un1t-border' : ''
-              }`}
-            >
-              <div className="text-xs uppercase tracking-wider text-un1t-muted w-12 shrink-0">v{v.version_number}</div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-un1t-text">
-                    Effective {v.effective_date}
-                  </span>
-                  {v.is_current && (
-                    <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700">
-                      Current
+        <h2 className="mb-2 text-base font-semibold text-un1t-text green:text-lg green:font-bold">Version history</h2>
+        {versions.length === 0 ? (
+          <p className="text-sm text-un1t-subtle">No versions yet.</p>
+        ) : (
+          <ul className={LIST}>
+            {versions.map((v) => (
+              <li key={v.id}>
+                <Link href={`/policies/manage/${policy.slug}/versions/${v.version_number}`} className="flex items-center gap-4 px-2 py-3 hover:bg-un1t-control">
+                  <span className="w-8 shrink-0 text-base font-semibold text-un1t-text">v{v.version_number}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-un1t-text">
+                      Effective {v.effective_date}
+                      {v.is_current && <Tag tone="mint">Current</Tag>}
                     </span>
-                  )}
-                </div>
-                <div className="text-xs text-un1t-subtle">
-                  Published {fmtDateTime(v.published_at)}
-                  {v.change_summary && ` · ${v.change_summary}`}
-                </div>
-              </div>
-              <div className="text-right shrink-0">
-                <div className="text-sm tabular-nums text-un1t-text">{v.completed_view_count}</div>
-                <div className="text-[10px] uppercase tracking-wider text-un1t-muted">views</div>
-              </div>
-            </Link>
-          ))}
-        </div>
+                    <span className="block break-words text-sm text-un1t-subtle">
+                      Published {fmtDateTime(v.published_at)}
+                      {v.change_summary && ` · ${v.change_summary}`}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-base font-semibold tabular-nums text-un1t-text">{v.completed_view_count}</span>
+                    <span className="block text-sm text-un1t-subtle">views</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
-      <section>
-        <h3 className="text-xs uppercase tracking-wider text-un1t-subtle font-semibold mb-3">Publish new version</h3>
-        <PublishPolicyVersionForm slug={policy.slug} nextVersionNumber={(currentVersion?.version_number || 0) + 1} />
-      </section>
+      <PublishPolicyVersionForm slug={policy.slug} nextVersionNumber={(currentVersion?.version_number || 0) + 1} />
     </div>
   )
 }

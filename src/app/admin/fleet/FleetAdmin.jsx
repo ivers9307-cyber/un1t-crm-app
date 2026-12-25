@@ -18,33 +18,37 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Button, Card, Modal, Field, EmptyState } from '@/components/ui'
+import { Button, EmptyState, Field, Loading, Modal, PageHeader, Tag } from '@/components/ui'
+import { INPUT, TEXT_LINK } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
 import { ACTIONS, availableActions } from '@/lib/fleet-commands'
 import ScreensSection from './ScreensSection'
 import { timeAgo } from './time-ago'
 
 // Every value fleet_device_health.state can hold (mig 472 + 531 + 537). An
-// unlisted state falls back to slate below, which reads as "we have no opinion"
-// — wrong for a fault, so this map has to grow with the CHECK constraint.
-// Red = go and find the box; amber = it is up and not doing its job.
-const STATE_CHIP = {
-  ok: 'bg-green-500/10 text-green-700',
-  unreachable: 'bg-red-500/10 text-red-700',
-  service_down: 'bg-amber-500/10 text-amber-700',
+// unlisted state falls back to neutral below, which reads as "we have no
+// opinion", wrong for a fault, so this map has to grow with the CHECK constraint.
+// Rose = go and find the box; apricot = it is up and not doing its job.
+const STATE_TONE = {
+  ok: 'mint',
+  unreachable: 'rose',
+  service_down: 'apricot',
   // Losing data on a clock, so it reads as urgently as an unreachable box.
-  undelivered: 'bg-red-500/10 text-red-700',
-  adapter_down: 'bg-amber-500/10 text-amber-700',
-  blind: 'bg-amber-500/10 text-amber-700',
+  undelivered: 'rose',
+  adapter_down: 'apricot',
+  blind: 'apricot',
 }
 
-const STATUS_CHIP = {
-  succeeded: 'bg-green-500/10 text-green-700',
-  failed: 'bg-red-500/10 text-red-700',
-  rejected: 'bg-red-500/10 text-red-700',
-  expired: 'bg-slate-500/10 text-slate-700',
-  pending: 'bg-blue-500/10 text-blue-700',
-  claimed: 'bg-blue-500/10 text-blue-700',
+const STATUS_TONE = {
+  succeeded: 'mint',
+  failed: 'rose',
+  rejected: 'rose',
+  expired: 'neutral',
+  pending: 'apricot',
+  claimed: 'apricot',
 }
+
+const sentence = (word) => word.replace('_', ' ').replace(/^./, (c) => c.toUpperCase())
 
 // Poll cadences for the actions list.
 //
@@ -80,6 +84,8 @@ export default function FleetAdmin({
   displays = [],
   commands: initialCommands,
   isMaster,
+  healthUnread = false,
+  commandsUnread = false,
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState(null)
@@ -87,6 +93,8 @@ export default function FleetAdmin({
   const [typed, setTyped] = useState('')
   const [notice, setNotice] = useState(null)
   const [commands, setCommands] = useState(initialCommands)
+  // The page could not read the list, until a poll brings it.
+  const [unread, setUnread] = useState(commandsUnread)
   const [token, setToken] = useState(null)
   const [shot, setShot] = useState(null)
 
@@ -104,7 +112,7 @@ export default function FleetAdmin({
     try {
       const res = await fetch('/api/admin/fleet/commands', { cache: 'no-store' })
       const json = await res.json()
-      if (json.ok && Array.isArray(json.commands)) setCommands(json.commands)
+      if (json.ok && Array.isArray(json.commands)) { setCommands(json.commands); setUnread(false) }
     } catch {
       // A failed poll is not worth surfacing — the next one is 2-20s away.
     }
@@ -198,49 +206,46 @@ export default function FleetAdmin({
         // hasToken is read server-side, so the row must be re-read to flip it.
         router.refresh()
       } else setNotice({ tone: 'error', text: json.error || 'Could not issue a token' })
+    } catch {
+      setNotice({ tone: 'error', text: 'Could not reach the server' })
     } finally {
       setBusy(null)
     }
   }
 
   return (
-    <div className="p-6 space-y-6">
-      <header>
-        <h1 className="text-xl font-semibold">Studio devices</h1>
-        <p className="text-sm text-un1t-subtle mt-1">
-          Remote actions for the Raspberry Pis driving the TVs and the heart-rate bridge.
-        </p>
-      </header>
+    <div className="max-w-6xl flex flex-col gap-8 px-4 py-5 md:px-8">
+      <PageHeader
+        title="Studio devices"
+        context="Remote actions for the Raspberry Pis driving the TVs and the heart-rate bridge."
+        className="mb-0"
+      />
 
-      {notice && (
-        <div className={`rounded-lg px-4 py-3 text-sm ${
-          notice.tone === 'error'
-            ? 'bg-red-500/10 text-red-700'
-            : 'bg-green-500/10 text-green-700'
-        }`}>
-          {notice.text}
-        </div>
+      {notice && (notice.tone === 'error'
+        ? <NoteStrip>{notice.text}</NoteStrip>
+        : <p role="status" className="rounded-lg bg-tone-mint p-3 text-sm text-tone-mint-ink">{notice.text}</p>)}
+
+      {healthUnread && (
+        <NoteStrip tone="apricot">We couldn&rsquo;t read which devices are online or powered off. The buttons still work. Reload to try again.</NoteStrip>
       )}
 
       {poweredOff.length > 0 && (
-        <Card>
-          <div className="p-4">
-            <h2 className="text-sm font-semibold text-amber-700">Powered off</h2>
-            <p className="text-sm text-un1t-subtle mt-1">
-              These devices will not raise alerts. Each one needs somebody to
-              physically power it back on.
-            </p>
-            <ul className="mt-2 text-sm">
-              {poweredOff.map((d) => (
-                <li key={d.device_name}>
-                  <span className="font-medium">{d.label || d.device_name}</span>
-                  {' — off since '}
-                  {timeAgo(d.health.state_since) || 'recently'}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </Card>
+        <section className="rounded-lg bg-tone-apricot p-4 text-sm text-tone-apricot-ink">
+          <h2 className="text-base font-semibold">Powered off</h2>
+          <p className="mt-1">
+            These devices will not raise alerts. Each one needs somebody to
+            physically power it back on.
+          </p>
+          <ul className="mt-2 space-y-1">
+            {poweredOff.map((d) => (
+              <li key={d.device_name}>
+                <span className="font-semibold">{d.label || d.device_name}</span>
+                {', off since '}
+                {timeAgo(d.health.state_since) || 'recently'}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {(screens.length > 0 || isMaster) && (
@@ -255,192 +260,186 @@ export default function FleetAdmin({
         />
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {devices.map((device) => {
-          const actions = availableActions(device.role, (key) => (
-            key === 'fleet_admin' ? device.canAdmin : device.canRestart
-          ))
-          const state = device.health?.state
-          return (
-            <Card key={device.device_name}>
-              <div className="p-4 space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-medium">{device.label || device.device_name}</p>
-                    <p className="text-xs text-un1t-subtle">
+      {devices.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-base font-semibold text-un1t-text green:text-lg green:font-bold">Raspberry Pis</h2>
+          <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+            {devices.map((device) => {
+              const actions = availableActions(device.role, (key) => (
+                key === 'fleet_admin' ? device.canAdmin : device.canRestart
+              ))
+              const state = device.health?.state
+              return (
+                <li key={device.device_name} className="flex flex-wrap gap-x-8 gap-y-3 py-4">
+                  <div className="min-w-0 flex-[1_1_280px] space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <p className="min-w-0 break-words text-base font-semibold text-un1t-text">{device.label || device.device_name}</p>
+                      {state
+                        ? <Tag tone={STATE_TONE[state] || 'neutral'}>{state === 'ok' ? 'Online' : sentence(state)}</Tag>
+                        : healthUnread && <Tag tone="apricot">Not known</Tag>}
+                    </div>
+                    <p className="break-words text-sm text-un1t-subtle">
                       {device.device_name}
                       {device.location ? ` · ${device.location}` : ''}
                       {device.role ? ` · ${device.role}` : ''}
                     </p>
+                    {!device.claimed && (
+                      <p className="text-sm text-tone-apricot-ink">
+                        Discovered on the tailnet but not assigned to a studio yet.
+                        {isMaster ? ' Assign it a location and role to enable actions.' : ''}
+                      </p>
+                    )}
+                    {device.role === 'kiosk' && device.claimed && (
+                      <p className="text-sm text-un1t-subtle">
+                        {device.lastRenderAt
+                          ? `Screen last drew ${timeAgo(device.lastRenderAt)}`
+                          : 'Screen never reported. Redeploy the kiosk to enable render monitoring.'}
+                      </p>
+                    )}
+                    {device.claimed && !device.hasToken && (
+                      <p className="text-sm text-un1t-subtle">
+                        No agent token issued. Actions will expire undelivered until
+                        the Pi has one.
+                      </p>
+                    )}
                   </div>
-                  {state && (
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${
-                      STATE_CHIP[state] || 'bg-slate-500/10 text-slate-700'
-                    }`}>
-                      {state === 'ok' ? 'Online' : state.replace('_', ' ')}
-                    </span>
-                  )}
-                </div>
 
-                {!device.claimed && (
-                  <p className="text-sm text-amber-700">
-                    Discovered on the tailnet but not assigned to a studio yet.
-                    {isMaster ? ' Assign it a location and role to enable actions.' : ''}
-                  </p>
-                )}
-
-                {device.role === 'kiosk' && device.claimed && (
-                  <p className="text-xs text-un1t-subtle">
-                    {device.lastRenderAt
-                      ? `Screen last drew ${timeAgo(device.lastRenderAt)}`
-                      : 'Screen never reported — redeploy the kiosk to enable render monitoring'}
-                  </p>
-                )}
-
-                {device.claimed && !device.hasToken && (
-                  <p className="text-sm text-un1t-subtle">
-                    No agent token issued — actions will expire undelivered until
-                    the Pi has one.
-                  </p>
-                )}
-
-                {actions.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {actions.map(({ action, label, danger }) => (
-                      <Button
-                        key={action}
-                        type="button"
-                        size="sm"
-                        variant={danger === 'safe' ? 'secondary' : 'danger'}
-                        loading={busy === `${device.device_name}:${action}`}
-                        onClick={() => onAction(device, action)}
-                      >
-                        {label}
-                      </Button>
-                    ))}
+                  <div className="flex-[1_1_320px] space-y-2">
+                    {actions.length > 0 && (
+                      <div className="flex flex-wrap gap-2 md:justify-end">
+                        {actions.map(({ action, label, danger }) => (
+                          <Button
+                            key={action}
+                            size="sm"
+                            className="max-md:h-11"
+                            variant={danger === 'safe' ? 'secondary' : 'danger'}
+                            loading={busy === `${device.device_name}:${action}`}
+                            onClick={() => onAction(device, action)}
+                          >
+                            {label}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                    {(device.canAdmin || isMaster) && (
+                      <div className="flex flex-wrap items-center gap-2 md:justify-end">
+                        {device.canAdmin && (
+                          <Button
+                            as="a"
+                            size="sm"
+                            variant="ghost"
+                            className="max-md:h-11"
+                            href={`${TAILSCALE_MACHINES}?q=${encodeURIComponent(device.device_name)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Shell (Tailscale) ↗
+                          </Button>
+                        )}
+                        {isMaster && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="max-md:h-11"
+                            loading={busy === `${device.device_name}:token`}
+                            onClick={() => rotateToken(device.device_name)}
+                          >
+                            {device.hasToken ? 'Rotate agent token' : 'Issue agent token'}
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
-                )}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {device.canAdmin && (
-                    <Button
-                      as="a"
-                      size="sm"
-                      variant="ghost"
-                      href={`${TAILSCALE_MACHINES}?q=${encodeURIComponent(device.device_name)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Shell (Tailscale) ↗
-                    </Button>
-                  )}
-                  {isMaster && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      loading={busy === `${device.device_name}:token`}
-                      onClick={() => rotateToken(device.device_name)}
-                    >
-                      {device.hasToken ? 'Rotate agent token' : 'Issue agent token'}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </Card>
-          )
-        })}
-      </div>
-
-      <Card>
-        <div className="p-4">
-          <h2 className="text-sm font-semibold">Recent actions</h2>
-          {commands.length === 0 ? (
-            <EmptyState title="Nothing yet" description="Actions you take will be logged here." />
-          ) : (
-            <ul className="mt-2 divide-y divide-un1t-border text-sm">
-              {commands.map((c) => (
-                <li key={c.id} className="py-2 flex items-center justify-between gap-3">
-                  <span>
-                    <span className="font-medium">{ACTIONS[c.action]?.label || c.action}</span>
+      <section>
+        <h2 className="mb-2 text-base font-semibold text-un1t-text green:text-lg green:font-bold">Recent actions</h2>
+        {unread ? (
+          <NoteStrip tone="apricot">We couldn&rsquo;t load the recent actions. This page tries again on its own.</NoteStrip>
+        ) : commands.length === 0 ? (
+          <EmptyState title="Nothing yet" description="Actions you take will be logged here." />
+        ) : (
+          <ul className="divide-y divide-un1t-border border-y border-un1t-border text-sm">
+            {commands.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-x-6 gap-y-1 py-3">
+                <div className="min-w-0 flex-[1_1_280px] break-words">
+                  <span className="font-semibold text-un1t-text">{ACTIONS[c.action]?.label || c.action}</span>
+                  <span className="text-un1t-subtle">
                     {' · '}{c.device_name}
                     {c.profiles?.full_name ? ` · ${c.profiles.full_name}` : ''}
-                    {c.error ? <span className="text-red-700"> · {c.error}</span> : null}
-                    {c.screenshot_path && (
-                      <button
-                        type="button"
-                        onClick={() => viewShot(c.id, c.device_name)}
-                        className="ml-2 underline underline-offset-2 text-un1t-subtle hover:text-un1t-text"
-                      >
-                        view
-                      </button>
-                    )}
                   </span>
-                  <span className="flex items-center gap-2 shrink-0">
-                    <span className="text-xs text-un1t-subtle">{timeAgo(c.issued_at)}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-xs ${
-                      STATUS_CHIP[c.status] || 'bg-slate-500/10 text-slate-700'
-                    }`}>
-                      {/* 'succeeded' would be a lie for a shutdown: the device
-                          is gone and is not coming back on its own. */}
-                      {c.action === 'shutdown' && c.status === 'succeeded' ? 'halted' : c.status}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </Card>
+                  {c.error ? <p className="text-tone-rose-ink">{c.error}</p> : null}
+                </div>
+                <div className="flex shrink-0 items-center gap-3">
+                  {c.screenshot_path && (
+                    <button type="button" onClick={() => viewShot(c.id, c.device_name)} className={`max-md:min-h-[44px] ${TEXT_LINK}`}>
+                      View<span className="sr-only"> the capture from {c.device_name}</span>
+                    </button>
+                  )}
+                  <span className="text-un1t-subtle">{timeAgo(c.issued_at)}</span>
+                  <Tag tone={STATUS_TONE[c.status] || 'neutral'}>
+                    {/* 'succeeded' would be a lie for a shutdown: the device
+                        is gone and is not coming back on its own. */}
+                    {c.action === 'shutdown' && c.status === 'succeeded' ? 'Halted' : sentence(c.status)}
+                  </Tag>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <Modal
         open={Boolean(confirming)}
         onClose={() => { setConfirming(null); setTyped('') }}
-        title={confirming ? `${ACTIONS[confirming.action].label} — ${confirming.device.label || confirming.device.device_name}` : ''}
+        title={confirming ? `${ACTIONS[confirming.action].label}: ${confirming.device.label || confirming.device.device_name}` : ''}
+        footer={confirming && (
+          <>
+            <Button variant="secondary" className="max-md:h-11" onClick={() => { setConfirming(null); setTyped('') }}>Cancel</Button>
+            <Button
+              variant="danger"
+              className="max-md:h-11"
+              disabled={
+                ACTIONS[confirming.action].danger === 'stranding'
+                && typed.trim() !== confirming.device.device_name
+              }
+              loading={busy === `${confirming.device.device_name}:${confirming.action}`}
+              onClick={() => issue(confirming.device.device_name, confirming.action)}
+            >
+              {ACTIONS[confirming.action].label}
+            </Button>
+          </>
+        )}
       >
         {confirming && (
           <div className="space-y-4">
-            <p className="text-sm">{ACTIONS[confirming.action].blurb}</p>
+            <p className="text-sm text-un1t-text">{ACTIONS[confirming.action].blurb}</p>
 
             {ACTIONS[confirming.action].danger === 'stranding' && (
               <>
-                <div className="rounded-lg bg-red-500/10 px-4 py-3 text-sm text-red-700">
+                <NoteStrip>
                   <strong>{confirming.device.device_name}</strong> will stay off
                   until someone physically power-cycles it. There is no way to
                   switch it back on remotely.
-                </div>
-                <Field label={`Type ${confirming.device.device_name} to confirm`}>
-                  <input
-                    className="w-full rounded-lg border border-un1t-border px-3 py-2 text-sm"
-                    value={typed}
-                    onChange={(e) => setTyped(e.target.value)}
-                    autoComplete="off"
-                  />
+                </NoteStrip>
+                <Field id="fleet-confirm-name" label={`Type ${confirming.device.device_name} to confirm`}>
+                  {(props) => (
+                    <input
+                      {...props}
+                      className={`${INPUT} w-full`}
+                      value={typed}
+                      onChange={(e) => setTyped(e.target.value)}
+                      autoComplete="off"
+                    />
+                  )}
                 </Field>
               </>
             )}
-
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => { setConfirming(null); setTyped('') }}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                disabled={
-                  ACTIONS[confirming.action].danger === 'stranding'
-                  && typed.trim() !== confirming.device.device_name
-                }
-                loading={busy === `${confirming.device.device_name}:${confirming.action}`}
-                onClick={() => issue(confirming.device.device_name, confirming.action)}
-              >
-                {ACTIONS[confirming.action].label}
-              </Button>
-            </div>
           </div>
         )}
       </Modal>
@@ -448,20 +447,19 @@ export default function FleetAdmin({
       <Modal
         open={Boolean(shot)}
         onClose={() => setShot(null)}
-        title={shot ? `${shot.deviceName} — screen capture` : ''}
+        title={shot ? `Screen capture: ${shot.deviceName}` : ''}
+        size="lg"
       >
         {shot && (
           <div className="space-y-3">
-            {shot.loading && <p className="text-sm text-un1t-subtle">Loading…</p>}
-            {shot.error && <p className="text-sm text-red-700">{shot.error}</p>}
+            {shot.loading && <Loading label="Loading the capture" />}
+            {shot.error && <NoteStrip>We couldn&rsquo;t show this capture. {shot.error}</NoteStrip>}
             {shot.url && (
               <>
-                {/* eslint-disable-next-line @next/next/no-img-element -- signed
-                    Supabase URL that expires in minutes; next/image would want
-                    a configured remote pattern for a host that changes. */}
+                { }
                 <img src={shot.url} alt={`What ${shot.deviceName} is displaying`}
                      className="w-full rounded-lg border border-un1t-border" />
-                <p className="text-xs text-un1t-subtle">
+                <p className="text-sm text-un1t-subtle">
                   Deleted automatically after 24 hours. Shows member names and
                   heart rates, so treat it as health data.
                 </p>
@@ -471,7 +469,12 @@ export default function FleetAdmin({
         )}
       </Modal>
 
-      <Modal open={Boolean(token)} onClose={() => setToken(null)} title="Agent token">
+      <Modal
+        open={Boolean(token)}
+        onClose={() => setToken(null)}
+        title="Agent token"
+        footer={token && <Button className="max-md:h-11" onClick={() => setToken(null)}>Done</Button>}
+      >
         {token && (
           <div className="space-y-3">
             {token.role === 'screen' ? (
@@ -486,12 +489,9 @@ export default function FleetAdmin({
                 then restart the agent. It is shown once and cannot be retrieved again.
               </p>
             )}
-            <pre className="rounded-lg bg-un1t-muted p-3 text-xs break-all whitespace-pre-wrap">
+            <pre className="whitespace-pre-wrap break-all rounded-lg border border-un1t-border bg-un1t-control p-3 text-sm text-un1t-text">
               {token.value}
             </pre>
-            <div className="flex justify-end">
-              <Button type="button" onClick={() => setToken(null)}>Done</Button>
-            </div>
           </div>
         )}
       </Modal>

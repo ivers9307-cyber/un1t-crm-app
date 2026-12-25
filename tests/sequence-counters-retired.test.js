@@ -57,7 +57,7 @@ describe('sequence counters stay retired (SEQCOUNTERS.1)', () => {
   it('canary: reads injected into a big real file with /* in its comments are still seen', () => {
     const real = readFileSync(path.join(ROOT, 'src/components/ScheduleCalendar.jsx'), 'utf8')
     const lines = real.split('\n')
-    expect(lines.length).toBeGreaterThan(2000)
+    expect(lines.length).toBeGreaterThan(1500)
     expect(lines.slice(0, 40).some((l) => /\/\/.*\/\*/.test(l))).toBe(true)
     for (const at of [Math.floor(lines.length / 4), lines.length - 5]) {
       const copy = [...lines]

@@ -18,25 +18,21 @@
 
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { Plus, FileText, Settings as SettingsIcon, ChevronRight } from 'lucide-react'
+import { Plus, FileText, Settings as SettingsIcon } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import { canManageContractsInOrg } from '@/lib/contract-gates'
 import { contractZone, contractStamp } from '@/lib/contract-display-time'
 import { viewerZoneOf } from '@/lib/display-zone'
+import { logError } from '@/lib/log'
+import { EmptyState, PageHeader, Tag, buttonClasses } from '@/components/ui'
+import RecordTable from '@/components/requests/RecordTable'
+import LoadProblem from '@/components/LoadProblem'
+import { TEXT_LINK } from '@/components/field-classes'
+import { ISSUER_STATUS, TOUCH } from '@/components/contracts/look'
 
 export const dynamic = 'force-dynamic'
-
-const STATUS_BADGE = {
-  issued:   { label: 'Sent',     class: 'bg-blue-500/15 text-blue-700' },
-  viewed:   { label: 'Viewed',   class: 'bg-amber-500/15 text-amber-700' },
-  signed:   { label: 'Signed',   class: 'bg-emerald-500/15 text-emerald-700' },
-  declined: { label: 'Declined', class: 'bg-red-500/15 text-red-700' },
-  revoked:  { label: 'Revoked',  class: 'bg-gray-500/15 text-gray-600' },
-  draft:    { label: 'Draft',    class: 'bg-purple-500/15 text-purple-700' },
-}
-
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24
 
@@ -56,8 +52,8 @@ function AwaitingAnnotation({ status, issuedAt }) {
   const days = daysAwaiting(issuedAt)
   if (days == null) return null
   return (
-    <span className="text-[11px] text-un1t-subtle">
-      awaiting {days}d
+    <span className="text-un1t-subtle">
+      awaiting {days} {days === 1 ? 'day' : 'days'}
     </span>
   )
 }
@@ -81,6 +77,7 @@ export default async function ContractsAdminPage() {
   const db = createServerClient()
   const orgId = user.activeOrganization?.id
   let rows = []
+  let failed = false
   if (user.isMaster || orgId) {
     let query = db
       .from('contracts')
@@ -92,7 +89,9 @@ export default async function ContractsAdminPage() {
       `)
       .order('issued_at', { ascending: false })
     if (!user.isMaster) query = query.eq('organization_id', orgId)
-    const { data: contracts } = await query
+    const { data: contracts, error } = await query
+    if (error) logError('contracts', 'list read failed', { err: error.message })
+    failed = !!error
     rows = contracts || []
   }
   // TZ.16 (D3 = A) — each row in ITS studio's zone (a master's list spans
@@ -101,120 +100,80 @@ export default async function ContractsAdminPage() {
   const fmtDate = (r) => contractStamp(r.issued_at, contractZone(r, user), viewerZone)
 
   return (
-    <div className="p-6 md:p-8 max-w-5xl">
-      <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
-        <h2 className="text-2xl font-bold">Contracts</h2>
-        {canWrite && (
-          <div className="flex items-center gap-2">
-            <Link
-              href="/contracts/templates"
-              className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text"
-            >
-              <SettingsIcon size={12} /> Templates
+    <div className="max-w-5xl px-4 py-5 md:px-8">
+      <PageHeader
+        title="Contracts"
+        context="Send digital contracts to staff and contractors. Each one is countersigned at issue and signed by the recipient in their portal."
+        action={canWrite && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/contracts/templates" className={buttonClasses({ variant: 'secondary', className: TOUCH })}>
+              <SettingsIcon size={16} aria-hidden="true" /> Templates
             </Link>
-            <Link
-              href="/contracts/issue"
-              className="inline-flex items-center gap-1.5 text-xs bg-un1t-text text-un1t-bg px-3 py-1.5 rounded-md hover:bg-un1t-accent font-medium"
-            >
-              <Plus size={12} /> Issue contract
+            <Link href="/contracts/issue" className={buttonClasses({ className: TOUCH })}>
+              <Plus size={16} aria-hidden="true" /> Issue contract
             </Link>
           </div>
         )}
-      </div>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Send digital contracts to staff and contractors. Each one is countersigned at issue and
-        signed by the recipient in their portal.
-      </p>
+      />
 
-      {rows.length === 0 ? (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg p-8 text-center">
-          <FileText size={28} className="mx-auto text-un1t-subtle mb-3" />
-          <p className="text-sm text-un1t-subtle mb-4">No contracts issued yet.</p>
-          {canWrite && (
-            <Link
-              href="/contracts/issue"
-              className="inline-flex items-center gap-1.5 text-xs bg-un1t-text text-un1t-bg px-3 py-1.5 rounded-md hover:bg-un1t-accent font-medium"
-            >
-              <Plus size={12} /> Issue your first contract
+      {failed ? (
+        <LoadProblem title="The contracts did not load" />
+      ) : rows.length === 0 ? (
+        <EmptyState
+          icon={<FileText size={24} />}
+          title="No contracts issued yet."
+          action={canWrite && (
+            <Link href="/contracts/issue" className={buttonClasses({ variant: 'secondary', className: TOUCH })}>
+              <Plus size={16} aria-hidden="true" /> Issue your first contract
             </Link>
           )}
-        </div>
+        />
       ) : (
-        <>
-          {/* Desktop table */}
-          <div className="hidden md:block bg-un1t-surface border border-un1t-border rounded-lg overflow-hidden">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-un1t-border text-un1t-subtle text-[11px] uppercase tracking-wider">
-                  <th className="text-left p-3">Recipient</th>
-                  <th className="text-left p-3">Template</th>
-                  <th className="text-left p-3">Issued</th>
-                  <th className="text-left p-3">Status</th>
-                  <th className="text-right p-3"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-un1t-border">
-                {rows.map(r => {
-                  const badge = STATUS_BADGE[r.status] || { label: r.status, class: 'bg-un1t-border text-un1t-subtle' }
-                  return (
-                    <tr key={r.id} className="hover:bg-un1t-border/20">
-                      <td className="p-3">
-                        <div className="font-medium text-un1t-text">{r.profile?.full_name || '—'}</div>
-                        <div className="text-[11px] text-un1t-subtle">{r.profile?.email}</div>
-                      </td>
-                      <td className="p-3 text-un1t-subtle">{r.template?.name || '—'}</td>
-                      <td className="p-3 text-un1t-subtle whitespace-nowrap">{fmtDate(r)}</td>
-                      <td className="p-3">
-                        <div className="flex items-center gap-2">
-                          <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full ${badge.class}`}>
-                            {badge.label}
-                          </span>
-                          <AwaitingAnnotation status={r.status} issuedAt={r.issued_at} />
-                        </div>
-                      </td>
-                      <td className="p-3 text-right">
-                        <Link
-                          href={`/contracts/${r.id}`}
-                          className="text-xs text-un1t-subtle hover:text-un1t-text inline-flex items-center"
-                        >
-                          Open <ChevronRight size={12} className="ml-0.5" />
-                        </Link>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Mobile card list */}
-          <div className="md:hidden space-y-2">
-            {rows.map(r => {
-              const badge = STATUS_BADGE[r.status] || { label: r.status, class: 'bg-un1t-border text-un1t-subtle' }
-              return (
-                <Link
-                  key={r.id}
-                  href={`/contracts/${r.id}`}
-                  className="block bg-un1t-surface border border-un1t-border rounded-lg p-3 active:bg-un1t-border/30"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="font-medium text-un1t-text truncate">{r.profile?.full_name || '—'}</div>
-                      <div className="text-[11px] text-un1t-subtle truncate">{r.template?.name || '—'}</div>
-                    </div>
-                    <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full shrink-0 ${badge.class}`}>
-                      {badge.label}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-un1t-subtle mt-1 flex items-center gap-2">
-                    <span>{fmtDate(r)}</span>
+        <RecordTable
+          rows={rows}
+          rowKey={(r) => r.id}
+          rowClassName="relative"
+          columns={[
+            {
+              key: 'recipient',
+              header: 'Recipient',
+              lead: true,
+              render: (r) => (
+                <>
+                  <span className="block break-words font-medium">{r.profile?.full_name || '—'}</span>
+                  <span className="block break-all text-sm font-normal text-un1t-subtle">{r.profile?.email}</span>
+                </>
+              ),
+            },
+            { key: 'template', header: 'Template', render: (r) => r.template?.name || '—' },
+            { key: 'issued', header: 'Issued', render: (r) => fmtDate(r) || null },
+            {
+              key: 'status',
+              header: 'Status',
+              render: (r) => {
+                const status = ISSUER_STATUS[r.status] || { label: r.status, tone: 'neutral' }
+                return (
+                  <span className="inline-flex flex-wrap items-center gap-2 max-md:justify-end">
+                    <Tag tone={status.tone}>{status.label}</Tag>
                     <AwaitingAnnotation status={r.status} issuedAt={r.issued_at} />
-                  </div>
+                  </span>
+                )
+              },
+            },
+            {
+              key: 'open',
+              header: <span className="sr-only">Open</span>,
+              bare: true,
+              align: 'right',
+              // On a phone the whole block opens the contract, as before.
+              render: (r) => (
+                <Link href={`/contracts/${r.id}`} className={`inline-flex min-h-[36px] items-center text-sm max-md:after:absolute max-md:after:inset-0 ${TEXT_LINK}`}>
+                  Open<span className="sr-only"> the contract for {r.profile?.full_name || 'this person'}</span>
                 </Link>
-              )
-            })}
-          </div>
-        </>
+              ),
+            },
+          ]}
+        />
       )}
     </div>
   )

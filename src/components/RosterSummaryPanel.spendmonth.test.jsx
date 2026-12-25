@@ -25,7 +25,7 @@ function renderPanel(props) {
 describe('RosterSummaryPanel contractor spend month', () => {
   it('labels the month it reports on', () => {
     renderPanel()
-    expect(screen.getByText(/Contractor spend — September 2026/)).toBeTruthy()
+    expect(screen.getByText(/Contractor spend, September 2026/)).toBeTruthy()
     expect(screen.queryByText(/This week runs into/)).toBeNull()
   })
 

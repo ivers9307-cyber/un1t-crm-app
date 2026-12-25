@@ -20,7 +20,11 @@
 // that studio's folder, where the save route requires it.
 
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { X, Plus, Trash2, Upload, AlertCircle, Image as ImageIcon, Type } from 'lucide-react'
+import { Plus, Upload, Image as ImageIcon } from 'lucide-react'
+import { Button, EmptyState, Field } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
+import EditorFrame, { COLOUR_INPUT, EDITOR_COLUMNS, ZONE_PANEL } from './EditorFrame'
 import { useFitText, segmentStyle } from '@/components/TemplateCanvas'
 import { resolveZone, textSegments } from '@/lib/tv-template'
 import { tvFontFamily } from '@/components/tv-font'
@@ -42,8 +46,7 @@ const FONT_WEIGHTS = [
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n))
 
-const INPUT_CLASS =
-  'w-full bg-un1t-bg border border-un1t-border rounded px-2 py-1.5 text-xs text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted'
+const INPUT_CLASS = `${INPUT} w-full`
 
 function newZone() {
   return {
@@ -71,6 +74,7 @@ export default function TemplateEditor({ template, locationId, onClose, onSaved 
   )
   const [selectedId, setSelectedId] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false)   // busy is also true while an image uploads
   const [error, setError] = useState(null)
 
   const baseImageUrl = baseImagePath ? bucketPublicUrl(baseImagePath) : null
@@ -115,6 +119,7 @@ export default function TemplateEditor({ template, locationId, onClose, onSaved 
     if (!name.trim()) { setError('Give the template a name.'); return }
     if (!baseImagePath) { setError('Upload a base image first.'); return }
     setBusy(true)
+    setSaving(true)
     try {
       const fields = { name: name.trim(), base_image_path: baseImagePath, zones }
       const r = isEdit
@@ -126,140 +131,92 @@ export default function TemplateEditor({ template, locationId, onClose, onSaved 
     } catch (err) {
       setError(err.message)
       setBusy(false)
+      setSaving(false)
     }
   }
 
   return (
-    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg w-full max-w-5xl max-h-[92vh] flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-un1t-border">
-          <div className="flex items-center gap-2">
-            <Type size={16} className="text-un1t-subtle" />
-            <h3 className="text-lg font-semibold">{isEdit ? 'Edit template' : 'New template'}</h3>
-          </div>
-          <button onClick={onClose} className="text-un1t-subtle hover:text-un1t-text"><X size={16} /></button>
-        </div>
+    <EditorFrame
+      keepOpen
+      wide
+      onClose={onClose}
+      title={isEdit ? 'Edit template' : 'New template'}
+      footer={
+        <>
+          <Button variant="secondary" className="max-md:h-11" onClick={onClose}>Cancel</Button>
+          <Button className="max-md:h-11" onClick={save} disabled={busy} loading={saving}>{isEdit ? 'Save changes' : 'Create template'}</Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <Field id="template-name" label="Template name">
+          {(props) => (
+            <input {...props} value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Welcome board" className={`${INPUT} w-full max-w-sm max-md:max-w-none`} />
+          )}
+        </Field>
 
-        {/* Body */}
-        <div className="flex-1 overflow-auto p-4">
-          <div className="mb-4">
-            <label className="block text-xs text-un1t-subtle mb-1">Template name</label>
-            <input
-              value={name}
-              onChange={e => setName(e.target.value)}
-              placeholder="e.g. Welcome board"
-              className="w-full max-w-sm bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-            />
-          </div>
-
-          {!baseImagePath ? (
-            <BaseImageUploader busy={busy} onPick={uploadBase} />
-          ) : (
-            <div className="flex flex-col lg:flex-row gap-4">
-              {/* Canvas */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs text-un1t-muted uppercase tracking-wide">
-                    Drag zones to move · drag the corner to resize
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <ReplaceBaseButton busy={busy} onPick={uploadBase} />
-                    <button
-                      onClick={addZone}
-                      className="inline-flex items-center gap-1 text-xs bg-un1t-text text-un1t-bg font-medium px-2.5 py-1 rounded-md hover:bg-un1t-accent"
-                    >
-                      <Plus size={12} /> Add zone
-                    </button>
-                  </div>
-                </div>
-                <Canvas
-                  baseImageUrl={baseImageUrl}
-                  zones={zones}
-                  selectedId={selectedId}
-                  onSelect={setSelectedId}
-                  onZoneChange={updateZone}
-                />
-              </div>
-
-              {/* Properties panel */}
-              <div className="lg:w-72 shrink-0">
-                {selected ? (
-                  <ZoneProperties
-                    zone={selected}
-                    onChange={patch => updateZone(selected.id, patch)}
-                    onDelete={() => deleteZone(selected.id)}
-                  />
-                ) : (
-                  <div className="bg-un1t-bg border border-un1t-border rounded-lg p-4 text-xs text-un1t-muted">
-                    {zones.length === 0
-                      ? 'No text zones yet. Click “Add zone” to drop one onto the image.'
-                      : 'Select a zone on the image to edit its text and styling.'}
-                  </div>
-                )}
+        {!baseImagePath ? (
+          <EmptyState
+            icon={<ImageIcon className="h-6 w-6" />}
+            title="Upload the branded base image"
+            description="This stays fixed for the template, and staff only change the text on top of it. Landscape, ideally 1920×1080."
+            action={<ImagePicker busy={busy} label="Choose image" onPick={uploadBase} />}
+          />
+        ) : (
+          <div className={EDITOR_COLUMNS}>
+            {/* Canvas */}
+            <div className="sticky top-0 z-10 min-w-0 self-start bg-un1t-bg">
+              <Canvas
+                baseImageUrl={baseImageUrl}
+                zones={zones}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onZoneChange={updateZone}
+              />
+              <p className="py-1.5 text-sm text-un1t-subtle">Drag a zone to move it. Drag its corner to resize.</p>
+              <div className="flex flex-wrap items-center gap-2 pb-2">
+                <Button variant="secondary" size="sm" className="max-md:h-11" onClick={addZone} icon={Plus}>Add zone</Button>
+                <ImagePicker busy={busy} label="Replace image" onPick={uploadBase} />
               </div>
             </div>
-          )}
 
-          {error && (
-            <p className="text-xs text-red-400 mt-3 flex items-center gap-1">
-              <AlertCircle size={12} /> {error}
-            </p>
-          )}
-        </div>
+            {/* Properties panel */}
+            <div className="min-w-0">
+              {selected ? (
+                <ZoneProperties
+                  zone={selected}
+                  onChange={patch => updateZone(selected.id, patch)}
+                  onDelete={() => deleteZone(selected.id)}
+                />
+              ) : (
+                <p className="text-sm text-un1t-subtle">
+                  {zones.length === 0
+                    ? 'No text zones yet. Press Add zone to drop one onto the image.'
+                    : 'Select a zone on the image to edit its text and styling.'}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
 
-        {/* Footer */}
-        <div className="flex justify-end gap-2 p-4 border-t border-un1t-border">
-          <button onClick={onClose} className="text-sm text-un1t-subtle hover:text-un1t-text px-3 py-1.5 rounded-md">
-            Cancel
-          </button>
-          <button
-            onClick={save}
-            disabled={busy}
-            className="text-sm bg-un1t-text text-un1t-bg font-medium px-4 py-1.5 rounded-md hover:bg-un1t-accent disabled:opacity-50"
-          >
-            {busy ? 'Saving…' : isEdit ? 'Save changes' : 'Create template'}
-          </button>
-        </div>
+        {error && <NoteStrip>{error}</NoteStrip>}
       </div>
-    </div>
+    </EditorFrame>
   )
 }
 
 // ── Base-image upload ───────────────────────────────────────────
 
-function BaseImageUploader({ busy, onPick }) {
+function ImagePicker({ busy, label, onPick }) {
   return (
-    <div className="bg-un1t-bg border border-dashed border-un1t-border rounded-lg p-10 text-center">
-      <ImageIcon size={28} className="text-un1t-muted mx-auto mb-3" />
-      <p className="text-sm text-un1t-subtle mb-1">Upload the branded base image</p>
-      <p className="text-xs text-un1t-muted mb-4">
-        This stays fixed for the template — staff only change the text on top of it. Landscape, ideally 1920×1080.
-      </p>
-      <label className="inline-flex items-center gap-1.5 text-sm bg-un1t-text text-un1t-bg font-medium px-3 py-1.5 rounded-md hover:bg-un1t-accent cursor-pointer">
-        <Upload size={14} /> {busy ? 'Uploading…' : 'Choose image'}
-        <input
-          type="file"
-          accept="image/*"
-          disabled={busy}
-          onChange={e => { const f = e.target.files?.[0]; if (f) onPick(f) }}
-          className="hidden"
-        />
-      </label>
-    </div>
-  )
-}
-
-function ReplaceBaseButton({ busy, onPick }) {
-  return (
-    <label className="inline-flex items-center gap-1 text-xs text-un1t-subtle hover:text-un1t-text border border-un1t-border hover:border-un1t-text/30 px-2.5 py-1 rounded-md cursor-pointer">
-      <Upload size={12} /> {busy ? 'Uploading…' : 'Replace image'}
+    <label className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-un1t-border px-3 text-sm font-medium text-un1t-text hover:bg-un1t-control focus-within:outline focus-within:outline-2 focus-within:outline-un1t-accent max-md:h-11 ${busy ? 'opacity-50' : ''}`}>
+      <Upload className="h-4 w-4" aria-hidden="true" /> {busy ? 'Uploading' : label}
       <input
         type="file"
         accept="image/*"
         disabled={busy}
         onChange={e => { const f = e.target.files?.[0]; if (f) onPick(f) }}
-        className="hidden"
+        className="sr-only"
       />
     </label>
   )
@@ -286,7 +243,7 @@ function Canvas({ baseImageUrl, zones, selectedId, onSelect, onZoneChange }) {
       ref={canvasRef}
       onPointerDown={() => onSelect(null)}
       style={{ position: 'relative', width: '100%', userSelect: 'none', background: '#000' }}
-      className="border border-un1t-border rounded-md overflow-hidden"
+      className="overflow-hidden rounded-lg border border-un1t-border"
     >
       <img
         src={baseImageUrl}
@@ -447,27 +404,19 @@ function ZoneBox({ zone, canvasSize, selected, onSelect, onChange }) {
 
 function ZoneProperties({ zone, onChange, onDelete }) {
   return (
-    <div className="bg-un1t-bg border border-un1t-border rounded-lg p-3 space-y-3">
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-un1t-subtle uppercase tracking-wide">Zone</span>
-        <button
-          onClick={onDelete}
-          className="inline-flex items-center gap-1 text-xs text-red-400 hover:text-red-300"
-        >
-          <Trash2 size={12} /> Delete
-        </button>
+    <div className={ZONE_PANEL}>
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-base font-semibold text-un1t-text">Text zone</h3>
+        <Button variant="danger" size="sm" className="max-md:h-11" onClick={onDelete}>Delete</Button>
       </div>
 
-      <Field label="Label (shown to staff)">
-        <input
-          value={zone.label}
-          onChange={e => onChange({ label: e.target.value })}
-          className={INPUT_CLASS}
-        />
+      <Field id="zone-label" label="Label (shown to staff)">
+        <input id="zone-label" value={zone.label} onChange={e => onChange({ label: e.target.value })} className={INPUT_CLASS} />
       </Field>
 
-      <Field label="Default text (optional)">
+      <Field id="zone-text" label="Default text (optional)">
         <textarea
+          id="zone-text"
           value={zone.defaultText}
           onChange={e => onChange({ defaultText: e.target.value })}
           rows={2}
@@ -476,78 +425,48 @@ function ZoneProperties({ zone, onChange, onDelete }) {
         />
       </Field>
 
-      <div className="grid grid-cols-2 gap-2">
-        <Field label="Font size (% of height)">
+      <div className="grid grid-cols-2 gap-3">
+        <Field id="zone-size" label="Size (% of height)">
           <input
+            id="zone-size"
             type="number" min={2} max={40} step={0.5}
             value={zone.fontSize}
             onChange={e => onChange({ fontSize: clamp(Number(e.target.value) || 6, 2, 40) })}
             className={INPUT_CLASS}
           />
         </Field>
-        <Field label="Weight">
-          <select
-            value={zone.fontWeight}
-            onChange={e => onChange({ fontWeight: Number(e.target.value) })}
-            className={INPUT_CLASS}
-          >
+        <Field id="zone-weight" label="Weight">
+          <select id="zone-weight" value={zone.fontWeight} onChange={e => onChange({ fontWeight: Number(e.target.value) })} className={INPUT_CLASS}>
             {FONT_WEIGHTS.map(w => <option key={w.value} value={w.value}>{w.label}</option>)}
           </select>
         </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2">
-        <Field label="Horizontal">
-          <select
-            value={zone.align}
-            onChange={e => onChange({ align: e.target.value })}
-            className={INPUT_CLASS}
-          >
+        <Field id="zone-align" label="Horizontal">
+          <select id="zone-align" value={zone.align} onChange={e => onChange({ align: e.target.value })} className={INPUT_CLASS}>
             <option value="left">Left</option>
             <option value="center">Centre</option>
             <option value="right">Right</option>
           </select>
         </Field>
-        <Field label="Vertical">
-          <select
-            value={zone.vAlign}
-            onChange={e => onChange({ vAlign: e.target.value })}
-            className={INPUT_CLASS}
-          >
+        <Field id="zone-valign" label="Vertical">
+          <select id="zone-valign" value={zone.vAlign} onChange={e => onChange({ vAlign: e.target.value })} className={INPUT_CLASS}>
             <option value="top">Top</option>
             <option value="middle">Middle</option>
             <option value="bottom">Bottom</option>
           </select>
         </Field>
-      </div>
-
-      <div className="flex items-center gap-3">
-        <Field label="Colour">
-          <input
-            type="color"
-            value={zone.color}
-            onChange={e => onChange({ color: e.target.value })}
-            className="w-full h-8 bg-un1t-bg border border-un1t-border rounded cursor-pointer"
-          />
+        <Field id="zone-colour" label="Colour">
+          <input id="zone-colour" type="color" value={zone.color} onChange={e => onChange({ color: e.target.value })} className={COLOUR_INPUT} />
         </Field>
-        <label className="flex items-center gap-1.5 text-xs text-un1t-subtle pt-4 whitespace-nowrap">
+        <label className="flex min-h-[44px] items-center gap-2.5 self-end text-sm text-un1t-text">
           <input
             type="checkbox"
+            className="h-5 w-5 shrink-0 accent-un1t-accent"
             checked={!!zone.uppercase}
             onChange={e => onChange({ uppercase: e.target.checked })}
           />
-          UPPERCASE
+          All capitals
         </label>
       </div>
     </div>
-  )
-}
-
-function Field({ label, children }) {
-  return (
-    <label className="block">
-      <span className="block text-[11px] text-un1t-muted mb-1">{label}</span>
-      {children}
-    </label>
   )
 }

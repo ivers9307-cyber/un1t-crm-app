@@ -97,7 +97,7 @@ describe('RosterToolbar', () => {
     const publish = screen.getByRole('button', { name: 'Publish' })
     expect(actions.lastElementChild).toBe(publish)
     expect(publish.className).toMatch(/whitespace-nowrap/)
-    expect(actions.querySelectorAll('.bg-blue-600')).toHaveLength(1)
+    expect(actions.querySelectorAll('.bg-un1t-accent')).toHaveLength(1)
     fireEvent.click(publish)
     expect(h.onPublish).toHaveBeenCalledTimes(1)
   })

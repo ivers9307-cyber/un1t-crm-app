@@ -94,10 +94,13 @@ describe('manager view', () => {
       url: '/api/qualifications/r1', method: 'PATCH', body: { issued_on: null, expires_on: '2028-09-20', note: 'PHECC' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Edit First aid for Bob Coach' }))
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete' })) })
-    expect(confirm).toHaveBeenCalled()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Keep it' })) })
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete' })) })
+    expect(screen.getByRole('dialog', { name: 'Delete First aid for Bob Coach?' }).textContent).toContain('This cannot be undone.')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete it' })) })
+    expect(calls.find((c) => c.method === 'DELETE')).toEqual({ url: '/api/qualifications/r2', method: 'DELETE', body: null })
   })
 })
 
@@ -124,6 +127,24 @@ describe('catalogue (owners)', () => {
     await act(async () => { fireEvent.click(within(cat).getAllByRole('button', { name: 'Archive' })[0]) })
     expect(calls.find((c) => c.method === 'PATCH')).toEqual({
       url: '/api/qualifications/types/fa', method: 'PATCH', body: { active: false },
+    })
+  })
+
+  it('renames a type, trimmed; the same name again changes nothing', async () => {
+    const calls = await renderIt({ ...MANAGER_DATA, can_edit_types: true })
+    const cat = screen.getByRole('region', { name: 'Qualification types' })
+    const rename = async (to) => {
+      fireEvent.click(within(cat).getAllByRole('button', { name: 'Rename' })[0])
+      const dialog = screen.getByRole('dialog')
+      expect(within(dialog).getByLabelText('New name').value).toBe('First aid')
+      fireEvent.change(within(dialog).getByLabelText('New name'), { target: { value: to } })
+      await act(async () => { fireEvent.submit(document.getElementById('rename-type')) })
+    }
+    await rename('First aid')
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+    await rename(' First aid (3 day) ')
+    expect(calls.find((c) => c.method === 'PATCH')).toEqual({
+      url: '/api/qualifications/types/fa', method: 'PATCH', body: { name: 'First aid (3 day)' },
     })
   })
 })

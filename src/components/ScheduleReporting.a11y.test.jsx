@@ -30,7 +30,7 @@ describe('ScheduleReporting accessibility (ROSTER-FIX.6b)', () => {
 
     const dialog = screen.getByRole('dialog')
     expect(dialog.getAttribute('aria-modal')).toBe('true')
-    expect(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent).toBe('Schedule Recurring Report')
+    expect(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent).toBe('Schedule a recurring report')
     expect(dialog.contains(document.activeElement)).toBe(true)
 
     // The close control has a name now, and it is not the rotated Plus.

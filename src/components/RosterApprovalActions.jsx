@@ -10,11 +10,15 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Button, ConfirmDialog, Modal } from '@/components/ui'
+import RejectReason from './requests/RejectReason'
+import { CARD_NOTE } from './approvals/card-styles'
+import { ROW_ACTIONS } from './requests/row-styles'
 import { rosterErrorMessage, approveNextStep } from '@/lib/roster-overlap-message'
 
 // ROSTER-FIX.4 — approving runs the publish overlap guard, so approve can come
 // back with `overlapping_roster`. That is a code, not copy: turn it into the
-// sentence the operator can act on rather than alerting a raw error key. The
+// sentence the operator can act on rather than showing a raw error key. The
 // wording is shared with the publish modal — only the closing instruction
 // differs, because from here the way out is to reject the draft.
 //
@@ -46,47 +50,52 @@ export function projectionChangedMessage(data) {
 
 export default function RosterApprovalActions({ rosterId, canApprove }) {
   const router = useRouter()
+  const [step, setStep] = useState(null) // null | 'approve' | 'reject'
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  // What to read after a successful approval. The page is refreshed (and this
+  // row leaves it) only once it is closed.
+  const [told, setTold] = useState(null)
+
+  function open(next) {
+    setError(null)
+    setStep(next)
+  }
 
   async function handleApprove() {
-    if (!confirm('Approve this roster? Staff will see their shifts as soon as you confirm.')) return
     setBusy(true)
+    setError(null)
     try {
       const res = await fetch(`/api/schedule/rosters/${rosterId}/approve`, { method: 'POST' })
       const data = await res.json().catch(() => ({}))
       if (!res.ok || !data.success) {
-        alert(rosterErrorMessage(data, { nextStep: approveNextStep(data), fallback: 'Approval failed' }))
+        setError(rosterErrorMessage(data, { nextStep: approveNextStep(data), fallback: 'Approval failed' }))
         return
       }
+      setStep(null)
       // BUDGETAPPROVE.1 — approval re-projects the budget. If the numbers
       // moved since the draft was submitted, say what they are now: the
       // approval stands (the approver is the budget authority), but the
       // approver should know which figure they signed.
-      if (data.projection_changed) alert(projectionChangedMessage(data))
       // ROSTER-FIX.4 — a partial success (roster approved, block tagging
       // failed) is a 200 with a warning; show it rather than a silent refresh.
-      if (data.warning) alert(data.warning)
-      router.refresh()
+      const messages = [data.projection_changed && projectionChangedMessage(data), data.warning].filter(Boolean)
+      if (messages.length) setTold(messages)
+      else router.refresh()
     } catch {
-      // ROSTER-FIX.4 — reject already had this; approve did not, so a dropped
-      // connection threw out of the handler and the operator saw only the
-      // button un-busy itself. On this screen that reads as "approved", and
-      // the roster is still sitting in the queue.
-      alert('Network error, the roster was not approved.')
+      // ROSTER-FIX.4 — on this screen a button that only un-busies itself reads
+      // as "approved" while the roster is still sitting in the queue.
+      setError('Network error, the roster was not approved.')
     } finally {
       setBusy(false)
     }
   }
 
-  // ROSTER-FIX.4 — D5: rejecting DELETES the draft, so the confirm has to
-  // say so plainly. The note is optional and goes to the manager who
-  // submitted it; cancelling the prompt still rejects (prompt() returns
-  // null), because the operator already confirmed the destructive part.
-  async function handleReject() {
-    if (!confirm('Reject this roster? The draft is deleted and the manager will be told to adjust and publish again.')) return
-    // ROSTER-FIX.6a-9 — no em dashes in operator copy (house style).
-    const note = prompt('Why? Optional, and the manager sees this.')
+  // ROSTER-FIX.4 — D5: rejecting DELETES the draft, so the panel says so
+  // plainly. The note is optional and goes to the manager who submitted it.
+  async function handleReject(note) {
     setBusy(true)
+    setError(null)
     try {
       const res = await fetch(`/api/schedule/rosters/${rosterId}/reject`, {
         method: 'POST',
@@ -95,41 +104,64 @@ export default function RosterApprovalActions({ rosterId, canApprove }) {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok || !data.success) {
-        alert(data.error || 'Rejection failed')
+        setError(data.error || 'Rejection failed')
         return
       }
+      setStep(null)
       router.refresh()
     } catch {
-      alert('Network error, the roster was not rejected.')
+      setError('Network error, the roster was not rejected.')
     } finally {
       setBusy(false)
     }
   }
 
   if (!canApprove) {
+    return <span className="text-sm text-un1t-subtle">Owner approval required</span>
+  }
+
+  if (step === 'reject') {
     return (
-      <span className="text-xs text-un1t-subtle italic">
-        Owner approval required
-      </span>
+      <RejectReason
+        id={`reject-${rosterId}`}
+        label="Why? Optional, and the manager sees this."
+        confirmLabel="Reject and delete draft"
+        danger
+        busy={busy}
+        error={error}
+        onBack={() => open(null)}
+        onConfirm={handleReject}
+      >
+        <p className={CARD_NOTE.warn}>The draft is deleted and the manager will be told to adjust and publish again.</p>
+      </RejectReason>
     )
   }
 
   return (
-    <div className="flex items-center gap-2 shrink-0">
-      <button
-        onClick={handleReject}
-        disabled={busy}
-        className="px-3 py-1.5 rounded-md text-xs font-medium border border-un1t-border text-un1t-subtle hover:text-red-700 hover:border-red-700 disabled:opacity-50"
+    <div className={ROW_ACTIONS}>
+      <Button type="button" size="sm" variant="secondary" onClick={() => open('reject')}>Reject</Button>
+      <Button type="button" size="sm" onClick={() => open('approve')}>Approve &amp; publish</Button>
+      <ConfirmDialog
+        open={step === 'approve'}
+        title="Approve this roster?"
+        confirmLabel="Approve & publish"
+        busy={busy}
+        error={error}
+        onConfirm={handleApprove}
+        onClose={() => open(null)}
       >
-        Reject
-      </button>
-      <button
-        onClick={handleApprove}
-        disabled={busy}
-        className="px-3 py-1.5 rounded-md text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50"
+        Staff will see their shifts as soon as you confirm.
+      </ConfirmDialog>
+      <Modal
+        open={Boolean(told)}
+        onClose={() => { setTold(null); router.refresh() }}
+        title="Roster approved"
+        footer={<Button type="button" onClick={() => { setTold(null); router.refresh() }}>Close</Button>}
       >
-        {busy ? 'Approving…' : 'Approve & publish'}
-      </button>
+        <div className="space-y-3 text-sm text-un1t-text">
+          {(told || []).map((m) => <p key={m} className="whitespace-pre-line">{m}</p>)}
+        </div>
+      </Modal>
     </div>
   )
 }

@@ -8,6 +8,9 @@
 // (see ContractIssueWarningBanner) instead of vanishing silently.
 
 import { useState } from 'react'
+import { Button } from '@/components/ui'
+import { CARD_NOTE } from './approvals/card-styles'
+import { TOUCH } from './contracts/look'
 
 export default function ContractResendButton({ contractId }) {
   const [busy, setBusy] = useState(false)
@@ -31,16 +34,11 @@ export default function ContractResendButton({ contractId }) {
   }
 
   return (
-    <div className="flex flex-col gap-1">
-      <button
-        type="button"
-        onClick={handleResend}
-        disabled={busy}
-        className="text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
-      >{busy ? 'Sending…' : 'Resend email'}</button>
-      {error && <p className="text-xs text-red-700">{error}</p>}
-      {result && !result.warning && <p className="text-xs text-emerald-700">Email resent.</p>}
-      {result?.warning && <p className="text-xs text-amber-700">{result.warning}</p>}
-    </div>
+    <>
+      <Button size="sm" variant="secondary" className={TOUCH} disabled={busy} onClick={handleResend}>{busy ? 'Sending…' : 'Resend email'}</Button>
+      {error && <p role="alert" className={`w-full ${CARD_NOTE.bad}`}>{error}</p>}
+      {result && !result.warning && <p role="status" className={`w-full ${CARD_NOTE.ok}`}>Email resent.</p>}
+      {result?.warning && <p role="status" className={`w-full ${CARD_NOTE.warn}`}>{result.warning}</p>}
+    </>
   )
 }

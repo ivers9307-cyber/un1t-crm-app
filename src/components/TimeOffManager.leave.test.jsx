@@ -56,7 +56,7 @@ describe('TimeOffManager — LEAVE.2', () => {
   it('a coach still sees their allowance first and no "Your allowance" section', async () => {
     mockFetch({ requests: [] })
     await act(async () => { render(<TimeOffManager user={{ ...APPROVER, role: 'staff' }} canApprove={false} />) })
-    await waitFor(() => expect(screen.getByText('Total Allowance')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Total allowance')).toBeTruthy())
     expect(screen.queryByRole('heading', { name: 'Your allowance' })).toBeNull()
   })
 
@@ -111,20 +111,20 @@ describe('TimeOffManager — LEAVE.2', () => {
     expect(posted).toHaveLength(0)
   })
 
-  it('an expired request shows EXPIRED and cannot be approved, only rejected', async () => {
+  it('an expired request shows Expired and cannot be approved, only rejected', async () => {
     mockFetch({ requests: [EXPIRED] })
     await act(async () => { render(<TimeOffManager user={APPROVER} canApprove />) })
     await waitFor(() => expect(screen.getByText('Toby Beta')).toBeTruthy())
-    expect(screen.getByText('expired')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /^Approve/ })).toBeNull()
+    expect(screen.getByText('Expired')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Approve / })).toBeNull()
     expect(screen.getByRole('button', { name: 'Reject Holiday request from Toby Beta' })).toBeTruthy()
   })
 
-  it('AVAIL.3 — a contractor gets a My availability link instead of Request Time Off', async () => {
+  it('AVAIL.3 — a contractor gets a My availability link instead of Request time off', async () => {
     mockFetch({ requests: [] })
     await act(async () => { render(<TimeOffManager user={CONTRACTOR} canApprove={false} />) })
     expect(screen.getByRole('link', { name: 'My availability' }).getAttribute('href')).toBe('/schedule/availability')
-    expect(screen.queryByRole('button', { name: /Request Time Off/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Request time off/ })).toBeNull()
   })
 
   it('an approver can record leave for a colleague; types follow that person', async () => {
@@ -139,7 +139,7 @@ describe('TimeOffManager — LEAVE.2', () => {
       onPost: (url, body) => { posted.push(body); return { success: true, data: { id: 'new', profiles: { full_name: 'Fiona FTE' } }, clashes: [] } },
     })
     await act(async () => { render(<TimeOffManager user={APPROVER} canApprove />) })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Request Time Off/ })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Request time off/ })) })
     const select = await screen.findByLabelText('For')
     // The viewer is "Myself", never listed twice.
     expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['Myself', 'Ciara Contractor', 'Fiona FTE'])
@@ -149,7 +149,7 @@ describe('TimeOffManager — LEAVE.2', () => {
     let dialog = screen.getByRole('dialog')
     expect(dialog.querySelectorAll('button[aria-pressed]')).toHaveLength(0)
     expect(dialog.textContent).toMatch(/Contractors don’t take leave, so there is nothing to record here/)
-    expect(screen.queryByRole('button', { name: 'Record Time Off' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Record time off' })).toBeNull()
 
     fireEvent.change(select, { target: { value: 'f1' } })
     dialog = screen.getByRole('dialog')
@@ -157,7 +157,7 @@ describe('TimeOffManager — LEAVE.2', () => {
     const [start, end] = dialog.querySelectorAll('input[type="date"]')
     fireEvent.change(start, { target: { value: '2026-09-17' } })
     fireEvent.change(end, { target: { value: '2026-09-17' } })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Record Time Off' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Record time off' })) })
     expect(posted).toEqual([expect.objectContaining({ type: 'sick', profile_id: 'f1', location_id: 'loc1', start_date: '2026-09-17' })])
   })
 })

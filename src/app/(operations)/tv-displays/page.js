@@ -10,6 +10,7 @@ import { redirect } from 'next/navigation'
 import { logError } from '@/lib/log'
 import { readScheduledTodayByDisplay } from '@/lib/tv-schedule'
 import { TV_DISPLAY_COLUMNS, TV_CONTENT_COLUMNS, TV_TEMPLATE_COLUMNS } from '@/lib/tv-admin'
+import { zoneOfLocation } from '@/lib/location-time'
 import TVAdmin from './TVAdmin'
 
 export const dynamic = 'force-dynamic'
@@ -22,7 +23,7 @@ export default async function TVDisplaysAdmin() {
   // old behaviour (ON for those three, OFF for staff + head_coach).
   if (!hasPermission(user, 'tv_displays')) {
     return (
-      <div className="p-6">
+      <div className="px-4 py-5 md:px-8">
         <p className="text-sm text-un1t-subtle">You don&apos;t have access to TV management.</p>
       </div>
     )
@@ -32,7 +33,7 @@ export default async function TVDisplaysAdmin() {
   if (!locationId) redirect('/')
 
   const db = createServerClient()
-  const [{ data: displays }, { data: templates }] = await Promise.all([
+  const [{ data: displays, error: displaysError }, { data: templates, error: templatesError }] = await Promise.all([
     db.from('tv_displays')
       // Named columns: the rows reach a client component (TVAdmin reads these).
       .select(`${TV_DISPLAY_COLUMNS}, tv_content(${TV_CONTENT_COLUMNS})`)
@@ -44,6 +45,10 @@ export default async function TVDisplaysAdmin() {
       .eq('location_id', locationId)
       .order('name', { ascending: true }),
   ])
+
+  // A read that failed is not an empty list: the page says so.
+  if (displaysError) logError('tv-displays', 'Could not read the TVs', { locationId, err: displaysError })
+  if (templatesError) logError('tv-displays', 'Could not read the templates', { locationId, err: templatesError })
 
   // TVDATE.1 — the same "dated image for today" the list route answers, so the
   // first paint says the same as a refresh. A read that fails is logged and the
@@ -60,6 +65,10 @@ export default async function TVDisplaysAdmin() {
       initialDisplays={initialDisplays}
       initialTemplates={templates || []}
       locationId={locationId}
+      timeZone={zoneOfLocation(user.activeLocation)}
+      displaysUnread={Boolean(displaysError)}
+      templatesUnread={Boolean(templatesError)}
+      scheduledUnread={Boolean(scheduledError)}
     />
   )
 }

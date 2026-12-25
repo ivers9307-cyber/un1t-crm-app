@@ -96,7 +96,6 @@ async function renderCalendar({ user = MANAGER, ...fetchOpts }) {
   await waitFor(() => expect(screen.queryByText(/Loading roster/)).toBeNull())
 }
 
-beforeEach(() => { vi.stubGlobal('confirm', () => true) })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('below-minimum shifts (ROSTERVIS.1)', () => {
@@ -220,7 +219,7 @@ describe('publish preview staffing list (ROSTERVIS.1)', () => {
     expect(list.textContent).toMatch(/Early/)
     expect(list.textContent).toMatch(/Consultation/)
     // Above the cost tiles, in document order.
-    const tiles = screen.getByText('Blocks in period')
+    const tiles = screen.getByText('Shifts in this period')
     expect(list.compareDocumentPosition(tiles) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // Information only: the confirm button is there and enabled.
     const publishButtons = screen.getAllByRole('button', { name: 'Publish' })
@@ -243,7 +242,7 @@ describe('publish preview clashes (COPYLEAVE.1)', () => {
   async function openPreview(impact) {
     await renderCalendar({ blocks: [SHORT_BLOCK, OK_BLOCK], impact })
     fireEvent.click(screen.getByText('Publish'))
-    await screen.findByText('Blocks in period', {}, { timeout: 5000 })
+    await screen.findByText('Shifts in this period', {}, { timeout: 5000 })
   }
 
   it('names the coach on leave and the double-booked coach, with times and the other studio', async () => {
@@ -306,7 +305,7 @@ describe('publish preview clashes (COPYLEAVE.1)', () => {
   it('sits beside the staffing list, above the cost tiles', async () => {
     await openPreview({ ...BASE, leaveClashes: [LEAVE_CLASH], doubleBookings: [], crossLocationChecked: true })
     const box = screen.getByTestId('publish-roster-clashes')
-    const tiles = screen.getByText('Blocks in period')
+    const tiles = screen.getByText('Shifts in this period')
     expect(box.compareDocumentPosition(tiles) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
@@ -538,9 +537,11 @@ describe('the roster scrolls inside its own container, not the page (ROSTERLOOK.
   // longest real range spilled out of it. 980px gives about 116px a card.
   it('week view: the grid floor is wide enough for the longest time range', async () => {
     await renderCalendar({ blocks: [OK_BLOCK] })
-    const grid = screen.getAllByTestId('day-header')[0].closest('.grid')
-    expect(grid.className).toMatch(/min-w-\[980px\]/)
-    expect(grid.parentElement.className).toMatch(/\boverflow-x-auto\b/)
+    const scroller = screen.getAllByTestId('day-header')[0].closest('.overflow-x-auto')
+    const floor = scroller.firstElementChild
+    expect(floor.className).toMatch(/\bmd:min-w-\[980px\]/)
+    // Headings and cards share it, so they stay in line.
+    expect(floor.contains(screen.getAllByTestId('shift-card')[0])).toBe(true)
   })
 
   it('month view: the same', async () => {

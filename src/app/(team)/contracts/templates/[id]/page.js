@@ -9,13 +9,19 @@
 // at all, unlike its sibling list page and /admin/contracts/[id].
 
 import { redirect, notFound } from 'next/navigation'
-import Link from 'next/link'
+import { ChevronRight } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { canManageContractsInOrg, canManageContractsSomewhere } from '@/lib/contract-gates'
 import ContractTemplateForm from '@/components/ContractTemplateForm'
 import { contractStamp } from '@/lib/contract-display-time'
 import { viewerZoneOf, templatePreviewZoneOf } from '@/lib/display-zone'
+import { logError } from '@/lib/log'
+import { PageHeader } from '@/components/ui'
+import BackLink from '@/components/BackLink'
+import LoadProblem from '@/components/LoadProblem'
+import { LIST } from '@/components/requests/row-styles'
+import { PAPER } from '@/components/contracts/look'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,7 +47,18 @@ export default async function EditTemplatePage(props) {
     .select('*')
     .eq('id', params.id)
   if (!user.isMaster) templateQuery = templateQuery.eq('organization_id', orgId)
-  const { data: template } = await templateQuery.maybeSingle()
+  const { data: template, error } = await templateQuery.maybeSingle()
+  // A malformed id (22P02) can match nothing, so it stays "not found"; any
+  // other failed read says so.
+  if (error && error.code !== '22P02') {
+    logError('contracts', 'template read failed', { id: params.id, err: error.message })
+    return (
+      <div className="max-w-3xl px-4 py-5 md:px-8">
+        <BackLink href="/contracts/templates">Templates</BackLink>
+        <LoadProblem title="This template did not load" />
+      </div>
+    )
+  }
   if (!template) notFound()
   if (!canManageContractsInOrg(user, template.organization_id)) notFound()
   // TZ.16 (D3 = A) — a template belongs to the organisation, not a studio, so
@@ -56,52 +73,50 @@ export default async function EditTemplatePage(props) {
   // check needed here: versions are keyed by template_id and this query
   // only runs after the org-scoped template read above already
   // succeeded, so a foreign template's versions are unreachable.
-  const { data: versions } = await db
+  const { data: versions, error: versionsError } = await db
     .from('contract_template_versions')
     .select('id, version, body_markdown, variables_schema, created_at, changed_by_profile:profiles!changed_by (full_name)')
     .eq('template_id', params.id)
     .order('version', { ascending: false })
+  if (versionsError) logError('contracts', 'template history read failed', { id: params.id, err: versionsError.message })
 
   return (
-    <div className="p-6 md:p-8 max-w-5xl">
-      <Link href="/contracts/templates" className="text-xs text-un1t-subtle hover:text-un1t-text">
-        ← Templates
-      </Link>
-      <h2 className="text-2xl font-bold mt-1 mb-1">{template.name}</h2>
-      <p className="text-xs text-un1t-subtle mb-6">Version {template.version}{template.active ? '' : ' · archived'}</p>
+    <div className="max-w-5xl px-4 py-5 md:px-8">
+      <BackLink href="/contracts/templates">Templates</BackLink>
+      <PageHeader title={template.name} context={<>Version {template.version}{template.active ? '' : ' · archived'}</>} />
       {/* TZ follow-up — the preview's {{today}} is a studio of the template's org's day. */}
       <ContractTemplateForm initial={template} isEdit previewZone={templatePreviewZoneOf(user, template.organization_id)} />
 
       <section className="mt-10">
-        <h3 className="text-xs uppercase tracking-wider text-un1t-subtle font-semibold mb-3">History</h3>
-        {(!versions || versions.length === 0) ? (
-          <p className="text-sm text-un1t-muted">
-            No previous versions. A snapshot is kept each time the body changes.
+        <h2 className="mb-2 text-base font-semibold text-un1t-text green:text-lg green:font-bold">History</h2>
+        {versionsError ? (
+          <LoadProblem title="The history did not load" />
+        ) : (!versions || versions.length === 0) ? (
+          <p className="text-sm text-un1t-subtle">
+            No previous versions. A snapshot is kept each time the text changes.
           </p>
         ) : (
-          <div className="border border-un1t-border rounded-lg overflow-hidden">
-            {versions.map((v, i) => (
-              <details
-                key={v.id}
-                className={i < versions.length - 1 ? 'border-b border-un1t-border' : ''}
-              >
-                <summary className="px-4 py-3 text-sm cursor-pointer hover:bg-un1t-border/30 flex items-center gap-3">
-                  <span className="text-xs uppercase tracking-wider text-un1t-muted w-10 shrink-0">v{v.version}</span>
-                  <span className="text-un1t-text flex-1">{contractStamp(v.created_at, viewerZone, viewerZone)}</span>
-                  <span className="text-xs text-un1t-subtle">{v.changed_by_profile?.full_name || 'Unknown'}</span>
+          <div className={LIST}>
+            {versions.map((v) => (
+              <details key={v.id} className="group">
+                <summary className="flex min-h-[44px] cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 px-2 py-2 text-sm hover:bg-un1t-control">
+                  <ChevronRight size={16} className="shrink-0 text-un1t-muted transition-transform group-open:rotate-90" aria-hidden="true" />
+                  <span className="font-semibold text-un1t-text">v{v.version}</span>
+                  <span className="flex-1 text-un1t-text">{contractStamp(v.created_at, viewerZone, viewerZone)}</span>
+                  <span className="text-un1t-subtle">{v.changed_by_profile?.full_name || 'Unknown'}</span>
                 </summary>
-                <div className="px-4 py-4 bg-un1t-bg/50">
-                  <pre className="whitespace-pre-wrap font-mono text-xs text-un1t-text bg-white text-gray-900 rounded-md p-4 border border-un1t-border">
+                <div className="px-2 pb-4 pt-1">
+                  <pre className={`whitespace-pre-wrap break-words font-mono text-sm ${PAPER}`}>
                     {v.body_markdown}
                   </pre>
                   {Array.isArray(v.variables_schema) && v.variables_schema.length > 0 && (
-                    <div className="mt-3">
-                      <p className="text-[10px] uppercase tracking-wider text-un1t-muted mb-1">Variables</p>
-                      <ul className="text-xs text-un1t-subtle space-y-0.5">
+                    <div className="mt-3 text-sm text-un1t-subtle">
+                      <p className="font-medium text-un1t-text">Details asked for</p>
+                      <ul className="space-y-0.5">
                         {v.variables_schema.map((variable) => (
                           <li key={variable.key}>
-                            <code className="text-[0.9em] font-mono">{'{{' + variable.key + '}}'}</code>
-                            {variable.label ? ` — ${variable.label}` : ''}
+                            <code>{'{{' + variable.key + '}}'}</code>
+                            {variable.label ? ` ${variable.label}` : ''}
                           </li>
                         ))}
                       </ul>

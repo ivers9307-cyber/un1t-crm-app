@@ -40,7 +40,7 @@ export default async function TeamHubLayout({ children }) {
   return (
     <>
       {tabs.length > 1 && (
-        <div className="px-4 pt-6 sm:px-8 print:hidden">
+        <div className="px-4 pt-4 print:hidden md:px-8 md:pt-6">
           <HubTabs tabs={tabs} />
         </div>
       )}

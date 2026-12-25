@@ -121,7 +121,8 @@ export function modalPanelClasses({ size = 'md', className } = {}) {
 }
 
 export const MODAL_OVERLAY =
-  'fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 ' +
+  // !m-0: a page's space-y-* would push the backdrop down and leave a strip uncovered.
+  'fixed inset-0 !m-0 z-50 flex items-center justify-center bg-black/40 p-4 ' +
   'green:bg-un1t-menu/50 green:max-md:items-end green:max-md:p-0'
 
 // Drawn on a phone as full-width buttons with the main one on top; callers
@@ -149,7 +150,7 @@ export const SIDE_PANEL_SIZES = Object.freeze({
 })
 
 export const SIDE_PANEL_OVERLAY =
-  'fixed inset-0 z-50 flex items-end bg-black/40 green:bg-un1t-menu/50 md:items-stretch md:justify-end'
+  'fixed inset-0 !m-0 z-50 flex items-end bg-black/40 green:bg-un1t-menu/50 md:items-stretch md:justify-end'
 
 /**
  * Bottom sheet on a phone, full-height panel on the right from `md` up.

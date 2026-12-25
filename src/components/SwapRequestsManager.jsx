@@ -1,10 +1,14 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { ArrowLeft, ArrowLeftRight, Check, X, AlertCircle } from 'lucide-react'
+import { ArrowLeftRight, AlertCircle, AlertTriangle } from 'lucide-react'
 import { MANAGER_ROLES } from '@/lib/schemas'
+import { Button, EmptyState, Loading, PageHeader, Tag } from '@/components/ui'
+import { chipClasses } from './field-classes'
+import { CARD_NOTE } from './approvals/card-styles'
+import RejectReason from './requests/RejectReason'
+import { LIST, ROW, ROW_ACTIONS, ROW_FOCUSED, ROW_WORDS } from './requests/row-styles'
 // ROSTER-FIX.6a — one failure shape and one banner across the schedule
 // screens, so no call site can quietly forget to check the response.
 import ScheduleErrorBanner from './schedule/ScheduleErrorBanner'
@@ -40,14 +44,7 @@ const STATUS_LABEL = {
   cancelled: 'Cancelled',
 }
 
-// Light-theme ramps (-700 text on a 10-20% tint) per the palette convention.
-const statusColors = {
-  pending: 'bg-yellow-500/15 text-yellow-700',
-  awaiting_approval: 'bg-blue-500/15 text-blue-700',
-  approved: 'bg-green-500/15 text-green-700',
-  rejected: 'bg-red-500/15 text-red-700',
-  cancelled: 'bg-gray-500/15 text-gray-600',
-}
+const STATUS_TONE = { pending: 'apricot', awaiting_approval: 'apricot', approved: 'mint', rejected: 'rose', cancelled: 'neutral' }
 
 function formatDate(dateStr) {
   return new Date(dateStr + 'T00:00:00').toLocaleDateString('en-IE', {
@@ -85,6 +82,10 @@ export default function SwapRequestsManager({ user }) {
   // the sentences with "Approve anyway", which re-sends with
   // confirm_conflicts. Nothing is approved until the manager says so.
   const [confirmFor, setConfirmFor] = useState(null)
+  // { id, error } while a row's reject panel is open.
+  const [rejecting, setRejecting] = useState(null)
+  // The last load failed: say so instead of an empty list or old rows.
+  const [loadFailed, setLoadFailed] = useState(false)
   const searchParams = useSearchParams()
   const focusId = searchParams.get('focus')
   const locationId = user.activeLocation?.id
@@ -104,7 +105,9 @@ export default function SwapRequestsManager({ user }) {
     try {
       const data = await readJson(`/api/schedule/swaps?location_id=${locationId}`)
       setRequests(data.data || [])
+      setLoadFailed(false)
     } catch (e) {
+      setLoadFailed(true)
       setError({ title: 'Could not load swap requests', message: e?.message || 'The request failed.', retry: true })
     } finally {
       setLoading(false)
@@ -121,7 +124,7 @@ export default function SwapRequestsManager({ user }) {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [focusId, loading, filter])
 
-  async function handleAction(id, status, note, { confirmConflicts = false } = {}) {
+  async function handleAction(id, status, note, { confirmConflicts = false, onFail } = {}) {
     if (actingId) return
     setActingId(id)
     setError(null)
@@ -130,6 +133,7 @@ export default function SwapRequestsManager({ user }) {
     // retry:false — re-running the LOAD would report success while the swap
     // sits exactly where it was.
     const title = `Could not ${verb}`
+    const fail = onFail || ((message) => setError({ title, message, retry: false }))
     try {
       const res = await fetch(`/api/schedule/swaps/${id}`, {
         method: 'PUT',
@@ -145,18 +149,15 @@ export default function SwapRequestsManager({ user }) {
         return
       }
       if (!res.ok || !data.success) {
-        setError({ title, message: data.error || 'Unknown error', retry: false })
+        fail(data.error || 'Unknown error')
         return
       }
+      setRejecting(null)
       await fetchRequests()
     } catch {
       // ROSTER-FIX.6a — a thrown fetch used to reject into a discarded
       // promise: the row un-busied and the swap looked handled.
-      setError({
-        title,
-        message: `Network error, the swap was not ${status === 'approved' ? 'approved' : status === 'rejected' ? 'rejected' : 'updated'}. Please try again.`,
-        retry: false,
-      })
+      fail(`Network error, the swap was not ${status === 'approved' ? 'approved' : status === 'rejected' ? 'rejected' : 'updated'}. Please try again.`)
     } finally {
       setActingId(null)
     }
@@ -165,29 +166,22 @@ export default function SwapRequestsManager({ user }) {
   const activeFilter = FILTERS.find(f => f.key === filter) || FILTERS[0]
   const visible = requests.filter(r => activeFilter.match(r.status))
 
-  return (
-    <div>
-      <Link href="/schedule" className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text mb-6">
-        <ArrowLeft size={16} /> Back to Schedule
-      </Link>
+  function handleReject(id, note) {
+    setRejecting({ id, error: null })
+    return handleAction(id, 'rejected', note || null, { onFail: (error) => setRejecting({ id, error }) })
+  }
 
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="text-2xl font-bold">Swap Requests</h2>
-          <p className="text-sm text-un1t-subtle mt-1">Review and manage shift swap requests</p>
-        </div>
-        <div className="flex bg-un1t-surface border border-un1t-border rounded-lg overflow-hidden text-xs">
-          {FILTERS.map(f => (
-            <button
-              key={f.key}
-              onClick={() => setFilter(f.key)}
-              className={`px-3 py-2 transition-colors ${filter === f.key ? 'bg-un1t-text text-un1t-bg' : 'text-un1t-subtle hover:text-un1t-text'}`}
-            >
+  return (
+    <div className="max-w-5xl">
+      <PageHeader title="Swap requests" context="Review and manage shift swap requests">
+        <div className="flex flex-wrap gap-2">
+          {FILTERS.map((f) => (
+            <button key={f.key} type="button" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)} className={chipClasses(filter === f.key)}>
               {f.label}
             </button>
           ))}
         </div>
-      </div>
+      </PageHeader>
 
       {error && (
         <ScheduleErrorBanner
@@ -200,198 +194,143 @@ export default function SwapRequestsManager({ user }) {
       )}
 
       {loading ? (
-        <div className="text-center py-12 text-un1t-subtle">Loading requests...</div>
+        <Loading label="Loading requests…" />
+      ) : loadFailed ? (
+        // The banner above says why, until it is dismissed.
+        !error && (
+          <EmptyState
+            tone="rose"
+            icon={<AlertTriangle size={24} />}
+            title="The swap requests did not load"
+            action={<Button type="button" variant="secondary" onClick={fetchRequests}>Try again</Button>}
+          />
+        )
       ) : visible.length === 0 ? (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg p-12 text-center">
-          <ArrowLeftRight size={40} className="mx-auto mb-4 text-un1t-subtle" />
-          <h3 className="text-lg font-semibold mb-2">No swap requests</h3>
-          <p className="text-sm text-un1t-subtle">
-            {filter === 'review' ? 'Nothing to review right now' : 'No requests match this filter'}
-          </p>
-        </div>
+        <EmptyState
+          icon={<ArrowLeftRight size={24} />}
+          title="No swap requests"
+          description={filter === 'review' ? 'Nothing to review right now' : 'No requests match this filter'}
+        />
       ) : (
-        <div className="space-y-3">
-          {visible.map(req => {
-            const reqShift = req.requester_shift
-            const reqTmpl = reqShift?.shift_templates || {}
-            const tgtShift = req.target_shift
-            const tgtTmpl = tgtShift?.shift_templates || {}
-            const canReview = isManager && REVIEW_STATES.includes(req.status)
-            const canCancelOwn = !isManager && req.requester_id === user.id && REVIEW_STATES.includes(req.status)
-            const focused = focusId && req.id === focusId
-            // ROSTER-FIX.8e — the only date a detached swap still has.
-            const postedOn = formatPostedOn(req.created_at)
-            const busy = actingId === req.id
-            const confirming = confirmFor?.id === req.id ? confirmFor : null
-
-            return (
-              <div
-                key={req.id}
-                id={`swap-${req.id}`}
-                className={`bg-un1t-surface border rounded-lg p-4 transition-colors ${focused ? 'border-un1t-text ring-1 ring-un1t-text' : 'border-un1t-border'}`}
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    {/* Requester info */}
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className="font-semibold">{req.requester?.full_name}</span>
-                      {req.target?.full_name && (
-                        <span className="text-un1t-subtle text-sm">↔ {req.target.full_name}</span>
-                      )}
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${statusColors[req.status] || 'bg-gray-500/15 text-gray-600'}`}>
-                        {STATUS_LABEL[req.status] || req.status}
-                      </span>
-                    </div>
-
-                    {/* Their shift */}
-                    {/* ROSTER-FIX.8e — a swap row now OUTLIVES the assignment it
-                        was about: mig 603 made requester_shift_id ON DELETE SET
-                        NULL so an approved drop keeps its history instead of
-                        cascading it away. Every such row reaches this card with
-                        requester_shift null, and the old markup rendered
-                        "Wants to swap:" followed by nothing at all — a blank
-                        line where the shift used to be, with no hint that this
-                        is history rather than a broken card. Say what happened
-                        and date it from the request itself, which is the one
-                        fact that survives. */}
-                    {reqShift ? (
-                      <div className="text-sm">
-                        <span className="text-un1t-subtle">Wants to swap: </span>
-                        <span className="font-medium" style={{ color: reqTmpl.color }}>
-                          {reqTmpl.name}
-                        </span>
-                        <span className="text-un1t-subtle">
-                          {' '} on {formatDate(reqShift.shift_date)} ({formatTime(reqShift.start_time_override || reqTmpl.start_time)}–{formatTime(reqShift.end_time_override || reqTmpl.end_time)})
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="text-sm text-un1t-subtle flex items-center gap-1">
-                        <AlertCircle size={12} />
-                        <span>
-                          Shift no longer on the roster
-                          {postedOn && <span> (requested {postedOn})</span>}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Target shift if specified */}
-                    {tgtShift && (
-                      <div className="text-sm mt-1">
-                        <span className="text-un1t-subtle">For: </span>
-                        <span className="font-medium">{req.target?.full_name}'s</span>
-                        <span className="font-medium" style={{ color: tgtTmpl.color }}> {tgtTmpl.name}</span>
-                        <span className="text-un1t-subtle">
-                          {' '} on {formatDate(tgtShift.shift_date)}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* ROSTER-FIX.8e — the other side of the same hole. The FK on
-                        target_shift_id has been ON DELETE SET NULL since mig 237,
-                        so a detached target usually nulls the id too and is
-                        indistinguishable from "no reciprocal shift was named".
-                        What IS detectable is an id that is still set while the
-                        embed resolved to nothing, and that used to render as
-                        silence. */}
-                    {req.target_shift_id && !tgtShift && (
-                      <div className="text-sm mt-1 text-un1t-subtle flex items-center gap-1">
-                        <AlertCircle size={12} />
-                        <span>
-                          Their shift is no longer on the roster
-                          {postedOn && <span> (requested {postedOn})</span>}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* ROSTER-FIX.8e — only when no reciprocal shift was ever
-                        named. A row whose target_shift_id is still set but did
-                        not resolve is covered above, and calling that a drop
-                        request would be a plain misstatement of what the coach
-                        asked for. */}
-                    {!tgtShift && !req.target_shift_id && (
-                      <div className="text-sm mt-1 text-un1t-subtle flex items-center gap-1">
-                        <AlertCircle size={12} /> Requesting to drop this shift (no swap)
-                      </div>
-                    )}
-
-                    {req.reason && (
-                      <div className="text-xs text-un1t-muted mt-2 italic">"{req.reason}"</div>
-                    )}
-
-                    {req.review_note && (
-                      <div className="text-xs text-un1t-subtle mt-1">Manager note: {req.review_note}</div>
-                    )}
-
-                    {/* SWAPS.2 — the confirm step for a conflicting approval. */}
-                    {canReview && confirming && (
-                      <div role="alert" className="mt-3 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-800">
-                        <div className="flex items-center gap-1 font-medium">
-                          <AlertCircle size={14} /> Check before approving
-                        </div>
-                        <ul className="mt-1 list-disc pl-5 space-y-0.5">
-                          {confirming.messages.map((m, i) => <li key={i}>{m}</li>)}
-                        </ul>
-                        <div className="mt-2 flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleAction(req.id, 'approved', undefined, { confirmConflicts: true })}
-                            className="px-3 py-1.5 rounded-md bg-amber-500/20 text-amber-800 hover:bg-amber-500/30 text-xs font-medium transition-colors disabled:opacity-50"
-                          >
-                            Approve anyway
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => setConfirmFor(null)}
-                            className="px-3 py-1.5 rounded-md text-un1t-subtle hover:text-un1t-text text-xs transition-colors disabled:opacity-50"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  {canReview && (
-                    <div className="flex items-center gap-2 ml-4">
-                      <button
-                        disabled={busy}
-                        onClick={() => handleAction(req.id, 'approved')}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-md bg-green-500/20 text-green-700 hover:bg-green-500/30 text-xs transition-colors disabled:opacity-50"
-                      >
-                        <Check size={14} /> Approve
-                      </button>
-                      <button
-                        disabled={busy}
-                        onClick={() => {
-                          const note = prompt('Reason for rejection (optional):')
-                          handleAction(req.id, 'rejected', note)
-                        }}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-md bg-red-500/20 text-red-700 hover:bg-red-500/30 text-xs transition-colors disabled:opacity-50"
-                      >
-                        <X size={14} /> Reject
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Staff can cancel their own non-terminal requests */}
-                  {canCancelOwn && (
-                    <button
-                      disabled={busy}
-                      onClick={() => handleAction(req.id, 'cancelled')}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-md bg-gray-500/20 text-gray-600 hover:bg-gray-500/30 text-xs transition-colors ml-4 disabled:opacity-50"
-                    >
-                      <X size={14} /> Cancel
-                    </button>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
+        <ul className={LIST}>
+          {visible.map((req) => (
+            <SwapRow
+              key={req.id}
+              req={req}
+              canReview={isManager && REVIEW_STATES.includes(req.status)}
+              canCancelOwn={!isManager && req.requester_id === user.id && REVIEW_STATES.includes(req.status)}
+              focused={Boolean(focusId) && req.id === focusId}
+              busy={actingId === req.id}
+              confirming={confirmFor?.id === req.id ? confirmFor : null}
+              rejecting={rejecting?.id === req.id ? rejecting : null}
+              onApprove={() => handleAction(req.id, 'approved')}
+              onApproveAnyway={() => handleAction(req.id, 'approved', undefined, { confirmConflicts: true })}
+              onConfirmClose={() => setConfirmFor(null)}
+              onRejectOpen={() => { setConfirmFor(null); setRejecting({ id: req.id, error: null }) }}
+              onRejectClose={() => setRejecting(null)}
+              onReject={(note) => handleReject(req.id, note)}
+              onCancel={() => handleAction(req.id, 'cancelled')}
+            />
+          ))}
+        </ul>
       )}
     </div>
+  )
+}
+
+const Aside = ({ children }) => (
+  <div className="flex items-start gap-1.5 text-sm text-un1t-subtle">
+    <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+    <span>{children}</span>
+  </div>
+)
+
+function SwapRow({
+  req, canReview, canCancelOwn, focused, busy, confirming, rejecting,
+  onApprove, onApproveAnyway, onConfirmClose, onRejectOpen, onRejectClose, onReject, onCancel,
+}) {
+  const reqShift = req.requester_shift
+  const reqTmpl = reqShift?.shift_templates || {}
+  const tgtShift = req.target_shift
+  // ROSTER-FIX.8e — the only date a detached swap still has.
+  const postedOn = formatPostedOn(req.created_at)
+
+  return (
+    <li id={`swap-${req.id}`} className={`${ROW} ${focused ? ROW_FOCUSED : ''}`}>
+      <div className={ROW_WORDS}>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-base font-semibold text-un1t-text">{req.requester?.full_name}</span>
+          {req.target?.full_name && <span className="text-sm text-un1t-subtle">↔ {req.target.full_name}</span>}
+          <Tag tone={STATUS_TONE[req.status] || 'neutral'}>{STATUS_LABEL[req.status] || req.status}</Tag>
+        </div>
+
+        {/* ROSTER-FIX.8e — a swap row OUTLIVES the assignment it was about: mig
+            603 made requester_shift_id ON DELETE SET NULL so an approved drop
+            keeps its history. Such a row arrives with requester_shift null: say
+            what happened and date it from the request itself. */}
+        {reqShift ? (
+          <div className="text-sm">
+            <span className="text-un1t-subtle">Wants to swap: </span>
+            <span className="font-medium">{reqTmpl.name}</span>
+            <span className="text-un1t-subtle">
+              {' '}on {formatDate(reqShift.shift_date)} ({formatTime(reqShift.start_time_override || reqTmpl.start_time)}–{formatTime(reqShift.end_time_override || reqTmpl.end_time)})
+            </span>
+          </div>
+        ) : (
+          <Aside>Shift no longer on the roster{postedOn && <span> (requested {postedOn})</span>}</Aside>
+        )}
+
+        {tgtShift && (
+          <div className="text-sm">
+            <span className="text-un1t-subtle">For: </span>
+            <span className="font-medium">{req.target?.full_name}&apos;s {tgtShift.shift_templates?.name}</span>
+            <span className="text-un1t-subtle"> on {formatDate(tgtShift.shift_date)}</span>
+          </div>
+        )}
+
+        {/* ROSTER-FIX.8e — the other side of the same hole: an id that is still
+            set while the embed resolved to nothing. A detached target usually
+            nulls the id too, and then reads as "no swap" below. */}
+        {req.target_shift_id && !tgtShift && (
+          <Aside>Their shift is no longer on the roster{postedOn && <span> (requested {postedOn})</span>}</Aside>
+        )}
+
+        {/* Only when no reciprocal shift was ever named. */}
+        {!tgtShift && !req.target_shift_id && <Aside>Requesting to drop this shift (no swap)</Aside>}
+
+        {req.reason && <div className="break-words text-sm text-un1t-subtle">&ldquo;{req.reason}&rdquo;</div>}
+        {req.review_note && <div className="break-words text-sm text-un1t-subtle">Manager note: {req.review_note}</div>}
+
+        {/* SWAPS.2 — the confirm step for a conflicting approval. */}
+        {canReview && confirming && (
+          <div role="alert" className={CARD_NOTE.warn}>
+            <div className="flex items-center gap-1.5 font-semibold">
+              <AlertCircle size={14} aria-hidden="true" /> Check before approving
+            </div>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              {confirming.messages.map((m, i) => <li key={i}>{m}</li>)}
+            </ul>
+            <div className="mb-1 mt-3 flex flex-wrap gap-2 max-md:[&>button]:min-h-[44px]">
+              <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onConfirmClose}>Cancel</Button>
+              <Button type="button" size="sm" disabled={busy} onClick={onApproveAnyway}>Approve anyway</Button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {canReview && rejecting ? (
+        <RejectReason id={`reject-${req.id}`} busy={busy} error={rejecting.error} onBack={onRejectClose} onConfirm={onReject} />
+      ) : canReview && !confirming ? (
+        <div className={ROW_ACTIONS}>
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onRejectOpen}>Reject</Button>
+          <Button type="button" size="sm" disabled={busy} onClick={onApprove}>Approve</Button>
+        </div>
+      ) : canCancelOwn && (
+        // Staff can cancel their own request while it is still open.
+        <div className={ROW_ACTIONS}>
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onCancel}>Cancel</Button>
+        </div>
+      )}
+    </li>
   )
 }

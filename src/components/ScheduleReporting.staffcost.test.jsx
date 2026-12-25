@@ -30,7 +30,7 @@ function headers() {
 describe('StaffCostTable', () => {
   it('reads the current fields and shows regular and overtime columns', () => {
     render(<StaffCostTable rows={CURRENT_ROWS} />)
-    expect(headers()).toEqual(['Staff Member', 'Role', 'Type', 'Rate (€/hr)', 'OT Rate (€/hr)', 'Regular Hours', 'Overtime Hours', 'Total Hours', 'Total Cost'])
+    expect(headers()).toEqual(['Staff member', 'Role', 'Type', 'Rate (€/hr)', 'OT rate (€/hr)', 'Regular hours', 'Overtime hours', 'Total hours', 'Total cost'])
     expect(cellsOf('Anna')).toEqual(['Anna', 'head_coach', 'FTE', '€23.08', '€30.00', '40', '4.5', '44.5', '€1,058.20'])
     // No overtime premium → a dash, not €0.00.
     expect(cellsOf('Cara')).toEqual(['Cara', 'staff', 'Contractor', '€25.00', '—', '6', '0', '6', '€150.00'])
@@ -38,7 +38,7 @@ describe('StaffCostTable', () => {
 
   it('still renders an old stored report from hourly_rate / total_hours', () => {
     render(<StaffCostTable rows={LEGACY_ROWS} />)
-    expect(headers()).toEqual(['Staff Member', 'Role', 'Type', 'Rate (€/hr)', 'Total Hours', 'Total Cost'])
+    expect(headers()).toEqual(['Staff member', 'Role', 'Type', 'Rate (€/hr)', 'Total hours', 'Total cost'])
     expect(cellsOf('Ben')).toEqual(['Ben', 'staff', 'Contractor', '€25.00', '12', '€300.00'])
   })
 

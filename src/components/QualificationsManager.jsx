@@ -10,25 +10,23 @@
 // against the server's Dublin `today`, so the browser's clock never decides.
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Plus, Pencil } from 'lucide-react'
-import Modal from '@/components/ui/Modal'
+import { Award, Plus, Pencil } from 'lucide-react'
+import { Button, EmptyState, Field, Loading, Modal, Tag } from '@/components/ui'
+import { INPUT as INPUT_BASE } from './field-classes'
+import { CARD_NOTE } from './approvals/card-styles'
+import FormSection from './FormSection'
+import { useAsk } from './use-ask'
 import ScheduleErrorBanner from './schedule/ScheduleErrorBanner'
 import { readJson } from './schedule/useScheduleData'
 import {
   qualificationStatus, qualificationStatusLabel, personNeedsAttention, QUALIFICATION_EXPIRY_WINDOW_DAYS,
 } from '@shared/qualifications'
 
-// Status chips: bg-<c>-500/10 text-<c>-700 (the light-theme recipe, check:guardrails).
-const CHIP = {
-  valid: 'bg-emerald-500/10 text-emerald-700',
-  expiring: 'bg-amber-500/10 text-amber-700',
-  expired: 'bg-red-500/10 text-red-700',
-  missing: 'bg-slate-500/10 text-slate-700',
-  unknown: 'bg-slate-500/10 text-slate-700',
-}
+const TONE = { valid: 'mint', expiring: 'apricot', expired: 'rose', missing: 'neutral', unknown: 'neutral' }
 const WORD = { valid: 'Valid', expiring: 'Expiring', expired: 'Expired', missing: 'Not on record', unknown: 'Check' }
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
-const INPUT = 'mt-1 w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text'
+const INPUT = `w-full ${INPUT_BASE}`
+const CHECK = 'flex min-h-[44px] items-center gap-2 text-sm text-un1t-text md:min-h-0'
 
 // One row per active type, then any record of an archived type.
 function rowsFor(person, types) {
@@ -82,17 +80,17 @@ export default function QualificationsManager({ locationId }) {
   }, [load])
 
   if (!locationId) return <p className="text-sm text-un1t-subtle">Choose a studio first.</p>
-  if (loading && !data) return <p className="text-sm text-un1t-subtle">Loading qualifications…</p>
+  if (loading && !data) return <Loading label="Loading qualifications…" />
   if (!data) return <ScheduleErrorBanner title="Could not load qualifications" message={error} onRetry={load} />
 
   return (
     <div className="space-y-4">
       {error && <ScheduleErrorBanner title="Something went wrong" message={error} onDismiss={() => setError(null)} />}
-      {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
+      {notice && <p role="status" className={CARD_NOTE.ok}>{notice}</p>}
 
       {isManager ? (
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={attentionOnly} onChange={(e) => setAttentionOnly(e.target.checked)} />
+        <label className={CHECK}>
+          <input type="checkbox" className="h-4 w-4 shrink-0 accent-un1t-accent" checked={attentionOnly} onChange={(e) => setAttentionOnly(e.target.checked)} />
           Only people with something expired or expiring in the next {QUALIFICATION_EXPIRY_WINDOW_DAYS} days
         </label>
       ) : (
@@ -100,34 +98,34 @@ export default function QualificationsManager({ locationId }) {
       )}
 
       {people.length === 0 && (
-        <p className="text-sm text-un1t-subtle">{attentionOnly ? 'Nothing expired or expiring.' : 'Nobody here yet.'}</p>
+        <EmptyState icon={<Award size={24} />} title={attentionOnly ? 'Nothing expired or expiring.' : 'Nobody here yet.'} />
       )}
 
       {people.map((p) => (
-        <section key={p.profile_id} aria-label={p.full_name || 'Unnamed'} className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-          {isManager && <h3 className="font-semibold mb-2">{p.full_name || 'Unnamed'}</h3>}
-          <ul className="divide-y divide-un1t-border">
+        <section key={p.profile_id} aria-label={p.full_name || 'Unnamed'} className="pt-2">
+          {isManager && <h2 className="mb-2 text-base font-semibold text-un1t-text">{p.full_name || 'Unnamed'}</h2>}
+          <ul className="divide-y divide-un1t-border border-y border-un1t-border">
             {rowsFor(p, types).map(({ type, record }) => {
               const status = qualificationStatus(record, today) ?? 'unknown'
               return (
                 <li key={type.id} className="flex items-center justify-between gap-3 py-2">
                   <div className="min-w-0">
-                    <div className="text-sm">{type.name}{type.active === false ? ' (archived)' : ''}</div>
-                    <div className="text-xs text-un1t-subtle">
+                    <div className="text-sm font-medium text-un1t-text">{type.name}{type.active === false ? ' (archived)' : ''}</div>
+                    <div className="break-words text-sm text-un1t-subtle">
                       {qualificationStatusLabel(record, today)}{record?.note ? ` · ${record.note}` : ''}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${CHIP[status]}`}>{WORD[status]}</span>
+                    <Tag tone={TONE[status]}>{WORD[status]}</Tag>
                     {isManager && (
-                      <button
+                      <Button
                         type="button"
+                        variant="secondary"
+                        size="icon"
+                        icon={record ? Pencil : Plus}
                         onClick={() => { setNotice(null); setEditing({ person: p, type, record }) }}
                         aria-label={`${record ? 'Edit' : 'Add'} ${type.name} for ${p.full_name || 'this person'}`}
-                        className="p-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text"
-                      >
-                        {record ? <Pencil size={14} /> : <Plus size={14} />}
-                      </button>
+                      />
                     )}
                   </div>
                 </li>
@@ -152,6 +150,7 @@ function RecordModal({ person, type, record, onClose, onDone }) {
   const [note, setNote] = useState(record?.note || '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [ask, askDialog] = useAsk()
   const who = person.full_name || 'this person'
   const canSave = !busy && (noExpiry || !!expiresOn)
 
@@ -176,7 +175,8 @@ function RecordModal({ person, type, record, onClose, onDone }) {
   }
 
   async function remove() {
-    if (!record || !window.confirm(`Delete ${type.name} for ${who}? This cannot be undone.`)) return
+    if (!record) return
+    if (!(await ask({ title: `Delete ${type.name} for ${who}?`, body: 'This cannot be undone.', confirmLabel: 'Delete it', cancelLabel: 'Keep it', danger: true }))) return
     setBusy(true)
     setError(null)
     try {
@@ -197,46 +197,40 @@ function RecordModal({ person, type, record, onClose, onDone }) {
       footer={(
         <>
           {record && (
-            <button type="button" onClick={remove} disabled={busy} className="mr-auto text-sm text-red-700 disabled:opacity-50">Delete</button>
+            <Button type="button" variant="danger" onClick={remove} disabled={busy} className="mr-auto">Delete</Button>
           )}
-          <button type="button" onClick={onClose} className="text-sm px-3 py-2">Cancel</button>
-          <button
-            type="button"
-            onClick={save}
-            disabled={!canSave}
-            className="text-sm px-3 py-2 rounded-md bg-un1t-text text-un1t-bg disabled:opacity-50"
-          >
-            Save
-          </button>
+          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="button" onClick={save} disabled={!canSave}>Save</Button>
         </>
       )}
     >
       <div className="space-y-3">
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <label className="block text-xs text-un1t-subtle">
-          Issued on (optional)
-          <input type="date" value={issuedOn} onChange={(e) => setIssuedOn(e.target.value)} className={INPUT} />
-        </label>
-        <label className="block text-xs text-un1t-subtle">
-          Expires on
-          <input type="date" value={expiresOn} disabled={noExpiry} onChange={(e) => setExpiresOn(e.target.value)} className={INPUT} />
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={noExpiry} onChange={(e) => setNoExpiry(e.target.checked)} />
+        {error && <p role="alert" className={CARD_NOTE.bad}>{error}</p>}
+        <Field id="qualification-issued" label="Issued on (optional)">
+          {(p) => <input {...p} type="date" value={issuedOn} onChange={(e) => setIssuedOn(e.target.value)} className={INPUT} />}
+        </Field>
+        <Field id="qualification-expires" label="Expires on">
+          {(p) => <input {...p} type="date" value={expiresOn} disabled={noExpiry} onChange={(e) => setExpiresOn(e.target.value)} className={INPUT} />}
+        </Field>
+        <label className={CHECK}>
+          <input type="checkbox" className="h-4 w-4 shrink-0 accent-un1t-accent" checked={noExpiry} onChange={(e) => setNoExpiry(e.target.checked)} />
           Does not expire
         </label>
-        <label className="block text-xs text-un1t-subtle">
-          Note (optional)
-          <textarea
-            value={note}
-            maxLength={300}
-            rows={2}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="e.g. the certificate number or who issued it"
-            className={INPUT}
-          />
-        </label>
+        <Field id="qualification-note" label="Note (optional)">
+          {(p) => (
+            <textarea
+              {...p}
+              value={note}
+              maxLength={300}
+              rows={2}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="e.g. the certificate number or who issued it"
+              className={INPUT}
+            />
+          )}
+        </Field>
       </div>
+      {askDialog}
     </Modal>
   )
 }
@@ -244,22 +238,24 @@ function RecordModal({ person, type, record, onClose, onDone }) {
 function TypesCatalogue({ types, locationId, onChanged, onError }) {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  // { type, next, error } while a type is being renamed.
+  const [renaming, setRenaming] = useState(null)
 
-  async function run(work, message) {
+  async function run(work, message, onFail = onError) {
     setBusy(true)
     try {
       await work()
       onChanged(message)
     } catch (e) {
-      onError(e?.message || 'Could not change the list')
+      onFail(e?.message || 'Could not change the list')
     } finally {
       setBusy(false)
     }
   }
 
-  const patch = (t, body, message) => run(() => readJson(`/api/qualifications/types/${t.id}`, {
+  const patch = (t, body, message, onFail) => run(() => readJson(`/api/qualifications/types/${t.id}`, {
     method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(body),
-  }), message)
+  }), message, onFail)
 
   function add() {
     const clean = name.trim()
@@ -272,54 +268,83 @@ function TypesCatalogue({ types, locationId, onChanged, onError }) {
     }, `${clean} added.`)
   }
 
-  function rename(t) {
-    const next = window.prompt('New name', t.name)?.trim()
-    if (next && next !== t.name) patch(t, { name: next }, `Renamed to ${next}.`)
+  async function rename(e) {
+    e.preventDefault()
+    const { type, next } = renaming
+    const clean = next.trim()
+    if (!clean) return
+    if (clean !== type.name) {
+      let failed = null
+      await patch(type, { name: clean }, `Renamed to ${clean}.`, (message) => { failed = message })
+      if (failed) { setRenaming({ type, next, error: failed }); return }
+    }
+    setRenaming(null)
   }
 
   return (
-    <section aria-label="Qualification types" className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-      <h3 className="font-semibold mb-1">Qualification types</h3>
-      <p className="text-xs text-un1t-subtle mb-3">
-        Shared by every studio in your organisation. Archiving a type hides it from new records, the weekly summary and
-        the coach picker, and keeps what is already recorded.
-      </p>
-      <ul className="divide-y divide-un1t-border mb-3">
-        {types.map((t) => (
-          <li key={t.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-            <span>{t.name}{t.active === false ? ' (archived)' : ''}</span>
-            <span className="flex gap-3">
-              <button type="button" disabled={busy} onClick={() => rename(t)} className="text-xs text-un1t-subtle hover:text-un1t-text">Rename</button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => patch(t, { active: t.active === false }, t.active === false ? `${t.name} restored.` : `${t.name} archived.`)}
-                className="text-xs text-un1t-subtle hover:text-un1t-text"
-              >
-                {t.active === false ? 'Restore' : 'Archive'}
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <div className="flex gap-2">
-        <input
-          aria-label="New qualification type"
-          value={name}
-          maxLength={60}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Manual handling"
-          className="flex-1 bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-        />
-        <button
-          type="button"
-          disabled={busy || !name.trim()}
-          onClick={add}
-          className="text-sm px-3 py-2 rounded-md bg-un1t-text text-un1t-bg disabled:opacity-50"
-        >
-          Add
-        </button>
-      </div>
-    </section>
+    <div role="region" aria-label="Qualification types" className="pt-4">
+      <FormSection
+        title="Qualification types"
+        hint="Shared by every studio in your organisation. Archiving a type hides it from new records, the weekly summary and the coach picker, and keeps what is already recorded."
+      >
+        <ul className="divide-y divide-un1t-border">
+          {types.map((t) => (
+            <li key={t.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+              <span>{t.name}{t.active === false ? ' (archived)' : ''}</span>
+              <span className="flex shrink-0 gap-2">
+                <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setRenaming({ type: t, next: t.name, error: null })}>Rename</Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => patch(t, { active: t.active === false }, t.active === false ? `${t.name} restored.` : `${t.name} archived.`)}
+                >
+                  {t.active === false ? 'Restore' : 'Archive'}
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className="flex gap-2">
+          <input
+            aria-label="New qualification type"
+            value={name}
+            maxLength={60}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Manual handling"
+            className={`flex-1 ${INPUT_BASE}`}
+          />
+          <Button type="button" variant="secondary" disabled={busy || !name.trim()} onClick={add}>Add</Button>
+        </div>
+      </FormSection>
+      <Modal
+        open={Boolean(renaming)}
+        onClose={() => setRenaming(null)}
+        title="Rename this type"
+        size="sm"
+        footer={(
+          <>
+            <Button type="button" variant="secondary" onClick={() => setRenaming(null)}>Cancel</Button>
+            <Button type="submit" form="rename-type" loading={busy} disabled={!renaming?.next.trim()}>Rename</Button>
+          </>
+        )}
+      >
+        <form id="rename-type" onSubmit={rename}>
+          <Field id="qualification-type-name" label="New name" error={renaming?.error}>
+            {(p) => (
+              <input
+                {...p}
+                value={renaming?.next ?? ''}
+                maxLength={60}
+                autoFocus
+                onChange={(e) => setRenaming((r) => ({ ...r, next: e.target.value }))}
+                className={INPUT}
+              />
+            )}
+          </Field>
+        </form>
+      </Modal>
+    </div>
   )
 }

@@ -82,7 +82,7 @@ describe('RosterGrid', () => {
     render(<RosterGrid model={model()} onOpenBlock={vi.fn()} />)
     const balance = within(rowEl('p-over')).getByTestId('grid-balance')
     expect(shown(balance).textContent).toBe('−30m')
-    expect(shown(balance).className).toMatch(/text-amber-700/)
+    expect(shown(balance).className).toMatch(/text-tone-apricot-ink/)
     expect(balance.querySelector('.sr-only').textContent).toBe('30m over contract')
     const jordan = rowEl('p-con')
     expect(within(jordan).getByTestId('grid-contract').textContent).toBe('—')
@@ -115,7 +115,7 @@ describe('RosterGrid', () => {
     expect(unavailable.getAttribute('title')).toBe('Mondays, 10am–11am')
     // Not an admin shift's slate surface (AVAIL.1b's reason): dashed, like the Days view's bar.
     expect(unavailable.className).toMatch(/\bborder-dashed\b/)
-    expect(unavailable.className).not.toMatch(/bg-slate/)
+    expect(unavailable.className).not.toMatch(/bg-(tone|un1t)/)
     expect(within(rowEl('p-emp')).getByRole('button', { name: /9am–12pm/ }).textContent).toMatch(/Unavailable$/)
   })
 

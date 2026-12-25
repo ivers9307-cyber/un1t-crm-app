@@ -77,7 +77,7 @@ export default async function OperationsHubLayout({ children }) {
   return (
     <>
       {tabs.length > 1 && (
-        <div className="px-8 pt-6 print:hidden">
+        <div className="px-4 pt-4 print:hidden md:px-8 md:pt-6">
           <HubTabs tabs={tabs} />
         </div>
       )}

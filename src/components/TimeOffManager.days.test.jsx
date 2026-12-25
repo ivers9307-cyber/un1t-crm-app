@@ -64,7 +64,7 @@ const later = (ms, body) => new Promise((resolve) => setTimeout(() => resolve(js
 async function openForm(user = COACH, props = {}) {
   await act(async () => { render(<TimeOffManager user={user} canApprove={false} {...props} />) })
   await advance(0)
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Request Time Off/ })) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Request time off/ })) })
   await advance(0)
   const dialog = screen.getByRole('dialog')
   const [start, end] = dialog.querySelectorAll('input[type="date"]')
@@ -106,7 +106,7 @@ describe('TimeOffManager — LEAVEDAYS.1, the form shows what the server will ch
     await setDate(end, '2026-10-30')
     await advance(DEBOUNCE)
     expect(dialog.textContent).toContain('4 days requested')
-    expect(screen.getByText('(exceeds balance)').className).toContain('text-red-700')
+    expect(screen.getByText('(exceeds balance)').className).toContain('text-un1t-danger')
   })
 
   it('debounces: a burst of date changes asks once, for the last range', async () => {
@@ -318,7 +318,7 @@ describe('TimeOffManager — LEAVEDAYS.1, the form shows what the server will ch
     await setDate(start, '2026-10-26')
     await setDate(end, '2026-10-30')
     await advance(DEBOUNCE)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Submit Request' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Submit request' })) })
     await advance(0)
     expect(posted).toEqual([{ type: 'holiday', start_date: '2026-10-26', end_date: '2026-10-30', reason: null, location_id: 'loc1' }])
   })
@@ -328,7 +328,7 @@ describe('TimeOffManager — LEAVEDAYS.1, the form shows what the server will ch
     const { start } = await openForm()
     await setDate(start, '2026-10-26')
     await advance(DEBOUNCE)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Submit Request' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Submit request' })) })
     await advance(0)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(previews[0].signal.aborted).toBe(true)
