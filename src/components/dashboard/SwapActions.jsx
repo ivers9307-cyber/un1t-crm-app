@@ -107,7 +107,7 @@ export default function SwapActions({ locationId }) {
           {error && <Notice tone="rose" role="alert">{error}</Notice>}
           {notice && (
             <div role="status" className="rounded-xl bg-tone-apricot px-4 py-3 text-sm text-tone-apricot-ink">
-              <div className="font-semibold">Sent to your manager. Heads up:</div>
+              <div className="font-medium">Sent to your manager. Heads up:</div>
               {notice.map((m, i) => <div key={i}>{m}</div>)}
             </div>
           )}
