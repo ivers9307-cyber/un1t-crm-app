@@ -45,9 +45,10 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(nav.search),
 }))
 // Not under test here and it renders its own money panels; keep the DOM small.
-vi.mock('./RosterSummaryPanel', () => ({ default: () => null }))
+vi.mock('./RosterSummaryPanel', () => ({ default: ({ rosterMissing }) => (rosterMissing ? 'hours not known' : null) }))
 
 import ScheduleCalendar from './ScheduleCalendar.jsx'
+import { answerQuestion, questionOpen } from '../../tests/helpers/rota-question.js'
 
 const user = {
   id: 'u1',
@@ -207,6 +208,24 @@ describe('ScheduleCalendar load failures (ROSTER-FIX.6a)', () => {
     expect(global.fetch).toHaveBeenCalled()
   })
 
+  it('never reads as an empty rota, even once the banner is dismissed', async () => {
+    global.fetch = vi.fn(async (url) =>
+      url.includes('/schedule/blocks')
+        ? { ok: false, status: 500, json: async () => ({ error: 'Not your location' }) }
+        : okResponse({ data: [] })
+    )
+    render(<ScheduleCalendar user={user} />)
+    await waitFor(() => expect(screen.getByText('Not your location')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /Dismiss/ }))
+    await waitFor(() => expect(screen.queryByText('Not your location')).toBeNull())
+    expect(screen.getAllByText('Shifts not loaded')).toHaveLength(7)
+    expect(screen.queryByText('No shifts')).toBeNull()
+    expect(document.body.textContent).toMatch(/hours not known/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Month' }))
+    await waitFor(() => expect(screen.getByText(/The shifts for this month are not loaded/)).toBeTruthy())
+  })
+
   it('does not render the banner on a healthy load', async () => {
     render(<ScheduleCalendar user={user} />)
     await waitFor(() => expect(screen.queryByText(/Loading roster/)).toBeNull())
@@ -220,7 +239,6 @@ describe('per-period unpublished-changes guard (ROSTER-FIX.6a)', () => {
   // the warning A still deserved. It is now keyed by the visible period.
   let rerender
   async function renderWithDirtyWeek() {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     ;({ rerender } = render(<ScheduleCalendar user={user} />))
     await waitFor(() => expect(screen.queryByText(/Loading roster/)).toBeNull())
     // Copy last week is a real mutation, so it marks the visible week dirty.
@@ -236,11 +254,8 @@ describe('per-period unpublished-changes guard (ROSTER-FIX.6a)', () => {
 
   it('warns when leaving with the dirty week on screen', async () => {
     await renderWithDirtyWeek()
-    window.confirm.mockClear()
     fireEvent.click(moreItem('Time off'))
-    await waitFor(() => expect(window.confirm).toHaveBeenCalledWith(
-      expect.stringContaining('unpublished roster changes')
-    ))
+    expect(await answerQuestion(false)).toContain('unpublished roster changes')
   })
 
   it('stays quiet once the operator moves to a different, clean period', async () => {
@@ -250,9 +265,8 @@ describe('per-period unpublished-changes guard (ROSTER-FIX.6a)', () => {
     // the arrows get their aria-labels in 6b.
     fireEvent.click(screen.getByText('Today'))
     await waitFor(() => expect(screen.queryByText(/Loading roster/)).toBeNull())
-    window.confirm.mockClear()
     fireEvent.click(moreItem('Time off'))
-    expect(window.confirm).not.toHaveBeenCalled()
+    expect(questionOpen()).toBeNull()
   })
 
   // ROSTER-FIX.6a-7 — the per-period rewrite matched keys EXACTLY, so this
@@ -263,11 +277,8 @@ describe('per-period unpublished-changes guard (ROSTER-FIX.6a)', () => {
     await renderWithDirtyWeek()
     fireEvent.click(screen.getByText('Month'))
     await waitFor(() => expect(screen.queryByText(/Loading roster/)).toBeNull())
-    window.confirm.mockClear()
     fireEvent.click(moreItem('Time off'))
-    await waitFor(() => expect(window.confirm).toHaveBeenCalledWith(
-      expect.stringContaining('unpublished roster changes')
-    ))
+    expect(await answerQuestion(false)).toContain('unpublished roster changes')
   })
 
   it('still warns after switching back from Month to Week', async () => {
@@ -276,11 +287,8 @@ describe('per-period unpublished-changes guard (ROSTER-FIX.6a)', () => {
     await waitFor(() => expect(screen.queryByText(/Loading roster/)).toBeNull())
     fireEvent.click(screen.getByText('Week'))
     await waitFor(() => expect(screen.queryByText(/Loading roster/)).toBeNull())
-    window.confirm.mockClear()
     fireEvent.click(moreItem('Time off'))
-    await waitFor(() => expect(window.confirm).toHaveBeenCalledWith(
-      expect.stringContaining('unpublished roster changes')
-    ))
+    expect(await answerQuestion(false)).toContain('unpublished roster changes')
   })
 
   // A publish clears only what it FULLY covered (clearDirtyPeriodsCoveredBy);
@@ -302,7 +310,7 @@ describe('per-period unpublished-changes guard (ROSTER-FIX.6a)', () => {
     // only renders once that lands, and carries the same label as the toolbar
     // button that opened it, so wait for the preview and take the last match.
     await screen.findByText('Publish roster', {}, { timeout: 5000 })
-    await waitFor(() => expect(screen.getByText('Blocks in period')).toBeTruthy(), { timeout: 5000 })
+    await waitFor(() => expect(screen.getByText('Shifts in this period')).toBeTruthy(), { timeout: 5000 })
     const buttons = screen.getAllByText('Publish')
     const blockLoads = () => global.fetch.mock.calls
       .filter(([url]) => String(url).includes('/schedule/blocks')).length
@@ -330,9 +338,8 @@ describe('per-period unpublished-changes guard (ROSTER-FIX.6a)', () => {
     await waitFor(() => expect(blockLoads()).toBeGreaterThan(loadsBeforePublish), { timeout: 5000 })
     await act(async () => {})
 
-    window.confirm.mockClear()
     fireEvent.click(moreItem('Time off'))
-    expect(window.confirm).not.toHaveBeenCalled()
+    expect(questionOpen()).toBeNull()
   })
 
   // Switching location swaps the roster out from under the guard, so the old
@@ -341,9 +348,8 @@ describe('per-period unpublished-changes guard (ROSTER-FIX.6a)', () => {
     await renderWithDirtyWeek()
     rerender(<ScheduleCalendar user={{ ...user, activeLocation: { id: 'loc2', name: 'Hatch Street' } }} />)
     await waitFor(() => expect(screen.queryByText(/Loading roster/)).toBeNull())
-    window.confirm.mockClear()
     fireEvent.click(moreItem('Time off'))
-    expect(window.confirm).not.toHaveBeenCalled()
+    expect(questionOpen()).toBeNull()
   })
 })
 
@@ -361,7 +367,6 @@ describe('toasts (ROSTER-FIX.6a-8)', () => {
   }
 
   async function renderReady() {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<ScheduleCalendar user={user} />)
     await waitFor(() => expect(screen.queryByText(/Loading roster/)).toBeNull())
   }
@@ -433,7 +438,6 @@ describe('one month rule across toggle, publish and copy (ROSTER-FIX.6a-9)', () 
 
   async function renderStraddlingWeek() {
     nav.search = STRADDLING_WEEK
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<ScheduleCalendar user={user} />)
     await waitFor(() => expect(screen.queryByText(/Loading roster/)).toBeNull())
   }
@@ -452,8 +456,8 @@ describe('one month rule across toggle, publish and copy (ROSTER-FIX.6a-9)', () 
     fireEvent.click(moreItem('Copy last month'))
     expect(await screen.findByText('Copy August 2026 into September 2026.')).toBeTruthy()
     expect(screen.getByText('Coaches already on September 2026 keep their times.')).toBeTruthy()
-    // COPYMODES.1 — the chooser, not confirm(), gates the copy.
-    expect(window.confirm).not.toHaveBeenCalled()
+    // COPYMODES.1 — the chooser, not a yes/no question, gates the copy.
+    expect(questionOpen()).toBeNull()
   })
 
   it('the Month toggle agrees with both', async () => {
@@ -470,7 +474,6 @@ describe('the banner says when it is covering stale data (ROSTER-FIX.6a-9)', () 
   const STALE_LINE = /Showing the last data that loaded/
 
   it('says so when the last good week is still underneath', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     let blockReads = 0
     global.fetch = vi.fn(async (url) => {
       const u = String(url)
@@ -515,7 +518,6 @@ describe('copy chooser (COPYMODES.1)', () => {
   const copyCalls = () => global.fetch.mock.calls.filter(([u]) => /copy-(week|month)/.test(String(u)))
 
   async function renderReady() {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<ScheduleCalendar user={user} />)
     await waitFor(() => expect(screen.queryByText(/Loading roster/)).toBeNull())
   }
@@ -530,7 +532,7 @@ describe('copy chooser (COPYMODES.1)', () => {
     for (const label of ['Exact copy', 'From templates', 'Cancel']) {
       expect(screen.getByText(label).closest('button').getAttribute('type')).toBe('button')
     }
-    expect(window.confirm).not.toHaveBeenCalled()
+    expect(questionOpen()).toBeNull()
     fireEvent.click(screen.getByText('Cancel'))
     await waitFor(() => expect(screen.queryByText('From templates')).toBeNull())
     expect(copyCalls()).toHaveLength(0)

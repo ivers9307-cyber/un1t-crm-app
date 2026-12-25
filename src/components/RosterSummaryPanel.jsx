@@ -38,22 +38,17 @@
 // Component, so this gets implicit-client-bundled with the same
 // end result. Drops one explicit boundary directive.
 
-import { TrendingUp, TrendingDown, Wallet } from 'lucide-react'
+import { Stat, Tag } from '@/components/ui'
 import { summarizeWeek } from '@/lib/roster-summary'
 
-// Text colours use the -700 ramp so they read clearly against
-// the light card background (un1t-surface = #F7F8FA). The -300
-// variants we'd use on a dark theme look washed-out here. Same
-// retune we did for shared/location-colors.js after the light-
-// theme migration.
+// Each status is also said in words beside its bar.
 const STATUS_STYLES = {
-  // Rostered during fully-approved leave — the loudest red, this
-  // is a roster bug, not a workload signal.
-  on_leave:    { bar: 'bg-red-600',     label: 'Rostered on leave', text: 'text-red-700' },
-  overtime:    { bar: 'bg-red-500',     label: 'Over hours',        text: 'text-red-700' },
-  on_target:   { bar: 'bg-emerald-500', label: 'On target',         text: 'text-emerald-700' },
-  underused:   { bar: 'bg-amber-500',   label: 'Underused',         text: 'text-amber-700' },
-  no_contract: { bar: 'bg-un1t-muted',    label: 'No contract',       text: 'text-un1t-subtle' },
+  // Rostered during fully-approved leave — a roster bug, not a workload signal.
+  on_leave:    { bar: 'bg-tone-rose-ink',    label: 'Rostered on leave', text: 'text-tone-rose-ink' },
+  overtime:    { bar: 'bg-tone-rose-ink',    label: 'Over hours',        text: 'text-tone-rose-ink' },
+  on_target:   { bar: 'bg-tone-mint-ink',    label: 'On target',         text: 'text-tone-mint-ink' },
+  underused:   { bar: 'bg-tone-apricot-ink', label: 'Underused',         text: 'text-tone-apricot-ink' },
+  no_contract: { bar: 'bg-un1t-muted',       label: 'No contract',       text: 'text-un1t-subtle' },
 }
 
 function formatEur(amount) {
@@ -96,6 +91,8 @@ export default function RosterSummaryPanel({
   // computed with no leave can never show a coach as on leave.
   staffUnavailable = false,
   leaveMissing = false,
+  // The shifts themselves never arrived: hours are not known, not none.
+  rosterMissing = false,
   // REPORTS.2 — set (YYYY-MM-01) when the visible week straddles two months:
   // the panel reports the month holding most of the week and names the other.
   spendOtherMonthStart = null,
@@ -121,42 +118,43 @@ export default function RosterSummaryPanel({
     : null
 
   return (
-    <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-3">
+    <div className="mt-8 grid grid-cols-1 gap-x-10 gap-y-8 border-t border-un1t-border pt-6 lg:grid-cols-2">
       {/* FTE utilisation */}
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-3">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-semibold flex items-center gap-2">
-            <TrendingUp size={14} className="text-blue-400" />
-            {contractVisible ? 'FTE utilisation — this week' : 'FTE hours — this week'}
+      <section className="min-w-0">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h3 className="text-lg font-bold text-un1t-text">
+            {contractVisible ? 'FTE utilisation this week' : 'FTE hours this week'}
           </h3>
-          <span className="text-[11px] text-un1t-subtle">
-            {staffUnavailable
+          <span className="text-sm text-un1t-subtle">
+            {staffUnavailable || rosterMissing
               ? null
               : <>{week.fte.length} {week.fte.length === 1 ? 'coach' : 'coaches'} rostered</>}
-            {!staffUnavailable && leaveMissing && contractVisible && (
-              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700">Leave not included</span>
+            {!staffUnavailable && !rosterMissing && leaveMissing && contractVisible && (
+              <Tag tone="apricot" className="ml-1.5">Leave not included</Tag>
             )}
           </span>
         </div>
 
-        {staffUnavailable ? (
-          <p className="text-xs text-amber-700 py-2">Coach list could not be loaded</p>
+        {rosterMissing ? (
+          <p className="py-2 text-sm font-medium text-tone-apricot-ink">Not known: the roster could not be loaded</p>
+        ) : staffUnavailable ? (
+          <p className="py-2 text-sm font-medium text-tone-apricot-ink">Coach list could not be loaded</p>
         ) : week.fte.length === 0 ? (
-          <p className="text-xs text-un1t-subtle py-2">
+          <p className="py-2 text-sm text-un1t-subtle">
             No FTE coaches assigned to this week yet.
           </p>
         ) : !contractVisible ? (
-          <div className="space-y-1.5">
+          <div className="divide-y divide-un1t-border border-y border-un1t-border">
             {hoursRows.map(row => (
-              <div key={row.profile_id} className="flex items-center justify-between text-xs gap-2">
+              <div key={row.profile_id} className="flex items-center justify-between gap-2 py-2 text-sm">
                 <span className="font-medium text-un1t-text truncate">{row.full_name}</span>
                 <span className="flex-shrink-0 text-un1t-subtle">{row.allocated_hours}h</span>
               </div>
             ))}
-            <p className="text-[11px] text-un1t-muted pt-1">Contracted hours are shown to owners and managers.</p>
+            <p className="py-2 text-xs text-un1t-subtle">Contracted hours are shown to owners and managers.</p>
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-4">
             {week.fte.map(row => {
               const style = STATUS_STYLES[row.status] || STATUS_STYLES.underused
               const pct = row.utilisation_pct
@@ -180,18 +178,18 @@ export default function RosterSummaryPanel({
                   : null
               return (
                 <div key={row.profile_id}>
-                  <div className="flex items-center justify-between text-xs mb-1 gap-2">
+                  <div className="mb-1 flex items-center justify-between gap-2 text-sm">
                     <span className="font-medium text-un1t-text truncate">{row.full_name}</span>
-                    <span className={`flex-shrink-0 text-right ${style.text}`}>
+                    <span className="shrink-0 text-right tabular-nums text-un1t-text">
                       {row.allocated_hours}h
                       {denomLabel && ` / ${denomLabel}`}
                       {pct != null && pct < 999 && ` · ${pct}%`}
                     </span>
                   </div>
-                  <div className="h-1.5 bg-un1t-border/40 rounded overflow-hidden">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-un1t-border">
                     <div className={`h-full ${style.bar}`} style={{ width: `${barWidthPct}%` }} />
                   </div>
-                  <div className={`text-[10px] mt-0.5 flex items-center justify-between gap-2 ${style.text}`}>
+                  <div className={`mt-1 flex items-center justify-between gap-2 text-xs font-medium ${style.text}`}>
                     <span>{style.label}</span>
                     {onLeave && (
                       <span className="text-un1t-subtle">
@@ -204,66 +202,55 @@ export default function RosterSummaryPanel({
             })}
           </div>
         )}
-      </div>
+      </section>
 
       {/* Contractor budget — server-computed via SCHEDULE-SPEND-AGG.1
           so head_coach sees the totals without being granted
           hourly_rate visibility. While the parent is fetching the
           aggregate, month is null and we show a calculating state. */}
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-3">
+      <section className="min-w-0">
         {month == null ? (
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold flex items-center gap-2">
-              <Wallet size={14} className="text-emerald-400" /> Contractor spend
+            <h3 className="text-lg font-bold text-un1t-text">
+              Contractor spend
             </h3>
-            <span className="text-[11px] text-un1t-subtle">{contractorSpendUnavailable ? 'Could not be loaded' : 'Calculating…'}</span>
+            <span className="text-sm text-un1t-subtle">{contractorSpendUnavailable ? 'Could not be loaded' : 'Calculating…'}</span>
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold flex items-center gap-2">
-                <Wallet size={14} className="text-emerald-400" />
-                Contractor spend — {monthLabel(month.monthStartIso)}
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h3 className="text-lg font-bold text-un1t-text">
+                Contractor spend, {monthLabel(month.monthStartIso)}
               </h3>
               {month.utilisationPct != null && (
-                <span className={`text-[11px] font-medium ${month.overBudget ? 'text-red-700' : 'text-un1t-subtle'}`}>
+                <span className={`text-sm font-medium ${month.overBudget ? 'text-tone-rose-ink' : 'text-un1t-subtle'}`}>
                   {month.utilisationPct}% of budget
                 </span>
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3 mb-3">
-              <div>
-                <div className="text-[10px] uppercase tracking-wider text-un1t-subtle">Published</div>
-                <div className={`text-xl font-semibold ${month.overBudget ? 'text-red-700' : 'text-un1t-text'}`}>
-                  {formatEur(month.contractorCostEur)}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] uppercase tracking-wider text-un1t-subtle">Budget</div>
-                <div className="text-xl font-semibold text-un1t-text">
-                  {month.monthlyBudgetEur != null ? formatEur(month.monthlyBudgetEur) : <span className="text-un1t-subtle">Not set</span>}
-                </div>
-              </div>
+            <div className="mb-3 grid grid-cols-2 gap-6">
+              <Stat label="Published" value={formatEur(month.contractorCostEur)} danger={month.overBudget} />
+              <Stat label="Budget" value={month.monthlyBudgetEur != null ? formatEur(month.monthlyBudgetEur) : 'Not set'} />
             </div>
 
             {month.monthlyBudgetEur != null && (
               <>
-                <div className="h-1.5 bg-un1t-border/40 rounded overflow-hidden">
+                <div className="h-1.5 overflow-hidden rounded-full bg-un1t-border">
                   <div
-                    className={`h-full ${month.overBudget ? 'bg-red-500' : month.utilisationPct >= 90 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                    className={`h-full ${month.overBudget ? 'bg-tone-rose-ink' : month.utilisationPct >= 90 ? 'bg-tone-apricot-ink' : 'bg-tone-mint-ink'}`}
                     style={{ width: `${Math.min(month.utilisationPct ?? 0, 100)}%` }}
                   />
                 </div>
-                <div className="mt-2 flex items-center justify-between text-[11px]">
-                  <span className={month.overBudget ? 'text-red-700 font-medium' : 'text-un1t-subtle'}>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+                  <span className={month.overBudget ? 'font-semibold text-tone-rose-ink' : 'text-un1t-subtle'}>
                     {month.overBudget
-                      ? <><TrendingDown size={11} className="inline mr-1" /> {formatEur(Math.abs(month.remainingEur))} over</>
+                      ? `${formatEur(Math.abs(month.remainingEur))} over`
                       : `${formatEur(month.remainingEur)} remaining`}
                   </span>
                   {/* FTECOSTVIS.1 — sent to owner / manager / master at the studio only. */}
                   {Number.isFinite(month.fteImplicitCostEur) && (
-                    <span className="text-un1t-muted">FTE labour (sunk cost): {formatEur(month.fteImplicitCostEur)}</span>
+                    <span className="text-un1t-subtle">FTE labour (sunk cost): {formatEur(month.fteImplicitCostEur)}</span>
                   )}
                 </div>
               </>
@@ -271,28 +258,28 @@ export default function RosterSummaryPanel({
 
             {/* formatEur shows whole euros: gate on what renders, never "€0 more". */}
             {Math.round(unpublishedEur) > 0 && (
-              <p className="text-[11px] text-un1t-subtle mt-2">
+              <p className="mt-2 text-sm text-un1t-subtle">
                 {formatEur(unpublishedEur)} more in shifts not yet published
                 {overOncePublishedEur != null && Math.round(overOncePublishedEur) > 0
-                  ? <>: <span className="text-amber-700 font-medium">{formatEur(overOncePublishedEur)} over budget once published</span>.</>
+                  ? <>: <span className="font-semibold text-tone-apricot-ink">{formatEur(overOncePublishedEur)} over budget once published</span>.</>
                   : '.'}
               </p>
             )}
 
             {spendOtherMonthStart && (
-              <p className="text-[11px] text-un1t-subtle mt-2">
+              <p className="mt-2 text-sm text-un1t-subtle">
                 This week runs into {monthName(spendOtherMonthStart)}. Showing {monthName(month.monthStartIso)}, which has most of its days.
               </p>
             )}
 
             {month.monthlyBudgetEur == null && (
-              <p className="text-[11px] text-un1t-subtle mt-1">
+              <p className="mt-2 text-sm text-un1t-subtle">
                 Set a monthly contractor budget in <span className="font-medium">Settings → Locations</span> to track spend against a ceiling.
               </p>
             )}
           </>
         )}
-      </div>
+      </section>
     </div>
   )
 }

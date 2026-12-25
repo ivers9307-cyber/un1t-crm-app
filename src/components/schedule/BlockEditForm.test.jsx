@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 import BlockEditForm from './BlockEditForm'
+import { answerQuestion } from '../../../tests/helpers/rota-question.js'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
@@ -65,7 +66,6 @@ describe('BlockEditForm', () => {
   })
 
   it('below the coaches on it: asks, and resends with allow_below_assigned on yes', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => true))
     const onSave = vi.fn()
       .mockResolvedValueOnce({ ok: false, code: 'below_assigned', error: '2 coaches are on this shift, more than a maximum of 1.' })
       .mockResolvedValueOnce({ ok: true })
@@ -73,6 +73,7 @@ describe('BlockEditForm', () => {
     render(<BlockEditForm block={BLOCK} onSave={onSave} onDone={onDone} />)
     fireEvent.change(screen.getByLabelText('Maximum coaches'), { target: { value: '1' } })
     await save()
+    expect(await answerQuestion(true)).toBe('2 coaches are on this shift, more than a maximum of 1.\n\nNobody is removed from the shift.\n\nSave anyway?')
     expect(onSave).toHaveBeenLastCalledWith({ max_coaches: 1, expected: OPENED, allow_below_assigned: true })
     expect(onDone).toHaveBeenCalled()
   })
@@ -103,8 +104,6 @@ describe('BlockEditForm', () => {
 
   // Review nit — a past shift's hours are paid hours.
   it('a past shift: asks, and resends with confirm_past on yes', async () => {
-    const ask = vi.fn(() => true)
-    vi.stubGlobal('confirm', ask)
     const onSave = vi.fn()
       .mockResolvedValueOnce({ ok: false, code: 'past_shift', error: 'This shift is in the past.' })
       .mockResolvedValueOnce({ ok: true })
@@ -112,18 +111,18 @@ describe('BlockEditForm', () => {
     render(<BlockEditForm block={BLOCK} onSave={onSave} onDone={onDone} />)
     fireEvent.change(screen.getByLabelText('End'), { target: { value: '13:00' } })
     await save()
-    expect(ask).toHaveBeenCalledWith('This shift is in the past — change its hours anyway? Paid hours will change.')
+    expect(await answerQuestion(true)).toBe('This shift is in the past. Paid hours will change.\n\nChange its hours anyway?')
     expect(onSave).toHaveBeenLastCalledWith({ end_time: '13:00', expected: OPENED, confirm_past: true })
     expect(onDone).toHaveBeenCalled()
   })
 
   it('a past shift: no on the question sends nothing more and stays open', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => false))
     const onSave = vi.fn().mockResolvedValueOnce({ ok: false, code: 'past_shift', error: 'This shift is in the past.' })
     const onDone = vi.fn()
     render(<BlockEditForm block={BLOCK} onSave={onSave} onDone={onDone} />)
     fireEvent.change(screen.getByLabelText('End'), { target: { value: '13:00' } })
     await save()
+    await answerQuestion(false)
     expect(onSave).toHaveBeenCalledTimes(1)
     expect(onDone).not.toHaveBeenCalled()
   })
@@ -131,8 +130,6 @@ describe('BlockEditForm', () => {
   // CROSSGAP.1 — new hours that clash with another shift (here or at the
   // other studio) ask in the server's sentence, and resend on yes.
   it('a clash: asks, resends with confirm_clashes on yes, and lists what was confirmed', async () => {
-    const ask = vi.fn(() => true)
-    vi.stubGlobal('confirm', ask)
     const TEXT = 'Coach A is on Lunch 13:15–14:00 at Hatch Street that day, 15 min from this shift: not enough time to get between studios (30 min).'
     const onSave = vi.fn()
       .mockResolvedValueOnce({ ok: false, code: 'shift_clash', error: TEXT })
@@ -141,19 +138,19 @@ describe('BlockEditForm', () => {
     render(<BlockEditForm block={BLOCK} onSave={onSave} onDone={onDone} />)
     fireEvent.change(screen.getByLabelText('End'), { target: { value: '13:00' } })
     await save()
-    expect(ask).toHaveBeenCalledWith(`${TEXT}\n\nSave anyway?`)
+    expect(await answerQuestion(true)).toBe(`${TEXT}\n\nSave anyway?`)
     expect(onSave).toHaveBeenLastCalledWith({ end_time: '13:00', expected: OPENED, confirm_clashes: true })
     expect(await screen.findByText(TEXT)).toBeTruthy()
     expect(onDone).not.toHaveBeenCalled()
   })
 
   it('a clash: no sends nothing more and stays open', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => false))
     const onSave = vi.fn().mockResolvedValueOnce({ ok: false, code: 'shift_clash', error: 'Clash.' })
     const onDone = vi.fn()
     render(<BlockEditForm block={BLOCK} onSave={onSave} onDone={onDone} />)
     fireEvent.change(screen.getByLabelText('End'), { target: { value: '13:00' } })
     await save()
+    await answerQuestion(false)
     expect(onSave).toHaveBeenCalledTimes(1)
     expect(onDone).not.toHaveBeenCalled()
   })

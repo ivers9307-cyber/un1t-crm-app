@@ -24,10 +24,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Check, MoreHorizontal } from 'lucide-react'
+import { buttonClasses } from '@/components/ui'
+import { TOUCH } from './rota-styles'
 
 const ITEM_CLS =
-  'w-full text-left px-3 py-2 text-xs text-un1t-text flex items-center gap-2 whitespace-nowrap ' +
-  'hover:bg-un1t-border/40 focus-visible:outline-none focus-visible:bg-un1t-border/60 disabled:opacity-50 disabled:cursor-not-allowed'
+  'flex min-h-[40px] w-full items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm text-un1t-text max-md:min-h-[44px] ' +
+  'hover:bg-un1t-control focus-visible:bg-un1t-control focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50'
 
 export default function MoreMenu({ items, onSelect, label = 'More', active = false, icons = {} }) {
   const [open, setOpen] = useState(false)
@@ -86,13 +88,9 @@ export default function MoreMenu({ items, onSelect, label = 'More', active = fal
         onKeyDown={(e) => {
           if (!open && e.key === 'ArrowDown') { e.preventDefault(); setOpen(true) }
         }}
-        className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg border whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent ${
-          active
-            ? 'bg-amber-500/20 border-amber-500/50 text-amber-700'
-            : 'border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-text/30'
-        }`}
+        className={buttonClasses({ variant: 'secondary', size: 'sm', className: `whitespace-nowrap ${TOUCH} ${active ? '!bg-tone-apricot !text-tone-apricot-ink' : ''}` })}
       >
-        <MoreHorizontal size={14} aria-hidden="true" /> {label}
+        <MoreHorizontal size={16} aria-hidden="true" /> {label}
       </button>
 
       {open && (
@@ -102,15 +100,15 @@ export default function MoreMenu({ items, onSelect, label = 'More', active = fal
           role="menu"
           aria-label="More roster actions"
           onKeyDown={onMenuKeyDown}
-          className="absolute z-30 top-full mt-1 left-0 right-0 sm:left-auto sm:right-0 sm:min-w-[220px] bg-un1t-bg border border-un1t-border rounded-lg shadow-lg py-1"
+          className="absolute z-30 top-full mt-1 left-0 right-0 sm:left-auto sm:right-0 sm:min-w-[220px] rounded-xl border border-un1t-border bg-un1t-bg p-1 shadow-lg"
         >
           {items.map((item) => {
             const Icon = icons[item.key]
             const body = (
               <>
-                {Icon && <Icon size={14} className="text-un1t-subtle shrink-0" aria-hidden="true" />}
+                {Icon && <Icon size={16} className="text-un1t-subtle shrink-0" aria-hidden="true" />}
                 <span className="flex-1">{item.label}</span>
-                {item.checked === true && <Check size={14} className="text-amber-700 shrink-0" aria-hidden="true" />}
+                {item.checked === true && <Check size={16} className="shrink-0 text-un1t-accent" aria-hidden="true" />}
               </>
             )
             if (item.href) {

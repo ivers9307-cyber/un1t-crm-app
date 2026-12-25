@@ -11,7 +11,7 @@
 // semantics: roles, names, focus and key handling, and that is all this file
 // claims.
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, cleanup, screen, fireEvent, act, within } from '@testing-library/react'
 
 vi.mock('next/navigation', () => ({
@@ -122,7 +122,6 @@ async function renderCalendar(user = MANAGER) {
   return cardButton('Morning')
 }
 
-beforeEach(() => { vi.stubGlobal('confirm', () => true) })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 // ─── the block card is a control, not decoration ──────────────────────
@@ -219,14 +218,14 @@ describe('the calendar overlays are dialogs (ROSTER-FIX.6b)', () => {
     expect(dialogName(screen.getByRole('dialog'))).toBe('Morning')
   })
 
-  it('CreateBlockModal: opens from Add Slot and returns focus to it', async () => {
+  it('CreateBlockModal: opens from Add slot and returns focus to it', async () => {
     await renderCalendar()
-    const trigger = screen.getAllByRole('button', { name: /Add Slot/i })[0]
+    const trigger = screen.getAllByRole('button', { name: /Add slot/i })[0]
     trigger.focus()
     fireEvent.click(trigger)
 
     const dialog = screen.getByRole('dialog')
-    expect(dialogName(dialog)).toMatch(/^Add Shift Slot/)
+    expect(dialogName(dialog)).toMatch(/^Add a shift slot/)
     expect(dialog.contains(document.activeElement)).toBe(true)
 
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -255,7 +254,7 @@ describe('the calendar overlays are dialogs (ROSTER-FIX.6b)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Request a swap for Sam Demo/ }))
 
     const dialog = screen.getByRole('dialog')
-    expect(dialogName(dialog)).toBe('Request Shift Swap')
+    expect(dialogName(dialog)).toBe('Request a shift swap')
     expect(dialog.contains(document.activeElement)).toBe(true)
 
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -316,14 +315,14 @@ describe('dismissOnBackdrop at the calendar call sites (ROSTER-FIX.6b-9)', () =>
 
   it('CreateBlockModal: dismisses while empty, refuses once a template is picked', async () => {
     await renderCalendar()
-    fireEvent.click(screen.getAllByRole('button', { name: /Add Slot/i })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: /Add slot/i })[0])
     fireEvent.mouseDown(screen.getByRole('dialog').parentElement)
     expect(screen.queryByRole('dialog')).toBeNull()
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Add Slot/i })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: /Add slot/i })[0])
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 't1' } })
     fireEvent.mouseDown(screen.getByRole('dialog').parentElement)
-    expect(dialogName(screen.getByRole('dialog'))).toMatch(/^Add Shift Slot/)
+    expect(dialogName(screen.getByRole('dialog'))).toMatch(/^Add a shift slot/)
   })
 
   it('PublishRosterModal: dismisses while idle', async () => {
@@ -349,7 +348,7 @@ describe('dismissOnBackdrop at the calendar call sites (ROSTER-FIX.6b-9)', () =>
     fireEvent.click(screen.getByRole('button', { name: /Request a swap for Sam Demo/ }))
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Dentist' } })
     fireEvent.mouseDown(screen.getByRole('dialog').parentElement)
-    expect(dialogName(screen.getByRole('dialog'))).toBe('Request Shift Swap')
+    expect(dialogName(screen.getByRole('dialog'))).toBe('Request a shift swap')
   })
 })
 

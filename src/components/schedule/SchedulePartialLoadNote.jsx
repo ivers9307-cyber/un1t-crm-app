@@ -9,6 +9,8 @@
 // specific about what is missing and what that means for the operator.
 
 import { Info } from 'lucide-react'
+import { Button } from '@/components/ui'
+import { TOUCH } from './rota-styles'
 
 export const STAFF_UNAVAILABLE_MESSAGE =
   'The coach list could not be loaded, so assigning coaches is unavailable.'
@@ -69,21 +71,16 @@ export default function SchedulePartialLoadNote({ partialErrors, isManager, onRe
     <div
       role="status"
       data-testid="schedule-partial-load-note"
-      className="mb-4 flex items-start gap-3 p-3 rounded-lg border border-amber-500/40 bg-amber-500/10 text-sm"
+      className="mb-4 flex items-start gap-3 rounded-xl bg-tone-apricot px-4 py-3 text-sm text-tone-apricot-ink"
     >
-      <Info size={16} className="text-amber-700 mt-0.5 flex-shrink-0" aria-hidden="true" />
-      <ul className="flex-1 space-y-0.5 text-xs text-amber-700">
+      <Info size={18} className="mt-px shrink-0" aria-hidden="true" />
+      <ul className="flex-1 space-y-0.5">
         {lines.map(line => <li key={line}>{line}</li>)}
       </ul>
       {onRetry && (
-        <button
-          type="button"
-          onClick={() => onRetry()}
-          disabled={busy}
-          className="text-xs font-medium px-2.5 py-1 rounded border border-amber-500/40 text-amber-700 hover:bg-amber-500/15 disabled:opacity-50"
-        >
+        <Button variant="secondary" size="sm" className={TOUCH} onClick={() => onRetry()} disabled={busy}>
           {busy ? 'Retrying…' : 'Retry'}
-        </button>
+        </Button>
       )}
     </div>
   )

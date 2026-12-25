@@ -5,17 +5,16 @@
 // the roster toolbar's More menu (managers, un1t.online studios).
 
 import { useCallback, useEffect, useState } from 'react'
-import { Loader2 } from 'lucide-react'
-import Modal from '@/components/ui/Modal'
+import { EmptyState, Loading, Modal, Tag } from '@/components/ui'
 import ScheduleErrorBanner from './ScheduleErrorBanner'
 
 const LOAD_FAILED = 'Could not load the class coaches. Try again.'
 
 // What is missing from a class, and its chip. A filled class needs no chip.
 const CHIPS = {
-  draft: { label: 'Not published', cls: 'bg-blue-500/10 text-blue-700' },
-  partial: { label: 'Part of class', cls: 'bg-amber-500/10 text-amber-700' },
-  none: { label: 'Nobody rostered', cls: 'bg-red-500/10 text-red-700' },
+  draft: { label: 'Not published', tone: 'neutral' },
+  partial: { label: 'Part of class', tone: 'apricot' },
+  none: { label: 'Nobody rostered', tone: 'rose' },
 }
 
 const dayLabel = (date) => {
@@ -66,11 +65,9 @@ export default function ClassCoachPreviewDialog({ locationId, weekStart, weekLab
       {error ? (
         <ScheduleErrorBanner title="Could not load the preview" message={error} onRetry={retry} />
       ) : !data ? (
-        <div role="status" className="inline-flex items-center gap-2 text-sm text-un1t-subtle">
-          <Loader2 size={14} className="animate-spin" aria-hidden="true" /> Loading classes…
-        </div>
+        <Loading inline label="Loading classes…" />
       ) : data.summary.total === 0 ? (
-        <p className="text-sm text-un1t-subtle">No classes on un1t.online this week.</p>
+        <EmptyState padding="sm" title="No classes on un1t.online this week." />
       ) : (
         <>
           <p className="mb-3 text-sm font-medium text-un1t-text">
@@ -79,18 +76,16 @@ export default function ClassCoachPreviewDialog({ locationId, weekStart, weekLab
           <div className="space-y-4">
             {byDay(data.classes).map(([date, classes]) => (
               <section key={date} aria-label={dayLabel(date)}>
-                <h3 className="mb-1 text-xs font-semibold text-un1t-subtle">{dayLabel(date)}</h3>
-                <ul className="divide-y divide-un1t-border rounded-lg border border-un1t-border">
+                <h3 className="mb-1 text-sm font-semibold text-un1t-text">{dayLabel(date)}</h3>
+                <ul className="divide-y divide-un1t-border border-y border-un1t-border">
                   {classes.map((c) => (
-                    <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                    <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
                       <span className="w-12 tabular-nums text-un1t-subtle">{c.start}</span>
                       <span className="w-28 font-medium text-un1t-text">{c.name}</span>
                       {/* min-w sends the names to their own line on a phone. */}
                       {c.coaches.length > 0 && <span className="min-w-[14rem] flex-1 text-un1t-text">{coachText(c)}</span>}
                       {CHIPS[c.status] && (
-                        <span className={`ml-auto whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${CHIPS[c.status].cls}`}>
-                          {CHIPS[c.status].label}
-                        </span>
+                        <Tag tone={CHIPS[c.status].tone} className="ml-auto">{CHIPS[c.status].label}</Tag>
                       )}
                     </li>
                   ))}

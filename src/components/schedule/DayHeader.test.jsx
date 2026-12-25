@@ -111,9 +111,9 @@ describe('DayHeader', () => {
     expect(screen.getByTestId('day-header').textContent).toContain('October Bank Holiday')
   })
 
-  it('today keeps its solid header; the status rides in its own light pill', () => {
+  it('today is marked on the date itself; the status rides in its own light pill', () => {
     render(<DayHeader {...base} isToday status={SHORT} onOpen={() => {}} />)
-    expect(screen.getByTestId('day-header').className).toMatch(/\bbg-blue-600\b/)
+    expect(screen.getByText('21').className).toMatch(/\bbg-un1t-accent\b/)
     expect(screen.getByTestId('status-dot').className).toMatch(/\bbg-un1t-bg\b/)
   })
 })

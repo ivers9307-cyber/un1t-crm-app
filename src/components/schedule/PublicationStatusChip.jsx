@@ -5,17 +5,18 @@
 // owns the state (which period is published, whether the change-log drawer is
 // open); this only draws the chip and reports a click.
 
-import { Clock, CalendarOff, AlertTriangle, Check } from 'lucide-react'
+import { Clock, EyeOff, AlertTriangle, Check } from 'lucide-react'
+import { tagClasses } from '@/components/ui/styles'
 import { PUBLICATION_LABELS } from '@/lib/roster-staffing'
+import { FOCUS } from './rota-styles'
 
-// ROSTERVIS.1 — the header chip's look per publication status. Text + icon
-// carry the meaning; colour is the at-a-glance cue (house chip rule: -500/10
-// background, -700 text).
+// ROSTERVIS.1 — the header chip's look per publication status. Text and icon
+// carry the meaning; colour is the at-a-glance cue.
 const PUBLICATION_CHIP = {
-  published: { cls: 'bg-green-500/10 text-green-700 border-green-500/30', Icon: Check },
-  pending: { cls: 'bg-blue-500/10 text-blue-700 border-blue-500/30', Icon: Clock },
-  partial: { cls: 'bg-amber-500/10 text-amber-700 border-amber-500/30', Icon: AlertTriangle },
-  unpublished: { cls: 'bg-slate-500/10 text-slate-700 border-slate-500/30', Icon: CalendarOff },
+  published: { tone: 'mint', Icon: Check },
+  pending: { tone: 'plum', Icon: Clock },
+  partial: { tone: 'apricot', Icon: AlertTriangle },
+  unpublished: { tone: 'neutral', Icon: EyeOff },
 }
 
 /**
@@ -52,10 +53,10 @@ export default function PublicationStatusChip({ publication, viewType, onOpenCha
   // identical either way; only the element differs. The live region
   // sits on the wrapper so the button carries no conflicting role.
   const canOpenLog = publication.status === 'published' || publication.status === 'partial'
-  const chipCls = `inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border ${chip.cls}`
+  const chipCls = tagClasses({ tone: chip.tone })
   const chipBody = (
     <>
-      <Icon size={12} aria-hidden="true" />
+      <Icon size={14} aria-hidden="true" />
       <span className="sr-only">{periodWord} status: </span>
       {label}{extra}
     </>
@@ -74,7 +75,7 @@ export default function PublicationStatusChip({ publication, viewType, onOpenCha
           aria-haspopup="dialog"
           title="See changes since publish"
           onClick={onOpenChangeLog}
-          className={`${chipCls} cursor-pointer hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600`}
+          className={`${chipCls} cursor-pointer underline decoration-current/40 underline-offset-2 hover:decoration-current max-md:min-h-[44px] ${FOCUS}`}
         >
           {chipBody}
         </button>

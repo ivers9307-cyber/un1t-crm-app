@@ -87,7 +87,7 @@ describe('ScheduleReporting — schedule modal', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Edit/ })) })
     expect(screen.getByDisplayValue('accounts@firm.ie')).toBeTruthy()
     fireEvent.change(screen.getByDisplayValue('accounts@firm.ie'), { target: { value: 'accounts@firm.ie, new@firm.ie' } })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })) })
 
     expect(patches[0]).not.toHaveProperty('confirm_external')
     expect(patches[0]).not.toHaveProperty('deliver_notification')

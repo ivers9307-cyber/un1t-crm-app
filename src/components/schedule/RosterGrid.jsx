@@ -31,42 +31,52 @@
 //   - Sticky cells carry their own background, or the day columns show
 //     through them as they scroll underneath.
 
+import { useState } from 'react'
 import { CalendarOff, CalendarX } from 'lucide-react'
 import { hoursMinutesLabel, MAX_WEEK_HOURS, MIN_REST_HOURS } from '@shared/working-time'
 import { adminBalanceLabel, restGapTitle, untimedLabel, GRID_COPY } from '@/lib/roster-grid-model'
 import { indexByDate } from '@/lib/bank-holidays'
+import { EmptyState, Loading, Tag } from '@/components/ui'
+import DayStrip from './DayStrip'
+import { DAY_LABELS } from './rota-days'
+import { BLOCK, FOCUS, HATCHED } from './rota-styles'
 import ScheduleErrorBanner from './ScheduleErrorBanner'
 
-const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const TONE = {
   to_place: 'text-un1t-text',
-  met: 'text-green-700',
-  over: 'text-amber-700 font-semibold',
-  none: 'text-un1t-muted',
+  met: 'text-tone-mint-ink',
+  over: 'text-tone-apricot-ink font-semibold',
+  none: 'text-un1t-subtle',
 }
-const HEAD = 'border-b border-un1t-border px-2 py-2 font-semibold text-un1t-subtle whitespace-nowrap'
+const HEAD = 'sticky top-0 z-10 border-b border-un1t-border bg-un1t-bg px-2 py-2 text-sm font-semibold text-un1t-subtle whitespace-nowrap'
 const CELL = 'border-b border-un1t-border px-2 py-2 align-top'
-const NOTE = 'mb-2 text-xs px-3 py-2 rounded-md bg-amber-500/10 text-amber-700'
+const NOTE = 'mb-3 rounded-xl bg-tone-apricot px-4 py-2.5 text-sm text-tone-apricot-ink'
 const hoursOrZero = (m) => (m > 0 ? hoursMinutesLabel(m) : '0h')
 
 export default function RosterGrid({
   model, loading = false, error = null, onRetry, onOpenBlock, canOpenBlock = () => true,
   selectMode = false, selectedBlockIds = null, onlyProfileId = null, holidays = [],
   leaveMissing = false, availabilityMissing = false, onAddShift = null,
+  uncovered = [], phoneDay = null, onPhoneDay = null,
 }) {
+  // Phone only: the strip's first choice shows the hours instead of a day.
+  const [phoneHours, setPhoneHours] = useState(false)
   // A stale model is a grid for another week (GRID.1 review 2): not this
   // week's answer, so it is shown exactly as "not loaded yet".
   if (!model || model.stale) {
     if (error) return <ScheduleErrorBanner title="Could not load the coach grid" message={error} onRetry={onRetry} busy={loading} />
     return (
-      <div data-testid="roster-grid-loading" className="text-center py-20 text-un1t-subtle">
-        {loading ? 'Loading coaches…' : 'Nothing to show for this week.'}
+      <div data-testid="roster-grid-loading">
+        {loading ? <Loading label="Loading coaches…" /> : <EmptyState title="Nothing to show for this week." />}
       </div>
     )
   }
   const rows = onlyProfileId ? model.rows.filter((r) => r.profile_id === onlyProfileId) : model.rows
   const holidayByDate = indexByDate(holidays)
   const selected = selectedBlockIds instanceof Set ? selectedBlockIds : new Set()
+  const hours = phoneHours ? '' : 'max-md:hidden'
+  const onPhone = (date) => (!phoneHours && date === phoneDay ? '' : 'max-md:hidden')
+  const uncoveredOn = (date) => uncovered.filter((u) => u.date === date)
 
   return (
     <section data-testid="roster-grid" aria-label="Coaches by day">
@@ -82,29 +92,68 @@ export default function RosterGrid({
       {leaveMissing && <p className={NOTE}>{GRID_COPY.leaveMissing}</p>}
       {availabilityMissing && <p className={NOTE}>{GRID_COPY.availabilityMissing}</p>}
 
-      <div data-testid="roster-grid-scroller" className="relative overflow-x-auto rounded-lg border border-un1t-border">
-        <table className="min-w-[1180px] w-full border-separate border-spacing-0 text-xs">
+      {phoneDay && (
+        <DayStrip
+          days={model.days.map((date) => ({
+            date,
+            spoken: new Date(`${date}T00:00:00`).toLocaleDateString('en-IE', { weekday: 'long', day: 'numeric', month: 'long' }),
+            status: uncoveredOn(date).length ? { tone: 'empty', srLabel: `${uncoveredOn(date).length} with no coach` } : null,
+          }))}
+          selected={phoneDay}
+          onSelect={(date) => { setPhoneHours(false); onPhoneDay?.(date) }}
+          before={{ label: 'Hours', on: phoneHours, onClick: () => setPhoneHours(true) }}
+        />
+      )}
+
+      <div data-testid="roster-grid-scroller" className="relative overflow-x-auto max-md:overflow-visible md:max-h-[calc(100dvh-6rem)]">
+        <table className="w-full border-separate border-spacing-0 text-sm md:min-w-[1150px]">
           <thead>
-            <tr className="bg-un1t-surface text-left">
-              <th scope="col" data-testid="roster-grid-corner" className={`${HEAD} sticky left-0 z-20 w-36 sm:w-44 bg-un1t-surface border-r`}>Coach</th>
-              <th scope="col" className={`${HEAD} text-right`}>Week</th>
-              <th scope="col" className={`${HEAD} text-right`}>Contract</th>
-              <th scope="col" className={`${HEAD} text-right border-r`}>Admin balance</th>
+            <tr className="text-left">
+              <th scope="col" data-testid="roster-grid-corner" className={`${HEAD} left-0 !z-20 min-w-[7rem] border-r`}>Coach</th>
+              <th scope="col" className={`${HEAD} text-right ${hours}`}>Week</th>
+              <th scope="col" className={`${HEAD} text-right ${hours}`}>Contract</th>
+              <th scope="col" className={`${HEAD} !whitespace-normal border-r text-right ${hours}`}>Admin balance</th>
               {model.days.map((date, i) => {
                 const holiday = holidayByDate.get(date)
                 return (
-                  <th key={date} scope="col" className={`${HEAD} min-w-[7.5rem]`} title={holiday?.name || undefined}>
+                  <th key={date} scope="col" className={`${HEAD} min-w-[7rem] ${onPhone(date)}`} title={holiday?.name || undefined}>
                     {DAY_LABELS[i]} {Number(date.slice(8, 10))}
-                    {holiday && <span className="ml-1 font-normal text-amber-700">· {holiday.name || 'Bank holiday'}</span>}
+                    {holiday && <span className="ml-1 font-normal text-tone-apricot-ink">· {holiday.name || 'Bank holiday'}</span>}
                   </th>
                 )
               })}
             </tr>
           </thead>
           <tbody>
+            {uncovered.length > 0 && (
+              <tr data-testid="roster-grid-uncovered">
+                <th scope="row" className={`${CELL} sticky left-0 z-[5] min-w-[7rem] border-r bg-un1t-bg text-left font-semibold text-tone-rose-ink`}>No coach yet</th>
+                <td className={`${CELL} ${hours}`} /><td className={`${CELL} ${hours}`} /><td className={`${CELL} border-r ${hours}`} />
+                {model.days.map((date) => (
+                  <td key={date} className={`${CELL} min-w-[7rem] ${onPhone(date)}`}>
+                    <div className="flex flex-col gap-1">
+                      {uncoveredOn(date).map((u) => (
+                        <button
+                          key={u.block_id}
+                          type="button"
+                          aria-pressed={selectMode ? selected.has(u.block_id) : undefined}
+                          onClick={() => onOpenBlock?.(u.block_id)}
+                          title={`${u.name}, ${u.time} (needs coach)`}
+                          className={`min-h-[44px] w-full rounded-lg border border-dashed border-tone-rose-ink bg-tone-rose px-1.5 py-1 text-left ${FOCUS} ${selectMode && selected.has(u.block_id) ? 'ring-2 ring-un1t-accent' : ''}`}
+                        >
+                          <span className="block whitespace-nowrap text-xs font-bold tabular-nums tracking-tight text-un1t-text">{u.time}</span>
+                          <span className="line-clamp-2 break-words text-xs text-un1t-subtle">{u.name}</span>
+                          <span className="block text-xs font-semibold text-tone-rose-ink">Needs coach</span>
+                        </button>
+                      ))}
+                    </div>
+                  </td>
+                ))}
+              </tr>
+            )}
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={11} className={`${CELL} py-8 text-center text-un1t-muted`}>{onlyProfileId ? GRID_COPY.noRowsMine : GRID_COPY.noRows}</td>
+                <td colSpan={11} className={`${CELL} py-10 text-center text-un1t-subtle`}>{onlyProfileId ? GRID_COPY.noRowsMine : GRID_COPY.noRows}</td>
               </tr>
             ) : rows.map((row) => (
               <GridRow
@@ -115,13 +164,15 @@ export default function RosterGrid({
                 selectMode={selectMode}
                 selected={selected}
                 onAddShift={onAddShift}
+                hours={hours}
+                onPhone={onPhone}
               />
             ))}
           </tbody>
         </table>
       </div>
 
-      <p className="mt-2 text-[11px] text-un1t-muted">
+      <p className="mt-3 text-xs text-un1t-subtle">
         {model.contractVisible === false ? GRID_COPY.legendContractHidden : GRID_COPY.legend} Flags (employees): over {MAX_WEEK_HOURS} hours in a week, under {MIN_REST_HOURS} hours between working days.
         {model.untimed > 0 && ` ${untimedLabel(model.untimed)}.`}
       </p>
@@ -129,57 +180,57 @@ export default function RosterGrid({
   )
 }
 
-function GridRow({ row, onOpenBlock, canOpenBlock, selectMode, selected, onAddShift }) {
+function GridRow({ row, onOpenBlock, canOpenBlock, selectMode, selected, onAddShift, hours, onPhone }) {
   const balance = adminBalanceLabel(row)
   const shortestRest = row.restGaps.length ? Math.min(...row.restGaps.map((g) => g.rest_minutes)) : null
   return (
     <tr data-testid="roster-grid-row" data-profile-id={row.profile_id}>
-      <th scope="row" className={`${CELL} sticky left-0 z-10 w-36 sm:w-44 bg-un1t-bg border-r text-left font-medium text-un1t-text`}>
-        <div className="truncate" title={row.full_name}>{row.full_name}</div>
-        {!row.member && <div className="text-[11px] font-normal text-un1t-muted">Not on this studio’s team now</div>}
+      <th scope="row" className={`${CELL} sticky left-0 z-[5] min-w-[7rem] border-r bg-un1t-bg text-left font-semibold text-un1t-text`}>
+        <div className="break-words" title={row.full_name}>{row.full_name}</div>
+        {!row.member && <div className="text-xs font-normal text-un1t-subtle">Not on this studio’s team now</div>}
         {(row.longWeekMinutes !== null || shortestRest !== null) && (
           <div className="mt-1 flex flex-wrap gap-1 font-normal">
             {row.longWeekMinutes !== null && (
-              <span
+              <Tag
                 data-testid="grid-long-week"
                 title={`Over ${MAX_WEEK_HOURS} hours rostered this week, every studio counted`}
-                className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 whitespace-nowrap"
+                tone="apricot"
               >
                 {hoursMinutesLabel(row.longWeekMinutes)} week
-              </span>
+              </Tag>
             )}
             {shortestRest !== null && (
-              <span
+              <Tag
                 data-testid="grid-short-rest"
                 title={row.restGaps.map(restGapTitle).join('; ')}
-                className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 whitespace-nowrap"
+                tone="apricot"
               >
                 {hoursMinutesLabel(shortestRest)} rest
-              </span>
+              </Tag>
             )}
           </div>
         )}
       </th>
-      <td data-testid="grid-week-total" className={`${CELL} text-right tabular-nums whitespace-nowrap`}>
+      <td data-testid="grid-week-total" className={`${CELL} whitespace-nowrap text-right tabular-nums ${hours}`}>
         <div className="font-medium text-un1t-text">{hoursOrZero(row.totals.minutes)}</div>
         {row.totals.elsewhere_minutes > 0 && (
-          <div className="text-[11px] text-un1t-muted">{hoursMinutesLabel(row.totals.elsewhere_minutes)} other studio</div>
+          <div className="text-xs text-un1t-subtle">{hoursMinutesLabel(row.totals.elsewhere_minutes)} other studio</div>
         )}
-        {row.totals.untimed > 0 && <div className="text-[11px] text-un1t-muted">{untimedLabel(row.totals.untimed)}</div>}
+        {row.totals.untimed > 0 && <div className="text-xs text-un1t-subtle">{untimedLabel(row.totals.untimed)}</div>}
       </td>
       <td
         data-testid="grid-contract"
         title={row.contractHidden ? GRID_COPY.contractHiddenTitle : undefined}
-        className={`${CELL} text-right tabular-nums whitespace-nowrap text-un1t-text`}
+        className={`${CELL} whitespace-nowrap text-right tabular-nums text-un1t-text ${hours}`}
       >
         {row.contractHidden ? (
           <>
-            <span aria-hidden="true" className="text-un1t-muted">—</span>
+            <span aria-hidden="true" className="text-un1t-subtle">—</span>
             <span className="sr-only">hidden</span>
           </>
-        ) : row.contractMinutes !== null ? hoursMinutesLabel(row.contractMinutes) : <span className="text-un1t-muted">—</span>}
+        ) : row.contractMinutes !== null ? hoursMinutesLabel(row.contractMinutes) : <span className="text-un1t-subtle">—</span>}
       </td>
-      <td data-testid="grid-balance" title={balance.title || undefined} className={`${CELL} text-right tabular-nums whitespace-nowrap border-r`}>
+      <td data-testid="grid-balance" title={balance.title || undefined} className={`${CELL} whitespace-nowrap border-r text-right tabular-nums ${hours}`}>
         <span aria-hidden="true" className={TONE[balance.tone] || TONE.none}>{balance.text}</span>
         <span className="sr-only">{balance.srText}</span>
       </td>
@@ -187,6 +238,7 @@ function GridRow({ row, onOpenBlock, canOpenBlock, selectMode, selected, onAddSh
         <GridCell
           key={cell.date}
           cell={cell}
+          className={onPhone(cell.date)}
           addLabel={onAddShift && row.member && !selectMode ? `Add ${row.full_name} to a shift on ${DAY_LABELS[i]} ${Number(cell.date.slice(8, 10))}` : null}
           onAdd={() => onAddShift?.({ profileId: row.profile_id, name: row.full_name, date: cell.date, dayLabel: `${DAY_LABELS[i]} ${Number(cell.date.slice(8, 10))}` })}
           onOpenBlock={onOpenBlock}
@@ -199,25 +251,24 @@ function GridRow({ row, onOpenBlock, canOpenBlock, selectMode, selected, onAddSh
   )
 }
 
-function GridCell({ cell, onOpenBlock, canOpenBlock, selectMode, selected, addLabel = null, onAdd }) {
+function GridCell({ cell, className, onOpenBlock, canOpenBlock, selectMode, selected, addLabel = null, onAdd }) {
   return (
-    <td className={`${CELL} min-w-[7.5rem]`}>
+    <td className={`${CELL} min-w-[7rem] ${className}`}>
       <div className="flex flex-col gap-1">
         {cell.leave && (
-          <div data-testid="grid-leave" title={cell.leave.title} className="flex items-center gap-1 rounded px-1.5 py-0.5 bg-sky-500/10 text-sky-700">
-            <CalendarOff size={11} className="shrink-0" aria-hidden="true" />{cell.leave.label}
+          <div data-testid="grid-leave" title={cell.leave.title} className="flex items-center gap-1.5 rounded-lg bg-tone-plum px-1.5 py-1 text-xs font-medium text-tone-plum-ink">
+            <CalendarOff size={14} className="shrink-0" aria-hidden="true" />{cell.leave.label}
           </div>
         )}
         {cell.unavailable && (
           // The Days view's unavailability look (AVAIL.1b): dashed and
-          // hatched, never a slate fill, because slate-500/10 is an ADMIN
-          // SHIFT's surface (SHIFTTYPE.1) and an absence must not read as a shift.
+          // hatched, never filled: an absence must not read as a shift.
           <div
             data-testid="grid-unavailable"
             title={cell.unavailable.title}
-            className="flex items-center gap-1 rounded px-1.5 py-0.5 border border-dashed border-zinc-500 bg-[repeating-linear-gradient(135deg,transparent_0_5px,rgb(113_113_122/0.12)_5px_10px)] text-zinc-800"
+            className={`flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-xs font-medium ${HATCHED}`}
           >
-            <CalendarX size={11} className="shrink-0" aria-hidden="true" />{cell.unavailable.text}
+            <CalendarX size={14} className="shrink-0" aria-hidden="true" />{cell.unavailable.text}
           </div>
         )}
         {cell.here.map((chip) => {
@@ -233,13 +284,14 @@ function GridCell({ cell, onOpenBlock, canOpenBlock, selectMode, selected, addLa
               aria-pressed={selectMode ? isSelected : undefined}
               onClick={() => onOpenBlock?.(chip.block_id)}
               title={`${chip.name}, ${chip.time}${flag ? ` (${flag.toLowerCase()})` : ''}`}
-              className={`w-full rounded border px-1.5 py-1 text-left transition-colors hover:border-un1t-text/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent disabled:opacity-60 ${
-                chip.kind === 'admin' ? 'bg-slate-500/10 border-slate-500/30' : 'bg-un1t-surface border-un1t-border'
-              } ${flag ? 'ring-1 ring-amber-500/60' : ''} ${selectMode && isSelected ? 'ring-2 ring-un1t-accent' : ''}`}
+              className={`min-h-[44px] w-full px-1.5 py-1 text-left transition-colors hover:border-un1t-accent disabled:opacity-60 ${FOCUS} ${
+                flag ? 'rounded-lg border border-tone-apricot-ink/40 bg-tone-apricot'
+                  : chip.kind === 'admin' ? 'rounded-lg border border-un1t-border bg-un1t-bg' : BLOCK
+              } ${selectMode && isSelected ? 'ring-2 ring-un1t-accent' : ''}`}
             >
-              <span className="block whitespace-nowrap font-medium text-un1t-text">{chip.time}</span>
-              <span className="block truncate text-un1t-subtle">{chip.kind === 'admin' ? 'Admin · ' : ''}{chip.name}</span>
-              {flag && <span className="block text-[10px] text-amber-700">{flag}</span>}
+              <span className="block whitespace-nowrap text-xs font-bold tabular-nums tracking-tight text-un1t-text">{chip.time}</span>
+              <span className="line-clamp-2 break-words text-xs text-un1t-subtle">{chip.kind === 'admin' ? 'Admin · ' : ''}{chip.name}</span>
+              {flag && <span className="block text-xs font-semibold text-tone-apricot-ink">{flag}</span>}
             </button>
           )
         })}
@@ -248,7 +300,7 @@ function GridCell({ cell, onOpenBlock, canOpenBlock, selectMode, selected, addLa
             key={chip.key}
             data-testid="grid-elsewhere"
             title={`${chip.location_name || 'Another studio'}: ${chip.name}, ${chip.time}`}
-            className="rounded border border-dashed border-un1t-border px-1.5 py-1 text-un1t-muted"
+            className="relative rounded-lg border border-dashed border-un1t-border px-1.5 py-1 text-xs text-un1t-subtle"
           >
             <span className="sr-only">At another studio: </span>
             <span className="block whitespace-nowrap">{chip.time}</span>
@@ -262,7 +314,7 @@ function GridCell({ cell, onOpenBlock, canOpenBlock, selectMode, selected, addLa
             onClick={onAdd}
             aria-label={addLabel}
             title={addLabel}
-            className="w-full rounded border border-dashed border-un1t-border px-1.5 py-0.5 text-left text-un1t-subtle hover:text-un1t-text hover:border-un1t-text/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent"
+            className="w-full rounded-lg border border-dashed border-un1t-border px-1.5 py-1 text-left text-xs text-un1t-subtle hover:border-un1t-accent hover:text-un1t-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent max-md:min-h-[44px]"
           >
             + Add
           </button>

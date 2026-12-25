@@ -18,6 +18,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('./RosterSummaryPanel', () => ({ default: () => null }))
 
 import ScheduleCalendar from './ScheduleCalendar.jsx'
+import { answerQuestion } from '../../tests/helpers/rota-question.js'
 
 const LOC = 'loc1'
 const manager = {
@@ -89,7 +90,7 @@ describe('ScheduleCalendar: the Coaches layout (GRID.1)', () => {
     expect(within(grid).getByTestId('grid-week-total').textContent).toMatch(/^2h/)
     expect(within(grid).getByTestId('grid-contract').textContent).toBe('10h')
     expect(within(grid).getByTestId('grid-balance').textContent).toMatch(/^8h/)
-    expect(screen.queryByText('Add Slot')).toBeNull()
+    expect(screen.queryByText('Add slot')).toBeNull()
     expect(screen.getByRole('button', { name: 'Coaches' }).getAttribute('aria-pressed')).toBe('true')
   })
 
@@ -134,13 +135,13 @@ describe('ScheduleCalendar: the Coaches layout (GRID.1)', () => {
   // (refreshAfterMutation), or the totals and balances go stale under an edit.
   it('an edit made from a grid shift re-reads the grid', async () => {
     window.localStorage.setItem(KEY('u1'), 'coaches')
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     await renderLoaded()
     const grid = await screen.findByTestId('roster-grid')
     await waitFor(() => expect(gridCalls()).toHaveLength(1))
     fireEvent.click(within(grid).getByRole('button', { name: /10am–12pm/ }))
     const dialog = await screen.findByRole('dialog', { name: 'Midday Strength' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove Alex Example from this shift' }))
+    await answerQuestion(true)
     await waitFor(() => expect(gridCalls()).toHaveLength(2))
     expect(global.fetch.mock.calls.some(([u, init]) => String(u) === '/api/schedule/assignments/a1' && init?.method === 'DELETE')).toBe(true)
   })
@@ -160,14 +161,14 @@ describe('ScheduleCalendar: the Coaches layout (GRID.1)', () => {
 
   it('Days | Coaches switches the layout and remembers it for this viewer', async () => {
     await renderLoaded()
-    expect(screen.getAllByText('Add Slot').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Add slot').length).toBeGreaterThan(0)
     expect(gridCalls()).toHaveLength(0)
     fireEvent.click(screen.getByRole('button', { name: 'Coaches' }))
     await screen.findByTestId('roster-grid')
     expect(window.localStorage.getItem(KEY('u1'))).toBe('coaches')
     fireEvent.click(screen.getByRole('button', { name: 'Days' }))
     await waitFor(() => expect(screen.queryByTestId('roster-grid')).toBeNull())
-    expect(screen.getAllByText('Add Slot').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Add slot').length).toBeGreaterThan(0)
     expect(window.localStorage.getItem(KEY('u1'))).toBe('days')
   })
 
@@ -194,7 +195,7 @@ describe('ScheduleCalendar: the Coaches layout (GRID.1)', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('SecurityError') })
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError') })
     await renderLoaded()
-    expect(screen.getAllByText('Add Slot').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Add slot').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: 'Coaches' }))
     expect(await screen.findByTestId('roster-grid')).toBeTruthy()
   })

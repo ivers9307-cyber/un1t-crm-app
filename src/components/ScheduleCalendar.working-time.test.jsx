@@ -78,7 +78,7 @@ async function openPublishPreview() {
   render(<ScheduleCalendar user={user} />)
   await waitFor(() => expect(screen.queryByText(/Loading roster/)).toBeNull())
   fireEvent.click(screen.getByText('Publish'))
-  await screen.findByText('Blocks in period', {}, { timeout: 5000 })
+  await screen.findByText('Shifts in this period', {}, { timeout: 5000 })
 }
 
 beforeEach(() => { global.fetch = mockFetch() })

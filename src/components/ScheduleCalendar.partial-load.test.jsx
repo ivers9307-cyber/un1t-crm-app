@@ -209,11 +209,11 @@ describe('actions that depend on a missing list are disabled with the reason', (
     expect(box.disabled).toBe(false)
   })
 
-  it('templates missing: Add Slot says why and cannot submit', async () => {
+  it('templates missing: Add slot says why and cannot submit', async () => {
     global.fetch = fetchFailing(['/schedule/templates'])
     render(<ScheduleCalendar user={manager} />)
     await rosterOnScreen()
-    fireEvent.click(screen.getAllByText('Add Slot')[0])
+    fireEvent.click(screen.getAllByText('Add slot')[0])
     const dialog = await screen.findByRole('dialog')
     expect(dialog.textContent).toContain(TEMPLATES_UNAVAILABLE_MESSAGE)
     expect(dialog.querySelector('select').disabled).toBe(true)
