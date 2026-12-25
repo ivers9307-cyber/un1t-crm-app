@@ -27,6 +27,7 @@ export default function LinkAccountModal({ contactId, locationId, open, onClose 
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
   const [searching, setSearching] = useState(false)
+  const [searchFailed, setSearchFailed] = useState(false)
   const [selected, setSelected] = useState(null)
   const [linking, setLinking] = useState(false)
   const [error, setError] = useState(null)
@@ -55,6 +56,7 @@ export default function LinkAccountModal({ contactId, locationId, open, onClose 
     }
     let alive = true
     setSearching(true)
+    setSearchFailed(false)
     const t = setTimeout(async () => {
       try {
         const res = await fetch('/api/contacts/search', {
@@ -69,11 +71,12 @@ export default function LinkAccountModal({ contactId, locationId, open, onClose 
         })
         const data = await res.json()
         if (!alive) return
+        setSearchFailed(!data?.success)
         const contacts = data?.success ? (data.contacts || []) : []
         // Exclude the contact we're linking FROM — can't link to yourself.
         setResults(contacts.filter((c) => c.id !== contactId))
       } catch {
-        if (alive) setResults([])
+        if (alive) { setResults([]); setSearchFailed(true) }
       } finally {
         if (alive) setSearching(false)
       }
@@ -202,8 +205,8 @@ export default function LinkAccountModal({ contactId, locationId, open, onClose 
 
       {/* No-results note (only after a search attempt) */}
       {!searching && query.trim().length >= 2 && results.length === 0 && (
-        <p className="text-sm text-un1t-subtle text-center py-4">
-          No contacts found for &ldquo;{query.trim()}&rdquo;.
+        <p role={searchFailed ? 'alert' : undefined} className="text-sm text-un1t-subtle text-center py-4">
+          {searchFailed ? 'The search did not work. Try again.' : <>No contacts found for &ldquo;{query.trim()}&rdquo;.</>}
         </p>
       )}
 

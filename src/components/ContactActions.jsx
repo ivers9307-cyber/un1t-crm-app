@@ -27,26 +27,34 @@ export default function ContactActions({ contactId, locationId, canNote = false,
   const [showForm, setShowForm] = useState(null) // 'note' | 'activity' | 'sequence' | null
   const [saving, setSaving] = useState(false)
   const [taskError, setTaskError] = useState(null)
+  const [noteError, setNoteError] = useState(null)
   const router = useRouter()
 
   if (!canNote && !canTask && !canSequence) return null
 
   async function addNote(e) {
     e.preventDefault()
-    setSaving(true)
-    const content = e.target.content.value.trim()
+    const content = String(new FormData(e.target).get('content') || '').trim()
     if (!content) return
+    setSaving(true)
+    setNoteError(null)
     // GLOFOX-NOTES — go through the session-authed route (not a direct browser
     // insert) so the server can attribute the note to the current user and push
     // it into Glofox for the front desk. The direct-insert path had no author +
     // no server-side push.
-    await fetch(`/api/contacts/${contactId}/notes`, {
+    const res = await fetch(`/api/contacts/${contactId}/notes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       // CARDLENS.6 — filed at the page's acting studio (locationId).
       body: JSON.stringify({ content, ...(locationId ? { location_id: locationId } : {}) }),
-    })
+    }).catch(() => null)
     setSaving(false)
+    // A note that was not saved stays in the box, with the reason.
+    if (!res?.ok) {
+      const body = await res?.json().catch(() => null)
+      setNoteError(body?.error || 'The note was not saved. Try again.')
+      return
+    }
     setShowForm(null)
     router.refresh()
   }
@@ -77,7 +85,7 @@ export default function ContactActions({ contactId, locationId, canNote = false,
     <div className="relative">
       <div className="flex gap-2 flex-wrap">
         {canNote && (
-          <Button type="button" variant="secondary" size="sm" icon={Plus} onClick={() => setShowForm(showForm === 'note' ? null : 'note')}
+          <Button type="button" variant="secondary" size="sm" icon={Plus} onClick={() => { setNoteError(null); setShowForm(showForm === 'note' ? null : 'note') }}
             className={TOUCH}>
             Note
           </Button>
@@ -100,6 +108,7 @@ export default function ContactActions({ contactId, locationId, canNote = false,
         <form onSubmit={addNote} className="absolute right-0 top-10 z-10 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-un1t-border bg-un1t-bg p-4 shadow-lg">
           <textarea name="content" rows={3} placeholder="Add a note..."
             className={`${FIELD} resize-none`} />
+          {noteError && <p role="alert" className="mt-2 text-sm text-un1t-danger">{noteError}</p>}
           <div className="flex justify-end gap-2 mt-2">
             <Button type="button" variant="ghost" size="sm" className={TOUCH} onClick={() => setShowForm(null)}>Cancel</Button>
             <Button type="submit" size="sm" disabled={saving} className={TOUCH}>

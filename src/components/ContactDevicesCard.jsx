@@ -29,7 +29,6 @@ export default function ContactDevicesCard({ contactId, canEdit }) {
     const data = await res.json()
     if (!res.ok || !data.ok) {
       setError(data.error || 'Failed to load devices')
-      setDevices([])
       return
     }
     setDevices(data.devices)
@@ -69,7 +68,7 @@ export default function ContactDevicesCard({ contactId, canEdit }) {
       )}
     >
 
-      {devices === null && (
+      {devices === null && !error && (
         <Loading size="sm" inline />
       )}
 

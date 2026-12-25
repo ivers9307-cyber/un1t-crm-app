@@ -105,6 +105,8 @@ function BookPanel({ contactId, locationId, glofoxMemberId, eventTypes, channel,
   const [dateStr, setDateStr] = useState(null)
   const [slots, setSlots] = useState(null)
   const [slotsLoading, setSlotsLoading] = useState(false)
+  const [slotsTry, setSlotsTry] = useState(0) // bumped by Try again
+  const [slotsFailed, setSlotsFailed] = useState(false) // not the same as a full day
   const [booking, setBooking] = useState(false)
   const [result, setResult] = useState(null)
   const [dropInThread, setDropInThread] = useState(true)
@@ -159,17 +161,21 @@ function BookPanel({ contactId, locationId, glofoxMemberId, eventTypes, channel,
 
   useEffect(() => {
     setSlots(null)
+    setSlotsFailed(false)
     setResult(null)
     if (!event?.slug || !dateStr) return
     let cancelled = false
     setSlotsLoading(true)
     fetch(`/api/public/bookings/${event.slug}/slots?date=${dateStr}`)
       .then(r => r.json())
-      .then(d => { if (!cancelled) setSlots(d.success ? d.data?.slots || [] : []) },
-            () => { if (!cancelled) setSlots([]) })
+      .then(d => {
+        if (cancelled) return
+        if (d.success) setSlots(d.data?.slots || [])
+        else setSlotsFailed(true)
+      }, () => { if (!cancelled) setSlotsFailed(true) })
       .finally(() => { if (!cancelled) setSlotsLoading(false) })
     return () => { cancelled = true }
-  }, [event?.slug, dateStr])
+  }, [event?.slug, dateStr, slotsTry])
 
   // Best-effort drop into the open WA/IG thread. Returns a status
   // note for the result line; a closed WA window reports the skip
@@ -344,6 +350,11 @@ function BookPanel({ contactId, locationId, glofoxMemberId, eventTypes, channel,
       {dateStr && (
         slotsLoading ? (
           <p className="text-sm text-un1t-subtle">Loading slots…</p>
+        ) : slotsFailed ? (
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-un1t-danger">
+            Could not load the times for that day.
+            <Button type="button" variant="secondary" size="sm" onClick={() => setSlotsTry(n => n + 1)}>Try again</Button>
+          </div>
         ) : slots && slots.length === 0 ? (
           <p className="text-sm text-un1t-subtle">No free slots that day.</p>
         ) : slots && (
