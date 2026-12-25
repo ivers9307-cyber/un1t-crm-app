@@ -17,9 +17,13 @@
 // never 0. Contractors have no allowance and earn no lieu: "n/a".
 
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Modal, Field, Table } from '@/components/ui'
+import { AlertTriangle, Users } from 'lucide-react'
+import { Button, EmptyState, Field, Loading, Modal, SidePanel } from '@/components/ui'
+import { INPUT as INPUT_BASE } from './field-classes'
+import { CARD_NOTE } from './approvals/card-styles'
+import RecordTable from './requests/RecordTable'
 
-const INPUT = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text'
+const INPUT = `w-full ${INPUT_BASE}`
 
 export const PART_LABELS = Object.freeze({
   allowances: 'holiday allowances',
@@ -54,7 +58,7 @@ async function readJson(res) {
   try { return await res.json() } catch { return {} }
 }
 
-const Unknown = () => <span className="text-amber-700" title="Could not be read">Unknown</span>
+const Unknown = () => <span className="text-tone-apricot-ink" title="Could not be read">Unknown</span>
 const NotApplicable = () => <span className="text-un1t-subtle" title="Contractors have no holiday allowance and earn no lieu time">n/a</span>
 
 function dayCell(row, key) {
@@ -72,8 +76,11 @@ export default function LeaveBalancesManager() {
   const [editing, setEditing] = useState(null)
   const [ledgerFor, setLedgerFor] = useState(null)
   const [notice, setNotice] = useState(null)
+  // The year last asked for, so Try again asks for the same one.
+  const [asked, setAsked] = useState(null)
 
   const load = useCallback(async (y) => {
+    setAsked(y)
     setLoading(true)
     setError(null)
     try {
@@ -97,7 +104,7 @@ export default function LeaveBalancesManager() {
   const canRecordLieu = Boolean(data?.can_record_lieu)
 
   const columns = [
-    { key: 'name', header: 'Name', render: (r) => <span className="font-medium">{r.full_name}</span> },
+    { key: 'name', header: 'Name', lead: true, render: (r) => <span className="font-medium">{r.full_name}</span> },
     { key: 'total', header: 'Holiday (days)', align: 'right', render: (r) => dayCell(r, 'total_days') },
     { key: 'carried', header: 'Carried over', align: 'right', render: (r) => dayCell(r, 'carried_over') },
     { key: 'used', header: 'Used', align: 'right', render: (r) => dayCell(r, 'used_days') },
@@ -111,9 +118,9 @@ export default function LeaveBalancesManager() {
       render: (r) => (r.not_applicable ? <NotApplicable /> : r.lieu == null ? <Unknown /> : fmtNumber(r.lieu.balance_hours, ' h')),
     },
     {
-      key: 'actions', header: <span className="sr-only">Actions</span>, align: 'right',
+      key: 'actions', header: <span className="sr-only">Actions</span>, align: 'right', bare: true,
       render: (r) => (r.not_applicable ? null : (
-        <div className="flex justify-end gap-2">
+        <div className="flex gap-2 max-md:[&>button]:min-h-[44px] max-md:[&>button]:flex-1 md:justify-end">
           <Button
             variant="secondary" size="sm"
             aria-label={`Edit allowance for ${r.full_name}`}
@@ -136,12 +143,12 @@ export default function LeaveBalancesManager() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
+      <div>
         <Field id="leave-balances-year" label="Year">
           {(p) => (
             <select
               {...p}
-              className={`${INPUT} w-32`}
+              className={`w-32 ${INPUT_BASE}`}
               value={year ?? ''}
               disabled={!currentYear}
               onChange={(e) => load(Number(e.target.value))}
@@ -152,23 +159,35 @@ export default function LeaveBalancesManager() {
         </Field>
       </div>
 
-      {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {notice && <p role="status" className={CARD_NOTE.ok}>{notice}</p>}
+      {error && data && (
+        <div role="alert" className={`flex flex-wrap items-center justify-between gap-3 ${CARD_NOTE.bad}`}>
+          <span>{error}</span>
+          <Button variant="secondary" size="sm" loading={loading} onClick={() => load(asked)}>Try again</Button>
+        </div>
+      )}
       {unreadable.length > 0 && (
-        <p role="alert" className="text-sm rounded-md px-3 py-2 bg-amber-500/10 text-amber-700">
+        <p role="alert" className={CARD_NOTE.warn}>
           Could not read {unreadable.map((p) => PART_LABELS[p] || p).join(', ')}. Those figures show as Unknown, not 0. Try again in a minute.
         </p>
       )}
 
-      <div className="overflow-x-auto bg-un1t-surface border border-un1t-border rounded-lg">
-        <Table
-          columns={columns}
-          rows={rows}
-          loading={loading && !data}
-          rowKey={(r) => r.profile_id}
-          empty="No active staff at this studio."
-        />
-      </div>
+      {!data ? (
+        loading ? <Loading label="Loading leave balances…" /> : (
+          <div role="alert">
+            <EmptyState
+              tone="rose"
+              icon={<AlertTriangle size={24} />}
+              title={error || 'Could not load leave balances'}
+              action={<Button variant="secondary" onClick={() => load(asked)}>Try again</Button>}
+            />
+          </div>
+        )
+      ) : rows.length === 0 ? (
+        <EmptyState icon={<Users size={24} />} title="No active staff at this studio." />
+      ) : (
+        <RecordTable columns={columns} rows={rows} rowKey={(r) => r.profile_id} />
+      )}
 
       {editing && (
         <AllowanceEditor
@@ -231,20 +250,20 @@ function AllowanceEditor({ row, year, onClose, onSaved }) {
       dismissOnBackdrop={false}
       footer={(
         <>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button onClick={save} disabled={!valid} loading={busy}>Save</Button>
         </>
       )}
     >
       <div className="space-y-3">
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className={CARD_NOTE.bad}>{error}</p>}
         <Field id="allowance-total" label="Total days" hint="The year's allowance in days (0 to 366).">
           {(p) => <input {...p} type="number" min="0" max="366" step="0.5" className={INPUT} value={total} onChange={(e) => setTotal(e.target.value)} />}
         </Field>
         <Field id="allowance-carried" label="Carried over (days)" hint="Days brought forward from last year.">
           {(p) => <input {...p} type="number" min="0" max="366" step="0.5" className={INPUT} value={carried} onChange={(e) => setCarried(e.target.value)} />}
         </Field>
-        <p className="text-xs text-un1t-subtle">
+        <p className="text-sm text-un1t-subtle">
           Used days come from approved holiday requests and are not edited here.
         </p>
       </div>
@@ -332,16 +351,21 @@ function LieuLedger({ row, year, locationId, today, canRecord, onClose, onChange
   const entries = ledger?.entries || []
 
   return (
-    <Modal open onClose={onClose} title={`${row.full_name} · lieu ${year}`} size="lg" footer={<Button variant="ghost" onClick={onClose}>Close</Button>}>
+    <SidePanel open onClose={onClose} title={`${row.full_name} · lieu ${year}`} size="lg" dismissOnBackdrop={!mode}>
       <div className="space-y-4">
-        {loadError && <p role="alert" className="text-sm text-red-700">{loadError}</p>}
+        {loadError && (
+          <div role="alert" className={`flex flex-wrap items-center justify-between gap-3 ${CARD_NOTE.bad}`}>
+            <span>{loadError}</span>
+            <Button variant="secondary" size="sm" onClick={loadLedger}>Try again</Button>
+          </div>
+        )}
         {ledger && (
           <p className="text-sm" aria-label="Lieu balance">
             Credited {fmtNumber(ledger.credited_hours, ' h')} · Taken {fmtNumber(ledger.taken_hours, ' h')} ·{' '}
             <span className="font-semibold">Balance {fmtNumber(ledger.balance_hours, ' h')}</span>
           </p>
         )}
-        {!ledger && !loadError && <p className="text-sm text-un1t-subtle">Loading…</p>}
+        {!ledger && !loadError && <Loading size="sm" />}
 
         {ledger && (
           entries.length === 0
@@ -351,21 +375,21 @@ function LieuLedger({ row, year, locationId, today, canRecord, onClose, onChange
                 {entries.map((e) => {
                   const manual = e.source === 'manual' || e.source === 'taken'
                   return (
-                    <li key={e.id} className="py-2 flex items-start gap-3 text-sm">
+                    <li key={e.id} className="flex flex-wrap items-start gap-x-3 gap-y-2 py-3 text-sm">
                       <span className="w-24 shrink-0 text-un1t-subtle">{e.credit_date}</span>
-                      <span className="flex-1">
+                      <span className="min-w-0 flex-1">
                         {LIEU_SOURCE_LABELS[e.source] || e.source}
                         {e.holiday_name ? ` · ${e.holiday_name}` : ''}
-                        {e.note ? <span className="block text-xs text-un1t-subtle">{e.note}</span> : null}
+                        {e.note ? <span className="block break-words text-un1t-subtle">{e.note}</span> : null}
                       </span>
-                      <span className={`w-20 text-right font-medium ${e.hours < 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                      <span className={`w-20 text-right font-medium ${e.hours < 0 ? 'text-un1t-text' : 'text-tone-mint-ink'}`}>
                         {e.hours > 0 ? '+' : ''}{fmtNumber(e.hours, ' h')}
                       </span>
                       {canRecord && manual && (
                         confirmId === e.id ? (
-                          <span className="flex gap-1">
+                          <span className="flex gap-2">
                             <Button variant="danger" size="sm" loading={busy} onClick={() => remove(e.id)}>Confirm remove</Button>
-                            <Button variant="ghost" size="sm" onClick={() => { setConfirmId(null); setRemoveError(null) }}>Keep</Button>
+                            <Button variant="secondary" size="sm" onClick={() => { setConfirmId(null); setRemoveError(null) }}>Keep</Button>
                           </span>
                         ) : (
                           <Button variant="ghost" size="sm" aria-label={`Remove ${LIEU_SOURCE_LABELS[e.source]} on ${e.credit_date}`} onClick={() => { setConfirmId(e.id); setRemoveError(null) }}>
@@ -379,26 +403,26 @@ function LieuLedger({ row, year, locationId, today, canRecord, onClose, onChange
               </ul>
             )
         )}
-        {removeError && <p role="alert" className="text-sm text-red-700">{removeError}</p>}
+        {removeError && <p role="alert" className={CARD_NOTE.bad}>{removeError}</p>}
 
         {canRecord && !mode && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => openForm('manual')}>Add hours</Button>
             <Button variant="secondary" onClick={() => openForm('taken')}>Record lieu taken</Button>
           </div>
         )}
         {!canRecord && (
-          <p className="text-xs text-un1t-subtle">Only owners and managers at this studio can record lieu time.</p>
+          <p className="text-sm text-un1t-subtle">Only owners and managers at this studio can record lieu time.</p>
         )}
 
         {canRecord && mode && (
           <form
-            className="space-y-3 border border-un1t-border rounded-md p-3"
+            className="space-y-3 border-t border-un1t-border pt-4"
             aria-label={mode === 'taken' ? 'Record lieu taken' : 'Add hours'}
             onSubmit={(ev) => { ev.preventDefault(); submit() }}
           >
-            <p className="text-sm font-medium">{mode === 'taken' ? 'Record lieu taken' : 'Add hours'}</p>
-            {formError && <p role="alert" className="text-sm text-red-700">{formError}</p>}
+            <p className="text-base font-semibold">{mode === 'taken' ? 'Record lieu taken' : 'Add hours'}</p>
+            {formError && <p role="alert" className={CARD_NOTE.bad}>{formError}</p>}
             <div className="grid grid-cols-2 gap-3">
               <Field id="lieu-hours" label="Hours" required>
                 {(p) => <input {...p} type="number" min="0.25" max="500" step="0.25" className={INPUT} value={hours} onChange={(e) => setHours(e.target.value)} />}
@@ -411,12 +435,12 @@ function LieuLedger({ row, year, locationId, today, canRecord, onClose, onChange
               {(p) => <input {...p} type="text" maxLength={500} className={INPUT} value={note} onChange={(e) => setNote(e.target.value)} />}
             </Field>
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setMode(null)}>Cancel</Button>
+              <Button type="button" variant="secondary" onClick={() => setMode(null)}>Cancel</Button>
               <Button type="submit" disabled={!canSave} loading={busy}>Save</Button>
             </div>
           </form>
         )}
       </div>
-    </Modal>
+    </SidePanel>
   )
 }

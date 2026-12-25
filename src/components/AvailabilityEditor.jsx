@@ -15,14 +15,17 @@
 // judges every row with the same knownKeys the route does, so a new or moved
 // rule starting before today is refused here, not only after a round trip.
 
-import { useEffect, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
-import { Button, Card } from '@/components/ui'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AlertTriangle, Plus, Trash2 } from 'lucide-react'
+import { Button, EmptyState, Loading, PageHeader } from '@/components/ui'
 import {
   AVAILABILITY_WEEKDAYS, AVAILABILITY_WEEKDAY_LABELS, AVAILABILITY_LIMITS, normaliseRule, ruleProblem,
   carryStartedRules,
 } from '@shared/availability'
 import { readJson } from './schedule/useScheduleData'
+import { INPUT } from './field-classes'
+import FormSection from './FormSection'
+import { useAsk } from './use-ask'
 import { rowToPayload, planSave, placeIssues, isDirty } from '@/lib/availability-editor-model'
 
 // A stable React key per row: rules have no id in the own GET's shape, and
@@ -61,23 +64,32 @@ function rowProblem(row, todayIso, stored) {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const dayMonth = (iso) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1] || ''}`.trim()
 
-const LEAVE_MESSAGE = 'You have unsaved changes to your availability. Leave without saving?'
+const LEAVE_QUESTION = {
+  title: 'Leave without saving?',
+  body: 'You have unsaved changes to your availability.',
+  confirmLabel: 'Leave without saving',
+  cancelLabel: 'Stay here',
+}
 
 // Leaving with unsaved changes. A reload, a closed tab or another site fires
 // beforeunload; the schedule tabs and the sidebar are <Link>s, whose in-app
 // navigation never does, so a click on a same-site link is asked about here,
-// in the capture phase (before Link's own handler), and stopped on "no".
+// in the capture phase (before Link's own handler): the click is stopped, and
+// made again if the answer is yes.
 // Both are wrapped: a browser that refuses either must not break the page.
-function useLeaveGuard(active) {
+function useLeaveGuard(active, ask) {
+  const leaving = useRef(false)
   useEffect(() => {
     if (!active) return undefined
     const onBeforeUnload = (e) => {
+      if (leaving.current) return
       try {
         e.preventDefault()
         e.returnValue = ''
       } catch { /* the browser's own prompt, or none */ }
     }
     const onClick = (e) => {
+      if (leaving.current) return
       try {
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
         const link = e.target instanceof Element ? e.target.closest('a[href]') : null
@@ -85,9 +97,16 @@ function useLeaveGuard(active) {
         const to = new URL(link.href, window.location.href)
         if (to.origin !== window.location.origin) return // beforeunload asks
         if (to.pathname === window.location.pathname && to.search === window.location.search) return
-        if (window.confirm(LEAVE_MESSAGE)) return
         e.preventDefault()
         e.stopPropagation()
+        ask(LEAVE_QUESTION).then((yes) => {
+          if (!yes) return
+          leaving.current = true
+          // A link in a menu that has closed since cannot be pressed again.
+          if (link.isConnected) link.click()
+          else window.location.assign(to.href)
+          leaving.current = false
+        })
       } catch { /* never block navigation because the guard failed */ }
     }
     window.addEventListener('beforeunload', onBeforeUnload)
@@ -96,11 +115,11 @@ function useLeaveGuard(active) {
       window.removeEventListener('beforeunload', onBeforeUnload)
       document.removeEventListener('click', onClick, true)
     }
-  }, [active])
+  }, [active, ask])
 }
 
-const inputClass = 'rounded-md border border-un1t-border bg-un1t-bg px-2 py-1.5 text-sm text-un1t-text'
-const labelClass = 'flex flex-col text-xs text-un1t-subtle gap-1'
+const inputClass = `w-full ${INPUT}`
+const labelClass = 'flex flex-col gap-1 text-sm font-medium text-un1t-text max-md:min-w-0 max-md:flex-[1_1_130px]'
 
 // `name` ('weekly time 2', 'date 1') makes every input's accessible name
 // unique on the page ("From, weekly time 2"), so a screen reader's form list
@@ -118,7 +137,7 @@ function RuleRow({ row, name, todayIso, stored, showProblem, serverIssues, onCha
   const describedBy = [started && startedId, problem && problemId].filter(Boolean).join(' ') || undefined
   const a11y = (field) => ({ 'aria-label': `${field}, ${name}`, 'aria-describedby': describedBy, 'aria-invalid': problem ? true : undefined })
   return (
-    <li className="py-3">
+    <li className="py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-end gap-3">
         {row.kind === 'weekly' ? (
           <label className={labelClass}>
@@ -144,8 +163,8 @@ function RuleRow({ row, name, todayIso, stored, showProblem, serverIssues, onCha
             </label>
           </>
         )}
-        <label className="flex items-center gap-1.5 text-sm text-un1t-text pb-1.5">
-          <input {...a11y('All day')} type="checkbox" className="accent-un1t-text" checked={row.all_day} disabled={started} onChange={(e) => set({ all_day: e.target.checked })} />
+        <label className="flex min-h-[44px] items-center gap-2 text-sm text-un1t-text max-md:w-full md:min-h-[38px]">
+          <input {...a11y('All day')} type="checkbox" className="h-4 w-4 accent-un1t-accent" checked={row.all_day} disabled={started} onChange={(e) => set({ all_day: e.target.checked })} />
           All day
         </label>
         {!row.all_day && (
@@ -160,18 +179,18 @@ function RuleRow({ row, name, todayIso, stored, showProblem, serverIssues, onCha
             </label>
           </>
         )}
-        <label className={`${labelClass} grow min-w-[10rem]`}>
+        <label className={`${labelClass} grow md:min-w-[10rem]`}>
           Note (optional)
           <input {...a11y('Note')} type="text" maxLength={AVAILABILITY_LIMITS.noteChars} className={inputClass} value={row.note} onChange={(e) => set({ note: e.target.value })} />
         </label>
         <Button variant="ghost" size="sm" icon={Trash2} onClick={onRemove} aria-label={`Remove ${name}`}>Remove</Button>
       </div>
       {started && (
-        <p id={startedId} className="mt-1 text-xs text-un1t-subtle">
+        <p id={startedId} className="mt-2 text-sm text-un1t-subtle">
           Started {dayMonth(row.startedOn)}. The days already gone stay as they are: you can change the last day or the note, or remove it from today.
         </p>
       )}
-      {problem && <p id={problemId} className="mt-1 text-xs text-red-700">{problem}</p>}
+      {problem && <p id={problemId} className="mt-2 text-sm font-medium text-un1t-danger">{problem}</p>}
     </li>
   )
 }
@@ -190,8 +209,9 @@ export default function AvailabilityEditor({ todayIso }) {
   // when that row is edited or removed.
   const [serverIssues, setServerIssues] = useState({})
 
-  useEffect(() => {
+  const load = useCallback(() => {
     let live = true
+    setLoadError(null)
     readJson('/api/schedule/availability')
       .then((body) => {
         if (!live) return
@@ -202,6 +222,7 @@ export default function AvailabilityEditor({ todayIso }) {
       .catch((e) => { if (live) setLoadError(e?.message || 'Could not load your availability') })
     return () => { live = false }
   }, [todayIso])
+  useEffect(() => load(), [load])
 
   const dropIssues = (key) => setServerIssues((prev) => {
     if (!(key in prev)) return prev
@@ -260,10 +281,22 @@ export default function AvailabilityEditor({ todayIso }) {
   }
 
   const dirty = isDirty(rows, saved)
-  useLeaveGuard(dirty)
+  const [ask, askDialog] = useAsk()
+  useLeaveGuard(dirty, ask)
 
-  if (loadError) return <p className="text-sm text-red-700">{loadError}</p>
-  if (!rows) return <p className="text-sm text-un1t-subtle">Loading your availability…</p>
+  if (loadError) {
+    return (
+      <div role="alert">
+        <EmptyState
+          tone="rose"
+          icon={<AlertTriangle size={24} />}
+          title={loadError}
+          action={<Button type="button" variant="secondary" onClick={load}>Try again</Button>}
+        />
+      </div>
+    )
+  }
+  if (!rows) return <Loading label="Loading your availability…" />
 
   const section = (kind) => rows.filter((r) => r.kind === kind)
   const list = (kind) => (
@@ -275,14 +308,16 @@ export default function AvailabilityEditor({ todayIso }) {
   )
   return (
     <div className="max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-un1t-text">My availability</h1>
-        <p className="text-sm text-un1t-subtle mt-1">
-          Tell your managers when you can&apos;t work. Every other time counts as available. There is nothing to approve:
-          your managers at each of your studios get a notification when you save. Your managers can see your notes.
-          A time window stays within one day: it can&apos;t run past midnight.
-        </p>
-      </div>
+      <PageHeader
+        title="My availability"
+        context={(
+          <p className="max-w-prose">
+            Tell your managers when you can&apos;t work. Every other time counts as available. There is nothing to approve:
+            your managers at each of your studios get a notification when you save. Your managers can see your notes.
+            A time window stays within one day: it can&apos;t run past midnight.
+          </p>
+        )}
+      />
 
       {/* While a save is in flight nothing here takes input: a success
           replaces every row with the server's answer, so an edit typed now
@@ -290,26 +325,27 @@ export default function AvailabilityEditor({ todayIso }) {
           inside it, the Add and Remove buttons included. min-w-0 undoes a
           fieldset's min-content width, which would push a phone sideways. */}
       <fieldset disabled={saving} className="min-w-0 m-0 p-0 border-0 space-y-6">
-        <Card title="Every week" actions={<Button variant="secondary" size="sm" icon={Plus} onClick={() => add('weekly')}>Add a weekly time</Button>}>
+        <FormSection title="Every week" action={<Button type="button" variant="secondary" size="sm" icon={Plus} onClick={() => add('weekly')}>Add a weekly time</Button>}>
           {section('weekly').length === 0
             ? <p className="text-sm text-un1t-subtle">No weekly times. Add one for a day you can never work, or part of one.</p>
             : list('weekly')}
-        </Card>
+        </FormSection>
 
-        <Card title="Dates" actions={<Button variant="secondary" size="sm" icon={Plus} onClick={() => add('dated')}>Add a date</Button>}>
+        <FormSection title="Dates" action={<Button type="button" variant="secondary" size="sm" icon={Plus} onClick={() => add('dated')}>Add a date</Button>}>
           {section('dated').length === 0
             ? <p className="text-sm text-un1t-subtle">No dates. Add one for a day or a run of days you can&apos;t work.</p>
             : list('dated')}
-        </Card>
+        </FormSection>
       </fieldset>
 
-      <div className="flex items-center gap-3">
-        <Button onClick={save} loading={saving}>Save</Button>
-        {dirty && !saving && <span className="text-sm text-amber-700">Unsaved changes</span>}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" onClick={save} loading={saving}>Save</Button>
+        {dirty && !saving && <span className="text-sm text-tone-apricot-ink">Unsaved changes</span>}
         {message && (
-          <p role="status" className={`text-sm ${message.tone === 'ok' ? 'text-green-700' : 'text-red-700'}`}>{message.text}</p>
+          <p role="status" className={`text-sm ${message.tone === 'ok' ? 'text-tone-mint-ink' : 'text-un1t-danger'}`}>{message.text}</p>
         )}
       </div>
+      {askDialog}
     </div>
   )
 }

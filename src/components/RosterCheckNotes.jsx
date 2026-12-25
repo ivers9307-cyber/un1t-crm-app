@@ -3,6 +3,7 @@
 // Moved out of InvoicesManager (APPROVALSQ.4) so the /approvals card can use it
 // without importing the whole manager. InvoicesManager re-exports it.
 import { AlertCircle } from 'lucide-react'
+import { CARD_NOTE } from './approvals/card-styles'
 
 // INVOICEHOURS.1 — what the comparison above leaves out, said plainly.
 //   - roster_unavailable (GET /api/invoices/[id]): the live roster read
@@ -20,10 +21,10 @@ export function RosterCheckNotes({ data }) {
   const unpublishedHours = Number(live?.unpublished_hours) || 0
   if (!unavailable && unpublishedShifts === 0) return null
   return (
-    <div className="space-y-1.5 text-xs">
+    <div className="space-y-1.5 text-sm">
       {unavailable && (
-        <p role="alert" className="text-amber-700 bg-amber-500/10 border border-amber-500/30 rounded p-2 flex items-start gap-1.5">
-          <AlertCircle size={12} className="mt-0.5 shrink-0" />
+        <p role="alert" className={`flex items-start gap-1.5 ${CARD_NOTE.warn}`}>
+          <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>
             {data?.status === 'submitted'
               ? 'Could not read the roster for this period, so there is no schedule comparison. Refresh before approving.'

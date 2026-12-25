@@ -8,6 +8,7 @@ import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
 import AvailabilityEditor from './AvailabilityEditor.jsx'
+import { answerAsk } from './answer-ask.test-helper'
 
 const TODAY = '2026-09-25'
 const MON = { kind: 'weekly', weekday: 'mon', start_date: null, end_date: null, all_day: false, start_time: '09:00', end_time: '12:00', note: null }
@@ -227,20 +228,22 @@ describe('AvailabilityEditor', () => {
       const link = screen.getByRole('link', { name: 'Schedule' })
       const followed = vi.fn((e) => e.preventDefault()) // stands in for Link's router push
       link.addEventListener('click', followed)
-      const confirm = vi.spyOn(window, 'confirm')
 
       fireEvent.click(link)
-      expect(confirm).not.toHaveBeenCalled() // nothing unsaved: no question
+      expect(screen.queryByRole('dialog')).toBeNull() // nothing unsaved: no question
       expect(followed).toHaveBeenCalledTimes(1)
 
       fireEvent.change(screen.getByLabelText('Note, weekly time 1'), { target: { value: 'Nursery run' } })
-      confirm.mockReturnValueOnce(false)
       fireEvent.click(link)
-      expect(confirm).toHaveBeenCalledTimes(1)
+      expect(followed).toHaveBeenCalledTimes(1) // held while it asks
+      let words
+      await act(async () => { words = answerAsk(false) })
+      expect(words).toContain('You have unsaved changes to your availability.')
       expect(followed).toHaveBeenCalledTimes(1) // stayed
+      expect(screen.getByLabelText('Note, weekly time 1').value).toBe('Nursery run')
 
-      confirm.mockReturnValueOnce(true)
       fireEvent.click(link)
+      await act(async () => { answerAsk(true) })
       expect(followed).toHaveBeenCalledTimes(2) // left
     })
   })
@@ -275,5 +278,8 @@ describe('AvailabilityEditor', () => {
     render(<AvailabilityEditor todayIso={TODAY} />)
     await screen.findByText('Could not load your availability')
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+    global.fetch = vi.fn(async () => ok({ success: true, data: { weekly: [MON], dated: [] } }))
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await screen.findByLabelText('Day of the week, weekly time 1')
   })
 })

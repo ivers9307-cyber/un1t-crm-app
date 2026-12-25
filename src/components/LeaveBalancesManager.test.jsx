@@ -89,6 +89,17 @@ describe('LeaveBalancesManager', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/Could not read lieu ledgers.*Unknown, not 0/)
   })
 
+  it('a failed load says so, never an empty team, and can be tried again', async () => {
+    const calls = []
+    vi.stubGlobal('fetch', vi.fn(async (url) => { calls.push(url); return { ok: false, status: 500, json: async () => ({ success: false, error: 'Could not read the team' }) } }))
+    await act(async () => { render(<LeaveBalancesManager />) })
+    expect(screen.getByRole('alert').textContent).toContain('Could not read the team')
+    expect(screen.queryByText('No active staff at this studio.')).toBeNull()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })) })
+    expect(calls).toHaveLength(2)
+    vi.unstubAllGlobals()
+  })
+
   it('the year picker reloads that year', async () => {
     const calls = await renderIt()
     await act(async () => { fireEvent.change(screen.getByLabelText('Year'), { target: { value: '2025' } }) })

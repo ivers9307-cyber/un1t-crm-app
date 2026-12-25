@@ -13,6 +13,7 @@ import { hasPermission } from '@/lib/permissions'
 import { MANAGER_ROLES } from '@/lib/schemas'
 import ScheduleTabs from '@/components/ScheduleTabs'
 import LeaveBalancesManager from '@/components/LeaveBalancesManager'
+import { PageHeader } from '@/components/ui'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Leave balances' }
@@ -24,14 +25,18 @@ export default async function LeaveBalancesPage() {
   if (!hasRoleAtLocation(user, user.activeLocation?.id, MANAGER_ROLES)) redirect('/schedule')
 
   return (
-    <div className="px-4 py-6 sm:p-8">
+    <div className="px-4 py-5 md:px-8">
       <ScheduleTabs user={user} />
-      <h2 className="text-2xl font-bold mb-1">Leave balances</h2>
-      <p className="text-sm text-un1t-subtle mb-6 max-w-3xl">
-        Holiday allowance is counted in days. Time in lieu is counted in hours: Sundays worked earn it at the
-        studio&apos;s Sunday rate and public holidays worked at base time, for employees only. Contractors have
-        neither. Pending holiday requests are shown beside the remaining days, not taken off them.
-      </p>
+      <PageHeader
+        title="Leave balances"
+        context={(
+          <p className="max-w-prose">
+            Holiday allowance is counted in days. Time in lieu is counted in hours: Sundays worked earn it at the
+            studio&apos;s Sunday rate and public holidays worked at base time, for employees only. Contractors have
+            neither. Pending holiday requests are shown beside the remaining days, not taken off them.
+          </p>
+        )}
+      />
       <LeaveBalancesManager />
     </div>
   )

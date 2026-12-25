@@ -11,6 +11,7 @@ import { createServerClient } from '@/lib/supabase'
 import { hasPermission } from '@/lib/permissions'
 import ScheduleTabs from '@/components/ScheduleTabs'
 import ExpensesManager from '@/components/ExpensesManager'
+import { PageHeader } from '@/components/ui'
 
 export const dynamic = 'force-dynamic'
 
@@ -48,17 +49,19 @@ export default async function ExpensesPage() {
   }
 
   return (
-    <div className="px-4 py-6 sm:p-6 max-w-6xl mx-auto">
+    <div className="max-w-6xl px-4 py-5 md:px-8">
       {/* SCHED.9 — Schedule tab strip follows onto every sibling page. */}
       <ScheduleTabs user={user} />
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold text-un1t-text">Expenses</h1>
-        <p className="text-sm text-un1t-subtle mt-1">
-          {isFte && !isApprover && 'Submit your monthly expense receipts for reimbursement. Approved claims are paid via the next payroll run.'}
-          {isApprover && !isFte && 'Review and approve expense claims submitted by your team.'}
-          {isFte && isApprover && 'Submit your own expenses and approve your team’s.'}
-        </p>
-      </header>
+      <PageHeader
+        title="Expenses"
+        context={(
+          <>
+            {isFte && !isApprover && 'Submit your monthly expense receipts for reimbursement. Approved claims are paid via the next payroll run.'}
+            {isApprover && !isFte && 'Review and approve expense claims submitted by your team.'}
+            {isFte && isApprover && 'Submit your own expenses and approve your team’s.'}
+          </>
+        )}
+      />
       <ExpensesManager
         userId={user.id}
         isFte={isFte}
