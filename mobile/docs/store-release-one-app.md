@@ -463,6 +463,12 @@ force-uninstalls anything.
   through `babel-preset-expo`, and neither requires `@react-native/babel-preset`
   (they name it only in comments). The point is building from the same tree
   as the binary, not a bundle known to differ.
+- **The iOS image is pinned to Xcode 26** (IOS27.1): `production` in `eas.json`
+  names it and `production-legacy` inherits it. Do not change it to `latest` or
+  an Xcode 27 image before the app adopts the UIScene life cycle, or the build
+  closes at launch on iOS 27. The build log's "Spin up build environment" step
+  names the image used. Apple requires the iOS 27 SDK from April 2027; the way
+  there is in `docs/rules/mobile.md`.
 - **iOS submit** (Richard runs this — agent tooling is blocked from
   eas submit):
   ```

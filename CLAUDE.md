@@ -95,6 +95,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A new `WEB_PERMISSIONS` key needs a mobile decision (`check:mobile-parity`).
 - A push to `main` touching a bundle path publishes an OTA to every phone at 100%; an un-ramped staged rollout blocks the next publish.
 - Install mobile dependencies with a plain `npm ci`, never `--legacy-peer-deps`.
+- The iOS store profiles in `mobile/eas.json` name an Xcode 26 image (`tests/eas-ios-image.test.js`): built with Xcode 27, the app closes at launch on iOS 27 until it adopts the UIScene life cycle, which is a native change with its own `runtimeVersion`.
 
 **Timezones, routing and forms**: full text in [`docs/rules/time-routing-forms.md`](docs/rules/time-routing-forms.md).
 - A studio's clock is `locations.timezone`: do zone maths only through `@/lib/location-time` or `shared/zoned-time`, never with a `'Europe/Dublin'` literal.
