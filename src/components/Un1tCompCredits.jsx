@@ -18,6 +18,8 @@
 import { useMemo, useState } from 'react'
 import { Gift, Minus, Plus } from 'lucide-react'
 import { Button } from '@/components/ui'
+import { INPUT, chipClasses } from '@/components/field-classes'
+import { FIELD, PANEL, SUBHEAD, TOUCH, resultClasses } from '@/components/contact/profile-ui'
 import {
   COMP_CREDIT_LIMITS as L,
   COMP_CREDIT_REASONS,
@@ -133,21 +135,21 @@ export default function Un1tCompCredits({ contactId, locationId, studioName, zon
   return (
     <div className="mb-3">
       {canGrant && !open && (
-        <Button variant="secondary" size="sm" icon={Gift} onClick={openForm}>Add complimentary credits</Button>
+        <Button variant="secondary" size="sm" icon={Gift} className={TOUCH} onClick={openForm}>Add complimentary credits</Button>
       )}
       {canGrant && open && (
-        <div className="border border-un1t-border rounded-lg p-3 space-y-3 bg-un1t-bg" role="group" aria-label="Add complimentary credits">
+        <div className={`space-y-3 ${PANEL}`} role="group" aria-label="Add complimentary credits">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs text-un1t-subtle">Credits</span>
+            <span className="text-sm text-un1t-subtle">Credits</span>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 aria-label="Fewer credits"
                 onClick={() => setAmount((n) => Math.max(L.minCredits, n - 1))}
                 disabled={busy || amount <= L.minCredits}
-                className="p-1 rounded-md border border-un1t-border text-un1t-text hover:bg-un1t-surface disabled:opacity-50"
+                className="grid h-9 w-9 place-items-center rounded-md border border-un1t-border bg-un1t-bg text-un1t-text hover:bg-un1t-control disabled:opacity-50 max-md:h-11 max-md:w-11"
               >
-                <Minus size={12} />
+                <Minus size={14} aria-hidden="true" />
               </button>
               <span className="w-6 text-center text-sm font-semibold text-un1t-text" aria-live="polite" data-testid="comp-amount">{amount}</span>
               <button
@@ -155,15 +157,15 @@ export default function Un1tCompCredits({ contactId, locationId, studioName, zon
                 aria-label="More credits"
                 onClick={() => setAmount((n) => Math.min(L.maxCredits, n + 1))}
                 disabled={busy || amount >= L.maxCredits}
-                className="p-1 rounded-md border border-un1t-border text-un1t-text hover:bg-un1t-surface disabled:opacity-50"
+                className="grid h-9 w-9 place-items-center rounded-md border border-un1t-border bg-un1t-bg text-un1t-text hover:bg-un1t-control disabled:opacity-50 max-md:h-11 max-md:w-11"
               >
-                <Plus size={12} />
+                <Plus size={14} aria-hidden="true" />
               </button>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <label className="text-xs text-un1t-subtle flex items-center gap-2">
+            <label className="flex items-center gap-2 text-sm text-un1t-subtle">
               Use by
               <input
                 type="date"
@@ -173,7 +175,7 @@ export default function Un1tCompCredits({ contactId, locationId, studioName, zon
                 max={bounds.max}
                 onChange={(e) => setUseBy(e.target.value)}
                 disabled={busy}
-                className="text-xs bg-un1t-surface border border-un1t-border rounded-md px-2 py-1 text-un1t-text"
+                className={INPUT}
               />
             </label>
             {QUICK_PICKS.map(({ pick, label }) => {
@@ -185,7 +187,7 @@ export default function Un1tCompCredits({ contactId, locationId, studioName, zon
                   onClick={() => setUseBy(day)}
                   disabled={busy}
                   aria-pressed={useBy === day}
-                  className={`text-[11px] px-2 py-1 rounded-md border ${useBy === day ? 'border-un1t-accent text-un1t-text bg-un1t-surface' : 'border-un1t-border text-un1t-subtle'} hover:bg-un1t-surface disabled:opacity-50`}
+                  className={`${chipClasses(useBy === day)} disabled:opacity-50`}
                 >
                   {label}
                 </button>
@@ -193,21 +195,21 @@ export default function Un1tCompCredits({ contactId, locationId, studioName, zon
             })}
           </div>
 
-          <label className="block text-xs text-un1t-subtle">
+          <label className="block text-sm text-un1t-subtle">
             Reason
             <select
               aria-label="Reason"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               disabled={busy}
-              className="mt-1 w-full text-xs bg-un1t-surface border border-un1t-border rounded-md px-2 py-1 text-un1t-text"
+              className={`mt-1 ${FIELD}`}
             >
               <option value="">Choose a reason…</option>
               {COMP_CREDIT_REASONS.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
             </select>
           </label>
 
-          <label className="block text-xs text-un1t-subtle">
+          <label className="block text-sm text-un1t-subtle">
             Team note (optional)
             <input
               type="text"
@@ -217,42 +219,42 @@ export default function Un1tCompCredits({ contactId, locationId, studioName, zon
               onChange={(e) => setNote(e.target.value)}
               disabled={busy}
               placeholder="Only the team sees this"
-              className="mt-1 w-full text-xs bg-un1t-surface border border-un1t-border rounded-md px-2 py-1 text-un1t-text"
+              className={`mt-1 ${FIELD}`}
             />
           </label>
-          {noteProblem && <p className="text-[11px] text-red-700">{noteProblem}</p>}
+          {noteProblem && <p className="text-sm text-un1t-danger">{noteProblem}</p>}
 
           {canWhatsApp && (
-            <label className="flex items-center gap-2 text-[11px] text-un1t-subtle">
-              <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="rounded border-un1t-border" />
+            <label className="flex items-center gap-2 text-sm text-un1t-subtle max-md:min-h-[44px]">
+              <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="h-4 w-4 accent-un1t-accent" />
               Also send a WhatsApp message about the credits
             </label>
           )}
 
-          <p className="text-xs text-un1t-text" data-testid="comp-summary">{summary || 'Choose a use-by date from tomorrow to a year ahead.'}</p>
+          <p className="text-sm text-un1t-text" data-testid="comp-summary">{summary || 'Choose a use-by date from tomorrow to a year ahead.'}</p>
 
           <div className="flex items-center gap-2">
-            <Button size="sm" onClick={submit} disabled={!ready} loading={busy}>
+            <Button size="sm" className={TOUCH} onClick={submit} disabled={!ready} loading={busy}>
               {`Add ${amount} credit${amount === 1 ? '' : 's'}`}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setOpen(false)} disabled={busy}>Close</Button>
+            <Button size="sm" variant="ghost" className={TOUCH} onClick={() => setOpen(false)} disabled={busy}>Close</Button>
           </div>
         </div>
       )}
-      {result && <p className={`text-xs mt-2 ${result.ok ? 'text-emerald-700' : 'text-red-700'}`}>{result.message}</p>}
+      {result && <p className={`mt-2 ${resultClasses(result.ok)}`}>{result.message}</p>}
 
       {list.length > 0 && (
         <div className="mt-3">
-          <p className="text-[11px] font-semibold text-un1t-subtle mb-1.5">Complimentary credits given</p>
+          <p className={`${SUBHEAD} mb-1.5`}>Complimentary credits given</p>
           <ul className="space-y-1">
             {list.map((g) => (
-              <li key={g.id} className="text-xs text-un1t-text flex flex-wrap gap-x-1.5">
+              <li key={g.id} className="flex flex-wrap gap-x-1.5 text-sm text-un1t-text">
                 <span>{fmtDay(g.at, zone)}</span>
                 <span>· {g.amount} credit{g.amount === 1 ? '' : 's'}</span>
                 <span>· {g.reason}</span>
                 <span>· use by {formatUseBy(g.use_by)}</span>
-                {g.by ? <span className="text-un1t-muted">· by {g.by}</span> : null}
-                {!g.confirmed && <span className="text-amber-700">· unconfirmed, check un1t.online</span>}
+                {g.by ? <span className="text-un1t-subtle">· by {g.by}</span> : null}
+                {!g.confirmed && <span className="text-tone-apricot-ink">· unconfirmed, check un1t.online</span>}
               </li>
             ))}
           </ul>

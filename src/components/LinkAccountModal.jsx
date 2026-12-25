@@ -15,8 +15,9 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Search, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { Search, Loader2, Check } from 'lucide-react'
 import { Modal, Button } from '@/components/ui'
+import { FIELD, Notice } from '@/components/contact/profile-ui'
 import { initials, accountStatusLabel } from '@/lib/person-view'
 
 export default function LinkAccountModal({ contactId, locationId, open, onClose }) {
@@ -141,7 +142,8 @@ export default function LinkAccountModal({ contactId, locationId, open, onClose 
           value={query}
           onChange={(e) => { setQuery(e.target.value); setSelected(null) }}
           placeholder="Search by name, email or phone…"
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md pl-9 pr-9 py-2 text-sm text-un1t-text placeholder:text-un1t-subtle/60 focus:outline-none focus:ring-1 focus:ring-un1t-text/30"
+          aria-label="Search for a contact"
+          className={`${FIELD} !pl-9 !pr-9`}
         />
         {searching && (
           <Loader2 size={14} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-un1t-subtle" aria-hidden="true" />
@@ -150,15 +152,12 @@ export default function LinkAccountModal({ contactId, locationId, open, onClose 
 
       {/* Error banner */}
       {error && (
-        <div className="flex items-start gap-2 text-sm text-red-700 bg-red-500/10 border border-red-500/30 rounded-md p-3 mb-3">
-          <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
+        <Notice role="alert" className="mb-3">{error}</Notice>
       )}
 
       {/* Results list */}
       {results.length > 0 && (
-        <div className="border border-un1t-border rounded-lg overflow-hidden mb-2">
+        <div className="mb-2 overflow-hidden rounded-lg border border-un1t-border">
           {results.map((c) => {
             const isSelected = selected?.id === c.id
             const abbr = initials(c.name)
@@ -170,29 +169,30 @@ export default function LinkAccountModal({ contactId, locationId, open, onClose 
                 key={c.id}
                 type="button"
                 onClick={() => setSelected(isSelected ? null : c)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 text-left transition-colors border-b border-un1t-border/50 last:border-b-0 ${
+                aria-pressed={isSelected}
+                className={`flex min-h-[44px] w-full items-center gap-3 border-b border-un1t-border px-3 py-2.5 text-left last:border-b-0 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-un1t-accent ${
                   isSelected
-                    ? 'bg-un1t-text/[0.06]'
+                    ? 'bg-un1t-selected'
                     : 'hover:bg-un1t-surface'
                 }`}
               >
                 {/* Avatar */}
                 <div
                   aria-hidden="true"
-                  className="flex-none h-8 w-8 rounded-full bg-un1t-text/[0.06] flex items-center justify-center text-xs font-semibold text-un1t-text"
+                  className="grid h-9 w-9 flex-none place-items-center rounded-full bg-tone-mint text-xs font-semibold text-tone-mint-ink"
                 >
                   {abbr}
                 </div>
                 {/* Details */}
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium text-un1t-text truncate">{c.name || '—'}</div>
-                  <div className="text-[11px] text-un1t-muted truncate">
+                  <div className="truncate text-sm text-un1t-subtle">
                     {[c.email, c.phone, statusLabel].filter(Boolean).join(' · ')}
                   </div>
                 </div>
                 {/* Selected indicator */}
                 {isSelected && (
-                  <CheckCircle2 size={16} className="flex-none text-emerald-600" aria-hidden="true" />
+                  <Check size={16} className="flex-none text-un1t-accent" aria-hidden="true" />
                 )}
               </button>
             )
@@ -209,7 +209,7 @@ export default function LinkAccountModal({ contactId, locationId, open, onClose 
 
       {/* Selected summary */}
       {selected && (
-        <p className="text-xs text-un1t-subtle mt-2">
+        <p className="mt-2 text-sm text-un1t-subtle">
           Will link <strong className="text-un1t-text">{selected.name || selected.email || selected.id}</strong> to this person group.
         </p>
       )}

@@ -37,13 +37,14 @@ export default function InBodySyncButton({ contactId }) {
       <Button
         variant="secondary"
         size="sm"
+        className="max-md:min-h-[44px]"
         onClick={onClick}
         disabled={status === 'posting' || status === 'queued'}
       >
         {status === 'posting' ? 'Requesting…' : status === 'queued' ? 'Sync requested' : 'Sync InBody history'}
       </Button>
       {message && (
-        <p className={`text-sm ${status === 'error' ? 'text-red-700' : 'text-un1t-muted'}`}>{message}</p>
+        <p className={`text-sm ${status === 'error' ? 'text-un1t-danger' : 'text-un1t-subtle'}`}>{message}</p>
       )}
     </div>
   )

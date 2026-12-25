@@ -3,6 +3,9 @@
 import { useState } from 'react'
 import { Plus, Mail } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { Button } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import { FIELD, TOUCH } from '@/components/contact/profile-ui'
 import SequencePicker from './SequencePicker'
 import { postActivityWrite } from '@/lib/activity-write-gate'
 
@@ -74,35 +77,34 @@ export default function ContactActions({ contactId, locationId, canNote = false,
     <div className="relative">
       <div className="flex gap-2 flex-wrap">
         {canNote && (
-          <button onClick={() => setShowForm(showForm === 'note' ? null : 'note')}
-            className="text-xs px-2.5 py-1 rounded border border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-muted flex items-center gap-1">
-            <Plus size={12} /> Note
-          </button>
+          <Button type="button" variant="secondary" size="sm" icon={Plus} onClick={() => setShowForm(showForm === 'note' ? null : 'note')}
+            className={TOUCH}>
+            Note
+          </Button>
         )}
         {canTask && (
-          <button onClick={() => { setTaskError(null); setShowForm(showForm === 'activity' ? null : 'activity') }}
-            className="text-xs px-2.5 py-1 rounded border border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-muted flex items-center gap-1">
-            <Plus size={12} /> Activity
-          </button>
+          <Button type="button" variant="secondary" size="sm" icon={Plus} onClick={() => { setTaskError(null); setShowForm(showForm === 'activity' ? null : 'activity') }}
+            className={TOUCH}>
+            Activity
+          </Button>
         )}
         {canSequence && (
-          <button onClick={() => setShowForm(showForm === 'sequence' ? null : 'sequence')}
-            className="text-xs px-2.5 py-1 rounded border border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-muted flex items-center gap-1">
-            <Mail size={12} /> Sequence
-          </button>
+          <Button type="button" variant="secondary" size="sm" icon={Mail} onClick={() => setShowForm(showForm === 'sequence' ? null : 'sequence')}
+            className={TOUCH}>
+            Sequence
+          </Button>
         )}
       </div>
 
       {showForm === 'note' && (
-        <form onSubmit={addNote} className="absolute right-0 top-10 z-10 bg-un1t-surface border border-un1t-border rounded-lg p-4 w-80 shadow-lg">
+        <form onSubmit={addNote} className="absolute right-0 top-10 z-10 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-un1t-border bg-un1t-bg p-4 shadow-lg">
           <textarea name="content" rows={3} placeholder="Add a note..."
-            className="w-full bg-un1t-bg border border-un1t-border rounded p-2 text-sm text-un1t-text placeholder:text-un1t-muted resize-none focus:outline-none focus:border-un1t-muted" />
+            className={`${FIELD} resize-none`} />
           <div className="flex justify-end gap-2 mt-2">
-            <button type="button" onClick={() => setShowForm(null)} className="text-xs text-un1t-subtle hover:text-un1t-text">Cancel</button>
-            <button type="submit" disabled={saving}
-              className="text-xs px-3 py-1 bg-un1t-text text-un1t-bg rounded font-medium hover:bg-un1t-accent disabled:opacity-50">
+            <Button type="button" variant="ghost" size="sm" className={TOUCH} onClick={() => setShowForm(null)}>Cancel</Button>
+            <Button type="submit" size="sm" disabled={saving} className={TOUCH}>
               {saving ? 'Saving...' : 'Save'}
-            </button>
+            </Button>
           </div>
         </form>
       )}
@@ -119,11 +121,11 @@ export default function ContactActions({ contactId, locationId, canNote = false,
       )}
 
       {showForm === 'activity' && (
-        <form onSubmit={addActivity} className="absolute right-0 top-10 z-10 bg-un1t-surface border border-un1t-border rounded-lg p-4 w-80 shadow-lg space-y-2">
+        <form onSubmit={addActivity} className="absolute right-0 top-10 z-10 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-un1t-border bg-un1t-bg p-4 shadow-lg space-y-2">
           <input name="subject" placeholder="Follow up with lead" required
-            className="w-full bg-un1t-bg border border-un1t-border rounded px-2 py-1.5 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted" />
+            className={FIELD} />
           <select name="type"
-            className="w-full bg-un1t-bg border border-un1t-border rounded px-2 py-1.5 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted">
+            className={FIELD}>
             <option value="call">Call</option>
             <option value="email">Email</option>
             <option value="meeting">Meeting</option>
@@ -131,19 +133,18 @@ export default function ContactActions({ contactId, locationId, canNote = false,
           </select>
           <div className="flex gap-2">
             <input name="due_date" type="date"
-              className="flex-1 bg-un1t-bg border border-un1t-border rounded px-2 py-1.5 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted" />
+              className={`flex-1 ${INPUT}`} />
             <input name="due_time" type="time"
-              className="w-28 bg-un1t-bg border border-un1t-border rounded px-2 py-1.5 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted" />
+              className={`w-28 ${INPUT}`} />
           </div>
           <textarea name="note" rows={2} placeholder="Optional note..."
-            className="w-full bg-un1t-bg border border-un1t-border rounded p-2 text-sm text-un1t-text placeholder:text-un1t-muted resize-none focus:outline-none focus:border-un1t-muted" />
-          {taskError && <p role="alert" className="text-xs text-red-400">{taskError}</p>}
+            className={`${FIELD} resize-none`} />
+          {taskError && <p role="alert" className="text-sm text-un1t-danger">{taskError}</p>}
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setShowForm(null)} className="text-xs text-un1t-subtle hover:text-un1t-text">Cancel</button>
-            <button type="submit" disabled={saving}
-              className="text-xs px-3 py-1 bg-un1t-text text-un1t-bg rounded font-medium hover:bg-un1t-accent disabled:opacity-50">
+            <Button type="button" variant="ghost" size="sm" className={TOUCH} onClick={() => setShowForm(null)}>Cancel</Button>
+            <Button type="submit" size="sm" disabled={saving} className={TOUCH}>
               {saving ? 'Saving...' : 'Save'}
-            </button>
+            </Button>
           </div>
         </form>
       )}

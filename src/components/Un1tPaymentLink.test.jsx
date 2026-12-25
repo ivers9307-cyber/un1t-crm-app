@@ -83,7 +83,7 @@ describe('Un1tPaymentLink', () => {
     choose('o1')
     expect(screen.queryByText(warning)).toBeNull()
     choose('o2')
-    expect(screen.getByText(warning).className).toContain('bg-amber-500/10 text-amber-700')
+    expect(screen.getByText(warning).className).toContain('bg-tone-apricot text-tone-apricot-ink')
   })
 
   it('does not warn for a recurring offer without a live membership', async () => {

@@ -4,7 +4,9 @@
 // Undecided, History), waive with a reason, and the studio's fee settings.
 
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, EmptyState, Loading, Modal, Field } from '@/components/ui'
+import { Button, Card, EmptyState, Loading, Modal, Field, Tag } from '@/components/ui'
+import { INPUT, TEXT_LINK, chipClasses } from '@/components/field-classes'
+import { FIELD, Notice, TOUCH } from '@/components/contact/profile-ui'
 import { formatInZone } from '@/lib/location-time'
 
 const TABS = [
@@ -17,16 +19,16 @@ const TABS = [
 
 const KIND = { late_cancel: 'Late cancel', no_show: 'No-show' }
 const STATUS = {
-  preview: { label: 'Dry run, not charged', cls: 'bg-gray-500/10 text-gray-700' },
-  appealed: { label: 'Appealed, on hold', cls: 'bg-violet-500/10 text-violet-700' },
-  pending: { label: 'To charge', cls: 'bg-blue-500/10 text-blue-700' },
-  charging: { label: 'Charging', cls: 'bg-amber-500/10 text-amber-700' },
-  retry_scheduled: { label: 'Retry scheduled', cls: 'bg-amber-500/10 text-amber-700' },
-  outstanding: { label: 'Outstanding', cls: 'bg-red-500/10 text-red-700' },
-  charged: { label: 'Charged', cls: 'bg-green-500/10 text-green-700' },
-  waived: { label: 'Waived', cls: 'bg-gray-500/10 text-gray-700' },
-  recorded: { label: 'Credit kept', cls: 'bg-gray-500/10 text-gray-700' },
-  undecided: { label: 'Not marked', cls: 'bg-amber-500/10 text-amber-700' },
+  preview: { label: 'Dry run, not charged', tone: 'neutral' },
+  appealed: { label: 'Appealed, on hold', tone: 'plum' },
+  pending: { label: 'To charge', tone: 'neutral' },
+  charging: { label: 'Charging', tone: 'apricot' },
+  retry_scheduled: { label: 'Retry scheduled', tone: 'apricot' },
+  outstanding: { label: 'Outstanding', tone: 'rose' },
+  charged: { label: 'Charged', tone: 'mint' },
+  waived: { label: 'Waived', tone: 'neutral' },
+  recorded: { label: 'Credit kept', tone: 'neutral' },
+  undecided: { label: 'Not marked', tone: 'apricot' },
 }
 const WAIVABLE = new Set(['preview', 'pending', 'retry_scheduled', 'outstanding', 'appealed'])
 const APPEALABLE = new Set(['pending', 'retry_scheduled', 'outstanding'])
@@ -117,19 +119,20 @@ export default function ClassFeesReview({ locationId, canEditSettings }) {
   return (
     <div className="space-y-6">
       {settings && !settings.enabled && (
-        <p className="text-sm rounded-lg bg-amber-500/10 text-amber-700 px-3 py-2">Class fees are switched off at this studio. Nothing is listed or charged until an owner switches them on below.</p>
+        <Notice tone="apricot">Class fees are switched off at this studio. Nothing is listed or charged until an owner switches them on below.</Notice>
       )}
       {settings?.enabled && settings.chargingPaused && (
-        <p className="text-sm rounded-lg bg-amber-500/10 text-amber-700 px-3 py-2">Charging is paused (dry run): fees are listed and emailed to you as &quot;Dry run, not charged&quot;. They stay uncharged after you switch charging on; only fees found from then on are charged, and members are emailed only then.</p>
+        <Notice tone="apricot">Charging is paused (dry run): fees are listed and emailed to you as &quot;Dry run, not charged&quot;. They stay uncharged after you switch charging on; only fees found from then on are charged, and members are emailed only then.</Notice>
       )}
 
-      <div className="flex rounded-lg border border-un1t-border overflow-hidden w-fit">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Which fees to show">
         {TABS.map((t) => (
           <button
             key={t.key}
             type="button"
             onClick={() => setTab(t.key)}
-            className={`px-3 py-1.5 text-sm ${tab === t.key ? 'bg-un1t-border/40 text-un1t-text' : 'bg-un1t-surface text-un1t-subtle hover:text-un1t-text'}`}
+            aria-pressed={tab === t.key}
+            className={chipClasses(tab === t.key)}
           >
             {t.label}
           </button>
@@ -145,12 +148,13 @@ export default function ClassFeesReview({ locationId, canEditSettings }) {
       )}
 
       {tab === 'exempt' ? null : loading ? <Loading /> : error ? (
-        <p className="text-sm text-red-700">{error}</p>
+        <Notice>{error}</Notice>
       ) : rows.length === 0 ? (
         <EmptyState title="Nothing here" description={tab === 'due' ? 'No fees are waiting to be charged.' : 'No rows to show.'} />
       ) : (
         <Card padding="none">
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="text-left text-un1t-subtle border-b border-un1t-border">
                 <th className="px-3 py-2 font-medium">Member</th>
@@ -163,11 +167,11 @@ export default function ClassFeesReview({ locationId, canEditSettings }) {
             </thead>
             <tbody>
               {rows.map((r) => {
-                const st = STATUS[r.status] || { label: r.status, cls: 'bg-gray-500/10 text-gray-700' }
+                const st = STATUS[r.status] || { label: r.status, tone: 'neutral' }
                 return (
                   <tr key={r.id} className="border-b border-un1t-border last:border-0 align-top">
                     <td className="px-3 py-2">
-                      {r.contact_id ? <a className="text-un1t-accent hover:underline" href={`/contacts/${r.contact_id}`}>{r.member_name || 'Member'}</a> : (r.member_name || 'Not linked to a contact')}
+                      {r.contact_id ? <a className={TEXT_LINK} href={`/contacts/${r.contact_id}`}>{r.member_name || 'Member'}</a> : (r.member_name || 'Not linked to a contact')}
                     </td>
                     <td className="px-3 py-2">{r.class_title || 'Class'}<div className="text-xs text-un1t-subtle">{when(r.starts_at)}</div></td>
                     <td className="px-3 py-2">
@@ -175,10 +179,10 @@ export default function ClassFeesReview({ locationId, canEditSettings }) {
                       {r.kind === 'late_cancel' && Number.isFinite(r.minutes_before_start) && (
                         <div className="text-xs text-un1t-subtle">{r.minutes_before_start} min before</div>
                       )}
-                      {r.failure_message && <div className="text-xs text-red-700">{r.failure_message}</div>}
+                      {r.failure_message && <div className="text-sm text-un1t-danger">{r.failure_message}</div>}
                       {r.status === 'waived' && r.waived_reason && <div className="text-xs text-un1t-subtle">Waived: {r.waived_reason}</div>}
                       {r.appealed_at && (
-                        <div className="text-xs text-violet-700">
+                        <div className="text-sm text-tone-plum-ink">
                           Appeal: {APPEAL_REASON[r.appeal_reason] || r.appeal_reason}{r.appeal_text ? `, "${r.appeal_text}"` : ''}
                         </div>
                       )}
@@ -187,23 +191,23 @@ export default function ClassFeesReview({ locationId, canEditSettings }) {
                     </td>
                     <td className="px-3 py-2 text-right">{r.penalty === 'credit_forfeit' ? 'Credit' : r.amount_cents ? euro(r.amount_cents) : ''}</td>
                     <td className="px-3 py-2">
-                      <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${st.cls}`}>{st.label}</span>
+                      <Tag tone={st.tone}>{st.label}</Tag>
                       {r.status === 'pending' && r.charge_due_at && <div className="text-xs text-un1t-subtle mt-1">{when(r.charge_due_at)}</div>}
                       {r.status === 'retry_scheduled' && r.next_attempt_at && <div className="text-xs text-un1t-subtle mt-1">Retry {when(r.next_attempt_at)}</div>}
                     </td>
                     <td className="px-3 py-2 text-right">
                       <div className="flex flex-col items-end gap-1">
                         {WAIVABLE.has(r.status) && (
-                          <Button type="button" variant="secondary" size="sm" onClick={() => setWaiving(r)}>Waive</Button>
+                          <Button type="button" variant="secondary" size="sm" className={TOUCH} onClick={() => setWaiving(r)}>Waive</Button>
                         )}
                         {r.status === 'appealed' && (
-                          <Button type="button" variant="ghost" size="sm" onClick={() => chargeAnyway(r)}>Charge anyway</Button>
+                          <Button type="button" variant="ghost" size="sm" className={TOUCH} onClick={() => chargeAnyway(r)}>Charge anyway</Button>
                         )}
                         {r.contact_id && r.penalty === 'fee' && WAIVABLE.has(r.status) && (
-                          <Button type="button" variant="ghost" size="sm" onClick={() => rowAction(r, null, null, () => setExemption(r.contact_id, true).then((d) => `Never charged from now on${d?.waived ? ` (${d.waived} fee(s) waived)` : ''}.`))}>Never charge</Button>
+                          <Button type="button" variant="ghost" size="sm" className={TOUCH} onClick={() => rowAction(r, null, null, () => setExemption(r.contact_id, true).then((d) => `Never charged from now on${d?.waived ? ` (${d.waived} fee(s) waived)` : ''}.`))}>Never charge</Button>
                         )}
                         {settings?.appealsEnabled && APPEALABLE.has(r.status) && r.penalty === 'fee' && (
-                          <Button type="button" variant="ghost" size="sm" onClick={() => appealLink(r)}>Appeal link</Button>
+                          <Button type="button" variant="ghost" size="sm" className={TOUCH} onClick={() => appealLink(r)}>Appeal link</Button>
                         )}
                       </div>
                     </td>
@@ -212,6 +216,7 @@ export default function ClassFeesReview({ locationId, canEditSettings }) {
               })}
             </tbody>
           </table>
+          </div>
         </Card>
       )}
 
@@ -257,9 +262,9 @@ export function WaiveModal({ fee, locationId, onClose, onDone }) {
       <form onSubmit={submit} className="space-y-3">
         <p className="text-sm text-un1t-subtle">{fee.charge_description}</p>
         <Field id="waive-reason" label="Reason" required>
-          {(p) => <textarea {...p} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} className="w-full rounded-lg border border-un1t-border bg-un1t-surface px-3 py-2 text-sm" />}
+          {(p) => <textarea {...p} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} className={FIELD} />}
         </Field>
-        {err && <p className="text-sm text-red-700">{err}</p>}
+        {err && <Notice>{err}</Notice>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={busy || !reason.trim()}>{busy ? 'Waiving…' : 'Waive fee'}</Button>
@@ -341,26 +346,25 @@ function SettingsCard({ locationId, settings, canEdit, onSaved }) {
     }
   }
 
-  const input = 'w-full rounded-lg border border-un1t-border bg-un1t-surface px-3 py-2 text-sm disabled:opacity-60'
   return (
     <Card title="Settings">
       <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
-        <label className="flex items-center gap-2 text-sm">
+        <label className={`flex items-center gap-2 text-sm ${TOUCH}`}>
           <input type="checkbox" disabled={!canEdit} checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
           Class fees on at this studio
         </label>
-        <label className="flex items-center gap-2 text-sm">
+        <label className={`flex items-center gap-2 text-sm ${TOUCH}`}>
           <input type="checkbox" disabled={!canEdit} checked={form.charging_paused} onChange={(e) => setForm({ ...form, charging_paused: e.target.checked })} />
           Pause charging (list and email only)
         </label>
         <Field id="fee-late" label="Late cancellation fee (€)">
-          {(p) => <input {...p} disabled={!canEdit} inputMode="decimal" value={form.late} onChange={(e) => setForm({ ...form, late: e.target.value })} className={input} />}
+          {(p) => <input {...p} disabled={!canEdit} inputMode="decimal" value={form.late} onChange={(e) => setForm({ ...form, late: e.target.value })} className={FIELD} />}
         </Field>
         <Field id="fee-noshow" label="No-show fee (€)">
-          {(p) => <input {...p} disabled={!canEdit} inputMode="decimal" value={form.noShow} onChange={(e) => setForm({ ...form, noShow: e.target.value })} className={input} />}
+          {(p) => <input {...p} disabled={!canEdit} inputMode="decimal" value={form.noShow} onChange={(e) => setForm({ ...form, noShow: e.target.value })} className={FIELD} />}
         </Field>
         <Field id="fee-emails" label="Review email recipients" hint="Comma-separated. They get the list at 23:00." className="sm:col-span-2">
-          {(p) => <input {...p} disabled={!canEdit} value={form.emails} onChange={(e) => setForm({ ...form, emails: e.target.value })} className={input} />}
+          {(p) => <input {...p} disabled={!canEdit} value={form.emails} onChange={(e) => setForm({ ...form, emails: e.target.value })} className={FIELD} />}
         </Field>
         <fieldset className="sm:col-span-2 space-y-2">
           <legend className="text-sm font-medium text-un1t-text mb-1">Forgive automatically</legend>
@@ -378,23 +382,23 @@ function SettingsCard({ locationId, settings, canEdit, onSaved }) {
         </fieldset>
         <fieldset className="sm:col-span-2 space-y-3">
           <legend className="text-sm font-medium text-un1t-text mb-1">Members</legend>
-          <label className="flex items-center gap-2 text-sm">
+          <label className={`flex items-center gap-2 text-sm ${TOUCH}`}>
             <input type="checkbox" disabled={!canEdit} checked={form.notice_enabled} onChange={(e) => setForm({ ...form, notice_enabled: e.target.checked })} />
             Email each member about their fee at {String(settings.detectHour).padStart(2, '0')}:00 (only while charging is on)
           </label>
-          <label className="flex items-center gap-2 text-sm">
+          <label className={`flex items-center gap-2 text-sm ${TOUCH}`}>
             <input type="checkbox" disabled={!canEdit} checked={form.appeals_enabled} onChange={(e) => setForm({ ...form, appeals_enabled: e.target.checked })} />
             Let members appeal a fee (an appeal holds it until you decide)
           </label>
           <p className="text-xs text-un1t-subtle">The two work on their own: with the email off you can still copy an appeal link from a fee and send it yourself.</p>
           <Field id="notice-subject" label="Email subject">
-            {(p) => <input {...p} disabled={!canEdit} value={form.notice_subject} onChange={(e) => setForm({ ...form, notice_subject: e.target.value })} className={input} />}
+            {(p) => <input {...p} disabled={!canEdit} value={form.notice_subject} onChange={(e) => setForm({ ...form, notice_subject: e.target.value })} className={FIELD} />}
           </Field>
           <Field id="notice-body" label="Email text" hint="Placeholders: {first_name} {what} {what_lower} {class} {class_time} {amount} {charge_time} {studio}. A blank line starts a new paragraph.">
-            {(p) => <textarea {...p} rows={6} disabled={!canEdit} value={form.notice_body} onChange={(e) => setForm({ ...form, notice_body: e.target.value })} className={input} />}
+            {(p) => <textarea {...p} rows={6} disabled={!canEdit} value={form.notice_body} onChange={(e) => setForm({ ...form, notice_body: e.target.value })} className={FIELD} />}
           </Field>
           <Field id="appeal-line" label="Appeal line (added when appeals are on)" hint="Must include {appeal_link}.">
-            {(p) => <textarea {...p} rows={2} disabled={!canEdit} value={form.appeal_line} onChange={(e) => setForm({ ...form, appeal_line: e.target.value })} className={input} />}
+            {(p) => <textarea {...p} rows={2} disabled={!canEdit} value={form.appeal_line} onChange={(e) => setForm({ ...form, appeal_line: e.target.value })} className={FIELD} />}
           </Field>
         </fieldset>
         <p className="text-xs text-un1t-subtle sm:col-span-2">
@@ -428,7 +432,7 @@ function ForgiveRow({ disabled, checked, onCheck, label, num, onNum, unit }) {
             disabled={disabled || !checked}
             value={num}
             onChange={(e) => onNum(e.target.value)}
-            className="w-16 rounded-lg border border-un1t-border bg-un1t-surface px-2 py-1 text-sm disabled:opacity-60"
+            className={`w-20 ${INPUT}`}
             aria-label={`${label}: ${unit}`}
           />
           {unit}
@@ -452,15 +456,15 @@ function ExemptList({ rows, onRemove }) {
           {rows.map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-3 px-3 py-2 border-b border-un1t-border last:border-0 text-sm">
               <div>
-                <a className="text-un1t-accent hover:underline" href={`/contacts/${r.contact_id}`}>{r.member_name || r.member_email || 'Member'}</a>
+                <a className={TEXT_LINK} href={`/contacts/${r.contact_id}`}>{r.member_name || r.member_email || 'Member'}</a>
                 {r.note && <div className="text-xs text-un1t-subtle">{r.note}</div>}
               </div>
-              <Button type="button" variant="ghost" size="sm" onClick={() => onRemove(r.contact_id).catch((e) => setMsg(e.message))}>Remove</Button>
+              <Button type="button" variant="ghost" size="sm" className={TOUCH} onClick={() => onRemove(r.contact_id).catch((e) => setMsg(e.message))}>Remove</Button>
             </li>
           ))}
         </ul>
       )}
-      {msg && <p className="text-xs text-red-700 px-3 py-2">{msg}</p>}
+      {msg && <p className="px-3 py-2 text-sm text-un1t-danger">{msg}</p>}
     </Card>
   )
 }

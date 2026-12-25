@@ -22,15 +22,16 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Target, AlertCircle } from 'lucide-react'
-import { Card, Button, Field } from '@/components/ui'
+import { Target } from 'lucide-react'
+import { Card, Button, ConfirmDialog, Field, Tag } from '@/components/ui'
+import { FIELD, Notice, PANEL, TOUCH } from '@/components/contact/profile-ui'
 import { sortGoals } from '@/lib/consultations-view'
 import { formatRecordDay } from '@/lib/record-time'
 
 const STATUS_META = {
-  open:     { label: 'Open',     cls: 'bg-blue-500/10 text-blue-700' },
-  achieved: { label: 'Achieved', cls: 'bg-emerald-500/10 text-emerald-700' },
-  dropped:  { label: 'Dropped',  cls: 'bg-un1t-text/[0.06] text-un1t-subtle' },
+  open:     { label: 'Open',     tone: 'neutral' },
+  achieved: { label: 'Achieved', tone: 'mint' },
+  dropped:  { label: 'Dropped',  tone: 'neutral' },
 }
 
 // CONTACTDATES.1 — `target_date` is a `date` column: a calendar day, written as
@@ -43,7 +44,7 @@ function formatGoalDate(day) {
 
 // ─── One goal row ────────────────────────────────────────────────────────────
 
-function GoalRow({ goal, busyId, onMutate }) {
+function GoalRow({ goal, busyId, onMutate, onDelete }) {
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(goal.title || '')
   const [detail, setDetail] = useState(goal.detail || '')
@@ -68,14 +69,14 @@ function GoalRow({ goal, busyId, onMutate }) {
 
   if (editing) {
     return (
-      <form onSubmit={saveEdit} className="py-3 border-b border-un1t-border/50 last:border-b-0 space-y-2">
+      <form onSubmit={saveEdit} className="py-3 border-b border-un1t-border last:border-b-0 space-y-2">
         <Field id={`goal-title-${goal.id}`} label="Goal" required>
           {(p) => (
             <input
               {...p}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text"
+              className={FIELD}
             />
           )}
         </Field>
@@ -86,7 +87,7 @@ function GoalRow({ goal, busyId, onMutate }) {
               value={detail}
               onChange={(e) => setDetail(e.target.value)}
               rows={2}
-              className="w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text"
+              className={FIELD}
             />
           )}
         </Field>
@@ -98,7 +99,7 @@ function GoalRow({ goal, busyId, onMutate }) {
                 value={targetValue}
                 onChange={(e) => setTargetValue(e.target.value)}
                 placeholder="e.g. 75 kg"
-                className="w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text"
+                className={FIELD}
               />
             )}
           </Field>
@@ -109,14 +110,14 @@ function GoalRow({ goal, busyId, onMutate }) {
                 type="date"
                 value={targetDate}
                 onChange={(e) => setTargetDate(e.target.value)}
-                className="w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text"
+                className={FIELD}
               />
             )}
           </Field>
         </div>
         <div className="flex items-center gap-2">
-          <Button type="submit" size="sm" loading={isBusy} disabled={!title.trim()}>Save</Button>
-          <Button type="button" variant="ghost" size="sm" disabled={isBusy} onClick={() => setEditing(false)}>Cancel</Button>
+          <Button type="submit" size="sm" className={TOUCH} loading={isBusy} disabled={!title.trim()}>Save</Button>
+          <Button type="button" variant="ghost" size="sm" className={TOUCH} disabled={isBusy} onClick={() => setEditing(false)}>Cancel</Button>
         </div>
       </form>
     )
@@ -125,18 +126,18 @@ function GoalRow({ goal, busyId, onMutate }) {
   const targetDateStr = formatGoalDate(goal.target_date)
 
   return (
-    <div className="py-3 border-b border-un1t-border/50 last:border-b-0">
+    <div className="py-3 border-b border-un1t-border last:border-b-0">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className={`text-sm font-medium ${goal.status === 'dropped' ? 'line-through text-un1t-muted' : 'text-un1t-text'}`}>
+            <span className={`text-sm font-medium ${goal.status === 'dropped' ? 'line-through text-un1t-subtle' : 'text-un1t-text'}`}>
               {goal.title}
             </span>
-            <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${meta.cls}`}>{meta.label}</span>
+            <Tag tone={meta.tone}>{meta.label}</Tag>
           </div>
-          {goal.detail && <p className="text-xs text-un1t-subtle mt-1 whitespace-pre-wrap">{goal.detail}</p>}
+          {goal.detail && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-un1t-subtle">{goal.detail}</p>}
           {(goal.target_value || targetDateStr) && (
-            <p className="text-xs text-un1t-muted mt-1">
+            <p className="mt-1 text-sm text-un1t-subtle">
               {goal.target_value && <span>Target: {goal.target_value}</span>}
               {goal.target_value && targetDateStr && <span> · </span>}
               {targetDateStr && <span>by {targetDateStr}</span>}
@@ -146,22 +147,22 @@ function GoalRow({ goal, busyId, onMutate }) {
       </div>
       <div className="flex items-center gap-1 mt-2 flex-wrap">
         {isOpen && (
-          <Button type="button" variant="ghost" size="sm" loading={isBusy} onClick={() => onMutate(goal.id, 'PUT', { status: 'achieved' })}>
+          <Button type="button" variant="ghost" size="sm" className={TOUCH} loading={isBusy} onClick={() => onMutate(goal.id, 'PUT', { status: 'achieved' })}>
             Achieve
           </Button>
         )}
         {isOpen && (
-          <Button type="button" variant="ghost" size="sm" disabled={isBusy} onClick={() => onMutate(goal.id, 'PUT', { status: 'dropped' })}>
+          <Button type="button" variant="ghost" size="sm" className={TOUCH} disabled={isBusy} onClick={() => onMutate(goal.id, 'PUT', { status: 'dropped' })}>
             Drop
           </Button>
         )}
         {!isOpen && (
-          <Button type="button" variant="ghost" size="sm" disabled={isBusy} onClick={() => onMutate(goal.id, 'PUT', { status: 'open' })}>
+          <Button type="button" variant="ghost" size="sm" className={TOUCH} disabled={isBusy} onClick={() => onMutate(goal.id, 'PUT', { status: 'open' })}>
             Reopen
           </Button>
         )}
-        <Button type="button" variant="ghost" size="sm" disabled={isBusy} onClick={() => setEditing(true)}>Edit</Button>
-        <Button type="button" variant="ghost" size="sm" disabled={isBusy} onClick={() => onMutate(goal.id, 'DELETE')}>Delete</Button>
+        <Button type="button" variant="ghost" size="sm" className={TOUCH} disabled={isBusy} onClick={() => setEditing(true)}>Edit</Button>
+        <Button type="button" variant="ghost" size="sm" className={TOUCH} disabled={isBusy} onClick={() => onDelete(goal)}>Delete</Button>
       </div>
     </div>
   )
@@ -180,10 +181,10 @@ export default function ContactGoalsCard({ contactId, goals }) {
   const [targetDate, setTargetDate] = useState('')
   const [busyId, setBusyId] = useState(null) // goal id, or 'new' for the add form
   const [error, setError] = useState(null)
+  const [deleting, setDeleting] = useState(null) // the goal the delete question is about
 
   // PUT/DELETE on an existing goal. Returns true on success.
   async function mutateGoal(gid, method, body) {
-    if (method === 'DELETE' && !window.confirm('Delete this goal?')) return false
     setBusyId(gid)
     setError(null)
     try {
@@ -242,21 +243,18 @@ export default function ContactGoalsCard({ contactId, goals }) {
       title="Goals"
       actions={
         !adding && (
-          <Button type="button" variant="secondary" size="sm" icon={Target} onClick={() => setAdding(true)}>
+          <Button type="button" variant="secondary" size="sm" className={TOUCH} icon={Target} onClick={() => setAdding(true)}>
             Add goal
           </Button>
         )
       }
     >
       {error && (
-        <p className="text-xs text-red-700 mb-3 flex items-center gap-1">
-          <AlertCircle size={12} className="shrink-0" />
-          {error}
-        </p>
+        <Notice className="mb-3">{error}</Notice>
       )}
 
       {adding && (
-        <form onSubmit={addGoal} className="mb-4 space-y-2 rounded-md border border-un1t-border bg-un1t-bg/50 p-3">
+        <form onSubmit={addGoal} className={`mb-4 space-y-3 ${PANEL}`}>
           <Field id="new-goal-title" label="Goal" required>
             {(p) => (
               <input
@@ -264,7 +262,7 @@ export default function ContactGoalsCard({ contactId, goals }) {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Run 5k without stopping"
-                className="w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text"
+                className={FIELD}
               />
             )}
           </Field>
@@ -276,7 +274,7 @@ export default function ContactGoalsCard({ contactId, goals }) {
                 onChange={(e) => setDetail(e.target.value)}
                 rows={2}
                 placeholder="Optional — extra context for this goal"
-                className="w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text"
+                className={FIELD}
               />
             )}
           </Field>
@@ -288,7 +286,7 @@ export default function ContactGoalsCard({ contactId, goals }) {
                   value={targetValue}
                   onChange={(e) => setTargetValue(e.target.value)}
                   placeholder="e.g. 75 kg"
-                  className="w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text"
+                  className={FIELD}
                 />
               )}
             </Field>
@@ -299,14 +297,14 @@ export default function ContactGoalsCard({ contactId, goals }) {
                   type="date"
                   value={targetDate}
                   onChange={(e) => setTargetDate(e.target.value)}
-                  className="w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text"
+                  className={FIELD}
                 />
               )}
             </Field>
           </div>
           <div className="flex items-center gap-2">
-            <Button type="submit" size="sm" loading={busyId === 'new'} disabled={!title.trim()}>Save goal</Button>
-            <Button type="button" variant="ghost" size="sm" disabled={busyId === 'new'} onClick={() => { setAdding(false); setError(null) }}>
+            <Button type="submit" size="sm" className={TOUCH} loading={busyId === 'new'} disabled={!title.trim()}>Save goal</Button>
+            <Button type="button" variant="ghost" size="sm" className={TOUCH} disabled={busyId === 'new'} onClick={() => { setAdding(false); setError(null) }}>
               Cancel
             </Button>
           </div>
@@ -323,8 +321,20 @@ export default function ContactGoalsCard({ contactId, goals }) {
           goal={goal}
           busyId={busyId}
           onMutate={mutateGoal}
+          onDelete={setDeleting}
         />
       ))}
+
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        title="Delete this goal?"
+        confirmLabel="Delete goal"
+        danger
+        onClose={() => setDeleting(null)}
+        onConfirm={() => { const gid = deleting.id; setDeleting(null); mutateGoal(gid, 'DELETE') }}
+      >
+        {deleting?.title}
+      </ConfirmDialog>
     </Card>
   )
 }

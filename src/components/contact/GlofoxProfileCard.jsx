@@ -13,24 +13,26 @@
 // file-local function there) so the command-centre layout can compose
 // it; shared format helpers now come from ./format.
 
+import { Card, Tag } from '@/components/ui'
 import CreateInGlofoxButton, {
   CreateInGlofoxResultScope,
   CreateInGlofoxResultSlot,
 } from '@/components/CreateInGlofoxButton'
 import { relativeTime, formatMoney, formatDate } from './format'
 import { formatRecordTime } from '@/lib/record-time'
+import { SUBHEAD } from './profile-ui'
 
 const GLOFOX_STATUS_META = {
-  cold:           { label: 'Cold',                  cls: 'bg-gray-500/20    text-gray-700    border-gray-500/30' },
-  tour:           { label: 'Tour booked',           cls: 'bg-blue-500/20    text-blue-700    border-blue-500/30' },
-  no_sale_tour:   { label: 'No sale (tour)',        cls: 'bg-amber-500/20   text-amber-700   border-amber-500/30' },
-  trial:          { label: 'Trial',                 cls: 'bg-blue-500/20    text-blue-700    border-blue-500/30' },
-  no_sale_trial:  { label: 'No sale (trial)',       cls: 'bg-amber-500/20   text-amber-700   border-amber-500/30' },
-  member:         { label: 'Member',                cls: 'bg-emerald-500/20 text-emerald-700 border-emerald-500/30' },
-  credit_member:  { label: 'Credit Member',         cls: 'bg-teal-500/20    text-teal-700    border-teal-500/30' },
-  classpass_payg: { label: 'ClassPass PAYG',        cls: 'bg-purple-500/20  text-purple-700  border-purple-500/30' },
-  ex_member:      { label: 'Ex-member',             cls: 'bg-red-500/20     text-red-700     border-red-500/30' },
-  lead:           { label: 'Lead',                  cls: 'bg-gray-500/20    text-gray-700    border-gray-500/30' },
+  cold:           { label: 'Cold',                  tone: 'neutral' },
+  tour:           { label: 'Tour booked',           tone: 'apricot' },
+  no_sale_tour:   { label: 'No sale (tour)',        tone: 'apricot' },
+  trial:          { label: 'Trial',                 tone: 'plum' },
+  no_sale_trial:  { label: 'No sale (trial)',       tone: 'apricot' },
+  member:         { label: 'Member',                tone: 'mint' },
+  credit_member:  { label: 'Credit Member',         tone: 'mint' },
+  classpass_payg: { label: 'ClassPass PAYG',        tone: 'plum' },
+  ex_member:      { label: 'Ex-member',             tone: 'neutral' },
+  lead:           { label: 'Lead',                  tone: 'neutral' },
 }
 
 // GLOFOX-PLAN-BLOCK (Stage 1b) -- LIVE membership lifecycle state
@@ -40,15 +42,15 @@ const GLOFOX_STATUS_META = {
 // frozen for non-payment, so the live state is how the operator spots
 // a misclassification. Glofox 'locked' = frozen on a failed payment.
 const GLOFOX_STATE_META = {
-  active: { label: 'Active',   cls: 'bg-emerald-500/20 text-emerald-700 border-emerald-500/30' },
-  paused: { label: 'Paused',   cls: 'bg-amber-500/20   text-amber-700   border-amber-500/30' },
-  locked: { label: 'Overdue',  cls: 'bg-red-500/20     text-red-700     border-red-500/30' },
+  active: { label: 'Active',   tone: 'mint' },
+  paused: { label: 'Paused',   tone: 'apricot' },
+  locked: { label: 'Overdue',  tone: 'rose' },
   // GLOFOX-CLASSIFY.2 — 'future' = a Glofox membership/trial that hasn't
   // started yet. For a trial this means the account exists but the first
   // class is unbooked (the trial only "starts" on first booking); for a
   // paid membership it's a genuine upcoming start date. Surfaced so the
   // operator can tell an unstarted signup from a live member.
-  future: { label: 'Upcoming', cls: 'bg-blue-500/20    text-blue-700    border-blue-500/30' },
+  future: { label: 'Upcoming', tone: 'plum' },
 }
 
 function formatTenure(joinedAtIso) {
@@ -152,23 +154,23 @@ export default function GlofoxProfileCard({ contact, mode, timezone = null, view
   // and the one-time password it showed must stay until it is dismissed.
   return (
     <CreateInGlofoxResultScope>
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Glofox membership</h3>
-        {linked && (
-          <span className="text-[10px] text-un1t-muted">
-            Synced {contact.glofox_synced_at ? relativeTime(contact.glofox_synced_at) : 'never'}
-          </span>
-        )}
-      </div>
+    <Card
+      title="Glofox membership"
+      actions={linked ? (
+        <span className="text-xs text-un1t-subtle">
+          Synced {contact.glofox_synced_at ? relativeTime(contact.glofox_synced_at) : 'never'}
+        </span>
+      ) : null}
+    >
+      <div className="space-y-3">
 
       <CreateInGlofoxResultSlot />
 
       {!linked && (
         <div className="space-y-2">
-          <div className="text-sm text-un1t-muted py-2 text-center">
-            Not yet linked to Glofox.
-            <p className="text-xs mt-1">Push this contact to Glofox: we&apos;ll search by email first, and create + attach the trial if they don&apos;t exist yet.</p>
+          <div className="text-sm text-un1t-subtle">
+            <p className="font-medium text-un1t-text">Not yet linked to Glofox.</p>
+            <p className="mt-1">Push this contact to Glofox: we&apos;ll search by email first, and create + attach the trial if they don&apos;t exist yet.</p>
           </div>
           <CreateInGlofoxButton contact={contact} />
         </div>
@@ -179,24 +181,18 @@ export default function GlofoxProfileCard({ contact, mode, timezone = null, view
           {/* Status row — badge + headline numbers */}
           <div className="flex items-center gap-2 flex-wrap">
             {statusMeta ? (
-              <span className={`text-xs px-2 py-0.5 rounded-full border ${statusMeta.cls}`}>
-                {statusMeta.label}
-              </span>
+              <Tag tone={statusMeta.tone}>{statusMeta.label}</Tag>
             ) : (
-              <span className="text-xs px-2 py-0.5 rounded-full bg-gray-500/20 text-gray-700 border border-gray-500/30">
-                {contact.glofox_membership_status || 'Unknown'}
-              </span>
+              <Tag>{contact.glofox_membership_status || 'Unknown'}</Tag>
             )}
             {stateMeta && (
-              <span className={`text-xs px-2 py-0.5 rounded-full border ${stateMeta.cls}`}>
-                {stateMeta.label}{resumeFuture ? ` · resumes ${resumeDate}` : ''}
-              </span>
+              <Tag tone={stateMeta.tone}>{stateMeta.label}{resumeFuture ? ` · resumes ${resumeDate}` : ''}</Tag>
             )}
             {credits != null && (
-              <span className="text-xs text-un1t-subtle">· {credits} credit{credits === 1 ? '' : 's'}</span>
+              <span className="text-sm text-un1t-subtle">{credits} credit{credits === 1 ? '' : 's'}</span>
             )}
             {ltv && (
-              <span className="text-xs text-un1t-subtle">· {ltv} LTV</span>
+              <span className="text-sm text-un1t-subtle">· {ltv} LTV</span>
             )}
           </div>
 
@@ -208,41 +204,41 @@ export default function GlofoxProfileCard({ contact, mode, timezone = null, view
               <p className="text-sm font-medium text-un1t-text">{contact.glofox_membership_plan}</p>
               {contact.glofox_membership_plan_full
                 && contact.glofox_membership_plan_full !== contact.glofox_membership_plan && (
-                <p className="text-xs text-un1t-subtle">{contact.glofox_membership_plan_full}</p>
+                <p className="text-sm text-un1t-subtle">{contact.glofox_membership_plan_full}</p>
               )}
               {contact.membership_description && (
-                <p className="text-xs text-un1t-muted whitespace-pre-line mt-1">{contact.membership_description}</p>
+                <p className="mt-1 whitespace-pre-line text-sm text-un1t-subtle">{contact.membership_description}</p>
               )}
             </div>
           )}
 
           {/* Billing + renewal (GLOFOX-PROFILE) */}
           {billingLine && (
-            <p className="text-xs text-un1t-subtle">{billingLine}</p>
+            <p className="text-sm text-un1t-subtle">{billingLine}</p>
           )}
           {expiryDate && (
-            <p className={`text-xs ${expiryPast ? 'text-red-400/90' : 'text-un1t-subtle'}`}>
+            <p className={`text-sm ${expiryPast ? 'text-un1t-danger' : 'text-un1t-subtle'}`}>
               {expiryPast ? 'Expired' : 'Renews'} {expiryDate}
-              {expiryRel && <span className="text-un1t-muted"> · {expiryRel}</span>}
+              {expiryRel && <span className="text-un1t-subtle"> · {expiryRel}</span>}
             </p>
           )}
           {/* GLOFOX-REACTIVE — pause window detail (backward-looking
               "since"; the state badge above carries "resumes", CARDLENS.3). */}
           {isPaused && pausedSince && (
-            <p className="text-xs text-amber-700">
+            <p className="text-sm text-tone-apricot-ink">
               Paused since {pausedSince}
             </p>
           )}
 
           {/* Tenure + engagement strip */}
-          <div className="text-xs text-un1t-subtle space-y-1">
+          <div className="space-y-1 text-sm text-un1t-subtle">
             {tenure && <p>{tenure}</p>}
             {lastAttended && <p>Last attended {lastAttended}</p>}
             {Number(contact.total_attended_30d) > 0 && (
               <p>
                 {contact.total_attended_30d} attended in last 30d
                 {Number(contact.total_noshow_30d) > 0 && (
-                  <span className="text-amber-400/80"> · {contact.total_noshow_30d} no-show{contact.total_noshow_30d === 1 ? '' : 's'}</span>
+                  <span className="text-tone-apricot-ink"> · {contact.total_noshow_30d} no-show{contact.total_noshow_30d === 1 ? '' : 's'}</span>
                 )}
               </p>
             )}
@@ -259,13 +255,13 @@ export default function GlofoxProfileCard({ contact, mode, timezone = null, view
           {/* Sign-up answers (GLOFOX-PROFILE) — goals, referral
               source etc. captured on the Glofox join form. */}
           {answers.length > 0 && (
-            <div className="pt-2 border-t border-un1t-border">
-              <p className="text-[10px] uppercase tracking-wider text-un1t-muted mb-1.5">Sign-up answers</p>
+            <div className="border-t border-un1t-border pt-3">
+              <p className={`${SUBHEAD} mb-1.5`}>Sign-up answers</p>
               <div className="space-y-1">
                 {answers.map((ans, i) => (
-                  <p key={i} className="text-xs leading-snug">
-                    {ans.q && <span className="text-un1t-muted">{ans.q}: </span>}
-                    <span className="text-un1t-subtle">{ans.a}</span>
+                  <p key={i} className="text-sm leading-snug">
+                    {ans.q && <span className="text-un1t-subtle">{ans.q}: </span>}
+                    <span className="text-un1t-text">{ans.a}</span>
                   </p>
                 ))}
               </div>
@@ -273,7 +269,7 @@ export default function GlofoxProfileCard({ contact, mode, timezone = null, view
           )}
 
           {/* Reference info — profile attributes + identifiers */}
-          <div className="pt-2 border-t border-un1t-border text-[11px] text-un1t-muted space-y-0.5">
+          <div className="space-y-1 border-t border-un1t-border pt-3 text-sm text-un1t-subtle">
             {contact.dob && <p>DOB: {contact.dob}</p>}
             {contact.gender && <p>Gender: {humanise(contact.gender)}</p>}
             {contact.emergency_contact && <p>Emergency contact: {contact.emergency_contact}</p>}
@@ -282,19 +278,20 @@ export default function GlofoxProfileCard({ contact, mode, timezone = null, view
             {(contact.glofox_roaming_enabled === true || contact.glofox_account_active === false) && (
               <p>
                 {contact.glofox_roaming_enabled === true && (
-                  <span className="text-teal-400/80">Roaming enabled</span>
+                  <span>Roaming enabled</span>
                 )}
                 {contact.glofox_roaming_enabled === true && contact.glofox_account_active === false && ' · '}
                 {contact.glofox_account_active === false && (
-                  <span className="text-red-400/80">Account inactive</span>
+                  <span className="text-un1t-danger">Account inactive</span>
                 )}
               </p>
             )}
-            <p className="font-mono truncate">ID: {contact.glofox_member_id}</p>
+            <p className="truncate font-mono text-xs">ID: {contact.glofox_member_id}</p>
           </div>
         </>
       )}
-    </div>
+      </div>
+    </Card>
     </CreateInGlofoxResultScope>
   )
 }
@@ -307,19 +304,19 @@ function BookingsSubsection({ bookings, timezone, viewerZone }) {
                        .sort((a, b) => Number(b.time_start) - Number(a.time_start))
   if (upcoming.length === 0 && past.length === 0) return null
   return (
-    <div className="pt-2 border-t border-un1t-border space-y-3">
+    <div className="space-y-3 border-t border-un1t-border pt-3">
       {upcoming.length > 0 && (
         <div>
-          <p className="text-[10px] uppercase tracking-wider text-un1t-muted mb-1.5">Upcoming</p>
-          <div className="space-y-1.5">
+          <p className={`${SUBHEAD} mb-1.5`}>Upcoming</p>
+          <div className="space-y-2">
             {upcoming.map(b => <BookingRow key={b.glofox_id || b.time_start} b={b} when="future" timezone={timezone} viewerZone={viewerZone} />)}
           </div>
         </div>
       )}
       {past.length > 0 && (
         <div>
-          <p className="text-[10px] uppercase tracking-wider text-un1t-muted mb-1.5">Recent</p>
-          <div className="space-y-1.5">
+          <p className={`${SUBHEAD} mb-1.5`}>Recent</p>
+          <div className="space-y-2">
             {past.map(b => <BookingRow key={b.glofox_id || b.time_start} b={b} when="past" timezone={timezone} viewerZone={viewerZone} />)}
           </div>
         </div>
@@ -335,15 +332,15 @@ function BookingRow({ b, when, timezone, viewerZone }) {
   const isCancelled = status === 'CANCELED' || status === 'CANCELLED'
   let badge = null
   if (isCancelled) {
-    badge = { label: 'Cancelled', cls: 'bg-red-500/20 text-red-700' }
+    badge = { label: 'Cancelled', tone: 'neutral' }
   } else if (status === 'WAITING') {
-    badge = { label: 'Waitlist', cls: 'bg-purple-500/20 text-purple-700' }
+    badge = { label: 'Waitlist', tone: 'plum' }
   } else if (when === 'past' && status === 'BOOKED') {
     badge = b.attended === true
-      ? { label: 'Attended', cls: 'bg-green-500/20 text-green-700' }
-      : { label: 'No-show',  cls: 'bg-amber-500/20 text-amber-700' }
+      ? { label: 'Attended', tone: 'mint' }
+      : { label: 'No-show',  tone: 'apricot' }
   } else if (when === 'future' && status === 'BOOKED') {
-    badge = { label: 'Booked', cls: 'bg-blue-500/20 text-blue-700' }
+    badge = { label: 'Booked', tone: 'mint' }
   }
   const ts = Number(b.time_start) ? new Date(Number(b.time_start) * 1000) : null
   const dateStr = ts
@@ -352,15 +349,13 @@ function BookingRow({ b, when, timezone, viewerZone }) {
   return (
     <div className="flex items-start justify-between text-sm gap-2">
       <div className="min-w-0 flex-1">
-        <p className={`font-medium truncate ${isCancelled ? 'line-through text-un1t-muted' : ''}`}>
+        <p className={`font-medium truncate ${isCancelled ? 'text-un1t-subtle line-through' : 'text-un1t-text'}`}>
           {b.event_name || b.model_name || '—'}
         </p>
-        <p className="text-xs text-un1t-muted">{dateStr}</p>
+        <p className="text-sm text-un1t-subtle">{dateStr}</p>
       </div>
       {badge && (
-        <span className={`text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap ${badge.cls}`}>
-          {badge.label}
-        </span>
+        <Tag tone={badge.tone} className="shrink-0">{badge.label}</Tag>
       )}
     </div>
   )

@@ -10,21 +10,25 @@
 
 import { useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
+import { Button } from '@/components/ui'
+import { TOUCH } from '@/components/contact/profile-ui'
 import PasswordOverrideModal from './PasswordOverrideModal'
 
 export default function MemberPasswordOverrideButton({ contactId, contactLabel }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button
+      <Button
         type="button"
+        variant="secondary"
+        size="sm"
+        icon={ShieldAlert}
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 text-xs text-amber-300 hover:text-amber-200 border border-un1t-border hover:border-amber-300/40 px-3 py-1.5 rounded-md transition-colors"
+        className={TOUCH}
         title="Set a new password for this member's CRM login"
       >
-        <ShieldAlert size={12} />
         Override password
-      </button>
+      </Button>
       <PasswordOverrideModal
         open={open}
         onClose={() => setOpen(false)}

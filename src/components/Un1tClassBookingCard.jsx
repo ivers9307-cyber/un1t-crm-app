@@ -18,7 +18,9 @@
 
 import { useCallback, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarPlus } from 'lucide-react'
+import { Button, Card } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import { SUBHEAD, TOUCH, resultClasses } from '@/components/contact/profile-ui'
 import BookPanel from '@/components/BookPanel'
 import Un1tCompCredits from '@/components/Un1tCompCredits'
 import Un1tPaymentLink from '@/components/Un1tPaymentLink'
@@ -136,14 +138,11 @@ export default function Un1tClassBookingCard({ contactId, locationId, studioName
   const comp = info?.comp || null
 
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-3 flex items-center gap-1.5">
-        <CalendarPlus size={12} /> Book a class at {studioName}
-      </h3>
+    <Card title={<>Book a class at {studioName}</>}>
       {credits && (
-        <p className="text-xs text-un1t-text mb-2">
+        <p className="mb-3 text-sm font-medium text-un1t-text">
           {credits}
-          {asOf ? <span className="text-un1t-muted"> (as of {asOf})</span> : null}
+          {asOf ? <span className="font-normal text-un1t-subtle"> (as of {asOf})</span> : null}
         </p>
       )}
       {comp && info?.zone && (comp.can_grant || (comp.given || []).length > 0) && (
@@ -172,33 +171,37 @@ export default function Un1tClassBookingCard({ contactId, locationId, studioName
         onBooked={reload}
       />
       {upcoming.length > 0 && (
-        <div className="mt-4 pt-3 border-t border-un1t-border">
-          <p className="text-[11px] font-semibold text-un1t-subtle mb-2">Upcoming at {studioName}</p>
-          <ul className="space-y-1.5">
+        <div className="mt-4 border-t border-un1t-border pt-3">
+          <p className={SUBHEAD}>Upcoming at {studioName}</p>
+          <ul>
             {upcoming.map((b) => {
               const open = moving?.bookingId === b.booking_id
               const targets = classes.filter((c) => c.id !== b.event_id)
               return (
-                <li key={b.booking_id} className="border border-un1t-border rounded-lg px-2.5 py-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs min-w-0 truncate">{b.name} · {fmtWhen(b.starts_at)}</span>
+                <li key={b.booking_id} className="border-b border-un1t-border py-2.5 last:border-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 break-words text-sm text-un1t-text">{b.name} · {fmtWhen(b.starts_at)}</span>
                     <span className="shrink-0 flex items-center gap-1.5">
-                      <button
+                      <Button
                         type="button"
+                        variant="secondary"
+                        size="sm"
                         onClick={() => setMoving(open ? null : { bookingId: b.booking_id, eventId: '' })}
                         disabled={busy !== null || targets.length === 0}
-                        className="text-[11px] px-2.5 py-1 rounded-md border border-un1t-border text-un1t-text hover:bg-un1t-bg disabled:opacity-50"
+                        className={TOUCH}
                       >
                         Move
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="sm"
                         onClick={() => cancelBooking(b.booking_id)}
                         disabled={busy !== null}
-                        className="text-[11px] px-2.5 py-1 rounded-md border border-red-500/30 text-red-700 hover:bg-red-500/10 disabled:opacity-50"
+                        className={`!text-un1t-danger ${TOUCH}`}
                       >
                         Cancel
-                      </button>
+                      </Button>
                     </span>
                   </div>
                   {open && (
@@ -208,7 +211,7 @@ export default function Un1tClassBookingCard({ contactId, locationId, studioName
                         value={moving.eventId}
                         onChange={(e) => setMoving({ bookingId: b.booking_id, eventId: e.target.value })}
                         disabled={busy !== null}
-                        className="min-w-0 flex-1 text-xs bg-un1t-surface border border-un1t-border rounded-md px-2 py-1"
+                        className={`flex-1 ${INPUT}`}
                       >
                         <option value="">Choose a class…</option>
                         {targets.map((c) => (
@@ -218,19 +221,21 @@ export default function Un1tClassBookingCard({ contactId, locationId, studioName
                         ))}
                       </select>
                       {canWhatsApp && (
-                        <label className="w-full flex items-center gap-2 text-[11px] text-un1t-subtle">
-                          <input type="checkbox" checked={notifyMove} onChange={(e) => setNotifyMove(e.target.checked)} className="rounded border-un1t-border" />
+                        <label className="flex w-full items-center gap-2 text-sm text-un1t-subtle max-md:min-h-[44px]">
+                          <input type="checkbox" checked={notifyMove} onChange={(e) => setNotifyMove(e.target.checked)} className="h-4 w-4 accent-un1t-accent" />
                           Also send a WhatsApp message about the move
                         </label>
                       )}
-                      <button
+                      <Button
                         type="button"
+                        variant="secondary"
+                        size="sm"
                         onClick={moveBooking}
                         disabled={busy !== null || !moving.eventId}
-                        className="text-[11px] px-2.5 py-1 rounded-md border border-un1t-border text-un1t-text hover:bg-un1t-bg disabled:opacity-50"
+                        className={TOUCH}
                       >
                         Move here
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </li>
@@ -239,7 +244,7 @@ export default function Un1tClassBookingCard({ contactId, locationId, studioName
           </ul>
         </div>
       )}
-      {note && <p className={`text-xs mt-2 ${note.ok ? 'text-emerald-700' : 'text-red-700'}`}>{note.message}</p>}
-    </div>
+      {note && <p className={`mt-2 ${resultClasses(note.ok)}`}>{note.message}</p>}
+    </Card>
   )
 }

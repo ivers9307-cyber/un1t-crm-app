@@ -7,6 +7,8 @@
 // studio to move to. A full reload follows success: the page's every card is
 // keyed on the primary.
 import { useState } from 'react'
+import { Button } from '@/components/ui'
+import { FIELD, TOUCH } from './profile-ui'
 
 export default function ChangePrimaryStudio({ contactId, currentLocationId, studios }) {
   // Review Focus 1: a deactivated studio or a host anchor is never a primary
@@ -46,23 +48,23 @@ export default function ChangePrimaryStudio({ contactId, currentLocationId, stud
   }
 
   return (
-    <form onSubmit={onSubmit} className="pt-2 border-t border-un1t-border space-y-1.5">
-      <label htmlFor="primary_location_id" className="block text-[11px] font-medium text-un1t-subtle">Change primary studio</label>
+    <form onSubmit={onSubmit} className="space-y-1.5 [ul+&]:mt-3 [ul+&]:border-t [ul+&]:border-un1t-border [ul+&]:pt-3">
+      <label htmlFor="primary_location_id" className="block text-sm font-medium text-un1t-text">Change primary studio</label>
       <div className="flex items-center gap-2">
         <select
           id="primary_location_id"
           name="primary_location_id"
           value={target}
           onChange={(e) => setTarget(e.target.value)}
-          className="flex-1 text-sm border border-un1t-border rounded-md px-2 py-1 bg-un1t-bg text-un1t-text"
+          className={FIELD}
         >
           {others.map((s) => <option key={s.location_id} value={s.location_id}>{s.location?.name || 'Studio'}</option>)}
         </select>
-        <button type="submit" disabled={busy || !target} className="text-sm px-3 py-1 rounded-md bg-un1t-accent text-white disabled:opacity-50">
+        <Button type="submit" variant="secondary" disabled={busy || !target} className={TOUCH}>
           {busy ? 'Moving…' : 'Move'}
-        </button>
+        </Button>
       </div>
-      {error ? <p className="text-[11px] text-red-700">{error}</p> : null}
+      {error ? <p className="text-sm text-un1t-danger">{error}</p> : null}
     </form>
   )
 }
