@@ -21,8 +21,10 @@ import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { getTenantHealth } from '@/lib/tenant-health'
-import Link from 'next/link'
-import { ArrowLeft, Activity } from 'lucide-react'
+import { Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import SettingsPage from '@/components/settings/SettingsPage'
+import { BackLink, ROWS, Section } from '@/components/admin/parts'
 import BackgroundJobsCard from '@/components/admin/BackgroundJobsCard'
 
 export const runtime = 'nodejs'
@@ -35,26 +37,17 @@ function fmtStale(seconds) {
   return `${Math.round(seconds / 86400)}d`
 }
 
-function HeartbeatChip({ hb }) {
-  if (hb.muted) {
-    return <span className="inline-block rounded-full px-2 py-0.5 text-xs bg-gray-500/10 text-gray-700">{hb.name} · muted</span>
-  }
-  return hb.is_stale ? (
-    <span className="inline-block rounded-full px-2 py-0.5 text-xs bg-red-500/10 text-red-700">{hb.name} · stale {fmtStale(hb.stale_seconds)}</span>
-  ) : (
-    <span className="inline-block rounded-full px-2 py-0.5 text-xs bg-green-500/10 text-green-700">{hb.name} · {fmtStale(hb.stale_seconds)}</span>
-  )
+function HeartbeatTag({ hb }) {
+  if (hb.muted) return <Tag>{`${hb.name} · muted`}</Tag>
+  return hb.is_stale
+    ? <Tag tone="rose">{`${hb.name} · stopped for ${fmtStale(hb.stale_seconds)}`}</Tag>
+    : <Tag tone="mint">{`${hb.name} · ${fmtStale(hb.stale_seconds)} ago`}</Tag>
 }
 
-function ConnectionChip({ c }) {
-  const ok = !c.status || c.status === 'connected'
-  return ok ? (
-    <span className="inline-block rounded-full px-2 py-0.5 text-xs bg-green-500/10 text-green-700">{c.platform}</span>
-  ) : (
-    <span className="inline-block rounded-full px-2 py-0.5 text-xs bg-red-500/10 text-red-700" title={c.last_error || undefined}>
-      {c.platform} · {c.status}
-    </span>
-  )
+function ConnectionTag({ c }) {
+  return !c.status || c.status === 'connected'
+    ? <Tag tone="mint">{`${c.platform} · connected`}</Tag>
+    : <Tag tone="rose" title={c.last_error || undefined}>{`${c.platform} · ${c.status}`}</Tag>
 }
 
 // HUBREAD.1 — how the page names a read it could not do.
@@ -68,8 +61,8 @@ const SIGNAL_LABELS = {
 
 // One template literal per text node: renderToStaticMarkup separates adjacent
 // JSX text and expressions with <!-- -->, and the page test reads the markup.
-function UnknownChip({ what }) {
-  return <span className="inline-block rounded-full px-2 py-0.5 text-xs bg-amber-500/10 text-amber-700">{`${what} · could not load`}</span>
+function UnknownTag({ what }) {
+  return <Tag tone="apricot">{`${what} · could not load`}</Tag>
 }
 
 export default async function TenantHealthPage() {
@@ -81,77 +74,66 @@ export default async function TenantHealthPage() {
   const { orgs, unreadable } = await getTenantHealth(db)
 
   return (
-    <div className="p-6 max-w-5xl">
-      <Link href="/admin/matrix" className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text mb-4">
-        <ArrowLeft size={14} /> Admin
-      </Link>
-
-      <div className="flex items-center gap-2 mb-1">
-        <Activity size={20} className="text-un1t-subtle" />
-        <h1 className="text-2xl font-semibold">Tenant health</h1>
-      </div>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Per-tenant cron heartbeats, integration connections, AI spend (month to date, est.) and campaign
-        backlog. Heartbeat rows appear after each cron&rsquo;s first per-tenant stamp.
-      </p>
-
-      {/* STALEWATCH.1 — the global background jobs, with acknowledge. */}
-      <BackgroundJobsCard />
+    <SettingsPage
+      wide
+      title="Tenant health"
+      context="Background jobs, connections, Mia's estimated spend this month and emails still waiting to go, for every studio."
+    >
+      <div className="-mt-3 mb-4"><BackLink href="/admin/matrix">Platform admin</BackLink></div>
 
       {unreadable.length > 0 && (
-        <div className="mb-6 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700">
+        <NoteStrip tone="apricot" className="mb-6">
           {`Could not load ${unreadable.map((s) => SIGNAL_LABELS[s] || s).join(', ')} just now, so nothing that depends on ${unreadable.length === 1 ? 'it' : 'them'} is marked healthy. Reload the page to try again.`}
-        </div>
+        </NoteStrip>
       )}
 
-      {orgs.map((org) => (
-        <div key={org.organizationId} className="mb-8">
-          <div className="flex items-center gap-2 mb-3">
-            <h2 className="text-lg font-semibold">{org.name}</h2>
-            {org.needsAttention ? (
-              <span className="inline-block rounded-full px-2 py-0.5 text-xs bg-red-500/10 text-red-700">needs attention</span>
-            ) : org.unverified ? (
-              <span className="inline-block rounded-full px-2 py-0.5 text-xs bg-amber-500/10 text-amber-700">could not check everything</span>
-            ) : (
-              <span className="inline-block rounded-full px-2 py-0.5 text-xs bg-green-500/10 text-green-700">healthy</span>
-            )}
-          </div>
-          <div className="space-y-2">
-            {org.locations.map((loc) => (
-              <div
-                key={loc.id}
-                className={`bg-un1t-surface border rounded-lg p-4 ${loc.needsAttention ? 'border-red-300' : 'border-un1t-border'}`}
-              >
-                <div className="flex items-baseline justify-between gap-4 flex-wrap mb-2">
-                  <div className="font-medium">{loc.name}</div>
-                  <div className="text-xs text-un1t-subtle tabular-nums">
-                    {loc.aiCostCentsMtd == null ? 'Mia spend unavailable' : <>Mia ${(loc.aiCostCentsMtd / 100).toFixed(2)} MTD</>}
-                    {loc.campaignBacklog == null
-                      ? <> · campaign queue unavailable</>
-                      : loc.campaignBacklog > 0 && <> · {loc.campaignBacklog} campaign{loc.campaignBacklog > 1 ? 's' : ''} in queue</>}
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {loc.unknownSignals?.includes('heartbeats') && <UnknownChip what="heartbeats" />}
-                  {loc.unknownSignals?.includes('connections') && <UnknownChip what="connections" />}
-                  {loc.heartbeats.length === 0 && loc.connections.length === 0 &&
-                    !loc.unknownSignals?.includes('heartbeats') && !loc.unknownSignals?.includes('connections') && (
-                    <span className="text-xs text-un1t-subtle">No per-tenant signals yet.</span>
-                  )}
-                  {loc.heartbeats.map((hb) => (
-                    <HeartbeatChip key={hb.name} hb={hb} />
-                  ))}
-                  {loc.connections.map((c, i) => (
-                    <ConnectionChip key={`${c.platform}-${i}`} c={c} />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
+      <div className="space-y-10">
+        {/* STALEWATCH.1 — the global background jobs, with acknowledge. */}
+        <BackgroundJobsCard />
 
-      {orgs.length === 0 && !unreadable.includes('locations') && <div className="text-sm text-un1t-subtle">No active locations.</div>}
-    </div>
+        {orgs.map((org) => (
+          <Section
+            key={org.organizationId}
+            title={org.name}
+            action={org.needsAttention
+              ? <Tag tone="rose">needs attention</Tag>
+              : org.unverified
+                ? <Tag tone="apricot">could not check everything</Tag>
+                : <Tag tone="mint">healthy</Tag>}
+          >
+            <ul className={ROWS}>
+              {org.locations.map((loc) => (
+                <li key={loc.id} className="py-4 text-sm">
+                  <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-semibold text-un1t-text">{loc.name}</h3>
+                      {loc.needsAttention && <Tag tone="rose">needs attention</Tag>}
+                    </div>
+                    <p className="tabular-nums text-un1t-subtle">
+                      {loc.aiCostCentsMtd == null ? 'Mia spend unavailable' : `Mia $${(loc.aiCostCentsMtd / 100).toFixed(2)} this month`}
+                      {loc.campaignBacklog == null
+                        ? ', campaign queue unavailable'
+                        : loc.campaignBacklog > 0 ? `, ${loc.campaignBacklog} campaign${loc.campaignBacklog > 1 ? 's' : ''} in the queue` : ''}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {loc.unknownSignals?.includes('heartbeats') && <UnknownTag what="heartbeats" />}
+                    {loc.unknownSignals?.includes('connections') && <UnknownTag what="connections" />}
+                    {loc.heartbeats.length === 0 && loc.connections.length === 0 &&
+                      !loc.unknownSignals?.includes('heartbeats') && !loc.unknownSignals?.includes('connections') && (
+                      <span className="text-un1t-subtle">No per-tenant signals yet.</span>
+                    )}
+                    {loc.heartbeats.map((hb) => <HeartbeatTag key={hb.name} hb={hb} />)}
+                    {loc.connections.map((c, i) => <ConnectionTag key={`${c.platform}-${i}`} c={c} />)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        ))}
+
+        {orgs.length === 0 && !unreadable.includes('locations') && <p className="text-sm text-un1t-subtle">No active locations.</p>}
+      </div>
+    </SettingsPage>
   )
 }

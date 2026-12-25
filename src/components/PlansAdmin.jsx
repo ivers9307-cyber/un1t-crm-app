@@ -10,7 +10,14 @@
 // (name, active) PATCHes /api/admin/plans/[id].
 
 import { useState } from 'react'
-import { Plus, Loader2, Save, X, Pencil, ChevronUp } from 'lucide-react'
+import { Plus, Pencil } from 'lucide-react'
+import { Button, Field, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import FormSection from '@/components/FormSection'
+import RecordTable from '@/components/requests/RecordTable'
+import { SwitchRow } from '@/components/staff-form/parts'
+import { FULL, SMALL, Section } from '@/components/admin/parts'
+import { changeProblem } from '@/components/money/answers'
 import { METERS, UNIT_RATE_KEYS, FEATURE_KEYS } from '@shared/plans'
 
 const METER_ENTRIES = Object.entries(METERS)
@@ -55,7 +62,6 @@ async function api(path, method, body) {
 
 export default function PlansAdmin({ initial }) {
   const [plans, setPlans] = useState(initial)
-  const [error, setError] = useState(null)
 
   function upsertPlan(updated) {
     setPlans((ps) => {
@@ -78,89 +84,68 @@ export default function PlansAdmin({ initial }) {
     )))
   }
 
-  const tiers = plans.filter((p) => p.kind === 'tier')
-  const addons = plans.filter((p) => p.kind === 'addon')
-
+  const shared = { onPlanChange: upsertPlan, onVersionCreated: addVersion }
   return (
     <div className="space-y-10">
-      {error && (
-        <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {error}
-        </p>
-      )}
-
-      <Section
+      <PlanGroup
         title="Tiers"
-        blurb="Per-location monthly tiers with metered allowances. Overage rates apply beyond the included quantities."
+        blurb="The monthly plan for one location, with what it includes. Anything over is charged at the overage rates."
         kind="tier"
-        plans={tiers}
-        onError={setError}
-        onPlanChange={upsertPlan}
-        onVersionCreated={addVersion}
+        plans={plans.filter((p) => p.kind === 'tier')}
+        {...shared}
       />
-      <Section
+      <PlanGroup
         title="Add-ons"
-        blurb="Monthly module add-ons a location can stack on top of its tier (extra pins to add-on plan versions)."
+        blurb="Monthly extras a location can have on top of its tier."
         kind="addon"
-        plans={addons}
-        onError={setError}
-        onPlanChange={upsertPlan}
-        onVersionCreated={addVersion}
+        plans={plans.filter((p) => p.kind === 'addon')}
+        {...shared}
       />
     </div>
   )
 }
 
-function Section({ title, blurb, kind, plans, onError, onPlanChange, onVersionCreated }) {
+function PlanGroup({ title, blurb, kind, plans, onPlanChange, onVersionCreated }) {
   const [adding, setAdding] = useState(false)
   return (
-    <section>
-      <div className="mb-1 flex items-center gap-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">{title}</h3>
-        <button
-          type="button"
-          onClick={() => setAdding((v) => !v)}
-          className="inline-flex items-center gap-1 rounded-md border border-un1t-border px-2 py-1 text-xs text-un1t-text hover:bg-un1t-border/30"
-        >
-          <Plus size={12} /> New {kind === 'tier' ? 'tier' : 'add-on'}
-        </button>
-      </div>
-      <p className="mb-3 text-xs text-un1t-subtle max-w-3xl">{blurb}</p>
+    <Section
+      title={title}
+      hint={blurb}
+      action={!adding && (
+        <Button type="button" variant="secondary" size="sm" icon={Plus} className={SMALL} onClick={() => setAdding(true)}>
+          New {kind === 'tier' ? 'tier' : 'add-on'}
+        </Button>
+      )}
+    >
       {adding && (
         <NewPlanForm
           kind={kind}
           onCancel={() => setAdding(false)}
           onCreated={(plan) => { setAdding(false); onPlanChange(plan) }}
-          onError={onError}
         />
       )}
-      <div className="space-y-4">
-        {plans.length === 0 && !adding && (
-          <p className="text-sm italic text-un1t-muted">None yet.</p>
-        )}
+      {plans.length === 0 && !adding && (
+        <p className="border-y border-un1t-border py-4 text-sm text-un1t-subtle">None yet.</p>
+      )}
+      <div className="divide-y divide-un1t-border">
         {plans.map((p) => (
-          <PlanCard
-            key={p.id}
-            plan={p}
-            onError={onError}
-            onPlanChange={onPlanChange}
-            onVersionCreated={onVersionCreated}
-          />
+          <PlanBlock key={p.id} plan={p} onPlanChange={onPlanChange} onVersionCreated={onVersionCreated} />
         ))}
       </div>
-    </section>
+    </Section>
   )
 }
 
-function NewPlanForm({ kind, onCancel, onCreated, onError }) {
+function NewPlanForm({ kind, onCancel, onCreated }) {
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
 
   async function submit(e) {
     e.preventDefault()
     setBusy(true)
-    onError(null)
+    setError(null)
     try {
       const created = await api('/api/admin/plans', 'POST', {
         name: name.trim(),
@@ -169,39 +154,41 @@ function NewPlanForm({ kind, onCancel, onCreated, onError }) {
       })
       onCreated({ ...created, versions: [] })
     } catch (err) {
-      onError(err.message)
+      setError(changeProblem(err))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <form onSubmit={submit} className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-un1t-border bg-un1t-surface p-4">
-      <Field label="Name">
-        <input className="ipt w-48" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'tier' ? 'e.g. Pro' : 'e.g. Extra AI pack'} required />
-      </Field>
-      <Field label="Slug (snake_case, permanent)">
-        <input className="ipt w-48 font-mono" type="text" value={slug} onChange={(e) => setSlug(e.target.value)} placeholder={kind === 'tier' ? 'pro' : 'extra_ai_pack'} required />
-      </Field>
-      <div className="flex items-center gap-2 pb-0.5">
-        <button type="submit" disabled={busy} className="btn-primary">
-          {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Create
-        </button>
-        <button type="button" onClick={onCancel} className="btn-ghost"><X size={14} /> Cancel</button>
-      </div>
-      <p className="w-full text-xs text-un1t-subtle">
-        Creates the plan shell only — add the first pricing version next. It can&apos;t be
-        assigned to a location until it has a version in effect.
-      </p>
-      <FormStyles />
+    <form onSubmit={submit} className="mb-4">
+      <FormSection
+        title={kind === 'tier' ? 'New tier' : 'New add-on'}
+        hint="This makes the plan with no price. Add its first version next: it cannot be given to a location until a version is in effect."
+      >
+        {error && <NoteStrip>{error}</NoteStrip>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id={`new-${kind}-name`} label="Name">
+            {(p) => <input {...p} className={FULL} type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'tier' ? 'e.g. Pro' : 'e.g. Extra AI pack'} required />}
+          </Field>
+          <Field id={`new-${kind}-slug`} label="Short code" hint="Small letters and underscores. It cannot be changed later.">
+            {(p) => <input {...p} className={FULL} type="text" value={slug} onChange={(e) => setSlug(e.target.value)} placeholder={kind === 'tier' ? 'pro' : 'extra_ai_pack'} required />}
+          </Field>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" loading={busy}>Create {kind === 'tier' ? 'tier' : 'add-on'}</Button>
+          <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>Cancel</Button>
+        </div>
+      </FormSection>
     </form>
   )
 }
 
-function PlanCard({ plan, onError, onPlanChange, onVersionCreated }) {
+function PlanBlock({ plan, onPlanChange, onVersionCreated }) {
   const [showForm, setShowForm] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [busyMeta, setBusyMeta] = useState(false)
+  const [error, setError] = useState(null)
   const today = localTodayStr()
 
   const versions = plan.versions || []
@@ -209,13 +196,13 @@ function PlanCard({ plan, onError, onPlanChange, onVersionCreated }) {
 
   async function patchMeta(patch) {
     setBusyMeta(true)
-    onError(null)
+    setError(null)
     try {
       const updated = await api(`/api/admin/plans/${plan.id}`, 'PATCH', patch)
       onPlanChange({ ...plan, ...updated })
       return true
     } catch (err) {
-      onError(err.message)
+      setError(changeProblem(err))
       return false
     } finally {
       setBusyMeta(false)
@@ -223,8 +210,8 @@ function PlanCard({ plan, onError, onPlanChange, onVersionCreated }) {
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-un1t-border bg-un1t-surface">
-      <div className="flex flex-wrap items-center gap-3 border-b border-un1t-border px-4 py-3">
+    <div className="py-5">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         {renaming ? (
           <RenameForm
             name={plan.name}
@@ -233,36 +220,30 @@ function PlanCard({ plan, onError, onPlanChange, onVersionCreated }) {
             onSave={async (name) => { if (await patchMeta({ name })) setRenaming(false) }}
           />
         ) : (
-          <>
-            <span className="font-semibold">{plan.name}</span>
-            <button type="button" onClick={() => setRenaming(true)} className="text-un1t-muted hover:text-un1t-text" title="Rename">
-              <Pencil size={12} />
-            </button>
-          </>
+          <div className="min-w-0 flex-[1_1_260px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold text-un1t-text">{plan.name}</h3>
+              <Tag tone={plan.active ? 'mint' : 'neutral'}>{plan.active ? 'Active' : 'Retired'}</Tag>
+            </div>
+            <p className="mt-0.5 text-sm text-un1t-subtle">
+              {current ? `${euro(current.price_cents)} a month` : 'No version in effect'}. Code: {plan.slug}
+            </p>
+          </div>
         )}
-        <code className="rounded bg-un1t-border/40 px-1.5 py-0.5 text-xs text-un1t-subtle">{plan.slug}</code>
-        {plan.active ? (
-          <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-700">active</span>
-        ) : (
-          <span className="rounded-full bg-neutral-500/10 px-2 py-0.5 text-xs font-semibold text-neutral-700">retired</span>
-        )}
-        <span className="text-sm text-un1t-subtle">
-          {current ? `${euro(current.price_cents)}/mo` : 'no version in effect'}
-        </span>
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            type="button"
-            disabled={busyMeta}
-            onClick={() => patchMeta({ active: !plan.active })}
-            className="btn-ghost"
-          >
+        <div className="flex flex-wrap gap-2">
+          {!renaming && (
+            <Button type="button" variant="ghost" size="sm" icon={Pencil} className={SMALL} disabled={busyMeta} onClick={() => setRenaming(true)}>Rename</Button>
+          )}
+          <Button type="button" variant="secondary" size="sm" className={SMALL} disabled={busyMeta} onClick={() => patchMeta({ active: !plan.active })}>
             {plan.active ? 'Retire' : 'Reactivate'}
-          </button>
-          <button type="button" onClick={() => setShowForm((v) => !v)} className="btn-primary">
-            {showForm ? <ChevronUp size={14} /> : <Plus size={14} />} New version
-          </button>
+          </Button>
+          {!showForm && (
+            <Button type="button" variant="secondary" size="sm" icon={Plus} className={SMALL} onClick={() => setShowForm(true)}>New version</Button>
+          )}
         </div>
       </div>
+
+      {error && <NoteStrip className="mb-3">{error}</NoteStrip>}
 
       {showForm && (
         <NewVersionForm
@@ -270,7 +251,6 @@ function PlanCard({ plan, onError, onPlanChange, onVersionCreated }) {
           prefill={versions[0] || null}
           onCancel={() => setShowForm(false)}
           onCreated={(v) => { setShowForm(false); onVersionCreated(plan.id, v) }}
-          onError={onError}
         />
       )}
 
@@ -282,89 +262,60 @@ function PlanCard({ plan, onError, onPlanChange, onVersionCreated }) {
 function RenameForm({ name, busy, onSave, onCancel }) {
   const [value, setValue] = useState(name)
   return (
-    <span className="inline-flex items-center gap-2">
-      <input className="ipt w-40" type="text" value={value} onChange={(e) => setValue(e.target.value)} />
-      <button type="button" disabled={busy || !value.trim()} onClick={() => onSave(value.trim())} className="btn-primary">
-        {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-      </button>
-      <button type="button" onClick={onCancel} className="btn-ghost"><X size={14} /></button>
-      <FormStyles />
-    </span>
+    <div className="flex flex-wrap items-center gap-2">
+      <input aria-label="Plan name" className={`${FULL} sm:w-56`} type="text" value={value} onChange={(e) => setValue(e.target.value)} />
+      <Button type="button" size="sm" className={SMALL} loading={busy} disabled={!value.trim()} onClick={() => onSave(value.trim())}>Save name</Button>
+      <Button type="button" variant="secondary" size="sm" className={SMALL} disabled={busy} onClick={onCancel}>Cancel</Button>
+    </div>
   )
 }
 
 function VersionHistory({ versions, currentId, today, kind }) {
   if (versions.length === 0) {
-    return (
-      <p className="px-4 py-3 text-sm italic text-un1t-muted">
-        No versions yet — this plan has no price until one is created.
-      </p>
-    )
+    return <p className="text-sm text-un1t-subtle">No versions yet, so this plan has no price.</p>
   }
+  const status = (v) => (v.id === currentId
+    ? <Tag tone="mint">Current</Tag>
+    : v.effective_from > today ? <Tag tone="plum">Scheduled</Tag> : <Tag>Replaced</Tag>)
+  const rate = (label, cents) => <span className="block whitespace-nowrap">{label} {euro(cents)}</span>
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="bg-un1t-border/20 text-left text-xs uppercase text-un1t-subtle">
-          <tr>
-            <th className="px-4 py-2">Effective</th>
-            <th className="px-4 py-2">Status</th>
-            <th className="px-4 py-2">Price /mo</th>
-            {kind === 'tier' && (
-              <>
-                <th className="px-4 py-2">WA templates</th>
-                <th className="px-4 py-2">Emails</th>
-                <th className="px-4 py-2">AI msgs</th>
-                <th className="px-4 py-2">Overage (WA mktg / WA util / email·1k / AI)</th>
-              </>
-            )}
-            <th className="px-4 py-2">Features</th>
-            <th className="px-4 py-2">Notes</th>
-          </tr>
-        </thead>
-        <tbody>
-          {versions.map((v) => (
-            <tr key={v.id} className="border-t border-un1t-border align-top">
-              <td className="whitespace-nowrap px-4 py-2 font-mono text-xs">{v.effective_from}</td>
-              <td className="px-4 py-2">
-                {v.id === currentId ? (
-                  <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-700">current</span>
-                ) : v.effective_from > today ? (
-                  <span className="rounded-full bg-blue-500/10 px-2 py-0.5 text-xs font-semibold text-blue-700">scheduled</span>
-                ) : (
-                  <span className="rounded-full bg-neutral-500/10 px-2 py-0.5 text-xs font-semibold text-neutral-700">superseded</span>
-                )}
-              </td>
-              <td className="whitespace-nowrap px-4 py-2">{euro(v.price_cents)}</td>
-              {kind === 'tier' && (
-                <>
-                  <td className="px-4 py-2">{fmtQty(v.allowances?.wa_template_send)}</td>
-                  <td className="px-4 py-2">{fmtQty(v.allowances?.email_send)}</td>
-                  <td className="px-4 py-2">{fmtQty(v.allowances?.ai_message)}</td>
-                  <td className="whitespace-nowrap px-4 py-2 text-xs text-un1t-subtle">
-                    {euro(v.unit_rates_cents?.wa_marketing)} / {euro(v.unit_rates_cents?.wa_utility)} / {euro(v.unit_rates_cents?.email_per_1k)} / {euro(v.unit_rates_cents?.ai_message)}
-                  </td>
-                </>
-              )}
-              <td className="px-4 py-2 text-xs">
-                {FEATURE_ENTRIES.filter(([k]) => v.features?.[k]).map(([k, def]) => (
-                  <span key={k} className="mr-1 inline-block rounded-full bg-blue-500/10 px-2 py-0.5 font-medium text-blue-700">{def.label}</span>
-                ))}
-              </td>
-              <td className="max-w-56 px-4 py-2 text-xs text-un1t-subtle">{v.notes || ''}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <RecordTable
+      rows={versions}
+      rowKey={(v) => v.id}
+      columns={[
+        { key: 'from', header: 'From', lead: true, render: (v) => <span className="whitespace-nowrap">{v.effective_from}</span> },
+        { key: 'status', header: 'Status', render: status },
+        { key: 'price', header: 'A month', align: 'right', render: (v) => euro(v.price_cents) },
+        ...(kind === 'tier' ? [
+          { key: 'wa', header: 'WhatsApp templates', align: 'right', render: (v) => fmtQty(v.allowances?.wa_template_send) },
+          { key: 'email', header: 'Emails', align: 'right', render: (v) => fmtQty(v.allowances?.email_send) },
+          { key: 'ai', header: 'AI messages', align: 'right', render: (v) => fmtQty(v.allowances?.ai_message) },
+          {
+            key: 'over',
+            header: 'Overage',
+            render: (v) => (
+              <span className="text-sm text-un1t-subtle">
+                {rate('WhatsApp marketing', v.unit_rates_cents?.wa_marketing)}
+                {rate('WhatsApp utility', v.unit_rates_cents?.wa_utility)}
+                {rate('1,000 emails', v.unit_rates_cents?.email_per_1k)}
+                {rate('AI message', v.unit_rates_cents?.ai_message)}
+              </span>
+            ),
+          },
+        ] : []),
+        { key: 'features', header: 'Features', render: (v) => FEATURE_ENTRIES.filter(([k]) => v.features?.[k]).map(([, def]) => def.label).join(', ') || null },
+        { key: 'notes', header: 'Notes', render: (v) => v.notes || null },
+      ]}
+    />
   )
 }
 
 function fmtQty(n) {
-  if (n == null) return '—'
+  if (n == null) return null
   return Number(n).toLocaleString('en-IE')
 }
 
-function NewVersionForm({ plan, prefill, onCancel, onCreated, onError }) {
+function NewVersionForm({ plan, prefill, onCancel, onCreated }) {
   const [effectiveFrom, setEffectiveFrom] = useState(localTodayStr())
   const [priceEuro, setPriceEuro] = useState(
     prefill ? (prefill.price_cents / 100).toFixed(2) : ''
@@ -380,14 +331,15 @@ function NewVersionForm({ plan, prefill, onCancel, onCreated, onError }) {
     Object.fromEntries(FEATURE_ENTRIES.map(([k]) => [k, Boolean(prefill?.features?.[k])])))
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
 
   const isTier = plan.kind === 'tier'
 
   async function submit(e) {
     e.preventDefault()
-    onError(null)
+    setError(null)
     const priceCents = centsFromEuroInput(priceEuro)
-    if (priceCents == null) { onError('Price is required (EUR).'); return }
+    if (priceCents == null) { setError('Price is required (EUR).'); return }
 
     const body = {
       effective_from: effectiveFrom,
@@ -404,7 +356,7 @@ function NewVersionForm({ plan, prefill, onCancel, onCreated, onError }) {
       const ratesOut = {}
       for (const [k] of RATE_ENTRIES) {
         const cents = centsFromEuroInput(rates[k])
-        if (cents == null) { onError(`Overage rate "${UNIT_RATE_KEYS[k].label}" is required (EUR).`); return }
+        if (cents == null) { setError(`Overage rate "${UNIT_RATE_KEYS[k].label}" is required (EUR).`); return }
         ratesOut[k] = cents
       }
       body.allowances = allowancesOut
@@ -416,126 +368,84 @@ function NewVersionForm({ plan, prefill, onCancel, onCreated, onError }) {
       const created = await api(`/api/admin/plans/${plan.id}/versions`, 'POST', body)
       onCreated(created)
     } catch (err) {
-      onError(err.message)
+      setError(changeProblem(err))
     } finally {
       setBusy(false)
     }
   }
 
+  const fid = (name) => `version-${plan.id}-${name}`
   return (
-    <form onSubmit={submit} className="space-y-4 border-b border-un1t-border bg-un1t-border/10 px-4 py-4">
-      <p className="text-xs text-un1t-subtle max-w-3xl">
-        Creates a new immutable version of <span className="font-semibold">{plan.name}</span> — existing
-        versions (and any locations pinned to them) are untouched. The version becomes the live price
-        on its effective date.
-      </p>
-      <div className="flex flex-wrap gap-4">
-        <Field label="Effective from">
-          <input className="ipt w-40" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} required />
-        </Field>
-        <Field label="Price € / month">
-          <input className="ipt w-32" type="number" min="0" step="0.01" value={priceEuro} onChange={(e) => setPriceEuro(e.target.value)} required />
-        </Field>
-      </div>
-
-      {isTier && (
-        <>
-          <div>
-            <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Monthly allowances (included quantities)</div>
-            <div className="flex flex-wrap gap-4">
-              {METER_ENTRIES.map(([k, def]) => (
-                <Field key={k} label={def.label}>
-                  <input
-                    className="ipt w-32" type="number" min="0" step="1"
-                    value={allowances[k]}
-                    onChange={(e) => setAllowances((a) => ({ ...a, [k]: e.target.value }))}
-                    placeholder="0"
-                  />
-                </Field>
-              ))}
-            </div>
-          </div>
-          <div>
-            <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Overage rates € (beyond allowance)</div>
-            <div className="flex flex-wrap gap-4">
-              {RATE_ENTRIES.map(([k, def]) => (
-                <Field key={k} label={`${def.label} / ${def.per}`}>
-                  <input
-                    className="ipt w-32" type="number" min="0" step="0.01"
-                    value={rates[k]}
-                    onChange={(e) => setRates((r) => ({ ...r, [k]: e.target.value }))}
-                    placeholder="0.00"
-                  />
-                </Field>
-              ))}
-            </div>
-          </div>
-        </>
-      )}
-
-      <div>
-        <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Included features</div>
-        <div className="flex flex-wrap gap-4">
-          {FEATURE_ENTRIES.map(([k, def]) => (
-            <label key={k} className="inline-flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={features[k]}
-                onChange={(e) => setFeatures((f) => ({ ...f, [k]: e.target.checked }))}
-              />
-              {def.label}
-            </label>
-          ))}
+    <form onSubmit={submit} className="mb-4">
+      <FormSection
+        title={`New version of ${plan.name}`}
+        hint="Older versions, and any location on one, stay as they are. This one becomes the live price on its start date."
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id={fid('from')} label="Effective from">
+            {(p) => <input {...p} className={FULL} type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} required />}
+          </Field>
+          <Field id={fid('price')} label="Price € / month">
+            {(p) => <input {...p} className={FULL} type="number" min="0" step="0.01" value={priceEuro} onChange={(e) => setPriceEuro(e.target.value)} required />}
+          </Field>
         </div>
-      </div>
 
-      <Field label="Notes (operator-only)">
-        <textarea className="ipt" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Why this version exists — e.g. 2027 price review" />
-      </Field>
+        {isTier && (
+          <>
+            <fieldset>
+              <legend className="mb-2 font-semibold text-un1t-text">Included each month</legend>
+              <div className="grid gap-4 sm:grid-cols-3">
+                {METER_ENTRIES.map(([k, def]) => (
+                  <Field key={k} id={fid(k)} label={def.label}>
+                    {(p) => (
+                      <input
+                        {...p} className={FULL} type="number" min="0" step="1"
+                        value={allowances[k]}
+                        onChange={(e) => setAllowances((a) => ({ ...a, [k]: e.target.value }))}
+                        placeholder="0"
+                      />
+                    )}
+                  </Field>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend className="mb-2 font-semibold text-un1t-text">Overage rates in euro</legend>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {RATE_ENTRIES.map(([k, def]) => (
+                  <Field key={k} id={fid(`rate-${k}`)} label={`${def.label} / ${def.per}`}>
+                    {(p) => (
+                      <input
+                        {...p} className={FULL} type="number" min="0" step="0.01"
+                        value={rates[k]}
+                        onChange={(e) => setRates((r) => ({ ...r, [k]: e.target.value }))}
+                        placeholder="0.00"
+                      />
+                    )}
+                  </Field>
+                ))}
+              </div>
+            </fieldset>
+          </>
+        )}
 
-      <div className="flex items-center gap-2">
-        <button type="submit" disabled={busy} className="btn-primary">
-          {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Create version
-        </button>
-        <button type="button" onClick={onCancel} className="btn-ghost"><X size={14} /> Cancel</button>
-      </div>
-      <FormStyles />
+        <fieldset>
+          <legend className="mb-1 font-semibold text-un1t-text">Included features</legend>
+          {FEATURE_ENTRIES.map(([k, def]) => (
+            <SwitchRow key={k} label={def.label} checked={features[k]} onChange={(on) => setFeatures((f) => ({ ...f, [k]: on }))} />
+          ))}
+        </fieldset>
+
+        <Field id={fid('notes')} label="Notes" hint="Only masters see these.">
+          {(p) => <textarea {...p} className={FULL} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Why this version exists — e.g. 2027 price review" />}
+        </Field>
+
+        {error && <NoteStrip>{error}</NoteStrip>}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" loading={busy}>Create version</Button>
+          <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>Cancel</Button>
+        </div>
+      </FormSection>
     </form>
-  )
-}
-
-function Field({ label, children }) {
-  return (
-    <label className="block">
-      <span className="mb-0.5 block text-xs font-medium text-un1t-subtle">{label}</span>
-      {children}
-    </label>
-  )
-}
-
-function FormStyles() {
-  return (
-    <style jsx>{`
-      :global(.ipt) {
-        width: 100%; padding: 0.4rem 0.6rem;
-        border: 1px solid #d4d4d8; border-radius: 6px;
-        background: white; font-size: 0.875rem;
-      }
-      :global(.ipt:focus) { outline: none; border-color: #71717a; box-shadow: 0 0 0 1px #71717a; }
-      :global(.btn-primary) {
-        display: inline-flex; align-items: center; gap: 0.25rem;
-        border-radius: 6px; background: #171717; color: white;
-        padding: 0.4rem 0.8rem; font-size: 0.8125rem; font-weight: 500;
-      }
-      :global(.btn-primary:hover) { background: #404040; }
-      :global(.btn-primary:disabled) { opacity: 0.5; }
-      :global(.btn-ghost) {
-        display: inline-flex; align-items: center; gap: 0.25rem;
-        border-radius: 6px; border: 1px solid #d4d4d8;
-        padding: 0.35rem 0.7rem; font-size: 0.8125rem; color: #404040;
-      }
-      :global(.btn-ghost:hover) { background: #f5f5f5; }
-      :global(.btn-ghost:disabled) { opacity: 0.5; }
-    `}</style>
   )
 }

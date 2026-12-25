@@ -38,24 +38,23 @@ export function shortDateTime(iso) {
   return d.toLocaleString('en-IE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
-// Ledger kind → label + light-theme chip recipe (bg-*-500/10 text-*-700
-// per the contrast rule in CLAUDE.md).
+// Ledger kind → label + tag tone.
 export const LEDGER_KINDS = {
-  topup: { label: 'Top-up', chip: 'bg-green-500/10 text-green-700' },
-  draw: { label: 'Draw', chip: 'bg-blue-500/10 text-blue-700' },
-  adjustment: { label: 'Adjustment', chip: 'bg-purple-500/10 text-purple-700' },
-  expiry_reset: { label: 'Expiry reset', chip: 'bg-gray-500/10 text-gray-700' },
+  topup: { label: 'Top-up', tone: 'mint' },
+  draw: { label: 'Draw', tone: 'neutral' },
+  adjustment: { label: 'Adjustment', tone: 'plum' },
+  expiry_reset: { label: 'Expiry reset', tone: 'neutral' },
 }
 
-// Integrations hub status → chip recipe (mirrors the hub's status
+// Integrations hub status → tag tone (mirrors the hub's status
 // model: connected | action_needed | error | not_connected, + unknown
 // for a row whose read failed, HUBREAD.1).
-export const STATUS_CHIPS = {
-  connected: 'bg-green-500/10 text-green-700',
-  action_needed: 'bg-amber-500/10 text-amber-700',
-  error: 'bg-red-500/10 text-red-700',
-  not_connected: 'bg-gray-500/10 text-gray-700',
-  unknown: 'bg-amber-500/10 text-amber-700',
+export const STATUS_TONES = {
+  connected: 'mint',
+  action_needed: 'apricot',
+  error: 'rose',
+  not_connected: 'neutral',
+  unknown: 'apricot',
 }
 
 /**

@@ -17,7 +17,12 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Building2, Search, ShieldCheck, Settings, AlertCircle, Loader2, X } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
+import { Button, ConfirmDialog, Modal } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { INPUT } from '@/components/field-classes'
+import { SMALL } from '@/components/admin/parts'
+import { changeProblem } from '@/components/money/answers'
 import UserAssignmentsPanel from './UserAssignmentsPanel'
 
 const ROLE_LABELS = {
@@ -27,14 +32,6 @@ const ROLE_LABELS = {
   head_coach: 'Head Coach',
   staff: 'Staff',
   reception: 'Reception',
-}
-
-const ROLE_PILLS = {
-  owner: 'bg-purple-500/15 text-purple-700',
-  manager: 'bg-blue-500/15 text-blue-700',
-  head_coach: 'bg-emerald-500/15 text-emerald-700',
-  staff: 'bg-gray-500/15 text-gray-700',
-  reception: 'bg-amber-500/15 text-amber-700',
 }
 
 const PERMISSION_ROLE_OPTIONS = [
@@ -59,23 +56,11 @@ function hasPermissionOverrides(link) {
 
 function RoleCell({ link }) {
   const role = link?.role
-  if (!role) {
-    return <span className="text-un1t-muted text-xs">—</span>
-  }
-  const overrides = hasPermissionOverrides(link)
+  if (!role) return <span className="text-un1t-subtle"><span aria-hidden="true">–</span><span className="sr-only">No role</span></span>
   return (
-    <span className="inline-flex items-center gap-1">
-      <span className={`text-[10px] px-1.5 py-0.5 rounded-full whitespace-nowrap ${ROLE_PILLS[role] || ROLE_PILLS.staff}`}>
-        {ROLE_LABELS[role] || role}
-      </span>
-      {overrides && (
-        <span
-          title="This user has per-location permission overrides on this assignment. Open the user editor to inspect."
-          className="text-amber-700 cursor-help"
-        >
-          <Settings size={10} />
-        </span>
-      )}
+    <span className="whitespace-nowrap text-un1t-text">
+      {ROLE_LABELS[role] || role}
+      {hasPermissionOverrides(link) && <span className="block text-sm text-un1t-subtle">own permissions</span>}
     </span>
   )
 }
@@ -155,7 +140,7 @@ export default function AdminAccessMatrix({ organizations, locationsByOrg, staff
       setMasterToggleTarget(null)
       router.refresh()
     } catch (e) {
-      setBulkError(e.message || 'Master toggle failed')
+      setBulkError(changeProblem(e))
     } finally {
       setBulkBusy(false)
     }
@@ -195,7 +180,7 @@ export default function AdminAccessMatrix({ organizations, locationsByOrg, staff
       }
       router.refresh()
     } catch (e) {
-      setBulkError(e.message || 'Bulk apply failed')
+      setBulkError(changeProblem(e))
     } finally {
       setBulkBusy(false)
     }
@@ -203,142 +188,93 @@ export default function AdminAccessMatrix({ organizations, locationsByOrg, staff
 
   return (
     <>
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5">
-        {/* Filter + bulk select controls */}
-        <div className="mb-4 flex items-center gap-3 flex-wrap">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-un1t-muted pointer-events-none" />
-            <input
-              type="text"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder="Filter by name or email…"
-              className="w-full pl-8 pr-3 py-1.5 text-sm bg-un1t-bg border border-un1t-border rounded-md text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-            />
-          </div>
-          {selectedIds.size > 0 ? (
-            <button
-              type="button"
-              onClick={clearSelection}
-              className="text-xs text-un1t-subtle hover:text-un1t-text"
-            >
-              Clear ({selectedIds.size})
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={selectAllVisible}
-              className="text-xs text-un1t-subtle hover:text-un1t-text"
-            >
-              Select all visible
-            </button>
-          )}
-        </div>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          aria-label="Find a person"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder="Filter by name or email…"
+          className={`${INPUT} w-full sm:w-72`}
+        />
+        {selectedIds.size > 0 ? (
+          <Button type="button" variant="ghost" size="sm" className={SMALL} onClick={clearSelection}>Clear ({selectedIds.size})</Button>
+        ) : (
+          <Button type="button" variant="ghost" size="sm" className={SMALL} onClick={selectAllVisible}>Select all visible</Button>
+        )}
+      </div>
 
-        <div className="overflow-x-auto -mx-1 px-1">
-          <table className="text-xs border-collapse w-full">
-            <thead>
+      {visibleStaff.length === 0 ? (
+        <p className="border-y border-un1t-border py-4 text-sm text-un1t-subtle">No one matches &ldquo;{filter}&rdquo;.</p>
+      ) : (
+        <div className="relative overflow-x-auto border-y border-un1t-border">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead className="text-un1t-subtle">
               <tr>
-                <th className="sticky left-0 z-10 bg-un1t-surface p-2 w-8"></th>
-                <th className="sticky left-8 z-10 bg-un1t-surface text-left p-2 font-medium text-un1t-subtle min-w-[200px]">
-                  User
-                </th>
-                {organizations.map(org => {
+                <th rowSpan={2} className={`${STICKY} w-10`}><span className="sr-only">Select</span></th>
+                <th rowSpan={2} scope="col" className="min-w-[180px] px-2 py-2 align-bottom font-medium">Person</th>
+                {organizations.map((org) => {
                   const locs = locationsByOrg[org.id] || []
-                  if (locs.length === 0) return null
-                  return (
-                    <th
-                      key={`org-h-${org.id}`}
-                      colSpan={locs.length}
-                      className="px-2 py-1 text-center font-semibold text-un1t-subtle bg-un1t-border/30 text-[11px] uppercase tracking-wider border-l border-un1t-border"
-                    >
-                      <div className="inline-flex items-center gap-1.5">
-                        <Building2 size={11} /> {org.name}
-                      </div>
-                    </th>
+                  return locs.length === 0 ? null : (
+                    <th key={org.id} colSpan={locs.length} scope="colgroup" className="border-l border-un1t-border px-3 pt-2 font-semibold text-un1t-text">{org.name}</th>
                   )
                 })}
-                <th className="px-2 py-1 text-center font-medium text-un1t-subtle w-[80px] border-l border-un1t-border">
-                  Master
-                </th>
+                <th rowSpan={2} scope="col" className="border-l border-un1t-border px-3 py-2 align-bottom font-medium">Master</th>
               </tr>
               <tr>
-                <th className="sticky left-0 z-10 bg-un1t-surface p-2"></th>
-                <th className="sticky left-8 z-10 bg-un1t-surface p-2"></th>
-                {organizations.map(org => (
-                  (locationsByOrg[org.id] || []).map(loc => (
-                    <th
-                      key={loc.id}
-                      className="px-2 py-1.5 text-left font-medium text-un1t-subtle whitespace-nowrap text-[11px]"
-                    >
-                      {loc.name}
-                    </th>
-                  ))
-                ))}
-                <th className="px-2 py-1.5"></th>
+                {organizations.map((org) => (locationsByOrg[org.id] || []).map((loc, i) => (
+                  <th key={loc.id} scope="col" className={`whitespace-nowrap px-3 py-2 font-medium ${i === 0 ? 'border-l border-un1t-border' : ''}`}>{loc.name}</th>
+                )))}
               </tr>
             </thead>
-            <tbody>
-              {visibleStaff.length === 0 && (
-                <tr>
-                  <td colSpan={99} className="p-6 text-center text-un1t-subtle text-sm">
-                    No users match &ldquo;{filter}&rdquo;.
+            <tbody className="divide-y divide-un1t-border border-t border-un1t-border">
+              {visibleStaff.map((s) => (
+                <tr key={s.id}>
+                  <td className={STICKY}>
+                    <label className="grid h-11 w-10 cursor-pointer place-items-center">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(s.id)}
+                        onChange={() => toggleSelected(s.id)}
+                        className="h-[18px] w-[18px] cursor-pointer accent-un1t-accent"
+                        aria-label={`Select ${s.full_name}`}
+                      />
+                    </label>
                   </td>
-                </tr>
-              )}
-              {visibleStaff.map(s => (
-                <tr key={s.id} className="hover:bg-un1t-border/10 group">
-                  <td className="sticky left-0 z-10 bg-un1t-surface px-2 py-1.5 text-center">
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.has(s.id)}
-                      onChange={() => toggleSelected(s.id)}
-                      className="cursor-pointer"
-                      aria-label={`Select ${s.full_name}`}
-                    />
-                  </td>
-                  <td className="sticky left-8 z-10 bg-un1t-surface px-2 py-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setOpenUserId(s.id)}
-                      className="block text-left hover:text-blue-700 transition-colors"
-                    >
-                      <div className="font-medium text-un1t-text whitespace-nowrap">{s.full_name}</div>
-                      <div className="text-[10px] text-un1t-subtle truncate max-w-[220px]">{s.email}</div>
+                  <td className="px-2 py-1.5">
+                    <button type="button" onClick={() => setOpenUserId(s.id)} className="block min-h-[44px] text-left hover:underline">
+                      <span className="block font-medium text-un1t-text">{s.full_name}</span>
+                      <span className="block break-all text-un1t-subtle">{s.email}</span>
                     </button>
                   </td>
-                  {organizations.map(org => (
-                    (locationsByOrg[org.id] || []).map(loc => (
-                      <td key={loc.id} className="px-2 py-1.5">
-                        <RoleCell link={rolesByStaffByLoc[s.id]?.[loc.id]} />
-                      </td>
-                    ))
-                  ))}
-                  <td className="px-2 py-1.5 text-center border-l border-un1t-border/40">
-                    <button
+                  {organizations.map((org) => (locationsByOrg[org.id] || []).map((loc, i) => (
+                    <td key={loc.id} className={`px-3 py-1.5 ${i === 0 ? 'border-l border-un1t-border' : ''}`}>
+                      <RoleCell link={rolesByStaffByLoc[s.id]?.[loc.id]} />
+                    </td>
+                  )))}
+                  <td className="border-l border-un1t-border px-2 py-1.5">
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
+                      icon={s.role === 'master' ? ShieldCheck : undefined}
+                      className={SMALL}
                       onClick={() => setMasterToggleTarget(s)}
-                      className={`inline-flex items-center gap-1 transition-colors ${s.role === 'master' ? 'text-amber-700 hover:text-amber-800' : 'text-un1t-muted hover:text-un1t-subtle'}`}
-                      title={s.role === 'master'
-                        ? `Currently master. ${currentMasterCount === 1 ? 'CANNOT demote — last active master.' : 'Click to demote.'}`
-                        : 'Click to promote to master'}
+                      aria-label={s.role === 'master' ? `${s.full_name} is a master. Change` : `Make ${s.full_name} a master`}
                     >
-                      <ShieldCheck size={12} />
-                    </button>
+                      {s.role === 'master' ? 'Master' : 'No'}
+                    </Button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-
-        <p className="mt-4 text-[11px] text-un1t-subtle">
-          Click a user to edit their assignments. Click the master shield to promote / demote.
-          {' '}Multi-select with the checkboxes to apply a role at one location to many users at once.
-          The platform must always have at least one active master — demoting the last one is blocked
-          server-side.
-        </p>
-      </div>
+      )}
+      <p className="mt-3 text-sm text-un1t-subtle">
+        Press a name to change that person&apos;s roles, or tick several people to give them one role at one location. There
+        is always at least one active master.
+      </p>
 
       {/* Side panel for editing one user */}
       {openUser && (
@@ -383,61 +319,38 @@ export default function AdminAccessMatrix({ organizations, locationsByOrg, staff
   )
 }
 
+const STICKY = 'sticky left-0 z-10 bg-un1t-bg'
+
 function MasterToggleConfirm({ target, currentMasterCount, busy, error, onCancel, onConfirm }) {
   const isPromote = target.role !== 'master'
   const wouldOrphan = !isPromote && currentMasterCount <= 1
-
+  if (wouldOrphan) {
+    return (
+      <Modal open size="sm" title={`${target.full_name} has to stay a master`} onClose={onCancel}>
+        <p className="text-sm text-un1t-text">
+          This is the last active master, and there must always be one. Make someone else a master first.
+        </p>
+      </Modal>
+    )
+  }
   return (
-    <>
-      <div className="fixed inset-0 bg-black/50 z-50" onClick={() => !busy && onCancel()} aria-hidden="true" />
-      <div role="dialog" className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 bg-un1t-bg border border-un1t-border rounded-lg p-6 w-[420px] max-w-[90vw] shadow-2xl">
-        <div className="flex items-start justify-between gap-3 mb-4">
-          <h3 className="text-base font-semibold text-un1t-text inline-flex items-center gap-2">
-            <ShieldCheck size={16} className="text-amber-700" />
-            {isPromote ? 'Promote to master?' : 'Demote master?'}
-          </h3>
-          <button type="button" onClick={() => !busy && onCancel()} disabled={busy} className="text-un1t-subtle hover:text-un1t-text disabled:opacity-40">
-            <X size={16} />
-          </button>
-        </div>
-
-        <p className="text-sm text-un1t-subtle mb-2">
-          <span className="text-un1t-text font-medium">{target.full_name}</span> ({target.email})
-        </p>
-        <p className="text-xs text-un1t-subtle mb-4">
-          {isPromote
-            ? 'Master users see and modify every organization\'s data. They can also promote / demote other masters. Their existing per-location assignments remain in effect.'
-            : 'Demoting will remove platform-wide access. Their per-location assignments stay in place; they\'ll be visible to whatever the fallback role allows.'}
-        </p>
-
-        {wouldOrphan && (
-          <div className="text-xs text-amber-700 bg-amber-500/10 border border-amber-500/30 rounded-md p-2 mb-3 inline-flex items-start gap-2">
-            <AlertCircle size={12} className="mt-0.5 shrink-0" />
-            This is the last active master. Promote another user to master before demoting this one.
-          </div>
-        )}
-        {error && (
-          <div className="text-xs text-red-700 bg-red-500/10 border border-red-500/30 rounded-md p-2 mb-3 inline-flex items-start gap-2">
-            <AlertCircle size={12} className="mt-0.5 shrink-0" /> {error}
-          </div>
-        )}
-
-        <div className="flex items-center justify-end gap-2">
-          <button type="button" onClick={() => !busy && onCancel()} disabled={busy} className="text-sm text-un1t-subtle hover:text-un1t-text disabled:opacity-40">
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={busy || wouldOrphan}
-            className={`inline-flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-md disabled:opacity-40 ${isPromote ? 'bg-un1t-text text-un1t-bg hover:bg-un1t-accent' : 'bg-red-500 text-white hover:bg-red-600'}`}
-          >
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
-            {busy ? 'Working…' : (isPromote ? 'Promote' : 'Demote')}
-          </button>
-        </div>
-      </div>
-    </>
+    <ConfirmDialog
+      open
+      title={isPromote ? `Make ${target.full_name} a master?` : `Stop ${target.full_name} being a master?`}
+      confirmLabel={isPromote ? 'Make master' : 'Remove master'}
+      danger={!isPromote}
+      busy={busy}
+      error={error}
+      onConfirm={onConfirm}
+      onClose={onCancel}
+    >
+      <p>{target.email}</p>
+      <p className="mt-2">
+        {isPromote
+          ? 'A master sees and can change everything in every organisation, and can make or remove other masters. Their roles at each location stay as they are.'
+          : 'They lose access to the whole platform. Their roles at each location stay as they are.'}
+      </p>
+    </ConfirmDialog>
   )
 }
 
@@ -447,68 +360,33 @@ function BulkActionBar({
   onLocationChange, onRoleChange, onApply, onClear,
 }) {
   return (
-    <div className="fixed bottom-[calc(1rem+var(--phone-bar,0px))] left-1/2 -translate-x-1/2 z-40 bg-un1t-bg border border-un1t-border rounded-lg shadow-2xl p-4 flex items-center gap-3 max-w-[95vw]">
-      <div className="text-sm font-medium text-un1t-text whitespace-nowrap">
-        {selectedCount} selected
+    <div className="fixed inset-x-4 bottom-[calc(1rem+var(--phone-bar,0px))] z-40 mx-auto max-w-2xl rounded-xl border border-un1t-border bg-un1t-bg p-4 shadow-lg">
+      {error && <NoteStrip className="mb-3">{error}</NoteStrip>}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-2 whitespace-nowrap text-sm font-semibold text-un1t-text">{selectedCount} selected</span>
+        <select aria-label="Location" value={locationId} onChange={(e) => onLocationChange(e.target.value)} disabled={busy} className={`${INPUT} flex-[1_1_160px]`}>
+          <option value="">Pick a location…</option>
+          {organizations.map((org) => {
+            const locs = locationsByOrg[org.id] || []
+            if (locs.length === 0) return null
+            return (
+              <optgroup key={org.id} label={org.name}>
+                {locs.map((loc) => (
+                  <option key={loc.id} value={loc.id}>{loc.name}</option>
+                ))}
+              </optgroup>
+            )
+          })}
+        </select>
+        <select aria-label="Role" value={role} onChange={(e) => onRoleChange(e.target.value)} disabled={busy} className={`${INPUT} flex-[1_1_160px]`}>
+          {PERMISSION_ROLE_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>Set as {o.label}</option>
+          ))}
+          <option value="remove">Remove from location</option>
+        </select>
+        <Button type="button" onClick={onApply} loading={busy} disabled={!locationId}>Apply</Button>
+        <Button type="button" variant="ghost" onClick={onClear} disabled={busy}>Clear</Button>
       </div>
-
-      <select
-        value={locationId}
-        onChange={(e) => onLocationChange(e.target.value)}
-        disabled={busy}
-        className="text-sm bg-un1t-surface border border-un1t-border rounded px-2 py-1.5 text-un1t-text disabled:opacity-40"
-      >
-        <option value="">Pick a location…</option>
-        {organizations.map((org) => {
-          const locs = locationsByOrg[org.id] || []
-          if (locs.length === 0) return null
-          return (
-            <optgroup key={org.id} label={org.name}>
-              {locs.map((loc) => (
-                <option key={loc.id} value={loc.id}>{loc.name}</option>
-              ))}
-            </optgroup>
-          )
-        })}
-      </select>
-
-      <select
-        value={role}
-        onChange={(e) => onRoleChange(e.target.value)}
-        disabled={busy}
-        className="text-sm bg-un1t-surface border border-un1t-border rounded px-2 py-1.5 text-un1t-text disabled:opacity-40"
-      >
-        {PERMISSION_ROLE_OPTIONS.map((o) => (
-          <option key={o.value} value={o.value}>Set as {o.label}</option>
-        ))}
-        <option value="remove">Remove from location</option>
-      </select>
-
-      <button
-        type="button"
-        onClick={onApply}
-        disabled={busy || !locationId}
-        className="inline-flex items-center gap-1.5 text-sm bg-un1t-text text-un1t-bg font-semibold px-4 py-2 rounded-md hover:bg-un1t-accent disabled:opacity-40"
-      >
-        {busy ? <Loader2 size={14} className="animate-spin" /> : null}
-        {busy ? 'Applying…' : 'Apply'}
-      </button>
-
-      <button
-        type="button"
-        onClick={onClear}
-        disabled={busy}
-        className="text-un1t-subtle hover:text-un1t-text disabled:opacity-40 p-1"
-        title="Clear selection"
-      >
-        <X size={14} />
-      </button>
-
-      {error && (
-        <div className="absolute -top-12 left-0 right-0 text-xs text-red-700 bg-red-500/10 border border-red-500/30 rounded-md p-2 inline-flex items-start gap-2">
-          <AlertCircle size={12} className="mt-0.5 shrink-0" /> {error}
-        </div>
-      )}
     </div>
   )
 }

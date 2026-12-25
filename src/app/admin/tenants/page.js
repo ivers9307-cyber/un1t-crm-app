@@ -19,6 +19,7 @@ import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { getTenantsRoster } from '@/lib/admin-tenants'
 import { getRecentSupportSessions } from '@/lib/support-session'
+import SettingsPage from '@/components/settings/SettingsPage'
 import TenantsConsole from '@/components/admin/TenantsConsole'
 
 export const runtime = 'nodejs'
@@ -35,15 +36,12 @@ export default async function AdminTenantsPage() {
   ])
 
   return (
-    <div className="p-6 md:p-8 max-w-6xl">
-      <h2 className="text-2xl font-bold mb-1">Tenants</h2>
-      <p className="text-sm text-un1t-subtle mb-6 max-w-3xl">
-        Every organization on the platform: plan, wallet, month-to-date
-        usage and health at a glance. Open a tenant for per-location
-        detail and the wallet ledger, or use “View into ↗” to open a
-        support session (read-only or act-on-behalf).
-      </p>
+    <SettingsPage
+      wide
+      title="Tenants"
+      context="Every organisation on the platform: its plan, wallet, use this month and health."
+    >
       <TenantsConsole roster={roster} supportSessions={supportSessions} />
-    </div>
+    </SettingsPage>
   )
 }

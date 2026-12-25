@@ -9,6 +9,8 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
+import { logError } from '@/lib/log'
+import SettingsPage from '@/components/settings/SettingsPage'
 import BridgesAdmin from './BridgesAdmin'
 
 export const dynamic = 'force-dynamic'
@@ -20,18 +22,20 @@ export default async function BridgesAdminPage() {
   // gate the page to match.
   if (user.profileRole !== 'master' && user.role !== 'master') {
     return (
-      <div className="p-6">
+      <SettingsPage title="HR bridges">
         <p className="text-sm text-un1t-subtle">HR bridge management is master-only.</p>
-      </div>
+      </SettingsPage>
     )
   }
 
   const db = createServerClient()
-  const { data: locations } = await db
+  const { data: locations, error } = await db
     .from('locations')
     .select('id, name')
     .eq('is_host_anchor', false)
     .order('name', { ascending: true })
 
-  return <BridgesAdmin locations={locations || []} />
+  if (error) logError('admin-bridges', 'studio list read failed', { err: error })
+
+  return <BridgesAdmin locations={locations || []} studiosUnread={Boolean(error)} />
 }

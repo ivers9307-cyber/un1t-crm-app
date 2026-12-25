@@ -13,9 +13,15 @@ import { PLATFORM_TZ } from '@shared/zoned-time'
 import TimezoneSelect from '@/components/settings/TimezoneSelect'
 import { COUNTRY_OPTIONS, browserZone } from '@/lib/timezone-options'
 import { deriveWizardState, WIZARD_STEPS, orgAdminGrantRequest, tenantPlansHref } from '@/lib/tenant-wizard'
-import { Building2, MapPin, UserPlus, Palette, Globe, CheckCircle2 } from 'lucide-react'
-
-const STEP_ICONS = { org: Building2, location: MapPin, owner: UserPlus, branding: Palette, domain: Globe, done: CheckCircle2 }
+import { Check } from 'lucide-react'
+import { Button, Field, buttonClasses } from '@/components/ui'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
+import SettingsPage from '@/components/settings/SettingsPage'
+import { SwitchRow } from '@/components/staff-form/parts'
+import { TEXT_LINK } from '@/components/field-classes'
+import { NOT_KNOWN } from '@/components/money/answers'
+import { FULL } from './parts'
 
 async function postJson(url, method, body) {
   try {
@@ -27,7 +33,7 @@ async function postJson(url, method, body) {
     const json = await res.json().catch(() => null)
     return json || { success: false, error: `HTTP ${res.status}` }
   } catch {
-    return { success: false, error: 'Network error — try again.' }
+    return { success: false, error: NOT_KNOWN }
   }
 }
 
@@ -47,33 +53,14 @@ export default function TenantWizard({ initialParams }) {
   const stepIndex = WIZARD_STEPS.findIndex((s) => s.key === step)
 
   return (
-    <div className="p-6 max-w-2xl">
-      <h1 className="text-2xl font-semibold mb-1">New tenant</h1>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Concierge setup: each step saves for real, so you can stop and resume any time — this page
-        remembers where you got to.
-      </p>
-
-      {/* Stepper */}
-      <ol className="flex flex-wrap gap-2 mb-8">
-        {WIZARD_STEPS.map((s, i) => {
-          const Icon = STEP_ICONS[s.key]
-          const state = i < stepIndex ? 'done' : i === stepIndex ? 'current' : 'todo'
-          return (
-            <li
-              key={s.key}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs border ${
-                state === 'done'
-                  ? 'bg-green-500/10 text-green-700 border-transparent'
-                  : state === 'current'
-                    ? 'bg-un1t-text text-un1t-bg border-transparent'
-                    : 'bg-un1t-surface text-un1t-subtle border-un1t-border'
-              }`}
-            >
-              <Icon size={12} /> {s.label}
-            </li>
-          )
-        })}
+    <SettingsPage title="New tenant" context="Each step saves as you finish it, so you can stop and come back to this address.">
+      <ol className="mb-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+        {WIZARD_STEPS.map((s, i) => (
+          <li key={s.key} aria-current={i === stepIndex ? 'step' : undefined} className={`inline-flex items-center gap-1.5 ${i === stepIndex ? 'font-semibold text-un1t-text' : 'text-un1t-subtle'}`}>
+            {i < stepIndex ? <Check size={16} aria-label="Done" /> : <span className="tabular-nums">{i + 1}.</span>}
+            {s.label}
+          </li>
+        ))}
       </ol>
 
       {step === 'org' && <OrgStep onDone={(id) => advance({ org: id })} />}
@@ -86,54 +73,23 @@ export default function TenantWizard({ initialParams }) {
         <DomainStep orgId={orgId} onDone={() => advance({ domain: '1' })} onSkip={() => advance({ domain: 'skip' })} />
       )}
       {step === 'done' && <DoneStep orgId={orgId} />}
+    </SettingsPage>
+  )
+}
+
+const STEP_LINK = `inline-flex min-h-[44px] items-center md:min-h-0 ${TEXT_LINK}`
+
+/** One text box of a step. */
+function Line({ id, label, hint, ...rest }) {
+  return <Field id={`tenant-${id}`} label={label} hint={hint}>{(p) => <input type="text" {...p} {...rest} className={FULL} />}</Field>
+}
+
+function Buttons({ busy, children, onSkip }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button type="submit" loading={busy}>{children}</Button>
+      {onSkip && <Button type="button" variant="ghost" disabled={busy} onClick={onSkip}>Skip for now</Button>}
     </div>
-  )
-}
-
-function StepCard({ title, hint, children }) {
-  return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5">
-      <div className="text-base font-medium mb-1">{title}</div>
-      {hint && <p className="text-xs text-un1t-subtle mb-4 max-w-lg">{hint}</p>}
-      {children}
-    </div>
-  )
-}
-
-function ErrorNote({ error }) {
-  if (!error) return null
-  return (
-    <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3 mb-3">
-      {error}
-    </div>
-  )
-}
-
-function inputCls() {
-  return 'mt-1 w-full bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm'
-}
-
-function PrimaryButton({ busy, children }) {
-  return (
-    <button
-      type="submit"
-      disabled={busy}
-      className="bg-un1t-text text-un1t-bg text-sm font-medium rounded-lg px-4 py-2 disabled:opacity-50"
-    >
-      {busy ? 'Saving…' : children}
-    </button>
-  )
-}
-
-function SkipButton({ onSkip }) {
-  return (
-    <button
-      type="button"
-      onClick={onSkip}
-      className="text-sm text-un1t-subtle hover:text-un1t-text px-3 py-2"
-    >
-      Skip for now
-    </button>
   )
 }
 
@@ -156,20 +112,16 @@ function OrgStep({ onDone }) {
   }
 
   return (
-    <StepCard
+    <FormSection
       title="Create the organisation"
-      hint="The tenant company — the unit that owns locations, branding, plans, and (later) the bill."
+      hint="The company that owns the studios, the branding and the plan."
     >
-      <form onSubmit={submit}>
-        <ErrorNote error={error} />
-        <label className="block text-sm mb-4 max-w-sm">
-          <span>Company name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} required className={inputCls()} placeholder="FitCo Dublin" />
-          {name.trim() && <span className="text-xs text-un1t-subtle">Slug: {toSlug(name) || '—'}</span>}
-        </label>
-        <PrimaryButton busy={busy}>Create organisation</PrimaryButton>
+      <form onSubmit={submit} className="space-y-4">
+        {error && <NoteStrip>{error}</NoteStrip>}
+        <Line id="company-name" label="Company name" hint={name.trim() ? `Short name: ${toSlug(name) || 'none'}` : undefined} value={name} onChange={(e) => setName(e.target.value)} required placeholder="FitCo Dublin" />
+        <Buttons busy={busy}>Create organisation</Buttons>
       </form>
-    </StepCard>
+    </FormSection>
   )
 }
 
@@ -210,39 +162,31 @@ function LocationStep({ orgId, onDone }) {
   }
 
   return (
-    <StepCard
+    <FormSection
       title="Create the first location"
-      hint="Seeds the full pipeline and settings automatically. More locations can be added later from Settings."
+      hint="Its pipeline and settings are made for you. More can be added later in Settings."
     >
-      <form onSubmit={submit}>
-        <ErrorNote error={error} />
-        <label className="block text-sm mb-3 max-w-sm">
-          <span>Studio name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} required className={inputCls()} placeholder="FitCo Ranelagh" />
-        </label>
-        <label className="block text-sm mb-3 max-w-sm">
-          <span>Address (optional)</span>
-          <input value={address} onChange={(e) => setAddress(e.target.value)} className={inputCls()} />
-        </label>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-          <div className="text-sm">
-            <label className="block">
-              <span>Country</span>
-              <select value={country} onChange={(e) => setCountry(e.target.value)} className={inputCls()}>
+      <form onSubmit={submit} className="space-y-4">
+        {error && <NoteStrip>{error}</NoteStrip>}
+        <Line id="studio-name" label="Studio name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="FitCo Ranelagh" />
+        <Line id="address-optional" label="Address (optional)" value={address} onChange={(e) => setAddress(e.target.value)} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="tenant-country" label="Country" hint="Sets the public holidays.">
+            {(p) => (
+              <select {...p} value={country} onChange={(e) => setCountry(e.target.value)} className={FULL}>
                 {COUNTRY_OPTIONS.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
               </select>
-            </label>
-            <p className="text-xs text-un1t-subtle mt-1">Drives the public-holiday list.</p>
-          </div>
+            )}
+          </Field>
           <TimezoneSelect
             value={timezone}
             country={country}
             onChange={(z) => { timezoneTouched.current = true; setTimezone(z) }}
           />
         </div>
-        <PrimaryButton busy={busy}>Create location</PrimaryButton>
+        <Buttons busy={busy}>Create location</Buttons>
       </form>
-    </StepCard>
+    </FormSection>
   )
 }
 
@@ -300,38 +244,24 @@ function OwnerStep({ orgId, locationId, onDone }) {
   }
 
   return (
-    <StepCard
+    <FormSection
       title="Invite the owner"
       hint="They get an email invite and set their own password. Owners manage their studio's staff, settings and branding themselves."
     >
-      <form onSubmit={submit}>
-        <ErrorNote error={error} />
-        <label className="block text-sm mb-3 max-w-sm">
-          <span>Full name</span>
-          <input value={fullName} onChange={(e) => setFullName(e.target.value)} required disabled={!!invitedProfileId} className={inputCls()} />
-        </label>
-        <label className="block text-sm mb-3 max-w-sm">
-          <span>Email</span>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={!!invitedProfileId} className={inputCls()} />
-        </label>
-        <label className="flex items-start gap-2 text-sm mb-4 max-w-sm">
-          <input
-            type="checkbox"
-            checked={orgAdmin}
-            onChange={(e) => setOrgAdmin(e.target.checked)}
-            disabled={!!invitedProfileId}
-            className="mt-0.5"
-          />
-          <span>
-            Organisation admin (billing, email domain, API keys)
-            <span className="block text-xs text-un1t-subtle">
-              Owner at every studio of the organisation. Needed to set up the sending domain and API keys.
-            </span>
-          </span>
-        </label>
-        <PrimaryButton busy={busy}>{invitedProfileId ? 'Retry grant' : 'Send invite'}</PrimaryButton>
+      <form onSubmit={submit} className="space-y-4">
+        {error && <NoteStrip>{error}</NoteStrip>}
+        <Line id="full-name" label="Full name" value={fullName} onChange={(e) => setFullName(e.target.value)} required disabled={!!invitedProfileId} />
+        <Line id="email" label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={!!invitedProfileId} />
+        <SwitchRow
+          label="Organisation admin (billing, email domain, API keys)"
+          hint="Owner at every studio of the organisation. Needed to set up the sending domain and API keys."
+          checked={orgAdmin}
+          onChange={setOrgAdmin}
+          disabled={!!invitedProfileId}
+        />
+        <Buttons busy={busy}>{invitedProfileId ? 'Retry grant' : 'Send invite'}</Buttons>
       </form>
-    </StepCard>
+    </FormSection>
   )
 }
 
@@ -359,26 +289,17 @@ function BrandingStep({ orgId, onDone, onSkip }) {
   }
 
   return (
-    <StepCard
+    <FormSection
       title="Branding defaults"
-      hint="Org-level name and logo — every location inherits these until it sets its own. The owner can change them later."
+      hint="The name and logo every studio uses until it sets its own. The owner can change them later."
     >
-      <form onSubmit={submit}>
-        <ErrorNote error={error} />
-        <label className="block text-sm mb-3 max-w-sm">
-          <span>Display name</span>
-          <input value={companyName} onChange={(e) => setCompanyName(e.target.value)} className={inputCls()} placeholder="FitCo" />
-        </label>
-        <label className="block text-sm mb-4 max-w-sm">
-          <span>Logo URL</span>
-          <input type="url" value={logoUrl} onChange={(e) => setLogoUrl(e.target.value)} className={inputCls()} placeholder="https://…/logo.png" />
-        </label>
-        <div className="flex items-center gap-2">
-          <PrimaryButton busy={busy}>Save branding</PrimaryButton>
-          <SkipButton onSkip={onSkip} />
-        </div>
+      <form onSubmit={submit} className="space-y-4">
+        {error && <NoteStrip>{error}</NoteStrip>}
+        <Line id="display-name" label="Display name" value={companyName} onChange={(e) => setCompanyName(e.target.value)} placeholder="FitCo" />
+        <Line id="logo-url" label="Logo URL" type="url" value={logoUrl} onChange={(e) => setLogoUrl(e.target.value)} placeholder="https://…/logo.png" />
+        <Buttons busy={busy} onSkip={onSkip}>Save branding</Buttons>
       </form>
-    </StepCard>
+    </FormSection>
   )
 }
 
@@ -404,56 +325,46 @@ function DomainStep({ orgId, onDone, onSkip }) {
   }
 
   return (
-    <StepCard
+    <FormSection
       title="Subdomain"
-      hint="Registers the hostname in the tenant domain registry — routing goes live immediately. DNS for the hostname (and its Vercel domain, if new) still needs to point at the platform."
+      hint="The web address starts working as soon as the domain also points at this platform."
     >
-      <form onSubmit={submit}>
-        <ErrorNote error={error} />
-        <label className="block text-sm mb-4 max-w-sm">
-          <span>Hostname</span>
-          <input value={hostname} onChange={(e) => setHostname(e.target.value)} required className={inputCls()} placeholder="fitco.un1tdublin.com" />
-        </label>
-        <div className="flex items-center gap-2">
-          <PrimaryButton busy={busy}>Register hostname</PrimaryButton>
-          <SkipButton onSkip={onSkip} />
-        </div>
+      <form onSubmit={submit} className="space-y-4">
+        {error && <NoteStrip>{error}</NoteStrip>}
+        <Line id="hostname" label="Hostname" value={hostname} onChange={(e) => setHostname(e.target.value)} required placeholder="fitco.un1tdublin.com" />
+        <Buttons busy={busy} onSkip={onSkip}>Register hostname</Buttons>
       </form>
-    </StepCard>
+    </FormSection>
   )
 }
 
 function DoneStep({ orgId }) {
   return (
-    <StepCard title="Tenant created" hint="What usually comes next, in order:">
-      <ul className="text-sm space-y-2 mb-4">
+    <FormSection title="Tenant created" hint="What usually comes next, in order:">
+      <ul className="space-y-3 text-sm text-un1t-subtle">
         <li>
-          <Link href="/settings/integrations-hub" className="underline">Connect integrations</Link>
-          <span className="text-un1t-subtle"> — Glofox, WhatsApp, Instagram, Xero, Meta ads.</span>
+          <Link href="/settings/integrations-hub" className={STEP_LINK}>Connect integrations</Link>
+          <span className="block">Glofox, WhatsApp, Instagram, Xero and Meta ads.</span>
         </li>
         <li>
           {/* W1.E1 — the drill-in PINS plans per location; /admin/plans only edits the catalogue. */}
-          <Link href={tenantPlansHref(orgId)} className="underline">Assign a plan</Link>
-          <span className="text-un1t-subtle"> — pin a tier (and add-ons) per location; the sending domain comes with the plan that includes email marketing.</span>
+          <Link href={tenantPlansHref(orgId)} className={STEP_LINK}>Assign a plan</Link>
+          <span className="block">A tier and any add-ons for each location. The sending domain comes with a plan that includes email marketing.</span>
         </li>
         <li>
-          <Link href="/settings/usage" className="underline">Set usage hard caps</Link>
-          <span className="text-un1t-subtle"> — optional monthly brakes on AI spend and email volume.</span>
+          <Link href="/settings/usage" className={STEP_LINK}>Set usage hard caps</Link>
+          <span className="block">Optional monthly limits on AI spend and emails.</span>
         </li>
         <li>
-          <Link href="/admin/health" className="underline">Watch tenant health</Link>
-          <span className="text-un1t-subtle"> — heartbeats, connections and spend, per location.</span>
+          <Link href="/admin/health" className={STEP_LINK}>Watch tenant health</Link>
+          <span className="block">Jobs, connections and spend for each location.</span>
         </li>
       </ul>
-      <div className="flex items-center gap-3">
-        <Link href="/admin/matrix" className="bg-un1t-text text-un1t-bg text-sm font-medium rounded-lg px-4 py-2">
-          Open the admin matrix
-        </Link>
-        <Link href="/admin/tenants/new" className="text-sm text-un1t-subtle hover:text-un1t-text">
-          Create another tenant
-        </Link>
+      <div className="flex flex-wrap gap-2">
+        <Link href="/admin/matrix" className={buttonClasses()}>Open platform admin</Link>
+        <Link href="/admin/tenants/new" className={buttonClasses({ variant: 'ghost' })}>Create another tenant</Link>
       </div>
-      {orgId && <p className="text-xs text-un1t-subtle mt-3">Organisation id: {orgId}</p>}
-    </StepCard>
+      {orgId && <p className="text-sm text-un1t-subtle">Organisation id: {orgId}</p>}
+    </FormSection>
   )
 }

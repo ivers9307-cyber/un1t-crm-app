@@ -19,6 +19,7 @@ import { redirect, notFound } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { getTenantDetail } from '@/lib/admin-tenants'
+import { PAGE } from '@/components/settings/SettingsPage'
 import TenantDetailView from '@/components/admin/TenantDetailView'
 
 export const runtime = 'nodejs'
@@ -38,7 +39,7 @@ export default async function AdminTenantDetailPage(props) {
   if (!detail) notFound()
 
   return (
-    <div className="p-6 md:p-8 max-w-6xl">
+    <div className={`${PAGE} max-w-7xl`}>
       <TenantDetailView detail={detail} />
     </div>
   )
