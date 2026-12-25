@@ -105,7 +105,7 @@ describe('IntegrationsHub — unknown rows (HUBREAD.1)', () => {
     }
     const html = renderToStaticMarkup(<IntegrationsHub data={two} isMaster />)
     for (const title of ['Instagram', 'Xero', 'Meta Ads', 'UniFi Access']) {
-      const tag = html.match(new RegExp(`<h3[^>]*>${title}<span[^>]*>([^<]*)</span>`))?.[1]
+      const tag = html.match(new RegExp(`<h3[^>]*>${title}</h3>(?:(?!<h3)[\\s\\S])*?<span class="whitespace-nowrap font-medium text-un1t-text">([^<]*)</span>`))?.[1]
       expect(tag, title).toBe('2 locations')
     }
   })

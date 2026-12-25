@@ -157,7 +157,7 @@ describe('IntegrationsHub — Membership source and Payments cards', () => {
     expect(html).toContain('Glofox · configured')
     expect(html).toContain('un1t.online · missing api_token')
     // worst of configured + unconfigured = action needed
-    expect(html).toMatch(/bg-amber-500\/10 text-amber-700[^>]*>.*?Action needed/)
+    expect(html).toMatch(/bg-tone-apricot [^>]*>Action needed/)
   })
 
   it('Membership source: a none studio reads "None set"; an unreadable row offers Try again, not Manage', () => {
@@ -177,7 +177,7 @@ describe('IntegrationsHub — Membership source and Payments cards', () => {
     expect(html).toContain('Revolut · platform merchant, no setup needed')
     expect(html).toContain('Stripe Connect · onboarding not finished')
     const onlyRevolut = renderToStaticMarkup(<IntegrationsHub data={{ ...BASE, payments: [BASE.payments[0]] }} />)
-    expect(onlyRevolut).toMatch(/>Payments<[\s\S]*?bg-green-500\/10 text-green-700/)
+    expect(onlyRevolut).toMatch(/>Payments<\/h3><span class=\"[^\"]*bg-tone-mint /)
   })
 
   it('a payload without the two keys renders neither card', () => {

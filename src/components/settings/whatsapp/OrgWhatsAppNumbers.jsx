@@ -20,16 +20,21 @@
 // integrations tab.
 
 import { useEffect, useState } from 'react'
-import {
-  Plus, Trash2, Loader2, CheckCircle2, AlertCircle, ChevronDown, ChevronRight, ExternalLink,
-} from 'lucide-react'
+import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { Button, Loading, Tag } from '@/components/ui'
+import { useAsk } from '@/components/use-ask'
+import { TEXT_LINK } from '@/components/field-classes'
 import { effectiveHistorySyncStatus } from '@/lib/whatsapp-coexistence'
 import { ACTIVE_CHECKBOX_LABEL, removeNumberConfirm, deactivateNumberConfirm } from '@/lib/whatsapp-number-copy'
 import { ConnectWhatsAppCard } from '@/components/settings/integrations/ConnectWhatsAppCard'
 import { Row } from '@/components/settings/integrations/WhatsAppFieldRow'
 import ReadFailedNote from '@/components/settings/ReadFailedNote'
+import { SwitchRow, NOTE_BOX } from '../../staff-form/parts'
+import { CODE, ErrorNote, FULL as INPUT, HINT, noAnswer, SavedNote, TOUCH } from '../integrations/parts'
 
-const INPUT = 'w-full bg-un1t-surface border border-un1t-border rounded px-2 py-1 text-[11px] text-un1t-text'
+const REMOVE_NOT_KNOWN = 'No answer came back, so it is not known whether the number was removed. Reload the page to check.'
+// The first question of a warning is the dialog's title, the rest its body.
+const split = (text) => { const i = text.indexOf('? ') + 1; return { title: text.slice(0, i), body: text.slice(i + 1) } }
 
 const HISTORY_SYNC_NOTES = {
   pending: 'History: importing recent chats…',
@@ -85,59 +90,57 @@ export default function OrgWhatsAppNumbers({ organizationId, organizationName, l
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-xs text-un1t-subtle">
+        <p className={`max-w-prose ${HINT}`}>
           These numbers belong to {organizationName || 'the organisation'}. Each one is switched on at its home
           studio when you add it, and each studio switches numbers on or off, and chooses its default, from its own
           Integrations tab.
         </p>
-        <p className="text-[11px] text-un1t-muted mt-1">
+        <p className={`mt-2 max-w-prose ${HINT}`}>
           Coexistence (linking an existing WhatsApp Business mobile number) requires Meta-side
           approval on our Tech Provider account.{' '}
           <a
             href="https://developers.facebook.com/docs/whatsapp/embedded-signup/custom-flows/onboarding-business-app-users/"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-0.5 text-blue-700 hover:underline"
+            className={TEXT_LINK}
           >
-            Meta docs <ExternalLink size={9} />
+            Meta docs
           </a>{' '}
-          — set <code>source = coexistence</code> on the row once the mobile number is registered.
+          — set <code className={CODE}>source = coexistence</code> on the row once the mobile number is registered.
         </p>
       </div>
 
-      {error && (
-        <div className="text-xs text-red-700 bg-red-500/10 border border-red-200 rounded p-2 inline-flex items-center gap-1.5">
-          <AlertCircle size={12} /> {error}
-        </div>
-      )}
+      <ErrorNote>{error}</ErrorNote>
 
       {loading ? (
-        <div className="text-xs text-un1t-subtle inline-flex items-center gap-2">
-          <Loader2 size={12} className="animate-spin" /> Loading…
-        </div>
+        <Loading inline />
       ) : numbers === null ? (
         <ReadFailedNote what="this organisation's WhatsApp numbers" onRetry={() => load({ silent: true })} />
       ) : (
         <>
-          <div className="space-y-2">
+          <div>
             {numbers.length === 0 && (
-              <div className="text-xs text-un1t-subtle bg-un1t-bg border border-un1t-border rounded p-3">
+              <div className={NOTE_BOX}>
                 No numbers yet. A studio will not send or receive WhatsApp until a number is switched on there.
                 Add a number below to connect one.
               </div>
             )}
-            {numbers.map((n) => (
-              <OrgNumberRow
-                key={n.id}
-                base={base}
-                number={n}
-                locations={locations}
-                expanded={expandedId === n.id}
-                onExpand={() => setExpandedId(expandedId === n.id ? null : n.id)}
-                onReload={load}
-                onError={setError}
-              />
-            ))}
+            {numbers.length > 0 && (
+              <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+                {numbers.map((n) => (
+                  <OrgNumberRow
+                    key={n.id}
+                    base={base}
+                    number={n}
+                    locations={locations}
+                    expanded={expandedId === n.id}
+                    onExpand={() => setExpandedId(expandedId === n.id ? null : n.id)}
+                    onReload={() => load({ silent: true })}
+                    onError={setError}
+                  />
+                ))}
+              </ul>
+            )}
           </div>
 
           {adding ? (
@@ -145,17 +148,10 @@ export default function OrgWhatsAppNumbers({ organizationId, organizationName, l
               base={base}
               locations={locations}
               onCancel={() => setAdding(false)}
-              onSaved={() => { setAdding(false); load() }}
-              onError={setError}
+              onSaved={() => { setAdding(false); load({ silent: true }) }}
             />
           ) : (
-            <button
-              type="button"
-              onClick={() => setAdding(true)}
-              className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md bg-un1t-text text-un1t-bg font-semibold hover:bg-un1t-accent"
-            >
-              <Plus size={12} /> Add WhatsApp number
-            </button>
+            <Button variant="secondary" icon={Plus} onClick={() => setAdding(true)} className={TOUCH}>Add WhatsApp number</Button>
           )}
 
           <ConnectWhatsAppCard
@@ -174,7 +170,7 @@ function HomeStudioSelect({ value, onChange, locations, disabled }) {
   return (
     <select
       disabled={disabled}
-      className="bg-un1t-surface border border-un1t-border rounded px-2 py-1 text-[11px] text-un1t-text"
+      className={INPUT}
       value={value}
       onChange={(e) => onChange(e.target.value)}
     >
@@ -186,6 +182,7 @@ function HomeStudioSelect({ value, onChange, locations, disabled }) {
 
 function OrgNumberRow({ base, number, locations, expanded, onExpand, onReload, onError }) {
   const [busy, setBusy] = useState(false)
+  const [ask, askDialog] = useAsk()
   const isCoexistence = number.source === 'coexistence'
   const effectiveHistoryStatus = isCoexistence
     ? effectiveHistorySyncStatus(number.history_sync_status, number.history_sync_started_at, Date.now())
@@ -194,10 +191,11 @@ function OrgNumberRow({ base, number, locations, expanded, onExpand, onReload, o
   const homeName = locations.find((l) => l.id === number.location_id)?.name || 'Unknown studio'
 
   async function remove() {
-    if (!confirm(removeNumberConfirm(number))) return
+    if (!(await ask({ ...split(removeNumberConfirm(number)), confirmLabel: 'Remove', danger: true }))) return
     setBusy(true)
+    onError(null)
     try {
-      const res = await fetch(`${base}/numbers/${number.id}`, { method: 'DELETE' })
+      const res = await fetch(`${base}/numbers/${number.id}`, { method: 'DELETE' }).catch(noAnswer(REMOVE_NOT_KNOWN))
       const j = await res.json()
       if (!j.success) throw new Error(j.error || 'Failed to remove')
       onReload()
@@ -205,58 +203,60 @@ function OrgNumberRow({ base, number, locations, expanded, onExpand, onReload, o
   }
 
   return (
-    <div className="bg-un1t-bg border border-un1t-border rounded-md">
-      <div className="flex items-center justify-between p-3 gap-3">
-        <button type="button" onClick={onExpand} className="flex items-center gap-2 flex-1 min-w-0 text-left">
-          {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-un1t-text truncate">{number.label}</span>
-              {!number.is_active && (
-                <span className="text-[10px] uppercase text-un1t-muted">Inactive</span>
-              )}
-              <span className="text-[10px] uppercase text-un1t-muted">
-                {isCoexistence ? 'Coexistence' : 'Cloud API'}
-              </span>
-            </div>
-            <div className="text-[11px] text-un1t-subtle truncate">
-              {number.display_phone || number.phone_number_id}
-              <span className="mx-1.5 text-un1t-muted">·</span>
-              <span className="text-un1t-muted">PhoneNumberID:</span> {number.phone_number_id}
-            </div>
-            <div className="text-[11px] text-un1t-subtle truncate">
-              <span className="text-un1t-muted">Home studio:</span> {homeName}
-            </div>
-            {isCoexistence && historySyncNote && (
-              <div className="text-[11px] text-un1t-subtle truncate">{historySyncNote}</div>
-            )}
+    <li className="py-1">
+      <div className="flex items-start justify-between gap-2">
+        <button
+          type="button"
+          onClick={onExpand}
+          aria-expanded={expanded}
+          className="flex min-h-[44px] min-w-0 flex-1 items-start gap-2 rounded-lg py-2 text-left text-sm hover:bg-un1t-surface"
+        >
+          {expanded
+            ? <ChevronDown size={16} className="mt-0.5 shrink-0 text-un1t-subtle" aria-hidden="true" />
+            : <ChevronRight size={16} className="mt-0.5 shrink-0 text-un1t-subtle" aria-hidden="true" />}
+          <span className="min-w-0 flex-1 space-y-0.5 break-words text-un1t-subtle">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="min-w-0 break-words font-medium text-un1t-text">{number.label}</span>
+              {!number.is_active && <Tag>Inactive</Tag>}
+              <Tag tone="plum">{isCoexistence ? 'Coexistence' : 'Cloud API'}</Tag>
+            </span>
+            <span className="block">
+              {number.display_phone || number.phone_number_id} · Phone number ID: {number.phone_number_id}
+            </span>
+            <span className="block">Home studio: {homeName}</span>
+            {isCoexistence && historySyncNote && <span className="block">{historySyncNote}</span>}
             {isCoexistence && (
-              <div className="text-[11px] text-un1t-subtle truncate">
+              <span className="block">
                 Coexistence numbers send at up to 5 messages/second, and WhatsApp hides the display name unless the business is Meta-Verified.
-              </div>
+              </span>
             )}
-          </div>
+          </span>
         </button>
-        <div className="flex items-center gap-1 shrink-0">
-          <button type="button" onClick={remove} disabled={busy} title="Remove this number" aria-label="Remove this number" className="text-un1t-subtle hover:text-red-700 p-1 disabled:opacity-50">
-            <Trash2 size={12} />
-          </button>
-        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          icon={Trash2}
+          loading={busy}
+          onClick={remove}
+          title="Remove this number"
+          aria-label="Remove this number"
+          className="mt-1 max-md:h-11 max-md:w-11"
+        />
       </div>
+      {askDialog}
       {expanded && (
         <EditNumberForm
           base={base}
           number={number}
           locations={locations}
           onSaved={onReload}
-          onError={onError}
         />
       )}
-    </div>
+    </li>
   )
 }
 
-export function AddNumberForm({ base, locations, onCancel, onSaved, onError }) {
+export function AddNumberForm({ base, locations, onCancel, onSaved }) {
   const [form, setForm] = useState({
     label: '', phone_number_id: '', access_token: '',
     business_account_id: '', app_id: '', display_phone: '',
@@ -264,9 +264,11 @@ export function AddNumberForm({ base, locations, onCancel, onSaved, onError }) {
     home_location_id: locations.length === 1 ? locations[0].id : '',
   })
   const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState(null)
 
   async function save() {
     setSaving(true)
+    setProblem(null)
     try {
       const body = { ...form }
       // Strip empty optional strings — schema rejects empty for some.
@@ -277,20 +279,20 @@ export function AddNumberForm({ base, locations, onCancel, onSaved, onError }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-      })
+      }).catch(noAnswer())
       const j = await res.json()
       if (!j.success) throw new Error(j.error || 'Failed to add number')
       onSaved()
     } catch (e) {
-      onError(e.message)
+      setProblem(e.message)
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <div className="bg-un1t-bg border border-un1t-border rounded-md p-3 space-y-2">
-      <h5 className="text-xs font-semibold text-un1t-text">Add WhatsApp number</h5>
+    <div className="space-y-3 rounded-lg border border-un1t-border p-4">
+      <h4 className="text-base font-semibold text-un1t-text">Add WhatsApp number</h4>
       <Row label="Label" hint="A short name for the operator UI (e.g. 'Stillorgan mobile')">
         <input className={INPUT} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} />
       </Row>
@@ -313,30 +315,28 @@ export function AddNumberForm({ base, locations, onCancel, onSaved, onError }) {
         <input className={`${INPUT} font-mono`} value={form.app_id} onChange={(e) => setForm({ ...form, app_id: e.target.value.trim() })} />
       </Row>
       <Row label="Source">
-        <select className="bg-un1t-surface border border-un1t-border rounded px-2 py-1 text-[11px] text-un1t-text" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })}>
+        <select className={INPUT} value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })}>
           <option value="cloud_api">Cloud API</option>
           <option value="coexistence">Coexistence (mobile + API)</option>
         </select>
       </Row>
-      <div className="flex items-center gap-2 pt-1">
-        <button
-          type="button"
+      <ErrorNote>{problem}</ErrorNote>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
           onClick={save}
-          disabled={saving || !form.label.trim() || !form.phone_number_id.trim() || !form.access_token.trim() || !form.home_location_id}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-un1t-text text-un1t-bg text-[11px] font-semibold hover:bg-un1t-accent disabled:opacity-50"
+          loading={saving}
+          disabled={!form.label.trim() || !form.phone_number_id.trim() || !form.access_token.trim() || !form.home_location_id}
+          className={TOUCH}
         >
-          {saving ? <Loader2 size={11} className="animate-spin" /> : <CheckCircle2 size={11} />}
           {saving ? 'Saving…' : 'Save'}
-        </button>
-        <button type="button" onClick={onCancel} className="text-[11px] text-un1t-subtle hover:text-un1t-text">
-          Cancel
-        </button>
+        </Button>
+        <Button variant="ghost" onClick={onCancel} className={TOUCH}>Cancel</Button>
       </div>
     </div>
   )
 }
 
-export function EditNumberForm({ base, number, locations, onSaved, onError }) {
+export function EditNumberForm({ base, number, locations, onSaved }) {
   const [form, setForm] = useState({
     label: number.label || '',
     display_phone: number.display_phone || '',
@@ -347,14 +347,19 @@ export function EditNumberForm({ base, number, locations, onSaved, onError }) {
     new_access_token: '', // empty by default — only sent on save if non-empty
   })
   const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState(null)
+  const [saved, setSaved] = useState(false)
+  const [ask, askDialog] = useAsk()
 
   async function save() {
     // WACONFIGFALLBACK.1 / WAORGNUMBER.1 — deactivating a number turns it off at
     // every studio that has it switched on: ask first.
     if (number.is_active && !form.is_active) {
-      if (!confirm(deactivateNumberConfirm(number))) return
+      if (!(await ask({ ...split(deactivateNumberConfirm(number)), confirmLabel: 'Deactivate', danger: true }))) return
     }
     setSaving(true)
+    setProblem(null)
+    setSaved(false)
     try {
       const updates = {
         label: form.label.trim() || undefined,
@@ -371,19 +376,21 @@ export function EditNumberForm({ base, number, locations, onSaved, onError }) {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates),
-      })
+      }).catch(noAnswer())
       const j = await res.json()
       if (!j.success) throw new Error(j.error || 'Failed to save')
+      setForm((f) => ({ ...f, new_access_token: '' }))
+      setSaved(true)
       onSaved()
     } catch (e) {
-      onError(e.message)
+      setProblem(e.message)
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <div className="border-t border-un1t-border p-3 space-y-2 bg-un1t-surface/30">
+    <div className="mb-3 space-y-3 border-l-2 border-un1t-border py-2 pl-4">
       <Row label="Label">
         <input className={INPUT} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} />
       </Row>
@@ -405,28 +412,20 @@ export function EditNumberForm({ base, number, locations, onSaved, onError }) {
           ? 'A token is stored and never shown. To change it, paste a new token below.'
           : 'No token is saved yet. Paste one below to connect this number.'}
       >
-        <p className="block w-full bg-un1t-surface/50 border border-un1t-border rounded px-2 py-1 text-[11px] text-un1t-muted">
+        <span className="block text-sm text-un1t-text">
           {number.access_token_redacted ? 'Saved (hidden)' : 'Not set'}
-        </p>
+        </span>
       </Row>
       <Row label="New access token (leave blank to keep current)">
         <textarea rows={2} className={`${INPUT} font-mono`} value={form.new_access_token} onChange={(e) => setForm({ ...form, new_access_token: e.target.value })} />
       </Row>
-      <label className="flex items-center gap-2 text-[11px] text-un1t-subtle">
-        <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
-        {ACTIVE_CHECKBOX_LABEL}
-      </label>
-      <div className="flex items-center gap-2 pt-1">
-        <button
-          type="button"
-          onClick={save}
-          disabled={saving}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-un1t-text text-un1t-bg text-[11px] font-semibold hover:bg-un1t-accent disabled:opacity-50"
-        >
-          {saving ? <Loader2 size={11} className="animate-spin" /> : <CheckCircle2 size={11} />}
-          {saving ? 'Saving…' : 'Save'}
-        </button>
+      <SwitchRow label={ACTIVE_CHECKBOX_LABEL} checked={form.is_active} onChange={(on) => setForm({ ...form, is_active: on })} />
+      <ErrorNote>{problem}</ErrorNote>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button onClick={save} loading={saving} className={TOUCH}>{saving ? 'Saving…' : 'Save'}</Button>
+        {saved && <SavedNote />}
       </div>
+      {askDialog}
     </div>
   )
 }

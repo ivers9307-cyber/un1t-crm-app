@@ -5,8 +5,13 @@
 // un1t.online coach each member of staff is.
 
 import { useCallback, useEffect, useState } from 'react'
+import { Button, Loading } from '@/components/ui'
+import { SwitchRow } from '../../staff-form/parts'
+import { FULL, Group, HINT, TOUCH } from './parts'
+import NoteStrip from '@/components/NoteStrip'
 
 const LOAD_FAILED = 'Could not load the class coaches. Try again.'
+const NOT_KNOWN = 'No answer came back, so this may not be saved. Reload the page to see what is set.'
 
 export default function ClassCoachSyncCard({ locationId, writesEnabled }) {
   const [data, setData] = useState(null)
@@ -28,17 +33,19 @@ export default function ClassCoachSyncCard({ locationId, writesEnabled }) {
   async function save(patch, apply) {
     setSaving(true)
     setError(null)
+    let answered = false
     try {
       const res = await fetch(`/api/locations/${locationId}/un1t-online/class-coaches`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
       })
+      answered = true
       const json = await res.json()
       if (json.success) setData(apply)
       else setError(json.error || 'Could not save. Try again.')
     } catch {
-      setError('Could not save. Try again.')
+      setError(answered ? 'Could not save. Try again.' : NOT_KNOWN)
     }
     setSaving(false)
   }
@@ -51,45 +58,40 @@ export default function ClassCoachSyncCard({ locationId, writesEnabled }) {
   const taken = new Set((data?.staff || []).map((s) => s.un1t_user_id).filter(Boolean))
 
   return (
-    <section aria-label="Class coaches" className="border border-un1t-border rounded-md p-3 space-y-2 text-xs">
-      <div className="text-sm font-semibold text-un1t-text">Class coaches</div>
+    <Group aria-label="Class coaches" title="Class coaches">
       {error && (
-        <div role="alert" className="text-red-700">
+        <NoteStrip>
           {error}{' '}
-          {!data && <button type="button" onClick={load} className="underline">Try again</button>}
-        </div>
+          {!data && <Button variant="secondary" size="sm" onClick={load} className={TOUCH}>Try again</Button>}
+        </NoteStrip>
       )}
-      {!data && !error && <div role="status" className="text-un1t-subtle">Loading…</div>}
+      {!data && !error && <Loading inline size="sm" />}
       {data && (
         <>
-          <label className="flex items-center gap-2 text-un1t-text">
-            <input
-              type="checkbox"
-              checked={data.enabled && writesEnabled}
-              disabled={saving || !writesEnabled}
-              onChange={(e) => { const enabled = e.target.checked; save({ enabled }, (d) => ({ ...d, enabled })) }}
-            />
-            Set class coaches from the published roster
-          </label>
-          <div className="text-un1t-subtle">
-            {writesEnabled
+          <SwitchRow
+            label="Set class coaches from the published roster"
+            hint={writesEnabled
               ? 'Checked every 15 minutes for the next four weeks, up to 6 classes at a time, soonest first. A coach someone set by hand in un1t.online is never changed.'
               : 'Turn writes on first.'}
-          </div>
-          <div className="pt-1 font-medium text-un1t-text">Who is who in un1t.online</div>
+            checked={data.enabled && writesEnabled}
+            disabled={saving || !writesEnabled}
+            onChange={(enabled) => save({ enabled }, (d) => ({ ...d, enabled }))}
+          />
+          <p className="pt-1 text-sm font-medium text-un1t-text">Who is who in un1t.online</p>
+          <p className={HINT}>A rostered coach with the same full name in un1t.online is matched automatically. Anyone else needs matching here, or they are left off the class. Your choices here are never changed.</p>
           {data.coaches === null ? (
-            <div className="text-amber-700">un1t.online did not answer, so its coaches cannot be listed just now.</div>
+            <NoteStrip tone="apricot">un1t.online did not answer, so its coaches cannot be listed just now.</NoteStrip>
           ) : (
-            <ul className="space-y-1.5">
+            <ul className="divide-y divide-un1t-border">
               {data.staff.map((s) => (
-                <li key={s.id} className="flex flex-wrap items-center gap-2">
-                  <label htmlFor={`class-coach-${s.id}`} className="min-w-[9rem] flex-1 text-un1t-text">{s.name}</label>
+                <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                  <label htmlFor={`class-coach-${s.id}`} className="min-w-[9rem] flex-1 text-sm text-un1t-text">{s.name}</label>
                   <select
                     id={`class-coach-${s.id}`}
                     value={s.un1t_user_id || ''}
                     disabled={saving}
                     onChange={(e) => setLink(s.id, e.target.value || null)}
-                    className="min-w-[12rem] flex-1 bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-sm text-un1t-text"
+                    className={`${FULL} min-w-[12rem] flex-1`}
                   >
                     <option value="">Not a coach there</option>
                     {/* A link to a coach un1t.online no longer lists still shows. */}
@@ -106,9 +108,8 @@ export default function ClassCoachSyncCard({ locationId, writesEnabled }) {
               ))}
             </ul>
           )}
-          <div className="text-un1t-subtle">A rostered coach with the same full name in un1t.online is matched automatically. Anyone else needs matching here, or they are left off the class. Your choices here are never changed.</div>
         </>
       )}
-    </section>
+    </Group>
   )
 }

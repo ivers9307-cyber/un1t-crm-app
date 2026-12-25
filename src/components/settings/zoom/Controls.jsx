@@ -13,7 +13,8 @@
 // so the expensive path must be a deliberate choice, never the default.
 
 import { useState } from 'react'
-import { Button, Modal, Field } from '@/components/ui'
+import { Button, Modal } from '@/components/ui'
+import { Box, ErrorNote, HINT, TOUCH } from '../integrations/parts'
 
 const RUN_ROUTE = '/api/integrations/zoom-contacts/run'
 const DEFAULT_RUN_LIMIT = 200
@@ -26,8 +27,8 @@ async function postRun(body) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     })
-  } catch (err) {
-    return { httpOk: false, envelopeError: err?.message || 'Network error', data: null }
+  } catch {
+    return { httpOk: false, envelopeError: 'No answer came back, so it is not known whether this ran. Reload the page and check the run history before trying again.', data: null }
   }
   let json = null
   try { json = await res.json() } catch { /* non-JSON body */ }
@@ -150,34 +151,32 @@ export default function Controls({ canManage, initialGuard }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end gap-3">
-        <Button type="button" variant="secondary" loading={previewing} onClick={handlePreview}>
+        <Button variant="secondary" loading={previewing} onClick={handlePreview} className={TOUCH}>
           Preview
         </Button>
 
         {canManage && (
           <>
-            <Field id="zoom-run-limit" label="Limit" error={limitError} className="w-28">
-              {(props) => (
-                <input
-                  {...props}
-                  type="number"
-                  min="1"
-                  value={limit}
-                  onChange={(e) => setLimit(e.target.value)}
-                  className="w-full rounded-md border border-un1t-border px-2 py-1.5 text-sm h-10"
-                />
-              )}
-            </Field>
+            <Box
+              id="zoom-run-limit"
+              label="Limit"
+              error={limitError}
+              className="w-28"
+              type="number"
+              min="1"
+              value={limit}
+              onChange={(e) => setLimit(e.target.value)}
+            />
 
-            <Button type="button" variant="primary" loading={running} onClick={handleRun}>
+            <Button variant="primary" loading={running} onClick={handleRun} className={TOUCH}>
               Run now
             </Button>
 
             <Button
-              type="button"
               variant="danger"
               disabled={!guard?.tripped}
               onClick={() => setOverrideOpen(true)}
+              className={TOUCH}
             >
               Override guard
             </Button>
@@ -186,10 +185,10 @@ export default function Controls({ canManage, initialGuard }) {
       </div>
 
       <div className="flex flex-col gap-1">
-        {previewError && <p className="text-xs text-red-700">{previewError}</p>}
-        {previewResult && <p className="text-xs text-un1t-subtle">Preview: {summarise(previewResult)}</p>}
-        {runError && <p className="text-xs text-red-700">{runError}</p>}
-        {runResult && <p className="text-xs text-un1t-subtle">Run: {summarise(runResult)}</p>}
+        <ErrorNote>{previewError}</ErrorNote>
+        {previewResult && <p role="status" className={HINT}>Preview: {summarise(previewResult)}</p>}
+        <ErrorNote>{runError}</ErrorNote>
+        {runResult && <p role="status" className={HINT}>Run: {summarise(runResult)}</p>}
       </div>
 
       {canManage && (
@@ -199,10 +198,10 @@ export default function Controls({ canManage, initialGuard }) {
           title="Override the deletion guard"
           footer={
             <>
-              <Button type="button" variant="secondary" onClick={() => setOverrideOpen(false)} disabled={overriding}>
+              <Button variant="secondary" onClick={() => setOverrideOpen(false)} disabled={overriding}>
                 Cancel
               </Button>
-              <Button type="button" variant="danger" loading={overriding} onClick={handleOverrideConfirm}>
+              <Button variant="danger" loading={overriding} onClick={handleOverrideConfirm}>
                 Delete these numbers
               </Button>
             </>
@@ -215,7 +214,7 @@ export default function Controls({ canManage, initialGuard }) {
           </p>
           {guard?.sample?.length ? (
             <>
-              <p className="text-xs text-un1t-muted mb-1">
+              <p className={`mb-1 ${HINT}`}>
                 First {guard.sample.length} of {guard.attempted ?? guard.sample.length}:
               </p>
               <ul className="text-sm font-mono text-un1t-text mb-2 space-y-0.5 max-h-48 overflow-y-auto">
@@ -223,9 +222,9 @@ export default function Controls({ canManage, initialGuard }) {
               </ul>
             </>
           ) : (
-            <p className="text-xs text-un1t-muted mb-2">No sample numbers available.</p>
+            <p className={`mb-2 ${HINT}`}>No sample numbers available.</p>
           )}
-          {overrideError && <p className="text-xs text-red-700">{overrideError}</p>}
+          <ErrorNote>{overrideError}</ErrorNote>
         </Modal>
       )}
     </div>

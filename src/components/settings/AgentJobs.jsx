@@ -12,6 +12,8 @@
 import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button, Modal } from '@/components/ui'
+import { OnOff } from './OnOff'
+import { HINT, TOUCH } from './integrations/parts'
 import AgentJobDialog, { DAY_LABELS } from './AgentJobDialog'
 import AgentRunHistory, { runOutcomeLabel, callAgentApi, formatWhen, formatCost, ErrorLine } from './AgentRunHistory'
 
@@ -31,24 +33,6 @@ const jobLine = (job) => [job.kind_label, job.local_time, formatDays(job.days), 
 const lastRunLine = (run) => (run
   ? `${runOutcomeLabel(run)}, ${formatWhen(run.started_at)}, ${formatCost(run.cost_cents)}`
   : 'Not run yet')
-
-function Switch({ checked, onClick, disabled, labelledBy }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-labelledby={labelledBy}
-      disabled={disabled}
-      onClick={onClick}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
-        checked ? 'bg-emerald-600' : 'bg-un1t-border'
-      }`}
-    >
-      <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-4' : 'translate-x-0.5'}`} />
-    </button>
-  )
-}
 
 /**
  * @param {object} props
@@ -114,46 +98,41 @@ export default function AgentJobs({ agentId, agentName }) {
   }
 
   return (
-    <section aria-label={agentName ? `Jobs of ${agentName}` : 'Jobs'} className="flex flex-col gap-2 rounded-lg bg-un1t-surface p-3">
-      <h5 className="text-xs font-semibold text-un1t-text">Jobs</h5>
+    <section aria-label={agentName ? `Jobs of ${agentName}` : 'Jobs'} className="flex flex-col gap-2 border-l-2 border-un1t-border pb-2 pl-3">
+      <h5 className="text-sm font-semibold text-un1t-text">Jobs</h5>
 
       {loadError ? (
         <ErrorLine>{loadError}</ErrorLine>
       ) : jobs === null ? (
-        <p className="text-xs text-un1t-subtle">Loading the jobs.</p>
+        <p className={HINT}>Loading the jobs.</p>
       ) : (
         <>
-          {jobs.length === 0 && <p className="text-xs text-un1t-subtle">No jobs yet.</p>}
+          {jobs.length === 0 && <p className={HINT}>No jobs yet.</p>}
 
           {jobs.length > 0 && (
-            <ul className="flex flex-col divide-y divide-un1t-border rounded-lg border border-un1t-border bg-white">
+            <ul className="divide-y divide-un1t-border border-y border-un1t-border">
               {jobs.map((job) => {
-                const lineId = `agent-job-${job.id}`
-                const onId = `agent-job-on-${job.id}`
                 const historyOpen = historyId === job.id
                 const skipped = (job.recipients || []).filter((person) => !person.qualifies)
                 return (
-                  <li key={job.id} className="flex flex-col gap-2 px-3 py-2">
+                  <li key={job.id} className="flex flex-col gap-2 py-2">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <div className="min-w-40 flex-1">
-                        <p id={lineId} className="text-sm font-medium text-un1t-text break-words">{jobLine(job)}</p>
-                        <p className="text-xs text-un1t-muted">{lastRunLine(job.last_run)}</p>
-                        {job.run_requested_at && <p className="text-xs text-emerald-700">Queued. It starts within 5 minutes.</p>}
+                        <p className="text-sm font-medium text-un1t-text break-words">{jobLine(job)}</p>
+                        <p className={HINT}>{lastRunLine(job.last_run)}</p>
+                        {job.run_requested_at && <p className="text-sm text-tone-mint-ink">Queued. It starts within 5 minutes.</p>}
                         {skipped.map((person) => (
-                          <p key={person.id} className="text-xs text-amber-700">
+                          <p key={person.id} className="text-sm text-tone-apricot-ink">
                             <span>{`${person.full_name || 'Unnamed person'}: `}</span>
                             <span>No longer qualifies, will be skipped</span>
                           </p>
                         ))}
                       </div>
-                      <Button variant="ghost" size="sm" disabled={busy} onClick={() => runNow(job)}>Run now</Button>
-                      <Button variant="ghost" size="sm" aria-expanded={historyOpen} onClick={() => setHistoryId(historyOpen ? null : job.id)}>History</Button>
-                      <Button variant="ghost" size="sm" onClick={() => { setError(null); setDialog(job.id) }}>Edit</Button>
-                      <Button variant="ghost" size="sm" onClick={() => { setError(null); setRemovingId(job.id) }}>Remove</Button>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span id={onId} className="text-xs text-un1t-muted">{job.enabled ? 'On' : 'Off'}</span>
-                        <Switch checked={job.enabled} disabled={busy} onClick={() => toggle(job)} labelledBy={`${onId} ${lineId}`} />
-                      </span>
+                      <Button variant="ghost" size="sm" className={TOUCH} disabled={busy} onClick={() => runNow(job)}>Run now</Button>
+                      <Button variant="ghost" size="sm" className={TOUCH} aria-expanded={historyOpen} onClick={() => setHistoryId(historyOpen ? null : job.id)}>History</Button>
+                      <Button variant="ghost" size="sm" className={TOUCH} onClick={() => { setError(null); setDialog(job.id) }}>Edit</Button>
+                      <Button variant="ghost" size="sm" className={TOUCH} onClick={() => { setError(null); setRemovingId(job.id) }}>Remove</Button>
+                      <OnOff name={jobLine(job)} checked={job.enabled} disabled={busy} onChange={() => toggle(job)} />
                     </div>
                     {historyOpen && <AgentRunHistory agentId={agentId} jobId={job.id} recipients={job.recipients || []} />}
                   </li>
@@ -165,7 +144,7 @@ export default function AgentJobs({ agentId, agentName }) {
           <ErrorLine>{error}</ErrorLine>
 
           <div>
-            <Button variant="secondary" size="sm" icon={Plus} onClick={() => { setError(null); setDialog('new') }}>Add job</Button>
+            <Button variant="secondary" size="sm" className={TOUCH} icon={Plus} onClick={() => { setError(null); setDialog('new') }}>Add job</Button>
           </div>
         </>
       )}

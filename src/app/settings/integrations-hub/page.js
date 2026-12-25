@@ -41,7 +41,9 @@ import { createServerClient } from '@/lib/supabase'
 import { assembleIntegrationsHub } from '@/lib/integrations-hub'
 import { logError } from '@/lib/log'
 import { getIntegrationHealth, worstStatus } from '@/lib/integration-health'
+import NoteStrip from '@/components/NoteStrip'
 import IntegrationsHub from '@/components/settings/IntegrationsHub'
+import SettingsPage from '@/components/settings/SettingsPage'
 import IntegrationHealthPanel from '@/components/settings/IntegrationHealthPanel'
 import ZoomContactsPanel from '@/components/settings/ZoomContactsPanel'
 import { isActiveOrgAdmin, isOrgAdmin } from '@/lib/org-admin'
@@ -223,12 +225,10 @@ async function loadMcp(db, orgId) {
 
 function HubUnavailable() {
   return (
-    <div className="p-8 max-w-6xl">
-      <div className="text-xs text-un1t-muted mb-1">Settings <span className="text-un1t-subtle font-medium">/ Integrations</span></div>
-      <h2 className="text-2xl font-bold">Integrations</h2>
-      <p className="text-sm text-amber-700 mt-2">
+    <SettingsPage title="Integrations">
+      <NoteStrip>
         Could not load your locations just now, so no connection is shown and none can be changed here. Reload the page to try again.
-      </p>
-    </div>
+      </NoteStrip>
+    </SettingsPage>
   )
 }

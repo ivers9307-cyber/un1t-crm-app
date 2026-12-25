@@ -10,6 +10,7 @@
 import { useEffect, useId, useState } from 'react'
 import { Button, Modal } from '@/components/ui'
 import { callAgentApi, ErrorLine } from './AgentRunHistory'
+import { FULL as inputClass, HINT as hintClass } from '../staff-form/parts'
 
 const SAVE_FAILED = 'Could not save the job just now.'
 
@@ -18,10 +19,9 @@ export const DAY_LABELS = Object.freeze(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat
 const DEFAULT_DAYS = [1, 2, 3, 4, 5]
 const DEFAULT_TIME = '07:00'
 
-const inputClass = 'w-full rounded-md border border-un1t-border bg-white px-2 py-1.5 text-sm text-un1t-text'
-const labelClass = 'flex flex-col gap-1 text-xs text-un1t-text'
-const hintClass = 'text-xs text-un1t-muted'
-const checkClass = 'h-4 w-4 rounded border-un1t-border'
+const labelClass = 'flex flex-col gap-1 text-sm font-medium text-un1t-text'
+const checkClass = 'h-5 w-5 rounded border-un1t-border accent-un1t-accent'
+const checkRow = 'inline-flex items-center gap-2 text-sm text-un1t-text max-md:min-h-[44px]'
 
 const toggled = (list, value) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value])
 
@@ -125,10 +125,10 @@ export default function AgentJobDialog({ agentId, job, kinds = [], onSaved, onCl
         </div>
 
         <fieldset className="flex flex-col gap-1">
-          <legend className="text-xs text-un1t-text mb-1">Days</legend>
+          <legend className="mb-1 text-sm font-medium text-un1t-text">Days</legend>
           <div className="flex flex-wrap gap-x-3 gap-y-1">
             {DAY_LABELS.map((label, index) => (
-              <label key={label} className="inline-flex items-center gap-1.5 text-sm text-un1t-text">
+              <label key={label} className={checkRow}>
                 <input type="checkbox" className={checkClass} checked={days.includes(index + 1)} onChange={() => setDays((list) => toggled(list, index + 1))} />
                 {label}
               </label>
@@ -137,26 +137,26 @@ export default function AgentJobDialog({ agentId, job, kinds = [], onSaved, onCl
         </fieldset>
 
         <fieldset className="flex flex-col gap-1" aria-describedby={`${uid}-people-hint`}>
-          <legend className="text-xs text-un1t-text mb-1">Send to</legend>
+          <legend className="mb-1 text-sm font-medium text-un1t-text">Send to</legend>
           <p id={`${uid}-people-hint`} className={hintClass}>People assigned at this studio who hold {holds}.</p>
-          {candidates === null && !loadError && <p className="text-xs text-un1t-subtle">Loading the people.</p>}
-          {candidates !== null && people.length === 0 && <p className="text-xs text-un1t-subtle">Nobody at this studio holds {holds} yet.</p>}
+          {candidates === null && !loadError && <p className={hintClass}>Loading the people.</p>}
+          {candidates !== null && people.length === 0 && <p className={hintClass}>Nobody at this studio holds {holds} yet.</p>}
           {people.length > 0 && candidates !== null && (
-            <ul className="mt-1 flex max-h-56 flex-col divide-y divide-un1t-border overflow-y-auto rounded-lg border border-un1t-border">
+            <ul className="mt-1 flex max-h-56 flex-col divide-y divide-un1t-border overflow-y-auto border-y border-un1t-border">
               {people.map((person) => (
-                <li key={person.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1.5">
-                  <label className="inline-flex items-center gap-2 text-sm text-un1t-text">
+                <li key={person.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5">
+                  <label className={checkRow}>
                     <input type="checkbox" className={checkClass} checked={picked.includes(person.id)} onChange={() => setPicked((list) => toggled(list, person.id))} />
                     {person.full_name || 'Unnamed person'}
                   </label>
-                  {!person.qualifies && <span className="text-xs text-amber-700">No longer qualifies, will be skipped</span>}
+                  {!person.qualifies && <span className="text-sm text-tone-apricot-ink">No longer qualifies, will be skipped</span>}
                 </li>
               ))}
             </ul>
           )}
         </fieldset>
 
-        <label className="inline-flex items-center gap-2 text-sm text-un1t-text">
+        <label className={checkRow}>
           <input type="checkbox" className={checkClass} checked={sendWhenEmpty} onChange={() => setSendWhenEmpty((on) => !on)} />
           Also send when there is nobody to flag
         </label>

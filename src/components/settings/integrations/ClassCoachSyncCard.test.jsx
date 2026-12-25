@@ -20,11 +20,11 @@ const sent = () => JSON.parse(fetch.mock.calls.at(-1)[1].body)
 describe('ClassCoachSyncCard', () => {
   it('starts off and turns on', async () => {
     render(<ClassCoachSyncCard locationId="L1" writesEnabled />)
-    const box = await screen.findByRole('checkbox', { name: /published roster/i })
-    expect(box.checked).toBe(false)
+    const box = await screen.findByRole('switch', { name: /published roster/i })
+    expect(box.getAttribute('aria-checked')).toBe('false')
     answers.push({ success: true, data: {} })
     fireEvent.click(box)
-    await waitFor(() => expect(box.checked).toBe(true))
+    await waitFor(() => expect(box.getAttribute('aria-checked')).toBe('true'))
     expect(sent()).toEqual({ enabled: true })
   })
 
@@ -40,15 +40,15 @@ describe('ClassCoachSyncCard', () => {
 
   it('shows a refusal and leaves the switch as it was', async () => {
     render(<ClassCoachSyncCard locationId="L1" writesEnabled />)
-    const box = await screen.findByRole('checkbox')
+    const box = await screen.findByRole('switch')
     answers.push({ success: false, error: 'Turn writes on first.' })
     fireEvent.click(box)
     expect((await screen.findByRole('alert')).textContent).toContain('Turn writes on first.')
-    expect(box.checked).toBe(false)
+    expect(box.getAttribute('aria-checked')).toBe('false')
   })
 
   it('cannot be switched on while writes are off', async () => {
     render(<ClassCoachSyncCard locationId="L1" writesEnabled={false} />)
-    expect((await screen.findByRole('checkbox')).disabled).toBe(true)
+    expect((await screen.findByRole('switch')).disabled).toBe(true)
   })
 })

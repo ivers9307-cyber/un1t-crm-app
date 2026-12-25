@@ -36,12 +36,12 @@
 // WhatsApp is the LIVE customer channel. This only HOSTS the existing studio
 // tab; no send, routing or number-resolution code is touched here.
 //
-// Accessibility (unchanged): role=dialog + aria-modal, ESC closes, focus trap,
-// focus restored to the opener, body-scroll lock, motion-safe transitions,
-// type="button" on every non-submit control.
+// The panel itself (dialog role, Escape, focus trap and return, scroll lock) is
+// the shared SidePanel; a question asked inside it gets the keys first.
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { X, Loader2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Loading, SidePanel } from '@/components/ui'
+import { HINT, NOTE_BOX } from '../staff-form/parts'
 import ReadFailedNote from './ReadFailedNote'
 import AdsIntegrationTab from './integrations/AdsIntegrationTab'
 import ConnectionsSection from '@/components/customer-agent/ConnectionsSection'
@@ -80,22 +80,11 @@ const NO_CONTEXT = new Set(['ads', 'instagram', 'whatsapp-numbers'])
 export const hubLocationContextUrl = (locationId) =>
   `/api/integrations/hub/locations/${encodeURIComponent(locationId)}`
 
-const FOCUSABLE =
-  'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
-
 export default function IntegrationsHubDrawer({ cardKey, locationId, locationName, organization = null, refreshKey = 0, onClose, onChanged }) {
-  const panelRef = useRef(null)
-  const titleId = useId()
-  const [entered, setEntered] = useState(false)
   const needsContext = !NO_CONTEXT.has(cardKey)
   // status: loading | ready | error | notFound
   const [ctx, setCtx] = useState({ status: needsContext ? 'loading' : 'ready', data: null })
   const seq = useRef(0)
-
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => setEntered(true))
-    return () => cancelAnimationFrame(raf)
-  }, [])
 
   // mode: 'initial' (shows the spinner), 'retry' (Try again: the note stays
   // mounted so it can say "Still could not load"), 'refresh' (after a save:
@@ -137,124 +126,49 @@ export default function IntegrationsHubDrawer({ cardKey, locationId, locationNam
     load('refresh')
   }, [onChanged, load])
 
-  useEffect(() => {
-    const panel = panelRef.current
-    if (!panel) return undefined
-    const opener = document.activeElement
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-
-    const focusables = () => Array.from(panel.querySelectorAll(FOCUSABLE))
-    ;(focusables()[0] || panel).focus()
-
-    function onKey(e) {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        onClose()
-        return
-      }
-      if (e.key !== 'Tab') return
-      const items = focusables()
-      if (items.length === 0) {
-        e.preventDefault()
-        panel.focus()
-        return
-      }
-      const first = items[0]
-      const last = items[items.length - 1]
-      const active = document.activeElement
-      if (e.shiftKey && (active === first || active === panel)) {
-        e.preventDefault()
-        last.focus()
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault()
-        first.focus()
-      }
-    }
-
-    panel.addEventListener('keydown', onKey)
-    return () => {
-      panel.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prevOverflow
-      if (opener && typeof opener.focus === 'function') opener.focus()
-    }
-  }, [onClose])
-
   const title = DRAWER_TITLES[cardKey] || 'Integration'
   const where = locationName || 'this location'
 
+  const forWhom = organization?.name || locationName
+
   return (
-    <>
-      <div
-        className={`fixed inset-0 z-40 bg-black/30 motion-safe:transition-opacity motion-safe:duration-200 ${entered ? 'opacity-100' : 'opacity-0'}`}
-        onMouseDown={onClose}
-        aria-hidden="true"
-      />
-      <aside
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className={`fixed inset-y-0 right-0 z-50 w-[720px] max-w-[96vw] flex flex-col bg-un1t-bg border-l border-un1t-border shadow-2xl outline-none transform motion-safe:transition-transform motion-safe:duration-200 ${entered ? 'translate-x-0' : 'translate-x-full'}`}
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-un1t-border px-5 py-3">
-          <div className="min-w-0">
-            <h2 id={titleId} className="text-sm font-semibold text-un1t-text">Manage {title}</h2>
-            {(organization?.name || locationName) && (
-              <p className="text-xs text-un1t-subtle mt-0.5 truncate">{organization?.name || locationName}</p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="shrink-0 rounded-md p-1 text-un1t-subtle hover:bg-un1t-surface hover:text-un1t-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
+    <SidePanel open onClose={onClose} title={`Manage ${title}`} size="lg" className="md:!max-w-[720px]">
+      {forWhom && <p className={`-mt-1 mb-4 break-words ${HINT}`}>{forWhom}</p>}
+      {cardKey === 'ads' && (
+        <AdsIntegrationTab location={{ id: locationId, name: locationName }} canEdit onChanged={onChanged} />
+      )}
+      {cardKey === 'instagram' && (
+        <ConnectionsSection locationId={locationId} locationName={locationName} embedded onChanged={onChanged} />
+      )}
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">
-          {cardKey === 'ads' && (
-            <AdsIntegrationTab location={{ id: locationId, name: locationName }} canEdit onChanged={onChanged} />
-          )}
-          {cardKey === 'instagram' && (
-            <ConnectionsSection locationId={locationId} locationName={locationName} embedded onChanged={onChanged} />
-          )}
+      {cardKey === 'whatsapp-numbers' && organization && (
+        <OrgWhatsAppNumbers
+          organizationId={organization.id}
+          organizationName={organization.name || null}
+          locations={organization.locations || []}
+        />
+      )}
 
-          {cardKey === 'whatsapp-numbers' && organization && (
-            <OrgWhatsAppNumbers
-              organizationId={organization.id}
-              organizationName={organization.name || null}
-              locations={organization.locations || []}
-            />
-          )}
-
-          {needsContext && ctx.status === 'loading' && (
-            <div role="status" className="flex items-center gap-2 text-xs text-un1t-subtle py-6">
-              <Loader2 size={14} className="animate-spin" aria-hidden="true" /> {`Loading ${title} settings…`}
-            </div>
-          )}
-          {needsContext && ctx.status === 'error' && (
-            <ReadFailedNote what={`${title} for ${where}`} onRetry={() => load('retry')} />
-          )}
-          {needsContext && ctx.status === 'notFound' && (
-            <p className="text-xs text-un1t-subtle bg-un1t-surface border border-un1t-border rounded-md px-3 py-2">
-              {`${title} for ${where} is managed by an owner at that location or a master. Ask one of them to make changes here.`}
-            </p>
-          )}
-          {needsContext && ctx.status === 'ready' && ctx.data && (
-            <HostedTab
-              cardKey={cardKey}
-              context={ctx.data}
-              onChanged={handleChanged}
-              onRetry={() => load('retry')}
-            />
-          )}
-        </div>
-      </aside>
-    </>
+      {needsContext && ctx.status === 'loading' && (
+        <Loading inline className="py-6" label={`Loading ${title} settings…`} />
+      )}
+      {needsContext && ctx.status === 'error' && (
+        <ReadFailedNote what={`${title} for ${where}`} onRetry={() => load('retry')} />
+      )}
+      {needsContext && ctx.status === 'notFound' && (
+        <p className={NOTE_BOX}>
+          {`${title} for ${where} is managed by an owner at that location or a master. Ask one of them to make changes here.`}
+        </p>
+      )}
+      {needsContext && ctx.status === 'ready' && ctx.data && (
+        <HostedTab
+          cardKey={cardKey}
+          context={ctx.data}
+          onChanged={handleChanged}
+          onRetry={() => load('retry')}
+        />
+      )}
+    </SidePanel>
   )
 }
 
@@ -277,7 +191,7 @@ function HostedTab({ cardKey, context, onChanged, onRetry }) {
       const source = location.membership_source ?? 'none'
       if (!(hasUn1tOnlineConnection || source === 'un1t_online' || source === 'none')) {
         return (
-          <p className="text-xs text-un1t-subtle">
+          <p className={HINT}>
             un1t.online is not offered here while this studio&apos;s membership source is Glofox. Change the membership source first.
           </p>
         )
@@ -301,7 +215,7 @@ function HostedTab({ cardKey, context, onChanged, onRetry }) {
       // WA-MULTI.1's rule from the old tab strip: the feature is on here (or a
       // master is looking), and the viewer owns WhatsApp at this location.
       if (!((location.features?.whatsapp !== false || viewer.isMaster) && viewer.ownsWhatsAppHere)) {
-        return <p className="text-xs text-un1t-subtle">WhatsApp is switched off for this location.</p>
+        return <p className={HINT}>WhatsApp is switched off for this location.</p>
       }
       return (
         <WhatsAppIntegrationTab

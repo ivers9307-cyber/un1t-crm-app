@@ -22,9 +22,12 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertCircle, Check, Loader2, Plug, Save } from 'lucide-react'
-import { Field } from '@/components/ui'
+import { Button, Loading, Tag } from '@/components/ui'
 import ReadFailedNote from '@/components/settings/ReadFailedNote'
+import { SwitchRow } from '../../staff-form/parts'
+import { Box, ErrorNote, Group, HINT, noAnswer, SavedNote, SaveRow, SecretField, TOUCH } from './parts'
+
+const OWNERS_ONLY = 'Only an owner or the master can change the ads settings.'
 
 const PROVIDERS = [
   { key: 'meta', label: 'Meta (Facebook & Instagram)', comingSoon: false },
@@ -68,20 +71,18 @@ export default function AdsIntegrationTab({ location, canEdit, onChanged }) {
   useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="space-y-4">
-      <p className="text-xs text-un1t-subtle">
+    <div className="space-y-5">
+      <p className={`max-w-prose ${HINT}`}>
         Connect the ad account(s) that report into this location&apos;s ads dashboard. Tokens are
         stored server-side and never shown in full once saved.
       </p>
 
       {loading ? (
-        <div className="text-xs text-un1t-subtle inline-flex items-center gap-2">
-          <Loader2 size={12} className="animate-spin" /> Loading…
-        </div>
+        <Loading inline />
       ) : rows === null ? (
         <ReadFailedNote what="this location's ad accounts" onRetry={() => load({ silent: true })} />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-6">
           <ReportRecipientsSection
             locationId={location.id}
             recipients={recipients}
@@ -138,7 +139,7 @@ function ConversionsSection({ locationId, conversions, canEdit, onSaved }) {
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ locationId, conversions: payload }),
-      })
+      }).catch(noAnswer())
       const j = await res.json().catch(() => ({}))
       if (!j.success) throw new Error(j.error || 'Failed to save')
       setDatasetId(j.conversions?.dataset_id || '')
@@ -153,82 +154,48 @@ function ConversionsSection({ locationId, conversions, canEdit, onSaved }) {
   }
 
   return (
-    <div className="bg-un1t-bg border border-un1t-border rounded-md p-3 space-y-3">
-      <h4 className="text-sm font-semibold text-un1t-text">Website conversions (Meta dataset)</h4>
-      <p className="text-[11px] text-un1t-muted">
-        When someone books or leaves their details on this studio&apos;s landing page, the CRM tells Meta so ads can
-        optimise for leads. Enter the dataset (pixel) ID from Meta Events Manager. Leave the ID blank to send nothing.
-      </p>
-
-      {!canEdit ? (
-        <div className="text-xs text-un1t-subtle">
-          Ads integration settings are owner/master-only.
-        </div>
-      ) : (
+    <Group
+      title="Website conversions (Meta dataset)"
+      hint={(
         <>
-          <Field id="conversions-dataset-id" label="Dataset ID">
-            {(props) => (
-              <input
-                {...props}
-                type="text"
-                inputMode="numeric"
-                value={datasetId}
-                onChange={(e) => setDatasetId(e.target.value)}
-                disabled={saving}
-                placeholder="e.g. 1234567890123456"
-                className="w-full bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text disabled:opacity-50"
-              />
-            )}
-          </Field>
-
-          <Field
-            id="conversions-access-token"
-            label="Dataset access token"
-            hint={conversions.has_token
-              ? 'Leave blank to keep the current token.'
-              : 'In Events Manager: the dataset, Settings, Conversions API, Generate access token. If left blank, this studio\'s WhatsApp number token is used.'}
-          >
-            {(props) => (
-              <input
-                {...props}
-                type="password"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                disabled={saving}
-                placeholder={conversions.has_token ? 'Saved (hidden)' : 'Not set'}
-                autoComplete="off"
-                className="w-full bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text disabled:opacity-50"
-              />
-            )}
-          </Field>
-
-          {error && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2 flex items-start gap-2">
-              <AlertCircle size={12} className="mt-0.5" /> {error}
-            </div>
-          )}
-          {savedAt && !error && (
-            <div className="bg-green-500/10 border border-green-500/30 text-green-700 text-xs rounded-md p-2 inline-flex items-center gap-2">
-              <Check size={12} /> Saved at {savedAt.toLocaleTimeString()}
-            </div>
-          )}
-
-          <div className="flex justify-end pt-2 border-t border-un1t-border/40">
-            <button
-              type="button"
-              onClick={save}
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-un1t-text text-un1t-bg text-sm font-semibold hover:bg-un1t-accent disabled:opacity-50"
-            >
-              {saving
-                ? <><Loader2 size={12} className="animate-spin" /> Saving…</>
-                : <><Save size={12} /> Save</>
-              }
-            </button>
-          </div>
+          When someone books or leaves their details on this studio&apos;s landing page, the CRM tells Meta so ads can
+          optimise for leads. Enter the dataset (pixel) ID from Meta Events Manager. Leave the ID blank to send nothing.
         </>
       )}
-    </div>
+    >
+      {!canEdit ? (
+        <p className={HINT}>{OWNERS_ONLY}</p>
+      ) : (
+        <>
+          <Box
+            id="conversions-dataset-id"
+            label="Dataset ID"
+            mono
+            inputMode="numeric"
+            value={datasetId}
+            onChange={(e) => setDatasetId(e.target.value)}
+            disabled={saving}
+            placeholder="e.g. 1234567890123456"
+          />
+          <SecretField
+            id="conversions-access-token"
+            label="Dataset access token"
+            isSet={conversions.has_token}
+            value={token}
+            onChange={setToken}
+            disabled={saving}
+          />
+          {!conversions.has_token && (
+            <p className={HINT}>
+              In Events Manager: the dataset, Settings, Conversions API, Generate access token. If left blank, this
+              studio&apos;s WhatsApp number token is used.
+            </p>
+          )}
+          <ErrorNote>{error}</ErrorNote>
+          <SaveRow onSave={save} saving={saving} saved={savedAt && !error && <SavedNote>Saved at {savedAt.toLocaleTimeString()}</SavedNote>} />
+        </>
+      )}
+    </Group>
   )
 }
 
@@ -246,7 +213,7 @@ function ReportRecipientsSection({ locationId, recipients, setRecipients, canEdi
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ locationId, report_recipients }),
-      })
+      }).catch(noAnswer())
       const j = await res.json().catch(() => ({}))
       if (!j.success) throw new Error(j.error || 'Failed to save')
       setRecipients((j.report_recipients || []).join(', '))
@@ -259,54 +226,23 @@ function ReportRecipientsSection({ locationId, recipients, setRecipients, canEdi
   }
 
   return (
-    <div className="bg-un1t-bg border border-un1t-border rounded-md p-3 space-y-3">
-      <h4 className="text-sm font-semibold text-un1t-text">Daily report recipients</h4>
-      <p className="text-[11px] text-un1t-muted">
-        Who gets the daily ads performance email. Empty = no report for this studio.
-      </p>
-
+    <Group title="Daily report recipients" hint="Who gets the daily ads performance email. Leave it empty to send no report for this studio.">
       {!canEdit ? (
-        <div className="text-xs text-un1t-subtle">
-          Ads integration settings are owner/master-only.
-        </div>
+        <p className={HINT}>{OWNERS_ONLY}</p>
       ) : (
         <>
-          <input
-            type="text"
+          <Box
+            label="Email addresses, separated by commas"
             value={recipients}
             onChange={(e) => setRecipients(e.target.value)}
             disabled={saving}
             placeholder="owner@example.com, manager@example.com"
-            className="w-full bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text disabled:opacity-50"
           />
-
-          {error && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2 flex items-start gap-2">
-              <AlertCircle size={12} className="mt-0.5" /> {error}
-            </div>
-          )}
-          {savedAt && !error && (
-            <div className="bg-green-500/10 border border-green-500/30 text-green-700 text-xs rounded-md p-2 inline-flex items-center gap-2">
-              <Check size={12} /> Saved at {savedAt.toLocaleTimeString()}
-            </div>
-          )}
-
-          <div className="flex justify-end pt-2 border-t border-un1t-border/40">
-            <button
-              type="button"
-              onClick={save}
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-un1t-text text-un1t-bg text-sm font-semibold hover:bg-un1t-accent disabled:opacity-50"
-            >
-              {saving
-                ? <><Loader2 size={12} className="animate-spin" /> Saving…</>
-                : <><Save size={12} /> Save</>
-              }
-            </button>
-          </div>
+          <ErrorNote>{error}</ErrorNote>
+          <SaveRow onSave={save} saving={saving} saved={savedAt && !error && <SavedNote>Saved at {savedAt.toLocaleTimeString()}</SavedNote>} />
         </>
       )}
-    </div>
+    </Group>
   )
 }
 
@@ -339,7 +275,7 @@ function ProviderCard({ locationId, provider, label, comingSoon, row, canEdit, o
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-      })
+      }).catch(noAnswer())
       const j = await res.json().catch(() => ({}))
       if (!j.success) throw new Error(j.error || 'Failed to save')
 
@@ -362,7 +298,7 @@ function ProviderCard({ locationId, provider, label, comingSoon, row, canEdit, o
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ locationId, provider }),
-      })
+      }).catch(noAnswer('No answer came back, so the connection was not checked. Try again.'))
       const j = await res.json().catch(() => ({}))
       if (!res.ok || !j.success) {
         setTestResult({ success: false, error: j.error || `Test connection failed (${res.status})` })
@@ -376,137 +312,63 @@ function ProviderCard({ locationId, provider, label, comingSoon, row, canEdit, o
     }
   }
 
-  const tokenPlaceholder = row?.has_access_token ? 'Saved (hidden)' : 'Not set'
-
   return (
-    <div className="bg-un1t-bg border border-un1t-border rounded-md p-3 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Plug size={14} className="text-un1t-subtle" />
-          <h4 className="text-sm font-semibold text-un1t-text">{label}</h4>
-        </div>
-        {comingSoon && (
-          <span className="bg-amber-500/10 text-amber-700 text-[10px] uppercase tracking-wide rounded px-2 py-0.5">
-            Sync coming soon
-          </span>
-        )}
-      </div>
-
-      {comingSoon && (
-        <p className="text-[11px] text-un1t-muted">
-          Config is saved now so it&apos;s ready when TikTok sync ships — reporting isn&apos;t wired up yet.
-        </p>
-      )}
-
+    <Group
+      title={label}
+      tag={comingSoon && <Tag tone="apricot">Sync coming soon</Tag>}
+      hint={comingSoon && 'Config is saved now so it’s ready when TikTok sync ships — reporting isn’t wired up yet.'}
+    >
       {!canEdit ? (
-        <div className="text-xs text-un1t-subtle">
-          Ads integration settings are owner/master-only.
-        </div>
+        <p className={HINT}>{OWNERS_ONLY}</p>
       ) : (
         <>
-          <Field id={`${provider}-account-id`} label="Account ID">
-            {(props) => (
-              <input
-                {...props}
-                type="text"
-                value={externalAccountId}
-                onChange={(e) => setExternalAccountId(e.target.value)}
-                placeholder={provider === 'meta' ? 'act_1234567890' : 'External account ID'}
-                className="w-full bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text"
-              />
-            )}
-          </Field>
-
-          <Field
+          <Box
+            id={`${provider}-account-id`}
+            label="Account ID"
+            mono
+            value={externalAccountId}
+            onChange={(e) => setExternalAccountId(e.target.value)}
+            placeholder={provider === 'meta' ? 'act_1234567890' : 'External account ID'}
+          />
+          <SecretField
             id={`${provider}-access-token`}
             label="Access token"
-            hint={row?.has_access_token ? 'Leave blank to keep the current token.' : undefined}
-          >
-            {(props) => (
-              <input
-                {...props}
-                type="password"
-                value={accessToken}
-                onChange={(e) => { setAccessToken(e.target.value); setTokenEdited(true) }}
-                placeholder={tokenPlaceholder}
-                autoComplete="off"
-                className="w-full bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text"
-              />
-            )}
-          </Field>
+            isSet={!!row?.has_access_token}
+            value={accessToken}
+            onChange={(v) => { setAccessToken(v); setTokenEdited(true) }}
+          />
+          <SwitchRow
+            label="Active"
+            name={`Active: ${label}`}
+            hint="Only active accounts are used for reporting sync."
+            checked={isActive}
+            onChange={setIsActive}
+          />
 
-          <div className="flex items-center justify-between border border-un1t-border rounded-md px-3 py-2">
-            <div>
-              <div className="text-sm text-un1t-text">Active</div>
-              <div className="text-[11px] text-un1t-muted">Only active accounts are used for reporting sync.</div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsActive((v) => !v)}
-              className={`w-10 h-5 rounded-full transition-colors ${isActive ? 'bg-green-500' : 'bg-un1t-border'}`}
-            >
-              <div className={`w-4 h-4 rounded-full bg-white transition-transform ${isActive ? 'translate-x-5' : 'translate-x-0.5'}`} />
-            </button>
-          </div>
-
-          {row?.last_sync_error && (
-            <div className="bg-red-500/10 text-red-700 text-xs rounded-md p-2 flex items-start gap-2">
-              <AlertCircle size={12} className="mt-0.5" /> Last sync error: {row.last_sync_error}
-            </div>
-          )}
-          <div className="text-[11px] text-un1t-muted">
+          {row?.last_sync_error && <ErrorNote>Last sync error: {row.last_sync_error}</ErrorNote>}
+          <p className={HINT}>
             Last synced: {row?.last_synced_at ? new Date(row.last_synced_at).toLocaleString() : 'Never'}
-          </div>
+          </p>
 
-          {error && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2 flex items-start gap-2">
-              <AlertCircle size={12} className="mt-0.5" /> {error}
-            </div>
-          )}
-          {savedAt && !error && (
-            <div className="bg-green-500/10 border border-green-500/30 text-green-700 text-xs rounded-md p-2 inline-flex items-center gap-2">
-              <Check size={12} /> Saved at {savedAt.toLocaleTimeString()}
-            </div>
-          )}
-          {testResult && (
-            testResult.success ? (
-              <div className="bg-green-500/10 border border-green-500/30 text-green-700 text-xs rounded-md p-2 inline-flex items-center gap-2">
-                <Check size={12} /> Connected{testResult.name ? ` — ${testResult.name}` : ''}
-              </div>
-            ) : (
-              <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2 flex items-start gap-2">
-                <AlertCircle size={12} className="mt-0.5" /> {testResult.error || 'Test connection failed'}
-              </div>
-            )
-          )}
+          <ErrorNote>{error}</ErrorNote>
+          {testResult && (testResult.success
+            ? <p><SavedNote>Connected{testResult.name ? ` — ${testResult.name}` : ''}</SavedNote></p>
+            : <ErrorNote>{testResult.error || 'Test connection failed'}</ErrorNote>)}
 
-          <div className="flex items-center justify-between pt-2 border-t border-un1t-border/40">
-            <button
-              type="button"
+          <SaveRow onSave={save} saving={saving} saved={savedAt && !error && <SavedNote>Saved at {savedAt.toLocaleTimeString()}</SavedNote>}>
+            <Button
+              variant="secondary"
               onClick={testConnection}
-              disabled={testing || !row}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-un1t-border text-un1t-subtle text-sm hover:text-un1t-text disabled:opacity-50"
+              loading={testing}
+              disabled={!row}
               title={!row ? 'Save the account before testing the connection' : undefined}
+              className={TOUCH}
             >
-              {testing
-                ? <><Loader2 size={12} className="animate-spin" /> Testing…</>
-                : 'Test connection'
-              }
-            </button>
-            <button
-              type="button"
-              onClick={save}
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-un1t-text text-un1t-bg text-sm font-semibold hover:bg-un1t-accent disabled:opacity-50"
-            >
-              {saving
-                ? <><Loader2 size={12} className="animate-spin" /> Saving…</>
-                : <><Save size={12} /> Save</>
-              }
-            </button>
-          </div>
+              {testing ? 'Testing…' : 'Test connection'}
+            </Button>
+          </SaveRow>
         </>
       )}
-    </div>
+    </Group>
   )
 }

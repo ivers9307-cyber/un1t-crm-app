@@ -4,8 +4,9 @@
 // numbers: on/off, the default radio, the route's refusal, and the confirm
 // before a studio switches off its last number. Ids are synthetic.
 
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { answerAsk } from '../../answer-ask.test-helper'
 import StudioWhatsAppNumbers from './StudioWhatsAppNumbers.jsx'
 
 const LOC = 'a0000000-0000-4000-8000-000000000002'
@@ -25,7 +26,6 @@ function mockServer({ initial, putAnswer }) {
   })
 }
 
-beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true) })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); delete global.fetch })
 
 describe('StudioWhatsAppNumbers', () => {
@@ -35,7 +35,7 @@ describe('StudioWhatsAppNumbers', () => {
     const onChanged = vi.fn()
     render(<StudioWhatsAppNumbers locationId={LOC} canSwitch onChanged={onChanged} />)
     fireEvent.click(await screen.findByLabelText('Switch on Front desk at this studio'))
-    await waitFor(() => expect(screen.getByLabelText('Switch on Front desk at this studio').checked).toBe(true))
+    await waitFor(() => expect(screen.getByLabelText('Switch on Front desk at this studio').getAttribute('aria-checked')).toBe('true'))
     expect(putBodies).toEqual([{ numberId: 'n1', on: true }])
     expect(global.fetch.mock.calls.at(-1)[0]).toBe(URL_)
     expect(screen.getByLabelText('Make Front desk the default at this studio').checked).toBe(true)
@@ -54,12 +54,14 @@ describe('StudioWhatsAppNumbers', () => {
 
   it('switching off the only number asks first, and a "no" writes nothing', async () => {
     mockServer({ initial: [N('n1', 'Front desk', { on: true, is_default: true })], putAnswer: () => reply(200, { success: true, data: { numbers: [] } }) })
-    window.confirm.mockReturnValue(false)
     render(<StudioWhatsAppNumbers locationId={LOC} canSwitch />)
     fireEvent.click(await screen.findByLabelText('Switch on Front desk at this studio'))
-    expect(window.confirm).toHaveBeenCalledTimes(1)
-    expect(String(window.confirm.mock.calls[0][0])).toMatch(/only number on at this studio/)
+    expect(answerAsk(false)).toBe('Switch off "Front desk"? It is the only number on at this studio, so this studio will stop sending and receiving WhatsApp until a number is switched on again.')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(putBodies).toEqual([])
+    fireEvent.click(screen.getByLabelText('Switch on Front desk at this studio'))
+    answerAsk(true)
+    await waitFor(() => expect(putBodies).toEqual([{ numberId: 'n1', on: false }]))
   })
 
   it('switching off one of two does not ask', async () => {
@@ -68,7 +70,7 @@ describe('StudioWhatsAppNumbers', () => {
     render(<StudioWhatsAppNumbers locationId={LOC} canSwitch />)
     fireEvent.click(await screen.findByLabelText('Switch on Second at this studio'))
     await waitFor(() => expect(putBodies).toEqual([{ numberId: 'n2', on: false }]))
-    expect(window.confirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('a refused change shows the route error and leaves the list as it was', async () => {
@@ -76,7 +78,7 @@ describe('StudioWhatsAppNumbers', () => {
     render(<StudioWhatsAppNumbers locationId={LOC} canSwitch />)
     fireEvent.click(await screen.findByLabelText('Switch on Front desk at this studio'))
     expect(await screen.findByText(/Only an owner or manager can switch/)).toBeTruthy()
-    expect(screen.getByLabelText('Switch on Front desk at this studio').checked).toBe(false)
+    expect(screen.getByLabelText('Switch on Front desk at this studio').getAttribute('aria-checked')).toBe('false')
   })
 
   it('numbers exist but none is on: says so, and offers the switch to someone who can', async () => {
@@ -90,6 +92,6 @@ describe('StudioWhatsAppNumbers', () => {
     global.fetch = vi.fn(async () => reply(500, { success: false, error: 'boom' }))
     render(<StudioWhatsAppNumbers locationId={LOC} canSwitch />)
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy()
-    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('switch')).toBeNull()
   })
 })

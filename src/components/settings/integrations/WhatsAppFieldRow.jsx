@@ -5,9 +5,9 @@
 export function Row({ label, hint, children }) {
   return (
     <label className="block">
-      <div className="text-[10px] uppercase tracking-wider text-un1t-subtle mb-0.5">{label}</div>
+      <span className="mb-1 block text-sm font-medium text-un1t-text">{label}</span>
       {children}
-      {hint && <div className="text-[10px] text-un1t-muted mt-0.5">{hint}</div>}
+      {hint && <span className="mt-1 block text-sm text-un1t-subtle">{hint}</span>}
     </label>
   )
 }
