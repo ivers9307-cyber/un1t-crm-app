@@ -64,8 +64,13 @@
 // src/lib/signature-context.js; this file is the shell.
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, AlertCircle, Plus, X, Upload, ImageOff } from 'lucide-react'
+import { Plus, X, Upload, ImageOff } from 'lucide-react'
+import NoteStrip from '@/components/NoteStrip'
 import { Button, Field } from '@/components/ui'
+import { INPUT, chipClasses } from '@/components/field-classes'
+import { SwitchRow } from '@/components/staff-form/parts'
+import { changeProblem } from '@/components/money/answers'
+import { HINT, LABEL, ON_CARD, PREVIEW, SavedTag } from './parts'
 import { resolveSendSignature } from '@/lib/email-signature'
 import { signatureContextFor, signatureStudiosToOffer } from '@/lib/signature-context'
 import { markSignatureUpdated } from '@/components/mail/SignatureHint'
@@ -82,8 +87,8 @@ import {
   previewSrcDocFromHtml,
 } from './rich-signature-draft'
 
-const inputClass =
-  'w-full rounded-lg border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text focus:border-un1t-accent focus:outline-none disabled:opacity-60'
+const FULL = `${INPUT} w-full`
+const PROBLEM = 'mt-1 text-sm text-un1t-danger'
 
 // The note never reaches the wire from here (header). Applied to the save
 // payload AND the saved baseline, so a legacy stored note is not a spurious
@@ -200,7 +205,7 @@ export default function RichSignatureEditor({ initialRich = null, plainSignature
         // A failed save keeps the draft on screen — nothing below resets
         // state — and shows the server's words, issues included.
         const issues = Array.isArray(j.issues) && j.issues.length
-          ? ` — ${j.issues.map((i) => i.message).join('; ')}`
+          ? `: ${j.issues.map((i) => i.message).join('; ')}`
           : ''
         throw new Error((j.error || 'Failed to save') + issues)
       }
@@ -211,7 +216,7 @@ export default function RichSignatureEditor({ initialRich = null, plainSignature
       setTimeout(() => setStatus(null), 2500)
     } catch (e) {
       setStatus('error')
-      setError(e.message)
+      setError(changeProblem(e))
     } finally {
       setSaving(false)
     }
@@ -236,45 +241,31 @@ export default function RichSignatureEditor({ initialRich = null, plainSignature
       fd.append('file', toSend, toSend.name || file.name || 'photo')
       const res = await fetch('/api/me/signature-photo', { method: 'POST', body: fd })
       const parsed = await parseUploadResponse(res)
-      if (!parsed.success || !parsed.url) throw new Error(parsed.error || 'Upload failed — try again')
+      if (!parsed.success || !parsed.url) throw new Error(parsed.error || 'Upload failed, try again')
       // The response url is the ONLY value photo_url is ever set from.
       setDraft((d) => ({ ...d, photo_url: parsed.url }))
     } catch (err) {
-      setUploadError(err.message)
+      setUploadError(changeProblem(err, 'The photo did not upload. Try again.'))
     } finally {
       setUploading(false)
     }
   }
 
   return (
-    <div className="border-t border-un1t-border px-5 py-4">
-      <label className="flex items-start gap-3 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={draft.enabled}
-          disabled={saving}
-          onChange={(e) => {
-            const enabled = e.target.checked
-            setDraft((d) => ({ ...d, enabled }))
-          }}
-          className="mt-0.5 h-4 w-4 rounded border-un1t-border accent-un1t-accent"
-        />
-        <span>
-          <span className="block text-sm font-medium text-un1t-text">Personal rich signature</span>
-          <span className="block text-xs text-un1t-subtle mt-0.5">
-            Your name, role and photo laid out as an email footer, with the studio’s name, phone
-            and links underneath. While this is off the studio block still goes out on its own —
-            with your plain-text sign-off above it, if you’ve written one. Edit either one here,
-            at crm.repset.ie/account — it works in a phone browser too.
-          </span>
-        </span>
-      </label>
+    <div className="border-t border-un1t-border pt-4">
+      <SwitchRow
+        label="Personal rich signature"
+        hint="Your name, role and photo laid out as an email footer, with the studio’s name, phone and links underneath. While this is off the studio block still goes out on its own, with your plain-text sign-off above it if you’ve written one. Edit either one here, at crm.repset.ie/account; it works in a phone browser too."
+        checked={draft.enabled}
+        disabled={saving}
+        onChange={(enabled) => setDraft((d) => ({ ...d, enabled }))}
+      />
 
       {draft.enabled && (
         <div className="mt-4 space-y-4">
           {/* Photo */}
           <div>
-            <div className="mb-1 block text-sm font-medium text-un1t-text">Photo</div>
+            <div className={`mb-1 ${LABEL}`}>Photo</div>
             {draft.photo_url ? (
               <div className="flex items-center gap-3">
                 <img
@@ -283,8 +274,10 @@ export default function RichSignatureEditor({ initialRich = null, plainSignature
                   className="h-14 w-14 rounded-full border border-un1t-border object-cover"
                 />
                 <Button
+                  type="button"
                   variant="ghost"
                   size="sm"
+                  className="max-md:h-11"
                   icon={ImageOff}
                   onClick={() => setDraft((d) => ({ ...d, photo_url: null }))}
                 >
@@ -293,8 +286,10 @@ export default function RichSignatureEditor({ initialRich = null, plainSignature
               </div>
             ) : (
               <Button
+                type="button"
                 variant="secondary"
                 size="sm"
+                className={ON_CARD}
                 icon={Upload}
                 loading={uploading}
                 onClick={() => fileRef.current?.click()}
@@ -310,9 +305,9 @@ export default function RichSignatureEditor({ initialRich = null, plainSignature
               className="hidden"
               aria-label="Signature photo file"
             />
-            <p className="mt-1 text-[11px] text-un1t-muted">JPEG, PNG or WebP, under 2MB.</p>
+            <p className="mt-1 text-sm text-un1t-subtle">JPEG, PNG or WebP, under 2MB.</p>
             {uploadError && (
-              <p role="alert" className="mt-1 text-xs text-red-700">{uploadError}</p>
+              <p role="alert" className={PROBLEM}>{uploadError}</p>
             )}
           </div>
 
@@ -327,30 +322,30 @@ export default function RichSignatureEditor({ initialRich = null, plainSignature
             <Field id="sig-rich-name" label="Name">
               {(props) => (
                 <input {...props} value={draft.name} onChange={set('name')} disabled={saving}
-                  maxLength={RICH_FIELD_CAPS.name} placeholder="Sarah Doyle" className={inputClass} />
+                  maxLength={RICH_FIELD_CAPS.name} placeholder="Sarah Doyle" className={FULL} />
               )}
             </Field>
             <Field id="sig-rich-title" label="Title">
               {(props) => (
                 <input {...props} value={draft.title} onChange={set('title')} disabled={saving}
-                  maxLength={RICH_FIELD_CAPS.title} placeholder="Head Coach" className={inputClass} />
+                  maxLength={RICH_FIELD_CAPS.title} placeholder="Head Coach" className={FULL} />
               )}
             </Field>
             <Field id="sig-rich-phone" label="Phone">
               {(props) => (
                 <input {...props} value={draft.phone} onChange={set('phone')} disabled={saving}
-                  maxLength={RICH_FIELD_CAPS.phone} placeholder="01 234 5678" className={inputClass} />
+                  maxLength={RICH_FIELD_CAPS.phone} placeholder="01 234 5678" className={FULL} />
               )}
             </Field>
           </div>
 
           {/* Links */}
           <div>
-            <div className="mb-1 block text-sm font-medium text-un1t-text">Links</div>
+            <div className={`mb-1 ${LABEL}`}>Links</div>
             <div className="space-y-2">
               {draft.links.map((row, i) => (
                 <div key={i}>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                     <input
                       aria-label={`Link ${i + 1} label`}
                       value={row.label}
@@ -358,7 +353,7 @@ export default function RichSignatureEditor({ initialRich = null, plainSignature
                       disabled={saving}
                       maxLength={RICH_FIELD_CAPS.link_label}
                       placeholder="Instagram"
-                      className={`${inputClass} max-w-40`}
+                      className={`${INPUT} w-full sm:w-40 sm:shrink-0`}
                     />
                     <input
                       aria-label={`Link ${i + 1} URL`}
@@ -367,28 +362,31 @@ export default function RichSignatureEditor({ initialRich = null, plainSignature
                       disabled={saving}
                       maxLength={RICH_FIELD_CAPS.link_url}
                       placeholder="https://instagram.com/un1tdublin"
-                      className={inputClass}
+                      className={`${INPUT} min-w-0 flex-1`}
                     />
                     <Button
+                      type="button"
                       variant="ghost"
                       size="sm"
+                      className="max-md:h-11 max-md:w-11"
                       icon={X}
                       aria-label={`Remove link ${i + 1}`}
                       onClick={() => setDraft((d) => ({ ...d, links: d.links.filter((_, idx) => idx !== i) }))}
                     />
                   </div>
                   {errors.links[i] && (
-                    <p role="alert" className="mt-1 text-xs text-red-700">{errors.links[i]}</p>
+                    <p role="alert" className={PROBLEM}>{errors.links[i]}</p>
                   )}
                 </div>
               ))}
             </div>
             {canAddLink(draft.links) && (
               <Button
+                type="button"
                 variant="secondary"
                 size="sm"
                 icon={Plus}
-                className="mt-2"
+                className={`mt-2 ${ON_CARD}`}
                 onClick={() => setDraft((d) => ({ ...d, links: [...d.links, { label: '', url: '' }] }))}
               >
                 Add link
@@ -406,24 +404,20 @@ export default function RichSignatureEditor({ initialRich = null, plainSignature
       {showPreview && (
           <div className="mt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-[10px] font-medium uppercase tracking-wider text-un1t-muted">
+              <div className={LABEL}>
                 How it lands
               </div>
               {/* The per-studio switch — only when there is a real choice.
                   Minimal by design: chips, no dropdown ceremony. */}
               {offeredStudios.length > 1 && (
-                <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Preview sending studio">
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Preview sending studio">
                   {offeredStudios.map((c) => (
                     <button
                       key={c.location_id}
                       type="button"
                       onClick={() => setPreviewLocationId(c.location_id)}
                       aria-pressed={previewLocationId === c.location_id}
-                      className={`rounded-full border px-2 py-0.5 text-[11px] transition-colors ${
-                        previewLocationId === c.location_id
-                          ? 'border-transparent bg-un1t-text font-medium text-un1t-bg'
-                          : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
-                      }`}
+                      className={chipClasses(previewLocationId === c.location_id)}
                     >
                       {c.location_name || 'Studio'}
                     </button>
@@ -434,13 +428,13 @@ export default function RichSignatureEditor({ initialRich = null, plainSignature
             {!contextsLoaded ? (
               /* Never the un-resolved draft: until the studio context has
                  settled there is nothing truthful to show. */
-              <p className="mt-1 text-xs text-un1t-subtle">Resolving your studio…</p>
+              <p className={`mt-1 ${HINT}`}>Resolving your studio…</p>
             ) : unresolved ? (
               /* Settled, nothing to resolve against — one line, no frame, no
                  plain-text pane. The saved signature is unaffected: the send
                  resolves the studio for itself. */
-              <p className="mt-1 text-xs text-un1t-subtle">
-                Couldn&rsquo;t resolve your studio — the preview is unavailable. Your saved signature
+              <p className={`mt-1 ${HINT}`}>
+                Couldn&rsquo;t resolve your studio, so the preview is unavailable. Your saved signature
                 still sends with the studio&rsquo;s details.
               </p>
             ) : srcDoc ? (
@@ -451,15 +445,15 @@ export default function RichSignatureEditor({ initialRich = null, plainSignature
                   srcDoc={srcDoc}
                   className="mt-1 h-44 w-full rounded-lg border border-dashed border-un1t-border bg-white"
                 />
-                <div className="mt-2 rounded-lg border border-dashed border-un1t-border bg-un1t-bg px-3 py-2">
-                  <div className="text-[10px] font-medium uppercase tracking-wider text-un1t-muted">
+                <div className={`mt-2 ${PREVIEW}`}>
+                  <div className={LABEL}>
                     Plain-text version (older mail clients, and the fallback)
                   </div>
-                  <pre className="mt-1 whitespace-pre-wrap break-words font-sans text-xs text-un1t-subtle">{previewText}</pre>
+                  <pre className="mt-1 whitespace-pre-wrap break-words font-sans text-sm text-un1t-subtle">{previewText}</pre>
                 </div>
               </>
             ) : (
-              <p className="mt-1 text-xs text-un1t-subtle">
+              <p className={`mt-1 ${HINT}`}>
                 Fill in a field above to see the preview.
               </p>
             )}
@@ -468,32 +462,22 @@ export default function RichSignatureEditor({ initialRich = null, plainSignature
                 a grant-less coach may still be over-offered one, which is
                 the smaller harm). */}
             {previewStudioNames.length > 0 && (
-              <p className="mt-2 text-[11px] text-un1t-muted">
+              <p className={`mt-2 ${HINT}`}>
                 The studio name, phone and links follow the account you send from.{' '}
                 {previewStudioNames.length === 1
-                  ? <>Shown for the studio you can send from: <span className="text-un1t-subtle">{previewStudioNames[0]}</span>.</>
-                  : <>Shown for the studios you can send from: <span className="text-un1t-subtle">{previewStudioNames.join(' or ')}</span>, whichever you send from.</>}
+                  ? <>Shown for the studio you can send from: <span className="text-un1t-text">{previewStudioNames[0]}</span>.</>
+                  : <>Shown for the studios you can send from: <span className="text-un1t-text">{previewStudioNames.join(' or ')}</span>, whichever you send from.</>}
               </p>
             )}
           </div>
       )}
 
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <div className="min-h-5 text-xs">
-          {status === 'saved' && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-700">
-              <Check size={14} /> Saved
-            </span>
-          )}
-          {status === 'error' && (
-            <span role="alert" className="inline-flex items-center gap-1.5 rounded-full bg-red-500/10 px-2 py-0.5 font-medium text-red-700">
-              <AlertCircle size={14} /> {error}
-            </span>
-          )}
-        </div>
-        <Button onClick={handleSave} loading={saving} disabled={!dirty || !errors.valid}>
+      {status === 'error' && <NoteStrip className="mt-4">{error}</NoteStrip>}
+      <div className="mt-4 flex items-center gap-3">
+        <Button type="button" onClick={handleSave} loading={saving} disabled={!dirty || !errors.valid}>
           Save rich signature
         </Button>
+        <SavedTag show={status === 'saved'} />
       </div>
     </div>
   )

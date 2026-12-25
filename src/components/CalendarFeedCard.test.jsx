@@ -5,7 +5,7 @@
 // asks first and DELETEs; a 409 is surfaced, not swallowed.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react'
 import CalendarFeedCard from './CalendarFeedCard'
 
 const LINKS = {
@@ -30,6 +30,9 @@ function mockFetch(handlers) {
 beforeEach(() => { vi.clearAllMocks() })
 afterEach(() => { cleanup(); delete global.fetch; vi.restoreAllMocks() })
 
+/** Answers the question the card asks in the page. */
+const answer = async (name) => fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name }))
+
 describe('CalendarFeedCard', () => {
   it('with no link: one button, and the link appears once it is made', async () => {
     let state = OFF
@@ -46,15 +49,14 @@ describe('CalendarFeedCard', () => {
 
   it('with a link: shows it is on, and "Make a new link" does nothing unless confirmed', async () => {
     mockFetch({ GET: () => ok(ON), POST: () => ok({ ...LINKS, replaced: true }) })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<CalendarFeedCard />)
     expect(await screen.findByText(/last checked by your calendar/i)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Make a new link' }))
-    expect(confirm).toHaveBeenCalled()
+    await answer('Cancel')
     expect(global.fetch.mock.calls.some(([, i]) => i?.method === 'POST')).toBe(false)
 
-    confirm.mockReturnValue(true)
     fireEvent.click(screen.getByRole('button', { name: 'Make a new link' }))
+    await answer('Make a new link')
     await waitFor(() => expect(global.fetch.mock.calls.some(([, i]) => i?.method === 'POST')).toBe(true))
     const post = global.fetch.mock.calls.find(([, i]) => i?.method === 'POST')
     expect(JSON.parse(post[1].body)).toEqual({ replace: true })
@@ -63,9 +65,9 @@ describe('CalendarFeedCard', () => {
   it('"Turn off" asks, then DELETEs', async () => {
     let state = ON
     mockFetch({ GET: () => ok(state), DELETE: () => { state = OFF; return ok({ revoked: true }) } })
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<CalendarFeedCard />)
     fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }))
+    await answer('Turn off')
     expect(await screen.findByRole('button', { name: 'Get my calendar link' })).toBeTruthy()
     expect(global.fetch.mock.calls.some(([, i]) => i?.method === 'DELETE')).toBe(true)
   })

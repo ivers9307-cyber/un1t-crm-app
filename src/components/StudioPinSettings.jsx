@@ -11,7 +11,12 @@
 //      unlock. Defaults to /dashboard.
 
 import { useState } from 'react'
-import { Lock, MapPin, Check, AlertTriangle } from 'lucide-react'
+import NoteStrip from '@/components/NoteStrip'
+import { Button, Field } from '@/components/ui'
+import { INPUT, chipClasses } from '@/components/field-classes'
+import { NOT_KNOWN } from '@/components/money/answers'
+import { useAsk } from '@/components/use-ask'
+import { HINT, LABEL, ON_CARD, Panel, SavedTag } from './account/parts'
 
 export default function StudioPinSettings({
   hasPinSet,
@@ -19,15 +24,10 @@ export default function StudioPinSettings({
   homeScreenPath,
 }) {
   return (
-    <div className="space-y-6">
-      <div className="border-t border-un1t-border pt-6">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-un1t-subtle mb-3">
-          Studio devices
-        </h2>
-        <PinPanel hasPinSet={hasPinSet} pinSetAt={pinSetAt} />
-        <HomeScreenPanel initial={homeScreenPath || '/dashboard'} />
-      </div>
-    </div>
+    <Panel title="Studio devices">
+      <PinPanel hasPinSet={hasPinSet} pinSetAt={pinSetAt} />
+      <HomeScreenPanel initial={homeScreenPath || '/dashboard'} />
+    </Panel>
   )
 }
 
@@ -38,6 +38,7 @@ function PinPanel({ hasPinSet, pinSetAt }) {
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(null)
   const [submitting, setSubmitting] = useState(false)
+  const [ask, askDialog] = useAsk()
   const [isSet, setIsSet] = useState(Boolean(hasPinSet))
   const [setAt, setSetAt] = useState(pinSetAt)
 
@@ -71,13 +72,21 @@ function PinPanel({ hasPinSet, pinSetAt }) {
       setPin('')
       setConfirmPin('')
       setSuccess('PIN saved.')
+    } catch {
+      // Nothing came back: the change may or may not have been made.
+      setError(NOT_KNOWN)
     } finally {
       setSubmitting(false)
     }
   }
 
   const clear = async () => {
-    if (!confirm('Clear your studio PIN? You won\'t be able to sign in on studio devices until you set a new one.')) return
+    if (!(await ask({
+      title: 'Clear your studio PIN?',
+      body: 'You won’t be able to sign in on studio devices until you set a new one.',
+      confirmLabel: 'Clear PIN',
+      danger: true,
+    }))) return
     setError(null)
     setSuccess(null)
     setSubmitting(true)
@@ -91,102 +100,74 @@ function PinPanel({ hasPinSet, pinSetAt }) {
       setIsSet(false)
       setSetAt(null)
       setSuccess('PIN cleared.')
+    } catch {
+      // Nothing came back: the change may or may not have been made.
+      setError(NOT_KNOWN)
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <div className="rounded-xl bg-un1t-surface border border-un1t-border p-4 mb-4">
-      <div className="flex items-start gap-3 mb-3">
-        <div className="w-9 h-9 rounded-md bg-un1t-border/40 flex items-center justify-center shrink-0">
-          <Lock size={16} className="text-un1t-subtle" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-medium text-un1t-text">Studio PIN</div>
-          <div className="text-xs text-un1t-subtle mt-0.5">
-            {isSet
-              ? <>Set {setAt ? `on ${new Date(setAt).toLocaleDateString('en-IE')}` : ''}. Use this 4-digit PIN to sign in on a paired studio Mac or iPad.</>
-              : <>You don’t have a PIN yet. Set one to sign in on paired studio Macs and iPads.</>}
-          </div>
-        </div>
-      </div>
-
-      {success && (
-        <div className="text-xs text-emerald-300 mb-2 flex items-center gap-1">
-          <Check size={12} /> {success}
-        </div>
-      )}
-      {error && (
-        <div className="text-xs text-red-400 mb-2 flex items-start gap-1">
-          <AlertTriangle size={12} className="mt-0.5 shrink-0" /> {error}
-        </div>
-      )}
+    <div>
+      {askDialog}
+      <h3 className={LABEL}>Studio PIN</h3>
+      <p className={`mt-0.5 max-w-prose ${HINT}`}>
+        {isSet
+          ? <>Set {setAt ? `on ${new Date(setAt).toLocaleDateString('en-IE')}` : ''}. Use this 4-digit PIN to sign in on a paired studio Mac or iPad.</>
+          : <>You don’t have a PIN yet. Set one to sign in on paired studio Macs and iPads.</>}
+      </p>
+      {error && <NoteStrip className="mt-3">{error}</NoteStrip>}
 
       {showForm ? (
-        <form onSubmit={save} className="grid grid-cols-1 md:grid-cols-3 gap-2 items-end">
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] text-un1t-subtle">New PIN (4 digits)</span>
-            <input
-              type="password"
-              inputMode="numeric"
-              autoComplete="new-password"
-              pattern="\d{4}"
-              maxLength={4}
-              required
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-              className="bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-un1t-text font-mono text-center tracking-widest"
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] text-un1t-subtle">Confirm</span>
-            <input
-              type="password"
-              inputMode="numeric"
-              autoComplete="new-password"
-              pattern="\d{4}"
-              maxLength={4}
-              required
-              value={confirmPin}
-              onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
-              className="bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-un1t-text font-mono text-center tracking-widest"
-            />
-          </label>
+        <form onSubmit={save} className="mt-3 grid grid-cols-1 items-end gap-3 sm:grid-cols-[10rem_10rem_auto]">
+          <Field id="studio-pin-new" label="New PIN (4 digits)">
+            {(p) => (
+              <input
+                {...p}
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                pattern="\d{4}"
+                maxLength={4}
+                required
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+                className={`${INPUT} w-full text-center tracking-widest`}
+              />
+            )}
+          </Field>
+          <Field id="studio-pin-confirm" label="Confirm">
+            {(p) => (
+              <input
+                {...p}
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                pattern="\d{4}"
+                maxLength={4}
+                required
+                value={confirmPin}
+                onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
+                className={`${INPUT} w-full text-center tracking-widest`}
+              />
+            )}
+          </Field>
           <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="text-xs px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50"
-            >
-              {submitting ? 'Saving...' : 'Save PIN'}
-            </button>
-            <button
-              type="button"
-              onClick={() => { setShowForm(false); setPin(''); setConfirmPin(''); setError(null) }}
-              className="text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text"
-            >
+            <Button type="submit" loading={submitting}>{submitting ? 'Saving…' : 'Save PIN'}</Button>
+            <Button type="button" variant="secondary" className={ON_CARD}
+              onClick={() => { setShowForm(false); setPin(''); setConfirmPin(''); setError(null) }}>
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       ) : (
-        <div className="flex gap-2">
-          <button
-            onClick={() => setShowForm(true)}
-            className="text-xs px-3 py-1.5 rounded-md bg-un1t-text text-un1t-bg hover:bg-un1t-subtle/90"
-          >
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button type="button" variant="secondary" className={ON_CARD} onClick={() => setShowForm(true)}>
             {isSet ? 'Change PIN' : 'Set PIN'}
-          </button>
-          {isSet && (
-            <button
-              onClick={clear}
-              disabled={submitting}
-              className="text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
-            >
-              Clear PIN
-            </button>
-          )}
+          </Button>
+          {isSet && <Button type="button" variant="ghost" onClick={clear} disabled={submitting}>Clear PIN</Button>}
+          <SavedTag show={Boolean(success)}>{success}</SavedTag>
         </div>
       )}
     </div>
@@ -228,6 +209,9 @@ function HomeScreenPanel({ initial }) {
       }
       setSaved(value)
       setSuccess('Home screen saved.')
+    } catch {
+      // Nothing came back: the change may or may not have been made.
+      setError(NOT_KNOWN)
     } finally {
       setSubmitting(false)
     }
@@ -236,62 +220,31 @@ function HomeScreenPanel({ initial }) {
   const dirty = value !== saved
 
   return (
-    <div className="rounded-xl bg-un1t-surface border border-un1t-border p-4">
-      <div className="flex items-start gap-3 mb-3">
-        <div className="w-9 h-9 rounded-md bg-un1t-border/40 flex items-center justify-center shrink-0">
-          <MapPin size={16} className="text-un1t-subtle" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-medium text-un1t-text">Home screen on studio devices</div>
-          <div className="text-xs text-un1t-subtle mt-0.5">
-            After PIN unlock, the Mac or iPad lands here. Defaults to your dashboard; reception staff often pick the Schedule.
-          </div>
-        </div>
-      </div>
-
-      {success && (
-        <div className="text-xs text-emerald-300 mb-2 flex items-center gap-1">
-          <Check size={12} /> {success}
-        </div>
-      )}
-      {error && (
-        <div className="text-xs text-red-400 mb-2 flex items-start gap-1">
-          <AlertTriangle size={12} className="mt-0.5 shrink-0" /> {error}
-        </div>
-      )}
-
-      <div className="flex flex-wrap gap-2 mb-3">
+    <div className="border-t border-un1t-border pt-4">
+      <h3 className={LABEL}>Home screen on studio devices</h3>
+      <p className={`mt-0.5 max-w-prose ${HINT}`}>
+        After PIN unlock, the Mac or iPad lands here. Defaults to your dashboard; reception staff often pick the Schedule.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
         {presets.map((p) => (
-          <button
-            key={p.path}
-            onClick={() => setValue(p.path)}
-            className={`text-xs px-3 py-1.5 rounded-md border transition-colors ${
-              value === p.path
-                ? 'bg-un1t-text text-un1t-bg border-un1t-text'
-                : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
-            }`}
-          >
+          <button key={p.path} type="button" aria-pressed={value === p.path} onClick={() => setValue(p.path)} className={chipClasses(value === p.path)}>
             {p.label}
           </button>
         ))}
       </div>
-
-      <div className="flex gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <input
           type="text"
+          aria-label="Home screen page"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="/dashboard"
-          className="flex-1 bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-un1t-text text-sm font-mono"
+          className={`${INPUT} min-w-0 max-w-xs flex-1`}
         />
-        <button
-          onClick={save}
-          disabled={submitting || !dirty}
-          className="text-xs px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50"
-        >
-          {submitting ? 'Saving...' : 'Save'}
-        </button>
+        <Button type="button" onClick={save} loading={submitting} disabled={!dirty}>{submitting ? 'Saving…' : 'Save'}</Button>
+        <SavedTag show={Boolean(success)}>{success}</SavedTag>
       </div>
+      {error && <NoteStrip className="mt-3">{error}</NoteStrip>}
     </div>
   )
 }

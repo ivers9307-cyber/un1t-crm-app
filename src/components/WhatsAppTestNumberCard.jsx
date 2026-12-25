@@ -6,8 +6,11 @@
 // (/api/account/whatsapp-test-number is the only writer).
 
 import { useEffect, useState } from 'react'
-import { MessageCircle } from 'lucide-react'
+import NoteStrip from '@/components/NoteStrip'
 import { Button } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import { changeProblem } from '@/components/money/answers'
+import { HINT, ON_CARD, Panel } from './account/parts'
 
 const ENDPOINT = '/api/account/whatsapp-test-number'
 
@@ -45,52 +48,43 @@ export default function WhatsAppTestNumberCard() {
       setSaved(body.data.number)
       setPhone(body.data.number ? `+${body.data.number}` : '')
     } catch (e) {
-      setError(e.message)
+      setError(changeProblem(e))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <div id="whatsapp-test-number" className="border-t border-un1t-border pt-6">
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-un1t-subtle mb-3">WhatsApp test messages</h2>
-      <div className="p-4 rounded-xl bg-un1t-surface border border-un1t-border">
-        <div className="flex items-start gap-3">
-          <MessageCircle size={18} className="text-un1t-subtle mt-0.5 shrink-0" />
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium text-un1t-text">Your own WhatsApp number</div>
-            <p className="text-xs text-un1t-subtle mt-1">
-              When you ask Claude to send you a test of a WhatsApp broadcast, it goes to this number and nowhere else.
-              Only you can set it, here. Use your own mobile, with its country code if it is not Irish or UK.
-            </p>
-            <form
-              className="mt-3 flex flex-wrap items-center gap-2"
-              onSubmit={(e) => { e.preventDefault(); save('PUT', { phone }) }}
-            >
-              <input
-                type="tel"
-                aria-label="Your WhatsApp number"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+353 87 123 4567"
-                disabled={busy || saved === undefined}
-                className="w-56 bg-un1t-bg border border-un1t-border rounded-md px-2.5 py-1.5 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-              />
-              <Button type="submit" size="sm" disabled={busy || saved === undefined || !phone.trim()}>
-                {busy ? 'Saving…' : 'Save'}
-              </Button>
-              {saved ? (
-                <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => save('DELETE')}>
-                  Remove
-                </Button>
-              ) : null}
-            </form>
-            {saved ? <p className="mt-2 text-xs text-un1t-subtle">Saved: +{saved}</p> : null}
-            {saved === null && !error ? <p className="mt-2 text-xs text-un1t-subtle">No number set, so no test message can be sent.</p> : null}
-            {error ? <p role="alert" className="mt-2 text-xs text-red-700">{error}</p> : null}
-          </div>
-        </div>
-      </div>
-    </div>
+    <Panel
+      id="whatsapp-test-number"
+      title="Your own WhatsApp number"
+      hint="When you ask Claude to send you a test of a WhatsApp broadcast, it goes to this number and nowhere else. Only you can set it, here. Use your own mobile, with its country code if it is not Irish or UK."
+    >
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => { e.preventDefault(); save('PUT', { phone }) }}
+      >
+        <input
+          type="tel"
+          aria-label="Your WhatsApp number"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="+353 87 123 4567"
+          disabled={busy || saved === undefined}
+          className={`${INPUT} w-56`}
+        />
+        <Button type="submit" disabled={busy || saved === undefined || !phone.trim()}>
+          {busy ? 'Saving…' : 'Save'}
+        </Button>
+        {saved ? (
+          <Button type="button" variant="secondary" className={ON_CARD} disabled={busy} onClick={() => save('DELETE')}>
+            Remove
+          </Button>
+        ) : null}
+      </form>
+      {saved ? <p className={HINT}>Saved: +{saved}</p> : null}
+      {saved === null && !error ? <p className={HINT}>No number set, so no test message can be sent.</p> : null}
+      {error ? <NoteStrip>{error}</NoteStrip> : null}
+    </Panel>
   )
 }

@@ -126,7 +126,7 @@ afterEach(() => {
 })
 
 function enableToggle() {
-  fireEvent.click(screen.getByRole('checkbox', { name: /personal rich signature/i }))
+  fireEvent.click(screen.getByRole('switch', { name: /personal rich signature/i }))
 }
 
 describe('toggle off — the plain path is untouched', () => {
@@ -360,7 +360,7 @@ describe('preview', () => {
 // ── MAILFIX-SIGTRUTH.1 — the preview is the EFFECTIVE signature ────────────
 describe('effective preview', () => {
   const RICH = { enabled: true, name: 'Alex Example', title: 'Head Coach', phone: '087 111 2222', note: 'Legacy note', links: [] }
-  const UNAVAILABLE = /couldn.t resolve your studio — the preview is unavailable\. your saved signature still sends with the studio.s details\./i
+  const UNAVAILABLE = /couldn.t resolve your studio, so the preview is unavailable\. your saved signature still sends with the studio.s details\./i
 
   it('applies the studio context over the typed values — a stored note NEVER renders, the studio line does', async () => {
     mockFetchRoutes([], { contexts: [STILLORGAN_CTX], active: 'loc-still' })
@@ -626,7 +626,7 @@ describe('failed save', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Sarah' } })
     fireEvent.click(screen.getByRole('button', { name: /save rich signature/i }))
 
-    const alert = await screen.findByText(/Invalid request body — http\(s\) links only/)
+    const alert = await screen.findByText(/Invalid request body: http\(s\) links only/)
     expect(alert).toBeTruthy()
     // Draft survives the failure.
     expect(screen.getByLabelText('Name').value).toBe('Sarah')
