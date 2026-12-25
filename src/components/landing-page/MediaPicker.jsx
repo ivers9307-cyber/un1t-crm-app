@@ -70,13 +70,13 @@ export default function MediaPicker({ open, kind, onClose, onPick, title }) {
   if (!mounted || !open) return null
   return createPortal(
     <Modal open={open} onClose={onClose} title={title || `Choose an existing ${noun}`} size="lg">
-      <div className="text-xs text-un1t-muted mb-3">
+      <div className="text-sm text-un1t-subtle mb-3">
         {kind === 'video'
           ? 'Videos already uploaded for your pages. Picking one reuses the same file, so nothing is uploaded again.'
           : 'Images already uploaded for your pages. Picking one reuses the same file, so nothing is uploaded again.'}
       </div>
       {state.loading && <p className="text-sm text-un1t-subtle py-6 text-center">Loading…</p>}
-      {!state.loading && state.error && <p className="text-sm text-red-700 py-6 text-center">{state.error}</p>}
+      {!state.loading && state.error && <p className="text-sm text-un1t-danger py-6 text-center">{state.error}</p>}
       {!state.loading && !state.error && state.items.length === 0 && (
         <p className="text-sm text-un1t-subtle py-6 text-center">No {noun}s uploaded yet. Upload one with Add {noun} and it will show here next time.</p>
       )}
@@ -92,11 +92,11 @@ export default function MediaPicker({ open, kind, onClose, onPick, title }) {
               >
                 <MediaThumb item={item} />
                 <div className="p-2">
-                  <div className="text-[11px] font-medium text-un1t-text truncate">{item.page_title || 'Page'}</div>
-                  <div className="text-[10px] text-un1t-muted truncate">
+                  <div className="text-[13px] font-medium text-un1t-text truncate">{item.page_title || 'Page'}</div>
+                  <div className="text-[13px] text-un1t-subtle truncate">
                     {[formatMediaDate(item.created_at), formatMediaSize(item.size)].filter(Boolean).join(' · ')}
                   </div>
-                  <div className="text-[10px] text-un1t-subtle truncate">{item.name}</div>
+                  <div className="text-[13px] text-un1t-subtle truncate">{item.name}</div>
                 </div>
               </button>
             </li>

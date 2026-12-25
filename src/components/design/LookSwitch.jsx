@@ -1,10 +1,13 @@
 'use client'
 
-// LOOK.1: chooses the look for yourself, or for everyone in an organisation.
+// LOOK.1: chooses the look for yourself, a few named people (LOOK.8), or
+// everyone in an organisation.
 // router.refresh() re-renders the root layout, so the new look shows at once.
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button, Card, ConfirmDialog, PageHeader } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import PeopleLook from './PeopleLook'
 
 const NAMES = { classic: 'Current look', green: 'Green look' }
 
@@ -16,7 +19,7 @@ async function save(body) {
   if (!res.ok || !json?.success) throw new Error(json?.error || 'Could not save the look.')
 }
 
-export default function LookSwitch({ personal, look, organizations, viewingAs = false }) {
+export default function LookSwitch({ personal, look, organizations, people = [], viewingAs = false }) {
   const router = useRouter()
   const [refreshing, startTransition] = useTransition()
   const [saving, setSaving] = useState(false)
@@ -31,8 +34,10 @@ export default function LookSwitch({ personal, look, organizations, viewingAs = 
       await save(body)
       setAsking(null)
       startTransition(() => router.refresh())
+      return true
     } catch (e) {
       setError(e.message)
+      return false
     } finally {
       setSaving(false)
     }
@@ -41,6 +46,7 @@ export default function LookSwitch({ personal, look, organizations, viewingAs = 
   return (
     <>
       <PageHeader title="Look of the CRM" context={`You are seeing the ${NAMES[look].toLowerCase()}`} />
+      {error && !asking && <NoteStrip className="mb-4">{error}</NoteStrip>}
       <Card title="For you only" className="mb-4">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Your look">
           {[['green', NAMES.green], ['classic', NAMES.classic], [null, 'Same as my company']].map(([value, label]) => (
@@ -56,8 +62,8 @@ export default function LookSwitch({ personal, look, organizations, viewingAs = 
           ))}
         </div>
         {viewingAs && <p className="mt-2 text-sm text-un1t-subtle">Stop viewing as someone else to change this.</p>}
-        {error && !asking && <p role="alert" className="mt-2 text-sm font-semibold text-un1t-danger">{error}</p>}
       </Card>
+      <PeopleLook people={people} disabled={busy || viewingAs} onChange={(profileId, value) => run({ scope: 'person', profileId, look: value })} />
       <Card title="For everyone in a company" className="mb-8">
         {organizations == null ? (
           <p className="text-sm text-un1t-subtle">The companies could not be loaded. Reload the page to try again.</p>
@@ -89,7 +95,7 @@ export default function LookSwitch({ personal, look, organizations, viewingAs = 
         onConfirm={() => run({ scope: 'organization', organizationId: asking.org.id, look: asking.next })}
         onClose={() => setAsking(null)}
       >
-        Everyone who works there will see it the next time a page loads. You can change it back here.
+        Everyone who works there will see it the next time a page loads, except people with a look of their own. You can change it back here.
       </ConfirmDialog>
     </>
   )

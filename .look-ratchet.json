@@ -1,10 +1,10 @@
 {
   "totals": {
-    "colours": 246,
-    "tinyText": 18,
-    "buttons": 404,
+    "colours": 234,
+    "tinyText": 15,
+    "buttons": 402,
     "tables": 21,
-    "browserDialogs": 3,
+    "browserDialogs": 1,
     "overlays": 5
   },
   "files": {
@@ -70,7 +70,6 @@
     "src/components/ContractTemplateForm.jsx": {"colours":1,"buttons":2},
     "src/components/CreateInGlofoxButton.jsx": {"buttons":1},
     "src/components/DealCard.jsx": {"colours":13},
-    "src/components/DeleteTemplateButton.jsx": {"colours":1,"browserDialogs":2},
     "src/components/DuplicateEventButton.jsx": {"buttons":3},
     "src/components/EventCheckinClient.jsx": {"colours":64,"tinyText":5,"buttons":12},
     "src/components/EventForm.jsx": {"colours":1},
@@ -196,7 +195,7 @@
     "src/components/invoices/XeroAccountPicker.jsx": {"buttons":2},
     "src/components/invoices/XeroContactPicker.jsx": {"buttons":2},
     "src/components/issues/IssuesInbox.jsx": {"buttons":2},
-    "src/components/landing-page/MediaPicker.jsx": {"colours":1,"tinyText":3,"buttons":1},
+    "src/components/landing-page/MediaPicker.jsx": {"buttons":1},
     "src/components/landing-pages/MediaSlot.jsx": {"buttons":1},
     "src/components/landing-pages/section-cards.jsx": {"buttons":3},
     "src/components/landing-pages/section-edits.jsx": {"buttons":1},
@@ -237,7 +236,6 @@
     "src/components/schedule/RosterGrid.jsx": {"buttons":3,"tables":1},
     "src/components/schedule/RosterToolbar.jsx": {"buttons":6},
     "src/components/schedule/RotaToast.jsx": {"buttons":1},
-    "src/components/schedule/ScheduleErrorBanner.jsx": {"colours":10,"buttons":2},
     "src/components/schedule/ShiftCard.jsx": {"buttons":1},
     "src/components/schedule/StudioOverviewDialog.jsx": {"buttons":1},
     "src/components/schedule/WeekGrid.jsx": {"buttons":1},
