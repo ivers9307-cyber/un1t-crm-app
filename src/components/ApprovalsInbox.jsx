@@ -11,7 +11,9 @@
 // their card; the rest show an Open button to their own page.
 
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { CircleCheck, RefreshCw, TriangleAlert } from 'lucide-react'
+import { Button, EmptyState, Loading, tabClasses } from '@/components/ui'
+import { CARD_NOTE } from '@/components/approvals/card-styles'
 import AgentRequestDecideCard from '@/components/AgentRequestDecideCard'
 import TrialPurchaseReviewCard from '@/components/TrialPurchaseReviewCard'
 import CorpPromoClaimCard from '@/components/CorpPromoClaimCard'
@@ -156,21 +158,50 @@ export default function ApprovalsInbox({ timezone = null, activeStudioId = null 
   const showSwitch = studios.length >= 2
   const allMode = scope === 'all' && allInfo.on
 
+  // Nothing has loaded yet, so an empty list says nothing about what is waiting.
+  const neverLoaded = loadedCount === 0
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {unavailable.length > 0 && (
-        <div role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700">
+        <div role="alert" className={CARD_NOTE.warn}>
           Could not load {unavailable.join(', ')}. What is shown here may be missing items from {unavailable.length === 1 ? 'it' : 'them'}; refresh to try again.
         </div>
       )}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        {hasCustomers && hasTeam && (
+          <div className={STRIP}>
+            <ViewButton active={shownView === 'customers'} count={queue.total} onClick={() => setView('customers')}>Customers</ViewButton>
+            <ViewButton active={shownView === 'team'} count={teamCount} onClick={() => setView('team')}>Team and money</ViewButton>
+          </div>
+        )}
+        <div className="ml-auto flex items-center gap-3">
+          {!neverLoaded && (
+            <span className="text-sm text-un1t-subtle">
+              {total === 0 ? (unavailable.length > 0 ? 'Nothing shown' : 'All clear') : `${total} pending`}
+            </span>
+          )}
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon"
+            onClick={load}
+            disabled={loading}
+            aria-label="Refresh"
+            className="max-md:h-11 max-md:w-11"
+          >
+            <RefreshCw size={16} className={loading ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
       {showSwitch && (
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1 border border-un1t-border rounded-lg p-1 bg-un1t-bg/40">
+          <div className={STRIP}>
             <ViewButton active={scope === 'studio'} onClick={() => chooseScope('studio')}>This studio</ViewButton>
             <ViewButton active={scope === 'all'} onClick={() => chooseScope('all')}>All my studios</ViewButton>
           </div>
           {allMode && (
-            <p className="text-xs text-un1t-subtle">
+            <p className="text-sm text-un1t-subtle">
               Showing {studios.length} studios. Each decision is made at the studio named on the card.
               {allInfo.failed.length > 0 && <> Could not load: {allInfo.failed.join(', ')}.</>}
               {allInfo.truncated && <> Showing the first {studios.length} studios.</>}
@@ -178,70 +209,74 @@ export default function ApprovalsInbox({ timezone = null, activeStudioId = null 
           )}
         </div>
       )}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-3 flex-wrap">
-          {hasCustomers && hasTeam && (
-            <div className="flex items-center gap-1 border border-un1t-border rounded-lg p-1 bg-un1t-bg/40">
-              <ViewButton active={shownView === 'customers'} count={queue.total} onClick={() => setView('customers')}>Customers</ViewButton>
-              <ViewButton active={shownView === 'team'} count={teamCount} onClick={() => setView('team')}>Team and money</ViewButton>
-            </div>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-un1t-subtle">
-            {total === 0 ? (unavailable.length > 0 ? 'Nothing shown' : 'All clear') : `${total} pending`}
-          </span>
-          <button
-            type="button"
-            onClick={load}
-            disabled={loading}
-            className="p-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
-            aria-label="Refresh"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          </button>
-        </div>
-      </div>
 
-      {error && (
-        <div className="border border-red-500/40 bg-red-500/10 text-red-700 rounded-lg p-3 text-sm">
-          {error}
-        </div>
-      )}
+      {error && !neverLoaded && <div role="alert" className={CARD_NOTE.bad}>{error}</div>}
 
-      {/* key={scope}: switching the scope drops selection, bulk state and kept cards. */}
-      {shownView === 'customers'
+      {neverLoaded ? (
+        error && !loading ? (
+          <EmptyState
+            role="alert"
+            tone="rose"
+            icon={<TriangleAlert className="h-6 w-6" aria-hidden="true" />}
+            title="Approvals could not be loaded"
+            description={error}
+            action={<Button type="button" variant="secondary" onClick={load}>Try again</Button>}
+          />
+        ) : <Loading />
+      ) : shownView === 'customers'
+        /* key={scope}: switching the scope drops selection, bulk state and kept cards. */
         ? <CustomerList key={scope} queue={queue} chip={chip} setChip={setChip} loading={loading} onItemDecided={onItemDecided} onItemUndone={onItemUndone} onReload={load} loadedCount={loadedCount} timezone={timezone} activeStudioId={activeStudioId} />
         : <TeamList key={scope} queue={teamQueue} chip={teamChip} setChip={setTeamChip} loading={loading} onItemDecided={onItemDecided} timezone={timezone} activeStudioId={activeStudioId} />}
     </div>
   )
 }
 
-function Badge({ count, active }) {
-  if (!(count > 0)) return null
-  return (
-    <span className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-semibold rounded-full ${
-      active ? 'bg-un1t-bg text-un1t-text' : 'bg-red-500 text-white'
-    }`}>
-      {count > 99 ? '99+' : count}
-    </span>
-  )
-}
+const STRIP = 'inline-flex max-w-full rounded-xl border border-un1t-border bg-un1t-surface p-1 max-md:[&>button]:min-h-[44px] green:gap-1 green:border-0 green:bg-transparent green:p-0'
 
 function ViewButton({ active, count, onClick, children }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`px-3 py-1.5 text-sm rounded-md transition-colors flex items-center gap-2 ${
-        active ? 'bg-un1t-text text-un1t-bg font-medium' : 'text-un1t-subtle hover:text-un1t-text'
-      }`}
-    >
+    <button type="button" aria-pressed={active} onClick={onClick} className={tabClasses({ active })}>
       {children}
-      <Badge count={count} active={active} />
+      {count > 0 && <> <span className="ml-1 font-semibold tabular-nums">{count > 99 ? '99+' : count}</span></>}
     </button>
   )
 }
+
+// The filters over a list: one line that scrolls sideways on a phone.
+function Filters({ chips, total, value, onChange }) {
+  return (
+    <div className="flex gap-2 max-md:-mx-4 max-md:overflow-x-auto max-md:px-4 max-md:[scrollbar-width:none] md:flex-wrap">
+      {[{ key: 'all', label: 'All', count: total }, ...chips].map((c) => (
+        <button
+          key={c.key}
+          type="button"
+          aria-pressed={value === c.key}
+          onClick={() => onChange(c.key)}
+          className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm transition-colors md:min-h-[34px] ${
+            value === c.key
+              ? 'border-un1t-accent bg-un1t-selected font-semibold text-un1t-text'
+              : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
+          }`}
+        >
+          {c.label} <span className="tabular-nums">{c.count}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function NothingWaiting({ loading, title }) {
+  if (loading) return <Loading />
+  return (
+    <EmptyState
+      icon={<CircleCheck className="h-6 w-6" aria-hidden="true" />}
+      title={title}
+      description="New requests show up here."
+    />
+  )
+}
+
+const GROUP_HEADING = 'text-base font-bold text-un1t-text green:text-lg'
 
 const CARDS = {
   agent_requests: AgentRequestDecideCard,
@@ -249,10 +284,6 @@ const CARDS = {
   corp_promo_claims: CorpPromoClaimCard,
   offer_purchases: OfferPurchaseCard,
 }
-
-const chipClass = (on) => `px-3 py-1 text-xs rounded-full border transition-colors flex items-center gap-1.5 ${
-  on ? 'bg-un1t-text text-un1t-bg border-un1t-text font-medium' : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
-}`
 
 function CustomerList({ queue, chip, setChip, loading, onItemDecided, onItemUndone, onReload, loadedCount = 0, timezone, activeStudioId = null }) {
   // A chip whose provider vanished on a reload falls back to All.
@@ -382,20 +413,9 @@ function CustomerList({ queue, chip, setChip, loading, onItemDecided, onItemUndo
   }
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 flex-wrap">
-        <button type="button" onClick={() => setChip('all')} className={chipClass(key === 'all')}>
-          All <span className="tabular-nums">{queue.total}</span>
-        </button>
-        {queue.chips.map((c) => (
-          <button key={c.key} type="button" onClick={() => setChip(c.key)} className={chipClass(key === c.key)}>
-            {c.label} <span className="tabular-nums">{c.count}</span>
-          </button>
-        ))}
-      </div>
+      <Filters chips={queue.chips} total={queue.total} value={key} onChange={setChip} />
       {notice && !selectMode && (
-        <div className={`${notice.error
-          ? 'border border-red-500/40 bg-red-500/10 text-red-700 rounded-lg p-3 text-sm'
-          : 'text-sm rounded-md px-3 py-2 bg-un1t-border/30 text-un1t-text'}${notice.undo ? ' flex items-center justify-between gap-3' : ''}`}>
+        <div role={notice.error ? 'alert' : 'status'} className={`${notice.error ? CARD_NOTE.bad : CARD_NOTE.neutral}${notice.undo ? ' flex items-center justify-between gap-3' : ''}`}>
           {notice.undo ? <span>{notice.text}</span> : notice.text}
           {notice.undo && <UndoClearButton startedAt={notice.undo.at} disabled={undoRunning} onClick={undoBulk} />}
         </div>
@@ -409,27 +429,27 @@ function CustomerList({ queue, chip, setChip, loading, onItemDecided, onItemUndo
         />
       ) : clearable.length > 0 && (
         <div>
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={() => { setSelectMode(true); setNotice((n) => (n?.undo && undoWindowOpen(n.undo.at) ? n : null)) }}
-            className="px-3 py-1 text-xs rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text"
+            className="max-md:min-h-[44px]"
           >
             Select
-          </button>
+          </Button>
         </div>
       )}
       {needsFixing.length === 0 && waiting.length === 0 ? (
-        <div className="border border-un1t-border rounded-lg p-8 text-center text-sm text-un1t-subtle">
-          {loading ? 'Loading…' : 'Nothing waiting on customers.'}
-        </div>
+        <NothingWaiting loading={loading} title="Nothing waiting on customers." />
       ) : (
-        <div className="space-y-3">
+        <div className="border-b border-un1t-border">
           {needsFixing.length > 0 && (
-            <p className="text-xs font-semibold text-red-700 uppercase tracking-wider">Needs fixing</p>
+            <h2 className={`${GROUP_HEADING} pb-2.5`}>Needs fixing</h2>
           )}
           {needsFixing.map(renderCard)}
           {needsFixing.length > 0 && waiting.length > 0 && (
-            <p className="text-xs font-semibold text-un1t-subtle uppercase tracking-wider pt-2">Waiting</p>
+            <h2 className={`${GROUP_HEADING} border-t border-un1t-border pb-2.5 pt-7`}>Waiting</h2>
           )}
           {waiting.map(renderCard)}
         </div>
@@ -457,22 +477,11 @@ function TeamList({ queue, chip, setChip, loading, onItemDecided, timezone, acti
   }
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 flex-wrap">
-        <button type="button" onClick={() => setChip('all')} className={chipClass(key === 'all')}>
-          All <span className="tabular-nums">{queue.total}</span>
-        </button>
-        {queue.chips.map((c) => (
-          <button key={c.key} type="button" onClick={() => setChip(c.key)} className={chipClass(key === c.key)}>
-            {c.label} <span className="tabular-nums">{c.count}</span>
-          </button>
-        ))}
-      </div>
+      <Filters chips={queue.chips} total={queue.total} value={key} onChange={setChip} />
       {items.length === 0 ? (
-        <div className="border border-un1t-border rounded-lg p-8 text-center text-sm text-un1t-subtle">
-          {loading ? 'Loading…' : 'Nothing waiting on your review.'}
-        </div>
+        <NothingWaiting loading={loading} title="Nothing waiting on your review." />
       ) : (
-        <div className="space-y-3">
+        <div className="border-b border-un1t-border">
           {items.map((it) => {
             const Card = TEAM_CARDS[it.providerKey] || TeamLinkCard
             return (

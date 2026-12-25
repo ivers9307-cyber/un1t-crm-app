@@ -31,9 +31,12 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Card } from '@/components/ui'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Button, Card } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
 import { addDaysIn, dayStartMsIn, formatInZone, timeLabelIn, todayStrIn, zonedWallClockToInstant } from '@shared/zoned-time'
 import { fetchJson } from './shelly-fetch'
+import { TOUCH } from './device-parts'
 import { DEFAULT_MERGE_GAP_MIN } from '@/lib/shelly/schemas'
 
 // MUST EQUAL MAX_PREVIEW_DAYS in src/app/api/shelly/preview/route.js (the
@@ -58,8 +61,8 @@ function placeBlock(startIso, endIso, dayStart, dayEnd) {
 function Lane({ label, children }) {
   return (
     <div className="flex items-center gap-3">
-      <div className="w-28 shrink-0 truncate text-xs text-un1t-subtle" title={label}>{label}</div>
-      <div className="relative h-6 flex-1 rounded bg-un1t-surface ring-1 ring-un1t-border">{children}</div>
+      <div className="w-20 shrink-0 truncate text-sm text-un1t-subtle sm:w-32" title={label}>{label}</div>
+      <div className="relative h-7 min-w-0 flex-1 overflow-hidden rounded-md bg-un1t-surface">{children}</div>
     </div>
   )
 }
@@ -116,34 +119,32 @@ export default function ShellyDayPreview({ groups = [], tz }) {
       ? `${g.name}: classes under ${gapOf(g)} min apart stay on`
       : `${g.name}: under ${gapOf(g)} min`)).join('; ')
 
-  const stepBtn = 'rounded px-2 py-1 text-sm text-un1t-muted hover:bg-un1t-surface hover:text-un1t-text disabled:opacity-40 disabled:hover:bg-transparent'
-
   return (
-    <Card className="space-y-3 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold text-un1t-text">Preview · {dayName(date, 'long')}</h3>
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h3 className="text-base font-semibold text-un1t-text">Preview · {dayName(date, 'long')}</h3>
         <div className="flex items-center gap-1">
-          <button type="button" aria-label="Previous day" className={stepBtn} disabled={offset <= -MAX_DAYS} onClick={() => setOffset((o) => o - 1)}>‹ {prevName}</button>
-          <button type="button" aria-label="Next day" className={stepBtn} disabled={offset >= MAX_DAYS} onClick={() => setOffset((o) => o + 1)}>{nextName} ›</button>
+          <Button size="sm" variant="ghost" className={TOUCH} icon={ChevronLeft} aria-label="Previous day" disabled={offset <= -MAX_DAYS} onClick={() => setOffset((o) => o - 1)}>{prevName}</Button>
+          <Button size="sm" variant="ghost" className={TOUCH} aria-label="Next day" disabled={offset >= MAX_DAYS} onClick={() => setOffset((o) => o + 1)}>{nextName}<ChevronRight size={16} aria-hidden="true" /></Button>
         </div>
       </div>
 
-      {state.status === 'loading' && <p className="text-sm text-un1t-muted">Loading the day…</p>}
+      {state.status === 'loading' && <p className="text-sm text-un1t-subtle">Loading the day…</p>}
       {state.status === 'error' && (
-        <p role="alert" className="rounded bg-amber-500/10 px-3 py-2 text-sm text-amber-700">
+        <NoteStrip>
           {state.code === 'occurrences' ? 'Couldn’t read the timetable for this day' : 'Couldn’t load the preview'}
-        </p>
+        </NoteStrip>
       )}
 
       {state.status === 'ready' && (
         <div className="space-y-2">
           <div className="flex gap-3">
-            <div className="w-28 shrink-0" />
-            <div className="relative h-4 flex-1 text-[10px] text-un1t-muted" aria-hidden="true">
+            <div className="w-20 shrink-0 sm:w-32" />
+            <div className="relative h-4 flex-1 text-xs tabular-nums text-un1t-subtle" aria-hidden="true">
               {TICK_HOURS.map((h) => {
                 const t = zonedWallClockToInstant(date, `${String(h).padStart(2, '0')}:00`, tz)
                 if (t == null) return null
-                return <span key={h} className="absolute -translate-x-1/2" style={{ left: `${((t - dayStart) / (dayEnd - dayStart)) * 100}%` }}>{String(h).padStart(2, '0')}</span>
+                return <span key={h} className={`absolute ${h === 0 ? '' : '-translate-x-1/2'} ${h % 6 ? 'max-sm:hidden' : ''}`} style={{ left: `${((t - dayStart) / (dayEnd - dayStart)) * 100}%` }}>{String(h).padStart(2, '0')}</span>
               })}
             </div>
           </div>
@@ -153,7 +154,7 @@ export default function ShellyDayPreview({ groups = [], tz }) {
               const p = placeBlock(c.starts_at, c.ends_at, dayStart, dayEnd)
               if (!p) return null
               const label = `${c.name ? `${c.name}, ` : ''}${timeLabelIn(c.starts_at, tz)}–${timeLabelIn(c.ends_at, tz)}`
-              return <div key={i} title={label} aria-label={`Class ${label}`} role="img" className="absolute inset-y-1 rounded-sm bg-blue-500/10 ring-1 ring-blue-500/40" style={{ left: `${p.left}%`, width: `${p.width}%` }} />
+              return <div key={i} title={label} aria-label={`Class ${label}`} role="img" className="absolute inset-y-1 rounded-sm bg-tone-neutral ring-1 ring-inset ring-un1t-muted" style={{ left: `${p.left}%`, width: `${p.width}%` }} />
             })}
           </Lane>
 
@@ -163,7 +164,7 @@ export default function ShellyDayPreview({ groups = [], tz }) {
                 const p = placeBlock(c.starts_at, c.ends_at, dayStart, dayEnd)
                 if (!p) return null
                 const label = `${c.name ? `${c.name}, ` : ''}${timeLabelIn(c.starts_at, tz)}–${timeLabelIn(c.ends_at, tz)}`
-                return <div key={i} title={label} aria-label={`Event ${label}`} role="img" className="absolute inset-y-1 rounded-sm bg-purple-500/10 ring-1 ring-purple-500/40" style={{ left: `${p.left}%`, width: `${p.width}%` }} />
+                return <div key={i} title={label} aria-label={`Event ${label}`} role="img" className="absolute inset-y-1 rounded-sm bg-tone-plum ring-1 ring-inset ring-tone-plum-ink/50" style={{ left: `${p.left}%`, width: `${p.width}%` }} />
               })}
             </Lane>
           )}
@@ -174,15 +175,15 @@ export default function ShellyDayPreview({ groups = [], tz }) {
                 const p = placeBlock(w.on_at, w.off_at, dayStart, dayEnd)
                 if (!p) return null
                 const label = `On ${timeLabelIn(w.on_at, tz)}–${timeLabelIn(w.off_at, tz)}`
-                return <div key={i} title={label} aria-label={`${g.name}: ${label}`} role="img" className="absolute inset-y-1 rounded-sm bg-green-500/10 ring-1 ring-green-600/60" style={{ left: `${p.left}%`, width: `${p.width}%` }} />
+                return <div key={i} title={label} aria-label={`${g.name}: ${label}`} role="img" className="absolute inset-y-1 rounded-sm bg-tone-mint ring-1 ring-inset ring-tone-mint-ink/60" style={{ left: `${p.left}%`, width: `${p.width}%` }} />
               })}
-              {neverAutomatic(g) && <span className="absolute inset-0 flex items-center pl-2 text-[10px] text-un1t-subtle">Never automatic</span>}
-              {!neverAutomatic(g) && overrideHidden(g) && <span className="absolute inset-0 flex items-center justify-end pr-2 text-[10px] text-amber-700">Manual override not shown</span>}
+              {neverAutomatic(g) && <span className="absolute inset-0 flex items-center pl-2 text-xs text-un1t-subtle">Never automatic</span>}
+              {!neverAutomatic(g) && overrideHidden(g) && <span className="absolute inset-0 flex items-center justify-end pr-2 text-xs text-tone-apricot-ink">Manual override not shown</span>}
             </Lane>
           ))}
 
           {classGroups.length > 0 && (
-            <p className="text-xs text-un1t-muted">{joinCaption}</p>
+            <p className="text-sm text-un1t-subtle">{joinCaption}</p>
           )}
         </div>
       )}

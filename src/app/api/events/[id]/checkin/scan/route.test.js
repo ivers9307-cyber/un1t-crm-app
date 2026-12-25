@@ -15,6 +15,7 @@ vi.mock('@/lib/event-checkin-tokens', async (importOriginal) => ({ ...(await imp
 const { getCurrentUser } = await import('@/lib/auth')
 const { createServerClient } = await import('@/lib/supabase')
 const { verifyCheckinToken } = await import('@/lib/event-checkin-tokens')
+const { emitEvent } = await import('@/lib/contact-events')
 const { POST } = await import('./route.js')
 
 const EV_B = 'e0000000-0000-4000-8000-0000000000b3'
@@ -86,11 +87,48 @@ describe('POST /api/events/[id]/checkin/scan', () => {
     expect(db.tables.race_checkins[0]).toMatchObject({ race_registration_id: REG_B, team_member_id: MEM_B, location_id: LOC_B })
   })
 
-  it('a failed insert is a 400 without the database text', async () => {
+  it('a failed insert is a 500 with fixed words, never the database text', async () => {
     getCurrentUser.mockResolvedValue(racesAt(true, true))
     db.errors.race_checkins = { insert: { message: 'secret db text' } }
     const res = await scan(EV_B)
-    expect(res.status).toBe(400)
-    expect(JSON.stringify(await res.json())).not.toContain('secret db text')
+    expect(res.status).toBe(500)
+    const body = await res.json()
+    expect(body).toEqual({ success: false, error: 'Could not check them in. Try again.' })
+    expect(JSON.stringify(body)).not.toContain('secret db text')
+    expect(emitEvent).not.toHaveBeenCalled()
+  })
+
+  it('a first scan answers as the tap route does: not a repeat, no earlier time, and one event', async () => {
+    getCurrentUser.mockResolvedValue(racesAt(true, true))
+    db.tables.team_members[0].email = 'runner.b@example.test'
+    const res = await scan(EV_B)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ success: true, data: {
+      checked_in: true, already_checked_in: false, checked_in_at: null, name: 'Runner B',
+      race_registration_id: REG_B, team_member_id: MEM_B,
+    } })
+    expect(emitEvent).toHaveBeenCalledTimes(1)
+    expect(emitEvent.mock.calls[0][0]).toMatchObject({
+      eventType: 'race.checked_in', contactEmail: 'runner.b@example.test', locationId: LOC_B,
+      sourceType: 'race_registration', sourceId: REG_B,
+      metadata: { event_id: EV_B, team_member_id: MEM_B, via: 'qr' },
+    })
+  })
+
+  it('a repeat scan says already checked in and when, writes nothing and records no second event', async () => {
+    getCurrentUser.mockResolvedValue(racesAt(true, true))
+    db.tables.team_members[0].email = 'runner.b@example.test'
+    expect((await (await scan(EV_B)).json()).data.already_checked_in).toBe(false)
+    expect(db.tables.race_checkins).toHaveLength(1)
+    db.tables.race_checkins[0].checked_in_at = '2026-12-20T09:15:00+00:00'
+    db.errors.race_checkins = { insert: { code: '23505', message: 'duplicate key value violates unique constraint' } }
+    const res = await scan(EV_B)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ success: true, data: {
+      checked_in: true, already_checked_in: true, checked_in_at: '2026-12-20T09:15:00+00:00', name: 'Runner B',
+      race_registration_id: REG_B, team_member_id: MEM_B,
+    } })
+    expect(db.tables.race_checkins).toHaveLength(1)
+    expect(emitEvent).toHaveBeenCalledTimes(1)
   })
 })

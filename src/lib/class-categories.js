@@ -38,7 +38,12 @@ export function mergeSeenWithMappings(seenNames = [], mappings = []) {
  * tiny, so the per-table 1000-row cap captures every name in practice.
  */
 export async function loadSeenClassCategories(db, locationId) {
-  const [{ data: hrRows }, { data: occRows }, { data: mappings }] = await Promise.all([
+  return (await readSeenClassCategories(db, locationId)).seen
+}
+
+/** The same, with the first read that failed: `seen` is then not the whole list. */
+export async function readSeenClassCategories(db, locationId) {
+  const [{ data: hrRows, error: hrError }, { data: occRows, error: occError }, { data: mappings, error: mapError }] = await Promise.all([
     db.from('heart_rate_sessions').select('class_name').eq('location_id', locationId).not('class_name', 'is', null).limit(1000), // eslint-disable-line guardrails/no-uncapped-supabase-limit -- distinct class names at a location; tiny set, 1000 captures every name (see fn doc)
     db.from('class_occurrences').select('name').eq('location_id', locationId).limit(1000), // eslint-disable-line guardrails/no-uncapped-supabase-limit -- distinct class names; tiny set, 1000 captures every name
     db.from('class_categories').select('class_name_normalized, category').eq('location_id', locationId),
@@ -47,5 +52,5 @@ export async function loadSeenClassCategories(db, locationId) {
     ...(hrRows || []).map((r) => r.class_name),
     ...(occRows || []).map((r) => r.name),
   ].filter(Boolean)
-  return mergeSeenWithMappings(seen, mappings || [])
+  return { seen: mergeSeenWithMappings(seen, mappings || []), error: hrError || occError || mapError || null }
 }

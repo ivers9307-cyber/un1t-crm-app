@@ -3,7 +3,7 @@
 // WAYSIN.4 — the studio's promos card (/settings/promos): rows with Live chips,
 // write buttons only with can_edit, a 409 has_claims disables Delete, the key
 // is sent only on create, the Glofox fields only at a Glofox studio.
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 
 import CorpPromosCard, { promoBodyFromForm, apiError } from './CorpPromosCard'
@@ -31,7 +31,6 @@ function serve({ canEdit = true, platform = 'un1t_online', deleteAnswer, saveAns
   })
 }
 
-beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true) })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 describe('CorpPromosCard', () => {
@@ -40,8 +39,8 @@ describe('CorpPromosCard', () => {
     render(<CorpPromosCard locationId="loc-h" />)
     expect(await screen.findByText('Corporate trial')).toBeTruthy()
     expect(screen.getByText('Old promo')).toBeTruthy()
-    expect(screen.getByText('Live').className).toContain('bg-green-500/10 text-green-700')
-    expect(screen.getByText('Off').className).toContain('text-gray-700')
+    expect(screen.getByText('Live').className).toContain('text-tone-mint-ink')
+    expect(screen.getByText('Off').className).not.toContain('text-tone-mint-ink')
     expect(screen.getByRole('button', { name: 'New promo' })).toBeTruthy()
     // Delete only on the switched-off row: a live promo must be switched off first.
     expect(screen.getAllByRole('button', { name: 'Delete' })).toHaveLength(1)
@@ -61,6 +60,7 @@ describe('CorpPromosCard', () => {
     render(<CorpPromosCard locationId="loc-h" />)
     await screen.findByText('Old promo')
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete promo' })) })
     expect(screen.getByRole('alert').textContent).toBe('Switch this promo off first.')
     expect(screen.getByText('Old promo')).toBeTruthy()
   })
@@ -110,6 +110,7 @@ describe('CorpPromosCard', () => {
     render(<CorpPromosCard locationId="loc-h" />)
     await screen.findByText('Corporate trial')
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete promo' })) })
     const btn = screen.getByRole('button', { name: 'Delete (has claims)' })
     expect(btn.matches(':disabled')).toBe(true)
     expect(screen.getByText('Old promo')).toBeTruthy()

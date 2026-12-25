@@ -16,8 +16,8 @@ import { sendStatusChip } from './send-status.js'
 describe('sendStatusChip (COMMSFIX.C.5)', () => {
   it('gives a failed send a RED chip, not the grey draft fallback', () => {
     const chip = sendStatusChip({ status: 'failed' })
-    expect(chip.className).toMatch(/rose/)
-    expect(chip.className).not.toBe(sendStatusChip({ status: 'draft' }).className)
+    expect(chip.tone).toBe('rose')
+    expect(chip.tone).not.toBe(sendStatusChip({ status: 'draft' }).tone)
   })
 
   it('carries last_error as the chip title so the operator learns why', () => {
@@ -31,22 +31,22 @@ describe('sendStatusChip (COMMSFIX.C.5)', () => {
     // that something is going wrong right now.
     const chip = sendStatusChip({ status: 'queued', last_error: 'postmark 500' })
     expect(chip.title).toBe('postmark 500')
-    expect(chip.className).toMatch(/amber/)
+    expect(chip.tone).toBe('apricot')
   })
 
   it('has no title at all for a healthy send', () => {
     expect(sendStatusChip({ status: 'sent' }).title).toBeUndefined()
-    expect(sendStatusChip({ status: 'sent' }).className).toMatch(/emerald/)
+    expect(sendStatusChip({ status: 'sent' }).tone).toBe('mint')
   })
 
   it('falls back to the draft style for an unknown status', () => {
-    expect(sendStatusChip({ status: 'weird' }).className)
-      .toBe(sendStatusChip({ status: 'draft' }).className)
+    expect(sendStatusChip({ status: 'weird' }).tone)
+      .toBe(sendStatusChip({ status: 'draft' }).tone)
   })
 
   it('keeps the existing statuses on their existing colours', () => {
-    expect(sendStatusChip({ status: 'scheduled' }).className).toMatch(/blue/)
-    expect(sendStatusChip({ status: 'sending' }).className).toMatch(/amber/)
-    expect(sendStatusChip({ status: 'cancelled' }).className).toMatch(/rose/)
+    expect(sendStatusChip({ status: 'scheduled' }).tone).toBe('plum')
+    expect(sendStatusChip({ status: 'sending' }).tone).toBe('apricot')
+    expect(sendStatusChip({ status: 'cancelled' }).tone).toBe('rose')
   })
 })

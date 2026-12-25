@@ -39,6 +39,11 @@ import { getLocationBranding } from '@/lib/location-branding'
 // (RaceSignupWidget) — only a literal #rrggbb can ever reach an inline style.
 const HEX_RE = /^#[0-9a-fA-F]{6}$/
 
+// {{manage_url}}, with or without inner spaces: one pattern for the sender
+// (applyEventMergeTags) and for confirmationEmailHasManageLink.
+const MANAGE_URL_TAG = /\{\{\s*manage_url\s*\}\}/
+const MANAGE_URL_TAG_ALL = /\{\{\s*manage_url\s*\}\}/g
+
 /**
  * HTML-escape a scalar for safe interpolation. Identical to the local escapers
  * the two senders previously carried (kept here as the single copy).
@@ -80,7 +85,9 @@ export function applyEventMergeTags(text, contact, extras = {}) {
   out = out.replaceAll('{{pay_url}}', extras.pay_url || '')
   // EVENT-MOVE.6 — the confirmation and moved emails set it: the signed link
   // to the entry's own page ("Change your date").
-  out = out.replaceAll('{{manage_url}}', extras.manage_url || '')
+  // Inner spaces are accepted (`{{ manage_url }}`): confirmationEmailHasManageLink
+  // answers by the same pattern, so the page never promises a link the email dropped.
+  out = out.replace(MANAGE_URL_TAG_ALL, () => extras.manage_url || '')
   // EVENT-WAITLIST.1 — set by the waitlist offer email (waitlist_email_*):
   // the link to the event page that books the freed place.
   out = out.replaceAll('{{claim_url}}', extras.claim_url || '')
@@ -359,4 +366,22 @@ export async function resolveEventBrand(db, defaults, locationId) {
   if (!db || !locationId) return ''
   const { companyName } = await getLocationBranding(db, locationId)
   return companyName || ''
+}
+
+/**
+ * EVENTCONFIRM.1 — does this event's confirmation email carry the "manage
+ * your booking" link (/event/entry/<token>)? The built-in email always does
+ * (manageLineHtml in race-confirmations.js). An operator's own "what's next"
+ * copy replaces that line, so it does only when the copy uses {{manage_url}}
+ * (inner spaces allowed, as the sender allows them);
+ * a whole custom template is not read here, so the answer is then no and the
+ * confirmed page promises nothing about a link. Pure.
+ * @param {{ confirmation_email_template_id?: string|null, confirmation_email_intro?: string|null }|null|undefined} race
+ * @returns {boolean}
+ */
+export function confirmationEmailHasManageLink(race) {
+  if (!race) return false
+  if (race.confirmation_email_template_id) return false
+  const intro = typeof race.confirmation_email_intro === 'string' ? race.confirmation_email_intro.trim() : ''
+  return !intro || MANAGE_URL_TAG.test(intro)
 }

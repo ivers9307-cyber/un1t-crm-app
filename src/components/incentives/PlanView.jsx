@@ -10,6 +10,8 @@ import DebtPanel from './DebtPanel'
 import EnterFigures from './EnterFigures'
 import PayDue from './PayDue'
 import { CalendarClock, CalendarX2 } from 'lucide-react'
+import NoteStrip from '@/components/NoteStrip'
+import { Tag } from '@/components/ui'
 import { planState } from '@/lib/incentive-periods'
 import { dayLabel } from './format'
 
@@ -48,33 +50,24 @@ export default function PlanView({ detail, studios, canManage = false, names = {
   const unreadable = detail.inputs_unreadable === true
   const state = planStateWords(plan, today)
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-semibold text-un1t-text">
-          {person?.name ? `${person.name}’s plan` : 'Plan'}
-          <span className="ml-2 text-sm font-normal text-un1t-subtle">{plan.role_label}</span>
-        </h2>
-        <p className="text-sm text-un1t-subtle">
-          {month ? `${month} · month to date (provisional)` : 'Month to date (provisional)'}
+    <div className="space-y-8">
+      <div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 className="text-xl font-bold text-un1t-text green:text-[22px]">{person?.name ? `${person.name}’s plan` : 'Plan'}</h2>
+          {state && <Tag icon={state.Icon}>{state.words}</Tag>}
+        </div>
+        <p className="mt-0.5 text-sm text-un1t-subtle green:text-[15px]">
+          {plan.role_label ? `${plan.role_label}. ` : ''}{month ? `${month}, month to date (provisional)` : 'Month to date (provisional)'}
         </p>
-        {state && (
-          <p className="inline-flex items-center gap-1 rounded-full bg-gray-500/10 px-2 py-0.5 text-xs font-medium text-gray-700">
-            <state.Icon className="h-3.5 w-3.5" aria-hidden="true" />
-            {state.words}
-          </p>
+        {unknownCount > 0 && (
+          <NoteStrip tone="apricot" className="mt-4">Some figures could not be read just now. They show as “Not tracked yet”, never as zero.</NoteStrip>
+        )}
+        {unreadable && (
+          <NoteStrip tone="apricot" className="mt-4">
+            The figures typed in (sign-offs, scores, the profit check{terms.base_rise ? ', the base rise' : ''}) could not be read just now. Anything that depends on them shows as not known, never as zero.
+          </NoteStrip>
         )}
       </div>
-
-      {unknownCount > 0 && (
-        <p role="note" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700">
-          <span aria-hidden="true">⚠ </span>Some figures could not be read just now. They show as “Not tracked yet”, never as zero.
-        </p>
-      )}
-      {unreadable && (
-        <p role="note" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700">
-          <span aria-hidden="true">⚠ </span>The figures typed in (sign-offs, scores, the profit check{terms.base_rise ? ', the base rise' : ''}) could not be read just now. Anything that depends on them shows as not known, never as zero.
-        </p>
-      )}
 
       <PlanSummary terms={terms} paidTier={paidTier} pay={pay} bonusSoFar={detail.bonus_so_far} nextTier={nextTier} inputsUnreadable={unreadable} />
       <TierLadder terms={terms} studios={studios} counts={measures?.byLocation ?? {}} paidTier={paidTier} />

@@ -20,8 +20,8 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertCircle } from 'lucide-react'
 import { Button, Field } from '@/components/ui'
+import { FIELD, Notice, PANEL, TOUCH } from '@/components/contact/profile-ui'
 import { todayStrIn, dayStrIn, DEFAULT_TZ } from '@shared/zoned-time'
 
 // timestamptz → "YYYY-MM-DD" for a <input type="date"> default. A new
@@ -97,12 +97,9 @@ export default function ConsultationForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-md border border-un1t-border bg-un1t-bg/50 p-3">
+    <form onSubmit={submit} className={`space-y-3 ${PANEL}`}>
       {error && (
-        <p className="text-xs text-red-700 flex items-center gap-1">
-          <AlertCircle size={12} className="shrink-0" />
-          {error}
-        </p>
+        <Notice>{error}</Notice>
       )}
 
       <div className="grid grid-cols-2 gap-2">
@@ -113,7 +110,7 @@ export default function ConsultationForm({
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text"
+              className={FIELD}
             />
           )}
         </Field>
@@ -123,7 +120,7 @@ export default function ConsultationForm({
               {...p}
               value={coachId}
               onChange={(e) => setCoachId(e.target.value)}
-              className="w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text"
+              className={FIELD}
             >
               <option value="">Unassigned</option>
               {coaches.map((c) => (
@@ -142,7 +139,7 @@ export default function ConsultationForm({
             onChange={(e) => setNotes(e.target.value)}
             rows={4}
             placeholder="What was discussed, agreed actions, observations…"
-            className="w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text"
+            className={FIELD}
           />
         )}
       </Field>
@@ -155,14 +152,14 @@ export default function ConsultationForm({
             onChange={(e) => setMemberFeedback(e.target.value)}
             rows={3}
             placeholder="A short note your member sees in the app — wins, focus for next time…"
-            className="w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text"
+            className={FIELD}
           />
         )}
       </Field>
 
       <div className="flex items-center gap-2">
-        <Button type="submit" size="sm" loading={busy}>{isEdit ? 'Save' : 'Save consultation'}</Button>
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onCancel?.()}>Cancel</Button>
+        <Button type="submit" size="sm" className={TOUCH} loading={busy}>{isEdit ? 'Save' : 'Save consultation'}</Button>
+        <Button type="button" variant="ghost" size="sm" className={TOUCH} disabled={busy} onClick={() => onCancel?.()}>Cancel</Button>
       </div>
     </form>
   )

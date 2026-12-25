@@ -11,8 +11,8 @@ import { ADMIN_ROLES } from '@/lib/schemas'
 import { HIRE_FEE_REFUND_ROLES } from '@/lib/host-hire-fee-staff'
 import { isActiveOrgAdmin } from '@/lib/org-admin'
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
-import { ChevronLeft } from 'lucide-react'
+import BackLink from '@/components/BackLink'
+import { PAGE } from '@/components/settings/SettingsPage'
 import HostDetail from '@/components/settings/HostDetail'
 import { createServerClient } from '@/lib/supabase'
 import { getLocationBranding } from '@/lib/location-branding'
@@ -30,13 +30,8 @@ export default async function HostDetailPage(props) {
   const { companyName: brand } = await getLocationBranding(createServerClient(), user.activeLocation?.id)
 
   return (
-    <div className="p-8 max-w-3xl">
-      <Link
-        href="/settings/hosts"
-        className="inline-flex items-center gap-1 text-xs text-un1t-subtle hover:text-un1t-text mb-3"
-      >
-        <ChevronLeft size={14} /> Event hosts
-      </Link>
+    <div className={`${PAGE} max-w-[824px]`}>
+      <BackLink href="/settings/hosts">Event hosts</BackLink>
       {/* C18 ORGROLE.1 — the Postmark back-fill shows only to an organisation
           admin (its route's rule). */}
       {/* HIREFEE.1 — Refund on a venue hire fee: owners and masters, as for an

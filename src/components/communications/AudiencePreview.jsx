@@ -21,6 +21,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, Loader2, AlertTriangle, Users } from 'lucide-react'
+import { Tag } from '@/components/ui'
 
 const PAGE_SIZE = 50
 
@@ -92,35 +93,36 @@ export default function AudiencePreview({
         type="button"
         onClick={toggle}
         disabled={disabled}
-        className="flex items-center gap-1 text-xs text-un1t-subtle hover:text-un1t-text transition-colors disabled:opacity-50"
+        aria-expanded={open}
+        className="flex items-center gap-1 text-sm font-medium text-un1t-accent hover:underline disabled:opacity-50 max-md:min-h-[44px]"
       >
         {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         {open ? 'Hide who matches' : 'Show who matches'}
       </button>
 
       {open && (
-        <div className="mt-2 rounded-lg border border-un1t-border bg-un1t-surface p-3">
+        <div className="mt-2 rounded-xl border border-un1t-border bg-un1t-bg p-3 green:rounded-[14px]">
           {state === 'loading' && (
-            <p className="flex items-center gap-1.5 text-xs text-un1t-subtle">
+            <p className="flex items-center gap-1.5 text-sm text-un1t-subtle">
               <Loader2 size={12} className="animate-spin" /> loading…
             </p>
           )}
 
           {state === 'error' && (
-            <p className="flex items-start gap-1.5 text-xs text-rose-700">
+            <p className="flex items-start gap-1.5 text-sm text-un1t-danger">
               <AlertTriangle size={13} className="mt-0.5 shrink-0" />{error}
             </p>
           )}
 
           {state === 'ready' && total === 0 && (
-            <p className="flex items-center gap-1.5 text-xs text-un1t-subtle">
+            <p className="flex items-center gap-1.5 text-sm text-un1t-subtle">
               <Users size={12} /> Nobody matches this audience yet.
             </p>
           )}
 
           {state === 'ready' && total > 0 && (
             <>
-              <p className="text-xs text-un1t-subtle mb-2">
+              <p className="text-sm text-un1t-subtle mb-2">
                 {matching
                   // SEQEXIT.1 — no send exists here, so there is nobody who
                   // "would receive it"; only people who currently match.
@@ -130,33 +132,31 @@ export default function AudiencePreview({
 
               <ul className="divide-y divide-un1t-border/60">
                 {page.rows.map(r => (
-                  <li key={r.id} className="flex items-center gap-2 py-1.5 text-xs">
-                    <span className="text-un1t-text font-medium truncate">{r.name}</span>
-                    <span className="text-un1t-muted font-mono truncate">{r.identifier || '—'}</span>
+                  <li key={r.id} className="flex items-center gap-2 py-2 text-sm">
+                    <span className="min-w-0 truncate font-medium text-un1t-text">{r.name}</span>
+                    <span className="min-w-0 truncate text-un1t-subtle">{r.identifier || '—'}</span>
                     {r.stage && (
-                      <span className="ml-auto shrink-0 rounded-full bg-slate-500/10 px-2 py-0.5 text-[11px] text-slate-700">
-                        {r.stage.replace(/_/g, ' ')}
-                      </span>
+                      <Tag className="ml-auto shrink-0">{r.stage.replace(/_/g, ' ')}</Tag>
                     )}
                   </li>
                 ))}
               </ul>
 
-              <div className="mt-2 flex items-center gap-2 text-[11px] text-un1t-subtle">
+              <div className="mt-2 flex items-center gap-2 text-sm text-un1t-subtle">
                 <span>Showing {shownFrom.toLocaleString()}–{shownTo.toLocaleString()} of {total.toLocaleString()}</span>
                 <span className="ml-auto flex items-center gap-1.5">
                   {hasPrev && (
                     <button type="button" onClick={() => go(Math.max(offset - PAGE_SIZE, 0))}
-                      className="underline hover:text-un1t-text">Previous</button>
+                      className="underline hover:text-un1t-text max-md:min-h-[44px] max-md:px-1">Previous</button>
                   )}
                   {hasNext && (
                     <button type="button" onClick={() => go(offset + PAGE_SIZE)}
-                      className="underline hover:text-un1t-text">Next</button>
+                      className="underline hover:text-un1t-text max-md:min-h-[44px] max-md:px-1">Next</button>
                   )}
                 </span>
               </div>
 
-              <p className="mt-2 text-[11px] text-un1t-muted">
+              <p className="mt-2 text-xs text-un1t-subtle">
                 Contact details are masked — this is a check on the audience, not a list to take away.
               </p>
             </>

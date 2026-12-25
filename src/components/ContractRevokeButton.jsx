@@ -1,7 +1,7 @@
 'use client'
 
 // Master/owner-side "Revoke" affordance on the contract detail
-// page. Inline confirmation captures the reason then POSTs to
+// page. A window asks for the reason, then POSTs to
 // /api/contracts/[id]/revoke. Recipient gets an email about the
 // withdrawal automatically.
 //
@@ -14,6 +14,10 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Button, Field, Modal } from '@/components/ui'
+import { INPUT } from './field-classes'
+import { CARD_NOTE } from './approvals/card-styles'
+import { TOUCH } from './contracts/look'
 
 export default function ContractRevokeButton({ contractId, reissueAfter, label = 'Revoke' }) {
   const router = useRouter()
@@ -22,14 +26,11 @@ export default function ContractRevokeButton({ contractId, reissueAfter, label =
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
 
-  if (!confirming) {
-    return (
-      <button
-        type="button"
-        onClick={() => setConfirming(true)}
-        className="text-xs px-3 py-1.5 rounded-md border border-red-500/40 text-red-700 hover:bg-red-500/10"
-      >{label}</button>
-    )
+  function close() {
+    if (busy) return
+    setConfirming(false)
+    setReason('')
+    setError(null)
   }
 
   async function handleRevoke() {
@@ -59,26 +60,33 @@ export default function ContractRevokeButton({ contractId, reissueAfter, label =
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 bg-red-500/5 border border-red-500/30 rounded-md px-3 py-2">
-      <input
-        type="text"
-        value={reason}
-        onChange={e => setReason(e.target.value)}
-        placeholder="Reason (required)"
-        className="flex-1 min-w-[180px] bg-un1t-bg border border-un1t-border rounded px-2 py-1 text-xs"
-      />
-      <button
-        type="button"
-        onClick={() => { setConfirming(false); setReason(''); setError(null) }}
-        className="text-xs px-2 py-1 rounded text-un1t-subtle"
-      >Cancel</button>
-      <button
-        type="button"
-        onClick={handleRevoke}
-        disabled={busy}
-        className="text-xs bg-red-600 text-white px-3 py-1 rounded font-medium disabled:opacity-50"
-      >{busy ? 'Revoking…' : reissueAfter ? 'Revoke & re-issue' : 'Confirm revoke'}</button>
-      {error && <span className="text-xs text-red-700 w-full">{error}</span>}
-    </div>
+    <>
+      <Button size="sm" variant="secondary" className={`!text-un1t-danger ${TOUCH}`} onClick={() => setConfirming(true)}>{label}</Button>
+      <Modal
+        open={confirming}
+        onClose={close}
+        title={reissueAfter ? 'Revoke this contract and issue it again?' : 'Revoke this contract?'}
+        dismissOnBackdrop={!reason.trim()}
+        footer={(
+          <>
+            <Button variant="secondary" disabled={busy} onClick={close}>Cancel</Button>
+            <Button variant="danger" disabled={busy} onClick={handleRevoke}>
+              {busy ? 'Revoking…' : reissueAfter ? 'Revoke & re-issue' : 'Revoke contract'}
+            </Button>
+          </>
+        )}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-un1t-subtle">
+            The recipient is told by email that it was withdrawn, with your reason.
+            {reissueAfter && ' You then start a new contract with the same details filled in.'}
+          </p>
+          <Field id={`revoke-reason-${reissueAfter ? 'reissue' : 'only'}`} label="Reason" required>
+            {(p) => <input {...p} type="text" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required)" className={`w-full ${INPUT}`} />}
+          </Field>
+          {error && <p role="alert" className={CARD_NOTE.bad}>{error}</p>}
+        </div>
+      </Modal>
+    </>
   )
 }

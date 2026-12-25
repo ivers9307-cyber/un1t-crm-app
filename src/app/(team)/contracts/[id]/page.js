@@ -20,17 +20,14 @@ import ContractDraftActions from '@/components/ContractDraftActions'
 import ContractPdfGenerateButton from '@/components/ContractPdfGenerateButton'
 import { contractZone, contractStamp, contractSignedStamp } from '@/lib/contract-display-time'
 import { viewerZoneOf } from '@/lib/display-zone'
+import { logError } from '@/lib/log'
+import { PageHeader, Tag, buttonClasses } from '@/components/ui'
+import BackLink from '@/components/BackLink'
+import LoadProblem from '@/components/LoadProblem'
+import { CARD_NOTE } from '@/components/approvals/card-styles'
+import { ISSUER_STATUS, TOUCH } from '@/components/contracts/look'
 
 export const dynamic = 'force-dynamic'
-
-const STATUS_BADGE = {
-  issued:   { label: 'Sent · awaiting signature', class: 'bg-blue-500/15 text-blue-700' },
-  viewed:   { label: 'Viewed · awaiting signature', class: 'bg-amber-500/15 text-amber-700' },
-  signed:   { label: 'Signed', class: 'bg-emerald-500/15 text-emerald-700' },
-  declined: { label: 'Declined', class: 'bg-red-500/15 text-red-700' },
-  revoked:  { label: 'Revoked', class: 'bg-gray-500/15 text-gray-600' },
-  draft:    { label: 'Draft', class: 'bg-purple-500/15 text-purple-700' },
-}
 
 export default async function ContractDetailAdmin(props) {
   const params = await props.params;
@@ -59,7 +56,18 @@ export default async function ContractDetailAdmin(props) {
     `)
     .eq('id', params.id)
   if (!user.isMaster) q = q.eq('organization_id', orgId)
-  const { data: c } = await q.maybeSingle()
+  const { data: c, error } = await q.maybeSingle()
+  // A malformed id (22P02) can match nothing, so it stays "not found"; any
+  // other failed read says so.
+  if (error && error.code !== '22P02') {
+    logError('contracts', 'contract read failed', { id: params.id, err: error.message })
+    return (
+      <div className="max-w-3xl px-4 py-5 md:px-8">
+        <BackLink href="/contracts">Contracts</BackLink>
+        <LoadProblem title="This contract did not load" />
+      </div>
+    )
+  }
   if (!c) notFound()
   // TZ.16 (D3 = A) — the contract's studio zone; the abbreviation follows only
   // when it differs from the viewer's active studio (Dublin on Dublin: no change).
@@ -76,7 +84,7 @@ export default async function ContractDetailAdmin(props) {
   // disagree about who the document is with.
   const entityLabel = contractCountersignatureLabel(c)
 
-  const badge = STATUS_BADGE[c.status] || { label: c.status, class: 'bg-un1t-border text-un1t-subtle' }
+  const status = ISSUER_STATUS[c.status] || { long: c.status, tone: 'neutral' }
   // Both actions share the same gate (issued/viewed + owner/master) —
   // resend is the notification-replay twin of revoke, so it stays
   // owner/master-only rather than following the grantable read
@@ -91,57 +99,48 @@ export default async function ContractDetailAdmin(props) {
   const { canRevoke, canResend, canManageDraft, canDownloadPdf, canReissue, pdfMissing, canGeneratePdf } = contractDetailActions(user, c)
 
   return (
-    <div className="p-6 md:p-8 max-w-3xl print:p-0 print:max-w-none">
+    <div className="max-w-3xl px-4 py-5 md:px-8 print:p-0 print:max-w-none">
       <ContractIssueWarningBanner contractId={c.id} />
-      <div className="print:hidden">
-        <Link href="/contracts" className="text-xs text-un1t-subtle hover:text-un1t-text">
-          ← Contracts
-        </Link>
-        <div className="flex items-start justify-between gap-3 mt-1 mb-4">
-          <div>
-            <h2 className="text-2xl font-bold">{c.template?.name || 'Contract'}</h2>
-            <p className="text-xs text-un1t-subtle">v{c.template?.version} · issued {fmtDate(c.issued_at)}</p>
-          </div>
-          <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full ${badge.class}`}>
-            {badge.label}
-          </span>
-        </div>
-      </div>
+      <BackLink href="/contracts">Contracts</BackLink>
+      <PageHeader
+        className="print:hidden"
+        title={c.template?.name || 'Contract'}
+        context={<>v{c.template?.version} · issued {fmtDate(c.issued_at)}</>}
+        action={<Tag tone={status.tone}>{status.long}</Tag>}
+      />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 print:hidden">
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-          <p className="text-xs text-un1t-subtle mb-1">Recipient</p>
-          <p className="font-medium text-un1t-text">{c.profile?.full_name}</p>
-          <p className="text-[11px] text-un1t-subtle">{c.profile?.email}</p>
-          <p className="text-[11px] text-un1t-muted mt-1">{c.profile?.employment_type} · {c.profile?.role}</p>
+      <dl className="mb-6 grid gap-4 border-y border-un1t-border py-4 text-sm sm:grid-cols-2 print:hidden">
+        <div className="min-w-0">
+          <dt className="text-un1t-subtle">Recipient</dt>
+          <dd className="break-words text-base font-semibold text-un1t-text">{c.profile?.full_name}</dd>
+          <dd className="break-words text-un1t-subtle">{c.profile?.email}</dd>
+          <dd className="text-un1t-subtle">{c.profile?.employment_type} · {c.profile?.role}</dd>
         </div>
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-          <p className="text-xs text-un1t-subtle mb-1">Issued by</p>
-          <p className="font-medium text-un1t-text">{c.issuer?.full_name}</p>
-          <p className="text-[11px] text-un1t-subtle">{c.issuer?.email}</p>
+        <div className="min-w-0">
+          <dt className="text-un1t-subtle">Issued by</dt>
+          <dd className="break-words text-base font-semibold text-un1t-text">{c.issuer?.full_name}</dd>
+          <dd className="break-words text-un1t-subtle">{c.issuer?.email}</dd>
         </div>
-      </div>
+      </dl>
 
       {c.status === 'draft' && (
-        <div className="bg-purple-500/10 border border-purple-500/30 rounded-lg p-4 mb-4 print:hidden">
-          <p className="text-sm font-semibold text-purple-700">Draft. The recipient has not been notified yet.</p>
-        </div>
+        <p className={`mb-4 print:hidden ${CARD_NOTE.neutral}`}>Draft. The recipient has not been notified yet.</p>
       )}
       {c.status === 'declined' && (
-        <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-4 mb-4 print:hidden">
-          <p className="text-xs font-semibold text-red-700">Declined {fmtDate(c.declined_at)}</p>
-          {c.declined_reason && <p className="text-sm text-red-700 mt-1">{c.declined_reason}</p>}
+        <div className={`mb-4 print:hidden ${CARD_NOTE.bad}`}>
+          <p className="font-semibold">Declined {fmtDate(c.declined_at)}</p>
+          {c.declined_reason && <p className="mt-1 break-words">{c.declined_reason}</p>}
         </div>
       )}
       {c.status === 'revoked' && (
-        <div className="bg-gray-500/10 border border-gray-500/30 rounded-lg p-4 mb-4 print:hidden">
-          <p className="text-xs font-semibold text-un1t-subtle">Revoked {fmtDate(c.revoked_at)}</p>
-          {c.revoked_reason && <p className="text-sm text-un1t-subtle mt-1">{c.revoked_reason}</p>}
+        <div className={`mb-4 print:hidden ${CARD_NOTE.neutral}`}>
+          <p className="font-semibold">Revoked {fmtDate(c.revoked_at)}</p>
+          {c.revoked_reason && <p className="mt-1 break-words">{c.revoked_reason}</p>}
         </div>
       )}
 
       {/* Print-friendly contract body */}
-      <article className="bg-white text-gray-900 rounded-lg p-6 md:p-8 mb-6 print:rounded-none print:p-0 print:bg-white">
+      <article className="bg-white text-gray-900 rounded-lg border border-un1t-border p-6 md:p-8 mb-6 print:rounded-none print:border-0 print:p-0 print:bg-white">
         <ContractBody markdown={c.body_rendered} />
 
         {/* Dual signature block */}
@@ -164,8 +163,8 @@ export default async function ContractDetailAdmin(props) {
             />
           ) : (
             <div>
-              <p className="text-[10px] uppercase tracking-wider text-gray-500">Employee / Contractor</p>
-              <p className="mt-2 italic text-gray-400 text-sm">Awaiting signature</p>
+              <p className="text-xs text-gray-600">Employee / Contractor</p>
+              <p className="mt-2 italic text-gray-600 text-sm">Awaiting signature</p>
             </div>
           )}
         </div>
@@ -179,7 +178,7 @@ export default async function ContractDetailAdmin(props) {
         {canDownloadPdf && (
           <a
             href={`/api/contracts/${c.id}/pdf`}
-            className="text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text"
+            className={buttonClasses({ variant: 'secondary', size: 'sm', className: TOUCH })}
           >Download PDF</a>
         )}
         {pdfMissing && <ContractPdfGenerateButton contractId={c.id} canGenerate={canGeneratePdf} />}
@@ -194,7 +193,7 @@ export default async function ContractDetailAdmin(props) {
         {canReissue && (
           <Link
             href={`/contracts/issue?from=${c.id}`}
-            className="text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text"
+            className={buttonClasses({ variant: 'secondary', size: 'sm', className: TOUCH })}
           >Re-issue</Link>
         )}
       </div>
@@ -211,11 +210,11 @@ export default async function ContractDetailAdmin(props) {
 function SignatureBlock({ label, name, timestamp, ip, zone, viewerZone }) {
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-wider text-gray-500">{label}</p>
+      <p className="text-xs text-gray-600">{label}</p>
       <p className="mt-2 font-serif text-2xl italic" style={{ fontFamily: 'Georgia, serif' }}>
         {name || ''}
       </p>
-      <p className="text-[10px] text-gray-500 mt-1">
+      <p className="text-xs text-gray-600 mt-1">
         Signed {contractSignedStamp(timestamp, zone, viewerZone)}
         {ip ? ` · ${ip}` : ''}
       </p>

@@ -635,12 +635,23 @@ describe('ShellyDevicesClient — groups first, then "Not in a group"', () => {
     })
     render(<ShellyDevicesClient locationName="Stillorgan" locationTz="Europe/Dublin" glofoxConnected canManageConnection />)
     await waitFor(() => expect(screen.getByRole('button', { name: /^Studio lights: / })).toBeTruthy())
-    const card = screen.getByRole('button', { name: 'Rename Studio lights' }).closest('.space-y-3')
+    const card = screen.getByRole('button', { name: 'Rename Studio lights' }).closest('.space-y-4')
     fireEvent.click(within(card).getByRole('button', { name: 'Delete group' }))
     fireEvent.click(within(card).getAllByRole('button', { name: 'Delete group' }).at(-1))
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Studio lights: / })).toBeNull())
     const groupsRegion = screen.getByRole('region', { name: 'Groups' })
     expect(within(groupsRegion).getByRole('status').textContent).toBe(message)
+  })
+
+  it('lists that could not be read say so, never "No groups yet" or "No devices adopted yet"', async () => {
+    page({ groups: [] })
+    const base = global.fetch
+    global.fetch = vi.fn(async (url, init) => (['/api/shelly/groups', '/api/shelly/devices'].includes(String(url)) ? json(500, { success: false, error: 'down' }) : base(url, init)))
+    render(<ShellyDevicesClient locationName="Stillorgan" locationTz="Europe/Dublin" glofoxConnected canManageConnection />)
+    expect(await screen.findByText(/couldn.t load your groups/)).toBeTruthy()
+    expect(screen.getByText(/couldn.t load this studio.s plugs/)).toBeTruthy()
+    expect(screen.queryByText(/^No groups yet/)).toBeNull()
+    expect(screen.queryByText(/^No devices adopted yet/)).toBeNull()
   })
 
   it('a taken name keeps the form open and says so', async () => {

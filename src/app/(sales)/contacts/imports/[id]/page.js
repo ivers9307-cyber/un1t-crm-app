@@ -7,6 +7,8 @@
 import Link from 'next/link'
 import { redirect, notFound } from 'next/navigation'
 import { ArrowLeft, Download } from 'lucide-react'
+import { Button, PageHeader, Stat, Table, Tag } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser, assertLocationAccess, hasRoleAtAnyLocation, hasRoleAtLocation } from '@/lib/auth'
 import { MANAGER_ROLES } from '@/lib/schemas'
@@ -16,13 +18,36 @@ import { isLedgerIncomplete } from '@/lib/contact-import-runner'
 
 export const dynamic = 'force-dynamic'
 
-const ACTION_BADGE = {
-  created:     'bg-emerald-500/20 text-emerald-700',
-  updated:     'bg-blue-500/20 text-blue-700',
-  skipped:     'bg-amber-500/20 text-amber-700',
-  errored:     'bg-red-500/20 text-red-700',
-  rolled_back: 'bg-un1t-border/30 text-un1t-subtle',
+const ACTION_TONES = { created: 'mint', updated: 'plum', skipped: 'apricot', errored: 'rose', rolled_back: 'neutral' }
+
+const emailOf = (r) => r.raw_row?.email || r.raw_row?.Email || '—'
+
+function actionTag(r) {
+  return <Tag tone={ACTION_TONES[r.action]} className="!inline-block first-letter:uppercase">{r.action.replace('_', ' ')}</Tag>
 }
+
+function emailLink(r) {
+  return r.contact_id
+    ? <Link href={`/contacts/${r.contact_id}`} className="font-medium hover:underline">{emailOf(r)}</Link>
+    : emailOf(r)
+}
+
+const COLUMNS = [
+  { key: 'n', header: '#', accessor: 'row_number', className: 'w-12 tabular-nums !text-un1t-subtle' },
+  {
+    key: 'action',
+    header: 'Action',
+    className: 'w-28',
+    render: (r) => actionTag(r),
+  },
+  {
+    key: 'email',
+    header: 'Email',
+    className: 'break-all',
+    render: (r) => emailLink(r),
+  },
+  { key: 'detail', header: 'Detail', render: (r) => r.error_message || '', className: '!text-un1t-subtle' },
+]
 
 export default async function ImportDetailPage(props) {
   const params = await props.params;
@@ -74,114 +99,76 @@ export default async function ImportDetailPage(props) {
   const hasFailedRows = (batch.errored_count + batch.skipped_count) > 0
 
   return (
-    <div className="p-6 max-w-5xl">
-      <Link href="/contacts/imports" className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text mb-4">
-        <ArrowLeft size={14} /> Import history
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <Link href="/contacts/imports" className={`${TEXT_LINK} mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm md:min-h-0`}>
+        <ArrowLeft size={16} aria-hidden="true" /> Import history
       </Link>
 
-      <header className="flex items-start justify-between mb-6 gap-4">
-        <div className="min-w-0">
-          <h2 className="text-2xl font-bold truncate">{batch.source_filename || 'Untitled import'}</h2>
-          <p className="text-sm text-un1t-subtle mt-1">
+      <PageHeader
+        title={<span className="break-words">{batch.source_filename || 'Untitled import'}</span>}
+        context={(
+          <>
             {new Date(batch.created_at).toLocaleString('en-IE')} · by {batch.actor?.full_name || batch.actor?.email || 'unknown'}
             {batch.batch_tag && (
               <> · tag <strong className="text-un1t-text">{batch.batch_tag}</strong></>
             )}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {hasFailedRows && (
-            <a
-              href={`/api/contacts/imports/${batch.id}/error-csv`}
-              className="inline-flex items-center gap-1.5 border border-un1t-border text-un1t-subtle text-xs font-medium px-3 py-1.5 rounded-md hover:text-un1t-text"
-            >
-              <Download size={12} /> Error rows
-            </a>
-          )}
-          {canRollback && <ImportRollbackButton importId={batch.id} />}
-        </div>
-      </header>
+          </>
+        )}
+        action={(
+          <div className="flex flex-wrap items-center gap-2">
+            {hasFailedRows && (
+              <Button as="a" variant="secondary" icon={Download} href={`/api/contacts/imports/${batch.id}/error-csv`}>Error rows</Button>
+            )}
+            {canRollback && <ImportRollbackButton importId={batch.id} />}
+          </div>
+        )}
+      />
 
-      <div className="grid grid-cols-5 gap-2 mb-6">
-        <Stat label="Total" value={batch.total_rows} tone="muted" />
-        <Stat label="Created" value={batch.created_count} tone="emerald" />
-        <Stat label="Updated" value={batch.updated_count} tone="blue" />
-        <Stat label="Skipped" value={batch.skipped_count} tone="amber" />
-        <Stat label="Errored" value={batch.errored_count} tone="red" />
+      <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-5">
+        <Stat label="Total" value={batch.total_rows} />
+        <Stat label="Created" value={batch.created_count} />
+        <Stat label="Updated" value={batch.updated_count} />
+        <Stat label="Skipped" value={batch.skipped_count} />
+        <Stat label="Errored" value={batch.errored_count} danger={batch.errored_count > 0} />
       </div>
 
       {ledgerIncomplete && (
-        <div className="bg-red-500/10 border border-red-500/30 rounded-md p-3 mb-6 text-sm text-red-700">
+        <div className="mb-6 rounded-lg bg-tone-rose p-3 text-sm text-tone-rose-ink">
           Part of this import&rsquo;s rollback history was not saved when it ran. A rollback will delete the contacts it created,
           but cannot restore every contact it updated.
         </div>
       )}
 
       {rollbackUnfinished && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-md p-3 mb-6 text-sm text-amber-700">
+        <div className="mb-6 rounded-lg bg-tone-apricot p-3 text-sm text-tone-apricot-ink">
           A rollback of this import did not finish. Rows still shown as created or updated were not reversed;
           run the rollback again to retry just those rows.
         </div>
       )}
 
       {batch.status === 'rolled_back' && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-md p-3 mb-6 text-sm text-amber-700">
+        <div className="mb-6 rounded-lg bg-tone-apricot p-3 text-sm text-tone-apricot-ink">
           This batch was rolled back on {new Date(batch.rolled_back_at).toLocaleString('en-IE')}.
           Created contacts have been deleted; updated contacts have been restored to their pre-import values where possible.
         </div>
       )}
 
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">Rows</h3>
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg overflow-x-auto">
-        <table className="w-full text-xs min-w-[600px]">
-          <thead className="text-[10px] uppercase tracking-wider text-un1t-subtle">
-            <tr className="border-b border-un1t-border">
-              <th className="text-left p-2 w-12">#</th>
-              <th className="text-left p-2 w-24">Action</th>
-              <th className="text-left p-2">Email</th>
-              <th className="text-left p-2">Detail</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(rows || []).map(r => (
-              <tr key={r.id} className="border-t border-un1t-border/40">
-                <td className="p-2 text-un1t-muted tabular-nums">{r.row_number}</td>
-                <td className="p-2">
-                  <span className={`inline-flex items-center text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full ${ACTION_BADGE[r.action] || ''}`}>
-                    {r.action.replace('_', ' ')}
-                  </span>
-                </td>
-                <td className="p-2 text-un1t-text">
-                  {r.contact_id ? (
-                    <Link href={`/contacts/${r.contact_id}`} className="hover:underline">
-                      {r.raw_row?.email || r.raw_row?.Email || '—'}
-                    </Link>
-                  ) : (
-                    r.raw_row?.email || r.raw_row?.Email || '—'
-                  )}
-                </td>
-                <td className="p-2 text-un1t-subtle">{r.error_message || ''}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
-}
-
-function Stat({ label, value, tone }) {
-  const toneClasses = {
-    emerald: 'border-emerald-500/40 text-emerald-700',
-    blue:    'border-blue-500/40 text-blue-700',
-    amber:   'border-amber-500/40 text-amber-700',
-    red:     'border-red-500/40 text-red-700',
-    muted:   'border-un1t-border text-un1t-subtle',
-  }
-  return (
-    <div className={`border rounded-md p-3 text-center ${toneClasses[tone] || toneClasses.muted}`}>
-      <div className="text-[10px] uppercase tracking-wider opacity-80">{label}</div>
-      <div className="text-2xl font-bold tabular-nums mt-0.5">{value}</div>
+      <h2 className="mb-2 text-lg font-bold text-un1t-text">Rows</h2>
+      <Table className={rows?.length ? 'max-md:hidden' : undefined} columns={COLUMNS} rows={rows || []} empty="No rows to show for this import. If you expected some, reload the page." />
+      {rows?.length > 0 && (
+        <ul className="divide-y divide-un1t-border border-y border-un1t-border md:hidden">
+          {rows.map(r => (
+            <li key={r.id} className="flex items-start gap-3 py-3 text-sm">
+              <span className="w-8 shrink-0 tabular-nums text-un1t-subtle">{r.row_number}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block break-all text-un1t-text">{emailLink(r)}</span>
+                {r.error_message && <span className="block text-un1t-subtle">{r.error_message}</span>}
+              </span>
+              {actionTag(r)}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

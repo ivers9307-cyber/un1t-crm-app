@@ -6,7 +6,15 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Loader2, AlertCircle, ArrowLeft, ExternalLink, Tag, Calendar, Users, Receipt, Clock, BadgeCheck, Car, Ban } from 'lucide-react'
+import { Button, ConfirmDialog, Loading, PageHeader, Tag } from '@/components/ui'
+import BackLink from '@/components/BackLink'
+import FormSection from '@/components/FormSection'
+import { TEXT_LINK } from '@/components/field-classes'
+import { Notice } from '@/components/contact/profile-ui'
+import OrderStatusTag from '@/components/money/OrderStatusTag'
+import ReadProblem from '@/components/money/ReadProblem'
+import { NOT_KNOWN, changeProblem, readProblem } from '@/components/money/answers'
+import { useAsk } from '@/components/use-ask'
 import { formatRecordTime } from '@/lib/record-time'
 import { useViewerZone } from '@/lib/use-viewer-zone'
 import { refundOutcomeText, refundOutcomeNeedsAction } from '@/lib/refund-booking-copy'
@@ -22,7 +30,7 @@ export default function OrderDetail({ orderId }) {
         if (!j.success) setError(j.error || 'Could not load order')
         else setData(j.data)
       })
-      .catch(e => setError(e.message || 'Network error'))
+      .catch(e => setError(readProblem(e, 'the order')))
   }, [orderId])
 
   useEffect(() => { load() }, [load])
@@ -44,7 +52,7 @@ export default function OrderDetail({ orderId }) {
       })
       const j = await r.json()
       if (!r.ok || j.success === false) {
-        setCancelError(j.error || `Cancel failed (${r.status})`)
+        setCancelError(j.error || NOT_KNOWN)
         setCancelBusy(false)
         return
       }
@@ -52,176 +60,137 @@ export default function OrderDetail({ orderId }) {
       setCancelBusy(false)
       load()
     } catch (e) {
-      setCancelError(e.message || 'Network error')
+      setCancelError(changeProblem(e))
       setCancelBusy(false)
     }
   }
 
   if (error) {
     return (
-      <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-md p-3 inline-flex items-start gap-2">
-        <AlertCircle size={14} className="mt-0.5 shrink-0" /> {error}
-      </div>
+      <>
+        <BackLink href="/orders">Orders</BackLink>
+        <ReadProblem title="The order could not be loaded" onRetry={() => { setError(null); load() }}>{error}</ReadProblem>
+      </>
     )
   }
-  if (!data) {
-    return (
-      <div className="text-sm text-un1t-subtle inline-flex items-center gap-2">
-        <Loader2 size={14} className="animate-spin" /> Loading order…
-      </div>
-    )
-  }
+  if (!data) return <Loading label="Loading order…" />
 
   const { order, retry_chain: chain, events, source } = data
   // TZ.16 (D3 = A) — every stamp on the order in its studio's zone (the route's
   // `timezone`), abbreviation only when the browser is elsewhere.
   const when = (iso) => fmtDateTime(iso, data.timezone, viewerZone)
 
+  const who = order.contact_name || order.contact_email
+
   return (
-    <div className="space-y-6">
-      <Link href="/orders" className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text">
-        <ArrowLeft size={14} /> Back to Orders
-      </Link>
-
-      {/* Header card */}
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5">
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div>
-            <div className="text-[11px] uppercase tracking-wider text-un1t-subtle mb-1">
-              {ORDER_SOURCE_LABELS[order.source_type] || order.source_type}
-            </div>
-            <div className="text-3xl font-bold text-un1t-text tabular-nums">
-              {formatMoney(order.amount_cents, order.currency)}
-            </div>
-            <div className="mt-2"><StatusPill status={order.status} /></div>
-            {order.status === 'pending' && (
-              <div className="mt-3">
-                {!cancelConfirming ? (
-                  <button
-                    type="button"
-                    onClick={() => setCancelConfirming(true)}
-                    className="text-xs text-un1t-subtle hover:text-red-700 inline-flex items-center gap-1"
-                    title="Clear this pending order (e.g. a duplicate payment attempt)"
-                  >
-                    <Ban size={12} /> Cancel pending order
-                  </button>
-                ) : (
-                  <div className="inline-flex items-center gap-2 flex-wrap">
-                    <span className="text-xs text-un1t-subtle">Clear this pending order?</span>
-                    <button
-                      type="button"
-                      onClick={handleCancel}
-                      disabled={cancelBusy}
-                      className="text-xs bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded inline-flex items-center gap-1 disabled:opacity-40"
-                    >
-                      {cancelBusy ? <Loader2 size={11} className="animate-spin" /> : null}
-                      {cancelBusy ? 'Cancelling…' : 'Confirm'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setCancelConfirming(false); setCancelError(null) }}
-                      disabled={cancelBusy}
-                      className="text-xs text-un1t-subtle hover:text-un1t-text"
-                    >
-                      Keep
-                    </button>
-                  </div>
-                )}
-                {cancelError && <div className="text-[11px] text-red-700 mt-1">{cancelError}</div>}
-              </div>
-            )}
-          </div>
-          <div className="text-right">
-            <div className="text-sm text-un1t-text">{order.contact_name || order.contact_email}</div>
-            {order.contact_name && (
-              <div className="text-xs text-un1t-subtle">{order.contact_email}</div>
-            )}
-            {order.contact_phone && (
-              <div className="text-xs text-un1t-subtle">{order.contact_phone}</div>
-            )}
-            <div className="text-[11px] text-un1t-muted mt-2">
-              Created {when(order.created_at)}
-            </div>
-            {order.completed_at && (
-              <div className="text-[11px] text-un1t-muted">
-                Completed {when(order.completed_at)}
-              </div>
-            )}
-            {order.refunded_at && (
-              <div className="text-[11px] text-purple-700">
-                Refunded {when(order.refunded_at)}
-              </div>
-            )}
-            {order.status === 'cancelled' && order.metadata?.cancelled_at && (
-              <div className="text-[11px] text-slate-600">
-                Cancelled {when(order.metadata.cancelled_at)}
-              </div>
-            )}
-          </div>
-        </div>
-        <div className="mt-3 pt-3 border-t border-un1t-border text-[11px] text-un1t-subtle flex items-center gap-3 flex-wrap">
-          {order.payment_provider && (
-            <span className="inline-flex items-center gap-1">
-              <Receipt size={11} /> {order.payment_provider}
-            </span>
-          )}
-          {order.payment_provider_ref && (
-            <span className="font-mono">{order.payment_provider_ref}</span>
-          )}
-          {order.metadata?.refund_reason && (
-            <span className="text-purple-700">Reason: {order.metadata.refund_reason}</span>
-          )}
-        </div>
-      </div>
-
-      {/* Source summary */}
-      <SourceSummary source={source} when={when} />
-
-      {/* REFUNDCANCEL.1 — what each refund did to the booking. */}
-      <RefundBookingHistory refunds={data.refunds} when={when} />
-
-      {/* Retry chain — each pending line can be cancelled inline so an
-          operator can clear out a buyer's duplicate attempts from here. */}
-      {chain.length > 1 && (
-        <section>
-          <h3 className="text-sm font-semibold text-un1t-text mb-2 inline-flex items-center gap-2">
-            <Tag size={14} /> Retry chain
-          </h3>
-          <div className="space-y-2">
-            {chain.map((c) => (
-              <ChainRow key={c.id} c={c} isCurrent={c.id === order.id} onCancelled={load} when={when} />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Event timeline */}
-      <section>
-        <h3 className="text-sm font-semibold text-un1t-text mb-2 inline-flex items-center gap-2">
-          <Clock size={14} /> Event timeline
-        </h3>
-        {events.length === 0 ? (
-          <div className="text-xs text-un1t-subtle italic px-2 py-3">No events recorded yet.</div>
-        ) : (
-          <ol className="border-l border-un1t-border ml-2 space-y-2">
-            {events.map((e) => (
-              <li key={e.id} className="pl-4 relative">
-                <span className="absolute -left-[5px] top-1.5 w-2 h-2 rounded-full bg-un1t-border" />
-                <div className="flex items-baseline gap-2">
-                  <span className="text-sm font-mono text-un1t-text">{e.event_type}</span>
-                  <span className="text-[11px] text-un1t-subtle">{when(e.occurred_at)}</span>
-                </div>
-                {e.event_metadata && (
-                  <div className="text-[11px] text-un1t-subtle mt-0.5 font-mono truncate max-w-full">
-                    {JSON.stringify(e.event_metadata)}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ol>
+    <>
+      <BackLink href="/orders">Orders</BackLink>
+      <PageHeader
+        title={<span className="tabular-nums">{formatMoney(order.amount_cents, order.currency)}</span>}
+        context={`${ORDER_SOURCE_LABELS[order.source_type] || order.source_type}, ${who}`}
+        action={order.status === 'pending' && (
+          <Button
+            variant="secondary"
+            className="max-md:min-h-[44px]"
+            onClick={() => setCancelConfirming(true)}
+            title="Clear this pending order, such as a second payment attempt"
+          >
+            Cancel pending order
+          </Button>
         )}
-      </section>
-    </div>
+      >
+        <OrderStatusTag status={order.status} />
+      </PageHeader>
+      <ConfirmDialog
+        open={order.status === 'pending' && cancelConfirming}
+        title="Clear this pending order?"
+        confirmLabel="Clear order"
+        cancelLabel="Keep"
+        danger
+        busy={cancelBusy}
+        error={cancelError}
+        onConfirm={handleCancel}
+        onClose={() => { setCancelConfirming(false); setCancelError(null) }}
+      >
+        {who}, {formatMoney(order.amount_cents, order.currency)}. It moves to the Cancelled tab.
+      </ConfirmDialog>
+
+      <div className="space-y-5">
+        <FormSection title="Payment">
+          <Facts items={[
+            ['Name', order.contact_name],
+            ['Email', order.contact_email],
+            ['Phone', order.contact_phone],
+            ['Created', when(order.created_at)],
+            ['Completed', order.completed_at && when(order.completed_at)],
+            ['Refunded', order.refunded_at && when(order.refunded_at)],
+            ['Cancelled', order.status === 'cancelled' && order.metadata?.cancelled_at && when(order.metadata.cancelled_at)],
+            ['Refund reason', order.metadata?.refund_reason],
+            ['Paid through', order.payment_provider],
+            ['Payment reference', order.payment_provider_ref],
+          ]} />
+        </FormSection>
+
+        <SourceSummary source={source} when={when} />
+
+        {/* REFUNDCANCEL.1 — what each refund did to the booking. */}
+        <RefundBookingHistory refunds={data.refunds} when={when} />
+
+        {/* Retry chain — each pending line can be cancelled inline so an
+            operator can clear out a buyer's duplicate attempts from here. */}
+        {chain.length > 1 && (
+          <FormSection title="Payment attempts" hint="Every try at this same payment.">
+            <ul className="divide-y divide-un1t-border">
+              {chain.map((c) => (
+                <ChainRow key={c.id} c={c} isCurrent={c.id === order.id} onCancelled={load} when={when} />
+              ))}
+            </ul>
+          </FormSection>
+        )}
+
+        <FormSection title="What happened">
+          {events.length === 0 ? (
+            <p className="text-sm text-un1t-subtle">No events recorded yet.</p>
+          ) : (
+            <ol className="divide-y divide-un1t-border">
+              {events.map((e) => (
+                <li key={e.id} className="py-2.5 text-sm">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="font-medium text-un1t-text">{sentence(e.event_type)}</span>
+                    <span className="tabular-nums text-un1t-subtle">{when(e.occurred_at)}</span>
+                  </div>
+                  {Object.keys(e.event_metadata || {}).length > 0 && (
+                    <div className="truncate text-un1t-subtle">{JSON.stringify(e.event_metadata)}</div>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+        </FormSection>
+      </div>
+    </>
+  )
+}
+
+const sentence = (code) => {
+  const words = String(code || '').replaceAll('_', ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+// Label and value pairs, two across from `sm` up. A pair with nothing in it is
+// left out.
+function Facts({ items }) {
+  const shown = items.filter(([, value]) => value != null && value !== '' && value !== false)
+  if (!shown.length) return null
+  return (
+    <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
+      {shown.map(([label, value]) => (
+        <div key={label} className="flex justify-between gap-3 sm:block">
+          <dt className="shrink-0 text-un1t-subtle">{label}</dt>
+          <dd className="min-w-0 break-words text-right text-un1t-text sm:text-left">{value}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 
@@ -231,10 +200,17 @@ export default function OrderDetail({ orderId }) {
 function ChainRow({ c, isCurrent, onCancelled, when }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
+  const [ask, askDialog] = useAsk()
 
   async function cancel() {
     if (busy) return
-    if (typeof window !== 'undefined' && !window.confirm('Cancel this pending order? It moves to the Cancelled tab.')) return
+    if (!(await ask({
+      title: 'Cancel this pending order?',
+      body: `${formatMoney(c.amount_cents, c.currency)}, ${when(c.created_at)}. It moves to the Cancelled tab.`,
+      confirmLabel: 'Clear order',
+      cancelLabel: 'Keep',
+      danger: true,
+    }))) return
     setBusy(true)
     setErr(null)
     try {
@@ -245,49 +221,33 @@ function ChainRow({ c, isCurrent, onCancelled, when }) {
       })
       const j = await r.json()
       if (!r.ok || j.success === false) {
-        setErr(j.error || `Cancel failed (${r.status})`)
+        setErr(j.error || NOT_KNOWN)
         setBusy(false)
         return
       }
       onCancelled?.()
     } catch (e) {
-      setErr(e.message || 'Network error')
+      setErr(changeProblem(e))
       setBusy(false)
     }
   }
 
   return (
-    <div className={`bg-un1t-surface border rounded-md ${isCurrent ? 'border-un1t-text' : 'border-un1t-border'}`}>
-      <div className="flex items-center justify-between gap-3 p-3">
-        <Link href={`/orders/${c.id}`} className="flex items-center gap-3 flex-1 min-w-0 hover:opacity-80">
-          <StatusPill status={c.status} />
-          <span className="text-sm text-un1t-text tabular-nums">
-            {formatMoney(c.amount_cents, c.currency)}
-          </span>
-          <span className="text-[11px] text-un1t-subtle">{when(c.created_at)}</span>
-          {isCurrent && (
-            <span className="text-[10px] uppercase tracking-wider text-un1t-muted">this order</span>
-          )}
+    <li className="py-2">
+      <div className="flex items-center justify-between gap-3">
+        <Link href={`/orders/${c.id}`} className="flex min-h-[44px] min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm hover:underline">
+          <span className="font-semibold tabular-nums text-un1t-text">{formatMoney(c.amount_cents, c.currency)}</span>
+          <OrderStatusTag status={c.status} />
+          <span className="text-un1t-subtle">{when(c.created_at)}</span>
+          {isCurrent && <span className="text-un1t-subtle">This order</span>}
         </Link>
-        <div className="flex items-center gap-3 shrink-0">
-          {c.status === 'pending' && (
-            <button
-              type="button"
-              onClick={cancel}
-              disabled={busy}
-              title="Cancel this pending order"
-              className="text-[11px] text-un1t-subtle hover:text-red-700 inline-flex items-center gap-1 disabled:opacity-50"
-            >
-              {busy ? <Loader2 size={11} className="animate-spin" /> : <Ban size={11} />} Cancel
-            </button>
-          )}
-          <Link href={`/orders/${c.id}`} className="text-un1t-subtle hover:text-un1t-text">
-            <ExternalLink size={12} />
-          </Link>
-        </div>
+        {c.status === 'pending' && (
+          <Button variant="ghost" size="sm" className="max-md:min-h-[44px]" onClick={cancel} loading={busy} title="Cancel this pending order">Cancel</Button>
+        )}
       </div>
-      {err && <div className="text-[11px] text-red-700 px-3 pb-2">{err}</div>}
-    </div>
+      {err && <Notice role="alert" className="mt-1">{err}</Notice>}
+      {askDialog}
+    </li>
   )
 }
 
@@ -310,143 +270,117 @@ export function RefundBookingHistory({ refunds, when }) {
   const done = (refunds || []).filter((r) => r.status === 'completed')
   if (!done.length) return null
   return (
-    <section className="bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-2">
-      <h3 className="text-sm font-semibold text-un1t-text">Refunds</h3>
-      <ul className="space-y-2">
+    <FormSection title="Refunds">
+      <ul className="divide-y divide-un1t-border">
         {done.map((r) => {
           const outcome = refundOutcomeText(r)
           const warn = refundOutcomeNeedsAction(r.booking_outcome)
           return (
-            <li key={r.id} className="text-[12px]">
+            <li key={r.id} className="space-y-1 py-2.5 text-sm first:pt-0 last:pb-0">
               <div className="text-un1t-text">
                 {formatMoney(r.amount_cents, r.currency)} <span className="text-un1t-subtle">refunded {when(r.created_at)}{r.actor_type === 'host' ? ` by host ${r.actor_label || ''}`.trimEnd() : ''}</span>
               </div>
-              {outcome && <div className={warn ? 'text-amber-700' : 'text-emerald-700'}>{outcome}</div>}
+              {outcome && (warn ? <Notice tone="apricot">{outcome}</Notice> : <div className="text-tone-mint-ink">{outcome}</div>)}
               {r.booking_outcome === 'failed' && r.booking_error && <div className="text-un1t-subtle">Reason: {r.booking_error}</div>}
             </li>
           )
         })}
       </ul>
-    </section>
+    </FormSection>
   )
 }
 
 // A refund of a trial or an offer moves money only (Richard's decision,
 // 19 Nov 2026): what was bought stays, and staff undo it by hand.
-function RefundUndoNote({ children }) {
+const UNDO = 'A refund does not undo this purchase.'
+
+function Source({ title, name, facts, note, link, children }) {
   return (
-    <p className="text-[11px] text-amber-700 pt-2 border-t border-un1t-border">
-      A refund does not undo this purchase. {children}
-    </p>
+    <FormSection title={title}>
+      <p className="font-medium text-un1t-text">{name}</p>
+      <Facts items={facts} />
+      {children}
+      {note && <p className="max-w-prose text-sm text-un1t-subtle">{note}</p>}
+      {link && <Link href={link.href} className={`${TEXT_LINK} inline-flex min-h-[44px] items-center text-sm md:min-h-0`}>{link.label}</Link>}
+    </FormSection>
   )
 }
 
+const words = (code) => code?.replaceAll('_', ' ')
+
 function SourceSummary({ source, when }) {
   if (!source?.kind) return null
+  const at = (iso) => iso && when(iso)
   if (source.kind === 'trial_purchase') {
     const t = source.trial
     return (
-      <section className="bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-2">
-        <h3 className="text-sm font-semibold text-un1t-text inline-flex items-center gap-2">
-          <Receipt size={14} /> Trial details
-        </h3>
-        <div className="text-sm text-un1t-text">{t?.product_name || '(unknown trial)'}</div>
-        <div className="grid grid-cols-2 gap-2 text-[12px] text-un1t-subtle">
-          {t?.status && <div>Status: <span className="text-un1t-text">{t.status.replaceAll('_', ' ')}</span></div>}
-          {t?.duration_days != null && <div>Length: <span className="text-un1t-text">{t.duration_days} days</span></div>}
-          {t?.paid_at && <div>Paid: <span className="text-un1t-text">{when(t.paid_at)}</span></div>}
-          {t?.granted_at && <div>Granted: <span className="text-un1t-text">{when(t.granted_at)}</span></div>}
-          {t?.class_name && <div>First class: <span className="text-un1t-text">{t.class_name}{t.class_starts_at ? `, ${when(t.class_starts_at)}` : ''}</span></div>}
-        </div>
-        <RefundUndoNote>If the trial should end, remove its credits or membership in the booking system.</RefundUndoNote>
-      </section>
+      <Source
+        title="Trial details"
+        name={t?.product_name || '(unknown trial)'}
+        facts={[
+          ['Status', words(t?.status)],
+          ['Length', t?.duration_days != null && `${t.duration_days} days`],
+          ['Paid', at(t?.paid_at)],
+          ['Granted', at(t?.granted_at)],
+          ['First class', t?.class_name && `${t.class_name}${t.class_starts_at ? `, ${when(t.class_starts_at)}` : ''}`],
+        ]}
+        note={`${UNDO} If the trial should end, remove its credits or membership in the booking system.`}
+      />
     )
   }
   if (source.kind === 'class_booking') {
     const b = source.booking
     return (
-      <section className="bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-2">
-        <h3 className="text-sm font-semibold text-un1t-text inline-flex items-center gap-2">
-          <Calendar size={14} /> Class booking
-        </h3>
-        <div className="text-sm text-un1t-text">{b?.class_name || '(unknown class)'}</div>
-        <div className="grid grid-cols-2 gap-2 text-[12px] text-un1t-subtle">
-          {b?.starts_at && <div>Class: <span className="text-un1t-text">{when(b.starts_at)}</span></div>}
-          {b?.status && <div>Booking: <span className="text-un1t-text">{b.status.replaceAll('_', ' ')}</span></div>}
-        </div>
-        <RefundUndoNote>If the place should be released, cancel the booking in the booking system.</RefundUndoNote>
-      </section>
+      <Source
+        title="Class booking"
+        name={b?.class_name || '(unknown class)'}
+        facts={[['Class', at(b?.starts_at)], ['Booking', words(b?.status)]]}
+        note={`${UNDO} If the place should be released, cancel the booking in the booking system.`}
+      />
     )
   }
   if (source.kind === 'donation') {
     const d = source.donation
     return (
-      <section className="bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-2">
-        <h3 className="text-sm font-semibold text-un1t-text inline-flex items-center gap-2">
-          <Receipt size={14} /> Donation
-        </h3>
-        <div className="text-sm text-un1t-text">{d?.race?.name || '(unknown event)'}</div>
-        <div className="grid grid-cols-2 gap-2 text-[12px] text-un1t-subtle">
-          {d?.status && <div>Status: <span className="text-un1t-text">{d.status.replaceAll('_', ' ')}</span></div>}
-          {d?.paid_at && <div>Paid: <span className="text-un1t-text">{when(d.paid_at)}</span></div>}
-          {d?.refunded_at && <div>Refunded: <span className="text-un1t-text">{when(d.refunded_at)}</span></div>}
-        </div>
-        <p className="text-[11px] text-un1t-subtle pt-2 border-t border-un1t-border">
-          A full refund marks the donation refunded, so it leaves the event&apos;s total.
-        </p>
-      </section>
+      <Source
+        title="Donation"
+        name={d?.race?.name || '(unknown event)'}
+        facts={[['Status', words(d?.status)], ['Paid', at(d?.paid_at)], ['Refunded', at(d?.refunded_at)]]}
+        note="A full refund marks the donation refunded, so it leaves the event's total."
+      />
     )
   }
   if (source.kind === 'staff_payment_link') {
     const l = source.link
     return (
-      <section className="bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-2">
-        <h3 className="text-sm font-semibold text-un1t-text inline-flex items-center gap-2">
-          <Tag size={14} /> Payment link
-        </h3>
-        <div className="text-sm text-un1t-text">{l?.product_title || '(unknown product)'}</div>
-        <div className="grid grid-cols-2 gap-2 text-[12px] text-un1t-subtle">
-          {l?.created_at && <div>Sent: <span className="text-un1t-text">{when(l.created_at)}</span></div>}
-          {l?.paid_at && <div>Paid: <span className="text-un1t-text">{when(l.paid_at)}</span></div>}
-        </div>
-        <RefundUndoNote>If what was bought should stop, cancel it in un1t.online.</RefundUndoNote>
-      </section>
+      <Source
+        title="Payment link"
+        name={l?.product_title || '(unknown product)'}
+        facts={[['Sent', at(l?.created_at)], ['Paid', at(l?.paid_at)]]}
+        note={`${UNDO} If what was bought should stop, cancel it in un1t.online.`}
+      />
     )
   }
   if (source.kind === 'class_fee') {
     const f = source.fee
     return (
-      <section className="bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-2">
-        <h3 className="text-sm font-semibold text-un1t-text inline-flex items-center gap-2">
-          <Clock size={14} /> Class fee
-        </h3>
-        <div className="text-sm text-un1t-text">{f?.class_title || '(unknown class)'}</div>
-        <div className="grid grid-cols-2 gap-2 text-[12px] text-un1t-subtle">
-          {f?.kind && <div>For: <span className="text-un1t-text">{f.kind.replaceAll('_', ' ')}</span></div>}
-          {f?.starts_at && <div>Class: <span className="text-un1t-text">{when(f.starts_at)}</span></div>}
-          {f?.charged_at && <div>Charged: <span className="text-un1t-text">{when(f.charged_at)}</span></div>}
-        </div>
-        <p className="text-[11px] text-un1t-subtle pt-2 border-t border-un1t-border">
-          A fee taken in error can also be waived from Class fees.
-        </p>
-      </section>
+      <Source
+        title="Class fee"
+        name={f?.class_title || '(unknown class)'}
+        facts={[['For', words(f?.kind)], ['Class', at(f?.starts_at)], ['Charged', at(f?.charged_at)]]}
+        note="A fee taken in error can also be waived from Class fees."
+      />
     )
   }
   if (source.kind === 'offer_purchase') {
     const p = source.purchase
     return (
-      <section className="bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-2">
-        <h3 className="text-sm font-semibold text-un1t-text inline-flex items-center gap-2">
-          <Tag size={14} /> Offer details
-        </h3>
-        <div className="text-sm text-un1t-text">{p?.offer?.name || '(unknown offer)'}</div>
-        <div className="grid grid-cols-2 gap-2 text-[12px] text-un1t-subtle">
-          {p?.offer?.category && <div>Type: <span className="text-un1t-text">{p.offer.category}</span></div>}
-          {p?.paid_at && <div>Paid: <span className="text-un1t-text">{when(p.paid_at)}</span></div>}
-          <div>Set up: <span className="text-un1t-text">{p?.fulfilled_at ? when(p.fulfilled_at) : 'not yet'}</span></div>
-        </div>
-        <RefundUndoNote>If the pack or membership should stop, cancel it in the booking system.</RefundUndoNote>
-      </section>
+      <Source
+        title="Offer details"
+        name={p?.offer?.name || '(unknown offer)'}
+        facts={[['Type', p?.offer?.category], ['Paid', at(p?.paid_at)], ['Set up', p?.fulfilled_at ? when(p.fulfilled_at) : 'not yet']]}
+        note={`${UNDO} If the pack or membership should stop, cancel it in the booking system.`}
+      />
     )
   }
   if (source.kind === 'race_registration') {
@@ -455,112 +389,52 @@ function SourceSummary({ source, when }) {
     const t = source.team
     const reg = source.registration
     return (
-      <section className="bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-3">
-        <h3 className="text-sm font-semibold text-un1t-text inline-flex items-center gap-2">
-          <Receipt size={14} /> Race details
-        </h3>
-        <div className="text-sm text-un1t-text">{r?.name || '(unknown race)'}</div>
-        <div className="grid grid-cols-2 gap-2 text-[12px]">
-          {r?.race_date && (
-            <div className="inline-flex items-center gap-1.5 text-un1t-subtle">
-              <Calendar size={12} /> {fmtDate(r.race_date)}
-            </div>
-          )}
-          {w && (
-            <div className="inline-flex items-center gap-1.5 text-un1t-subtle">
-              <Clock size={12} /> {w.label ? `${w.label} · ` : ''}{(w.start_time || '').slice(0, 5)}
-            </div>
-          )}
-          {t && (
-            <div className="inline-flex items-center gap-1.5 text-un1t-subtle">
-              <Users size={12} /> Team {t.name} ({t.size}-person)
-            </div>
-          )}
-          {reg && (
-            <div className="inline-flex items-center gap-1.5 text-un1t-subtle">
-              <Tag size={12} /> {reg.team_composition?.replaceAll('_', ' ')}
-            </div>
-          )}
-        </div>
+      <Source
+        title="Race details"
+        name={r?.name || '(unknown race)'}
+        facts={[
+          ['Date', r?.race_date && fmtDate(r.race_date)],
+          ['Start', w && `${w.label ? `${w.label} · ` : ''}${(w.start_time || '').slice(0, 5)}`],
+          ['Team', t && `${t.name} (${t.size}-person)`],
+          ['Entry', words(reg?.team_composition)],
+        ]}
+        link={r?.slug && { href: '/events', label: 'View race' }}
+      >
         {t?.team_members?.length > 0 && (
-          <div className="pt-2 border-t border-un1t-border">
-            <div className="text-[11px] uppercase tracking-wider text-un1t-subtle mb-1">Roster</div>
-            <ul className="text-[12px] text-un1t-text space-y-0.5">
+          <div className="text-sm">
+            <p className="text-un1t-subtle">Who is on the team</p>
+            <ul className="mt-1 space-y-1 text-un1t-text">
               {t.team_members.map((m) => (
-                <li key={m.id} className="inline-flex items-center gap-1.5 mr-3">
+                <li key={m.id} className="flex flex-wrap items-center gap-2">
                   {m.name}
-                  {m.role === 'captain' && <span className="text-amber-700 text-[10px]">★</span>}
-                  {m.is_member && <BadgeCheck size={11} className="text-emerald-700" />}
+                  {m.role === 'captain' && <Tag tone="neutral">Captain</Tag>}
+                  {m.is_member && <Tag tone="mint">Member</Tag>}
                 </li>
               ))}
             </ul>
           </div>
         )}
-        {r?.slug && (
-          <div className="pt-2">
-            <Link href={`/events`} className="text-xs text-un1t-subtle hover:text-un1t-text inline-flex items-center gap-1">
-              View race &rarr;
-            </Link>
-          </div>
-        )}
-      </section>
+      </Source>
     )
   }
   if (source.kind === 'car_deposit') {
     const c = source.car
     return (
-      <section className="bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-2">
-        <h3 className="text-sm font-semibold text-un1t-text inline-flex items-center gap-2">
-          <Car size={14} /> Car details
-        </h3>
-        <div className="text-sm text-un1t-text">
-          {[c?.make, c?.model].filter(Boolean).join(' ') || '(unknown vehicle)'}
-        </div>
-        {c?.irish_reg && (
-          <div className="text-[12px] text-un1t-subtle font-mono">{c.irish_reg}</div>
-        )}
-        <div className="grid grid-cols-2 gap-2 text-[12px] text-un1t-subtle pt-2 border-t border-un1t-border">
-          {c?.deposit_status && (
-            <div>Deposit status: <span className="text-un1t-text">{c.deposit_status}</span></div>
-          )}
-          {c?.deposit_amount != null && (
-            <div>Deposit amount: <span className="text-un1t-text">€{Number(c.deposit_amount).toFixed(2)}</span></div>
-          )}
-          {c?.deposit_link_sent_at && (
-            <div>Link sent: <span className="text-un1t-text">{when(c.deposit_link_sent_at)}</span></div>
-          )}
-          {c?.deposit_paid_at && (
-            <div>Paid: <span className="text-un1t-text">{when(c.deposit_paid_at)}</span></div>
-          )}
-        </div>
-        {c?.id && (
-          <div className="pt-2">
-            <Link href={`/cars/${c.id}`} className="text-xs text-un1t-subtle hover:text-un1t-text inline-flex items-center gap-1">
-              View car &rarr;
-            </Link>
-          </div>
-        )}
-      </section>
+      <Source
+        title="Car details"
+        name={[c?.make, c?.model].filter(Boolean).join(' ') || '(unknown vehicle)'}
+        facts={[
+          ['Registration', c?.irish_reg],
+          ['Deposit status', c?.deposit_status],
+          ['Deposit amount', c?.deposit_amount != null && `€${Number(c.deposit_amount).toFixed(2)}`],
+          ['Link sent', at(c?.deposit_link_sent_at)],
+          ['Paid', at(c?.deposit_paid_at)],
+        ]}
+        link={c?.id && { href: `/cars/${c.id}`, label: 'View car' }}
+      />
     )
   }
   return null
-}
-
-function StatusPill({ status }) {
-  const map = {
-    completed: 'bg-emerald-500/15 text-emerald-700',
-    pending: 'bg-amber-500/15 text-amber-700',
-    failed: 'bg-red-500/15 text-red-700',
-    abandoned: 'bg-gray-500/15 text-gray-600',
-    recovered: 'bg-blue-500/15 text-blue-700',
-    refunded: 'bg-purple-500/15 text-purple-700',
-    cancelled: 'bg-slate-500/15 text-slate-600',
-  }
-  return (
-    <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full ${map[status] || 'bg-un1t-border/30 text-un1t-subtle'}`}>
-      {status}
-    </span>
-  )
 }
 
 function formatMoney(cents, currency) {

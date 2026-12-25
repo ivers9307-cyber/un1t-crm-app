@@ -400,3 +400,13 @@ describe('PATCH/DELETE /api/locations/[id]/channels/[connId] — only Instagram 
     expect(db.writes).toEqual([{ op: 'delete', filters: { id: CONN, location_id: LOC_A } }])
   })
 })
+
+// IGQUIET.1 — graph.instagram.com cannot read a Facebook token.
+describe('PATCH /api/locations/[id]/channels/[connId]: a Facebook token for Instagram', () => {
+  it('is refused, so the stored token is kept', async () => {
+    const res = await PATCH(patchReq(LOC_A, CONN, { ...VALID, access_token: 'EAAsynthetic987654' }), props(LOC_A, CONN))
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ success: false, code: 'wrong_token_kind' })
+    expect(db.writes).toEqual([])
+  })
+})

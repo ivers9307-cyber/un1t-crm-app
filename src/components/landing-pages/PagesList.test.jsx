@@ -54,18 +54,18 @@ describe('PagesList', () => {
     expect(within(live).getByText('/trial')).toBeTruthy()
     expect(within(live).getByText('UN1T Hatch Street')).toBeTruthy()
     expect(within(live).getByText('Paid trial: The 14 Day Reset')).toBeTruthy()
-    expect(within(live).getByText('Live').className).toContain('bg-green-500/10 text-green-700')
+    expect(within(live).getByText('Live').className).toContain('bg-tone-mint')
     expect(within(live).getByRole('link', { name: 'Edit' }).getAttribute('href')).toBe('/settings/landing-page/p-1')
 
     const all = rowFor('Corporate')
     expect(within(all).getByText('All studios · 1 of 2 on')).toBeTruthy()
-    expect(within(all).getByText('Coming soon').className).toContain('bg-amber-500/10 text-amber-700')
+    expect(within(all).getByText('Coming soon').className).toContain('bg-tone-apricot')
 
     const studio = rowFor('Stillorgan')
-    expect(within(studio).getByText('Draft').className).toContain('bg-gray-500/10 text-gray-700')
+    expect(within(studio).getByText('Draft').className).toContain('bg-tone-neutral')
 
     const retired = rowFor('Old promo')
-    expect(within(retired).getByText('Retired').className).toContain('bg-gray-500/10 text-gray-700')
+    expect(within(retired).getByText('Retired').className).toContain('bg-tone-neutral')
     expect(within(retired).queryByRole('link', { name: 'Edit' })).toBeNull()
     expect(within(retired).getByRole('link', { name: 'View' }).getAttribute('href')).toBe('/settings/landing-page/p-4')
   })

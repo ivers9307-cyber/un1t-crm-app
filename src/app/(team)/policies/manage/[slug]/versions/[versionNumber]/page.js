@@ -10,13 +10,17 @@
 // POLICIES-VIEWS.1 — replaces the previous acknowledgement-based
 // report.
 
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ChevronLeft, Eye, AlertCircle, Flame } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { listVersionViewers, sectionDwellAggregate, policyOrgIdFor } from '@/lib/policies'
 import { canManagePolicies } from '@/lib/policies-access'
+import { logError } from '@/lib/log'
+import { PageHeader, Tag } from '@/components/ui'
+import BackLink from '@/components/BackLink'
+import LoadProblem from '@/components/LoadProblem'
+import { LIST } from '@/components/requests/row-styles'
 
 export const dynamic = 'force-dynamic'
 
@@ -54,20 +58,22 @@ export default async function AdminPolicyVersionPage({ params }) {
   if (!orgId) notFound()
 
   const db = createServerClient()
-  const { data: policy } = await db
+  const { data: policy, error } = await db
     .from('policies')
     .select('id, slug, title')
     .eq('organization_id', orgId)
     .eq('slug', slug)
     .maybeSingle()
+  if (error) return <DidNotLoad slug={slug} error={error} />
   if (!policy) notFound()
 
-  const { data: version } = await db
+  const { data: version, error: versionError } = await db
     .from('policy_versions')
     .select('id, version_number, body_markdown, change_summary, effective_date, published_at, is_current')
     .eq('policy_id', policy.id)
     .eq('version_number', versionNum)
     .maybeSingle()
+  if (versionError) return <DidNotLoad slug={slug} error={versionError} />
   if (!version) notFound()
 
   const [{ viewers, outstanding }, hotSections] = await Promise.all([
@@ -76,103 +82,97 @@ export default async function AdminPolicyVersionPage({ params }) {
   ])
 
   return (
-    <div className="p-6 md:p-8 max-w-5xl">
-      <Link href={`/policies/manage/${slug}`} className="inline-flex items-center gap-1 text-xs text-un1t-subtle hover:text-un1t-text mb-4">
-        <ChevronLeft size={12} /> {policy.title} — version history
-      </Link>
+    <div className="max-w-5xl px-4 py-5 md:px-8">
+      <BackLink href={`/policies/manage/${slug}`}>{policy.title}, version history</BackLink>
+      <PageHeader
+        title={<>{policy.title} · v{version.version_number}</>}
+        context={<>
+          Effective {version.effective_date} · published {fmtDateTime(version.published_at)}
+          {version.change_summary && <> · {version.change_summary}</>}
+        </>}
+        action={version.is_current && <Tag tone="mint">Current</Tag>}
+      />
 
-      <div className="flex items-baseline justify-between flex-wrap gap-2 mb-1">
-        <h2 className="text-2xl font-bold">{policy.title} · v{version.version_number}</h2>
-        {version.is_current && (
-          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700">
-            Current
-          </span>
-        )}
-      </div>
-      <div className="text-xs text-un1t-subtle mb-4">
-        Effective {version.effective_date} · published {fmtDateTime(version.published_at)}
-        {version.change_summary && <> · {version.change_summary}</>}
-      </div>
-
-      <details className="border border-un1t-border rounded-lg mb-6">
-        <summary className="px-4 py-3 text-sm cursor-pointer hover:bg-un1t-border/30">
-          View body ({version.body_markdown.length.toLocaleString()} characters)
+      <details className="group mb-6 border-y border-un1t-border">
+        <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 px-2 text-sm font-medium text-un1t-text hover:bg-un1t-control">
+          <ChevronRight size={16} className="shrink-0 text-un1t-muted transition-transform group-open:rotate-90" aria-hidden="true" />
+          View text ({version.body_markdown.length.toLocaleString()} characters)
         </summary>
-        <article className="bg-white text-gray-900 p-6">
-          <div className="whitespace-pre-wrap font-serif text-sm leading-relaxed">
-            {version.body_markdown}
-          </div>
+        <article className="max-w-[68ch] whitespace-pre-wrap break-words px-2 pb-6 pt-2 text-base leading-7 text-un1t-text">
+          {version.body_markdown}
         </article>
       </details>
 
-      {/* Hot-sections aggregate — surfaces which sections drew the
-          most attention across all viewers. Empty until enough data
-          accrues. */}
+      {/* Which sections drew the most reading time across all viewers. Not
+          drawn until there is data. */}
       {hotSections.length > 0 && (
-        <section className="mb-6">
-          <h3 className="text-xs uppercase tracking-wider text-un1t-subtle font-semibold mb-3 inline-flex items-center gap-2">
-            <Flame size={12} className="text-amber-700" /> Hot sections
-          </h3>
-          <div className="border border-un1t-border rounded-lg overflow-hidden">
-            {hotSections.slice(0, 10).map((s, i) => (
-              <div
-                key={s.section}
-                className={`px-4 py-2 text-xs flex items-center justify-between gap-3 ${
-                  i < hotSections.length - 1 ? 'border-b border-un1t-border' : ''
-                }`}
-              >
-                <span className="text-un1t-text truncate flex-1">{s.section}</span>
-                <span className="text-un1t-subtle tabular-nums whitespace-nowrap">
+        <section className="mb-8">
+          <SectionTitle>Most read sections</SectionTitle>
+          <ul className={LIST}>
+            {hotSections.slice(0, 10).map((s) => (
+              <li key={s.section} className="flex flex-wrap items-baseline justify-between gap-x-4 px-2 py-2 text-sm">
+                <span className="min-w-0 break-words text-un1t-text">{s.section}</span>
+                <span className="tabular-nums text-un1t-subtle">
                   {fmtDuration(s.total_seconds)} total · avg {fmtDuration(s.avg_seconds)} across {s.sessions} sessions
                 </span>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       )}
 
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div>
-          <h3 className="text-xs uppercase tracking-wider text-un1t-subtle font-semibold mb-3 inline-flex items-center gap-2">
-            <Eye size={12} className="text-emerald-700" /> Opened ({viewers.length})
-          </h3>
-          <div className="border border-un1t-border rounded-lg overflow-hidden">
-            {viewers.length === 0 && (
-              <div className="px-4 py-6 text-center text-sm text-un1t-muted">No one has opened this version yet.</div>
-            )}
-            {viewers.map((v, i) => (
-              <div key={v.profile_id} className={`px-4 py-2 text-xs ${i < viewers.length - 1 ? 'border-b border-un1t-border' : ''}`}>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-un1t-text truncate">{v.full_name || '—'}</span>
-                  <span className="text-un1t-subtle tabular-nums whitespace-nowrap">
-                    {v.session_count} {v.session_count === 1 ? 'session' : 'sessions'} · {fmtDuration(v.total_seconds)}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        <section className="min-w-0">
+          <SectionTitle>Opened ({viewers.length})</SectionTitle>
+          {viewers.length === 0 ? (
+            <p className="text-sm text-un1t-subtle">No one has opened this version yet.</p>
+          ) : (
+            <ul className={LIST}>
+              {viewers.map((v) => (
+                <li key={v.profile_id} className="px-2 py-2.5 text-sm text-un1t-subtle">
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="break-words font-medium text-un1t-text">{v.full_name || '—'}</span>
+                    <span className="tabular-nums">
+                      {v.session_count} {v.session_count === 1 ? 'session' : 'sessions'} · {fmtDuration(v.total_seconds)}
+                    </span>
                   </span>
-                </div>
-                <div className="text-un1t-muted">
-                  {v.email} · last {fmtDateTime(v.latest_at)} · {v.latest_via}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+                  <span className="block break-words">{v.email} · last {fmtDateTime(v.latest_at)} · {v.latest_via}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
-        <div>
-          <h3 className="text-xs uppercase tracking-wider text-un1t-subtle font-semibold mb-3 inline-flex items-center gap-2">
-            <AlertCircle size={12} className="text-amber-700" /> Haven't opened ({outstanding.length})
-          </h3>
-          <div className="border border-un1t-border rounded-lg overflow-hidden">
-            {outstanding.length === 0 && (
-              <div className="px-4 py-6 text-center text-sm text-un1t-muted">Everyone has opened this version.</div>
-            )}
-            {outstanding.map((s, i) => (
-              <div key={s.id} className={`px-4 py-2 text-xs ${i < outstanding.length - 1 ? 'border-b border-un1t-border' : ''}`}>
-                <div className="text-un1t-text">{s.full_name || '—'}</div>
-                <div className="text-un1t-muted">{s.email}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+        <section className="min-w-0">
+          <SectionTitle>Haven't opened ({outstanding.length})</SectionTitle>
+          {outstanding.length === 0 ? (
+            <p className="text-sm text-un1t-subtle">Everyone has opened this version.</p>
+          ) : (
+            <ul className={LIST}>
+              {outstanding.map((s) => (
+                <li key={s.id} className="px-2 py-2.5 text-sm">
+                  <span className="block break-words font-medium text-un1t-text">{s.full_name || '—'}</span>
+                  <span className="block break-words text-un1t-subtle">{s.email}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function SectionTitle({ children }) {
+  return <h2 className="mb-2 text-base font-semibold text-un1t-text green:text-lg green:font-bold">{children}</h2>
+}
+
+function DidNotLoad({ slug, error }) {
+  logError('policies', 'version read failed', { slug, err: error.message })
+  return (
+    <div className="max-w-5xl px-4 py-5 md:px-8">
+      <BackLink href={`/policies/manage/${slug}`}>Version history</BackLink>
+      <LoadProblem title="This version did not load" />
     </div>
   )
 }

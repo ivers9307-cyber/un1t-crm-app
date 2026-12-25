@@ -502,6 +502,54 @@ describe('triggerSequencesForOrderStatus', () => {
 
 // ── first_booking ───────────────────────────────────────────────
 
+// ── race_registered ─────────────────────────────────────────────
+
+describe('triggerSequencesForRaceRegistered', () => {
+  const reg = (status) => ({
+    id: 'reg-1', status, race_event_id: 'race-1', team_id: 't1',
+    race: { id: 'race-1', location_id: 'loc-1' },
+    teams: { id: 't1', team_members: [{ contact_id: 'c1' }, { contact_id: null }, { contact_id: 'c2' }] },
+  })
+  const run = async (status, sequences = [{ id: 'seq-1', trigger_config: {}, audience_filter: null }]) => {
+    createServerClient.mockReturnValue(mockDb({
+      race_registrations: { single: reg(status) },
+      email_sequences: { list: sequences },
+    }))
+    await triggers.triggerSequencesForRaceRegistered('reg-1')
+  }
+
+  it('a confirmed entry enrols every team member who has a contact', async () => {
+    await run('confirmed')
+    expect(enrolContacts).toHaveBeenCalledTimes(1)
+    expect(enrolContacts).toHaveBeenCalledWith({ sequenceId: 'seq-1', contactIds: ['c1', 'c2'], sourceType: 'race_registered', sourceRef: 'reg-1' })
+  })
+
+  // EVENTSEQ.1 — an entry that is not paid for yet is not registered: whoever
+  // calls for it, nobody is enrolled.
+  it('an entry still awaiting payment enrols nobody', async () => {
+    await run('pending_payment')
+    expect(enrolContacts).not.toHaveBeenCalled()
+  })
+
+  it('a registration read that fails is logged, never a silent lost sequence', async () => {
+    createServerClient.mockReturnValue({
+      from: vi.fn(() => ({
+        select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
+        single: vi.fn().mockResolvedValue({ data: null, error: { message: 'boom' } }),
+      })),
+    })
+    await triggers.triggerSequencesForRaceRegistered('reg-1')
+    expect(enrolContacts).not.toHaveBeenCalled()
+    expect(logWarn).toHaveBeenCalledTimes(1)
+    expect(logWarn.mock.calls[0][1]).toContain('reg-1')
+  })
+
+  it('a sequence scoped to another event is skipped', async () => {
+    await run('confirmed', [{ id: 'seq-1', trigger_config: { race_event_id: 'race-2' }, audience_filter: null }])
+    expect(enrolContacts).not.toHaveBeenCalled()
+  })
+})
+
 describe('triggerSequencesForFirstBooking', () => {
   it('no-ops when prior confirmed bookings exist', async () => {
     createServerClient.mockReturnValue(mockDb({

@@ -5,19 +5,30 @@
 //         top-level `moved_out`
 // POST  — manually create a team registration (no payment flow)
 //
-// Manager+ at the race's location.
+// GET is open to anyone holding `races` at the event's studio (the phone app
+// reads it too). POST is manager+ there (MANAGER_ROLES at the event's studio,
+// the rule of the move, cancel and place routes beside it): 404 for an event
+// outside the caller's studios, 403 for a person there without the role.
+//
+// POST respects the time's capacity, by the count the host's "Add attendee"
+// uses (manualCapacityGate): a full time answers 409 `over_capacity` with
+// `spots_left`, and only `confirm_over_capacity: true` adds anyway; a count
+// that could not be read answers 503 `capacity_unknown` unless already
+// confirmed.
 
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { getCurrentUser, assertLocationAccessOr404 } from '@/lib/auth'
+import { getCurrentUser, assertLocationAccessOr404, hasRoleAtLocation } from '@/lib/auth'
 import { hasPermissionAtAnyLocation, hasPermissionForLocation } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import { validateBody } from '@/lib/validate'
-import { findOrCreateRaceContact } from '@/lib/race-contact-linking'
-import { resolveEventTeam } from '@/lib/event-team'
+import { createManualEntry } from '@/lib/manual-entry'
+import { manualCapacityGate, placesLeftLine } from '@/lib/manual-entry-capacity'
+import { MANAGER_ROLES } from '@/lib/schemas'
 import { triggerSequencesForRaceRegistered } from '@/lib/sequences'
 import { addEventAttendeesToHostList } from '@/lib/host-contact-list'
 import { logError } from '@/lib/log'
+import { selectAll, selectAllByKeys } from '@/lib/select-all'
 import { loadMoveHistory } from '@/lib/registration-move-history'
 import { resolveRegistrationQuestions, answersForDisplay } from '@/lib/registration-questions'
 import { entryLeadName } from '@/lib/registration-entry'
@@ -25,6 +36,9 @@ import { pendingLapsed } from '@/lib/entry-policy'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+
+// Entry ids per payments query: keeps the `in.(…)` URL short.
+const PAYMENT_ID_CHUNK = 200
 
 const CreateTeamSchema = z.object({
   team_name: z.string().trim().min(1).max(200),
@@ -35,12 +49,13 @@ const CreateTeamSchema = z.object({
     email: z.string().email().max(320).nullable().optional(),
     role: z.enum(['captain', 'member']).optional(),
   })).min(1).max(50),
+  confirm_over_capacity: z.boolean().optional(),
 })
 
 async function loadRaceForAccess(db, raceId) {
   return db
     .from('race_events')
-    .select('id, location_id, allowed_team_sizes, entry_policy, registration_questions, waves:race_waves ( id )')
+    .select('id, location_id, allowed_team_sizes, capacity_mode, entry_policy, registration_questions, waves:race_waves ( id, capacity )')
     .eq('id', raceId)
     .single()
 }
@@ -63,9 +78,16 @@ export async function GET(_request, props) {
     return NextResponse.json({ success: false, error: 'Races feature is disabled at this location' }, { status: 403 })
   }
 
-  const { data: registrations, error } = await db
-    .from('race_registrations')
-    .select(`
+  // Every entry and every payment, paged: a select returns at most 1,000 rows
+  // and says nothing when it stops there. Each page is ordered on a unique key
+  // (the row's id breaks a tie on the time). A page that fails fails the whole
+  // read: never a part of the list.
+  let regs
+  let payments = []
+  try {
+    regs = await selectAll((from, to) => db
+      .from('race_registrations')
+      .select(`
       id, status, registered_at, team_composition, wave_id, answers,
       race_started_at, race_finished_at,
       looking_for_team, placed_into_registration_id, placed_at,
@@ -76,26 +98,31 @@ export async function GET(_request, props) {
       ),
       wave:wave_id ( id, start_time, label )
     `)
-    .eq('race_event_id', params.id)
-    .order('registered_at', { ascending: true })
-
-  if (error) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 })
-  }
-
-  // RACE2.6 — attach each registration's latest payment (id, status,
-  // checkout url) so the manage UI can surface a "copy payment link"
-  // action for teams still awaiting payment.
-  const regs = registrations || []
-  const regIds = regs.map((r) => r.id)
-  if (regIds.length > 0) {
-    const { data: payments } = await db
+      .eq('race_event_id', params.id)
+      .order('registered_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to))
+    // RACE2.6 — attach each registration's latest payment (id, status,
+    // checkout url) so the manage UI can surface a "copy payment link"
+    // action for teams still awaiting payment. Read in chunks of entries (an
+    // id list in the URL has its own limit); an entry's payments all sit in
+    // its chunk, newest first.
+    payments = await selectAllByKeys(regs.map((r) => r.id), (ids, from, to) => db
       .from('race_payments')
       .select('id, race_registration_id, kind, status, payment_checkout_url, contact_email, contact_phone, contact_name, created_at')
-      .in('race_registration_id', regIds)
+      .in('race_registration_id', ids)
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, to), { chunkSize: PAYMENT_ID_CHUNK })
+  } catch (err) {
+    logError('races-teams', 'entries read failed', { err, eventId: params.id })
+    return NextResponse.json({ success: false, error: 'Could not load the entries. Try again.' }, { status: 500 })
+  }
+
+  const regIds = regs.map((r) => r.id)
+  if (regIds.length > 0) {
     const byReg = {}
-    for (const pmt of payments || []) {
+    for (const pmt of payments) {
       // EVENT-MOVE.5 — `payment` is the ENTRY's payment (its link, its
       // status); a price-difference payment for a move is not it.
       if ((pmt.kind || 'entry') !== 'entry') continue
@@ -104,9 +131,8 @@ export async function GET(_request, props) {
           id: pmt.id,
           status: pmt.status,
           checkout_url: pmt.payment_checkout_url || null,
-          // Surfaced so the control board can show + gate the "Text link"
-          // action (RACE2.6 follow-up). The actual send re-reads the row
-          // server-side — this is just for render + the confirm dialog.
+          // Who the entry's payment names, for the card and the confirm
+          // dialogs (render only).
           contact_phone: pmt.contact_phone || null,
           contact_name: pmt.contact_name || null,
           contact_email: pmt.contact_email || null,
@@ -157,146 +183,51 @@ export async function POST(request, props) {
   if (!hasPermissionForLocation(user, race.location_id, 'races')) {
     return NextResponse.json({ success: false, error: 'Races feature is disabled at this location' }, { status: 403 })
   }
-
-  // Validate team size against allowed sizes.
-  if (Array.isArray(race.allowed_team_sizes) && !race.allowed_team_sizes.includes(body.team_size)) {
-    return NextResponse.json({
-      success: false,
-      error: `Team size must be one of ${race.allowed_team_sizes.join(', ')}.`,
-    }, { status: 400 })
-  }
-  if (body.members.length !== body.team_size) {
-    return NextResponse.json({
-      success: false,
-      error: `Member count (${body.members.length}) doesn't match team size (${body.team_size}).`,
-    }, { status: 400 })
-  }
-  // Validate wave belongs to this race.
-  const waveIds = (race.waves || []).map((w) => w.id)
-  if (!waveIds.includes(body.wave_id)) {
-    return NextResponse.json({
-      success: false,
-      error: 'Selected wave does not belong to this race.',
-    }, { status: 400 })
+  // Manager+ AT THE EVENT'S studio, as the routes beside this one ask.
+  if (!hasRoleAtLocation(user, race.location_id, MANAGER_ROLES)) {
+    return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 })
   }
 
-  // Find-or-create the team. Captain is the first member with role=captain
-  // (or the first member if none specified). Captain's contact is
-  // resolved via findOrCreateRaceContact (CLASSIFY.2: no stage set on
-  // insert; deal trigger populates pipeline_stage_slug later).
-  let teamName = body.team_name.trim()
-  const captainIdx = body.members.findIndex((m) => m.role === 'captain')
-  const captain = body.members[captainIdx >= 0 ? captainIdx : 0]
-  let captainContactId = null
-  if (captain.email) {
-    captainContactId = await findOrCreateRaceContact({
-      db,
-      locationId: race.location_id,
-      email: captain.email,
-      name: captain.name,
-    })
+  // Capacity, by the count the host's "Add attendee" uses. A time that is not
+  // this event's is left to createManualEntry's own refusal below.
+  const wave = (race.waves || []).find((w) => w.id === body.wave_id) || null
+  if (wave) {
+    const gate = await manualCapacityGate(db, { race, wave, partySize: body.team_size, confirmed: body.confirm_over_capacity === true })
+    if (!gate.ok) {
+      if (gate.code === 'capacity_unknown') {
+        return NextResponse.json({ success: false, code: 'capacity_unknown', error: 'The places left could not be checked. Try again.' }, { status: 503 })
+      }
+      return NextResponse.json({
+        success: false,
+        code: 'over_capacity',
+        // Full, or places left but not enough for this party (the host door's own sentence).
+        error: gate.spotsLeft > 0
+          ? placesLeftLine('That time', gate.spotsLeft, body.team_size)
+          : 'That time is full. If you add them anyway, the event will be over its limit.',
+        spots_left: gate.spotsLeft,
+      }, { status: 409 })
+    }
   }
 
-  // EVENTTEAM.1 — the team row comes from resolveEventTeam: a name only
-  // reuses a row that is already this captain's team with no entry at another
-  // event; anything else gets a fresh row under the next free suffixed name.
-  const resolved = await resolveEventTeam(db, {
-    locationId: race.location_id,
-    raceEventId: params.id,
-    name: body.team_name,
-    size: body.team_size,
-    captainContactId,
+  // HOSTTOOLS.1 — the entry itself (size, roster and wave checks, contacts,
+  // the team row, the confirmed registration) is createManualEntry, the one
+  // core this route shares with the host's "Add attendee". No payment flow.
+  const entry = await createManualEntry(db, {
+    race,
+    teamName: body.team_name,
+    teamSize: body.team_size,
+    waveId: body.wave_id,
+    members: body.members,
   })
-  if (!resolved.ok) {
+  if (!entry.ok) {
     return NextResponse.json({
       success: false,
-      error: resolved.reason === 'read_failed' ? 'Could not check the team name. Please try again.' : 'Could not create team.',
-    }, { status: resolved.reason === 'read_failed' ? 503 : 500 })
+      error: entry.error,
+      ...(entry.code ? { code: entry.code } : {}),
+    }, { status: entry.status })
   }
-  const teamId = resolved.teamId
-  teamName = resolved.teamName
-  if (resolved.reused) {
-    // The captain's own team: refuse before touching its roster if it is
-    // already entered here, then take the new size.
-    const { data: here, error: hereErr } = await db
-      .from('race_registrations')
-      .select('id')
-      .eq('race_event_id', params.id)
-      .eq('team_id', teamId)
-      .limit(1)
-    if (hereErr) {
-      return NextResponse.json({ success: false, error: 'Could not check the existing entry. Please try again.' }, { status: 503 })
-    }
-    if (here && here.length > 0) {
-      return NextResponse.json({
-        success: false,
-        error: `Team "${teamName}" is already registered for this race.`,
-        code: 'already_registered',
-      }, { status: 409 })
-    }
-    const { error: sizeErr } = await db.from('teams').update({ size: body.team_size }).eq('id', teamId)
-    if (sizeErr) {
-      return NextResponse.json({ success: false, error: 'Could not update the team.' }, { status: 500 })
-    }
-  }
-
-  // Reset members. Operator-added teams skip member-validation —
-  // is_member stays false, member_validation_status='not_applicable'.
-  // EVERY member with an email gets find-or-create contact linkage
-  // (mig 086) so race results map back to contact profiles.
-  await db.from('team_members').delete().eq('team_id', teamId)
-  const captainPos = captainIdx >= 0 ? captainIdx : 0
-  const memberRows = []
-  for (let i = 0; i < body.members.length; i++) {
-    const m = body.members[i]
-    const normalisedEmail = m.email ? m.email.toLowerCase().trim() : null
-    let contactId = i === captainPos ? captainContactId : null
-    if (!contactId && normalisedEmail) {
-      contactId = await findOrCreateRaceContact({
-        db,
-        locationId: race.location_id,
-        email: normalisedEmail,
-        name: m.name,
-      })
-    }
-    memberRows.push({
-      team_id: teamId,
-      contact_id: contactId,
-      name: m.name,
-      email: normalisedEmail,
-      role: i === captainPos ? 'captain' : 'member',
-      is_member: false,
-      member_validation_status: 'not_applicable',
-    })
-  }
-  await db.from('team_members').insert(memberRows)
-
-  // Insert the registration. Manual ops-added teams are status=confirmed
-  // immediately — no payment flow. metadata flags this as manual so
-  // future reports can distinguish operator-added vs public signups.
-  const { data: registration, error: regErr } = await db
-    .from('race_registrations')
-    .insert({
-      race_event_id: params.id,
-      team_id: teamId,
-      contact_id: captainContactId,
-      wave_id: body.wave_id,
-      status: 'confirmed',
-      team_composition: 'all_non_members',
-    })
-    .select('id, registered_at')
-    .single()
-
-  if (regErr) {
-    if (regErr.code === '23505' || /duplicate|unique/i.test(regErr.message || '')) {
-      return NextResponse.json({
-        success: false,
-        error: `Team "${teamName}" is already registered for this race.`,
-        code: 'already_registered',
-      }, { status: 409 })
-    }
-    return NextResponse.json({ success: false, error: regErr.message }, { status: 500 })
-  }
+  const registration = { id: entry.registrationId, registered_at: entry.registeredAt }
+  const { teamId, teamName } = entry
 
   // Fire the race_registered sequence trigger (Tier 1A). Best-effort.
   try {

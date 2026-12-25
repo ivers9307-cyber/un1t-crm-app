@@ -18,7 +18,7 @@
 //     note-mode warning (this is not sent to the member) and the reasons a
 //     disabled button is disabled.
 //
-// The 40%-of-the-card cap on the form is layout, so it is asserted here only
+// The 50%-of-the-card cap on the form is layout, so it is asserted here only
 // as the class recipe — jsdom has no layout engine and would happily pass a
 // composer that fills the whole card (a recorded trap).
 
@@ -152,8 +152,10 @@ describe('ReplyBox — bounded height (class recipe only; jsdom cannot see layou
   it('caps the expanded form and lets it scroll, with the textarea free to grow', () => {
     const { container } = renderBox()
     const form = container.querySelector('form')
-    expect(form.className).toContain('max-h-[40%]')
+    expect(form.className).toContain('max-h-[50%]')
     expect(form.className).toContain('overflow-y-auto')
+    // …and the send button never scrolls out of sight inside it.
+    expect(container.querySelector('[data-composer-toolbar]').className).toMatch(/(?:^|\s)sticky(?:\s|$)/)
     expect(screen.getByLabelText(/Reply to the member/i).getAttribute('rows')).toBe('4')
   })
 })

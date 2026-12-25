@@ -10,12 +10,13 @@
 // the server page doing it directly.
 
 import dynamic from 'next/dynamic'
+import { Loading } from '@/components/ui'
 
 const AdsTrendChart = dynamic(() => import('./AdsTrendChart'), {
   ssr: false,
   loading: () => (
     <div style={{ height: 280 }} className="flex items-center justify-center">
-      <p className="text-sm text-un1t-muted">Loading chart…</p>
+      <Loading label="Loading charts" />
     </div>
   ),
 })

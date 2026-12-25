@@ -123,7 +123,7 @@ describe('AudienceBuilder — unknown saved field renders an inert warning row (
       />
     )
     getByText('lead_status')
-    getByText('Saved with an unsupported field — remove this row')
+    getByText('Saved with an unsupported field: remove this row')
     // No field/op/value selects for the broken row — only the delete button works.
     expect(rowSelects(container)).toHaveLength(0)
   })

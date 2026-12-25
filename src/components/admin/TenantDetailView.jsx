@@ -15,16 +15,21 @@
 // refreshed.
 
 import { useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Building2, Wallet, Zap, PowerOff } from 'lucide-react'
-import { Button, Card, Modal, Field, Table } from '@/components/ui'
+import { Button, Field, Modal, PageHeader, Stat, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import FormSection from '@/components/FormSection'
+import RecordTable from '@/components/requests/RecordTable'
+import { ON_CARD, SwitchRow } from '@/components/staff-form/parts'
+import { changeProblem } from '@/components/money/answers'
 import {
   euro, euroSigned, num, shortDate, shortDateTime,
-  LEDGER_KINDS, STATUS_CHIPS,
+  LEDGER_KINDS, STATUS_TONES,
 } from '@/components/admin/tenants-format'
+import { BackLink, FULL, SMALL } from './parts'
 
 const MAX_ADJUST_EUR = 10000
+const LABEL = 'font-semibold text-un1t-text'
 
 // Shared error extractor for the plan-assignment fetches (structured
 // { success, error, issues } shape).
@@ -55,37 +60,26 @@ async function deletePlan(orgId, body) {
   return json.data
 }
 
-function KindChip({ kind }) {
-  const k = LEDGER_KINDS[kind] || { label: kind, chip: 'bg-gray-500/10 text-gray-700' }
-  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs ${k.chip}`}>{k.label}</span>
-}
-
 function MeterRow({ label, used, allowance }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 text-sm">
+    <div className="flex items-baseline justify-between gap-3 py-1 text-sm">
       <span className="text-un1t-subtle">{label}</span>
-      <span className="text-un1t-text font-medium">
+      <span className="font-medium tabular-nums text-un1t-text">
         {num(used)}
-        {allowance != null && <span className="text-un1t-muted font-normal"> / {num(allowance)}</span>}
+        {allowance != null && <span className="font-normal text-un1t-subtle"> of {num(allowance)}</span>}
       </span>
     </div>
   )
 }
 
 const LEDGER_COLUMNS = [
-  { key: 'created_at', header: 'When', render: (t) => <span className="whitespace-nowrap text-un1t-subtle">{shortDateTime(t.created_at)}</span> },
-  { key: 'kind', header: 'Kind', render: (t) => <KindChip kind={t.kind} /> },
+  { key: 'created_at', header: 'When', lead: true, render: (t) => <span className="whitespace-nowrap">{shortDateTime(t.created_at)}</span> },
+  { key: 'kind', header: 'Kind', render: (t) => <Tag tone={LEDGER_KINDS[t.kind]?.tone}>{LEDGER_KINDS[t.kind]?.label || t.kind}</Tag> },
   { key: 'amount', header: 'Amount', align: 'right', render: (t) => (
-    <span className={Number(t.amount_cents) < 0 ? 'text-red-700' : 'text-green-700'}>
-      {euroSigned(t.amount_cents)}
-    </span>
+    <span className={Number(t.amount_cents) < 0 ? 'text-un1t-danger' : undefined}>{euroSigned(t.amount_cents)}</span>
   ) },
   { key: 'balance', header: 'Balance', align: 'right', render: (t) => euro(t.balance_after_cents) },
-  { key: 'note', header: 'Note', render: (t) => (
-    <span className="text-un1t-subtle text-xs">
-      {t.note || (t.meter ? `${t.meter}${t.qty != null ? ` ×${num(t.qty)}` : ''}` : '—')}
-    </span>
-  ) },
+  { key: 'note', header: 'Note', render: (t) => t.note || (t.meter ? `${t.meter}${t.qty != null ? ` ×${num(t.qty)}` : ''}` : null) },
 ]
 
 function AdjustWalletModal({ location, onClose, onApplied }) {
@@ -118,7 +112,7 @@ function AdjustWalletModal({ location, onClose, onApplied }) {
       }
       onApplied(location.id, json.data.balanceCents)
     } catch (e) {
-      setError(e.message)
+      setError(changeProblem(e))
       setBusy(false)
     }
   }
@@ -127,7 +121,9 @@ function AdjustWalletModal({ location, onClose, onApplied }) {
     <Modal
       open
       onClose={onClose}
-      title={`Adjust wallet — ${location.name}`}
+      title={`Adjust ${location.name}'s wallet`}
+      dismissable={!busy}
+      dismissOnBackdrop={false}
       size="sm"
       footer={(
         <>
@@ -138,16 +134,15 @@ function AdjustWalletModal({ location, onClose, onApplied }) {
         </>
       )}
     >
-      <p className="text-xs text-un1t-subtle mb-4">
-        Posts a signed adjustment to the wallet ledger via <code>wallet_apply</code> —
-        append-only and recorded against your account. Use for goodwill credits
-        or corrections; top-ups and usage draws post themselves.
+      <p className="mb-4 text-sm text-un1t-subtle">
+        For goodwill credit or a correction. It is kept in the wallet&apos;s history under your name and cannot be edited
+        afterwards. Top-ups and usage add themselves.
       </p>
 
       <div className="space-y-4">
         <Field id="adjust-direction" label="Direction">
           {(props) => (
-            <select {...props} className="ipt w-full" value={direction} onChange={(e) => setDirection(e.target.value)}>
+            <select {...props} className={FULL} value={direction} onChange={(e) => setDirection(e.target.value)}>
               <option value="credit">Credit (add funds)</option>
               <option value="debit">Debit (remove funds)</option>
             </select>
@@ -163,7 +158,7 @@ function AdjustWalletModal({ location, onClose, onApplied }) {
           {(props) => (
             <input
               {...props}
-              className="ipt w-full"
+              className={FULL}
               type="number"
               min="0.01"
               max={MAX_ADJUST_EUR}
@@ -178,13 +173,13 @@ function AdjustWalletModal({ location, onClose, onApplied }) {
           id="adjust-note"
           label="Note"
           required
-          hint="Why this adjustment exists — required, lands on the ledger."
+          hint="Why you are making it. It shows in the wallet's history."
           error={note !== '' && !noteValid ? 'At least 5 characters.' : undefined}
         >
           {(props) => (
             <textarea
               {...props}
-              className="ipt w-full"
+              className={FULL}
               rows={2}
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -192,7 +187,7 @@ function AdjustWalletModal({ location, onClose, onApplied }) {
             />
           )}
         </Field>
-        {error && <p className="text-sm text-red-700">{error}</p>}
+        {error && <NoteStrip>{error}</NoteStrip>}
       </div>
     </Modal>
   )
@@ -227,7 +222,7 @@ function AssignPlanModal({ orgId, location, catalogue, onClose, onDone }) {
       })
       onDone()
     } catch (e) {
-      setError(e.message)
+      setError(changeProblem(e))
       setBusy(false)
     }
   }
@@ -236,48 +231,45 @@ function AssignPlanModal({ orgId, location, catalogue, onClose, onDone }) {
     <Modal
       open
       onClose={onClose}
-      title={`${isChange ? 'Change' : 'Assign'} plan — ${location.name}`}
+      title={`${isChange ? 'Change' : 'Assign'} ${location.name}'s plan`}
+      dismissable={!busy}
       size="sm"
       footer={(
         <>
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="button" icon={Zap} onClick={submit} loading={busy} disabled={!canSubmit || isSameAsCurrent}>
-            {isChange ? 'Change tier' : 'Assign & activate'}
+          <Button type="button" onClick={submit} loading={busy} disabled={!canSubmit || isSameAsCurrent}>
+            {isChange ? 'Change tier' : 'Assign and start'}
           </Button>
         </>
       )}
     >
-      <p className="text-xs text-un1t-subtle mb-4">
-        Pins a tier to this location. Assigning a tier <strong>activates billing, wallet and
-        usage enforcement for this location</strong> — meters start counting against the plan
-        allowance and MRR includes this tier. Other locations are unaffected.
+      <p className="mb-4 text-sm text-un1t-text">
+        A tier <strong>turns on billing, the wallet and usage limits for this location</strong>. Its messages start counting
+        against what the plan includes. Other locations are not affected.
       </p>
 
       {tiers.length === 0 ? (
-        <p className="text-sm text-un1t-muted">
-          No active tier plans in the catalogue. Create one in <code>/admin/plans</code> first.
-        </p>
+        <p className="text-sm text-un1t-subtle">There are no active tiers. Make one in Plans and pricing first.</p>
       ) : (
         <div className="space-y-4">
           <Field id="assign-tier" label="Tier">
             {(props) => (
-              <select {...props} className="ipt w-full" value={planId} onChange={(e) => setPlanId(e.target.value)}>
+              <select {...props} className={FULL} value={planId} onChange={(e) => setPlanId(e.target.value)}>
                 {tiers.map((t) => (
                   <option key={t.planId} value={t.planId}>
-                    {t.name} — {euro(t.version.priceCents)}/mo
+                    {t.name}, {euro(t.version.priceCents)} a month
                   </option>
                 ))}
               </select>
             )}
           </Field>
           {selected && (
-            <div className="text-xs text-un1t-subtle rounded-lg bg-un1t-surface px-3 py-2">
-              <div><span className="text-un1t-text font-medium">{selected.name}</span> · {euro(selected.version.priceCents)}/mo</div>
-              <div className="mt-0.5">Version effective {shortDate(selected.version.effectiveFrom)} (current active version)</div>
-              {isSameAsCurrent && <div className="mt-1 text-amber-700">Already the active tier for this location.</div>}
+            <div className="text-sm text-un1t-subtle">
+              <p>The price from {shortDate(selected.version.effectiveFrom)}, which is the current one.</p>
+              {isSameAsCurrent && <p className="mt-1 text-tone-apricot-ink">This location is already on this tier.</p>}
             </div>
           )}
-          {error && <p className="text-sm text-red-700">{error}</p>}
+          {error && <NoteStrip>{error}</NoteStrip>}
         </div>
       )}
     </Modal>
@@ -300,7 +292,8 @@ function LocationBlock({ loc, orgId, catalogue, onAdjust, onChanged }) {
       await fn()
       onChanged()
     } catch (e) {
-      setActionError(e.message)
+      setActionError(changeProblem(e))
+    } finally {
       setBusyAction(null)
     }
   }
@@ -325,174 +318,111 @@ function LocationBlock({ loc, orgId, catalogue, onAdjust, onChanged }) {
           }))
   }
 
+  const integrations = loc.integrations
   return (
-    <Card
-      className="mb-4"
-      title={(
-        <span className="inline-flex items-center gap-2">
-          {loc.name}
-          {loc.active === false && (
-            <span className="inline-block rounded-full px-2 py-0.5 text-xs bg-gray-500/10 text-gray-700">inactive</span>
-          )}
-        </span>
-      )}
-      actions={(
-        <Button type="button" variant="secondary" size="sm" icon={Wallet} onClick={() => onAdjust(loc)}>
-          Adjust wallet
-        </Button>
-      )}
+    <FormSection
+      title={<span className="inline-flex flex-wrap items-center gap-2">{loc.name}{loc.active === false && <Tag>Not active</Tag>}</span>}
+      action={<Button type="button" variant="secondary" size="sm" className={ON_CARD} onClick={() => onAdjust(loc)}>Adjust wallet</Button>}
     >
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-        {/* Plan */}
-        <div>
-          <div className="text-xs uppercase tracking-wider text-un1t-subtle font-semibold mb-2">Plan</div>
+      <div className="grid gap-x-10 gap-y-6 md:grid-cols-3">
+        <div className="space-y-2 text-sm">
+          <h3 className={LABEL}>Plan</h3>
           {loc.plan ? (
-            <div className="text-sm">
-              <div className="font-medium text-un1t-text">
-                {loc.plan.name} · {euro(loc.plan.priceCents)}/mo
-              </div>
-              <div className="text-xs text-un1t-muted mt-0.5">
-                Version effective {shortDate(loc.plan.effectiveFrom)}
-              </div>
-              <div className="text-xs text-green-700 mt-1">Billing active for this location</div>
-            </div>
+            <p className="text-un1t-text">
+              <span className="block font-semibold">{loc.plan.name}, {euro(loc.plan.priceCents)} a month</span>
+              <span className="block text-un1t-subtle">The price from {shortDate(loc.plan.effectiveFrom)}. Billing is on.</span>
+            </p>
           ) : (
-            <div className="text-sm">
-              <div className="font-medium text-un1t-muted">No plan — dormant</div>
-              <div className="text-xs text-un1t-muted mt-0.5">No billing, wallet or usage enforcement.</div>
-            </div>
+            <p className="text-un1t-text">
+              <span className="block font-semibold">No plan</span>
+              <span className="block text-un1t-subtle">No billing, wallet or usage limits.</span>
+            </p>
           )}
-
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" size="sm" icon={Zap} onClick={() => setAssigning(true)}>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" size="sm" className={ON_CARD} onClick={() => setAssigning(true)}>
               {loc.plan ? 'Change plan' : 'Assign plan'}
             </Button>
             {loc.plan && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                icon={PowerOff}
-                loading={busyAction === 'unassign'}
-                disabled={busyAction != null}
-                onClick={unassignTier}
-              >
-                Set dormant
-              </Button>
+              <Button type="button" variant="ghost" size="sm" className={SMALL} loading={busyAction === 'unassign'} disabled={busyAction != null} onClick={unassignTier}>Set dormant</Button>
             )}
           </div>
-
-          {/* Add-ons */}
-          {(catalogue?.addons?.length > 0) && (
-            <div className="mt-3">
-              <div className="text-[11px] uppercase tracking-wider text-un1t-subtle font-semibold mb-1">Add-ons</div>
-              <div className="space-y-1">
-                {catalogue.addons.map((addon) => {
-                  const active = activeAddonIds.has(addon.planId)
-                  return (
-                    <label key={addon.planId} className="flex items-center gap-2 text-xs text-un1t-text cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={active}
-                        disabled={busyAction != null}
-                        onChange={() => toggleAddon(addon)}
-                      />
-                      <span>{addon.name}</span>
-                      <span className="text-un1t-muted">{euro(addon.version.priceCents)}/mo</span>
-                    </label>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-
-          {actionError && <p className="text-xs text-red-700 mt-2">{actionError}</p>}
         </div>
 
-        {/* Wallet */}
-        <div>
-          <div className="text-xs uppercase tracking-wider text-un1t-subtle font-semibold mb-2">Wallet</div>
-          {loc.wallet ? (
-            <div className="text-sm">
-              <div className={`text-lg font-bold ${Number(loc.wallet.balanceCents) < 0 ? 'text-red-700' : 'text-un1t-text'}`}>
-                {euro(loc.wallet.balanceCents)}
-              </div>
-              <div className="text-xs text-un1t-muted mt-0.5">
-                Period {loc.wallet.periodStart ? shortDate(loc.wallet.periodStart) : '—'}
-              </div>
-            </div>
-          ) : (
-            <div className="text-sm text-un1t-muted">No wallet yet — created on the first ledger entry.</div>
-          )}
+        <div className="text-sm">
+          <h3 className={`mb-2 ${LABEL}`}>Wallet</h3>
+          {loc.wallet
+            ? <Stat label={`Since ${loc.wallet.periodStart ? shortDate(loc.wallet.periodStart) : 'it was opened'}`} value={euro(loc.wallet.balanceCents)} danger={Number(loc.wallet.balanceCents) < 0} />
+            : <p className="text-un1t-subtle">No wallet yet. One opens with the first top-up or charge.</p>}
         </div>
 
-        {/* Usage MTD */}
         <div>
-          <div className="text-xs uppercase tracking-wider text-un1t-subtle font-semibold mb-2">Usage MTD</div>
-          <div className="space-y-1">
-            <MeterRow label="WhatsApp templates" used={usage.wa_template_send} allowance={allowances?.wa_template_send} />
-            <MeterRow label="Emails" used={usage.email_send} allowance={allowances?.email_send} />
-            <MeterRow label="AI messages" used={usage.ai_message} allowance={allowances?.ai_message} />
-          </div>
+          <h3 className={`mb-1 ${LABEL}`}>Used this month</h3>
+          <MeterRow label="WhatsApp templates" used={usage.wa_template_send} allowance={allowances?.wa_template_send} />
+          <MeterRow label="Emails" used={usage.email_send} allowance={allowances?.email_send} />
+          <MeterRow label="AI messages" used={usage.ai_message} allowance={allowances?.ai_message} />
         </div>
       </div>
 
-      {/* Integrations + heartbeats */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+      {catalogue?.addons?.length > 0 && (
         <div>
-          <div className="text-xs uppercase tracking-wider text-un1t-subtle font-semibold mb-2">Integrations</div>
-          {loc.integrations?.unreadable ? (
-            <div className="text-sm text-amber-700">Could not load integrations just now. Reload to try again.</div>
-          ) : loc.integrations?.connections?.length ? (
+          <h3 className={LABEL}>Add-ons</h3>
+          <div className="md:max-w-md">
+            {catalogue.addons.map((addon) => (
+              <SwitchRow
+                key={addon.planId}
+                label={addon.name}
+                hint={`${euro(addon.version.priceCents)} a month`}
+                checked={activeAddonIds.has(addon.planId)}
+                disabled={busyAction != null}
+                onChange={() => toggleAddon(addon)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+      {actionError && <NoteStrip>{actionError}</NoteStrip>}
+
+      <div className="grid gap-x-10 gap-y-6 text-sm md:grid-cols-2">
+        <div>
+          <h3 className={`mb-2 ${LABEL}`}>Connections</h3>
+          {integrations?.unreadable ? (
+            <p className="text-tone-apricot-ink">Could not load integrations just now. Reload to try again.</p>
+          ) : integrations?.connections?.length ? (
             <div className="flex flex-wrap gap-1.5">
-              {loc.integrations.connections.map((c) => (
-                <span key={c.key} className={`inline-block rounded-full px-2 py-0.5 text-xs ${STATUS_CHIPS[c.status] || STATUS_CHIPS.not_connected}`}>
-                  {c.label}
-                  {c.status === 'unknown'
-                    ? ' · could not load'
-                    : c.status !== 'connected' ? ` · ${c.status.replaceAll('_', ' ')}` : ''}
-                </span>
+              {integrations.connections.map((c) => (
+                <Tag key={c.key} tone={STATUS_TONES[c.status]}>
+                  {`${c.label}, ${c.status === 'unknown' ? 'could not load' : c.status.replaceAll('_', ' ')}`}
+                </Tag>
               ))}
             </div>
           ) : (
-            <div className="text-sm text-un1t-muted">No integrations configured.</div>
+            <p className="text-un1t-subtle">None set up.</p>
           )}
-          {loc.integrations?.attention?.length > 0 && (
+          {integrations?.attention?.length > 0 && (
             <ul className="mt-2 space-y-1">
-              {loc.integrations.attention.map((a, i) => (
-                <li key={`${a.cardKey}-${i}`} className="text-xs text-amber-700">
-                  {a.label}: {a.message}
-                </li>
+              {integrations.attention.map((a, i) => (
+                <li key={`${a.cardKey}-${i}`} className="text-tone-apricot-ink">{a.label}: {a.message}</li>
               ))}
             </ul>
           )}
         </div>
         <div>
-          <div className="text-xs uppercase tracking-wider text-un1t-subtle font-semibold mb-2">Tenant heartbeats</div>
+          <h3 className={`mb-2 ${LABEL}`}>Background jobs</h3>
           {loc.staleHeartbeats?.length ? (
             <div className="flex flex-wrap gap-1.5">
-              {loc.staleHeartbeats.map((h) => (
-                <span key={h.name} className="inline-block rounded-full px-2 py-0.5 text-xs bg-red-500/10 text-red-700">
-                  {h.name} · stale
-                </span>
-              ))}
+              {loc.staleHeartbeats.map((h) => <Tag key={h.name} tone="rose">{`${h.name}, stopped`}</Tag>)}
             </div>
           ) : (
-            <div className="text-sm text-un1t-muted">No stale heartbeats.</div>
+            <p className="text-un1t-subtle">None have stopped.</p>
           )}
         </div>
       </div>
 
-      {/* Ledger */}
       <div>
-        <div className="text-xs uppercase tracking-wider text-un1t-subtle font-semibold mb-2">
-          Ledger <span className="font-normal normal-case text-un1t-muted">(last 50)</span>
-        </div>
-        <Table
-          columns={LEDGER_COLUMNS}
-          rows={loc.ledger || []}
-          empty="No wallet activity yet."
-        />
+        <h3 className={`mb-2 ${LABEL}`}>Wallet history, last 50</h3>
+        {loc.ledger?.length
+          ? <RecordTable columns={LEDGER_COLUMNS} rows={loc.ledger} rowKey={(t) => t.id ?? `${t.created_at}-${t.balance_after_cents}`} />
+          : <p className="text-sm text-un1t-subtle">Nothing yet.</p>}
       </div>
 
       {assigning && (
@@ -504,7 +434,7 @@ function LocationBlock({ loc, orgId, catalogue, onAdjust, onChanged }) {
           onDone={() => { setAssigning(false); onChanged() }}
         />
       )}
-    </Card>
+    </FormSection>
   )
 }
 
@@ -535,34 +465,25 @@ export default function TenantDetailView({ detail }) {
 
   return (
     <div>
-      <Link href="/admin/tenants" className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text mb-4">
-        <ArrowLeft size={14} /> Tenants
-      </Link>
+      <BackLink href="/admin/tenants">Tenants</BackLink>
+      <PageHeader
+        title={<span className="inline-flex flex-wrap items-center gap-2">{org.name}{org.active === false && <Tag>Suspended</Tag>}</span>}
+        context={`Joined ${shortDate(org.createdAt)}, ${num(org.locationsCount)} location${org.locationsCount === 1 ? '' : 's'}. Short name: ${org.slug}`}
+      />
 
-      <div className="flex items-center gap-2 mb-1">
-        <Building2 size={20} className="text-un1t-subtle" />
-        <h2 className="text-2xl font-bold">{org.name}</h2>
-        {org.active === false && (
-          <span className="inline-block rounded-full px-2 py-0.5 text-xs bg-gray-500/10 text-gray-700">suspended</span>
-        )}
+      {locations.length === 0 && <p className="text-sm text-un1t-subtle">No locations in this organisation yet.</p>}
+      <div className="space-y-5">
+        {locations.map((loc) => (
+          <LocationBlock
+            key={loc.id}
+            loc={loc}
+            orgId={org.id}
+            catalogue={catalogue}
+            onAdjust={setAdjusting}
+            onChanged={handlePlanChanged}
+          />
+        ))}
       </div>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Created {shortDate(org.createdAt)} · {num(org.locationsCount)} location{org.locationsCount === 1 ? '' : 's'} · <span className="font-mono text-xs">{org.slug}</span>
-      </p>
-
-      {locations.length === 0 && (
-        <Card><div className="text-sm text-un1t-muted">No locations in this organization yet.</div></Card>
-      )}
-      {locations.map((loc) => (
-        <LocationBlock
-          key={loc.id}
-          loc={loc}
-          orgId={org.id}
-          catalogue={catalogue}
-          onAdjust={setAdjusting}
-          onChanged={handlePlanChanged}
-        />
-      ))}
 
       {adjusting && (
         <AdjustWalletModal

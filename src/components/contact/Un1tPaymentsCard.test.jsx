@@ -50,7 +50,7 @@ describe('Un1tPaymentsCard', () => {
       { since: '2026-09-20T09:00:00Z', amountCents: 4000, currency: 'EUR', productTitle: 'Pack' },
       { since: '2026-10-03T09:00:00Z', amountCents: null, currency: null, productTitle: 'Unlimited' },
     ] })]} />)
-    const bands = [...container.querySelectorAll('div.border-red-200')]
+    const bands = [...container.querySelectorAll('[data-overdue]')]
     expect(bands).toHaveLength(2)
     expect(bands[0].textContent).toContain('Payment overdue since 20 Sept 2026')
     expect(bands[0].textContent).toContain('€40')
@@ -74,11 +74,11 @@ describe('Un1tPaymentsCard', () => {
     const { container } = render(<Un1tPaymentsCard studios={[studio({ transactions: [tx(1, { refunded: true }), tx(2)] })]} />)
     const chips = [...container.querySelectorAll('span')].filter((s) => s.textContent === 'Refunded')
     expect(chips).toHaveLength(1)
-    expect(chips[0].className).toContain('bg-amber-500/10')
-    expect(chips[0].className).toContain('text-amber-700')
+    expect(chips[0].className).toContain('bg-tone-apricot')
+    expect(chips[0].className).toContain('text-tone-apricot-ink')
   })
 
-  it('invoice statuses: paid green, open red, void zinc, unknown zinc with the raw status', () => {
+  it('invoice statuses: paid mint, open rose, void neutral, unknown neutral with the raw status', () => {
     const { container } = render(<Un1tPaymentsCard studios={[studio({
       transactions: [tx(1)],
       invoices: [
@@ -89,10 +89,10 @@ describe('Un1tPaymentsCard', () => {
       ],
     })]} />)
     const chip = (label) => [...container.querySelectorAll('span')].find((s) => s.textContent === label)
-    expect(chip('Paid').className).toContain('text-emerald-700')
-    expect(chip('Open').className).toContain('text-red-700')
-    expect(chip('Void').className).toContain('text-zinc-700')
-    expect(chip('uncollectible').className).toContain('text-zinc-700')
+    expect(chip('Paid').className).toContain('text-tone-mint-ink')
+    expect(chip('Open').className).toContain('text-tone-rose-ink')
+    expect(chip('Void').className).toContain('text-tone-neutral-ink')
+    expect(chip('uncollectible').className).toContain('text-tone-neutral-ink')
   })
 
   it('lists at most 10 payments', () => {

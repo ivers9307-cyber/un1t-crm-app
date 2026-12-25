@@ -22,7 +22,9 @@
 
 import { createContext, useContext, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, UserPlus, CheckCircle2, AlertTriangle, X } from 'lucide-react'
+import { UserPlus, X } from 'lucide-react'
+import { Button } from '@/components/ui'
+import { Notice, TOUCH } from '@/components/contact/profile-ui'
 
 const ResultContext = createContext(null)
 
@@ -70,28 +72,27 @@ function CreateInGlofoxResult({ result, onDismiss }) {
   const emailInUse = result.status === 'needs_review'
     ? EMAIL_IN_USE_TEXT[result.reason] || (result.error === 'phone_match_no_link' ? EMAIL_IN_USE_TEXT.phone_match_no_link : null)
     : null
-  const meta = emailInUse ? { Icon: AlertTriangle, cls: 'text-amber-400', text: emailInUse } : {
-    linked:        { Icon: CheckCircle2, cls: 'text-emerald-400', text: 'Linked to an existing Glofox account.' },
-    created:       { Icon: CheckCircle2, cls: 'text-emerald-400', text: `Created in Glofox.${passwordNote(result.passcode)}` },
-    needs_review:  { Icon: AlertTriangle, cls: 'text-amber-400', text: `Partial success, operator review required. ${result.error || ''}`.trim() + passwordNote(result.passcode) },
-    skipped:       { Icon: AlertTriangle, cls: 'text-un1t-subtle', text: 'Skipped (no matching Glofox account and create-if-missing was off).' },
-    failed:        { Icon: AlertTriangle, cls: 'text-red-400', text: `Failed: ${result.error || 'unknown error'}` },
+  const meta = emailInUse ? { tone: 'apricot', text: emailInUse } : {
+    linked:        { tone: 'mint', text: 'Linked to an existing Glofox account.' },
+    created:       { tone: 'mint', text: `Created in Glofox.${passwordNote(result.passcode)}` },
+    needs_review:  { tone: 'apricot', text: `Partial success, operator review required. ${result.error || ''}`.trim() + passwordNote(result.passcode) },
+    skipped:       { tone: 'neutral', text: 'Skipped (no matching Glofox account and create-if-missing was off).' },
+    failed:        { tone: 'rose', text: `Failed: ${result.error || 'unknown error'}` },
   }[result.status]
   if (!meta) return null
   return (
-    <div className={`text-[11px] leading-snug flex items-start gap-1.5 ${meta.cls}`}>
-      <meta.Icon size={12} className="shrink-0 mt-0.5" />
-      <span className="flex-1">{meta.text}</span>
+    <Notice tone={meta.tone} className="flex items-start gap-2">
+      <span className="min-w-0 flex-1 break-words">{meta.text}</span>
       <button
         type="button"
         onClick={onDismiss}
         aria-label="Dismiss"
         title="Dismiss"
-        className="shrink-0 text-un1t-muted hover:text-un1t-text"
+        className="-mr-1 grid h-6 w-6 shrink-0 place-items-center rounded hover:text-un1t-text max-md:h-11 max-md:w-11"
       >
-        <X size={12} />
+        <X size={16} aria-hidden="true" />
       </button>
-    </div>
+    </Notice>
   )
 }
 
@@ -139,30 +140,28 @@ export default function CreateInGlofoxButton({ contact }) {
   }
 
   return (
-    <div className="pt-2 space-y-2">
-      <button
+    <div className="space-y-2 pt-1">
+      <Button
         type="button"
+        variant="secondary"
+        icon={UserPlus}
+        loading={busy}
         onClick={handleClick}
         disabled={disabled}
         title={tooltip}
-        className={`w-full inline-flex items-center justify-center gap-2 text-xs font-medium py-2 rounded-md transition-colors ${
-          disabled
-            ? 'bg-un1t-border/30 text-un1t-muted cursor-not-allowed border border-un1t-border/40'
-            : 'bg-emerald-500/15 text-emerald-700 border border-emerald-500/40 hover:bg-emerald-500/25'
-        }`}
+        className={`w-full ${TOUCH}`}
       >
-        {busy ? <Loader2 size={12} className="animate-spin" /> : <UserPlus size={12} />}
         {busy ? 'Creating in Glofox…' : 'Create in Glofox'}
-      </button>
+      </Button>
 
       {missing.length > 0 && (
-        <p className="text-[11px] text-amber-700 leading-snug">
+        <p className="text-sm text-tone-apricot-ink">
           Missing {missing.join(', ')} — Glofox requires all three to register a member.
         </p>
       )}
 
       {error && (
-        <p className="text-[11px] text-red-400 leading-snug">{error}</p>
+        <p className="text-sm text-un1t-danger">{error}</p>
       )}
 
       {!scope && <CreateInGlofoxResult result={ownResult} onDismiss={() => setOwnResult(null)} />}

@@ -44,6 +44,6 @@ describe('PaymentsIntegrationTab — the Stripe status line', () => {
     cleanup()
     statusAnswer = () => ({ ok: true, status: 200, json: async () => ({ success: true, data: { charges_enabled: true } }) })
     render(<PaymentsIntegrationTab location={LOC} canEdit />)
-    await waitFor(() => expect(screen.getByText(/Ready/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Ready — charges enabled.')).toBeTruthy())
   })
 })

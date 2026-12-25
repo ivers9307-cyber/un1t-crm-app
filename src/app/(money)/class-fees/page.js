@@ -10,6 +10,8 @@ import Link from 'next/link'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermissionAtAnyLocation } from '@/lib/permissions'
 import { canUseClassFees } from '@/lib/class-fees-access'
+import { PageHeader } from '@/components/ui'
+import { chipClasses } from '@/components/field-classes'
 import ClassFeesReview from '@/components/ClassFeesReview'
 
 export const dynamic = 'force-dynamic'
@@ -32,26 +34,21 @@ export default async function ClassFeesPage({ searchParams }) {
   const canEditSettings = user.profileRole === 'master' || role === 'owner'
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold text-un1t-text">Class fees{chosen?.name ? ` · ${chosen.name}` : ''}</h1>
-        <p className="text-sm text-un1t-subtle mt-1">
-          Late cancellations and no-shows from un1t.online. Fees are charged to the member&apos;s default card at the charge time unless you waive them.
-        </p>
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <PageHeader
+        title={`Class fees${chosen?.name ? ` · ${chosen.name}` : ''}`}
+        context="Late cancellations and no-shows from un1t.online. Fees are charged to the member's default card at the charge time unless you waive them."
+      >
         {studios.length > 1 && (
-          <nav className="flex flex-wrap gap-2 mt-3 text-sm" aria-label="Studio">
+          <nav className="flex flex-wrap gap-2" aria-label="Studio">
             {studios.map((s) => (
-              <Link
-                key={s.id}
-                href={`/class-fees?location=${s.id}`}
-                className={`px-3 py-1 rounded-full border border-un1t-border ${s.id === locationId ? 'bg-un1t-border/40 text-un1t-text' : 'text-un1t-subtle hover:text-un1t-text'}`}
-              >
+              <Link key={s.id} href={`/class-fees?location=${s.id}`} aria-current={s.id === locationId ? 'page' : undefined} className={chipClasses(s.id === locationId)}>
                 {s.name}
               </Link>
             ))}
           </nav>
         )}
-      </header>
+      </PageHeader>
       {locationId
         ? <ClassFeesReview key={locationId} locationId={locationId} canEditSettings={canEditSettings} />
         : <p className="text-sm text-un1t-subtle">You don&apos;t have class fees at any studio.</p>}

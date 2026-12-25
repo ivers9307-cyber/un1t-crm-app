@@ -13,28 +13,32 @@
 
 import { useRef, useState } from 'react'
 import { Sparkles, Globe, Copy, Check } from 'lucide-react'
-import { Button } from '@/components/ui'
+import { Button, Tag } from '@/components/ui'
 import StudioLink from '@/components/approvals/StudioLink'
 import CustomerCardShell from '@/components/approvals/CustomerCardShell'
 import { DECLINE_REASONS, BOOKING_KINDS } from '@shared/approvals-next-steps'
 import { whyFlagged, customerWords, lookupLabel } from '@/lib/approvals/agent-request-why'
 // EVENT-MOVE.7 — label, failure line and done line prefer the web-only
 // event_move module and fall through to the shared helpers for other kinds.
-import { approvalKindLabel, explainFailure, eventMoveDoneLine, EVENT_MOVE_KIND_CHIP } from '@/lib/approvals/event-move-card'
+import { approvalKindLabel, explainFailure, eventMoveDoneLine } from '@/lib/approvals/event-move-card'
 import { RETRYABLE_KINDS } from '@/lib/agent/request-recovery'
 import { formatApprovalDateTime } from '@/components/approvals/format-date-time'
+import { CARD_INPUT, CARD_NOTE, CARD_PANEL, PANEL_BUTTONS } from '@/components/approvals/card-styles'
 import UndoClearButton from '@/components/approvals/UndoClearButton'
 import { undoClearRequest } from '@/lib/approvals/undo-clear-request'
 import { withStudio, studioChip } from '@/lib/approvals/studio-request'
 
-const KIND_CHIP = {
-  cancellation: 'bg-red-500/10 text-red-700',
-  class_cancellation: 'bg-red-500/10 text-red-700',
-  event_cancellation: 'bg-red-500/10 text-red-700',
-  pause: 'bg-amber-500/10 text-amber-700',
-  event_move: EVENT_MOVE_KIND_CHIP,
+const KIND_TONE = {
+  cancellation: 'rose',
+  class_cancellation: 'rose',
+  event_cancellation: 'rose',
+  event_move: 'plum',
 }
-const DEFAULT_KIND_CHIP = 'bg-amber-500/10 text-amber-700'
+const DEFAULT_KIND_TONE = 'apricot'
+
+// The quiet facts under a request: a label in the text colour, then the words.
+const FACT = 'text-sm text-un1t-subtle'
+const FACT_LABEL = 'font-semibold text-un1t-text'
 
 function CopyValue({ value }) {
   const [copied, setCopied] = useState(false)
@@ -50,10 +54,10 @@ function CopyValue({ value }) {
         } catch { /* clipboard unavailable — the value is still visible to select */ }
       }}
       title="Copy"
-      className="inline-flex items-center gap-1 text-xs text-un1t-text bg-un1t-bg border border-un1t-border rounded-md px-2 py-0.5 hover:bg-un1t-border/30"
+      className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-un1t-border bg-un1t-bg px-2.5 py-1 text-sm text-un1t-text hover:bg-un1t-surface max-md:min-h-[44px]"
     >
-      <span className="select-all">{value}</span>
-      {copied ? <Check size={12} className="text-green-700" /> : <Copy size={12} className="text-un1t-subtle" />}
+      <span className="min-w-0 select-all break-all">{value}</span>
+      {copied ? <Check size={14} className="shrink-0 text-tone-mint-ink" aria-label="Copied" /> : <Copy size={14} className="shrink-0 text-un1t-subtle" aria-hidden="true" />}
     </button>
   )
 }
@@ -279,59 +283,53 @@ export default function AgentRequestDecideCard({ item, onDecided, onUndone, sele
   }
   if (!outcome && clearOpen) {
     actions = (
-      <div className="space-y-2 max-w-sm">
+      <div className={CARD_PANEL}>
         {warnClear && (
-          <p className="text-xs text-amber-700">Mia told this customer the team would confirm. Clearing sends them nothing.</p>
+          <p className={CARD_NOTE.warn}>Mia told this customer the team would confirm. Clearing sends them nothing.</p>
         )}
-        <input value={clearNote} onChange={(e) => setClearNote(e.target.value)} placeholder="Note (optional)"
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-xs text-un1t-text placeholder:text-un1t-muted" />
-        <div className="flex items-center gap-2">
-          <button type="button" disabled={!!busy} onClick={() => decide('declined', { silent: true })}
-            className="text-sm border border-red-600 text-red-700 px-3 py-1.5 rounded-md font-medium disabled:opacity-50">
-            {busy === 'cleared' ? 'Clearing…' : "Clear, don't notify"}
-          </button>
-          <button type="button" disabled={!!busy} onClick={() => { setClearOpen(false); setError(null) }}
-            className="text-sm text-un1t-muted hover:text-un1t-text">
+        <input value={clearNote} onChange={(e) => setClearNote(e.target.value)} placeholder="Note (optional)" aria-label="Note (optional)"
+          className={`w-full ${CARD_INPUT}`} />
+        <div className={PANEL_BUTTONS}>
+          <Button type="button" size="sm" variant="secondary" disabled={!!busy} onClick={() => { setClearOpen(false); setError(null) }}>
             Back
-          </button>
+          </Button>
+          <Button type="button" size="sm" variant="danger" disabled={!!busy} onClick={() => decide('declined', { silent: true })}>
+            {busy === 'cleared' ? 'Clearing…' : "Clear, don't notify"}
+          </Button>
         </div>
       </div>
     )
   } else if (!outcome && declineOpen) {
     actions = (
-      <div className="space-y-2 max-w-sm">
-        <select value={reason} onChange={(e) => setReason(e.target.value)}
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-xs text-un1t-text">
+      <div className={CARD_PANEL}>
+        <select value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason" className={`w-full ${CARD_INPUT}`}>
           {reasonOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
-        <input value={declineNote} onChange={(e) => setDeclineNote(e.target.value)} placeholder="Note (optional)"
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-xs text-un1t-text placeholder:text-un1t-muted" />
-        <div className="flex items-center gap-2">
-          <button type="button" disabled={!!busy} onClick={() => decide('declined')}
-            className="text-sm bg-red-600 text-white px-3 py-1.5 rounded-md font-medium disabled:opacity-50">
-            {busy === 'declined' ? 'Declining…' : 'Confirm decline'}
-          </button>
-          <button type="button" onClick={() => { setDeclineOpen(false); setError(null) }}
-            className="text-sm text-un1t-muted hover:text-un1t-text">
+        <input value={declineNote} onChange={(e) => setDeclineNote(e.target.value)} placeholder="Note (optional)" aria-label="Note (optional)"
+          className={`w-full ${CARD_INPUT}`} />
+        <div className={PANEL_BUTTONS}>
+          <Button type="button" size="sm" variant="secondary" onClick={() => { setDeclineOpen(false); setError(null) }}>
             Back
-          </button>
+          </Button>
+          <Button type="button" size="sm" variant="danger" disabled={!!busy} onClick={() => decide('declined')}>
+            {busy === 'declined' ? 'Declining…' : 'Confirm decline'}
+          </Button>
         </div>
       </div>
     )
   } else if (!outcome && !isFailedItem) {
     actions = (
       <>
-        <Button type="button" size="sm" variant="primary" disabled={!!busy} onClick={() => decide('approved')}>
-          {busy === 'approved' ? 'Approving…' : 'Approve'}
-        </Button>
-        {item.retentionFlagged && item.kind === 'cancellation' && (
-          <button type="button" disabled={!!busy} onClick={() => decide('saved')}
-            className="text-sm border border-blue-300 text-blue-700 px-3 py-1.5 rounded-md disabled:opacity-50">
-            {busy === 'saved' ? 'Saving…' : 'Saved (kept)'}
-          </button>
-        )}
         <Button type="button" size="sm" variant="secondary" disabled={!!busy} onClick={() => { setDeclineOpen(true); setError(null) }}>
           Decline and tell them
+        </Button>
+        {item.retentionFlagged && item.kind === 'cancellation' && (
+          <Button type="button" size="sm" variant="secondary" disabled={!!busy} onClick={() => decide('saved')}>
+            {busy === 'saved' ? 'Saving…' : 'Saved (kept)'}
+          </Button>
+        )}
+        <Button type="button" size="sm" variant="primary" disabled={!!busy} onClick={() => decide('approved')}>
+          {busy === 'approved' ? 'Approving…' : 'Approve'}
         </Button>
       </>
     )
@@ -347,24 +345,26 @@ export default function AgentRequestDecideCard({ item, onDecided, onUndone, sele
   return (
     <CustomerCardShell
       leading={selectable && !outcome ? (
-        <input
-          type="checkbox"
-          checked={!!selected}
-          onChange={() => onToggle?.()}
-          aria-label={`Select ${item.contactName || 'customer'}`}
-          className="h-4 w-4 rounded border-un1t-border"
-        />
+        <label className="grid shrink-0 cursor-pointer place-items-center max-md:h-11 max-md:w-8">
+          <input
+            type="checkbox"
+            checked={!!selected}
+            onChange={() => onToggle?.()}
+            aria-label={`Select ${item.contactName || 'customer'}`}
+            className="h-5 w-5 rounded border-un1t-border accent-un1t-accent"
+          />
+        </label>
       ) : undefined}
       source={(
         <span className="inline-flex items-center gap-1">
-          {fromWebsite ? <Globe size={11} /> : <Sparkles size={11} />}
-          {fromWebsite ? 'WEBSITE' : 'MIA'}
+          {fromWebsite ? <Globe size={13} aria-hidden="true" /> : <Sparkles size={13} aria-hidden="true" />}
+          {fromWebsite ? 'Website' : 'Mia'}
         </span>
       )}
       kind={kindLabel}
-      sourceClassName="bg-un1t-border/30 text-mia border border-un1t-border"
-      kindClassName={KIND_CHIP[item.kind] || DEFAULT_KIND_CHIP}
-      state={isFailedItem && !outcome ? { label: 'Failed', tone: 'red' } : undefined}
+      sourceClassName="text-mia"
+      kindTone={KIND_TONE[item.kind] || DEFAULT_KIND_TONE}
+      state={isFailedItem && !outcome ? { label: 'Failed', tone: 'rose' } : undefined}
       name={item.contactName || 'Customer'}
       studio={studioChip(item, activeStudioId)}
       meta={item.channel ? `via ${item.channel}` : undefined}
@@ -374,7 +374,7 @@ export default function AgentRequestDecideCard({ item, onDecided, onUndone, sele
       summaryClassName="text-sm text-un1t-text"
       contact={(item.contactEmail || item.contactPhone) ? (
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[10px] uppercase tracking-wide text-un1t-subtle">{item.lookupLabel || lookupLabel(item)}</span>
+          <span className="text-sm text-un1t-subtle">{item.lookupLabel || lookupLabel(item)}</span>
           <CopyValue value={item.contactEmail} />
           <CopyValue value={item.contactPhone} />
         </div>
@@ -382,10 +382,10 @@ export default function AgentRequestDecideCard({ item, onDecided, onUndone, sele
       links={(
         <>
           {conversationHref && (
-            <StudioLink item={item} activeStudioId={activeStudioId} href={conversationHref} className="text-un1t-muted underline hover:text-un1t-text">Open conversation</StudioLink>
+            <StudioLink item={item} activeStudioId={activeStudioId} href={conversationHref}>Open conversation</StudioLink>
           )}
           {item.reviewUrl && (
-            <StudioLink item={item} activeStudioId={activeStudioId} href={item.reviewUrl} className="text-un1t-muted underline hover:text-un1t-text">Full history</StudioLink>
+            <StudioLink item={item} activeStudioId={activeStudioId} href={item.reviewUrl}>Full history</StudioLink>
           )}
         </>
       )}
@@ -399,36 +399,34 @@ export default function AgentRequestDecideCard({ item, onDecided, onUndone, sele
     >
       {/* AGENT-FUNNEL-CREDITS.1 — what the account can book with. */}
       {item.accountLine && (
-        <p className="text-xs text-un1t-muted">
-          <span className="font-semibold text-un1t-text">Account:</span> {item.accountLine}
+        <p className={FACT}>
+          <span className={FACT_LABEL}>Account:</span> {item.accountLine}
         </p>
       )}
       {failWhy && !outcome && (
-        <p className="text-xs text-red-700">
+        <p className={CARD_NOTE.bad}>
           <span className="font-semibold">What went wrong:</span> {failWhy}
         </p>
       )}
       {why && (
-        <p className="text-xs text-un1t-muted">
-          <span className="font-semibold text-un1t-text">Why it needs review:</span> {why}
+        <p className={FACT}>
+          <span className={FACT_LABEL}>Why it needs review:</span> {why}
         </p>
       )}
       {/* PERSON-ACCT.7 — the accounts Mia refused to choose between.
           `credits: null` means unreadable, never shown as zero. */}
       {candidates.length > 0 && (
         <div>
-          <p className="text-[10px] uppercase tracking-wide text-un1t-subtle">Accounts found</p>
+          <p className="text-sm font-semibold text-un1t-text">Accounts found</p>
           <ul className="mt-1 space-y-1">
             {candidates.map((c, i) => (
-              <li key={c.glofox_member_id || c.contact_id || i} className="text-xs text-un1t-muted">
+              <li key={c.glofox_member_id || c.contact_id || i} className={FACT}>
                 <span className="font-semibold text-un1t-text">{c.name || c.glofox_member_id || 'Account'}</span>
                 {c.membership_status ? ` · ${c.membership_status}` : ''}
                 {' · '}
                 {Number.isFinite(c.credits) ? `${c.credits} credit${c.credits === 1 ? '' : 's'}` : 'credits unknown'}
                 {c.glofox_member_id === electedMemberId && (
-                  <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-700">
-                    books against this one
-                  </span>
+                  <Tag tone="apricot" className="ml-1.5">books against this one</Tag>
                 )}
               </li>
             ))}
@@ -436,24 +434,24 @@ export default function AgentRequestDecideCard({ item, onDecided, onUndone, sele
         </div>
       )}
       {said && (
-        <p className="text-xs text-un1t-muted border-l-2 border-un1t-border pl-2">
-          <span className="font-semibold text-un1t-text">Customer said:</span> “{said}”
+        <p className={`${FACT} border-l-2 border-un1t-border pl-3`}>
+          <span className={FACT_LABEL}>Customer said:</span> “{said}”
         </p>
       )}
       {/* VISIT-ORIGIN.1 */}
       {item.contactOrigin && (
-        <p className="text-xs text-un1t-muted">
-          <span className="text-[10px] uppercase tracking-wide text-un1t-subtle mr-2">Came via</span>
+        <p className={FACT}>
+          <span className={`${FACT_LABEL} mr-1.5`}>Came via</span>
           {item.contactOrigin}
         </p>
       )}
       {/* CANCEL-FORM.5 — the end date on a membership cancellation. */}
       {!outcome && !clearOpen && item.kind === 'cancellation' && (
-        <div className="flex items-center gap-2 flex-wrap text-xs">
-          <label className="text-un1t-muted" htmlFor={`end-${item.id}`}>Membership ends</label>
+        <div className="flex items-center gap-2 flex-wrap text-sm">
+          <label className="text-un1t-text" htmlFor={`end-${item.id}`}>Membership ends</label>
           <input id={`end-${item.id}`} type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)}
-            className="bg-un1t-bg border border-un1t-border rounded-md px-2 py-1 text-xs text-un1t-text" />
-          {!endDate && <span className="text-amber-700">No date on this request. Set one before approving.</span>}
+            className={CARD_INPUT} />
+          {!endDate && <span className="text-tone-apricot-ink">No date on this request. Set one before approving.</span>}
         </div>
       )}
     </CustomerCardShell>

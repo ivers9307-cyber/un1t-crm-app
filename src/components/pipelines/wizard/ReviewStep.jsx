@@ -1,14 +1,15 @@
 'use client'
 
-import { Button } from '@/components/ui'
+import { Button, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
 import { RECIPES } from '@shared/pipelines/recipes.js'
 import { entryDescription, followupPacks, stepErrors, wizardBodies } from '@/lib/pipeline-wizard'
 
 function Row({ label, children }) {
   return (
-    <div className="grid grid-cols-3 gap-3 border-b border-un1t-border py-2 text-sm last:border-0">
+    <div className="grid gap-x-3 gap-y-0.5 border-b sm:grid-cols-3 border-un1t-border py-2 text-sm last:border-0">
       <dt className="text-un1t-subtle">{label}</dt>
-      <dd className="col-span-2 text-un1t-text">{children}</dd>
+      <dd className="min-w-0 break-words text-un1t-text sm:col-span-2">{children}</dd>
     </div>
   )
 }
@@ -35,7 +36,7 @@ export default function ReviewStep({ state, onCreate, creating = false, createEr
           <span className="block">{entryDescription(state.entry)}</span>
           <ul className="mt-1 flex flex-wrap gap-1">
             {(state.entry?.values || []).map((v) => (
-              <li key={v} className="rounded-full bg-gray-500/10 px-2 py-0.5 text-xs text-gray-700">{v}</li>
+              <li key={v}><Tag>{v}</Tag></li>
             ))}
           </ul>
         </Row>
@@ -68,12 +69,13 @@ export default function ReviewStep({ state, onCreate, creating = false, createEr
         The board is created switched off. Switching it on later never messages people who already qualify.
       </p>
       {errors.length > 0 && (
-        <ul className="space-y-1" role="alert">
-          {errors.map((e) => <li key={e} className="text-sm text-red-700">{e}</li>)}
+        <ul className="space-y-1 rounded-lg bg-tone-rose p-3" role="alert">
+          {errors.map((e) => <li key={e} className="text-sm text-tone-rose-ink">{e}</li>)}
         </ul>
       )}
-      {createError && <p className="text-sm text-red-700" role="alert">{createError}</p>}
+      {createError && <NoteStrip>{createError}</NoteStrip>}
       <Button
+        className="max-md:h-11 max-md:w-full"
         disabled={errors.length > 0 || typeof onCreate !== 'function'}
         loading={creating}
         onClick={() => onCreate?.()}

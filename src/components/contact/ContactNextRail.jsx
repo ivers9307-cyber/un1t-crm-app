@@ -4,7 +4,8 @@
 // cluster at the bottom. Server component — cards moved verbatim from
 // the old Overview / Activity / Admin tabs.
 
-import { CheckSquare, Clock } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
+import { Card, Tag } from '@/components/ui'
 import ContactRaceHistory from '@/components/ContactRaceHistory'
 import ContactEditDeleteActions from '@/components/ContactEditDeleteActions'
 import InviteToAppButton from '@/components/InviteToAppButton'
@@ -14,11 +15,9 @@ import ContactDevicesCard from '@/components/ContactDevicesCard'
 import { UpcomingEventsCard } from './EventRegistrationsCards'
 import StudioTag from './StudioTag'
 import { relativeTime, formatTime } from './format'
+import { ROW, SUBHEAD } from './profile-ui'
 
-const ATTENTION_TONE = {
-  danger: { dot: 'bg-red-500', text: 'text-red-700' },
-  warn: { dot: 'bg-amber-500', text: 'text-amber-700' },
-}
+const ATTENTION_DOT = { danger: 'bg-tone-rose-ink', warn: 'bg-tone-apricot-ink' }
 
 export default function ContactNextRail({
   contact,
@@ -37,95 +36,86 @@ export default function ContactNextRail({
     <>
       {/* Needs attention — derived, forward-looking (contact-view lib). */}
       {attention.length > 0 && (
-        <div className="bg-un1t-surface border border-red-200 rounded-lg p-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-red-700 mb-2">Needs attention</h3>
-          {attention.map((a) => {
-            const tone = ATTENTION_TONE[a.tone] || ATTENTION_TONE.warn
-            return (
-              <div key={a.key} className="flex items-start gap-2 py-1.5">
-                <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${tone.dot}`} />
-                <div className="min-w-0">
-                  <p className={`text-sm font-medium ${tone.text}`}>{a.label}</p>
-                  {a.detail && <p className="text-xs text-un1t-subtle">{a.detail}</p>}
-                </div>
+        <Card title="Needs attention">
+          {attention.map((a) => (
+            <div key={a.key} className={`flex items-start gap-2.5 ${ROW}`}>
+              <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${ATTENTION_DOT[a.tone] || ATTENTION_DOT.warn}`} />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-un1t-text">{a.label}</p>
+                {a.detail && <p className="text-sm text-un1t-subtle">{a.detail}</p>}
               </div>
-            )
-          })}
-        </div>
+            </div>
+          ))}
+        </Card>
       )}
 
       {/* Open tasks — manual to-dos only (mig 073). */}
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-3">Open tasks</h3>
+      <Card title="Open tasks">
         {openTasks.length === 0 && (
-          <p className="text-sm text-un1t-muted">No open tasks</p>
+          <p className="text-sm text-un1t-subtle">No open tasks</p>
         )}
         {openTasks.map(a => (
-          <div key={a.id} className="flex items-start gap-2 py-2 border-b border-un1t-border last:border-0">
-            <CheckSquare size={14} className="text-un1t-muted mt-0.5 shrink-0" />
-            <div>
-              <p className="text-sm">{a.subject}</p>
-              {a.due_date && (
-                <p className="text-xs text-un1t-subtle flex items-center gap-1 mt-0.5">
-                  <Clock size={10} /> {a.due_date} {a.due_time ? formatTime(a.due_time) : ''}
-                </p>
-              )}
-            </div>
+          <div key={a.id} className={ROW}>
+            <p className="break-words text-sm font-medium text-un1t-text">{a.subject}</p>
+            {a.due_date && (
+              <p className="mt-0.5 text-sm text-un1t-subtle">{a.due_date} {a.due_time ? formatTime(a.due_time) : ''}</p>
+            )}
           </div>
         ))}
-      </div>
+      </Card>
 
       {/* CHURN-CONTACT.1 — Active sequences: what's queued to happen
           next, so you can see (and not double-enrol) an automation
           already running for this contact. */}
       {sequences.length > 0 && (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-3 flex items-center gap-1.5">
-            <Clock size={12} /> Active sequences
-          </h3>
+        <Card title="Active sequences">
           {sequences.map((s) => (
-            <div key={s.id} className="flex items-center justify-between py-2 border-b border-un1t-border last:border-0">
-              <span className="text-sm">{s.email_sequences?.name || 'Sequence'}</span>
-              <span className="text-xs text-un1t-muted whitespace-nowrap">
+            <div key={s.id} className={`flex items-center justify-between gap-3 ${ROW}`}>
+              <span className="min-w-0 break-words text-sm font-medium text-un1t-text">{s.email_sequences?.name || 'Sequence'}</span>
+              <span className="whitespace-nowrap text-sm text-un1t-subtle">
                 {s.next_step_at ? `next ${relativeTime(s.next_step_at)}` : 'queued'}
               </span>
             </div>
           ))}
-        </div>
+        </Card>
       )}
 
       <UpcomingEventsCard bookings={upcomingBookings} studioNames={studioNames} />
 
       {/* Deals */}
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-3">Deals</h3>
-        {deals.length === 0 && <p className="text-sm text-un1t-muted">No deals</p>}
+      <Card title="Deals">
+        {deals.length === 0 && <p className="text-sm text-un1t-subtle">No deals</p>}
         {deals.map(deal => (
-          <div key={deal.id} className="flex items-center justify-between py-2 border-b border-un1t-border last:border-0">
-            <span className="text-sm flex items-center gap-1.5 min-w-0">{deal.title} <StudioTag locationId={deal.location_id} names={studioNames} /></span>
-            <span className="text-xs px-2 py-0.5 rounded" style={{ backgroundColor: deal.pipeline_stages?.color + '30', color: deal.pipeline_stages?.color }}>
-              {deal.pipeline_stages?.name}
-            </span>
+          <div key={deal.id} className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${ROW}`}>
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-medium text-un1t-text">{deal.title} <StudioTag locationId={deal.location_id} names={studioNames} /></span>
+            {/* The dot is the studio's own colour for the stage. */}
+            {deal.pipeline_stages?.name && (
+              <Tag>
+                <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: deal.pipeline_stages.color || undefined }} />
+                {deal.pipeline_stages.name}
+              </Tag>
+            )}
           </div>
         ))}
-      </div>
+      </Card>
 
       {/* CARDLENS.3 — the cards staff rarely need (events, HR straps, app
           account, admin) fold under one closed "More" section. Each keeps its
           own gate; the section is left out when the viewer could use none. */}
       {showMore && (
-        <details className="bg-un1t-surface border border-un1t-border rounded-lg">
-          <summary className="cursor-pointer select-none p-4 text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
+        <details className="group rounded-xl border border-un1t-border bg-un1t-bg">
+          <summary className="flex min-h-[44px] cursor-pointer select-none list-none items-center justify-between rounded-xl px-4 py-3 text-sm font-semibold text-un1t-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent green:text-lg green:font-bold [&::-webkit-details-marker]:hidden">
             More
+            <ChevronRight size={16} aria-hidden="true" className="text-un1t-subtle transition-transform group-open:rotate-90" />
           </summary>
-          <div className="space-y-5 px-4 pb-4">
+          <div className="space-y-5 px-4 pb-4 pt-1">
             {/* Race-event history (mig 086; HOST-MASTER.6b — host + internal
                 events, hence "Events"). Rendered for members of the contact's
                 studio (the route 404s anyone else, e.g. a crossover viewer); the
                 component shows a "no races yet" message when empty. */}
             {canReadStudioCards && (
-              <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-3">Events</h3>
+              <div>
+                <h3 className={`${SUBHEAD} mb-3`}>Events</h3>
                 <ContactRaceHistory contactId={contact.id} />
               </div>
             )}
@@ -146,8 +136,8 @@ export default function ContactNextRail({
 
             {/* Admin actions — edit / delete, app invite, password override.
                 Each keeps its existing permission gate. */}
-            <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-3">Admin</h3>
+            <div>
+              <h3 className={`${SUBHEAD} mb-3`}>Admin</h3>
               <div className="flex flex-wrap items-center gap-3">
                 {/* AUTH.1 — admin password override for members with a linked
                     CRM auth account. Master/owner only; contacts without a

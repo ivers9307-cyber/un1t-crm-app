@@ -46,6 +46,7 @@
 
 import { linkedAccountsForContact, hasBookableMembership } from '@/lib/person-accounts'
 import { publicPricing } from '@/lib/pricing-tiers'
+import { bookingFeeCentsPerTicket } from '@/lib/event-hosts'
 import { dateLabel, todayIn } from './event-date-label'
 import { DEFAULT_TZ } from '@/lib/location-time'
 import { bookingWindow, bookingIsOpen } from '@/lib/event-booking-window'
@@ -190,6 +191,23 @@ export function formatEventPrice({
 }
 
 /**
+ * EVENTFEE.1 — the price as the event's page states it: a hosted event whose
+ * checkout adds a booking fee per ticket says so. The fee is the charge's own
+ * sum (bookingFeeCentsPerTicket), and a free event carries none. Pure.
+ * @param {object} e  race_events row, with `host` (payment_provider, platform_fee_cents) when it has one
+ */
+export function eventPriceWithFee(e, pricing = null) {
+  const price = formatEventPrice(e, pricing)
+  const fee = bookingFeeCentsPerTicket(e?.host || null)
+  const everPaid = Number(e?.non_member_fee_cents) > 0
+    || (!!e?.member_pricing_enabled && Number(e?.member_fee_cents) > 0)
+    || Number(pricing?.current?.price_cents) > 0
+    || Number(pricing?.group?.price_cents) > 0
+  if (!(fee > 0) || !everPaid) return price
+  return `${price}, plus a ${euro(fee)} booking fee per ticket on a paid booking`
+}
+
+/**
  * Is this event open for registration right now? Pure. TZ.5 — `zone` is the
  * event's location zone ("today" flips at that studio's midnight).
  */
@@ -291,7 +309,7 @@ export function shapeEventsForAgent(events, takenByWave, nowMs, baseUrl, zone = 
       // TIERS.1 — the tier open NOW with no sold-count read (a listing is
       // cheap; the booking itself re-resolves with the count, so a just-sold-
       // out early bird may show here and then not apply).
-      price: formatEventPrice(e, publicPricing({ race: e, soldByTier: {} })),
+      price: eventPriceWithFee(e, publicPricing({ race: e, soldByTier: {} })),
       // MIAEVENTFACTS.1 — the event's own words and, for a charity event, what
       // its page offers (the charity, donations, the raffle's ticket prices).
       ...(eventDescription(e.description) ? { description: eventDescription(e.description) } : {}),
@@ -382,7 +400,7 @@ export async function executeEventTool(toolName, input, ctx) {
       }
     }
     const { data: events, error: eventsErr } = await db.from('race_events')
-      .select('id, name, kind, slug, description, race_date, active, location_id, host_id, charity_enabled, charity, capacity_mode, entry_policy, registration_opens_at, registration_closes_at, member_pricing_enabled, member_fee_cents, non_member_fee_cents, members_only, pricing_tiers, waves:race_waves(id, start_time, capacity, label)')
+      .select('id, name, kind, slug, description, race_date, active, location_id, host_id, charity_enabled, charity, capacity_mode, entry_policy, registration_opens_at, registration_closes_at, member_pricing_enabled, member_fee_cents, non_member_fee_cents, members_only, pricing_tiers, waves:race_waves(id, start_time, capacity, label), host:event_hosts!host_id(payment_provider, platform_fee_cents)')
       .eq('location_id', locationId)
       .eq('active', true)
       .eq('status', 'published')
@@ -481,7 +499,7 @@ export async function executeEventTool(toolName, input, ctx) {
       return { error: 'no_contact', message: 'No contact linked to this conversation — collect their name and email, then hand off to the team.' }
     }
     const { data: race } = await db.from('race_events')
-      .select('id, name, kind, slug, description, race_date, active, location_id, charity_enabled, charity, capacity_mode, entry_policy, registration_opens_at, registration_closes_at, member_pricing_enabled, member_fee_cents, non_member_fee_cents, members_only, payment_currency, pricing_tiers, waves:race_waves(id, start_time, capacity, label)')
+      .select('id, name, kind, slug, description, race_date, active, location_id, charity_enabled, charity, capacity_mode, entry_policy, registration_opens_at, registration_closes_at, member_pricing_enabled, member_fee_cents, non_member_fee_cents, members_only, payment_currency, pricing_tiers, waves:race_waves(id, start_time, capacity, label), host:event_hosts!host_id(payment_provider, platform_fee_cents)')
       .eq('id', String(input?.event_id || ''))
       .eq('location_id', locationId)
       .maybeSingle()
@@ -579,7 +597,7 @@ export async function executeEventTool(toolName, input, ctx) {
       return {
         booked: false,
         requires_payment: true,
-        price: formatEventPrice(race, publicPricing({ race, soldByTier: {} })),
+        price: eventPriceWithFee(race, publicPricing({ race, soldByTier: {} })),
         signup_url: `${baseUrl}/event/${race.slug}`,
         message: 'This entry has a fee — share the signup link so they can register and pay securely there. Never collect payment in chat.',
       }

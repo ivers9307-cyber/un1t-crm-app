@@ -48,6 +48,9 @@ function mockFetch(settingsAnswers, { knowledgeFails = false } = {}) {
 // MIASETTINGS.2c — the page shows one section at a time; every section stays
 // mounted and the others are `hidden`, which role queries skip. A test that
 // reaches a field by role opens its section first, by its menu item.
+// "Discard your unsaved changes?" is asked in the page, not by the browser.
+const askedToDiscard = () => screen.queryByRole('dialog', { name: 'Discard your unsaved changes?' })
+const answerDiscard = (name) => fireEvent.click(within(askedToDiscard()).getByRole('button', { name }))
 const openSection = (name) => fireEvent.click(screen.getByRole('button', { name }))
 
 // The section link lives in the URL; put it back so one test's section does
@@ -269,7 +272,7 @@ describe('CustomerAgentClient — overrides and source tags (MIAORG.1 Task 3)', 
   }
   // A field's label row. Labels only: Mia's voices (Personality and voice)
   // name a voice kind "Hand-off message" too.
-  const labelRow = (text) => screen.getByText(text, { selector: 'label' }).parentElement
+  const labelRow = (text) => screen.getAllByText(text, { selector: 'label' }).find((l) => !l.closest('[data-testid="mia-voices"]')).parentElement
   const putBody = () => {
     const put = global.fetch.mock.calls.find(([url, init]) => String(url).startsWith('/api/settings/customer-agent') && init?.method === 'PUT')
     return put && JSON.parse(put[1].body)
@@ -331,7 +334,7 @@ describe('CustomerAgentClient — overrides and source tags (MIAORG.1 Task 3)', 
     await ready()
     openSection('Follow-ups')
     expect(within(screen.getByText('Enable proactive follow-ups').closest('label').parentElement).getByText('Default')).toBeTruthy()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Enable proactive follow-ups' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable proactive follow-ups' }))
     save()
     await waitFor(() => expect(putBody()).toBeTruthy())
     expect(putBody().overridden).toEqual(['followups.enabled', 'tone'])
@@ -351,10 +354,10 @@ describe('CustomerAgentClient — overrides and source tags (MIAORG.1 Task 3)', 
     expect(screen.getByText('Used when the 24-hour WhatsApp window has closed, and only for customers with marketing consent. With no approved template chosen, Mia skips the nudge and the thread comes back to your team.')).toBeTruthy()
     const hours = screen.getByLabelText('Quiet period (hours)')
     expect(hours.min).toBe('4'); expect(hours.max).toBe('336'); expect(hours.placeholder).toBe('48')
-    expect(screen.getByRole('checkbox', { name: 'Mia nudges quiet threads your team took over' }).checked).toBe(false)
+    expect(screen.getByRole('switch', { name: 'Mia nudges quiet threads your team took over' }).getAttribute('aria-checked')).toBe('false')
     expect(screen.getByText('Nudge template').closest('div').parentElement.querySelector('select')).toBeTruthy()
     fireEvent.change(hours, { target: { value: '72' } })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Mia nudges quiet threads your team took over' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Mia nudges quiet threads your team took over' }))
     save()
     await waitFor(() => expect(putBody()).toBeTruthy())
     expect(putBody().overridden).toContain('followups.staff_threads')
@@ -517,7 +520,7 @@ describe('CustomerAgentClient — quiet hours opt-out and org defaults (MIAORG.1
   }
   const ready = () => waitFor(() => expect(screen.getAllByRole('button', { name: /^Save( settings)?$/ }).length).toBeGreaterThan(0))
   const save = () => fireEvent.click(screen.getAllByRole('button', { name: /^Save( settings)?$/ })[0])
-  const optOut = () => screen.getByRole('checkbox', { name: "No quiet hours (ignore the organisation's)" })
+  const optOut = () => screen.getByRole('switch', { name: "No quiet hours (ignore the organisation's)" })
 
   it('ticking it clears the window and saves quiet_hours.off alone', async () => {
     mockFetch([answer()])
@@ -538,7 +541,7 @@ describe('CustomerAgentClient — quiet hours opt-out and org defaults (MIAORG.1
     mockFetch([answer({ studio: { enabled: true, quiet_hours: { off: true } } })])
     render(<CustomerAgentClient canEdit />)
     await ready()
-    expect(optOut().checked).toBe(true)
+    expect(optOut().getAttribute('aria-checked')).toBe('true')
     save()
     await waitFor(() => expect(putBody()).toBeTruthy())
     expect(putBody().quiet_hours).toEqual({ off: true })
@@ -550,7 +553,7 @@ describe('CustomerAgentClient — quiet hours opt-out and org defaults (MIAORG.1
     render(<CustomerAgentClient canEdit />)
     await ready()
     fireEvent.click(within(screen.getByText('Quiet hours (optional)').parentElement).getByRole('button', { name: 'Use organisation default' }))
-    expect(optOut().checked).toBe(false)
+    expect(optOut().getAttribute('aria-checked')).toBe('false')
     expect(screen.getByLabelText('Quiet hours start').value).toBe('22:00')
     save()
     await waitFor(() => expect(putBody()).toBeTruthy())
@@ -928,8 +931,8 @@ describe('CustomerAgentClient — Hatch payments and booking copy (MIAHATCH.4)',
     openSection('Bookings and sales')
     const group = screen.getByTestId('section-bookings').querySelector('fieldset')
     const box = within(group).getByLabelText(SWITCH)
-    expect(box.type).toBe('checkbox')
-    expect(box.checked).toBe(false)
+    expect(box.getAttribute('role')).toBe('switch')
+    expect(box.getAttribute('aria-checked')).toBe('false')
     expect(group.textContent).not.toMatch(/[—–]/)
     // MIAHATCH.6 — the help under it says payment links too.
     expect(group.textContent).toMatch(/sends payment links for the offers listed under What Mia can sell/)
@@ -950,7 +953,7 @@ describe('CustomerAgentClient — Hatch payments and booking copy (MIAHATCH.4)',
     render(<CustomerAgentClient canEdit />)
     await ready()
     const box = screen.getByLabelText(SWITCH)
-    expect(box.checked).toBe(true)
+    expect(box.getAttribute('aria-checked')).toBe('true')
     fireEvent.click(box)
     fireEvent.click(screen.getAllByRole('button', { name: /^Save( settings)?$/ })[0])
     await waitFor(() => expect(putBody()).toBeTruthy())
@@ -999,7 +1002,7 @@ describe('CustomerAgentClient — trial finisher card (TRIALDONE.3)', () => {
     await ready()
     expect(screen.getByText(TITLE)).toBeTruthy()
     const card = screen.getByTestId('trial-done-card')
-    expect(within(card).getByLabelText('Enable trial finisher follow-up').checked).toBe(false)
+    expect(within(card).getByLabelText('Enable trial finisher follow-up').getAttribute('aria-checked')).toBe('false')
     expect(within(card).queryByLabelText('Opener template')).toBeNull()
     showAllSettings(within(card))
     expect(within(card).getByLabelText('Opener template').value).toBe('hatch_trial_done_checkin')
@@ -1108,7 +1111,7 @@ describe('CustomerAgentClient — trial finisher card (TRIALDONE.3)', () => {
     render(<CustomerAgentClient canEdit />)
     await ready()
     const card = screen.getByTestId('trial-done-card')
-    expect(within(card).getByLabelText('Enable trial finisher follow-up').checked).toBe(true)
+    expect(within(card).getByLabelText('Enable trial finisher follow-up').getAttribute('aria-checked')).toBe('true')
     expect(within(card).getByLabelText('Opener template').value).toBe('stored_opener')
     expect(within(card).getByLabelText('Test contact ids').value).toBe(ID_A)
     expect(within(card).getByText('Test: 1 contact only')).toBeTruthy()
@@ -1118,7 +1121,7 @@ describe('CustomerAgentClient — trial finisher card (TRIALDONE.3)', () => {
     mockFetch([answer({ membership_source_key: 'un1t_online', org: { trial_done: { enabled: true, daily_cap: 99 } } })])
     render(<CustomerAgentClient canEdit />)
     await ready()
-    expect(within(screen.getByTestId('trial-done-card')).getByLabelText('Enable trial finisher follow-up').checked).toBe(false)
+    expect(within(screen.getByTestId('trial-done-card')).getByLabelText('Enable trial finisher follow-up').getAttribute('aria-checked')).toBe('false')
   })
 
   it('an invalid value is named beside its field and holds Save; an em-dash is refused', async () => {
@@ -1192,7 +1195,7 @@ describe('CustomerAgentClient — sections, menu and shell (MIASETTINGS.2c)', ()
     openSection('Follow-ups')
     expect(current()).toEqual(['Follow-ups'])
     expect(window.location.search).toBe('?section=followups')
-    expect(screen.getByRole('checkbox', { name: 'Enable proactive follow-ups' })).toBeTruthy()
+    expect(screen.getByRole('switch', { name: 'Enable proactive follow-ups' })).toBeTruthy()
     openSection('Overview')
     expect(window.location.search).toBe('')
   })
@@ -1251,7 +1254,7 @@ describe('CustomerAgentClient — sections, menu and shell (MIASETTINGS.2c)', ()
     expect(controls.length).toBeGreaterThan(20)
     for (const c of controls) expect(c.matches(':disabled')).toBe(true)
     openSection('Member app')
-    expect(screen.getByRole('checkbox', { name: 'Member social (friends, feed and kudos)' }).matches(':disabled')).toBe(true)
+    expect(screen.getByRole('switch', { name: 'Member social (friends, feed and kudos)' }).matches(':disabled')).toBe(true)
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
   })
 
@@ -1271,9 +1274,9 @@ describe('CustomerAgentClient — sections, menu and shell (MIASETTINGS.2c)', ()
     render(<CustomerAgentClient canEdit />)
     await ready()
     const header = screen.getByRole('banner')
-    expect(within(header).getByRole('heading', { level: 1, name: 'Customer Agent' })).toBeTruthy()
+    expect(within(header).getByRole('heading', { level: 1, name: 'Customer agent' })).toBeTruthy()
     expect(within(header).getByText('Test Studio')).toBeTruthy()
-    expect(within(header).getByText('Live').className).toContain('text-green-700')
+    expect(within(header).getByText('Live').className).toContain('text-tone-mint-ink')
     fireEvent.click(screen.getByRole('radio', { name: 'Test' }))
     expect(within(header).getByText('Live')).toBeTruthy()
     expect(within(header).queryByText('Test')).toBeNull()
@@ -1281,9 +1284,9 @@ describe('CustomerAgentClient — sections, menu and shell (MIASETTINGS.2c)', ()
 
   it('the header status reads Off, Test, and Live for a live-and-test row', async () => {
     for (const [flags, text, cls] of [
-      [{ enabled: false, test_mode: false }, 'Off', 'text-un1t-muted'],
-      [{ enabled: false, test_mode: true }, 'Test', 'text-amber-700'],
-      [{ enabled: true, test_mode: true }, 'Live', 'text-green-700'],
+      [{ enabled: false, test_mode: false }, 'Off', 'text-tone-neutral-ink'],
+      [{ enabled: false, test_mode: true }, 'Test', 'text-tone-apricot-ink'],
+      [{ enabled: true, test_mode: true }, 'Live', 'text-tone-mint-ink'],
     ]) {
       mockFetch([reply(200, { ...(await GOOD.json()), settings: { ...DEFAULTS, ...flags, social_enabled: false, glofox_auto_cancel: false } })])
       const { unmount } = render(<CustomerAgentClient canEdit />)
@@ -1427,14 +1430,15 @@ describe('CustomerAgentClient — save bar and unsaved-change guards (MIASETTING
     mockFetch([GOOD])
     render(<CustomerAgentClient canEdit />)
     await ready()
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     expect(fireEvent.click(screen.getByRole('link', { name: 'Activity' }))).toBe(true)
-    expect(confirm).not.toHaveBeenCalled()
+    expect(askedToDiscard()).toBeNull()
     openSection('Personality and voice')
     fireEvent.change(screen.getByRole('textbox', { name: 'Agent name' }), { target: { value: 'Maya' } })
     expect(fireEvent.click(screen.getByRole('link', { name: 'Requests' }))).toBe(false)
-    expect(confirm).toHaveBeenCalledWith('Discard your unsaved changes?')
-    confirm.mockRestore()
+    expect(askedToDiscard()).toBeTruthy()
+    answerDiscard('Keep editing')
+    expect(askedToDiscard()).toBeNull()
+    expect(screen.getByRole('textbox', { name: 'Agent name' }).value).toBe('Maya')
   })
 
   it('Knowledge stays editable for a viewer without owner rights', async () => {
@@ -1704,21 +1708,19 @@ describe('CustomerAgentClient — the scope switch (MIASETTINGS.4)', () => {
     await readyStudio()
     openSection('Personality and voice')
     fireEvent.change(screen.getByRole('textbox', { name: 'Agent name' }), { target: { value: 'Maya' } })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     fireEvent.click(orgRadio())
-    expect(confirm).toHaveBeenCalledWith('Discard your unsaved changes?')
+    expect(askedToDiscard()).toBeTruthy()
+    answerDiscard('Keep editing')
     expect(studioRadio().getAttribute('aria-checked')).toBe('true')
     expect(screen.getByRole('textbox', { name: 'Agent name' }).value).toBe('Maya')
-    confirm.mockReturnValue(true)
     fireEvent.click(orgRadio())
+    answerDiscard('Discard changes')
     expect(orgRadio().getAttribute('aria-checked')).toBe('true')
-    confirm.mockClear()
     fireEvent.click(studioRadio())
     // the organisation had nothing unsaved: no question on the way back
-    expect(confirm).not.toHaveBeenCalled()
+    expect(askedToDiscard()).toBeNull()
     expect(screen.getByRole('textbox', { name: 'Agent name' }).value).not.toBe('Maya')
     expect(within(screen.getByRole('region', { name: 'Save settings' })).getByText('No unsaved changes')).toBeTruthy()
-    confirm.mockRestore()
   })
 
   it('a dirty organisation edit asks before switching back, and Yes discards it', async () => {
@@ -1733,16 +1735,15 @@ describe('CustomerAgentClient — the scope switch (MIASETTINGS.4)', () => {
     expect(screen.getAllByRole('img', { name: 'Unsaved changes' })).toHaveLength(1)
     const fire = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented }
     expect(fire()).toBe(true)
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     fireEvent.click(studioRadio())
-    expect(confirm).toHaveBeenCalledWith('Discard your unsaved changes?')
+    expect(askedToDiscard()).toBeTruthy()
+    answerDiscard('Keep editing')
     expect(orgRadio().getAttribute('aria-checked')).toBe('true')
-    confirm.mockReturnValue(true)
     fireEvent.click(studioRadio())
+    answerDiscard('Discard changes')
     expect(studioRadio().getAttribute('aria-checked')).toBe('true')
     expect(orgTone().value).toBe('Org tone')
     expect(fire()).toBe(false)
-    confirm.mockRestore()
   })
 
   it('the Hatch copy shows in the organisation scope while working from a Glofox studio', async () => {
@@ -1831,7 +1832,7 @@ describe('CustomerAgentClient — final review fixes (MIASETTINGS.5)', () => {
     })
     const { container } = render(<CustomerAgentClient canEdit orgDefaults={{ organizationId: ORG_ID, organizationName: 'Org A' }} />)
     await screen.findByRole('button', { name: 'Overview' })
-    const chips = () => container.querySelectorAll('header span.rounded-full').length
+    const chips = () => within(container.querySelector('header')).queryAllByText(/^(Off|Test|Live|Quiet .*)$/).length
     expect(screen.getByText('Quiet 21:00 to 07:00')).toBeTruthy()
     expect(chips()).toBe(2)
     fireEvent.click(screen.getByRole('radio', { name: 'All studios (organisation)' }))

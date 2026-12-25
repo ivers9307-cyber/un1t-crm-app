@@ -15,7 +15,8 @@ import { buildNeedsYouRail } from '@/lib/dashboard/business-rail'
 import { buildBusinessKpis } from '@/lib/dashboard/business-kpis'
 import { adsDayZoneForDisplay } from '@/lib/ads/account-day'
 import { membershipReadsFor, supportsRead } from '@/lib/membership/reads'
-import { KpiCard, KpiRow, formatCurrency } from '@/components/dashboard/Cards'
+import { formatCurrency } from '@/components/dashboard/Cards'
+import { Aside, Figure, Figures, Section } from '@/components/dashboard/Report'
 import { MembershipPanel } from '@/components/dashboard/MembershipPanel'
 import {
   BriefingLine, FunnelMini, AdsSummaryPanel, TodayStrip, NeedsYouRail, BlockSkeleton, BlockError,
@@ -51,7 +52,7 @@ async function KpiBriefingBlock({ user, locationId }) {
   // adapter reads member counts and revenue (Glofox, un1t.online), not when its
   // Glofox-shaped capability flag is true: un1t.online keeps memberships:false
   // (its radars still read Glofox tables) yet supplies these two numbers.
-  // Churn risk and In arrears come back null there and draw '—'. A vm with no
+  // Churn risk and In arrears come back null there and read "Not known". A vm with no
   // gate fails closed to the gate copy.
   const [vm, membership] = await Promise.all([
     buildBusinessKpis(db, user, locationId),
@@ -78,7 +79,6 @@ async function KpiBriefingBlock({ user, locationId }) {
           settingsHref={membershipSettingsHref(locationId)}
           canManage={canManageMembershipSource(user, locationId)}
           padding="md"
-          className="bg-un1t-surface border border-un1t-border rounded-2xl mb-3"
         />
       </>
     )
@@ -86,20 +86,20 @@ async function KpiBriefingBlock({ user, locationId }) {
   return (
     <>
       <BriefingLine text={briefing} />
-      <KpiRow>
-        <KpiCard label="Revenue MTD" value={formatCurrency(revenue.totalCents / 100)}
-          sublabel={revenue.deltaPct != null ? `${revenue.deltaPct >= 0 ? '+' : ''}${Math.round(revenue.deltaPct)}% vs last month` : `${revenue.paidCount} payments`} />
-        <KpiCard label="Members" value={memberCount ?? '—'}
-          sublabel={memberCount != null ? 'active recurring' : 'membership unavailable'} href="/contacts" />
-        <KpiCard label="Churn risk" value={churnCount ?? '—'}
-          sublabel={churnCount == null ? 'radar unavailable' : (churnDelta > 0 ? `+${churnDelta} this week` : 'high-risk members')}
-          accent={churnCount ? 'text-amber-700' : undefined} href="/dashboard/churn-radar" />
-        <KpiCard label="In arrears" value={arrearsData ? amountOrUnavailable(arrearsData.totalCents, { estimated: arrearsData.estimated === true }, (c) => formatCurrency(c / 100)) : '—'}
-          sublabel={arrearsData
+      <Figures>
+        <Figure label="Revenue MTD" value={formatCurrency(revenue.totalCents / 100)}
+          hint={revenue.deltaPct != null ? `${revenue.deltaPct >= 0 ? '+' : ''}${Math.round(revenue.deltaPct)}% vs last month` : `${revenue.paidCount} payments`} />
+        <Figure label="Members" value={memberCount}
+          hint={memberCount != null ? 'active recurring' : 'membership unavailable'} href="/contacts" />
+        <Figure label="Churn risk" value={churnCount}
+          hint={churnCount == null ? 'radar unavailable' : (churnDelta > 0 ? `+${churnDelta} this week` : 'high-risk members')}
+          tag={churnCount ? { tone: 'apricot', label: 'Needs a look' } : undefined} href="/dashboard/churn-radar" />
+        <Figure label="In arrears" value={arrearsData ? amountOrUnavailable(arrearsData.totalCents, { estimated: arrearsData.estimated === true }, (c) => formatCurrency(c / 100)) : null}
+          hint={arrearsData
             ? `${arrearsData.memberCount} member${arrearsData.memberCount === 1 ? '' : 's'}${arrearsData.estimated ? `, ${ESTIMATE_NOTE}` : ''}`
             : 'arrears unavailable'}
-          accent={arrearsData?.memberCount > 0 ? 'text-red-700' : undefined} href="/dashboard/churn-radar" />
-      </KpiRow>
+          danger={arrearsData?.memberCount > 0} href="/dashboard/churn-radar" />
+      </Figures>
     </>
   )
 }
@@ -121,19 +121,16 @@ async function FunnelAdsBlock({ locationId, zone }) {
   if (!data) return <BlockError label="Funnel and ads" />
 
   const { funnel, ads } = data
-  // AdsSummaryPanel / TodayStrip figures render full-digit (list
-  // register); the KPI cards above abbreviate via formatCurrency
-  // (headline register). Deliberate divergence — do not unify.
+  // AdsSummaryPanel / TodayStrip figures render full-digit; the key figures
+  // above abbreviate via formatCurrency. Deliberate divergence, do not unify.
   return (
-    <div className="grid sm:grid-cols-2 gap-3">
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg px-4 py-3">
-        <p className="text-xs text-un1t-muted mb-2">Acquisition funnel · this month</p>
-        {funnel.success ? <FunnelMini funnel={funnel.data} /> : <BlockError label="Funnel" />}
-      </div>
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg px-4 py-3">
-        <p className="text-xs text-un1t-muted mb-2">Ads · last 7 days</p>
-        {ads.success ? <AdsSummaryPanel ads={ads.data} /> : <BlockError label="Ads" />}
-      </div>
+    <div className="grid gap-x-10 gap-y-9 sm:grid-cols-2">
+      <Section title="Acquisition funnel" hint="This month">
+        {funnel.success ? <FunnelMini funnel={funnel.data} /> : <div className="pt-4"><BlockError label="Funnel" /></div>}
+      </Section>
+      <Section title="Ads" hint="Last 7 days">
+        {ads.success ? <AdsSummaryPanel ads={ads.data} /> : <div className="pt-4"><BlockError label="Ads" /></div>}
+      </Section>
     </div>
   )
 }
@@ -161,7 +158,6 @@ async function MembershipBlock({ user, locationId, zone }) {
         settingsHref={membershipSettingsHref(locationId)}
         canManage={canManageMembershipSource(user, locationId)}
         padding="md"
-        className="bg-un1t-surface border border-un1t-border rounded-lg"
       />
     )
   }
@@ -226,8 +222,8 @@ export default async function BusinessDashboardPage() {
       <Suspense fallback={<BlockSkeleton lines={4} />}>
         <KpiBriefingBlock user={user} locationId={locationId} />
       </Suspense>
-      <div className="grid xl:grid-cols-3 gap-4 mt-4">
-        <div className="xl:col-span-2 space-y-4">
+      <div className="mt-9 grid gap-9 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-10">
           <Suspense fallback={<BlockSkeleton lines={4} />}>
             <FunnelAdsBlock locationId={locationId} zone={zone} />
           </Suspense>
@@ -243,11 +239,11 @@ export default async function BusinessDashboardPage() {
             <TodayBlock locationId={locationId} locationName={locationName} zone={zone} />
           </Suspense>
         </div>
-        <div className="xl:order-none order-first">
+        <Aside className="order-first self-start xl:order-none">
           <Suspense fallback={<BlockSkeleton lines={6} />}>
             <RailBlock user={user} locationId={locationId} />
           </Suspense>
-        </div>
+        </Aside>
       </div>
     </>
   )

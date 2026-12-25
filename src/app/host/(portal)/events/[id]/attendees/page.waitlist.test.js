@@ -80,3 +80,19 @@ describe('host event attendees page — gates and Export CSV', () => {
     attendees.rows = []
   })
 })
+
+// HOSTTOOLS.1 — "Add attendee" is handed to the table for the host, never
+// under admin view-as (the route refuses it).
+describe('host event attendees page — Add attendee', () => {
+  it('hands the table the event, one person as the party size and no times when the row has none', async () => {
+    const { default: HostAttendeeTable } = await import('@/components/host/HostAttendeeTable')
+    const el = await Page({ params: Promise.resolve({ id: 'e1' }) })
+    expect(find(el, HostAttendeeTable).props.addAttendee).toEqual({ eventId: 'e1', sizes: [1], waves: [] })
+  })
+  it('is left out under admin view-as', async () => {
+    const { default: HostAttendeeTable } = await import('@/components/host/HostAttendeeTable')
+    getCurrentHost.mockResolvedValueOnce({ host: { id: 'h1' }, impersonatedBy: { id: 'admin-1' } })
+    const el = await Page({ params: Promise.resolve({ id: 'e1' }) })
+    expect(find(el, HostAttendeeTable).props.addAttendee).toBeNull()
+  })
+})

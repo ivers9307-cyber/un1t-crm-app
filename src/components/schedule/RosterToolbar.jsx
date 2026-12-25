@@ -30,47 +30,30 @@
 // flex item narrower than the content box (browser check in the GRID.1 PR).
 
 import Link from 'next/link'
-import { ChevronLeft, ChevronRight, Send, Users, User, CalendarDays, CalendarRange, CalendarOff, Check, Copy, Settings, Columns3, Rows3 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Send, Users, User, CalendarDays, CalendarRange, CalendarOff, Check, Copy, Settings, Columns3, Rows3, UserCheck } from 'lucide-react'
+import { Button, buttonClasses } from '@/components/ui'
 import MoreMenu from './MoreMenu'
+import { ROW_ICON, SWITCH, switchButton, TOUCH } from './rota-styles'
 
-const MORE_ICONS = { 'time-off': CalendarOff, select: Check, 'copy-week': Copy, 'copy-month': Copy, templates: Settings }
-
-const NAV_BTN =
-  'p-2 rounded-lg hover:bg-un1t-border/50 text-un1t-subtle hover:text-un1t-text transition-colors ' +
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent'
-const SEGMENTED = 'flex shrink-0 bg-un1t-surface border border-un1t-border rounded-lg overflow-hidden text-xs'
-const segment = (on) =>
-  `flex items-center gap-1.5 px-3 py-2 whitespace-nowrap transition-colors ${
-    on ? 'bg-un1t-text text-un1t-bg' : 'text-un1t-subtle hover:text-un1t-text'
-  }`
+const MORE_ICONS = { 'time-off': CalendarOff, select: Check, 'copy-week': Copy, 'copy-month': Copy, 'class-coaches': UserCheck, templates: Settings }
 
 export default function RosterToolbar({
   viewType, periodLabel, onPrev, onNext, onToday, statusChip,
   viewMode, onViewMode, onViewType,
-  model, onSelectToggle, onCopyWeek, onCopyMonth, onPublish, publishing,
+  model, onSelectToggle, onCopyWeek, onCopyMonth, onClassCoaches, onPublish, publishing,
   layout = 'days', onLayout,
 }) {
   const period = viewType === 'month' ? 'month' : 'week'
   // Menu key → the handler ScheduleCalendar has always had for that action.
-  const HANDLERS = { select: onSelectToggle, 'copy-week': onCopyWeek, 'copy-month': onCopyMonth }
+  const HANDLERS = { select: onSelectToggle, 'copy-week': onCopyWeek, 'copy-month': onCopyMonth, 'class-coaches': onClassCoaches }
 
   return (
     <div data-testid="schedule-toolbar" className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div data-testid="schedule-toolbar-nav" className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1.5">
-        <button type="button" onClick={onPrev} aria-label={`Previous ${period}`} className={NAV_BTN}>
-          <ChevronLeft size={18} aria-hidden="true" />
-        </button>
-        <span className="px-1 text-sm sm:text-base font-semibold text-un1t-text whitespace-nowrap">{periodLabel}</span>
-        <button type="button" onClick={onNext} aria-label={`Next ${period}`} className={NAV_BTN}>
-          <ChevronRight size={18} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={onToday}
-          className="ml-1 text-xs px-2 py-1 rounded-md text-blue-700 hover:text-blue-800 hover:bg-un1t-border/40 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent"
-        >
-          Today
-        </button>
+        <Button variant="secondary" size="icon" icon={ChevronLeft} onClick={onPrev} aria-label={`Previous ${period}`} className={ROW_ICON} />
+        <span className="whitespace-nowrap px-1.5 text-base font-bold tabular-nums text-un1t-text sm:text-lg">{periodLabel}</span>
+        <Button variant="secondary" size="icon" icon={ChevronRight} onClick={onNext} aria-label={`Next ${period}`} className={ROW_ICON} />
+        <Button variant="ghost" size="sm" onClick={onToday} className={TOUCH}>Today</Button>
         {/* whitespace-nowrap lives on the SLOT, so it holds whatever element the
             chip is (CHANGELOG.1: a button when published, a span otherwise).
             `relative` anchors the chip's sr-only "Week status:" span. */}
@@ -78,20 +61,20 @@ export default function RosterToolbar({
       </div>
 
       <div data-testid="schedule-toolbar-actions" className="relative flex flex-wrap items-center gap-2">
-        <div className={SEGMENTED}>
-          <button type="button" aria-pressed={viewMode === 'my'} onClick={() => onViewMode('my')} className={segment(viewMode === 'my')}>
+        <div className={SWITCH}>
+          <button type="button" aria-pressed={viewMode === 'my'} onClick={() => onViewMode('my')} className={switchButton(viewMode === 'my')}>
             <User size={14} className="hidden sm:inline" aria-hidden="true" /> My shifts
           </button>
-          <button type="button" aria-pressed={viewMode === 'all'} onClick={() => onViewMode('all')} className={segment(viewMode === 'all')}>
+          <button type="button" aria-pressed={viewMode === 'all'} onClick={() => onViewMode('all')} className={switchButton(viewMode === 'all')}>
             <Users size={14} className="hidden sm:inline" aria-hidden="true" /> All staff
           </button>
         </div>
 
-        <div className={SEGMENTED}>
-          <button type="button" aria-pressed={viewType === 'week'} onClick={() => onViewType('week')} className={segment(viewType === 'week')}>
+        <div className={SWITCH}>
+          <button type="button" aria-pressed={viewType === 'week'} onClick={() => onViewType('week')} className={switchButton(viewType === 'week')}>
             <CalendarDays size={14} className="hidden sm:inline" aria-hidden="true" /> Week
           </button>
-          <button type="button" aria-pressed={viewType === 'month'} onClick={() => onViewType('month')} className={segment(viewType === 'month')}>
+          <button type="button" aria-pressed={viewType === 'month'} onClick={() => onViewType('month')} className={switchButton(viewType === 'month')}>
             <CalendarRange size={14} className="hidden sm:inline" aria-hidden="true" /> Month
           </button>
         </div>
@@ -100,11 +83,11 @@ export default function RosterToolbar({
             grid). A manager in week view only (model.showLayoutToggle). Same
             segmented style and wrapping rules as the two toggles before it. */}
         {model.showLayoutToggle && (
-          <div className={SEGMENTED} role="group" aria-label="Roster layout">
-            <button type="button" aria-pressed={layout !== 'coaches'} onClick={() => onLayout?.('days')} className={segment(layout !== 'coaches')}>
+          <div className={SWITCH} role="group" aria-label="Roster layout">
+            <button type="button" aria-pressed={layout !== 'coaches'} onClick={() => onLayout?.('days')} className={switchButton(layout !== 'coaches')}>
               <Columns3 size={14} className="hidden sm:inline" aria-hidden="true" /> Days
             </button>
-            <button type="button" aria-pressed={layout === 'coaches'} onClick={() => onLayout?.('coaches')} className={segment(layout === 'coaches')}>
+            <button type="button" aria-pressed={layout === 'coaches'} onClick={() => onLayout?.('coaches')} className={switchButton(layout === 'coaches')}>
               <Rows3 size={14} className="hidden sm:inline" aria-hidden="true" /> Coaches
             </button>
           </div>
@@ -113,7 +96,7 @@ export default function RosterToolbar({
         {model.timeOffInline && (
           <Link
             href="/schedule/time-off"
-            className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg border border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-text/30 transition-colors whitespace-nowrap"
+            className={buttonClasses({ variant: 'secondary', size: 'sm', className: `whitespace-nowrap ${TOUCH}` })}
           >
             <CalendarOff size={14} aria-hidden="true" /> Time off
           </Link>
@@ -130,14 +113,9 @@ export default function RosterToolbar({
         )}
 
         {model.showPublish && (
-          <button
-            type="button"
-            onClick={onPublish}
-            disabled={publishing}
-            className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors disabled:opacity-50 whitespace-nowrap"
-          >
-            <Send size={14} aria-hidden="true" /> {publishing ? 'Publishing...' : 'Publish'}
-          </button>
+          <Button size="sm" icon={Send} onClick={onPublish} disabled={publishing} className={`whitespace-nowrap ${TOUCH}`}>
+            {publishing ? 'Publishing...' : 'Publish'}
+          </Button>
         )}
       </div>
     </div>

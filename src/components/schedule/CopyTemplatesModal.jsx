@@ -15,8 +15,9 @@
 // template's weekdays either way, so ticking the box needs no second request.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { AlertTriangle } from 'lucide-react'
-import Modal from '@/components/ui/Modal'
+import { Button, Field, Loading, Modal } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
 import { formatTime12h as formatTime } from '@/lib/schedule-overlap'
 import { CLONE_SKIP_LABELS } from '@/lib/shift-template-clone'
 import ScheduleErrorBanner from './ScheduleErrorBanner'
@@ -121,45 +122,27 @@ export default function CopyTemplatesModal({ sources, target, onClose, onDone })
       dismissOnBackdrop={false}
       footer={(
         <>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-sm rounded-md border border-un1t-border text-un1t-text hover:bg-un1t-border/50"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={confirmCopy}
-            disabled={saving || loading || chosen.length === 0}
-            className="px-4 py-2 text-sm font-medium rounded-md bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50"
-          >
-            {copyLabel}
-          </button>
+          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="button" onClick={confirmCopy} disabled={saving || loading || chosen.length === 0}>{copyLabel}</Button>
         </>
       )}
     >
       <div className="space-y-4">
         {sources.length > 1 ? (
-          <div>
-            <label htmlFor={selectId} className="block text-xs text-un1t-subtle mb-1">Copy from</label>
-            <select
-              id={selectId}
-              value={fromId}
-              onChange={(e) => setFromId(e.target.value)}
+          <Field id={selectId} label="Copy from">
+            {(p) => (
               // Changing studio mid-copy would clear the preview and name the
               // wrong studio in the notice.
-              disabled={saving}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-            >
-              <option value="">Choose a studio</option>
-              {sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </div>
+              <select {...p} value={fromId} onChange={(e) => setFromId(e.target.value)} disabled={saving} className={`${INPUT} w-full`}>
+                <option value="">Choose a studio</option>
+                {sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            )}
+          </Field>
         ) : (
           <p className="text-sm text-un1t-subtle">From {fromName}.</p>
         )}
-        <p className="text-xs text-un1t-subtle">
+        <p className="text-sm text-un1t-subtle">
           Only active templates are copied. A template whose name is already used here is left alone.
         </p>
 
@@ -173,7 +156,7 @@ export default function CopyTemplatesModal({ sources, target, onClose, onDone })
           />
         )}
 
-        {loading && <p className="text-sm text-un1t-subtle">Reading templates at {fromName}…</p>}
+        {loading && <Loading inline label={`Reading templates at ${fromName}…`} />}
 
         {preview && created.length === 0 && (
           <p className="text-sm text-un1t-subtle">
@@ -185,15 +168,16 @@ export default function CopyTemplatesModal({ sources, target, onClose, onDone })
 
         {created.length > 0 && (
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-muted mb-2">
+            <h3 className="mb-2 text-sm font-semibold text-un1t-text">
               Will be created ({chosen.length} of {created.length})
             </h3>
             <ul className="space-y-1 max-h-64 overflow-y-auto">
               {created.map((c) => (
                 <li key={c.source_id}>
-                  <label className="flex items-center gap-2 text-sm text-un1t-text">
+                  <label className="flex min-h-[44px] flex-wrap items-center gap-x-2 text-sm text-un1t-text md:min-h-[32px]">
                     <input
                       type="checkbox"
+                      className="h-4 w-4 accent-un1t-accent"
                       checked={selected.has(c.source_id)}
                       onChange={() => toggle(c.source_id)}
                     />
@@ -212,16 +196,17 @@ export default function CopyTemplatesModal({ sources, target, onClose, onDone })
             so the calendar and the roster alerts here are left alone. */}
         {anyWeekdays && (
           <div>
-            <label className="flex items-center gap-2 text-sm text-un1t-text">
+            <label className="flex min-h-[44px] items-center gap-2 text-sm text-un1t-text md:min-h-[32px]">
               <input
                 type="checkbox"
+                className="h-4 w-4 accent-un1t-accent"
                 checked={copyWeekdays}
                 onChange={(e) => setCopyWeekdays(e.target.checked)}
                 aria-describedby={weekdaysId}
               />
               Also copy the weekdays these shifts repeat on
             </label>
-            <p id={weekdaysId} className="text-xs text-un1t-subtle mt-1 ml-6">
+            <p id={weekdaysId} className="ml-6 mt-1 text-sm text-un1t-subtle">
               Checking this fills the next eight weeks at {target.name} with shifts to staff.
             </p>
           </div>
@@ -229,13 +214,13 @@ export default function CopyTemplatesModal({ sources, target, onClose, onDone })
 
         {skipped.length > 0 && (
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-muted mb-2">
+            <h3 className="mb-2 text-sm font-semibold text-un1t-text">
               Skipped ({skipped.length})
             </h3>
-            <ul className="space-y-1 max-h-40 overflow-y-auto text-sm text-un1t-subtle">
+            <ul className="max-h-40 space-y-1 overflow-y-auto text-sm text-un1t-subtle">
               {skipped.map((s) => (
                 <li key={`${s.source_id}|${s.reason}`}>
-                  <span className="font-medium text-un1t-text">{s.name || 'A template'}</span> — {CLONE_SKIP_LABELS[s.reason] || s.reason}
+                  <span className="font-medium text-un1t-text">{s.name || 'A template'}</span>: {CLONE_SKIP_LABELS[s.reason] || s.reason}
                 </li>
               ))}
             </ul>
@@ -243,12 +228,9 @@ export default function CopyTemplatesModal({ sources, target, onClose, onDone })
         )}
 
         {withDays > 0 && (
-          <div className="flex items-start gap-2 p-3 rounded-lg border border-amber-500/40 bg-amber-500/10 text-sm text-amber-700">
-            <AlertTriangle size={16} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
-            <div>
+          <NoteStrip tone="apricot">
               {withDays} of these {withDays === 1 ? 'runs' : 'run'} on set weekdays, so {target.name} gets empty shifts for {withDays === 1 ? 'it' : 'them'} over the next 8 weeks, and {withDays === 1 ? 'it counts' : 'they count'} toward its roster alerts.
-            </div>
-          </div>
+          </NoteStrip>
         )}
       </div>
     </Modal>

@@ -22,7 +22,10 @@ import { getCurrentUser, assertLocationAccessOr404 } from '@/lib/auth'
 import { hasPermissionAtAnyLocation, hasPermissionForLocation } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import { validateBody } from '@/lib/validate'
-import { placedSolosRefusal } from '@/lib/race-cancel'
+import { placedSolosRefusal, releaseCancelledEntryPromo } from '@/lib/race-cancel'
+import { entryEverPaid, releasePromoForDeletedEntry } from '@/lib/promo-codes'
+import { triggerSequencesForRaceRegistered } from '@/lib/sequences'
+import { logWarn } from '@/lib/log'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -42,7 +45,7 @@ async function loadReg(db, regId) {
   return db
     .from('race_registrations')
     .select(`
-      id, status, wave_id, race_event_id, team_id,
+      id, status, wave_id, race_event_id, team_id, promo_code_id,
       race:race_event_id ( id, location_id, waves:race_waves ( id ) )
     `)
     .eq('id', regId)
@@ -91,6 +94,33 @@ export async function PUT(request, props) {
     return NextResponse.json({ success: true, data: { unchanged: true } })
   }
 
+  // EVENTSEQ.1 — confirming a pending entry by hand (paid another way). The
+  // move from pending_payment is written on its own, conditionally, so exactly
+  // one writer makes it: this route or the entry's payment landing at the same
+  // moment (markRacePaymentStatus). Whoever moved the row starts the
+  // race_registered follow-up, straight away: the entry IS confirmed now, and
+  // if the general update below then failed, a retry would read `confirmed`
+  // and start nothing, so waiting would lose the follow-up for good.
+  if (body.status === 'confirmed' && reg.status === 'pending_payment') {
+    const { data: moved, error: moveErr } = await db
+      .from('race_registrations')
+      .update({ status: 'confirmed' })
+      .eq('id', params.id)
+      .eq('status', 'pending_payment')
+      .select('id')
+    if (moveErr) {
+      return NextResponse.json({ success: false, error: moveErr.message }, { status: 400 })
+    }
+    if (Array.isArray(moved) && moved.length > 0) {
+      // Best-effort: never fails the save.
+      try {
+        await triggerSequencesForRaceRegistered(params.id)
+      } catch (e) {
+        logWarn('event-registrations', 'race_registered trigger failed after a confirm by hand', { err: e, registrationId: params.id })
+      }
+    }
+  }
+
   const { error } = await db
     .from('race_registrations')
     .update(updates)
@@ -98,6 +128,9 @@ export async function PUT(request, props) {
   if (error) {
     return NextResponse.json({ success: false, error: error.message }, { status: 400 })
   }
+  // EVENTSEQ.1 — an entry cancelled while unpaid gives its promo use back
+  // (once; a paid entry keeps it). Best-effort: the save is done.
+  if (body.status === 'cancelled') await releaseCancelledEntryPromo(db, params.id, reg.status)
   return NextResponse.json({ success: true, data: { applied: updates } })
 }
 
@@ -134,12 +167,25 @@ export async function DELETE(_request, props) {
     return NextResponse.json(placedSolosRefusal(placedCount, 'deleted'), { status: 409 })
   }
 
-  const { error } = await db
+  // EVENTSEQ.1 — an unpaid entry that is deleted gives its promo use back.
+  // The paid check comes first (while the entry's payments are still there),
+  // then the delete, asking for the row it removed, then the use of THAT row
+  // (releasePromoForDeletedEntry): a delete that fails removes nothing and
+  // gives nothing back. Best effort after the delete; its answer stands.
+  const paid = reg.promo_code_id ? await entryEverPaid(db, params.id) : undefined
+  const { data: gone, error } = await db
     .from('race_registrations')
     .delete()
     .eq('id', params.id)
+    .select('id, promo_code_id')
   if (error) {
     return NextResponse.json({ success: false, error: error.message }, { status: 400 })
+  }
+  try {
+    const released = await releasePromoForDeletedEntry(db, Array.isArray(gone) ? gone[0] : gone, { statusBefore: reg.status, paid })
+    if (!released.ok) logWarn('event-registrations', 'promo use not given back for a deleted unpaid entry', { registrationId: params.id, promo_code_id: released.codeId, err: released.error })
+  } catch (e) {
+    logWarn('event-registrations', 'promo use not given back for a deleted unpaid entry', { registrationId: params.id, err: e })
   }
   return NextResponse.json({ success: true })
 }

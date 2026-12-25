@@ -15,23 +15,24 @@
 // ever flagged when both sides are known.
 
 import { useState } from 'react'
-import { Button, Card, Field, EmptyState } from '@/components/ui'
+import { Button, EmptyState, Field, Tag } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
+import RecordTable from '@/components/requests/RecordTable'
 import { timeAgo, timeUntil } from './time-ago'
 
 const MODE_CHIP = {
-  class_app: { label: 'Class app', tone: 'bg-blue-500/10 text-blue-700' },
-  marketing: { label: 'Marketing', tone: 'bg-green-500/10 text-green-700' },
+  class_app: { label: 'Class app', tone: 'plum' },
+  marketing: { label: 'Marketing', tone: 'neutral' },
 }
-const UNKNOWN_CHIP = { label: 'Unknown', tone: 'bg-slate-500/10 text-slate-700' }
+const UNKNOWN_CHIP = { label: 'Unknown', tone: 'apricot' }
 
-const INPUT = 'w-full rounded-lg border border-un1t-border px-3 py-2 text-sm'
 const NO_DISPLAY = 'No display (box shows its own idle screen)'
 
 function ModeChip({ mode }) {
   const chip = MODE_CHIP[mode] || UNKNOWN_CHIP
-  return (
-    <span className={`rounded-full px-2 py-0.5 text-xs ${chip.tone}`}>{chip.label}</span>
-  )
+  return <Tag tone={chip.tone}>{chip.label}</Tag>
 }
 
 function ExpectedChip({ mode }) {
@@ -128,128 +129,120 @@ export default function ScreensSection({
 
   const displaysHere = displays.filter((d) => d.location_id === locationId)
 
-  return (
-    <Card>
-      <div className="p-4 space-y-4">
-        <div>
-          <h2 className="text-sm font-semibold">Screens</h2>
-          <p className="text-sm text-un1t-subtle mt-1">
-            The Android TV boxes. Each one asks the CRM what to show: the class
-            app during a class, marketing otherwise.
+  const columns = [
+    {
+      key: 'device', header: 'Device', lead: true,
+      render: (s) => (
+        <>
+          <p className="font-semibold">{s.label || s.device_name}</p>
+          <p className="break-words text-sm font-normal text-un1t-subtle">
+            {s.device_name}
+            {s.reportedVersion ? ` · v${s.reportedVersion}` : ''}
           </p>
-        </div>
-
-        {screens.length === 0 ? (
-          <EmptyState title="No screens registered" description="Register the first box below." />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs text-un1t-subtle">
-                  <th className="py-2 pr-3 font-medium">Device</th>
-                  <th className="py-2 pr-3 font-medium">Where it hangs</th>
-                  <th className="py-2 pr-3 font-medium">Display</th>
-                  <th className="py-2 pr-3 font-medium">Last seen</th>
-                  <th className="py-2 pr-3 font-medium">Showing</th>
-                  <th className="py-2 pr-3 font-medium">Should show</th>
-                  <th className="py-2 font-medium">Controls</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-un1t-border">
-                {screens.map((s) => {
-                  const mismatch = s.reportedMode === 'marketing' && s.expectedMode === 'class_app'
-                  const ends = s.override ? timeUntil(s.override.until) : null
-                  return (
-                    <tr key={s.device_name} className="align-top">
-                      <td className="py-2 pr-3">
-                        <p className="font-medium">{s.label || s.device_name}</p>
-                        <p className="text-xs text-un1t-subtle">
-                          {s.device_name}
-                          {s.reportedVersion ? ` · v${s.reportedVersion}` : ''}
-                        </p>
-                        {mismatch && (
-                          <p className="text-xs text-amber-700">showing marketing during a class</p>
-                        )}
-                      </td>
-                      <td className="py-2 pr-3">{s.location || '—'}</td>
-                      <td className="py-2 pr-3">{s.displayLabel || '—'}</td>
-                      <td className="py-2 pr-3">{timeAgo(s.lastHeartbeatAt) || 'Never'}</td>
-                      <td className="py-2 pr-3"><ModeChip mode={s.reportedMode} /></td>
-                      <td className="py-2 pr-3">
-                        <ExpectedChip mode={s.expectedMode} />
-                        {s.override && (
-                          <p className="mt-1 text-xs text-un1t-subtle" title={s.override.until}>
-                            Override: {(MODE_CHIP[s.override.mode] || UNKNOWN_CHIP).label}
-                            {ends ? `, ends in ${ends}` : ''}
-                          </p>
-                        )}
-                      </td>
-                      <td className="py-2">
-                        <div className="flex flex-wrap gap-2">
-                          {s.canOverride && (
-                            <>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                loading={pending === `${s.device_name}:class_app`}
-                                onClick={() => override(s.device_name, { mode: 'class_app', minutes: 60 }, 'class_app')}
-                              >
-                                Show class app for 1 h
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                loading={pending === `${s.device_name}:marketing`}
-                                onClick={() => override(s.device_name, { mode: 'marketing', minutes: 60 }, 'marketing')}
-                              >
-                                Show marketing for 1 h
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                loading={pending === `${s.device_name}:clear`}
-                                onClick={() => override(s.device_name, { clear: true }, 'clear')}
-                              >
-                                Back to schedule
-                              </Button>
-                            </>
-                          )}
-                          {isMaster && onIssueToken && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              loading={busy === `${s.device_name}:token`}
-                              onClick={() => onIssueToken(s.device_name)}
-                            >
-                              {s.hasToken ? 'Rotate agent token' : 'Issue agent token'}
-                            </Button>
-                          )}
-                        </div>
-                        {rowError?.name === s.device_name && (
-                          <p className="mt-1 text-xs text-red-700" role="alert">{rowError.text}</p>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+          {s.reportedMode === 'marketing' && s.expectedMode === 'class_app' && (
+            <p className="text-sm font-medium text-tone-apricot-ink">Showing marketing during a class</p>
+          )}
+        </>
+      ),
+    },
+    { key: 'where', header: 'Where it hangs', render: (s) => s.location || null },
+    { key: 'display', header: 'Display', render: (s) => s.displayLabel || null },
+    { key: 'seen', header: 'Last seen', render: (s) => timeAgo(s.lastHeartbeatAt) || 'Never' },
+    { key: 'showing', header: 'Showing', render: (s) => <ModeChip mode={s.reportedMode} /> },
+    {
+      key: 'expected', header: 'Should show',
+      render: (s) => {
+        const ends = s.override ? timeUntil(s.override.until) : null
+        return (
+          <>
+            <ExpectedChip mode={s.expectedMode} />
+            {s.override && (
+              <p className="mt-1 text-sm text-un1t-subtle" title={s.override.until}>
+                Override: {(MODE_CHIP[s.override.mode] || UNKNOWN_CHIP).label}
+                {ends ? `, ends in ${ends}` : ''}
+              </p>
+            )}
+          </>
+        )
+      },
+    },
+    {
+      key: 'controls', header: 'Controls', bare: true,
+      render: (s) => (
+        <>
+          <div className="flex flex-wrap gap-2 max-md:[&>button]:h-11">
+            {s.canOverride && (
+              <>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={pending === `${s.device_name}:class_app`}
+                  onClick={() => override(s.device_name, { mode: 'class_app', minutes: 60 }, 'class_app')}
+                >
+                  Show class app for 1 h
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={pending === `${s.device_name}:marketing`}
+                  onClick={() => override(s.device_name, { mode: 'marketing', minutes: 60 }, 'marketing')}
+                >
+                  Show marketing for 1 h
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={pending === `${s.device_name}:clear`}
+                  onClick={() => override(s.device_name, { clear: true }, 'clear')}
+                >
+                  Back to schedule
+                </Button>
+              </>
+            )}
+            {isMaster && onIssueToken && (
+              <Button
+                size="sm"
+                variant="ghost"
+                loading={busy === `${s.device_name}:token`}
+                onClick={() => onIssueToken(s.device_name)}
+              >
+                {s.hasToken ? 'Rotate agent token' : 'Issue agent token'}
+              </Button>
+            )}
           </div>
-        )}
+          {rowError?.name === s.device_name && (
+            <p className="mt-1 text-sm text-tone-rose-ink" role="alert">{rowError.text}</p>
+          )}
+        </>
+      ),
+    },
+  ]
 
-        {isMaster && (
-          <form onSubmit={register} className="space-y-3 border-t border-un1t-border pt-4">
-            <h3 className="text-sm font-semibold">Register a screen</h3>
-            <div className="grid gap-3 md:grid-cols-2">
+  return (
+    <section className="space-y-4">
+      <div>
+        <h2 className="text-base font-semibold text-un1t-text green:text-lg green:font-bold">Screens</h2>
+        <p className="mt-1 max-w-prose text-sm text-un1t-subtle">
+          The Android TV boxes. Each one asks the CRM what to show: the class
+          app during a class, marketing otherwise.
+        </p>
+      </div>
+
+      {screens.length === 0 ? (
+        <EmptyState title="No screens registered" description="Register the first box below." />
+      ) : (
+        <RecordTable columns={columns} rows={screens} rowKey={(s) => s.device_name} />
+      )}
+
+      {isMaster && (
+        <form onSubmit={register}>
+          <FormSection title="Register a screen">
+            <div className="grid gap-4 md:grid-cols-2">
               <Field id="screen-device-name" label="Device name" hint="e.g. hatch-screen1">
                 {(props) => (
                   <input
                     {...props}
-                    className={INPUT}
+                    className={`${INPUT} w-full`}
                     value={deviceName}
                     onChange={(e) => setDeviceName(e.target.value)}
                     autoComplete="off"
@@ -260,7 +253,7 @@ export default function ScreensSection({
                 {(props) => (
                   <input
                     {...props}
-                    className={INPUT}
+                    className={`${INPUT} w-full`}
                     value={label}
                     onChange={(e) => setLabel(e.target.value)}
                     autoComplete="off"
@@ -271,7 +264,7 @@ export default function ScreensSection({
                 {(props) => (
                   <select
                     {...props}
-                    className={INPUT}
+                    className={`${INPUT} w-full`}
                     value={locationId}
                     onChange={(e) => { setLocationId(e.target.value); setDisplayId('') }}
                   >
@@ -286,7 +279,7 @@ export default function ScreensSection({
                 {(props) => (
                   <select
                     {...props}
-                    className={INPUT}
+                    className={`${INPUT} w-full`}
                     value={displayId}
                     onChange={(e) => setDisplayId(e.target.value)}
                   >
@@ -298,11 +291,11 @@ export default function ScreensSection({
                 )}
               </Field>
             </div>
-            {formError && <p className="text-sm text-red-700" role="alert">{formError}</p>}
-            <Button type="submit" size="sm" loading={submitting}>Register screen</Button>
-          </form>
-        )}
-      </div>
-    </Card>
+            {formError && <NoteStrip>{formError}</NoteStrip>}
+            <Button type="submit" className="max-md:h-11" loading={submitting}>Register screen</Button>
+          </FormSection>
+        </form>
+      )}
+    </section>
   )
 }

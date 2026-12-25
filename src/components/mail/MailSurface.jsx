@@ -30,13 +30,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Mail, RefreshCw, AlertCircle, Plus } from 'lucide-react'
-import { EmptyState, Button } from '@/components/ui'
+import { Mail, RefreshCw, AlertCircle } from 'lucide-react'
+import { Button, EmptyState } from '@/components/ui'
 import { NO_MAILBOX_EMPTY, threadRefreshMs } from '@/lib/mail/conversation-display'
 import ComposeForm from '@/components/mail/ComposeForm'
 import ForwardForm from '@/components/mail/ForwardForm'
 import MailList from './MailList'
-import OwnerFilter from '@/components/inbox/OwnerFilter'
+import { MailToolbar, MailNotice, MailListBar } from './MailBars'
+import { useSpaceLeft } from './use-mail-layout'
 import MailRail from './MailRail'
 import MailThread from './MailThread'
 import MailDock from './MailDock'
@@ -47,7 +48,7 @@ import {
   needsReply,
 } from './mail-vocabulary'
 import {
-  DENSITIES, DEFAULT_DENSITY, readDensity, writeDensity,
+  DEFAULT_DENSITY, readDensity, writeDensity,
   composeBlocksKeys, slotOccupancy,
 } from './mail-preferences'
 import { UUID_SHAPE } from '@/lib/uuid-shape'
@@ -86,6 +87,7 @@ const SEARCH_DEBOUNCE_MS = 350
 // single-location surface: `scope` stays null and no multi path ever runs.
 export default function MailSurface({ locationId, locationName, userId, locations }) {
   const router = useRouter()
+  const [shellRef, shellHeight] = useSpaceLeft()
   const searchParams = useSearchParams()
 
   // Audit F1 — keyed on CONTENT, not the array. page.js rebuilds `locations`
@@ -1408,13 +1410,16 @@ export default function MailSurface({ locationId, locationName, userId, location
         />
   ) : null
 
+  // The class height is only what the server draws before the page is measured
+  // (use-mail-layout.js); on a phone the shell runs to the screen's edges.
   const shellClasses =
-    'relative flex flex-col h-[calc(100vh-13rem)] min-h-[32rem] rounded-xl border border-un1t-border bg-un1t-bg overflow-hidden'
+    'relative flex flex-col h-[calc(100dvh-14rem-var(--phone-bar,0px))] min-h-[20rem] rounded-xl border border-un1t-border bg-un1t-bg overflow-hidden max-md:-mx-6 max-md:-mb-6 max-md:rounded-none max-md:border-x-0 max-md:border-b-0'
+  const shell = { ref: shellRef, className: shellClasses, style: shellHeight ? { height: shellHeight } : undefined }
 
   if (!multi && !scopedId) {
     return (
       <>
-      <div className={shellClasses}>
+      <div {...shell}>
         <EmptyState
           icon={<Mail size={28} />}
           title="No studio selected"
@@ -1441,20 +1446,16 @@ export default function MailSurface({ locationId, locationName, userId, location
   if (!loading && listError && noContentYet) {
     return (
       <>
-      <div className={shellClasses}>
+      <div {...shell}>
         <EmptyState
           icon={<AlertCircle size={28} />}
+          tone="rose"
           title="Could not load your mail"
           description={listError}
           action={
-            <button
-              type="button"
-              onClick={() => refreshList()}
-              className="inline-flex items-center gap-1.5 rounded-md border border-un1t-border px-2.5 py-1.5 text-xs text-un1t-subtle transition-colors hover:text-un1t-text"
-            >
-              <RefreshCw size={13} />
+            <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => refreshList()} className="max-md:min-h-[44px]">
               Try again
-            </button>
+            </Button>
           }
         />
       </div>
@@ -1469,7 +1470,7 @@ export default function MailSurface({ locationId, locationName, userId, location
   if (!loading && noMailboxesAnywhere) {
     return (
       <>
-      <div className={shellClasses}>
+      <div {...shell}>
         <EmptyState
           icon={<Mail size={28} />}
           title={NO_MAILBOX_EMPTY.title}
@@ -1505,111 +1506,61 @@ export default function MailSurface({ locationId, locationName, userId, location
 
   return (
     <>
-    <div className={shellClasses}>
-      <div className="flex items-center justify-end gap-2 border-b border-un1t-border px-3 py-2">
-        <Button type="button" size="sm" variant="secondary" icon={Plus} loading={composeLoading} onClick={openCompose}>
-          New email
-        </Button>
-        <button
-          type="button"
-          onClick={() => refreshList()}
-          className="inline-flex items-center gap-1.5 rounded-md border border-un1t-border px-2 py-1 text-xs text-un1t-subtle transition-colors hover:text-un1t-text"
-        >
-          <RefreshCw size={13} className={loading ? 'animate-spin' : undefined} />
-          Refresh
-        </button>
-      </div>
+    <div {...shell}>
+      {/* On a phone the list and the conversation take turns, and this row
+          belongs to the list. */}
+      <MailToolbar
+        className={selectedId ? 'hidden md:flex' : 'flex'}
+        onCompose={openCompose}
+        composeLoading={composeLoading}
+        onRefresh={() => refreshList()}
+        loading={loading}
+      >
+        <MailRail
+          views={railViews}
+          viewId={viewId}
+          onView={changeView}
+          // All mode never enumerates accounts — the filter belongs to ONE
+          // studio (the rail shows its disclosure line instead).
+          mailboxes={allMode ? [] : mailboxes}
+          mailboxId={mailboxId}
+          onMailbox={changeMailbox}
+          locationLabel={scopedName}
+          tiles={tiles}
+          scope={scope}
+          onScope={changeScope}
+        />
+      </MailToolbar>
 
-      {listError && (
-        <p
-          className="flex items-center gap-1.5 border-b border-un1t-border bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700"
-          role="status"
-        >
-          <AlertCircle size={12} className="shrink-0" />
-          {listError}
-        </p>
-      )}
-
+      <MailNotice>{listError}</MailNotice>
       {/* The mailbox half of a paired write did not land. Surface-level, not
           in the thread pane: it describes the last ACTION, and an archive
           moves the operator on, so the conversation it belonged to is usually
-          not the one on screen any more. It is INFORMATION, not a failure —
+          not the one on screen any more. It is INFORMATION, not a failure:
           the action itself is recorded. */}
-      {writebackNotice && (
-        <p
-          className="flex items-center gap-1.5 border-b border-un1t-border bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700"
-          role="status"
-        >
-          <AlertCircle size={12} className="shrink-0" />
-          {writebackNotice}
-        </p>
-      )}
+      <MailNotice>{writebackNotice}</MailNotice>
 
       <div className="flex min-h-0 flex-1">
-        {/* MailRail's own root sets a fixed `w-44 shrink-0` — neither it nor
-            the list column below (`w-full shrink-0`) can shrink, so below
-            `md` the row is 176px wider than this shell, which clips it
-            (`shellClasses` carries `overflow-hidden`) with no scroll to
-            reach the rest — the date and hover actions on every row go
-            unreachable. The list/thread panes already solve this same
-            problem with `hidden md:flex` keyed off `selectedId`; the rail
-            has no such per-selection state, so it is unconditional — the
-            rail is chrome the shell cannot afford below `md` at all. */}
-        <div className="hidden shrink-0 md:flex">
-          <MailRail
-            views={railViews}
-            viewId={viewId}
-            onView={changeView}
-            // All mode never enumerates accounts — the filter belongs to ONE
-            // studio (the rail shows its disclosure line instead).
-            mailboxes={allMode ? [] : mailboxes}
-            mailboxId={mailboxId}
-            onMailbox={changeMailbox}
-            locationLabel={scopedName}
-            tiles={tiles}
-            scope={scope}
-            onScope={changeScope}
-          />
-        </div>
-
-        {/* MAIL-DOCK.1 — the list takes the FULL remaining width: the split
-            pane is gone, so the comfortable two-line row finally has room
-            (flex gives the snippet the space; MailList needed no change).
-            Below `md` the selected conversation is still the takeover it
-            always was, so the list steps aside exactly as before. */}
+        {/* The list has the whole width until a conversation is open beside it,
+            then it is the first of the columns. Below lg there is no room for
+            two, so the open conversation takes the list's place; minimising or
+            closing it brings the list back. */}
         <div
-          className={`${selectedId ? 'hidden md:flex' : 'flex'} w-full min-w-0 flex-col`}
+          className={!selectedId
+            ? 'flex w-full min-w-0 flex-col'
+            : readerMode === 'dock'
+              ? 'hidden min-w-0 flex-col border-r border-un1t-border lg:flex lg:w-80 lg:shrink-0 2xl:w-96'
+              : 'hidden w-full min-w-0 flex-col md:flex'}
         >
-          <div className="flex items-center gap-2 border-b border-un1t-border px-2 py-1.5">
-            <input
-              type="search"
-              role="searchbox"
-              aria-label="Search mail"
-              value={queryText}
-              onChange={(e) => setQueryText(e.target.value)}
-              placeholder="Search mail"
-              className="min-w-0 flex-1 rounded-md border border-un1t-border bg-un1t-surface px-2.5 py-1 text-[13px] text-un1t-text placeholder:text-un1t-muted focus:border-un1t-muted focus:outline-none"
-            />
-            {!allMode && <OwnerFilter value={ownerFilter} onChange={setOwnerFilter} className="shrink-0" />}
-            {/* MAIL-DENSITY.1's two-button toggle — Compact/Comfortable, not a
-                select, so the current density is always visible without a
-                click. */}
-            <div className="flex shrink-0 overflow-hidden rounded-md border border-un1t-border" role="group" aria-label="Row density">
-              {DENSITIES.map(d => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => chooseDensity(d)}
-                  aria-pressed={density === d}
-                  className={`px-2 py-1 text-[11px] font-medium transition-colors ${
-                    density === d ? 'bg-un1t-text text-un1t-bg' : 'bg-un1t-bg text-un1t-subtle hover:text-un1t-text'
-                  }`}
-                >
-                  {d === 'compact' ? 'Compact' : 'Comfortable'}
-                </button>
-              ))}
-            </div>
-          </div>
+          <MailListBar
+            queryText={queryText}
+            onQueryText={setQueryText}
+            showOwner={!allMode}
+            ownerFilter={ownerFilter}
+            onOwnerFilter={setOwnerFilter}
+            density={density}
+            onDensity={chooseDensity}
+          />
 
           <MailList
             conversations={conversations}
@@ -1651,11 +1602,8 @@ export default function MailSurface({ locationId, locationName, userId, location
           />
         </div>
 
-        {/* MAIL-DOCK.1 — the conversation is a CARD over the list, not a
-            pane beside it: mounted only while something is selected, so the
-            old "Select a conversation" empty pane has nothing to render on.
-            Below `md` MailDock degrades to the plain full-pane thread this
-            div always was — mobile is untouched. */}
+        {/* Mounted only while something is selected, so there is never an empty
+            "Select a conversation" pane beside the list. */}
         {selectedId && (
           <MailDock
             mode={readerMode}

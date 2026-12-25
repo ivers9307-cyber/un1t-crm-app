@@ -1,7 +1,8 @@
 // INCPLAN.1 — the KPI table: one row per KPI, one column per studio. Native table semantics
-// (caption, th scope) so a screen reader keeps the studio and the KPI with each cell; the wrapper
-// scrolls sideways on a narrow screen rather than squeezing the columns.
+// (a heading that names it, th scope) so a screen reader keeps the studio and the KPI with each cell; the wrapper
+// scrolls sideways on a narrow screen. On a phone each KPI is a block with a line per studio.
 import StatusChip from './StatusChip'
+import { PlanSection } from './parts'
 import { kpiLabel, formatKpiValue, euro, kpiWaitsOnPerson } from './format'
 
 function Bar({ kpi }) {
@@ -13,13 +14,17 @@ function Bar({ kpi }) {
   return <span>{lower ? 'Lower is better. ' : ''}{bits.join(' · ')}</span>
 }
 
+// On a phone the studio's name sits in front of its figure.
+const CELL = 'text-un1t-text md:px-3 md:py-3 md:last:pr-0 max-md:flex max-md:items-start max-md:justify-between max-md:gap-4 max-md:py-1.5 max-md:before:shrink-0 max-md:before:text-un1t-subtle max-md:before:content-[attr(data-label)]'
+const HEAD = 'px-3 py-2 font-medium first:pl-0 last:pr-0'
+
 function Cell({ kpi, value, level, unread = false }) {
   const passFail = kpi.direction === 'pass_fail'
   // A level worked out elsewhere (events, cost control) arrives as { level, figure }.
   const figure = value && typeof value === 'object' ? value.figure : value
   const shown = formatKpiValue(kpi.key, figure)
   return (
-    <div className="flex flex-col items-start gap-1">
+    <div className="flex flex-col items-start gap-1 max-md:items-end">
       {shown !== null && <span className="font-medium text-un1t-text">{shown}</span>}
       {passFail && typeof value === 'boolean' && <span className="font-medium text-un1t-text">{value ? 'Passed' : 'Not passed'}</span>}
       <StatusChip level={level} entered={!unread && kpiWaitsOnPerson(kpi)} />
@@ -29,7 +34,7 @@ function Cell({ kpi, value, level, unread = false }) {
 
 /** A studio, or the whole KPI, with no event in the quarter: left out, not failed. */
 function NoEvents() {
-  return <span className="text-xs text-un1t-subtle">No events this quarter</span>
+  return <span className="text-un1t-subtle">No events this quarter</span>
 }
 
 /**
@@ -44,54 +49,51 @@ export default function KpiTable({ kpis, terms, studios, unknown = [], captionId
   const termsByKey = new Map((terms?.kpis || []).map((k) => [k.key, k]))
   const eventsUnread = (unknown || []).includes('events')
   return (
-    <div>
-      <div role="region" aria-labelledby={captionId} tabIndex={0} className="overflow-x-auto rounded-xl border border-un1t-border bg-white">
-        <table className="w-full border-collapse text-sm">
-          <caption id={captionId} className="px-4 py-3 text-left text-sm font-semibold text-un1t-text">
-            KPIs for the quarter so far <span className="font-normal text-un1t-subtle">(provisional until signed off)</span>
-          </caption>
-          <thead>
-            <tr className="border-y border-un1t-border text-left text-xs uppercase tracking-wide text-un1t-subtle">
-              <th scope="col" className="px-4 py-2 font-medium">KPI</th>
-              {studios.map((s) => <th key={s.id} scope="col" className="px-4 py-2 font-medium">{s.name}</th>)}
-              <th scope="col" className="px-4 py-2 font-medium">Earned so far</th>
+    <PlanSection id={captionId} title="KPIs for the quarter so far" note="provisional until signed off">
+      <div className="border-y border-un1t-border md:overflow-x-auto">
+        <table role="table" aria-labelledby={captionId} className="w-full border-collapse text-sm tabular-nums max-md:block green:text-[15px]">
+          <thead role="rowgroup" className="max-md:sr-only">
+            <tr role="row" className="border-b border-un1t-border text-left text-un1t-subtle">
+              <th role="columnheader" scope="col" className={HEAD}>KPI</th>
+              {studios.map((s) => <th key={s.id} role="columnheader" scope="col" className={HEAD}>{s.name}</th>)}
+              <th role="columnheader" scope="col" className={HEAD}>Earned so far</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup" className="divide-y divide-un1t-border max-md:block">
             {kpis.map((k) => {
               const bar = termsByKey.get(k.key) || k
               const perStudio = k.scope === 'per_studio_half'
               const earned = euro(k.earned)
               const unread = k.key === 'events' && eventsUnread
               return (
-                <tr key={k.key} className="border-b border-un1t-border last:border-0 align-top">
-                  <th scope="row" className="px-4 py-3 text-left font-medium text-un1t-text">
+                <tr key={k.key} role="row" className="align-top max-md:block max-md:py-3">
+                  <th role="rowheader" scope="row" className="text-left font-semibold text-un1t-text max-md:block max-md:pb-1 max-md:text-base md:py-3 md:pr-3">
                     {kpiLabel(k.key)}
-                    <div className="mt-0.5 text-xs font-normal text-un1t-subtle"><Bar kpi={{ ...bar, key: k.key }} /></div>
+                    <div className="mt-0.5 text-sm font-normal text-un1t-subtle"><Bar kpi={{ ...bar, key: k.key }} /></div>
                   </th>
                   {k.left_out
-                    ? <td colSpan={Math.max(studios.length, 1)} className="px-4 py-3"><NoEvents /></td>
+                    ? <td role="cell" colSpan={Math.max(studios.length, 1)} data-label="Studios" className={CELL}><NoEvents /></td>
                     : perStudio
                     ? studios.map((s) => (
-                      <td key={s.id} className="px-4 py-3">
+                      <td key={s.id} role="cell" data-label={s.name} className={CELL}>
                         {k.key === 'events' && k.values && typeof k.values === 'object' && !(s.id in k.values)
                           ? <NoEvents />
                           : <Cell kpi={{ ...bar, key: k.key }} value={k.values?.[s.id] ?? null} level={k.level?.[s.id] ?? null} unread={unread} />}
                       </td>
                     ))
                     : (
-                      <td colSpan={Math.max(studios.length, 1)} className="px-4 py-3">
+                      <td role="cell" colSpan={Math.max(studios.length, 1)} data-label="Both studios combined" className={CELL}>
                         <Cell kpi={{ ...bar, key: k.key }} value={k.values ?? null} level={typeof k.level === 'string' ? k.level : null} unread={unread} />
-                        <p className="mt-1 text-xs text-un1t-subtle">Both studios combined</p>
+                        <p className="mt-1 text-sm text-un1t-subtle max-md:hidden">Both studios combined</p>
                       </td>
                     )}
-                  <td className="px-4 py-3">{earned ?? <span className="text-un1t-subtle" title="Not counted until every figure is known"><span aria-hidden="true">–</span><span className="sr-only">Not known yet</span></span>}</td>
+                  <td role="cell" data-label="Earned so far" className={CELL}>{earned ?? <span className="text-un1t-subtle" title="Not counted until every figure is known"><span aria-hidden="true">–</span><span className="sr-only">Not known yet</span></span>}</td>
                 </tr>
               )
             })}
           </tbody>
         </table>
       </div>
-    </div>
+    </PlanSection>
   )
 }

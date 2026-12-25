@@ -57,6 +57,16 @@ describe('LockPanel', () => {
       .toBe('/dashboard/plan/plan-1#enter-month_figure-2027-02-loc-a-active')
   })
 
+  it('names the month of each monthly figure a quarter is waiting for, and links to that month\'s form', () => {
+    const due = (period) => ({ plan_id: 'plan-1', kind: 'cleanliness', location_id: 'loc-a', period, label: 'Cleanliness', due_since: '2027-04-01' })
+    draw({
+      periods: periods({ quarters: [{ period: '2027-Q1', state: 'next', reopenable: false, waits_for: null }] }),
+      needs: [due('2027-01'), due('2027-03')],
+    })
+    expect(screen.getByRole('link', { name: /January 2027/ }).getAttribute('href')).toBe('/dashboard/plan/plan-1#enter-cleanliness-2027-01')
+    expect(screen.getByRole('link', { name: /March 2027/ }).getAttribute('href')).toBe('/dashboard/plan/plan-1#enter-cleanliness-2027-03')
+  })
+
   it('asks to confirm before it posts the lock', async () => {
     fetch.mockReturnValue(reply(200, { success: true, data: { count: 1 } }))
     draw()

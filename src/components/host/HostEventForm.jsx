@@ -88,7 +88,7 @@ function SectionHead({ children, desc }) {
 const panelCls = `${HOST_PANEL} scroll-mt-24`
 
 // brandName (W1.S1c): the host's organisation, resolved by the server page.
-export default function HostEventForm({ mode = 'create', initial = null, eventId = null, brandName = PLATFORM_NAME, status = null, studios = [], studioLocked = false }) {
+export default function HostEventForm({ mode = 'create', initial = null, eventId = null, brandName = PLATFORM_NAME, status = null, studios = [], studioLocked = false, publishBlockers = null }) {
   const router = useRouter()
   const isEdit = mode === 'edit'
 
@@ -154,6 +154,10 @@ export default function HostEventForm({ mode = 'create', initial = null, eventId
   const [pricingTiers, setPricingTiers] = useState(Array.isArray(initial?.pricing_tiers) ? initial.pricing_tiers : [])
   // QUESTIONS.1 — asked at signup.
   const [questions, setQuestions] = useState(Array.isArray(initial?.registration_questions) ? initial.registration_questions : [])
+  // EVENTFORM.1 — whether signup requires a phone (race_events.phone_required,
+  // mig 920). A new event starts optional; an existing one keeps what is
+  // stored, and only an explicit false there reads as optional.
+  const [phoneRequired, setPhoneRequired] = useState(mode === 'edit' ? initial?.phone_required !== false : false)
   // CALENDAR.1 — minutes; blank = the kind's default (120 race / 60 otherwise).
   const [durationMinutes, setDurationMinutes] = useState(initial?.duration_minutes != null ? String(initial.duration_minutes) : '')
   const [heroImageUrl, setHeroImageUrl] = useState(initial?.hero_image_url || '')
@@ -311,6 +315,7 @@ export default function HostEventForm({ mode = 'create', initial = null, eventId
       pricing_tiers: pricingTiers.length > 0 ? pricingTiers : null,
       registration_questions: questions.length > 0 ? questions : null,
       duration_minutes: durationMinutes.trim() === '' ? null : parseInt(durationMinutes, 10),
+      phone_required: phoneRequired,
       sessions: sessions.map((s) => ({
         ...(s.id ? { id: s.id } : {}),
         start_time: s.start_time,
@@ -771,6 +776,23 @@ export default function HostEventForm({ mode = 'create', initial = null, eventId
       <section id="setup-questions" className={panelCls}>
         <SectionHead desc="Anything you need to know from the people booking.">Questions at signup</SectionHead>
         <RegistrationQuestionsEditor value={questions} onChange={setQuestions} dark />
+        {/* EVENTFORM.1 — the phone field is always on the form; this decides
+            whether a booking can be made without one. */}
+        <label htmlFor="he-phone-required" className="mt-5 flex cursor-pointer items-start gap-3">
+          <input
+            id="he-phone-required"
+            type="checkbox"
+            checked={phoneRequired}
+            onChange={(e) => setPhoneRequired(e.target.checked)}
+            className="mt-1 shrink-0"
+          />
+          <span>
+            <span className="block text-sm font-medium text-host-text">Require a phone number</span>
+            <span className={`mt-0.5 block ${HOST_HINT}`}>
+              When off, the form still asks for a phone number but people can book without one. WhatsApp reminders reach only people who gave a number.
+            </span>
+          </span>
+        </label>
       </section>
 
       {/* Page look */}
@@ -1005,7 +1027,7 @@ export default function HostEventForm({ mode = 'create', initial = null, eventId
         {isEdit && canPublish && (
           dirty
             ? <span className="text-sm text-host-hint">Save your changes before publishing.</span>
-            : <span className="text-sm"><HostSubmitButton eventId={eventId} /></span>
+            : <span className="text-sm"><HostSubmitButton eventId={eventId} blockers={publishBlockers} /></span>
         )}
         <GuardedLink href={cancelHref} className={HOST_BTN_GHOST}>
           Cancel

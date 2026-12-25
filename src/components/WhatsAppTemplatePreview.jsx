@@ -10,29 +10,29 @@ export default function WhatsAppTemplatePreview({ components }) {
   const headerFormat = header?.format || (header?.text ? 'TEXT' : 'NONE')
 
   return (
-    <div className="bg-[#e5ddd5] rounded-lg p-4">
-      <div className="bg-white rounded-lg p-3 shadow-sm max-w-[260px]">
+    <div className="rounded-xl bg-tone-mint p-4 green:rounded-[16px]">
+      <div className="max-w-[260px] rounded-lg bg-un1t-bg p-3 shadow-sm">
         {headerFormat === 'TEXT' && header?.text && (
-          <p className="text-sm font-bold text-gray-900 mb-1">{header.text}</p>
+          <p className="mb-1 break-words text-sm font-bold text-un1t-text">{header.text}</p>
         )}
         {['IMAGE', 'VIDEO', 'DOCUMENT'].includes(headerFormat) && (
-          <div className="bg-gray-200 rounded h-32 flex items-center justify-center text-gray-600 text-xs mb-2">
+          <div className="mb-2 flex h-32 items-center justify-center rounded bg-un1t-control text-xs text-un1t-subtle">
             [{headerFormat}]
           </div>
         )}
-        <p className="text-sm text-gray-800 whitespace-pre-wrap">
+        <p className="whitespace-pre-wrap break-words text-sm text-un1t-text">
           {body?.text || 'Your message body here...'}
         </p>
         {footer?.text && (
-          <p className="text-xs text-gray-600 mt-2">{footer.text}</p>
+          <p className="mt-2 break-words text-xs text-un1t-subtle">{footer.text}</p>
         )}
-        <p className="text-[10px] text-gray-600 text-right mt-1">12:00</p>
+        <p className="mt-1 text-right text-xs text-un1t-subtle">12:00</p>
       </div>
       {buttons.length > 0 && (
         <div className="mt-1 space-y-1 max-w-[260px]">
           {buttons.map((btn, i) => (
-            <div key={i} className="bg-white rounded-lg py-2 text-center shadow-sm">
-              <span className="text-sm text-blue-600">{btn.text || 'Button'}</span>
+            <div key={i} className="rounded-lg bg-un1t-bg px-3 py-2 text-center shadow-sm">
+              <span className="break-words text-sm font-medium text-un1t-accent">{btn.text || 'Button'}</span>
             </div>
           ))}
         </div>

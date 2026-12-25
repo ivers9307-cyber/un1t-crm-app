@@ -21,7 +21,7 @@ export default async function AvailabilityPage() {
   if (!hasPermission(user, 'schedule')) redirect('/')
 
   return (
-    <div className="px-4 py-6 sm:p-8">
+    <div className="px-4 py-5 md:px-8">
       <ScheduleTabs user={user} />
       <AvailabilityEditor todayIso={todayStrIn(staffZoneOfUser(user))} />
     </div>

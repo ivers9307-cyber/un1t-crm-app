@@ -9,6 +9,8 @@ let race
 let insertAnswer
 vi.mock('@/lib/supabase', () => ({ createServerClient: () => db }))
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: vi.fn(async () => ({ allowed: true })), getClientIp: vi.fn(() => '1.2.3.4'), rateLimitResponse: vi.fn() }))
+let viewer = false
+vi.mock('@/lib/event-viewer', () => ({ isStaffOrHostViewer: vi.fn(async () => viewer) }))
 vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn() }))
 
 const { POST } = await import('./route.js')
@@ -27,6 +29,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-07-18T23:30:00Z'))
   race = RACE
+  viewer = false
   insertAnswer = { data: null, error: null }
   db = fakeDb((q) => {
     if (q.table === 'race_events') return { data: race, error: null }
@@ -44,6 +47,7 @@ describe('POST /api/public/events/[slug]/view', () => {
     expect((await res.json()).data).toEqual({ recorded: true })
     expect(inserted().payload).toEqual({
       race_event_id: 'e1', session_id: 'sess-000001', source: 'instagram', utm_campaign: 'nov', utm_content: null, referrer_host: 'l.instagram.com',
+      click_ids: null,
       day: '2026-07-19', // 23:30Z on the 18th is 00:30 Irish Summer Time on the 19th
     })
   })
@@ -92,6 +96,26 @@ describe('POST /api/public/events/[slug]/view', () => {
   it('400 for a bad session id', async () => {
     expect((await post({ session_id: 'short' })).status).toBe(400)
     expect((await post({ session_id: 'has space in it' })).status).toBe(400)
+    expect(inserted()).toBeUndefined()
+  })
+  // EVENTFUNNEL.1
+  it('keeps the click ids the tab arrived with, and "ig" is stored as instagram', async () => {
+    await post({ session_id: 'sess-000001', attribution: { utm_source: 'ig', fbclid: 'AbC_1', gclid: '<bad>' } })
+    expect(inserted().payload).toMatchObject({ source: 'instagram', click_ids: { fbclid: 'AbC_1' } })
+  })
+  it('a tab that came back from a payment provider is not a page view', async () => {
+    for (const referrer of ['https://merchant.revolut.com/pay/abc', 'https://checkout.stripe.com/c/pay/cs_1']) {
+      const res = await post({ session_id: 'sess-000001', attribution: { referrer } })
+      expect(res.status).toBe(200)
+      expect((await res.json()).data).toEqual({ recorded: false })
+    }
+    expect(inserted()).toBeUndefined()
+  })
+  it('a signed-in staff member or host looking at the page is not a page view', async () => {
+    viewer = true
+    const res = await post({ session_id: 'sess-000001', attribution: { utm_source: 'instagram' } })
+    expect(res.status).toBe(200)
+    expect((await res.json()).data).toEqual({ recorded: false })
     expect(inserted()).toBeUndefined()
   })
 })

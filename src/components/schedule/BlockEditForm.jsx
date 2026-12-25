@@ -12,10 +12,14 @@ import { useState } from 'react'
 import { BRIEFING_MAX_LENGTH } from '@shared/shift-briefing'
 import { isAdminShift } from '@shared/shift-kind'
 import { clashAnywayText } from '@shared/studio-travel'
+import { Button } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import { TOUCH } from './rota-styles'
+import { useConfirm, anywayQuestion } from './useConfirm'
 
 const hhmm = (t) => String(t || '').slice(0, 5)
-const inputCls = 'mt-1 w-full rounded-md border border-un1t-border bg-un1t-surface px-2 py-1.5 text-sm text-un1t-text'
-const labelCls = 'block text-[11px] font-semibold uppercase tracking-wider text-un1t-subtle'
+const inputCls = `mt-1 w-full ${INPUT}`
+const labelCls = 'block text-sm font-medium text-un1t-text'
 
 export default function BlockEditForm({ block, onSave, onDone }) {
   // Second review 1 — the values this form OPENED with, captured ONCE. The
@@ -41,6 +45,7 @@ export default function BlockEditForm({ block, onSave, onDone }) {
   const [briefing, setBriefing] = useState(initial.briefing)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
+  const { ask, dialog: confirmDialog } = useConfirm()
   // Review fix 4 — saved, but someone now overlaps another of their shifts.
   const [overlaps, setOverlaps] = useState(null)
 
@@ -75,7 +80,7 @@ export default function BlockEditForm({ block, onSave, onDone }) {
     }
     // Review nit — a past shift's hours are paid hours: ask, then resend.
     if (result?.code === 'past_shift' && !payload.confirm_past) {
-      if (confirm('This shift is in the past — change its hours anyway? Paid hours will change.')) {
+      if (await ask({ title: 'Change its hours anyway?', text: 'This shift is in the past. Paid hours will change.', confirmLabel: 'Change hours' })) {
         await send({ ...payload, confirm_past: true })
       }
       return
@@ -83,13 +88,13 @@ export default function BlockEditForm({ block, onSave, onDone }) {
     // CROSSGAP.1 — the new hours put a coach on two shifts at once, or too
     // close to a class at the other studio: ask in the server's sentences.
     if (result?.code === 'shift_clash' && !payload.confirm_clashes) {
-      if (confirm(clashAnywayText([result.error], 'Save'))) {
+      if (await ask(anywayQuestion(clashAnywayText([result.error], 'Save'), 'Save'))) {
         await send({ ...payload, confirm_clashes: true })
       }
       return
     }
     if (result?.code === 'below_assigned' && !payload.allow_below_assigned) {
-      if (confirm(`${result.error}\n\nSave anyway? Nobody is removed from the shift.`)) {
+      if (await ask({ title: 'Save anyway?', text: `${result.error}\n\nNobody is removed from the shift.`, confirmLabel: 'Save anyway' })) {
         await send({ ...payload, allow_below_assigned: true })
       }
       return
@@ -106,25 +111,25 @@ export default function BlockEditForm({ block, onSave, onDone }) {
 
   if (overlaps) {
     return (
-      <div className="mb-4 space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3">
-        <div role="status" className="text-xs text-amber-800">
+      <div className="mb-4 space-y-3 rounded-xl bg-tone-apricot p-4">
+        <div role="status" className="text-sm text-tone-apricot-ink">
           <p className="font-semibold">Saved. Check these coaches: they are now on two shifts at once.</p>
           <ul className="mt-1 list-disc pl-4">
             {overlaps.map((o, i) => <li key={`${o.profile_id}-${i}`}>{o.message}</li>)}
           </ul>
         </div>
         <div className="flex justify-end">
-          <button type="button" onClick={onDone} className="text-xs px-3 py-2 rounded-md border border-un1t-border text-un1t-text hover:bg-un1t-bg">
-            Done
-          </button>
+          <Button variant="secondary" size="sm" className={TOUCH} onClick={onDone}>Done</Button>
         </div>
       </div>
     )
   }
 
   return (
-    <form aria-label="Edit shift" onSubmit={handleSubmit} className="mb-4 space-y-3 rounded-md border border-un1t-border bg-un1t-bg/40 p-3">
-      <div className="grid grid-cols-2 gap-2">
+    <>
+    {confirmDialog}
+    <form aria-label="Edit shift" onSubmit={handleSubmit} className="mb-4 space-y-3 rounded-xl bg-un1t-surface p-4">
+      <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={labelCls} htmlFor="block-edit-start">Start</label>
           <input id="block-edit-start" type="time" required value={start} onChange={(e) => setStart(e.target.value)} className={inputCls} />
@@ -134,9 +139,9 @@ export default function BlockEditForm({ block, onSave, onDone }) {
           <input id="block-edit-end" type="time" required value={end} onChange={(e) => setEnd(e.target.value)} className={inputCls} />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-3">
         {admin ? (
-          <p className="self-end text-xs text-un1t-subtle">Admin shifts have no minimum.</p>
+          <p className="self-end text-sm text-un1t-subtle">Admin shifts have no minimum.</p>
         ) : (
           <div>
             <label className={labelCls} htmlFor="block-edit-min">Minimum coaches</label>
@@ -159,19 +164,16 @@ export default function BlockEditForm({ block, onSave, onDone }) {
           className={inputCls}
         />
       </div>
-      <div className="flex items-center justify-between text-[11px] text-un1t-subtle">
+      <div className="flex items-center justify-between text-xs text-un1t-subtle">
         <span>Every coach on this shift can read this.</span>
         <span>{briefing.length}/{BRIEFING_MAX_LENGTH}</span>
       </div>
-      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+      {error && <p role="alert" className="text-sm font-medium text-tone-rose-ink">{error}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onDone} disabled={saving} className="text-xs px-3 py-2 rounded-md border border-un1t-border text-un1t-text hover:bg-un1t-bg disabled:opacity-50">
-          Cancel
-        </button>
-        <button type="submit" disabled={saving} className="text-xs px-3 py-2 rounded-md bg-blue-500/20 text-blue-700 border border-blue-500/40 hover:bg-blue-500/30 font-medium disabled:opacity-50">
-          {saving ? 'Saving…' : 'Save shift'}
-        </button>
+        <Button variant="secondary" size="sm" className={TOUCH} onClick={onDone} disabled={saving}>Cancel</Button>
+        <Button type="submit" size="sm" className={TOUCH} disabled={saving}>{saving ? 'Saving…' : 'Save shift'}</Button>
       </div>
     </form>
+    </>
   )
 }

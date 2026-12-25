@@ -290,7 +290,7 @@ describe('ApprovalsInbox bulk clear', () => {
     fireEvent.click(screen.getByRole('button', { name: "Clear, don't notify" }))
     fireEvent.click(screen.getByRole('button', { name: "Clear 2 requests, don't notify" }))
     const notice = await screen.findByText('None could be cleared (already decided, or an error).')
-    expect(notice.className).toContain('text-red-700')
+    expect(notice.className).toContain('text-tone-rose-ink')
     expect(screen.queryByText(/Cleared 0/)).toBeNull()
   })
 
@@ -741,7 +741,7 @@ describe('ApprovalsInbox undo of a bulk clear', () => {
     await clearBulk(['mia-1', 'mia-2'])
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     const notice = await screen.findByText('None could be restored.')
-    expect(notice.className).toContain('text-red-700')
+    expect(notice.className).toContain('text-tone-rose-ink')
     expect(screen.queryByText(/Restored 0/)).toBeNull()
   })
 

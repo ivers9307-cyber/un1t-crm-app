@@ -11,26 +11,16 @@
 // that used to live here moved into the reusable PersonActionBar so the
 // pipeline card, contact header, etc. share one consistent affordance.
 
-import { User, Clock } from 'lucide-react'
+import { Tag } from '@/components/ui'
 import PersonActionBar from './PersonActionBar'
 import { personActionsFor } from '@/lib/activity-write-gate'
 import { nextClassLabel } from '@/components/contact/format'
 import { useViewerZone } from '@/lib/use-viewer-zone'
 
 // HATCHCARD.1 — a un1t.online board's card shows the person's signals (the
-// server attaches deal.signals: src/lib/pipeline-card-signals.js). Chip tones
-// follow the light-theme recipe (bg-<c>-500/10 text-<c>-700); literal classes
-// so the guardrails linter can see them. The tone is the LAST class on each
-// chip.
-const CHIP = 'inline-block text-[10px] px-1.5 py-0.5 rounded'
-const TONE = {
-  neutral: 'bg-un1t-border text-un1t-subtle',
-  classes: 'bg-teal-500/10 text-teal-700',
-  credits: 'bg-purple-500/10 text-purple-700',
-  good:    'bg-emerald-500/10 text-emerald-700',
-  warn:    'bg-amber-500/10 text-amber-700',
-  bad:     'bg-red-500/10 text-red-700',
-}
+// server attaches deal.signals: src/lib/pipeline-card-signals.js). Facts are
+// neutral tags; colour is kept for what is booked (mint) and for what needs
+// somebody (apricot, rose).
 const ago = (d) => (d === 0 ? 'today' : `${d}d ago`)
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const sameName = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()
@@ -57,13 +47,13 @@ function missedClassLabel(m, zone) {
 function trialChip(sig, zone) {
   if (!sig?.trial_kind) return null
   const name = sig.trial_kind === 'paid' ? '€39 trial' : 'Trial'
-  if (sig.trial_days_left === 0) return { text: `${name} ends today`, tone: TONE.warn }
+  if (sig.trial_days_left === 0) return { text: `${name} ends today`, tone: 'apricot' }
   if (sig.trial_days_left != null) {
     const date = shortDate(sig.trial_ends_at, zone)
     const text = date ? `${name} ends ${date} · ${sig.trial_days_left}d left` : `${name} ends in ${sig.trial_days_left}d`
-    return { text, tone: sig.trial_days_left <= TRIAL_WARN_DAYS ? TONE.warn : TONE.neutral }
+    return { text, tone: sig.trial_days_left <= TRIAL_WARN_DAYS ? 'apricot' : 'neutral' }
   }
-  if (sig.trial_ended_days != null) return { text: `${name} ended ${ago(sig.trial_ended_days)}`, tone: TONE.warn }
+  if (sig.trial_ended_days != null) return { text: `${name} ended ${ago(sig.trial_ended_days)}`, tone: 'apricot' }
   return null
 }
 
@@ -72,8 +62,8 @@ function trialChip(sig, zone) {
 // Literal classes so the guardrails linter can see them.
 const AGE_TONES = {
   quiet: 'text-un1t-subtle',
-  warm:  'text-amber-700',
-  stale: 'text-red-700',
+  warm:  'font-semibold text-tone-apricot-ink',
+  stale: 'font-semibold text-un1t-danger',
 }
 
 // Keyed on pipeline_stage_slug (FUNNEL.1 taxonomy).
@@ -138,6 +128,7 @@ export default function DealCard({ deal, locationId, timezone = null, stageName,
   // next-class badge and credit count (which read the contact's Glofox snapshot).
   const sig = deal.signals && deal.showSignals === true ? deal.signals : null
   const showClassBadge = !sig && deal.next_class_badge !== false && BADGE_SLUGS.has(contact.pipeline_stage_slug)
+  const showCredits = !sig && contact.trial_credits_remaining != null && BADGE_SLUGS.has(contact.pipeline_stage_slug)
   const age = deal.age || {}
   // CARDSIGNALS.1 — any live funnel column ages (€39, Programmes, a
   // configured board), not just the free-trial slugs.
@@ -177,10 +168,10 @@ export default function DealCard({ deal, locationId, timezone = null, stageName,
     <div className="relative mb-2">
       <div
         onClick={openContact}
-        className={`block bg-un1t-bg border border-un1t-border ${borderColor} border-l-2 rounded-md p-3 hover:border-un1t-muted transition-colors cursor-pointer`}
+        className={`block cursor-pointer rounded-xl border border-un1t-border border-l-[3px] bg-un1t-bg px-3.5 py-3 transition-shadow hover:shadow-md ${borderColor}`}
       >
         <div className="flex items-start justify-between gap-2">
-          <p className="text-sm font-medium truncate flex-1">{deal.title}</p>
+          <p className="min-w-0 flex-1 break-words font-semibold leading-snug text-un1t-text">{deal.title}</p>
           {contact.id && (
             <PersonActionBar
               contactId={contact.id}
@@ -194,73 +185,55 @@ export default function DealCard({ deal, locationId, timezone = null, stageName,
             />
           )}
         </div>
-        {contact.name && !(sig && sameName(contact.name, deal.title)) && (
-          <div className="flex items-center gap-1.5 mt-1.5 text-xs text-un1t-subtle">
-            <User size={12} />
-            <span className="truncate">{contact.name}</span>
-          </div>
-        )}
-        {contact.lead_source && (
-          <span className="inline-block mt-1.5 text-[10px] px-1.5 py-0.5 bg-un1t-border rounded text-un1t-subtle">
-            {contact.lead_source}
-          </span>
-        )}
-        {!sig && contact.trial_credits_remaining != null && BADGE_SLUGS.has(contact.pipeline_stage_slug) && (
-          <span className="inline-block mt-1.5 ml-1 text-[10px] px-1.5 py-0.5 bg-green-500/10 rounded text-green-700">
-            {contact.trial_credits_remaining} credits
-          </span>
+        {contact.name && !sameName(contact.name, deal.title) && (
+          <p className="mt-0.5 truncate text-sm text-un1t-subtle">{contact.name}</p>
         )}
         {sig && (
-          <div className="flex flex-wrap gap-1 mt-1.5">
-            <span className={`${CHIP} ${sig.classes_attended > 0 ? TONE.classes : TONE.neutral}`}>{classesLabel}</span>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <Tag>{classesLabel}</Tag>
             {sig.credits_unlimited ? (
-              <span className={`${CHIP} ${TONE.credits}`}>Unlimited</span>
+              <Tag>Unlimited</Tag>
             ) : sig.credits_left != null ? (
-              <span className={`${CHIP} ${sig.credits_left > 0 ? TONE.credits : TONE.warn}`}>{plural(sig.credits_left, 'credit left', 'credits left')}</span>
+              <Tag tone={sig.credits_left > 0 ? 'neutral' : 'apricot'}>{plural(sig.credits_left, 'credit left', 'credits left')}</Tag>
             ) : null}
-            {trial && <span className={`${CHIP} ${trial.tone}`}>{trial.text}</span>}
+            {trial && <Tag tone={trial.tone}>{trial.text}</Tag>}
             {sig.next_class_at ? (
-              <span className={`${CHIP} ${TONE.good}`}>Next: {nextClassLabel(sig.next_class_at, timezone, viewerZone)}</span>
+              <Tag tone="mint">Next: {nextClassLabel(sig.next_class_at, timezone, viewerZone)}</Tag>
             ) : (
-              <span className={`${CHIP} ${TONE.bad}`}>No class booked</span>
+              <Tag tone="rose">No class booked</Tag>
             )}
             {sig.missed_class && (
-              <span className={`${CHIP} ${TONE.warn}`}>
+              <Tag tone="apricot">
                 {missedClassLabel(sig.missed_class, timezone)}
-              </span>
+              </Tag>
             )}
             {sig.last_class_days != null && (
-              <span className={`${CHIP} ${sig.last_class_warm ? TONE.warn : TONE.neutral}`}>Last class {ago(sig.last_class_days)}</span>
+              <Tag tone={sig.last_class_warm ? 'apricot' : 'neutral'}>Last class {ago(sig.last_class_days)}</Tag>
             )}
             {sig.wa_state === 'replied' ? (
-              <span className={`${CHIP} ${TONE.good}`}>{sig.wa_days == null ? 'Replied' : `Replied ${ago(sig.wa_days)}`}</span>
+              <Tag tone="mint">{sig.wa_days == null ? 'Replied' : `Replied ${ago(sig.wa_days)}`}</Tag>
             ) : sig.wa_state === 'no_reply' ? (
-              <span className={`${CHIP} ${TONE.warn}`}>{sig.wa_days == null ? 'No reply' : `No reply, ${sig.wa_days}d`}</span>
+              <Tag tone="apricot">{sig.wa_days == null ? 'No reply' : `No reply, ${sig.wa_days}d`}</Tag>
             ) : (
-              <span className={`${CHIP} ${TONE.neutral}`}>Never messaged</span>
+              <Tag>Never messaged</Tag>
             )}
           </div>
         )}
-        {showClassBadge && (
-          contact.next_class_at ? (
-            <span className="inline-block mt-1.5 text-[10px] px-1.5 py-0.5 bg-emerald-500/10 rounded text-emerald-700">
-              Next: {nextClassLabel(contact.next_class_at, timezone, viewerZone)}
-            </span>
-          ) : (
-            <span className="inline-block mt-1.5 text-[10px] px-1.5 py-0.5 bg-red-500/10 rounded text-red-700">
-              No class booked
-            </span>
-          )
-        )}
-        {primaryAge && (
-          <div className="flex items-center justify-between gap-2 mt-2 pt-1.5 border-t border-un1t-border text-[10px]">
-            <span className={`flex items-center gap-1 min-w-0 ${ageTone}`}>
-              <Clock size={11} className="shrink-0" />
-              <span className="truncate">{primaryAge}</span>
-            </span>
-            {secondaryAge && (
-              <span className="text-un1t-muted shrink-0">{secondaryAge}</span>
+        {!sig && (showCredits || showClassBadge) && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {showClassBadge && (
+              contact.next_class_at
+                ? <Tag tone="mint">Next: {nextClassLabel(contact.next_class_at, timezone, viewerZone)}</Tag>
+                : <Tag tone="rose">No class booked</Tag>
             )}
+            {showCredits && <Tag>{contact.trial_credits_remaining} credits</Tag>}
+          </div>
+        )}
+        {contact.lead_source && <p className="mt-2 truncate text-sm text-un1t-subtle">From {contact.lead_source}</p>}
+        {primaryAge && (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-xs">
+            <span className={`min-w-0 truncate ${ageTone}`}>{primaryAge}</span>
+            {secondaryAge && <span className="shrink-0 text-un1t-subtle">{secondaryAge}</span>}
           </div>
         )}
       </div>

@@ -18,12 +18,15 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Loader2, AlertCircle, Play, Pause, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react'
+import { Minus, Play, Pause, Plus, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react'
+import { Button, Loading } from '@/components/ui'
 import { isPlaying, playbackLabel } from '@/lib/sonos/playback'
+import { GROUP, GROUP_TITLE, ResultLine, ROW_INPUT } from './device-parts'
 
 const POLL_MS = 10000
 const VOLUME_STEP = 5
 const DEBOUNCE_MS = 250
+const SQUARE = 'max-md:h-11 max-md:w-11'
 
 const REASON_COPY = {
   not_configured: "Sonos isn't configured on this deploy.",
@@ -37,6 +40,7 @@ const REASON_COPY = {
 
 function useNowPlaying(scheduleId, groupId) {
   const [state, setState] = useState(null)
+  const [failed, setFailed] = useState(false)
   const load = useCallback(async () => {
     try {
       const query = scheduleId
@@ -44,8 +48,11 @@ function useNowPlaying(scheduleId, groupId) {
         : `group_id=${encodeURIComponent(groupId)}`
       const res = await fetch(`/api/sonos/now-playing?${query}`)
       setState(await res.json())
+      setFailed(false)
     } catch {
-      // A dropped poll is not worth surfacing — the next tick recovers.
+      // A dropped poll is only worth a word while there is nothing else to
+      // show; the next tick recovers.
+      setFailed(true)
     }
   }, [scheduleId, groupId])
 
@@ -65,7 +72,7 @@ function useNowPlaying(scheduleId, groupId) {
     return () => { stop(); document.removeEventListener('visibilitychange', onVisibility) }
   }, [load])
 
-  return [state, load]
+  return [state, load, failed]
 }
 
 // Coalesces held +/- presses into one relative call. Math.abs is
@@ -90,7 +97,7 @@ function useVolumeNudge(send) {
 }
 
 export default function SonosLiveControl({ scheduleId, groupId, favorites, editable, onRegrouped }) {
-  const [state, reload] = useNowPlaying(scheduleId, groupId)
+  const [state, reload, pollFailed] = useNowPlaying(scheduleId, groupId)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [partialFailure, setPartialFailure] = useState(false)
@@ -178,13 +185,17 @@ export default function SonosLiveControl({ scheduleId, groupId, favorites, edita
     send('set_volume', value)
   }
 
+  // On its own row of "Live now" the strip needs no line above it and no title.
+  const wrap = scheduleId ? GROUP : ''
+  const heading = scheduleId && <h4 className={`mb-1.5 ${GROUP_TITLE}`}>Live control</h4>
+
   if (!state) {
     return (
-      <div className="mt-3 border-t border-un1t-border/60 pt-3">
-        <p className="text-xs font-semibold text-un1t-text mb-1.5">Live control</p>
-        <p className="text-[11px] text-un1t-subtle inline-flex items-center gap-1.5">
-          <Loader2 size={12} className="animate-spin" /> Checking what's playing…
-        </p>
+      <div className={wrap}>
+        {heading}
+        {pollFailed
+          ? <p className="text-sm text-un1t-subtle">We couldn’t check what’s playing. Trying again every 10 seconds.</p>
+          : <Loading inline size="sm" label="Checking what's playing…" />}
       </div>
     )
   }
@@ -194,9 +205,9 @@ export default function SonosLiveControl({ scheduleId, groupId, favorites, edita
       ? (state.error || 'Something went wrong.')
       : (REASON_COPY[state.reason] || "Live control isn't available right now.")
     return (
-      <div className="mt-3 border-t border-un1t-border/60 pt-3">
-        <p className="text-xs font-semibold text-un1t-text mb-1.5">Live control</p>
-        <p className="text-[11px] text-un1t-subtle">{reasonText}</p>
+      <div className={wrap}>
+        {heading}
+        <p className="text-sm text-un1t-subtle">{reasonText}</p>
       </div>
     )
   }
@@ -208,12 +219,12 @@ export default function SonosLiveControl({ scheduleId, groupId, favorites, edita
   const label = playbackLabel(state.playbackState)
 
   return (
-    <div className="mt-3 border-t border-un1t-border/60 pt-3">
-      <p className="text-xs font-semibold text-un1t-text mb-1.5">Live control</p>
+    <div className={wrap}>
+      {heading}
 
       {/* Readout */}
       <div className="mb-2">
-        <p className="text-xs text-un1t-text font-medium">
+        <p className="break-words text-sm font-medium text-un1t-text">
           {label}
           {state.track?.name && <> — {state.track.name}</>}
           {state.track?.artist && <span className="text-un1t-subtle"> · {state.track.artist}</span>}
@@ -222,83 +233,59 @@ export default function SonosLiveControl({ scheduleId, groupId, favorites, edita
           // A failed metadata read looks identical to "nothing playing" —
           // both leave track/source null. Say so, low-key: the transport
           // and volume controls still work, this is just a blank readout.
-          <p className="text-[11px] text-un1t-subtle">Track info couldn&apos;t be read</p>
+          <p className="text-sm text-un1t-subtle">Track info couldn&apos;t be read</p>
         ) : (
-          state.source && <p className="text-[11px] text-un1t-subtle">{state.source}</p>
+          state.source && <p className="text-sm text-un1t-subtle">{state.source}</p>
         )}
       </div>
 
       {/* Transport */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" onClick={() => send('skip_previous')} disabled={disabled}
-          title="Previous"
-          className="inline-flex items-center justify-center h-7 w-7 rounded border border-un1t-border text-un1t-text hover:border-un1t-muted disabled:opacity-40">
-          <SkipBack size={13} />
-        </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="icon" variant="secondary" className={SQUARE} icon={SkipBack} onClick={() => send('skip_previous')} disabled={disabled} title="Previous" aria-label="Previous" />
         {isPlaying(state.playbackState) ? (
-          <button type="button" onClick={() => send('pause')} disabled={disabled}
-            title="Pause"
-            className="inline-flex items-center justify-center h-7 w-7 rounded border border-un1t-border text-un1t-text hover:border-un1t-muted disabled:opacity-40">
-            <Pause size={13} />
-          </button>
+          <Button size="icon" variant="secondary" className={SQUARE} icon={Pause} onClick={() => send('pause')} disabled={disabled} title="Pause" aria-label="Pause" />
         ) : (
-          <button type="button" onClick={() => send('play')} disabled={disabled}
-            title="Play"
-            className="inline-flex items-center justify-center h-7 w-7 rounded border border-un1t-border text-un1t-text hover:border-un1t-muted disabled:opacity-40">
-            <Play size={13} />
-          </button>
+          <Button size="icon" variant="secondary" className={SQUARE} icon={Play} onClick={() => send('play')} disabled={disabled} title="Play" aria-label="Play" />
         )}
-        <button type="button" onClick={() => send('skip_next')} disabled={disabled}
-          title="Next"
-          className="inline-flex items-center justify-center h-7 w-7 rounded border border-un1t-border text-un1t-text hover:border-un1t-muted disabled:opacity-40">
-          <SkipForward size={13} />
-        </button>
+        <Button size="icon" variant="secondary" className={SQUARE} icon={SkipForward} onClick={() => send('skip_next')} disabled={disabled} title="Next" aria-label="Next" />
 
         {/* Volume */}
         {volumeUnreadable ? (
-          <span className="text-[11px] text-un1t-subtle ml-2 inline-flex items-center gap-1">
-            <VolumeX size={13} /> Volume couldn&apos;t be read
+          <span className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle">
+            <VolumeX size={16} aria-hidden="true" /> Volume couldn&apos;t be read
           </span>
         ) : volumeFixed ? (
-          <span className="text-[11px] text-un1t-subtle ml-2 inline-flex items-center gap-1">
-            <Volume2 size={13} /> These speakers are set to a fixed volume
+          <span className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle">
+            <Volume2 size={16} aria-hidden="true" /> These speakers are set to a fixed volume
           </span>
         ) : (
-          <div className="flex items-center gap-1.5 ml-2">
-            <button type="button" onClick={() => nudgeVolume('down')} disabled={disabled}
-              title="Volume down"
-              className="inline-flex items-center justify-center h-7 w-7 rounded border border-un1t-border text-un1t-text hover:border-un1t-muted disabled:opacity-40">
-              −
-            </button>
+          <div className="flex items-center gap-2 max-md:basis-full md:ml-3">
+            <Button size="icon" variant="secondary" className={SQUARE} icon={Minus} onClick={() => nudgeVolume('down')} disabled={disabled} title="Volume down" aria-label="Volume down" />
             <input
-              type="range" min="0" max="100" step="1"
+              type="range" min="0" max="100" step="1" aria-label="Volume"
               value={shownVolume}
               onChange={(e) => setPendingVolume(Number(e.target.value))}
               onMouseUp={commitVolumeSlider}
               onTouchEnd={commitVolumeSlider}
               onKeyUp={commitVolumeSlider}
               disabled={disabled}
-              className="w-20 accent-un1t-text disabled:opacity-40"
+              className="h-11 w-24 min-w-0 flex-1 accent-un1t-accent disabled:opacity-40 md:w-32 md:flex-none"
             />
-            <span className="tabular-nums w-7 text-[11px] text-un1t-subtle text-right">{shownVolume}</span>
-            <button type="button" onClick={() => nudgeVolume('up')} disabled={disabled}
-              title="Volume up"
-              className="inline-flex items-center justify-center h-7 w-7 rounded border border-un1t-border text-un1t-text hover:border-un1t-muted disabled:opacity-40">
-              +
-            </button>
+            <span className="w-7 text-right text-sm tabular-nums text-un1t-text">{shownVolume}</span>
+            <Button size="icon" variant="secondary" className={SQUARE} icon={Plus} onClick={() => nudgeVolume('up')} disabled={disabled} title="Volume up" aria-label="Volume up" />
           </div>
         )}
       </div>
 
       {/* Favourites */}
       {favorites.length > 0 && (
-        <label className="mt-2 text-[11px] text-un1t-subtle inline-flex items-center gap-1.5">
+        <label className="mt-3 flex max-w-full flex-wrap items-center gap-2 text-sm text-un1t-subtle">
           Play favourite
           <select
             value=""
             onChange={(e) => { if (e.target.value) send('load_favorite', e.target.value) }}
             disabled={disabled}
-            className="rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-un1t-text disabled:opacity-40"
+            className={`${ROW_INPUT} max-w-full`}
           >
             <option value="">Choose…</option>
             {favorites.map((f) => (
@@ -309,11 +296,9 @@ export default function SonosLiveControl({ scheduleId, groupId, favorites, edita
       )}
 
       {partialFailure && (
-        <p className="mt-1.5 text-[11px] text-amber-700 inline-flex items-center gap-1">
-          <AlertCircle size={12} /> Changed on some speakers but not all — check before trying again.
-        </p>
+        <ResultLine tone="warn" role="alert" className="mt-2">Changed on some speakers but not all — check before trying again.</ResultLine>
       )}
-      {error && !partialFailure && <p className="mt-1.5 text-[11px] text-red-700">{error}</p>}
+      {error && !partialFailure && <ResultLine tone="error" role="alert" className="mt-2">{error}</ResultLine>}
     </div>
   )
 }

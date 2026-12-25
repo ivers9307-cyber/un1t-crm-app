@@ -12,6 +12,7 @@ let query = ''
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(query) }))
 
 import TimeOffManager from '@/components/TimeOffManager'
+import { answerAsk } from './answer-ask.test-helper'
 
 const at = (id, role) => ({ id, role, employment_type: 'fte', activeLocation: { id: 'loc1', name: 'Hatch' } })
 const MANAGER = at('mgr', 'manager')
@@ -118,13 +119,13 @@ describe('TimeOffManager — asking to cancel your own approved leave', () => {
       requests: [{ ...OPEN, can_withdraw_cancel: true }],
       respond: () => ({ success: true, data: base, cancellation: 'withdrawn' }),
     })
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     await show(MANAGER)
     expect(screen.getByText('Cancellation requested')).toBeTruthy()
     expect(screen.getByText(/Waiting for an owner/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Cancel approved/ })).toBeNull()
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Withdraw cancellation request for Holiday request from Mia Manager' })) })
+    await act(async () => { answerAsk(true) })
     const del = calls.find(([m]) => m === 'DELETE')
     expect(del[1]).toBe('/api/schedule/time-off/r1/cancel-request')
     await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/withdrawn/i))
@@ -197,6 +198,6 @@ describe('TimeOffManager — deciding someone else\'s cancellation', () => {
   it('an owner WITHOUT the time-off approval permission still gets the Team tab, or the queue would link to a row they cannot reach', async () => {
     mockFetch({ requests: [{ ...OPEN, can_decide_cancel: true }] })
     await show(OWNER, { canApprove: false, canDecideCancellations: true })
-    expect(screen.getByRole('button', { name: 'Team Requests' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Team requests' })).toBeTruthy()
   })
 })

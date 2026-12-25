@@ -14,7 +14,14 @@
 // the operator only picks the file once.
 
 import { useState } from 'react'
-import { Loader2, Upload, Eye, Play, AlertTriangle, CheckCircle2, Lock } from 'lucide-react'
+import { Eye, Play } from 'lucide-react'
+import { Button, Field, Stat, Tag } from '@/components/ui'
+import FormSection from './FormSection'
+import NoteStrip from './NoteStrip'
+import { useAsk } from './use-ask'
+import { changeProblem, readProblem } from './money/answers'
+import { LIST } from './requests/row-styles'
+import { ACTIONS, CardButton, FILE_INPUT, HEADING, More, RawRows } from './glofox-import/parts'
 
 const STAT_LABELS = {
   total_rows:        'CSV rows',
@@ -33,12 +40,16 @@ const PREF_LABELS = {
   whatsapp_marketing: 'WhatsApp',
 }
 
+// A preference already as the file says is left alone, so a repeat changes nothing more.
+const NOT_KNOWN = 'No answer came back, so it is not known which preferences were saved. Preview the same file again: anyone still listed as changing was not saved.'
+
 export default function MarketingPreferencesImportPanel() {
   const [file, setFile] = useState(null)
   const [busy, setBusy] = useState(false)
   const [mode, setMode] = useState(null)  // 'preview' | 'commit'
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
+  const [ask, askDialog] = useAsk()
 
   async function run({ preview }) {
     if (!file) {
@@ -66,7 +77,7 @@ export default function MarketingPreferencesImportPanel() {
 
       if (!j) {
         if (r.status === 504 || /timeout/i.test(raw)) {
-          setError(`Import timed out (HTTP ${r.status}). The CSV may be too large for a single request — try splitting it in half and uploading each piece, or share the file size and I'll bump the server limit.`)
+          setError(`Import timed out (HTTP ${r.status}). The CSV may be too large for a single request: try splitting it in half and uploading each piece, or share the file size with support so the server limit can be raised.`)
         } else {
           setError(`Server returned a non-JSON response (HTTP ${r.status}). First 200 chars: ${raw.slice(0, 200)}`)
         }
@@ -79,168 +90,145 @@ export default function MarketingPreferencesImportPanel() {
         setResult(j)
       }
     } catch (e) {
-      setError(e?.message || 'Network error')
+      setError(preview ? readProblem(e, 'the preview') : changeProblem(e, NOT_KNOWN))
     } finally {
       setBusy(false)
     }
   }
 
+  async function commit() {
+    if (!(await ask({
+      title: 'Commit this import?',
+      body: 'Commit will write the imported preferences to every matched contact.',
+      confirmLabel: 'Commit import',
+    }))) return
+    run({ preview: false })
+  }
+
   return (
     <div className="space-y-6">
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5">
-        <div className="flex items-center gap-2 mb-2">
-          <Upload size={16} className="text-emerald-400" />
-          <h3 className="text-base font-semibold">Upload preferences CSV</h3>
+      <FormSection title="Upload preferences CSV">
+        <div className="max-w-prose space-y-2 break-words text-sm text-un1t-subtle">
+          <p>
+            The file needs at least one identifier column:{' '}
+            <code>email</code> (or <code>email_address</code>, <code>member_email</code>) and / or{' '}
+            <code>phone</code> (or <code>mobile</code>, <code>sms_number</code>, <code>whatsapp_number</code>),
+            plus one or more preference columns:{' '}
+            <code>email_marketing</code>, <code>sms_marketing</code>,{' '}
+            <code>whatsapp_marketing</code>, or a single <code>unsubscribed</code> column
+            that means &ldquo;opt out of everything&rdquo;. Common header variants
+            (<code>Subscribed</code>, <code>opted_out</code>, <code>marketing_consent_email</code>,
+            Mailchimp&apos;s <code>Unsubscribed</code> timestamp) are auto-detected.
+          </p>
+          <p>
+            Phones can be in any format:{' '}
+            <code>+353 87 123 4567</code>, <code>0871234567</code>,{' '}
+            <code>(087) 123-4567</code> all match the same contact (we strip non-digits
+            and compare the last 9 digits). When both <code>email</code> and <code>phone</code>{' '}
+            are present on a row, email match wins (more reliable). Boolean values can be{' '}
+            <code>true/false</code>, <code>yes/no</code>, <code>1/0</code>, or a date
+            (read as &ldquo;true, this happened&rdquo;).
+          </p>
         </div>
-        <p className="text-sm text-un1t-subtle mb-4 max-w-3xl">
-          The file needs at least one identifier column —{' '}
-          <code>email</code> (or <code>email_address</code>, <code>member_email</code>) and / or{' '}
-          <code>phone</code> (or <code>mobile</code>, <code>sms_number</code>, <code>whatsapp_number</code>) —
-          plus one or more preference columns:{' '}
-          <code>email_marketing</code>, <code>sms_marketing</code>,{' '}
-          <code>whatsapp_marketing</code>, or a single <code>unsubscribed</code> column
-          that means &ldquo;opt out of everything&rdquo;. Common header variants
-          (<code>Subscribed</code>, <code>opted_out</code>, <code>marketing_consent_email</code>,
-          Mailchimp&apos;s <code>Unsubscribed</code> timestamp) are auto-detected.
-        </p>
-        <p className="text-xs text-un1t-muted mb-4 max-w-3xl">
-          Phones can be in any format —{' '}
-          <code>+353 87 123 4567</code>, <code>0871234567</code>,{' '}
-          <code>(087) 123-4567</code> all match the same contact (we strip non-digits
-          and compare the last 9 digits). When both <code>email</code> and <code>phone</code>
-          are present on a row, email match wins (more reliable). Boolean values can be{' '}
-          <code>true/false</code>, <code>yes/no</code>, <code>1/0</code>, or a date
-          (read as &ldquo;true, this happened&rdquo;).
-        </p>
 
-        <div className="flex items-end gap-3 mb-4">
-          <div className="flex-1">
-            <label className="block text-xs text-un1t-subtle mb-1">CSV file</label>
+        <Field id="marketing-prefs-csv" label="CSV file">
+          {(p) => (
             <input
+              {...p}
               type="file"
               accept=".csv,text/csv"
               onChange={(e) => { setFile(e.target.files?.[0] || null); setResult(null); setError(null) }}
-              className="w-full text-sm text-un1t-subtle file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:bg-un1t-border/40 file:text-un1t-text file:cursor-pointer hover:file:bg-un1t-border/60"
+              className={FILE_INPUT}
             />
-          </div>
-          <button
-            type="button"
-            onClick={() => run({ preview: true })}
-            disabled={busy || !file}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md bg-un1t-border/40 border border-un1t-border hover:bg-un1t-border/60 disabled:opacity-50"
-          >
-            {busy && mode === 'preview' ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />}
+          )}
+        </Field>
+        <div className={ACTIONS}>
+          <CardButton type="button" icon={Eye} loading={busy && mode === 'preview'} disabled={busy || !file} onClick={() => run({ preview: true })}>
             Preview
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!window.confirm('Commit will write the imported preferences to every matched contact. Continue?')) return
-              run({ preview: false })
-            }}
-            disabled={busy || !file}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-50"
-          >
-            {busy && mode === 'commit' ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+          </CardButton>
+          <Button type="button" icon={Play} loading={busy && mode === 'commit'} disabled={busy || !file} onClick={commit}>
             Commit import
-          </button>
+          </Button>
         </div>
 
-        <div className="flex items-start gap-2 text-[11px] text-un1t-subtle">
-          <Lock size={11} className="mt-0.5 shrink-0" />
-          <div>
-            <strong className="text-un1t-text">ClassPass safety:</strong> contacts with{' '}
-            <code>glofox_membership_status=&apos;classpass_payg&apos;</code> are excluded from
-            the import — the CONSENT.2 blanket rule wins. They&apos;re reported under
-            &ldquo;ClassPass skipped&rdquo; below if any are in your CSV.
-          </div>
-        </div>
-      </div>
+        <p className="max-w-prose break-words border-t border-un1t-border pt-4 text-sm text-un1t-subtle">
+          <strong className="text-un1t-text">ClassPass safety:</strong> contacts with{' '}
+          <code className="break-all">glofox_membership_status=&apos;classpass_payg&apos;</code> are excluded from
+          the import: the CONSENT.2 blanket rule wins. They&apos;re reported under
+          &ldquo;ClassPass skipped&rdquo; below if any are in your CSV.
+        </p>
+      </FormSection>
 
       {error && (
-        <div className="bg-rose-500/10 border border-rose-500/40 rounded-lg p-4 flex items-start gap-2">
-          <AlertTriangle size={16} className="text-rose-400 mt-0.5 shrink-0" />
-          <div className="flex-1">
-            <div className="text-sm font-medium text-rose-300">Import failed</div>
-            <div className="text-xs text-un1t-subtle mt-1">{error}</div>
-            {result?.headers && (
-              <details className="mt-2 text-[11px]">
-                <summary className="cursor-pointer">Headers we found</summary>
-                <code className="block mt-1 break-all">{result.headers.join(' · ')}</code>
-              </details>
-            )}
-          </div>
-        </div>
+        <NoteStrip>
+          <p className="font-medium">{mode === 'commit' ? 'The import did not finish' : 'The preview did not finish'}</p>
+          <p>{error}</p>
+          {result?.headers && (
+            <details className="mt-2">
+              <summary className="cursor-pointer">Headers we found</summary>
+              <p className="mt-1">{result.headers.join(' · ')}</p>
+            </details>
+          )}
+        </NoteStrip>
       )}
 
       {result && result.success && <ResultPanel result={result} />}
+      {askDialog}
     </div>
   )
 }
 
+const SUBHEAD = 'text-sm font-medium text-un1t-text green:text-[15px]'
+
 function ResultPanel({ result }) {
   const isCommit = result.mode === 'commit'
+  const changing = result.contacts_to_change ?? result.contacts_changed ?? 0
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5 space-y-5">
-      <div className="flex items-center gap-2">
-        <CheckCircle2 size={16} className="text-emerald-400" />
-        <h3 className="text-base font-semibold">
-          {isCommit ? 'Import committed' : 'Preview'} — {result.contacts_to_change ?? result.contacts_changed ?? 0} contact
-          {(result.contacts_to_change ?? result.contacts_changed ?? 0) === 1 ? '' : 's'}
-          {isCommit ? ' updated' : ' will change'}
-        </h3>
-      </div>
+    <section className="space-y-5">
+      <h2 role="status" className={HEADING}>
+        {isCommit ? 'Import committed' : 'Preview'}: {changing} contact{changing === 1 ? '' : 's'}{isCommit ? ' updated' : ' will change'}
+      </h2>
 
       {/* Column mapping the server detected. Operator should sanity-check
           this — if 'subscribed' got mapped to email_marketing but the
           export's semantics were inverse, this is where they'd notice. */}
-      <div>
-        <h4 className="text-xs font-medium uppercase tracking-wider text-un1t-subtle mb-2">Column mapping</h4>
-        <div className="text-xs space-y-1">
-          {Object.keys(result.mapping || {}).length === 0
-            ? <div className="text-un1t-muted italic">No columns matched.</div>
-            : Object.entries(result.mapping).map(([canonical, sourceCol]) => (
-              <div key={canonical} className="flex items-center gap-2">
-                <code className="text-un1t-subtle">{sourceCol}</code>
-                <span className="text-un1t-muted">→</span>
-                <code className="text-emerald-400">{canonical}</code>
-              </div>
-            ))}
-        </div>
+      <div className="space-y-2">
+        <h3 className={SUBHEAD}>Column mapping</h3>
+        {Object.keys(result.mapping || {}).length === 0
+          ? <p className="text-sm text-un1t-subtle">No columns matched.</p>
+          : (
+            <ul className="space-y-1 break-words text-sm text-un1t-subtle">
+              {Object.entries(result.mapping).map(([canonical, sourceCol]) => (
+                <li key={canonical}>{sourceCol} → <span className="font-medium text-un1t-text">{canonical}</span></li>
+              ))}
+            </ul>
+          )}
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
         {Object.entries(STAT_LABELS).map(([key, label]) => (
           <Stat key={key} label={label} value={result.stats?.[key] ?? 0} />
         ))}
         {isCommit && (
           <>
-            <Stat label="Contacts changed"   value={result.contacts_changed ?? 0} highlight="emerald" />
-            <Stat label="Already aligned"    value={result.contacts_unchanged ?? 0} />
-            <Stat label="Errors"             value={result.errors ?? 0} highlight={result.errors > 0 ? 'rose' : null} />
+            <Stat label="Contacts changed" value={result.contacts_changed ?? 0} />
+            <Stat label="Already aligned" value={result.contacts_unchanged ?? 0} />
+            <Stat label="Errors" value={result.errors ?? 0} danger={result.errors > 0} />
           </>
         )}
       </div>
 
-      {/* Sample matched rows */}
       {Array.isArray(result.samples?.matched) && result.samples.matched.length > 0 && (
-        <div>
-          <h4 className="text-xs font-medium uppercase tracking-wider text-un1t-subtle mb-2">
-            Sample {isCommit ? 'changes' : 'planned moves'} ({result.samples.matched.length})
-          </h4>
-          <ul className="text-xs space-y-1 max-h-64 overflow-y-auto">
+        <div className="space-y-2">
+          <h3 className={SUBHEAD}>Sample {isCommit ? 'changes' : 'planned moves'} ({result.samples.matched.length})</h3>
+          <ul className={`${LIST} max-h-80 overflow-y-auto text-sm`}>
             {result.samples.matched.map((s, i) => (
-              <li key={i} className="flex items-baseline gap-2">
-                <span className="text-un1t-text">{s.email || s.phone || '(unknown)'}</span>
-                {s.matched_by === 'phone' && (
-                  <span className="text-[10px] text-un1t-muted bg-un1t-border/30 px-1 rounded">phone</span>
-                )}
-                <span className="text-un1t-muted">
+              <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+                <span className="min-w-0 break-words text-un1t-text">{s.email || s.phone || '(unknown)'}</span>
+                {s.matched_by === 'phone' && <Tag tone="plum">Matched by phone</Tag>}
+                <span className="flex flex-wrap gap-x-3 text-un1t-subtle">
                   {Object.entries(s.prefs).map(([k, v]) => (
-                    <span key={k} className="ml-2">
-                      {PREF_LABELS[k]}: <span className={v ? 'text-emerald-400' : 'text-rose-400'}>{v ? 'on' : 'off'}</span>
-                    </span>
+                    <span key={k}>{PREF_LABELS[k]}: <span className="font-medium text-un1t-text">{v ? 'on' : 'off'}</span></span>
                   ))}
                 </span>
               </li>
@@ -251,50 +239,20 @@ function ResultPanel({ result }) {
 
       {/* Unmatched + ClassPass + errors — collapsed by default */}
       {Array.isArray(result.samples?.unmatched) && result.samples.unmatched.length > 0 && (
-        <details className="text-xs">
-          <summary className="cursor-pointer text-un1t-subtle">
-            Unmatched emails ({result.stats?.unmatched_email ?? 0} total — these emails aren&apos;t in your contacts)
-          </summary>
-          <ul className="mt-2 max-h-48 overflow-y-auto pl-4">
-            {result.samples.unmatched.map((e, i) => (
-              <li key={i} className="text-un1t-muted">{e}</li>
-            ))}
-          </ul>
-        </details>
+        <More title={`Unmatched emails (${result.stats?.unmatched_email ?? 0} total: these emails aren't in your contacts)`}>
+          <Lines rows={result.samples.unmatched} />
+        </More>
       )}
       {Array.isArray(result.samples?.classpass) && result.samples.classpass.length > 0 && (
-        <details className="text-xs">
-          <summary className="cursor-pointer text-un1t-subtle">
-            ClassPass skipped ({result.stats?.classpass_skipped ?? 0} total — protected by the deliverability rule)
-          </summary>
-          <ul className="mt-2 max-h-48 overflow-y-auto pl-4">
-            {result.samples.classpass.map((e, i) => (
-              <li key={i} className="text-un1t-muted">{e}</li>
-            ))}
-          </ul>
-        </details>
+        <More title={`ClassPass skipped (${result.stats?.classpass_skipped ?? 0} total: protected by the deliverability rule)`}>
+          <Lines rows={result.samples.classpass} />
+        </More>
       )}
       {isCommit && Array.isArray(result.error_sample) && result.error_sample.length > 0 && (
-        <details className="text-xs" open>
-          <summary className="cursor-pointer text-rose-400">Errors ({result.errors})</summary>
-          <pre className="mt-2 bg-un1t-bg border border-un1t-border rounded p-2 overflow-auto max-h-48 text-[10px]">
-            {JSON.stringify(result.error_sample, null, 2)}
-          </pre>
-        </details>
+        <More title={`Errors (${result.errors})`} open><RawRows rows={result.error_sample} /></More>
       )}
-    </div>
+    </section>
   )
 }
 
-function Stat({ label, value, highlight }) {
-  const ring =
-    highlight === 'emerald' ? 'border-emerald-500/40 bg-emerald-500/10' :
-    highlight === 'rose'    ? 'border-rose-500/40 bg-rose-500/10' :
-    'border-un1t-border bg-un1t-border/10'
-  return (
-    <div className={`border rounded-md px-3 py-2 ${ring}`}>
-      <div className="text-[10px] uppercase tracking-wide text-un1t-subtle">{label}</div>
-      <div className="text-lg font-semibold tabular-nums">{value ?? 0}</div>
-    </div>
-  )
-}
+const Lines = ({ rows }) => <ul className="space-y-1">{rows.map((e, i) => <li key={i} className="break-words">{e}</li>)}</ul>

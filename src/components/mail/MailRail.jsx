@@ -20,14 +20,22 @@
 // as an amber chip when > 0; a null count (digest in flight, or that studio
 // unreachable) renders NO chip — an unknown must never dress up as 0.
 
-import { Inbox, Clock, Archive, Send, ShieldAlert, Circle, CircleDot } from 'lucide-react'
+import { Inbox, Clock, Archive, Send, ShieldAlert } from 'lucide-react'
 import { MAIL_SCOPE_ALL } from './mail-digest'
+import { Tag } from '@/components/ui'
 
 // Every view has an icon. `sent` shipped without one (MAIL-SENT.1 added the
 // view and this map never learnt it — an audit item MAIL-SPAM.1 closed while
 // adding `spam`); MailRail.test pins the full set so the next view cannot
 // repeat that.
 const VIEW_ICONS = { inbox: Inbox, needs_reply: Clock, sent: Send, archived: Archive, spam: ShieldAlert }
+
+// One row of choices over the list. Below 1024px it is a single strip that
+// scrolls sideways, so folders, studios and accounts stay reachable without
+// taking the list's height.
+const pill = (active) => `inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm transition-colors max-md:h-11 ${
+  active ? 'bg-un1t-text font-semibold text-un1t-bg green:bg-un1t-selected green:text-un1t-menu' : 'text-un1t-subtle hover:bg-un1t-control hover:text-un1t-text'
+}`
 
 /**
  * One location tile. `aria-pressed`, not `aria-current`, for the same reason
@@ -36,67 +44,58 @@ const VIEW_ICONS = { inbox: Inbox, needs_reply: Clock, sent: Send, archived: Arc
  */
 function LocationTile({ tile, active, onClick }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[13px] transition-colors ${
-        active
-          ? 'border-un1t-text bg-un1t-text font-semibold text-un1t-bg'
-          : 'border-un1t-border bg-un1t-bg text-un1t-subtle hover:text-un1t-text'
-      }`}
-    >
-      <span className="min-w-0 flex-1 truncate">{tile.name}</span>
+    <button type="button" onClick={onClick} aria-pressed={active} className={pill(active)}>
+      <span className="max-w-[12rem] truncate">{tile.name}</span>
       {/* The chip is ALWAYS needs-reply, whatever view is active. Zero and
           unknown both render nothing: > 0 is the only number that is a call
           to action, and null must never masquerade as "nothing waiting". */}
       {typeof tile.count === 'number' && tile.count > 0 && (
-        <span className="shrink-0 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-amber-700">
-          {tile.count}
-        </span>
+        <Tag tone="apricot" className="tabular-nums">{tile.count}</Tag>
       )}
     </button>
   )
 }
 
 /**
- * ARIA-CURRENT IS SCOPED TO ONE THING ON THIS RAIL: THE VIEW.
- *
- * The view (Inbox / Needs reply / Archived) is what the reading pane is
- * actually showing, so `aria-current="true"` — "this is where you are" — is
- * exactly right for it. The account switcher is a *filter* over that view,
- * not a second "where you are": an operator on "All accounts" + "Inbox" has
- * exactly one location, the inbox, filtered to zero mailboxes in particular.
- * So the account buttons take `aria-pressed` instead, matching the toggle
- * semantics `TabPill` already uses elsewhere in this surface for the same
- * kind of control. This also keeps the rail's `aria-current="true"` count at
- * one, not two — a screen reader asking "where am I" should get one answer.
+ * ARIA-CURRENT IS SCOPED TO ONE THING HERE: THE VIEW. It is what the list is
+ * actually showing, so "this is where you are" is right for it. The account
+ * switcher is a filter over that view, so its buttons take `aria-pressed`: a
+ * screen reader asking "where am I" should get one answer, not two.
  */
 function RailButton({ current, pressed, icon: Icon, label, count, warn, onClick }) {
-  const active = current || pressed
+  const active = Boolean(current || pressed)
   return (
     <button
       type="button"
       onClick={onClick}
       aria-current={current ? 'true' : undefined}
       aria-pressed={pressed !== undefined ? pressed : undefined}
-      className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors ${
-        active
-          ? 'bg-un1t-bg font-semibold text-un1t-text ring-1 ring-inset ring-un1t-border'
-          : 'text-un1t-subtle hover:text-un1t-text'
-      }`}
+      className={pill(active)}
     >
-      {Icon && <Icon size={14} className="shrink-0 opacity-80" aria-hidden="true" />}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {/* A zero is information — "nothing is waiting" — but an unknown count
-          is not, and rendering it as 0 would claim nothing is waiting when we
+      {Icon && <Icon size={15} className="shrink-0" aria-hidden="true" />}
+      <span className="max-w-[12rem] truncate">{label}</span>
+      {/* A zero is information ("nothing is waiting"), but an unknown count is
+          not, and rendering it as 0 would claim nothing is waiting when we
           simply could not find out. */}
       {typeof count === 'number' && (
-        <span className={`text-[11px] tabular-nums ${warn && count > 0 ? 'font-semibold text-amber-700' : 'text-un1t-muted'}`}>
+        <span
+          className={`rounded-full px-1.5 text-xs tabular-nums ${
+            warn && count > 0 ? 'bg-tone-apricot font-semibold text-tone-apricot-ink' : ''
+          }`}
+        >
           {count}
         </span>
       )}
     </button>
+  )
+}
+
+function Group({ label, children, className = '' }) {
+  return (
+    <div className={`flex items-center gap-1 max-lg:shrink-0 lg:flex-wrap ${className}`}>
+      {label && <p className="shrink-0 px-1 text-xs font-semibold text-un1t-subtle">{label}</p>}
+      {children}
+    </div>
   )
 }
 
@@ -121,61 +120,50 @@ export default function MailRail({
   return (
     <nav
       aria-label="Mail folders"
-      className="flex w-44 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-un1t-border bg-un1t-surface p-2"
+      className="flex min-w-0 flex-1 items-center gap-x-4 gap-y-1 max-lg:overflow-x-auto lg:flex-wrap"
     >
       {manyLocations ? (
-        <>
-          <p className="px-2 pb-1 pt-0.5 text-[10px] font-bold uppercase tracking-widest text-un1t-muted">
-            Location
-          </p>
-          <div className="flex flex-col gap-1 border-b border-un1t-border pb-2 mb-1">
-            {tiles.map(t => (
-              <LocationTile
-                key={t.id}
-                tile={t}
-                active={t.id === scope}
-                onClick={() => onScope?.(t.id)}
-              />
-            ))}
-          </div>
-        </>
+        <Group label="Location" className="max-lg:order-2">
+          {tiles.map(t => (
+            <LocationTile
+              key={t.id}
+              tile={t}
+              active={t.id === scope}
+              onClick={() => onScope?.(t.id)}
+            />
+          ))}
+        </Group>
       ) : locationLabel ? (
-        <p className="px-2 pb-2 pt-0.5 text-[10px] font-bold uppercase tracking-widest text-un1t-muted">
-          {locationLabel}
-        </p>
+        <Group label={locationLabel} className="max-lg:hidden" />
       ) : null}
 
-      {views.map(v => (
-        <RailButton
-          key={v.id}
-          current={v.id === viewId}
-          icon={VIEW_ICONS[v.id]}
-          label={v.label}
-          count={v.count}
-          warn={v.id === 'needs_reply'}
-          onClick={() => onView?.(v.id)}
-        />
-      ))}
+      <Group>
+        {views.map(v => (
+          <RailButton
+            key={v.id}
+            current={v.id === viewId}
+            icon={VIEW_ICONS[v.id]}
+            label={v.label}
+            count={v.count}
+            warn={v.id === 'needs_reply'}
+            onClick={() => onView?.(v.id)}
+          />
+        ))}
+      </Group>
 
-      {/* MAIL-ALLLOC.1 — the account filter exists ONLY when scoped to one
-          studio. All mode never enumerates accounts (six addresses across
-          two studios is rail soup — the locked design); where the chips
-          would sit, a quiet disclosure says how to get them back. */}
+      {/* The account filter exists ONLY when scoped to one studio: All mode
+          never enumerates accounts. Where the choices would sit, a line says
+          how to get them back. */}
       {allMode && (
-        <p className="px-2 pb-1 pt-2 text-[10px] leading-relaxed text-un1t-muted">
+        <p className="px-1 text-xs text-un1t-subtle max-lg:order-3 max-lg:shrink-0">
           Pick a studio to filter by account.
         </p>
       )}
 
       {!allMode && manyAccounts && (
-        <>
-          <div className="mx-2 my-2 h-px bg-un1t-border" />
-          <p className="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-un1t-muted">
-            Accounts
-          </p>
+        <Group label="Accounts" className="max-lg:order-3">
           <RailButton
             pressed={!mailboxId}
-            icon={CircleDot}
             label="All accounts"
             onClick={() => onMailbox?.(null)}
           />
@@ -183,12 +171,11 @@ export default function MailRail({
             <RailButton
               key={m.id}
               pressed={m.id === mailboxId}
-              icon={Circle}
               label={m.label || m.address}
               onClick={() => onMailbox?.(m.id)}
             />
           ))}
-        </>
+        </Group>
       )}
     </nav>
   )

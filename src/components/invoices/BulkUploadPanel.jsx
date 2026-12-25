@@ -10,7 +10,10 @@
 // for analysis" (INV-BULK.1 queue) — upload and analysis stay separate.
 
 import { useState, useRef } from 'react'
-import { UploadCloud, FileText, CheckCircle2, XCircle, Loader2, X } from 'lucide-react'
+import { UploadCloud, X } from 'lucide-react'
+import { Button, Tag } from '@/components/ui'
+import { FIELD, TOUCH } from '@/components/contact/profile-ui'
+import { NOT_KNOWN, changeProblem } from '@/components/money/answers'
 import { mapWithConcurrency } from '@/lib/concurrency'
 
 const SUPPORTED = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp'])
@@ -62,10 +65,10 @@ export default function BulkUploadPanel({ locations = [], defaultLocationId = nu
         fd.append('location_id', locationId)
         const res = await fetch('/api/invoices-inbox', { method: 'POST', body: fd })
         const j = await res.json().catch(() => ({}))
-        if (!res.ok || !j.success) throw new Error(j.error || `HTTP ${res.status}`)
+        if (!res.ok || !j.success) throw new Error(j.error || NOT_KNOWN)
         setStatus(index, { status: 'done', error: null })
       } catch (e) {
-        setStatus(index, { status: 'error', error: e.message || 'Upload failed' })
+        setStatus(index, { status: 'error', error: changeProblem(e) })
         throw e
       }
     })
@@ -78,31 +81,22 @@ export default function BulkUploadPanel({ locations = [], defaultLocationId = nu
   const needsLocation = !locationId
 
   return (
-    <div className="mb-4 rounded-lg border border-un1t-border bg-un1t-surface">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between px-4 py-2.5 text-sm font-medium text-un1t-text"
-        aria-expanded={open}
-      >
-        <span className="inline-flex items-center gap-2"><UploadCloud size={16} /> Bulk upload invoices</span>
-        <span className="text-xs text-un1t-subtle">{open ? 'Hide' : 'Add files'}</span>
-      </button>
+    <div className="border-t border-un1t-border pt-3">
+      <Button variant="ghost" className={`-mx-2 w-full justify-between px-2 ${TOUCH}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <span>Bulk upload invoices</span>
+        <span className="font-normal text-un1t-subtle">{open ? 'Hide' : 'Add files'}</span>
+      </Button>
 
       {open && (
-        <div className="px-4 pb-4 border-t border-un1t-border pt-3">
+        <div className="space-y-3 pt-2">
           {locations.length > 1 && (
-            <div className="mb-3">
-              <label className="block text-xs text-un1t-subtle mb-1">Upload to location</label>
-              <select
-                value={locationId}
-                onChange={(e) => setLocationId(e.target.value)}
-                className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-              >
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-un1t-text">Upload to location</span>
+              <select value={locationId} onChange={(e) => setLocationId(e.target.value)} className={FIELD}>
                 <option value="">Select a location…</option>
                 {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
-            </div>
+            </label>
           )}
 
           {/* Drop zone */}
@@ -114,13 +108,13 @@ export default function BulkUploadPanel({ locations = [], defaultLocationId = nu
             role="button"
             tabIndex={0}
             aria-label="Add invoice files"
-            className={`flex flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed px-4 py-6 cursor-pointer transition-colors ${
-              dragging ? 'border-un1t-text bg-un1t-border/30' : 'border-un1t-border'
+            className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 py-6 text-center text-sm transition-colors ${
+              dragging ? 'border-un1t-accent bg-un1t-selected' : 'border-un1t-border'
             }`}
           >
-            <UploadCloud size={22} className="text-un1t-subtle" />
-            <p className="text-sm text-un1t-text">Drop PDFs / images here, or click to browse</p>
-            <p className="text-[11px] text-un1t-muted">PDF, JPEG, PNG, GIF, WebP · up to 25 MB each</p>
+            <UploadCloud size={22} className="text-un1t-subtle" aria-hidden="true" />
+            <p className="text-un1t-text">Drop PDFs or images here, or choose files</p>
+            <p className="text-un1t-subtle">PDF, JPEG, PNG, GIF or WebP, up to 25 MB each</p>
             <input
               ref={inputRef}
               type="file"
@@ -133,58 +127,44 @@ export default function BulkUploadPanel({ locations = [], defaultLocationId = nu
 
           {items.length > 0 && (
             <>
-              <div className="mt-3 max-h-60 overflow-y-auto divide-y divide-un1t-border/60 rounded-md border border-un1t-border">
+              <ul className="max-h-60 divide-y divide-un1t-border overflow-y-auto border-y border-un1t-border">
                 {items.map((it, i) => (
-                  <div key={i} className="flex items-center gap-2 px-3 py-2 text-sm">
-                    <FileText size={14} className="text-un1t-subtle shrink-0" />
-                    <span className="flex-1 truncate text-un1t-text">{it.file.name}</span>
-                    {it.status === 'uploading' && <Loader2 size={14} className="animate-spin text-un1t-subtle" />}
-                    {it.status === 'done' && <CheckCircle2 size={14} className="text-emerald-500" />}
+                  <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 text-sm">
+                    <span className="min-w-0 flex-1 truncate text-un1t-text">{it.file.name}</span>
+                    {it.status === 'uploading' && <Tag>Uploading</Tag>}
+                    {it.status === 'done' && <Tag tone="mint">Uploaded</Tag>}
                     {(it.status === 'error' || it.status === 'invalid') && (
-                      <span className="inline-flex items-center gap-1 text-xs text-stage-lost">
-                        <XCircle size={13} /> {it.error}
-                      </span>
+                      <span className={it.error === NOT_KNOWN ? 'w-full text-un1t-danger' : 'text-un1t-danger'}>{it.error}</span>
                     )}
                     {it.status === 'pending' && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="max-md:h-11 max-md:w-11"
                         onClick={() => setItems((prev) => prev.filter((_, idx) => idx !== i))}
                         aria-label={`Remove ${it.file.name}`}
-                        className="text-un1t-muted hover:text-un1t-text"
                       >
-                        <X size={14} />
-                      </button>
+                        <X size={16} aria-hidden="true" />
+                      </Button>
                     )}
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
 
-              <div className="mt-3 flex items-center justify-between gap-3">
-                <p className="text-xs text-un1t-subtle">
-                  {counts.done ? `${counts.done} uploaded` : ''}
-                  {counts.error ? ` · ${counts.error} failed` : ''}
-                  {counts.invalid ? ` · ${counts.invalid} skipped` : ''}
-                  {uploadable ? `${counts.done || counts.error ? ' · ' : ''}${uploadable} ready` : ''}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-un1t-subtle" role="status">
+                  {[
+                    counts.done && `${counts.done} uploaded`,
+                    counts.error && `${counts.error} not uploaded or not known`,
+                    counts.invalid && `${counts.invalid} skipped`,
+                    uploadable && `${uploadable} ready`,
+                  ].filter(Boolean).join(' · ')}
                 </p>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setItems([])}
-                    disabled={busy}
-                    className="text-sm text-un1t-subtle hover:text-un1t-text px-3 py-1.5 rounded-md disabled:opacity-50"
-                  >
-                    Clear
-                  </button>
-                  <button
-                    type="button"
-                    onClick={startUpload}
-                    disabled={busy || uploadable === 0 || needsLocation}
-                    title={needsLocation ? 'Pick a location first' : undefined}
-                    className="inline-flex items-center gap-1.5 text-sm bg-un1t-text text-un1t-bg font-medium px-4 py-1.5 rounded-md hover:bg-un1t-accent disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {busy ? <Loader2 size={14} className="animate-spin" /> : <UploadCloud size={14} />}
+                  <Button variant="ghost" className={TOUCH} onClick={() => setItems([])} disabled={busy}>Clear</Button>
+                  <Button className={TOUCH} onClick={startUpload} disabled={busy || uploadable === 0 || needsLocation} title={needsLocation ? 'Pick a location first' : undefined}>
                     {busy ? 'Uploading…' : `Upload ${uploadable}`}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </>

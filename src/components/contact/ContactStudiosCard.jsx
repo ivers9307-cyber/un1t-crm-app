@@ -6,10 +6,12 @@
 // to the Glofox card so an operator sees why a Stillorgan contact appears on
 // Hatch's list.
 
+import { Card, Tag } from '@/components/ui'
 import { RELATIONSHIP_SOURCE_LABELS } from '@/lib/contact-studios-display'
 import { formatDate } from './format'
 import { zoneForStudio } from '@/lib/record-time'
 import ChangePrimaryStudio from './ChangePrimaryStudio'
+import { ROW } from './profile-ui'
 
 const KIND_LABEL = { member: 'Member', client: 'Client', lead: 'Lead' }
 
@@ -31,34 +33,29 @@ export default function ContactStudiosCard({ studios, primaryLocationId, canReho
   if (!Array.isArray(studios) || studios.length === 0) return null
   const ordered = [...studios].sort((a, b) => Number(b.location_id === primaryLocationId) - Number(a.location_id === primaryLocationId))
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-3">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-1">Studios</h3>
-      <ul className="space-y-2">
+    <Card title="Studios">
+      <ul>
         {ordered.map((s) => {
           const active = s.status === 'active'
           const primary = s.location_id === primaryLocationId
           const zone = zoneForStudio(zones, s.location_id, timezone)
           return (
-            <li key={s.location_id} className="text-sm">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-un1t-text">
-                  {s.location?.name || 'Studio'}
-                  {primary ? <span className="ml-1.5 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-blue-500/10 text-blue-700">Primary</span> : null}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-slate-500/10 text-slate-700">{KIND_LABEL[s.kind] || s.kind}</span>
-                  <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${active ? 'bg-emerald-500/10 text-emerald-700' : 'bg-gray-500/10 text-gray-700'}`}>
-                    {active ? 'Active' : 'Ended'}
-                  </span>
+            <li key={s.location_id} className={`text-sm ${ROW}`}>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <span className="font-medium text-un1t-text">{s.location?.name || 'Studio'}</span>
+                <span className="inline-flex flex-wrap items-center gap-1">
+                  {primary ? <Tag>Primary</Tag> : null}
+                  <Tag>{KIND_LABEL[s.kind] || s.kind}</Tag>
+                  <Tag tone={active ? 'mint' : 'neutral'}>{active ? 'Active' : 'Ended'}</Tag>
                 </span>
               </div>
-              <div className="text-[11px] text-un1t-subtle">
+              <div className="mt-1 text-un1t-subtle">
                 {RELATIONSHIP_SOURCE_LABELS[s.source] || s.source}
                 {datePhrase('since', s.first_seen_at, zone)}
                 {datePhrase('last seen', s.last_seen_at, zone)}
               </div>
               {s.membership_status
-                ? <div className="text-[11px] text-un1t-subtle">
+                ? <div className="text-un1t-subtle">
                     {s.membership_plan || 'Membership'}
                     {s.membership_status === 'active'
                       ? (datePhrase('member since', s.membership_since, zone) || ' · active')
@@ -72,6 +69,6 @@ export default function ContactStudiosCard({ studios, primaryLocationId, canReho
       {canRehome && contactId && studios.length > 1
         ? <ChangePrimaryStudio contactId={contactId} currentLocationId={primaryLocationId} studios={studios} />
         : null}
-    </div>
+    </Card>
   )
 }

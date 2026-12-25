@@ -28,7 +28,7 @@ import { CONTAINER as READER } from './MailDock.jsx'
 import { DOCK_BY_READER, MIN_BY_READER } from './ComposeDock.jsx'
 
 // ── The shell numbers every compose-side constant is derived from ─────────
-const SIDEBAR_PX = 224      // Sidebar.jsx `md:w-56`
+const SIDEBAR_PX = 224      // room the dock keeps for the menu; menu/MenuFrame.jsx is `md:w-[212px]`
 const HUB_PAD_PX = 48       // CommsShell.jsx `p-6` — 24 each side
 const MARGIN_PX = 16        // the cards' right-4, mirrored as a left margin
 const GAP_PX = 32           // the visual gap between a bar and the card beside it
@@ -84,7 +84,6 @@ function stepFixedPx(value) {
 const g = {}
 
 beforeAll(() => {
-  g.readerCardWidth = minTerm(arb(READER.dock, 'md:w-'))
   g.readerBarWidth = minTerm(arb(READER.min, 'md:w-'))
   g.shiftedBarWidth = minTerm(arb(READER.minShifted, 'md:w-'))
   g.shiftedBarOffsetRaw = arb(READER.minShifted, 'md:right-')
@@ -100,8 +99,6 @@ beforeAll(() => {
   g.stepOverBarCapPx = stepFixedPx(g.stepOverBarRaw)
   g.stepOverBarClampPx = vwFallbackPx(g.stepOverBarRaw)
   g.stepOverCardRaw = arb(MIN_BY_READER.card, 'md:right-')
-  g.stepOverCardPx = stepPx(g.stepOverCardRaw)
-  g.stepOverCardCapPx = stepFixedPx(g.stepOverCardRaw)
   g.stepOverCardClampPx = vwFallbackPx(g.stepOverCardRaw)
 })
 
@@ -110,7 +107,6 @@ describe('dock geometry — the width terms that must agree (MAILFIX-DOCK.1)', (
     // A malformed literal fails HERE, by name, rather than as a null
     // dereference three tests down.
     const parsed = {
-      'MailDock.dock width': g.readerCardWidth,
       'MailDock.min width': g.readerBarWidth,
       'MailDock.minShifted width': g.shiftedBarWidth,
       'MailDock.minShifted offset term': g.shiftedBarOffset,
@@ -123,8 +119,6 @@ describe('dock geometry — the width terms that must agree (MAILFIX-DOCK.1)', (
       'ComposeDock MIN_BY_READER.bar rem step': g.stepOverBarPx,
       'ComposeDock MIN_BY_READER.bar fixed step cap': g.stepOverBarCapPx,
       'ComposeDock MIN_BY_READER.bar clamp': g.stepOverBarClampPx,
-      'ComposeDock MIN_BY_READER.card rem step': g.stepOverCardPx,
-      'ComposeDock MIN_BY_READER.card fixed step cap': g.stepOverCardCapPx,
       'ComposeDock MIN_BY_READER.card clamp': g.stepOverCardClampPx,
     }
     for (const [name, value] of Object.entries(parsed)) {
@@ -143,14 +137,12 @@ describe('dock geometry — the width terms that must agree (MAILFIX-DOCK.1)', (
     expect(g.shiftedBarOffset.term).toBe(g.composeReservedWidth.term)
   })
 
-  it('one 1120px cap across the reader card, both compose cards, and both steps', () => {
+  it('one 1120px cap across both compose cards and the step beside them', () => {
     for (const [name, cap] of [
-      ['ComposeDock free-corner card', g.composeFreeWidth.cap],
       ['ComposeDock reserved card', g.composeReservedWidth.cap],
       ['MailDock shifted-bar offset', g.shiftedBarOffset.cap],
-      ['ComposeDock step over the reader card', g.stepOverCardCapPx],
     ]) {
-      expect(cap, name).toBe(g.readerCardWidth.cap)
+      expect(cap, name).toBe(g.composeFreeWidth.cap)
     }
   })
 
@@ -173,7 +165,7 @@ describe('dock geometry — the width terms that must agree (MAILFIX-DOCK.1)', (
   })
 
   it('the FREE-CORNER compose width is derived: sidebar + hub pad + margin', () => {
-    // 288 today: the card fills the pane like the reader card and never
+    // 288 today: the card fills the pane and never
     // touches the sidebar.
     expect(vwFallbackPx(g.composeFreeWidth.term)).toBe(SIDEBAR_PX + HUB_PAD_PX + MARGIN_PX)
   })
@@ -205,13 +197,17 @@ describe('dock geometry — the width terms that must agree (MAILFIX-DOCK.1)', (
     expect(MD_PX - READER_EDGE_INSET_PX - g.stepOverBarClampPx).toBe(103)
   })
 
-  it('the compose bar beside the reader CARD is min(step, clamp), clamp derived to the PANE’s left margin', () => {
-    // right-[min(calc(4.5rem+1120px),calc(100vw-624px))]. `min(` — a min→max
-    // inversion would park the bar off-viewport and previously died only on
-    // an exact-string pin elsewhere. The clamp floors the bar at the pane's
-    // left margin (viewport-x 264), never the viewport's, which put a parked
-    // draft over the sidebar's footer.
-    expect(g.stepOverCardRaw.startsWith('min(')).toBe(true)
+  it('the reader is a COLUMN while it is open: no width, corner or offset of its own', () => {
+    expect(READER.dock).not.toMatch(/\bmd:/)
+    expect(READER.dock).toMatch(/\bflex-1\b/)
+    expect(READER.dock).toMatch(/\bmin-w-0\b/)
+  })
+
+  it('the compose bar beside the reader COLUMN sits at the PANE’s left margin, over the list', () => {
+    // right-[calc(100vw-624px)]. The column runs to the pane's right edge, so
+    // there is nothing to step past at any width. The clamp keeps the bar at
+    // the pane's left margin (viewport-x 264), never over the sidebar's footer.
+    expect(g.stepOverCardRaw).toBe(`calc(100vw-${g.stepOverCardClampPx}px)`)
     expect(g.stepOverCardClampPx).toBe(SIDEBAR_PX + HUB_PAD_PX / 2 + MARGIN_PX + g.readerBarWidth.cap)
   })
 
@@ -222,7 +218,6 @@ describe('dock geometry — the width terms that must agree (MAILFIX-DOCK.1)', (
     // frame difference is carried — so the two constants differ, and must.
     expect(g.readerStepPx).toBe(1.5 * REM_PX)
     expect(g.stepOverBarPx).toBe(4.5 * REM_PX)
-    expect(g.stepOverCardPx).toBe(g.stepOverBarPx)
     expect(g.stepOverBarPx).toBe(HUB_PAD_PX / 2 + MARGIN_PX + GAP_PX)
     // Reader-side gap: (compose card left) − (shifted bar right)
     //   = (100vw − 16 − C) − (100vw − 25 − step − C) = step + 25 − 16.
@@ -246,7 +241,7 @@ describe('dock geometry — the width terms that must agree (MAILFIX-DOCK.1)', (
   it('the pane-clamped widths use %, the viewport-anchored terms use vw', () => {
     // The unit IS the geometry: a % on ComposeDock would silently mean the
     // viewport, a vw on MailDock would silently overflow the pane again.
-    for (const site of [g.readerCardWidth, g.readerBarWidth, g.shiftedBarWidth]) {
+    for (const site of [g.readerBarWidth, g.shiftedBarWidth]) {
       expect(site.term).toContain('100%')
       expect(site.term).not.toContain('100vw')
     }
@@ -261,10 +256,8 @@ describe('dock geometry — the width terms that must agree (MAILFIX-DOCK.1)', (
       expect(term).toContain('100vw')
       expect(term).not.toContain('100%')
     }
-    // BOTH compose-bar steps are min(fixed length, viewport clamp) — the
-    // fixed branch carries no 100vw at all, so exactly one each. The card
-    // step's old 100vw inner branch was dead and is gone; the bar step's
-    // was live and is what parked the bar over the sidebar.
+    // The bar step is min(fixed length, viewport clamp), the card offset is
+    // the clamp alone: exactly one 100vw each.
     expect(g.stepOverBarRaw.match(/100vw/g)).toHaveLength(1)
     expect(g.stepOverCardRaw.match(/100vw/g)).toHaveLength(1)
   })
@@ -273,7 +266,10 @@ describe('dock geometry — the width terms that must agree (MAILFIX-DOCK.1)', (
     // A sidebar or hub-padding change invalidates every compose-side
     // constant; a shell that stops being `relative` silently turns
     // MailDock's % into the viewport. Each is pinned to its source.
-    expect(source('../Sidebar.jsx')).toMatch(/\bmd:w-56\b/)
+    // The menu may be narrower than the room kept for it, never wider.
+    const menuPx = Number(source('../menu/MenuFrame.jsx').match(/'[^']*\bmd:w-\[(\d+)px\]/)?.[1])
+    expect(menuPx).toBeGreaterThan(0)
+    expect(menuPx).toBeLessThanOrEqual(SIDEBAR_PX)
     expect(source('../communications/CommsShell.jsx')).toMatch(/'p-6'/)
     const surface = source('./MailSurface.jsx')
     expect(surface).toMatch(/const shellClasses =\s*'relative flex flex-col [^']*\bborder\b[^']*\boverflow-hidden\b/)

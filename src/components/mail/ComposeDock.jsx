@@ -156,34 +156,15 @@ export const DOCK_BY_READER = {
 //   the unclamped step did. dock-geometry.test.js derives the 624 from the
 //   named constants and pins both the 1,025 threshold and the 103px.
 //
-// `card` — beside the reader's DOCKED card — is min(step, clamp):
-//   step  = calc(4.5rem + 1120px), the reader card's cap. Its old inner
-//           min(1120px, calc(100vw - 2rem)) was DEAD: below 1,152px the
-//           clamp is always the smaller branch, above it the 1120 cap always
-//           wins, so that fallback never rendered — dropped, not translated.
-//   clamp = calc(100vw - 624px), 624 = 224 sidebar + 24 hub pad + 16 margin
-//           + 360 bar cap: floors this bar's LEFT edge at the PANE's left
-//           margin (viewport-x 264), never the viewport's — a viewport clamp
-//           parked a dirty draft over the sidebar's account/Sign-out footer.
-//   The clamp binds below ~1,816px (4.5rem + 1120 = 1192 > 100vw - 624).
-//   RESIDUAL, accepted and known — the HORIZONTAL half is certain: while a
-//   reader card is open under ~1,785px its left edge (265 pane-filling,
-//   then 100vw - 1161) is left of 624, so this bar sits under the card's
-//   left edge. Beyond ~1,785px the card's left edge clears the bar
-//   entirely. The VERTICAL half is NOT pinned here and must not be: this
-//   bar sits at the VIEWPORT's bottom, the card at the PANE's, and the gap
-//   between them is the hub's header stack (CommsShell p-6 + the h1, the
-//   lede and the tabs) against the shell's h-[calc(100vh-13rem)] — which
-//   lands the shell's padding-box bottom and this bar's top within a few px
-//   of each other, either way, depending on the header's font metrics. So
-//   it is a hair of clearance or a hair of overlap, not a number. jsdom
-//   cannot see layout (it reports every box as 0x0), so NOTHING asserts it
-//   — confirm it with one in-browser look at a reader card + parked compose
-//   bar under ~1,785px. Either way the card's reply pill stays clickable.
+// `card`: beside the reader's COLUMN. The column runs to the pane's right edge,
+//   so there is nothing to step past: the bar always sits at the clamp, its left
+//   edge on the PANE's left margin (viewport-x 264, never over the sidebar's
+//   account and Sign-out footer). That puts it over the foot of the list, which
+//   is 384px wide there, clear of the conversation and its reply box.
 export const MIN_BY_READER = {
-  none: 'fixed bottom-0 inset-x-0 z-50 flex flex-col bg-un1t-bg border-t border-un1t-border md:absolute md:inset-auto md:bottom-0 md:right-4 md:z-30 md:h-auto md:w-[min(360px,calc(100vw-2rem))] md:overflow-hidden md:rounded-t-xl md:border md:border-b-0 md:border-un1t-border md:shadow-2xl',
-  bar: 'fixed bottom-0 inset-x-0 z-50 flex flex-col bg-un1t-bg border-t border-un1t-border md:absolute md:inset-auto md:bottom-0 md:right-[min(calc(4.5rem+360px),calc(100vw-624px))] md:z-30 md:h-auto md:w-[min(360px,calc(100vw-2rem))] md:overflow-hidden md:rounded-t-xl md:border md:border-b-0 md:border-un1t-border md:shadow-2xl',
-  card: 'fixed bottom-0 inset-x-0 z-50 flex flex-col bg-un1t-bg border-t border-un1t-border md:absolute md:inset-auto md:bottom-0 md:right-[min(calc(4.5rem+1120px),calc(100vw-624px))] md:z-30 md:h-auto md:w-[min(360px,calc(100vw-2rem))] md:overflow-hidden md:rounded-t-xl md:border md:border-b-0 md:border-un1t-border md:shadow-2xl',
+  none: 'fixed bottom-[var(--phone-bar,0px)] inset-x-0 z-50 flex flex-col bg-un1t-bg border-t border-un1t-border md:absolute md:inset-auto md:bottom-0 md:right-4 md:z-30 md:h-auto md:w-[min(360px,calc(100vw-2rem))] md:overflow-hidden md:rounded-t-xl md:border md:border-b-0 md:border-un1t-border md:shadow-2xl',
+  bar: 'fixed bottom-[var(--phone-bar,0px)] inset-x-0 z-50 flex flex-col bg-un1t-bg border-t border-un1t-border md:absolute md:inset-auto md:bottom-0 md:right-[min(calc(4.5rem+360px),calc(100vw-624px))] md:z-30 md:h-auto md:w-[min(360px,calc(100vw-2rem))] md:overflow-hidden md:rounded-t-xl md:border md:border-b-0 md:border-un1t-border md:shadow-2xl',
+  card: 'fixed bottom-[var(--phone-bar,0px)] inset-x-0 z-50 flex flex-col bg-un1t-bg border-t border-un1t-border md:absolute md:inset-auto md:bottom-0 md:right-[calc(100vw-624px)] md:z-30 md:h-auto md:w-[min(360px,calc(100vw-2rem))] md:overflow-hidden md:rounded-t-xl md:border md:border-b-0 md:border-un1t-border md:shadow-2xl',
 }
 
 export default function ComposeDock({
@@ -213,7 +194,7 @@ export default function ComposeDock({
 
   // Same icon-button recipe as MailDock — the bar is the house ink, so the
   // hover is a light wash.
-  const control = 'shrink-0 rounded p-1 text-un1t-bg/80 transition-colors hover:bg-un1t-bg/15 hover:text-un1t-bg'
+  const control = 'grid h-7 w-7 shrink-0 place-items-center rounded-md max-md:h-11 max-md:w-11 text-un1t-bg/80 transition-colors hover:bg-un1t-bg/15 hover:text-un1t-bg'
 
   return (
     <section
@@ -240,9 +221,9 @@ export default function ComposeDock({
           restore, same as the reader's bar. */}
       <div
         onClick={min ? onRestore : undefined}
-        className={`flex shrink-0 items-center gap-2 bg-un1t-text px-3 py-2 text-un1t-bg ${min ? 'cursor-pointer' : ''}`}
+        className={`flex shrink-0 items-center gap-2 bg-un1t-text px-3 py-1.5 text-un1t-bg green:bg-un1t-menu ${min ? 'cursor-pointer' : ''}`}
       >
-        <span className="min-w-0 flex-1 truncate text-xs font-semibold">
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">
           {composeCardTitle(subject)}
         </span>
         <button
@@ -252,7 +233,7 @@ export default function ComposeDock({
           onClick={(e) => { e.stopPropagation(); (min ? onRestore : onMinimise)?.() }}
           className={control}
         >
-          <Minus size={13} aria-hidden="true" />
+          <Minus size={15} aria-hidden="true" />
         </button>
         {!min && (full ? (
           <button
@@ -262,7 +243,7 @@ export default function ComposeDock({
             onClick={onContract}
             className={control}
           >
-            <Minimize2 size={13} aria-hidden="true" />
+            <Minimize2 size={15} aria-hidden="true" />
           </button>
         ) : (
           <button
@@ -272,7 +253,7 @@ export default function ComposeDock({
             onClick={onExpand}
             className={control}
           >
-            <Maximize2 size={13} aria-hidden="true" />
+            <Maximize2 size={15} aria-hidden="true" />
           </button>
         ))}
         <button
@@ -282,7 +263,7 @@ export default function ComposeDock({
           onClick={(e) => { e.stopPropagation(); onClose?.() }}
           className={control}
         >
-          <X size={13} aria-hidden="true" />
+          <X size={15} aria-hidden="true" />
         </button>
       </div>
 

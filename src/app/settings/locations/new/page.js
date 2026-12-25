@@ -1,7 +1,10 @@
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui'
 import LocationForm from '@/components/LocationForm'
+import { PAGE } from '@/components/settings/SettingsPage'
+import { logError } from '@/lib/log'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,17 +18,18 @@ export default async function NewLocationPage() {
   // Master sees every active org; the form requires one for new
   // locations because locations.organization_id is NOT NULL.
   const db = createServerClient()
-  const { data: organizations } = await db
+  const { data: organizations, error: organizationsErr } = await db
     .from('organizations')
     .select('*')
     .eq('active', true)
     .order('name')
 
+  if (organizationsErr) logError('settings/locations/new', 'organizations read failed', { err: organizationsErr.message })
+
   return (
-    <div className="p-8 max-w-2xl">
-      <h2 className="text-2xl font-bold mb-1">Add Location</h2>
-      <p className="text-sm text-un1t-subtle mb-6">Set up a new gym location with its own integrations</p>
-      <LocationForm callerRole={user.role} organizations={organizations || []} />
+    <div className={`${PAGE} max-w-[824px]`}>
+      <PageHeader title="Add a studio" context="Its integrations are connected afterwards, in Settings → Integrations." />
+      <LocationForm callerRole={user.role} organizations={organizations || []} organizationsLoadFailed={!!organizationsErr} />
     </div>
   )
 }

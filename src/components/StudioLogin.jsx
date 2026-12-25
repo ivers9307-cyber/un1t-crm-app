@@ -16,12 +16,14 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { Lock, Delete, ArrowRight } from 'lucide-react'
+import { Button, ConfirmDialog, Field } from '@/components/ui'
+import PinPad from '@/components/signin/PinPad'
+import SignInFrame, { SignInBrand, SignInHeading, SignInNotice, SIGN_IN_BUTTON, SIGN_IN_INPUT } from '@/components/signin/SignInFrame'
 
 const TOKEN_KEY = 'studio_device_token'
 const LABEL_KEY = 'studio_device_label'
 
-export default function StudioLogin() {
+export default function StudioLogin({ brandName, logoUrl }) {
   const router = useRouter()
   const [token, setToken] = useState(null)
   const [label, setLabel] = useState('')
@@ -31,6 +33,7 @@ export default function StudioLogin() {
   const [showPairing, setShowPairing] = useState(false)
   const [pairingInput, setPairingInput] = useState('')
   const [pairingLabel, setPairingLabel] = useState('')
+  const [confirmUnpair, setConfirmUnpair] = useState(false)
 
   useEffect(() => {
     try {
@@ -97,7 +100,7 @@ export default function StudioLogin() {
     e.preventDefault()
     const t = pairingInput.trim()
     if (t.length < 16) {
-      setError('That token doesn\'t look right — paste the full pairing token from /admin/studio-devices.')
+      setError('That setup code doesn\'t look right. Paste the full pairing token from Studio devices.')
       return
     }
     try {
@@ -110,12 +113,12 @@ export default function StudioLogin() {
       setPairingLabel('')
       setError(null)
     } catch {
-      setError('Could not save pairing — localStorage blocked.')
+      setError('This browser would not save the setup. Allow it to store site data, then try again.')
     }
   }
 
   const unpair = () => {
-    if (!confirm('Forget this device pairing? You\'ll need a fresh token to PIN-login again.')) return
+    setConfirmUnpair(false)
     try {
       window.localStorage.removeItem(TOKEN_KEY)
       window.localStorage.removeItem(LABEL_KEY)
@@ -127,116 +130,72 @@ export default function StudioLogin() {
 
   if (showPairing) {
     return (
-      <div className="min-h-screen bg-un1t-bg flex items-center justify-center p-6">
-        <form onSubmit={savePairing} className="w-full max-w-md bg-un1t-surface border border-un1t-border rounded-xl p-6 space-y-4">
-          <div className="flex items-center gap-2">
-            <Lock size={18} className="text-un1t-subtle" />
-            <h1 className="text-lg font-semibold text-un1t-text">Pair this device</h1>
-          </div>
-          <p className="text-sm text-un1t-subtle">
-            Ask a master to create a pairing token at <span className="font-mono">/admin/studio-devices</span> and paste it here.
-          </p>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs text-un1t-subtle">Pairing token</span>
-            <input
-              autoFocus
-              value={pairingInput}
-              onChange={(e) => setPairingInput(e.target.value)}
-              className="bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-un1t-text font-mono text-sm"
-              placeholder="Paste the token here"
-            />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs text-un1t-subtle">Device label (optional, for your records)</span>
-            <input
-              value={pairingLabel}
-              onChange={(e) => setPairingLabel(e.target.value)}
-              className="bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-un1t-text text-sm"
-              placeholder="Reception Mac"
-            />
-          </label>
-          {error && (
-            <div className="text-xs text-red-400">{error}</div>
-          )}
-          <button
-            type="submit"
-            className="w-full bg-un1t-text text-un1t-bg font-medium px-3 py-2.5 rounded-md flex items-center justify-center gap-2 hover:bg-un1t-subtle/90"
+      <SignInFrame brandName={brandName} logoUrl={logoUrl}>
+        <form onSubmit={savePairing}>
+          <SignInHeading lead="Then the team can sign in here with a PIN.">Set up this device</SignInHeading>
+          <Field
+            id="pairing-token"
+            label="Setup code"
+            hint="A platform admin makes this under Studio devices, where it is called a pairing token."
+            className="mb-[18px]"
           >
-            Pair device <ArrowRight size={14} />
-          </button>
+            {(props) => (
+              <input
+                {...props}
+                autoFocus
+                autoComplete="off"
+                value={pairingInput}
+                onChange={(e) => setPairingInput(e.target.value)}
+                className={SIGN_IN_INPUT}
+                placeholder="Paste the code"
+              />
+            )}
+          </Field>
+          <Field id="pairing-label" label="Name for this device" hint="Optional" className="mb-6">
+            {(props) => (
+              <input
+                {...props}
+                value={pairingLabel}
+                onChange={(e) => setPairingLabel(e.target.value)}
+                className={SIGN_IN_INPUT}
+                placeholder="Reception Mac"
+              />
+            )}
+          </Field>
+          {error && <SignInNotice className="mb-[18px]">{error}</SignInNotice>}
+          <Button type="submit" size="lg" className={SIGN_IN_BUTTON}>Set up device</Button>
         </form>
-      </div>
+      </SignInFrame>
     )
   }
 
   return (
-    <div className="min-h-screen bg-un1t-bg flex items-center justify-center p-6">
-      <div className="w-full max-w-xs">
-        <div className="text-center mb-8">
-          <div className="text-xs uppercase tracking-widest text-un1t-subtle mb-2">Repset</div>
-          <div className="text-2xl font-bold text-un1t-text">Enter your PIN</div>
-          {label && <div className="text-xs text-un1t-muted mt-1">{label}</div>}
-        </div>
-
-        <PinDisplay value={pin} error={Boolean(error)} />
-
-        {error && (
-          <div className="text-center text-xs text-red-400 mt-3 mb-1">{error}</div>
-        )}
-
-        <div className="mt-6 grid grid-cols-3 gap-3">
-          {['1','2','3','4','5','6','7','8','9'].map((d) => (
-            <PinButton key={d} digit={d} onPress={() => appendDigit(d)} disabled={submitting} />
-          ))}
-          <div></div>
-          <PinButton digit="0" onPress={() => appendDigit('0')} disabled={submitting} />
-          <button
-            onClick={backspace}
-            disabled={submitting || pin.length === 0}
-            className="aspect-square rounded-2xl bg-un1t-surface border border-un1t-border text-un1t-subtle hover:bg-un1t-border/40 disabled:opacity-40 flex items-center justify-center"
-          >
-            <Delete size={22} />
-          </button>
-        </div>
-
-        <button
-          onClick={unpair}
-          className="block mx-auto mt-8 text-[11px] text-un1t-muted hover:text-un1t-subtle underline"
-        >
-          Forget pairing on this device
-        </button>
-      </div>
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-un1t-menu px-4 pb-6 pt-[88px] text-un1t-text md:py-10 green:text-un1t-bg">
+      <SignInBrand name={brandName} logoUrl={logoUrl} />
+      <PinPad
+        value={pin}
+        error={error}
+        status={submitting ? 'Signing you in' : label}
+        disabled={submitting}
+        onDigit={appendDigit}
+        onErase={backspace}
+      />
+      <Button
+        variant="ghost"
+        className="mt-5 !min-h-[44px] !text-[15px] hover:!bg-un1t-border/40 green:!text-un1t-bg/80 green:hover:!bg-un1t-bg/[.12] green:focus-visible:!outline-un1t-bg"
+        onClick={() => setConfirmUnpair(true)}
+      >
+        Stop using PINs on this device
+      </Button>
+      <ConfirmDialog
+        open={confirmUnpair}
+        title="Stop using PINs on this device?"
+        confirmLabel="Stop using PINs"
+        onConfirm={unpair}
+        onClose={() => setConfirmUnpair(false)}
+      >
+        You’ll need a fresh setup code before anyone can sign in here with a PIN again.
+      </ConfirmDialog>
     </div>
-  )
-}
-
-function PinDisplay({ value, error }) {
-  return (
-    <div className="flex items-center justify-center gap-3">
-      {[0,1,2,3].map((i) => (
-        <div
-          key={i}
-          className={`w-4 h-4 rounded-full border-2 transition-colors ${
-            error
-              ? 'bg-red-500/30 border-red-500/70'
-              : value.length > i
-                ? 'bg-un1t-text border-un1t-text'
-                : 'bg-transparent border-un1t-border'
-          }`}
-        />
-      ))}
-    </div>
-  )
-}
-
-function PinButton({ digit, onPress, disabled }) {
-  return (
-    <button
-      onClick={onPress}
-      disabled={disabled}
-      className="aspect-square rounded-2xl bg-un1t-surface border border-un1t-border text-un1t-text text-2xl font-semibold hover:bg-un1t-border/40 disabled:opacity-40 active:scale-95 transition-transform"
-    >
-      {digit}
-    </button>
   )
 }

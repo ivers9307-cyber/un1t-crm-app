@@ -48,10 +48,10 @@ export default function AdsRefreshButton({ locationId, timezone = null, lastSync
   }
 
   return (
-    <div className="flex items-center gap-2">
-      <span className="text-xs whitespace-nowrap">
+    <div className="flex flex-wrap items-center justify-end gap-3">
+      <span className="text-sm" role={error ? 'alert' : undefined}>
         {error
-          ? <span className="text-red-700">{error}</span>
+          ? <span className="text-un1t-danger">{error}</span>
           : <span className="text-un1t-subtle">Last refreshed: {fmtSynced(syncedAt, timezone, viewerZone)}</span>}
       </span>
       <Button type="button" variant="secondary" size="sm" icon={RefreshCw} loading={busy} onClick={refresh}>

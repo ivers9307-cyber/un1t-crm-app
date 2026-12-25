@@ -2,15 +2,26 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Trash2, Flag, Building2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
+import { Button, EmptyState, Field, Tag } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
+import { LIST } from '@/components/requests/row-styles'
+import { useAsk } from '@/components/use-ask'
+import { formatWeekdayShortDate } from '@/lib/dates'
+
+const OFFLINE = 'Could not reach the server. Nothing was changed. Try again.'
 
 export default function HolidayManager({ locationId, initialHolidays }) {
   const router = useRouter()
+  const [ask, askDialog] = useAsk()
   const [holidays, setHolidays] = useState(initialHolidays || [])
   const [date, setDate] = useState('')
   const [name, setName] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
+  const [removeError, setRemoveError] = useState(null) // { id, message }, shown on its row
 
   // Group by year for cleaner display
   const byYear = holidays.reduce((acc, h) => {
@@ -28,19 +39,26 @@ export default function HolidayManager({ locationId, initialHolidays }) {
       return
     }
     setSaving(true)
-    const res = await fetch(`/api/locations/${locationId}/holidays`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date, name: name.trim() }),
-    })
-    const data = await res.json()
-    setSaving(false)
+    let data
+    try {
+      const res = await fetch(`/api/locations/${locationId}/holidays`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date, name: name.trim() }),
+      })
+      data = await res.json()
+    } catch {
+      setError(OFFLINE)
+      return
+    } finally {
+      setSaving(false)
+    }
 
     if (!data.success) {
       const issues = Array.isArray(data.issues) && data.issues.length
         ? data.issues.map(i => `${i.path || '(root)'}: ${i.message}`).join('; ')
         : null
-      setError(issues ? `${data.error} — ${issues}` : (data.error || 'Failed to save'))
+      setError(issues ? `${data.error}: ${issues}` : (data.error || 'Failed to save'))
       return
     }
 
@@ -54,106 +72,75 @@ export default function HolidayManager({ locationId, initialHolidays }) {
     router.refresh()
   }
 
-  async function handleDelete(holidayId) {
-    if (!confirm('Remove this custom holiday?')) return
-    const res = await fetch(`/api/locations/${locationId}/holidays/${holidayId}`, {
-      method: 'DELETE',
+  async function handleDelete(h) {
+    const yes = await ask({
+      title: 'Remove this custom holiday?',
+      body: `${h.name}, ${formatWeekdayShortDate(h.date)} ${h.date.slice(0, 4)}.`,
+      confirmLabel: 'Remove holiday',
+      danger: true,
     })
-    const data = await res.json()
-    if (data.success) {
-      setHolidays(prev => prev.filter(h => h.id !== holidayId))
+    if (!yes) return
+    setRemoveError(null)
+    try {
+      const res = await fetch(`/api/locations/${locationId}/holidays/${h.id}`, { method: 'DELETE' })
+      const data = await res.json()
+      if (!data.success) {
+        setRemoveError({ id: h.id, message: `${h.name} was not removed. ${data.error || 'Try again.'}` })
+        return
+      }
+      setHolidays(prev => prev.filter(x => x.id !== h.id))
       router.refresh()
+    } catch {
+      setRemoveError({ id: h.id, message: OFFLINE })
     }
   }
 
   return (
-    <div className="space-y-6">
-      {/* Add form */}
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-un1t-subtle mb-3">Add Custom Holiday</h3>
-        {error && (
-          <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-md p-2.5 mb-3">
-            {error}
-          </div>
-        )}
-        <form onSubmit={handleAdd} className="grid grid-cols-1 md:grid-cols-[180px_1fr_auto] gap-3 items-end">
-          <div>
-            <label className="block text-xs text-un1t-subtle mb-1">Date</label>
-            <input
-              type="date"
-              value={date}
-              onChange={e => setDate(e.target.value)}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-un1t-subtle mb-1">Name</label>
-            <input
-              type="text"
-              value={name}
-              onChange={e => setName(e.target.value)}
-              maxLength={200}
-              placeholder="e.g. Good Friday — closed"
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-1.5 bg-un1t-text text-un1t-bg px-4 py-2 rounded-md hover:bg-un1t-accent text-sm font-medium disabled:opacity-50"
-          >
-            <Plus size={14} /> {saving ? 'Adding…' : 'Add Holiday'}
-          </button>
+    <div className="space-y-8">
+      <FormSection title="Add a custom holiday">
+        {error && <NoteStrip>{error}</NoteStrip>}
+        <form onSubmit={handleAdd} className="flex flex-wrap items-end gap-3">
+          <Field id="holiday-date" label="Date" className="max-sm:w-full">
+            {(p) => <input {...p} type="date" value={date} onChange={e => setDate(e.target.value)} className={`${INPUT} w-full sm:w-44`} />}
+          </Field>
+          <Field id="holiday-name" label="Name" className="min-w-0 flex-[1_1_220px]">
+            {(p) => (
+              <input {...p} type="text" value={name} onChange={e => setName(e.target.value)} maxLength={200}
+                placeholder="e.g. Good Friday, closed" className={`${INPUT} w-full`} />
+            )}
+          </Field>
+          <Button type="submit" icon={Plus} loading={saving} className="max-sm:h-11 max-sm:w-full">Add holiday</Button>
         </form>
-        <p className="text-xs text-un1t-subtle mt-2">
-          Adding a holiday on the same date as an Irish public holiday will replace its name on the schedule (use this to mark statutory holidays as &ldquo;Closed&rdquo;).
+        <p className="max-w-prose text-sm text-un1t-subtle">
+          Adding a holiday on the same date as a public holiday will replace its name on the schedule (use this to mark statutory holidays as &ldquo;Closed&rdquo;).
         </p>
-      </div>
+      </FormSection>
 
-      {/* List */}
-      <div className="space-y-4">
-        {Object.entries(byYear).sort(([a], [b]) => a.localeCompare(b)).map(([year, list]) => (
-          <div key={year}>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">{year}</h4>
-            <div className="bg-un1t-surface border border-un1t-border rounded-lg overflow-x-auto">
-              <table className="w-full text-sm min-w-[500px]">
-                <tbody className="divide-y divide-un1t-border">
-                  {list.map(h => (
-                    <tr key={h.id || `static-${h.date}`} className="hover:bg-un1t-border/20">
-                      <td className="p-3 w-32 font-mono text-un1t-subtle text-xs">{h.date}</td>
-                      <td className="p-3">
-                        <div className="flex items-center gap-2">
-                          {h.source === 'national' ? (
-                            <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-700">
-                              <Flag size={10} /> National
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700">
-                              <Building2 size={10} /> Custom
-                            </span>
-                          )}
-                          <span className="font-medium">{h.name}</span>
-                        </div>
-                      </td>
-                      <td className="p-3 w-12 text-right">
-                        {h.source === 'custom' && (
-                          <button
-                            onClick={() => handleDelete(h.id)}
-                            className="text-un1t-muted hover:text-red-400"
-                            title="Remove custom holiday"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ))}
-      </div>
+      {holidays.length === 0 && <EmptyState title="No holidays yet" description="Add the first one above." />}
+      {Object.entries(byYear).sort(([a], [b]) => a.localeCompare(b)).map(([year, list]) => (
+        <section key={year}>
+          <h2 className="mb-2 text-lg font-bold text-un1t-text">{year}</h2>
+          <ul className={LIST}>
+            {list.map(h => (
+              <li key={h.id || `static-${h.date}`} className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-2 py-1.5">
+                <span className="w-24 shrink-0 text-sm tabular-nums text-un1t-subtle">{formatWeekdayShortDate(h.date)}</span>
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="min-w-0 break-words font-medium text-un1t-text">{h.name}</span>
+                  {h.source === 'national' ? <Tag>National</Tag> : <Tag tone="plum">Custom</Tag>}
+                </span>
+                {h.source === 'custom' && (
+                  <Button variant="ghost" size="icon" icon={Trash2} onClick={() => handleDelete(h)} title="Remove custom holiday"
+                    aria-label={`Remove ${h.name}`} className="shrink-0 max-md:h-11 max-md:w-11" />
+                )}
+                {removeError && removeError.id === h.id && (
+                  <NoteStrip className="w-full" onDismiss={() => setRemoveError(null)}>{removeError.message}</NoteStrip>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {askDialog}
     </div>
   )
 }

@@ -10,6 +10,7 @@
 // no chip. The route returns neither the link nor any token.
 
 import { useEffect, useState } from 'react'
+import { Tag } from '@/components/ui'
 
 /** The live link_sent intent (newest first), or null. Pure: `nowMs` is injected. */
 export function livePaymentLink(intents, nowMs = Date.now()) {
@@ -45,11 +46,11 @@ export default function MiaPaymentLinkChip({ contactId }) {
   const expires = new Date(intent.expires_at).toLocaleString('en-IE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   const what = intent.product_title ? `${intent.product_title}. ` : ''
   return (
-    <span
+    <Tag
+      tone="apricot"
       title={`${what}Mia sent a payment link. Waiting for payment, link expires ${expires}.`}
-      className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-700"
     >
       Payment link sent
-    </span>
+    </Tag>
   )
 }

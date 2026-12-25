@@ -137,14 +137,19 @@ describe('HostVenueHireCard', () => {
   })
 
   it('Retry now asks first; cancelled sends nothing, confirmed shows the decline reason', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     render(<HostVenueHireCard hostId={HOST_ID} host={HOST} canRefund />)
     await screen.findByText(/Winter Throwdown/)
+    const retries = () => fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/retry')).length
     fireEvent.click(screen.getByRole('button', { name: /Retry now/ }))
-    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/retry'))).toBe(false)
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(retries()).toBe(0)
     fireEvent.click(screen.getByRole('button', { name: /Retry now/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(retries()).toBe(0)
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Charge €/ }))
     expect(await screen.findByText(/Insufficient funds/)).toBeTruthy()
-    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(retries()).toBe(1)
   })
 
   // HIREFEE.2 — times are shown in the venue studio's zone (the fee's

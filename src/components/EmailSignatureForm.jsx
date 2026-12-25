@@ -19,7 +19,11 @@
 // mail, so it must not be a markup path.
 
 import { useState } from 'react'
-import { Check, AlertCircle, Loader2 } from 'lucide-react'
+import NoteStrip from '@/components/NoteStrip'
+import { Button, Field } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import { changeProblem } from '@/components/money/answers'
+import { HINT, LABEL, PREVIEW, Panel, SavedTag } from './account/parts'
 import { MAX_SIGNATURE_LENGTH, SIGNATURE_SEPARATOR, normalizeSignature } from '@/lib/email-signature'
 import RichSignatureEditor from '@/components/account/RichSignatureEditor'
 import { markSignatureUpdated } from '@/components/mail/SignatureHint'
@@ -72,93 +76,55 @@ export default function EmailSignatureForm({ initialSignature = '', initialRich 
       setTimeout(() => setStatus(null), 2500)
     } catch (e) {
       setStatus('error')
-      setError(e.message)
+      setError(changeProblem(e))
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-2xl overflow-hidden">
-      <div className="px-5 pt-5 pb-3">
-        <h2 className="text-base font-semibold text-un1t-text">Email signature</h2>
-        <p className="text-xs text-un1t-subtle mt-1">
-          Added to the end of every email you send from the inbox — never to internal notes, which
-          are never sent to anyone. Your studio’s signature block (its name, phone and links, set on
-          the studio’s Email settings) is added for everyone automatically. What you write here is
-          your own sign-off, added above it.
-        </p>
-      </div>
-
-      <div className="border-t border-un1t-border px-5 py-4">
-        <label className="sr-only" htmlFor="email-signature">Email signature</label>
-        <textarea
-          id="email-signature"
-          value={signature}
-          onChange={(e) => setSignature(e.target.value)}
-          rows={4}
-          maxLength={MAX_SIGNATURE_LENGTH}
-          disabled={saving}
-          // Role-only, like the rich Title placeholder: the studio's name and
-          // phone follow the account you send from and are added underneath,
-          // so inviting them here would double them on a real send.
-          placeholder={'Sarah Doyle\nHead Coach'}
-          className="w-full resize-none rounded-lg border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text focus:border-un1t-accent focus:outline-none disabled:opacity-60"
-        />
-        <p className="mt-1.5 text-[11px] text-un1t-muted">
-          Plain text only — {normalized.length}/{MAX_SIGNATURE_LENGTH} characters.
-        </p>
-
-        {normalized && (
-          <div className="mt-3 rounded-lg border border-dashed border-un1t-border bg-un1t-bg px-3 py-2">
-            {/* MAIL-FOLLOWUPS.1 — "Your sign-off", not "How it lands": this
-                box previews the PERSON'S part alone, while the studio block
-                that goes out underneath it is shown in the rich editor's own
-                "How it lands" frame below. Two boxes with the same label
-                showed two different things. */}
-            <div className="text-[10px] font-medium uppercase tracking-wider text-un1t-muted">
-              Your sign-off
-            </div>
-            <pre className="mt-1 whitespace-pre-wrap break-words font-sans text-xs text-un1t-subtle">
-              {`…your reply\n\n${SIGNATURE_SEPARATOR}\n${normalized}`}
-            </pre>
-          </div>
+    <Panel
+      title="Email signature"
+      hint="Added to the end of every email you send from the inbox, never to internal notes. Your studio’s signature block (its name, phone and links, set on the studio’s Email settings) is added for everyone automatically. What you write here is your own sign-off, added above it."
+    >
+      <Field id="email-signature" label="Email signature" hint={`Plain text only, ${normalized.length}/${MAX_SIGNATURE_LENGTH} characters.`}>
+        {(props) => (
+          <textarea
+            {...props}
+            value={signature}
+            onChange={(e) => setSignature(e.target.value)}
+            rows={4}
+            maxLength={MAX_SIGNATURE_LENGTH}
+            disabled={saving}
+            // Role-only, like the rich Title placeholder: the studio's name and
+            // phone follow the account you send from and are added underneath,
+            // so inviting them here would double them on a real send.
+            placeholder={'Sarah Doyle\nHead Coach'}
+            className={`${INPUT} w-full`}
+          />
         )}
-      </div>
+      </Field>
 
-      <div className="px-5 py-4 border-t border-un1t-border flex items-center justify-between gap-3">
-        <div className="min-h-5 text-xs">
-          {status === 'saved' && (
-            <span className="flex items-center gap-1.5 text-emerald-500">
-              <Check size={14} /> Saved
-            </span>
-          )}
-          {status === 'error' && (
-            <span className="flex items-center gap-1.5 text-red-500">
-              <AlertCircle size={14} /> {error}
-            </span>
-          )}
+      {normalized && (
+        <div className={PREVIEW}>
+          {/* MAIL-FOLLOWUPS.1 — "Your sign-off", not "How it lands": this
+              box previews the PERSON'S part alone, while the studio block
+              that goes out underneath it is shown in the rich editor's own
+              "How it lands" frame below. Two boxes with the same label
+              showed two different things. */}
+          <div className={LABEL}>Your sign-off</div>
+          <pre className={`mt-1 whitespace-pre-wrap break-words font-sans ${HINT}`}>
+            {`…your reply\n\n${SIGNATURE_SEPARATOR}\n${normalized}`}
+          </pre>
         </div>
-
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={!dirty || saving}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            dirty && !saving
-              ? 'bg-un1t-text text-un1t-bg hover:bg-un1t-text/90'
-              : 'bg-un1t-border text-un1t-subtle cursor-not-allowed'
-          }`}
-        >
-          {saving ? (
-            <span className="flex items-center gap-1.5">
-              <Loader2 size={14} className="animate-spin" /> Saving…
-            </span>
-          ) : 'Save'}
-        </button>
+      )}
+      {status === 'error' && <NoteStrip>{error}</NoteStrip>}
+      <div className="flex items-center gap-3">
+        <Button type="button" onClick={handleSave} loading={saving} disabled={!dirty}>{saving ? 'Saving…' : 'Save'}</Button>
+        <SavedTag show={status === 'saved'} />
       </div>
 
       <RichSignatureEditor initialRich={initialRich} plainSignature={normalized} />
-    </div>
+    </Panel>
   )
 }

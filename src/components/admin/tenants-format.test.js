@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { healthCellState, STATUS_CHIPS } from './tenants-format'
+import { healthCellState, STATUS_TONES } from './tenants-format'
 
 describe('healthCellState (HUBREAD.1)', () => {
   it('zero and zero is OK', () => {
@@ -20,6 +20,6 @@ describe('healthCellState (HUBREAD.1)', () => {
   })
 
   it('has an amber chip for an unknown hub row', () => {
-    expect(STATUS_CHIPS.unknown).toBe('bg-amber-500/10 text-amber-700')
+    expect(STATUS_TONES.unknown).toBe('apricot')
   })
 })

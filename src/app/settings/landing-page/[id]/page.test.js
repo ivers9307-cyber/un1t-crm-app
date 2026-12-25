@@ -56,13 +56,13 @@ const STUDIO_ROWS = [{
 
 const WITHHELD_BLOCKS = [{ id: 'b1', type: 'paid_trial', heading: 'Two weeks', membership_id: 'm-1', plan_code: 'P', tag: 't' }]
 
-function makeDb() {
+function makeDb(errors = {}) {
   const reads = []
   const from = (table) => {
     const chain = {
       select: () => chain, order: () => chain,
       eq: (col, val) => { reads.push([table, col, val]); return chain },
-      then: (res) => Promise.resolve({ data: table === 'event_types' ? [{ id: 'et', name: 'Trial', slug: 'trial' }] : [], error: null }).then(res),
+      then: (res) => Promise.resolve(errors[table] ? { data: null, error: { message: 'down' } } : { data: table === 'event_types' ? [{ id: 'et', name: 'Trial', slug: 'trial' }] : [], error: null }).then(res),
     }
     return chain
   }
@@ -82,12 +82,14 @@ function textOf(node) {
   if (node == null || typeof node === 'boolean') return ''
   if (typeof node === 'string' || typeof node === 'number') return String(node)
   if (Array.isArray(node)) return node.map(textOf).join('')
-  return textOf(node.props?.children)
+  // LoadProblem draws its title itself.
+  return [node.props?.title, node.props?.children].map(textOf).join(' ')
 }
 function hrefsOf(node, out = []) {
   if (!node || typeof node !== 'object') return out
   if (Array.isArray(node)) { node.forEach((n) => hrefsOf(n, out)); return out }
   if (node.props?.href) out.push(node.props.href)
+  hrefsOf(node.props?.action, out) // PageHeader's link
   hrefsOf(node.props?.children, out)
   return out
 }
@@ -147,6 +149,13 @@ describe('/settings/landing-page/<id>', () => {
     expect(db.reads).toContainEqual(['event_types', 'location_id', LOC])
     expect(hrefsOf(tree)).toContain('/settings/landing-page')
     expect(JSON.stringify(form.props)).not.toContain('secret')
+  })
+
+  it('a booking type or event list that cannot be read is passed on as unreadable, not as empty', async () => {
+    expect(findAll(await open(), LandingPageSettingsForm)[0].props.unreadable).toEqual({ bookingTypes: false, events: false })
+    createServerClient.mockReturnValue(makeDb({ event_types: true, race_events: true }))
+    const [form] = findAll(await open(), LandingPageSettingsForm)
+    expect(form.props.unreadable).toEqual({ bookingTypes: true, events: true })
   })
 
   it('an unreadable studio path leaves public_path null and still opens the editor', async () => {

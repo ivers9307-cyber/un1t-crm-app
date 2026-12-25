@@ -205,6 +205,8 @@ export const CLOSED_FUNCTIONS = [
     why: 'TVDATE.1: SECURITY DEFINER trigger function filling tv_displays.short_code on insert; a trigger fires without EXECUTE' },
   { fn: 'private.host_hire_fees_keep_money_rows', args: '()', closedBy: 896,
     why: 'HIREFEE.1: BEFORE DELETE trigger function refusing the delete of a venue hire fee row that records money; a trigger fires without EXECUTE' },
+  { fn: 'public.trial_page_step_counts', args: '(uuid, uuid, timestamptz, timestamptz, integer)', closedBy: 928,
+    why: 'TRIALPANEL.1: counts the trial page steps and sales of whatever studio it is handed, for the Ads page and its route on the service role (src/lib/ads/trial-steps.js), which judge the studio first; never called by a client' },
 ]
 
 /** The client roles a closed function is closed to. */

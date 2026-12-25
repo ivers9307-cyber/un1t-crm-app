@@ -1,14 +1,21 @@
 'use client'
 
 // EQUIP-MAINT.1 — the equipment register: list + create/edit/retire.
-// Structure mirrors TypesTab.jsx: a Card with an "Add equipment"
-// Button, a Table, and a Modal holding the create/edit form.
+// Structure mirrors TypesTab.jsx: an "Add equipment" button, the list
+// (soonest due first, as the API sends it) and a Modal holding the form.
 
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, Field, Modal, Table } from '@/components/ui'
+import { Dumbbell } from 'lucide-react'
+import { Button, EmptyState, Field, Loading, Modal, Tag } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
+import RecordTable from '@/components/requests/RecordTable'
+import { useAsk } from '@/components/use-ask'
 import { isDue } from '@/lib/equipment'
 import { todayStrIn } from '@/lib/location-time'
-import { STATUS_CHIP, STATUS_LABEL } from './helpers'
+import LoadProblem from './LoadProblem'
+import OpenRowButton, { OPEN_ROW } from './OpenRowButton'
+import { STATUS_LABEL, STATUS_TONE, day } from './helpers'
 
 // Exported (not just inlined in the component) so columns.test.js can
 // assert every column resolves a defined cell value via the real
@@ -16,35 +23,28 @@ import { STATUS_CHIP, STATUS_LABEL } from './helpers'
 // blank and nothing else catches that (see styles.js cellValue).
 export function buildEquipmentColumns(today) {
   return [
-    { key: 'name', header: 'Equipment', accessor: 'name' },
-    { key: 'type', header: 'Type', render: (r) => r.equipment_types?.name || '—' },
-    { key: 'zone', header: 'Zone', render: (r) => r.zone || '—' },
-    {
-      key: 'status',
-      header: 'Status',
-      render: (r) => (
-        <span className={`rounded px-2 py-0.5 text-xs ${STATUS_CHIP[r.status]}`}>
-          {STATUS_LABEL[r.status]}
-        </span>
-      ),
-    },
-    { key: 'last', header: 'Last inspected', render: (r) => r.last_inspected_on || 'Never' },
+    { key: 'name', header: 'Equipment', lead: true, render: (r) => r.name },
+    { key: 'type', header: 'Type', render: (r) => r.equipment_types?.name || null },
+    { key: 'zone', header: 'Zone', render: (r) => r.zone || null },
+    { key: 'last', header: 'Last inspected', render: (r) => day(r.last_inspected_on) || 'Never' },
     {
       key: 'due',
       header: 'Next due',
       // Use isDue(), NOT a bare `r.next_due_on <= today`. isDue also requires
       // status === 'in_service', so an out-of-service asset does not show an
-      // amber "due" chip while being correctly absent from the due list.
+      // "Due" tag while being correctly absent from the due list.
       // Three definitions of "due" would otherwise ship in one PR.
       render: (r) => (
-        <span className={
-          isDue(r, today)
-            ? 'rounded bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700'
-            : 'text-un1t-muted'
-        }>
-          {r.next_due_on}
+        <span className="inline-flex flex-wrap items-center gap-2 max-md:justify-end">
+          {day(r.next_due_on)}
+          {isDue(r, today) && (r.next_due_on < today ? <Tag tone="rose">Overdue</Tag> : <Tag tone="apricot">Due today</Tag>)}
         </span>
       ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (r) => <Tag tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Tag>,
     },
   ]
 }
@@ -68,10 +68,12 @@ export default function EquipmentTab({ timeZone } = {}) {
   const [types, setTypes] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
+  const [typesFailed, setTypesFailed] = useState(false)
   const [editing, setEditing] = useState(null)
   const [error, setError] = useState(null)
   const [saving, setSaving] = useState(false)
   const [retiring, setRetiring] = useState(false)
+  const [ask, askDialog] = useAsk()
   // The studio's calendar day, not the browser's — a staff phone/laptop set
   // to another timezone must not shift what counts as "due today". TZ.8b:
   // `timeZone` is the active studio's (the page resolves it; the list is
@@ -89,10 +91,12 @@ export default function EquipmentTab({ timeZone } = {}) {
       if (eRes.success) setEquipment(eRes.data)
       else setLoadError(eRes.error || 'Failed to load equipment.')
       if (tRes.success) setTypes(tRes.data)
+      setTypesFailed(!tRes.success)
     } catch (err) {
       // Without this catch, a network failure never reaches
       // setLoading(false) and the table shows "Loading…" forever.
       setLoadError(err.message || 'Failed to load equipment.')
+      setTypesFailed(true)
     } finally {
       setLoading(false)
     }
@@ -164,7 +168,7 @@ export default function EquipmentTab({ timeZone } = {}) {
 
   async function retireEquipment() {
     if (!editing?.id) return
-    if (!window.confirm(`Retire ${editing.name}? This cannot be undone from here.`)) return
+    if (!(await ask({ title: `Retire ${editing.name}?`, body: 'This cannot be undone from here.', confirmLabel: 'Retire it', danger: true }))) return
     setRetiring(true)
     setError(null)
     try {
@@ -179,41 +183,49 @@ export default function EquipmentTab({ timeZone } = {}) {
     }
   }
 
-  const columns = buildEquipmentColumns(today)
+  const columns = buildEquipmentColumns(today).map((c) =>
+    c.key === 'name' ? { ...c, render: (r) => <OpenRowButton onClick={() => openEdit(r)}>{r.name}</OpenRowButton> } : c)
 
   return (
-    <div className="space-y-6">
-      <Card>
-        <div className="flex items-center justify-between p-4">
-          <h2 className="font-medium text-un1t-text">Equipment register</h2>
-          <Button type="button" onClick={openCreate} disabled={types.length === 0}>Add equipment</Button>
-        </div>
-        {types.length === 0 && !loading && (
-          <p className="px-4 pb-4 text-sm text-un1t-subtle">
-            Add an equipment type on the Types tab before registering assets.
-          </p>
-        )}
-        {loadError && <p className="px-4 pb-4 text-sm text-red-700">{loadError}</p>}
-        <Table
-          columns={columns}
-          rows={equipment}
-          loading={loading}
-          empty="No equipment registered yet. Add your first asset to get started."
-          onRowClick={openEdit}
-        />
-      </Card>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold text-un1t-text green:text-lg green:font-bold">Equipment register</h2>
+        <Button className="max-md:h-11" onClick={openCreate} disabled={types.length === 0}>Add equipment</Button>
+      </div>
+      {!loading && types.length === 0 && (typesFailed ? (
+        <NoteStrip tone="apricot">We couldn&rsquo;t load the equipment types, so nothing can be added right now. Reload the page to try again.</NoteStrip>
+      ) : (
+        <p className="text-sm text-un1t-subtle">Add an equipment type on the Types tab before registering assets.</p>
+      ))}
+      {loadError && !loading && <LoadProblem what="We couldn't load the equipment register." detail={loadError} onRetry={load} />}
+      {equipment.length > 0 ? (
+        <RecordTable columns={columns} rows={equipment} rowKey={(r) => r.id} rowClassName={OPEN_ROW} />
+      ) : loading ? (
+        <Loading label="Loading the equipment register" />
+      ) : !loadError && (
+        <EmptyState icon={<Dumbbell className="h-6 w-6" />} title="No equipment registered yet" description="Add your first asset to get started." />
+      )}
 
       <Modal
         open={!!editing}
         onClose={() => setEditing(null)}
         title={editing?.id ? 'Edit equipment' : 'New equipment'}
+        footer={editing && (
+          <>
+            {editing.id && (
+              <Button variant="danger" className="mr-auto max-md:h-11" onClick={retireEquipment} loading={retiring}>Retire</Button>
+            )}
+            <Button variant="secondary" className="max-md:h-11" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button type="submit" form="equipment-form" className="max-md:h-11" loading={saving}>Save</Button>
+          </>
+        )}
       >
         {editing && (
-          <form onSubmit={saveEquipment} className="space-y-4">
+          <form id="equipment-form" onSubmit={saveEquipment} className="space-y-4">
             <Field id="equipment-type" label="Type" required>
               <select
                 id="equipment-type"
-                className="w-full rounded border border-un1t-border px-2 py-1 text-sm"
+                className={`${INPUT} w-full`}
                 value={editing.typeId}
                 onChange={(e) => setEditing({ ...editing, typeId: e.target.value })}
                 required
@@ -228,7 +240,7 @@ export default function EquipmentTab({ timeZone } = {}) {
             <Field id="equipment-name" label="Name" required>
               <input
                 id="equipment-name"
-                className="w-full rounded border border-un1t-border px-2 py-1 text-sm"
+                className={`${INPUT} w-full`}
                 value={editing.name}
                 onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                 maxLength={100}
@@ -236,11 +248,11 @@ export default function EquipmentTab({ timeZone } = {}) {
               />
             </Field>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <Field id="equipment-asset-tag" label="Asset tag">
                 <input
                   id="equipment-asset-tag"
-                  className="w-full rounded border border-un1t-border px-2 py-1 text-sm"
+                  className={`${INPUT} w-full`}
                   value={editing.assetTag}
                   onChange={(e) => setEditing({ ...editing, assetTag: e.target.value })}
                   maxLength={50}
@@ -249,7 +261,7 @@ export default function EquipmentTab({ timeZone } = {}) {
               <Field id="equipment-serial" label="Serial number">
                 <input
                   id="equipment-serial"
-                  className="w-full rounded border border-un1t-border px-2 py-1 text-sm"
+                  className={`${INPUT} w-full`}
                   value={editing.serialNumber}
                   onChange={(e) => setEditing({ ...editing, serialNumber: e.target.value })}
                   maxLength={100}
@@ -257,11 +269,11 @@ export default function EquipmentTab({ timeZone } = {}) {
               </Field>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <Field id="equipment-manufacturer" label="Manufacturer">
                 <input
                   id="equipment-manufacturer"
-                  className="w-full rounded border border-un1t-border px-2 py-1 text-sm"
+                  className={`${INPUT} w-full`}
                   value={editing.manufacturer}
                   onChange={(e) => setEditing({ ...editing, manufacturer: e.target.value })}
                   maxLength={100}
@@ -270,7 +282,7 @@ export default function EquipmentTab({ timeZone } = {}) {
               <Field id="equipment-zone" label="Zone">
                 <input
                   id="equipment-zone"
-                  className="w-full rounded border border-un1t-border px-2 py-1 text-sm"
+                  className={`${INPUT} w-full`}
                   value={editing.zone}
                   onChange={(e) => setEditing({ ...editing, zone: e.target.value })}
                   maxLength={100}
@@ -278,12 +290,12 @@ export default function EquipmentTab({ timeZone } = {}) {
               </Field>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <Field id="equipment-purchase-date" label="Purchase date">
                 <input
                   id="equipment-purchase-date"
                   type="date"
-                  className="w-full rounded border border-un1t-border px-2 py-1 text-sm"
+                  className={`${INPUT} w-full`}
                   value={editing.purchaseDate}
                   onChange={(e) => setEditing({ ...editing, purchaseDate: e.target.value })}
                 />
@@ -293,7 +305,7 @@ export default function EquipmentTab({ timeZone } = {}) {
                   <input
                     id="equipment-first-due"
                     type="date"
-                    className="w-full rounded border border-un1t-border px-2 py-1 text-sm"
+                    className={`${INPUT} w-full`}
                     value={editing.firstDueOn}
                     onChange={(e) => setEditing({ ...editing, firstDueOn: e.target.value })}
                   />
@@ -303,7 +315,7 @@ export default function EquipmentTab({ timeZone } = {}) {
                 <Field id="equipment-status" label="Status">
                   <select
                     id="equipment-status"
-                    className="w-full rounded border border-un1t-border px-2 py-1 text-sm"
+                    className={`${INPUT} w-full`}
                     value={editing.status}
                     onChange={(e) => setEditing({ ...editing, status: e.target.value })}
                   >
@@ -317,7 +329,7 @@ export default function EquipmentTab({ timeZone } = {}) {
             <Field id="equipment-notes" label="Notes">
               <textarea
                 id="equipment-notes"
-                className="w-full rounded border border-un1t-border px-2 py-1 text-sm"
+                className={`${INPUT} w-full`}
                 rows={3}
                 value={editing.notes}
                 onChange={(e) => setEditing({ ...editing, notes: e.target.value })}
@@ -325,22 +337,11 @@ export default function EquipmentTab({ timeZone } = {}) {
               />
             </Field>
 
-            {error && <p className="text-sm text-red-700">{error}</p>}
-
-            <div className="flex items-center justify-between gap-2">
-              {editing.id ? (
-                <Button type="button" variant="danger" onClick={retireEquipment} loading={retiring}>
-                  Retire
-                </Button>
-              ) : <span />}
-              <div className="flex gap-2">
-                <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
-                <Button type="submit" loading={saving}>Save</Button>
-              </div>
-            </div>
+            {error && <NoteStrip>{error}</NoteStrip>}
           </form>
         )}
       </Modal>
+      {askDialog}
     </div>
   )
 }

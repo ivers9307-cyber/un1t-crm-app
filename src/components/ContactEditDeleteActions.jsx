@@ -15,7 +15,9 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Pencil, Trash2, Loader2, AlertTriangle, X } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
+import { Button, Loading, Modal } from '@/components/ui'
+import { FIELD, Notice, TOUCH } from '@/components/contact/profile-ui'
 import { summariseScrubWarnings } from '@/lib/scrub-warnings'
 
 export default function ContactEditDeleteActions({ contact, canEdit, canDelete }) {
@@ -105,205 +107,172 @@ export default function ContactEditDeleteActions({ contact, canEdit, canDelete }
   return (
     <>
       {canEdit && (
-        <Link
-          href={`/contacts/${contact.id}/edit`}
-          className="inline-flex items-center gap-1.5 border border-un1t-border text-un1t-subtle text-sm font-medium px-3 py-1.5 rounded-md hover:text-un1t-text hover:border-un1t-muted"
-        >
-          <Pencil size={14} /> Edit
-        </Link>
+        <Button as={Link} href={`/contacts/${contact.id}/edit`} variant="secondary" size="sm" icon={Pencil} className={TOUCH}>
+          Edit
+        </Button>
       )}
       {canDelete && (
-        <button
-          type="button"
-          onClick={openConfirm}
-          className="inline-flex items-center gap-1.5 border border-red-500/40 text-red-700 text-sm font-medium px-3 py-1.5 rounded-md hover:bg-red-500/10"
-        >
-          <Trash2 size={14} /> Delete
-        </button>
+        <Button type="button" variant="ghost" size="sm" icon={Trash2} onClick={openConfirm} className={`!text-un1t-danger ${TOUCH}`}>
+          Delete
+        </Button>
       )}
 
-      {confirming && (
-        <div
-          className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-          onClick={dismiss}
-        >
-          <div
-            className="bg-un1t-surface border border-un1t-border rounded-xl max-w-lg w-full p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start gap-3 mb-4">
-              <AlertTriangle size={22} className="text-red-500 mt-0.5 shrink-0" />
-              <div className="flex-1">
-                <h3 className="text-base font-semibold text-un1t-text">
-                  {scrubSummary ? `${contact.name} deleted` : `Delete ${contact.name}?`}
-                </h3>
-                {!scrubSummary && <p className="text-xs text-un1t-subtle mt-1">This cannot be undone.</p>}
-              </div>
-              <button
-                type="button"
-                onClick={dismiss}
-                className="text-un1t-subtle hover:text-un1t-text"
-                disabled={deleting}
-              >
-                <X size={16} />
-              </button>
-            </div>
+      <Modal
+        open={confirming}
+        onClose={dismiss}
+        dismissable={!deleting}
+        title={scrubSummary ? `${contact.name} deleted` : `Delete ${contact.name}?`}
+      >
+        {!scrubSummary && <p className="mb-4 text-sm text-un1t-subtle">This cannot be undone.</p>}
 
-            {scrubSummary && (
-              <div className="space-y-3">
-                <div className="bg-amber-500/10 border border-amber-500/30 text-amber-700 text-xs rounded-md p-3 space-y-1">
-                  <p className="font-semibold">The contact was deleted, but the mail scrub was incomplete.</p>
-                  <p>
-                    {scrubSummary.text}. Those mail rows still carry the person&apos;s details — fix the cause
-                    and re-check the inbox by hand. The details are in the server log.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={leave}
-                  className="w-full inline-flex items-center justify-center text-sm bg-un1t-text text-un1t-bg font-medium py-2 rounded-md hover:bg-un1t-accent"
-                >
-                  Continue
-                </button>
+        {scrubSummary && (
+          <div className="space-y-3">
+            <Notice tone="apricot" className="space-y-1">
+              <p className="font-semibold">The contact was deleted, but the mail scrub was incomplete.</p>
+              <p>
+                {scrubSummary.text}. Those mail rows still carry the person&apos;s details — fix the cause
+                and re-check the inbox by hand. The details are in the server log.
+              </p>
+            </Notice>
+            <Button type="button" onClick={leave} className="w-full">
+              Continue
+            </Button>
+          </div>
+        )}
+
+        {!scrubSummary && impactError && (
+          <Notice className="mb-3">{impactError}</Notice>
+        )}
+
+        {!scrubSummary && !impact && !impactError && (
+          <Loading size="sm" inline label="Calculating impact…" />
+        )}
+
+        {!scrubSummary && impact && (
+          <div className="text-sm text-un1t-subtle space-y-3 mb-4">
+            {/* IMPACTCAT.1 — a preview that failed to look must not read as
+                a confident zero. Set when the catalog function is
+                unavailable or a count errored. */}
+            {impact.partial && (
+              <Notice tone="apricot">
+                Some dependent records could not be counted, so this list may be incomplete.
+              </Notice>
+            )}
+
+            {impact.redact_on_delete?.length > 0 && (
+              <div>
+                <div className="mb-1 text-sm font-semibold text-tone-apricot-ink">Will be redacted</div>
+                <ul className="space-y-0.5 text-sm">
+                  {impact.redact_on_delete.map(t => (
+                    <li key={`${t.table}.${t.column}`}>
+                      {t.count} {t.label}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-xs text-un1t-subtle">
+                  Phone, profile name, message bodies, and media URLs are wiped. Conversation thread + timestamps stay for audit (GDPR right-to-erasure). Redacted mail conversations are also archived, so they leave Inbox, Sent and Needs reply.
+                </p>
               </div>
             )}
 
-            {!scrubSummary && impactError && (
-              <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2 mb-3">
-                {impactError}
+            {impact.block_delete?.length > 0 && (
+              <div>
+                <div className="mb-1 text-sm font-semibold text-un1t-danger">Blocking</div>
+                <ul className="space-y-0.5 text-sm">
+                  {impact.block_delete.map(t => (
+                    <li key={`${t.table}.${t.column}`}>
+                      {t.count} {t.label}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
 
-            {!scrubSummary && !impact && !impactError && (
-              <div className="text-xs text-un1t-subtle inline-flex items-center gap-2 mb-3">
-                <Loader2 size={12} className="animate-spin" /> Calculating impact…
+            {impact.cascade_on_delete?.length > 0 && (
+              <div>
+                <div className="mb-1 text-sm font-semibold text-un1t-text">Will be deleted</div>
+                <ul className="space-y-0.5 text-sm">
+                  {impact.cascade_on_delete.map(t => (
+                    <li key={`${t.table}.${t.column}`}>
+                      {t.count} {t.label}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
 
-            {!scrubSummary && impact && (
-              <div className="text-sm text-un1t-subtle space-y-3 mb-4">
-                {/* IMPACTCAT.1 — a preview that failed to look must not read as
-                    a confident zero. Set when the catalog function is
-                    unavailable or a count errored. */}
-                {impact.partial && (
-                  <div className="bg-amber-500/10 text-amber-700 text-xs rounded-md p-2">
-                    Some dependent records could not be counted, so this list may be incomplete.
-                  </div>
-                )}
-
-                {impact.redact_on_delete?.length > 0 && (
-                  <div>
-                    <div className="text-xs uppercase tracking-wider text-amber-700 mb-1">Will be redacted</div>
-                    <ul className="text-xs space-y-0.5">
-                      {impact.redact_on_delete.map(t => (
-                        <li key={`${t.table}.${t.column}`}>
-                          {t.count} {t.label}
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="text-[11px] text-un1t-muted mt-1">
-                      Phone, profile name, message bodies, and media URLs are wiped. Conversation thread + timestamps stay for audit (GDPR right-to-erasure). Redacted mail conversations are also archived, so they leave Inbox, Sent and Needs reply.
-                    </p>
-                  </div>
-                )}
-
-                {impact.block_delete?.length > 0 && (
-                  <div>
-                    <div className="text-xs uppercase tracking-wider text-red-700 mb-1">Blocking</div>
-                    <ul className="text-xs space-y-0.5">
-                      {impact.block_delete.map(t => (
-                        <li key={`${t.table}.${t.column}`}>
-                          {t.count} {t.label}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {impact.cascade_on_delete?.length > 0 && (
-                  <div>
-                    <div className="text-xs uppercase tracking-wider text-un1t-subtle mb-1">Will be deleted</div>
-                    <ul className="text-xs space-y-0.5">
-                      {impact.cascade_on_delete.map(t => (
-                        <li key={`${t.table}.${t.column}`}>
-                          {t.count} {t.label}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {impact.keep_on_delete?.length > 0 && (
-                  <div>
-                    <div className="text-xs uppercase tracking-wider text-un1t-subtle mb-1">Will stay (unlinked)</div>
-                    <ul className="text-xs space-y-0.5">
-                      {impact.keep_on_delete.map(t => (
-                        <li key={`${t.table}.${t.column}`}>
-                          {t.count} {t.label}
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="text-[11px] text-un1t-muted mt-1">
-                      These rows preserve revenue / event history but lose the contact link.
-                    </p>
-                  </div>
-                )}
-
-                {/* IMPACTCAT.1 — "Safe to delete" is an assertion, so it needs
-                    a complete count behind it. Without the !partial guard a
-                    contact with nothing in the 21 legacy tables renders the
-                    caution above AND this line, which contradict each other. */}
-                {impact.total_rows === 0 && !impact.partial && (
-                  <p className="text-xs">No dependent rows. Safe to delete.</p>
-                )}
+            {impact.keep_on_delete?.length > 0 && (
+              <div>
+                <div className="mb-1 text-sm font-semibold text-un1t-text">Will stay (unlinked)</div>
+                <ul className="space-y-0.5 text-sm">
+                  {impact.keep_on_delete.map(t => (
+                    <li key={`${t.table}.${t.column}`}>
+                      {t.count} {t.label}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-xs text-un1t-subtle">
+                  These rows preserve revenue / event history but lose the contact link.
+                </p>
               </div>
             )}
 
-            {!scrubSummary && impact && impact.block_delete?.length === 0 && (
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs text-un1t-subtle mb-1">
-                    Type <strong className="text-un1t-text">{expected}</strong> to confirm:
-                  </label>
-                  <input
-                    type="text"
-                    value={confirmName}
-                    onChange={(e) => setConfirmName(e.target.value)}
-                    disabled={deleting}
-                    className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-                  />
-                </div>
-                {deleteError && (
-                  <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2 space-y-1">
-                    <p>{deleteError}</p>
-                    {deleteBlockers.length > 0 && (
-                      <>
-                        <ul className="space-y-0.5">
-                          {deleteBlockers.map(t => (
-                            <li key={`${t.table}.${t.column}`}>
-                              {t.count} {t.label}
-                            </li>
-                          ))}
-                        </ul>
-                        <p>Nothing was deleted or redacted.</p>
-                      </>
-                    )}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={doDelete}
-                  disabled={deleting || confirmName.trim() !== expected}
-                  className="w-full inline-flex items-center justify-center gap-2 bg-red-600 text-white text-sm font-medium py-2 rounded-md hover:bg-red-500 disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                  {deleting ? 'Deleting…' : 'Permanently delete'}
-                </button>
-              </div>
+            {/* IMPACTCAT.1 — "Safe to delete" is an assertion, so it needs
+                a complete count behind it. Without the !partial guard a
+                contact with nothing in the 21 legacy tables renders the
+                caution above AND this line, which contradict each other. */}
+            {impact.total_rows === 0 && !impact.partial && (
+              <p>No dependent rows. Safe to delete.</p>
             )}
           </div>
-        </div>
-      )}
+        )}
+
+        {!scrubSummary && impact && impact.block_delete?.length === 0 && (
+          <div className="space-y-3">
+            <div>
+              <label htmlFor="delete-confirm-name" className="mb-1 block text-sm text-un1t-subtle">
+                Type <strong className="text-un1t-text">{expected}</strong> to confirm:
+              </label>
+              <input
+                id="delete-confirm-name"
+                type="text"
+                value={confirmName}
+                onChange={(e) => setConfirmName(e.target.value)}
+                disabled={deleting}
+                className={FIELD}
+              />
+            </div>
+            {deleteError && (
+              <Notice className="space-y-1" role="alert">
+                <p>{deleteError}</p>
+                {deleteBlockers.length > 0 && (
+                  <>
+                    <ul className="space-y-0.5">
+                      {deleteBlockers.map(t => (
+                        <li key={`${t.table}.${t.column}`}>
+                          {t.count} {t.label}
+                        </li>
+                      ))}
+                    </ul>
+                    <p>Nothing was deleted or redacted.</p>
+                  </>
+                )}
+              </Notice>
+            )}
+            <Button
+              type="button"
+              variant="danger"
+              icon={Trash2}
+              loading={deleting}
+              onClick={doDelete}
+              disabled={confirmName.trim() !== expected}
+              className="w-full"
+            >
+              {deleting ? 'Deleting…' : 'Permanently delete'}
+            </Button>
+          </div>
+        )}
+      </Modal>
     </>
   )
 }

@@ -8,6 +8,7 @@
 import { ArrowDown, ArrowUp, X } from 'lucide-react'
 import { HOST_LABEL, HOST_WELL, HOST_HINT, HOST_INPUT } from '@/components/host/host-ui'
 import { MAX_TIERS } from '@/lib/pricing-tiers'
+import { INPUT } from './field-classes'
 
 const blank = () => ({ id: `tier-${Math.random().toString(36).slice(2, 10)}`, name: '', price_cents: 0, capacity: null, starts_at: null, ends_at: null, min_people: null })
 
@@ -31,11 +32,12 @@ export default function PricingTiersEditor({ value, onChange, dark = false }) {
   const tiers = Array.isArray(value) ? value : []
   const input = dark
     ? HOST_INPUT
-    : 'w-full bg-un1t-bg border border-un1t-border rounded-md px-2.5 py-2 text-sm text-un1t-text'
-  const label = dark ? `${HOST_LABEL} mb-1` : 'block text-[11px] text-un1t-subtle mb-1'
+    : `${INPUT} w-full`
+  const label = dark ? `${HOST_LABEL} mb-1` : 'mb-1 block text-sm font-medium text-un1t-text'
   const ghost = dark ? 'text-host-hint hover:text-host-text' : 'text-un1t-subtle hover:text-un1t-text'
-  const card = dark ? HOST_WELL : 'rounded-md border border-un1t-border bg-un1t-surface p-3'
-  const hint = dark ? HOST_HINT : 'text-[11px] text-un1t-muted'
+  const iconBtn = dark ? `p-1.5 ${ghost}` : 'inline-flex h-11 w-11 items-center justify-center rounded-lg text-un1t-subtle hover:bg-un1t-control hover:text-un1t-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent md:h-9 md:w-9'
+  const card = dark ? HOST_WELL : 'border-b border-un1t-border bg-un1t-surface pb-4'
+  const hint = dark ? HOST_HINT : 'text-sm text-un1t-subtle'
 
   const update = (i, patch) => onChange(tiers.map((t, j) => (j === i ? { ...t, ...patch } : t)))
   const remove = (i) => onChange(tiers.filter((_, j) => j !== i))
@@ -51,8 +53,8 @@ export default function PricingTiersEditor({ value, onChange, dark = false }) {
     <div className="space-y-3">
       {tiers.map((t, i) => (
         <div key={t.id} className={card}>
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
-            <div className="col-span-2">
+          <div className={dark ? 'grid grid-cols-2 sm:grid-cols-6 gap-2 items-end' : 'grid grid-cols-1 items-end gap-3 sm:grid-cols-3'}>
+            <div className={dark ? 'col-span-2' : 'sm:col-span-2'}>
               <label htmlFor={`${t.id}-name`} className={label}>Tier {i + 1} name</label>
               <input id={`${t.id}-name`} type="text" maxLength={60} value={t.name || ''} onChange={(e) => update(i, { name: e.target.value })} placeholder="Early bird" className={input} />
             </div>
@@ -69,12 +71,12 @@ export default function PricingTiersEditor({ value, onChange, dark = false }) {
               <input id={`${t.id}-min`} type="number" min={2} max={50} step={1} value={t.min_people ?? ''} onChange={(e) => update(i, { min_people: intOrNull(e.target.value) })} placeholder="Any" className={input} />
             </div>
             <div className="flex items-center gap-1 justify-end">
-              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move tier ${i + 1} up`} className={`p-1.5 ${ghost} disabled:opacity-30`}><ArrowUp size={14} /></button>
-              <button type="button" onClick={() => move(i, 1)} disabled={i === tiers.length - 1} aria-label={`Move tier ${i + 1} down`} className={`p-1.5 ${ghost} disabled:opacity-30`}><ArrowDown size={14} /></button>
-              <button type="button" onClick={() => remove(i)} aria-label={`Remove tier ${i + 1}`} className={`p-1.5 ${ghost}`}><X size={14} /></button>
+              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move tier ${i + 1} up`} className={`${iconBtn} disabled:opacity-30`}><ArrowUp size={14} /></button>
+              <button type="button" onClick={() => move(i, 1)} disabled={i === tiers.length - 1} aria-label={`Move tier ${i + 1} down`} className={`${iconBtn} disabled:opacity-30`}><ArrowDown size={14} /></button>
+              <button type="button" onClick={() => remove(i)} aria-label={`Remove tier ${i + 1}`} className={iconBtn}><X size={14} /></button>
             </div>
           </div>
-          <div className={dark ? 'grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2' : 'grid grid-cols-2 gap-2 mt-2'}>
+          <div className={dark ? 'grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2' : 'mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2'}>
             <div>
               <label htmlFor={`${t.id}-from`} className={label}>Tier {i + 1} from</label>
               <input id={`${t.id}-from`} type="datetime-local" value={isoToLocal(t.starts_at)} onChange={(e) => update(i, { starts_at: localToIso(e.target.value) })} className={input} />
@@ -87,7 +89,7 @@ export default function PricingTiersEditor({ value, onChange, dark = false }) {
         </div>
       ))}
       {tiers.length < MAX_TIERS && (
-        <button type="button" onClick={() => onChange([...tiers, blank()])} className={`text-sm underline underline-offset-2 ${ghost}`}>
+        <button type="button" onClick={() => onChange([...tiers, blank()])} className={dark ? `text-sm underline underline-offset-2 ${ghost}` : 'inline-flex min-h-[44px] items-center rounded-lg border border-un1t-border bg-un1t-bg px-3 text-sm font-medium text-un1t-text hover:border-un1t-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent md:min-h-[36px]'}>
           + Add a tier
         </button>
       )}

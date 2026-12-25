@@ -28,27 +28,20 @@ import { MIN_RATE_SENDS } from '@/lib/list-health-trend'
 // REPORT-SOT.1 — the chip moved to its own file so this table and the
 // non-campaign panel below it render an identical reading identically.
 import ReadingChip from './ReadingChip'
+import { Stat } from '@/components/ui'
+import { FOOT_ROW, HEAD_ROW, LEAD, NotLoaded, ReportSection, ReportTable, ROW, SMALL_PRINT, SUB, TD, TH, TH_LEAD } from '@/components/marketing/report'
 
 const n = (v) => Number(v || 0).toLocaleString()
 const signed = (v) => (v > 0 ? `+${n(v)}` : v < 0 ? `-${n(Math.abs(v))}` : '0')
 
-const readingChip = (reading) => <ReadingChip reading={reading} />
-
-function Headline({ label, value, hint, tone }) {
-  const valueCls = tone === 'down' ? 'text-rose-700' : tone === 'up' ? 'text-emerald-700' : 'text-un1t-text'
-  return (
-    <div className="rounded-xl border border-un1t-border p-4">
-      <div className="text-xs uppercase tracking-wider text-un1t-subtle mb-1">{label}</div>
-      <div className={`text-2xl font-bold ${valueCls}`}>{value}</div>
-      {hint && <div className="text-xs text-un1t-subtle mt-1">{hint}</div>}
-    </div>
-  )
-}
-
-const TH = 'py-2 px-3 font-medium text-right'
-const TD = 'py-2 px-3 text-right text-un1t-text'
-
-export default function ListHealthTrend({ trend }) {
+export default function ListHealthTrend({ trend, failed = false }) {
+  if (failed) {
+    return (
+      <ReportSection title="Growth and deliverability by month">
+        <NotLoaded>The monthly figures could not be loaded.</NotLoaded>
+      </ReportSection>
+    )
+  }
   const { months, totals } = trend
   // A studio with nothing on record gets a sentence, not twelve rows of
   // zeroes. The grid always returns the current month, so "no months" and
@@ -57,10 +50,9 @@ export default function ListHealthTrend({ trend }) {
     && totals.unsub_policy === 0 && totals.excluded_bulk === 0 && totals.consent_unknown === 0
   if (!months.length || nothingRecorded) {
     return (
-      <div className="bg-un1t-surface border border-un1t-border rounded-2xl p-5">
-        <h3 className="text-sm font-semibold text-un1t-text mb-1">Growth and deliverability by month</h3>
-        <p className="text-sm text-un1t-subtle py-4">No sends or consent changes recorded at this studio yet.</p>
-      </div>
+      <ReportSection title="Growth and deliverability by month">
+        <p className="text-sm text-un1t-subtle">No sends or consent changes recorded at this studio yet.</p>
+      </ReportSection>
     )
   }
 
@@ -72,87 +64,84 @@ export default function ListHealthTrend({ trend }) {
   const hasExcluded = totals.unsub_policy > 0 || totals.excluded_bulk > 0 || totals.consent_unknown > 0
 
   return (
-    <div className="space-y-6 mb-8">
-      <div className="bg-un1t-surface border border-un1t-border rounded-2xl p-5">
-        <h3 className="text-sm font-semibold text-un1t-text mb-1">List growth</h3>
-        <p className="text-xs text-un1t-subtle mb-4">
+    <div className="space-y-8">
+      <ReportSection
+        title="List growth"
+        hint={<>
           People joining and leaving the marketing list at this studio, {windowLabel}. Leaving counts
           unsubscribes people made themselves, plus addresses that permanently failed or reported the mail as
           spam. One-off imports and automatic ClassPass exclusions are listed separately below and are not
           counted here.
-        </p>
+        </>}
+      >
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
-          <Headline
+        <div className="mb-5 grid grid-cols-1 gap-5 sm:grid-cols-3">
+          <Stat
             label="Net change"
-            value={signed(totals.net_list_change)}
+            value={totals.direction === 'growing' ? <span className="text-tone-mint-ink">{signed(totals.net_list_change)}</span> : signed(totals.net_list_change)}
             hint={`Across ${totals.months} ${totals.months === 1 ? 'month' : 'months'}`}
-            tone={totals.direction === 'shrinking' ? 'down' : totals.direction === 'growing' ? 'up' : null}
+            danger={totals.direction === 'shrinking'}
           />
-          <Headline label="Joined" value={n(totals.opt_ins)} hint="Opted in to marketing email" />
-          <Headline
+          <Stat label="Joined" value={n(totals.opt_ins)} hint="Opted in to marketing email" />
+          <Stat
             label="Left"
             value={n(totals.unsubscribes)}
             hint={`${n(totals.unsub_deliverability)} of these were failed addresses`}
           />
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
-            <caption className="sr-only">Marketing list joiners and leavers by month</caption>
+        <ReportTable caption="Marketing list joiners and leavers by month">
             <thead>
-              <tr className="border-b border-un1t-border text-left text-xs uppercase tracking-wide text-un1t-muted">
-                <th scope="col" className="py-2 pr-3 font-medium">Month</th>
+              <tr className={HEAD_ROW}>
+                <th scope="col" className={TH_LEAD}>Month</th>
                 <th scope="col" className={TH}>Joined</th>
                 <th scope="col" className={TH}>Left</th>
                 <th scope="col" className={TH}>Net</th>
-                <th scope="col" className="py-2 pl-3 font-medium w-2/5">Joined against left</th>
+                <th scope="col" className="py-2.5 pl-3 font-medium w-2/5">Joined against left</th>
               </tr>
             </thead>
             <tbody>
               {months.map((m) => (
-                <tr key={m.month} className="border-b border-un1t-border/50 align-top">
-                  <th scope="row" className="py-2 pr-3 font-normal text-left text-un1t-text whitespace-nowrap">{m.label}</th>
+                <tr key={m.month} className={ROW}>
+                  <th scope="row" className={LEAD}>{m.label}</th>
                   <td className={TD}>{n(m.opt_ins)}</td>
                   <td className={TD}>
                     {n(m.unsubscribes)}
                     {m.unsub_deliverability > 0 && (
-                      <span className="block text-[11px] text-un1t-subtle">{n(m.unsub_deliverability)} failed addresses</span>
+                      <span className={SUB}>{n(m.unsub_deliverability)} failed addresses</span>
                     )}
                   </td>
-                  <td className={`py-2 px-3 text-right font-medium ${m.net_list_change < 0 ? 'text-rose-700' : m.net_list_change > 0 ? 'text-emerald-700' : 'text-un1t-subtle'}`}>
+                  <td className={`px-3 py-2.5 text-right font-semibold ${m.net_list_change < 0 ? 'text-un1t-danger' : m.net_list_change > 0 ? 'text-tone-mint-ink' : 'text-un1t-subtle'}`}>
                     {signed(m.net_list_change)}
                   </td>
-                  <td className="py-2 pl-3">
+                  <td className="py-2.5 pl-3">
                     {/* CSS-only bars on one shared scale, so the two series are
                         comparable by eye without a chart library. */}
                     <div className="space-y-1" aria-hidden="true">
-                      <div className="h-1.5 rounded-full bg-emerald-500/70" style={{ width: `${m.opt_in_bar}%` }} />
-                      <div className="h-1.5 rounded-full bg-rose-500/70" style={{ width: `${m.unsubscribe_bar}%` }} />
+                      <div className="h-2 rounded-full bg-tone-mint-ink" style={{ width: `${m.opt_in_bar}%` }} />
+                      <div className="h-2 rounded-full bg-un1t-danger" style={{ width: `${m.unsubscribe_bar}%` }} />
                     </div>
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
-      </div>
+        </ReportTable>
+      </ReportSection>
 
       {hasExcluded && (
-        <div className="bg-un1t-surface border border-un1t-border rounded-2xl p-5">
-          <h3 className="text-sm font-semibold text-un1t-text mb-1">Recorded, but not counted as leaving</h3>
-          <p className="text-xs text-un1t-subtle mb-4">
+        <ReportSection
+          title="Recorded, but not counted as leaving"
+          hint={<>
             These consent changes are on the record and are the reason a month can look busy without anyone
             actually leaving. They are kept out of the figures above so a one-off data update does not read
             as people unsubscribing.
-          </p>
+          </>}
+        >
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-              <caption className="sr-only">Consent changes excluded from the net list change, by month</caption>
+          <ReportTable caption="Consent changes excluded from the net list change, by month">
               <thead>
-                <tr className="border-b border-un1t-border text-left text-xs uppercase tracking-wide text-un1t-muted">
-                  <th scope="col" className="py-2 pr-3 font-medium">Month</th>
+                <tr className={HEAD_ROW}>
+                  <th scope="col" className={TH_LEAD}>Month</th>
                   <th scope="col" className={TH}>ClassPass rule</th>
                   <th scope="col" className={TH}>One-off updates</th>
                   <th scope="col" className={TH}>Unclassified</th>
@@ -160,28 +149,27 @@ export default function ListHealthTrend({ trend }) {
               </thead>
               <tbody>
                 {months.map((m) => (
-                  <tr key={m.month} className="border-b border-un1t-border/50">
-                    <th scope="row" className="py-2 pr-3 font-normal text-left text-un1t-text whitespace-nowrap">{m.label}</th>
+                  <tr key={m.month} className={ROW}>
+                    <th scope="row" className={LEAD}>{m.label}</th>
                     <td className={TD}>{n(m.unsub_policy)}</td>
                     <td className={TD}>{n(m.excluded_bulk)}</td>
-                    <td className={m.consent_unknown > 0 ? 'py-2 px-3 text-right font-medium text-amber-700' : TD}>
+                    <td className={m.consent_unknown > 0 ? 'px-3 py-2.5 text-right font-semibold text-tone-apricot-ink' : TD}>
                       {n(m.consent_unknown)}
                     </td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
-                <tr className="border-t-2 border-un1t-border">
-                  <th scope="row" className="py-2 pr-3 text-left font-medium text-un1t-text">Whole period</th>
+                <tr className={FOOT_ROW}>
+                  <th scope="row" className={`${LEAD} !font-semibold`}>Whole period</th>
                   <td className={TD}>{n(totals.unsub_policy)}</td>
                   <td className={TD}>{n(totals.excluded_bulk)}</td>
                   <td className={TD}>{n(totals.consent_unknown)}</td>
                 </tr>
               </tfoot>
-            </table>
-          </div>
+          </ReportTable>
 
-          <div className="mt-4 space-y-1.5 text-[11px] leading-relaxed text-un1t-subtle">
+          <div className={SMALL_PRINT}>
             <p>
               <b className="text-un1t-text">ClassPass rule.</b> Moving a member onto ClassPass pay as you go
               switches off their marketing consent automatically. They cannot be emailed, and the
@@ -193,7 +181,7 @@ export default function ListHealthTrend({ trend }) {
               record a change to what was already true rather than someone acting on an email.
             </p>
             {totals.consent_unknown > 0 && (
-              <p className="text-amber-700">
+              <p className="text-tone-apricot-ink">
                 <b>Unclassified.</b> {n(totals.consent_unknown)} consent{' '}
                 {totals.consent_unknown === 1 ? 'change' : 'changes'} came from{' '}
                 {totals.unknown_sources.length === 1 ? 'a source' : 'sources'} nobody has categorised:{' '}
@@ -202,80 +190,78 @@ export default function ListHealthTrend({ trend }) {
               </p>
             )}
           </div>
-        </div>
+        </ReportSection>
       )}
 
-      <div className="bg-un1t-surface border border-un1t-border rounded-2xl p-5">
-        <h3 className="text-sm font-semibold text-un1t-text mb-1">Deliverability by month</h3>
-        <p className="text-xs text-un1t-subtle mb-4">
+      <ReportSection
+        title="Deliverability by month"
+        hint={<>
           All marketing email from this studio goes out on one sending domain, so bounces and spam reports
           from any campaign affect every campaign. A bounce rate over 2% is the usual warning level and over
           5% is serious; for spam reports the levels are 0.1% and 0.3%.
-        </p>
+        </>}
+      >
 
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
-            <caption className="sr-only">Campaign sends, bounce rate, open rate and spam reports by month</caption>
+        <ReportTable wide caption="Campaign sends, bounce rate, open rate and spam reports by month">
             <thead>
-              <tr className="border-b border-un1t-border text-left text-xs uppercase tracking-wide text-un1t-muted">
-                <th scope="col" className="py-2 pr-3 font-medium">Month</th>
+              <tr className={HEAD_ROW}>
+                <th scope="col" className={TH_LEAD}>Month</th>
                 <th scope="col" className={TH}>Campaigns</th>
                 <th scope="col" className={TH}>Campaign sends</th>
                 <th scope="col" className={TH}>Bounces</th>
                 <th scope="col" className={TH}>Opens</th>
                 <th scope="col" className={TH}>Spam reports</th>
-                <th scope="col" className="py-2 pl-3 font-medium">Bounce rate</th>
+                <th scope="col" className="py-2.5 pl-3 font-medium">Bounce rate</th>
               </tr>
             </thead>
             <tbody>
               {months.map((m) => (
-                <tr key={m.month} className="border-b border-un1t-border/50 align-top">
-                  <th scope="row" className="py-2 pr-3 font-normal text-left text-un1t-text whitespace-nowrap">{m.label}</th>
+                <tr key={m.month} className={ROW}>
+                  <th scope="row" className={LEAD}>{m.label}</th>
                   <td className={TD}>{n(m.campaigns)}</td>
                   <td className={TD}>{n(m.sends)}</td>
                   <td className={TD}>
                     {n(m.bounces)}
                     {m.hard_bounces > 0 && (
-                      <span className="block text-[11px] text-un1t-subtle">{n(m.hard_bounces)} permanent</span>
+                      <span className={SUB}>{n(m.hard_bounces)} permanent</span>
                     )}
                   </td>
                   <td className={TD}>
                     {n(m.opens)}
-                    <span className="block text-[11px] text-un1t-subtle">{m.open_rate_label}</span>
+                    <span className={SUB}>{m.open_rate_label}</span>
                   </td>
                   <td className={TD}>{n(m.complaints)}</td>
-                  <td className="py-2 pl-3">
+                  <td className="py-2.5 pl-3">
                     <div className="text-un1t-text">
                       {m.rates_readable && m.bounce_rate != null ? `${(m.bounce_rate * 100).toFixed(2)}%` : 'Not read'}
                     </div>
-                    <div className="mt-1">{readingChip(m.bounce_reading)}</div>
+                    <div className="mt-1"><ReadingChip reading={m.bounce_reading} /></div>
                   </td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
-              <tr className="border-t-2 border-un1t-border align-top">
-                <th scope="row" className="py-2 pr-3 text-left font-medium text-un1t-text whitespace-nowrap">Whole period</th>
+              <tr className={FOOT_ROW}>
+                <th scope="row" className={`${LEAD} !font-semibold`}>Whole period</th>
                 <td className={TD}>{n(totals.campaigns)}</td>
                 <td className={TD}>{n(totals.sends)}</td>
                 <td className={TD}>{n(totals.bounces)}</td>
                 <td className={TD}>
                   {n(totals.opens)}
-                  <span className="block text-[11px] text-un1t-subtle">{totals.open_rate_label}</span>
+                  <span className={SUB}>{totals.open_rate_label}</span>
                 </td>
                 <td className={TD}>{n(totals.complaints)}</td>
-                <td className="py-2 pl-3">
+                <td className="py-2.5 pl-3">
                   <div className="text-un1t-text">
                     {totals.rates_readable && totals.bounce_rate != null ? `${(totals.bounce_rate * 100).toFixed(2)}%` : 'Not read'}
                   </div>
-                  <div className="mt-1">{readingChip(totals.bounce_reading)}</div>
+                  <div className="mt-1"><ReadingChip reading={totals.bounce_reading} /></div>
                 </td>
               </tr>
             </tfoot>
-          </table>
-        </div>
+        </ReportTable>
 
-        <div className="mt-4 space-y-1.5 text-[11px] leading-relaxed text-un1t-subtle">
+        <div className={SMALL_PRINT}>
           <p>
             Spam reports across the whole period: {n(totals.complaints)} on {n(totals.sends)} campaign sends.{' '}
             {totals.complaint_reading.text}
@@ -298,7 +284,7 @@ export default function ListHealthTrend({ trend }) {
             breakdown below rather than in a month here.
           </p>
         </div>
-      </div>
+      </ReportSection>
     </div>
   )
 }

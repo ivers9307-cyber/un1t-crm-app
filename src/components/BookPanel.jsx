@@ -7,7 +7,10 @@
 // exact same UI. `notifyLabel` lets the host relabel the confirm toggle for
 // its context (inbox chat vs profile WhatsApp).
 import { useState, useEffect } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
+import { Button } from '@/components/ui'
+import { chipClasses } from '@/components/field-classes'
+import { FIELD, SUBHEAD, TOUCH, resultClasses } from '@/components/contact/profile-ui'
 import { classBookResultView } from '@/lib/glofox-class-book-result'
 import { un1tClassBookResultView } from '@/lib/un1t-class-book-result'
 
@@ -102,6 +105,8 @@ function BookPanel({ contactId, locationId, glofoxMemberId, eventTypes, channel,
   const [dateStr, setDateStr] = useState(null)
   const [slots, setSlots] = useState(null)
   const [slotsLoading, setSlotsLoading] = useState(false)
+  const [slotsTry, setSlotsTry] = useState(0) // bumped by Try again
+  const [slotsFailed, setSlotsFailed] = useState(false) // not the same as a full day
   const [booking, setBooking] = useState(false)
   const [result, setResult] = useState(null)
   const [dropInThread, setDropInThread] = useState(true)
@@ -156,17 +161,21 @@ function BookPanel({ contactId, locationId, glofoxMemberId, eventTypes, channel,
 
   useEffect(() => {
     setSlots(null)
+    setSlotsFailed(false)
     setResult(null)
     if (!event?.slug || !dateStr) return
     let cancelled = false
     setSlotsLoading(true)
     fetch(`/api/public/bookings/${event.slug}/slots?date=${dateStr}`)
       .then(r => r.json())
-      .then(d => { if (!cancelled) setSlots(d.success ? d.data?.slots || [] : []) },
-            () => { if (!cancelled) setSlots([]) })
+      .then(d => {
+        if (cancelled) return
+        if (d.success) setSlots(d.data?.slots || [])
+        else setSlotsFailed(true)
+      }, () => { if (!cancelled) setSlotsFailed(true) })
       .finally(() => { if (!cancelled) setSlotsLoading(false) })
     return () => { cancelled = true }
-  }, [event?.slug, dateStr])
+  }, [event?.slug, dateStr, slotsTry])
 
   // Best-effort drop into the open WA/IG thread. Returns a status
   // note for the result line; a closed WA window reports the skip
@@ -298,7 +307,7 @@ function BookPanel({ contactId, locationId, glofoxMemberId, eventTypes, channel,
 
   if (eventTypes.length === 0 && !isUn1t) {
     return (
-      <p className="text-xs text-un1t-subtle text-center py-6">
+      <p className="py-4 text-sm text-un1t-subtle">
         No active bookable events at this studio yet.
       </p>
     )
@@ -310,7 +319,8 @@ function BookPanel({ contactId, locationId, glofoxMemberId, eventTypes, channel,
       <select
         value={eventId}
         onChange={e => { setEventId(e.target.value); setDateStr(null); setResult(null) }}
-        className="w-full bg-un1t-bg border border-un1t-border rounded-lg px-2.5 py-2 text-xs focus:outline-none focus:border-un1t-muted"
+        aria-label="Session type"
+        className={FIELD}
       >
         <option value="">Choose a session type…</option>
         {eventTypes.map(et => (
@@ -321,17 +331,15 @@ function BookPanel({ contactId, locationId, glofoxMemberId, eventTypes, channel,
       {event && (
         <div className="flex flex-wrap gap-1.5">
           {days.length === 0 && (
-            <p className="text-xs text-un1t-subtle">No available days in the next two weeks.</p>
+            <p className="text-sm text-un1t-subtle">No available days in the next two weeks.</p>
           )}
           {days.map(({ d, ds }) => (
             <button
               key={ds}
+              type="button"
+              aria-pressed={dateStr === ds}
               onClick={() => setDateStr(ds)}
-              className={`text-[11px] px-2 py-1 rounded-md border transition-colors ${
-                dateStr === ds
-                  ? 'bg-un1t-text text-un1t-bg border-transparent'
-                  : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
-              }`}
+              className={chipClasses(dateStr === ds)}
             >
               {fmtDay(d)}
             </button>
@@ -341,27 +349,35 @@ function BookPanel({ contactId, locationId, glofoxMemberId, eventTypes, channel,
 
       {dateStr && (
         slotsLoading ? (
-          <p className="text-xs text-un1t-subtle">Loading slots…</p>
+          <p className="text-sm text-un1t-subtle">Loading slots…</p>
+        ) : slotsFailed ? (
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-un1t-danger">
+            Could not load the times for that day.
+            <Button type="button" variant="secondary" size="sm" onClick={() => setSlotsTry(n => n + 1)}>Try again</Button>
+          </div>
         ) : slots && slots.length === 0 ? (
-          <p className="text-xs text-un1t-subtle">No free slots that day.</p>
+          <p className="text-sm text-un1t-subtle">No free slots that day.</p>
         ) : slots && (
           <div className="grid grid-cols-3 gap-1.5">
             {slots.map(s => (
-              <button
+              <Button
                 key={s.start}
+                type="button"
+                variant="secondary"
+                size="sm"
                 disabled={booking}
                 onClick={() => book(s.start)}
-                className="text-[11px] px-2 py-1.5 rounded-md border border-un1t-border text-un1t-text hover:bg-green-600 hover:text-white hover:border-transparent transition-colors disabled:opacity-50"
+                className={`!px-1 ${TOUCH}`}
               >
                 {fmtSlot(s.start)}
-              </button>
+              </Button>
             ))}
           </div>
         )
       )}
 
       {result && (
-        <p className={`text-xs ${result.ok ? 'text-emerald-700' : 'text-red-700'}`}>
+        <p className={resultClasses(result.ok)}>
           {result.message}
         </p>
       )}
@@ -369,22 +385,22 @@ function BookPanel({ contactId, locationId, glofoxMemberId, eventTypes, channel,
 
       {/* ── Glofox classes (UIX-P3b) — grouped by day ── */}
       <div className={eventTypes.length > 0 ? 'pt-3 border-t border-un1t-border' : ''}>
-        <p className="text-[11px] font-semibold text-un1t-subtle mb-2">{isUn1t ? 'un1t.online classes, next 14 days' : 'Glofox classes — next 7 days'}</p>
+        <p className={`${SUBHEAD} mb-2`}>{isUn1t ? 'un1t.online classes, next 14 days' : 'Glofox classes — next 7 days'}</p>
 
-        {classes === null && <p className="text-xs text-un1t-subtle">Loading classes…</p>}
-        {classesError && <p className="text-xs text-red-700">{classesError}</p>}
+        {classes === null && <p className="text-sm text-un1t-subtle">Loading classes…</p>}
+        {classesError && <p className="text-sm text-un1t-danger">{classesError}</p>}
         {classes && classes.length === 0 && !classesError && (
-          <p className="text-xs text-un1t-subtle">No upcoming classes found.</p>
+          <p className="text-sm text-un1t-subtle">No upcoming classes found.</p>
         )}
 
         {!canBookClasses && classes && classes.length > 0 && (
-          <p className="text-xs text-amber-700 mb-2">
+          <p className="mb-2 text-sm text-tone-apricot-ink">
             Not linked to a Glofox member — booking is disabled for this contact.
           </p>
         )}
 
         {classes && classes.length > 0 && (
-          <div className="space-y-1.5 max-h-80 overflow-y-auto pr-0.5">
+          <div className="max-h-80 overflow-y-auto border-y border-un1t-border pr-0.5">
             {groupClassesByDay(classes).map((group, idx) => {
               const isOpen = openDays ? openDays.has(group.label) : idx === 0
               const toggle = () => {
@@ -397,29 +413,30 @@ function BookPanel({ contactId, locationId, glofoxMemberId, eventTypes, channel,
                 setOpenDays(next)
               }
               return (
-                <div key={group.label}>
+                <div key={group.label} className="border-b border-un1t-border last:border-0">
                   <button
                     type="button"
                     onClick={toggle}
-                    className="w-full flex items-center justify-between gap-2 bg-un1t-surface border border-un1t-border rounded-md px-2.5 py-1.5 hover:border-un1t-muted transition-colors"
+                    aria-expanded={isOpen}
+                    className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-md px-1 hover:bg-un1t-surface focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-un1t-accent md:min-h-[38px]"
                   >
-                    <span className="flex items-center gap-1.5 text-[11px] font-bold text-un1t-text uppercase tracking-wide">
-                      {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                    <span className="flex items-center gap-1.5 text-sm font-semibold text-un1t-text">
+                      <ChevronRight size={14} aria-hidden="true" className={`text-un1t-subtle ${isOpen ? 'rotate-90' : ''}`} />
                       {group.label}
                     </span>
-                    <span className="text-[10px] text-un1t-muted">
+                    <span className="text-sm text-un1t-subtle">
                       {group.items.length} {group.items.length === 1 ? 'class' : 'classes'}
                     </span>
                   </button>
                   {isOpen && (
-                    <div className="space-y-1.5 mt-1.5 mb-1">
+                    <div className="mb-1">
                       {group.items.map(cls => {
                         const full = cls.spots_left === 0
                         return (
-                          <div key={cls.id} className="flex items-center justify-between gap-2 border border-un1t-border rounded-lg px-2.5 py-1.5">
+                          <div key={cls.id} className="flex items-center justify-between gap-2 px-1 py-2">
                             <div className="min-w-0">
-                              <p className="text-xs font-medium truncate">{cls.name}</p>
-                              <p className="text-[10px] text-un1t-muted truncate">
+                              <p className="truncate text-sm font-medium text-un1t-text">{cls.name}</p>
+                              <p className="text-sm text-un1t-subtle">
                                 {fmtClockTime(cls.time_start_ms)}
                                 {cls.trainers?.length ? ` · ${cls.trainers[0]}` : ''}
                                 {cls.spots_left != null
@@ -428,17 +445,16 @@ function BookPanel({ contactId, locationId, glofoxMemberId, eventTypes, channel,
                                 {cls.community ? ' · Members only' : ''}
                               </p>
                             </div>
-                            <button
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
                               disabled={booking || !canBookClasses || full}
                               onClick={() => bookClass(cls)}
-                              className={`shrink-0 text-[11px] px-2.5 py-1 rounded-md transition-colors ${
-                                full
-                                  ? 'bg-un1t-border text-un1t-muted cursor-not-allowed'
-                                  : 'bg-green-600 text-white hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed'
-                              }`}
+                              className={`shrink-0 ${TOUCH}`}
                             >
                               {full ? 'Full' : 'Book'}
-                            </button>
+                            </Button>
                           </div>
                         )
                       })}
@@ -451,13 +467,14 @@ function BookPanel({ contactId, locationId, glofoxMemberId, eventTypes, channel,
         )}
 
         {classResult && (
-          <p className={`text-xs mt-2 ${classResult.ok ? 'text-emerald-700' : 'text-red-700'}`}>
+          <p className={`mt-2 ${resultClasses(classResult.ok)}`}>
             {classResult.message}
             {classResult.bookingId && (
               <button
+                type="button"
                 onClick={() => undoClassBooking(classResult.bookingId)}
                 disabled={booking}
-                className="ml-2 underline text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
+                className="ml-2 text-un1t-subtle underline hover:text-un1t-text max-md:min-h-[44px] max-md:px-2 disabled:opacity-50"
               >
                 Undo
               </button>
@@ -467,12 +484,12 @@ function BookPanel({ contactId, locationId, glofoxMemberId, eventTypes, channel,
       </div>
 
       {conversationId && (
-        <label className="flex items-center gap-2 text-[11px] text-un1t-subtle">
+        <label className="flex items-center gap-2 text-sm text-un1t-subtle max-md:min-h-[44px]">
           <input
             type="checkbox"
             checked={dropInThread}
             onChange={e => setDropInThread(e.target.checked)}
-            className="rounded border-un1t-border"
+            className="h-4 w-4 accent-un1t-accent"
           />
           {notifyLabel}
         </label>

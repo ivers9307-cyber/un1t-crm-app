@@ -10,6 +10,8 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { Button, Loading, PageHeader } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
 import ClassRosterPanel from './ClassRosterPanel'
 
 const POLL_MS = 15_000
@@ -47,37 +49,25 @@ export default function LiveRosterClient({ locationId, locationName }) {
   const roster = data?.roster || []
 
   return (
-    <main className="mx-auto max-w-3xl p-4 sm:p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wider text-un1t-subtle">Who&apos;s coming</p>
-          <h1 className="text-2xl font-bold">{locationName}</h1>
-        </div>
-        <Link href="/" className="text-sm font-medium text-un1t-subtle hover:text-un1t-text">
-          Done
-        </Link>
-      </header>
+    <main className="max-w-6xl px-4 py-5 md:px-8">
+      <PageHeader
+        title="Who&apos;s coming"
+        context={locationName}
+        action={<Button as={Link} variant="secondary" className="max-md:h-11" href="/">Done</Button>}
+      />
 
-      {error && (
-        <p className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {error}
-        </p>
-      )}
+      {error && <NoteStrip className="mb-4">{error}</NoteStrip>}
 
       {!data ? (
-        !error && <p className="mt-10 text-center text-sm text-un1t-subtle">Loading the class list…</p>
+        !error && <Loading label="Loading the class list…" />
       ) : !occurrence ? (
-        <div className="mt-10 rounded-2xl border border-dashed border-un1t-border bg-white p-10 text-center">
-          <p className="text-sm text-un1t-subtle">
-            No class on right now. The list opens 20 minutes before a class starts.
-          </p>
-        </div>
+        <p className="text-sm text-un1t-subtle">
+          No class on right now. The list opens 20 minutes before a class starts.
+        </p>
       ) : roster.length === 0 ? (
-        <div className="mt-10 rounded-2xl border border-dashed border-un1t-border bg-white p-10 text-center">
-          <p className="text-sm text-un1t-subtle">
-            Nobody is booked into {occurrence.class_name || occurrence.name || 'this class'}.
-          </p>
-        </div>
+        <p className="text-sm text-un1t-subtle">
+          Nobody is booked into {occurrence.class_name || occurrence.name || 'this class'}.
+        </p>
       ) : (
         <ClassRosterPanel roster={roster} occurrence={occurrence} showHr={false} />
       )}

@@ -18,12 +18,14 @@
 // A confirmed debt milestone, like a delivered base rise, can be withdrawn with a reason.
 import { Fragment } from 'react'
 import Link from 'next/link'
+import NoteStrip from '@/components/NoteStrip'
 import {
   PassFailForm, CleanlinessForm, CostControlForm, EventCostForm, ProfitGateForm,
   DebtOpeningForm, DebtBalanceForm, DebtMilestoneForm, BaseRiseForm, MonthFigureForm, WithdrawForm,
 } from './InputForms'
 import { inputKey, rowInputKey } from '@/lib/incentive-input-keys'
 import { planState, spanMonths } from '@/lib/incentive-periods'
+import { PlanSection } from './parts'
 import { kpiLabel, monthLabel, quarterLabel, quarterMonths } from './format'
 import { MEASURE_WORDS } from './LockPanel'
 import { entryHref } from './NeedsYou'
@@ -38,10 +40,13 @@ const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 const dayBefore = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 7)
 /** The quarter a month ('YYYY-MM') falls in. */
 const quarterOf = (ym) => `${ym.slice(0, 4)}-Q${Math.floor((Number(ym.slice(5, 7)) - 1) / 3) + 1}`
-const block = 'scroll-mt-24 space-y-2 rounded-lg target:ring-2 target:ring-un1t-accent target:ring-offset-2'
+const block = 'min-w-0 scroll-mt-24 space-y-3 rounded-xl target:ring-2 target:ring-un1t-accent target:ring-offset-2'
+
+// Two forms side by side where there is room; a line of words takes the whole row.
+const GRID = 'grid items-start gap-3 md:grid-cols-2'
 
 function Pending({ children }) {
-  return <p className="text-sm text-un1t-subtle">{children}</p>
+  return <p className="text-sm text-un1t-subtle md:col-span-2">{children}</p>
 }
 
 /**
@@ -59,17 +64,11 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today,
   const terms = version?.terms || {}
   const studioName = (id) => studios.find((s) => s.id === id)?.name || 'Studio'
 
-  const heading = (
-    <h3 id="enter-figures-heading" className="text-base font-semibold text-un1t-text">Enter figures</h3>
-  )
   if (unreadable || !Array.isArray(inputs)) {
     return (
-      <section aria-labelledby="enter-figures-heading" className="space-y-2 rounded-xl border border-un1t-border bg-white p-4">
-        {heading}
-        <p role="alert" className="text-sm text-un1t-subtle">
-          The entered figures could not be read just now, so nothing can be entered here. Reload to try again.
-        </p>
-      </section>
+      <PlanSection id="enter-figures-heading" title="Enter figures">
+        <NoteStrip>The entered figures could not be read just now, so nothing can be entered here. Reload to try again.</NoteStrip>
+      </PlanSection>
     )
   }
 
@@ -163,9 +162,9 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today,
       : quarterKinds[0]
     const quarterWords = listed.charAt(0).toUpperCase() + listed.slice(1)
     return (
-      <section key={q.key} aria-labelledby={`enter-${q.key}`} className="space-y-3 border-t border-un1t-border pt-3">
-        <h4 id={`enter-${q.key}`} className="text-sm font-semibold text-un1t-text">{qWords}</h4>
-
+      <section key={q.key} aria-labelledby={`enter-${q.key}`} className="border-t border-un1t-border pt-4">
+        <h4 id={`enter-${q.key}`} className="mb-3 text-base font-semibold text-un1t-text">{qWords}</h4>
+        <div className={GRID}>
         {months.map((m) => {
           const words = monthLabel(m)
           if (!(m < currentMonth)) {
@@ -198,7 +197,7 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today,
           !Array.isArray(q.events)
             ? (lockedQuarters.has(q.key)
               ? <Pending>Event costs for {qWords} are locked with the quarter. <Link href={lockHref(q.key)} className="underline underline-offset-2">Reopen it on the lock panel</Link> to change one.</Pending>
-              : <p role="note" className="text-sm text-amber-700"><span aria-hidden="true">⚠ </span>This quarter&apos;s events could not be read just now. Reload to try again.</p>)
+              : <NoteStrip tone="apricot" className="md:col-span-2">This quarter&apos;s events could not be read just now. Reload to try again.</NoteStrip>)
             : q.events.filter((e) => dayInSpan(e.race_date)).length === 0
               ? <Pending>No UN1T events at these studios in {qWords}{lockedQuarters.has(q.key) ? '' : ' so far'}.</Pending>
               : q.events.filter((e) => dayInSpan(e.race_date)).map((e) => (
@@ -213,6 +212,7 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today,
                 </div>
               ))
         )}
+        </div>
       </section>
     )
   }
@@ -264,15 +264,16 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today,
   }
 
   return (
-    <section aria-labelledby="enter-figures-heading" className="space-y-4 rounded-xl border border-un1t-border bg-white p-4">
-      {heading}
-      <p className="text-sm text-un1t-subtle">
+    <PlanSection id="enter-figures-heading" title="Enter figures">
+      <div className="space-y-6">
+      <p className="-mt-2 text-sm text-un1t-subtle">
         Only organisation admins see this panel. A figure already entered keeps its history: a change needs a reason.
       </p>
 
       {!ended && (terms.debt || terms.base_rise) && (
-        <section aria-labelledby="enter-plan-figures" className="space-y-3">
-          <h4 id="enter-plan-figures" className="text-sm font-semibold text-un1t-text">Plan figures</h4>
+        <section aria-labelledby="enter-plan-figures" className="border-t border-un1t-border pt-4">
+          <h4 id="enter-plan-figures" className="mb-3 text-base font-semibold text-un1t-text">Plan figures</h4>
+          <div className={GRID}>
           {terms.debt && (
             <>
               <div id={anchor('debt_opening', 'plan')} className={block}>
@@ -287,8 +288,8 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today,
                 </div>
               ))}
               {confirmedMilestones.map((n) => (
-                <div key={n} id={anchor('debt_milestone', `m${n}`)} className={`${block} rounded-lg border border-un1t-border bg-un1t-surface p-3`}>
-                  <h5 className="text-sm font-semibold text-un1t-text">Milestone {n} confirmed</h5>
+                <div key={n} id={anchor('debt_milestone', `m${n}`)} className={`${block} bg-un1t-surface p-4`}>
+                  <h5 className="text-[15px] font-semibold text-un1t-text">Milestone {n} confirmed</h5>
                   <WithdrawForm planId={plan.id} kind="debt_milestone" period={`m${n}`} what={`Milestone ${n}`} />
                 </div>
               ))}
@@ -299,15 +300,17 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today,
               <BaseRiseForm {...common} current={held.get(inputKey('base_rise', null, 'plan')) ?? null} />
             </div>
           )}
+          </div>
         </section>
       )}
 
       {allQuarters.map(quarterSection)}
 
       {earlierBlocks.size > 0 && (
-        <section aria-labelledby="enter-earlier" className="space-y-3 border-t border-un1t-border pt-3">
-          <h4 id="enter-earlier" className="text-sm font-semibold text-un1t-text">Earlier figures</h4>
-          <p className="text-sm text-un1t-subtle">Figures still due for periods not shown above.</p>
+        <section aria-labelledby="enter-earlier" className="border-t border-un1t-border pt-4">
+          <h4 id="enter-earlier" className="text-base font-semibold text-un1t-text">Earlier figures</h4>
+          <p className="mb-3 text-sm text-un1t-subtle">Figures still due for periods not shown above.</p>
+          <div className={GRID}>
           {[...earlierBlocks.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([key, list]) => (
             list[0].kind === 'month_figure'
               ? monthFigureBlock(list[0])
@@ -317,13 +320,13 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today,
                 </div>
               )
           ))}
+          </div>
         </section>
       )}
       {outstanding === null && (
-        <p role="note" className="text-sm text-amber-700">
-          <span aria-hidden="true">⚠ </span>We could not check which figures are still due just now, so figures for earlier periods and month-end counts may be missing here. Reload to try again.
-        </p>
+        <NoteStrip tone="apricot">We could not check which figures are still due just now, so figures for earlier periods and month-end counts may be missing here. Reload to try again.</NoteStrip>
       )}
-    </section>
+      </div>
+    </PlanSection>
   )
 }

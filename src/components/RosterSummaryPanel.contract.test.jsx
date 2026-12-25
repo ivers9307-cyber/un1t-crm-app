@@ -37,14 +37,14 @@ function renderPanel(props) {
 describe('RosterSummaryPanel — contract visibility', () => {
   it('contractVisible: utilisation against the contract, as before', () => {
     renderPanel({ contractVisible: true })
-    expect(screen.getByText('FTE utilisation — this week')).toBeTruthy()
+    expect(screen.getByText('FTE utilisation this week')).toBeTruthy()
     expect(screen.getByText(/35h \/ 30h/)).toBeTruthy()
     expect(screen.getByText('Over hours')).toBeTruthy()
   })
 
   it('default (hidden): hours only, heaviest first, no contract, % or status', () => {
     renderPanel()
-    expect(screen.getByText('FTE hours — this week')).toBeTruthy()
+    expect(screen.getByText('FTE hours this week')).toBeTruthy()
     expect(screen.queryByText(/\/ 30h/)).toBeNull()
     expect(screen.queryByText(/%/)).toBeNull()
     for (const label of ['Over hours', 'On target', 'Underused', 'No contract']) expect(screen.queryByText(label)).toBeNull()

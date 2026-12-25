@@ -1,17 +1,16 @@
 'use client'
 
-// MonthRoster — personal roster for /dashboard/today.
-// Replaces the two-WeekPanel block with a Week | Month toggle
-// (Month default). Month mode = calendar grid; Week mode = the
-// existing two WeekPanels (markup / styling byte-identical to
-// the originals that lived in today/page.js).
+// MonthRoster: "My roster" on /dashboard/today, as the coming weeks in a grid
+// (Upcoming) or as this week and next week in two lists (Week). Phones open on
+// Week, wider screens on Upcoming; the person's own choice then stands.
 //
 // Props:
-//   weeks        — output of buildMonthMatrix (plain objects, serialisable)
-//   monthLabel   — e.g. "June 2026"
-//   monthSummary — e.g. "17 shifts · 94h"
-//   weekPanels   — [{title, startIso, endIso, shifts}] for Week mode
-//   showLocation — boolean; show per-shift location chip when true
+//   weeks        output of buildMonthMatrix (plain objects, serialisable)
+//   monthLabel   e.g. "21 December to 7 February"
+//   monthSummary e.g. "17 shifts, 94 hours"
+//   weekPanels   [{title, startIso, endIso, shifts}] for Week
+//   todayIso     the studio's own today, which the page works out
+//   showLocation true when the person works at more than one studio
 //
 // Task 2 additions (Phase 2):
 //   • Each shift chip / row is clickable → ShiftActionMenu. Hidden for past
@@ -24,65 +23,67 @@
 // manager-only and would 403. The "(adjusted)" marker stays so a coach can
 // still see when a manager moved their hours.
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarOff, CalendarX, RefreshCw } from 'lucide-react'
-import { pickLocationColor } from '@shared/location-colors'
+import Link from 'next/link'
+import clsx from 'clsx'
+import { ChevronRight } from 'lucide-react'
 import { briefingOf } from '@shared/shift-briefing'
 import { effectiveShiftStart, effectiveShiftEnd } from '@shared/roster-month'
-import Modal from '@/components/ui/Modal'
-import Button from '@/components/ui/Button'
+import { Button, Field, Modal, Tag, buttonClasses } from '@/components/ui'
+import { Notice } from '@/components/dashboard/Report'
 import RequestTimeOffModal from './RequestTimeOffModal'
-import Link from 'next/link'
 import { canRequestTimeOff } from '@shared/time-off'
+import { formatRecordDay } from '@/lib/record-time'
 import { formatDate } from '@/lib/roster'
 import { shiftHours } from '@/lib/payroll'
 
-// ── Week-mode helpers (moved from today/page.js, byte-identical) ────────────
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-un1t-accent'
 
-// REPORTS.2 — override → block → template (shared/roster-month.js). The
-// template-only fallback showed a block's ORIGINAL template times after the
-// block had been moved; the rows carry block_start_time/block_end_time
-// (shared/dashboard-data.js fetchDashboardShifts).
+// Roster days are calendar days, so no zone moves them.
+const day = (iso, options) => formatRecordDay(iso, undefined, options) || iso
+const LONG_DAY = { weekday: 'long', day: 'numeric', month: 'long' }
+
+// REPORTS.2: override, then block, then template (shared/roster-month.js).
 function shiftTime(shift) {
   const start = (effectiveShiftStart(shift) || '').slice(0, 5)
   const end = (effectiveShiftEnd(shift) || '').slice(0, 5)
-  return `${start} – ${end}`
+  return `${start} to ${end}`
 }
 
-// ROSTER-FIX.6c — shiftHours and isoDate were local re-implementations of
-// shiftHours (@/lib/payroll) and formatDate (@/lib/roster). payroll's returns
-// UNROUNDED hours where the local one rounded to 1dp, so the rounding moves to
-// the one place that prints it (roundHours below) and the number on screen is
-// unchanged.
-function roundHours(n) { return Math.round(n * 10) / 10 }
+function hoursLabel(shift) {
+  const n = Math.round(shiftHours(shift) * 10) / 10
+  return `${n} hour${n === 1 ? '' : 's'}`
+}
 
-function buildWeek(weekStartIso, shifts) {
+function buildWeek(weekStartIso, shifts, todayIso) {
   const start = new Date(weekStartIso + 'T00:00:00')
-  const todayIso = formatDate(new Date())
   const days = []
   for (let i = 0; i < 7; i++) {
     const d = new Date(start)
     d.setDate(start.getDate() + i)
     const iso = formatDate(d)
-    const daysShifts = shifts.filter(s => s.shift_date === iso)
     days.push({
       iso,
-      label: d.toLocaleDateString(undefined, { weekday: 'short' }).toUpperCase(),
-      dayNum: d.getDate(),
       isToday: iso === todayIso,
       isPast: iso < todayIso,
-      shifts: daysShifts,
+      shifts: shifts.filter(s => s.shift_date === iso),
     })
   }
   return days
 }
 
 function rangeLabelFor(startIso, endIso) {
-  const s = new Date(startIso + 'T00:00:00')
-  const e = new Date(endIso + 'T00:00:00')
-  const fmt = d => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-  return `${fmt(s)} – ${fmt(e)}`
+  const sameMonth = startIso.slice(0, 7) === endIso.slice(0, 7)
+  const full = { day: 'numeric', month: 'long' }
+  return `${day(startIso, sameMonth ? { day: 'numeric' } : full)} to ${day(endIso, full)}`
+}
+
+const PHONE = '(max-width: 767px)'
+function watchPhone(onChange) {
+  const query = window.matchMedia?.(PHONE)
+  query?.addEventListener?.('change', onChange)
+  return () => query?.removeEventListener?.('change', onChange)
 }
 
 // ── Shift action helpers ─────────────────────────────────────────────────────
@@ -92,6 +93,22 @@ function isActionable(shift, isPast) {
   if (isPast) return false
   if (shift.status === 'swapped') return false
   return true
+}
+
+function Choice({ title, detail, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={clsx('flex w-full items-center gap-3 rounded-xl bg-un1t-control px-4 py-3 text-left text-sm text-un1t-text transition-colors hover:bg-un1t-control-hover', FOCUS)}
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-un1t-subtle">{detail}</span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+    </button>
+  )
 }
 
 // ── ShiftActionMenu — modal that provides the coach's two swap routes ───────
@@ -127,7 +144,7 @@ function ShiftActionMenu({ shift, shiftDate, onClose, onDone }) {
         setSaving(false)
         return
       }
-      setSuccess('Posted for swap — your manager will confirm it.')
+      setSuccess('Posted for swap. Your manager will confirm it.')
       setSaving(false)
       onDone?.()
     } catch {
@@ -187,7 +204,7 @@ function ShiftActionMenu({ shift, shiftDate, onClose, onDone }) {
         setSaving(false)
         return
       }
-      setSuccess('Swap request sent — your colleague can accept it, then your manager confirms.')
+      setSuccess('Swap request sent. Your colleague can accept it, then your manager confirms.')
       setSaving(false)
       onDone?.()
     } catch {
@@ -198,54 +215,28 @@ function ShiftActionMenu({ shift, shiftDate, onClose, onDone }) {
 
   // ── Shift label ────────────────────────────────────────────────────────────
   const dateLabel = shiftDate
-    ? new Date(shiftDate + 'T00:00:00').toLocaleDateString('en-IE', { weekday: 'short', day: 'numeric', month: 'short' })
+    ? day(shiftDate, LONG_DAY)
     : ''
 
   return (
-    <Modal open onClose={onClose} title={`${name}${dateLabel ? ` · ${dateLabel}` : ''}`} size="sm">
+    <Modal open onClose={onClose} title={`${name}${dateLabel ? `, ${dateLabel}` : ''}`} size="sm">
       <div className="space-y-3">
-        {/* Time display */}
         <p className="text-sm text-un1t-subtle">
-          {shiftTime(shift)}
-          {hasOverride && (
-            <span className="ml-1 text-amber-700 text-xs">(adjusted)</span>
-          )}
+          {shiftTime(shift)}{shift.locations?.name ? `, ${shift.locations.name}` : ''}
+          {hasOverride && <span className="ml-1">(adjusted)</span>}
         </p>
 
-        {/* Success banner */}
-        {success && (
-          <div className="rounded-lg bg-emerald-500/10 text-emerald-700 text-sm px-3 py-2">
-            {success}
-          </div>
-        )}
+        {success && <Notice tone="mint" role="status">{success}</Notice>}
+        {error && <Notice tone="rose" role="alert">{error}</Notice>}
 
-        {/* Error banner */}
-        {error && (
-          <div className="rounded-lg bg-red-500/10 text-red-700 text-sm px-3 py-2">{error}</div>
-        )}
-
-        {/* Action buttons — hidden once a sub-panel is open */}
+        {/* Hidden once a sub-panel is open */}
         {!panel && !success && (
-          <div className="space-y-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setPanel('swap')}
-              className="w-full text-left px-3 py-2.5 rounded-lg border border-un1t-border bg-un1t-surface hover:bg-un1t-border text-sm text-un1t-text transition-colors"
-            >
-              <span className="font-medium">Post for swap</span>
-              <span className="block text-xs text-un1t-subtle mt-0.5">Open to anyone — first to claim takes it</span>
-            </button>
-            <button
-              type="button"
-              onClick={openTargetPicker}
-              className="w-full text-left px-3 py-2.5 rounded-lg border border-un1t-border bg-un1t-surface hover:bg-un1t-border text-sm text-un1t-text transition-colors"
-            >
-              <span className="font-medium">Swap with a specific coach…</span>
-              <span className="block text-xs text-un1t-subtle mt-0.5">Send the request straight to one colleague</span>
-            </button>
-            {/* ROSTER-FIX.3 (D3) — say who owns the hours, now that the coach
+          <div className="space-y-2">
+            <Choice title="Post for swap" detail="Open to anyone. The first to claim takes it." onClick={() => setPanel('swap')} />
+            <Choice title="Swap with a specific coach" detail="Send the request straight to one colleague." onClick={openTargetPicker} />
+            {/* ROSTER-FIX.3 (D3): say who owns the hours, now that the coach
                 cannot change them here. */}
-            <p className="text-xs text-un1t-muted pt-1">
+            <p className="pt-1 text-sm text-un1t-subtle">
               Your hours are set by your manager. If you worked different hours, tell them and they will adjust the shift.
             </p>
           </div>
@@ -276,15 +267,20 @@ function ShiftActionMenu({ shift, shiftDate, onClose, onDone }) {
               Send <strong>{name}</strong> on <strong>{dateLabel}</strong> to a specific colleague.
               They can accept it, then your manager confirms.
             </p>
-            <input
-              type="text"
-              value={colleagueSearch}
-              onChange={(e) => setColleagueSearch(e.target.value)}
-              disabled={saving}
-              placeholder="Search colleagues…"
-              className="w-full rounded-lg border border-un1t-border bg-un1t-surface text-un1t-text text-sm px-3 py-2 focus:outline-none focus:ring-2 focus:ring-un1t-accent placeholder:text-un1t-muted"
-            />
-            <div className="max-h-56 overflow-y-auto rounded-lg border border-un1t-border divide-y divide-un1t-border">
+            <Field id="swap-colleague" label="Colleague">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  value={colleagueSearch}
+                  onChange={(e) => setColleagueSearch(e.target.value)}
+                  disabled={saving}
+                  placeholder="Search colleagues…"
+                  className="min-h-[44px] w-full rounded-lg border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-subtle focus:outline-none focus:ring-2 focus:ring-un1t-accent"
+                />
+              )}
+            </Field>
+            <div className="max-h-56 divide-y divide-un1t-border overflow-y-auto border-y border-un1t-border">
               {loadingColleagues ? (
                 <p className="text-sm text-un1t-subtle px-3 py-3">Loading colleagues…</p>
               ) : (() => {
@@ -305,7 +301,7 @@ function ShiftActionMenu({ shift, shiftDate, onClose, onDone }) {
                     type="button"
                     disabled={saving}
                     onClick={() => handlePostTargetedSwap(p.id)}
-                    className="w-full text-left px-3 py-2.5 text-sm text-un1t-text hover:bg-un1t-surface transition-colors disabled:opacity-50"
+                    className="min-h-[44px] w-full px-3 py-2.5 text-left text-sm text-un1t-text transition-colors hover:bg-un1t-control disabled:opacity-50"
                   >
                     {p.full_name || 'Unnamed coach'}
                   </button>
@@ -331,223 +327,141 @@ function ShiftActionMenu({ shift, shiftDate, onClose, onDone }) {
   )
 }
 
-// ── WeekPanel (moved from today/page.js, byte-identical + clickable shifts) ──
+// ── One shift, in either view ───────────────────────────────────────────────
 
-function WeekPanel({ title, startIso, endIso, shifts, showLocation, onShiftClick }) {
-  const days = buildWeek(startIso, shifts || [])
-  return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-2xl overflow-hidden">
-      <div className="px-4 pt-3 pb-2 flex items-baseline justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">{title}</span>
-        <span className="text-xs text-un1t-muted">{rangeLabelFor(startIso, endIso)}</span>
-      </div>
-      {days.map((day, idx) => {
-        const isLast = idx === days.length - 1
-        return (
-          <div
-            key={day.iso}
-            className={`flex px-4 py-2.5 ${!isLast ? 'border-b border-un1t-border' : ''} ${
-              day.isToday ? 'bg-un1t-border/30' : ''
-            }`}
-          >
-            <div className="w-14 shrink-0">
-              <div className={`text-[10px] font-semibold uppercase tracking-wider ${
-                day.isToday ? 'text-un1t-text'
-                : day.isPast ? 'text-un1t-muted'
-                : 'text-un1t-subtle'
-              }`}>
-                {day.label}
-              </div>
-              <div className={`text-base font-semibold ${
-                day.isPast ? 'text-un1t-muted' : 'text-un1t-text'
-              }`}>
-                {day.dayNum}
-              </div>
-            </div>
-            <div className="flex-1 min-w-0">
-              {day.shifts.length === 0 ? (
-                <div className={`text-sm pt-1 ${day.isPast ? 'text-un1t-muted' : 'text-un1t-subtle'}`}>
-                  Off
-                </div>
-              ) : (
-                day.shifts.map((s, i) => {
-                  const actionable = isActionable(s, day.isPast)
-                  return (
-                    <div
-                      key={s.id}
-                      className={i > 0 ? 'mt-1' : ''}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          disabled={!actionable}
-                          onClick={() => actionable && onShiftClick?.(s, day.iso)}
-                          className={`text-sm font-medium truncate text-left ${
-                            actionable
-                              ? 'cursor-pointer hover:text-blue-700 transition-colors'
-                              : 'cursor-default'
-                          } ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`}
-                        >
-                          {s.shift_templates?.name || 'Shift'}
-                        </button>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {s.status === 'swapped' && (
-                            <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-700 text-[10px] uppercase font-semibold whitespace-nowrap">
-                              Swapped
-                            </span>
-                          )}
-                          {actionable && (
-                            <span className="text-un1t-muted" aria-hidden="true" title="Tap to manage">
-                              <RefreshCw size={11} />
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <div className={`text-xs flex items-center gap-1.5 flex-wrap ${day.isPast ? 'text-un1t-muted' : 'text-un1t-subtle'}`}>
-                        <span>{shiftTime(s)} · {roundHours(shiftHours(s))}h</span>
-                        {showLocation && s.locations?.name && (() => {
-                          const c = pickLocationColor(s.locations.id || s.location_id)
-                          return (
-                            <span className={`px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wider whitespace-nowrap ${c.bg} ${c.text} ${day.isPast ? 'opacity-60' : ''}`}>
-                              {s.locations.name}
-                            </span>
-                          )
-                        })()}
-                      </div>
-                      {/* BLOCKEDIT.1 — the manager's note for the coaches on this shift. */}
-                      {!day.isPast && briefingOf(s) && (
-                        <p data-testid="shift-briefing-line" className="mt-0.5 text-xs text-un1t-text whitespace-pre-line">
-                          <span className="font-semibold">Briefing: </span>{briefingOf(s)}
-                        </p>
-                      )}
-                    </div>
-                  )
-                })
-              )}
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-// ── Toggle button ────────────────────────────────────────────────────────────
-
-// Internal mode value stays 'month' (the calendar-grid view); the label reads
-// "Upcoming" because that view now shows a rolling 7-week window, not a month.
-const MODE_LABELS = { week: 'Week', month: 'Upcoming' }
-
-function ModeToggle({ mode, onChange }) {
-  return (
-    <div className="flex items-center rounded-lg border border-un1t-border bg-un1t-surface overflow-hidden text-xs font-medium">
-      {['week', 'month'].map((m) => (
-        <button
-          key={m}
-          type="button"
-          onClick={() => onChange(m)}
-          className={`px-3 py-1 transition-colors ${
-            mode === m
-              ? 'bg-un1t-accent/10 text-un1t-text font-semibold'
-              : 'text-un1t-subtle hover:text-un1t-text'
-          }`}
-        >
-          {MODE_LABELS[m]}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-// ── Month chip — one shift entry inside a calendar cell ──────────────────────
-
-function ShiftChip({ shift, isPast, onShiftClick, cellDate }) {
-  const time = (effectiveShiftStart(shift) || '').slice(0, 5)
-  const name = shift.shift_templates?.name || 'Shift'
-  // ROSTER-FIX.1 (D1) — the amber "draft" treatment is gone: this component
-  // only ever renders the PERSONAL dashboard's shifts, and those are now
-  // published-only (shared/dashboard-data.js fetchPersonalDashboardData).
+function ShiftButton({ shift, isPast, date, onShiftClick, className, children }) {
   const actionable = isActionable(shift, isPast)
-
   return (
     <button
       type="button"
       disabled={!actionable}
-      onClick={() => actionable && onShiftClick?.(shift, cellDate)}
-      title={actionable ? `${name} — tap to manage` : undefined}
-      className={`w-full flex items-center gap-1 rounded px-1 py-0.5 text-[10px] leading-tight border-l-2 text-left border-blue-500 bg-blue-500/10 text-blue-700 ${isPast ? 'opacity-60' : ''} ${actionable ? 'cursor-pointer hover:opacity-80 transition-opacity' : 'cursor-default'}`}
+      onClick={() => actionable && onShiftClick?.(shift, date)}
+      title={actionable ? `${shift.shift_templates?.name || 'Shift'}: open to swap it` : undefined}
+      className={clsx(
+        'block w-full rounded-lg text-left',
+        isPast ? 'bg-un1t-control text-un1t-subtle' : 'bg-tone-mint text-tone-mint-ink',
+        actionable ? 'transition hover:brightness-95' : 'cursor-default',
+        FOCUS,
+        className,
+      )}
     >
-      <span className="font-semibold whitespace-nowrap">{time}</span>
-      <span className="truncate">{name}</span>
+      {children}
     </button>
   )
 }
 
-// ── Calendar cell ────────────────────────────────────────────────────────────
+// ── Week: one list per week ─────────────────────────────────────────────────
 
-// showLocation is not rendered inside month chips (too small) but kept
-// for API consistency with WeekPanel.
-function CalCell({ day, showLocation: _showLocation, onShiftClick }) {
-  const extra = day.shifts.length > 2 ? day.shifts.length - 2 : 0
-  const visible = day.shifts.slice(0, 2)
-
+function WeekPanel({ title, startIso, endIso, shifts, showLocation, todayIso, onShiftClick }) {
+  const days = buildWeek(startIso, shifts || [], todayIso)
   return (
-    <div className={`min-h-[72px] p-1 border-b border-r border-un1t-border flex flex-col gap-0.5 ${
-      day.inMonth ? '' : 'bg-un1t-surface'
-    }`}>
-      {/* Date number */}
-      <div className="flex items-center justify-end mb-0.5">
-        <span className={`text-[11px] font-semibold w-5 h-5 flex items-center justify-center rounded-full ${
-          day.isToday
-            ? 'bg-blue-600 text-white'
-            : day.inMonth
-              ? day.isPast ? 'text-un1t-muted' : 'text-un1t-text'
-              : 'text-un1t-muted opacity-40'
-        }`}>
-          {day.dayNum}
-        </span>
+    <section>
+      <div className="flex items-baseline justify-between gap-3 border-b border-un1t-border pb-2">
+        <h3 className="text-sm font-bold text-un1t-text green:text-[15px]">{title}</h3>
+        <span className="text-sm text-un1t-subtle">{rangeLabelFor(startIso, endIso)}</span>
       </div>
+      <ul className="divide-y divide-un1t-border">
+        {days.map((d) => (
+          <li key={d.iso} className="flex min-h-[59px] items-center gap-3 py-1">
+            <span className={clsx('w-[60px] shrink-0 text-sm font-semibold', d.isToday ? 'text-un1t-accent' : d.isPast ? 'text-un1t-subtle' : 'text-un1t-text')}>
+              {day(d.iso, { weekday: 'short' })} {day(d.iso, { day: 'numeric' })}
+              {d.isToday && <span className="sr-only"> (today)</span>}
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              {d.shifts.length === 0 ? (
+                <span className="text-sm text-un1t-subtle">No shift</span>
+              ) : d.shifts.map((s) => (
+                <ShiftButton key={s.id} shift={s} isPast={d.isPast} date={d.iso} onShiftClick={onShiftClick} className="px-3 py-1.5 text-sm">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="font-bold tabular-nums">{shiftTime(s)}</span>
+                    {s.status === 'swapped' && <Tag tone="plum">Swapped</Tag>}
+                  </span>
+                  <span className="block break-words">
+                    {[s.shift_templates?.name || 'Shift', showLocation && s.locations?.name, hoursLabel(s)].filter(Boolean).join(', ')}
+                  </span>
+                  {/* BLOCKEDIT.1: the manager's note for the coaches on this shift. */}
+                  {!d.isPast && briefingOf(s) && (
+                    <span data-testid="shift-briefing-line" className="mt-1 block whitespace-pre-line">
+                      <span className="font-semibold">Briefing: </span>{briefingOf(s)}
+                    </span>
+                  )}
+                </ShiftButton>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
-      {/* Shift chips */}
-      {visible.map((s) => (
-        <ShiftChip
-          key={s.id}
-          shift={s}
-          isPast={day.isPast}
-          onShiftClick={onShiftClick}
-          cellDate={day.iso}
-        />
+// ── Upcoming: the coming weeks as a grid ────────────────────────────────────
+
+function CalCell({ day: d, onShiftClick }) {
+  const extra = d.shifts.length > 2 ? d.shifts.length - 2 : 0
+  const number = d.dayNum === 1 ? day(d.iso, { day: 'numeric', month: 'short' }) : d.dayNum
+  return (
+    <div className={clsx('flex min-h-[80px] min-w-0 flex-col gap-1 px-1 pb-1.5 pt-1', d.isToday && 'bg-un1t-selected')}>
+      <span
+        className={clsx(
+          'flex h-[26px] min-w-[26px] items-center justify-center self-start whitespace-nowrap rounded-full px-1 text-sm font-semibold tabular-nums',
+          d.isToday ? 'bg-un1t-accent text-white' : d.isPast || !d.inMonth ? 'text-un1t-subtle' : 'text-un1t-text',
+        )}
+      >
+        {number}
+        {d.isToday && <span className="sr-only"> (today)</span>}
+      </span>
+      {d.shifts.slice(0, 2).map((s) => (
+        <ShiftButton key={s.id} shift={s} isPast={d.isPast} date={d.iso} onShiftClick={onShiftClick} className="min-h-[44px] px-2 py-1 text-xs">
+          <span className="block font-bold tabular-nums">{(effectiveShiftStart(s) || '').slice(0, 5)}</span>
+          <span className="block truncate">{s.shift_templates?.name || 'Shift'}</span>
+        </ShiftButton>
       ))}
-      {extra > 0 && (
-        <div className="text-[10px] text-un1t-muted pl-1">+{extra} more</div>
-      )}
+      {extra > 0 && <span className="pl-2 text-xs text-un1t-subtle">+{extra} more</span>}
     </div>
   )
 }
 
-// ── Month grid ───────────────────────────────────────────────────────────────
-
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-function MonthGrid({ weeks, showLocation, onShiftClick }) {
+function MonthGrid({ weeks, onShiftClick }) {
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-2xl overflow-hidden">
-      {/* Weekday header row */}
-      <div className="grid grid-cols-7 border-b border-un1t-border">
-        {WEEKDAY_LABELS.map((label) => (
-          <div key={label} className="py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-un1t-subtle border-r border-un1t-border last:border-r-0">
-            {label}
+    <div className="overflow-x-auto">
+      <div className="min-w-[700px] divide-y divide-un1t-border border-b border-un1t-border">
+        <div className="grid grid-cols-7">
+          {WEEKDAY_LABELS.map((label) => (
+            <div key={label} className="px-2 pb-2 text-sm text-un1t-subtle">{label}</div>
+          ))}
+        </div>
+        {weeks.map((week, wi) => (
+          <div key={wi} className="grid grid-cols-7">
+            {week.map((d) => <CalCell key={d.iso} day={d} onShiftClick={onShiftClick} />)}
           </div>
         ))}
       </div>
+    </div>
+  )
+}
 
-      {/* Calendar rows */}
-      {weeks.map((week, wi) => (
-        <div key={wi} className="grid grid-cols-7">
-          {week.map((day) => (
-            <CalCell key={day.iso} day={day} showLocation={showLocation} onShiftClick={onShiftClick} />
-          ))}
-        </div>
+const MODES = [['week', 'Week'], ['month', 'Upcoming']]
+
+function ModeToggle({ mode, onChange }) {
+  return (
+    <div role="group" aria-label="Roster view" className="flex rounded-lg bg-un1t-control p-[3px] green:rounded-[12px]">
+      {MODES.map(([key, label]) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={mode === key}
+          onClick={() => onChange(key)}
+          className={clsx(
+            'min-h-[44px] rounded-md px-3.5 text-sm font-semibold transition-colors md:min-h-[36px] green:rounded-[10px]',
+            FOCUS,
+            mode === key ? 'bg-un1t-bg text-un1t-text shadow-sm' : 'text-un1t-subtle hover:text-un1t-text',
+          )}
+        >
+          {label}
+        </button>
       ))}
     </div>
   )
@@ -555,8 +469,13 @@ function MonthGrid({ weeks, showLocation, onShiftClick }) {
 
 // ── Main export ──────────────────────────────────────────────────────────────
 
-export default function MonthRoster({ weeks, monthLabel, monthSummary, weekPanels, showLocation, employmentType }) {
-  const [mode, setMode] = useState('month')
+export default function MonthRoster({ weeks, monthLabel, monthSummary, weekPanels, todayIso, showLocation, employmentType }) {
+  const [picked, setPicked] = useState(null)
+  // null while the server draws the page: the width is not known yet, so both
+  // views are drawn and the stylesheet shows the right one.
+  const phone = useSyncExternalStore(watchPhone, () => Boolean(window.matchMedia?.(PHONE).matches), () => null)
+  const mode = picked || (phone == null ? null : phone ? 'week' : 'month')
+  const today = todayIso || formatDate(new Date())
   const router = useRouter()
 
   // Shift action menu state
@@ -586,73 +505,61 @@ export default function MonthRoster({ weeks, monthLabel, monthSummary, weekPanel
   }
 
   return (
-    <div>
-      {/* Header row: title + label + toggle + summary + time-off button */}
-      <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <h2 className="text-sm font-semibold text-un1t-text">My roster</h2>
+    <section>
+      {/* On a phone the time off button goes under the roster, full width. */}
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base font-bold text-un1t-text green:text-lg">My roster</h2>
           {mode === 'month' && (
-            <span className="text-sm text-un1t-subtle">{monthLabel}</span>
+            <p className="text-sm text-un1t-subtle">{[monthLabel, monthSummary].filter(Boolean).join(', ')}</p>
           )}
+          {mode === 'week' && <p className="text-sm text-un1t-subtle max-md:hidden">This week and next week</p>}
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          {mode === 'month' && monthSummary && (
-            <span className="text-xs text-un1t-muted">{monthSummary}</span>
-          )}
-          <ModeToggle mode={mode} onChange={setMode} />
-          {canRequestTimeOff(employmentType) ? (
-            <button
-              type="button"
-              onClick={() => { setTimeOffSuccess(false); setTimeOffOpen(true) }}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-un1t-border bg-un1t-surface text-xs text-un1t-subtle hover:text-un1t-text hover:bg-un1t-border transition-colors"
-            >
-              <CalendarOff size={13} aria-hidden="true" />
-              Request time off
-            </button>
-          ) : (
-            // AVAIL.3 — contractors have no leave types; "unavailable" is My availability.
-            <Link
-              href="/schedule/availability"
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-un1t-border bg-un1t-surface text-xs text-un1t-subtle hover:text-un1t-text hover:bg-un1t-border transition-colors"
-            >
-              <CalendarX size={13} aria-hidden="true" />
-              My availability
-            </Link>
-          )}
+        <ModeToggle mode={mode} onChange={setPicked} />
+        {canRequestTimeOff(employmentType) ? (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => { setTimeOffSuccess(false); setTimeOffOpen(true) }}
+            className="max-md:order-2 max-md:min-h-[44px] max-md:w-full"
+          >
+            Request time off
+          </Button>
+        ) : (
+          // AVAIL.3: contractors have no leave types; "unavailable" is My availability.
+          <Link href="/schedule/availability" className={buttonClasses({ variant: 'secondary', className: 'max-md:order-2 max-md:min-h-[44px] max-md:w-full' })}>
+            My availability
+          </Link>
+        )}
 
+        <div className="w-full space-y-4 max-md:order-1">
+          {timeOffSuccess && (
+            <Notice tone="mint" role="status">Time-off request submitted. Your manager will review it.</Notice>
+          )}
+          {mode !== 'week' && (
+            <div className={mode == null ? 'max-md:hidden' : undefined}>
+              <MonthGrid weeks={weeks} onShiftClick={handleShiftClick} />
+            </div>
+          )}
+          {mode !== 'month' && (
+            <div className={clsx('grid gap-x-8 gap-y-6 md:grid-cols-2', mode == null && 'md:hidden')}>
+              {(weekPanels || []).map((panel) => (
+                <WeekPanel
+                  key={panel.title}
+                  title={panel.title}
+                  startIso={panel.startIso}
+                  endIso={panel.endIso}
+                  shifts={panel.shifts}
+                  showLocation={showLocation}
+                  todayIso={today}
+                  onShiftClick={handleShiftClick}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Time-off success notice */}
-      {timeOffSuccess && (
-        <div className="mb-3 rounded-lg bg-emerald-500/10 text-emerald-700 text-sm px-3 py-2">
-          Time-off request submitted — your manager will review it.
-        </div>
-      )}
-
-      {/* Month mode: calendar grid */}
-      {mode === 'month' && (
-        <MonthGrid weeks={weeks} showLocation={showLocation} onShiftClick={handleShiftClick} />
-      )}
-
-      {/* Week mode: two WeekPanels side-by-side on md+ */}
-      {mode === 'week' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {(weekPanels || []).map((panel) => (
-            <WeekPanel
-              key={panel.title}
-              title={panel.title}
-              startIso={panel.startIso}
-              endIso={panel.endIso}
-              shifts={panel.shifts}
-              showLocation={showLocation}
-              onShiftClick={handleShiftClick}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Shift action menu */}
       {activeShift && (
         <ShiftActionMenu
           shift={activeShift.shift}
@@ -662,13 +569,12 @@ export default function MonthRoster({ weeks, monthLabel, monthSummary, weekPanel
         />
       )}
 
-      {/* Request time off modal */}
       <RequestTimeOffModal
         open={timeOffOpen}
         onClose={() => setTimeOffOpen(false)}
         onSuccess={handleTimeOffSuccess}
         employmentType={employmentType}
       />
-    </div>
+    </section>
   )
 }

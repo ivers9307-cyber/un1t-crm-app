@@ -79,7 +79,7 @@ describe('AgentRequestsClient undo', () => {
     fireEvent.click(row('f1').getByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(row('f1').getByRole('button', { name: CLEAR })).toBeTruthy())
     expect(row('f1').queryByText('Cleared, customer not told')).toBeNull()
-    expect(screen.getByText(/Failed . fix/)).toBeTruthy()
+    expect(screen.getByText(/Failed: fix/)).toBeTruthy()
   })
 
   it('a 409 shows the route\'s reason and removes the button', async () => {

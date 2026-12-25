@@ -9,9 +9,11 @@
 // page watching a test run move through the flow), plus a manual Refresh.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import {
-  BarChart3, Users, CheckCircle2, LogOut, PauseCircle, RefreshCw, Clock, UserPlus, Play,
-} from 'lucide-react'
+import { LogOut, Play, RefreshCw } from 'lucide-react'
+import { Button, Loading, Stat, Tag } from '@/components/ui'
+import { useAsk } from '@/components/use-ask'
+import NoteStrip from '@/components/NoteStrip'
+import { FRAME, SECTION, SECTION_TITLE } from '@/components/sequences/parts'
 import { describeNode } from '@/lib/sequences/graph'
 import { describeNextStep } from '@/lib/sequences/run-history'
 import AutomationOutcomes from './AutomationOutcomes'
@@ -37,7 +39,7 @@ const SOURCE_LABELS = {
   anniversary: 'Anniversary',
   inactivity: 'Inactivity',
 }
-const sourceLabel = (s) => SOURCE_LABELS[s] || (s ? s.replace(/_/g, ' ') : '—')
+const sourceLabel = (s) => SOURCE_LABELS[s] || (s ? s.replace(/_/g, ' ') : 'Unknown start')
 
 // Friendly labels for sequence_enrollments.exit_reason (why they left).
 // The /stats route groups by this column and it is FREE TEXT, so the map
@@ -56,28 +58,17 @@ const EXIT_REASON_LABELS = {
 export const exitReasonLabel = (r) =>
   EXIT_REASON_LABELS[r] || (r ? r.replace(/_/g, ' ') : 'Unspecified')
 
-// Light-theme status ramps (-700 text per the palette convention).
-const STATUS_CHIP = {
-  active: 'bg-blue-500/15 text-blue-700',
-  completed: 'bg-emerald-500/15 text-emerald-700',
-  exited: 'bg-gray-500/15 text-gray-600',
-  paused: 'bg-amber-500/15 text-amber-700',
+// Where one person's run stands, in words.
+const RUN_STATE = {
+  active: ['Active', 'mint'],
+  completed: ['Completed', 'neutral'],
+  exited: ['Exited', 'neutral'],
+  paused: ['Paused', 'apricot'],
 }
 
 function fmtWhen(v) {
   if (!v) return ''
   return new Date(v).toLocaleString('en-IE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-}
-
-function Stat({ icon: Icon, label, value, tone = 'text-un1t-subtle' }) {
-  return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-xl px-4 py-3">
-      <div className="flex items-center gap-2 text-xs text-un1t-subtle mb-1">
-        <Icon size={14} className={tone} /> {label}
-      </div>
-      <p className="text-2xl font-bold text-un1t-text leading-none">{value}</p>
-    </div>
-  )
 }
 
 // What an active enrolment is doing right now. The runner ticks every 5
@@ -87,13 +78,12 @@ function NextStepNote({ run }) {
   const d = describeNextStep(run.next_step_at, Date.now())
   if (!d) return null
   return (
-    <span className="inline-flex items-center gap-1 text-xs text-un1t-subtle">
-      <Clock size={11} />
+    <span className="text-sm text-un1t-subtle">
       {d.overdue
-        ? 'next step due now — runs on the next tick (≤5 min)'
+        ? 'Next step due now. It runs within 5 minutes'
         : d.minutes < 60
-          ? `next step in ~${d.minutes} min`
-          : `next step ${fmtWhen(run.next_step_at)}`}
+          ? `Next step in ~${d.minutes} min`
+          : `Next step ${fmtWhen(run.next_step_at)}`}
     </span>
   )
 }
@@ -106,6 +96,8 @@ export default function AutomationPerformance({ sequenceId, steps = [], canManag
   // are no good numbers yet; a failed refresh keeps the last good ones.
   const [statsFailed, setStatsFailed] = useState(false)
   const [runs, setRuns] = useState(null)
+  // The last /runs answer failed: said, never "no one has enrolled yet".
+  const [runsFailed, setRunsFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [hidden, setHidden] = useState(false)
@@ -115,6 +107,7 @@ export default function AutomationPerformance({ sequenceId, steps = [], canManag
   const [exitError, setExitError] = useState(null)
   const [exitNote, setExitNote] = useState(null)
   const aliveRef = useRef(true)
+  const [ask, askDialog] = useAsk()
 
   const load = useCallback(async (isRefresh) => {
     if (isRefresh) setRefreshing(true)
@@ -139,9 +132,10 @@ export default function AutomationPerformance({ sequenceId, steps = [], canManag
         setStatsFailed(true)
       }
       if (r?.success) setRuns(r.data?.runs || [])
+      setRunsFailed(!r?.success)
     } catch {
       /* network error — keep whatever we have */
-      if (aliveRef.current) setStatsFailed(true)
+      if (aliveRef.current) { setStatsFailed(true); setRunsFailed(true) }
     } finally {
       if (aliveRef.current) { setLoading(false); setRefreshing(false) }
     }
@@ -160,7 +154,7 @@ export default function AutomationPerformance({ sequenceId, steps = [], canManag
         setResumeError(j?.error || 'Resume failed')
       }
     } catch {
-      if (aliveRef.current) setResumeError('Resume failed — network error')
+      if (aliveRef.current) setResumeError('Resume failed: network error')
     } finally {
       if (aliveRef.current) setResumingId(null)
       await load(true)
@@ -173,11 +167,14 @@ export default function AutomationPerformance({ sequenceId, steps = [], canManag
   // status IN ('active','paused'): a 409 means someone (or the scheduler)
   // got there first, which is a fact to state plainly, not an error.
   const exitRun = useCallback(async (run) => {
-    const confirmed = typeof window === 'undefined' || window.confirm(
-      `Exit ${run.contact_name} from this automation?\n\n`
-      + 'They stop receiving its steps and there is no undo — putting them back means enrolling them again. '
-      + 'A step already handed to the email or WhatsApp provider may still arrive.',
-    )
+    const confirmed = await ask({
+      title: `Exit ${run.contact_name} from this automation?`,
+      body: 'They stop receiving its steps and there is no undo: putting them back means enrolling them again. '
+        + 'A step already handed to the email or WhatsApp provider may still arrive.',
+      confirmLabel: `Exit ${run.contact_name}`,
+      cancelLabel: 'Keep them in',
+      danger: true,
+    })
     if (!confirmed) return
     setExitingId(run.id)
     setExitError(null)
@@ -189,12 +186,12 @@ export default function AutomationPerformance({ sequenceId, steps = [], canManag
       if (res.status === 409) setExitNote(j?.error || 'They had already left this sequence.')
       else if (!res.ok) setExitError(j?.error || 'Exit failed')
     } catch {
-      if (aliveRef.current) setExitError('Exit failed — network error')
+      if (aliveRef.current) setExitError('Exit failed: network error')
     } finally {
       if (aliveRef.current) setExitingId(null)
       await load(true)
     }
-  }, [sequenceId, load])
+  }, [sequenceId, load, ask])
 
   useEffect(() => {
     aliveRef.current = true
@@ -214,166 +211,126 @@ export default function AutomationPerformance({ sequenceId, steps = [], canManag
   const perStep = stats?.per_step || {}
 
   return (
-    <section className="mt-10 max-w-6xl mx-auto px-4 pb-10">
-      <div className="flex items-center justify-between mb-1">
-        <h2 className="text-lg font-semibold text-un1t-text flex items-center gap-2">
-          <BarChart3 size={18} className="text-un1t-subtle" /> Performance
-        </h2>
-        <button
-          type="button"
-          onClick={() => load(true)}
-          disabled={refreshing}
-          className="flex items-center gap-1.5 text-xs text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
-        >
-          <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} /> Refresh
-        </button>
+    <section className="mt-8 max-w-7xl px-4 pb-10 md:px-8" aria-labelledby="flow-performance">
+      <div className={FRAME}>
+        <div className={`${SECTION} flex flex-wrap items-center justify-between gap-x-6 gap-y-3`}>
+          <div className="min-w-0 flex-[1_1_240px]">
+            <h2 id="flow-performance" className={SECTION_TITLE}>Performance</h2>
+            <p className="text-sm text-un1t-subtle">Who&apos;s in this automation and where they are. Refreshes by itself every 30 seconds.</p>
+          </div>
+          <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => load(true)} disabled={refreshing} className="max-md:h-11">Refresh</Button>
+        </div>
+
+        {loading ? <div className={SECTION}><Loading /></div> : (
+          <div className={`${SECTION} space-y-8`}>
+            {/* SEQCOUNTERS.1 — an unknown number is said, never shown as 0. */}
+            {!stats && statsFailed && <NoteStrip>Couldn&apos;t load this automation&apos;s results. Reload to try again.</NoteStrip>}
+            {stats && stats.enrolments == null && <NoteStrip>Enrolment counts couldn&apos;t load. Reload to try again.</NoteStrip>}
+
+            {en && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-5">
+                  <Stat label="Enrolled (all time)" value={en.total} />
+                  <Stat label="Active now" value={en.active} />
+                  <Stat label="Completed" value={en.completed} />
+                  <Stat label="Exited" value={en.exited} />
+                  {en.paused > 0 && <Stat label="Paused (errors)" value={en.paused} danger />}
+                </div>
+                {Object.keys(exitReasons).length > 0 && (
+                  <p className="text-sm text-un1t-subtle">
+                    Exits: {Object.entries(exitReasons).map(([r, n]) => `${exitReasonLabel(r)} (${n})`).join(' · ')}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* SEQOUTCOME.1 — bookings and purchases after a click, with a control. */}
+            <AutomationOutcomes sequenceId={sequenceId} />
+
+            {/* Enrolled contacts: the per-person run log */}
+            <div className="space-y-2">
+              <h3 className="text-base font-semibold text-un1t-text">Enrolled contacts</h3>
+              {resumeError && <NoteStrip>{resumeError}</NoteStrip>}
+              {exitError && <NoteStrip>{exitError}</NoteStrip>}
+              {/* A 409 is not a failure — the CAS simply lost. Say so plainly. */}
+              {exitNote && <p role="status" className="rounded-lg bg-un1t-control p-3 text-sm text-un1t-text">{exitNote}</p>}
+              {runsFailed && (
+                // Only one alert when the results failed as a whole.
+                <p className="text-sm text-tone-rose-ink">
+                  {runs ? 'The list could not be refreshed, so it may be out of date.' : 'The people in this automation could not be loaded.'} Press Refresh to try again.
+                </p>
+              )}
+              {runs?.length === 0 && (
+                <p className="text-sm text-un1t-subtle">No one has enrolled yet. Contacts appear here the moment the trigger fires.</p>
+              )}
+              {runs?.length > 0 && (
+                <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+                  {runs.map((r) => (
+                    <RunRow key={r.id} run={r} canManage={canManageEnrolments} resuming={resumingId === r.id} exiting={exitingId === r.id} onResume={resume} onExit={exitRun} />
+                  ))}
+                </ul>
+              )}
+              {runs?.length >= 50 && <p className="text-sm text-un1t-subtle">Showing the 50 most recent.</p>}
+            </div>
+
+            {/* Per-step results */}
+            {Object.keys(perStep).length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-base font-semibold text-un1t-text">Per-step results</h3>
+                <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+                  {Object.entries(perStep).map(([stepId, m]) => {
+                    const st = stepById.get(stepId)
+                    const label = st ? describeNode({ type: st.step_type, config: st.config }).summary : 'Step'
+                    const isEmail = st?.step_type === 'email'
+                    return (
+                      <li key={stepId} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-0.5 py-2.5 text-sm">
+                        <span className="min-w-0 break-words font-medium text-un1t-text">{label}</span>
+                        <span className="tabular-nums text-un1t-subtle">
+                          {m.sent} sent{isEmail ? ` · ${m.opened} opened · ${m.clicked} clicked` : ''}
+                          {m.failed > 0 ? ` · ${m.failed} failed` : ''}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
       </div>
-      <p className="text-xs text-un1t-subtle mb-4">
-        Who&apos;s in this automation and where they are — refreshes automatically every 30 seconds.
-      </p>
-
-      {loading && <p className="text-sm text-un1t-subtle">Loading&hellip;</p>}
-
-      {/* SEQCOUNTERS.1 — an unknown number is said, never shown as 0. */}
-      {!loading && !stats && statsFailed && (
-        <p role="alert" className="text-xs bg-amber-500/10 text-amber-700 rounded-lg px-3 py-2 mb-6">
-          Couldn&apos;t load this automation&apos;s results. Reload to try again.
-        </p>
-      )}
-      {!loading && stats && stats.enrolments == null && (
-        <p role="alert" className="text-xs bg-amber-500/10 text-amber-700 rounded-lg px-3 py-2 mb-6">
-          Enrolment counts couldn&apos;t load. Reload to try again.
-        </p>
-      )}
-
-      {!loading && en && (
-        <>
-          {/* Funnel */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-            <Stat icon={Users} label="Enrolled (all time)" value={en.total} />
-            <Stat icon={Users} label="Active now" value={en.active} tone="text-blue-600" />
-            <Stat icon={CheckCircle2} label="Completed" value={en.completed} tone="text-emerald-600" />
-            <Stat icon={LogOut} label="Exited" value={en.exited} tone="text-un1t-subtle" />
-            {en.paused > 0 && <Stat icon={PauseCircle} label="Paused (errors)" value={en.paused} tone="text-amber-600" />}
-          </div>
-
-          {Object.keys(exitReasons).length > 0 && (
-            <p className="text-xs text-un1t-subtle mb-6">
-              Exits: {Object.entries(exitReasons).map(([r, n]) => `${exitReasonLabel(r)} (${n})`).join(' · ')}
-            </p>
-          )}
-        </>
-      )}
-
-      {/* SEQOUTCOME.1 — bookings and purchases after a click, with a control. */}
-      {!loading && <AutomationOutcomes sequenceId={sequenceId} />}
-
-      {/* Enrolled contacts — the per-person run log */}
-      {!loading && (
-        <div className="mb-6">
-          <h3 className="text-sm font-semibold text-un1t-text mb-2 flex items-center gap-1.5">
-            <UserPlus size={14} className="text-un1t-subtle" /> Enrolled contacts
-          </h3>
-          {resumeError && (
-            <p className="text-xs text-red-700 bg-red-500/10 rounded-lg px-3 py-2 mb-2">{resumeError}</p>
-          )}
-          {exitError && (
-            <p className="text-xs text-red-700 bg-red-500/10 rounded-lg px-3 py-2 mb-2">{exitError}</p>
-          )}
-          {/* A 409 is not a failure — the CAS simply lost. Say so plainly. */}
-          {exitNote && (
-            <p className="text-xs text-un1t-subtle bg-un1t-border/30 rounded-lg px-3 py-2 mb-2">{exitNote}</p>
-          )}
-          {(!runs || runs.length === 0) ? (
-            <div className="bg-un1t-surface border border-un1t-border rounded-xl px-4 py-6 text-center">
-              <p className="text-sm text-un1t-subtle">
-                No one has enrolled yet — contacts appear here the moment the trigger fires.
-              </p>
-            </div>
-          ) : (
-            <div className="bg-un1t-surface border border-un1t-border rounded-xl divide-y divide-un1t-border">
-              {runs.map((r) => (
-                <div key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    {r.contact_id ? (
-                      <Link href={`/contacts/${r.contact_id}`} className="text-sm font-medium text-un1t-text hover:underline truncate inline-block max-w-full align-bottom">
-                        {r.contact_name}
-                      </Link>
-                    ) : (
-                      <p className="text-sm font-medium text-un1t-text truncate">{r.contact_name}</p>
-                    )}
-                    <p className="text-xs text-un1t-subtle truncate">
-                      {sourceLabel(r.source_type)} · enrolled {fmtWhen(r.enrolled_at)}
-                    </p>
-                  </div>
-                  <div className="flex flex-col items-end gap-0.5 text-right shrink-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-un1t-subtle">
-                        {r.state === 'active' ? r.stepLabel : r.outcome}
-                      </span>
-                      <span className={`text-[11px] px-2 py-0.5 rounded-full ${STATUS_CHIP[r.state] || 'bg-gray-500/15 text-gray-600'}`}>
-                        {r.state}
-                      </span>
-                    </div>
-                    <NextStepNote run={r} />
-                    {r.state === 'paused' && r.outcome?.startsWith('Paused:') && (
-                      <span className="text-xs text-amber-700 max-w-xs truncate" title={r.outcome}>{r.outcome}</span>
-                    )}
-                    <div className="flex items-center gap-1.5">
-                      {canManageEnrolments && r.state === 'paused' && (
-                        <button
-                          type="button"
-                          onClick={() => resume(r.id)}
-                          disabled={resumingId === r.id}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 disabled:opacity-50"
-                        >
-                          <Play size={10} /> {resumingId === r.id ? 'Resuming…' : 'Resume'}
-                        </button>
-                      )}
-                      {/* SEQGAPS.1 — only a live enrolment can be exited; the
-                          route CAS-es on the same two statuses. */}
-                      {canManageEnrolments && (r.state === 'active' || r.state === 'paused') && (
-                        <button
-                          type="button"
-                          onClick={() => exitRun(r)}
-                          disabled={exitingId === r.id}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 disabled:opacity-50"
-                        >
-                          <LogOut size={10} /> {exitingId === r.id ? 'Exiting…' : 'Exit'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {runs.length >= 50 && <p className="text-[11px] text-un1t-subtle px-4 py-2">Showing the 50 most recent.</p>}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Per-step results */}
-      {!loading && Object.keys(perStep).length > 0 && (
-        <div>
-          <h3 className="text-sm font-semibold text-un1t-text mb-2">Per-step results</h3>
-          <div className="bg-un1t-surface border border-un1t-border rounded-xl divide-y divide-un1t-border">
-            {Object.entries(perStep).map(([stepId, m]) => {
-              const st = stepById.get(stepId)
-              const label = st ? describeNode({ type: st.step_type, config: st.config }).summary : 'Step'
-              const isEmail = st?.step_type === 'email'
-              return (
-                <div key={stepId} className="flex items-center justify-between px-4 py-2.5 text-sm">
-                  <span className="text-un1t-text truncate">{label}</span>
-                  <span className="text-xs text-un1t-subtle shrink-0">
-                    {m.sent} sent{isEmail ? ` · ${m.opened} opened · ${m.clicked} clicked` : ''}
-                    {m.failed > 0 ? ` · ${m.failed} failed` : ''}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {askDialog}
     </section>
+  )
+}
+
+function RunRow({ run: r, canManage, resuming, exiting, onResume, onExit }) {
+  const [word, tone] = RUN_STATE[r.state] || [r.state, 'neutral']
+  // The outcome already begins with the state's own word ("Exited: goal met"),
+  // and a run that simply finished has nothing to add to its tag.
+  const detail = r.state === 'active' ? r.stepLabel : r.outcome
+  return (
+    <li className="grid items-center gap-x-6 gap-y-2 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_200px]">
+      <div className="min-w-0">
+        {r.contact_id
+          ? <Link href={`/contacts/${r.contact_id}`} className="relative max-md:after:absolute max-md:after:-inset-x-2 max-md:after:-inset-y-3 max-md:after:content-[''] break-words text-[15px] font-semibold text-un1t-text underline-offset-4 hover:underline">{r.contact_name}</Link>
+          : <p className="break-words text-[15px] font-semibold text-un1t-text">{r.contact_name}</p>}
+        <p className="text-sm text-un1t-subtle">{sourceLabel(r.source_type)} · enrolled {fmtWhen(r.enrolled_at)}</p>
+      </div>
+      <div className="min-w-0 space-y-0.5">
+        <Tag tone={tone}>{word}</Tag>
+        {detail && detail.toLowerCase() !== r.state && <p className="break-words text-sm text-un1t-text">{detail}</p>}
+        <NextStepNote run={r} />
+      </div>
+      {/* SEQGAPS.1 — only a live enrolment can be exited; the route CAS-es on
+          the same two statuses. */}
+      {canManage && (r.state === 'active' || r.state === 'paused') && (
+        <div className="flex flex-wrap gap-2 md:justify-end">
+          {r.state === 'paused' && (
+            <Button variant="secondary" size="sm" icon={Play} onClick={() => onResume(r.id)} disabled={resuming} className="max-md:h-11">{resuming ? 'Resuming…' : 'Resume'}</Button>
+          )}
+          <Button variant="secondary" size="sm" icon={LogOut} onClick={() => onExit(r)} disabled={exiting} className="max-md:h-11">{exiting ? 'Exiting…' : 'Exit'}</Button>
+        </div>
+      )}
+    </li>
   )
 }

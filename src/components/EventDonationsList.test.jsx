@@ -4,7 +4,7 @@
 // "Mark as refunded" only on paid rows (and only for managers), unconfirmed
 // (awaiting_payment) rows with a Re-check, and the receipt column.
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { render, cleanup, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, cleanup, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import EventDonationsList, { mergeRows } from './EventDonationsList.jsx'
 
 const PAYLOAD = {
@@ -62,11 +62,14 @@ describe('EventDonationsList', () => {
   })
 
   it('confirms, POSTs the refund and reloads the list', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     const calls = stubFetch((url, opts) => (opts?.method === 'POST' ? json({ success: true, data: { changed: true } }) : json(PAYLOAD)))
     render(<EventDonationsList raceId="ev-1" canMarkRefunded />)
     await waitFor(() => expect(screen.getByText('Ava Byrne')).toBeTruthy())
     fireEvent.click(screen.getByText('Mark as refunded'))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.textContent).toContain('€25.00 from Ava Byrne. Refund the card in your payment provider first; this only records it.')
+    expect(calls.filter((c) => c.opts?.method === 'POST')).toHaveLength(0)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Mark as refunded' }))
     await waitFor(() => expect(calls.filter((c) => c.opts?.method === 'POST')).toHaveLength(1))
     expect(calls.find((c) => c.opts?.method === 'POST').url).toBe('/api/events/ev-1/donations/d1/refunded')
     await waitFor(() => expect(calls.filter((c) => !c.opts?.method)).toHaveLength(2))
@@ -128,12 +131,20 @@ describe('EventDonationsList', () => {
     expect(receiptCell('Dan Kerr')).toBe('Failed')
   })
 
+  it('a list that could not be read says so, and never "No donations yet"', async () => {
+    stubFetch(() => json({ success: false, error: 'Could not load donations' }, 500))
+    render(<EventDonationsList raceId="ev-1" />)
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not load donations')
+    expect(screen.queryByText(/No donations yet/)).toBeNull()
+  })
+
   it('does nothing when the confirm is declined', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
     const calls = stubFetch(() => json(PAYLOAD))
     render(<EventDonationsList raceId="ev-1" canMarkRefunded />)
     await waitFor(() => expect(screen.getByText('Ava Byrne')).toBeTruthy())
     fireEvent.click(screen.getByText('Mark as refunded'))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(calls.filter((c) => c.opts?.method === 'POST')).toHaveLength(0)
   })
 

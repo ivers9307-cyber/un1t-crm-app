@@ -3,11 +3,18 @@
 // full lists live on Events, Earnings and Your page. Server-rendered + scoped
 // to host_id. Everything below the events read is display only: a failed read
 // says "unavailable" for that block, never a 0 that looks like an answer.
+//
+// HOSTSETUP.1: a host who is not set up yet gets a "Get set up" list above
+// everything else (payments, a first event, a first event on sale), worked out
+// by hostSetupChecklist from the stored rows. It replaces the old Stripe
+// warning, which had nothing to press. Coming back from Stripe proves nothing:
+// for a host whose account cannot charge yet the page asks Stripe how it
+// stands (refreshHostStripeStatus) and shows what was stored.
 
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentHost } from '@/lib/host-auth'
-import { getHostRevenue } from '@/lib/host-revenue'
+import { loadHostLedger, summarizeHostLedger } from '@/lib/host-revenue'
 import { createServerClient } from '@/lib/supabase'
 import { loadEventStats } from '@/lib/event-stats'
 import { loadSessionFill } from '@/lib/host-session-fill'
@@ -22,14 +29,19 @@ import {
   groupHostEvents,
   eventLandingHref,
   formatHostMoney,
-  moneyLabel,
+  isStripeHost,
+  moneyBasis,
   eventMoneyCents,
   hostEventDetail,
 } from '@/lib/host-portal'
 import { HOST_EVENT_STATUS_LABEL, eventIsPublic } from '@/lib/host-events'
 import { loadHostBilling } from '@/lib/host-billing'
 import { eventCarriesHireFee } from '@/lib/host-hire-fee'
+import { refreshHostStripeStatus } from '@/lib/host-stripe-setup'
+import { hostSetupChecklist, nextEventToPublish } from '@/lib/host-setup-checklist'
+import { loadHostPublishBlockers } from '@/lib/event-publish-checks'
 import HostEventRow from '@/components/host/HostEventRow'
+import HostSetupChecklist from '@/components/host/HostSetupChecklist'
 import { HOST_CHIP, HOST_CHIP_TONE, HOST_EYEBROW, HOST_H1, HOST_HINT, HOST_LINK, HOST_LIST, HOST_META, HOST_NOTICE, HOST_NOTICE_TONE } from '@/components/host/host-ui'
 
 export const dynamic = 'force-dynamic'
@@ -52,9 +64,13 @@ function tile({ label, value, sub }) {
 export default async function HostOverviewPage() {
   const session = await getCurrentHost()
   if (!session) redirect('/host/login')
-  const host = session.host
+  const viewOnly = !!session.impersonatedBy
 
   const db = createServerClient()
+  // Only a host with an account that cannot charge yet is asked about at
+  // Stripe (with a deadline, and never under view-as); everyone else gets the
+  // session's row back untouched.
+  const host = await refreshHostStripeStatus(db, session.host, { viewOnly })
   const { data: events, error } = await db
     .from('race_events')
     .select('id, name, slug, race_date, kind, active, status, rejected_reason, venue_name, venue_location_id, held_offsite, venue_hire_fee_cents, capacity_mode, entry_policy, race_waves ( id, start_time, capacity, label, display_order )')
@@ -71,25 +87,18 @@ export default async function HostOverviewPage() {
     { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' },
   )
 
-  const needsStripe = host.payment_provider === 'stripe_connect' && !host.charges_enabled
-
   const header = (
     <>
       <h1 className={HOST_H1}>Welcome, {host.name}.</h1>
       <p className="text-host-hint mt-1 text-sm">{todayLabel}</p>
     </>
   )
-  const stripeWarning = needsStripe && (
-    <div className={`${HOST_NOTICE} ${HOST_NOTICE_TONE.warn}`}>
-      Your Stripe account isn&apos;t fully connected yet — ticket payments can&apos;t be taken until it is.
-    </div>
-  )
-
   if (error) {
+    // Events unknown: the list can still say where payments stand.
     return (
       <div>
         {header}
-        {stripeWarning && <div className="mt-6">{stripeWarning}</div>}
+        <HostSetupChecklist checklist={hostSetupChecklist({ host, events: null })} viewOnly={viewOnly} />
         <p className={`mt-6 ${HOST_HINT}`}>Your events are unavailable right now.</p>
       </div>
     )
@@ -98,13 +107,38 @@ export default async function HostOverviewPage() {
   const { needsAction, upcoming } = groupHostEvents(list, today)
   const rejected = list.filter((e) => e.status === 'rejected')
 
+  // HOSTSETUP.1: the extra reads below happen only while the list is open.
+  const setupOpen = hostSetupChecklist({ host, events: list }).show
+
   let brandName = PLATFORM_NAME
-  if (rejected.some((e) => e.rejected_reason)) {
+  if (setupOpen || rejected.some((e) => e.rejected_reason)) {
     try {
       brandName = (await resolveHostOrgBrand(db, host)).name || PLATFORM_NAME
     } catch (e) {
       logWarn('host-overview', 'brand unreadable', { err: e })
     }
+  }
+
+  let checklist = null
+  if (setupOpen) {
+    // What stops the next event going on sale, as the Publish button judges
+    // it. A failed read is an empty map: the item then says nothing about why.
+    const candidate = nextEventToPublish(list)
+    let blockers = null
+    if (candidate && candidate.status !== 'pending_review') {
+      const map = await loadHostPublishBlockers(db, host, [candidate.id])
+      blockers = map.has(candidate.id) ? map.get(candidate.id) : null
+    }
+    // The sending address is staff's to set up; the host is only told.
+    let sender = null
+    const { data: senderRow, error: senderErr } = await db
+      .from('event_hosts')
+      .select('sender_domain_verified, sender_email')
+      .eq('id', host.id)
+      .maybeSingle()
+    if (senderErr) logWarn('host-overview', 'sender status unreadable', { err: senderErr })
+    else if (senderRow) sender = { verified: senderRow.sender_domain_verified === true, email: senderRow.sender_email || null }
+    checklist = hostSetupChecklist({ host, events: list, blockers, sender, brandName })
   }
 
   // HIREFEE.1: the venue hire fee notices. A failed read shows neither (they are
@@ -124,23 +158,29 @@ export default async function HostOverviewPage() {
         && eventCarriesHireFee({ ...e, host_id: host.id }, { venue_hire_fee_cents: billing.fee_cents }))
     : []
 
+  // HOSTEARN.1 — the payments and disputes are read ONCE; the all-time figures
+  // and the last 30 days are both cut from that one ledger.
+  let ledger = null
   let revenue = null
   try {
-    revenue = await getHostRevenue(db, host.id)
+    ledger = await loadHostLedger(db, host.id)
+    revenue = summarizeHostLedger(ledger, ledger.events)
   } catch (e) {
     logWarn('host-overview', 'revenue unavailable', { err: e })
   }
-  // Last 30 days: a windowed revenue read beside the all-time one above.
+  // Last 30 days: the same ledger, from 30 days before today at local midnight.
   const sinceDay = addDaysISO(today, -30)
   const sinceMs = zonedWallClockToInstant(sinceDay, '00:00', zone)
   const sinceIso = Number.isFinite(sinceMs) ? new Date(sinceMs).toISOString() : null
   let windowRevenue = null
   let rollup = { bookings: null, views: null, signups: null, contacts: null }
   if (sinceIso) {
-    try {
-      windowRevenue = await getHostRevenue(db, host.id, { sinceIso })
-    } catch (e) {
-      logWarn('host-overview', 'windowed revenue unavailable', { err: e })
+    if (ledger) {
+      try {
+        windowRevenue = summarizeHostLedger(ledger, ledger.events, { startMs: sinceMs })
+      } catch (e) {
+        logWarn('host-overview', 'windowed revenue unavailable', { err: e })
+      }
     }
     rollup = await loadHostRollup(db, { hostId: host.id, eventIds: list.map((e) => e.id), sinceIso, sinceDay })
   }
@@ -166,7 +206,9 @@ export default async function HostOverviewPage() {
   const unavailable = (n) => (n === null || n === undefined ? 'unavailable' : n)
   const revenueByEvent = new Map((revenue?.perEvent || []).map((r) => [r.event_id, r]))
   const cur = revenue?.currency || 'EUR'
-  const label = moneyLabel(host)
+  // HOSTEARN.1 — every money tile is the net from host-revenue.js; its sub
+  // line says what that net leaves out (moneyBasis).
+  const stripeHost = isStripeHost(host)
 
   // Next up: the soonest upcoming event that is actually on sale (published
   // AND active; one the host took off sale is not "next").
@@ -216,8 +258,8 @@ export default async function HostOverviewPage() {
         <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
           {tile({ label: 'Booked', value: booked, sub: bookedSub })}
           {tile({ label: 'Waitlist', value: statsOk ? st.waitlist.waiting : 'unavailable' })}
-          {tile({ label: 'Page views', value: statsOk ? st.views : 'unavailable', sub: statsOk && st.conversion_pct !== null && st.conversion_pct !== undefined ? `${st.conversion_pct}% booked` : null })}
-          {tile({ label: `${label === 'net' ? 'Net' : 'Gross'} so far`, value: rev ? formatHostMoney(eventMoneyCents(host, rev), cur) : revenue === null ? 'unavailable' : '—', sub: rev ? `${rev.paidCount} sold` : null })}
+          {tile({ label: 'Page views', value: statsOk ? st.views : 'unavailable', sub: statsOk && st.conversion_pct !== null && st.conversion_pct !== undefined ? `${st.conversion_pct}% of visitors booked` : null })}
+          {tile({ label: stripeHost ? 'Net so far' : 'Ticket sales so far', value: rev ? formatHostMoney(eventMoneyCents(host, rev), cur) : revenue === null ? 'unavailable' : '—', sub: rev ? [`${rev.paidCount} sold`, moneyBasis(host, rev)].filter(Boolean).join(' · ') : null })}
         </div>
       </div>
     )
@@ -227,17 +269,18 @@ export default async function HostOverviewPage() {
     .sort((a, b) => (a.race_date || '').localeCompare(b.race_date || ''))
     .slice(0, COMING_UP_MAX)
 
-  const hasAttention = needsStripe || rejected.length > 0 || ratingLines.length > 0 || outstandingFees.length > 0 || feeEventsNeedingCard.length > 0
+  const hasAttention = rejected.length > 0 || ratingLines.length > 0 || outstandingFees.length > 0 || feeEventsNeedingCard.length > 0
 
   return (
     <div>
       {header}
 
+      <HostSetupChecklist checklist={checklist} viewOnly={viewOnly} />
+
       {hasAttention && (
         <section className="mt-8">
           <h2 className={H2}>Needs your attention</h2>
           <div className="space-y-2">
-            {stripeWarning}
             {rejected.map((e) => (
               <div key={e.id} className={`${HOST_NOTICE} ${HOST_NOTICE_TONE.warn} break-words`}>
                 <strong>{e.name}</strong> needs changes.
@@ -283,10 +326,11 @@ export default async function HostOverviewPage() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {tile({ label: 'Bookings', value: unavailable(rollup.bookings) })}
           {tile({
-            label: label === 'net' ? 'Net earned' : 'Gross collected',
+            label: stripeHost ? 'Net earned' : 'Ticket sales',
             value: windowRevenue
-              ? formatHostMoney(label === 'net' ? windowRevenue.totals.net_to_host_cents : windowRevenue.totals.gross_cents, windowRevenue.currency || cur)
+              ? formatHostMoney(eventMoneyCents(host, windowRevenue.totals), windowRevenue.currency || cur)
               : 'unavailable',
+            sub: windowRevenue ? moneyBasis(host, windowRevenue.totals) : null,
           })}
           {tile({ label: 'Event page views', value: unavailable(rollup.views), sub: 'across all events' })}
           {tile({ label: 'List signups', value: unavailable(rollup.signups), sub: rollup.contacts === null ? null : `${rollup.contacts} contacts` })}

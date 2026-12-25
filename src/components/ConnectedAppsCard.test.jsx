@@ -4,7 +4,7 @@
 // client (supabase.auth.oauth.listGrants), usage from our own route, and
 // Revoke goes through revokeGrant({ clientId }) after a confirm.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react'
 
 const listGrants = vi.fn()
 const revokeGrant = vi.fn()
@@ -33,11 +33,13 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
+/** Answers the question the card asks in the page. */
+const answer = async (name) => fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name }))
+
 describe('ConnectedAppsCard', () => {
   it('lists grants with usage and revokes through revokeGrant', async () => {
     listGrants.mockResolvedValueOnce({ data: [GRANT], error: null }).mockResolvedValueOnce({ data: [], error: null })
     revokeGrant.mockResolvedValue({ data: {}, error: null })
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
 
     render(<ConnectedAppsCard connectorUrl={URL_} />)
 
@@ -45,8 +47,8 @@ describe('ConnectedAppsCard', () => {
     expect(await screen.findByText(/12 calls in the last 7 days/)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: /revoke/i }))
+    await answer('Disconnect')
     await waitFor(() => expect(revokeGrant).toHaveBeenCalledWith({ clientId: C1 }))
-    expect(window.confirm).toHaveBeenCalled()
     // reloaded: the empty state shows once the list is empty
     expect(await screen.findByText(/Nothing connected/)).toBeTruthy()
     expect(listGrants).toHaveBeenCalledTimes(2)
@@ -54,9 +56,9 @@ describe('ConnectedAppsCard', () => {
 
   it('does nothing when the confirm is declined', async () => {
     listGrants.mockResolvedValue({ data: [GRANT], error: null })
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<ConnectedAppsCard connectorUrl={URL_} />)
     fireEvent.click(await screen.findByRole('button', { name: /revoke/i }))
+    await answer('Cancel')
     expect(revokeGrant).not.toHaveBeenCalled()
   })
 
@@ -77,9 +79,9 @@ describe('ConnectedAppsCard', () => {
   it('shows a refusal from revokeGrant instead of dropping the row', async () => {
     listGrants.mockResolvedValue({ data: [GRANT], error: null })
     revokeGrant.mockResolvedValue({ data: null, error: { message: 'nope' } })
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<ConnectedAppsCard connectorUrl={URL_} />)
     fireEvent.click(await screen.findByRole('button', { name: /revoke/i }))
+    await answer('Disconnect')
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(screen.getByText('Claude')).toBeTruthy()
   })
@@ -95,9 +97,9 @@ describe('ConnectedAppsCard', () => {
   it('a failed reload after a revoke shows the error, not "nothing connected"', async () => {
     listGrants.mockResolvedValueOnce({ data: [GRANT], error: null }).mockResolvedValueOnce({ data: null, error: { message: 'down' } })
     revokeGrant.mockResolvedValue({ data: {}, error: null })
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<ConnectedAppsCard connectorUrl={URL_} />)
     fireEvent.click(await screen.findByRole('button', { name: /revoke/i }))
+    await answer('Disconnect')
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(screen.queryByText(/Nothing connected/)).toBeNull()
   })

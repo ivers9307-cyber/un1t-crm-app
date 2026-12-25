@@ -7,6 +7,7 @@
 // Props (initial server data, refreshed via router.refresh() after mutations):
 //   postedSwaps  — swaps the user posted that are still live (myPostedSwaps:
 //                  pending OR awaiting_approval once a colleague claims it)
+//   zone         — the active studio's clock, for the day a swap was posted
 //   timeOff      — user's own pending time-off rows (myPendingTimeOff)
 //
 // Swaps OFFERED to this coach (accept/decline/claim) are handled by the
@@ -18,80 +19,30 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeftRight, Calendar } from 'lucide-react'
-import { SectionHeader, ListCard } from '@/components/dashboard/Cards'
-import Button from '@/components/ui/Button'
+import { Button, Tag } from '@/components/ui'
+import { ActionRow, Quiet, Rows, Section } from '@/components/dashboard/Report'
+import { formatRecordDay } from '@/lib/record-time'
 import { LEAVE_CANCEL_NOTICES } from '@/lib/time-off-cancel-copy'
 
-// ── status chips ──────────────────────────────────────────────────────────
-function StatusChip({ status }) {
-  if (status === 'approved') {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700">
-        Approved
-      </span>
-    )
-  }
-  if (status === 'rejected') {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-700">
-        Rejected
-      </span>
-    )
-  }
-  // awaiting_manager / awaiting_approval are amber (the backend uses
-  // 'awaiting_approval'; the older 'awaiting_manager' string is kept for
-  // back-compat). Default (pending) is neutral slate.
-  if (status === 'awaiting_manager' || status === 'awaiting_approval') {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-700">
-        Awaiting manager
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">
-      Pending
-    </span>
-  )
+// 'awaiting_manager' is an older name for 'awaiting_approval'.
+const STATUS_TAGS = {
+  approved: ['mint', 'Approved'],
+  rejected: ['rose', 'Rejected'],
+  awaiting_manager: ['apricot', 'Awaiting manager'],
+  awaiting_approval: ['apricot', 'Awaiting manager'],
 }
 
-// ── single row ────────────────────────────────────────────────────────────
-function RequestRow({ icon, title, subtitle, status, onCancel, cancelling, isLast }) {
-  return (
-    <div
-      className={`flex items-center gap-3 px-4 py-3 ${
-        !isLast ? 'border-b border-un1t-border' : ''
-      }`}
-    >
-      {icon ? (
-        <span className="text-un1t-subtle flex-shrink-0">{icon}</span>
-      ) : null}
-      <div className="flex-1 min-w-0">
-        <div className="text-sm font-medium text-un1t-text truncate">{title}</div>
-        {subtitle ? (
-          <div className="text-xs text-un1t-subtle truncate">{subtitle}</div>
-        ) : null}
-      </div>
-      <div className="flex items-center gap-2 flex-shrink-0">
-        <StatusChip status={status} />
-        {onCancel ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            loading={cancelling}
-            onClick={onCancel}
-          >
-            Cancel
-          </Button>
-        ) : null}
-      </div>
-    </div>
-  )
+function StatusTag({ status }) {
+  const [tone, label] = STATUS_TAGS[status] || ['apricot', 'Pending']
+  return <Tag tone={tone}>{label}</Tag>
 }
+
+const LONG_DAY = { weekday: 'long', day: 'numeric', month: 'long' }
+const longDay = (iso) => formatRecordDay(iso, undefined, LONG_DAY) || iso
+const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1)
 
 // ── main component ────────────────────────────────────────────────────────
-export default function MyRequests({ postedSwaps = [], timeOff = [] }) {
+export default function MyRequests({ postedSwaps = [], timeOff = [], zone }) {
   const router = useRouter()
   // Track which row ids are mid-cancel-request to disable the button.
   const [cancellingSwap, setCancellingSwap] = useState(null)
@@ -169,11 +120,10 @@ export default function MyRequests({ postedSwaps = [], timeOff = [] }) {
       null
     rows.push({
       key: `swap-posted-${s.id}`,
-      icon: <ArrowLeftRight size={16} />,
-      title: `Swap request — ${shiftName}`,
+      title: `Swap request, ${shiftName}`,
       subtitle: shiftDate
-        ? `Posted for ${shiftDate}`
-        : `Posted ${new Date(s.created_at).toLocaleDateString()}`,
+        ? `Posted for ${longDay(shiftDate)}`
+        : `Posted ${formatRecordDay(s.created_at, zone) || 'recently'}`,
       // Render the real status so an awaiting_approval posted swap (a
       // colleague has claimed it) shows the amber chip. The requester can
       // still cancel a claimed swap — the backend allows it.
@@ -186,13 +136,12 @@ export default function MyRequests({ postedSwaps = [], timeOff = [] }) {
   for (const t of timeOff) {
     const dateLabel =
       t.start_date === t.end_date
-        ? t.start_date
-        : `${t.start_date} – ${t.end_date}`
+        ? longDay(t.start_date)
+        : `${longDay(t.start_date)} to ${longDay(t.end_date)}`
     const isPending = !t.status || t.status === 'pending'
     rows.push({
       key: `timeoff-${t.id}`,
-      icon: <Calendar size={16} />,
-      title: `${t.type || 'Time off'} request`,
+      title: `${capital(t.type || 'Time off')} request`,
       subtitle: dateLabel,
       status: t.status || 'pending',
       onCancel: isPending ? () => handleCancelTimeOff(t.id) : null,
@@ -201,35 +150,33 @@ export default function MyRequests({ postedSwaps = [], timeOff = [] }) {
   }
 
   return (
-    <div className="max-w-5xl">
-      <SectionHeader title="My requests" count={isEmpty ? null : totalCount} />
+    <Section title="My requests" count={isEmpty ? null : totalCount}>
       {timeOffNotice && (
         <div
           role={timeOffNotice.tone === 'error' ? 'alert' : 'status'}
-          className={`mb-3 flex items-start gap-3 p-3 rounded-lg border text-sm ${
-            timeOffNotice.tone === 'error'
-              ? 'border-red-500/40 bg-red-500/10 text-red-700'
-              : 'border-amber-500/40 bg-amber-500/10 text-amber-700'
+          className={`mt-3 flex items-center gap-3 rounded-xl py-1 pl-4 pr-1 text-sm ${
+            timeOffNotice.tone === 'error' ? 'bg-tone-rose text-tone-rose-ink' : 'bg-tone-apricot text-tone-apricot-ink'
           }`}
         >
-          <div className="flex-1">{timeOffNotice.text}</div>
-          <button type="button" onClick={() => setTimeOffNotice(null)} className="text-xs underline">Dismiss</button>
+          <div className="flex-1 py-2">{timeOffNotice.text}</div>
+          <Button type="button" variant="ghost" onClick={() => setTimeOffNotice(null)} className="text-current green:text-current">Dismiss</Button>
         </div>
       )}
-      <ListCard empty={isEmpty} emptyText="No open requests.">
-        {rows.map((row, i) => (
-          <RequestRow
-            key={row.key}
-            icon={row.icon}
-            title={row.title}
-            subtitle={row.subtitle}
-            status={row.status}
-            onCancel={row.onCancel}
-            cancelling={row.cancelling}
-            isLast={i === rows.length - 1}
-          />
-        ))}
-      </ListCard>
-    </div>
+      {isEmpty ? <Quiet>No open requests.</Quiet> : (
+        <Rows>
+          {rows.map((row) => (
+            <ActionRow
+              key={row.key}
+              title={row.title}
+              subtitle={row.subtitle}
+              tag={<StatusTag status={row.status} />}
+              actions={row.onCancel ? (
+                <Button type="button" variant="secondary" loading={row.cancelling} onClick={row.onCancel}>Cancel</Button>
+              ) : null}
+            />
+          ))}
+        </Rows>
+      )}
+    </Section>
   )
 }

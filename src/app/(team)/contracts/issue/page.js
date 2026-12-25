@@ -10,11 +10,12 @@
 // boundary, so threading it through the host page is simpler.
 
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
 import { getCurrentUser } from '@/lib/auth'
 import { canManageContractsSomewhere } from '@/lib/contract-gates'
 import ContractIssueWizard from '@/components/ContractIssueWizard'
 import { zoneOfLocation } from '@/lib/location-time'
+import { PageHeader } from '@/components/ui'
+import BackLink from '@/components/BackLink'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,14 +42,9 @@ export default async function IssueContractPage(props) {
   )
 
   return (
-    <div className="p-6 md:p-8 max-w-3xl">
-      <Link href="/contracts" className="text-xs text-un1t-subtle hover:text-un1t-text">
-        ← Contracts
-      </Link>
-      <h2 className="text-2xl font-bold mt-1 mb-1">Issue a contract</h2>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Pick a recipient and template, fill any custom variables, countersign, and send.
-      </p>
+    <div className="max-w-3xl px-4 py-5 md:px-8">
+      <BackLink href="/contracts">Contracts</BackLink>
+      <PageHeader title="Issue a contract" context="Pick the people and a template, fill in the details, then check it, countersign and send." />
       <ContractIssueWizard issuerName={user.full_name} fromContractId={fromContractId} locationOrgs={locationOrgs} locationZones={locationZones} />
     </div>
   )

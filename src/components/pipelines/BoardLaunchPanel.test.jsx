@@ -25,7 +25,7 @@ describe('BoardLaunchPanel', () => {
   it('a live follow-up WhatsApp rejected says so; the Turn on gating is unchanged', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok(DRY)))
     render(<BoardLaunchPanel board={board} followups={[{ stage_id: 's1', state: 'live', health: 'template_rejected' }]} />)
-    expect(screen.getByText('Rejected by WhatsApp').className).toContain('text-red-700')
+    expect(screen.getByText('Rejected by WhatsApp').className).toContain('text-tone-rose-ink')
     fireEvent.click(screen.getByRole('button', { name: 'Check who would enter' }))
     await screen.findByText(/would enter this board/)
     expect(screen.getByRole('button', { name: 'Turn on' }).disabled).toBe(false)
@@ -79,7 +79,7 @@ describe('BoardLaunchPanel', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok({ ...DRY, errors: 2 })))
     render(<BoardLaunchPanel board={board} followups={live} />)
     fireEvent.click(screen.getByRole('button', { name: 'Check who would enter' }))
-    expect((await screen.findByText(DRY_RUN_ERRORS_NOTE(2))).className).toContain('text-amber-700')
+    expect((await screen.findByText(DRY_RUN_ERRORS_NOTE(2))).className).toContain('text-tone-apricot-ink')
     expect(DRY_RUN_ERRORS_NOTE(2)).toBe('Some people could not be checked (2). The first placement is held until this is clear.')
   })
 

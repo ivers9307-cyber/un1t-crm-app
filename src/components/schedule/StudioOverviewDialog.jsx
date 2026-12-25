@@ -20,14 +20,15 @@
 // since CAL-UI-LOW.2 each opens that shift in the calendar, via `onOpenShift`.
 
 import { useState, useEffect } from 'react'
-import { Calendar, AlertCircle, Loader2, Flag, Palmtree, Users, Clock, UserX } from 'lucide-react'
-import { Modal } from '@/components/ui'
+import { Calendar, AlertCircle, Flag, Palmtree, Users, Clock, UserX } from 'lucide-react'
+import { Loading, Modal, Tag } from '@/components/ui'
 import { formatWindows } from '@/lib/booking-windows'
+import { FOCUS } from './rota-styles'
 
 const STATUS_STYLES = {
-  red:   { border: 'border-red-500/60',    bg: 'bg-red-500/5',    label: 'Uncovered' },
-  amber: { border: 'border-amber-500/60',  bg: 'bg-amber-500/5',  label: 'Undermanned' },
-  green: { border: 'border-emerald-500/30', bg: 'bg-un1t-surface',   label: 'OK' },
+  red:   { tone: 'rose',    label: 'Uncovered' },
+  amber: { tone: 'apricot', label: 'Undermanned' },
+  green: { tone: 'mint',    label: 'OK' },
 }
 
 const KIND_LABELS = {
@@ -109,13 +110,11 @@ export default function StudioOverviewDialog({ range, locationId, dataVersion = 
   return (
     <Modal open onClose={onClose} title={longDate} size="md" restoreFocusRef={restoreFocusRef}>
       {error ? (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md px-3 py-2 inline-flex items-center gap-2">
-          <AlertCircle size={12} aria-hidden="true" /> Overview: {error}
+        <div role="alert" className="flex items-start gap-2 rounded-xl bg-tone-rose px-4 py-3 text-sm text-tone-rose-ink">
+          <AlertCircle size={18} className="mt-px shrink-0" aria-hidden="true" /> <span>The overview could not be loaded: {error}</span>
         </div>
       ) : !data ? (
-        <div className="text-xs text-un1t-subtle inline-flex items-center gap-2">
-          <Loader2 size={12} className="animate-spin" aria-hidden="true" /> Loading overview…
-        </div>
+        <Loading inline label="Loading overview…" />
       ) : !day ? (
         <Muted>No overview for this day.</Muted>
       ) : (
@@ -150,19 +149,11 @@ function DayDetailBody({ day, onOpenShift }) {
   return (
       <div>
         {/* Demand-vs-supply summary headline */}
-        <div className={`px-3 py-2 rounded-md border ${status.border} ${status.bg}`}>
-          <div className="flex items-center justify-between text-xs">
-            <span className={`uppercase tracking-wider font-semibold ${
-              day.classification === 'red' ? 'text-red-700' :
-              day.classification === 'amber' ? 'text-amber-700' :
-              'text-emerald-700'
-            }`}>
-              {status.label}
-            </span>
-            <span className="font-mono tabular-nums text-un1t-text">
-              Supply {supply} / Demand {day.demand}
-            </span>
-          </div>
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <Tag tone={status.tone}>{status.label}</Tag>
+          <span className="tabular-nums text-un1t-text">
+            Supply {supply} / Demand {day.demand}
+          </span>
         </div>
 
         {/* SHIFTMIN.1 — undermanned shifts callout. Only renders
@@ -171,7 +162,7 @@ function DayDetailBody({ day, onOpenShift }) {
             when the day is flagged. */}
         {(day.under_min_blocks?.length || 0) > 0 && (
           <DetailSection icon={UserX} title="Undermanned shifts">
-            <ul className="space-y-1.5">
+            <ul className="divide-y divide-un1t-border">
               {day.under_min_blocks.map((b) => (
                 <li key={b.id}>
                   <UnderMinRow block={b} onOpen={onOpenShift && (() => onOpenShift(b.id))} />
@@ -186,21 +177,21 @@ function DayDetailBody({ day, onOpenShift }) {
           {day.events.length === 0 ? (
             <Muted>No events scheduled.</Muted>
           ) : (
-            <ul className="space-y-1.5">
+            <ul className="divide-y divide-un1t-border">
               {day.events.map((e) => (
-                <li key={e.id} className="flex items-baseline justify-between gap-3 text-sm">
+                <li key={e.id} className="flex items-baseline justify-between gap-3 py-2 text-sm">
                   <div className="min-w-0">
                     <div className="text-un1t-text truncate">{e.name}</div>
-                    <div className="text-[10px] text-un1t-muted uppercase tracking-wider">
+                    <div className="text-xs text-un1t-subtle">
                       {KIND_LABELS[e.kind] || e.kind}
                       {e.start_time && (
-                        <span className="ml-1.5 text-un1t-subtle normal-case tracking-normal">
-                          @ {fmtTime(e.start_time)}
+                        <span className="ml-1.5">
+                          at {fmtTime(e.start_time)}
                         </span>
                       )}
                     </div>
                   </div>
-                  <span className="text-xs text-un1t-subtle tabular-nums shrink-0">
+                  <span className="shrink-0 tabular-nums text-un1t-subtle">
                     needs {e.staff_required}
                   </span>
                 </li>
@@ -214,26 +205,26 @@ function DayDetailBody({ day, onOpenShift }) {
           {day.event_types.length === 0 ? (
             <Muted>No booking types open today.</Muted>
           ) : (
-            <ul className="space-y-1.5">
+            <ul className="divide-y divide-un1t-border">
               {day.event_types.map((et) => (
-                <li key={et.id} className="flex items-baseline justify-between gap-3 text-sm">
+                <li key={et.id} className="flex items-baseline justify-between gap-3 py-2 text-sm">
                   <div className="min-w-0">
                     <div className="text-un1t-text truncate">{et.name}</div>
-                    <div className="text-[10px] text-un1t-muted">
+                    <div className="text-xs text-un1t-subtle">
                       {et.windows?.length ? (
                         <span className="inline-flex items-center gap-1">
-                          <Clock size={9} />
+                          <Clock size={12} />
                           {formatWindows(et.windows)}
                         </span>
                       ) : fmtTime(et.window_start) && fmtTime(et.window_end) ? (
                         <span className="inline-flex items-center gap-1">
-                          <Clock size={9} />
+                          <Clock size={12} />
                           {fmtTime(et.window_start)}–{fmtTime(et.window_end)}
                         </span>
                       ) : 'window unknown'}
                     </div>
                   </div>
-                  <span className="text-xs text-un1t-subtle tabular-nums shrink-0">
+                  <span className="shrink-0 tabular-nums text-un1t-subtle">
                     {et.staff_required === 0 ? 'no own demand' : `needs ${et.staff_required}`}
                   </span>
                 </li>
@@ -250,17 +241,17 @@ function DayDetailBody({ day, onOpenShift }) {
             {day.staff_on_leave > 0 && (
               <>
                 <span className="text-un1t-subtle">, </span>
-                <span className="tabular-nums font-semibold text-amber-700">{day.staff_on_leave}</span>
+                <span className="font-semibold tabular-nums">{day.staff_on_leave}</span>
                 <span className="text-un1t-subtle"> on leave</span>
               </>
             )}
           </div>
           {day.time_off.length > 0 && (
             <div className="mt-1.5">
-              <div className="text-[10px] uppercase tracking-wider text-un1t-muted mb-1 inline-flex items-center gap-1">
-                <Palmtree size={10} /> On leave
+              <div className="mb-0.5 inline-flex items-center gap-1.5 text-sm font-medium text-un1t-text">
+                <Palmtree size={14} aria-hidden="true" /> On leave
               </div>
-              <ul className="text-xs text-un1t-subtle space-y-0.5">
+              <ul className="space-y-0.5 text-sm text-un1t-subtle">
                 {day.time_off.map((name, i) => (
                   <li key={`${name}-${i}`}>{name}</li>
                 ))}
@@ -269,8 +260,8 @@ function DayDetailBody({ day, onOpenShift }) {
           )}
         </DetailSection>
 
-        <div className="mt-4 pt-3 border-t border-un1t-border text-[11px] text-un1t-muted">
-          Edit events at <code>/events</code>, booking types at <code>/bookings/event-types</code>, shifts in the roster behind this dialog.
+        <div className="border-t border-un1t-border pt-3 text-xs text-un1t-subtle">
+          Edit events on the Events page, booking types under Bookings, and shifts in the roster behind this dialog.
         </div>
       </div>
   )
@@ -285,26 +276,26 @@ function UnderMinRow({ block, onOpen }) {
     <>
       <div className="min-w-0">
         <div className="text-un1t-text truncate">{block.label}</div>
-        <div className="text-[10px] text-un1t-muted">
+        <div className="text-xs text-un1t-subtle">
           <span className="inline-flex items-center gap-1">
-            <Clock size={9} aria-hidden="true" /> {block.time}
+            <Clock size={12} aria-hidden="true" /> {block.time}
           </span>
         </div>
       </div>
-      <span className="text-xs text-amber-700 tabular-nums shrink-0">
+      <span className="shrink-0 font-semibold tabular-nums text-tone-apricot-ink">
         {block.assigned} of {block.min} assigned
       </span>
     </>
   )
   if (!onOpen) {
-    return <div className="flex items-baseline justify-between gap-3 text-sm">{body}</div>
+    return <div className="flex items-baseline justify-between gap-3 py-2 text-sm">{body}</div>
   }
   return (
     <button
       type="button"
       onClick={onOpen}
       data-testid="under-min-shift"
-      className="w-[calc(100%+1rem)] -mx-2 px-2 py-1 rounded-md flex items-baseline justify-between gap-3 text-sm text-left hover:bg-un1t-border/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent"
+      className={`relative -mx-2 flex min-h-[44px] w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-sm hover:bg-un1t-surface ${FOCUS}`}
     >
       <span className="sr-only">Open shift: </span>
       {body}
@@ -315,8 +306,8 @@ function UnderMinRow({ block, onOpen }) {
 function DetailSection({ icon: Icon, title, children }) {
   return (
     <section className="py-4 border-t border-un1t-border first:border-t-0">
-      <h4 className="text-[10px] uppercase tracking-wider text-un1t-subtle font-semibold mb-2 inline-flex items-center gap-1.5">
-        <Icon size={11} /> {title}
+      <h4 className="mb-1 inline-flex items-center gap-1.5 text-sm font-semibold text-un1t-text">
+        <Icon size={16} className="text-un1t-subtle" aria-hidden="true" /> {title}
       </h4>
       {children}
     </section>
@@ -324,5 +315,5 @@ function DetailSection({ icon: Icon, title, children }) {
 }
 
 function Muted({ children }) {
-  return <p className="text-xs text-un1t-muted italic">{children}</p>
+  return <p className="text-sm text-un1t-subtle">{children}</p>
 }

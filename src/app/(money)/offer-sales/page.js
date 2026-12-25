@@ -7,6 +7,8 @@ import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
+import { PageHeader } from '@/components/ui'
+import { CARD_NOTE } from '@/components/approvals/card-styles'
 import OfferSalesList from '@/components/OfferSalesList'
 import OfferStockPanel from '@/components/OfferStockPanel'
 import { zoneOfLocation } from '@/lib/location-time'
@@ -65,6 +67,7 @@ export default async function OfferSalesPage() {
   let fulfilled = []
   let pendingTruncated = false
   let loadFailed = false
+  let pendingFailed = false
   let stockRows = []
   if (activeId) {
     for (let page = 0; ; page++) {
@@ -82,6 +85,7 @@ export default async function OfferSalesPage() {
       if (error) {
         logError('offers', 'offer sales pending unreadable', { locationId: activeId, code: error.code ?? null })
         loadFailed = true
+        pendingFailed = true
         break
       }
       pending = pending.concat(data || [])
@@ -110,29 +114,25 @@ export default async function OfferSalesPage() {
   }
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold text-un1t-text">Offer sales</h1>
-        <p className="text-sm text-un1t-subtle mt-1">
-          Paid Black Friday and sale purchases. Set the member up, add the bonus, then mark the sale fulfilled.
-        </p>
-      </header>
+    <div className="max-w-5xl px-4 py-5 md:px-8">
+      <PageHeader title="Offer sales" context="Paid Black Friday and sale purchases. Set the member up, add the bonus, then mark the sale fulfilled." />
       {loadFailed && (
-        <p className="mb-4 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className={`mb-4 ${CARD_NOTE.bad}`}>
           Some sales could not be loaded. Refresh the page; if it keeps happening, tell the team.
         </p>
       )}
       {pendingTruncated && (
-        <p className="mb-4 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-700">
+        <p className={`mb-4 ${CARD_NOTE.warn}`}>
           Showing the oldest {pending.length.toLocaleString('en-IE')} sales to fulfil. Mark some fulfilled to see the rest.
         </p>
       )}
-      <OfferStockPanel offers={stockRows || []} />
       <OfferSalesList
         pending={pending}
         fulfilled={fulfilled}
         timezone={zoneOfLocation(user.activeLocation)}
+        pendingFailed={pendingFailed}
       />
+      <OfferStockPanel offers={stockRows || []} />
     </div>
   )
 }

@@ -16,7 +16,8 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
-import { X, ChevronLeft, ChevronRight, Clock } from 'lucide-react'
+import { X, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Button, Tag } from '@/components/ui'
 import PersonHeader from '@/components/PersonHeader'
 import PersonActionBar from '@/components/PersonActionBar'
 import { personActionsFor } from '@/lib/activity-write-gate'
@@ -27,10 +28,11 @@ import { nextBookedClass } from '@/lib/pipeline-classifier'
 import { nextClassLabel } from '@/components/contact/format'
 import { useViewerZone } from '@/lib/use-viewer-zone'
 
-const TONE_CHIP = {
-  danger: 'bg-red-500/10 text-red-700',
-  warn: 'bg-amber-500/10 text-amber-700',
-}
+const ICON_BUTTON =
+  'grid h-11 w-11 shrink-0 place-items-center rounded-lg text-un1t-subtle hover:bg-un1t-control hover:text-un1t-text ' +
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent'
+
+const ATTENTION_TONES = { danger: 'rose', warn: 'apricot' }
 
 // WAITLIST.6 — Cold is a DERIVED-board affordance (the same set DealCard
 // carries, minus Message: the drawer has the composer itself a few inches
@@ -54,7 +56,7 @@ const DRAWER_ACTIONS = {
 function DetailRow({ label, value, href = null }) {
   if (!value) return null
   return (
-    <div className="flex justify-between gap-3 text-xs">
+    <div className="flex justify-between gap-3 text-sm">
       <span className="text-un1t-subtle shrink-0">{label}</span>
       {href ? (
         <a href={href} className="font-medium text-un1t-text truncate hover:underline">{value}</a>
@@ -136,12 +138,12 @@ export default function ContactDrawer({ contactId, columnContactIds = [], locati
     <>
       {/* Scrim — click to close, board stays visible behind it. */}
       <div
-        className="fixed inset-0 bg-black/20 z-30"
+        className="fixed inset-0 z-30 bg-black/25"
         onClick={onClose}
         aria-hidden="true"
       />
       <aside
-        className="fixed inset-y-0 right-0 w-[440px] max-w-[92vw] z-40 bg-un1t-bg border-l border-un1t-border shadow-2xl flex flex-col"
+        className="fixed inset-y-0 right-0 z-40 flex w-[460px] max-w-full flex-col border-l border-un1t-border bg-un1t-bg shadow-2xl sm:max-w-[92vw] green:sm:rounded-l-[20px] green:border-l-0"
         role="dialog"
         aria-label="Contact panel"
       >
@@ -171,7 +173,7 @@ export default function ContactDrawer({ contactId, columnContactIds = [], locati
                   />
                 </PersonHeader>
                 {/* Contact line — phone + email at a glance, clickable. */}
-                <p className="text-xs text-un1t-subtle mt-1.5 truncate">
+                <p className="mt-1.5 truncate text-sm text-un1t-subtle">
                   {contact.phone && (
                     <a href={`tel:${contact.phone}`} className="hover:text-un1t-text hover:underline">{contact.phone}</a>
                   )}
@@ -183,7 +185,7 @@ export default function ContactDrawer({ contactId, columnContactIds = [], locati
                 </p>
               </>
             ) : (
-              <div className="h-12 flex items-center text-sm text-un1t-muted">
+              <div className="flex h-12 items-center text-sm text-un1t-subtle">
                 {error || 'Loading…'}
               </div>
             )}
@@ -192,16 +194,16 @@ export default function ContactDrawer({ contactId, columnContactIds = [], locati
             type="button"
             onClick={onClose}
             aria-label="Close contact panel"
-            className="shrink-0 w-8 h-8 rounded-md flex items-center justify-center text-un1t-subtle hover:text-un1t-text hover:bg-un1t-surface"
+            className={ICON_BUTTON}
           >
-            <X size={16} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {error && (
-            <p className="text-xs text-red-700 bg-red-500/10 border border-red-500/30 rounded px-2 py-1.5">
+            <p className="rounded-lg bg-tone-rose px-3 py-2 text-sm text-tone-rose-ink">
               {error}
             </p>
           )}
@@ -212,29 +214,23 @@ export default function ContactDrawer({ contactId, columnContactIds = [], locati
               {(attention.length > 0 || (funnel && (nextClassAt || contact.trial_credits_remaining != null))) && (
                 <div className="flex flex-wrap gap-1.5">
                   {attention.map((a) => (
-                    <span
-                      key={a.key}
-                      title={a.detail}
-                      className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${TONE_CHIP[a.tone] || TONE_CHIP.warn}`}
-                    >
-                      {a.label}
-                    </span>
+                    <Tag key={a.key} title={a.detail} tone={ATTENTION_TONES[a.tone] || 'apricot'}>{a.label}</Tag>
                   ))}
                   {funnel && nextClassAt && (
-                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700">
+                    <Tag tone="mint">
                       Next: {nextClassLabel(nextClassAt, timezone, viewerZone)}
-                    </span>
+                    </Tag>
                   )}
                   {funnel && contact.trial_credits_remaining != null && (
-                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-700">
+                    <Tag>
                       {contact.trial_credits_remaining} credit{contact.trial_credits_remaining === 1 ? '' : 's'}
-                    </span>
+                    </Tag>
                   )}
                 </div>
               )}
 
               {/* Key details — the who-is-this facts without leaving the board. */}
-              <div className="bg-un1t-surface border border-un1t-border rounded-lg p-3 space-y-1">
+              <div className="space-y-1.5 rounded-xl bg-un1t-surface p-4">
                 <DetailRow label="Phone" value={contact.phone} href={contact.phone ? `tel:${contact.phone}` : null} />
                 <DetailRow label="Email" value={contact.email} href={contact.email ? `mailto:${contact.email}` : null} />
                 {contact.wa_phone && contact.wa_phone !== contact.phone && (
@@ -265,15 +261,15 @@ export default function ContactDrawer({ contactId, columnContactIds = [], locati
 
               {/* Active sequences */}
               {(bundle.sequences || []).length > 0 && (
-                <div className="bg-un1t-surface border border-un1t-border rounded-lg p-3">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2 flex items-center gap-1.5">
-                    <Clock size={12} /> Active sequences
+                <div className="rounded-xl bg-un1t-surface p-4">
+                  <h3 className="mb-1 font-semibold text-un1t-text">
+                    Active sequences
                   </h3>
                   {bundle.sequences.map((s) => (
                     <div key={s.id} className="flex items-center justify-between py-1.5 border-b border-un1t-border last:border-0">
                       <span className="text-sm truncate">{s.email_sequences?.name || 'Sequence'}</span>
                       {s.next_step_at && (
-                        <span className="text-xs text-un1t-muted whitespace-nowrap ml-2">
+                        <span className="ml-2 whitespace-nowrap text-sm text-un1t-subtle">
                           next {new Date(s.next_step_at).toLocaleDateString('en-IE', { day: 'numeric', month: 'short' })}
                         </span>
                       )}
@@ -283,9 +279,9 @@ export default function ContactDrawer({ contactId, columnContactIds = [], locati
               )}
 
               {/* Timeline */}
-              <div className="bg-un1t-surface border border-un1t-border rounded-lg">
+              <div className="rounded-xl border border-un1t-border">
                 <div className="p-4 pb-0">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Timeline</h3>
+                  <h3 className="font-semibold text-un1t-text">Timeline</h3>
                 </div>
                 {/* TIMELINEZONE.1 — each row on the clock of the studio it
                     was filed at, from the zones the bundle carries; a row
@@ -303,37 +299,32 @@ export default function ContactDrawer({ contactId, columnContactIds = [], locati
 
           {!contact && !error && (
             <div className="space-y-3 animate-pulse" aria-hidden="true">
-              <div className="h-24 bg-un1t-surface border border-un1t-border rounded-lg" />
-              <div className="h-40 bg-un1t-surface border border-un1t-border rounded-lg" />
+              <div className="h-24 rounded-xl bg-un1t-surface" />
+              <div className="h-40 rounded-xl bg-un1t-surface" />
             </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="flex items-center gap-2 p-3 border-t border-un1t-border bg-un1t-surface">
-          <Link
-            href={`/contacts/${contactId}`}
-            className="flex-1 text-center text-xs font-medium px-3 py-2 bg-un1t-text text-un1t-bg rounded-md hover:bg-un1t-accent"
-          >
-            Open full profile →
-          </Link>
+        <div className="flex items-center gap-2 border-t border-un1t-border p-3">
+          <Button as={Link} href={`/contacts/${contactId}`} className="flex-1">Open full profile</Button>
           {columnContactIds.length > 1 && (
             <div className="flex gap-1">
               <button
                 type="button"
                 onClick={() => step(-1)}
                 aria-label="Previous contact in column"
-                className="w-8 h-8 rounded-md border border-un1t-border flex items-center justify-center text-un1t-subtle hover:text-un1t-text hover:border-un1t-muted"
+                className={`${ICON_BUTTON} border border-un1t-border`}
               >
-                <ChevronLeft size={14} />
+                <ChevronLeft size={18} aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => step(1)}
                 aria-label="Next contact in column"
-                className="w-8 h-8 rounded-md border border-un1t-border flex items-center justify-center text-un1t-subtle hover:text-un1t-text hover:border-un1t-muted"
+                className={`${ICON_BUTTON} border border-un1t-border`}
               >
-                <ChevronRight size={14} />
+                <ChevronRight size={18} aria-hidden="true" />
               </button>
             </div>
           )}

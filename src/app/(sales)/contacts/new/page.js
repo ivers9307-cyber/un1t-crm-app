@@ -11,6 +11,7 @@ import { getCurrentUser } from '@/lib/auth'
 import { hasPermissionForLocation } from '@/lib/permissions'
 import { canWriteContact } from '@/lib/contact-page-gates'
 import ContactForm from '@/components/ContactForm'
+import { PageHeader } from '@/components/ui'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,11 +23,8 @@ export default async function NewContactPage() {
   if (!hasPermissionForLocation(user, createAt, 'contacts')) redirect('/')
 
   return (
-    <div className="p-8 max-w-2xl">
-      <h2 className="text-2xl font-bold mb-1">New contact</h2>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Created at {user.activeLocation?.name || 'your active location'}.
-      </p>
+    <div className="max-w-3xl px-4 py-5 md:px-8">
+      <PageHeader title="New contact" context={`Created at ${user.activeLocation?.name || 'your active location'}.`} />
       <ContactForm locationId={createAt} />
     </div>
   )

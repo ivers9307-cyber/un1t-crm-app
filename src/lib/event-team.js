@@ -63,7 +63,9 @@ async function findTeamAtEvent(db, { locationId, raceEventId, name }) {
 /**
  * @param {import('@/lib/supabase').Db} db
  * @param {{ locationId: string, raceEventId: string, name: string, size: number,
- *   captainContactId?: string|null, maxTries?: number }} args
+ *   captainContactId?: string|null, maxTries?: number, neverReuse?: boolean }} args
+ *   `neverReuse` (HOSTTOOLS.1, the host's hand-add only): a found row is never
+ *   taken, not even the captain's own, so the entry always gets a new row.
  * @returns {Promise<
  *   | { ok: true, teamId: string, teamName: string, reused: boolean }
  *   | { ok: false, reason: 'read_failed' | 'insert_failed' | 'no_free_name', message?: string }
@@ -76,6 +78,7 @@ export async function resolveEventTeam(db, {
   size,
   captainContactId,
   maxTries = EVENT_TEAM_NAME_TRIES,
+  neverReuse = false,
 }) {
   const baseName = String(name || '').trim()
   for (let attempt = 1; attempt <= maxTries; attempt++) {
@@ -84,7 +87,7 @@ export async function resolveEventTeam(db, {
     if (!found.ok) return { ok: false, reason: 'read_failed', message: found.message }
 
     if (found.row) {
-      const ownTeam = !!captainContactId && found.row.captain_contact_id === captainContactId
+      const ownTeam = !neverReuse && !!captainContactId && found.row.captain_contact_id === captainContactId
       if (!ownTeam) continue
       return { ok: true, teamId: found.row.id, teamName: candidate, reused: true }
     }

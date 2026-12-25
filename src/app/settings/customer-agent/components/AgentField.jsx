@@ -11,15 +11,16 @@
 //   text, textarea  the raw string typed (the payload trims)
 //   number          '' -> null, else Number (0 kept)
 //   select          '' -> null, else the option's value
-//   checkbox        a boolean; checkedByDefault reads anything but false as on
+//   checkbox        a switch: a boolean; checkedByDefault reads anything but false as on
 //
 // `tag` is the source tag beside the label (an inheritable field). Without
 // one the label sits straight in the field's block, as a studio-only field's
 // always did. `placeholder` overrides the entry's (an inherited number).
 
 import { useId } from 'react'
+import { SwitchRow } from '@/components/staff-form/parts'
+import { FIELD_LABEL, FULL, HINT } from './look'
 
-const inputCls = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text'
 const resolve = (v, ctx) => (typeof v === 'function' ? v(ctx || {}) : v)
 
 function checkedOf(field, value) {
@@ -49,22 +50,14 @@ export default function AgentField({
   if (field.kind === 'checkbox') {
     return (
       <div className={className}>
-        <div className="flex items-center justify-between gap-2">
-          <label className="flex items-center gap-3">
-            <input type="checkbox" className="h-4 w-4" disabled={disabled}
-              checked={checkedOf(field, value)}
-              onChange={(e) => onChange(path, e.target.checked)} />
-            <span className="text-sm text-un1t-text font-medium">{label}</span>
-          </label>
-          {tag}
-        </div>
-        {help && <p className="text-xs text-un1t-muted mt-1 pl-7">{help}</p>}
+        <SwitchRow label={label} hint={help} tag={tag} disabled={disabled}
+          checked={checkedOf(field, value)} onChange={(on) => onChange(path, on)} />
       </div>
     )
   }
 
   const common = {
-    id, className: inputCls, disabled, placeholder,
+    id, className: FULL, disabled, placeholder,
     'aria-invalid': invalid, 'aria-describedby': error ? errorId : undefined,
   }
   let control
@@ -93,16 +86,16 @@ export default function AgentField({
   }
 
   const labelEl = (
-    <label htmlFor={id} className={`block text-sm font-medium text-un1t-text${tag === undefined ? ' mb-1' : ''}`}>{label}</label>
+    <label htmlFor={id} className={`${FIELD_LABEL}${tag === undefined ? ' mb-1' : ''}`}>{label}</label>
   )
   return (
     <div className={className}>
       {tag === undefined
         ? labelEl
-        : <div className="flex items-center justify-between gap-2 mb-1">{labelEl}{tag}</div>}
+        : <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2">{labelEl}{tag}</div>}
       {control}
-      {error && <p id={errorId} className="text-xs text-red-600 mt-1" role="alert">{error}</p>}
-      {help && <p className="text-xs text-un1t-subtle mt-1">{help}</p>}
+      {error && <p id={errorId} className="mt-1 text-sm text-un1t-danger" role="alert">{error}</p>}
+      {help && <p className={`mt-1 ${HINT}`}>{help}</p>}
     </div>
   )
 }

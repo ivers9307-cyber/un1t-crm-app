@@ -1,18 +1,19 @@
 'use client'
 
 // Persistent banner shown across the entire app whenever a master is
-// impersonating another user. Bright + sticky so it's impossible to
+// impersonating another user. Coloured + always in view so it's impossible to
 // forget you're not "really" logged in as the user whose data you're
 // looking at.
 
 import { useState } from 'react'
-import { UserCog, X } from 'lucide-react'
+import { Button } from '@/components/ui'
+import { roleLabel } from './menu/role-label'
 
 export default function ImpersonationBanner({ user }) {
   const [stopping, setStopping] = useState(false)
   const masterName = user?.impersonatingFrom?.masterName || 'Master'
   const targetName = user?.full_name || 'user'
-  const targetRole = user?.role || ''
+  const targetRole = roleLabel(user?.role)
 
   async function stop() {
     setStopping(true)
@@ -28,22 +29,16 @@ export default function ImpersonationBanner({ user }) {
   }
 
   return (
-    <div className="bg-amber-500 text-un1t-bg text-sm flex items-center justify-between gap-3 px-4 py-2 shrink-0 border-b border-amber-600">
-      <div className="flex items-center gap-2 min-w-0">
-        <UserCog size={16} className="shrink-0" />
-        <span className="truncate">
-          <strong>Viewing as {targetName}</strong>
-          {targetRole && <span className="opacity-75"> · {targetRole}</span>}
-          <span className="opacity-75"> — signed in as {masterName}</span>
-        </span>
-      </div>
-      <button
-        onClick={stop}
-        disabled={stopping}
-        className="flex items-center gap-1 text-xs font-semibold bg-un1t-bg text-amber-400 px-3 py-1 rounded-md hover:bg-un1t-bg/80 disabled:opacity-50"
-      >
-        <X size={12} /> {stopping ? 'Stopping…' : 'Stop impersonating'}
-      </button>
+    <div role="status" className="flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-un1t-border bg-tone-apricot px-4 py-2 text-sm text-tone-apricot-ink sm:px-7 green:border-b-0 green:text-[15px] print:hidden">
+      <p className="min-w-0 flex-[1_1_220px]">
+        <strong className="font-bold">
+          You’re viewing the CRM as {targetName}{targetRole && ` (${targetRole})`}.
+        </strong>{' '}
+        Signed in as {masterName}.
+      </p>
+      <Button variant="secondary" onClick={stop} disabled={stopping}>
+        {stopping ? 'Going back…' : `Go back to ${masterName.split(' ')[0]}`}
+      </Button>
     </div>
   )
 }

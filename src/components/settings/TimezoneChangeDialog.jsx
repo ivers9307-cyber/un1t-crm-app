@@ -14,6 +14,8 @@
 
 import { useEffect, useId, useState } from 'react'
 import { Modal, Button } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { FULL, HINT, WARN_BOX } from '@/components/staff-form/parts'
 import TimezoneSelect from '@/components/settings/TimezoneSelect'
 import { canonicalZone } from '@shared/zoned-time'
 
@@ -53,7 +55,7 @@ export default function TimezoneChangeDialog({ location, country, onClose, onCha
         if (json?.success) setPre({ state: 'ready', data: json.data, error: null })
         else setPre({ state: 'error', data: null, error: json?.error || 'Could not load what this change affects.' })
       })
-      .catch(() => { if (live) setPre({ state: 'error', data: null, error: 'Network error loading what this change affects.' }) })
+      .catch(() => { if (live) setPre({ state: 'error', data: null, error: 'Could not load what this change affects: no answer came back.' }) })
     return () => { live = false }
   }, [location.id, attempt])
 
@@ -76,7 +78,7 @@ export default function TimezoneChangeDialog({ location, country, onClose, onCha
       })
       json = await res.json().catch(() => ({ success: false }))
     } catch {
-      json = { success: false, error: 'Network error saving the timezone. Try again.' }
+      json = { success: false, error: 'No answer came back, so the timezone may or may not have changed. Check your connection, then reload the page to see before you try again.' }
     }
     setSaving(false)
     if (!json?.success) {
@@ -95,11 +97,11 @@ export default function TimezoneChangeDialog({ location, country, onClose, onCha
           {location.name} runs on <strong>{display(location.timezone)}</strong>.
         </p>
 
-        {pre.state === 'loading' && <p className="text-un1t-muted">Counting what this change affects…</p>}
+        {pre.state === 'loading' && <p role="status" className={HINT}>Counting what this change affects…</p>}
 
         {pre.state === 'error' && (
           <div className="space-y-2">
-            <p role="alert" className="text-red-700">{pre.error}</p>
+            <NoteStrip>{pre.error}</NoteStrip>
             <Button
               type="button"
               variant="secondary"
@@ -116,14 +118,14 @@ export default function TimezoneChangeDialog({ location, country, onClose, onCha
             <TimezoneSelect label="New timezone" value={zone} country={country} onChange={setZone} />
 
             <div>
-              <p className="font-medium text-un1t-text mb-1">At this studio right now</p>
-              <ul className="divide-y divide-un1t-border border border-un1t-border rounded-md">
+              <p className="mb-1 font-medium text-un1t-text">At this studio right now</p>
+              <ul className="divide-y divide-un1t-border border-y border-un1t-border">
                 {COUNT_LABELS.map(([key, label]) => {
                   const n = pre.data.future?.[key]
                   return (
-                    <li key={key} className="flex items-center justify-between px-3 py-1.5">
+                    <li key={key} className="flex items-center justify-between gap-3 py-1.5">
                       <span>{label}</span>
-                      <span className={n == null ? 'text-amber-700' : 'text-un1t-text tabular-nums'}>
+                      <span className={n == null ? 'font-medium text-tone-apricot-ink' : 'tabular-nums text-un1t-text'}>
                         {n == null ? 'unknown' : n}
                       </span>
                     </li>
@@ -131,13 +133,13 @@ export default function TimezoneChangeDialog({ location, country, onClose, onCha
                 })}
               </ul>
               {pre.data.unknown?.length > 0 && (
-                <p className="text-xs text-un1t-muted mt-1">
+                <p className={`mt-1 ${HINT}`}>
                   &ldquo;unknown&rdquo; means that count could not be read just now. It is not zero.
                 </p>
               )}
             </div>
 
-            <div className="rounded-md bg-amber-500/10 text-amber-700 px-3 py-2 space-y-1">
+            <div className={`space-y-1 ${WARN_BOX}`}>
               <p>
                 Times stay the same local clock time in the new timezone. A class at 09:00 stays at 09:00,
                 now 09:00 in {newLabel}. Bookings, shifts, events and schedules are not moved.
@@ -149,7 +151,7 @@ export default function TimezoneChangeDialog({ location, country, onClose, onCha
             </div>
 
             <div>
-              <label htmlFor={confirmId} className="block mb-1.5">
+              <label htmlFor={confirmId} className="mb-1.5 block">
                 Type the location name (<strong>{location.name}</strong>) to confirm
               </label>
               <input
@@ -158,15 +160,15 @@ export default function TimezoneChangeDialog({ location, country, onClose, onCha
                 autoComplete="off"
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
-                className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
+                className={FULL}
               />
             </div>
 
-            {saveError && <p role="alert" className="text-red-700">{saveError}</p>}
+            {saveError && <NoteStrip>{saveError}</NoteStrip>}
 
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-              <Button type="submit" variant="danger" disabled={!canConfirm} loading={saving}>Change timezone</Button>
+              <Button type="button" variant="secondary" className="max-md:min-h-[44px]" onClick={onClose}>Cancel</Button>
+              <Button type="submit" variant="danger" className="max-md:min-h-[44px]" disabled={!canConfirm} loading={saving}>Change timezone</Button>
             </div>
           </>
         )}

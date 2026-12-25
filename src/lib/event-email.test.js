@@ -147,6 +147,14 @@ describe('confirmation email — characterization (default look)', () => {
     expect(html).toContain('€40.00')
   })
 
+  it('an entry added by hand (hideAmount) has no "Total paid" row and nothing about money (HOSTTOOLS.1)', () => {
+    const html = buildConfirmationEmailHtml({ ...CONFIRM_CTX, amountLabel: 'Free entry', hideAmount: true })
+    expect(html).not.toContain('Total paid')
+    expect(html).not.toContain('Free entry')
+    expect(html).not.toContain('non-member')
+    expect(html).toContain('>Team size</td>')
+  })
+
   it('labels the start-time row "Time" for a non-race event (EVENT-MULTITIME.1)', () => {
     const html = buildConfirmationEmailHtml({ ...CONFIRM_CTX, waveLabel: '08:00', waveRowLabel: 'Time' })
     expect(html).toContain('>Time</td><td style="padding:8px 0;font-weight:600">08:00</td>')
@@ -582,5 +590,16 @@ describe('event merge tags — EVENT-MOVE.6', () => {
       defaults: { footerHtml: 'default' },
     })
     expect(htmlBody).toContain('Need another date? https://crm.test/event/entry/a.b?x=1&amp;y=2')
+  })
+})
+
+describe('{{manage_url}} with inner spaces (EVENTCONFIRM.1)', () => {
+  it('the sender fills it, spaced or not, and a $ in the link is literal', async () => {
+    const { applyEventMergeTags, confirmationEmailHasManageLink } = await import('./event-email')
+    const extras = { manage_url: 'https://gym.example.test/event/entry/a$&b' }
+    expect(applyEventMergeTags('Change: {{manage_url}} / {{ manage_url }} / {{  manage_url}}', {}, extras))
+      .toBe('Change: https://gym.example.test/event/entry/a$&b / https://gym.example.test/event/entry/a$&b / https://gym.example.test/event/entry/a$&b')
+    expect(confirmationEmailHasManageLink({ confirmation_email_intro: 'x {{ manage_url }}' })).toBe(true)
+    expect(confirmationEmailHasManageLink({ confirmation_email_intro: 'x {{manage url}}' })).toBe(false)
   })
 })

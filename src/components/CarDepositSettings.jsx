@@ -14,8 +14,13 @@
 // rejected and the page will reload with the new copy.
 
 import { useState } from 'react'
-import { Banknote, FileText, Save } from 'lucide-react'
+import { Field, Tag } from '@/components/ui'
 import { createBrowserClient } from '@/lib/supabase'
+import FormSection from './FormSection'
+import { INPUT } from './field-classes'
+import { FULL } from './staff-form/parts'
+import { SaveRow } from './location-settings/parts'
+import { NO_ANSWER } from './location-settings/save'
 
 export default function CarDepositSettings({ location }) {
   const [defaultAmount, setDefaultAmount] = useState(
@@ -44,9 +49,9 @@ export default function CarDepositSettings({ location }) {
       updates.car_deposit_terms_version = (location.car_deposit_terms_version || 1) + 1
     }
 
-    const { error: err } = await db.from('locations').update(updates).eq('id', location.id)
+    const { error: err, status } = await db.from('locations').update(updates).eq('id', location.id)
     if (err) {
-      setError(err.message)
+      setError(status === 0 ? NO_ANSWER : err.message)
       setSaving(false)
       return
     }
@@ -56,68 +61,44 @@ export default function CarDepositSettings({ location }) {
   }
 
   return (
-    <section className="mt-10">
-      <div className="flex items-center gap-2 mb-3">
-        <Banknote size={16} className="text-un1t-subtle" />
-        <h3 className="text-lg font-semibold">Car deposit</h3>
-        <span className="text-xs text-un1t-muted ml-2">
-          v{location.car_deposit_terms_version || 1}
-        </span>
-      </div>
-      <p className="text-xs text-un1t-subtle mb-4">
-        Powers the &lsquo;Create deposit link&rsquo; button on each car. You share the tokenised
-        URL with the buyer; they see these terms, and on accept payment is taken via Revolut Merchant.
-      </p>
-
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5 space-y-5">
-        <div>
-          <label className="block text-sm mb-1.5 flex items-center gap-1.5">
-            <Banknote size={12} /> Default deposit amount (EUR)
-          </label>
+    <FormSection
+      title="Car deposit"
+      hint={<>Used by the &lsquo;Create deposit link&rsquo; button on each car. You share the link with the buyer; they see these terms, and when they accept, payment is taken via Revolut Merchant.</>}
+      action={<Tag tone="neutral">Terms version {location.car_deposit_terms_version || 1}</Tag>}
+    >
+      <Field id="deposit-amount" label="Default deposit amount (EUR)" hint="It can be changed for each car when the link is made.">
+        {(control) => (
           <input
+            {...control}
             type="number"
             min={1}
             step="0.01"
             value={defaultAmount}
             onChange={(e) => setDefaultAmount(parseFloat(e.target.value) || 0)}
-            className="w-40 bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
+            className={`${INPUT} block w-40`}
           />
-          <p className="text-[11px] text-un1t-muted mt-1">Operator can override per car at issue time.</p>
-        </div>
+        )}
+      </Field>
 
-        <div>
-          <label className="block text-sm mb-1.5 flex items-center gap-1.5">
-            <FileText size={12} /> Terms &amp; conditions
-          </label>
+      <Field
+        id="deposit-terms"
+        label="Terms and conditions"
+        hint="Plain text or markdown. Saving any change raises the terms version: a buyer who already has the page open is asked to refresh and read them again before paying."
+      >
+        {(control) => (
           <textarea
+            {...control}
             value={terms}
             onChange={(e) => setTerms(e.target.value)}
-            rows={10}
+            rows={14}
             placeholder="The deposit is non-refundable and secures the car for the buyer..."
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted font-mono leading-relaxed"
+            className={`${FULL} resize-y leading-relaxed`}
           />
-          <p className="text-[11px] text-un1t-muted mt-1">
-            Plain text or markdown. Saving any change bumps the terms version &mdash; in-flight buyers
-            on the public page will be asked to refresh and re-read before paying.
-          </p>
-        </div>
-
-        {error && (
-          <p className="text-xs text-red-400">{error}</p>
         )}
+      </Field>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="inline-flex items-center gap-1.5 text-sm bg-un1t-text text-un1t-bg font-semibold px-4 py-2 rounded-md hover:bg-un1t-accent disabled:opacity-50"
-          >
-            <Save size={14} /> {saving ? 'Saving…' : 'Save deposit settings'}
-          </button>
-          {saved && <span className="text-xs text-green-400">Saved.</span>}
-        </div>
-      </div>
-    </section>
+      <SaveRow label="Save deposit settings" error={error} saving={saving} saved={saved} savedText="Saved." onSave={handleSave} />
+    </FormSection>
   )
 }
 

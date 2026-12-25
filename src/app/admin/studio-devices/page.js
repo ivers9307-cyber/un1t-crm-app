@@ -11,6 +11,8 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
+import { logError } from '@/lib/log'
+import SettingsPage from '@/components/settings/SettingsPage'
 import StudioDevicesManager from '@/components/admin/StudioDevicesManager'
 
 export const dynamic = 'force-dynamic'
@@ -24,22 +26,21 @@ export default async function StudioDevicesPage() {
   // Locations list for the device-pair + IP-add forms. Master sees
   // every location.
   const db = createServerClient()
-  const { data: locations } = await db
+  const { data: locations, error } = await db
     .from('locations')
     .select('id, name')
     .eq('is_host_anchor', false)
     .order('name', { ascending: true })
 
+  if (error) logError('admin-studio-devices', 'studio list read failed', { err: error })
+
   return (
-    <div className="p-6 md:p-8 max-w-6xl">
-      <h2 className="text-2xl font-bold mb-1">Studio devices</h2>
-      <p className="text-sm text-un1t-subtle mb-6 max-w-3xl">
-        Manage Mac shells and iPads that are paired with studio locations
-        for PIN-based staff login. Add the studio&apos;s public IP(s) here
-        first, then pair each device from this page and paste the
-        one-time pairing token into the device&apos;s pairing screen.
-      </p>
-      <StudioDevicesManager locations={locations || []} />
-    </div>
+    <SettingsPage
+      wide
+      title="Studio devices"
+      context="The Macs and iPads staff sign in to with a PIN. Add the studio's internet address first, then pair each device and paste its one-time token into the device."
+    >
+      <StudioDevicesManager locations={locations || []} studiosUnread={Boolean(error)} />
+    </SettingsPage>
   )
 }

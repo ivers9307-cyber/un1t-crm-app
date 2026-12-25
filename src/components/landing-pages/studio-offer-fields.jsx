@@ -13,14 +13,14 @@ import { STUDIO_OFFER_KEYS } from '@/lib/landing-page-offers'
 import { buildTrialOptions } from '@/lib/glofox-trial-options'
 import { centsToEuros, eurosToCents } from '@/lib/price-format'
 import { DEFAULT_MIN_NOTICE_HOURS } from '@/lib/manual-timetable'
-import { Field, Input, Textarea } from '@/components/landing-pages/fields'
+import { INPUT } from '@/components/field-classes'
+import { Field, HINT, Input, Select, Textarea, TICK } from '@/components/landing-pages/fields'
 import { TimetableReadBack } from '@/components/landing-pages/timetable-read-back'
 
 const NUMBER_KEYS = new Set(['price_cents', 'duration_days', 'min_notice_hours'])
 const RAW_TEXT_KEYS = new Set(['timetable', 'class_keywords'])
 // SALEPAGE.1 — a list held as comma-joined ids while it is edited.
 const LIST_KEYS = new Set(['offer_ids'])
-const selectCls = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text'
 
 /** A row's stored offer as editable strings (price shown in euros). */
 export function fieldsFromOffer(blockType, offer) {
@@ -60,18 +60,25 @@ export function offerFromFields(blockType, fields) {
 function useCatalogue(url, pick) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
+  // A failed read is said, never shown as an empty list.
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     if (!url) return
     let alive = true
     setLoading(true)
+    setFailed(false)
     fetch(url, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (alive && j && j.success !== false) setItems(pick(j)) })
-      .catch(() => {})
+      .then((j) => {
+        if (!alive) return
+        if (j && j.success !== false) setItems(pick(j))
+        else setFailed(true)
+      })
+      .catch(() => { if (alive) setFailed(true) })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
   }, [url]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { items, loading }
+  return { items, loading, failed }
 }
 
 const pickMemberships = (j) => j.memberships || j.data || []
@@ -81,7 +88,7 @@ const pickProducts = (j) => (Array.isArray(j.data?.paid_products) ? j.data.paid_
 // two keys. The saved pair stays selectable before the list loads.
 function TrialPlanPicker({ row, load, fields, set, idKey, codeKey, hint, emptyLabel }) {
   const url = load && row.membership_source !== 'un1t_online' ? `/api/locations/${row.location_id}/glofox-memberships` : null
-  const { items, loading } = useCatalogue(url, pickMemberships)
+  const { items, loading, failed } = useCatalogue(url, pickMemberships)
   const value = fields[idKey] && fields[codeKey] ? `${fields[idKey]}:${fields[codeKey]}` : ''
   const options = buildTrialOptions(items, value)
   const onChange = (v) => {
@@ -89,14 +96,14 @@ function TrialPlanPicker({ row, load, fields, set, idKey, codeKey, hint, emptyLa
     set({ [idKey]: mid || '', [codeKey]: pc || '' })
   }
   if (row.membership_source === 'un1t_online') {
-    return <p className="text-[11px] text-un1t-muted">This studio books through un1t.online; Glofox plans do not apply.</p>
+    return <p className={HINT}>This studio books through un1t.online; Glofox plans do not apply.</p>
   }
   return (
-    <Field label="Glofox trial plan" hint={loading ? 'Loading Glofox products…' : hint}>
-      <select aria-label="Glofox trial plan" value={value} onChange={(e) => onChange(e.target.value)} className={selectCls}>
+    <Field label="Glofox trial plan" hint={loading ? 'Loading Glofox products…' : failed ? `We couldn’t load this studio’s Glofox plans, so only the saved one is listed. ${hint}` : hint}>
+      <Select aria-label="Glofox trial plan" value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{emptyLabel}</option>
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
+      </Select>
     </Field>
   )
 }
@@ -112,17 +119,17 @@ function Text({ label, k, fields, set, hint, maxLength = 200, placeholder }) {
 function PaidTrialFields({ row, load, fields, set }) {
   const un1t = row.membership_source === 'un1t_online'
   const url = load && un1t ? `/api/locations/${row.location_id}/un1t-online` : null
-  const { items: products, loading } = useCatalogue(url, pickProducts)
+  const { items: products, loading, failed } = useCatalogue(url, pickProducts)
   const productId = fields.un1t_product_id || ''
   return (
     <>
       {un1t ? (
-        <Field label="un1t.online product" hint={loading ? 'Loading un1t.online products…' : "The price buyers see is the product's live price."}>
-          <select aria-label="un1t.online product" value={productId} onChange={(e) => set({ un1t_product_id: e.target.value })} className={selectCls}>
+        <Field label="un1t.online product" hint={loading ? 'Loading un1t.online products…' : failed ? 'We couldn’t load this studio’s un1t.online products, so only the saved one is listed.' : "The price buyers see is the product's live price."}>
+          <Select aria-label="un1t.online product" value={productId} onChange={(e) => set({ un1t_product_id: e.target.value })}>
             <option value="">Not set (sells nothing here)</option>
             {productId && !products.some((p) => p.un1t_id === productId) && <option value={productId}>{productId}</option>}
             {products.map((p) => <option key={p.un1t_id} value={p.un1t_id}>{`${p.title} · €${centsToEuros(p.price_cents)}`}</option>)}
-          </select>
+          </Select>
         </Field>
       ) : (
         <>
@@ -142,8 +149,8 @@ function PaidTrialFields({ row, load, fields, set }) {
 function TimetableFields({ fields, set }) {
   const text = fields.timetable || ''
   return (
-    <div className="space-y-3 pt-3 border-t border-un1t-border">
-      <p className="text-[11px] text-un1t-muted">
+    <div className="space-y-4 border-t border-un1t-border pt-4">
+      <p className={HINT}>
         Typed-in timetable: only used when this studio has no Glofox connection. Visitors pick one of these times and leave their details; each request appears in Approvals for staff to book by hand. A studio on un1t.online ignores the timetable and the first bookable date, but the minimum notice still applies.
       </p>
       <Field label="Weekly timetable" hint="One line per class: day, time, class name. Several days or times can share a line, e.g. “Mon-Fri 06:15, 07:15 Strength” or “Sat 9am Conditioning”.">
@@ -151,7 +158,7 @@ function TimetableFields({ fields, set }) {
         <TimetableReadBack text={text} />
       </Field>
       <Field label="First bookable date" hint="Optional. No class before this date is offered, e.g. the studio's opening day.">
-        <input type="date" aria-label="First bookable date" value={fields.timetable_start_date || ''} onChange={(e) => set({ timetable_start_date: e.target.value })} className={selectCls} />
+        <input type="date" aria-label="First bookable date" value={fields.timetable_start_date || ''} onChange={(e) => set({ timetable_start_date: e.target.value })} className={`${INPUT} w-full`} />
       </Field>
       <Text label="Minimum notice (hours)" k="min_notice_hours" fields={fields} set={set} maxLength={3} placeholder={String(DEFAULT_MIN_NOTICE_HOURS)}
         hint={`A class starting sooner than this is not offered, so staff have time to book it by hand. Blank = ${DEFAULT_MIN_NOTICE_HOURS} hours.`} />
@@ -223,11 +230,11 @@ function CorpPromoFields({ row, load, fields, set, corpPromos }) {
   const hint = loading ? 'Loading…' : error || 'The credits and their expiry are set per promo in Settings → Promos.'
   return (
     <Field label="Promo" hint={hint}>
-      <select aria-label="Promo" value={key} onChange={(e) => set({ promo_key: e.target.value })} className={selectCls} disabled={loading}>
+      <Select aria-label="Promo" value={key} onChange={(e) => set({ promo_key: e.target.value })} disabled={loading}>
         {loading ? <option value={key}>Loading…</option> : <option value="">Not set</option>}
         {!loading && key && !list.some((p) => p.key === key) && <option value={key}>{key}</option>}
         {!loading && list.map((p) => <option key={p.key} value={p.key}>{`${p.name || p.key} · ${p.credits} credits`}</option>)}
-      </select>
+      </Select>
     </Field>
   )
 }
@@ -238,7 +245,7 @@ function CorpPromoFields({ row, load, fields, set, corpPromos }) {
 const pickOffers = (j) => (Array.isArray(j.data?.offers) ? j.data.offers : [])
 function SaleOffersFields({ row, load, fields, set }) {
   const url = load ? `/api/locations/${row.location_id}/offers` : null
-  const { items, loading } = useCatalogue(url, pickOffers)
+  const { items, loading, failed } = useCatalogue(url, pickOffers)
   const chosen = (fields.offer_ids || '').split(',').filter(Boolean)
   const toggle = (id, on) => {
     const next = on ? [...chosen, id] : chosen.filter((x) => x !== id)
@@ -247,19 +254,19 @@ function SaleOffersFields({ row, load, fields, set }) {
     next.sort((a, b) => (order.get(a) ?? 1e9) - (order.get(b) ?? 1e9))
     set({ offer_ids: next.join(',') })
   }
-  const hint = loading ? 'Loading…' : items.length === 0 ? 'No offers at this studio yet: add them in Settings → Offers.' : 'Edit the offers themselves in Settings → Offers.'
+  const hint = loading ? 'Loading…' : failed ? 'We couldn’t load this studio’s offers, so they can’t be changed here. What is saved stays as it is. Reload the page to try again.' : items.length === 0 ? 'No offers at this studio yet: add them in Settings → Offers.' : 'Edit the offers themselves in Settings → Offers.'
   return (
     <Field label="Offers to show" hint={hint}>
-      <div className="space-y-1">
+      <div>
         {items.map((o) => {
           const sellable = o.active && !(o.problems || []).length
           const on = chosen.includes(o.id)
           return (
-            <label key={o.id} className={`flex items-center gap-2 text-sm ${sellable || on ? 'text-un1t-text' : 'text-un1t-subtle'}`}>
-              <input type="checkbox" checked={on} disabled={!sellable && !on} onChange={(e) => toggle(o.id, e.target.checked)} />
+            <label key={o.id} className={`flex min-h-[44px] flex-wrap items-center gap-2.5 text-sm md:min-h-[32px] ${sellable || on ? 'text-un1t-text' : 'text-un1t-subtle'}`}>
+              <input type="checkbox" className={TICK} checked={on} disabled={!sellable && !on} onChange={(e) => toggle(o.id, e.target.checked)} />
               <span>{o.name}</span>
-              {!o.active && <span className="text-xs text-un1t-subtle">(off)</span>}
-              {o.active && (o.problems || []).length > 0 && <span className="text-xs text-amber-700">(cannot be sold yet)</span>}
+              {!o.active && <span className="text-un1t-subtle">(off)</span>}
+              {o.active && (o.problems || []).length > 0 && <span className="text-tone-apricot-ink">(cannot be sold yet)</span>}
             </label>
           )
         })}

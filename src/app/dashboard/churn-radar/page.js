@@ -16,6 +16,7 @@ import { hasPermission } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import { membershipStateForPage, membershipSettingsHref, canManageMembershipSource } from '@/lib/membership/state-for-page'
 import MembershipSourceGate from '@/components/MembershipSourceGate'
+import { zoneOfLocation } from '@/lib/location-time'
 import ChurnRadar from '@/components/ChurnRadar'
 
 export const dynamic = 'force-dynamic'
@@ -33,7 +34,7 @@ export default async function DashboardChurnRadarPage() {
   return (
     <>
       <p className="text-sm text-un1t-subtle mb-6">
-        Paying members at risk of churning, scored on attendance. Act early —
+        Paying members at risk of churning, scored on attendance. Act early:
         a quick check-in turns most of these around.
       </p>
       <MembershipSourceGate
@@ -42,7 +43,7 @@ export default async function DashboardChurnRadarPage() {
         settingsHref={membershipSettingsHref(locationId)}
         canManage={canManageMembershipSource(user, locationId)}
       >
-        <ChurnRadar />
+        <ChurnRadar zone={zoneOfLocation(user.activeLocation)} />
       </MembershipSourceGate>
     </>
   )

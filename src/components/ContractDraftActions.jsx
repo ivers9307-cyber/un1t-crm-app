@@ -5,19 +5,21 @@
 //                       very first notification (POST .../send).
 //   - "Discard draft"  revokes it silently — the recipient never knew
 //                       it existed, so no email goes out (POST
-//                       .../discard). Confirmed with window.confirm,
-//                       same convention as ContractRevokeButton.
-// Mirrors ContractResendButton/ContractRevokeButton's busy/error
-// handling; on success both actions router.refresh() so the detail
-// page re-renders with the new status.
+//                       .../discard). Asked first.
+// On success both refresh, so the page re-renders with the new status.
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Button } from '@/components/ui'
+import { useAsk } from './use-ask'
+import { CARD_NOTE } from './approvals/card-styles'
+import { TOUCH } from './contracts/look'
 
 export default function ContractDraftActions({ contractId }) {
   const router = useRouter()
   const [busy, setBusy] = useState(null) // 'send' | 'discard' | null
   const [error, setError] = useState(null)
+  const [ask, askDialog] = useAsk()
 
   async function handleSend() {
     setBusy('send')
@@ -35,7 +37,13 @@ export default function ContractDraftActions({ contractId }) {
   }
 
   async function handleDiscard() {
-    const ok = window.confirm('Discard this draft? This cannot be undone.')
+    const ok = await ask({
+      title: 'Discard this draft?',
+      body: 'This cannot be undone.',
+      confirmLabel: 'Discard draft',
+      cancelLabel: 'Keep it',
+      danger: true,
+    })
     if (!ok) return
     setBusy('discard')
     setError(null)
@@ -52,22 +60,11 @@ export default function ContractDraftActions({ contractId }) {
   }
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={handleSend}
-          disabled={!!busy}
-          className="text-xs bg-un1t-text text-un1t-bg px-3 py-1.5 rounded-md font-medium hover:bg-un1t-accent disabled:opacity-50"
-        >{busy === 'send' ? 'Sending…' : 'Send now'}</button>
-        <button
-          type="button"
-          onClick={handleDiscard}
-          disabled={!!busy}
-          className="text-xs px-3 py-1.5 rounded-md border border-red-500/40 text-red-700 hover:bg-red-500/10 disabled:opacity-50"
-        >{busy === 'discard' ? 'Discarding…' : 'Discard draft'}</button>
-      </div>
-      {error && <p className="text-xs text-red-700">{error}</p>}
-    </div>
+    <>
+      <Button size="sm" className={TOUCH} disabled={!!busy} onClick={handleSend}>{busy === 'send' ? 'Sending…' : 'Send now'}</Button>
+      <Button size="sm" variant="danger" className={TOUCH} disabled={!!busy} onClick={handleDiscard}>{busy === 'discard' ? 'Discarding…' : 'Discard draft'}</Button>
+      {error && <p role="alert" className={`w-full ${CARD_NOTE.bad}`}>{error}</p>}
+      {askDialog}
+    </>
   )
 }

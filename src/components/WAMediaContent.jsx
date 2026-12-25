@@ -12,6 +12,7 @@
 // broken-image icon.
 
 import { useEffect, useState } from 'react'
+import { Paperclip } from 'lucide-react'
 import { mediaRenderKind } from '@shared/whatsapp-media'
 import { voiceNoteCaption, voiceReplyLabel } from '@shared/voice-note'
 
@@ -43,7 +44,7 @@ function VoiceCaption({ caption }) {
   return (
     <div data-voice-caption className="mt-1 max-w-[260px]">
       {caption.note && <p className="text-xs text-un1t-subtle">{caption.note}</p>}
-      {caption.transcript && <p className="text-sm text-un1t-muted whitespace-pre-wrap">{caption.transcript}</p>}
+      {caption.transcript && <p className="text-sm text-un1t-text whitespace-pre-wrap">{caption.transcript}</p>}
       {caption.language && <p className="text-xs text-un1t-subtle mt-0.5">Transcribed from {caption.language}</p>}
     </div>
   )
@@ -76,10 +77,10 @@ function MediaBody({ message, endpoint }) {
   if (!kind) return null
 
   if (status === 'loading') {
-    return <div className="text-xs italic text-un1t-text/50 py-3 px-1">Loading {kind}…</div>
+    return <div className="px-1 py-3 text-sm text-un1t-subtle">Loading {kind}…</div>
   }
   if (status === 'error' || !url) {
-    return <div className="text-xs italic text-un1t-text/50 py-1">[{kind} unavailable]</div>
+    return <div className="py-1 text-sm text-un1t-subtle">[{kind} unavailable]</div>
   }
 
   if (kind === 'image') {
@@ -89,13 +90,13 @@ function MediaBody({ message, endpoint }) {
         <img
           src={url}
           alt="Shared image"
-          className="rounded-md max-h-72 w-auto object-contain cursor-zoom-in"
+          className="rounded-xl max-h-72 w-auto object-contain cursor-zoom-in"
         />
       </a>
     )
   }
   if (kind === 'video') {
-    return <video src={url} controls className="rounded-md max-h-72 w-auto" />
+    return <video src={url} controls className="rounded-xl max-h-72 w-auto" />
   }
   if (kind === 'audio') {
     return <audio src={url} controls className="w-full max-w-[260px]" />
@@ -106,9 +107,9 @@ function MediaBody({ message, endpoint }) {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-1.5 text-sm underline text-un1t-text/90"
+      className="inline-flex items-center gap-1.5 text-sm font-semibold text-un1t-text underline underline-offset-4 max-md:min-h-[44px]"
     >
-      📎 Download document
+      <Paperclip size={16} aria-hidden="true" /> Download document
     </a>
   )
 }

@@ -15,6 +15,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Clock } from 'lucide-react'
 import { Button } from '@/components/ui'
+import { INPUT, POPOVER, TOUCH } from './styles'
 import { isSnoozed, snoozeEnded } from '@/lib/inbox-queues'
 import { resolveZone, zonedWallClockToInstant } from '@/lib/location-time'
 import { snoozeUntilLabel } from '@shared/inbox-row-text'
@@ -107,33 +108,33 @@ export default function SnoozeControl({ channel, conversation, zone, onChanged }
   const presets = open ? snoozePresets(Date.now(), studioZone) : []
 
   return (
-    <div ref={rootRef} className="relative flex flex-col items-end gap-1">
+    <div ref={rootRef} className="relative flex flex-col items-end gap-1 max-md:items-start">
       {snoozed ? (
-        <div className="flex items-center gap-1.5 text-xs text-un1t-subtle" data-testid="snoozed-state">
-          <Clock size={12} aria-hidden="true" />
+        <div className="flex items-center gap-1.5 text-sm text-un1t-subtle" data-testid="snoozed-state">
+          <Clock size={16} aria-hidden="true" />
           <span>
             Snoozed until {snoozeUntilLabel(conversation.snoozed_until, studioZone)}
             {conversation.snooze_note ? ` · ${conversation.snooze_note}` : ''}
           </span>
-          <Button type="button" variant="ghost" size="sm" loading={busy} onClick={() => send(null)}>Unsnooze</Button>
+          <Button type="button" variant="ghost" size="sm" loading={busy} onClick={() => send(null)} className={TOUCH}>Unsnooze</Button>
         </div>
       ) : (
         <div className="flex items-center gap-1.5">
           {ended && (
-            <div className="flex items-center gap-1.5 text-xs text-un1t-subtle" data-testid="snooze-ended">
+            <div className="flex items-center gap-1.5 text-sm text-un1t-subtle" data-testid="snooze-ended">
               <span>Snooze ended{conversation.snooze_note ? ` · ${conversation.snooze_note}` : ''}</span>
-              <Button type="button" variant="ghost" size="sm" loading={busy} onClick={() => send(null)}>Dismiss</Button>
+              <Button type="button" variant="ghost" size="sm" loading={busy} onClick={() => send(null)} className={TOUCH}>Dismiss</Button>
             </div>
           )}
-          <Button type="button" variant="secondary" size="sm" icon={Clock} aria-expanded={open} onClick={() => { setOpen(o => !o); setError(null) }}>
+          <Button type="button" variant="secondary" size="sm" icon={Clock} aria-expanded={open} onClick={() => { setOpen(o => !o); setError(null) }} className={TOUCH}>
             Snooze
           </Button>
         </div>
       )}
 
       {open && !snoozed && (
-        <div role="group" aria-label="Snooze this conversation" className="absolute right-0 top-full z-20 mt-1 w-72 space-y-2 rounded-md border border-un1t-border bg-un1t-surface p-3 shadow-lg">
-          <label className="block text-xs text-un1t-subtle">
+        <div role="group" aria-label="Snooze this conversation" className={`${POPOVER} w-80 space-y-3 rounded-xl border border-un1t-border bg-un1t-bg p-4 shadow-lg`}>
+          <label className="block text-sm font-semibold text-un1t-text">
             Note (optional)
             <input
               type="text"
@@ -141,30 +142,30 @@ export default function SnoozeControl({ channel, conversation, zone, onChanged }
               maxLength={SNOOZE_NOTE_MAX}
               onChange={e => setNote(e.target.value)}
               placeholder="e.g. waiting on the quote"
-              className="mt-1 w-full rounded-md border border-un1t-border bg-un1t-bg px-2 py-1 text-sm text-un1t-text"
+              className={`${INPUT} mt-1 font-normal`}
             />
           </label>
           <div className="grid grid-cols-2 gap-1.5">
             {presets.map(p => (
-              <Button key={p.key} type="button" variant="secondary" size="sm" disabled={busy} onClick={() => send(p.untilIso)}>
+              <Button key={p.key} type="button" variant="secondary" size="sm" disabled={busy} onClick={() => send(p.untilIso)} className={TOUCH}>
                 {p.label}
               </Button>
             ))}
           </div>
-          <label className="block text-xs text-un1t-subtle">
+          <label className="block text-sm font-semibold text-un1t-text">
             Or pick a time (studio time)
             <input
               type="datetime-local"
               value={custom}
               onChange={e => setCustom(e.target.value)}
-              className="mt-1 w-full rounded-md border border-un1t-border bg-un1t-bg px-2 py-1 text-sm text-un1t-text"
+              className={`${INPUT} mt-1 font-normal`}
             />
           </label>
-          <Button type="button" size="sm" loading={busy} onClick={snoozeToCustom}>Snooze until then</Button>
+          <Button type="button" size="sm" loading={busy} onClick={snoozeToCustom} className={TOUCH}>Snooze until then</Button>
         </div>
       )}
 
-      {error && <p role="alert" className="max-w-xs text-right text-xs text-red-600">{error}</p>}
+      {error && <p role="alert" className="max-w-xs text-xs font-semibold text-un1t-danger md:text-right">{error}</p>}
     </div>
   )
 }

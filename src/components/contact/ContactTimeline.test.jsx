@@ -32,14 +32,14 @@ const ACTIVITIES = [
 // The row a line of text sits in, and the pieces of it the highlight touches.
 const rowOf = (text) => screen.getByText(text).closest('.p-4.flex.gap-3')
 const classesOf = (el) => el.className.split(/\s+/).filter(Boolean)
-const labelOf = (row) => row.querySelector('span.uppercase')
+const labelOf = (row) => row.querySelector('span[class*="first-letter:uppercase"]')
 const bubbleOf = (row) => row.querySelector('.rounded-full')
 
-// What a row looked like before the highlight existed. Every row that is not a
+// What an ordinary row looks like. Every row that is not a
 // person's note must still be exactly this.
 const PLAIN_ROW = 'p-4 flex gap-3'
-const PLAIN_LABEL = 'text-xs font-medium text-un1t-subtle uppercase'
-const PLAIN_BODY = 'text-sm mt-1 whitespace-pre-wrap text-un1t-subtle'
+const PLAIN_LABEL = 'shrink-0 first-letter:uppercase text-sm font-semibold text-un1t-subtle'
+const PLAIN_BODY = 'text-sm mt-1 whitespace-pre-wrap break-words text-un1t-subtle'
 
 describe('ContactTimeline — one contact', () => {
   const show = () => render(<ContactTimeline timeline={mergeTimeline(NOTES, ACTIVITIES)} />)
@@ -84,7 +84,7 @@ describe('ContactTimeline — one contact', () => {
     expect(row.className).toBe(PLAIN_ROW)
     expect(labelOf(row).className).toBe(PLAIN_LABEL)
     expect(labelOf(row).textContent).toBe('Note')
-    expect(classesOf(bubbleOf(row))).toContain('bg-blue-500/20')
+    expect(classesOf(bubbleOf(row))).toContain('bg-tone-neutral')
     expect(screen.getByText(text).className).toBe(PLAIN_BODY)
   })
 

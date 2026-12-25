@@ -23,6 +23,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('./RosterSummaryPanel', () => ({ default: () => null }))
 
 import ScheduleCalendar from './ScheduleCalendar.jsx'
+import { answerQuestion } from '../../tests/helpers/rota-question.js'
 
 // The whole calendar mounts in jsdom; under a full-suite run the waits below
 // can take seconds, so they get room and the test budget covers them
@@ -89,7 +90,6 @@ beforeEach(() => {
     if (url.includes('/api/staff')) return okResponse({ success: true, data: staff })
     return okResponse({ success: true, data: [] })
   })
-  window.confirm = vi.fn(() => true)
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
@@ -165,8 +165,8 @@ describe('REPLACE.1a — the picker in replace mode', () => {
     await openReplacePicker()
     fireEvent.click(screen.getByText('Coach B').closest('label').querySelector('input'))
     fireEvent.click(screen.getByRole('button', { name: 'Replace with Coach B' }))
+    expect(await answerQuestion(true)).toBe('Coach B has approved holiday on 2099-05-06.\n\nReplace anyway?')
     await waitFor(() => expect(replaceCalls()).toHaveLength(2), WAIT)
-    expect(window.confirm).toHaveBeenCalledWith('Coach B has approved holiday on 2099-05-06.\n\nReplace anyway?')
     expect(JSON.parse(replaceCalls()[1][1].body)).toEqual({ profile_id: 'c-b', confirm_conflicts: true })
     await waitFor(() => expect(screen.getByText(/are told after 7am/)).toBeTruthy(), WAIT)
   })
@@ -206,12 +206,11 @@ describe('REPLACE.1a — the picker in replace mode', () => {
   })
 
   it('declining the clash sends nothing more and keeps the picker open', async () => {
-    window.confirm = vi.fn(() => false)
     replaceAnswers = [okResponse({ success: false, code: 'swap_conflicts', error: 'x', conflicts: [{ kind: 'leave', message: 'Coach B has approved holiday.' }] }, 409)]
     await openReplacePicker()
     fireEvent.click(screen.getByText('Coach B').closest('label').querySelector('input'))
     fireEvent.click(screen.getByRole('button', { name: 'Replace with Coach B' }))
-    await waitFor(() => expect(window.confirm).toHaveBeenCalled(), WAIT)
+    await answerQuestion(false)
     expect(replaceCalls()).toHaveLength(1)
     expect(screen.getByText('Pick the coach who takes this shift')).toBeTruthy()
   })

@@ -7,10 +7,12 @@
 // confirmation.
 
 import { useState } from 'react'
-import Modal from '@/components/ui/Modal'
-import Button from '@/components/ui/Button'
+import { Button, Field, Modal } from '@/components/ui'
+import { Notice } from '@/components/dashboard/Report'
 import Link from 'next/link'
 import { timeOffTypesFor, defaultTimeOffTypeFor, canRequestTimeOff, AVAILABILITY_INSTEAD } from '@shared/time-off'
+
+const INPUT = 'min-h-[44px] w-full rounded-lg border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-subtle focus:outline-none focus:ring-2 focus:ring-un1t-accent'
 
 function todayIso() {
   const d = new Date()
@@ -117,88 +119,73 @@ export default function RequestTimeOffModal({ open, onClose, onSuccess, employme
       }
     >
       <form id="time-off-form" onSubmit={handleSubmit} className="space-y-4">
-        {/* Type — dropdown when the employee has a choice; a static line when only one type is allowed. Contractors never reach here (AVAIL.3). */}
-        <div>
-          <label className="block text-xs font-medium text-un1t-subtle mb-1" htmlFor="tof-type">
-            Type
-          </label>
-          {typeOptions.length > 1 ? (
-            <select
-              id="tof-type"
-              value={type}
-              onChange={(e) => setType(e.target.value)}
-              disabled={saving}
-              className="w-full rounded-lg border border-un1t-border bg-un1t-surface text-un1t-text text-sm px-3 py-2 focus:outline-none focus:ring-2 focus:ring-un1t-accent"
-            >
-              {typeOptions.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
-          ) : (
-            <p className="text-sm text-un1t-subtle">
-              Type: <span className="font-medium text-un1t-text">{typeOptions[0]?.label}</span>
-            </p>
-          )}
-        </div>
-
-        {/* Dates */}
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-un1t-subtle mb-1" htmlFor="tof-start">
-              From
-            </label>
-            <input
-              id="tof-start"
-              type="date"
-              value={startDate}
-              min={today}
-              onChange={(e) => {
-                setStartDate(e.target.value)
-                if (endDate < e.target.value) setEndDate(e.target.value)
-              }}
-              disabled={saving}
-              required
-              className="w-full rounded-lg border border-un1t-border bg-un1t-surface text-un1t-text text-sm px-3 py-2 focus:outline-none focus:ring-2 focus:ring-un1t-accent"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-un1t-subtle mb-1" htmlFor="tof-end">
-              To
-            </label>
-            <input
-              id="tof-end"
-              type="date"
-              value={endDate}
-              min={startDate || today}
-              onChange={(e) => setEndDate(e.target.value)}
-              disabled={saving}
-              required
-              className="w-full rounded-lg border border-un1t-border bg-un1t-surface text-un1t-text text-sm px-3 py-2 focus:outline-none focus:ring-2 focus:ring-un1t-accent"
-            />
-          </div>
-        </div>
-
-        {/* Reason (optional) */}
-        <div>
-          <label className="block text-xs font-medium text-un1t-subtle mb-1" htmlFor="tof-reason">
-            Reason <span className="text-un1t-muted font-normal">(optional)</span>
-          </label>
-          <textarea
-            id="tof-reason"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            disabled={saving}
-            rows={2}
-            maxLength={500}
-            placeholder="Any context for your manager…"
-            className="w-full rounded-lg border border-un1t-border bg-un1t-surface text-un1t-text text-sm px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-un1t-accent placeholder:text-un1t-muted"
-          />
-        </div>
-
-        {/* Inline error */}
-        {error && (
-          <p className="text-sm text-red-700 bg-red-500/10 rounded-lg px-3 py-2">{error}</p>
+        {/* A dropdown when there is a choice; a line of words when only one type is allowed. */}
+        {typeOptions.length > 1 ? (
+          <Field id="tof-type" label="Type">
+            {(control) => (
+              <select {...control} value={type} onChange={(e) => setType(e.target.value)} disabled={saving} className={INPUT}>
+                {typeOptions.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            )}
+          </Field>
+        ) : (
+          <p className="text-sm text-un1t-subtle">
+            Type: <span className="font-medium text-un1t-text">{typeOptions[0]?.label}</span>
+          </p>
         )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field id="tof-start" label="From">
+            {(control) => (
+              <input
+                {...control}
+                type="date"
+                value={startDate}
+                min={today}
+                onChange={(e) => {
+                  setStartDate(e.target.value)
+                  if (endDate < e.target.value) setEndDate(e.target.value)
+                }}
+                disabled={saving}
+                required
+                className={INPUT}
+              />
+            )}
+          </Field>
+          <Field id="tof-end" label="To">
+            {(control) => (
+              <input
+                {...control}
+                type="date"
+                value={endDate}
+                min={startDate || today}
+                onChange={(e) => setEndDate(e.target.value)}
+                disabled={saving}
+                required
+                className={INPUT}
+              />
+            )}
+          </Field>
+        </div>
+
+        <Field id="tof-reason" label="Reason (optional)">
+          {(control) => (
+            <textarea
+              {...control}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              disabled={saving}
+              rows={2}
+              maxLength={500}
+              placeholder="Any context for your manager…"
+              className={`${INPUT} resize-none`}
+            />
+          )}
+        </Field>
+
+        {error && <Notice tone="rose" role="alert">{error}</Notice>}
       </form>
     </Modal>
   )

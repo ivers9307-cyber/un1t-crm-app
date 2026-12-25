@@ -12,6 +12,11 @@ import { EMAIL_IMAGE_TYPES } from '@/lib/email-image-upload'
 import { Button } from '@/components/ui'
 
 const TYPE_ERROR = 'Use a PNG, JPEG or WebP picture.'
+// The uploader's own words when our server never answered: the picture may be
+// in the library all the same, so it is not called a failure.
+const NEVER_ANSWERED = /^Network error:|invalid server response|^Upload failed \(5\d\d\):/
+const NOT_KNOWN = 'no answer came back, so it is not known whether it was added. Check the picture library before trying again.'
+const problem = (error) => (NEVER_ANSWERED.test(error || '') ? NOT_KNOWN : error || 'The upload failed. Try again.')
 
 export default function EmailImageUploader({ locationId }) {
   const inputRef = useRef(null)
@@ -30,7 +35,7 @@ export default function EmailImageUploader({ locationId }) {
         const res = await uploadLandingMedia({ file, locationId, kind: 'image' })
         outcome = res.success
           ? { name: file.name, ok: true, url: res.url }
-          : { name: file.name, ok: false, error: res.error || 'The upload failed. Try again.' }
+          : { name: file.name, ok: false, error: problem(res.error) }
       }
       setResults((prev) => [outcome, ...prev])
     }
@@ -43,7 +48,7 @@ export default function EmailImageUploader({ locationId }) {
       <div
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer?.files) }}
-        className="border-2 border-dashed border-un1t-border rounded-lg p-8 text-center"
+        className="border-2 border-dashed border-un1t-border rounded-xl px-4 py-8 text-center green:rounded-[16px]"
       >
         <p className="text-un1t-text mb-3">Drop pictures here, or choose them.</p>
         <input
@@ -55,20 +60,20 @@ export default function EmailImageUploader({ locationId }) {
           data-testid="email-image-input"
           onChange={(e) => addFiles(e.target.files)}
         />
-        <Button type="button" disabled={busy} onClick={() => inputRef.current?.click()}>
+        <Button type="button" className="max-md:min-h-[44px]" disabled={busy} onClick={() => inputRef.current?.click()}>
           {busy ? 'Uploading…' : 'Choose pictures'}
         </Button>
         <p className="text-sm text-un1t-subtle mt-3">PNG, JPEG or WebP. Large photos are made smaller before they upload.</p>
       </div>
 
       {results.length > 0 && (
-        <ul className="space-y-2" aria-live="polite">
+        <ul className="divide-y divide-un1t-border border-y border-un1t-border" aria-live="polite">
           {results.map((r, i) => (
-            <li key={`${r.name}-${i}`} className="flex items-center gap-3">
+            <li key={`${r.name}-${i}`} className="flex items-center gap-3 py-3">
               {r.ok && (
-                <img src={r.url} alt="" className="w-12 h-12 object-cover rounded" />
+                <img src={r.url} alt="" className="h-12 w-12 shrink-0 rounded object-cover" />
               )}
-              <span className={r.ok ? 'text-un1t-text' : 'text-red-700'}>
+              <span className={`min-w-0 break-words text-sm ${r.ok ? 'text-un1t-text' : 'text-un1t-danger'}`}>
                 {r.ok ? `${r.name}: added to the library.` : `${r.name}: ${r.error}`}
               </span>
             </li>

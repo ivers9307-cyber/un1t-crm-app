@@ -56,8 +56,8 @@ afterEach(cleanup)
 
 const usePassword = async () => {
   fireEvent.click(screen.getByText('Sign in with a password instead'))
-  fireEvent.change(screen.getByPlaceholderText('you@un1t.ie'), { target: { value: 'coach@example.test' } })
-  fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'pw' } })
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'coach@example.test' } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 }
 
@@ -120,7 +120,7 @@ describe('/login — landing with a live session', () => {
     })
     render(<LoginPage />)
     await waitFor(() => expect(release).toBeTypeOf('function'))
-    fireEvent.change(screen.getByPlaceholderText('you@un1t.ie'), { target: { value: 'coach@example.test' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'coach@example.test' } })
     fireEvent.click(screen.getByText('Email me a login link'))
     await waitFor(() => expect(auth.signInWithOtp).toHaveBeenCalled())
     release()
@@ -147,7 +147,7 @@ describe('/login — landing with a live session', () => {
     await waitFor(() => expect(held.release).toBeTypeOf('function'))
     fireEvent.click(screen.getByText('Sign in with a password instead'))
     fireEvent.click(screen.getByText('Reset password'))
-    fireEvent.change(screen.getByPlaceholderText('you@un1t.ie'), { target: { value: 'coach@example.test' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'coach@example.test' } })
     fireEvent.click(screen.getByText('Send reset link'))
     await waitFor(() => expect(auth.resetPasswordForEmail).toHaveBeenCalled())
     held.release()
@@ -188,7 +188,7 @@ describe('/login — login-link request by a deactivated person (review S1)', ()
   it('a BANNED answer from the OTP request shows the notice, not the generic "link is on its way"', async () => {
     auth.signInWithOtp.mockResolvedValueOnce({ error: { message: 'User is banned', code: 'user_banned', status: 400 } })
     render(<LoginPage />)
-    fireEvent.change(screen.getByPlaceholderText('you@un1t.ie'), { target: { value: 'coach@example.test' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'coach@example.test' } })
     fireEvent.click(screen.getByText('Email me a login link'))
     expect(await screen.findByText(DEACTIVATED_MESSAGE)).toBeTruthy()
     expect(screen.queryByText(/a login link is on its way/)).toBeNull()
@@ -197,7 +197,7 @@ describe('/login — login-link request by a deactivated person (review S1)', ()
   it('an unknown email still gets the identical generic success (anti-enumeration unchanged)', async () => {
     auth.signInWithOtp.mockResolvedValueOnce({ error: { message: 'Signups not allowed for otp' } })
     render(<LoginPage />)
-    fireEvent.change(screen.getByPlaceholderText('you@un1t.ie'), { target: { value: 'nobody@example.test' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'nobody@example.test' } })
     fireEvent.click(screen.getByText('Email me a login link'))
     expect(await screen.findByText(/a login link is on its way/)).toBeTruthy()
     expect(screen.queryByText(DEACTIVATED_MESSAGE)).toBeNull()
@@ -254,7 +254,7 @@ describe('/login — wordmark (W1.S2)', () => {
   it('says the platform name, never a gym, when no branding resolves', async () => {
     render(<LoginPage />)
     await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/public/branding'))
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Repset')
+    expect(screen.getByRole('banner').textContent).toBe('Repset')
     expect(document.body.textContent).not.toContain('UN1T')
   })
 
@@ -266,7 +266,52 @@ describe('/login — wordmark (W1.S2)', () => {
       return { ok: true, json: async () => ({ success: false }) }
     })
     render(<LoginPage />)
-    await screen.findByRole('heading', { level: 1, name: 'Example Gym' })
+    await waitFor(() => expect(screen.getByRole('banner').textContent).toBe('Example Gym'))
+  })
+})
+
+describe('/login — after asking for a link', () => {
+  const ask = async () => {
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'coach@example.test' } })
+    fireEvent.click(screen.getByText('Email me a login link'))
+    return screen.findByRole('heading', { level: 1, name: 'Check your email' })
+  }
+
+  it('says where the link went, moves focus there, and goes back with the email kept', async () => {
+    render(<LoginPage />)
+    const heading = await ask()
+    expect(document.activeElement).toBe(heading)
+    expect(screen.getByText('If coach@example.test is a staff account, a login link is on its way.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Use a different email' }))
+    expect(screen.getByLabelText('Email').value).toBe('coach@example.test')
+  })
+
+  it('reads the same whether or not the email is known, for a link and for a reset', async () => {
+    const pageFor = async (mock, error, open) => {
+      cleanup()
+      mock.mockResolvedValueOnce({ error })
+      render(<LoginPage />)
+      await open()
+      return document.body.textContent
+    }
+    expect(await pageFor(auth.signInWithOtp, null, ask)).toBe(await pageFor(auth.signInWithOtp, { message: 'Signups not allowed for otp' }, ask))
+    const reset = async () => {
+      fireEvent.click(screen.getByText('Sign in with a password instead'))
+      fireEvent.click(screen.getByText('Reset password'))
+      fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'coach@example.test' } })
+      fireEvent.click(screen.getByText('Send reset link'))
+      await screen.findByRole('heading', { level: 1, name: 'Check your email' })
+    }
+    expect(await pageFor(auth.resetPasswordForEmail, null, reset)).toContain('If coach@example.test is a staff account, a password reset link is on its way.')
+  })
+
+  it('a rate limit keeps the form and says to wait', async () => {
+    auth.signInWithOtp.mockResolvedValueOnce({ error: { message: 'over_email_send_rate_limit', status: 429 } })
+    render(<LoginPage />)
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'coach@example.test' } })
+    fireEvent.click(screen.getByText('Email me a login link'))
+    expect((await screen.findByRole('alert')).textContent).toBe('Too many requests. Please wait a minute and try again.')
+    expect(screen.getByLabelText('Email')).toBeTruthy()
   })
 })
 
@@ -285,7 +330,7 @@ describe('/login — an explicit ?redirect survives sign-in (MCP.1: /oauth/conse
   it('the emailed login link carries the redirect as ?next=', async () => {
     search = `redirect=${encodeURIComponent(CONSENT)}`
     render(<LoginPage />)
-    fireEvent.change(screen.getByPlaceholderText('you@un1t.ie'), { target: { value: 'coach@example.test' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'coach@example.test' } })
     fireEvent.click(screen.getByText('Email me a login link'))
     await waitFor(() => expect(auth.signInWithOtp).toHaveBeenCalled())
     const { options } = auth.signInWithOtp.mock.calls[0][0]
@@ -295,7 +340,7 @@ describe('/login — an explicit ?redirect survives sign-in (MCP.1: /oauth/conse
   it('an ordinary redirect (/contacts) keeps the bare callback URL: no query reaches the allowlist match', async () => {
     search = `redirect=${encodeURIComponent('/contacts?tab=all')}`
     render(<LoginPage />)
-    fireEvent.change(screen.getByPlaceholderText('you@un1t.ie'), { target: { value: 'coach@example.test' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'coach@example.test' } })
     fireEvent.click(screen.getByText('Email me a login link'))
     await waitFor(() => expect(auth.signInWithOtp).toHaveBeenCalled())
     expect(auth.signInWithOtp.mock.calls[0][0].options.emailRedirectTo).toBe(`${window.location.origin}/auth/callback`)
@@ -303,7 +348,7 @@ describe('/login — an explicit ?redirect survives sign-in (MCP.1: /oauth/conse
 
   it('with no redirect the emailed link keeps the bare callback URL', async () => {
     render(<LoginPage />)
-    fireEvent.change(screen.getByPlaceholderText('you@un1t.ie'), { target: { value: 'coach@example.test' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'coach@example.test' } })
     fireEvent.click(screen.getByText('Email me a login link'))
     await waitFor(() => expect(auth.signInWithOtp).toHaveBeenCalled())
     expect(auth.signInWithOtp.mock.calls[0][0].options.emailRedirectTo).toBe(`${window.location.origin}/auth/callback`)
@@ -312,7 +357,7 @@ describe('/login — an explicit ?redirect survives sign-in (MCP.1: /oauth/conse
   it('an off-origin redirect is dropped before it reaches the emailed link', async () => {
     search = `redirect=${encodeURIComponent('//evil.com')}`
     render(<LoginPage />)
-    fireEvent.change(screen.getByPlaceholderText('you@un1t.ie'), { target: { value: 'coach@example.test' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'coach@example.test' } })
     fireEvent.click(screen.getByText('Email me a login link'))
     await waitFor(() => expect(auth.signInWithOtp).toHaveBeenCalled())
     expect(auth.signInWithOtp.mock.calls[0][0].options.emailRedirectTo).toBe(`${window.location.origin}/auth/callback`)

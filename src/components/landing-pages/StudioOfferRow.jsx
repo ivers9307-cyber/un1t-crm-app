@@ -14,20 +14,20 @@
 // current. canEdit false: every control disabled, no Save, no catalogue fetch.
 
 import { useMemo, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Button, Tag } from '@/components/ui'
 import {
   OFFER_BLOCK_TYPE, mergeOfferBlock, offerConfigured, defaultAttribution,
 } from '@/lib/landing-page-offers'
 import {
   pageSaveMessage, attributionDraft, attributionToSend, studioRowSaveBody,
 } from '@/components/landing-pages/page-save'
-import { Field, Input } from '@/components/landing-pages/fields'
+import { Field, Input, TICK, TOUCH } from '@/components/landing-pages/fields'
 import { StudioOfferFields, fieldsFromOffer, offerFromFields, useStudioCorpPromos } from '@/components/landing-pages/studio-offer-fields'
 
 const CHIPS = {
-  ready: ['Ready', 'bg-green-500/10 text-green-700'],
-  needs_plan: ['Needs a plan', 'bg-amber-500/10 text-amber-700'],
-  no_platform: ['No platform', 'bg-gray-500/10 text-gray-700'],
+  ready: ['Ready', 'mint'],
+  needs_plan: ['Needs a plan', 'apricot'],
+  no_platform: ['No platform', 'neutral'],
 }
 
 function swallowEnter(e) {
@@ -67,7 +67,7 @@ export default function StudioOfferRow({ page, row, onSave, canEdit }) {
     })
     : false
   const reason = serverReadiness?.reason || (localReady ? 'ready' : 'needs_plan')
-  const [chipLabel, chipCls] = CHIPS[reason] || CHIPS.needs_plan
+  const [chipLabel, chipTone] = CHIPS[reason] || CHIPS.needs_plan
 
   // The server's default is named for the studio's public path: shown only
   // when the row knows it (studioRowView's public_path). A studio page has no
@@ -105,20 +105,20 @@ export default function StudioOfferRow({ page, row, onSave, canEdit }) {
   }
 
   return (
-    <section className="border border-un1t-border rounded-lg bg-un1t-bg p-3 space-y-3">
+    <section className="space-y-4 rounded-lg bg-un1t-surface p-3 sm:p-4">
       {/* Enter in a row's text input would submit the page form around it. */}
-      <fieldset disabled={!canEdit} onKeyDown={swallowEnter} className="min-w-0 space-y-3">
+      <fieldset disabled={!canEdit} onKeyDown={swallowEnter} className="min-w-0 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-sm font-semibold text-un1t-text">{name}</h4>
-          <span className={`text-[11px] font-medium rounded-full px-2 py-0.5 ${chipCls}`}>{chipLabel}</span>
+          <Tag tone={chipTone}>{chipLabel}</Tag>
         </div>
-        <label className="flex items-center gap-2 text-sm text-un1t-text cursor-pointer">
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-medium text-un1t-text md:min-h-[32px]">
           <input
             type="checkbox"
             checked={enabled}
             onChange={(e) => { setEnabled(e.target.checked); edited() }}
             aria-label={`Switched on at ${name}`}
-            className="w-4 h-4"
+            className={TICK}
           />
           Switched on at this studio
         </label>
@@ -132,20 +132,13 @@ export default function StudioOfferRow({ page, row, onSave, canEdit }) {
           </Field>
         </div>
       </fieldset>
-      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+      {error && <p role="alert" className="text-sm text-tone-rose-ink">{error}</p>}
       {canEdit && (
         <div className="flex items-center justify-end gap-2">
-          {savedAt && !saving && <span className="text-xs text-emerald-700">Saved {savedAt.toLocaleTimeString('en-IE')}</span>}
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving}
-            aria-label={`Save ${name}`}
-            className="inline-flex items-center gap-1.5 bg-un1t-text text-un1t-bg font-semibold text-xs py-1.5 px-3 rounded-md hover:bg-un1t-accent disabled:opacity-50"
-          >
-            {saving && <Loader2 size={12} className="animate-spin" />}
+          {savedAt && !saving && <span role="status" className="text-sm font-medium text-tone-mint-ink">Saved {savedAt.toLocaleTimeString('en-IE')}</span>}
+          <Button size="sm" variant="secondary" className={TOUCH} onClick={save} loading={saving} aria-label={`Save ${name}`}>
             {saving ? 'Saving…' : 'Save studio'}
-          </button>
+          </Button>
         </div>
       )}
     </section>

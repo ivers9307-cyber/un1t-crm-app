@@ -12,6 +12,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button, Field, Modal } from '@/components/ui'
+import { INPUT as CONTROL } from '@/components/field-classes'
+import { TICK } from '@/components/landing-pages/fields'
 import { OFFER_TYPES, OFFER_TYPE_LABELS, OFFER_TYPE_DESCRIPTIONS } from '@/lib/landing-page-offers'
 import { normaliseSlug } from '@/lib/page-slug'
 
@@ -41,7 +43,7 @@ function offerTypeOption(offerType) {
   }
 }
 
-const INPUT = 'w-full rounded-md border border-un1t-border bg-white px-3 py-2 text-sm text-un1t-text focus:outline-none focus:ring-2 focus:ring-un1t-accent'
+const INPUT = `${CONTROL} w-full`
 
 export default function NewPageDialog({ open, onClose, pages = [], studios = [], canCreateAll = false }) {
   const router = useRouter()
@@ -160,16 +162,16 @@ export default function NewPageDialog({ open, onClose, pages = [], studios = [],
 
         <fieldset>
           <legend className="mb-1 block text-sm font-medium text-un1t-text">Studios</legend>
-          <div className="flex flex-wrap gap-4 text-sm text-un1t-text">
+          <div className="flex flex-wrap gap-x-5 text-sm text-un1t-text">
             {studios.length > 0 && (
-              <label className="inline-flex items-center gap-2">
-                <input type="radio" name="new-page-scope" value="one" checked={scope === 'one'} onChange={() => onTargetChange('one', studioId)} />
+              <label className="inline-flex min-h-[44px] items-center gap-2 md:min-h-[32px]">
+                <input type="radio" className={TICK} name="new-page-scope" value="one" checked={scope === 'one'} onChange={() => onTargetChange('one', studioId)} />
                 One studio
               </label>
             )}
             {canCreateAll && (
-              <label className="inline-flex items-center gap-2">
-                <input type="radio" name="new-page-scope" value="all" checked={scope === 'all'} onChange={() => onTargetChange('all', studioId)} />
+              <label className="inline-flex min-h-[44px] items-center gap-2 md:min-h-[32px]">
+                <input type="radio" className={TICK} name="new-page-scope" value="all" checked={scope === 'all'} onChange={() => onTargetChange('all', studioId)} />
                 All studios
               </label>
             )}
@@ -203,11 +205,11 @@ export default function NewPageDialog({ open, onClose, pages = [], studios = [],
           )}
         </Field>
 
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="text-sm text-tone-rose-ink">{error}</p>}
 
         <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" loading={saving} disabled={!canSubmit}>Create page</Button>
+          <Button type="button" variant="secondary" className="max-md:h-11" onClick={onClose}>Cancel</Button>
+          <Button type="submit" className="max-md:h-11" loading={saving} disabled={!canSubmit}>Create page</Button>
         </div>
       </form>
     </Modal>

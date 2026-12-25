@@ -5,7 +5,8 @@
 //
 // Flow (mig 084 update — adds member validation + payment kickoff):
 //   1. Validate body shape
-//   2. Look up race by slug; check it's active + within registration window
+//   2. Look up race by slug; check it's active + within registration window;
+//      judge the phone by the event's own rule (EVENTFORM.1: required or not)
 //   3. Validate team_size against allowed_team_sizes
 //   4. Wave validation (mig 083) + per-wave capacity check
 //   5. Find-or-create the captain contact
@@ -39,15 +40,14 @@ import { createServerClient } from '@/lib/supabase'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
 import { recordContactIp, requestAddress } from '@/lib/contact-ip-log'
 import { validateBody } from '@/lib/validate'
-import { validateTeamRoster, computeTeamPricing } from '@/lib/member-validation'
-import { applyTierPricing } from '@/lib/pricing-tiers'
+import { validateEntryRoster, priceEntryRoster, judgeEntryPromo } from '@/lib/event-entry-pricing'
+import { eventPhoneRequired, judgeEntryPhone } from '@/lib/event-entry-phone'
 import { resolveCharitySettings } from '@/lib/charity-donations'
-import { resolveEntryAmountSettings, validateEntryAmount, priceRaceAtChosenAmount } from '@/lib/charity-entry-amount'
+import { resolveEntryAmountSettings, validateEntryAmount } from '@/lib/charity-entry-amount'
 import { resolveRegistrationQuestions, validateAnswers } from '@/lib/registration-questions'
-import { normalizeCode, computeDiscountCents, promoCodeError, claimPromoRedemption, releasePromoRedemption } from '@/lib/promo-codes'
-import { createRacePayment, refreshRacePaymentFromProvider } from '@/lib/race-payments'
+import { createEntryWithPayment } from '@/lib/event-entry-create'
+import { resolveRebookState, clearStaleEntry, entryHasPlacedSolos } from '@/lib/event-rebook'
 import { sendRaceConfirmations } from '@/lib/race-confirmations'
-import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
 import { findOrCreateRaceContact } from '@/lib/race-contact-linking'
 import { writeContactTags } from '@/lib/contact-tags'
 import { triggerSequencesForRaceRegistered } from '@/lib/sequences'
@@ -61,7 +61,7 @@ import { resolveEventAttribution } from '@/lib/event-attribution-server'
 import { claimWaitlistOnRegistration, claimWaitlistByEmail } from '@/lib/event-waitlist'
 import { resolveFindTeamSettings, soloTeamName, isSoloClosedForWave } from '@/lib/find-team'
 import { resolveEventTeam } from '@/lib/event-team'
-import { holdingPlaces, pendingLapsed } from '@/lib/entry-policy'
+import { holdingPlaces } from '@/lib/entry-policy'
 import { refuseUnlessHuman } from '@/lib/turnstile'
 
 export const runtime = 'nodejs'
@@ -76,15 +76,12 @@ const RegisterSchema = z.object({
   wave_id: z.string().uuid().optional(),
   captain_name: z.string().trim().min(1).max(200),
   captain_email: z.string().email().max(320),
-  // Phone is REQUIRED for event signups (operator follow-up / race-day
-  // contact). Trim, require >= 7 digits so an empty or junk value is
-  // rejected even if the client check is bypassed.
-  captain_phone: z
-    .string()
-    .trim()
-    .min(1, 'Phone number is required')
-    .max(50)
-    .refine((v) => v.replace(/\D/g, '').length >= 7, 'Enter a valid phone number'),
+  // EVENTFORM.1 — whether a phone is REQUIRED is the event's own setting
+  // (race_events.phone_required, mig 920), so the schema only bounds it; the
+  // handler judges it once the event is read (judgeEntryPhone: a phone that
+  // is given needs >= 7 digits either way, so a junk value is rejected even
+  // if the client check is bypassed).
+  captain_phone: z.string().trim().max(50).nullable().optional(),
   members: z.array(z.object({
     name: z.string().trim().min(1).max(200),
     email: z.string().email().max(320).nullable().optional(),
@@ -120,53 +117,6 @@ const RegisterSchema = z.object({
 
 // FINDTEAM.8 (C1) — how many suffixed names a solo's team row may try.
 const SOLO_TEAM_NAME_TRIES = 20
-
-/**
- * The true, current state of an existing registration before a re-book
- * decides what to do with it. For a pending booking the payment is refreshed
- * from the provider so a DEAD checkout session is never resumed: a Stripe
- * Checkout Session expires (~24h) and a Revolut order can lapse, after which
- * our row still reads 'pending' but the buyer's link no longer works. The
- * refresh flips a lapsed session to abandoned/cancelled (or catches a
- * just-completed one) inline.
- *
- * ENTRYPOLICY.1 — a pending entry older than the event's unpaid_hold_hours
- * is LAPSED (pendingLapsed): the provider is still asked, so a payment that
- * completed meanwhile confirms it, but a checkout that is merely still open
- * is never resumed; the row reads as stale and is cleared like a dead one.
- * @returns {Promise<{ regStatus: string, livePaymentId: string|null }>}
- */
-async function resolveRebookState(db, reg, race) {
-  let regStatus = reg.status
-  let livePaymentId = null
-  const lapsed = pendingLapsed(reg, Date.now(), race || null)
-  if (lapsed) regStatus = 'lapsed'
-  if (reg.status === 'pending_payment' && reg.active_payment_id) {
-    const { data: pay } = await db
-      .from('race_payments')
-      .select('id, status, payment_provider, payment_provider_ref, connected_account_id')
-      .eq('id', reg.active_payment_id)
-      .maybeSingle()
-    if (pay) {
-      let refreshed = pay
-      if (pay.status === 'pending') {
-        try {
-          refreshed = (await refreshRacePaymentFromProvider(db, pay)) || pay
-        } catch {
-          // Provider unreachable — trust the DB view (treat as live).
-          refreshed = pay
-        }
-      }
-      if (refreshed.status === 'pending') {
-        if (!lapsed) livePaymentId = refreshed.id   // session still live → resume it (never a lapsed one)
-      } else if (refreshed.status === 'completed') {
-        regStatus = 'confirmed'                // paid in the meantime
-      }
-      // failed / abandoned / expired → livePaymentId null → re-register
-    }
-  }
-  return { regStatus, livePaymentId }
-}
 
 /**
  * FINDTEAM.9 — drop a solo's team row once its registration is gone, or was
@@ -233,7 +183,7 @@ export async function POST(request, props) {
       registration_opens_at, registration_closes_at, active, status,
       member_pricing_enabled, member_fee_cents, non_member_fee_cents,
       members_only, payment_currency, create_in_glofox, host_id, find_team, entry_policy, pricing_tiers, registration_questions,
-      charity_enabled, charity,
+      charity_enabled, charity, phone_required,
       waves:race_waves ( id, start_time, capacity, label ),
       locations:location_id ( timezone )
     `)
@@ -251,6 +201,18 @@ export async function POST(request, props) {
   if (!race || !eventIsPublic(race)) {
     return NextResponse.json({ success: false, error: 'Race not found' }, { status: 404 })
   }
+
+  // EVENTFORM.1 — the phone, by the event's own rule. Judged before anything
+  // is written; `captainPhone` (the trimmed number, or null when the event
+  // does not require one and none was given) is the only phone used below.
+  const judgedPhone = judgeEntryPhone(body.captain_phone, { required: eventPhoneRequired(race) })
+  if (!judgedPhone.ok) {
+    return NextResponse.json({
+      success: false, error: judgedPhone.error, code: 'invalid_phone',
+      issues: [{ path: 'captain_phone', message: judgedPhone.error }],
+    }, { status: 400 })
+  }
+  const captainPhone = judgedPhone.phone
 
   // HOST-MASTER.4 — third-party host events place/match contacts at the org
   // MASTER location (Stillorgan), exempt-on-create; internal events unchanged.
@@ -326,7 +288,7 @@ export async function POST(request, props) {
   if (race.kind === 'lead_gen') {
     const leadName = (body.captain_name || '').trim()
     const leadEmail = body.captain_email.toLowerCase().trim()
-    const leadPhone = (body.captain_phone || '').trim()
+    const leadPhone = captainPhone
 
     const contactId = await findOrCreateRaceContact({
       db, locationId: contactLocationId, email: leadEmail, name: leadName, phone: leadPhone,
@@ -550,7 +512,7 @@ export async function POST(request, props) {
     locationId: contactLocationId,
     email: captainEmail,
     name: body.captain_name,
-    phone: body.captain_phone || null,
+    phone: captainPhone,
     insertFields: contactInsertFields,
   })
   if (!captainContactId) {
@@ -601,7 +563,7 @@ export async function POST(request, props) {
   if (findTeam) {
     const { data: ownSolos, error: ownErr } = await db
       .from('race_registrations')
-      .select('id, status, active_payment_id, registered_at, team_id, team:teams ( name )')
+      .select('id, status, active_payment_id, registered_at, promo_code_id, team_id, team:teams ( name )')
       .eq('race_event_id', race.id)
       .eq('contact_id', captainContactId)
       .eq('looking_for_team', true)
@@ -612,6 +574,11 @@ export async function POST(request, props) {
     const states = []
     for (const row of ownSolos || []) {
       states.push({ row, ...(await resolveRebookState(db, row, race)) })
+    }
+    // An entry whose payment could not be read is neither resumed nor cleared:
+    // its checkout may be open. Nothing is deleted; the booker tries again.
+    if (states.some((s) => s.unknown)) {
+      return NextResponse.json({ success: false, error: 'Could not check your existing entry. Please try again.' }, { status: 503 })
     }
     const done = states.find((s) => s.regStatus === 'confirmed' || s.regStatus === 'placed')
     if (done) {
@@ -639,11 +606,7 @@ export async function POST(request, props) {
     // Every remaining row is this contact's own stale pending entry. Its team
     // row goes with it (FINDTEAM.9), once nothing else points at that team.
     for (const { row } of states) {
-      const { error: delErr } = await db
-        .from('race_registrations')
-        .delete()
-        .eq('id', row.id)
-        .eq('contact_id', captainContactId)
+      const { error: delErr } = await clearStaleEntry(db, row, (q) => q.eq('contact_id', captainContactId)) // EVENTSEQ.1
       if (delErr) {
         return NextResponse.json({ success: false, error: 'Could not clear your earlier unfinished entry. Please try again.' }, { status: 500 })
       }
@@ -718,12 +681,17 @@ export async function POST(request, props) {
   if (!findTeam) {
     const { data: teamReg } = await db
       .from('race_registrations')
-      .select('id, status, active_payment_id, registered_at')
+      .select('id, status, active_payment_id, registered_at, promo_code_id')
       .eq('race_event_id', race.id)
       .eq('team_id', teamId)
       .maybeSingle()
     if (teamReg) {
-      const { regStatus, livePaymentId } = await resolveRebookState(db, teamReg, race)
+      const { regStatus, livePaymentId, unknown } = await resolveRebookState(db, teamReg, race)
+      // The entry's payment could not be read: neither resumed nor cleared (its
+      // checkout may be open). Nothing is deleted; the booker tries again.
+      if (unknown) {
+        return NextResponse.json({ success: false, error: 'Could not check the existing entry. Please try again.' }, { status: 503 })
+      }
 
       // FINDTEAM.8 (C1) — a placed row is as final as a confirmed one: it
       // carries the solo's payment and its placement record, so no re-book
@@ -752,14 +720,11 @@ export async function POST(request, props) {
       // confirmed one whatever its own status reads: their rows point at it and
       // their payments ride on it, so it is never stale-deleted. An unreadable
       // count refuses too; a delete on a guess could strand a placement.
-      const { count: placedCount, error: placedErr } = await db
-        .from('race_registrations')
-        .select('id', { count: 'exact', head: true })
-        .eq('placed_into_registration_id', teamReg.id)
-      if (placedErr) {
+      const placedInto = await entryHasPlacedSolos(db, teamReg.id)
+      if (placedInto.error) {
         return NextResponse.json({ success: false, error: 'Could not check the existing entry. Please try again.' }, { status: 500 })
       }
-      if ((placedCount || 0) > 0) {
+      if (placedInto.placed) {
         return NextResponse.json({
           success: false,
           error: `Team "${teamName}" is already registered for ${race.name}.`,
@@ -770,7 +735,7 @@ export async function POST(request, props) {
       // with no usable payment, or ENTRYPOLICY.1 lapsed: an unpaid entry past
       // its hold): clear it so the flow below inserts a fresh registration and
       // mints a NEW payment session.
-      const { error: staleErr } = await db.from('race_registrations').delete().eq('id', teamReg.id)
+      const { error: staleErr } = await clearStaleEntry(db, teamReg) // EVENTSEQ.1
       if (staleErr) {
         return NextResponse.json({ success: false, error: 'Could not clear the earlier unfinished entry. Please try again.' }, { status: 500 })
       }
@@ -797,24 +762,10 @@ export async function POST(request, props) {
     })),
   ]
 
-  let validatedRoster
   // CHARITYENTRY.1 — a chosen amount has no member rate, so only a
-  // members_only event still needs the lookup.
-  if ((race.member_pricing_enabled && chosenEntryCents == null) || race.members_only) {
-    validatedRoster = await validateTeamRoster({
-      db,
-      members: fullRoster,
-      locationId: race.location_id,
-    })
-  } else {
-    validatedRoster = fullRoster.map((m) => ({
-      name: m.name,
-      email: m.email,
-      is_member: false,
-      member_contact_id: null,
-      status: 'not_applicable',
-    }))
-  }
+  // members_only event still needs the lookup (validateEntryRoster, shared
+  // with the promo preview).
+  const validatedRoster = await validateEntryRoster(db, { race, roster: fullRoster, chosenEntryCents })
 
   // members_only gate. Reject if any team member couldn't be verified.
   if (race.members_only) {
@@ -850,18 +801,15 @@ export async function POST(request, props) {
   // TIERS.1 — the tier this entry gets (early bird, capacity tier, group
   // price) replaces the non-member fee before the breakdown. A failed tier
   // read never prices blind: 503, nothing inserted.
-  const priced = await applyTierPricing(db, { race, headcount: validatedRoster.length })
+  // Pricing breakdown (priceEntryRoster, shared with the promo preview).
+  // CHARITYENTRY.1 — a chosen amount replaces the tier/member price outright.
+  const priced = await priceEntryRoster(db, { race, validatedRoster, chosenEntryCents })
   if (!priced.ok) {
     if (findTeam) await discardSoloTeam(db, teamId) // FINDTEAM.9
     return NextResponse.json({ success: false, error: 'Pricing is unavailable right now. Please try again in a moment.', code: 'pricing_unavailable' }, { status: 503 })
   }
-  // Pricing breakdown.
-  // CHARITYENTRY.1 — a chosen amount replaces the tier/member price outright.
-  const pricing = computeTeamPricing({
-    validatedRoster,
-    race: chosenEntryCents != null ? priceRaceAtChosenAmount(priced.race, chosenEntryCents) : priced.race,
-  })
-  const appliedTier = chosenEntryCents != null ? null : priced.tier
+  const pricing = priced.pricing
+  const appliedTier = priced.tier
 
   // ── Promo code (EVENTS-PROMO.1) ──────────────────────────────────────────
   // Applied to the ticket amount BEFORE the per-ticket booking fee. A bad code
@@ -871,119 +819,36 @@ export async function POST(request, props) {
   // early refusal, the claim is what holds the limit. Note: a 100%-off /
   // free-total code makes the booking fully free (no booking fee) via the
   // existing amount<=0 path.
-  let appliedPromo = null
-  let promoDiscountCents = 0
-  const rawPromo = normalizeCode(body.promo_code)
-  if (rawPromo) {
-    // Exact match on the normalized (uppercased) code — never ILIKE with raw
-    // customer input (a '%' would wildcard-match any code).
-    const { data: code } = await db
-      .from('promo_codes')
-      .select('id, event_id, discount_type, discount_value, max_redemptions, redeemed_count, member_only, expires_at, active')
-      .eq('location_id', race.location_id)
-      .eq('code', rawPromo)
-      .maybeSingle()
-    const err = code
-      ? promoCodeError(code, { eventId: race.id, isMemberOrder: (pricing.member_count || 0) > 0 })
-      : 'That code isn’t valid.'
-    if (err) {
-      if (findTeam) await discardSoloTeam(db, teamId) // FINDTEAM.9
-      return NextResponse.json({ success: false, error: err, code: 'invalid_promo_code' }, { status: 400 })
-    }
-    promoDiscountCents = computeDiscountCents(code, pricing.total_cents)
-    pricing.total_cents = Math.max(0, pricing.total_cents - promoDiscountCents)
-    appliedPromo = code
-  }
-
-  // Refresh team_members for THIS registration's roster, stamping
-  // member-validation results AND contact_id linkage (mig 086).
-  // Every member with an email gets a find-or-create contact lookup
-  // — not just the captain — so race results show up on every
-  // competitor's profile. Verified UN1T members already have
-  // member_contact_id set; we still call findOrCreateRaceContact
-  // because the contact_id column on team_members is the canonical
-  // "who is this person" pointer.
-  // CHECKEDWRITE.1 — a roster that did not save stops here, before the
-  // registration and before any payment, so the person can simply try again.
-  const rosterFailed = async () => {
+  // The read and the judgement are judgeEntryPromo (exact match on the
+  // normalised code; never a pattern match on customer input), the same call
+  // the page's promo preview makes.
+  const judgedPromo = await judgeEntryPromo(db, { race, promoCode: body.promo_code, pricing })
+  if (!judgedPromo.ok) {
     if (findTeam) await discardSoloTeam(db, teamId) // FINDTEAM.9
-    return NextResponse.json({ success: false, error: 'Could not save your team. Please try again.' }, { status: 500 })
+    return NextResponse.json({ success: false, error: judgedPromo.error, code: 'invalid_promo_code' }, { status: 400 })
   }
-  const rosterCleared = await checkedWrite('race-register', () => db.from('team_members').delete().eq('team_id', teamId),
-    { message: 'roster not cleared', meta: { race_id: race.id, team_id: teamId } })
-  if (!rosterCleared.ok) return rosterFailed()
-  const memberRows = []
-  for (let idx = 0; idx < validatedRoster.length; idx++) {
-    const m = validatedRoster[idx]
-    let contactId = idx === 0 ? captainContactId : null
-    if (!contactId && m.email) {
-      contactId = await findOrCreateRaceContact({
-        db,
-        locationId: contactLocationId,
-        email: m.email,
-        name: m.name,
-        insertFields: contactInsertFields,
-      })
-    }
-    memberRows.push({
-      team_id: teamId,
-      contact_id: contactId,
-      name: m.name,
-      email: m.email,
-      role: idx === 0 ? 'captain' : 'member',
-      is_member: !!m.is_member,
-      member_validation_status: m.status,
-      member_contact_id: m.member_contact_id || null,
-      member_validated_at: m.status === 'verified' ? new Date().toISOString() : null,
-      // QUESTIONS.1 — this person's answers (null when none asked or given).
-      answers: answered.people[idx] ?? null,
-    })
-  }
-  const rosterSaved = await checkedWrite('race-register', () => db.from('team_members').insert(memberRows),
-    { message: 'roster not saved', meta: { race_id: race.id, team_id: teamId, members: memberRows.length } })
-  if (!rosterSaved.ok) return rosterFailed()
+  const appliedPromo = judgedPromo.code
+  const promoDiscountCents = judgedPromo.discountCents
+  if (appliedPromo) pricing.total_cents = judgedPromo.totalCents
 
-  // EVENTS-PROMO.1 — take the code's use before the entry that carries the
-  // discount exists. One conditional update per use, so a capped code is never
-  // honoured past its limit by registrations that arrive together; the use is
-  // given back if the entry is then not kept.
-  let promoClaimed = false
-  if (appliedPromo) {
-    const claim = await claimPromoRedemption(db, appliedPromo, { eventId: race.id, isMemberOrder: (pricing.member_count || 0) > 0 })
-    if (!claim.ok) {
-      if (findTeam) await discardSoloTeam(db, teamId) // FINDTEAM.9
-      if (claim.unavailable) {
-        return NextResponse.json({ success: false, error: 'That code could not be applied right now. Please try again in a moment.', code: 'promo_unavailable' }, { status: 503 })
-      }
-      return NextResponse.json({ success: false, error: claim.error, code: 'invalid_promo_code' }, { status: 400 })
-    }
-    promoClaimed = claim.counted
-  }
-  const releasePromoClaim = async () => {
-    if (!promoClaimed) return
-    const released = await releasePromoRedemption(db, appliedPromo.id)
-    if (!released.ok) logWarn('race-register', 'promo use not given back after a registration that was not kept', { promo_code_id: appliedPromo.id, err: released.error })
-  }
-
-  // Create the race_registration. Paid races start as pending_payment;
-  // free races (total_cents=0) jump straight to confirmed via the
-  // payment helper below.
-  const initialStatus = pricing.total_cents > 0 ? 'pending_payment' : 'confirmed'
-  const { data: registration, error: regErr } = await db
-    .from('race_registrations')
-    .insert({
-      race_event_id: race.id,
-      team_id: teamId,
-      contact_id: captainContactId,
-      status: initialStatus,
-      wave_id: wave.id,
-      team_composition: pricing.team_composition,
-      promo_code_id: appliedPromo?.id || null,
-      promo_discount_cents: appliedPromo ? promoDiscountCents : null,
-      // TIERS.1 — the tier bought; only such entries consume tier seats.
-      pricing_tier_id: appliedTier?.id ?? null,
-      // QUESTIONS.1 — the entry-level answers.
-      answers: answered.entry,
+  // W19b — the roster rows, the promo code's use, the registration and its
+  // payment are createEntryWithPayment (src/lib/event-entry-create.js), the one
+  // core this route shares with the staff walk-up. It was this route's own
+  // code, moved unchanged; its refusals come back in this route's own words.
+  const created = await createEntryWithPayment(db, {
+    race,
+    waveId: wave.id,
+    teamId,
+    captain: { contactId: captainContactId, name: body.captain_name, email: captainEmail, phone: captainPhone },
+    validatedRoster,
+    answers: answered,
+    pricing,
+    tier: appliedTier,
+    promo: appliedPromo,
+    promoDiscountCents,
+    contactLocationId,
+    contactInsertFields,
+    registrationFields: async () => ({
       // HOSTSTATS.1 — where the booking came from (null when the form sent none).
       attribution: await resolveEventAttribution(db, body.attribution, race, { requestHost: new URL(request.url).host }),
       // HOST-CONSENT.1 — persisted so the attendee sync can grant HOST consent
@@ -991,74 +856,26 @@ export async function POST(request, props) {
       marketing_consent: body.marketing_consent !== false,
       // FINDTEAM.3 — a solo awaiting placement; staff move them into a team.
       looking_for_team: findTeam,
-    })
-    .select('id, registered_at, wave_id, contact_id')
-    .single()
+    }),
+    // FINDTEAM.9 — a solo's own team row goes when its entry is not kept.
+    discardTeam: findTeam ? () => discardSoloTeam(db, teamId) : null,
+  })
+  if (!created.ok) return NextResponse.json(created.body, { status: created.status })
+  const { registration, paymentResult, initialStatus } = created
 
-  if (regErr) {
-    await releasePromoClaim()
-    // FINDTEAM.9 — the solo's fresh team row (and its member row, by cascade)
-    // has nothing to belong to now.
-    if (findTeam) await discardSoloTeam(db, teamId)
-    if (regErr.code === '23505' || /duplicate key|unique/i.test(regErr.message || '')) {
-      return NextResponse.json({
-        success: false,
-        error: `A registration already exists for this event. If this is you, check your email for the confirmation/payment link.`,
-        code: 'already_registered',
-      }, { status: 409 })
+  // Fire the race_registered sequence trigger (Tier 1A) for an entry that is
+  // CONFIRMED now: a free one (its payment row is written, so it is kept).
+  // EVENTSEQ.1 — a paid entry is still pending_payment here and starts
+  // nothing; markRacePaymentStatus starts it when the payment confirms the
+  // entry, so someone who never pays is never sent "you're registered".
+  // Best-effort — never blocks the registration response. Enrols every team
+  // member with a contact_id, not just the captain.
+  if (initialStatus === 'confirmed') {
+    try {
+      await triggerSequencesForRaceRegistered(registration.id)
+    } catch (e) {
+      logWarn('race-register', `race_registered trigger failed`, { err: e })
     }
-    return NextResponse.json({ success: false, error: regErr.message }, { status: 500 })
-  }
-
-  // Fire the race_registered sequence trigger (Tier 1A). Best-effort —
-  // never blocks the registration response. Enrols every team member
-  // with a contact_id, not just the captain.
-  try {
-    await triggerSequencesForRaceRegistered(registration.id)
-  } catch (e) {
-    logWarn('race-register', `race_registered trigger failed`, { err: e })
-  }
-
-  // ─── kick off the payment (or mark paid for free entry) ──────────
-  let paymentResult
-  try {
-    // W1.L3b — the checkout returns to the EVENT LOCATION's tenant host
-    // (resolveCustomerBaseUrl floors to the CRM host, never throws past it).
-    const baseUrl = await resolveCustomerBaseUrl(db, race.location_id)
-    const returnUrl = `${baseUrl}/event/${race.slug}/confirmed?registration=${registration.id}`
-    // Stripe-hosted checkout needs a cancel target (buyer backs out); Revolut
-    // ignores it. Send them back to the event page.
-    const cancelUrl = `${baseUrl}/event/${race.slug}`
-    paymentResult = await createRacePayment({
-      db,
-      race,
-      registration,
-      captain: {
-        name: body.captain_name,
-        email: captainEmail,
-        phone: body.captain_phone || null,
-      },
-      pricing,
-      returnUrl,
-      cancelUrl,
-    })
-  } catch (e) {
-    // Roll back the registration so the team can retry — leaving a
-    // pending_payment row with no payment is operator confusion. A solo's
-    // team row goes with it (FINDTEAM.9), once the registration is gone.
-    const { error: rollbackErr } = await db.from('race_registrations').delete().eq('id', registration.id)
-    if (rollbackErr) {
-      logWarn('race-register', 'registration rollback failed after payment init error', { registrationId: registration.id, err: rollbackErr.message })
-    } else {
-      // The entry is gone, so its use of the code is too.
-      await releasePromoClaim()
-      if (findTeam) await discardSoloTeam(db, teamId)
-    }
-    return NextResponse.json({
-      success: false,
-      error: `Could not start payment: ${e.message || 'unknown error'}`,
-      code: 'payment_init_failed',
-    }, { status: 502 })
   }
 
   // EVENT-WAITLIST.1 — booked through a waitlist offer: mark that row

@@ -8,9 +8,14 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ClipboardCheck, Settings, Wrench } from 'lucide-react'
-import { Button, Card, EmptyState, Table } from '@/components/ui'
+import { ClipboardCheck, Settings } from 'lucide-react'
+import { Button, EmptyState, Loading, Tag } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import RecordTable from '@/components/requests/RecordTable'
+import { LIST } from '@/components/requests/row-styles'
 import InspectionRunner from './InspectionRunner'
+import LoadProblem from './LoadProblem'
+import { day } from './helpers'
 
 // Exported (not just inlined) so columns.test.js can assert every
 // column resolves a defined cell value via the real cellValue() — a
@@ -19,41 +24,33 @@ import InspectionRunner from './InspectionRunner'
 // exact defect that shipped a blank name column in PR 1.
 export function buildDueColumns({ today, onInspect }) {
   return [
-    { key: 'name', header: 'Equipment', accessor: 'name' },
-    { key: 'type', header: 'Type', render: (r) => r.equipment_types?.name || '—' },
-    { key: 'zone', header: 'Zone', render: (r) => r.zone || '—' },
+    { key: 'name', header: 'Equipment', lead: true, render: (r) => r.name },
+    { key: 'type', header: 'Type', render: (r) => r.equipment_types?.name || null },
+    { key: 'zone', header: 'Zone', render: (r) => r.zone || null },
     {
       key: 'due',
       header: 'Next due',
       // Every row here is already due (the API only returns
-      // in-service assets with next_due_on <= today) — the chip
+      // in-service assets with next_due_on <= today) — the tag
       // distinguishes strictly-overdue from due-today rather than
       // asking "is this due at all".
       render: (r) => {
         const overdue = r.next_due_on < today
         return (
-          <span className={
-            overdue
-              ? 'rounded bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700'
-              : 'text-un1t-text'
-          }>
-            {r.next_due_on}{overdue ? ' · overdue' : ''}
+          <span className="inline-flex flex-wrap items-center gap-2 max-md:justify-end">
+            {day(r.next_due_on)}
+            <Tag tone={overdue ? 'rose' : 'apricot'}>{overdue ? 'Overdue' : 'Due today'}</Tag>
           </span>
         )
       },
     },
     {
       key: 'inspect',
-      header: '',
+      header: <span className="sr-only">Inspect</span>,
       align: 'right',
+      bare: true,
       render: (r) => (
-        <Button
-          type="button"
-          size="sm"
-          onClick={(e) => { e.stopPropagation(); onInspect(r) }}
-        >
-          Inspect
-        </Button>
+        <Button className="max-md:h-11 max-md:w-full" onClick={() => onInspect(r)}>Inspect</Button>
       ),
     },
   ]
@@ -74,7 +71,7 @@ export default function DueTab() {
       else setLoadError(res.error || 'Failed to load the due list.')
     } catch (err) {
       // Without this catch, a network failure never reaches
-      // setLoading(false) and the table shows "Loading…" forever.
+      // setLoading(false) and the page shows "Loading…" forever.
       setLoadError(err.message || 'Failed to load the due list.')
     } finally {
       setLoading(false)
@@ -83,31 +80,18 @@ export default function DueTab() {
 
   useEffect(() => { load() }, [load])
 
-  if (loading) {
-    return (
-      <Card>
-        <p className="py-8 text-center text-sm text-un1t-subtle">Loading…</p>
-      </Card>
-    )
-  }
+  // After an inspection the list is read again: keep the rows up meanwhile.
+  if (loading && !data) return <Loading label="Loading the due list" />
 
-  if (loadError) {
-    return (
-      <Card>
-        <p className="py-8 text-center text-sm text-red-700">{loadError}</p>
-      </Card>
-    )
-  }
+  if (loadError) return <LoadProblem what="We couldn't load what is due for inspection." detail={loadError} onRetry={load} />
 
   if (!data?.enabled) {
     return (
-      <Card>
-        <EmptyState
-          icon={<Settings className="h-6 w-6" />}
-          title="Inspections aren't set up for this studio yet"
-          description="An admin needs to add equipment types and register assets on the Equipment and Types tabs, then switch inspections on there."
-        />
-      </Card>
+      <EmptyState
+        icon={<Settings className="h-6 w-6" />}
+        title="Inspections aren't set up for this studio yet"
+        description="An admin needs to add equipment types and register assets on the Equipment and Types tabs, then switch inspections on there."
+      />
     )
   }
 
@@ -115,50 +99,40 @@ export default function DueTab() {
   const outOfService = data.outOfService || []
 
   return (
-    <div className="space-y-6">
-      <Card>
-        {data.due.length === 0 ? (
-          <EmptyState
-            icon={<ClipboardCheck className="h-6 w-6" />}
-            title="Nothing due"
-            description="Every in-service asset at this studio is inspected and up to date."
-          />
-        ) : (
-          <Table
-            columns={columns}
-            rows={data.due}
-            empty="Nothing due."
-          />
-        )}
-      </Card>
+    <div className="flex flex-col gap-8">
+      {data.due.length === 0 ? (
+        <EmptyState
+          icon={<ClipboardCheck className="h-6 w-6" />}
+          title="Nothing due"
+          description="Every in-service asset at this studio is inspected and up to date."
+        />
+      ) : (
+        <RecordTable columns={columns} rows={data.due} rowKey={(r) => r.id} />
+      )}
 
       {outOfService.length > 0 && (
-        <Card>
-          <div className="p-4 pb-2">
-            <h2 className="font-medium text-un1t-text">Out of service</h2>
-            <p className="text-xs text-un1t-subtle">
-              Taken off the floor by a failed inspection. Resolving the linked issue returns the asset to service.
-            </p>
-          </div>
-          <div className="divide-y divide-un1t-border">
+        <section>
+          <h2 className="text-base font-semibold text-un1t-text green:text-lg green:font-bold">Out of service</h2>
+          <p className="mb-3 mt-1 text-sm text-un1t-subtle">
+            Taken off the floor by a failed inspection. Resolving the linked issue returns the asset to service.
+          </p>
+          <ul className={LIST}>
             {outOfService.map((r) => (
-              <div key={r.id} className="flex items-center justify-between gap-4 px-4 py-3">
-                <div>
-                  <p className="text-sm font-medium text-un1t-text">{r.name}</p>
-                  <p className="text-xs text-un1t-subtle">{r.equipment_types?.name || '—'}{r.zone ? ` · ${r.zone}` : ''}</p>
+              <li key={r.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+                <div className="min-w-0 flex-[1_1_220px]">
+                  <p className="break-words text-sm font-semibold text-un1t-text green:text-[15px]">{r.name}</p>
+                  <p className="text-sm text-un1t-subtle">{r.equipment_types?.name || 'No type'}{r.zone ? ` · ${r.zone}` : ''}</p>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span className="rounded bg-red-500/10 px-2 py-0.5 text-xs text-red-700">Out of service</span>
+                <div className="flex items-center gap-4 text-sm">
+                  <Tag tone="rose">Out of service</Tag>
                   {r.out_of_service_issue_id && (
-                    <Link href="/issues" className="inline-flex items-center gap-1 text-xs text-un1t-accent hover:underline">
-                      <Wrench className="h-3 w-3" aria-hidden="true" /> View issue
-                    </Link>
+                    <Link href="/issues" className={`inline-flex items-center max-md:min-h-[44px] ${TEXT_LINK}`}>View issue</Link>
                   )}
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
-        </Card>
+          </ul>
+        </section>
       )}
 
       {running && (

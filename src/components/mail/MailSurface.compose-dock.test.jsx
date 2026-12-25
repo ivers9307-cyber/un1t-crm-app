@@ -207,20 +207,17 @@ describe('MailSurface — compose opens as a docked card at md+', () => {
 
 describe('MailSurface — 🔴 the dirty Esc ladder never discards', () => {
   it('Esc on a dirty dock card MINIMISES — confirm never fires, the draft survives', async () => {
-    const confirmSpy = vi.fn(() => { throw new Error('confirm must not be consulted by Esc') })
-    vi.stubGlobal('confirm', confirmSpy)
     await openList()
     await openComposeDock()
     dirtyCompose()
     fireEvent.keyDown(bodyField(), { key: 'Escape' })
     expect(composeCard().getAttribute('data-compose-mode')).toBe('min')
-    expect(confirmSpy).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog', { name: 'Discard this email?' })).toBeNull()
     // Mounted, hidden — the words are still there.
     expect(bodyField().value).toContain('Half a reply')
   })
 
   it('Esc on the dirty minimised bar does nothing further — the bar is the floor', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => true))
     await openList()
     await openComposeDock()
     dirtyCompose()
@@ -250,26 +247,39 @@ describe('MailSurface — 🔴 the dirty Esc ladder never discards', () => {
   })
 
   it('Esc on a PRISTINE card closes it silently', async () => {
-    const confirmSpy = vi.fn()
-    vi.stubGlobal('confirm', confirmSpy)
     await openList()
     await openComposeDock()
     fireEvent.keyDown(subjectField(), { key: 'Escape' })
     expect(composeCard()).toBeNull()
-    expect(confirmSpy).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog', { name: 'Discard this email?' })).toBeNull()
   })
 
   it('✕ keeps the dirty-confirm: decline keeps writing, accept discards', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => false))
     await openList()
     await openComposeDock()
     dirtyCompose()
     fireEvent.click(screen.getByRole('button', { name: 'Close the email' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Keep writing' }))
+    expect(screen.queryByRole('dialog', { name: 'Discard this email?' })).toBeNull()
     expect(composeCard()).toBeTruthy()
     expect(bodyField().value).toContain('Half a reply')
-    vi.stubGlobal('confirm', vi.fn(() => true))
     fireEvent.click(screen.getByRole('button', { name: 'Close the email' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard email' }))
     expect(composeCard()).toBeNull()
+  })
+
+  it('Esc in the discard question means keep writing, and reaches neither the card nor the reader', async () => {
+    const row = await openList()
+    fireEvent.click(row)
+    await screen.findByText('Message on Membership freeze')
+    await openComposeDock()
+    dirtyCompose()
+    fireEvent.click(screen.getByRole('button', { name: 'Close the email' }))
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Discard this email?' }), { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Discard this email?' })).toBeNull()
+    expect(composeCard().getAttribute('data-compose-mode')).toBe('dock')
+    expect(bodyField().value).toContain('Half a reply')
+    expect(readerCard()).toBeTruthy()
   })
 
   it('a dirty draft survives minimise → restore with every word intact', async () => {
@@ -320,10 +330,9 @@ describe('MailSurface — one bottom-right slot', () => {
     expect(readerCard().getAttribute('data-reader-mode')).toBe('dock')
     expect(composeCard().getAttribute('data-compose-mode')).toBe('min')
     expect(bodyField().value).toContain('Half a reply')
-    // …and the compose bar now stacks left of the reader CARD — clamped to
-    // the pane's left margin so the parked draft never leaves the viewport
-    // and never sits over the sidebar (MAILFIX-DOCK.1).
-    expect(composeCard().className).toContain('md:right-[min(calc(4.5rem+1120px),calc(100vw-624px))]')
+    // …and the compose bar parks at the pane's left margin, over the list:
+    // never over the reader's column, off the viewport or over the sidebar.
+    expect(composeCard().className).toContain('md:right-[calc(100vw-624px)]')
   })
 
   it('restoring COMPOSE from its bar takes the slot back — the reader card yields to min', async () => {

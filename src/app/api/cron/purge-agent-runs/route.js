@@ -1,5 +1,6 @@
 import { defineCron } from '@/lib/define-cron'
 import { logError, logInfo } from '@/lib/log'
+import { purgeAgentDecisions } from '@/lib/agent/purge-agent-decisions'
 import { RUN_RETENTION_DAYS } from '@/lib/studio-agents/constants'
 
 export const runtime = 'nodejs'
@@ -48,11 +49,27 @@ export function retentionCutoff(nowMs = Date.now()) {
  * only as a table that keeps growing. An idle run (nothing past retention)
  * DOES stamp: the cron ran and was right to do nothing.
  *
+ * ARM: purgeAgentDecisions (src/lib/agent/purge-agent-decisions.js) runs on this
+ * schedule with its own heartbeat row, whatever happened to the purge above
+ * (CRONLIMIT.1: Vercel allows 100 cron jobs a project).
+ *
  * defineCron owns the CRON_SECRET check and the heartbeat stamp. Heartbeat
  * row ships with mig 890, applied right after this code deploys; vercel.json
  * 04:45 UTC.
  */
 export const GET = defineCron({ heartbeat: 'purge-agent-runs' }, async ({ db }) => {
+  const result = await purgeAgentRuns(db)
+  const arms = []
+  try {
+    const decisions = await purgeAgentDecisions(db)
+    if (decisions.ok) arms.push({ heartbeat: 'purge-agent-decisions', outcome: decisions.outcome })
+  } catch (err) {
+    logError('cron.purge-agent-runs', 'agent_decisions purge threw — not stamping its row', { err: err?.message })
+  }
+  return { ...result, arms }
+})
+
+async function purgeAgentRuns(db) {
   const cutoff = retentionCutoff(Date.now())
 
   let deleted = 0
@@ -95,7 +112,7 @@ export const GET = defineCron({ heartbeat: 'purge-agent-runs' }, async ({ db }) 
   const outcome = { cutoff, deleted }
   logInfo('cron.purge-agent-runs', 'run complete', { ...outcome, retention_days: RETENTION_DAYS, pages, cap_reached: capReached })
   return { body: { data: { ...outcome, retention_days: RETENTION_DAYS, pages, cap_reached: capReached } }, outcome }
-})
+}
 
 function fail(what, err, progress) {
   logError('cron.purge-agent-runs', `${what} — not stamping`, { err: err.message, ...progress })

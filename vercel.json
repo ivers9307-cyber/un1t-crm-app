@@ -21,10 +21,6 @@
       "schedule": "*/5 * * * *"
     },
     {
-      "path": "/api/cron/race-timing-events",
-      "schedule": "*/15 * * * *"
-    },
-    {
       "path": "/api/cron/process-contact-imports",
       "schedule": "*/2 * * * *"
     },
@@ -45,16 +41,16 @@
       "schedule": "*/5 * * * *"
     },
     {
-      "path": "/api/cron/run-strava-exports",
-      "schedule": "*/2 * * * *"
-    },
-    {
       "path": "/api/cron/glofox-sync",
       "schedule": "0 3 * * *"
     },
     {
       "path": "/api/cron/un1t-online-sync",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/class-coach-sync",
+      "schedule": "7,22,37,52 * * * *"
     },
     {
       "path": "/api/cron/class-fees",
@@ -161,27 +157,7 @@
       "schedule": "0 3 * * *"
     },
     {
-      "path": "/api/cron/notify-streak-at-risk",
-      "schedule": "0 * * * *"
-    },
-    {
-      "path": "/api/cron/run-challenge-events",
-      "schedule": "0 * * * *"
-    },
-    {
-      "path": "/api/cron/notify-winback",
-      "schedule": "0 * * * *"
-    },
-    {
-      "path": "/api/cron/notify-onboarding-pace",
-      "schedule": "30 * * * *"
-    },
-    {
       "path": "/api/cron/send-class-booking-reminders",
-      "schedule": "*/5 * * * *"
-    },
-    {
-      "path": "/api/cron/strava-import",
       "schedule": "*/5 * * * *"
     },
     {
@@ -189,7 +165,6 @@
       "schedule": "*/5 * * * *"
     },
     { "path": "/api/cron/process-class-bookings", "schedule": "*/2 * * * *" },
-    { "path": "/api/cron/open-week-reminders", "schedule": "*/15 * * * *" },
     { "path": "/api/cron/process-trial-purchases", "schedule": "*/2 * * * *" },
     { "path": "/api/cron/prune-hr-samples", "schedule": "0 2 * * 0" },
     { "path": "/api/cron/prune-hr-detections", "schedule": "30 2 * * 0" },
@@ -205,16 +180,9 @@
     { "path": "/api/cron/send-host-campaigns", "schedule": "*/2 * * * *" },
     { "path": "/api/cron/connection-health", "schedule": "40 4 * * *" },
     { "path": "/api/cron/consent-drift-check", "schedule": "0 6 * * *" },
-    { "path": "/api/cron/wallet-monthly-reset", "schedule": "10 5 * * *" },
     { "path": "/api/cron/usage-rollup", "schedule": "40 2 * * *" },
-    { "path": "/api/cron/wallet-overage-draws", "schedule": "10 3 * * *" },
-    { "path": "/api/cron/publish-hyrox-board", "schedule": "*/5 * * * *" },
-    { "path": "/api/cron/hyrox-class-reminder", "schedule": "*/5 * * * *" },
-    { "path": "/api/cron/expand-hyrox-weeks", "schedule": "0 3 * * *" },
     { "path": "/api/cron/extend-roster-horizon", "schedule": "20 3 * * *" },
     { "path": "/api/cron/contract-reminders", "schedule": "0 * * * *" },
-    { "path": "/api/cron/equipment-inspection-reminder", "schedule": "0 * * * *" },
-    { "path": "/api/cron/equipment-inspection-sweep", "schedule": "0 * * * *" },
     { "path": "/api/cron/sonos-reconcile", "schedule": "* * * * *" },
     { "path": "/api/cron/shelly-reconcile", "schedule": "* * * * *" },
     { "path": "/api/cron/fleet-health", "schedule": "*/5 * * * *" },
@@ -229,7 +197,6 @@
     { "path": "/api/cron/purge-glofox-webhook-events", "schedule": "5 4 * * *" },
     { "path": "/api/cron/purge-mcp-tool-calls", "schedule": "35 4 * * *" },
     { "path": "/api/cron/purge-agent-runs", "schedule": "45 4 * * *" },
-    { "path": "/api/cron/purge-agent-decisions", "schedule": "55 4 * * *" },
     { "path": "/api/cron/purge-contact-ip-log", "schedule": "5 5 * * *" },
     { "path": "/api/cron/member-days", "schedule": "37 4 * * *" },
     { "path": "/api/cron/sweep-car-document-orphans", "schedule": "25 4 * * *" },
@@ -238,6 +205,7 @@
     { "path": "/api/cron/run-agent-jobs", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/lieu-credits", "schedule": "40 3 * * *" },
     { "path": "/api/cron/revolut-reconcile", "schedule": "*/15 * * * *" },
+    { "path": "/api/cron/stripe-reconcile", "schedule": "*/15 * * * *" },
     { "path": "/api/cron/stripe-connect-apple-pay-domains", "schedule": "50 4 * * *" },
     { "path": "/api/cron/host-hire-fees", "schedule": "20 * * * *" }
   ]

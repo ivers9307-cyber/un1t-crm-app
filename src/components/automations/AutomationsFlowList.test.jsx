@@ -3,9 +3,13 @@
 // page from sequence_enrollments. A failed list read says so instead of
 // "No automations yet". Fictional values only.
 import { describe, it, expect, vi } from 'vitest'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderToStaticMarkup as toMarkup } from 'react-dom/server'
+import { ToastProvider } from '@/components/ui'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
+
+// The row buttons say a failure in a message, so the list needs the provider.
+const renderToStaticMarkup = (el) => toMarkup(<ToastProvider>{el}</ToastProvider>)
 
 const { default: AutomationsFlowList } = await import('./AutomationsFlowList.jsx')
 

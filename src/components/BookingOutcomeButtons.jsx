@@ -8,6 +8,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Button } from '@/components/ui'
 
 const FAILED = 'Could not save the outcome. Try again.'
 
@@ -47,33 +48,23 @@ export default function BookingOutcomeButtons({ bookingId }) {
 
   if (done) {
     return (
-      <span className="text-xs text-un1t-subtle">
+      <span className="text-sm text-un1t-subtle">
         {done === 'completed' ? 'Marked as showed' : 'Marked as no-show'}
       </span>
     )
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-col gap-1 md:items-end">
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => record('completed')}
-          disabled={busy !== null}
-          className="text-xs px-3 py-1.5 rounded-full bg-green-500/10 text-green-700 hover:bg-green-500/20 disabled:opacity-50 transition-colors"
-        >
+        <Button variant="secondary" className="max-md:min-h-[44px]" onClick={() => record('completed')} disabled={busy !== null}>
           {busy === 'completed' ? 'Saving…' : 'Showed'}
-        </button>
-        <button
-          type="button"
-          onClick={() => record('no_show')}
-          disabled={busy !== null}
-          className="text-xs px-3 py-1.5 rounded-full bg-yellow-500/10 text-yellow-700 hover:bg-yellow-500/20 disabled:opacity-50 transition-colors"
-        >
+        </Button>
+        <Button variant="secondary" className="max-md:min-h-[44px]" onClick={() => record('no_show')} disabled={busy !== null}>
           {busy === 'no_show' ? 'Saving…' : 'No-show'}
-        </button>
+        </Button>
       </div>
-      {error && <p role="alert" className="text-[11px] text-red-700">{error}</p>}
+      {error && <p role="alert" className="text-sm text-un1t-danger">{error}</p>}
     </div>
   )
 }

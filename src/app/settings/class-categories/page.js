@@ -2,8 +2,11 @@ import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { MANAGER_ROLES } from '@/lib/schemas'
-import { loadSeenClassCategories } from '@/lib/class-categories'
+import { readSeenClassCategories } from '@/lib/class-categories'
 import ClassCategoriesManager from '@/components/ClassCategoriesManager'
+import LoadProblem from '@/components/LoadProblem'
+import SettingsPage from '@/components/settings/SettingsPage'
+import { logError } from '@/lib/log'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,15 +17,19 @@ export default async function ClassCategoriesSettingsPage() {
   if (!locationId) redirect('/settings')
 
   const db = createServerClient()
-  const seen = await loadSeenClassCategories(db, locationId)
+  const { seen, error } = await readSeenClassCategories(db, locationId)
+  if (error) logError('settings-class-categories', 'class categories unreadable', { locationId, code: error.code ?? null })
 
   return (
-    <div className="p-8 max-w-3xl">
-      <h2 className="text-2xl font-bold mb-1">Class categories</h2>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Tag each class as cardio, strength or conditioning. Members&apos; post-class reports use this to compare a session to their typical classes of the same kind.
-      </p>
-      <ClassCategoriesManager locationId={locationId} initialSeen={seen} />
-    </div>
+    <SettingsPage
+      title="Class categories"
+      context="Tag each class as cardio, strength or conditioning. Members' post-class reports use this to compare a session to their typical classes of the same kind."
+    >
+      {/* A save writes every row on screen and clears the ones with no category,
+          so a list that did not load in full is never put on screen to save. */}
+      {error
+        ? <LoadProblem title="The classes could not be loaded." />
+        : <ClassCategoriesManager locationId={locationId} initialSeen={seen} />}
+    </SettingsPage>
   )
 }

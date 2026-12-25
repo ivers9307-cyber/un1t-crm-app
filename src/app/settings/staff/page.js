@@ -12,7 +12,10 @@ import { hasPermission } from '@/lib/permissions'
 import { canEditStaffMember } from '@/lib/staff-access'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { Users } from 'lucide-react'
+import LoadProblem from '@/components/LoadProblem'
+import NoteStrip from '@/components/NoteStrip'
+import SettingsPage from '@/components/settings/SettingsPage'
+import { buttonClasses } from '@/components/ui'
 import StaffSearchableList from '@/components/settings/StaffSearchableList'
 import { deriveTargetVersion, deviceVerdict, currentDevice } from '@/lib/staff-devices'
 import { excludeNonPeople } from '@/lib/staff-tombstone'
@@ -137,35 +140,37 @@ export default async function StaffIndexPage() {
     ])
   )
 
-  return (
-    <div className="p-8 max-w-5xl">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="text-2xl font-bold inline-flex items-center gap-2">
-            <Users size={20} className="text-un1t-subtle" /> Team Members
-          </h2>
-          <p className="text-sm text-un1t-subtle mt-1">
-            {staff.length} {staff.length === 1 ? 'member' : 'members'}{' '}
-            {user.isMaster ? 'across all locations.' : 'at your locations.'}
-          </p>
-        </div>
-        <Link
-          href="/settings/staff/new"
-          className="text-sm bg-un1t-text text-un1t-bg px-4 py-2 rounded-md hover:bg-un1t-accent transition-colors font-medium"
-        >
-          Add Staff
-        </Link>
-      </div>
+  // A failed read is never shown as "nobody", or as "No app" for everyone.
+  const devicesFailed = !!(devicesRes.error || activeRes.error)
 
-      <StaffSearchableList
-        staff={staff}
-        user={user}
-        canEditFns={canEditFns}
-        showDevices={showDevices}
-        verdictsById={verdictsById}
-        permissionsById={permissionsById}
-        targetVersion={targetVersion}
-      />
-    </div>
+  return (
+    <SettingsPage
+      wide
+      title="Team members"
+      context={staffRes.error ? null : (
+        <>
+          {staff.length} {staff.length === 1 ? 'member' : 'members'}{' '}
+          {user.isMaster ? 'across all locations.' : 'at your locations.'}
+        </>
+      )}
+      action={<Link href="/settings/staff/new" className={buttonClasses({ className: 'max-md:min-h-[44px]' })}>Add staff</Link>}
+    >
+      {devicesFailed && !staffRes.error && (
+        <NoteStrip tone="apricot" className="mb-4">Couldn&apos;t load the phones people use, so the Device column is left out. Reload to try again.</NoteStrip>
+      )}
+      {staffRes.error ? (
+        <LoadProblem title="The team list could not be loaded." />
+      ) : (
+        <StaffSearchableList
+          staff={staff}
+          user={user}
+          canEditFns={canEditFns}
+          showDevices={showDevices && !devicesFailed}
+          verdictsById={verdictsById}
+          permissionsById={permissionsById}
+          targetVersion={targetVersion}
+        />
+      )}
+    </SettingsPage>
   )
 }

@@ -38,6 +38,12 @@ describe('RosterSummaryPanel with a slice missing', () => {
     expect(screen.queryByText('Coach list could not be loaded')).toBeNull()
   })
 
+  it('shifts missing: hours are not known, never "no coaches" or 0', () => {
+    renderPanel({ staff: [FTE], rosterMissing: true, contractVisible: true })
+    expect(screen.getByText('Not known: the roster could not be loaded')).toBeTruthy()
+    expect(screen.queryByText(/No FTE coaches|coaches rostered/)).toBeNull()
+  })
+
   it('leave missing: says utilisation does not include leave', () => {
     renderPanel({ staff: [FTE], leaveMissing: true, contractVisible: true })
     expect(screen.getByText('Leave not included')).toBeTruthy()

@@ -27,7 +27,7 @@ export const DUPLICATE_ERRORS = Object.freeze({
 export const DUPLICATE_COLUMNS = Object.freeze([
   'kind', 'name', 'description', 'location_id', 'host_id',
   'allowed_team_sizes', 'capacity_mode',
-  'member_pricing_enabled', 'members_only', 'member_fee_cents', 'non_member_fee_cents', 'payment_currency',
+  'member_pricing_enabled', 'members_only', 'phone_required', 'member_fee_cents', 'non_member_fee_cents', 'payment_currency',
   'registration_opens_at', 'registration_closes_at',
   'hero_image_url', 'accent_hex', 'venue_name', 'venue_address', 'venue_location_id', 'held_offsite',
   'confirmation_email_subject', 'confirmation_email_intro', 'confirmation_email_template_id',

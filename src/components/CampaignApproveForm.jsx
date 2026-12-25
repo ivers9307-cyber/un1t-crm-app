@@ -6,6 +6,10 @@
 
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { notKnown } from '@/lib/send-answer'
+
+const NO_ANSWER = notKnown('this was approved')
 
 export default function CampaignApproveForm({ token, label, whenLabel = null, notice = null }) {
   const [state, setState] = useState('idle') // idle | posting | done | error
@@ -24,7 +28,13 @@ export default function CampaignApproveForm({ token, label, whenLabel = null, no
       })
       let body = null
       try { body = await res.json() } catch { /* a non-JSON answer: handled below */ }
-      if (res.ok && body?.success) {
+      // A gateway's own page is no answer: the press may have gone through.
+      if (!body) {
+        setState('error')
+        setMessage(NO_ANSWER)
+        return
+      }
+      if (res.ok && body.success) {
         const data = body.data || {}
         setState('done')
         setMessage(data.status === 'scheduled'
@@ -33,10 +43,10 @@ export default function CampaignApproveForm({ token, label, whenLabel = null, no
         return
       }
       setState('error')
-      setMessage(body?.error || `This could not be approved (${res.status}). Try again.`)
+      setMessage(body.error || `This could not be approved (${res.status}). Try again.`)
     } catch {
       setState('error')
-      setMessage('This could not be approved: the connection failed. Try again.')
+      setMessage(NO_ANSWER)
     } finally {
       inFlight.current = false
     }
@@ -44,13 +54,13 @@ export default function CampaignApproveForm({ token, label, whenLabel = null, no
 
   const disabled = state === 'posting' || state === 'done'
   return (
-    <div className="space-y-3">
-      {notice && state !== 'done' && <p className="text-sm font-medium text-un1t-text">{notice}</p>}
-      <Button type="button" onClick={approve} disabled={disabled}>
+    <div className="space-y-4">
+      {notice && state !== 'done' && <p className="font-semibold text-un1t-text">{notice}</p>}
+      <Button type="button" onClick={approve} disabled={disabled} className="!whitespace-normal max-md:min-h-[44px] max-md:w-full">
         {state === 'posting' ? 'Approving…' : label}
       </Button>
-      {state === 'done' && <p role="status" className="text-sm text-green-700">{message}</p>}
-      {state === 'error' && <p role="alert" className="text-sm text-red-700">{message}</p>}
+      {state === 'done' && <p role="status" className="rounded-xl bg-tone-mint px-4 py-3 text-sm text-tone-mint-ink">{message}</p>}
+      {state === 'error' && <NoteStrip>{message}</NoteStrip>}
     </div>
   )
 }

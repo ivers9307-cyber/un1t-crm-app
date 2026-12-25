@@ -13,11 +13,11 @@ export {
 } from '@shared/incentive-words'
 
 const STATUS_LOOK = {
-  good: { Icon: CheckCircle2, tone: 'bg-green-500/10 text-green-700' },
-  half: { Icon: TrendingUp, tone: 'bg-amber-500/10 text-amber-700' },
-  below: { Icon: MinusCircle, tone: 'bg-red-500/10 text-red-700' },
-  waiting: { Icon: Hourglass, tone: 'bg-blue-500/10 text-blue-700' },
-  unknown: { Icon: HelpCircle, tone: 'bg-gray-500/10 text-gray-700' },
+  good: { Icon: CheckCircle2, tone: 'mint' },
+  half: { Icon: TrendingUp, tone: 'apricot' },
+  below: { Icon: MinusCircle, tone: 'rose' },
+  waiting: { Icon: Hourglass, tone: 'plum' },
+  unknown: { Icon: HelpCircle, tone: 'neutral' },
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { placeToken, dateToken, timeToken, eventSlug, shouldRederiveSlug, uniqueEventSlug, redirectTargetForSlug, RESERVED_EVENT_SLUGS } from './event-slug'
+import { placeToken, dateToken, timeToken, eventSlug, shouldRederiveSlug, everPublished, uniqueEventSlug, RESERVED_EVENT_SLUGS } from './event-slug'
 
 describe('placeToken', () => {
   it('strips UN1T and bracketed text and keeps the first word, lowercase', () => {
@@ -71,12 +71,38 @@ describe('eventSlug', () => {
   })
 })
 
+// SLUGFREEZE.1 — "has it ever been on sale?" is read from the row.
+const anchorDraft = (over = {}) => ({ status: 'draft', submitted_at: null, reviewed_at: null, locations: { is_host_anchor: true }, ...over })
+
+describe('everPublished', () => {
+  it('a portal draft that was never published has not been', () => {
+    expect(everPublished(anchorDraft())).toBe(false)
+  })
+  it('a published event has been', () => {
+    expect(everPublished(anchorDraft({ status: 'published' }))).toBe(true)
+  })
+  it('an event taken off sale (a draft again) still has been: the publish stamp stays', () => {
+    expect(everPublished(anchorDraft({ submitted_at: '2026-11-01T10:00:00Z' }))).toBe(true)
+  })
+  it('a row staff once decided has been', () => {
+    expect(everPublished(anchorDraft({ status: 'rejected', reviewed_at: '2026-06-01T10:00:00Z' }))).toBe(true)
+  })
+  it('an event on a studio (made by staff, born published, no stamp) has been', () => {
+    expect(everPublished(anchorDraft({ locations: { is_host_anchor: false } }))).toBe(true)
+  })
+  it('says "published" about a row it cannot judge', () => {
+    expect(everPublished(null)).toBe(true)
+    expect(everPublished(undefined)).toBe(true)
+    expect(everPublished({ status: 'draft' })).toBe(true) // the location was not read
+  })
+})
+
 describe('shouldRederiveSlug', () => {
-  it('re-derives while unpublished and freezes once published', () => {
-    expect(shouldRederiveSlug('draft')).toBe(true)
-    expect(shouldRederiveSlug('rejected')).toBe(true)
-    expect(shouldRederiveSlug('pending_review')).toBe(true)
-    expect(shouldRederiveSlug('published')).toBe(false)
+  it('re-derives only for an event that has never been published', () => {
+    expect(shouldRederiveSlug(anchorDraft())).toBe(true)
+    expect(shouldRederiveSlug(anchorDraft({ status: 'rejected' }))).toBe(true)
+    expect(shouldRederiveSlug(anchorDraft({ status: 'published' }))).toBe(false)
+    expect(shouldRederiveSlug(anchorDraft({ submitted_at: '2026-11-01T10:00:00Z' }))).toBe(false)
     expect(shouldRederiveSlug(undefined)).toBe(false)
   })
 })
@@ -128,27 +154,6 @@ describe('uniqueEventSlug', () => {
   })
   it('treats a read error as taken (never hands back a slug it could not check)', async () => {
     expect(await uniqueEventSlug(fakeDb({ failFirst: true }), 'x')).toBe('x-2')
-  })
-})
-
-describe('redirectTargetForSlug', () => {
-  const db = () => fakeDb({
-    live: [{ id: 'a', slug: 'hatch-oct18-1230' }],
-    aliases: [{ old_slug: 'pride-training-club-4', race_event_id: 'a' }, { old_slug: 'orphan', race_event_id: 'gone' }],
-  })
-  it('is null for a live slug (live always wins)', async () => {
-    expect(await redirectTargetForSlug(db(), 'hatch-oct18-1230')).toBeNull()
-  })
-  it('returns the live slug for a retired alias', async () => {
-    expect(await redirectTargetForSlug(db(), 'pride-training-club-4')).toBe('hatch-oct18-1230')
-  })
-  it('is null for an unknown slug and for an alias whose event is gone', async () => {
-    expect(await redirectTargetForSlug(db(), 'nope')).toBeNull()
-    expect(await redirectTargetForSlug(db(), 'orphan')).toBeNull()
-  })
-  it('is null when the lookup fails (the page renders as before)', async () => {
-    expect(await redirectTargetForSlug(fakeDb({ failFirst: true }), 'pride-training-club-4')).toBeNull()
-    expect(await redirectTargetForSlug({ from: () => { throw new Error('down') } }, 'x')).toBeNull()
   })
 })
 

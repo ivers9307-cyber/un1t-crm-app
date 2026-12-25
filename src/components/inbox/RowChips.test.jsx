@@ -55,21 +55,21 @@ describe('WindowChip', () => {
     render(<WindowChip conv={{ ...wa, window_expires_at: ahead(3 * H + 20 * 60_000) }} nowMs={NOW} />)
     const chip = screen.getByTestId('window-chip')
     expect(chip.textContent).toBe('closes in 3h')
-    expect(chip.className).toContain('text-amber-700') // under four hours: soon
+    expect(chip.className).toContain('text-tone-apricot-ink') // under four hours: soon
   })
 
   it('is not amber while there is plenty of time', () => {
     render(<WindowChip conv={{ ...wa, window_expires_at: ahead(10 * H) }} nowMs={NOW} />)
     const chip = screen.getByTestId('window-chip')
     expect(chip.textContent).toBe('closes in 10h')
-    expect(chip.className).not.toContain('amber')
+    expect(chip.className).not.toContain('apricot')
   })
 
   it('says "template only" in grey once the window has closed', () => {
     render(<WindowChip conv={{ ...wa, window_expires_at: ago(H) }} nowMs={NOW} />)
     const chip = screen.getByTestId('window-chip')
     expect(chip.textContent).toBe('template only')
-    expect(chip.className).toContain('text-gray-700')
+    expect(chip.className).toContain('text-tone-neutral-ink')
   })
 
   it('shows minutes inside the last hour', () => {

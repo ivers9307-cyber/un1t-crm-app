@@ -59,15 +59,16 @@ export default function OfferPurchaseCard({ item, onDecided, timezone = null, ac
   const done = outcome && outcome.tone !== 'bad'
   return (
     <CustomerCardShell
-      source="OFFER SALE"
-      state={{ label: 'Paid, not set up', tone: 'amber' }}
+      source="Offer sale"
+      sourceTone="plum"
+      state={{ label: 'Paid, not set up', tone: 'apricot' }}
       name={item.title}
       studio={studioChip(item, activeStudioId)}
       meta={item.meta}
       when={`Paid ${formatApprovalDateTime(item.submittedAt, timezone)}`}
       amount={`€${Number(item.amount || 0).toFixed(2)}`}
       summary={summaryWithoutPrice(item.subtitle, item.amount)}
-      links={item.reviewUrl && <StudioLink item={item} activeStudioId={activeStudioId} href={item.reviewUrl} className="underline text-un1t-subtle">Open offer sales</StudioLink>}
+      links={item.reviewUrl && <StudioLink item={item} activeStudioId={activeStudioId} href={item.reviewUrl}>Open offer sales</StudioLink>}
       outcome={outcome}
       actions={!done && (
         <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy} onClick={fulfil}>

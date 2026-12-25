@@ -4,14 +4,14 @@
 //
 // STUDIO-AC-DEVICES.3 — rewritten from the single-AC original.
 // Reads /api/studio-management/ac/devices (already allowlist-
-// filtered server-side) and renders one card per device. Each
-// card polls /api/studio-management/ac/devices/[id] independently
+// filtered server-side) and renders one row per device. Each
+// row polls /api/studio-management/ac/devices/[id] independently
 // for live vendor state + active session.
 //
-// Card states (per device):
-//   - Idle:    big "Turn on" button.
-//   - Active:  status card with countdown + Turn-off + Extend.
-//   - Error:   muted error strip; the rest of the panel keeps
+// Row states (per device):
+//   - Idle:    "Turn on" button.
+//   - Active:  countdown + Turn-off + Extend.
+//   - Error:   a note on that unit; the rest of the panel keeps
 //              working so a Sensibo blip doesn't take down the
 //              bathroom AC list.
 
@@ -20,10 +20,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatRecordTime } from '@/lib/record-time'
 import { useViewerZone } from '@/lib/use-viewer-zone'
-import {
-  Snowflake, Loader2, AlertCircle, CheckCircle2, Power, Clock, Settings,
-  Plus,
-} from 'lucide-react'
+import { Power, Plus, Snowflake } from 'lucide-react'
+import { Button, EmptyState, Loading, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { useAsk } from '@/components/use-ask'
 
 const POLL_INTERVAL_MS = 30_000
 
@@ -106,41 +106,25 @@ export default function AcControlPanel() {
 
   if (loadError) {
     return (
-      <Card>
-        <Header />
-        <div className="text-sm text-red-700 bg-red-500/10 border border-red-500/30 rounded p-3 inline-flex items-start gap-2">
-          <AlertCircle size={14} className="mt-0.5 shrink-0" /> {loadError}
-        </div>
-      </Card>
+      <Section>
+        <NoteStrip>We couldn&rsquo;t load the air conditioning units. {loadError} This page tries again every 30 seconds.</NoteStrip>
+      </Section>
     )
   }
 
   if (devices === null) {
-    return (
-      <Card>
-        <Header />
-        <div className="text-sm text-un1t-subtle inline-flex items-center gap-2">
-          <Loader2 size={14} className="animate-spin" /> Loading…
-        </div>
-      </Card>
-    )
+    return <Section><Loading label="Loading the air conditioning units" /></Section>
   }
 
   if (devices.length === 0) {
     return (
-      <Card>
-        <Header />
-        <div className="bg-un1t-bg/40 border border-un1t-border rounded-md p-4 text-sm text-un1t-subtle inline-flex items-start gap-2">
-          <Settings size={14} className="mt-0.5 shrink-0" />
-          <div>
-            No AC units are set up for you at this location yet. A master
-            adds devices under{' '}
-            <strong className="text-un1t-text">Settings → Integrations → Climate devices</strong>{' '}
-            and ticks the ones you should be able to control on your{' '}
-            <strong className="text-un1t-text">staff record</strong>.
-          </div>
-        </div>
-      </Card>
+      <Section>
+        <EmptyState
+          icon={<Snowflake className="h-6 w-6" />}
+          title="No AC units are set up for you at this location yet"
+          description="A master adds devices under Settings → Integrations → Climate devices and ticks the ones you should be able to control on your staff record."
+        />
+      </Section>
     )
   }
 
@@ -153,23 +137,20 @@ export default function AcControlPanel() {
   const groups = groupDevices(devices)
 
   return (
-    <Card>
-      <Header count={devices.length} />
-      <div className="space-y-5">
+    <Section count={devices.length}>
+      <div className="space-y-6">
         {groups.map(({ name, devices: groupDevices }) => (
-          <div key={name} className="space-y-2">
-            <div className="text-[11px] uppercase tracking-wider text-un1t-subtle px-1">
-              {name}
-            </div>
-            <div className="space-y-3">
+          <div key={name}>
+            <h3 className="mb-1 text-sm font-medium text-un1t-subtle">{name}</h3>
+            <ul className="divide-y divide-un1t-border border-y border-un1t-border">
               {groupDevices.map((d) => (
-                <DeviceCard key={d.id} device={d} zone={zone} />
+                <DeviceRow key={d.id} device={d} zone={zone} />
               ))}
-            </div>
+            </ul>
           </div>
         ))}
       </div>
-    </Card>
+    </Section>
   )
 }
 
@@ -191,10 +172,10 @@ function groupDevices(devices) {
 }
 
 // ============================================================
-// DeviceCard — one row per AC unit
+// DeviceRow — one row per AC unit
 // ============================================================
 
-function DeviceCard({ device, zone }) {
+function DeviceRow({ device, zone }) {
   const viewerZone = useViewerZone()
   const [state, setState] = useState(null)        // live vendor state + active_session
   const [stateError, setStateError] = useState(null)
@@ -202,6 +183,7 @@ function DeviceCard({ device, zone }) {
   const [actionError, setActionError] = useState(null)
   const [actionInfo, setActionInfo] = useState(null)
   const [tick, setTick] = useState(0)
+  const [ask, askDialog] = useAsk()
 
   async function load() {
     try {
@@ -278,154 +260,116 @@ function DeviceCard({ device, zone }) {
     `${device.default_mode || 'cool'} · ${device.default_temp_c ?? 22}°C` +
     ` · fan ${device.default_fan || 'auto'} · ${device.session_minutes || 30} min`
 
+  // A unit we have no reading for is "Not known", never "Off".
+  const reading = state?.state
+  const status = isOn ? { tone: 'mint', word: 'On' }
+    : stateError ? { tone: 'apricot', word: 'Not known' }
+      : state === null ? { tone: 'neutral', word: 'Checking' }
+        : reading?.on === false ? { tone: 'neutral', word: 'Off' }
+          : { tone: 'apricot', word: 'Not known' }
+  const asOf = asOfLabel(state?.state_as_of, zone, viewerZone)
+
+  async function turnOff() {
+    if (!(await ask({ title: `Turn ${device.label} off now?`, confirmLabel: 'Turn it off', danger: true }))) return
+    call('turn-off', 'off')
+  }
+
   return (
-    <div className={`rounded-lg p-4 ${isOn ? 'bg-blue-600/10 border-2 border-blue-500/40' : 'bg-un1t-bg/40 border border-un1t-border'}`}>
-      <div className="flex items-start justify-between gap-3 mb-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <Snowflake size={16} className={isOn ? 'text-blue-300' : 'text-blue-400'} />
-            <span className="text-sm font-bold text-un1t-text truncate">{device.label}</span>
-            <span className="text-[10px] uppercase tracking-wider text-un1t-muted font-mono">{providerLabel}</span>
+    <li className="py-4">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-[1_1_260px] space-y-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="min-w-0 break-words text-base font-semibold text-un1t-text">{device.label}</span>
+            <Tag tone={status.tone}>{status.word}</Tag>
+            {isOn && minsLeft != null && (
+              <span className="text-sm font-semibold tabular-nums text-un1t-text">{minsLeft} min until auto-off</span>
+            )}
           </div>
-          <div className="text-[11px] text-un1t-subtle mt-0.5">{presetLabel}</div>
-        </div>
-        {isOn && controlSource === 'app' && (
-          <div className="text-right shrink-0">
-            <div className="text-xl font-bold text-blue-200 inline-flex items-center gap-1.5">
-              <Clock size={14} /> {minsLeft != null ? `${minsLeft} min` : '—'}
-            </div>
-            <div className="text-[10px] text-un1t-subtle">until auto-off</div>
-          </div>
-        )}
-        {/* STUDIO-AC-EXTERNAL-RULE.1 — when an external auto-off
-            rule is active for this device, surface the countdown
-            the same way we do for app-started sessions. Falls back
-            to the no-timer "Running" state if the rule is disabled
-            or the cron hasn't observed the unit yet. */}
-        {isOn && controlSource === 'external' && minsLeft != null && (
-          <div className="text-right shrink-0">
-            <div className="text-xl font-bold text-blue-200 inline-flex items-center gap-1.5">
-              <Clock size={14} /> {minsLeft} min
-            </div>
-            <div className="text-[10px] text-un1t-subtle">until auto-off · external</div>
-          </div>
-        )}
-        {isOn && controlSource === 'external' && minsLeft == null && (
-          <div className="text-right shrink-0">
-            <div className="text-[11px] uppercase tracking-wider text-blue-200">Running</div>
-            <div className="text-[10px] text-un1t-subtle">started externally</div>
-          </div>
-        )}
-      </div>
-
-      {stateError && !isOn && (
-        <div className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded p-2 mb-2 inline-flex items-start gap-2">
-          <AlertCircle size={11} className="mt-0.5 shrink-0" />
-          Couldn&apos;t reach the AC vendor just now ({stateError}). Buttons still work — try them.
-        </div>
-      )}
-
-      {!isOn ? (
-        <button
-          onClick={() => call('turn-on', 'on')}
-          disabled={busy === 'on'}
-          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm px-4 py-3 rounded-md inline-flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
-        >
-          {busy === 'on' ? <Loader2 size={16} className="animate-spin" /> : <Snowflake size={16} />}
-          {busy === 'on' ? 'Turning on…' : 'Turn on'}
-        </button>
-      ) : (
-        <div className="space-y-2">
-          {controlSource === 'app' && session?.profiles?.full_name && (
-            <div className="text-[11px] text-un1t-subtle">
-              Started by {session.profiles.full_name} · {timeAgo(session.started_at)}
-            </div>
-          )}
-          {controlSource === 'external' && (
-            <div className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded p-2 inline-flex items-start gap-2">
-              <AlertCircle size={11} className="mt-0.5 shrink-0" />
-              Turned on at the wall panel or by a vendor schedule. No
-              auto-off timer — turn it off here when you&apos;re done.
-            </div>
-          )}
-          {state?.state && (
-            <div className="text-[11px] text-un1t-subtle bg-un1t-bg/40 rounded px-3 py-1.5">
-              {state.state.on ? 'on' : 'off'}
-              {state.state.mode ? ` · ${state.state.mode}` : ''}
-              {state.state.target_temp_c != null ? ` · ${state.state.target_temp_c}°C` : ''}
-              {state.state.fan ? ` · fan ${state.state.fan}` : ''}
+          {isOn && reading && (
+            <p className="text-sm text-un1t-text">
+              {reading.on ? 'On' : 'Off'}
+              {reading.mode ? ` · ${reading.mode}` : ''}
+              {reading.target_temp_c != null ? ` · ${reading.target_temp_c}°C` : ''}
+              {reading.fan ? ` · fan ${reading.fan}` : ''}
               {/* Not "Live" — this is the last observed reading, not a
                   fresh vendor call. Saying when it was taken is the
                   difference between "the AC is off" and "the AC was
                   off five minutes ago". */}
-              {asOfLabel(state.state_as_of, zone, viewerZone)
-                ? ` · as of ${asOfLabel(state.state_as_of, zone, viewerZone)}`
-                : ''}
-            </div>
+              {asOf ? ` · as of ${asOf}` : ''}
+            </p>
           )}
-          {/* Extend only makes sense when there's an app-started
-              session whose auto_off_at we can push forward. */}
-          <div className={controlSource === 'app' ? 'grid grid-cols-2 gap-2' : ''}>
-            {controlSource === 'app' && (
-              <button
-                onClick={() => call('extend', 'extend')}
-                disabled={busy === 'extend'}
-                className="bg-un1t-border/30 text-un1t-subtle border border-un1t-border hover:text-un1t-text text-xs font-semibold px-3 py-2 rounded-md inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-              >
-                {busy === 'extend' ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
-                +{device.session_minutes || 30} min
-              </button>
-            )}
-            <button
-              onClick={() => {
-                if (!confirm(`Turn ${device.label} off now?`)) return
-                call('turn-off', 'off')
-              }}
-              disabled={busy === 'off'}
-              className="bg-red-500/15 text-red-700 border border-red-500/30 hover:bg-red-500/25 text-xs font-semibold px-3 py-2 rounded-md inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+          <p className="text-sm text-un1t-subtle">{providerLabel}. {isOn ? 'Usual setting' : 'Turns on at'} {presetLabel}</p>
+          {controlSource === 'app' && session?.profiles?.full_name && (
+            <p className="text-sm text-un1t-subtle">
+              Started by {session.profiles.full_name} · {timeAgo(session.started_at)}
+            </p>
+          )}
+        </div>
+        <div className="flex gap-2 max-md:w-full max-md:[&>button]:h-12 max-md:[&>button]:flex-1">
+          {!isOn ? (
+            <Button
+              className="md:min-w-[120px]"
+              onClick={() => call('turn-on', 'on')}
+              loading={busy === 'on'}
+              icon={Snowflake}
             >
-              {busy === 'off' ? <Loader2 size={12} className="animate-spin" /> : <Power size={12} />}
-              Turn off
-            </button>
-          </div>
+              {busy === 'on' ? 'Turning on' : 'Turn on'}
+            </Button>
+          ) : (
+            <>
+              {/* Extend only makes sense when there's an app-started
+                  session whose auto_off_at we can push forward. */}
+              {controlSource === 'app' && (
+                <Button
+                  variant="secondary"
+                  onClick={() => call('extend', 'extend')}
+                  loading={busy === 'extend'}
+                  icon={Plus}
+                  aria-label={`+${device.session_minutes || 30} min`}
+                >
+                  {device.session_minutes || 30} min
+                </Button>
+              )}
+              <Button
+                variant="danger"
+                onClick={turnOff}
+                loading={busy === 'off'}
+                icon={Power}
+              >
+                Turn off
+              </Button>
+            </>
+          )}
         </div>
-      )}
-
-      {actionError && (
-        <div className="mt-2 text-[11px] text-red-700 bg-red-500/10 border border-red-500/30 rounded p-2 inline-flex items-start gap-2">
-          <AlertCircle size={11} className="mt-0.5 shrink-0" /> {actionError}
-        </div>
-      )}
-      {actionInfo && (
-        <div className="mt-2 text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded p-2 inline-flex items-start gap-2">
-          <CheckCircle2 size={11} className="mt-0.5 shrink-0" /> {actionInfo}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function Header({ count }) {
-  return (
-    <div className="flex items-center justify-between gap-2 mb-3">
-      <div className="flex items-center gap-2">
-        <Snowflake size={18} className="text-blue-400" />
-        <h3 className="text-sm font-bold text-un1t-text uppercase tracking-wider">Air conditioning</h3>
       </div>
-      {typeof count === 'number' && count > 0 && (
-        <span className="text-[10px] uppercase tracking-wider text-un1t-muted">
-          {count} unit{count === 1 ? '' : 's'}
-        </span>
+
+      {stateError && (
+        <NoteStrip tone="apricot" className="mt-3">
+          Couldn&rsquo;t reach the AC vendor just now ({stateError}). {isOn ? 'This is the last reading we have.' : "Buttons still work, so try them."}
+        </NoteStrip>
       )}
-    </div>
+      {controlSource === 'external' && (
+        <NoteStrip tone="apricot" className="mt-3">
+          Turned on at the wall panel or by a vendor schedule.{' '}
+          {minsLeft == null && 'No auto-off timer, so turn it off here when you’re done.'}
+        </NoteStrip>
+      )}
+      {actionError && <NoteStrip className="mt-3">{actionError}</NoteStrip>}
+      {actionInfo && <NoteStrip tone="apricot" className="mt-3">{actionInfo}</NoteStrip>}
+      {askDialog}
+    </li>
   )
 }
 
-function Card({ children }) {
+function Section({ count, children }) {
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5">
+    <section>
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 className="text-base font-semibold text-un1t-text green:text-lg green:font-bold">Air conditioning</h2>
+        {count > 0 && <span className="text-sm text-un1t-subtle">{count} unit{count === 1 ? '' : 's'}</span>}
+      </div>
       {children}
-    </div>
+    </section>
   )
 }
 

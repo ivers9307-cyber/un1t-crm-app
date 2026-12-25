@@ -88,8 +88,8 @@ describe('AgentJobs', () => {
     for (const name of ['Run now', 'History', 'Edit', 'Remove']) expect(within(row).getByRole('button', { name })).toBeTruthy()
     const toggle = within(row).getByRole('switch')
     expect(toggle.getAttribute('aria-checked')).toBe('true')
-    const named = toggle.getAttribute('aria-labelledby').split(' ').map((id) => document.getElementById(id).textContent)
-    expect(named).toEqual(['On', LINE])
+    expect(toggle.getAttribute('aria-label')).toBe(LINE)
+    expect(within(row).getByText('On')).toBeTruthy()
   })
 
   it('one person is "1 person", and days that are not a run are listed', async () => {

@@ -113,11 +113,10 @@ describe('ComposeDock — the minimised bar stacks around the reader', () => {
 
   it('steps left of the reader’s docked card, clamped to the PANE’s left margin', () => {
     renderCard({ mode: 'min', readerOccupancy: 'card' })
-    // MAILFIX-DOCK.1 — the reader card fills the pane at laptop widths, so
-    // the unclamped step pushed this bar (holding a parked draft) off the
-    // viewport's left edge; the clamp floors it at the pane's left margin
-    // (624 = sidebar + hub pad + margin + the bar), never over the sidebar.
-    expect(card().className).toContain('md:right-[min(calc(4.5rem+1120px),calc(100vw-624px))]')
+    // The open reader is a column reaching the pane's right edge, so the parked
+    // draft sits at the pane's left margin (624 = sidebar + hub pad + margin +
+    // the bar), over the list and never over the sidebar.
+    expect(card().className).toContain('md:right-[calc(100vw-624px)]')
   })
 
   it('an unknown occupancy fails safe to the free corner', () => {

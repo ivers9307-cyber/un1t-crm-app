@@ -11,14 +11,18 @@ import { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Lock } from 'lucide-react'
-import { Button } from '@/components/ui'
+import { Button, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { INPUT } from '@/components/field-classes'
 import { REASON_NEEDED, SHARED_KINDS, MONTH_FIGURE_REASON_NEEDED, WITHDRAW_REASON_NEEDED, isWithdrawn } from '@/lib/incentive-input-keys'
 import { euro, dayLabel, NOT_TRACKED } from './format'
+import { CHOICE, FIELD_LABEL as fieldLabel, TICK } from './parts'
 
 export { REASON_NEEDED }
 
-const control = 'w-full max-w-xs rounded-lg border border-un1t-subtle bg-white px-3 py-2 text-base text-un1t-text sm:text-sm'
-const fieldLabel = 'mb-1 block text-sm font-medium text-un1t-text'
+const control = `${INPUT} w-full max-w-xs`
+
+const DONE = 'text-sm font-semibold text-tone-mint-ink'
 
 async function send(planId, body) {
   let res
@@ -103,10 +107,10 @@ function HeldLine({ kind, current, names, zone }) {
   const by = names[current.entered_by] || (current.entered_by ? 'an admin' : null)
   const when = current.entered_at ? enteredOn(current.entered_at, zone) : null
   return (
-    <p className="text-xs text-un1t-subtle">
+    <p className="text-sm text-un1t-subtle">
       Now: <span className="font-medium text-un1t-text">{held ?? 'entered'}</span>
-      {by && ` · entered by ${by}`}{when && ` on ${when}`}
-      {current.reason && <> · reason: {current.reason}</>}
+      {by && `, entered by ${by}`}{when && ` on ${when}`}
+      {current.reason && <>. Reason: {current.reason}</>}
     </p>
   )
 }
@@ -118,15 +122,12 @@ function HeldLine({ kind, current, names, zone }) {
  */
 function LockedEntry({ kind, current, names, zone, title, lockedHref }) {
   return (
-    <div className="space-y-2 rounded-lg border border-un1t-border bg-un1t-surface p-3">
-      <h5 className="text-sm font-semibold text-un1t-text">{title}</h5>
-      {current ? <HeldLine kind={kind} current={current} names={names} zone={zone} /> : <p className="text-xs text-un1t-subtle">Nothing entered.</p>}
+    <div className="min-w-0 space-y-2 rounded-xl bg-un1t-surface p-4">
+      <h5 className="text-[15px] font-semibold text-un1t-text">{title}</h5>
+      {current ? <HeldLine kind={kind} current={current} names={names} zone={zone} /> : <p className="text-sm text-un1t-subtle">Nothing entered.</p>}
       <p className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="inline-flex items-center gap-1 rounded-full bg-green-500/10 px-2 py-0.5 text-xs font-medium text-green-700">
-          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-          Locked
-        </span>
-        <Link href={lockedHref} className="text-un1t-text underline underline-offset-2">Reopen it on the lock panel to change it</Link>
+        <Tag icon={Lock} tone="mint">Locked</Tag>
+        <Link href={lockedHref} className="inline-flex items-center text-un1t-text underline underline-offset-2 max-md:min-h-[44px]">Reopen it on the lock panel to change it</Link>
       </p>
     </div>
   )
@@ -228,8 +229,8 @@ function OpenEntryForm({ planId, kind, period, locationId, current, names, zone,
   })
 
   return (
-    <div className="space-y-3 rounded-lg border border-un1t-border bg-un1t-surface p-3">
-      <h5 id={headingId} ref={headingRef} tabIndex={-1} className="text-sm font-semibold text-un1t-text focus:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent">{title}</h5>
+    <div className="min-w-0 space-y-3 rounded-xl bg-un1t-surface p-4">
+      <h5 id={headingId} ref={headingRef} tabIndex={-1} className="rounded text-[15px] font-semibold text-un1t-text focus:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent">{title}</h5>
       <form
         ref={formRef}
         // A new row (after the refresh) gives fresh defaults. The heading and the status stay outside
@@ -242,7 +243,7 @@ function OpenEntryForm({ planId, kind, period, locationId, current, names, zone,
         className="space-y-3"
       >
         <HeldLine kind={kind} current={current} names={names} zone={zone} />
-        {note && <p className="text-xs text-un1t-subtle">{note}</p>}
+        {note && <p className="text-sm text-un1t-subtle">{note}</p>}
         {children(fieldProps)}
         {needsReason && (
           <div>
@@ -259,13 +260,11 @@ function OpenEntryForm({ planId, kind, period, locationId, current, names, zone,
           </div>
         )}
         {error && (
-          <p id={errorId} role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700">
-            <span aria-hidden="true">⚠ </span>{error}
-          </p>
+          <div id={errorId}><NoteStrip>{error}</NoteStrip></div>
         )}
-        <Button type="submit" size="sm" loading={saving}>{current ? 'Save correction' : 'Save'}</Button>
+        <Button type="submit" size="sm" className="max-md:min-h-[44px]" loading={saving}>{current ? 'Save correction' : 'Save'}</Button>
       </form>
-      <p role="status" className="text-sm text-green-700">{saved ? '✓ Saved' : ''}</p>
+      <p role="status" className={DONE}>{saved ? '✓ Saved' : ''}</p>
       {after}
     </div>
   )
@@ -320,12 +319,12 @@ export function WithdrawForm({ planId, kind, period, what }) {
 
   return (
     <div className="border-t border-un1t-border pt-3">
-      <p role="status" className="text-sm text-green-700">{done ? `✓ ${what} withdrawn` : ''}</p>
+      <p role="status" className={DONE}>{done ? `✓ ${what} withdrawn` : ''}</p>
       {!open ? (
-        <Button variant="secondary" size="sm" onClick={() => { setOpen(true); setDone(false) }}>Withdraw {what.toLowerCase()}</Button>
+        <Button variant="secondary" size="sm" className="max-md:min-h-[44px]" onClick={() => { setOpen(true); setDone(false) }}>Withdraw {what.toLowerCase()}</Button>
       ) : (
         <form noValidate onSubmit={onSubmit} aria-label={`Withdraw ${what.toLowerCase()}`} className="space-y-2">
-          <p className="text-xs text-un1t-subtle">Withdraw it only if it was entered by mistake. It then no longer counts towards pay.</p>
+          <p className="text-sm text-un1t-subtle">Withdraw it only if it was entered by mistake. It then no longer counts towards pay.</p>
           <div>
             <label htmlFor={reasonId} className={fieldLabel}>Why is it withdrawn? <span className="font-normal text-un1t-subtle">(required)</span></label>
             <textarea
@@ -341,13 +340,11 @@ export function WithdrawForm({ planId, kind, period, what }) {
             />
           </div>
           {error && (
-            <p id={errorId} role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700">
-              <span aria-hidden="true">⚠ </span>{error}
-            </p>
+            <div id={errorId}><NoteStrip>{error}</NoteStrip></div>
           )}
           <div className="flex gap-2">
-            <Button type="submit" variant="danger" size="sm" loading={saving}>Withdraw</Button>
-            <Button type="button" variant="secondary" size="sm" onClick={() => { setOpen(false); setError(null); setInvalid(false) }}>Cancel</Button>
+            <Button type="submit" variant="danger" size="sm" className="max-md:min-h-[44px]" loading={saving}>Withdraw</Button>
+            <Button type="button" variant="secondary" size="sm" className="max-md:min-h-[44px]" onClick={() => { setOpen(false); setError(null); setInvalid(false) }}>Cancel</Button>
           </div>
         </form>
       )}
@@ -374,7 +371,7 @@ function NumberField({ name, label, hint, defaultValue, fieldProps, min = 0, max
         className={control}
         {...fieldProps(name)}
       />
-      {hint && <p className="mt-1 text-xs text-un1t-subtle">{hint}</p>}
+      {hint && <p className="mt-1 text-sm text-un1t-subtle">{hint}</p>}
     </div>
   )
 }
@@ -392,9 +389,9 @@ function DateField({ name, label, defaultValue, fieldProps }) {
 function Check({ name, label, defaultChecked, required = false }) {
   const id = useId()
   return (
-    <div className="flex items-center gap-2">
-      <input id={id} name={name} type="checkbox" value="true" required={required} defaultChecked={defaultChecked} className="h-4 w-4 accent-un1t-accent" />
-      <label htmlFor={id} className="text-sm text-un1t-text">{label}</label>
+    <div className={CHOICE}>
+      <input id={id} name={name} type="checkbox" value="true" required={required} defaultChecked={defaultChecked} className={TICK} />
+      <label htmlFor={id} className="max-md:py-3">{label}</label>
     </div>
   )
 }
@@ -421,7 +418,7 @@ export function PassFailForm({ kind, churn, current, ...rest }) {
       {(fieldProps) => (
         <>
           {churn && churn.length > 0 && (
-            <div className="text-xs text-un1t-subtle">
+            <div className="text-sm text-un1t-subtle">
               <p>Churn that month:</p>
               <ul className="mt-0.5 flex flex-wrap gap-x-4">
                 {churn.map((c) => (
@@ -432,10 +429,10 @@ export function PassFailForm({ kind, churn, current, ...rest }) {
           )}
           <fieldset {...fieldProps('passed')}>
             <legend className={fieldLabel}>{kind === 'coaching' ? 'Coaching standards' : 'Communication standard'}</legend>
-            <div className="flex gap-4">
+            <div className="flex flex-wrap gap-x-6">
               {[['true', 'Met'], ['false', 'Not met']].map(([v, words]) => (
-                <label key={v} className="flex items-center gap-2 text-sm text-un1t-text">
-                  <input type="radio" name="passed" value={v} required defaultChecked={typeof passed === 'boolean' && String(passed) === v} className="h-4 w-4 accent-un1t-accent" />
+                <label key={v} className={CHOICE}>
+                  <input type="radio" name="passed" value={v} required defaultChecked={typeof passed === 'boolean' && String(passed) === v} className={TICK} />
                   {words}
                 </label>
               ))}
@@ -514,8 +511,7 @@ export function EventCostForm({ event, current, ...rest }) {
         <>
           {('sales' in event || event.race_date) && (
             <p className="text-sm text-un1t-text">
-              {event.race_date ? dayLabel(event.race_date) : ''}
-              {event.race_date && 'sales' in event ? ' · ' : ''}
+              {event.race_date ? `${dayLabel(event.race_date)}${'sales' in event ? '. ' : ''}` : ''}
               {'sales' in event ? `Sales ${euro(event.sales) ?? NOT_TRACKED}` : ''}
             </p>
           )}

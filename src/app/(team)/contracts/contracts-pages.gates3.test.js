@@ -59,7 +59,8 @@ function findAll(node, pred, out = []) {
   if (node == null || typeof node !== 'object') return out
   if (Array.isArray(node)) { for (const n of node) findAll(n, pred, out); return out }
   if (pred(node)) out.push(node)
-  findAll(node.props?.children, pred, out)
+  // Every element-valued prop, not only children: PageHeader takes its links as `action`.
+  for (const v of Object.values(node.props || {})) if (Array.isArray(v) || v?.$$typeof) findAll(v, pred, out)
   return out
 }
 const hrefs = (tree) => findAll(tree, (n) => typeof n.props?.href === 'string').map((n) => n.props.href)

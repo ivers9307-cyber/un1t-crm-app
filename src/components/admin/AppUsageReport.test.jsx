@@ -60,7 +60,7 @@ describe('AppUsageReport', () => {
   it('opens a person with their features and the session trail', async () => {
     render(<AppUsageReport />)
     fireEvent.click(await screen.findByText('Aoife'))
-    expect(await screen.findByText('Aoife by feature')).toBeTruthy()
+    expect(await screen.findByText('What Aoife uses')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /phone session/ }))
     expect(screen.getByText(/Rota 15m/)).toBeTruthy()
   })

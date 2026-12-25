@@ -6,6 +6,7 @@
 // `segments` is null while loading (nothing shown), [] when there are none.
 import Link from 'next/link'
 import { Bookmark } from 'lucide-react'
+import { chipClasses } from '@/components/field-classes'
 
 export default function SavedSegmentChips({ segments, appliedSegmentId, onApply, onClear }) {
   if (segments === null) return null
@@ -13,15 +14,15 @@ export default function SavedSegmentChips({ segments, appliedSegmentId, onApply,
   return (
     <div>
       {segments.length === 0 ? (
-        <p className="text-xs text-un1t-subtle">
+        <p className="text-sm text-un1t-subtle">
           No saved segments yet. Build a filter on{' '}
           <Link href="/contacts" className="underline hover:text-un1t-text">Contacts</Link>{' '}
           and save it there — it shows up here for every send.
         </p>
       ) : (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] uppercase tracking-wider text-un1t-subtle flex items-center gap-1">
-            <Bookmark size={11} /> Saved segments
+          <span className="mr-1 flex items-center gap-1 text-sm text-un1t-subtle">
+            <Bookmark size={14} aria-hidden="true" /> Saved segments
           </span>
           {segments.map((s) => (
             <button
@@ -29,24 +30,21 @@ export default function SavedSegmentChips({ segments, appliedSegmentId, onApply,
               type="button"
               onClick={() => onApply(s)}
               title={s.description || 'Apply this saved segment'}
-              className={`rounded-full border px-3 py-1 text-xs transition-colors ${
-                appliedSegmentId === s.id
-                  ? 'border-un1t-text/30 bg-un1t-text/[0.06] text-un1t-text font-medium'
-                  : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
-              }`}
+              aria-pressed={appliedSegmentId === s.id}
+              className={`${chipClasses(appliedSegmentId === s.id)} max-w-full`}
             >
-              {s.name}
+              <span className="truncate">{s.name}</span>
             </button>
           ))}
         </div>
       )}
       {applied && (
-        <p className="mt-2 text-xs text-un1t-subtle flex flex-wrap items-center gap-1.5">
+        <p className="mt-2 text-sm text-un1t-subtle flex flex-wrap items-center gap-1.5">
           <span>
             Using saved segment <b className="text-un1t-text">{applied.name}</b>. Editing the
             conditions below drops this — the segment itself is unchanged.
           </span>
-          <button type="button" onClick={onClear} className="underline hover:text-un1t-text">
+          <button type="button" onClick={onClear} className="underline hover:text-un1t-text max-md:min-h-[44px]">
             Clear segment
           </button>
         </p>

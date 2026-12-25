@@ -97,13 +97,13 @@ describe('BriefView, grouped (MCPAGENT.3)', () => {
     expect(within(section('12:15 Conditioning')).getByText(BRIEF_GROUP_EMPTY)).toBeTruthy()
   })
 
-  it('shows the tags as slate chips and the facts as lines', () => {
+  it('shows the tags as neutral chips and the facts as lines', () => {
     render(<BriefView brief={groupedBriefDoc()} />)
     const first = within(section('06:30 Strength'))
     const chip = first.getByText('Final trial class')
-    expect(chip.className).toContain('bg-slate-500/10')
-    expect(chip.className).toContain('text-slate-700')
-    expect(first.getByText('Free trial').className).toContain('bg-slate-500/10')
+    expect(chip.className).toContain('bg-tone-neutral')
+    expect(chip.className).toContain('text-tone-neutral-ink')
+    expect(first.getByText('Free trial').className).toContain('bg-tone-neutral')
     expect(first.getByText('Classes attended: 2')).toBeTruthy()
     expect(within(section('18:00 HYROX')).getByText('Credits: unknown')).toBeTruthy()
   })
@@ -245,10 +245,10 @@ describe('BriefView, laid out (SALESBRIEF.2)', () => {
     expect(screen.getByRole('heading', { name: '12:30 HAUL' })).toBeTruthy()
   })
 
-  it('an alert is an amber chip beside the slate tags', () => {
+  it('an alert is an apricot chip beside the neutral tags', () => {
     render(<BriefView brief={laidOut()} />)
-    expect(screen.getByText('Trial ends tomorrow').className).toMatch(/bg-amber-500\/10 .*text-amber-700/)
-    expect(screen.getByText('14 Day Reset').className).toMatch(/bg-slate-500\/10 .*text-slate-700/)
+    expect(screen.getByText('Trial ends tomorrow').className).toMatch(/bg-tone-apricot .*text-tone-apricot-ink/)
+    expect(screen.getByText('14 Day Reset').className).toMatch(/bg-tone-neutral .*text-tone-neutral-ink/)
   })
 
   it('a name links to the contact page when the item has a contact id, and is text when it has none', () => {

@@ -13,7 +13,7 @@
 
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { ChevronRight, History, FileSignature } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission, hasPermissionForLocation } from '@/lib/permissions'
 import { resolveLandingPreference } from '@shared/permissions'
@@ -25,6 +25,8 @@ import StudioPinSettings from '@/components/StudioPinSettings'
 import CalendarFeedCard from '@/components/CalendarFeedCard'
 import ConnectedAppsCard from '@/components/ConnectedAppsCard'
 import WhatsAppTestNumberCard from '@/components/WhatsAppTestNumberCard'
+import SettingsPage from '@/components/settings/SettingsPage'
+import { HEADING, ROWS } from '@/components/admin/parts'
 import { connectorUrl } from '@/lib/mcp/connector-url'
 import { logError } from '@/lib/log'
 import { getLocationBranding } from '@/lib/location-branding'
@@ -85,94 +87,56 @@ export default async function AccountPage() {
     .eq('id', user.id)
     .single()
 
+  const more = [
+    { href: '/account/contracts', title: 'Your contracts', hint: `Review and sign documents ${brand || 'your employer'} has issued you` },
+    { href: '/account/access-history', title: 'Access history', hint: 'See if anyone has impersonated your account' },
+  ]
+
   return (
-    <div className="p-8 max-w-3xl">
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold text-un1t-text">Account</h1>
-        <p className="text-sm text-un1t-subtle mt-1">
-          Personal preferences for {user.email}.
-        </p>
-      </div>
+    <SettingsPage title="Account" context={`Personal preferences for ${user.email}.`}>
+      <div className="space-y-4">
+        <AccountForm initialPreference={currentPreference} allowed={allowed} />
 
-      <AccountForm
-        initialPreference={currentPreference}
-        allowed={allowed}
-      />
-
-      {worksAQueue && (
-        <div className="mt-8">
-          {/* getCurrentUser()'s user object carries USER_PROFILE_COLUMNS
-              (email_signature, email_signature_rich included), so both the
-              plain column and the MAIL-SIG.1 rich JSONB are already loaded —
-              no extra read. */}
+        {/* getCurrentUser()'s user object carries USER_PROFILE_COLUMNS
+            (email_signature, email_signature_rich included), so both the
+            plain column and the MAIL-SIG.1 rich JSONB are already loaded:
+            no extra read. */}
+        {worksAQueue && (
           <EmailSignatureForm
             initialSignature={user.email_signature || ''}
             initialRich={user.email_signature_rich || null}
           />
-        </div>
-      )}
+        )}
 
-      <div className="mt-8 pt-6 border-t border-un1t-border">
         <PasswordChangeForm email={user.email} />
-      </div>
 
-      <div className="mt-8">
         <StudioPinSettings
           hasPinSet={Boolean(pinInfo?.pin_hash)}
           pinSetAt={pinInfo?.pin_set_at || null}
           homeScreenPath={pinInfo?.home_screen_path || '/dashboard'}
         />
-      </div>
 
-      <div className="mt-8">
         <CalendarFeedCard timezone={viewerZoneOf(user)} />
-      </div>
-
-      <div className="mt-8">
         <ConnectedAppsCard connectorUrl={safeConnectorUrl()} timezone={viewerZoneOf(user)} />
-      </div>
-
-      <div className="mt-8">
         <WhatsAppTestNumberCard />
       </div>
 
-      <div className="mt-8 pt-6 border-t border-un1t-border">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-un1t-subtle mb-3">
-          More
-        </h2>
-        <div className="space-y-2">
-          <Link
-            href="/account/contracts"
-            className="flex items-center justify-between p-4 rounded-xl bg-un1t-surface border border-un1t-border hover:border-un1t-subtle transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <FileSignature size={18} className="text-un1t-subtle" />
-              <div>
-                <div className="text-sm font-medium text-un1t-text">Your contracts</div>
-                <div className="text-xs text-un1t-subtle mt-0.5">
-                  Review and sign documents {brand || 'your employer'} has issued you
-                </div>
-              </div>
-            </div>
-            <ChevronRight size={16} className="text-un1t-subtle" />
-          </Link>
-          <Link
-            href="/account/access-history"
-            className="flex items-center justify-between p-4 rounded-xl bg-un1t-surface border border-un1t-border hover:border-un1t-subtle transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <History size={18} className="text-un1t-subtle" />
-              <div>
-                <div className="text-sm font-medium text-un1t-text">Access history</div>
-                <div className="text-xs text-un1t-subtle mt-0.5">
-                  See if anyone has impersonated your account
-                </div>
-              </div>
-            </div>
-            <ChevronRight size={16} className="text-un1t-subtle" />
-          </Link>
-        </div>
-      </div>
-    </div>
+      <section className="mt-10">
+        <h2 className={`mb-3 ${HEADING}`}>More</h2>
+        <ul className={ROWS}>
+          {more.map((m) => (
+            <li key={m.href}>
+              <Link href={m.href} className="flex items-center justify-between gap-3 px-2 py-3 hover:bg-un1t-surface">
+                <span className="min-w-0">
+                  <span className="block text-base font-semibold text-un1t-text">{m.title}</span>
+                  <span className="block text-sm text-un1t-subtle">{m.hint}</span>
+                </span>
+                <ChevronRight size={16} className="shrink-0 text-un1t-muted" aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </SettingsPage>
   )
 }

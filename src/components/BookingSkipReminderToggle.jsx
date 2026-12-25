@@ -71,18 +71,19 @@ export default function BookingSkipReminderToggle({ bookingId, skipReminder, rem
         onClick={toggle}
         disabled={busy}
         title={skip
-          ? 'Reminder skipped — click to re-enable'
-          : 'Reminder enabled — click to skip for this booking only'}
-        className={`p-1.5 rounded-md transition-colors ${
+          ? 'Reminder skipped. Click to re-enable'
+          : 'Reminder enabled. Click to skip for this booking only'}
+        aria-pressed={skip}
+        className={`grid h-11 w-11 place-items-center rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent disabled:opacity-50 md:h-9 md:w-9 ${
           skip
-            ? 'text-amber-700 bg-amber-500/10 hover:bg-amber-500/20'
-            : 'text-un1t-subtle hover:text-un1t-text hover:bg-un1t-border/40'
-        } disabled:opacity-50`}
+            ? 'bg-tone-apricot text-tone-apricot-ink'
+            : 'text-un1t-subtle hover:bg-un1t-control hover:text-un1t-text'
+        }`}
       >
-        <Icon size={14} />
+        <Icon size={18} aria-hidden="true" />
       </button>
       {error && (
-        <span role="alert" className="absolute right-0 top-full mt-1 z-10 w-56 text-right text-[11px] text-red-700 bg-un1t-surface">{error}</span>
+        <span role="alert" className="absolute left-0 top-full z-10 mt-1 w-56 rounded-lg border border-un1t-border bg-un1t-bg p-2 text-sm text-un1t-danger shadow-lg md:left-auto md:right-0">{error}</span>
       )}
     </span>
   )

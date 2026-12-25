@@ -63,7 +63,7 @@ import { readableText } from '@/lib/mail-entities'
 const FORM_ID = 'conversation-forward-form'
 
 const INPUT_CLASSES =
-  'w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-subtle/60 focus:outline-none focus:ring-1 focus:ring-un1t-text/30'
+  'w-full rounded-lg border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-subtle focus:border-un1t-accent focus:outline-none max-md:min-h-[44px] max-md:text-base'
 
 export default function ForwardForm({ conversation, message, onClose, onSent }) {
   const [recipients, setRecipients] = useState(EMPTY_RECIPIENTS)
@@ -130,13 +130,14 @@ export default function ForwardForm({ conversation, message, onClose, onSent }) 
       size="lg"
       footer={
         <>
-          <Button type="button" variant="secondary" onClick={onClose} disabled={sending}>
+          <Button type="button" variant="secondary" className="max-md:min-h-[44px]" onClick={onClose} disabled={sending}>
             Cancel
           </Button>
           <Button
             type="submit"
             form={FORM_ID}
             variant="primary"
+            className="max-md:min-h-[44px]"
             icon={Forward}
             loading={sending}
             disabled={!canSend}
@@ -151,7 +152,7 @@ export default function ForwardForm({ conversation, message, onClose, onSent }) 
           Sending from{' '}
           <span className="text-un1t-text">{conversation?.mailbox?.address || 'this studio'}</span>
           {' · '}
-          <span className="text-un1t-muted">{forwardSubject(message?.subject || conversation?.subject)}</span>
+          <span className="text-un1t-subtle">{forwardSubject(message?.subject || conversation?.subject)}</span>
         </p>
 
         {/* NOTHING IS LOCKED HERE, unlike a reply. The people on the thread are
@@ -188,11 +189,11 @@ export default function ForwardForm({ conversation, message, onClose, onSent }) 
             text is exactly what goes out — the preview and the mail are the
             same thing, so there is nothing to be surprised by. */}
         <div>
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-wider text-un1t-muted">
+          <p className="mb-1 text-sm font-medium text-un1t-text">
             Forwarded message
           </p>
           <div className="rounded-md border border-un1t-border bg-un1t-surface px-3 py-2">
-            <p className="text-[11px] text-un1t-subtle">
+            <p className="text-xs text-un1t-subtle">
               From {message?.from_email || 'unknown'}
               {message?.created_at && ` · ${messageTimestamp(message.sent_at || message.created_at)}`}
             </p>
@@ -201,7 +202,7 @@ export default function ForwardForm({ conversation, message, onClose, onSent }) 
             </pre>
           </div>
           {message?.html_document && (
-            <p className="mt-1 text-[11px] text-un1t-muted">
+            <p className="mt-1 text-xs text-un1t-subtle">
               This message was formatted. It is forwarded as plain text — the layout and any
               images are not included.
             </p>
@@ -210,14 +211,14 @@ export default function ForwardForm({ conversation, message, onClose, onSent }) 
 
         {(files.length > 0 || skipped.length > 0) && (
           <div>
-            <p className="mb-1 text-[11px] font-medium uppercase tracking-wider text-un1t-muted">
+            <p className="mb-1 text-sm font-medium text-un1t-text">
               Files
             </p>
             <div className="space-y-1">
               {files.map(file => (
                 <label
                   key={file.id}
-                  className="flex cursor-pointer items-center gap-2 rounded-md border border-un1t-border bg-un1t-bg px-2 py-1.5 text-xs text-un1t-text"
+                  className="flex cursor-pointer items-center gap-2 rounded-md border border-un1t-border bg-un1t-bg px-2 py-1.5 text-sm text-un1t-text max-md:min-h-[44px]"
                 >
                   <input
                     type="checkbox"
@@ -227,7 +228,7 @@ export default function ForwardForm({ conversation, message, onClose, onSent }) 
                     className="h-3.5 w-3.5 shrink-0 accent-un1t-accent"
                   />
                   <span className="min-w-0 flex-1 truncate">{file.filename}</span>
-                  <span className="shrink-0 text-un1t-muted">{formatBytes(file.size_bytes)}</span>
+                  <span className="shrink-0 text-un1t-subtle">{formatBytes(file.size_bytes)}</span>
                 </label>
               ))}
               {/* Listed, not hidden: a file that vanished from this list would
@@ -235,7 +236,7 @@ export default function ForwardForm({ conversation, message, onClose, onSent }) 
               {skipped.map(file => (
                 <p
                   key={file.id}
-                  className="flex items-center gap-2 rounded-md border border-dashed border-amber-500/60 px-2 py-1.5 text-xs text-amber-700"
+                  className="flex items-center gap-2 rounded-md border border-dashed border-tone-apricot-ink/40 px-2 py-1.5 text-xs text-tone-apricot-ink"
                 >
                   <FileWarning size={12} className="shrink-0" aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate">{file.filename}</span>
@@ -246,7 +247,7 @@ export default function ForwardForm({ conversation, message, onClose, onSent }) 
               ))}
             </div>
             {files.length > 0 && (
-              <p className={`mt-1 text-[11px] ${budget.over ? 'text-red-700' : 'text-un1t-muted'}`}>
+              <p className={`mt-1 text-xs ${budget.over ? 'text-tone-rose-ink' : 'text-un1t-subtle'}`}>
                 {budget.over
                   ? forwardSizeError(budget.used)
                   : `${formatBytes(budget.used)} of ${formatBytes(budget.limit)} — the most one email can carry.`}
@@ -256,7 +257,7 @@ export default function ForwardForm({ conversation, message, onClose, onSent }) 
         )}
 
         {recipients.bcc.length > 0 && (
-          <p className="flex items-center gap-1.5 text-[11px] text-un1t-muted">
+          <p className="flex items-center gap-1.5 text-xs text-un1t-subtle">
             <Lock size={11} className="shrink-0" aria-hidden="true" />
             {recipients.bcc.join(', ')} is blind-copied — nobody else on this email can see that.
           </p>
@@ -267,14 +268,14 @@ export default function ForwardForm({ conversation, message, onClose, onSent }) 
             name. There is no consent gate on conversation mail (it is transactional),
             so the counterweight is that the act is attributable — the route
             writes every address to audit_events under the sender's name. */}
-        <p className="text-[11px] text-un1t-muted">
+        <p className="text-xs text-un1t-subtle">
           This sends the member&rsquo;s message to someone outside the conversation, from the
           studio&rsquo;s own address. It is recorded on the conversation under your name.
         </p>
 
         {error && (
           <p
-            className="flex items-start gap-2 rounded-md bg-red-500/10 px-3 py-2 text-xs text-red-700"
+            className="flex items-start gap-2 rounded-lg bg-tone-rose px-3 py-2 text-sm text-tone-rose-ink"
             role="alert"
           >
             <AlertCircle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />

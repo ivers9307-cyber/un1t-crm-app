@@ -405,11 +405,17 @@ export const EXEMPT = {
   'src/app/api/public/events/[slug]/route.js': {
     race_events: 'Public event page: race_events row resolved by published slug + active/published flags.',
   },
+  'src/app/api/public/events/[slug]/promo-check/route.js': {
+    race_events: 'EVENTFORM.1 promo code preview: race_events row resolved by published slug + active/published flags (the same row the public event page serves). The code is then read from promo_codes at that event\'s own location_id only, and nothing is written; one generic refusal for every code that does not apply. Rate-limited per studio and IP.',
+  },
   'src/app/api/public/events/[slug]/calendar.ics/route.js': {
     race_events: 'CALENDAR.1 add-to-calendar file: race_events row resolved by published slug + active/published flags (the same row the public event page serves); reads one row, writes nothing, rate-limited per IP.',
   },
   'src/app/api/host/events/[id]/checkin/all/route.js': {
     race_checkins: 'HOSTCHECKIN.1 — a host checks in everyone on one entry of their OWN event. The registration is read by id and refused (404) unless its race_event_id is the URL event AND that event\'s host_id is the signed-in host (withHostAuth → getCurrentHost); host events sit on a hidden anchor location, so host_id is their tenancy boundary (HOST-PORTAL.1). The upsert writes only that registration\'s own team members, with the event\'s own location_id.',
+  },
+  'src/app/api/host/events/[id]/checkin/route.js': {
+    race_checkins: 'DOORMODE.1 — a host undoes one check-in on their OWN event (the check-in itself is written by writeCheckin in src/lib/event-checkin-write.js, with the event\'s own location_id). The registration is read by id (resolveCheckinTarget) and refused (404) unless its race_event_id is the URL event AND that event\'s host_id is the signed-in host (withHostAuth → getCurrentHost); host events sit on a hidden anchor location, so host_id is their tenancy boundary (HOST-PORTAL.1). The delete names that registration id and that member id. An admin viewing as the host is refused before any read.',
   },
   'src/app/api/public/event-rating/[token]/route.js': {
     race_registrations: 'HOSTPAGE.2 — the post-event rating page. The entry is reached ONLY through the HMAC rating token (src/lib/event-ratings.js) that names exactly one (registration, event) pair, signed with the service-role key, 30 days; the capability IS the scoping, the same argument as /api/public/entry/[token]. The read returns the event name/date and the host name; a UN1T event or an inactive one is 404.',
@@ -418,11 +424,17 @@ export const EXEMPT = {
   'src/app/api/public/events/[slug]/view/route.js': {
     race_events: 'HOSTSTATS.1 page-view beacon: race_events row resolved by published slug + active/published (the same row the public event page serves); writes one event_page_views row keyed by that event id and reads nothing else about it.',
   },
+  'src/app/api/public/events/[slug]/step/route.js': {
+    race_events: 'EVENTFUNNEL.1 funnel-step beacon: race_events row resolved by published slug + active/published (the same row the public event page serves); writes one event_funnel_steps row keyed by that event id (a session id and a step name, nothing a person typed) and reads nothing else about it.',
+  },
   'src/app/api/public/events/[slug]/display/route.js': {
     race_events: 'Public race-day display for a published slug (TV screen at the venue).',
   },
   'src/app/api/public/events/[slug]/waitlist/route.js': {
     race_events: 'EVENT-WAITLIST.1 public waitlist join: race_events row resolved by published slug + active/published flags (the same row the public event page serves); the waitlist row is written at that event\'s own location_id by joinWaitlist. Answers only the new row id.',
+  },
+  'src/app/api/public/events/[slug]/notify-open/route.js': {
+    race_events: 'OPENSOON.1 public "tell me when booking opens": race_events row resolved by published slug + active/published flags (the same row the public event page serves); the event_open_notices row is written at that event\'s own race_event_id/location_id by requestOpenNotice and no other tenant\'s rows are read. Rate-limited per slug and IP. Answers only success or a refusal.',
   },
   'src/app/api/public/events/[slug]/donate/route.js': {
     race_events: 'CHARITY.5 public donation start: race_events row resolved by published slug + active/published flags (the same row the public event page serves); the donations row is inserted under that event\'s own race_event_id/location_id and no other tenant\'s rows are read. Rate-limited per slug and IP.',
@@ -461,10 +473,9 @@ export const EXEMPT = {
     race_events: 'CHARITY.7 signature-verified donations webhook: the event row is read by the donation\'s own race_event_id (never by caller input) for the match multiplier and the paid side effects.',
     raffle_orders: 'RAFFLE.3 signature-verified webhook, raffle order path: the re-read is by the order\'s own id, taken from resolveRaffleOrderByRef on the provider\'s order id from the verified payload — the provider\'s order id IS the row identity.',
   },
-  'src/app/api/webhooks/stripe/route.js': {
-    donations: 'CHARITY.7 signature-verified Stripe webhook (constructEvent): the post-mark re-read is by the row\'s own id, taken from resolveDonationByRef on the verified Checkout Session id — the provider\'s session id IS the row identity.',
-    race_events: 'CHARITY.7 signature-verified Stripe webhook: the donation\'s event row is read by the donation\'s own race_event_id (never by caller input) for the match multiplier and the paid side effects.',
-  },
+  // STRIPERECON.1 — the Stripe webhook's donation reads (the event row and the
+  // post-mark re-read) moved to src/lib/stripe-checkout-settle.js, shared with
+  // the stripe-reconcile cron; they still read by the donation's own ids.
   // XEROHOOK.1 — the Xero webhook's car / bill lookups moved to
   // src/lib/xero/webhook-events.js (shared with the dead-letter replayer);
   // they still resolve the row by the provider's invoice id, the row identity.
@@ -480,10 +491,6 @@ export const EXEMPT = {
   // content the tenant chose to publish, resolved by its public identifier
   // (slug / public_path + active/published flags). Mirrors the
   // /api/public/* exemptions above.
-  'src/app/event/[slug]/page.js': {
-    race_events:
-      'Public event page (page twin of /api/public/events/[slug]): row resolved by published slug + active=true + status=published; the page shell only uses name/description for OG metadata — the signup widget fetches through the public API.',
-  },
   'src/app/embed/event/[slug]/page.js': {
     race_events:
       'Public iframe-embeddable signup for a published slug — same resolution and surface as /event/[slug].',

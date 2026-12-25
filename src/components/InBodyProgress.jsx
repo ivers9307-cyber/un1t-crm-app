@@ -15,27 +15,21 @@
 // scans to plot.
 
 import dynamic from 'next/dynamic'
-import { Card } from '@/components/ui'
+import { Card, Stat } from '@/components/ui'
+import { chartSeries } from '@/lib/chart-theme'
 import InBodySyncButton from './InBodySyncButton'
 import { latestScan, scanSeries } from '@/lib/consultations-view'
 import { formatRecordDay, zoneForStudio } from '@/lib/record-time'
 
 const InBodyCharts = dynamic(() => import('./InBodyCharts'), {
   ssr: false,
-  loading: () => <p className="text-sm text-un1t-muted">Loading charts…</p>,
+  loading: () => <p className="text-sm text-un1t-subtle">Loading charts…</p>,
 })
 
-function Stat({ label, value, unit }) {
+// A measure the scan does not hold is left out.
+function Measure({ label, value, unit }) {
   if (value == null) return null
-  return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-3">
-      <p className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">{label}</p>
-      <p className="text-xl font-bold mt-1 text-un1t-text">
-        {value}
-        {unit && <span className="text-sm font-normal text-un1t-subtle"> {unit}</span>}
-      </p>
-    </div>
-  )
+  return <Stat label={label} value={unit ? <>{value}<span className="text-sm font-normal text-un1t-subtle"> {unit}</span></> : value} />
 }
 
 // CONTACTDATES.1 — `zones` is location id → zone and `timezone` the contact's
@@ -44,7 +38,7 @@ export default function InBodyProgress({ scans = [], contactId, zones = null, ti
   if (!scans || scans.length === 0) {
     return (
       <Card title="InBody">
-        <p className="text-sm text-un1t-muted">
+        <p className="text-sm text-un1t-subtle">
           No InBody scans yet. If this member has been scanned on the machine, pull their history now.
         </p>
         {contactId && <InBodySyncButton contactId={contactId} />}
@@ -57,20 +51,20 @@ export default function InBodyProgress({ scans = [], contactId, zones = null, ti
 
   return (
     <Card title="InBody">
-      {scannedOn && <p className="text-xs text-un1t-muted mb-3">Latest scan · {scannedOn}</p>}
+      {scannedOn && <p className="mb-3 text-sm text-un1t-subtle">Latest scan · {scannedOn}</p>}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-        <Stat label="Weight" value={latest?.weight_kg} unit="kg" />
-        <Stat label="Body fat" value={latest?.pbf_percent} unit="%" />
-        <Stat label="Muscle" value={latest?.smm_kg} unit="kg" />
-        <Stat label="InBody score" value={latest?.inbody_score} />
+        <Measure label="Weight" value={latest?.weight_kg} unit="kg" />
+        <Measure label="Body fat" value={latest?.pbf_percent} unit="%" />
+        <Measure label="Muscle" value={latest?.smm_kg} unit="kg" />
+        <Measure label="InBody score" value={latest?.inbody_score} />
       </div>
 
       <InBodyCharts
         series={[
-          { key: 'weight_kg', label: 'Weight (kg)', color: '#10b981', data: scanSeries(scans, 'weight_kg') },
-          { key: 'pbf_percent', label: 'Body fat (%)', color: '#f59e0b', data: scanSeries(scans, 'pbf_percent') },
-          { key: 'smm_kg', label: 'Muscle (kg)', color: '#3b82f6', data: scanSeries(scans, 'smm_kg') },
+          { key: 'weight_kg', label: 'Weight (kg)', color: chartSeries(0), data: scanSeries(scans, 'weight_kg') },
+          { key: 'pbf_percent', label: 'Body fat (%)', color: chartSeries(1), data: scanSeries(scans, 'pbf_percent') },
+          { key: 'smm_kg', label: 'Muscle (kg)', color: chartSeries(2), data: scanSeries(scans, 'smm_kg') },
         ]}
       />
 

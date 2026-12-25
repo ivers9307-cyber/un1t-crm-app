@@ -3,7 +3,8 @@
 //
 // Derived at creation on both create paths (staff `POST /api/events`,
 // host `POST /api/host/events`) and re-derived on host edits until the
-// event is published, after which it freezes (the link may be out).
+// event is FIRST published, after which it is frozen for good (the link may
+// be out): see `everPublished` and `shouldRederiveSlug` (SLUGFREEZE.1).
 // Pure except `uniqueEventSlug`, which takes the db for the clash probe.
 //
 // Slugs are globally unique (mig 451) and matched exactly, case-sensitive,
@@ -66,9 +67,44 @@ export function eventSlug({ place, date, time, times, name } = {}) {
   return toSlug(name) || 'event'
 }
 
-/** A host event's slug follows its venue/date/time until it is published. */
-export function shouldRederiveSlug(status) {
-  return status === 'draft' || status === 'rejected' || status === 'pending_review'
+/**
+ * SLUGFREEZE.1 — has this event EVER been on sale? Decided from the row alone:
+ *   - it is published now; or
+ *   - `submitted_at` is set: the host's Publish stamps it and nothing clears
+ *     it (taking an event off sale writes only the status; a copy starts with
+ *     it empty). Before HOSTAUTOPUB.1 it was stamped when a host sent an event
+ *     for review, so a row that was only ever reviewed reads as published
+ *     too: the safe way round; or
+ *   - `reviewed_at` is set (a staff decision on such a row); or
+ *   - it does not sit on a host's anchor location. An event made in the host
+ *     portal lives on the host's hidden anchor and starts as a draft. One
+ *     made by staff lives on a studio and is born published (the column's
+ *     default) with no stamp at all, so for a row the portal can reach, a
+ *     studio location is the only trace of that. A staff COPY of such an
+ *     event (a draft on the studio) reads as published too: it keeps the URL
+ *     it was given when it was copied, which costs nothing.
+ * A caller that did not read `locations ( is_host_anchor )` gets "published":
+ * this never says "never" about an event it cannot see.
+ * @param {{ status?: string, submitted_at?: string|null, reviewed_at?: string|null, locations?: { is_host_anchor?: boolean }|null }|null} event
+ */
+export function everPublished(event) {
+  if (!event) return true
+  if (event.status === 'published') return true
+  if (event.submitted_at || event.reviewed_at) return true
+  return event.locations?.is_host_anchor !== true
+}
+
+/**
+ * A host event's slug follows its venue, date and time only until the event
+ * is first published. From then on it never changes by itself: not on an
+ * edit of the name, date, time or venue, not when the event is taken off
+ * sale, not when it is published again. The link may be out.
+ * (Before SLUGFREEZE.1 this read the status alone, and taking an event off
+ * sale sets it back to 'draft': the next edit of the date or time gave the
+ * event a new URL and every shared link a 404.)
+ */
+export function shouldRederiveSlug(event) {
+  return !everPublished(event)
 }
 
 /**
@@ -111,26 +147,6 @@ export async function uniqueEventSlug(db, base, { excludeId = null } = {}) {
   return `${base}-${Date.now()}`
 }
 
-/**
- * Where should /event/[slug] send a visitor? `null` when the slug is live
- * (or unknown, or the lookup failed — the page then renders as before and
- * the widget shows its own not-found); the LIVE slug when `slug` is a
- * retired alias of a renamed event. Live always wins over an alias.
- */
-export async function redirectTargetForSlug(db, slug) {
-  try {
-    // .maybeSingle(): slug is unique (mig 451); 0 rows means "not live".
-    const live = await db.from('race_events').select('id').eq('slug', slug).maybeSingle()
-    if (live.error || live.data) return null
-    // .maybeSingle(): old_slug is the primary key.
-    const alias = await db
-      .from('race_event_slug_aliases')
-      .select('race_events:race_event_id ( slug )')
-      .eq('old_slug', slug)
-      .maybeSingle()
-    const target = alias.data?.race_events?.slug
-    return target && target !== slug ? target : null
-  } catch {
-    return null
-  }
-}
+// EVENTSHARE.1 — where /event/[slug] sends a visitor who arrives on a
+// retired slug is decided by `loadSharedEvent` (src/lib/event-share.js),
+// which answers live, alias, missing or "could not read" in one place.

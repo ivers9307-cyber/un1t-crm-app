@@ -2,31 +2,38 @@
 //
 // Renders loadAdsDashboard()'s already-sorted `perAd` rows (cpa asc,
 // null-cpa last) over the Table primitive (@/components/ui). Retired/
-// paused ads (status !== 'ACTIVE') are greyed out with a muted text
-// class rather than removed — an operator still wants to see what a
+// paused ads (status !== 'ACTIVE') are quieter and tagged "Not running"
+// rather than removed: an operator still wants to see what a
 // killed ad's cost-per-booking was.
 
-import { Table } from '@/components/ui'
+import { Table, Tag } from '@/components/ui'
 
 function formatEuro(n) {
-  if (n == null || Number.isNaN(n)) return '—'
+  if (n == null || Number.isNaN(n)) return '–'
   return `€${Number(n).toLocaleString('en-IE', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 }
 
 function formatPercent(n) {
-  if (n == null || Number.isNaN(n)) return '—'
+  if (n == null || Number.isNaN(n)) return '–'
   return `${n}%`
 }
 
+const isRetired = (row) => Boolean(row.status && row.status !== 'ACTIVE')
+
 function rowTextClass(row) {
-  return row.status && row.status !== 'ACTIVE' ? 'text-un1t-muted' : 'text-un1t-text'
+  return isRetired(row) ? 'text-un1t-subtle' : 'text-un1t-text'
 }
 
 const COLUMNS = [
   {
     key: 'name',
     header: 'Ad',
-    render: (row) => <span className={rowTextClass(row)}>{row.name}</span>,
+    render: (row) => (
+      <span className={`flex flex-wrap items-center gap-2 ${rowTextClass(row)}`}>
+        <span className="min-w-[8rem] break-words">{row.name}</span>
+        {isRetired(row) ? <Tag>Not running</Tag> : null}
+      </span>
+    ),
   },
   {
     key: 'spend',
@@ -79,6 +86,7 @@ const COLUMNS = [
 export default function AdsPerAdTable({ rows }) {
   return (
     <Table
+      className="overflow-x-auto"
       columns={COLUMNS}
       rows={rows || []}
       rowKey={(row) => row.ad_id}

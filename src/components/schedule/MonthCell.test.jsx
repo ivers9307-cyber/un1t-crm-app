@@ -41,9 +41,9 @@ describe('MonthCell', () => {
     render(<MonthCell {...base} onOpen={() => {}} />)
     const [ok, short, empty] = screen.getAllByTestId('month-line')
     expect(ok.getAttribute('data-tone')).toBe('ok')
-    expect(ok.className).not.toMatch(/amber|red/)
-    expect(short.className).toMatch(/text-amber-700/)
-    expect(empty.className).toMatch(/text-red-700/)
+    expect(ok.className).not.toMatch(/tone-/)
+    expect(short.className).toMatch(/text-tone-apricot-ink/)
+    expect(empty.className).toMatch(/text-tone-rose-ink/)
     expect(empty.className).toMatch(/border-dashed/)
   })
 
@@ -101,7 +101,7 @@ describe('MonthCell', () => {
   })
 
   it('keeps the holiday name and the first time-off entry', () => {
-    render(<MonthCell {...base} holiday={{ name: 'October Bank Holiday' }} timeOffEntry={{ text: 'Sarah Holiday', color: '#22C55E' }} onOpen={() => {}} />)
+    render(<MonthCell {...base} holiday={{ name: 'October Bank Holiday' }} timeOffEntry={{ text: 'Sarah Holiday' }} onOpen={() => {}} />)
     expect(screen.getByText('October Bank Holiday').getAttribute('title')).toBe('October Bank Holiday')
     expect(screen.getByText('Sarah Holiday')).toBeTruthy()
   })

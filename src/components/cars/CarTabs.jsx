@@ -1,8 +1,7 @@
 'use client'
 
-import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import clsx from 'clsx'
+import { Tabs } from '@/components/ui'
 
 // Three-tab layout: Active (new + pending), Completed (archived),
 // Reports (cash/perf/operational metrics across the fleet).
@@ -16,25 +15,7 @@ const TABS = [
 
 export default function CarTabs() {
   const pathname = usePathname()
-  return (
-    <div className="flex p-1 bg-un1t-surface border border-un1t-border rounded-xl mb-6 max-w-xl">
-      {TABS.map(t => {
-        const active = pathname === t.href
-        return (
-          <Link
-            key={t.id}
-            href={t.href}
-            className={clsx(
-              'flex-1 text-center py-2 rounded-lg text-sm transition-colors',
-              active
-                ? 'bg-un1t-text text-un1t-bg font-semibold'
-                : 'text-un1t-subtle hover:text-un1t-text'
-            )}
-          >
-            {t.label}
-          </Link>
-        )
-      })}
-    </div>
-  )
+  // Exact match: a car's own page (/cars/<id>) sits under none of the three.
+  const current = TABS.find((t) => t.href === pathname)?.id ?? ''
+  return <Tabs tabs={TABS} activeId={current} label="Car processing pages" className="max-w-xl green:max-w-none" />
 }

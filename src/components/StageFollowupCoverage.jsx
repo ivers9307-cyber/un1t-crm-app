@@ -6,6 +6,8 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { Tag } from '@/components/ui'
+import { TEXT_LINK } from './field-classes'
 
 export default function StageFollowupCoverage({ locationId, pipelineId, canEditSequences = false }) {
   const [stages, setStages] = useState(null)
@@ -31,28 +33,21 @@ export default function StageFollowupCoverage({ locationId, pipelineId, canEditS
   const anyMissing = stages.some((s) => (s.followups || []).length === 0)
 
   return (
-    <div className="mb-4 rounded-md border border-un1t-border bg-un1t-surface px-3 py-2">
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-xs font-medium uppercase tracking-wide text-un1t-muted">Follow-ups by stage</span>
-        {anyMissing && canEditSequences && (
-          <Link href="/automations" className="text-xs text-un1t-accent underline">Build one</Link>
-        )}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {stages.map((s) => {
-          const f = s.followups || []
-          return f.length > 0 ? (
-            <span key={s.id} title={f.map((x) => x.name).join(', ')}
-              className="rounded-full px-2.5 py-1 text-xs bg-emerald-500/10 text-emerald-700">
-              {`${s.name}: ${f.length} follow-up${f.length === 1 ? '' : 's'}`}
-            </span>
-          ) : (
-            <span key={s.id} className="rounded-full px-2.5 py-1 text-xs bg-red-500/10 text-red-700">
-              {`${s.name}: no follow-up`}
-            </span>
-          )
-        })}
-      </div>
+    <div className="-mx-4 mb-4 flex items-center gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+      <span className="shrink-0 text-sm font-semibold text-un1t-text">Follow-ups by stage</span>
+      {stages.map((s) => {
+        const f = s.followups || []
+        return f.length > 0 ? (
+          <Tag key={s.id} tone="mint" title={f.map((x) => x.name).join(', ')}>
+            {`${s.name}: ${f.length} follow-up${f.length === 1 ? '' : 's'}`}
+          </Tag>
+        ) : (
+          <Tag key={s.id} tone="apricot">{`${s.name}: no follow-up`}</Tag>
+        )
+      })}
+      {anyMissing && canEditSequences && (
+        <Link href="/automations" className={`${TEXT_LINK} inline-flex min-h-[44px] shrink-0 items-center text-sm md:min-h-0`}>Build one</Link>
+      )}
     </div>
   )
 }

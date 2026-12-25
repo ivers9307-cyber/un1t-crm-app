@@ -11,10 +11,9 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
-import {
-  User, ListTodo, ExternalLink, Send, ShieldCheck,
-  CircleDot, RefreshCw,
-} from 'lucide-react'
+import { ListTodo, ExternalLink, Send, ShieldCheck, RefreshCw } from 'lucide-react'
+import { Button, EmptyState, Loading, Tag, buttonClasses, tabClasses } from '@/components/ui'
+import { ICON_BUTTON } from '@/components/inbox/styles'
 import ContactMarketingPreferencesCard from '@/components/ContactMarketingPreferencesCard'
 import SequencePicker from '@/components/SequencePicker'
 import BookPanel from '@/components/BookPanel'
@@ -61,6 +60,7 @@ export default function CommandCentre({ contactId, locationId, canEditConsent, c
   const [un1tBilling, setUn1tBilling] = useState(null)
   const [latestNote, setLatestNote] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [logFailed, setLogFailed] = useState(false)
   const [showSequencePicker, setShowSequencePicker] = useState(false)
 
   const load = useCallback(async () => {
@@ -79,6 +79,7 @@ export default function CommandCentre({ contactId, locationId, canEditConsent, c
       setLatestNote(bundle.latestNote || null)
     }
     if (log?.success) setConsentLog(log.rows || [])
+    setLogFailed(!log?.success)
     setLoading(false)
   }, [contactId])
 
@@ -101,14 +102,14 @@ export default function CommandCentre({ contactId, locationId, canEditConsent, c
   const optedOut = contact?.wa_status === 'opted_out'
   const noteByPerson = leftByPerson(latestNote)
   const arrears = arrearsTile(signals, un1tBilling)
-  // 'overdue' churnClass and tier 'high' are the sharpest signal (red);
-  // 'medium' is amber; anything else (low tier, or a healthy/active
-  // contact with a null churnLabel) reads as low risk (emerald).
+  // 'overdue' churnClass and tier 'high' are the sharpest signal (rose);
+  // 'medium' is apricot; anything else (low tier, or a healthy/active
+  // contact with a null churnLabel) reads as low risk, uncoloured.
   const churnColor = signals?.churnTier === 'high' || signals?.churnClass === 'overdue'
-    ? 'text-red-700'
+    ? 'text-un1t-danger'
     : signals?.churnTier === 'medium'
-      ? 'text-amber-700'
-      : 'text-emerald-700'
+      ? 'text-tone-apricot-ink'
+      : 'text-un1t-text'
 
   // Activity tab: merge the activities timeline with consent audit
   // lines into one stream, newest first.
@@ -116,129 +117,89 @@ export default function CommandCentre({ contactId, locationId, canEditConsent, c
     ...activities.map(a => ({
       key: `a-${a.id}`,
       at: a.created_at,
-      icon: <ListTodo size={12} className="text-un1t-subtle shrink-0" />,
+      icon: <ListTodo size={16} className="shrink-0 text-un1t-subtle" aria-hidden="true" />,
       label: a.title || a.subject || a.description || a.type || 'Activity',
       meta: a.kind || a.type || null,
     })),
     ...consentLog.map(c => ({
       key: `c-${c.id}`,
       at: c.created_at,
-      icon: <ShieldCheck size={12} className="text-amber-600 shrink-0" />,
+      icon: <ShieldCheck size={16} className="shrink-0 text-un1t-subtle" aria-hidden="true" />,
       label: `${c.channel || 'consent'} ${c.action || ''}`.trim(),
       meta: c.source || null,
     })),
   ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 30)
 
+  const fact = (label, value, tone = 'text-un1t-text') => (
+    <div className="flex items-baseline justify-between gap-3 py-2 text-sm">
+      <dt className="shrink-0 text-un1t-subtle">{label}</dt>
+      <dd className={`min-w-0 text-right font-semibold ${tone}`}>{value}</dd>
+    </div>
+  )
+  const loadFailed = (
+    <EmptyState
+      title="These details could not be loaded."
+      description="Check your connection, then try again."
+      action={<Button type="button" size="sm" variant="secondary" onClick={load}>Try again</Button>}
+    />
+  )
+
   return (
-    <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="p-4 border-b border-un1t-border">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 min-w-0">
-            <User size={16} className="text-un1t-subtle shrink-0" />
-            <p className="font-semibold text-sm truncate">
-              {contact?.name || contact?.first_name || 'Contact'}
-            </p>
-          </div>
-          <button onClick={load} className="text-un1t-subtle hover:text-un1t-text" aria-label="Refresh contact">
-            <RefreshCw size={13} />
-          </button>
+    <div className="flex h-full flex-col">
+      <div className="shrink-0 px-4 pt-4">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="min-w-0 break-words pt-1 text-lg font-bold leading-tight">
+            {contact?.name || contact?.first_name || 'Contact'}
+          </h3>
+          <Button type="button" variant="ghost" size="icon" icon={RefreshCw} aria-label="Refresh contact" title="Refresh contact" onClick={load} className={ICON_BUTTON} />
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 mt-2">
-          {stage && (
-            <span className="text-[10px] font-semibold bg-blue-500/10 text-blue-700 px-2 py-0.5 rounded-full">
-              {stage}
-            </span>
-          )}
-          {contact?.glofox_membership_status && (
-            <span className="text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 px-2 py-0.5 rounded-full">
-              Glofox: {contact.glofox_membership_status}
-            </span>
-          )}
-          {optedOut && (
-            <span className="text-[10px] font-semibold bg-red-500/10 text-red-700 px-2 py-0.5 rounded-full">
-              WA unsubscribed
-            </span>
-          )}
-          {tags.slice(0, 4).map(t => (
-            <span key={t} className="text-[10px] bg-un1t-border/60 text-un1t-subtle px-2 py-0.5 rounded-full">
-              {t}
-            </span>
-          ))}
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden">
+          {stage && <Tag tone="plum">{stage}</Tag>}
+          {contact?.glofox_membership_status && <Tag>Glofox: {contact.glofox_membership_status}</Tag>}
+          {optedOut && <Tag tone="rose">WhatsApp marketing off</Tag>}
+          {tags.slice(0, 4).map(t => <Tag key={t}>{t}</Tag>)}
         </div>
 
-        {/* INBOX-REDESIGN.4.2 — triage signals strip: churn/arrears/visits
-            at a glance so staff can gauge risk without opening the full
-            record. Reads the 4.1 base-payload fields; guarded for a bundle
-            that predates them (undefined signals) as well as a contact
-            with no signals of note (null fields throughout). */}
+        {/* INBOX-REDESIGN.4.2 — churn, arrears and visits at a glance.
+            Guarded for a bundle that predates them (undefined signals). */}
         {signals && (
-          <div className="mt-3">
-            <div className="grid grid-cols-3 gap-2">
-              <div className="bg-un1t-surface border border-un1t-border rounded-lg p-2">
-                <p className="text-[10px] uppercase tracking-wide text-un1t-subtle">Churn</p>
-                <p className={`text-xs font-semibold mt-0.5 ${churnColor}`}>
-                  {signals.churnLabel || 'Low'}
-                </p>
-              </div>
-              <div className="bg-un1t-surface border border-un1t-border rounded-lg p-2">
-                <p className="text-[10px] uppercase tracking-wide text-un1t-subtle">Arrears</p>
-                <p className={`text-xs font-semibold mt-0.5 ${arrears.flagged ? 'text-amber-700' : 'text-un1t-text'}`}>
-                  {arrears.text}
-                </p>
-              </div>
-              <div className="bg-un1t-surface border border-un1t-border rounded-lg p-2">
-                <p className="text-[10px] uppercase tracking-wide text-un1t-subtle">Visits 30d</p>
-                <p className="text-xs font-semibold mt-0.5 text-un1t-text">{signals.visits30 ?? 0}</p>
-              </div>
-            </div>
-            {signals.lastAttendedAt && (
-              <p className="text-[10px] text-un1t-muted mt-1.5">seen {timeAgo(signals.lastAttendedAt)}</p>
-            )}
-          </div>
+          <dl className="mt-3 divide-y divide-un1t-border border-t border-un1t-border">
+            {fact('Churn risk', signals.churnLabel || 'Low', churnColor)}
+            {fact('Arrears', arrears.text, arrears.flagged ? 'text-tone-apricot-ink' : undefined)}
+            {fact('Visits, last 30 days', signals.visits30 ?? 0)}
+            {signals.lastAttendedAt && fact('Last seen', timeAgo(signals.lastAttendedAt))}
+          </dl>
         )}
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-1 px-3 py-2 border-b border-un1t-border">
+      <div role="group" aria-label="Details" className="flex shrink-0 gap-1 border-b border-un1t-border px-3 py-2">
         {TABS.map(([key, label]) => (
           <button
             key={key}
+            type="button"
+            aria-pressed={tab === key}
             onClick={() => setTab(key)}
-            className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
-              tab === key
-                ? 'bg-un1t-text text-un1t-bg border-transparent'
-                : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
-            }`}
+            className={`${tabClasses({ active: tab === key })} max-xl:min-h-[44px]`}
           >
             {label}
           </button>
         ))}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-3">
-        {loading && !contact && (
-          <p className="text-xs text-un1t-subtle text-center py-6">Loading…</p>
-        )}
+      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+        {loading && !contact && tab !== 'book' && <Loading />}
+        {!loading && !contact && tab === 'profile' && loadFailed}
 
         {tab === 'profile' && contact && (
           <>
-            {/* Quick actions */}
-            <div className="relative space-y-1.5">
-              <Link
-                href={`/contacts/${contactId}`}
-                className="flex items-center gap-2 text-xs text-un1t-subtle hover:text-un1t-text border border-un1t-border rounded-lg px-3 py-2 transition-colors"
-              >
-                <ExternalLink size={12} />
+            <div className="relative space-y-2">
+              <Link href={`/contacts/${contactId}`} className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'w-full max-xl:min-h-[44px]' })}>
+                <ExternalLink size={16} aria-hidden="true" />
                 Open full record
               </Link>
-              <button
-                onClick={() => setShowSequencePicker(v => !v)}
-                className="w-full flex items-center gap-2 text-xs text-un1t-subtle hover:text-un1t-text border border-un1t-border rounded-lg px-3 py-2 transition-colors"
-              >
-                <Send size={12} />
+              <Button type="button" variant="secondary" size="sm" icon={Send} aria-expanded={showSequencePicker} onClick={() => setShowSequencePicker(v => !v)} className="w-full max-xl:min-h-[44px]">
                 Enrol in sequence
-              </button>
+              </Button>
               {showSequencePicker && (
                 <div className="absolute left-0 right-0 top-full z-10 mt-1">
                   <SequencePicker
@@ -260,43 +221,46 @@ export default function CommandCentre({ contactId, locationId, canEditConsent, c
               glofoxMembershipStatus={contact?.glofox_membership_status}
             />
 
-            {/* Latest note (INBOX-REDESIGN.4.2) — most recent CRM note, so
-                staff catch context a teammate left without leaving the
-                thread. Absent for a contact with no notes yet.
-                NOTEAUTHOR.1 — when a person left it, the block takes the
-                Timeline's orange highlight. The bundle says so
-                (latestNote.leftByPerson, stamped by the route from the one
-                rule); any other note leaves the block as it always was. */}
+            {/* Latest note (INBOX-REDESIGN.4.2). NOTEAUTHOR.1 — when a person
+                left it, the block takes the Timeline's orange highlight: the
+                bundle says so (latestNote.leftByPerson, stamped by the route
+                from the one rule); any other note stays plain. */}
             {latestNote && (
-              <div className={noteByPerson ? `${PERSON_NOTE.surface} border border-un1t-border rounded-lg p-2.5` : 'bg-un1t-surface border border-un1t-border rounded-lg p-2.5'}>
-                <p className={noteByPerson ? `text-[10px] uppercase tracking-wide ${PERSON_NOTE.label} mb-1` : 'text-[10px] uppercase tracking-wide text-un1t-subtle mb-1'}>
+              <div className={`rounded-xl p-3 ${noteByPerson ? PERSON_NOTE.surface : 'bg-un1t-surface'}`}>
+                <p className={`mb-1 text-sm font-bold ${noteByPerson ? PERSON_NOTE.label : 'text-un1t-text'}`}>
                   Notes
                   {noteByPerson && <LeftByStaff />}
                 </p>
-                <p className="text-xs text-un1t-text line-clamp-3">{latestNote.content}</p>
-                <p className={`text-[10px] ${noteByPerson ? PERSON_NOTE.date : 'text-un1t-muted'} mt-1`}>{timeAgo(latestNote.created_at)}</p>
+                <p className="line-clamp-3 text-sm text-un1t-text">{latestNote.content}</p>
+                <p className={`mt-1 text-xs ${noteByPerson ? PERSON_NOTE.date : 'text-un1t-subtle'}`}>{timeAgo(latestNote.created_at)}</p>
               </div>
             )}
           </>
         )}
 
-        {tab === 'activity' && (
-          timeline.length === 0 ? (
-            <p className="text-xs text-un1t-subtle text-center py-6">No activity yet.</p>
-          ) : (
-            <div className="space-y-2">
-              {timeline.map(item => (
-                <div key={item.key} className="flex items-start gap-2 text-xs">
-                  <span className="mt-0.5">{item.icon || <CircleDot size={12} className="text-un1t-muted" />}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-un1t-text truncate">{item.label}</p>
-                    <p className="text-[10px] text-un1t-muted">
-                      {timeAgo(item.at)}{item.meta ? ` · ${item.meta}` : ''}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
+        {tab === 'activity' && !(loading && !contact) && (
+          !contact && timeline.length === 0 ? loadFailed : (
+            <>
+              {logFailed && <p className="text-sm text-un1t-subtle">Consent changes could not be loaded. Refresh to try again.</p>}
+              {timeline.length === 0 && !logFailed && (
+                <EmptyState title="No activity yet." description="Notes, calls and consent changes show here." />
+              )}
+              {timeline.length > 0 && (
+                <ul className="divide-y divide-un1t-border">
+                  {timeline.map(item => (
+                    <li key={item.key} className="flex items-start gap-2.5 py-2.5 first:pt-0">
+                      <span className="mt-0.5">{item.icon}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-un1t-text">{item.label}</p>
+                        <p className="text-xs text-un1t-subtle">
+                          {timeAgo(item.at)}{item.meta ? `, ${item.meta}` : ''}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           )
         )}
 

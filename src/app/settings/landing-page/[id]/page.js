@@ -26,6 +26,9 @@ import { clientSafeBlocks } from '@/lib/landing-page-blocks'
 import {
   loadPageById, canViewPage, canEditPage, studioRowView, studioPublicPath, studioRowReadiness, PageReadError,
 } from '@/lib/landing-pages'
+import { PageHeader } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import LoadProblem from '@/components/LoadProblem'
 import LandingPageSettingsForm from '@/components/LandingPageSettingsForm'
 import { logError } from '@/lib/log'
 
@@ -92,9 +95,9 @@ export default async function LandingPageEditorPage(props) {
     if (!(err instanceof PageReadError)) throw err
     logError('landing-page-settings', 'page unreadable', { pageId: id, code: err.cause?.code ?? null })
     return (
-      <div className="p-8 max-w-2xl">
-        <h2 className="text-2xl font-bold mb-2">Landing page</h2>
-        <p className="text-sm text-un1t-subtle">The page could not be loaded. Try again in a minute.</p>
+      <div className="px-4 pb-8 pt-4 md:px-8">
+        <PageHeader title="Landing page" />
+        <LoadProblem title="The page could not be loaded." description="Nothing has been changed. Try again in a minute." />
       </div>
     )
   }
@@ -112,18 +115,16 @@ export default async function LandingPageEditorPage(props) {
   const readiness = await readinessFor(db, page, loaded.studios, paths)
 
   return (
-    <div className="p-6 max-w-[1800px]">
-      <div className="mb-4 flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h2 className="text-2xl font-bold">Landing page</h2>
-          <p className="text-sm text-un1t-subtle mt-1">
-            Edit this page&apos;s sections. On wide screens a live preview shows on the right: click any section to jump to its edit panel.
-          </p>
-        </div>
-        <Link href="/settings/landing-page" className="text-sm font-medium text-un1t-accent hover:underline">
+    <div className="max-w-[1800px] px-4 pb-8 pt-4 md:px-8">
+      <PageHeader
+        title="Landing page"
+        context="Edit this page's sections. On wide screens a live preview shows on the right: click any section to jump to its edit panel."
+        action={(
+        <Link href="/settings/landing-page" className={`${TEXT_LINK} inline-flex min-h-[44px] items-center text-sm md:min-h-0`}>
           Back to pages
         </Link>
-      </div>
+        )}
+      />
       <LandingPageSettingsForm
         key={page.id}
         page={canEdit ? page : { ...page, blocks: clientSafeBlocks(page.blocks) }}
@@ -131,6 +132,7 @@ export default async function LandingPageEditorPage(props) {
         canEdit={canEdit}
         availableBookingTypes={eventTypesRes.data || []}
         availableEvents={eventsRes.data || []}
+        unreadable={{ bookingTypes: Boolean(eventTypesRes.error), events: Boolean(eventsRes.error) }}
         brand={brand}
       />
     </div>

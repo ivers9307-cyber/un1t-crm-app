@@ -15,8 +15,9 @@
 // claimed "Default" while the real pick is unknown would invite a wrong save.
 
 import { useEffect, useState } from 'react'
-import { Loader2, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { Loading } from '@/components/ui'
 import { PURPOSES, PURPOSE_KEYS, PURPOSE_LABELS } from '@/lib/whatsapp-purpose-templates'
+import { ErrorNote, FULL, Group, HINT, noAnswer, SavedNote } from '../integrations/parts'
 
 export default function PurposeTemplatesCard({ locationId, canEdit: canEditProp = true }) {
   const [state, setState] = useState('loading') // loading | ready | failed
@@ -62,7 +63,7 @@ export default function PurposeTemplatesCard({ locationId, canEdit: canEditProp 
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ purpose, templateId: value || null }),
-      })
+      }).catch(noAnswer('No answer came back, so it is not known whether that choice was saved. Reload the page to check.'))
       const j = await res.json()
       if (!res.ok || !j.success || !j.data?.selected) throw new Error(j.error || 'Could not save that choice')
       setSelected(j.data.selected)
@@ -77,25 +78,19 @@ export default function PurposeTemplatesCard({ locationId, canEdit: canEditProp 
   const editable = canEdit && canEditProp
 
   return (
-    <div className="bg-un1t-bg border border-un1t-border rounded-md p-3 space-y-2">
-      <div>
-        <h4 className="text-sm font-semibold text-un1t-text mb-1">Templates used for automatic messages</h4>
-        <p className="text-xs text-un1t-subtle">
+    <Group title="Templates used for automatic messages" hint={(
+        <>
           Pick which of this studio&apos;s approved templates each automatic message uses. With
           &quot;Default&quot; the message uses the template with its usual name at this studio, and if
           there isn&apos;t one it isn&apos;t sent.
-        </p>
-      </div>
+        </>
+      )}>
 
       {state === 'loading' && (
-        <div className="text-xs text-un1t-subtle inline-flex items-center gap-1.5">
-          <Loader2 size={12} className="animate-spin" /> Loading…
-        </div>
+        <Loading inline />
       )}
       {state === 'failed' && (
-        <div className="text-xs text-red-700 inline-flex items-center gap-1.5">
-          <AlertCircle size={12} /> Could not load these settings just now. Reload the page to try again.
-        </div>
+        <ErrorNote>Could not load these settings just now. Reload the page to try again.</ErrorNote>
       )}
 
       {state === 'ready' && PURPOSE_KEYS.map((purpose) => {
@@ -107,13 +102,13 @@ export default function PurposeTemplatesCard({ locationId, canEdit: canEditProp 
         const hasDefault = templates.some((t) => t.name === def.fallbackName && t.status === 'APPROVED')
         const selectId = `wa-purpose-${purpose}`
         return (
-          <div key={purpose} className="space-y-0.5">
-            <label htmlFor={selectId} className="block text-[10px] uppercase tracking-wider text-un1t-subtle">{copy.label}</label>
-            <div className="flex items-center gap-2">
+          <div key={purpose} className="space-y-1">
+            <label htmlFor={selectId} className="block text-sm font-medium text-un1t-text">{copy.label}</label>
+            <div className="flex flex-wrap items-center gap-2">
               <select
                 id={selectId}
                 disabled={!editable || busy === purpose}
-                className="min-w-0 flex-1 bg-un1t-surface border border-un1t-border rounded px-2 py-1 text-[11px] text-un1t-text disabled:opacity-60"
+                className={`${FULL} min-w-0 flex-[1_1_220px]`}
                 value={current}
                 onChange={(e) => choose(purpose, e.target.value)}
               >
@@ -125,26 +120,18 @@ export default function PurposeTemplatesCard({ locationId, canEdit: canEditProp 
                   <option key={t.id} value={t.id}>{t.name}{t.language ? ` (${t.language})` : ''}</option>
                 ))}
               </select>
-              {busy === purpose && <Loader2 size={12} className="animate-spin text-un1t-subtle" />}
-              {savedPurpose === purpose && (
-                <span className="text-[11px] text-emerald-700 inline-flex items-center gap-1 whitespace-nowrap">
-                  <CheckCircle2 size={11} /> Saved
-                </span>
-              )}
+              {busy === purpose && <span role="status" className={HINT}>Saving…</span>}
+              {savedPurpose === purpose && <SavedNote />}
             </div>
-            <div className="text-[10px] text-un1t-muted">{copy.hint}</div>
+            <div className={HINT}>{copy.hint}</div>
           </div>
         )
       })}
 
-      {error && (
-        <div className="text-xs text-red-700 inline-flex items-center gap-1.5">
-          <AlertCircle size={12} /> {error}
-        </div>
-      )}
+      <ErrorNote>{error}</ErrorNote>
       {state === 'ready' && !editable && (
-        <p className="text-[11px] text-un1t-subtle">An owner or manager can change these.</p>
+        <p className={HINT}>An owner or manager can change these.</p>
       )}
-    </div>
+    </Group>
   )
 }

@@ -57,11 +57,11 @@ describe('SendStatusPill — the one status treatment', () => {
     expect(screen.getByTestId('send-status-pill').textContent).toBe('Sending')
   })
 
-  it('uses the repo chip recipe', () => {
+  it('uses the shared tag', () => {
     render(<SendStatusPill status="sent" />)
     const cls = screen.getByTestId('send-status-pill').className
-    expect(cls).toMatch(/bg-green-500\/10/)
-    expect(cls).toMatch(/text-green-700/)
+    expect(cls).toMatch(/bg-tone-mint/)
+    expect(cls).toMatch(/text-tone-mint-ink/)
   })
 
   it('renders nothing without a status', () => {

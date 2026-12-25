@@ -79,6 +79,39 @@ describe('POST /api/public/funnel-event — page (PAGES.1)', () => {
     expect(m.resolve).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ legacyPath: 'stillorgan', requireEnabled: false }))
   })
 
+  // TRIALSTEPS.1 — the paid trial card's steps (funnel 'trial') are rows like
+  // any other funnel's: the studio the page resolved, the page, the session,
+  // the ad tags and the step's own `meta`. Nothing else a body carries is kept.
+  it('TRIALSTEPS.1: a paid trial step is stored under the studio the page resolved, with only the columns every funnel row has', async () => {
+    m.resolve.mockResolvedValueOnce({ ...pageOk(), pageId: 'page-trial', locationId: 'loc-hatch', publicPath: 'hatch-street' })
+    const r = await POST(req({
+      page: 'trial', studio: 'hatch-street', funnel: 'trial', step: 'checkout_view', session_id: 'sess-12345678',
+      ad_provider: 'meta', ad_external_id: '120000000000000001', utm_campaign: 'reset', utm_content: 'reset-video-1', utm_term: 'broad',
+      meta: { studio: 'hatch', utm_source: 'ig', utm_medium: 'paid' },
+      first_name: 'Sam', email: 'sam@example.test', phone: '0871234567', purchase_id: 'p-1',
+    }))
+    expect(await r.json()).toEqual({ success: true })
+    expect(m.resolve).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ page: 'trial', studio: 'hatch-street', requireEnabled: false }))
+    expect(m.inserted).toHaveBeenCalledTimes(1)
+    const [table, row] = m.inserted.mock.calls[0]
+    expect(table).toBe('funnel_events')
+    expect(row).toEqual({
+      location_id: 'loc-hatch', page_id: 'page-trial', session_id: 'sess-12345678', funnel: 'trial', step: 'checkout_view',
+      ad_provider: 'meta', ad_external_id: '120000000000000001', utm_campaign: 'reset', utm_content: 'reset-video-1', utm_term: 'broad',
+      meta: { studio: 'hatch', utm_source: 'ig', utm_medium: 'paid' },
+    })
+    // The caller's address keys the limiter and is never written to the row.
+    expect(JSON.stringify(row)).not.toContain('1.2.3.4')
+  })
+
+  it('TRIALSTEPS.1: a trial page step that names no studio is ignored (a row belongs to a studio)', async () => {
+    m.resolve.mockResolvedValueOnce({ ok: false, reason: 'studio_required' })
+    const r = await POST(req({ page: 'trial', funnel: 'trial', step: 'view', session_id: 'sess-12345678' }))
+    expect(r.status).toBe(200)
+    expect(await r.json()).toEqual({ success: true, data: { ignored: true } })
+    expect(m.inserted).not.toHaveBeenCalled()
+  })
+
   it('no page: an unknown studio page or a failed read is ignored, never an error', async () => {
     for (const reason of ['not_found', 'unreadable']) {
       m.resolve.mockResolvedValueOnce({ ok: false, reason })

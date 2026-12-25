@@ -13,7 +13,8 @@
 // presentation component.
 
 import dynamic from 'next/dynamic'
-import { KpiCard, KpiRow, SectionHeader } from './Cards'
+import { Loading } from '@/components/ui'
+import { Figure, Figures, Section, Quiet } from './Report'
 
 // Lazy-load the recharts chart so the ~150KB charting lib is only
 // fetched when the section renders, not on every dashboard load.
@@ -22,7 +23,7 @@ const MembershipFlowsChart = dynamic(() => import('./MembershipFlowsChart'), {
   ssr: false,
   loading: () => (
     <div style={{ height: 280 }} className="flex items-center justify-center">
-      <p className="text-sm text-un1t-muted">Loading chart…</p>
+      <Loading label="Loading chart" />
     </div>
   ),
 })
@@ -32,6 +33,11 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 function dateLabel(d) {
   if (typeof d !== 'string' || d.length < 10) return d
   return `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`
+}
+
+// A count the source does not give is not a zero.
+function countLine(n, words) {
+  return n == null ? `Not known how many ${words}` : `${n} ${words}`
 }
 
 export function MembershipPanel({ live, flows }) {
@@ -44,53 +50,30 @@ export function MembershipPanel({ live, flows }) {
 
   return (
     <>
-      <SectionHeader title="Membership" />
+      <Section title="Membership">
+        <Figures className="pt-4">
+          <Figure label="Monthly recurring" value={l.monthly_recurring} hint={countLine(l.active_recurring, 'active subscriptions')} />
+          <Figure label="Class packs" value={l.class_packs} hint={countLine(l.dead_packs, 'with no credits left')} />
+          <Figure label="Pay-as-you-go" value={l.payg} hint="drop-in credit buyers" />
+          <Figure label="Total members" value={l.total_members} hint="all Glofox member records" />
+        </Figures>
+      </Section>
 
-      <KpiRow>
-        <KpiCard
-          label="Monthly recurring"
-          value={l.monthly_recurring ?? 0}
-          sublabel={`${l.active_recurring ?? 0} active subscriptions`}
-          accent="text-green-500"
-        />
-        <KpiCard
-          label="Class packs"
-          value={l.class_packs ?? 0}
-          sublabel={`${l.dead_packs ?? 0} with no credits left`}
-          accent={(l.dead_packs ?? 0) > 0 ? 'text-amber-500' : 'text-un1t-text'}
-        />
-      </KpiRow>
-      <KpiRow>
-        <KpiCard
-          label="Pay-as-you-go"
-          value={l.payg ?? 0}
-          sublabel="drop-in credit buyers"
-        />
-        <KpiCard
-          label="Total members"
-          value={l.total_members ?? 0}
-          sublabel="all Glofox member records"
-        />
-      </KpiRow>
-
-      <SectionHeader title="Membership sales vs cancellations (monthly)" />
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
+      <Section title="Membership sales vs cancellations" hint="By month" className="mt-9">
         {hasFlows ? (
-          <>
+          <div className="pt-4">
             <MembershipFlowsChart months={months} />
             {hasUntrackedMonths ? (
-              <p className="text-xs text-un1t-muted mt-2">
-                Cancellation tracking started {dateLabel(flows.cancelTrackingStart)} — earlier
+              <p className="mt-2 text-sm text-un1t-subtle">
+                Cancellation tracking started {dateLabel(flows.cancelTrackingStart)}, so earlier
                 months show sales only.
               </p>
             ) : null}
-          </>
+          </div>
         ) : (
-          <p className="text-sm text-un1t-muted py-8 text-center">
-            No membership sales or cancellations recorded yet.
-          </p>
+          <Quiet>No membership sales or cancellations recorded yet.</Quiet>
         )}
-      </div>
+      </Section>
     </>
   )
 }

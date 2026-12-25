@@ -55,7 +55,7 @@ describe("AudienceBuilder — On another studio's list", () => {
     renderRow({ field: 'location_list', op: 'eq', value: '' })
     await waitFor(() => expect(screen.getByLabelText('Studio').querySelectorAll('option').length).toBe(3))
     const opts = Array.from(screen.getByLabelText('Studio').querySelectorAll('option')).map(o => o.textContent)
-    expect(opts).toEqual(['— pick a studio —', 'UN1T Hatch Street', 'UN1T Stillorgan'])
+    expect(opts).toEqual(['Pick a studio', 'UN1T Hatch Street', 'UN1T Stillorgan'])
     expect(fetched.some(u => String(u).startsWith('/api/locations'))).toBe(true)
     expect(fetched.some(u => String(u).includes('/events'))).toBe(false)
   })

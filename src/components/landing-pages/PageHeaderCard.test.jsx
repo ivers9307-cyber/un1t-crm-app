@@ -79,14 +79,14 @@ describe('PageHeaderCard', () => {
     expect(screen.queryByRole('button', { name: 'Retire' })).toBeNull()
     cleanup()
     renderCard({ page: basePage({ publish_state: 'coming_soon' }) })
-    expect(screen.getByText('Coming soon').className).toContain('bg-amber-500/10 text-amber-700')
+    expect(screen.getByText('Coming soon').className).toContain('bg-tone-apricot')
     expect(screen.getByRole('button', { name: 'Publish' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Back to draft' })).toBeTruthy()
   })
 
   it('Retire asks for a redirect path', async () => {
     const { onPageChange } = renderCard({ page: basePage({ publish_state: 'live' }) })
-    expect(screen.getByText('Live').className).toContain('bg-green-500/10 text-green-700')
+    expect(screen.getByText('Live').className).toContain('bg-tone-mint')
     await click('Retire')
     const path = screen.getByLabelText('Send visitors to')
     expect(path.value).toBe('/trial')

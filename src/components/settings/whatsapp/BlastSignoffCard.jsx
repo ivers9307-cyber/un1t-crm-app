@@ -13,8 +13,9 @@
 // a read that failed (CHANNELREAD.1).
 
 import { useEffect, useState } from 'react'
-import { Loader2, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { formatInZone } from 'shared/zoned-time'
+import { Button, Loading } from '@/components/ui'
+import { ErrorNote, FULL, Group, HINT, noAnswer, SavedNote, TOUCH } from '../integrations/parts'
 
 export const SIGNOFF_HINT = "Blasts at this studio need an organisation admin's sign-off until this date. Clear it to end the window."
 
@@ -58,7 +59,7 @@ export default function BlastSignoffCard({ locationId }) {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ until: next }),
-      })
+      }).catch(noAnswer())
       const j = await res.json()
       if (!res.ok || !j.success || !j.data) throw new Error(j.error || 'Could not save the sign-off date')
       setUntil(j.data.until || null)
@@ -74,62 +75,47 @@ export default function BlastSignoffCard({ locationId }) {
   const id = 'wa-blast-signoff-until'
 
   return (
-    <div className="bg-un1t-bg border border-un1t-border rounded-md p-3 space-y-2">
-      <div>
-        <h4 className="text-sm font-semibold text-un1t-text mb-1">Blast sign-off</h4>
-        <p className="text-xs text-un1t-subtle">{SIGNOFF_HINT}</p>
-      </div>
+    <Group title="Blast sign-off" hint={SIGNOFF_HINT}>
 
       {state === 'loading' && (
-        <div className="text-xs text-un1t-subtle inline-flex items-center gap-1.5">
-          <Loader2 size={12} className="animate-spin" /> Loading…
-        </div>
+        <Loading inline />
       )}
       {state === 'failed' && (
-        <div className="text-xs text-red-700 inline-flex items-center gap-1.5">
-          <AlertCircle size={12} /> Could not load the sign-off window just now. Reload the page to try again.
-        </div>
+        <ErrorNote>Could not load the sign-off window just now. Reload the page to try again.</ErrorNote>
       )}
 
       {state === 'ready' && !canEdit && (
-        <div className="text-xs text-un1t-text">
+        <p className={HINT}>
           {until ? <>Sign-off needed until <span className="font-medium">{dayLabel(until)}</span>.</> : 'No sign-off window is set.'}
-        </div>
+        </p>
       )}
 
       {state === 'ready' && canEdit && (
-        <div className="space-y-1">
-          <label htmlFor={id} className="block text-[10px] uppercase tracking-wider text-un1t-subtle">Sign-off until</label>
-          <div className="flex items-center gap-2">
+        <div className="space-y-2">
+          <label htmlFor={id} className="block text-sm font-medium text-un1t-text">Sign-off until</label>
+          <div className="flex flex-wrap items-center gap-2">
             <input
               id={id}
               type="date"
               disabled={busy}
               value={draft}
               onChange={(e) => { setSaved(false); setDraft(e.target.value) }}
-              className="bg-un1t-surface border border-un1t-border rounded px-2 py-1 text-[11px] text-un1t-text disabled:opacity-60"
+              className={`${FULL} !w-44`}
             />
-            <button
-              type="button"
+            <Button
               onClick={() => put(draft.trim() || null)}
-              disabled={busy || draft.trim() === (until || '')}
-              className="px-2.5 py-1 rounded bg-un1t-accent text-white text-[11px] font-medium disabled:opacity-60"
+              loading={busy}
+              disabled={draft.trim() === (until || '')}
+              className={TOUCH}
             >
               {busy ? 'Saving…' : 'Save'}
-            </button>
-            <button
-              type="button"
-              onClick={() => put(null)}
-              disabled={busy || !until}
-              className="px-2.5 py-1 rounded border border-un1t-border text-un1t-text text-[11px] font-medium disabled:opacity-60"
-            >
-              Clear
-            </button>
-            {saved && <span className="text-[11px] text-green-700 inline-flex items-center gap-1"><CheckCircle2 size={12} /> Saved</span>}
+            </Button>
+            <Button variant="secondary" onClick={() => put(null)} disabled={busy || !until} className={TOUCH}>Clear</Button>
+            {saved && <SavedNote />}
           </div>
-          {error && <div className="text-xs text-red-700 inline-flex items-center gap-1.5"><AlertCircle size={12} /> {error}</div>}
+          <ErrorNote>{error}</ErrorNote>
         </div>
       )}
-    </div>
+    </Group>
   )
 }

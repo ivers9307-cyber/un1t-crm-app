@@ -19,6 +19,7 @@ import { useRef, useState } from 'react'
 import { Button } from '@/components/ui'
 import StudioLink from '@/components/approvals/StudioLink'
 import CustomerCardShell from '@/components/approvals/CustomerCardShell'
+import { CARD_NOTE } from '@/components/approvals/card-styles'
 import { withStudio, studioChip } from '@/lib/approvals/studio-request'
 import { formatApprovalDateTime } from '@/components/approvals/format-date-time'
 
@@ -84,11 +85,11 @@ export default function TrialPurchaseReviewCard({ item, onDecided, timezone = nu
   } else if (!done) {
     actions = (
       <>
-        <Button type="button" size="sm" variant="primary" loading={busy === 'retry'} disabled={!!busy} onClick={() => act('retry', 'retry')}>
-          Retry grant
-        </Button>
         <Button type="button" size="sm" variant="secondary" loading={busy === 'resolve'} disabled={!!busy} onClick={() => act('resolve', 'resolve')}>
           Mark granted in Glofox
+        </Button>
+        <Button type="button" size="sm" variant="primary" loading={busy === 'retry'} disabled={!!busy} onClick={() => act('retry', 'retry')}>
+          Retry grant
         </Button>
       </>
     )
@@ -101,8 +102,9 @@ export default function TrialPurchaseReviewCard({ item, onDecided, timezone = nu
 
   return (
     <CustomerCardShell
-      source="PAID TRIAL"
-      state={help ? { label: 'Needs a call', tone: 'amber' } : { label: 'Grant failed', tone: 'red' }}
+      source="Paid trial"
+      sourceTone="plum"
+      state={help ? { label: 'Needs a call', tone: 'apricot' } : { label: 'Grant failed', tone: 'rose' }}
       name={item.title}
       studio={studioChip(item, activeStudioId)}
       meta={item.meta}
@@ -114,7 +116,7 @@ export default function TrialPurchaseReviewCard({ item, onDecided, timezone = nu
           {item.email && <span>{item.email}</span>}
           {item.phone && <span>{item.phone}</span>}
           {!help && item.glofoxMemberId && <span>Glofox member {item.glofoxMemberId}</span>}
-          {item.contactId && <StudioLink item={item} activeStudioId={activeStudioId} href={`/contacts/${item.contactId}`} className="underline">Open contact</StudioLink>}
+          {item.contactId && <StudioLink item={item} activeStudioId={activeStudioId} href={`/contacts/${item.contactId}`}>Open contact</StudioLink>}
         </>
       )}
       outcome={outcome}
@@ -123,12 +125,12 @@ export default function TrialPurchaseReviewCard({ item, onDecided, timezone = nu
     >
       <p className="text-sm text-un1t-text">{item.why}</p>
       {help && item.reasons?.length > 0 && (
-        <ul className="text-xs text-un1t-subtle list-disc pl-4 space-y-0.5">
+        <ul className="text-sm text-un1t-subtle list-disc pl-4 space-y-0.5">
           {item.reasons.map((x) => <li key={x}>{x}</li>)}
         </ul>
       )}
       {!help && item.mayHaveLanded && (
-        <p className="text-xs text-amber-700">
+        <p className={CARD_NOTE.warn}>
           Check the member&apos;s invoices in Glofox before retrying: the plan may already be on the account.
         </p>
       )}

@@ -17,6 +17,7 @@ import { createServerClient } from '@/lib/supabase'
 import { refreshRacePaymentFromProvider } from '@/lib/race-payments'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
 import { GAP_PAYMENT_KIND } from '@/lib/registration-entry'
+import { pendingLapsed } from '@/lib/entry-policy'
 
 export const runtime = 'nodejs'
 
@@ -42,8 +43,8 @@ export async function GET(request, props) {
       payment_checkout_token, payment_checkout_url, connected_account_id,
       application_fee_cents,
       race_event_id, race_registration_id,
-      race:race_event_id ( id, name, slug ),
-      registration:race_registration_id ( id, status, team_id,
+      race:race_event_id ( id, name, slug, entry_policy ),
+      registration:race_registration_id ( id, status, registered_at, team_id,
         teams:team_id ( name, size ) ),
       move:registration_move_id ( gap_settled_at, gap_settled_how )
     `)
@@ -77,8 +78,8 @@ export async function GET(request, props) {
             payment_provider, payment_provider_ref,
             payment_checkout_token, payment_checkout_url,
             race_event_id, race_registration_id,
-            race:race_event_id ( id, name, slug ),
-            registration:race_registration_id ( id, status, team_id,
+            race:race_event_id ( id, name, slug, entry_policy ),
+            registration:race_registration_id ( id, status, registered_at, team_id,
               teams:team_id ( name, size ) ),
             move:registration_move_id ( gap_settled_at, gap_settled_how )
           `)
@@ -102,11 +103,18 @@ export async function GET(request, props) {
   // #back= fragment, so this payment-id route never hands out an entry token.
   const isDateChange = isGap && !!row.metadata?.pending_move
 
+  // ENTRYPOLICY.1 — an unpaid entry past its hold is lapsed, by the one rule
+  // the registration read and the entry page use (`pendingLapsed`). A lapsed
+  // entry is never resumed, so the checkout must not take money for it. Only
+  // the boolean leaves: the policy and the entry's date stay server-side.
+  const entryLapsed = !isGap && !!row.registration && pendingLapsed(row.registration, Date.now(), row.race || null)
+
   return NextResponse.json({
     success: true,
     data: {
       id: row.id,
       status: row.status,
+      entry_lapsed: entryLapsed,
       // EVENT-MOVE.5 — 'move_gap' is a moved entry's price difference: the
       // checkout labels it so and shows no roster.
       kind: row.kind || 'entry',
@@ -132,7 +140,7 @@ export async function GET(request, props) {
         url: row.payment_checkout_url,
         connected_account_id: row.connected_account_id || null,
       },
-      race: row.race,
+      race: row.race ? { id: row.race.id, name: row.race.name, slug: row.race.slug } : row.race,
       registration: row.registration
         ? {
             id: row.registration.id,

@@ -6,12 +6,16 @@
 // the two template pickers take their label, help and empty option from the
 // registry (fields.js), and the card intros lose their dashes.
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { Field, Tag } from '@/components/ui'
+import { SwitchRow } from '@/components/staff-form/parts'
 import { zoneCity } from '@/lib/record-time'
 import { TRIAL_DONE_MIA_INSTRUCTION_DEFAULT } from '@/lib/agent/settings-overrides'
 import { trialDoneErrors, parseTrialDoneContactIds } from '../save-payload'
 import FieldLabel from '../components/FieldLabel'
-import { CARD, inputCls, registryField } from './field-renderer'
+import TemplateSelect from '../components/TemplateSelect'
+import { registryField } from './field-renderer'
+import { CARD, CARD_TITLE, FULL, HINT, PLAIN_SET, QUIET_BUTTON } from '../components/look'
 
 // AGENT-CHECKIN.2 — humanise the last tick's skip-reason tally.
 function describeCheckinReasons(checkins) {
@@ -41,21 +45,16 @@ function describeCheckinDay(d) {
 // AGENT-FOLLOWUP.1 — a picker of this studio's approved templates. The
 // template COPY lives in the WhatsApp Templates manager; this selects which
 // one is used.
-function TemplatePicker({ field, value, onChange, templates, tag, keyPrefix = '' }) {
+function TemplatePicker({ field, value, onChange, templates, tag }) {
+  const id = useId()
   return (
     <div>
-      <FieldLabel tag={tag}>{field.label}</FieldLabel>
-      <select className={inputCls} value={value || ''} onChange={e => onChange(e.target.value || null)}>
-        <option value="">{field.noneLabel}</option>
-        {templates.map(t => (
-          <option key={`${keyPrefix}${t.name}:${t.language}`} value={t.name}>{t.name} ({t.language})</option>
-        ))}
-      </select>
-      {field.help && <p className="text-xs text-un1t-subtle mt-1">{field.help}</p>}
+      <FieldLabel tag={tag} htmlFor={id}>{field.label}</FieldLabel>
+      <TemplateSelect id={id} value={value} onChange={onChange} templates={templates} noneLabel={field.noneLabel} />
+      {field.help && <p className={`mt-1 ${HINT}`}>{field.help}</p>}
     </div>
   )
 }
-
 
 // MIASETTINGS.3b — a card whose details fold away while its switch is off.
 // The details are not rendered then, but the values stay in state and still
@@ -69,16 +68,16 @@ function FoldCard({ title, intro, header, on, forceOpen = false, always = null, 
   // toggle sits outside it so they can still look at the details.
   return (
     <section className={CARD} data-testid={testId}>
-      <h3 className="text-base font-semibold text-un1t-text mb-1">{title}</h3>
-      <p className="text-sm text-un1t-muted mb-4">{intro}</p>
-      <fieldset disabled={!canEdit} className="m-0 min-w-0 border-0 p-0">
-        <div className="mb-4">{header}</div>
+      <h3 className={CARD_TITLE}>{title}</h3>
+      <p className={`mb-3 mt-1 max-w-prose ${HINT}`}>{intro}</p>
+      <fieldset disabled={!canEdit} className={PLAIN_SET}>
+        <div className="mb-2">{header}</div>
         {always}
         {open && children}
       </fieldset>
       {folded && (
         <button type="button" aria-expanded={shown} onClick={() => setShown(v => !v)}
-          className="text-sm text-un1t-muted hover:text-un1t-text underline">
+          className={QUIET_BUTTON}>
           {shown ? 'Hide settings' : 'Show settings'}
         </button>
       )}
@@ -97,7 +96,7 @@ export default function FollowupsSection({ agent, renderField, canEdit }) {
   const setTrialDone = (key, value) => setField(`trial_done.${key}`, value)
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* ── Proactive follow-ups (AGENT-FOLLOWUP.1) ───────── */}
       <FoldCard canEdit={canEdit} title="Proactive follow-ups" on={!!settings.followups?.enabled}
         header={renderField('followups.enabled')}
@@ -120,17 +119,17 @@ export default function FollowupsSection({ agent, renderField, canEdit }) {
           the quiet period moves a thread back to Needs reply whether or not
           Mia nudges. */}
       <section className={CARD} data-testid="staff-threads-card">
-        <h3 className="text-base font-semibold text-un1t-text mb-1">Threads your team is waiting on</h3>
-        <p className="text-sm text-un1t-muted mb-4">
+        <h3 className={CARD_TITLE}>Threads your team is waiting on</h3>
+        <p className={`mb-3 mt-1 max-w-prose ${HINT}`}>
           When a coach has replied and the customer goes quiet.
         </p>
-        <fieldset disabled={!canEdit} className="m-0 min-w-0 border-0 p-0">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <fieldset disabled={!canEdit} className={PLAIN_SET}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {renderField('followups.staff_threads.quiet_after_hours')}
-            {renderField('followups.staff_threads.nudge_enabled')}
+            {renderField('followups.staff_threads.nudge_enabled', { className: 'sm:col-span-2' })}
             <TemplatePicker field={staffNudgeTemplate} value={settings.followups?.staff_threads?.template_name}
               onChange={(v) => setField('followups.staff_threads.template_name', v)} templates={templates}
-              tag={undefined} keyPrefix="stn:" />
+              tag={undefined} />
           </div>
         </fieldset>
       </section>
@@ -145,7 +144,7 @@ export default function FollowupsSection({ agent, renderField, canEdit }) {
           complaints hand off to the team immediately.
         </>}
         always={(checkinStats && (
-          <div className="mb-4 rounded-md border border-un1t-border bg-un1t-bg/40 px-3 py-2 text-xs text-un1t-subtle space-y-1">
+          <div className="mb-4 space-y-1 rounded-lg bg-un1t-control px-3 py-2 text-sm text-un1t-subtle">
             <p>
               {/* CHECKINRISKS.1 — both counts are SENDS (the cap's own counter);
                   null means the read failed, which is never shown as 0. */}
@@ -159,16 +158,16 @@ export default function FollowupsSection({ agent, renderField, canEdit }) {
               {checkinStats.last_unreadable
                 ? 'could not be read'
                 : checkinStats.last
-                  ? `${checkinStats.last.contact_name || 'contact'} — ${checkinStats.last.note || 'sent'} (${new Date(checkinStats.last.at).toLocaleString('en-IE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})`
+                  ? `${checkinStats.last.contact_name || 'contact'}: ${checkinStats.last.note || 'sent'} (${new Date(checkinStats.last.at).toLocaleString('en-IE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})`
                   : 'none yet'}
             </p>
             {checkinStats.last_run && (
               <p>
                 Last run {new Date(checkinStats.last_run.at).toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit' })}
                 {checkinStats.last_run.checkins
-                  ? ` — ${(checkinStats.last_run.checkins.freeform || 0) + (checkinStats.last_run.checkins.templates || 0)} sent · ${checkinStats.last_run.checkins.skipped || 0} skipped${describeCheckinReasons(checkinStats.last_run.checkins)}`
+                  ? `: ${(checkinStats.last_run.checkins.freeform || 0) + (checkinStats.last_run.checkins.templates || 0)} sent · ${checkinStats.last_run.checkins.skipped || 0} skipped${describeCheckinReasons(checkinStats.last_run.checkins)}`
                   // TZ.16 — the window is the studio's own clock (TZ.5): name its zone.
-                  : ` — no check-in summary yet (runs every 15 min, 9:00–20:00 ${location?.timezone ? zoneCity(location.timezone) : 'studio time'})`}
+                  : `: no check-in summary yet (runs every 15 min, 9:00 to 20:00 ${location?.timezone ? zoneCity(location.timezone) : 'studio time'})`}
               </p>
             )}
             {checkinStats.last_run?.day && (
@@ -183,7 +182,7 @@ export default function FollowupsSection({ agent, renderField, canEdit }) {
           {renderField('first_class_checkin.delay_hours')}
           <TemplatePicker field={checkinTemplate} value={settings.first_class_checkin?.template_name}
             onChange={(v) => setField('first_class_checkin.template_name', v)} templates={templates}
-            tag={sourceTag(['first_class_checkin.template_name'])} keyPrefix="fcc:" />
+            tag={sourceTag(['first_class_checkin.template_name'])} />
           {renderField('first_class_checkin.daily_cap')}
         </div>
       </FoldCard>
@@ -207,86 +206,61 @@ export default function FollowupsSection({ agent, renderField, canEdit }) {
               and sends the payment link. A second message follows if they stay quiet.
             </>}
             header={(
-            <div className="flex items-center justify-between gap-2">
-              <label className="flex items-center gap-2 text-sm text-un1t-text">
-                <input type="checkbox" checked={!!td.enabled}
-                  onChange={e => setTrialDone('enabled', e.target.checked)} />
-                Enable trial finisher follow-up
-              </label>
-              {testCount > 0 && (
-                <span className="text-[11px] rounded-full bg-amber-500/10 text-amber-700 px-2 py-0.5 whitespace-nowrap">
-                  {`Test: ${testCount} contact${testCount === 1 ? '' : 's'} only`}
-                </span>
-              )}
-            </div>
+              <SwitchRow label="Enable trial finisher follow-up" checked={!!td.enabled} onChange={(on) => setTrialDone('enabled', on)}
+                tag={testCount > 0 ? <Tag tone="apricot">{`Test: ${testCount} contact${testCount === 1 ? '' : 's'} only`}</Tag> : undefined} />
             )}>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <FieldLabel>Opener template</FieldLabel>
-                <input className={inputCls} maxLength={512} aria-label="Opener template"
+            <div className="grid grid-cols-1 sm:grid-cols-3 items-start gap-4">
+              <Field id="trial-opener-template" label="Opener template" error={trialErrors.opener_template} hint={trialErrors.opener_template ? undefined : <>The approved WhatsApp template name sent first. Variables: {'{{1}}'} first name.</>}>
+                {(p) => (
+                  <input {...p} className={FULL} maxLength={512}
                   value={td.opener_template ?? ''}
-                  aria-invalid={trialErrors.opener_template ? 'true' : undefined}
                   onChange={e => setTrialDone('opener_template', e.target.value)} />
-                {trialErrors.opener_template
-                  ? <p className="text-xs text-red-600 mt-1" role="alert">{trialErrors.opener_template}</p>
-                  : <p className="text-xs text-un1t-subtle mt-1">The approved WhatsApp template name sent first. Variables: {'{{1}}'} first name.</p>}
-              </div>
-              <div>
-                <FieldLabel>Follow-up template</FieldLabel>
-                <input className={inputCls} maxLength={512} aria-label="Follow-up template"
+                )}
+              </Field>
+              <Field id="trial-followup-template" label="Follow-up template" error={trialErrors.followup_template} hint={trialErrors.followup_template ? undefined : <>The approved template name sent once if they have not replied.</>}>
+                {(p) => (
+                  <input {...p} className={FULL} maxLength={512}
                   value={td.followup_template ?? ''}
-                  aria-invalid={trialErrors.followup_template ? 'true' : undefined}
                   onChange={e => setTrialDone('followup_template', e.target.value)} />
-                {trialErrors.followup_template
-                  ? <p className="text-xs text-red-600 mt-1" role="alert">{trialErrors.followup_template}</p>
-                  : <p className="text-xs text-un1t-subtle mt-1">The approved template name sent once if they have not replied.</p>}
-              </div>
-              <div>
-                <FieldLabel>Send after (hours)</FieldLabel>
-                <input type="number" min={1} max={72} className={inputCls} aria-label="Send after (hours)"
+                )}
+              </Field>
+              <Field id="trial-delay-hours" label="Send after (hours)" error={trialErrors.delay_hours} hint={trialErrors.delay_hours ? undefined : <>Hours after the trial ends before the opener goes out.</>}>
+                {(p) => (
+                  <input {...p} type="number" min={1} max={72} className={FULL}
                   value={td.delay_hours ?? ''}
                   placeholder="2"
-                  aria-invalid={trialErrors.delay_hours ? 'true' : undefined}
                   onChange={e => setTrialDone('delay_hours', e.target.value === '' ? null : Number(e.target.value))} />
-                {trialErrors.delay_hours
-                  ? <p className="text-xs text-red-600 mt-1" role="alert">{trialErrors.delay_hours}</p>
-                  : <p className="text-xs text-un1t-subtle mt-1">Hours after the trial ends before the opener goes out.</p>}
-              </div>
+                )}
+              </Field>
             </div>
-            <div className="mt-4">
-              <FieldLabel>Mia&apos;s instruction</FieldLabel>
-              <textarea className={inputCls} rows={4} aria-label="Mia's instruction"
+            <Field id="trial-mia-instruction" className="mt-4" label={<>Mia&apos;s instruction</>} error={trialErrors.mia_instruction}
+              hint={trialErrors.mia_instruction ? undefined : <>What Mia is told when a trial finisher replies. Leave blank for the default shown. Placeholders: {'{studio}'} {'{date}'}. No long dashes.</>}>
+              {(p) => (
+                <textarea {...p} className={FULL} rows={4}
                 value={td.mia_instruction ?? ''}
                 placeholder={TRIAL_DONE_MIA_INSTRUCTION_DEFAULT}
-                aria-invalid={trialErrors.mia_instruction ? 'true' : undefined}
                 onChange={e => setTrialDone('mia_instruction', e.target.value)} />
-              {trialErrors.mia_instruction
-                ? <p className="text-xs text-red-600 mt-1" role="alert">{trialErrors.mia_instruction}</p>
-                : <p className="text-xs text-un1t-subtle mt-1">What Mia is told when a trial finisher replies. Leave blank for the default shown. Placeholders: {'{studio}'} {'{date}'}. No em-dashes.</p>}
-            </div>
-            <div className="mt-4">
-              <FieldLabel>Test contact ids</FieldLabel>
-              <textarea className={inputCls} rows={2} aria-label="Test contact ids"
+              )}
+            </Field>
+            <Field id="trial-only-contact-ids" className="mt-4" label={<>Test contact ids</>} error={trialErrors.only_contact_ids}
+              hint={trialErrors.only_contact_ids ? undefined : <>Up to 20 contact ids, one per line. While this list has anyone in it, ONLY those contacts are messaged: use it to test before clearing it to go live for everyone.</>}>
+              {(p) => (
+                <textarea {...p} className={FULL} rows={2}
                 value={idsText}
-                aria-invalid={trialErrors.only_contact_ids ? 'true' : undefined}
                 onChange={e => setTrialDone('only_contact_ids_text', e.target.value)} />
-              {trialErrors.only_contact_ids
-                ? <p className="text-xs text-red-600 mt-1" role="alert">{trialErrors.only_contact_ids}</p>
-                : <p className="text-xs text-un1t-subtle mt-1">
-                    Up to 20 contact ids, one per line. While this list has anyone in it, ONLY those contacts are messaged: use it to test before clearing it to go live for everyone.
-                  </p>}
-            </div>
+              )}
+            </Field>
           </FoldCard>
         )
       })()}
 
       {/* ── Inline suggestion after approvals (INBOX-APPROVALS-AI.4) ── */}
       <section className={CARD}>
-        <h3 className="text-base font-semibold text-un1t-text mb-1">Inline suggestion after approvals</h3>
-        <p className="text-sm text-un1t-muted mb-4">
+        <h3 className={CARD_TITLE}>Inline suggestion after approvals</h3>
+        <p className={`mb-3 mt-1 max-w-prose ${HINT}`}>
           After staff decide a request in the inbox, Mia drafts a suggested follow-up they can send.
         </p>
-        <fieldset disabled={!canEdit} className="m-0 min-w-0 border-0 p-0">
+        <fieldset disabled={!canEdit} className={PLAIN_SET}>
           {renderField('inline_suggestion.enabled')}
         </fieldset>
       </section>

@@ -16,10 +16,14 @@
 
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { Building2 } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { USER_LOCATION_COLUMNS, toUserLocation } from '@/lib/location-secrets'
+import { logError } from '@/lib/log'
+import { buttonClasses } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import SettingsPage from '@/components/settings/SettingsPage'
+import { Section } from '@/components/admin/parts'
 import AdminFeatureMatrix from '@/components/AdminFeatureMatrix'
 import AdminAccessMatrix from '@/components/AdminAccessMatrix'
 import AddOrganizationButton from '@/components/AddOrganizationButton'
@@ -45,6 +49,9 @@ export default async function AdminMatrixPage() {
       .eq('active', true)
       .order('full_name'),
   ])
+
+  const failed = orgsRes.error || locsRes.error || staffRes.error
+  if (failed) logError('admin-matrix', 'read failed', { err: failed })
 
   const organizations = orgsRes.data || []
   // STAFFPROFILEPICK.1 — both matrices are client components; they read id,
@@ -72,77 +79,42 @@ export default async function AdminMatrixPage() {
   const emptyOrgs = organizations.filter((org) => (locationsByOrg[org.id] || []).length === 0)
 
   return (
-    <div className="p-8 max-w-7xl">
-      <div className="flex items-start justify-between gap-4 mb-2">
-        <h2 className="text-2xl font-bold">Platform admin</h2>
-        <div className="flex items-center gap-2">
+    <SettingsPage
+      wide
+      title="Platform admin"
+      context="What each location can use, and who has a role where, across every organisation."
+      action={(
+        <div className="flex flex-wrap gap-2">
+          <AddOrganizationButton />
           {/* SAAS4-P2 — the guided flow (org → location → owner invite →
               branding → subdomain). AddOrganizationButton stays for the
               bare add-an-org case. */}
-          <Link
-            href="/admin/tenants/new"
-            className="bg-un1t-text text-un1t-bg text-sm font-medium rounded-lg px-3 py-1.5"
-          >
-            New tenant
-          </Link>
-          <AddOrganizationButton />
-        </div>
-      </div>
-      <p className="text-sm text-un1t-subtle mb-8">
-        Master-only view across every organization, location, and user. Feature toggles edit
-        inline; user assignments are managed via the access matrix.
-      </p>
-
-      {emptyOrgs.length > 0 && (
-        <div className="mb-8 flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-500/10 px-4 py-3 text-sm">
-          <Building2 size={16} className="mt-0.5 shrink-0 text-amber-600" />
-          <div>
-            <p className="font-semibold text-amber-800">
-              {emptyOrgs.map((o) => o.name).join(', ')}{' '}
-              {emptyOrgs.length === 1 ? 'has' : 'have'} no locations yet
-            </p>
-            <p className="mt-0.5 text-amber-700">
-              An organisation appears in the matrices below once it has a location — and users
-              are assigned to locations, not organisations.{' '}
-              <Link
-                href="/settings/locations/new"
-                className="font-medium underline hover:no-underline"
-              >
-                Add the first location
-              </Link>{' '}
-              to start assigning users and configuring features.
-            </p>
-          </div>
+          <Link href="/admin/tenants/new" className={buttonClasses()}>New tenant</Link>
         </div>
       )}
-
-      <section className="mb-12">
-        <h3 className="text-lg font-semibold mb-1">Feature matrix</h3>
-        <p className="text-xs text-un1t-subtle mb-4">
-          Each cell is the per-location feature gate. Toggle off and that feature disappears
-          from the sidebar (and mobile tab bar) for every user at that location, regardless of
-          role default. Notification preferences (notify_*) stay personal and aren&apos;t shown.
-        </p>
-        <AdminFeatureMatrix
-          organizations={organizations}
-          locationsByOrg={locationsByOrg}
-        />
-      </section>
-
-      <section>
-        <h3 className="text-lg font-semibold mb-1">Access matrix</h3>
-        <p className="text-xs text-un1t-subtle mb-4">
-          Who has access to what, across every location. Cells show the per-location role; click
-          a row to edit assignments via the existing staff editor. Master users (platform admins)
-          are flagged with the badge on the right — they see everything regardless of per-location
-          assignments.
-        </p>
-        <AdminAccessMatrix
-          organizations={organizations}
-          locationsByOrg={locationsByOrg}
-          staff={staff}
-        />
-      </section>
-    </div>
+    >
+      {failed ? (
+        <NoteStrip>This page could not be loaded in full, so nothing is shown. Reload the page to try again.</NoteStrip>
+      ) : (
+        <div className="space-y-12">
+          {emptyOrgs.length > 0 && (
+            <NoteStrip tone="apricot">
+              {emptyOrgs.map((o) => o.name).join(', ')} {emptyOrgs.length === 1 ? 'has' : 'have'} no locations yet, so{' '}
+              {emptyOrgs.length === 1 ? 'it is' : 'they are'} not shown below and nobody can be given a role there.{' '}
+              <Link href="/settings/locations/new" className="font-semibold underline underline-offset-4">Add the first location</Link>
+            </NoteStrip>
+          )}
+          <Section
+            title="Features"
+            hint="Turn one off and it disappears from the menu, on the web and the phone, for everyone at that location. Alerts are personal, so they are not here."
+          >
+            <AdminFeatureMatrix organizations={organizations} locationsByOrg={locationsByOrg} />
+          </Section>
+          <Section title="Access" hint="Each person's role at each location. A master sees everything, whatever their roles.">
+            <AdminAccessMatrix organizations={organizations} locationsByOrg={locationsByOrg} staff={staff} />
+          </Section>
+        </div>
+      )}
+    </SettingsPage>
   )
 }

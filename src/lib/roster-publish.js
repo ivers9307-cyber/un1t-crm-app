@@ -544,7 +544,7 @@ function impactFromContext(ctx, { periodStart, periodEnd, todayIso }) {
     const month = monthByKey.get(String(b.block_date).slice(0, 7))
     if (!month) continue
     const inPeriod = b.block_date >= periodStart && b.block_date <= periodEnd
-    // ROSTERVIS.1 — "Blocks in period" counts every block in the period. It
+    // ROSTERVIS.1 — "Shifts in this period" counts every block in the period. It
     // used to count only blocks carrying contractor cost, so a week staffed by
     // FTEs (or not staffed at all) read as having almost no shifts.
     if (inPeriod) month.blockCount++

@@ -14,20 +14,20 @@
 // sale is voided on the raffle page).
 import { useCallback, useEffect, useState } from 'react'
 import { Download } from 'lucide-react'
-import { Button, Table } from '@/components/ui'
+import { Button, ConfirmDialog, Stat, Table, Tag } from '@/components/ui'
 import { formatCents } from '@/lib/charity-donations'
 
 const STATUS_CHIP = {
-  paid: { label: 'Paid', cls: 'bg-emerald-500/10 text-emerald-700' },
-  refunded: { label: 'Refunded', cls: 'bg-amber-500/10 text-amber-700' },
-  failed: { label: 'Failed', cls: 'bg-red-500/10 text-red-700' },
-  expired: { label: 'Expired', cls: 'bg-red-500/10 text-red-700' },
-  awaiting_payment: { label: 'Unconfirmed', cls: 'bg-sky-500/10 text-sky-700' },
+  paid: { label: 'Paid', tone: 'mint' },
+  refunded: { label: 'Refunded', tone: 'neutral' },
+  failed: { label: 'Failed', tone: 'rose' },
+  expired: { label: 'Expired', tone: 'rose' },
+  awaiting_payment: { label: 'Unconfirmed', tone: 'apricot' },
 }
 
 const RECEIPT_LABEL = { sent: 'Sent', suppressed: 'Suppressed', failed: 'Failed' }
 
-const RAFFLE_CHIP = { label: 'Raffle', cls: 'bg-violet-500/10 text-violet-700' }
+const RAFFLE_CHIP = { label: 'Raffle', tone: 'plum' }
 
 // One table row per raffle sale, in the donation row's shape.
 function raffleRow(r) {
@@ -68,18 +68,8 @@ const needsRecheck = (d) => d.status === 'awaiting_payment'
   || (d.status === 'paid' && (!d.receipt_email_status || d.receipt_email_status === 'failed' || !d.contact_id))
 
 function StatusChip({ status, raffle = false }) {
-  const chip = raffle ? RAFFLE_CHIP : STATUS_CHIP[status] || { label: status, cls: 'bg-un1t-surface text-un1t-subtle' }
-  return <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${chip.cls}`}>{chip.label}</span>
-}
-
-function Tile({ label, value, hint }) {
-  return (
-    <div className="rounded-lg border border-un1t-border p-3">
-      <div className="text-[11px] uppercase tracking-wider text-un1t-subtle">{label}</div>
-      <div className="text-xl font-semibold text-un1t-text mt-0.5">{value}</div>
-      {hint && <div className="text-[11px] text-un1t-subtle mt-0.5">{hint}</div>}
-    </div>
-  )
+  const chip = raffle ? RAFFLE_CHIP : STATUS_CHIP[status] || { label: status }
+  return <Tag tone={chip.tone}>{chip.label}</Tag>
 }
 
 export default function EventDonationsList({ raceId, canMarkRefunded = false }) {
@@ -87,6 +77,7 @@ export default function EventDonationsList({ raceId, canMarkRefunded = false }) 
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState(null)
   const [recheckingId, setRecheckingId] = useState(null)
+  const [refunding, setRefunding] = useState(null) // the donation the dialog asks about
 
   const load = useCallback(async () => {
     try {
@@ -103,7 +94,6 @@ export default function EventDonationsList({ raceId, canMarkRefunded = false }) 
   useEffect(() => { load() }, [load])
 
   async function markRefunded(d) {
-    if (!window.confirm(`Mark ${formatCents(d.amount_cents, d.currency)} from ${d.donor_name || d.donor_email || 'this donor'} as refunded? Refund the card in your payment provider first; this only records it.`)) return
     setBusyId(d.id)
     try {
       const res = await fetch(`/api/events/${raceId}/donations/${d.id}/refunded`, { method: 'POST' })
@@ -114,6 +104,7 @@ export default function EventDonationsList({ raceId, canMarkRefunded = false }) 
       setError('Could not mark as refunded')
     } finally {
       setBusyId(null)
+      setRefunding(null)
     }
   }
 
@@ -138,13 +129,13 @@ export default function EventDonationsList({ raceId, canMarkRefunded = false }) 
   const matchLabel = mult > 1 ? `Matched (×${mult})` : 'Matched'
 
   const columns = [
-    { key: 'when', header: 'Paid', render: (d) => d.paid_at_label || '—' },
+    { key: 'when', header: 'Paid', render: (d) => <span className="whitespace-nowrap">{d.paid_at_label || '—'}</span> },
     {
       key: 'donor', header: 'Donor',
       render: (d) => (
         <div>
-          <div>{d.donor_name || '—'}</div>
-          <div className="text-[11px] text-un1t-subtle">{d.donor_email}</div>
+          <div className="font-semibold">{d.donor_name || '—'}</div>
+          <div className="text-sm text-un1t-subtle">{d.donor_email}</div>
         </div>
       ),
     },
@@ -158,12 +149,12 @@ export default function EventDonationsList({ raceId, canMarkRefunded = false }) 
       render: (d) => {
         if (d.kind === 'raffle') return null
         const recheckButton = needsRecheck(d) ? (
-          <Button type="button" variant="ghost" size="sm" loading={recheckingId === d.id} onClick={() => recheck(d)}>
+          <Button type="button" variant="secondary" size="sm" className="whitespace-nowrap max-md:min-h-[44px]" loading={recheckingId === d.id} onClick={() => recheck(d)}>
             Re-check
           </Button>
         ) : null
         const refundButton = canMarkRefunded && d.status === 'paid' ? (
-          <Button type="button" variant="ghost" size="sm" loading={busyId === d.id} onClick={() => markRefunded(d)}>
+          <Button type="button" variant="ghost" size="sm" className="whitespace-nowrap max-md:min-h-[44px]" loading={busyId === d.id} onClick={() => setRefunding(d)}>
             Mark as refunded
           </Button>
         ) : null
@@ -176,33 +167,55 @@ export default function EventDonationsList({ raceId, canMarkRefunded = false }) 
   return (
     <div>
       {error && (
-        <div className="mb-3 text-sm text-red-700 bg-red-500/10 border border-red-500/30 rounded-md p-2">{error}</div>
+        <div role="alert" className="mb-4 rounded-lg bg-tone-rose p-3 text-sm text-tone-rose-ink">
+          {error}{!data && '. Reload the page to try again.'}
+        </div>
       )}
       {totals && (
-        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-5 gap-3 mb-5">
-          <Tile label="Raised" value={formatCents(totals.raised_cents, currency)} hint={data.settings?.name || undefined} />
-          <Tile label="Donations" value={formatCents(totals.donations_cents, currency)} hint={`${totals.donation_count} paid`} />
-          <Tile label="Donations matched" value={formatCents(totals.donations_matched_cents, currency)} />
+        <div className="mb-6 grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-4 xl:grid-cols-5">
+          <Stat label="Raised" value={formatCents(totals.raised_cents, currency)} hint={data.settings?.name || undefined} />
+          <Stat label="Donations" value={formatCents(totals.donations_cents, currency)} hint={`${totals.donation_count} paid`} />
+          <Stat label="Donations matched" value={formatCents(totals.donations_matched_cents, currency)} />
           {data.settings?.include_entries && (
-            <Tile label="Entries matched" value={formatCents(totals.entries_matched_cents, currency)} hint={`${formatCents(totals.entries_cents, currency)} in entries`} />
+            <Stat label="Entries matched" value={formatCents(totals.entries_matched_cents, currency)} hint={`${formatCents(totals.entries_cents, currency)} in entries`} />
           )}
           {/* RAFFLEDONATIONS.1 — raffle money (till + online), counted in Raised, not matched. */}
           {data.settings?.has_raffle && (
-            <Tile label="Raffle" value={formatCents(totals.raffle_cents, currency)} hint={`${totals.raffle_ticket_count} tickets · not matched`} />
+            <Stat label="Raffle" value={formatCents(totals.raffle_cents, currency)} hint={`${totals.raffle_ticket_count} tickets · not matched`} />
           )}
         </div>
       )}
-      <div className="flex justify-end mb-2">
-        <Button as="a" variant="secondary" size="sm" icon={Download} href={`/api/events/${raceId}/donations?format=csv`}>
+      <div className="mb-2 flex justify-end">
+        <Button as="a" variant="secondary" size="sm" className="max-md:min-h-[44px]" icon={Download} href={`/api/events/${raceId}/donations?format=csv`}>
           Export CSV
         </Button>
       </div>
-      <Table
-        columns={columns}
-        rows={mergeRows(data?.donations || [], data?.raffle_sales || [])}
-        loading={!data && !error}
-        empty="No donations yet."
-      />
+      {/* Nothing is drawn when the list could not be read: an empty table would say "none". */}
+      {(data || !error) && (
+        <Table
+          className="overflow-x-auto"
+          columns={columns}
+          rows={mergeRows(data?.donations || [], data?.raffle_sales || [])}
+          loading={!data && !error}
+          empty="No donations yet. They appear here as soon as someone gives on the event page."
+        />
+      )}
+      <ConfirmDialog
+        open={!!refunding}
+        title="Mark as refunded?"
+        confirmLabel="Mark as refunded"
+        danger
+        busy={!!refunding && busyId === refunding.id}
+        onConfirm={() => markRefunded(refunding)}
+        onClose={() => setRefunding(null)}
+      >
+        {refunding && (
+          <>
+            {formatCents(refunding.amount_cents, refunding.currency)} from {refunding.donor_name || refunding.donor_email || 'this donor'}.
+            {' '}Refund the card in your payment provider first; this only records it.
+          </>
+        )}
+      </ConfirmDialog>
     </div>
   )
 }

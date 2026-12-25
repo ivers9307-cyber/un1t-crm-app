@@ -7,15 +7,29 @@
 // changes a contact: a buyer who isn't in the CRM is a guest on the sale.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Search, UserPlus, Ticket, Trophy, Maximize2, X, Minus, Plus, Settings, Trash2 } from 'lucide-react'
-import { Button } from '@/components/ui'
+import clsx from 'clsx'
+import { Search, UserPlus, Trophy, Maximize2, X, Minus, Plus, Settings, Trash2 } from 'lucide-react'
+import { Button, ConfirmDialog, EmptyState, Field, Loading, Stat, Tag } from '@/components/ui'
+import FormSection from '../FormSection'
+import { INPUT, TEXT_LINK, chipClasses } from '../field-classes'
 import { formatTicketNumber, formatTicketRange, formatTicketList, formatEuros, optionLabel, priceForQuantity } from '@/lib/raffle-format'
 
-const INPUT = 'w-full h-11 rounded-lg border border-un1t-border bg-white px-3 text-base text-un1t-text focus:outline-none focus:ring-2 focus:ring-un1t-accent'
+const FULL = `${INPUT} min-h-[44px] w-full`
+const HINT = 'text-sm text-un1t-subtle'
+const ERROR = 'rounded-lg bg-tone-rose px-3 py-2 text-sm text-tone-rose-ink'
+const WARN = 'rounded-lg bg-tone-apricot px-3 py-2 text-sm text-tone-apricot-ink'
+const BTN = 'max-md:min-h-[44px]'
+const LIST = 'divide-y divide-un1t-border border-y border-un1t-border'
+// A big till button that is either chosen or not.
+const pick = (on) => clsx(
+  'min-h-[50px] rounded-lg border px-3 text-base font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-un1t-accent',
+  on ? 'border-un1t-accent bg-un1t-accent text-white' : 'border-un1t-border bg-un1t-bg text-un1t-text hover:border-un1t-muted',
+)
+const STEP = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-un1t-border bg-un1t-bg text-un1t-text hover:border-un1t-muted'
 const TABS = [
-  { key: 'sell', label: 'Sell', icon: Ticket },
+  { key: 'sell', label: 'Sell' },
   { key: 'sales', label: 'Sales' },
-  { key: 'draw', label: 'Draw', icon: Trophy },
+  { key: 'draw', label: 'Draw' },
 ]
 
 async function api(url, opts = {}) {
@@ -54,13 +68,13 @@ export default function RafflePanel({ raceId }) {
 
   useEffect(() => { reload() }, [reload])
 
-  if (loadError && !state) return <p className="text-sm text-red-700">{loadError}</p>
-  if (!state) return <p className="text-sm text-un1t-subtle">Loading…</p>
+  if (loadError && !state) return <p role="alert" className={ERROR}>Could not load the raffle. {loadError}</p>
+  if (!state) return <Loading label="Loading the raffle…" />
 
   if (!state.raffle) {
     return state.can_manage
       ? <RaffleSetup raceId={raceId} eventName={state.event?.name} onSaved={reload} />
-      : <p className="text-sm text-un1t-subtle">There is no raffle on this event yet. Ask a manager to set one up.</p>
+      : <EmptyState title="No raffle on this event yet" description="Ask a manager to set one up." />
   }
 
   const { raffle, totals } = state
@@ -76,30 +90,30 @@ export default function RafflePanel({ raceId }) {
   const optionsLine = (raffle.ticket_options || []).map((o) => optionLabel(o.tickets, o.price_cents)).join(' · ')
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div>
-          <div className="text-lg font-semibold text-un1t-text">{raffle.name}</div>
-          <div className="text-sm text-un1t-subtle">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold text-un1t-text">{raffle.name}</h2>
+          <p className={HINT}>
             {formatEuros(raffle.ticket_price_cents, raffle.currency)} a ticket{optionsLine ? ` · ${optionsLine}` : ''} · {totals.tickets} sold · {formatEuros(totals.cents, raffle.currency)} raised
-          </div>
-          {state.can_manage && (
-            <Button variant="ghost" size="sm" icon={Settings} className="mt-1 -ml-3" onClick={() => setEditing(true)}>Settings</Button>
-          )}
+          </p>
         </div>
-        <div className="flex gap-1 rounded-lg border border-un1t-border p-1 bg-un1t-surface" role="tablist">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.key}
-              onClick={() => setTab(t.key)}
-              className={`h-10 px-4 rounded-md text-sm font-medium ${tab === t.key ? 'bg-white text-un1t-text shadow-sm' : 'text-un1t-subtle'}`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        {state.can_manage && (
+          <Button variant="secondary" size="sm" className={BTN} icon={Settings} onClick={() => setEditing(true)}>Settings</Button>
+        )}
+      </div>
+      <div className="mb-5 flex gap-2" role="tablist" aria-label="Raffle">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setTab(t.key)}
+            className={clsx(chipClasses(tab === t.key), 'px-5 md:min-h-[44px]')}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
       {tab === 'sell' && <SellPanel raceId={raceId} raffle={raffle} onSold={reload} />}
       {tab === 'sales' && <SalesPanel raceId={raceId} state={state} onChanged={reload} />}
@@ -162,54 +176,53 @@ function RaffleSetup({ raceId, eventName, raffle = null, onlineAvailable = false
   }
 
   return (
-    <form onSubmit={save} className="max-w-lg space-y-4 rounded-xl border border-un1t-border bg-white p-5">
-      <div className="text-base font-semibold text-un1t-text">{raffle ? 'Raffle settings' : 'Set up the raffle'}</div>
-      <label className="block">
-        <span className="block text-sm text-un1t-subtle mb-1">Raffle name</span>
-        <input className={INPUT} value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
-      </label>
-      <label className="block">
-        <span className="block text-sm text-un1t-subtle mb-1">Price for one ticket (€)</span>
-        <input className={INPUT} type="number" inputMode="decimal" min="0.01" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} required aria-label="Price for one ticket" />
-      </label>
-      <div>
-        <div className="text-sm text-un1t-subtle mb-1">Ticket options</div>
-        <div className="space-y-2">
-          {options.map((o, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <input className={`${INPUT} w-24`} type="number" inputMode="numeric" min="2" max="500" placeholder="Tickets" aria-label={`Option ${i + 1} tickets`} value={o.tickets} onChange={(e) => setOption(i, { tickets: e.target.value })} />
-              <span className="text-sm text-un1t-subtle">tickets for €</span>
-              <input className={`${INPUT} w-28`} type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="Price" aria-label={`Option ${i + 1} price`} value={o.price} onChange={(e) => setOption(i, { price: e.target.value })} />
-              <Button variant="ghost" size="icon" icon={Trash2} aria-label={`Remove option ${i + 1}`} onClick={() => setOptions((list) => list.filter((_, j) => j !== i))} />
-            </div>
-          ))}
-          <Button variant="secondary" size="sm" icon={Plus} onClick={() => setOptions((list) => [...list, { tickets: '', price: '' }])}>Add an option</Button>
-        </div>
-        <p className="text-xs text-un1t-subtle mt-2">Any number of tickets is charged at the cheapest mix of these deals and single tickets (20 tickets with “10 for €20” is €40). Changes apply to new sales only.</p>
-      </div>
-      {raffle && onlineAvailable && (
-        <div className="rounded-lg border border-un1t-border p-3 space-y-3">
-          <label className="flex items-center gap-2 text-sm text-un1t-text">
-            <input type="checkbox" checked={online} onChange={(e) => setOnline(e.target.checked)} aria-label="Sell tickets online" />
-            Sell tickets online on the event page
-          </label>
-          {online && (
-            <div>
-              <div className="text-sm text-un1t-subtle mb-1">Online sales close</div>
-              <div className="flex gap-2">
-                <input className={`${INPUT} w-44`} type="date" aria-label="Online sales close date" value={closesDate} onChange={(e) => setClosesDate(e.target.value)} />
-                <input className={`${INPUT} w-32`} type="time" aria-label="Online sales close time" value={closesTime} onChange={(e) => setClosesTime(e.target.value)} />
+    <form onSubmit={save} className="max-w-xl">
+      <FormSection title={raffle ? 'Raffle settings' : 'Set up the raffle'}>
+        <Field id="raffle-name" label="Raffle name">
+          {(p) => <input {...p} type="text" className={FULL} value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />}
+        </Field>
+        <Field id="raffle-price" label="Price for one ticket (€)">
+          {(p) => <input {...p} className={`${FULL} sm:w-44`} type="number" inputMode="decimal" min="0.01" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} required aria-label="Price for one ticket" />}
+        </Field>
+        <div>
+          <div className="mb-1 text-sm font-medium text-un1t-text green:text-[15px] green:font-semibold">Ticket options</div>
+          <div className="space-y-2">
+            {options.map((o, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <input className={`${INPUT} min-h-[44px] w-24`} type="number" inputMode="numeric" min="2" max="500" placeholder="Tickets" aria-label={`Option ${i + 1} tickets`} value={o.tickets} onChange={(e) => setOption(i, { tickets: e.target.value })} />
+                <span className={`shrink-0 ${HINT}`}>tickets for €</span>
+                <input className={`${INPUT} min-h-[44px] w-24`} type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="Price" aria-label={`Option ${i + 1} price`} value={o.price} onChange={(e) => setOption(i, { price: e.target.value })} />
+                <Button variant="ghost" size="icon" className="max-md:h-11 max-md:w-11" icon={Trash2} aria-label={`Remove option ${i + 1}`} onClick={() => setOptions((list) => list.filter((_, j) => j !== i))} />
               </div>
-              <p className="text-xs text-un1t-subtle mt-1">Online buyers pay by card on the event page and get their numbers by email. Online sales are up to 50 tickets each.</p>
-            </div>
-          )}
+            ))}
+            <Button variant="secondary" size="sm" className={BTN} icon={Plus} onClick={() => setOptions((list) => [...list, { tickets: '', price: '' }])}>Add an option</Button>
+          </div>
+          <p className={`mt-2 ${HINT}`}>Any number of tickets is charged at the cheapest mix of these deals and single tickets (20 tickets with “10 for €20” is €40). Changes apply to new sales only.</p>
         </div>
-      )}
-      {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
-      <div className="flex gap-2">
-        <Button type="submit" loading={busy}>{raffle ? 'Save' : 'Create raffle'}</Button>
-        {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
-      </div>
+        {raffle && onlineAvailable && (
+          <div className="space-y-3 border-t border-un1t-border pt-4">
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-un1t-text md:min-h-0">
+              <input type="checkbox" className="h-5 w-5 shrink-0 accent-un1t-accent" checked={online} onChange={(e) => setOnline(e.target.checked)} aria-label="Sell tickets online" />
+              Sell tickets online on the event page
+            </label>
+            {online && (
+              <div>
+                <div className="mb-1 text-sm font-medium text-un1t-text green:text-[15px] green:font-semibold">Online sales close</div>
+                <div className="flex flex-wrap gap-2">
+                  <input className={`${INPUT} min-h-[44px] w-44`} type="date" aria-label="Online sales close date" value={closesDate} onChange={(e) => setClosesDate(e.target.value)} />
+                  <input className={`${INPUT} min-h-[44px] w-32`} type="time" aria-label="Online sales close time" value={closesTime} onChange={(e) => setClosesTime(e.target.value)} />
+                </div>
+                <p className={`mt-1 ${HINT}`}>Online buyers pay by card on the event page and get their numbers by email. Online sales are up to 50 tickets each.</p>
+              </div>
+            )}
+          </div>
+        )}
+        {error && <p className={ERROR} role="alert">{error}</p>}
+        <div className="flex gap-2">
+          <Button type="submit" className={BTN} loading={busy}>{raffle ? 'Save' : 'Create raffle'}</Button>
+          {onCancel && <Button variant="ghost" className={BTN} onClick={onCancel}>Cancel</Button>}
+        </div>
+      </FormSection>
     </form>
   )
 }
@@ -218,6 +231,7 @@ function SellPanel({ raceId, raffle, onSold }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
   const [searching, setSearching] = useState(false)
+  const [searchFailed, setSearchFailed] = useState(false)
   const [buyer, setBuyer] = useState(null) // { contact_id?, name, email }
   const [guest, setGuest] = useState(null) // { name, email } while adding a guest
   const [quantity, setQuantity] = useState(1)
@@ -232,12 +246,13 @@ function SellPanel({ raceId, raffle, onSold }) {
     if (q.length < 2 || buyer) { setResults([]); return }
     let live = true
     setSearching(true)
+    setSearchFailed(false)
     const t = setTimeout(async () => {
       try {
         const data = await api(`/api/events/${raceId}/raffle/contacts?q=${encodeURIComponent(q)}`)
         if (live) setResults(data.contacts || [])
       } catch {
-        if (live) setResults([])
+        if (live) { setResults([]); setSearchFailed(true) }
       } finally {
         if (live) setSearching(false)
       }
@@ -295,29 +310,28 @@ function SellPanel({ raceId, raffle, onSold }) {
   const options = raffle.ticket_options || []
 
   return (
-    <form onSubmit={sell} className="grid gap-4 md:grid-cols-2">
-      <section className="rounded-xl border border-un1t-border bg-white p-4 space-y-3">
-        <div className="text-sm font-semibold text-un1t-text">1. Who is buying?</div>
+    <form onSubmit={sell} className="grid items-start gap-4 md:grid-cols-2">
+      <FormSection title="1. Who is buying?">
         {buyer ? (
-          <div className="rounded-lg bg-un1t-surface p-3">
-            <div className="font-medium text-un1t-text">{buyer.name}{buyer.contact_id ? '' : ' (guest)'}</div>
+          <div className="rounded-lg bg-un1t-control p-3">
+            <div className="break-words font-semibold text-un1t-text">{buyer.name}{buyer.contact_id ? '' : ' (guest)'}</div>
             {buyer.needsEmail ? (
               <input
-                className={`${INPUT} mt-2`} type="email" placeholder="Email for the tickets"
+                className={`${FULL} mt-2`} type="email" placeholder="Email for the tickets" aria-label="Email for the tickets"
                 value={buyer.email} onChange={(e) => setBuyer({ ...buyer, email: e.target.value })}
               />
             ) : (
-              <div className="text-sm text-un1t-subtle">{buyer.email}</div>
+              <div className={`break-words ${HINT}`}>{buyer.email}</div>
             )}
-            <Button variant="ghost" size="sm" className="mt-2" onClick={() => setBuyer(null)}>Change</Button>
+            <Button variant="secondary" size="sm" className={`mt-2 ${BTN}`} onClick={() => setBuyer(null)}>Change</Button>
           </div>
         ) : guest ? (
           <div className="space-y-2">
-            <input className={INPUT} placeholder="Name" value={guest.name} onChange={(e) => setGuest({ ...guest, name: e.target.value })} autoFocus />
-            <input className={INPUT} type="email" placeholder="Email" value={guest.email} onChange={(e) => setGuest({ ...guest, email: e.target.value })} />
+            <input className={FULL} placeholder="Name" aria-label="Name" value={guest.name} onChange={(e) => setGuest({ ...guest, name: e.target.value })} autoFocus />
+            <input className={FULL} type="email" placeholder="Email" aria-label="Email" value={guest.email} onChange={(e) => setGuest({ ...guest, email: e.target.value })} />
             <div className="flex gap-2">
-              <Button onClick={confirmGuest}>Use this guest</Button>
-              <Button variant="ghost" onClick={() => setGuest(null)}>Cancel</Button>
+              <Button variant="secondary" className={BTN} onClick={confirmGuest}>Use this guest</Button>
+              <Button variant="ghost" className={BTN} onClick={() => setGuest(null)}>Cancel</Button>
             </div>
           </div>
         ) : (
@@ -325,83 +339,78 @@ function SellPanel({ raceId, raffle, onSold }) {
             <div className="relative">
               <Search className="absolute left-3 top-3.5 h-4 w-4 text-un1t-subtle" aria-hidden="true" />
               <input
-                className={`${INPUT} pl-9`} placeholder="Search name, email or phone"
+                className={`${FULL} pl-9`} placeholder="Search name, email or phone"
                 value={query} onChange={(e) => { setQuery(e.target.value); setDone(null) }}
                 aria-label="Search name, email or phone"
               />
             </div>
-            {searching && <div className="text-xs text-un1t-subtle">Searching…</div>}
+            {searching && <div className={HINT}>Searching…</div>}
             {results.length > 0 && (
-              <ul className="divide-y divide-un1t-border rounded-lg border border-un1t-border">
+              <ul className={LIST}>
                 {results.map((c) => (
                   <li key={c.id}>
-                    <button type="button" onClick={() => pickContact(c)} className="w-full text-left px-3 py-3 hover:bg-un1t-surface">
-                      <div className="font-medium text-un1t-text">{c.name || '(no name)'}</div>
-                      <div className="text-xs text-un1t-subtle">{[c.phone, c.email].filter(Boolean).join(' · ') || 'No phone or email'}</div>
+                    <button type="button" onClick={() => pickContact(c)} className="min-h-[44px] w-full rounded px-2 py-2.5 text-left hover:bg-un1t-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent">
+                      <span className="block font-semibold text-un1t-text">{c.name || '(no name)'}</span>
+                      <span className={`block break-words ${HINT}`}>{[c.phone, c.email].filter(Boolean).join(' · ') || 'No phone or email'}</span>
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-            {query.trim().length >= 2 && !searching && results.length === 0 && (
-              <div className="text-xs text-un1t-subtle">No one found.</div>
-            )}
-            <Button variant="secondary" icon={UserPlus} onClick={() => setGuest({ name: query.includes('@') ? '' : query.trim(), email: query.includes('@') ? query.trim() : '' })}>
+            {query.trim().length >= 2 && !searching && results.length === 0 && (searchFailed
+              ? <div role="alert" className={ERROR}>The search did not work. Try again, or add them as a guest.</div>
+              : <div className={HINT}>No one found.</div>)}
+            <Button variant="secondary" className={BTN} icon={UserPlus} onClick={() => setGuest({ name: query.includes('@') ? '' : query.trim(), email: query.includes('@') ? query.trim() : '' })}>
               Add as guest
             </Button>
           </>
         )}
-      </section>
+      </FormSection>
 
-      <section className="rounded-xl border border-un1t-border bg-white p-4 space-y-4">
-        <div className="text-sm font-semibold text-un1t-text">2. Tickets and payment</div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+      <FormSection title="2. Tickets and payment">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
           {[{ tickets: 1, price_cents: raffle.ticket_price_cents }, ...options].map((o) => (
-            <button
-              key={o.tickets} type="button" aria-pressed={quantity === o.tickets} onClick={() => setQuantity(o.tickets)}
-              className={`h-12 rounded-lg border text-sm font-medium ${quantity === o.tickets ? 'border-un1t-accent bg-un1t-accent text-white' : 'border-un1t-border text-un1t-text'}`}
-            >
+            <button key={o.tickets} type="button" aria-pressed={quantity === o.tickets} onClick={() => setQuantity(o.tickets)} className={pick(quantity === o.tickets)}>
               {o.tickets === 1 ? `1 for ${formatEuros(o.price_cents, raffle.currency)}` : optionLabel(o.tickets, o.price_cents)}
             </button>
           ))}
         </div>
-        <div className="text-xs text-un1t-subtle">Or any number:</div>
-        <div className="flex items-center gap-3">
-          <button type="button" aria-label="One fewer" onClick={() => setQuantity((q) => Math.max(1, q - 1))} className="h-12 w-12 rounded-lg border border-un1t-border flex items-center justify-center"><Minus className="h-5 w-5" /></button>
-          <input
-            className="h-12 w-20 rounded-lg border border-un1t-border text-center text-xl font-semibold"
-            type="number" inputMode="numeric" min="1" max="500" aria-label="Number of tickets"
-            value={quantity} onChange={(e) => setQuantity(Math.min(500, Math.max(1, parseInt(e.target.value, 10) || 1)))}
-          />
-          <button type="button" aria-label="One more" onClick={() => setQuantity((q) => Math.min(500, q + 1))} className="h-12 w-12 rounded-lg border border-un1t-border flex items-center justify-center"><Plus className="h-5 w-5" /></button>
-          <div className="ml-auto text-right">
-            <div className="text-xs text-un1t-subtle">Total</div>
-            <div className="text-2xl font-semibold text-un1t-text">{formatEuros(total, raffle.currency)}</div>
-            {price.label && <div className="text-xs text-un1t-subtle">{price.label}</div>}
+        <div>
+          <div className={`mb-1 ${HINT}`}>Or any number:</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" aria-label="One fewer" onClick={() => setQuantity((q) => Math.max(1, q - 1))} className={STEP}><Minus className="h-5 w-5" aria-hidden="true" /></button>
+            <input
+              className={`${INPUT} h-12 w-20 px-1 text-center text-xl font-bold`}
+              type="number" inputMode="numeric" min="1" max="500" aria-label="Number of tickets"
+              value={quantity} onChange={(e) => setQuantity(Math.min(500, Math.max(1, parseInt(e.target.value, 10) || 1)))}
+            />
+            <button type="button" aria-label="One more" onClick={() => setQuantity((q) => Math.min(500, q + 1))} className={STEP}><Plus className="h-5 w-5" aria-hidden="true" /></button>
+            <div className="ml-auto text-right">
+              <div className={HINT}>Total</div>
+              <div className="text-2xl font-bold tabular-nums text-un1t-text">{formatEuros(total, raffle.currency)}</div>
+              {price.label && <div className={HINT}>{price.label}</div>}
+            </div>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2">
           {['cash', 'card'].map((m) => (
-            <button
-              key={m} type="button" aria-pressed={method === m} onClick={() => setMethod(m)}
-              className={`h-12 rounded-lg border text-base font-medium capitalize ${method === m ? 'border-un1t-accent bg-un1t-accent text-white' : 'border-un1t-border text-un1t-text'}`}
-            >
+            <button key={m} type="button" aria-pressed={method === m} onClick={() => setMethod(m)} className={`capitalize ${pick(method === m)}`}>
               {m}
             </button>
           ))}
         </div>
-        {!raffle.sales_open && <p className="text-sm text-amber-700">Sales are closed for this raffle.</p>}
-        {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
+        {!raffle.sales_open && <p className={WARN}>Sales are closed for this raffle.</p>}
+        {error && <p className={ERROR} role="alert">{error}</p>}
         <Button type="submit" size="lg" className="w-full" loading={busy} disabled={!raffle.sales_open}>
           Sell {quantity} ticket{quantity === 1 ? '' : 's'} · {formatEuros(total, raffle.currency)}
         </Button>
         {done && (
-          <div className="rounded-lg bg-green-500/10 text-green-700 p-3 text-sm" role="status">
-            <div className="font-semibold text-base">{formatTicketList(done.first_ticket, done.last_ticket)}</div>
+          <div className={`rounded-lg p-3 text-sm ${done.email_status === 'sent' ? 'bg-tone-mint text-tone-mint-ink' : 'bg-tone-apricot text-tone-apricot-ink'}`} role="status">
+            <div className="text-base font-bold">{formatTicketList(done.first_ticket, done.last_ticket)}</div>
             <div>{done.buyer_name} · {EMAIL_LABEL[done.email_status] || 'Email pending'}{done.email_status === 'sent' ? '' : ': tell them their numbers.'}</div>
           </div>
         )}
-      </section>
+      </FormSection>
     </form>
   )
 }
@@ -411,10 +420,14 @@ function SalesPanel({ raceId, state, onChanged }) {
   const [filter, setFilter] = useState('')
   const [busyId, setBusyId] = useState(null)
   const [error, setError] = useState('')
+  const [voiding, setVoiding] = useState(null) // the sale the dialog asks about
+  const [reason, setReason] = useState('')
+  const [voidError, setVoidError] = useState('')
 
-  async function voidSale(sale) {
-    const reason = window.prompt(`Void ${formatTicketRange(sale.first_ticket, sale.last_ticket)} for ${sale.buyer_name}? Give a reason:`)
-    if (!reason?.trim()) return
+  async function voidSale() {
+    if (busyId) return
+    const sale = voiding
+    if (!reason.trim()) { setVoidError('Give a reason first.'); return }
     setBusyId(sale.id); setError('')
     try {
       await api(`/api/events/${raceId}/raffle/sales/${sale.id}/void`, { method: 'POST', body: JSON.stringify({ reason: reason.trim() }) })
@@ -423,6 +436,7 @@ function SalesPanel({ raceId, state, onChanged }) {
       setError(err.message)
     } finally {
       setBusyId(null)
+      setVoiding(null)
     }
   }
 
@@ -433,38 +447,60 @@ function SalesPanel({ raceId, state, onChanged }) {
     : sales
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap gap-4 text-sm text-un1t-text">
-        <span><strong>{formatEuros(totals.cents, raffle.currency)}</strong> raised</span>
-        <span>{totals.tickets} tickets · {totals.sales} sales</span>
-        <span>Cash {formatEuros(totals.cashCents, raffle.currency)}</span>
-        <span>Card {formatEuros(totals.cardCents, raffle.currency)}</span>
+    <>
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
+        <Stat label="Raised" value={formatEuros(totals.cents, raffle.currency)} />
+        <Stat label="Tickets" value={totals.tickets} hint={`${totals.sales} sales`} />
+        <Stat label="Cash" value={formatEuros(totals.cashCents, raffle.currency)} />
+        <Stat label="Card" value={formatEuros(totals.cardCents, raffle.currency)} />
       </div>
-      <input className={INPUT} placeholder="Find a name, email or ticket number" value={filter} onChange={(e) => setFilter(e.target.value)} />
-      {error && <p className="text-sm text-red-700">{error}</p>}
-      <ul className="divide-y divide-un1t-border rounded-xl border border-un1t-border bg-white">
-        {shown.length === 0 && <li className="p-4 text-sm text-un1t-subtle">No sales yet.</li>}
-        {shown.map((s) => (
-          <li key={s.id} className={`flex flex-wrap items-center gap-3 p-3 ${s.voided_at ? 'opacity-50' : ''}`}>
-            <div className="w-32 font-semibold text-un1t-text">{formatTicketRange(s.first_ticket, s.last_ticket)}</div>
-            <div className="flex-1 min-w-[10rem]">
-              <div className="text-un1t-text">{s.buyer_name}{s.contact_id ? '' : ' (guest)'}{s.channel === 'online' && <span className="ml-2 rounded bg-blue-500/10 text-blue-700 px-1.5 py-0.5 text-[11px]">Online</span>}</div>
-              <div className="text-xs text-un1t-subtle">{s.buyer_email}</div>
-            </div>
-            <div className="text-xs text-un1t-subtle"><span className="capitalize">{s.payment_method}</span> · {formatEuros(s.total_cents, raffle.currency)}{s.option_label ? ` (${s.option_label})` : ''}</div>
-            <div className="text-xs text-un1t-subtle">{new Date(s.created_at).toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit' })}</div>
-            <div className="text-xs">
-              {s.voided_at
-                ? <span className="rounded bg-red-500/10 text-red-700 px-2 py-0.5">Voided{s.void_reason ? `: ${s.void_reason}` : ''}</span>
-                : <span className={`rounded px-2 py-0.5 ${s.email_status === 'sent' ? 'bg-green-500/10 text-green-700' : 'bg-amber-500/10 text-amber-700'}`}>{EMAIL_LABEL[s.email_status] || 'Email pending'}</span>}
-            </div>
-            {canManage && !s.voided_at && (
-              <Button variant="ghost" size="sm" loading={busyId === s.id} onClick={() => voidSale(s)}>Void</Button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <input className={FULL} placeholder="Find a name, email or ticket number" aria-label="Find a name, email or ticket number" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      {error && <p role="alert" className={ERROR}>{error}</p>}
+      {shown.length === 0 ? (
+        <p className={`py-6 text-center ${HINT}`}>{sales.length === 0 ? 'No sales yet.' : 'No sale matches that search.'}</p>
+      ) : (
+        <ul className={LIST}>
+          {shown.map((s) => (
+            <li key={s.id} className="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className={clsx('font-semibold tabular-nums', s.voided_at ? 'text-un1t-subtle line-through' : 'text-un1t-text')}>{formatTicketRange(s.first_ticket, s.last_ticket)}</span>
+                  <span className="break-words text-un1t-text">{s.buyer_name}{s.contact_id ? '' : ' (guest)'}</span>
+                  {s.channel === 'online' && <Tag tone="plum">Online</Tag>}
+                  {s.voided_at
+                    ? <Tag tone="rose">Voided{s.void_reason ? `: ${s.void_reason}` : ''}</Tag>
+                    : <Tag tone={s.email_status === 'sent' ? 'mint' : 'apricot'}>{EMAIL_LABEL[s.email_status] || 'Email pending'}</Tag>}
+                </p>
+                <p className={`mt-0.5 break-words ${HINT}`}>
+                  <span className="capitalize">{s.payment_method}</span> · {formatEuros(s.total_cents, raffle.currency)}{s.option_label ? ` (${s.option_label})` : ''}
+                  {' · '}{new Date(s.created_at).toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit' })}
+                  {s.buyer_email ? ` · ${s.buyer_email}` : ''}
+                </p>
+              </div>
+              {canManage && !s.voided_at && (
+                <Button variant="ghost" size="sm" className={`self-start sm:self-auto ${BTN}`} loading={busyId === s.id} onClick={() => { setReason(''); setVoidError(''); setVoiding(s) }}>Void</Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
+      <ConfirmDialog
+        open={!!voiding}
+        title={voiding ? `Void ${formatTicketRange(voiding.first_ticket, voiding.last_ticket)} for ${voiding.buyer_name}?` : ''}
+        confirmLabel="Void sale"
+        danger
+        busy={!!voiding && busyId === voiding.id}
+        error={voidError}
+        onConfirm={voidSale}
+        onClose={() => setVoiding(null)}
+      >
+        <Field id="raffle-void-reason" label="Reason">
+          {(p) => <input {...p} type="text" className={FULL} value={reason} onChange={(e) => { setReason(e.target.value); setVoidError('') }} onKeyDown={(e) => { if (e.key === 'Enter') voidSale() }} />}
+        </Field>
+      </ConfirmDialog>
+    </>
   )
 }
 
@@ -475,6 +511,9 @@ function DrawPanel({ raceId, state, onChanged }) {
   const [error, setError] = useState('')
   const [latest, setLatest] = useState(null)
   const [full, setFull] = useState(false)
+  const [asking, setAsking] = useState(null) // the draw the dialog asks about
+  const [note, setNote] = useState('')
+  const [marking, setMarking] = useState(false)
 
   async function draw(e) {
     e?.preventDefault?.()
@@ -491,52 +530,87 @@ function DrawPanel({ raceId, state, onChanged }) {
     }
   }
 
-  async function unclaimed(d) {
-    const note = window.prompt(`Mark ${formatTicketNumber(d.ticket_number)} (${d.prize_name}) as not claimed? Add a note (optional):`)
-    if (note === null) return
+  async function unclaimed() {
+    if (marking) return
+    const d = asking
+    setMarking(true)
     try {
       await api(`/api/events/${raceId}/raffle/draws/${d.id}/unclaimed`, { method: 'POST', body: JSON.stringify(note.trim() ? { note: note.trim() } : {}) })
       setPrize(d.prize_name)
       await onChanged()
     } catch (err) {
       setError(err.message)
+    } finally {
+      setMarking(false)
+      setAsking(null)
     }
   }
 
   return (
+    <>
     <div className="space-y-4">
-      <form onSubmit={draw} className="flex flex-wrap gap-2 rounded-xl border border-un1t-border bg-white p-4">
-        <input className={`${INPUT} flex-1 min-w-[12rem]`} placeholder="Prize, e.g. Hamper" value={prize} onChange={(e) => setPrize(e.target.value)} aria-label="Prize" />
-        <Button type="submit" size="lg" icon={Trophy} loading={busy}>Draw</Button>
-        <Button variant="secondary" size="lg" icon={Maximize2} onClick={() => setFull(true)}>Full screen</Button>
-        {error && <p className="w-full text-sm text-red-700" role="alert">{error}</p>}
+      <form onSubmit={draw} className="space-y-3">
+        <div className="flex flex-wrap items-end gap-2">
+          <Field id="raffle-prize" label="Prize" className="min-w-[12rem] flex-1">
+            {(p) => <input {...p} type="text" className={FULL} placeholder="e.g. Hamper" value={prize} onChange={(e) => setPrize(e.target.value)} />}
+          </Field>
+          <Button type="submit" size="lg" icon={Trophy} loading={busy}>Draw</Button>
+          <Button variant="secondary" size="lg" icon={Maximize2} onClick={() => setFull(true)}>Full screen</Button>
+        </div>
+        {error && <p className={ERROR} role="alert">{error}</p>}
       </form>
 
       {latest && <WinnerCard draw={latest} />}
 
-      <div>
-        <div className="text-sm font-semibold text-un1t-text mb-2">Winners</div>
-        <ol className="divide-y divide-un1t-border rounded-xl border border-un1t-border bg-white">
-          {draws.length === 0 && <li className="p-4 text-sm text-un1t-subtle">No draws yet.</li>}
-          {draws.map((d, i) => (
-            <li key={d.id} className={`flex flex-wrap items-center gap-3 p-3 ${d.unclaimed_at ? 'opacity-60' : ''}`}>
-              <span className="w-6 text-un1t-subtle">{i + 1}.</span>
-              <span className="flex-1 text-un1t-text">{d.prize_name}</span>
-              <span className="font-semibold text-un1t-text">{formatTicketNumber(d.ticket_number)}</span>
-              <span className="text-un1t-text">{d.buyer_name}{d.channel === 'online' && d.buyer_email ? <a className="ml-2 text-xs text-un1t-accent underline" href={`mailto:${d.buyer_email}`}>{d.buyer_email}</a> : null}</span>
-              {d.unclaimed_at
-                ? <span className="text-xs rounded bg-amber-500/10 text-amber-700 px-2 py-0.5">Not claimed{d.unclaimed_note ? `: ${d.unclaimed_note}` : ''}</span>
-                : canManage && <Button variant="ghost" size="sm" onClick={() => unclaimed(d)}>Not claimed</Button>}
-            </li>
-          ))}
-        </ol>
-      </div>
+      <section aria-labelledby="raffle-winners">
+        <h3 id="raffle-winners" className="mb-2 text-base font-semibold text-un1t-text">Winners</h3>
+        {draws.length === 0 ? (
+          <p className={`py-6 text-center ${HINT}`}>No draws yet. Name a prize and press Draw.</p>
+        ) : (
+          <ol className={LIST}>
+            {draws.map((d, i) => (
+              <li key={d.id} className="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                <div className="flex min-w-0 gap-3">
+                  <span className={`w-6 shrink-0 text-base ${HINT}`}>{i + 1}.</span>
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="break-words font-semibold text-un1t-text">{d.prize_name}</span>
+                      {d.unclaimed_at && <Tag tone="apricot">Not claimed{d.unclaimed_note ? `: ${d.unclaimed_note}` : ''}</Tag>}
+                    </p>
+                    <p className={`mt-0.5 break-words ${HINT}`}>
+                      <span className="font-semibold tabular-nums text-un1t-text">{formatTicketNumber(d.ticket_number)}</span> · {d.buyer_name}
+                      {d.channel === 'online' && d.buyer_email ? <> · <a className={TEXT_LINK} href={`mailto:${d.buyer_email}`}>{d.buyer_email}</a></> : null}
+                    </p>
+                  </div>
+                </div>
+                {!d.unclaimed_at && canManage && (
+                  <Button variant="ghost" size="sm" className={`self-start sm:self-auto ${BTN}`} onClick={() => { setNote(''); setAsking(d) }}>Not claimed</Button>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+    </div>
+      <ConfirmDialog
+        open={!!asking}
+        title={asking ? `Mark ${formatTicketNumber(asking.ticket_number)} (${asking.prize_name}) as not claimed?` : ''}
+        confirmLabel="Mark as not claimed"
+        busy={marking}
+        onConfirm={unclaimed}
+        onClose={() => setAsking(null)}
+      >
+        <Field id="raffle-unclaimed-note" label="Note (optional)">
+          {(p) => <input {...p} type="text" className={FULL} value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') unclaimed() }} />}
+        </Field>
+      </ConfirmDialog>
 
       {full && (
-        <div className="fixed inset-0 z-50 bg-black text-white flex flex-col">
+        <div className="fixed inset-0 z-50 flex flex-col bg-un1t-text text-un1t-bg">
           <div className="flex items-center justify-between p-6">
             <div className="text-2xl font-semibold opacity-80">{raffle.name}</div>
-            <button type="button" onClick={() => setFull(false)} aria-label="Close full screen" className="h-12 w-12 flex items-center justify-center rounded-full bg-white/10"><X className="h-6 w-6" /></button>
+            <button type="button" onClick={() => setFull(false)} aria-label="Close full screen" className="h-12 w-12 flex items-center justify-center rounded-full bg-un1t-bg/10"><X className="h-6 w-6" /></button>
           </div>
           <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
             {latest ? (
@@ -550,21 +624,21 @@ function DrawPanel({ raceId, state, onChanged }) {
             )}
           </div>
           <form onSubmit={draw} className="flex flex-wrap gap-3 p-6 justify-center">
-            <input className="h-14 w-80 rounded-lg bg-white/10 px-4 text-xl text-white placeholder-white/50 focus:outline-none" placeholder="Prize" value={prize} onChange={(e) => setPrize(e.target.value)} aria-label="Prize" />
-            <button type="submit" disabled={busy} className="h-14 px-10 rounded-lg bg-white text-black text-xl font-semibold disabled:opacity-50">{busy ? 'Drawing…' : 'Draw'}</button>
-            {error && <p className="w-full text-center text-red-300">{error}</p>}
+            <input className="h-14 w-80 max-w-full rounded-lg bg-un1t-bg/10 px-4 text-xl text-un1t-bg placeholder:text-un1t-bg/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-un1t-bg" placeholder="Prize" value={prize} onChange={(e) => setPrize(e.target.value)} aria-label="Prize" />
+            <button type="submit" disabled={busy} className="h-14 px-10 rounded-lg bg-un1t-bg text-un1t-text text-xl font-semibold disabled:opacity-50">{busy ? 'Drawing…' : 'Draw'}</button>
+            {error && <p role="alert" className={`w-full text-center ${ERROR}`}>{error}</p>}
           </form>
         </div>
       )}
-    </div>
+    </>
   )
 }
 
 function WinnerCard({ draw }) {
   return (
-    <div className="rounded-xl border-2 border-un1t-accent bg-white p-6 text-center">
-      <div className="text-sm text-un1t-subtle">{draw.prize_name}</div>
-      <div className="text-6xl font-bold text-un1t-text tabular-nums my-2">{formatTicketNumber(draw.ticket_number)}</div>
+    <div className="rounded-xl border-2 border-un1t-accent bg-un1t-surface p-6 text-center">
+      <div className={HINT}>{draw.prize_name}</div>
+      <div className="my-2 text-6xl font-bold tabular-nums text-un1t-text">{formatTicketNumber(draw.ticket_number)}</div>
       <div className="text-xl text-un1t-text">{draw.buyer_name}</div>
     </div>
   )

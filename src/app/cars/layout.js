@@ -6,6 +6,7 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermissionAtAnyLocation } from '@/lib/permissions'
+import { PageHeader } from '@/components/ui'
 import CarTabs from '@/components/cars/CarTabs'
 import { staffTabMetadata } from '@/lib/staff-tab-title'
 
@@ -29,11 +30,9 @@ export default async function CarsLayout({ children }) {
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
-      <h1 className="text-2xl font-bold text-un1t-text mb-1">Car Processing</h1>
-      <p className="text-sm text-un1t-subtle mb-5">
-        {user.activeLocation?.name || 'Tesla import workflow'}
-      </p>
-      <CarTabs />
+      <PageHeader title="Car processing" context={user.activeLocation?.name || 'Tesla import workflow'}>
+        <CarTabs />
+      </PageHeader>
       {children}
     </div>
   )

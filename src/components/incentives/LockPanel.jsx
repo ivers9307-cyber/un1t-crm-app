@@ -10,9 +10,12 @@ import { useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Lock, LockOpen, CheckCircle2, AlertTriangle, Hourglass, HelpCircle } from 'lucide-react'
-import { Button, Modal } from '@/components/ui'
+import { Button, Modal, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { INPUT } from '@/components/field-classes'
 import { kpiLabel, monthLabel, quarterLabel, quarterMonths, MEASURE_WORDS } from './format'
 import { entryHref } from './NeedsYou'
+import { FIELD_LABEL, PlanSection } from './parts'
 
 const isQuarter = (period) => /^\d{4}-Q[1-4]$/.test(period)
 const periodWords = (period) => (isQuarter(period) ? quarterLabel(period) : monthLabel(period))
@@ -65,25 +68,16 @@ function itemsFor(needs, period) {
   })
 }
 
-function Chip({ Icon, tone, children }) {
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-      {children}
-    </span>
-  )
-}
-
 function stateChip(p, { ready, needsFailed }) {
-  if (p.state === 'locked') return <Chip Icon={Lock} tone="bg-green-500/10 text-green-700">Locked</Chip>
+  if (p.state === 'locked') return <Tag icon={Lock} tone="mint">Locked</Tag>
   if (p.state === 'next') {
-    if (needsFailed) return <Chip Icon={HelpCircle} tone="bg-gray-500/10 text-gray-700">Not checked</Chip>
+    if (needsFailed) return <Tag icon={HelpCircle} tone="neutral">Not checked</Tag>
     return ready
-      ? <Chip Icon={CheckCircle2} tone="bg-blue-500/10 text-blue-700">Ready to lock</Chip>
-      : <Chip Icon={AlertTriangle} tone="bg-amber-500/10 text-amber-700">Needs figures</Chip>
+      ? <Tag icon={CheckCircle2} tone="plum">Ready to lock</Tag>
+      : <Tag icon={AlertTriangle} tone="apricot">Needs figures</Tag>
   }
   const after = p.waits_for === 'months' ? 'its months' : p.waits_for ? periodWords(p.waits_for) : 'the period before'
-  return <Chip Icon={Hourglass} tone="bg-gray-500/10 text-gray-700">Locks after {after}</Chip>
+  return <Tag icon={Hourglass} tone="neutral">Locks after {after}</Tag>
 }
 
 async function post(body) {
@@ -103,12 +97,14 @@ async function post(body) {
 
 function MissingList({ items, period, personOf, studioOf }) {
   return (
-    <ul className="mt-2 space-y-1 text-sm">
+    <ul className="text-sm md:mt-1 md:space-y-1">
       {items.map((m, i) => {
-        const where = [m.location_id ? studioOf(m.location_id) : null, personOf(m.plan_id)].filter(Boolean).join(', ')
+        // A quarter's list holds its months' figures too: each says which month it is for.
+        const month = /^\d{4}-\d{2}$/.test(m.period ?? '') && m.period !== period ? monthLabel(m.period) : null
+        const where = [m.location_id ? studioOf(m.location_id) : null, month, personOf(m.plan_id)].filter(Boolean).join(', ')
         return (
-          <li key={`${m.plan_id}|${m.kind}|${m.location_id ?? ''}|${m.measure ?? ''}|${i}`}>
-            <Link href={missingHref(m, period)} className="text-un1t-text underline underline-offset-2">
+          <li key={`${m.plan_id}|${m.kind}|${m.location_id ?? ''}|${m.measure ?? ''}|${m.period ?? ''}|${i}`}>
+            <Link href={missingHref(m, month ? m.period : period)} className="inline-flex items-center underline underline-offset-2 max-md:min-h-[44px]">
               {missingWords(m)}{where ? `, ${where}` : ''}
             </Link>
           </li>
@@ -124,35 +120,35 @@ function PeriodRow({ p, organizationId, needs, needsFailed, personOf, studioOf, 
   const ready = Array.isArray(needs) && needs.some((i) => i.kind === `lock_${kind}` && i.period === p.period && (!i.organization_id || i.organization_id === organizationId))
   const due = p.state === 'next' && !ready ? itemsFor(needs, p.period) : []
   return (
-    <li id={`lock-${p.period}`} className="scroll-mt-24 rounded-lg px-2 py-3 target:ring-2 target:ring-un1t-accent target:ring-offset-2">
+    <li id={`lock-${p.period}`} className="scroll-mt-24 rounded-lg py-3 target:ring-2 target:ring-un1t-accent target:ring-offset-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-un1t-text">{words}</span>
+          <span className="text-[15px] font-semibold text-un1t-text">{words}</span>
           {stateChip(p, { ready, needsFailed })}
         </div>
         <div className="flex gap-2">
           {p.state === 'next' && (
-            <Button size="sm" icon={Lock} onClick={() => onAsk({ action: 'lock', kind, period: p.period, needsFigures: !needsFailed && !ready })}>Lock {words}</Button>
+            <Button size="sm" className="max-md:min-h-[44px]" icon={Lock} onClick={() => onAsk({ action: 'lock', kind, period: p.period, needsFigures: !needsFailed && !ready })}>Lock {words}</Button>
           )}
           {p.reopenable && (
-            <Button size="sm" variant="secondary" icon={LockOpen} onClick={() => onAsk({ action: 'reopen', kind, period: p.period })}>Reopen {words}</Button>
+            <Button size="sm" className="max-md:min-h-[44px]" variant="secondary" icon={LockOpen} onClick={() => onAsk({ action: 'reopen', kind, period: p.period })}>Reopen {words}</Button>
           )}
         </div>
       </div>
-      {due.length > 0 && (
-        <div className="mt-1">
-          <p className="text-xs text-un1t-subtle">Still to enter:</p>
+      {due.length > 0 && !p.result?.missing?.length && (
+        <div className="mt-2 text-un1t-text">
+          <p className="text-sm text-un1t-subtle">Still to enter:</p>
           <MissingList items={due} period={p.period} personOf={personOf} studioOf={studioOf} />
         </div>
       )}
       {p.result && (
         p.result.ok
-          ? <p role="status" className="mt-2 text-sm text-green-700">✓ {p.result.message}</p>
+          ? <p role="status" className="mt-2 text-sm font-semibold text-tone-mint-ink">✓ {p.result.message}</p>
           : (
-            <div role="alert" className="mt-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700">
-              <p><span aria-hidden="true">⚠ </span>{p.result.error}</p>
+            <NoteStrip className="mt-2">
+              <p>{p.result.error}</p>
               {p.result.missing?.length > 0 && <MissingList items={p.result.missing} period={p.period} personOf={personOf} studioOf={studioOf} />}
-            </div>
+            </NoteStrip>
           )
       )}
     </li>
@@ -217,28 +213,26 @@ export default function LockPanel({ organizationId, periods, error = false, need
     go(reason)
   }
 
-  const heading = <h2 id="lock-panel-heading" className="text-sm font-semibold text-un1t-text">Lock months and quarters</h2>
+  const section = { as: 'h2', id: 'lock-panel-heading', title: 'Lock months and quarters' }
   if (error || !periods) {
     return (
-      <section aria-labelledby="lock-panel-heading" className="rounded-xl border border-un1t-border bg-white p-4">
-        {heading}
-        <p role="alert" className="mt-2 text-sm text-un1t-subtle">We could not read which months are locked just now. Reload to try again.</p>
-      </section>
+      <PlanSection {...section}>
+        <NoteStrip>We could not read which months are locked just now. Reload to try again.</NoteStrip>
+      </PlanSection>
     )
   }
 
   const rows = [...periods.months, ...periods.quarters]
   const words = asking ? periodWords(asking.period) : ''
   return (
-    <section aria-labelledby="lock-panel-heading" className="rounded-xl border border-un1t-border bg-white p-4">
-      {heading}
-      <p className="mt-1 text-sm text-un1t-subtle">
+    <PlanSection {...section}>
+      <p className="-mt-2 text-sm text-un1t-subtle">
         Locking a month fixes its figures and pay for every plan of the organisation. Months lock in order, and a quarter locks after its three months.
       </p>
       {rows.length === 0 ? (
         <p className="mt-2 text-sm text-un1t-subtle">No month of {periods.year ?? 'this year'} has ended yet.</p>
       ) : (
-        <ul className="mt-2 divide-y divide-un1t-border">
+        <ul className="mt-3 divide-y divide-un1t-border border-y border-un1t-border">
           {rows.map((p) => (
             <PeriodRow
               key={p.period}
@@ -259,6 +253,8 @@ export default function LockPanel({ organizationId, periods, error = false, need
         onClose={close}
         title={`Lock ${words}?`}
         size="sm"
+        showClose={false}
+        className="green:max-w-[420px]"
         initialFocusRef={cancelRef}
         footer={(
           <>
@@ -274,7 +270,7 @@ export default function LockPanel({ organizationId, periods, error = false, need
         </p>
         <p className="mt-2 text-sm text-un1t-subtle">After this, a change needs it reopened, with a reason.</p>
         {asking?.needsFigures && (
-          <p className="mt-2 text-sm text-amber-700"><span aria-hidden="true">⚠ </span>Figures are still missing; the lock will list them.</p>
+          <NoteStrip tone="apricot" className="mt-3">Figures are still missing; the lock will list them.</NoteStrip>
         )}
       </Modal>
 
@@ -283,6 +279,8 @@ export default function LockPanel({ organizationId, periods, error = false, need
         onClose={close}
         title={`Reopen ${words}?`}
         size="sm"
+        showClose={false}
+        className="green:max-w-[420px]"
         dismissOnBackdrop={false}
         footer={(
           <>
@@ -293,7 +291,7 @@ export default function LockPanel({ organizationId, periods, error = false, need
       >
         <form id={formId} noValidate onSubmit={onReopen} className="space-y-2">
           <p className="text-sm text-un1t-text">Its figures can then be changed. Lock it again once they are right.</p>
-          <label htmlFor={reasonId} className="block text-sm font-medium text-un1t-text">
+          <label htmlFor={reasonId} className={FIELD_LABEL}>
             Why is it reopened? <span className="font-normal text-un1t-subtle">(required)</span>
           </label>
           <textarea
@@ -305,13 +303,13 @@ export default function LockPanel({ organizationId, periods, error = false, need
             rows={3}
             aria-invalid={reasonError ? true : undefined}
             aria-describedby={reasonError ? reasonErrorId : undefined}
-            className="w-full rounded-lg border border-un1t-subtle bg-white px-3 py-2 text-base text-un1t-text sm:text-sm"
+            className={`${INPUT} w-full`}
           />
           {reasonError && (
-            <p id={reasonErrorId} role="alert" className="text-sm text-red-700"><span aria-hidden="true">⚠ </span>{reasonError}</p>
+            <div id={reasonErrorId}><NoteStrip>{reasonError}</NoteStrip></div>
           )}
         </form>
       </Modal>
-    </section>
+    </PlanSection>
   )
 }

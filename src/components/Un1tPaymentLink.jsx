@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Send } from 'lucide-react'
 import { Button } from '@/components/ui'
+import { FIELD, Notice, PANEL, SUBHEAD, TOUCH } from '@/components/contact/profile-ui'
 
 const STATUS_WORDS = Object.freeze({
   sent: 'not opened yet',
@@ -103,17 +104,17 @@ export default function Un1tPaymentLink({ contactId, locationId, studioName, zon
   }
 
   return (
-    <div className="mb-3 border border-un1t-border rounded-lg p-3 space-y-2 bg-un1t-bg" role="group" aria-label={`Send a payment link at ${studioName}`}>
-      <p className="text-[11px] font-semibold text-un1t-subtle">Send a payment link</p>
-      {latest && <p className="text-xs text-un1t-text" data-testid="paylink-latest">{statusLine(latest, zone)}</p>}
-      <label className="block text-xs text-un1t-subtle">
+    <div className={`mb-4 space-y-2.5 ${PANEL}`} role="group" aria-label={`Send a payment link at ${studioName}`}>
+      <p className={SUBHEAD}>Send a payment link</p>
+      {latest && <p className="text-sm text-un1t-text" data-testid="paylink-latest">{statusLine(latest, zone)}</p>}
+      <label className="block text-sm text-un1t-subtle">
         Product
         <select
           aria-label="Product"
           value={offerId}
           onChange={(e) => setOfferId(e.target.value)}
           disabled={busy || !can.send}
-          className="mt-1 w-full text-xs bg-un1t-surface border border-un1t-border rounded-md px-2 py-1 text-un1t-text"
+          className={`mt-1 ${FIELD}`}
         >
           <option value="">Choose a product…</option>
           {(info.offers || []).map((o) => (
@@ -121,15 +122,15 @@ export default function Un1tPaymentLink({ contactId, locationId, studioName, zon
           ))}
         </select>
       </label>
-      {preview && <p className="text-xs text-un1t-muted whitespace-pre-line" data-testid="paylink-preview">{preview}</p>}
+      {preview && <p className="whitespace-pre-line text-sm text-un1t-subtle" data-testid="paylink-preview">{preview}</p>}
       {showWarning && (
-        <p className="text-xs rounded-md px-2 py-1 bg-amber-500/10 text-amber-700">
+        <Notice tone="apricot">
           {`${first} already has ${info.live_membership.plan || 'a membership'}, live. Sending a new membership could mean two payments.`}
-        </p>
+        </Notice>
       )}
-      {reasons.map((r) => <p key={r} className="text-[11px] text-un1t-muted">{r}</p>)}
-      <Button type="button" size="sm" icon={Send} onClick={send} disabled={disabled} loading={busy}>Send on WhatsApp</Button>
-      {error && <p className="text-xs text-red-700">{error}</p>}
+      {reasons.map((r) => <p key={r} className="text-sm text-un1t-subtle">{r}</p>)}
+      <Button type="button" size="sm" icon={Send} className={TOUCH} onClick={send} disabled={disabled} loading={busy}>Send on WhatsApp</Button>
+      {error && <p className="text-sm text-un1t-danger">{error}</p>}
     </div>
   )
 }

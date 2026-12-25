@@ -17,7 +17,7 @@ import { createServerClient } from '@/lib/supabase'
 
 const LOC = 'a0000000-0000-0000-0000-000000000001'
 
-function makeDb(locationRows, locationsError = null) {
+function makeDb(locationRows, locationsError = null, templatesError = null) {
   return {
     from: (table) => {
       const chain = {}
@@ -25,7 +25,7 @@ function makeDb(locationRows, locationsError = null) {
       chain.then = (res) => Promise.resolve(
         table === 'locations'
           ? { data: locationsError ? null : locationRows, error: locationsError }
-          : { data: [] },
+          : { data: templatesError ? null : [], error: templatesError },
       ).then(res)
       return chain
     },
@@ -80,5 +80,15 @@ describe('/settings/staff/new — STAFFFORMSETTINGS.1: StaffForm gets identity +
     expect(el).toBeTruthy()
     expect(el.props.locations).toEqual([])
     expect(el.props.locationsLoadFailed).toBe(true)
+  })
+
+  // LOOK.7.3: without the templates every switch that follows a customised
+  // role would be saved as set for the person, so the form refuses to save.
+  it('a failed role-permissions read is flagged too', async () => {
+    getCurrentUser.mockResolvedValue({ id: 'm1', isMaster: true, role: 'master', rolesByLocation: {} })
+    createServerClient.mockReturnValue(makeDb([], null, { message: 'timeout' }))
+    expect(findElement(await NewStaffPage(), 'StaffForm').props.roleTemplatesLoadFailed).toBe(true)
+    createServerClient.mockReturnValue(makeDb([]))
+    expect(findElement(await NewStaffPage(), 'StaffForm').props.roleTemplatesLoadFailed).toBe(false)
   })
 })

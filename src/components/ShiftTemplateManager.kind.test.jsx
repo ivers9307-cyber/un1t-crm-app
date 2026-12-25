@@ -57,7 +57,7 @@ describe('template editor — Kind', () => {
     const min = screen.getByLabelText(/Minimum coaches/)
     expect(min.disabled).toBe(true)
     expect(min.value).toBe('0')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })) })
     expect(writes).toHaveLength(1)
     expect(writes[0]).toMatchObject({ url: '/api/schedule/templates/t-class', method: 'PUT', body: { kind: 'admin', min_coaches: 0 } })
   })
@@ -68,7 +68,7 @@ describe('template editor — Kind', () => {
     expect(screen.getByRole('radio', { name: /^Admin/ }).checked).toBe(true)
     fireEvent.click(screen.getByRole('radio', { name: /^Class/ }))
     expect(screen.getByLabelText(/Minimum coaches/).value).toBe('1')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })) })
     expect(writes[0].body).toMatchObject({ kind: 'class', min_coaches: 1 })
   })
 
@@ -78,7 +78,7 @@ describe('template editor — Kind', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^Admin/ }))
     fireEvent.click(screen.getByRole('radio', { name: /^Class/ }))
     expect(screen.getByLabelText(/Minimum coaches/).value).toBe('0')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })) })
     expect(writes[0].body).toMatchObject({ kind: 'class', min_coaches: 0 })
   })
 
@@ -94,7 +94,7 @@ describe('template editor — Kind', () => {
 
   it('a new template starts as Class', async () => {
     await renderManager()
-    fireEvent.click(screen.getByRole('button', { name: /New Shift/ }))
+    fireEvent.click(screen.getByRole('button', { name: /New shift/ }))
     expect(screen.getByRole('radio', { name: /^Class/ }).checked).toBe(true)
   })
 })
@@ -109,7 +109,7 @@ describe('template editor — shifts edited on their own', () => {
     })
     await act(async () => { render(<ShiftTemplateManager user={MANAGER} />) })
     fireEvent.click(screen.getByRole('button', { name: 'Edit the Morning template' }))
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })) })
     expect(screen.getByText('2 shifts you edited individually kept their own times/staffing.')).toBeTruthy()
   })
 
@@ -120,7 +120,7 @@ describe('template editor — shifts edited on their own', () => {
     })
     await act(async () => { render(<ShiftTemplateManager user={MANAGER} />) })
     fireEvent.click(screen.getByRole('button', { name: 'Edit the Morning template' }))
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })) })
     expect(screen.queryByText(/edited individually/)).toBeNull()
   })
 })

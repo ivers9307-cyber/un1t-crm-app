@@ -13,7 +13,10 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Save, AlertCircle, Loader2 } from 'lucide-react'
+import { ArrowLeft, Save, AlertCircle } from 'lucide-react'
+import { Button, Field } from '@/components/ui'
+import FormSection from './FormSection'
+import { INPUT, TEXT_LINK } from './field-classes'
 import { DEFAULT_LEAD_SOURCES, leadSourceLabel } from '@/lib/lead-source-vocabulary'
 
 // CLASSIFY.2 — the lead_status picker is gone. Pipeline stage is now
@@ -97,8 +100,10 @@ export default function ContactForm({ contact = null, onCancelHref = '/contacts'
 
     const payload = {
       name: fullName || email.trim() || phone.trim(),
-      first_name: trimmedFirst || null,
-      last_name: trimmedLast || null,
+      // The create route refuses a null name part, so a blank one is left out;
+      // on edit null is what clears it.
+      first_name: trimmedFirst || (isEditing ? null : undefined),
+      last_name: trimmedLast || (isEditing ? null : undefined),
       // Omitted when blank: the create route takes null, the edit route
       // takes no key (a phone-only contact keeps no email).
       ...(email.trim() ? { email: email.trim() } : isEditing ? {} : { email: null }),
@@ -149,155 +154,99 @@ export default function ContactForm({ contact = null, onCancelHref = '/contacts'
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <Link href={onCancelHref} className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text">
-        <ArrowLeft size={16} /> {isEditing ? 'Back to contact' : 'Back to contacts'}
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <Link href={onCancelHref} className={`${TEXT_LINK} inline-flex min-h-[44px] items-center gap-1.5 text-sm md:min-h-0`}>
+        <ArrowLeft size={16} aria-hidden="true" /> {isEditing ? 'Back to contact' : 'Back to contacts'}
       </Link>
 
       {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3 inline-flex items-start gap-2">
-          <AlertCircle size={14} className="mt-0.5 shrink-0" /> {error}
+        <div role="alert" className="flex items-start gap-2 rounded-lg bg-tone-rose p-3 text-sm text-tone-rose-ink">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" /> {error}
         </div>
       )}
 
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5 space-y-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Identity</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-sm text-un1t-subtle mb-1">First name</label>
-            <input
-              type="text"
-              value={firstName}
-              onChange={e => setFirstName(e.target.value)}
-              maxLength={100}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-            />
-          </div>
-          <div>
-            <label className="block text-sm text-un1t-subtle mb-1">Last name</label>
-            <input
-              type="text"
-              value={lastName}
-              onChange={e => setLastName(e.target.value)}
-              maxLength={100}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-            />
-          </div>
+      <FormSection
+        title="Who they are"
+        hint="An email or a phone number is needed. Without an email the contact gets no email, and is not created in Glofox."
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field id="contact-first-name" label="First name">
+            {(p) => <input {...p} type="text" value={firstName} onChange={e => setFirstName(e.target.value)} maxLength={100} className={`${INPUT} w-full`} />}
+          </Field>
+          <Field id="contact-last-name" label="Last name">
+            {(p) => <input {...p} type="text" value={lastName} onChange={e => setLastName(e.target.value)} maxLength={100} className={`${INPUT} w-full`} />}
+          </Field>
+          <Field id="contact-email" label="Email">
+            {(p) => <input {...p} type="email" value={email} onChange={e => setEmail(e.target.value)} className={`${INPUT} w-full`} />}
+          </Field>
+          <Field id="contact-phone" label="Phone">
+            {(p) => <input {...p} type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="+353 87 123 4567" className={`${INPUT} w-full`} />}
+          </Field>
         </div>
-        <p className="text-xs text-un1t-subtle">An email or a phone number is needed. Without an email the contact gets no email, and is not created in Glofox.</p>
-        <div>
-          <label htmlFor="contact-email" className="block text-sm text-un1t-subtle mb-1">Email</label>
-          <input
-            id="contact-email"
-            type="email"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-          />
-        </div>
-        <div>
-          <label htmlFor="contact-phone" className="block text-sm text-un1t-subtle mb-1">Phone</label>
-          <input
-            id="contact-phone"
-            type="tel"
-            value={phone}
-            onChange={e => setPhone(e.target.value)}
-            placeholder="+353 87 123 4567"
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-          />
-        </div>
-      </div>
+      </FormSection>
 
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5 space-y-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Pipeline</h3>
-        <div>
-          <label className="block text-sm text-un1t-subtle mb-1">Lead source</label>
-          <select
-            value={leadSource}
-            onChange={e => setLeadSource(e.target.value)}
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-          >
-            <option value="">(none)</option>
-            {leadSourceOptions.map(s => (
-              <option key={s.value} value={s.value}>{s.label}</option>
-            ))}
-            {leadSource && !leadSourceOptions.some(s => s.value === leadSource) && (
-              <option value={leadSource}>{leadSource}</option>
-            )}
-          </select>
-          <p className="text-[11px] text-un1t-muted mt-2">
-            Pipeline stage is set automatically when you move the contact&apos;s deal on the kanban board.
-          </p>
-        </div>
-      </div>
+      <FormSection title="Pipeline">
+        <Field
+          id="contact-lead-source"
+          label="Lead source"
+          hint="Pipeline stage is set automatically when you move the contact's deal on the kanban board."
+        >
+          {(p) => (
+            <select {...p} value={leadSource} onChange={e => setLeadSource(e.target.value)} className={`${INPUT} w-full`}>
+              <option value="">(none)</option>
+              {leadSourceOptions.map(s => (
+                <option key={s.value} value={s.value}>{s.label}</option>
+              ))}
+              {leadSource && !leadSourceOptions.some(s => s.value === leadSource) && (
+                <option value={leadSource}>{leadSource}</option>
+              )}
+            </select>
+          )}
+        </Field>
+      </FormSection>
 
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5 space-y-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Misc</h3>
-        <div>
-          <label className="block text-sm text-un1t-subtle mb-1">Label</label>
-          <input
-            type="text"
-            value={label}
-            onChange={e => setLabel(e.target.value)}
-            maxLength={100}
-            placeholder="Free-form bucket — e.g. VIP, deposit-paid"
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-          />
-        </div>
-        <div>
-          <label className="block text-sm text-un1t-subtle mb-1">Glofox member ID</label>
-          <input
-            type="text"
-            value={glofoxId}
-            onChange={e => setGlofoxId(e.target.value)}
-            maxLength={100}
-            placeholder="GFX-…"
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-          />
-        </div>
+      <FormSection title="Other details">
+        <Field id="contact-label" label="Label">
+          {(p) => (
+            <input {...p} type="text" value={label} onChange={e => setLabel(e.target.value)} maxLength={100}
+              placeholder="Free-form bucket, e.g. VIP, deposit-paid" className={`${INPUT} w-full`} />
+          )}
+        </Field>
+        <Field id="contact-glofox-id" label="Glofox member ID">
+          {(p) => <input {...p} type="text" value={glofoxId} onChange={e => setGlofoxId(e.target.value)} maxLength={100} placeholder="GFX-…" className={`${INPUT} w-full`} />}
+        </Field>
         {isEditing && (
-          <div>
-            <label className="block text-sm text-un1t-subtle mb-1">Tags <span className="text-[11px] text-un1t-muted">(comma-separated)</span></label>
-            <input
-              type="text"
-              value={tagsCsv}
-              onChange={e => setTagsCsv(e.target.value)}
-              placeholder="vip, race_completed"
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-            />
-            <p className="text-[11px] text-un1t-muted mt-1">
-              Adding a tag here also fires any sequence with trigger=&quot;Tag Added&quot;.
-            </p>
-          </div>
+          <Field
+            id="contact-tags"
+            label="Tags (comma-separated)"
+            hint={'Adding a tag here also fires any sequence with trigger="Tag Added".'}
+          >
+            {(p) => <input {...p} type="text" value={tagsCsv} onChange={e => setTagsCsv(e.target.value)} placeholder="vip, race_completed" className={`${INPUT} w-full`} />}
+          </Field>
         )}
         {isEditing && (
           <div>
-            <label className="flex items-center gap-2 text-sm text-un1t-text">
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-un1t-text md:min-h-0">
               <input
                 type="checkbox"
                 checked={showOnLeaderboard}
                 onChange={e => setShowOnLeaderboard(e.target.checked)}
-                className="h-4 w-4 rounded border-un1t-border bg-un1t-bg"
+                className="h-5 w-5 shrink-0 accent-un1t-accent"
               />
               Show on studio leaderboard
             </label>
-            <p className="text-[11px] text-un1t-muted mt-1">
+            <p className="mt-1 text-sm text-un1t-subtle">
               On by default. Uncheck to hide this member from the in-studio TV
               leaderboard and challenge boards. Their heart-rate data still
               records and still counts toward their own points.
             </p>
           </div>
         )}
-      </div>
+      </FormSection>
 
-      <button
-        type="submit"
-        disabled={saving}
-        className="w-full inline-flex items-center justify-center gap-2 bg-un1t-text text-un1t-bg font-medium text-sm py-2.5 rounded-md hover:bg-un1t-accent disabled:opacity-50"
-      >
-        {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+      <Button type="submit" size="lg" icon={Save} loading={saving} className="w-full sm:w-auto">
         {saving ? 'Saving…' : isEditing ? 'Save changes' : 'Create contact'}
-      </button>
+      </Button>
     </form>
   )
 }

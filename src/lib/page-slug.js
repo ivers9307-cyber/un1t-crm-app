@@ -33,7 +33,7 @@ const ROUTE_SEGMENTS = [
   'marketing', 'members', 'money', 'oauth', 'offer-sales', 'offers', 'operations',
   'orders', 'pay-done', 'pay-link', 'pipeline', 'policies', 'portfolio',
   'preferences', 'present', 'presentations', 'privacy', 'pulse',
-  'reset-password', 'sales', 'schedule', 'settings', 'studio-login',
+  'reset-password', 'sales', 'schedule', 'settings', 'sitemap.xml', 'studio-login',
   'studio-management', 'team', 'technical', 'terms', 'tv',
   'tv-displays', 'unsubscribe', 'use-the-app', 'view-email', 'welcome',
 ]

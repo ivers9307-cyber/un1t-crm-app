@@ -25,10 +25,10 @@ describe('IntegrationHealthPanel', () => {
       <IntegrationHealthPanel rows={ROWS} overall="down" locationName="Stillorgan" locations={LOCS} selectedLocationId="loc-a" />,
     )
     expect(html).toContain('Scheduled jobs')
-    expect(html).toMatch(/bg-green-500\/10 text-green-700[^>]*>Healthy/)
-    expect(html).toMatch(/bg-amber-500\/10 text-amber-700[^>]*>Degraded/)
-    expect(html).toMatch(/bg-red-500\/10 text-red-700[^>]*>Down/)
-    expect(html).toMatch(/bg-slate-500\/10 text-slate-700[^>]*>Unknown/) // an unrecognised status degrades to Unknown
+    expect(html).toMatch(/bg-tone-mint [^>]*>Healthy/)
+    expect(html).toMatch(/bg-tone-apricot [^>]*>Degraded/)
+    expect(html).toMatch(/bg-tone-rose [^>]*>Down/)
+    expect(html).toMatch(/bg-tone-neutral [^>]*>Unknown/) // an unrecognised status degrades to Unknown
     expect(html.match(/Fix →/g)).toHaveLength(1)
     expect(html).toContain('href="/settings/integrations-hub?manage=whatsapp&amp;location=loc-a"')
     expect(html).toContain('· Stillorgan')
@@ -57,7 +57,7 @@ describe('IntegrationHealthPanel', () => {
   it('no rows reads "No integrations to report."', () => {
     const html = renderToStaticMarkup(<IntegrationHealthPanel rows={[]} overall="unknown" locations={[]} />)
     expect(html).toContain('No integrations to report.')
-    expect(html).toMatch(/bg-slate-500\/10 text-slate-700[^>]*>Unknown/)
+    expect(html).toMatch(/bg-tone-neutral [^>]*>Unknown/)
   })
 
   it('ago() buckets', () => {

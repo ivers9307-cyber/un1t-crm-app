@@ -161,36 +161,44 @@ describe('ScheduleTabs — active state (longest-match, incl. the reporting pseu
     mockPathname.mockReturnValue('/schedule')
     mockSearchParams.mockReturnValue(new URLSearchParams())
     render(<ScheduleTabs user={user({ role: 'manager' })} />)
-    expect(linkFor('Schedule').className).toContain('border-un1t-text')
-    expect(linkFor('Reporting').className).not.toContain('border-un1t-text')
+    expect(linkFor('Schedule').getAttribute('aria-current')).toBe('page')
+    expect(linkFor('Reporting').getAttribute('aria-current')).toBeNull()
   })
 
   it('marks Reporting active on /schedule?view=reporting, not Schedule', () => {
     mockPathname.mockReturnValue('/schedule')
     mockSearchParams.mockReturnValue(new URLSearchParams('view=reporting'))
     render(<ScheduleTabs user={user({ role: 'manager' })} />)
-    expect(linkFor('Reporting').className).toContain('border-un1t-text')
-    expect(linkFor('Schedule').className).not.toContain('border-un1t-text')
+    expect(linkFor('Reporting').getAttribute('aria-current')).toBe('page')
+    expect(linkFor('Schedule').getAttribute('aria-current')).toBeNull()
   })
 
   it('marks Invoices active while on /schedule/invoices', () => {
     mockPathname.mockReturnValue('/schedule/invoices')
     render(<ScheduleTabs user={user({ employment_type: 'contractor' })} />)
-    expect(linkFor('Invoices').className).toContain('border-un1t-text')
-    expect(linkFor('Schedule').className).not.toContain('border-un1t-text')
+    expect(linkFor('Invoices').getAttribute('aria-current')).toBe('page')
+    expect(linkFor('Schedule').getAttribute('aria-current')).toBeNull()
   })
 
   it('marks Availability active on /schedule/availability, not Schedule (AVAIL.1)', () => {
     mockPathname.mockReturnValue('/schedule/availability')
     render(<ScheduleTabs user={user()} />)
-    expect(linkFor('Availability').className).toContain('border-un1t-text')
-    expect(linkFor('Schedule').className).not.toContain('border-un1t-text')
+    expect(linkFor('Availability').getAttribute('aria-current')).toBe('page')
+    expect(linkFor('Schedule').getAttribute('aria-current')).toBeNull()
   })
 
   it('keeps a sibling active on a deep-linked child path (longest-match)', () => {
     mockPathname.mockReturnValue('/schedule/attendance/anything')
     render(<ScheduleTabs user={user({ perms: { attendance_reports: true } })} />)
-    expect(linkFor('Attendance').className).toContain('border-un1t-text')
+    expect(linkFor('Attendance').getAttribute('aria-current')).toBe('page')
+  })
+})
+
+describe('ScheduleTabs — a page that is no tab', () => {
+  it('lights nothing on /schedule/approvals (roster sign-off has no tab)', () => {
+    mockPathname.mockReturnValue('/schedule/approvals')
+    render(<ScheduleTabs user={user({ role: 'owner' })} />)
+    expect(screen.getAllByRole('link').filter((l) => l.getAttribute('aria-current'))).toHaveLength(0)
   })
 })
 

@@ -17,7 +17,7 @@
 // client, where RLS judged the PHONE Tasks / Pipeline keys and refused
 // people who hold web Tasks without them. /api/tasks is the API-key surface.
 
-import { useState, useMemo, useCallback, useEffect } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 import { todayStrIn, resolveZone } from '@shared/zoned-time'
 import { postActivityWrite } from '@/lib/activity-write-gate'
 import Link from 'next/link'
@@ -30,15 +30,17 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
-  Plus, Filter, LayoutList, LayoutGrid, X, Clock, User, AlertCircle,
-  Circle, CircleDashed, CheckCircle2, MinusCircle, Flag,
+  Plus, LayoutList, LayoutGrid, X, User, AlertCircle, ListChecks,
+  Circle, CircleDashed, CheckCircle2, MinusCircle,
 } from 'lucide-react'
+import { Button, EmptyState, Field, Modal, PageHeader, Tag, ToastProvider, useToast } from '@/components/ui'
+import { INPUT, chipClasses } from './field-classes'
 
 const STATUSES = [
-  { key: 'todo',        label: 'To do',       Icon: CircleDashed,  bg: 'bg-un1t-border/40' },
-  { key: 'in_progress', label: 'In progress', Icon: Circle,        bg: 'bg-blue-500/10' },
-  { key: 'done',        label: 'Done',        Icon: CheckCircle2,  bg: 'bg-emerald-500/10' },
-  { key: 'cancelled',   label: 'Cancelled',   Icon: MinusCircle,   bg: 'bg-un1t-border/40' },
+  { key: 'todo',        label: 'To do',       Icon: CircleDashed },
+  { key: 'in_progress', label: 'In progress', Icon: Circle },
+  { key: 'done',        label: 'Done',        Icon: CheckCircle2 },
+  { key: 'cancelled',   label: 'Cancelled',   Icon: MinusCircle },
 ]
 
 // C146 — with no sensors a card cannot be picked up, so a read-only board
@@ -46,10 +48,10 @@ const STATUSES = [
 const NO_SENSORS = []
 
 const PRIORITIES = [
-  { key: 'urgent', label: 'Urgent', cls: 'text-red-400' },
-  { key: 'high',   label: 'High',   cls: 'text-orange-400' },
-  { key: 'medium', label: 'Medium', cls: 'text-amber-300' },
-  { key: 'low',    label: 'Low',    cls: 'text-un1t-subtle' },
+  { key: 'urgent', label: 'Urgent', tone: 'rose' },
+  { key: 'high',   label: 'High',   tone: 'apricot' },
+  { key: 'medium', label: 'Medium', tone: 'neutral' },
+  { key: 'low',    label: 'Low',    tone: 'neutral' },
 ]
 
 // C146 TASKSNEEDCONTACTS.1 / C148 — `canWrite` is the page's
@@ -58,8 +60,13 @@ const PRIORITIES = [
 // page shows the list but offers no write. Defaults false: fail closed.
 // TZ.11a — `timezone`: the studio's (the page passes user.activeLocation.timezone);
 // a task is overdue once its due date is before the STUDIO's today.
-export default function TasksPage({ initialTasks, locationId, profiles, projectsSeed, canWrite = false, timezone = null }) {
+export default function TasksPage(props) {
+  return <ToastProvider><TasksScreen {...props} /></ToastProvider>
+}
+
+function TasksScreen({ initialTasks, locationId, profiles, projectsSeed, canWrite = false, timezone = null }) {
   const zone = resolveZone(timezone)
+  const toast = useToast()
   const [tasks, setTasks] = useState(initialTasks || [])
   const [view, setView] = useState('board')   // 'board' | 'list'
   const [createOpen, setCreateOpen] = useState(false)
@@ -112,9 +119,9 @@ export default function TasksPage({ initialTasks, locationId, profiles, projects
     if (!outcome.ok) {
       // Roll back to what was on screen before the optimistic move.
       if (before) setTasks(prev => prev.map(t => t.id === taskId ? before : t))
-      alert(outcome.message)
+      toast.error(outcome.message)
     }
-  }, [canWrite, tasks])
+  }, [canWrite, tasks, toast])
 
   const addTask = useCallback(async (payload) => {
     if (!canWrite) throw new Error('Tasks are read-only for you at this studio.')
@@ -148,34 +155,26 @@ export default function TasksPage({ initialTasks, locationId, profiles, projects
   }
 
   return (
-    <div className="p-6">
-      <div className="flex items-baseline justify-between mb-1 flex-wrap gap-2">
-        <h2 className="text-2xl font-bold">Tasks</h2>
-        <div className="flex items-center gap-2">
-          <ViewSwitcher value={view} onChange={setView} />
-          {canWrite && (
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="inline-flex items-center gap-1.5 text-sm bg-un1t-text text-un1t-bg font-medium px-3 py-1.5 rounded-md hover:bg-un1t-accent"
-            >
-              <Plus size={14} /> New task
-            </button>
-          )}
-        </div>
-      </div>
-      <p className="text-sm text-un1t-subtle mb-4">Manual follow-ups, calls, reminders, and project work.</p>
+    <div className="px-4 py-5 md:px-8">
+      <PageHeader
+        title="Tasks"
+        context="Manual follow-ups, calls, reminders, and project work."
+        action={canWrite && <Button icon={Plus} onClick={() => setCreateOpen(true)}>New task</Button>}
+      />
       {!canWrite && (
-        <p className="text-sm text-un1t-subtle bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 mb-4">
+        <p className="mb-4 rounded-lg bg-un1t-surface px-3 py-2 text-sm text-un1t-subtle">
           Read-only here: tasks need Contacts access at this studio.
         </p>
       )}
 
-      <FiltersBar filter={filter} setFilter={setFilter} profiles={profiles} projects={projects} />
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <FiltersBar filter={filter} setFilter={setFilter} profiles={profiles} projects={projects} />
+        <ViewSwitcher value={view} onChange={setView} />
+      </div>
 
       {view === 'board' ? (
-        <DndContext sensors={canWrite ? sensors : NO_SENSORS} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd}>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+        <DndContext id="tasks-board" sensors={canWrite ? sensors : NO_SENSORS} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd}>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
             {STATUSES.map(col => (
               <Column key={col.key} status={col} tasks={byStatus[col.key]} zone={zone} />
             ))}
@@ -188,21 +187,23 @@ export default function TasksPage({ initialTasks, locationId, profiles, projects
           </DragOverlay>
         </DndContext>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-6">
           {STATUSES.map(col => byStatus[col.key].length > 0 && (
-            <div key={col.key}>
-              <h3 className="text-xs uppercase tracking-wide text-un1t-subtle mb-2 flex items-center gap-2">
-                <col.Icon size={12} /> {col.label} <span className="text-un1t-muted">· {byStatus[col.key].length}</span>
-              </h3>
-              <div className="bg-un1t-surface border border-un1t-border rounded-lg divide-y divide-un1t-border">
-                {byStatus[col.key].map(t => <TaskListRow key={t.id} task={t} onStatus={canWrite ? updateStatus : null} />)}
+            <section key={col.key}>
+              <h2 className="mb-1 flex items-center gap-2 font-semibold text-un1t-text">
+                {col.label} <span className="text-sm font-normal text-un1t-subtle">{byStatus[col.key].length}</span>
+              </h2>
+              <div className="divide-y divide-un1t-border border-y border-un1t-border">
+                {byStatus[col.key].map(t => <TaskListRow key={t.id} task={t} zone={zone} onStatus={canWrite ? updateStatus : null} />)}
               </div>
-            </div>
+            </section>
           ))}
           {visibleTasks.length === 0 && (
-            <div className="bg-un1t-surface border border-un1t-border rounded-lg p-12 text-center text-sm text-un1t-muted">
-              No tasks match these filters. Click <span className="text-un1t-subtle">New task</span> to add one.
-            </div>
+            <EmptyState
+              icon={<ListChecks size={28} aria-hidden="true" />}
+              title="No tasks match these filters."
+              description={canWrite ? 'Click New task to add one.' : undefined}
+            />
           )}
         </div>
       )}
@@ -223,21 +224,13 @@ export default function TasksPage({ initialTasks, locationId, profiles, projects
 
 function ViewSwitcher({ value, onChange }) {
   return (
-    <div className="inline-flex border border-un1t-border rounded-md overflow-hidden">
+    <div className="flex gap-1.5" role="group" aria-label="How to show tasks">
       {[
         { key: 'board', Icon: LayoutGrid, label: 'Board' },
         { key: 'list',  Icon: LayoutList, label: 'List' },
       ].map(({ key, Icon, label }) => (
-        <button
-          key={key}
-          onClick={() => onChange(key)}
-          className={`inline-flex items-center gap-1.5 text-xs px-3 py-1.5 transition-colors ${
-            value === key
-              ? 'bg-un1t-border text-un1t-text'
-              : 'text-un1t-subtle hover:text-un1t-text hover:bg-un1t-border/30'
-          }`}
-        >
-          <Icon size={12} /> {label}
+        <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)} className={chipClasses(value === key)}>
+          <Icon size={16} aria-hidden="true" /> {label}
         </button>
       ))}
     </div>
@@ -246,9 +239,9 @@ function ViewSwitcher({ value, onChange }) {
 
 function FiltersBar({ filter, setFilter, profiles, projects }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 mb-4 text-xs">
-      <Filter size={12} className="text-un1t-subtle" />
+    <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
       <SelectFilter
+        label="Assignee"
         value={filter.assignee}
         onChange={v => setFilter(f => ({ ...f, assignee: v }))}
         options={[
@@ -258,6 +251,7 @@ function FiltersBar({ filter, setFilter, profiles, projects }) {
         ]}
       />
       <SelectFilter
+        label="Project"
         value={filter.project}
         onChange={v => setFilter(f => ({ ...f, project: v }))}
         options={[
@@ -267,6 +261,7 @@ function FiltersBar({ filter, setFilter, profiles, projects }) {
         ]}
       />
       <SelectFilter
+        label="Priority"
         value={filter.priority}
         onChange={v => setFilter(f => ({ ...f, priority: v }))}
         options={[
@@ -275,23 +270,21 @@ function FiltersBar({ filter, setFilter, profiles, projects }) {
         ]}
       />
       {(filter.assignee !== 'any' || filter.project !== 'any' || filter.priority !== 'any') && (
-        <button
-          onClick={() => setFilter({ assignee: 'any', project: 'any', priority: 'any' })}
-          className="inline-flex items-center gap-1 text-un1t-subtle hover:text-un1t-text"
-        >
-          <X size={12} /> Clear
-        </button>
+        <Button variant="ghost" size="sm" icon={X} onClick={() => setFilter({ assignee: 'any', project: 'any', priority: 'any' })}>
+          Clear
+        </Button>
       )}
     </div>
   )
 }
 
-function SelectFilter({ value, onChange, options }) {
+function SelectFilter({ label, value, onChange, options }) {
   return (
     <select
+      aria-label={label}
       value={value}
       onChange={e => onChange(e.target.value)}
-      className="bg-un1t-surface border border-un1t-border rounded-md px-2 py-1 text-xs text-un1t-text focus:outline-none focus:border-un1t-muted"
+      className={`${INPUT} min-w-0 max-w-full flex-1 md:flex-none`}
     >
       {options.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
     </select>
@@ -301,22 +294,22 @@ function SelectFilter({ value, onChange, options }) {
 function Column({ status, tasks, zone }) {
   const { setNodeRef, isOver } = useDroppableColumn(status.key)
   return (
-    <div
+    <section
       ref={setNodeRef}
-      className={`rounded-lg border border-un1t-border ${status.bg} ${isOver ? 'ring-2 ring-un1t-text/40' : ''} flex flex-col min-h-[200px]`}
+      className={`flex min-h-[96px] min-w-0 flex-col rounded-2xl bg-un1t-surface p-2.5 md:min-h-[260px] ${isOver ? 'ring-2 ring-un1t-accent' : ''}`}
     >
-      <div className="px-3 py-2 border-b border-un1t-border flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-xs uppercase tracking-wide text-un1t-subtle">
-          <status.Icon size={12} /> {status.label}
-        </div>
-        <span className="text-[10px] text-un1t-muted">{tasks.length}</span>
+      <div className="mb-2 flex items-center justify-between gap-2 px-1.5 py-1">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-un1t-text">
+          <status.Icon size={16} className="text-un1t-subtle" aria-hidden="true" /> {status.label}
+        </h2>
+        <span className="text-sm tabular-nums text-un1t-subtle">{tasks.length}</span>
       </div>
       <SortableContext items={tasks.map(t => t.id)} strategy={verticalListSortingStrategy}>
-        <div className="p-2 space-y-2 flex-1">
+        <div className="flex-1 space-y-2">
           {tasks.map(t => <SortableTaskCard key={t.id} task={t} zone={zone} />)}
         </div>
       </SortableContext>
-    </div>
+    </section>
   )
 }
 
@@ -339,67 +332,53 @@ function SortableTaskCard({ task, zone }) {
   )
 }
 
-function TaskCard({ task, dragging, zone }) {
+// Project, priority, due date, person and who has it: the same facts on a card
+// and on a list row.
+function TaskFacts({ task, zone }) {
   const isOverdue = task.due_date && task.status !== 'done' && task.status !== 'cancelled' && task.due_date < todayStrIn(zone)
+  const priority = PRIORITIES.find(p => p.key === task.priority)
+  const due = task.due_date && `${task.due_date}${task.due_time ? ` ${task.due_time.slice(0,5)}` : ''}`
   return (
-    <div className={`bg-un1t-bg border ${isOverdue ? 'border-red-500/30' : 'border-un1t-border'} rounded-md p-3 cursor-grab ${dragging ? 'shadow-lg' : ''}`}>
-      <p className="text-sm text-un1t-text">{task.subject}</p>
-      {task.note && <p className="text-xs text-un1t-muted mt-1 line-clamp-2">{task.note}</p>}
-      <div className="flex items-center gap-2 mt-2 flex-wrap text-[10px]">
-        {task.project && (
-          <span className="px-1.5 py-0.5 rounded bg-un1t-border/60 text-un1t-subtle">{task.project}</span>
-        )}
-        {task.priority && (
-          <span className={`inline-flex items-center gap-0.5 ${PRIORITIES.find(p => p.key === task.priority)?.cls || ''}`}>
-            <Flag size={9} />
-            {task.priority}
-          </span>
-        )}
-        {task.due_date && (
-          <span className={`inline-flex items-center gap-0.5 ${isOverdue ? 'text-red-400' : 'text-un1t-subtle'}`}>
-            <Clock size={9} /> {task.due_date}{task.due_time ? ` ${task.due_time.slice(0,5)}` : ''}
-          </span>
-        )}
-        {task.contacts && (
-          <Link href={`/contacts/${task.contacts.id}`} className="inline-flex items-center gap-0.5 text-un1t-subtle hover:text-un1t-text" onClick={e => e.stopPropagation()}>
-            <User size={9} /> {task.contacts.name}
-          </Link>
-        )}
-      </div>
-      {task.profiles && (
-        <p className="text-[10px] text-un1t-muted mt-1.5">@ {task.profiles.full_name}</p>
+    <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-un1t-subtle">
+      {due && (isOverdue ? <Tag tone="rose">Overdue, {due}</Tag> : <span>Due {due}</span>)}
+      {task.priority && <Tag tone={priority?.tone || 'neutral'}>{priority?.label || task.priority}</Tag>}
+      {task.project && <Tag>{task.project}</Tag>}
+      {task.contacts && (
+        <Link href={`/contacts/${task.contacts.id}`} className="relative max-md:after:absolute max-md:after:-inset-x-2 max-md:after:-inset-y-3 max-md:after:content-[''] inline-flex items-center gap-1 font-medium text-un1t-text hover:underline" onClick={e => e.stopPropagation()}>
+          <User size={14} aria-hidden="true" /> {task.contacts.name}
+        </Link>
       )}
+      {task.profiles && <span>{task.profiles.full_name}</span>}
     </div>
   )
 }
 
-function TaskListRow({ task, onStatus }) {
+function TaskCard({ task, dragging, zone }) {
   return (
-    <div className="flex items-start gap-3 p-3">
+    <div className={`cursor-grab rounded-xl border border-un1t-border bg-un1t-bg px-3.5 py-3 ${dragging ? 'shadow-lg' : ''}`}>
+      <p className="break-words font-semibold text-un1t-text">{task.subject}</p>
+      {task.note && <p className="mt-0.5 line-clamp-2 break-words text-sm text-un1t-subtle">{task.note}</p>}
+      <TaskFacts task={task} zone={zone} />
+    </div>
+  )
+}
+
+function TaskListRow({ task, zone, onStatus }) {
+  const done = task.status === 'done'
+  return (
+    <div className="flex items-start gap-1 py-2">
       <button
         type="button"
-        onClick={() => onStatus?.(task.id, task.status === 'done' ? 'todo' : 'done')}
+        onClick={() => onStatus?.(task.id, done ? 'todo' : 'done')}
         disabled={!onStatus}
-        className="mt-0.5 text-un1t-subtle hover:text-un1t-text disabled:cursor-default disabled:hover:text-un1t-subtle"
+        className="-ml-2.5 grid h-11 w-11 shrink-0 place-items-center rounded-lg text-un1t-subtle hover:text-un1t-text disabled:cursor-default disabled:hover:text-un1t-subtle"
         aria-label="Toggle done"
       >
-        {task.status === 'done' ? <CheckCircle2 size={16} /> : <Circle size={16} />}
+        {done ? <CheckCircle2 size={20} className="text-tone-mint-ink" /> : <Circle size={20} />}
       </button>
-      <div className="flex-1 min-w-0">
-        <p className={`text-sm ${task.status === 'done' ? 'line-through text-un1t-subtle' : 'text-un1t-text'}`}>{task.subject}</p>
-        <div className="flex items-center gap-2 mt-0.5 flex-wrap text-[11px] text-un1t-subtle">
-          {task.project && <span className="px-1.5 py-0.5 rounded bg-un1t-border/60">{task.project}</span>}
-          {task.priority && (
-            <span className={PRIORITIES.find(p => p.key === task.priority)?.cls || ''}>{task.priority}</span>
-          )}
-          {task.due_date && <span><Clock size={10} className="inline mr-1" />{task.due_date}</span>}
-          {task.contacts && (
-            <Link href={`/contacts/${task.contacts.id}`} className="hover:text-un1t-text">
-              <User size={10} className="inline mr-1" />{task.contacts.name}
-            </Link>
-          )}
-          {task.profiles && <span>@ {task.profiles.full_name}</span>}
-        </div>
+      <div className="min-w-0 flex-1 py-2">
+        <p className={`break-words font-semibold ${done ? 'text-un1t-subtle line-through' : 'text-un1t-text'}`}>{task.subject}</p>
+        <TaskFacts task={task} zone={zone} />
       </div>
     </div>
   )
@@ -441,121 +420,73 @@ function NewTaskModal({ onClose, onCreate, profiles, projects }) {
     }
   }
 
-  // Close on Esc.
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg w-full max-w-md p-5" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold">New task</h3>
-          <button onClick={onClose} className="text-un1t-subtle hover:text-un1t-text"><X size={16} /></button>
+    <Modal
+      open
+      onClose={onClose}
+      title="New task"
+      footer={(
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button onClick={submit} loading={saving} disabled={!subject.trim()}>{saving ? 'Saving…' : 'Create task'}</Button>
+        </>
+      )}
+    >
+      <div className="space-y-4">
+        <Field id="task-subject" label="Subject" required>
+          {(p) => (
+            <input {...p} autoFocus value={subject} onChange={e => setSubject(e.target.value)}
+              placeholder="e.g. Follow up with Sarah re: trial" className={`${INPUT} w-full`} />
+          )}
+        </Field>
+        <Field id="task-note" label="Notes">
+          {(p) => (
+            <textarea {...p} value={note} onChange={e => setNote(e.target.value)} rows={3}
+              placeholder="Optional context" className={`${INPUT} w-full`} />
+          )}
+        </Field>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field id="task-assignee" label="Assignee">
+            {(p) => (
+              <select {...p} value={assigneeId} onChange={e => setAssigneeId(e.target.value)} className={`${INPUT} w-full`}>
+                <option value="">Unassigned</option>
+                {(profiles || []).map(x => (
+                  <option key={x.id} value={x.id}>{x.full_name || x.email || x.id.slice(0, 8)}</option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field id="task-priority" label="Priority">
+            {(p) => (
+              <select {...p} value={priority} onChange={e => setPriority(e.target.value)} className={`${INPUT} w-full`}>
+                <option value="">None</option>
+                {PRIORITIES.map(x => <option key={x.key} value={x.key}>{x.label}</option>)}
+              </select>
+            )}
+          </Field>
+          <Field id="task-due-date" label="Due date">
+            {(p) => <input {...p} type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} className={`${INPUT} w-full`} />}
+          </Field>
+          <Field id="task-due-time" label="Due time">
+            {(p) => <input {...p} type="time" value={dueTime} onChange={e => setDueTime(e.target.value)} className={`${INPUT} w-full`} />}
+          </Field>
         </div>
-
-        <label className="block text-xs text-un1t-subtle mb-1">Subject *</label>
-        <input
-          autoFocus
-          value={subject}
-          onChange={e => setSubject(e.target.value)}
-          placeholder="e.g. Follow up with Sarah re: trial"
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted mb-3"
-        />
-
-        <label className="block text-xs text-un1t-subtle mb-1">Notes</label>
-        <textarea
-          value={note}
-          onChange={e => setNote(e.target.value)}
-          rows={3}
-          placeholder="Optional context"
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted mb-3"
-        />
-
-        <div className="grid grid-cols-2 gap-3 mb-3">
-          <div>
-            <label className="block text-xs text-un1t-subtle mb-1">Assignee</label>
-            <select
-              value={assigneeId}
-              onChange={e => setAssigneeId(e.target.value)}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-            >
-              <option value="">Unassigned</option>
-              {(profiles || []).map(p => (
-                <option key={p.id} value={p.id}>{p.full_name || p.email || p.id.slice(0, 8)}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs text-un1t-subtle mb-1">Priority</label>
-            <select
-              value={priority}
-              onChange={e => setPriority(e.target.value)}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-            >
-              <option value="">None</option>
-              {PRIORITIES.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
-            </select>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 mb-3">
-          <div>
-            <label className="block text-xs text-un1t-subtle mb-1">Due date</label>
-            <input
-              type="date"
-              value={dueDate}
-              onChange={e => setDueDate(e.target.value)}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-un1t-subtle mb-1">Due time</label>
-            <input
-              type="time"
-              value={dueTime}
-              onChange={e => setDueTime(e.target.value)}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-            />
-          </div>
-        </div>
-
-        <label className="block text-xs text-un1t-subtle mb-1">Project (free-text tag)</label>
-        <input
-          value={project}
-          onChange={e => setProject(e.target.value)}
-          placeholder="e.g. marketing, ops, product"
-          list="task-project-suggestions"
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted mb-3"
-        />
+        <Field id="task-project" label="Project (free-text tag)">
+          {(p) => (
+            <input {...p} value={project} onChange={e => setProject(e.target.value)} placeholder="e.g. marketing, ops, product"
+              list="task-project-suggestions" className={`${INPUT} w-full`} />
+          )}
+        </Field>
         <datalist id="task-project-suggestions">
-          {projects.map(p => <option key={p} value={p} />)}
+          {projects.map(x => <option key={x} value={x} />)}
         </datalist>
 
         {error && (
-          <p className="text-xs text-red-400 mb-2 flex items-center gap-1">
-            <AlertCircle size={12} /> {error}
+          <p role="alert" className="flex items-center gap-1.5 text-sm text-un1t-danger">
+            <AlertCircle size={16} className="shrink-0" aria-hidden="true" /> {error}
           </p>
         )}
-
-        <div className="flex justify-end gap-2 mt-3">
-          <button
-            onClick={onClose}
-            className="text-sm text-un1t-subtle hover:text-un1t-text px-3 py-1.5 rounded-md"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={submit}
-            disabled={saving || !subject.trim()}
-            className="text-sm bg-un1t-text text-un1t-bg font-medium px-4 py-1.5 rounded-md hover:bg-un1t-accent disabled:opacity-50"
-          >
-            {saving ? 'Saving…' : 'Create task'}
-          </button>
-        </div>
       </div>
-    </div>
+    </Modal>
   )
 }

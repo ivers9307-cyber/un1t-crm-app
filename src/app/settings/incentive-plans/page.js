@@ -11,6 +11,7 @@ import { loadNeedsYou } from '@/lib/incentive-needs-you'
 import { loadLockPanel } from '@/lib/incentive-lock-panel'
 import { logError } from '@/lib/log'
 import IncentivePlansAdmin from '@/components/incentives/IncentivePlansAdmin'
+import SettingsPage from '@/components/settings/SettingsPage'
 import NeedsYou from '@/components/incentives/NeedsYou'
 import LockPanel from '@/components/incentives/LockPanel'
 
@@ -60,13 +61,13 @@ export default async function IncentivePlansSettingsPage() {
   }
 
   return (
-    <div className="p-8 max-w-5xl">
-      <h2 className="text-2xl font-bold mb-1">Incentive plans</h2>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Give a staff member an incentive plan, change its terms from a date, or end it. Pay figures here are provisional.
-      </p>
-      <div className="mb-6"><NeedsYou items={needs} error={needsFailed} /></div>
-      <div className="mb-6">
+    <SettingsPage
+      wide
+      title="Incentive plans"
+      context="Give a staff member an incentive plan, change its terms from a date, or end it. Pay figures here are provisional."
+    >
+      <div className="space-y-8">
+        <NeedsYou items={needs} error={needsFailed} />
         <LockPanel
           organizationId={orgId}
           periods={lockPeriods}
@@ -75,8 +76,8 @@ export default async function IncentivePlansSettingsPage() {
           plans={rows.map((r) => ({ id: r.id, person_name: r.person_name }))}
           studios={studios}
         />
+        <IncentivePlansAdmin plans={rows} studios={studios} people={people} />
       </div>
-      <IncentivePlansAdmin plans={rows} studios={studios} people={people} />
-    </div>
+    </SettingsPage>
   )
 }

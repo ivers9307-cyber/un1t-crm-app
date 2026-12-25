@@ -25,7 +25,7 @@
 
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 
 const mockPathname = vi.fn(() => '/dashboard')
 vi.mock('next/navigation', () => ({
@@ -124,10 +124,13 @@ describe('Sidebar — active state', () => {
 // the separately deployed un1t-platform app was removed in RETIRE.2.
 describe('Sidebar — Platform links (FU-PLATFORM-LINK)', () => {
   const MASTER = { role: 'master', full_name: 'Test Master' }
+  // The link lives in the panel the person's name opens.
+  const openAccount = () => fireEvent.click(screen.getByRole('button', { name: /^Your account/ }))
 
   it('shows an internal "Platform console" link to /admin/tenants for a master', () => {
     mockPathname.mockReturnValue('/dashboard')
     render(<Sidebar user={MASTER} />)
+    openAccount()
     const link = screen.getByRole('link', { name: /Platform console/ })
     expect(link.getAttribute('href')).toBe('/admin/tenants')
     // Internal Link, not an external tab-opener.
@@ -137,6 +140,7 @@ describe('Sidebar — Platform links (FU-PLATFORM-LINK)', () => {
   it('no longer links to the old external platform app', () => {
     mockPathname.mockReturnValue('/dashboard')
     render(<Sidebar user={MASTER} />)
+    openAccount()
     expect(screen.queryByRole('link', { name: /Legacy platform/ })).toBeNull()
     expect(document.querySelector('a[href*="platform.un1tdublin.com"]')).toBeNull()
   })
@@ -144,11 +148,69 @@ describe('Sidebar — Platform links (FU-PLATFORM-LINK)', () => {
   it('renders neither Platform link for a non-master (owner)', () => {
     mockPathname.mockReturnValue('/dashboard')
     render(<Sidebar user={USER} />)
+    openAccount()
+    expect(screen.getByRole('link', { name: 'My account' }).getAttribute('href')).toBe('/account')
     expect(screen.queryByRole('link', { name: /Platform console/ })).toBeNull()
     expect(screen.queryByRole('link', { name: /Legacy platform/ })).toBeNull()
   })
 })
 
+describe('Sidebar — what the account panel offers', () => {
+  const offered = (user, props) => {
+    render(<Sidebar user={user} {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Your account/ }))
+    const names = ['My account', 'View as user', 'Event Host Portal', 'Platform console', 'Sign out']
+    return names.filter((n) => screen.queryByRole('link', { name: n }) || screen.queryByRole('button', { name: n }))
+  }
+
+  it('gives everyone their account and sign out, and nothing more', () => {
+    for (const role of ['owner', 'manager', 'head_coach', 'staff']) {
+      expect(offered({ role, full_name: 'Test Person' }), role).toEqual(['My account', 'Sign out'])
+      cleanup()
+    }
+  })
+
+  it('gives a master View as user and the Platform console', () => {
+    expect(offered({ role: 'master', full_name: 'Test Master' })).toEqual(['My account', 'View as user', 'Platform console', 'Sign out'])
+  })
+
+  it('keeps View as user, but not the console, while viewing as someone', () => {
+    const viewing = { role: 'staff', full_name: 'Test Person', impersonatingFrom: { masterName: 'Test Master' } }
+    expect(offered(viewing)).toEqual(['My account', 'View as user', 'Sign out'])
+  })
+
+  it('gives a linked host the host portal, whatever their role', () => {
+    expect(offered({ role: 'staff', full_name: 'Test Person' }, { isLinkedHost: true })).toEqual(['My account', 'Event Host Portal', 'Sign out'])
+  })
+
+  it('closes on Escape and puts focus back on the name', () => {
+    offered({ role: 'staff', full_name: 'Test Person' })
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Your account/ }))
+  })
+})
+
+describe('Sidebar — one flat list', () => {
+  it('has no heading over a single link: every section holds one today', () => {
+    render(<Sidebar user={{ role: 'master', full_name: 'Test Master', isMaster: true }} />)
+    const nav = screen.getByRole('navigation', { name: 'Main menu' })
+    expect(nav.querySelectorAll('p')).toHaveLength(0)
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual([
+      'Account home', 'Dashboard', 'Approvals', 'Briefs', 'Messages', 'Sales', 'Members',
+      'Money', 'Marketing', 'Team', 'Operations', 'Car Processing', 'Settings',
+    ])
+  })
+
+  it('says when a link in it was pressed, so a phone can close the menu', () => {
+    const onNavigate = vi.fn()
+    render(<Sidebar user={USER} onNavigate={onNavigate} />)
+    const link = screen.getByRole('link', { name: 'Sales' })
+    link.addEventListener('click', (e) => e.preventDefault())
+    fireEvent.click(link)
+    expect(onNavigate).toHaveBeenCalledTimes(1)
+  })
+})
 
 // ── MAIL-BADGE.1 / NAV-BADGE.1 — the per-row outstanding-items badges ───
 // Two rows can badge at once now, so every assertion here scopes to a row

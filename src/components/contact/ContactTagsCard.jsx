@@ -12,8 +12,10 @@
 //     each with a title saying where it came from. The page passes only named
 //     fields (tag, addedAt, description), never the rows.
 import { useState } from 'react'
-import { Tag, X, Plus } from 'lucide-react'
+import { X } from 'lucide-react'
+import { Button, Card, tagClasses } from '@/components/ui'
 import { normaliseManualTag, manualTagProblem, applyManualTagChange } from '@/lib/contact-manual-tags'
+import { FIELD, TOUCH } from './profile-ui'
 
 const AUTO_TITLE = 'Set automatically by the CRM from what this person has done (bookings, payments, sign-ups). It cannot be edited here.'
 
@@ -66,38 +68,36 @@ export default function ContactTagsCard({ contactId, initialTags = [], machineTa
   const hasAny = tags.length > 0 || machineTags.length > 0
 
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-3" data-testid="contact-tags-card">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle flex items-center gap-1.5">
-        <Tag size={12} /> Tags
-      </h3>
+    <Card title="Tags" data-testid="contact-tags-card">
+      <div className="space-y-4">
 
-      {!hasAny && !canEdit && <p className="text-sm text-un1t-muted">No tags</p>}
+      {!hasAny && !canEdit && <p className="text-sm text-un1t-subtle">No tags</p>}
 
       {(tags.length > 0 || canEdit) && (
         <div>
-          <p className="text-[11px] text-un1t-muted mb-1.5">Added by staff</p>
+          <p className="mb-1.5 text-sm text-un1t-subtle">Added by staff</p>
           <ul className="flex flex-wrap gap-1.5" aria-label="Manual tags">
-            {tags.length === 0 && <li className="text-sm text-un1t-muted">None yet</li>}
+            {tags.length === 0 && <li className="text-sm text-un1t-subtle">None yet</li>}
             {tags.map((t) => (
-              <li key={t} className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-700">
-                <span>{t}</span>
+              <li key={t} className={tagClasses({ className: 'max-w-full max-md:min-h-[36px]' })}>
+                <span className="truncate">{t}</span>
                 {canEdit && (
                   <button
                     type="button"
                     onClick={() => remove(t)}
                     disabled={saving}
-                    className="hover:text-un1t-text disabled:opacity-50"
+                    className="-mr-1.5 grid h-6 w-6 shrink-0 place-items-center rounded hover:bg-un1t-control-hover hover:text-un1t-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent disabled:opacity-50 max-md:h-9 max-md:w-9"
                     aria-label={`Remove tag ${t}`}
                     title="Remove tag"
                   >
-                    <X size={11} />
+                    <X size={14} aria-hidden="true" />
                   </button>
                 )}
               </li>
             ))}
           </ul>
           {canEdit && (
-            <form onSubmit={add} className="flex items-center gap-1.5 mt-2">
+            <form onSubmit={add} className="mt-3 flex items-center gap-2">
               <label htmlFor={`add-tag-${contactId}`} className="sr-only">Add tag</label>
               <input
                 id={`add-tag-${contactId}`}
@@ -106,15 +106,11 @@ export default function ContactTagsCard({ contactId, initialTags = [], machineTa
                 placeholder="Add tag"
                 maxLength={64}
                 disabled={saving}
-                className="flex-1 min-w-0 text-sm px-2 py-1 rounded-md border border-un1t-border bg-un1t-bg text-un1t-text placeholder:text-un1t-muted"
+                className={FIELD}
               />
-              <button
-                type="submit"
-                disabled={saving || !draft.trim()}
-                className="text-xs px-2 py-1 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text disabled:opacity-50 flex items-center gap-1"
-              >
-                <Plus size={12} /> Add
-              </button>
+              <Button type="submit" variant="secondary" disabled={saving || !draft.trim()} className={TOUCH}>
+                Add
+              </Button>
             </form>
           )}
         </div>
@@ -122,12 +118,12 @@ export default function ContactTagsCard({ contactId, initialTags = [], machineTa
 
       {machineTags.length > 0 && (
         <div>
-          <p className="text-[11px] text-un1t-muted mb-1.5" title={AUTO_TITLE}>Set automatically</p>
+          <p className="mb-1.5 text-sm text-un1t-subtle" title={AUTO_TITLE}>Set automatically</p>
           <ul className="flex flex-wrap gap-1.5" aria-label="Automatic tags">
             {machineTags.map((m) => (
               <li
                 key={m.tag}
-                className="text-xs px-2 py-0.5 rounded-full border border-dashed border-un1t-border text-un1t-subtle"
+                className="max-w-full break-words rounded-[7px] border border-dashed border-un1t-border px-2 py-0.5 text-sm text-un1t-subtle"
                 title={m.description ? `${m.description} Set automatically; not editable here.` : AUTO_TITLE}
               >
                 {m.tag}
@@ -137,7 +133,8 @@ export default function ContactTagsCard({ contactId, initialTags = [], machineTa
         </div>
       )}
 
-      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
-    </div>
+      {error && <p role="alert" className="text-sm text-un1t-danger">{error}</p>}
+      </div>
+    </Card>
   )
 }

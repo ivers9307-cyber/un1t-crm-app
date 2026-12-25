@@ -3,6 +3,7 @@ import { getCurrentUser, assertLocationAccess } from '@/lib/auth'
 import { hasPermissionAtAnyLocation, hasPermissionForLocation } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import { getCachedGbpToEur } from '@/lib/fx'
+import { zoneOfLocation } from '@/lib/location-time'
 import CarDetail from '@/components/cars/CarDetail'
 
 export const dynamic = 'force-dynamic'
@@ -35,7 +36,7 @@ export default async function CarDetailPage(props) {
     { data: locationFeatures },
     { count: activeBcaCount },
   ] = await Promise.all([
-    db.from('locations').select('features').eq('id', car.location_id).single(),
+    db.from('locations').select('features, timezone').eq('id', car.location_id).single(),
     db.from('car_bca_submissions')
       .select('id', { count: 'exact', head: true })
       .eq('car_id', car.id)
@@ -52,6 +53,7 @@ export default async function CarDetailPage(props) {
       fxFetchedAt={fx?.fetched_at ?? null}
       bcaEnabled={bcaEnabled}
       hasActiveBcaSubmission={hasActiveBcaSubmission}
+      zone={zoneOfLocation(locationFeatures)}
     />
   )
 }

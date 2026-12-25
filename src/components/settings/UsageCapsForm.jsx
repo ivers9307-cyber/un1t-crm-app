@@ -7,6 +7,10 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Button, Card, Field } from '@/components/ui'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
+import { ACTIONS, Done, FULL, Note } from './host/parts'
 
 export default function UsageCapsForm({ organizationId, canEdit, initialAiCapCents, initialEmailCapSends, initialOpsEmails, initialVoice = null, initialVoiceReplies = null }) {
   const router = useRouter()
@@ -28,7 +32,7 @@ export default function UsageCapsForm({ organizationId, canEdit, initialAiCapCen
 
   if (!canEdit) {
     return (
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4 text-sm text-un1t-subtle">
+      <Card className="text-sm text-un1t-subtle">
         Hard caps are set by an owner. Current: AI{' '}
         {initialAiCapCents != null ? `$${(initialAiCapCents / 100).toFixed(2)}/mo` : 'no cap'} · Email{' '}
         {initialEmailCapSends != null ? `${initialEmailCapSends.toLocaleString()} sends/mo` : 'no cap'}.
@@ -37,12 +41,13 @@ export default function UsageCapsForm({ organizationId, canEdit, initialAiCapCen
             {' '}Voice notes: {initialVoice.enabled ? 'on' : 'off'}, {initialVoice.capMinutes != null ? `${initialVoice.capMinutes} minutes/mo` : 'no limit'}, {voiceUsed} used.
           </>
         )}
-      </div>
+      </Card>
     )
   }
 
   async function save(e) {
     e.preventDefault()
+    if (saving) return
     setSaving(true)
     setError(null)
     setSaved(false)
@@ -93,7 +98,7 @@ export default function UsageCapsForm({ organizationId, canEdit, initialAiCapCen
       })
       json = await res.json()
     } catch {
-      json = { success: false, error: 'Network error saving caps. Try again.' }
+      json = { success: false, error: 'No answer came back, so it is not known whether the caps were saved. Reload the page to check, or save again.' }
     }
     if (!json.success) {
       setError(json.error || 'Failed to save caps.')
@@ -105,145 +110,80 @@ export default function UsageCapsForm({ organizationId, canEdit, initialAiCapCen
     router.refresh()
   }
 
+  const number = { type: 'number', min: '1', step: '1', className: FULL }
   return (
-    <form onSubmit={save} className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-      <div className="text-sm font-medium mb-1">Hard caps</div>
-      <p className="text-xs text-un1t-subtle mb-4 max-w-xl">
-        Optional monthly brakes. Blank = no cap. At the AI cap, Mia pauses with a human handoff.
-        At the email cap, new campaigns are refused (sequences and reminders keep working).
-        Managers get one heads-up at 80% of each cap.
-      </p>
-
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3 mb-3">
-          {error}
+    <form onSubmit={save} className="space-y-4">
+      <FormSection
+        title="Hard caps"
+        hint="Optional monthly brakes. Blank = no cap. At the AI cap, Mia pauses with a human handoff. At the email cap, new campaigns are refused (sequences and reminders keep working). Managers get one heads-up at 80% of each cap."
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field id="ai-hard-cap" label="AI hard cap ($ per month, est.)">
+            {(p) => <input {...p} {...number} min="0.01" step="0.01" value={aiCap} onChange={(e) => setAiCap(e.target.value)} placeholder="No cap" />}
+          </Field>
+          <Field id="email-hard-cap" label="Email hard cap (sends per month)">
+            {(p) => <input {...p} {...number} value={emailCap} onChange={(e) => setEmailCap(e.target.value)} placeholder="No cap" />}
+          </Field>
         </div>
-      )}
-      {saved && !error && (
-        <div className="bg-green-500/10 border border-green-500/30 text-green-700 text-sm rounded-lg p-3 mb-3">
-          Caps saved.
-        </div>
-      )}
+        <Field
+          id="ops-alert-emails"
+          label="Ops alert emails"
+          hint="Where cap warnings and sync-stale alerts go, comma-separated. Blank = platform admin only."
+        >
+          {(p) => <input {...p} value={opsEmails} onChange={(e) => setOpsEmails(e.target.value)} placeholder="ops@yourgym.ie, owner@yourgym.ie" className={FULL} />}
+        </Field>
+      </FormSection>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4 max-w-xl">
-        <label className="block text-sm">
-          <span className="text-un1t-text">AI hard cap ($ per month, est.)</span>
-          <input
-            type="number"
-            min="0.01"
-            step="0.01"
-            value={aiCap}
-            onChange={(e) => setAiCap(e.target.value)}
-            placeholder="No cap"
-            className="mt-1 w-full bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="text-un1t-text">Email hard cap (sends per month)</span>
-          <input
-            type="number"
-            min="1"
-            step="1"
-            value={emailCap}
-            onChange={(e) => setEmailCap(e.target.value)}
-            placeholder="No cap"
-            className="mt-1 w-full bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm"
-          />
-        </label>
-      </div>
-
-      <label className="block text-sm mb-4 max-w-xl">
-        <span className="text-un1t-text">Ops alert emails</span>
-        <input
-          value={opsEmails}
-          onChange={(e) => setOpsEmails(e.target.value)}
-          placeholder="ops@yourgym.ie, owner@yourgym.ie"
-          className="mt-1 w-full bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm"
-        />
-        <span className="text-xs text-un1t-subtle">
-          Where cap warnings and sync-stale alerts go, comma-separated. Blank = platform admin only.
-        </span>
-      </label>
-
-      <fieldset className="mb-4 max-w-xl border-t border-un1t-border pt-4">
-        <legend className="text-sm font-medium">Voice notes</legend>
-        <label htmlFor="voice-transcription-enabled" className="flex items-center gap-2 text-sm mt-2">
+      <FormSection title="Voice notes">
+        <label htmlFor="voice-transcription-enabled" className="flex min-h-[44px] items-center gap-3 text-sm text-un1t-text md:min-h-0">
           <input
             id="voice-transcription-enabled"
             type="checkbox"
             checked={voiceOn}
             onChange={(e) => setVoiceOn(e.target.checked)}
+            className="h-5 w-5 accent-un1t-accent"
           />
-          <span className="text-un1t-text">Transcribe WhatsApp voice notes</span>
+          Transcribe WhatsApp voice notes
         </label>
-        <label htmlFor="voice-transcription-cap" className="block text-sm mt-3 sm:w-1/2">
-          <span className="text-un1t-text">Monthly limit (minutes)</span>
-          <input
-            id="voice-transcription-cap"
-            type="number"
-            min="1"
-            step="1"
-            value={voiceCap}
-            onChange={(e) => setVoiceCap(e.target.value)}
-            placeholder="No limit"
-            className="mt-1 w-full bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm"
-          />
-        </label>
-        <p className="text-xs text-un1t-subtle mt-2">{voiceUsed} minutes used this month</p>
-        <p className="text-xs text-un1t-subtle mt-1">Voice notes are sent to ElevenLabs to be transcribed.</p>
-      </fieldset>
+        <Field id="voice-transcription-cap" label="Monthly limit (minutes)" className="sm:w-1/2">
+          {(p) => <input {...p} {...number} value={voiceCap} onChange={(e) => setVoiceCap(e.target.value)} placeholder="No limit" />}
+        </Field>
+        <Note>{voiceUsed} minutes used this month</Note>
+        <Note>Voice notes are sent to ElevenLabs to be transcribed.</Note>
+      </FormSection>
 
-      <fieldset className="mb-4 max-w-xl border-t border-un1t-border pt-4">
-        <legend className="text-sm font-medium">Voice replies</legend>
-        <p className="text-xs text-un1t-subtle mt-1">When a customer sends a voice note, Mia replies with one. Studios pick her voices on the customer agent page.</p>
-        <label htmlFor="voice-reply-mode" className="block text-sm mt-3 sm:w-1/2">
-          <span className="text-un1t-text">Voice replies</span>
-          <select
-            id="voice-reply-mode"
-            value={replyMode}
-            onChange={(e) => setReplyMode(e.target.value)}
-            className="mt-1 w-full bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm"
-          >
-            <option value="off">Off</option>
-            <option value="test">Test numbers only</option>
-            <option value="on">On</option>
-          </select>
-        </label>
-        <label htmlFor="voice-reply-phones" className="block text-sm mt-3">
-          <span className="text-un1t-text">Test numbers</span>
-          <input
-            id="voice-reply-phones"
-            value={replyPhones}
-            onChange={(e) => setReplyPhones(e.target.value)}
-            placeholder="+353 87 123 4567"
-            className="mt-1 w-full bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm"
-          />
-        </label>
-        <p className="text-xs text-un1t-subtle">Comma-separated. Only these numbers get voice replies while the setting is &ldquo;Test numbers only&rdquo;.</p>
-        <label htmlFor="voice-reply-cap" className="block text-sm mt-3 sm:w-1/2">
-          <span className="text-un1t-text">Monthly limit (voice replies)</span>
-          <input
-            id="voice-reply-cap"
-            type="number"
-            min="1"
-            step="1"
-            value={replyCap}
-            onChange={(e) => setReplyCap(e.target.value)}
-            placeholder="No limit"
-            className="mt-1 w-full bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm"
-          />
-        </label>
-        <p className="text-xs text-un1t-subtle mt-2">{repliesUsed} voice replies this month</p>
-        <p className="text-xs text-un1t-subtle mt-1">Mia&rsquo;s written reply is sent to ElevenLabs to be turned into speech.</p>
-      </fieldset>
-
-      <button
-        type="submit"
-        disabled={saving}
-        className="bg-un1t-text text-un1t-bg text-sm font-medium rounded-lg px-4 py-2 disabled:opacity-50"
+      <FormSection
+        title="Mia’s voice replies"
+        hint="When a customer sends a voice note, Mia replies with one. Studios pick her voices on the customer agent page."
       >
-        {saving ? 'Saving…' : 'Save caps'}
-      </button>
+        <Field id="voice-reply-mode" label="Voice replies" className="sm:w-1/2">
+          {(p) => (
+            <select {...p} value={replyMode} onChange={(e) => setReplyMode(e.target.value)} className={FULL}>
+              <option value="off">Off</option>
+              <option value="test">Test numbers only</option>
+              <option value="on">On</option>
+            </select>
+          )}
+        </Field>
+        <Field
+          id="voice-reply-phones"
+          label="Test numbers"
+          hint="Comma-separated. Only these numbers get voice replies while the setting is “Test numbers only”."
+        >
+          {(p) => <input {...p} value={replyPhones} onChange={(e) => setReplyPhones(e.target.value)} placeholder="+353 87 123 4567" className={FULL} />}
+        </Field>
+        <Field id="voice-reply-cap" label="Monthly limit (voice replies)" className="sm:w-1/2">
+          {(p) => <input {...p} {...number} value={replyCap} onChange={(e) => setReplyCap(e.target.value)} placeholder="No limit" />}
+        </Field>
+        <Note>{repliesUsed} voice replies this month</Note>
+        <Note>Mia&rsquo;s written reply is sent to ElevenLabs to be turned into speech.</Note>
+      </FormSection>
+
+      {error && <NoteStrip>{error}</NoteStrip>}
+      <div className={ACTIONS}>
+        <Button type="submit" loading={saving}>{saving ? 'Saving…' : 'Save caps'}</Button>
+        {saved && !error && <Done>Caps saved.</Done>}
+      </div>
     </form>
   )
 }

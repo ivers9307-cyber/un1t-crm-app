@@ -1,6 +1,7 @@
 import { getCurrentUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { MANAGER_ROLES } from '@/lib/schemas'
+import { PAGE } from '@/components/settings/SettingsPage'
 import CorpPromosCard from '@/components/settings/CorpPromosCard'
 
 export const dynamic = 'force-dynamic'
@@ -14,11 +15,7 @@ export default async function PromosSettingsPage() {
   if (!locationId) redirect('/settings')
 
   return (
-    <div className="p-8 max-w-3xl">
-      <h2 className="text-2xl font-bold mb-1">Promos</h2>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Corporate and partner promos: free classes with a claim link. The words visitors read live on the promo block of the studio&apos;s landing page.
-      </p>
+    <div className={`${PAGE} max-w-[824px]`}>
       <CorpPromosCard locationId={locationId} />
     </div>
   )

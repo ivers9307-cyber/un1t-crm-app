@@ -31,7 +31,10 @@
 //   onChanged: () => void — caller refetches the board after save
 
 import { useEffect, useState } from 'react'
-import { Loader2, X as XIcon, Trash2, Plus, AlertCircle, Save } from 'lucide-react'
+import { Trash2, Plus } from 'lucide-react'
+import { Button, Modal } from '@/components/ui'
+import NoteStrip from './NoteStrip'
+import { INPUT, TEXT_LINK } from './field-classes'
 
 // Convert ISO timestamp to the local datetime-local input format
 // (YYYY-MM-DDTHH:MM:SS, no zone). Empty string for null.
@@ -155,151 +158,81 @@ export default function RaceAdjustModal({ open, registration, teamName, onClose,
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div
-        className="bg-un1t-surface border border-un1t-border rounded-lg max-w-lg w-full max-h-[90vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-un1t-border">
+    <Modal open onClose={onClose} title={teamName ? `Adjust ${teamName}` : 'Adjust this team'} size="md">
+      <div className="space-y-6">
+        {error && <NoteStrip>{error}</NoteStrip>}
+
+        <section className="space-y-4">
+          <h3 className="text-base font-semibold text-un1t-text">Times</h3>
           <div>
-            <div className="text-[10px] uppercase tracking-wider text-un1t-subtle">Adjust race data</div>
-            <div className="text-base font-semibold text-un1t-text">{teamName}</div>
+            <label htmlFor="race-started-at" className="mb-1 block text-sm font-medium text-un1t-text">Race started at</label>
+            <input id="race-started-at" type="datetime-local" step="1" value={startInput} onChange={(e) => setStartInput(e.target.value)} className={`${INPUT} w-full`} />
+            <p className="mt-1 text-sm text-un1t-subtle">Leave empty to clear it, the same as Reset.</p>
           </div>
-          <button onClick={onClose} className="text-un1t-subtle hover:text-un1t-text p-1">
-            <XIcon size={18} />
-          </button>
-        </div>
-
-        {error && (
-          <div className="mx-5 mt-3 bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md px-3 py-2 inline-flex items-start gap-2">
-            <AlertCircle size={12} className="mt-0.5 shrink-0" /> {error}
-          </div>
-        )}
-
-        {/* Times */}
-        <section className="px-5 py-4 space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Times</h3>
-
           <div>
-            <label className="block text-[11px] text-un1t-subtle mb-1">Race started at</label>
-            <input
-              type="datetime-local"
-              step="1"
-              value={startInput}
-              onChange={(e) => setStartInput(e.target.value)}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-            />
-            <p className="text-[10px] text-un1t-muted mt-1">Empty = clear (equivalent to Reset).</p>
-          </div>
-
-          <div>
-            <label className="block text-[11px] text-un1t-subtle mb-1 flex items-center justify-between">
-              <span>Race finished at</span>
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3">
+              <label htmlFor="race-finished-at" className="text-sm font-medium text-un1t-text">Race finished at</label>
               {canUnFinish && (
                 <button
                   type="button"
                   onClick={clearFinish}
-                  className="text-[10px] text-blue-400 hover:text-blue-300"
-                  title="Un-finish — put this team back into On Course"
+                  className={`${TEXT_LINK} min-h-[44px] text-sm`}
+                  title="Un-finish: put this team back on course"
                 >
                   Clear (un-finish)
                 </button>
               )}
-            </label>
-            <input
-              type="datetime-local"
-              step="1"
-              value={finishInput}
-              onChange={(e) => setFinishInput(e.target.value)}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-            />
-            <p className="text-[10px] text-un1t-muted mt-1">Empty + start kept = un-finish (team returns to On Course).</p>
+            </div>
+            <input id="race-finished-at" type="datetime-local" step="1" value={finishInput} onChange={(e) => setFinishInput(e.target.value)} className={`${INPUT} w-full`} />
+            <p className="mt-1 text-sm text-un1t-subtle">Leave empty and keep the start to put the team back on course.</p>
           </div>
-
-          <button
-            type="button"
-            onClick={handleSaveTimes}
-            disabled={savingTimes}
-            className="w-full inline-flex items-center justify-center gap-2 bg-un1t-text hover:bg-un1t-accent text-un1t-bg font-semibold text-sm py-2 rounded-md disabled:opacity-50"
-          >
-            {savingTimes ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-            {savingTimes ? 'Saving…' : 'Save times'}
-          </button>
+          <Button className="w-full max-md:h-11" onClick={handleSaveTimes} loading={savingTimes}>{savingTimes ? 'Saving…' : 'Save times'}</Button>
         </section>
 
-        <div className="border-t border-un1t-border" />
-
-        {/* Penalties */}
-        <section className="px-5 py-4 space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Penalties</h3>
-
+        <section className="space-y-3 border-t border-un1t-border pt-5">
+          <h3 className="text-base font-semibold text-un1t-text">Penalties</h3>
           {penalties.length === 0 ? (
-            <p className="text-[11px] text-un1t-muted">No penalties applied.</p>
+            <p className="text-sm text-un1t-subtle">No penalties applied.</p>
           ) : (
-            <ul className="space-y-1.5">
-              {penalties.map((p) => {
-                const sign = p.seconds > 0 ? '+' : ''
-                const tone = p.seconds > 0 ? 'text-amber-700' : 'text-emerald-700'
-                return (
-                  <li key={p.id} className="flex items-center gap-2 text-sm bg-un1t-bg border border-un1t-border rounded-md px-3 py-2">
-                    <span className={`font-mono font-semibold tabular-nums ${tone} min-w-[55px]`}>
-                      {sign}{p.seconds}s
-                    </span>
-                    <span className="flex-1 text-un1t-subtle text-xs truncate" title={p.reason}>{p.reason}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleDeletePenalty(p.id)}
-                      disabled={deletingId === p.id}
-                      className="text-un1t-subtle hover:text-red-500 disabled:opacity-40 p-1"
-                      title="Remove penalty"
-                    >
-                      {deletingId === p.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
-                    </button>
-                  </li>
-                )
-              })}
+            <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+              {penalties.map((p) => (
+                <li key={p.id} className="flex items-center gap-3 py-1 text-sm">
+                  <span className={`min-w-[55px] font-semibold tabular-nums ${p.seconds > 0 ? 'text-tone-apricot-ink' : 'text-tone-mint-ink'}`}>
+                    {p.seconds > 0 ? '+' : ''}{p.seconds}s
+                  </span>
+                  <span className="min-w-0 flex-1 break-words text-un1t-text">{p.reason}</span>
+                  <Button variant="ghost" size="icon" icon={Trash2} className="!h-11 !w-11 shrink-0" onClick={() => handleDeletePenalty(p.id)} loading={deletingId === p.id} title="Remove penalty" aria-label={`Remove penalty: ${p.reason}`} />
+                </li>
+              ))}
             </ul>
           )}
-
-          <div className="grid grid-cols-[100px_1fr_auto] gap-2 items-start">
+          <div className="grid gap-2 sm:grid-cols-[100px_1fr_auto]">
             <input
               type="number"
               step="1"
               min="-7200"
               max="7200"
               placeholder="+30"
+              aria-label="Seconds"
               value={penaltySeconds}
               onChange={(e) => setPenaltySeconds(e.target.value)}
-              title="Seconds — positive = penalty, negative = credit"
-              className="bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text tabular-nums"
+              title="Seconds: positive is a penalty, negative is a credit"
+              className={`${INPUT} tabular-nums`}
             />
             <input
               type="text"
               placeholder="Reason (e.g. missed 5 reps)"
+              aria-label="Reason"
               value={penaltyReason}
               onChange={(e) => setPenaltyReason(e.target.value)}
               maxLength={500}
-              className="bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
+              className={INPUT}
             />
-            <button
-              type="button"
-              onClick={handleAddPenalty}
-              disabled={addingPen}
-              className="bg-un1t-text hover:bg-un1t-accent text-un1t-bg font-semibold text-sm px-3 py-2 rounded-md disabled:opacity-50 inline-flex items-center gap-1"
-            >
-              {addingPen ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
-              Add
-            </button>
+            <Button variant="secondary" icon={Plus} className="max-md:h-11" onClick={handleAddPenalty} loading={addingPen}>Add</Button>
           </div>
-          <p className="text-[10px] text-un1t-muted">Positive seconds add to elapsed time (penalty); negative subtract (credit). Reason is required.</p>
+          <p className="text-sm text-un1t-subtle">Positive seconds add to the time (a penalty); negative seconds take away (a credit). A reason is required.</p>
         </section>
       </div>
-    </div>
+    </Modal>
   )
 }

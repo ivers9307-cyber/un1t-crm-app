@@ -26,6 +26,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { Search, X, UserPlus, AlertTriangle } from 'lucide-react'
+import { Button } from '@/components/ui'
 
 const MIN_QUERY = 2
 const DEBOUNCE_MS = 200
@@ -101,8 +102,8 @@ export default function XeroContactPicker({ locationId, value, onChange, label =
       } catch (e) {
         setError(
           e?.name === 'AbortError'
-            ? 'Search timed out — check your connection and try again.'
-            : (e?.message || 'Network error')
+            ? 'Search timed out. Check your connection and try again.'
+            : 'The search did not work. Check your connection and try again.'
         )
         setResults([])
       } finally {
@@ -151,63 +152,59 @@ export default function XeroContactPicker({ locationId, value, onChange, label =
   const summary = (() => {
     if (!value) return null
     if (value.kind === 'existing') return { tone: 'success', text: value.name, sub: value.email || 'Existing Xero contact' }
-    if (value.kind === 'new') return { tone: 'danger', text: value.name, sub: 'Not in Xero — a new supplier will be created on send. Check it first.' }
+    if (value.kind === 'new') return { tone: 'danger', text: value.name, sub: 'Not in Xero. A new supplier will be created on send, so check it first.' }
     return null
   })()
 
   return (
     <div className="block" ref={wrapRef}>
-      <span className="text-xs uppercase tracking-wide text-un1t-subtle">{label}</span>
+      <span className="block text-sm font-medium text-un1t-text">{label}</span>
       <div className="relative mt-1">
         {summary ? (
           // Chip-shaped read-only view of the current pick. Click X
           // to clear back to the search input.
-          <div className={`flex items-center justify-between gap-2 border rounded-md px-2 py-1.5 ${
-            summary.tone === 'success' ? 'bg-un1t-bg border-emerald-500/40' : 'bg-red-500/5 border-red-500/60'
+          <div className={`flex items-center justify-between gap-2 rounded-lg border py-1.5 pl-3 pr-1 text-sm ${
+            summary.tone === 'success' ? 'border-un1t-border bg-un1t-bg' : 'border-un1t-danger bg-tone-rose'
           }`}>
             <div className="min-w-0">
-              <div className="text-sm text-un1t-text truncate">{summary.text}</div>
-              <div className={`text-[10px] truncate ${summary.tone === 'success' ? 'text-emerald-400' : 'text-red-700'}`}>
-                {summary.tone === 'danger' && <AlertTriangle size={9} className="inline-block mr-1 -mt-0.5" />}
+              <div className="truncate text-un1t-text">{summary.text}</div>
+              <div className={summary.tone === 'success' ? 'truncate text-tone-mint-ink' : 'text-tone-rose-ink'}>
+                {summary.tone === 'danger' && <AlertTriangle size={14} className="-mt-0.5 mr-1 inline-block" aria-hidden="true" />}
                 {summary.sub}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={clear}
-              className="text-un1t-subtle hover:text-un1t-text shrink-0"
-              aria-label="Clear supplier"
-            >
-              <X size={14} />
-            </button>
+            <Button variant="ghost" size="icon" className="max-md:h-11 max-md:w-11" onClick={clear} aria-label="Clear supplier">
+              <X size={16} aria-hidden="true" />
+            </Button>
           </div>
         ) : (
           // No supplier picked yet — RED, because this required field
           // blocks the Xero send until it's resolved.
-          <div className="flex items-center gap-1 bg-red-500/5 border border-red-500/60 rounded-md px-2 py-1.5">
-            <Search size={12} className="text-red-700/70 shrink-0" />
+          <div className="flex items-center gap-2 rounded-lg border border-un1t-danger bg-un1t-bg px-3 focus-within:ring-2 focus-within:ring-un1t-accent max-md:min-h-[44px]">
+            <Search size={14} className="shrink-0 text-un1t-subtle" aria-hidden="true" />
             <input
               ref={inputRef}
+              aria-label={label}
               value={query}
               onChange={(e) => { setQuery(e.target.value); setOpen(true) }}
               onFocus={() => setOpen(true)}
               placeholder="Search Xero suppliers…"
-              className="flex-1 bg-transparent text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none"
             />
           </div>
         )}
 
         {open && !summary && (
-          <div className="absolute z-20 mt-1 w-full bg-un1t-bg border border-un1t-border rounded-md shadow-xl max-h-72 overflow-hidden flex flex-col">
-            {error && <div className="p-2 text-xs text-red-400">{error}</div>}
+          <div className="absolute z-20 mt-1 flex max-h-72 w-full flex-col overflow-hidden rounded-lg border border-un1t-border bg-un1t-bg shadow-lg">
+            {error && <div className="px-3 py-2 text-sm text-un1t-danger" role="alert">{error}</div>}
             {!error && query.trim().length < MIN_QUERY && (
-              <div className="p-2 text-xs text-un1t-subtle">Type at least {MIN_QUERY} characters to search.</div>
+              <div className="px-3 py-2 text-sm text-un1t-subtle">Type at least {MIN_QUERY} characters to search.</div>
             )}
             {!error && query.trim().length >= MIN_QUERY && loading && (
-              <div className="p-2 text-xs text-un1t-subtle">Searching…</div>
+              <div className="px-3 py-2 text-sm text-un1t-subtle">Searching…</div>
             )}
             {!error && !loading && query.trim().length >= MIN_QUERY && results.length === 0 && (
-              <div className="p-2 text-xs text-un1t-subtle">No suppliers match &ldquo;{query.trim()}&rdquo;.</div>
+              <div className="px-3 py-2 text-sm text-un1t-subtle">No suppliers match &ldquo;{query.trim()}&rdquo;.</div>
             )}
             <ul className="overflow-y-auto">
               {results.map((c) => (
@@ -215,10 +212,10 @@ export default function XeroContactPicker({ locationId, value, onChange, label =
                   <button
                     type="button"
                     onClick={() => pickExisting(c)}
-                    className="w-full text-left px-2 py-1.5 text-sm hover:bg-un1t-border/30"
+                    className="w-full px-3 py-2 text-left text-sm hover:bg-un1t-control max-md:min-h-[44px]"
                   >
                     <div className="text-un1t-text">{c.name}</div>
-                    {c.email && <div className="text-[10px] text-un1t-subtle">{c.email}</div>}
+                    {c.email && <div className="text-un1t-subtle">{c.email}</div>}
                   </button>
                 </li>
               ))}
@@ -227,23 +224,23 @@ export default function XeroContactPicker({ locationId, value, onChange, label =
               <button
                 type="button"
                 onClick={pickNew}
-                className="border-t border-un1t-border/50 px-2 py-1.5 text-left text-xs text-amber-400 hover:bg-un1t-border/20 inline-flex items-center gap-1.5"
+                className="flex items-center gap-1.5 border-t border-un1t-border px-3 py-2 text-left text-sm text-un1t-text hover:bg-un1t-control max-md:min-h-[44px]"
               >
-                <UserPlus size={11} />
-                Create new Xero contact: <strong className="text-amber-300">{query.trim()}</strong>
+                <UserPlus size={14} className="shrink-0" aria-hidden="true" />
+                Create new Xero contact: <strong className="min-w-0 truncate">{query.trim()}</strong>
               </button>
             )}
             {stale && (
-              <div className="px-2 py-1.5 border-t border-un1t-border/50 text-[10px] text-amber-400 inline-flex items-center gap-1">
-                <AlertTriangle size={10} /> Contact cache older than 30 days — refresh in Settings.
+              <div className="flex items-center gap-1.5 border-t border-un1t-border px-3 py-2 text-sm text-tone-apricot-ink">
+                <AlertTriangle size={14} className="shrink-0" aria-hidden="true" /> This list is over 30 days old. Refresh it in Settings.
               </div>
             )}
           </div>
         )}
       </div>
       {!value && !open && (
-        <p className="mt-1 text-[10px] text-red-700 inline-flex items-center gap-1">
-          <AlertTriangle size={9} className="shrink-0" /> Pick or create a Xero supplier — required to send to Xero.
+        <p className="mt-1 text-sm text-un1t-danger">
+          Pick or create a Xero supplier. It is needed to send to Xero.
         </p>
       )}
     </div>

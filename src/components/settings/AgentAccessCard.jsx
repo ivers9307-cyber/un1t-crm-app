@@ -7,8 +7,14 @@
 // shows this card only for organisations the viewer administers).
 
 import { useState } from 'react'
-import { Copy, Check, Bot } from 'lucide-react'
+import { Bot, Check, Copy } from 'lucide-react'
+import { Button, Tag } from '@/components/ui'
+import { SwitchRow } from '../staff-form/parts'
 import AgentsSection from './AgentsSection'
+import { HubCard } from './integrations-hub/parts'
+import { CODE, ErrorNote, HINT, TOUCH } from './integrations/parts'
+
+const NOT_KNOWN = 'No answer came back, so it is not known whether the switch was saved. Reload the page to check.'
 
 /**
  * @param {object} props
@@ -46,7 +52,7 @@ export default function AgentAccessCard({ organization, mcp, agents, canManage =
       }
       setEnabled(json.data?.mcp_enabled === true)
     } catch {
-      setError('Could not save the switch just now.')
+      setError(NOT_KNOWN)
     } finally {
       setSaving(false)
     }
@@ -64,80 +70,43 @@ export default function AgentAccessCard({ organization, mcp, agents, canManage =
   }
 
   return (
-    <div className="rounded-xl border border-un1t-border bg-white p-4 flex flex-col gap-3">
-      <div className="flex items-start gap-3">
-        <div className="h-9 w-9 rounded-lg grid place-items-center shrink-0 bg-un1t-surface text-un1t-text border border-un1t-border" aria-hidden="true">
-          <Bot size={16} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-un1t-text flex items-center gap-2 flex-wrap">
-            Agent access
-            {organization?.name && (
-              <span className="text-[10px] font-semibold text-un1t-subtle bg-un1t-surface border border-un1t-border rounded px-1.5 py-px">
-                {organization.name}
-              </span>
-            )}
-          </h3>
-          <p className="text-xs text-un1t-muted mt-0.5">Staff MCP server · Claude connector</p>
-        </div>
-        {mcp && (
-          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-            enabled ? 'bg-emerald-500/10 text-emerald-700' : 'bg-gray-500/10 text-gray-700'
-          }`}>
-            {enabled ? 'On' : 'Off'}
-          </span>
-        )}
-      </div>
-
+    <HubCard
+      icon={Bot}
+      title="Agent access"
+      locTag={organization?.name}
+      provider="Staff MCP server · Claude connector"
+      chip={mcp && <Tag tone={enabled ? 'mint' : 'neutral'}>{enabled ? 'On' : 'Off'}</Tag>}
+    >
       {!mcp ? (
-        <p className="text-xs text-amber-700">Could not load the agent access settings just now. Reload the page to try again.</p>
+        <p className="text-sm text-tone-apricot-ink">Could not load the agent access settings just now. Reload the page to try again.</p>
       ) : (
         <>
-          <div className="flex items-center justify-between gap-3">
-            <span id={`agent-access-label-${organization.id}`} className="text-xs text-un1t-text">
-              Let staff connect Claude and other agents to {organization?.name || 'this organisation'}
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={enabled}
-              aria-labelledby={`agent-access-label-${organization.id}`}
-              disabled={!canManage || saving}
-              onClick={toggle}
-              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
-                enabled ? 'bg-emerald-600' : 'bg-un1t-border'
-              }`}
-            >
-              <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-4' : 'translate-x-0.5'}`} />
-            </button>
-          </div>
-
-          {error && <p role="alert" className="text-xs text-red-700 bg-red-500/10 rounded px-2 py-1">{error}</p>}
+          <SwitchRow
+            label={`Let staff connect Claude and other agents to ${organization?.name || 'this organisation'}`}
+            checked={enabled}
+            disabled={!canManage || saving}
+            onChange={toggle}
+          />
+          <ErrorNote>{error}</ErrorNote>
 
           {url ? (
-            <div className="flex items-center gap-2">
-              <code className="flex-1 min-w-0 truncate rounded border border-un1t-border bg-un1t-surface px-2 py-1 text-xs text-un1t-text">{url}</code>
-              <button
-                type="button"
-                onClick={copyUrl}
-                className="inline-flex items-center gap-1 rounded-md border border-un1t-border px-2 py-1 text-xs font-semibold text-un1t-text hover:bg-un1t-surface"
-              >
-                {copied ? <Check size={12} /> : <Copy size={12} />}
-                {copied ? 'Copied' : 'Copy'}
-              </button>
-            </div>
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <code className={`${CODE} min-w-0 flex-[1_1_200px] break-all px-2 py-1.5`}>{url}</code>
+                <Button variant="secondary" size="sm" icon={copied ? Check : Copy} onClick={copyUrl} className={TOUCH}>
+                  {copied ? 'Copied' : 'Copy'}
+                </Button>
+              </div>
+              <p className={`break-words ${HINT}`}>
+                In Claude: Settings → Connectors → Add custom connector → paste this URL. In Claude Code:{' '}
+                <code className="break-all font-mono text-un1t-text">claude mcp add --transport http repset {url}</code>
+              </p>
+            </>
           ) : (
-            <p className="text-xs text-amber-700">The connector URL is not available: NEXT_PUBLIC_APP_URL is not set.</p>
+            <p className="text-sm text-tone-apricot-ink">The connector URL is not available: NEXT_PUBLIC_APP_URL is not set.</p>
           )}
 
-          {url && (
-            <p className="text-xs text-un1t-subtle">
-              In Claude: Settings → Connectors → Add custom connector → paste this URL. In Claude Code:{' '}
-              <code className="text-un1t-text">claude mcp add --transport http repset {url}</code>
-            </p>
-          )}
-
-          <p className="text-xs text-un1t-muted">
+          <p className={HINT}>
             {people === 1 ? '1 person used it in the last 30 days' : `${people} people used it in the last 30 days`}
           </p>
 
@@ -146,6 +115,6 @@ export default function AgentAccessCard({ organization, mcp, agents, canManage =
           )}
         </>
       )}
-    </div>
+    </HubCard>
   )
 }

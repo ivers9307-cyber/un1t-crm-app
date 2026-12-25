@@ -10,7 +10,6 @@
 // reloads after a state change.
 
 import { redirect, notFound } from 'next/navigation'
-import Link from 'next/link'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { contractCountersignatureLabel } from '@/lib/contracting-entity'
@@ -20,6 +19,12 @@ import ContractPdfGenerateButton from '@/components/ContractPdfGenerateButton'
 import ContractBody from '@/components/ContractBody'
 import { contractZone, contractStamp, contractSignedStamp } from '@/lib/contract-display-time'
 import { viewerZoneOf } from '@/lib/display-zone'
+import { logError } from '@/lib/log'
+import { PageHeader, buttonClasses } from '@/components/ui'
+import BackLink from '@/components/BackLink'
+import LoadProblem from '@/components/LoadProblem'
+import { CARD_NOTE } from '@/components/approvals/card-styles'
+import { TOUCH } from '@/components/contracts/look'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,7 +34,7 @@ export default async function AccountContractDetail(props) {
   if (!user) redirect('/login')
 
   const db = createServerClient()
-  const { data: c } = await db
+  const { data: c, error } = await db
     .from('contracts')
     .select(`
       *,
@@ -40,6 +45,17 @@ export default async function AccountContractDetail(props) {
     `)
     .eq('id', params.id)
     .maybeSingle()
+  // A malformed id (22P02) can match nothing, so it stays "not found"; any
+  // other failed read says so.
+  if (error && error.code !== '22P02') {
+    logError('account/contracts', 'own contract read failed', { id: params.id, err: error.message })
+    return (
+      <div className="max-w-3xl px-4 py-5 md:px-8">
+        <BackLink href="/account/contracts">Your contracts</BackLink>
+        <LoadProblem title="This contract did not load" />
+      </div>
+    )
+  }
   if (!c) notFound()
   // Hard guard — RLS would block this anyway, but the explicit
   // check gives a friendlier 404 than a SELECT-no-rows.
@@ -83,33 +99,30 @@ export default async function AccountContractDetail(props) {
   const pending = c.status === 'issued' || c.status === 'viewed'
 
   return (
-    <div className="p-6 md:p-8 max-w-3xl print:p-0 print:max-w-none">
-      <div className="print:hidden">
-        <Link href="/account/contracts" className="text-xs text-un1t-subtle hover:text-un1t-text">
-          ← Your contracts
-        </Link>
-        <h2 className="text-2xl font-bold mt-1">{c.template?.name || 'Contract'}</h2>
-        <p className="text-xs text-un1t-subtle mb-4">
-          Issued by {c.issuer?.full_name} on {fmtDate(c.issued_at)}
-        </p>
-      </div>
+    <div className="max-w-3xl px-4 py-5 md:px-8 print:p-0 print:max-w-none">
+      <BackLink href="/account/contracts">Your contracts</BackLink>
+      <PageHeader
+        className="print:hidden"
+        title={c.template?.name || 'Contract'}
+        context={<>Issued by {c.issuer?.full_name} on {fmtDate(c.issued_at)}</>}
+      />
 
       {revoked && (
-        <div className="bg-gray-500/10 border border-gray-500/30 rounded-lg p-4 mb-4 print:hidden">
-          <p className="text-sm font-semibold">This contract has been withdrawn.</p>
-          {c.revoked_reason && <p className="text-xs text-un1t-subtle mt-1">{c.revoked_reason}</p>}
-          <p className="text-[11px] text-un1t-muted mt-2">No action required.</p>
+        <div className={`mb-4 print:hidden ${CARD_NOTE.neutral}`}>
+          <p className="font-semibold">This contract has been withdrawn.</p>
+          {c.revoked_reason && <p className="mt-1 break-words">{c.revoked_reason}</p>}
+          <p className="mt-1">No action required.</p>
         </div>
       )}
       {declined && (
-        <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-4 mb-4 print:hidden">
-          <p className="text-sm font-semibold text-red-700">You declined this contract.</p>
-          {c.declined_reason && <p className="text-xs text-red-700 mt-1">{c.declined_reason}</p>}
+        <div className={`mb-4 print:hidden ${CARD_NOTE.bad}`}>
+          <p className="font-semibold">You declined this contract.</p>
+          {c.declined_reason && <p className="mt-1 break-words">{c.declined_reason}</p>}
         </div>
       )}
 
       {/* Print-friendly contract body */}
-      <article className="bg-white text-gray-900 rounded-lg p-6 md:p-8 mb-6 print:rounded-none print:p-0 print:bg-white">
+      <article className="bg-white text-gray-900 rounded-lg border border-un1t-border p-6 md:p-8 mb-6 print:rounded-none print:border-0 print:p-0 print:bg-white">
         <ContractBody markdown={c.body_rendered} />
 
         <div className="mt-10 pt-6 border-t border-gray-300 grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -131,8 +144,8 @@ export default async function AccountContractDetail(props) {
             />
           ) : (
             <div>
-              <p className="text-[10px] uppercase tracking-wider text-gray-500">Employee / Contractor</p>
-              <p className="mt-2 italic text-gray-400 text-sm">
+              <p className="text-xs text-gray-600">Employee / Contractor</p>
+              <p className="mt-2 italic text-gray-600 text-sm">
                 {pending ? 'Awaiting your signature below' : '—'}
               </p>
             </div>
@@ -157,7 +170,7 @@ export default async function AccountContractDetail(props) {
         {c.signed_pdf_path && (
           <a
             href={`/api/contracts/${c.id}/pdf`}
-            className="text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text"
+            className={buttonClasses({ variant: 'secondary', size: 'sm', className: TOUCH })}
           >Download PDF</a>
         )}
         {/* CONTRACTS-PDF.2 — signed before PDFs were stored: say so (the
@@ -180,11 +193,11 @@ export default async function AccountContractDetail(props) {
 function SignatureBlock({ label, name, timestamp, ip, zone, viewerZone }) {
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-wider text-gray-500">{label}</p>
+      <p className="text-xs text-gray-600">{label}</p>
       <p className="mt-2 font-serif text-2xl italic" style={{ fontFamily: 'Georgia, serif' }}>
         {name || ''}
       </p>
-      <p className="text-[10px] text-gray-500 mt-1">
+      <p className="text-xs text-gray-600 mt-1">
         Signed {contractSignedStamp(timestamp, zone, viewerZone)}
         {ip ? ` · ${ip}` : ''}
       </p>

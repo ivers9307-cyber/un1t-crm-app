@@ -8,18 +8,18 @@
 // the operator's already-customised sequences for dup-and-tweak.
 //
 // UI-FOUND.3 — migrated onto the shared <Button> primitive
-// (variant="ghost" size="icon"). Behaviour unchanged; the error
-// colouring is preserved via className.
+// (variant="ghost" size="icon"). A failure is said in a message, not only
+// in the button's colour.
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Copy } from 'lucide-react'
-import { Button } from '@/components/ui'
+import { Button, useToast } from '@/components/ui'
 
 export default function CloneSequenceButton({ sequenceId, sequenceName }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(null)
+  const toast = useToast()
 
   async function clone(e) {
     // Stop propagation so the surrounding row's Link doesn't also
@@ -28,14 +28,13 @@ export default function CloneSequenceButton({ sequenceId, sequenceName }) {
     e?.stopPropagation?.()
     e?.preventDefault?.()
     setBusy(true)
-    setError(null)
     try {
       const r = await fetch(`/api/sequences/${sequenceId}/clone`, { method: 'POST' })
       const j = await r.json()
       if (!r.ok || j.success === false) throw new Error(j.error || `Clone failed (${r.status})`)
       router.push(`/automations/${j.data.sequence_id}`)
     } catch (err) {
-      setError(err.message || 'Clone failed')
+      toast.error(err.message || 'Clone failed')
       setBusy(false)
     }
   }
@@ -47,13 +46,9 @@ export default function CloneSequenceButton({ sequenceId, sequenceName }) {
       icon={Copy}
       loading={busy}
       onClick={clone}
-      title={error || `Clone "${sequenceName}"`}
+      title={`Clone "${sequenceName}"`}
       aria-label={`Clone ${sequenceName}`}
-      className={
-        error
-          ? 'text-red-700 hover:bg-red-500/10'
-          : 'text-un1t-subtle hover:text-un1t-text hover:bg-un1t-border/40'
-      }
+      className="hover:text-un1t-text max-md:h-11 max-md:w-11"
     />
   )
 }

@@ -2,7 +2,9 @@
 
 import { useReducer, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Button, Card } from '@/components/ui'
+import { Button } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import FormSection from '@/components/FormSection'
 import { RECIPES } from '@shared/pipelines/recipes.js'
 import {
   initialWizardState, wizardReducer, stepErrors, wizardCreateBody, wizardBodies,
@@ -156,19 +158,19 @@ export default function BoardWizard({
     }
   }
 
-  if (!canEdit) return <Card><p className="text-sm text-un1t-text">{OWNER_ONLY_NOTICE}</p></Card>
+  if (!canEdit) return <p className="text-sm text-un1t-subtle">{OWNER_ONLY_NOTICE}</p>
 
   if (launch) {
     return (
       <div className="space-y-4">
-        <Card>
-          <h2 className="text-lg font-semibold text-un1t-text">{launch.board.name} is created and switched off</h2>
-          <p className="mt-1 text-sm text-un1t-subtle">
+        <div role="status" className="rounded-lg bg-tone-mint p-4 text-tone-mint-ink">
+          <h2 className="font-semibold">{launch.board.name} is created and switched off</h2>
+          <p className="mt-1 text-sm">
             Check who would enter, then turn it on.{' '}
-            <Link href={`/settings/pipelines/${launch.board.id}`} className="text-un1t-accent">Open the board</Link>
+            <Link href={`/settings/pipelines/${launch.board.id}`} className={TEXT_LINK}>Open the board</Link>
           </p>
-        </Card>
-        {hasWhatsapp === false && <Card><NoWhatsappNotice /></Card>}
+        </div>
+        {hasWhatsapp === false && <NoWhatsappNotice />}
         <BoardLaunchPanel board={launch.board} followups={launch.followups} issues={launch.issues} onRetry={retry} retryDisabled={busy || hasWhatsapp === false} installing={busy} expectedKeys={launch.expectedKeys} />
       </div>
     )
@@ -181,19 +183,18 @@ export default function BoardWizard({
 
   return (
     <div className="space-y-4">
-      <ol className="flex flex-wrap gap-2 text-xs" aria-label="Steps">
+      <ol className="flex flex-wrap gap-x-1 gap-y-1.5 text-sm" aria-label="Steps">
         {WIZARD_STEPS.map((name, i) => (
           <li
             key={name}
             aria-current={i === state.step ? 'step' : undefined}
-            className={`rounded-full px-2 py-0.5 ${i === state.step ? 'bg-un1t-accent/10 text-un1t-text font-semibold' : 'text-un1t-subtle'}`}
+            className={`rounded-full px-3 py-1 ${i === state.step ? 'bg-un1t-selected font-semibold text-un1t-text' : 'text-un1t-subtle'}`}
           >
             {i + 1}. {name}
           </li>
         ))}
       </ol>
-      <Card>
-        <h2 className="mb-4 text-lg font-semibold text-un1t-text">{stepName}</h2>
+      <FormSection title={stepName}>
         {isReview ? (
           <ReviewStep
             state={state}
@@ -207,12 +208,12 @@ export default function BoardWizard({
           <StepComponent state={state} dispatch={dispatch} locationId={locationId} />
         )}
         {errors.length > 0 && (
-          <ul className="mt-4 space-y-1" role="alert">
-            {errors.map((e) => <li key={e} className="text-sm text-red-700">{e}</li>)}
+          <ul className="space-y-1 rounded-lg bg-tone-rose p-3" role="alert">
+            {errors.map((e) => <li key={e} className="text-sm text-tone-rose-ink">{e}</li>)}
           </ul>
         )}
-      </Card>
-      <div className="flex gap-2">
+      </FormSection>
+      <div className="flex gap-2 max-md:[&>button]:h-11">
         {state.step > 0 && <Button variant="secondary" onClick={() => dispatch({ type: 'back' })}>Back</Button>}
         {!isReview && <Button onClick={() => dispatch({ type: 'next' })}>Next</Button>}
       </div>

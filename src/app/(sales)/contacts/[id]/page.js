@@ -2,7 +2,8 @@ import { createServerClient } from '@/lib/supabase'
 import { matchCatalogToPlan } from '@/lib/glofox-catalog'
 import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Mail, MessageCircle } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
+import { Card, Tag } from '@/components/ui'
 import { getCurrentUser } from '@/lib/auth'
 import { todayStrIn, getLocationZones, DEFAULT_TZ } from '@/lib/location-time'
 import { zoneForStudio } from '@/lib/record-time'
@@ -371,14 +372,14 @@ export default async function ContactDetailPage(props) {
   // below): the chase-list overdue, else the radar's at-risk score. The
   // un1t.online overdue is the lens's own (that studio, or the worst).
   const glofoxOverdue = churnClass === 'overdue'
-    ? { label: 'Payment overdue', cls: 'bg-red-50 text-red-700 border-red-200', title: 'Membership locked in Glofox — on the Overdue chase-list.' }
+    ? { label: 'Payment overdue', tone: 'rose', title: 'Membership locked in Glofox — on the Overdue chase-list.' }
     : null
   let glofoxChurn = null
   if (churnScored) {
     const sigs = churnScored.signals.map((s) => `${s.label}: ${s.detail}`).join(' · ')
     glofoxChurn = churnScored.tier === 'high'
-      ? { label: 'At risk · High', cls: 'bg-red-50 text-red-700 border-red-200', title: sigs }
-      : { label: churnScored.tier === 'medium' ? 'At risk · Medium' : 'At risk', cls: 'bg-amber-50 text-amber-700 border-amber-200', title: sigs }
+      ? { label: 'At risk · High', tone: 'rose', title: sigs }
+      : { label: churnScored.tier === 'medium' ? 'At risk · Medium' : 'At risk', tone: 'apricot', title: sigs }
   }
 
   // PULSE-90.4 — first-90-days journey. loadContactJourney returns null for
@@ -491,7 +492,7 @@ export default async function ContactDetailPage(props) {
     // back. CONTACTDATES.1 — each row's day is on its own studio's clock
     // (`zones`), else the home studio's; a goal's target date is a calendar day.
     consultationsTab = (
-      <div className="space-y-5">
+      <div className="space-y-4">
         <SendKudosCard contactId={contact.id} />
         <ContactGoalsCard contactId={contact.id} goals={contactGoals} />
         <ConsultationsList
@@ -549,6 +550,8 @@ export default async function ContactDetailPage(props) {
     lastAttendedAt: person?.lastAttendedAt || contact.last_attended_at || null,
     deals: metricDeals,
   }, deals })
+  // The plan the acting studio's membership row names; none under All studios.
+  const actingPlan = lensAll ? null : (memberships.find((m) => m.locationId === actingId)?.plan || null)
   const risk = lensRisk({ lensId, memberships, glofoxOverdue, glofoxChurn, un1tBilling, names: studioNames, zones: studioZones })
   // CONTACTDATES.1 — "Last attended" is on the clock of the studio the lens
   // reads it for; under All studios (the latest across them) or with no
@@ -584,15 +587,17 @@ export default async function ContactDetailPage(props) {
   })
 
   // ── CC.2 — command-centre layout (tabs removed) ─────────────────────────
-  // One screen, three columns: who they are / what happened / what
-  // happens next. Consultations (permission-gated) + the consent-history
-  // audit table render full-width below the grid.
+  // One screen: key facts on top, then what happened in the middle with what
+  // happens next and who they are at the sides. On a phone it is one column in
+  // reading order: message, what is next, what happened, details.
+  // Consultations (permission-gated) + the consent-history audit table render
+  // full-width below the grid.
 
   return (
-    <div className="p-6">
+    <div className="p-4 sm:p-6">
       {/* Back link */}
-      <Link href="/contacts" className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text mb-5">
-        <ArrowLeft size={16} /> Contacts
+      <Link href="/contacts" className="mb-3 inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text max-md:min-h-[44px]">
+        <ArrowLeft size={16} aria-hidden="true" /> Contacts
       </Link>
 
       <ContactHeaderBand
@@ -617,6 +622,7 @@ export default async function ContactDetailPage(props) {
         // WAITLIST.6 — a location with no readable primary board resolves null
         // here, which is FALSE, which is today's behaviour (Cold shown).
         manual={primaryPipeline?.mode === 'manual'}
+        membershipPlan={actingPlan}
         metrics={{ ...headerMetrics, currency: contact.lifetime_currency }}
       />
 
@@ -624,48 +630,16 @@ export default async function ContactDetailPage(props) {
           nothing for a one-studio person. */}
       <StudioStrip memberships={memberships} options={actingOptions} actingId={actingId} lensAll={lensAll} query={searchParams} />
 
-      <div className="grid gap-5 items-start xl:grid-cols-[280px_minmax(0,1fr)_300px]">
-        {/* Who they are — stacks under the working column on small screens. */}
-        <div className="space-y-5 order-3 xl:order-1 min-w-0">
-          <ContactWhoRail
-            contact={contact}
-            person={person}
-            identityEmails={identityEmails}
-            identityPhones={identityPhones}
-            canEditPrefs={actions.canEditPrefs}
-            canLinkAccounts={work.canLinkAccounts}
-            contactStudios={contactStudios.rows}
-            canReadStudioCards={work.canReadStudioCards}
-            canRehome={actions.admin.canRehome}
-            un1tBilling={un1tBilling}
-            glofoxMode={glofoxMode}
-            memberships={memberships}
-            actingId={actingId}
-            lensAll={lensAll}
-            studioConsent={studioConsent}
-            zones={zoneObject}
-            timezone={contactZone}
-            viewerZone={viewerZone}
-          />
-          {/* CONTACTTAGS.1 — manual tags (editable with the Edit button's gate)
-              and the automatic ones (read-only). Named fields only. */}
-          <ContactTagsCard
-            contactId={contact.id}
-            initialTags={Array.isArray(contact.tags) ? contact.tags : []}
-            machineTags={machineTags}
-            canEdit={actions.admin.canEdit}
-          />
-        </div>
-
-        {/* What happened — composer on top of the unified timeline, so
-            reading history and acting on it live in one column. */}
-        <div className="space-y-5 order-1 xl:order-2 min-w-0">
+      {/* Middle column wide; from lg the next steps and details share one side
+          column, from xl each has its own side. */}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_auto_1fr] xl:grid-cols-[288px_minmax(0,1fr)_312px] xl:grid-rows-[auto_1fr] xl:gap-5">
+        <div className="min-w-0 lg:col-start-1 lg:row-start-1 xl:col-start-2">
           {/* #message anchor — PersonActionBar's "Message" action
               deep-links here (/contacts/[id]#message). */}
           <div id="message" className="scroll-mt-4">
             {/* CARDLENS.10 — All studios acts nowhere: the strip picks the studio. */}
             {lensAll ? (
-              <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
+              <div className="rounded-xl border border-un1t-border bg-un1t-bg p-4">
                 <p className="text-sm text-un1t-subtle">Viewing all studios. Pick a studio above to send a message or add a note.</p>
               </div>
             ) : (
@@ -686,100 +660,10 @@ export default async function ContactDetailPage(props) {
                 />
             )}
           </div>
-
-          {/* Timeline. PERSON-LINK.1 — grouped contacts render the
-              cross-account aggregate, tagged by source account. */}
-          <div className="bg-un1t-surface border border-un1t-border rounded-lg">
-            <div className="flex items-center justify-between p-4 border-b border-un1t-border">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Timeline</h3>
-              <ContactActions
-                contactId={contact.id}
-                locationId={actingId}
-                canNote={work.canNote}
-                canTask={work.canTask}
-                canSequence={work.canSequence}
-              />
-            </div>
-            {/* TIMELINEZONE.1 — each row's time is on the clock of the studio
-                it was filed at (`zones`); a row with no studio is on the
-                contact's home studio clock (`timezone`). The server and the
-                browser write the same text. */}
-            <ContactTimeline timeline={timeline} person={person} showFilters studioNames={studioNames} timezone={contactZone} zones={Object.fromEntries(studioZones)} />
-          </div>
-
-          {/* CONTACT-MSG.1 — Messages: what we've emailed / texted this
-              contact + whether it landed. */}
-          {messages.length > 0 && (
-            <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-3 flex items-center gap-1.5">
-                <Mail size={12} /> Messages
-              </h3>
-              {messages.map((m) => (
-                <div key={m.id} className="flex items-center justify-between gap-2 py-2 border-b border-un1t-border last:border-0">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Mail size={13} className="text-un1t-subtle shrink-0" />
-                    <span className="text-sm truncate">{m.label}</span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className={`px-2 py-0.5 rounded-full text-[11px] border ${m.status.cls}`}>{m.status.text}</span>
-                    <span className="text-xs text-un1t-muted whitespace-nowrap">{relativeTime(m.at)}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* WhatsApp Conversations */}
-          {(waConversations.length > 0 || contact.wa_phone) && (
-            <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle flex items-center gap-1.5">
-                  <MessageCircle size={12} /> WhatsApp
-                </h3>
-                {work.canStartWhatsApp && (
-                  <StartWhatsAppButton
-                    contactId={contact.id}
-                    contactPhone={contact.phone}
-                    waPhone={contact.wa_phone}
-                  />
-                )}
-              </div>
-              {contact.wa_phone && (
-                <p className="text-xs text-un1t-muted mb-2">{contact.wa_phone}</p>
-              )}
-              {waConversations.length === 0 && <p className="text-sm text-un1t-muted">No conversations</p>}
-              {waConversations.filter(inLens).map(conv => (
-                <Link
-                  key={conv.id}
-                  href={`/communications/inbox?c=${conv.id}`}
-                  className="block py-2 border-b border-un1t-border last:border-0 hover:bg-un1t-border/20 -mx-1 px-1 rounded transition-colors"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm truncate flex-1">
-                      {conv.last_message_direction === 'outbound' && <span className="text-un1t-subtle">You: </span>}
-                      {conv.last_message_preview || 'No messages'}
-                    </p>
-                    <StudioTag locationId={conv.location_id} names={studioNames} />
-                    {conv.unread_count > 0 && (
-                      <span className="bg-green-500 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center shrink-0 ml-2">
-                        {conv.unread_count}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-un1t-muted mt-0.5">
-                    {formatShortDateTime(conv.last_message_at, zoneForStudio(studioZones, conv.location_id, contactZone), viewerZone)}
-                  </p>
-                </Link>
-              ))}
-            </div>
-          )}
-
-          {/* Past event registrations (CRM-native). */}
-          <PastEventsCard bookings={pastBookings.filter(inLens)} studioNames={studioNames} />
         </div>
 
         {/* What happens next. */}
-        <div className="space-y-5 order-2 xl:order-3 min-w-0">
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 xl:col-start-3">
           <ContactNextRail
             contact={contact}
             attention={attention}
@@ -822,12 +706,124 @@ export default async function ContactDetailPage(props) {
             />
           ))}
         </div>
+
+        {/* What happened. */}
+        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-span-2 lg:row-start-2 xl:col-start-2 xl:row-span-1">
+          {/* Timeline. PERSON-LINK.1 — grouped contacts render the
+              cross-account aggregate, tagged by source account. */}
+          <Card padding="none">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-un1t-border px-4 py-3">
+              <h3 className="text-sm font-semibold text-un1t-text green:text-lg green:font-bold green:leading-tight">Timeline</h3>
+              <ContactActions
+                contactId={contact.id}
+                locationId={actingId}
+                canNote={work.canNote}
+                canTask={work.canTask}
+                canSequence={work.canSequence}
+              />
+            </div>
+            {/* TIMELINEZONE.1 — each row's time is on the clock of the studio
+                it was filed at (`zones`); a row with no studio is on the
+                contact's home studio clock (`timezone`). The server and the
+                browser write the same text. */}
+            <ContactTimeline timeline={timeline} person={person} showFilters studioNames={studioNames} timezone={contactZone} zones={Object.fromEntries(studioZones)} />
+          </Card>
+
+          {/* CONTACT-MSG.1 — Messages: what we've emailed / texted this
+              contact + whether it landed. */}
+          {messages.length > 0 && (
+            <Card title="Messages">
+              {messages.map((m) => (
+                <div key={m.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-un1t-border py-2.5 last:border-0 last:pb-0">
+                  <span className="min-w-0 flex-1 basis-40 truncate text-sm text-un1t-text">{m.label}</span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <Tag tone={m.status.tone}>{m.status.text}</Tag>
+                    <span className="whitespace-nowrap text-sm text-un1t-subtle">{relativeTime(m.at)}</span>
+                  </span>
+                </div>
+              ))}
+            </Card>
+          )}
+
+          {/* WhatsApp Conversations */}
+          {(waConversations.length > 0 || contact.wa_phone) && (
+            <Card
+              title="WhatsApp"
+              actions={work.canStartWhatsApp && (
+                <StartWhatsAppButton
+                  contactId={contact.id}
+                  contactPhone={contact.phone}
+                  waPhone={contact.wa_phone}
+                />
+              )}
+            >
+              {contact.wa_phone && (
+                <p className="mb-2 text-sm text-un1t-subtle">{contact.wa_phone}</p>
+              )}
+              {waConversations.length === 0 && <p className="text-sm text-un1t-subtle">No conversations</p>}
+              {waConversations.filter(inLens).map(conv => (
+                <Link
+                  key={conv.id}
+                  href={`/communications/inbox?c=${conv.id}`}
+                  className="-mx-2 block rounded-lg px-2 py-2.5 hover:bg-un1t-surface [&+&]:border-t [&+&]:border-un1t-border"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="min-w-0 flex-1 truncate text-sm text-un1t-text">
+                      {conv.last_message_direction === 'outbound' && <span className="text-un1t-subtle">You: </span>}
+                      {conv.last_message_preview || 'No messages'}
+                    </p>
+                    <StudioTag locationId={conv.location_id} names={studioNames} />
+                    {conv.unread_count > 0 && <Tag tone="apricot" className="shrink-0">{conv.unread_count} unread</Tag>}
+                  </div>
+                  <p className="mt-0.5 text-sm text-un1t-subtle">
+                    {formatShortDateTime(conv.last_message_at, zoneForStudio(studioZones, conv.location_id, contactZone), viewerZone)}
+                  </p>
+                </Link>
+              ))}
+            </Card>
+          )}
+
+          {/* Past event registrations (CRM-native). */}
+          <PastEventsCard bookings={pastBookings.filter(inLens)} studioNames={studioNames} />
+        </div>
+
+        {/* Who they are. */}
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-3 xl:col-start-1 xl:row-span-2 xl:row-start-1">
+          <ContactWhoRail
+            contact={contact}
+            person={person}
+            identityEmails={identityEmails}
+            identityPhones={identityPhones}
+            canEditPrefs={actions.canEditPrefs}
+            canLinkAccounts={work.canLinkAccounts}
+            contactStudios={contactStudios.rows}
+            canReadStudioCards={work.canReadStudioCards}
+            canRehome={actions.admin.canRehome}
+            un1tBilling={un1tBilling}
+            glofoxMode={glofoxMode}
+            memberships={memberships}
+            actingId={actingId}
+            lensAll={lensAll}
+            studioConsent={studioConsent}
+            zones={zoneObject}
+            timezone={contactZone}
+            viewerZone={viewerZone}
+          />
+          {/* CONTACTTAGS.1 — manual tags (editable with the Edit button's gate)
+              and the automatic ones (read-only). Named fields only. */}
+          <ContactTagsCard
+            contactId={contact.id}
+            initialTags={Array.isArray(contact.tags) ? contact.tags : []}
+            machineTags={machineTags}
+            canEdit={actions.admin.canEdit}
+          />
+        </div>
       </div>
 
       {/* CONSULTATIONS SP1 — full-width section (permission-gated). */}
       {canConsultations && (
         <section className="mt-8">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-4">Consultations</h2>
+          <h2 className="mb-4 text-xl font-semibold text-un1t-text">Consultations</h2>
           {consultationsTab}
         </section>
       )}
@@ -855,12 +851,12 @@ export default async function ContactDetailPage(props) {
 // CONTACT-MSG.1 — collapse an email_sends row to its furthest-reached
 // engagement state (the most informative thing to show at a glance).
 function emailStatusPill(e) {
-  if (e.complained_at) return { text: 'Spam report', cls: 'bg-red-50 text-red-700 border-red-200' }
-  if (e.bounced_at) return { text: 'Bounced', cls: 'bg-red-50 text-red-700 border-red-200' }
-  if (e.clicked_at) return { text: 'Clicked', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
-  if (e.opened_at) return { text: 'Opened', cls: 'bg-blue-50 text-blue-700 border-blue-200' }
-  if (e.delivered_at) return { text: 'Delivered', cls: 'bg-un1t-bg text-un1t-subtle border-un1t-border' }
-  return { text: 'Sent', cls: 'bg-un1t-bg text-un1t-subtle border-un1t-border' }
+  if (e.complained_at) return { text: 'Spam report', tone: 'rose' }
+  if (e.bounced_at) return { text: 'Bounced', tone: 'rose' }
+  if (e.clicked_at) return { text: 'Clicked', tone: 'mint' }
+  if (e.opened_at) return { text: 'Opened', tone: 'mint' }
+  if (e.delivered_at) return { text: 'Delivered', tone: 'neutral' }
+  return { text: 'Sent', tone: 'neutral' }
 }
 
 // Email sends as one "what we've sent + did it land" list, newest

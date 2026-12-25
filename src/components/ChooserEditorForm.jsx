@@ -12,10 +12,19 @@
 // Saves via PUT /api/chooser-settings (label/CTA/order + headline/intro)
 // and POST /api/chooser-settings/tile-image (cover upload, per studio).
 
-import { useState } from 'react'
-import { Loader2, Save, AlertCircle, ImagePlus, ArrowUp, ArrowDown, ExternalLink } from 'lucide-react'
+import { useId, useState } from 'react'
+import { Loader2, Save, ImagePlus, ArrowUp, ArrowDown, ExternalLink } from 'lucide-react'
+import { Button, buttonClasses } from '@/components/ui'
+import { INPUT, TEXT_LINK, chipClasses } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
+import { GROUP, GROUP_HEADING, HINT, SQUARE, TOUCH } from '@/components/landing-pages/fields'
+
+const LABEL = 'mb-1 block text-sm font-medium text-un1t-text'
+const CONTROL = `${INPUT} w-full`
+const LINK = `${TEXT_LINK} inline-flex min-h-[44px] items-center gap-1.5 text-sm md:min-h-[32px]`
 
 export default function ChooserEditorForm({ initialChooser, initialTiles }) {
+  const uid = useId()
   const [headline, setHeadline] = useState(initialChooser?.headline || '')
   const [intro, setIntro]       = useState(initialChooser?.intro || '')
 
@@ -99,65 +108,56 @@ export default function ChooserEditorForm({ initialChooser, initialTiles }) {
   return (
     <form onSubmit={handleSave} className="space-y-5 max-w-3xl">
       {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-md p-3 inline-flex items-start gap-2">
-          <AlertCircle size={14} className="mt-0.5 shrink-0" /> {error}
-        </div>
+        <NoteStrip>{error}</NoteStrip>
       )}
 
-      <div className="flex items-center gap-3 pb-1">
-        <a href="/welcome" target="_blank" rel="noopener noreferrer"
-           className="inline-flex items-center gap-1.5 text-sm text-blue-400 hover:text-blue-300">
-          <ExternalLink size={13} /> Preview front page
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <a href="/welcome" target="_blank" rel="noopener noreferrer" className={LINK}>
+          <ExternalLink size={16} aria-hidden="true" /> Preview front page
         </a>
-        {savedAt && !saving && <span className="text-xs text-emerald-700">Saved {savedAt.toLocaleTimeString('en-IE')}</span>}
+        {savedAt && !saving && <span role="status" className="text-sm font-medium text-tone-mint-ink">Saved {savedAt.toLocaleTimeString('en-IE')}</span>}
       </div>
 
       {/* Page-level copy */}
-      <section className="bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Front page copy</h3>
+      <section className={GROUP}>
+        <h2 className={GROUP_HEADING}>Front page copy</h2>
         <div>
-          <label className="block text-sm text-un1t-subtle mb-1">Headline (optional)</label>
-          <input type="text" value={headline} onChange={(e) => setHeadline(e.target.value)} maxLength={200}
+          <label htmlFor={`${uid}-headline`} className={LABEL}>Headline (optional)</label>
+          <input id={`${uid}-headline`} type="text" value={headline} onChange={(e) => setHeadline(e.target.value)} maxLength={200}
             placeholder="Choose your studio"
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text" />
+            className={CONTROL} />
         </div>
         <div>
-          <label className="block text-sm text-un1t-subtle mb-1">Intro line (optional)</label>
-          <input type="text" value={intro} onChange={(e) => setIntro(e.target.value)} maxLength={600}
+          <label htmlFor={`${uid}-intro`} className={LABEL}>Intro line (optional)</label>
+          <input id={`${uid}-intro`} type="text" value={intro} onChange={(e) => setIntro(e.target.value)} maxLength={600}
             placeholder="Two Dublin studios — pick the one nearest you."
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text" />
+            className={CONTROL} />
         </div>
-        <p className="text-[11px] text-un1t-muted">Both are optional — leave blank to show just the two studio tiles.</p>
+        <p className={HINT}>Both are optional — leave blank to show just the two studio tiles.</p>
       </section>
 
       {/* Tiles */}
       <section className="space-y-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
-          Tiles <span className="text-un1t-muted normal-case">(top = left / first)</span>
-        </h3>
+        <h2 className={GROUP_HEADING}>
+          Tiles <span className="text-sm font-normal text-un1t-subtle">(top = left / first)</span>
+        </h2>
         {tiles.map((t, idx) => (
-          <div key={t.location_id} className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-            <div className="flex items-start justify-between gap-3 mb-3">
+          <div key={t.location_id} className={GROUP}>
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-sm font-semibold text-un1t-text">{t.name}</div>
-                <div className="text-[11px] text-un1t-muted font-mono">/{t.public_path}</div>
+                <h3 className="break-words text-[15px] font-semibold text-un1t-text">{t.name}</h3>
+                <div className="font-mono text-sm text-un1t-subtle">/{t.public_path}</div>
               </div>
               <div className="flex items-center gap-1">
-                <button type="button" onClick={() => move(idx, -1)} disabled={idx === 0}
-                  className="p-1 text-un1t-subtle hover:text-un1t-text disabled:opacity-30" title="Move up / left">
-                  <ArrowUp size={14} />
-                </button>
-                <button type="button" onClick={() => move(idx, 1)} disabled={idx === tiles.length - 1}
-                  className="p-1 text-un1t-subtle hover:text-un1t-text disabled:opacity-30" title="Move down / right">
-                  <ArrowDown size={14} />
-                </button>
+                <Button size="icon" variant="ghost" className={SQUARE} icon={ArrowUp} onClick={() => move(idx, -1)} disabled={idx === 0} title="Move up / left" aria-label="Move up / left" />
+                <Button size="icon" variant="ghost" className={SQUARE} icon={ArrowDown} onClick={() => move(idx, 1)} disabled={idx === tiles.length - 1} title="Move down / right" aria-label="Move down / right" />
               </div>
             </div>
 
             {/* Visibility — Live / Coming soon / Hidden (publish_state). */}
-            <div className="mb-3">
-              <label className="block text-xs text-un1t-subtle mb-1">Visibility</label>
-              <div className="inline-flex rounded-md border border-un1t-border overflow-hidden">
+            <div>
+              <p id={`${uid}-vis-${idx}`} className={LABEL}>Visibility</p>
+              <div role="group" aria-labelledby={`${uid}-vis-${idx}`} className="flex flex-wrap gap-2">
                 {[
                   { v: 'live', label: 'Live' },
                   { v: 'coming_soon', label: 'Coming soon' },
@@ -169,72 +169,67 @@ export default function ChooserEditorForm({ initialChooser, initialTiles }) {
                       key={opt.v}
                       type="button"
                       onClick={() => patchTile(t.location_id, { publish_state: opt.v })}
-                      className={`px-3 py-1.5 text-xs font-medium border-r border-un1t-border last:border-r-0 ${active ? 'bg-un1t-text text-un1t-bg' : 'bg-un1t-bg text-un1t-subtle hover:text-un1t-text'}`}
+                      aria-pressed={active}
+                      className={chipClasses(active)}
                     >
                       {opt.label}
                     </button>
                   )
                 })}
               </div>
-              <p className="text-[11px] text-un1t-muted mt-1">
+              <p className={`mt-1 ${HINT}`}>
                 Live = clickable tile + page reachable. Coming soon = dimmed teaser tile, page not reachable. Hidden = removed from the front page.
               </p>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs text-un1t-subtle mb-1">Tile label</label>
-                <input type="text" value={t.chooser_label || ''} maxLength={200}
+                <label htmlFor={`${uid}-label-${idx}`} className={LABEL}>Tile label</label>
+                <input id={`${uid}-label-${idx}`} type="text" value={t.chooser_label || ''} maxLength={200}
                   onChange={(e) => patchTile(t.location_id, { chooser_label: e.target.value })}
                   placeholder={t.name}
-                  className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text" />
-                <p className="text-[11px] text-un1t-muted mt-1">Blank = the studio name.</p>
+                  className={CONTROL} />
+                <p className={`mt-1 ${HINT}`}>Blank = the studio name.</p>
               </div>
               <div>
-                <label className="block text-xs text-un1t-subtle mb-1">Button text</label>
-                <input type="text" value={t.chooser_cta_text || ''} maxLength={60}
+                <label htmlFor={`${uid}-cta-${idx}`} className={LABEL}>Button text</label>
+                <input id={`${uid}-cta-${idx}`} type="text" value={t.chooser_cta_text || ''} maxLength={60}
                   onChange={(e) => patchTile(t.location_id, { chooser_cta_text: e.target.value })}
                   placeholder="Enter"
-                  className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text" />
-                <p className="text-[11px] text-un1t-muted mt-1">Blank = &ldquo;Enter&rdquo;.</p>
+                  className={CONTROL} />
+                <p className={`mt-1 ${HINT}`}>Blank = &ldquo;Enter&rdquo;.</p>
               </div>
             </div>
 
-            <div className="mt-3">
-              <label className="block text-xs text-un1t-subtle mb-1">Cover image</label>
+            <div>
+              <p className={LABEL}>Cover image</p>
               <div className="flex items-center gap-3">
                 {t.chooser_image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={t.chooser_image_url} alt="" className="w-28 h-16 object-cover rounded-md border border-un1t-border" />
+                  <img src={t.chooser_image_url} alt="" className="h-16 w-28 rounded-lg object-cover border border-un1t-border" />
                 ) : (
-                  <div className="w-28 h-16 rounded-md border border-dashed border-un1t-border bg-un1t-bg flex items-center justify-center text-[10px] text-un1t-muted">No cover</div>
+                  <div className="flex h-16 w-28 items-center justify-center rounded-lg border border-dashed border-un1t-muted text-sm text-un1t-subtle">No cover</div>
                 )}
-                <label className="inline-flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 cursor-pointer">
-                  {uploading[t.location_id] ? <Loader2 size={13} className="animate-spin" /> : <ImagePlus size={13} />}
+                <label className={buttonClasses({ variant: 'secondary', size: 'sm', className: `cursor-pointer focus-within:ring-2 focus-within:ring-un1t-accent ${TOUCH}` })}>
+                  {uploading[t.location_id] ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <ImagePlus size={16} aria-hidden="true" />}
                   {uploading[t.location_id] ? 'Uploading…' : 'Upload cover'}
                   <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
                     onChange={(e) => uploadCover(t, e.target.files?.[0])} />
                 </label>
               </div>
-              <p className="text-[11px] text-un1t-muted mt-1">Full-screen background for this tile. PNG/JPEG/WebP, ≤ 8MB. Saves immediately.</p>
+              <p className={`mt-1 ${HINT}`}>Full-screen background for this tile. PNG/JPEG/WebP, ≤ 8MB. Saves immediately.</p>
             </div>
           </div>
         ))}
         {tiles.length === 0 && (
-          <p className="text-sm text-un1t-subtle italic">No studio pages yet — create a studio landing page first.</p>
+          <p className="text-sm text-un1t-subtle">No studio pages yet — create a studio landing page first.</p>
         )}
       </section>
 
-      <div className="sticky bottom-4 flex items-center justify-end gap-2 bg-un1t-surface/80 backdrop-blur border border-un1t-border rounded-md p-3">
-        <a href="/welcome" target="_blank" rel="noopener noreferrer"
-           className="text-xs text-un1t-subtle hover:text-un1t-text inline-flex items-center gap-1.5">
-          <ExternalLink size={12} /> Preview
+      <div className="sticky bottom-4 z-20 flex items-center justify-end gap-3 rounded-xl border border-un1t-border bg-un1t-bg p-3 shadow-sm">
+        <a href="/welcome" target="_blank" rel="noopener noreferrer" className={LINK}>
+          <ExternalLink size={16} aria-hidden="true" /> Preview
         </a>
-        <button type="submit" disabled={saving}
-          className="inline-flex items-center gap-2 bg-un1t-text text-un1t-bg font-semibold text-sm py-2 px-4 rounded-md hover:bg-un1t-accent disabled:opacity-50">
-          {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-          {saving ? 'Saving…' : 'Save front page'}
-        </button>
+        <Button type="submit" className={TOUCH} icon={Save} loading={saving}>{saving ? 'Saving…' : 'Save front page'}</Button>
       </div>
     </form>
   )

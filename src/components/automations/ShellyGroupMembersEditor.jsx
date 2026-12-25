@@ -16,9 +16,9 @@
 'use client'
 
 import { useState } from 'react'
-import { AlertCircle } from 'lucide-react'
-import { Button } from '@/components/ui'
+import { Button, Tag } from '@/components/ui'
 import { fetchJson, errorText, jsonBody } from './shelly-fetch'
+import { ResultLine, TICK, TOUCH } from './device-parts'
 
 export const JOIN_WARNING =
   "These devices will follow this group's schedule. Their own schedule and any manual switch are cleared."
@@ -65,21 +65,21 @@ export default function ShellyGroupMembersEditor({ group, devices = [], groups =
   }
 
   return (
-    <div className="space-y-2 rounded border border-un1t-border/60 p-3">
-      <p className="text-xs font-semibold text-un1t-text">Devices in {group.name}</p>
+    <div className="space-y-3 rounded-lg bg-un1t-surface p-3">
+      <p className="text-sm font-semibold text-un1t-text">Devices in {group.name}</p>
       {devices.length === 0 ? (
-        <p className="text-xs text-un1t-subtle">No devices set up here yet.</p>
+        <p className="text-sm text-un1t-subtle">No devices set up here yet.</p>
       ) : (
-        <ul className="space-y-1">
+        <ul className="divide-y divide-un1t-border">
           {devices.map((d) => {
             const elsewhere = d.group_id && d.group_id !== group.id ? groupName.get(d.group_id) : null
             return (
               <li key={d.id}>
-                <label className="inline-flex items-center gap-2 text-xs text-un1t-text">
-                  <input type="checkbox" checked={selected.has(d.id)} onChange={() => flip(d.id)} />
+                <label className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm text-un1t-text md:min-h-[38px]">
+                  <input type="checkbox" className={TICK} checked={selected.has(d.id)} onChange={() => flip(d.id)} />
                   {deviceLabel(d)}
                   {elsewhere && (
-                    <span className="rounded-full bg-un1t-muted/10 px-2 py-0.5 text-[11px] text-un1t-subtle">In {elsewhere}</span>
+                    <Tag>In {elsewhere}</Tag>
                   )}
                 </label>
               </li>
@@ -89,26 +89,20 @@ export default function ShellyGroupMembersEditor({ group, devices = [], groups =
       )}
 
       {joining.length > 0 && (
-        <p className="flex items-start gap-1 text-xs text-amber-700">
-          <AlertCircle size={12} className="mt-0.5 shrink-0" aria-hidden="true" /> {JOIN_WARNING}
-        </p>
+        <ResultLine tone="warn">{JOIN_WARNING}</ResultLine>
       )}
 
       {leaving.length > 0 && (
-        <p className="flex items-start gap-1 text-xs text-amber-700">
-          <AlertCircle size={12} className="mt-0.5 shrink-0" aria-hidden="true" /> {LEAVE_WARNING}
-        </p>
+        <ResultLine tone="warn">{LEAVE_WARNING}</ResultLine>
       )}
 
       <div className="flex items-center gap-2">
-        <Button size="sm" variant="secondary" loading={busy} disabled={!dirty} onClick={save}>Save devices</Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+        <Button size="sm" className={TOUCH} loading={busy} disabled={!dirty} onClick={save}>Save devices</Button>
+        <Button size="sm" variant="ghost" className={TOUCH} onClick={onCancel}>Cancel</Button>
       </div>
 
       {error && (
-        <p className="flex items-start gap-1 text-xs text-red-700" role="alert">
-          <AlertCircle size={12} className="mt-0.5 shrink-0" aria-hidden="true" /> {error}
-        </p>
+        <ResultLine tone="error" role="alert">{error}</ResultLine>
       )}
     </div>
   )

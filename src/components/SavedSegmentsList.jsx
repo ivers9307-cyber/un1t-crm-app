@@ -2,10 +2,10 @@
 
 // SEGPICK.1 — the operator's OWN saved audience filters (contact_segments,
 // saved from the advanced filter on /contacts), listed on the Segments tab
-// beside the hardcoded machine tag cards in SegmentsGrid.
+// beside the hardcoded machine tags in SegmentsGrid.
 //
 // Two deliberately different things share the word "segment" here:
-//   · tag cards (SegmentsGrid) → /communications/new-email?segment=<tag> (email) or /communications/send?segment=<tag> (WhatsApp)
+//   · tags (SegmentsGrid) → /communications/new-email?segment=<tag> (email) or /communications/send?segment=<tag> (WhatsApp)
 //   · these saved filters      → /communications/new-email?segment_id=<uuid> (email) or /communications/send?segment_id=<uuid> (WhatsApp)
 // The composer applies a saved filter wholesale; the tag link seeds one
 // clause. Keeping the groups visually separate is the point — see the
@@ -17,7 +17,11 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Loader2, AlertCircle, Bookmark, Mail, MessageCircle } from 'lucide-react'
+import { Loading } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { TEXT_LINK } from '@/components/field-classes'
+import { LIST } from '@/components/requests/row-styles'
+import SegmentRow from '@/components/marketing/SegmentRow'
 
 export default function SavedSegmentsList({ locationId }) {
   const [segments, setSegments] = useState(null)
@@ -39,67 +43,35 @@ export default function SavedSegmentsList({ locationId }) {
     return () => { alive = false }
   }, [locationId])
 
-  if (error) {
-    return (
-      <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-md p-3 inline-flex items-start gap-2">
-        <AlertCircle size={14} className="mt-0.5 shrink-0" /> {error}
-      </div>
-    )
-  }
-  if (segments === null) {
-    return (
-      <div className="text-sm text-un1t-subtle inline-flex items-center gap-2">
-        <Loader2 size={14} className="animate-spin" /> Loading saved segments…
-      </div>
-    )
-  }
+  if (error) return <NoteStrip>The saved segments could not be loaded. {error}</NoteStrip>
+  if (segments === null) return <Loading inline label="Loading saved segments…" />
   if (segments.length === 0) {
     return (
       <p className="text-sm text-un1t-subtle">
         No saved segments yet. Build a filter on{' '}
-        <Link href="/contacts" className="underline hover:text-un1t-text">Contacts</Link>{' '}
-        and save it there — it appears here and in the composer for every send.
+        <Link href="/contacts" className={TEXT_LINK}>Contacts</Link>{' '}
+        and save it there. It appears here and in the composer for every send.
       </p>
     )
   }
 
   return (
     <>
-      <p className="text-sm text-un1t-subtle mb-3">
-        Your own saved filters from Contacts. Membership is live — each one stores a filter, not a
+      <p className="mb-3 max-w-3xl text-sm text-un1t-subtle">
+        Your own saved filters from Contacts. Membership is live: each one stores a filter, not a
         frozen list of people, and it is re-run against the current contacts every time you send.
       </p>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      <ul className={LIST}>
         {segments.map(s => (
-          <div key={s.id} className="bg-un1t-surface border border-un1t-border rounded-lg p-4 flex flex-col">
-            <div className="flex items-center gap-2 mb-2">
-              <Bookmark size={14} className="text-un1t-subtle" />
-              <span className="text-sm font-medium text-un1t-text">{s.name}</span>
-            </div>
-            <p className="text-xs text-un1t-subtle flex-1">
-              {s.description || 'Saved filter — no description.'}
-            </p>
-            <div className="mt-3 pt-3 border-t border-un1t-border">
-              <span className="inline-flex items-center gap-3">
-                <Link
-                  href={`/communications/new-email?segment_id=${encodeURIComponent(s.id)}`}
-                  className="text-xs text-un1t-text hover:text-un1t-accent inline-flex items-center gap-1"
-                  title={`Email ${s.name} in the full editor`}
-                >
-                  <Mail size={11} /> Email these
-                </Link>
-                <Link
-                  href={`/communications/send?segment_id=${encodeURIComponent(s.id)}`}
-                  className="text-xs text-un1t-text hover:text-un1t-accent inline-flex items-center gap-1"
-                  title={`WhatsApp ${s.name}`}
-                >
-                  <MessageCircle size={11} /> WhatsApp these
-                </Link>
-              </span>
-            </div>
-          </div>
+          <SegmentRow
+            key={s.id}
+            title={s.name}
+            sendTo={s.name}
+            query={`segment_id=${encodeURIComponent(s.id)}`}
+            description={s.description || 'Saved filter with no description.'}
+          />
         ))}
-      </div>
+      </ul>
     </>
   )
 }

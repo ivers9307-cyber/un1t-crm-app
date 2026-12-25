@@ -5,12 +5,37 @@
 
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { ArrowLeft, FileText, AlertCircle, RotateCcw } from 'lucide-react'
+import { ArrowLeft, FileText } from 'lucide-react'
+import { EmptyState, PageHeader, Table, Tag } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
 import { MANAGER_ROLES } from '@/lib/schemas'
 
 export const dynamic = 'force-dynamic'
+
+const STATUS = {
+  completed:    ['mint', 'Completed'],
+  rolling_back: ['apricot', 'Rolling back…'],
+  rolled_back:  ['neutral', 'Rolled back'],
+  failed:       ['rose', 'Failed'],
+}
+
+const when = (b) => new Date(b.created_at).toLocaleString('en-IE', { dateStyle: 'short', timeStyle: 'short' })
+const who = (b) => b.actor?.full_name || b.actor?.email || '—'
+const fileName = (b) => b.source_filename || '(no filename)'
+const StatusTag = ({ status }) => (STATUS[status] ? <Tag tone={STATUS[status][0]}>{STATUS[status][1]}</Tag> : null)
+
+const COLUMNS = [
+  { key: 'when', header: 'When', render: when, className: 'whitespace-nowrap !text-un1t-subtle' },
+  { key: 'file', header: 'File', render: (b) => <Link href={`/contacts/imports/${b.id}`} className="block max-w-[260px] truncate font-semibold hover:underline" title={fileName(b)}>{fileName(b)}</Link> },
+  { key: 'by', header: 'By', render: who, className: '!text-un1t-subtle' },
+  { key: 'created', header: 'Created', align: 'right', accessor: 'created_count', className: 'tabular-nums' },
+  { key: 'updated', header: 'Updated', align: 'right', accessor: 'updated_count', className: 'tabular-nums' },
+  { key: 'skipped', header: 'Skipped', align: 'right', accessor: 'skipped_count', className: 'tabular-nums' },
+  { key: 'errored', header: 'Errored', align: 'right', className: 'tabular-nums', render: (b) => (b.errored_count > 0 ? <span className="font-semibold text-un1t-danger">{b.errored_count}</span> : b.errored_count) },
+  { key: 'status', header: 'Status', render: (b) => <StatusTag status={b.status} /> },
+]
 
 export default async function ImportsPage() {
   const user = await getCurrentUser()
@@ -27,77 +52,39 @@ export default async function ImportsPage() {
     .limit(100) : { data: [] }
 
   return (
-    <div className="p-6 max-w-5xl">
-      <Link href="/contacts" className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text mb-4">
-        <ArrowLeft size={14} /> Back to contacts
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <Link href="/contacts" className={`${TEXT_LINK} mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm md:min-h-0`}>
+        <ArrowLeft size={16} aria-hidden="true" /> Back to contacts
       </Link>
-      <h2 className="text-2xl font-bold mb-1">Import history</h2>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Every CSV import at {user.activeLocation?.name || 'this location'}, newest first.
-      </p>
+      <PageHeader title="Import history" context={`Every CSV import at ${user.activeLocation?.name || 'this location'}, newest first.`} />
 
       {(!batches || batches.length === 0) ? (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg p-10 text-center">
-          <FileText size={28} className="mx-auto mb-2 text-un1t-subtle" />
-          <h3 className="text-base font-semibold mb-1">No imports yet</h3>
-          <p className="text-sm text-un1t-subtle">
-            Use the <strong>Import contacts</strong> button on the Contacts page (master-only).
-          </p>
-        </div>
+        <EmptyState
+          icon={<FileText size={28} aria-hidden="true" />}
+          title="No imports yet"
+          description="Use the Import contacts button on the Contacts page (master-only)."
+        />
       ) : (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg overflow-x-auto">
-          <table className="w-full text-sm min-w-[600px]">
-            <thead className="text-[11px] uppercase tracking-wider text-un1t-subtle">
-              <tr className="border-b border-un1t-border">
-                <th className="text-left p-3">When</th>
-                <th className="text-left p-3">By</th>
-                <th className="text-left p-3">File</th>
-                <th className="text-right p-3">Created</th>
-                <th className="text-right p-3">Updated</th>
-                <th className="text-right p-3">Skipped</th>
-                <th className="text-right p-3">Errored</th>
-                <th className="text-left p-3">Status</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {batches.map(b => (
-                <tr key={b.id} className="border-t border-un1t-border/40 hover:bg-un1t-border/10">
-                  <td className="p-3 text-un1t-subtle text-xs">
-                    {new Date(b.created_at).toLocaleString('en-IE', { dateStyle: 'short', timeStyle: 'short' })}
-                  </td>
-                  <td className="p-3 text-un1t-subtle text-xs">{b.actor?.full_name || b.actor?.email || '—'}</td>
-                  <td className="p-3 text-un1t-text text-xs truncate max-w-[200px]">{b.source_filename || '(no filename)'}</td>
-                  <td className="p-3 text-right tabular-nums">{b.created_count}</td>
-                  <td className="p-3 text-right tabular-nums">{b.updated_count}</td>
-                  <td className="p-3 text-right tabular-nums text-un1t-subtle">{b.skipped_count}</td>
-                  <td className="p-3 text-right tabular-nums">
-                    {b.errored_count > 0 ? <span className="text-red-700">{b.errored_count}</span> : <span className="text-un1t-muted">0</span>}
-                  </td>
-                  <td className="p-3">
-                    {b.status === 'rolled_back' && (
-                      <span className="inline-flex items-center gap-1 text-xs text-amber-700">
-                        <RotateCcw size={11} /> Rolled back
-                      </span>
-                    )}
-                    {b.status === 'completed' && <span className="text-xs text-emerald-700">Completed</span>}
-                    {b.status === 'rolling_back' && <span className="text-xs text-un1t-subtle">Rolling back…</span>}
-                    {b.status === 'failed' && (
-                      <span className="inline-flex items-center gap-1 text-xs text-red-700">
-                        <AlertCircle size={11} /> Failed
-                      </span>
-                    )}
-                  </td>
-                  <td className="p-3 text-right">
-                    <Link href={`/contacts/imports/${b.id}`} className="text-xs text-blue-400 hover:text-blue-300">
-                      View
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <Table className="hidden overflow-x-auto md:block" columns={COLUMNS} rows={batches} />
+          <ul className="divide-y divide-un1t-border border-y border-un1t-border md:hidden">
+            {batches.map(b => (
+              <li key={b.id}>
+                <Link href={`/contacts/imports/${b.id}`} className="block py-3">
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="min-w-0 break-words font-semibold text-un1t-text">{fileName(b)}</span>
+                    <StatusTag status={b.status} />
+                  </span>
+                  <span className="mt-0.5 block text-sm text-un1t-subtle">{when(b)} · {who(b)}</span>
+                  <span className="block text-sm text-un1t-subtle">
+                    {b.created_count} created · {b.updated_count} updated · {b.skipped_count} skipped ·{' '}
+                    <span className={b.errored_count > 0 ? 'font-semibold text-un1t-danger' : undefined}>{b.errored_count} errored</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   )

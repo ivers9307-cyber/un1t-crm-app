@@ -19,7 +19,7 @@ describe('StaffForm — failed studios read (STAFFFORMSETTINGS.1 N1)', () => {
     const html = renderToStaticMarkup(<StaffForm locations={[]} locationsLoadFailed callerIsMaster />)
     expect(html).toMatch(NOTICE)
     expect(html).toContain('<form')
-    expect(html).toContain('Account Details')
+    expect(html).toContain('Contact details')
   })
 
   it('shows no notice on a good read', () => {

@@ -45,6 +45,18 @@
 // Funnel steps go out as custom `trial_*` events for drop-off diagnostics,
 // never as optimisation events.
 //
+// TRIALSTEPS.1 — what the CRM keeps. The Pixel loads only for a visitor who
+// accepted the cookie banner, so its steps describe those visitors alone.
+// Every step is also saved as a `funnel_events` row (funnel `trial`, POST
+// /api/public/funnel-event, as /start and /50plus do): the studio, the page,
+// a random id for the tab, the ad tags the visit arrived with, and nothing
+// that says who the visitor is. The names are the Pixel's without `trial_`,
+// plus `picker_view` for a page that opened on the studio choice. This card
+// also sits in the studio pages' heroes, so a count for /trial is read by
+// page (`page_id`), never by the funnel name alone. `paid` is the browser
+// seeing the money land (a Hatch Street buyer who closes the tab before the
+// sync never sends it): sales are counted from `trial_purchases`.
+//
 // TRIALLEAK.1 — a checkout survives the browser. Most buyers arrive from a Meta
 // ad inside Facebook's or Instagram's in-app browser, which reloads the page
 // on the way back from a banking app:
@@ -100,11 +112,15 @@ import { TRIAL_CARD, TRIAL_INPUT, TRIAL_BTN, TRIAL_MUTED, TRIAL_FINE, TRIAL_ERRO
 import { customerErrorText } from '@/lib/page-request-errors'
 import { classFirstStepCopy, classLine } from '@/lib/class-first-funnel'
 import { inAppBrowserFromUserAgent } from '@/lib/trial-checkout-window'
-import { readAttributionFromUrl, buildAttribution as buildAdAttribution } from '@/lib/campaign-funnel-attribution'
+import { readAttributionFromUrl, buildAttribution as buildAdAttribution, funnelSessionId } from '@/lib/campaign-funnel-attribution'
 import EmailTypoHint from '@/components/EmailTypoHint'
 
 const STATUS_PATH = '/api/public/trial-purchases'
 const HELP_PATH = '/api/public/trial-purchases/help'
+// TRIALSTEPS.1 — where the CRM keeps its own copy of each step, and the name
+// this card's rows are filed under (funnel_events.funnel).
+const STEP_PATH = '/api/public/funnel-event'
+const STEP_FUNNEL = 'trial'
 const REFUSALS = new Set(['trial_used', 'active_member'])
 // TRIALLEAK.1 — polls spent on "is the money already on its way?" before a
 // still-unpaid Stillorgan return gets its checkout back.
@@ -225,6 +241,12 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
   // HATCHTRACK.1 — un1t.online's success return (`paid=1`), read once on mount.
   const returnedPaidRef = useRef(false)
   const purchaseFiredRef = useRef(false)
+  // TRIALSTEPS.1 — the visit's id on the CRM's step rows, the studios this
+  // page load has already filed a view under, and whether it has filed its
+  // landing on the studio choice.
+  const stepSessionRef = useRef(null)
+  const viewedRef = useRef(new Set())
+  const pickerViewedRef = useRef(false)
 
   const studio = byKey(studioKey)
   const block = studio?.block || {}
@@ -244,6 +266,68 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
   // and payment behind it, whose Change returns to the tiles): a resumed
   // checkout never asks for it.
   const classList = useClassList({ page, publicPath: listPath, enabled: Boolean(studioKey && listPath && ['pick', 'form', 'payment'].includes(step)), reloadKey })
+
+  // TRIALSTEPS.1 — the CRM's own copy of a step: one funnel_events row under
+  // the studio the card is on, with the ad tags the visit arrived with. It
+  // holds what the /start and /50plus rows hold and nothing that says who the
+  // visitor is: no name, email, phone, click id or purchase. `meta` is the
+  // studio, a refusal's code and the visit's source and medium, each named
+  // here, so a new Pixel parameter never reaches a row by accident.
+  // Best-effort: a step that cannot be saved never gets in the buyer's way.
+  // Reached only through fireStep, saveView and savePickerView, which leave
+  // the editor's preview out.
+  function saveStep(name, key, code) {
+    if (!key) return
+    try {
+      if (!stepSessionRef.current) {
+        let storage = null
+        try { storage = window.sessionStorage } catch { /* storage denied */ }
+        stepSessionRef.current = funnelSessionId(storage)
+      }
+      const s = byKey(key)
+      const a = attributionRef.current || {}
+      fetch(STEP_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({
+          // The studio, as the purchase names it (target): the page and the
+          // studio's public path, or (no page) the studio page's own path.
+          ...(page ? { page, studio: s?.publicPath || key } : { location_path: s?.publicPath || (key === 'hatch' ? 'hatch-street' : key) }),
+          funnel: STEP_FUNNEL, step: name,
+          session_id: stepSessionRef.current,
+          ad_provider: a.meta_ad_id ? 'meta' : undefined,
+          ad_external_id: a.meta_ad_id,
+          utm_campaign: a.utm_campaign, utm_content: a.utm_content, utm_term: a.utm_term,
+          meta: { studio: key, ...(code ? { code } : {}), ...(a.utm_source ? { utm_source: a.utm_source } : {}), ...(a.utm_medium ? { utm_medium: a.utm_medium } : {}) },
+        }),
+      }).catch(() => {})
+    } catch { /* never block the card */ }
+  }
+  // The card is showing a studio: that studio's `view`, once per page load.
+  function saveView(key) {
+    if (preview || !key || viewedRef.current.has(key)) return
+    viewedRef.current.add(key)
+    saveStep('view', key)
+  }
+  // The page opened on the studio choice (no `?studio=`; the ads always carry
+  // one). No studio is chosen yet and a row has to belong to one, so the
+  // landing is saved as `picker_view` once under each studio the choice
+  // offers: each studio's own count says how many people were shown it, and
+  // the visit is one session id under both. Whoever then chooses is that
+  // studio's `view` and `studio_chosen`; whoever leaves is neither.
+  function savePickerView() {
+    if (preview || pickerViewedRef.current) return
+    pickerViewedRef.current = true
+    for (const s of list) if (s?.sellable) saveStep('picker_view', s.key)
+  }
+  // One step of a studio's card: to the Pixel and Vercel as `trial_<name>`,
+  // exactly as before, and to the CRM. The editor's preview reports nothing.
+  function fireStep(name, params) {
+    if (preview) return
+    trackFunnelStep(`trial_${name}`, params)
+    saveStep(name, params.studio, params.code)
+  }
 
   useEffect(() => {
     try {
@@ -269,6 +353,8 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
       }
     }
     trackFunnelStep('trial_view')
+    if (studioKey) saveView(studioKey)
+    else savePickerView()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount: the return this page was loaded with
   }, [preview])
 
@@ -319,7 +405,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
       await window.navigator.clipboard.writeText(resumeLinkHref())
       setCopied('copied')
     } catch { setManualLink(resumeLinkHref()); setCopied('manual') } // no clipboard here: show the link to copy by hand
-    trackFunnelStep('trial_copy_link', { studio: studioKey })
+    fireStep('copy_link', { studio: studioKey })
   }
 
   function choose(key) {
@@ -327,7 +413,8 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
     if (key !== studioKey) { setTermsOverride(null); setTermsAccepted(false) }
     setStudioKey(key)
     setError(null)
-    if (!preview) trackFunnelStep('trial_studio_chosen', { studio: key })
+    saveView(key)
+    fireStep('studio_chosen', { studio: key })
     setChosen(null)
     setStep('pick')
   }
@@ -340,14 +427,14 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
     const picked = cls || chosen
     if (!picked) return
     setChosen(picked)
-    if (!preview) trackFunnelStep('trial_class_chosen', { studio: studioKey })
+    fireStep('class_chosen', { studio: studioKey })
     setError(null)
     setStep('form')
   }
   function skipClass() {
     setChosen(null)
     setError(null)
-    if (!preview) trackFunnelStep('trial_class_skipped', { studio: studioKey })
+    fireStep('class_skipped', { studio: studioKey })
     setStep('form')
   }
 
@@ -355,7 +442,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
     if (purchaseFiredRef.current) return
     purchaseFiredRef.current = true
     fireBrowserPurchase({ purchaseId, amountCents, currency, contentName })
-    trackFunnelStep('trial_paid', { studio: studioKey })
+    fireStep('paid', { studio: studioKey })
   }
 
   async function submit(e) {
@@ -416,9 +503,9 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
       // A refusal is a state, not an error. The server captured the lead and sent its Lead.
       if (j.success === false && (REFUSALS.has(j.code) || j.code === 'help_filed')) {
         fireLead(studio?.productName)
-        trackFunnelStep('trial_refused', { studio: studioKey, code: j.code })
+        fireStep('refused', { studio: studioKey, code: j.code })
         if (j.code === 'help_filed') {
-          trackFunnelStep('trial_help_sent', { studio: studioKey })
+          fireStep('help_sent', { studio: studioKey })
           setHelpMessage(j.error || block.help_sent_text)
           setStep('help_sent'); return
         }
@@ -438,12 +525,12 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
         currency: j.data.currency || studio?.currency,
         contentName: j.data.product_name,
       })
-      trackFunnelStep('trial_checkout_view', { studio: studioKey })
+      fireStep('checkout_view', { studio: studioKey })
       purchaseIdRef.current = j.data.purchaseId
       saveDraft({ studioKey, form, chosen })
       if (j.data.redirect_url) {
         // Hatch Street: un1t.online takes the money on its own checkout.
-        trackFunnelStep('trial_hatch_redirect', { studio: studioKey })
+        fireStep('hatch_redirect', { studio: studioKey })
         leaving = true
         window.location.assign(j.data.redirect_url)
         return
@@ -474,7 +561,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
       })
       const j = await r.json().catch(() => ({}))
       if (j.success === true && j.data?.redirect_url) {
-        trackFunnelStep('trial_hatch_retry', { studio: studioKey })
+        fireStep('hatch_retry', { studio: studioKey })
         leaving = true
         window.location.assign(j.data.redirect_url)
         return
@@ -543,7 +630,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
       })
       const j = await r.json().catch(() => ({}))
       if (!r.ok || j.success === false) { setError(customerErrorText(j.error, 'Something went wrong. Please try again.')); return }
-      trackFunnelStep('trial_help_sent', { studio: studioKey })
+      fireStep('help_sent', { studio: studioKey })
       setHelpMessage(j.data?.message || block.help_sent_text)
       setStep('help_sent')
     } catch {
@@ -598,7 +685,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
         if (step === 'confirming' && isHatch && studio && d.state === 'pending' && d.retryable === true && !returnedPaidRef.current) {
           setRetryNote(NOT_CONFIRMED_TEXT)
           setStep('retry')
-          trackFunnelStep('trial_hatch_retry_view', { studio: studioKey })
+          fireStep('hatch_retry_view', { studio: studioKey })
           return
         }
         // TRIALLEAK.1 — still unpaid and still payable (a reload, or the copied
@@ -608,7 +695,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
         if (step === 'confirming' && !isHatch && d.state === 'pending' && d.resumable === true && d.checkout?.token && polls >= RESUME_AFTER_POLLS) {
           setPayment({ purchaseId: id, checkout: d.checkout, amount_cents: d.amount_cents, currency: d.currency, product_name: d.product_name })
           setStep('payment')
-          trackFunnelStep('trial_checkout_resumed', { studio: studioKey })
+          fireStep('checkout_resumed', { studio: studioKey })
           return
         }
         if (d.state === 'help') { setHelpMessage(block.help_sent_text); setStep('help_sent'); return }

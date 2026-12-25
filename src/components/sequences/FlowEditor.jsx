@@ -8,14 +8,15 @@
 // and stay read-only (SequenceFlowBuilder decides).
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Check, Save, Rocket, AlertTriangle, X, Pause, Play } from 'lucide-react'
+import { Plus, Save, Rocket, X, Pause, Play } from 'lucide-react'
 import { Button } from '@/components/ui'
 import {
   validateGraph, treeToGraph, graphToTree, flattenTreeIds, nextNodeId, defaultConfigForType,
 } from '@/lib/sequences/graph'
 import { styleForType, ADDABLE_TYPES } from './nodeStyles'
-import { TriggerCard, Connector } from './parts'
-import { EditableNodeCard } from './nodeEditing'
+import NoteStrip from '@/components/NoteStrip'
+import { TriggerCard, Connector, LaneFrame, LANES, SECTION, SECTION_TITLE, STEP_WIDTH } from './parts'
+import { EditableNodeCard, IconBtn } from './nodeEditing'
 import { knownTagVocabulary } from '@/lib/sequences/tag-vocabulary'
 
 const PALETTE = [...ADDABLE_TYPES, 'branch']
@@ -42,6 +43,10 @@ export default function FlowEditor({ initialGraph, sequence }) {
   const [issues, setIssues] = useState([])
   const [templates, setTemplates] = useState([])
   const [emailTemplates, setEmailTemplates] = useState([])
+  // 'loading' | 'ready' | 'failed': a list we could not read is said to be
+  // unread, never described as "none at this location".
+  const [templatesState, setTemplatesState] = useState('loading')
+  const [emailTemplatesState, setEmailTemplatesState] = useState('loading')
   const status = sequence?.status || 'draft'
 
   // Approved WhatsApp templates for this location, for the whatsapp-node picker.
@@ -51,8 +56,12 @@ export default function FlowEditor({ initialGraph, sequence }) {
     let active = true
     fetch(`/api/whatsapp/templates?location_id=${loc}&status=APPROVED`)
       .then(r => r.json())
-      .then(d => { if (active && d?.success) setTemplates(d.templates || []) })
-      .catch(() => {})
+      .then(d => {
+        if (!active) return
+        if (d?.success) setTemplates(d.templates || [])
+        setTemplatesState(d?.success ? 'ready' : 'failed')
+      })
+      .catch(() => { if (active) setTemplatesState('failed') })
     return () => { active = false }
   }, [sequence?.location_id])
 
@@ -65,8 +74,12 @@ export default function FlowEditor({ initialGraph, sequence }) {
     let active = true
     fetch(`/api/templates?location_id=${loc}`)
       .then(r => r.json())
-      .then(d => { if (active && d?.success) setEmailTemplates(d.templates || []) })
-      .catch(() => {})
+      .then(d => {
+        if (!active) return
+        if (d?.success) setEmailTemplates(d.templates || [])
+        setEmailTemplatesState(d?.success ? 'ready' : 'failed')
+      })
+      .catch(() => { if (active) setEmailTemplatesState('failed') })
     return () => { active = false }
   }, [sequence?.location_id])
 
@@ -105,7 +118,7 @@ export default function FlowEditor({ initialGraph, sequence }) {
     })); touch()
   }
   const toggle = (id) => setExpandedId(prev => prev === id ? null : id)
-  const ctx = { expandedId, errorsByNode, add, patch, remove, move, toggle, templates, emailTemplates, tagVocabulary, sequenceId: sequence?.id || null }
+  const ctx = { expandedId, errorsByNode, add, patch, remove, move, toggle, templates, emailTemplates, templatesState, emailTemplatesState, tagVocabulary, sequenceId: sequence?.id || null }
 
   const saveDraft = async () => {
     setBusy('save')
@@ -123,7 +136,7 @@ export default function FlowEditor({ initialGraph, sequence }) {
       const data = await res.json()
       if (res.ok && data.success) {
         setDirty(false)
-        setFeedback({ ok: true, text: `Published — ${data.steps} step${data.steps === 1 ? '' : 's'} live` })
+        setFeedback({ ok: true, text: `Published. ${data.steps} step${data.steps === 1 ? '' : 's'} live.` })
         router.refresh() // re-read the sequence so the status badge flips to "active" + Pause appears
       }
       else { setFeedback({ ok: false, text: data.error || 'Publish failed' }); setIssues(Array.isArray(data.issues) ? data.issues : []) }
@@ -140,55 +153,63 @@ export default function FlowEditor({ initialGraph, sequence }) {
       const res = await fetch(`/api/sequences/${sequence.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: next }) })
       const data = await res.json()
       if (res.ok && data.success) {
-        setFeedback({ ok: true, text: next === 'paused' ? 'Paused — no new enrolments' : 'Resumed — live again' })
+        setFeedback({ ok: true, text: next === 'paused' ? 'Paused. Nobody new joins and no steps are sent.' : 'Resumed. It is on again.' })
         router.refresh()
       } else setFeedback({ ok: false, text: data.error || 'Could not update status' })
     } catch { setFeedback({ ok: false, text: 'Network error' }) } finally { setBusy(null) }
   }
 
   return (
-    <div>
-      <div className="max-w-md mx-auto flex items-center gap-2 mb-4">
-        <Button onClick={saveDraft} variant="secondary" size="sm" icon={Save} loading={busy === 'save'} disabled={!dirty || busy !== null}>Save draft</Button>
-        <Button onClick={publish} variant="primary" size="sm" icon={Rocket} loading={busy === 'publish'} disabled={busy !== null || !validation.ok}>{status === 'active' || status === 'paused' ? 'Republish' : 'Publish'}</Button>
-        {status === 'active' && (
-          <Button onClick={() => setStatus('paused')} variant="secondary" size="sm" icon={Pause} loading={busy === 'pause'} disabled={busy !== null}>Pause</Button>
-        )}
-        {status === 'paused' && (
-          <Button onClick={() => setStatus('active')} variant="secondary" size="sm" icon={Play} loading={busy === 'resume'} disabled={busy !== null}>Resume</Button>
-        )}
-        <div className="ml-auto text-xs">
-          {dirty && !feedback && <span className="text-un1t-subtle">Unsaved changes</span>}
-          {feedback && <span className={`flex items-center gap-1 ${feedback.ok ? 'text-emerald-700' : 'text-rose-700'}`}>{feedback.ok ? <Check size={13} /> : <AlertTriangle size={13} />}{feedback.text}</span>}
+    <section className={SECTION} aria-labelledby="flow-steps">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-[1_1_240px]">
+          <h2 id="flow-steps" className={SECTION_TITLE}>Steps</h2>
+          <p className="text-sm text-un1t-subtle">Add steps, split into yes and no paths, reorder, then publish.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 max-md:w-full max-md:[&>button]:flex-auto">
+          <Button onClick={saveDraft} variant="secondary" className="max-md:h-11" icon={Save} loading={busy === 'save'} disabled={!dirty || busy !== null}>Save draft</Button>
+          <Button onClick={publish} variant="primary" className="max-md:h-11" icon={Rocket} loading={busy === 'publish'} disabled={busy !== null || !validation.ok}>{status === 'active' || status === 'paused' ? 'Republish' : 'Publish'}</Button>
+          {status === 'active' && (
+            <Button onClick={() => setStatus('paused')} variant="secondary" className="max-md:h-11" icon={Pause} loading={busy === 'pause'} disabled={busy !== null}>Pause</Button>
+          )}
+          {status === 'paused' && (
+            <Button onClick={() => setStatus('active')} variant="secondary" className="max-md:h-11" icon={Play} loading={busy === 'resume'} disabled={busy !== null}>Resume</Button>
+          )}
         </div>
       </div>
 
-      {generalErrors.length > 0 && (
-        <div className="max-w-md mx-auto mb-4 rounded-lg border border-rose-500/30 bg-rose-500/[0.04] p-3">
-          <ul className="text-xs text-rose-700 list-disc pl-4 space-y-0.5">{generalErrors.map((e, i) => <li key={i}>{e.message}</li>)}</ul>
-        </div>
-      )}
-      {issues.length > 0 && (
-        <div className="max-w-md mx-auto mb-4 rounded-lg border border-rose-500/30 bg-rose-500/[0.04] p-3">
-          <p className="text-xs font-semibold text-rose-700 mb-1">Couldn’t publish:</p>
-          <ul className="text-xs text-rose-700 list-disc pl-4 space-y-0.5">{issues.map((iss, i) => <li key={i}>{iss.message || String(iss)}</li>)}</ul>
-        </div>
-      )}
+      <div className="mt-3 space-y-2">
+        {dirty && <p className="text-sm font-medium text-tone-apricot-ink">Unsaved changes</p>}
+        {feedback?.ok && <p role="status" className="text-sm font-medium text-tone-mint-ink">{feedback.text}</p>}
+        {feedback && !feedback.ok && (
+          <NoteStrip>
+            <p>{feedback.text}</p>
+            {issues.length > 0 && <ul className="mt-1 list-disc pl-4">{issues.map((iss, i) => <li key={i}>{iss.message || String(iss)}</li>)}</ul>}
+          </NoteStrip>
+        )}
+        {generalErrors.length > 0 && (
+          <NoteStrip><ul className="space-y-0.5">{generalErrors.map((e, i) => <li key={i}>{e.message}</li>)}</ul></NoteStrip>
+        )}
+        {errorsByNode.size > 0 && (
+          <p className="text-sm text-tone-rose-ink">Publishing is off until the steps marked in red are fixed.</p>
+        )}
+      </div>
 
-      <div className="overflow-x-auto pb-2">
-        <div className="w-max min-w-full mx-auto flex flex-col items-center">
+      {/* A wide flow scrolls inside this box, never the page. */}
+      <div className="-mx-4 mt-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6">
+        <div className="mx-auto flex w-max min-w-full flex-col items-center">
           <TriggerCard trigger={trigger} />
           <LaneView lane={tree} lanePath={[]} ctx={ctx} />
         </div>
       </div>
-    </div>
+    </section>
   )
 }
 
 function LaneView({ lane, lanePath, ctx }) {
   const endsInBranch = lane.length > 0 && lane[lane.length - 1].type === 'branch'
   return (
-    <div className="flex flex-col items-center min-w-[18rem]">
+    <div className="flex min-w-[17.5rem] flex-col items-center">
       {lane.map((item, i) => {
         const nextIsBranch = lane[i + 1] && lane[i + 1].type === 'branch'
         return (
@@ -201,7 +222,8 @@ function LaneView({ lane, lanePath, ctx }) {
                   expanded={ctx.expandedId === item.id} errors={ctx.errorsByNode.get(item.id) || []}
                   onToggle={() => ctx.toggle(item.id)} onMove={(dir) => ctx.move(lanePath, i, dir)}
                   onRemove={() => ctx.remove(lanePath, i)} onPatch={(p) => ctx.patch(lanePath, i, p)}
-                  templates={ctx.templates} emailTemplates={ctx.emailTemplates} sequenceId={ctx.sequenceId} />}
+                  templates={ctx.templates} emailTemplates={ctx.emailTemplates}
+                  templatesState={ctx.templatesState} emailTemplatesState={ctx.emailTemplatesState} sequenceId={ctx.sequenceId} />}
           </div>
         )
       })}
@@ -218,21 +240,10 @@ function BranchBlock({ item, lanePath, index, ctx }) {
         onToggle={() => ctx.toggle(item.id)} onRemove={() => ctx.remove(lanePath, index)} onPatch={(p) => ctx.patch(lanePath, index, p)}
         tagVocabulary={ctx.tagVocabulary} />
       <Connector />
-      <div className="flex flex-row gap-4 items-start">
-        <LaneFrame label="Yes" tone="yes"><LaneView lane={item.yes} lanePath={[...lanePath, { i: index, lane: 'yes' }]} ctx={ctx} /></LaneFrame>
-        <LaneFrame label="No" tone="no"><LaneView lane={item.no} lanePath={[...lanePath, { i: index, lane: 'no' }]} ctx={ctx} /></LaneFrame>
+      <div className={LANES}>
+        <LaneFrame label="Yes" yes><LaneView lane={item.yes} lanePath={[...lanePath, { i: index, lane: 'yes' }]} ctx={ctx} /></LaneFrame>
+        <LaneFrame label="No"><LaneView lane={item.no} lanePath={[...lanePath, { i: index, lane: 'no' }]} ctx={ctx} /></LaneFrame>
       </div>
-    </div>
-  )
-}
-
-function LaneFrame({ label, tone, children }) {
-  const toneClass = tone === 'yes' ? 'border-emerald-500/30 bg-emerald-500/[0.03]' : 'border-rose-500/30 bg-rose-500/[0.03]'
-  const pillClass = tone === 'yes' ? 'bg-emerald-500/15 text-emerald-700' : 'bg-rose-500/15 text-rose-700'
-  return (
-    <div className={`shrink-0 rounded-xl border border-dashed ${toneClass} p-3`}>
-      <div className="flex justify-center"><span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${pillClass}`}>{label}</span></div>
-      {children}
     </div>
   )
 }
@@ -241,24 +252,24 @@ function AddAffordance({ lanePath, ctx }) {
   const [open, setOpen] = useState(false)
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="w-72 flex items-center justify-center gap-1.5 py-2 rounded-lg border border-dashed border-un1t-border text-sm text-un1t-subtle hover:text-un1t-text hover:border-un1t-text/40 transition-colors">
-        <Plus size={15} /> Add step
+      <button type="button" onClick={() => setOpen(true)} className={`${STEP_WIDTH} flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-dashed border-un1t-muted text-sm font-medium text-un1t-text transition-colors hover:border-un1t-accent hover:bg-un1t-control`}>
+        <Plus size={16} aria-hidden="true" /> Add step
       </button>
     )
   }
   return (
-    <div className="w-72 rounded-lg border border-un1t-border bg-un1t-surface p-3">
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-xs font-semibold text-un1t-subtle uppercase tracking-wider">Add a step</p>
-        <button type="button" onClick={() => setOpen(false)} className="text-un1t-subtle hover:text-un1t-text"><X size={14} /></button>
+    <div className={`${STEP_WIDTH} rounded-xl border border-un1t-border bg-un1t-surface p-3`}>
+      <div className="mb-2 flex items-center justify-between">
+        <p className="text-sm font-semibold text-un1t-text">Add a step</p>
+        <IconBtn icon={X} label="Close the step list" onClick={() => setOpen(false)} />
       </div>
       <div className="grid grid-cols-2 gap-2">
         {PALETTE.map(type => {
           const s = styleForType(type); const Icon = s.icon
           return (
-            <button key={type} type="button" onClick={() => { ctx.add(lanePath, type); setOpen(false) }} className="flex items-center gap-2 px-2.5 py-2 rounded-md border border-un1t-border hover:border-un1t-text/40 hover:bg-un1t-border/20 transition-colors text-left">
-              <span className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${s.chip}`}><Icon size={15} /></span>
-              <span className="text-xs text-un1t-text truncate">{s.label}</span>
+            <button key={type} type="button" onClick={() => { ctx.add(lanePath, type); setOpen(false) }} className="flex min-h-[48px] items-center gap-2 rounded-lg border border-un1t-border bg-un1t-bg px-2 py-1.5 text-left transition-colors hover:border-un1t-accent">
+              <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-md ${s.chip}`}><Icon size={15} aria-hidden="true" /></span>
+              <span className="min-w-0 break-words text-sm leading-tight text-un1t-text">{s.label}</span>
             </button>
           )
         })}

@@ -48,6 +48,7 @@ import { redirect } from 'next/navigation'
 import { getCurrentUser, getUserLocationIds } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { hasPermission, hasPermissionForLocation } from '@/lib/permissions'
+import { PageHeader } from '@/components/ui'
 import CommunicationsTabs from '@/components/communications/CommunicationsTabs'
 import CommsShell from '@/components/communications/CommsShell'
 
@@ -84,19 +85,16 @@ export default async function CommunicationsHubLayout({ children }) {
 
   return (
     <CommsShell>
-      <h1 className="text-2xl font-bold text-un1t-text mb-1">Messages</h1>
-      <p className="text-sm text-un1t-subtle mb-5">
-        {channelWords} for {user.activeLocation?.name || 'your studio'}
-      </p>
+      <PageHeader title="Messages" context={`${channelWords} for ${user.activeLocation?.name || 'your studio'}`}>
       {/* DEEP.4 final review — an email-only or sms-only user holds neither
-          tab's permission; without this guard CommunicationsTabs still
-          rendered its outer strip box, empty. */}
-      {(canWhatsapp || canEmailInbox) && (
-        <CommunicationsTabs
-          canWhatsapp={canWhatsapp}
-          canMail={canMail}
-        />
-      )}
+          tab's permission, so there is nothing to mount. */}
+        {(canWhatsapp || canEmailInbox) ? (
+          <CommunicationsTabs
+            canWhatsapp={canWhatsapp}
+            canMail={canMail}
+          />
+        ) : null}
+      </PageHeader>
       {children}
     </CommsShell>
   )

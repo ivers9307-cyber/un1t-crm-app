@@ -101,7 +101,7 @@ export default function AssignControl({ channel, conversationId, assignedTo = nu
           value={owner || ''}
           disabled={busy || staff === null}
           onChange={e => choose(e.target.value)}
-          className="max-w-[160px] truncate rounded-md border border-un1t-border bg-un1t-surface px-1.5 py-1 text-xs text-un1t-text disabled:opacity-60"
+          className="max-w-[160px] truncate rounded-md border border-un1t-border bg-un1t-surface px-1.5 py-1 text-xs text-un1t-text disabled:opacity-60 max-md:min-h-[44px]"
         >
           <option value="">Unassigned</option>
           {viewerId && <option value={viewerId}>{me?.full_name ? `Me (${me.full_name})` : 'Me'}</option>}
@@ -113,7 +113,7 @@ export default function AssignControl({ channel, conversationId, assignedTo = nu
           )}
         </select>
       </label>
-      {error && <p role="alert" className="mt-0.5 max-w-[220px] text-right text-[11px] text-red-700">{error}</p>}
+      {error && <p role="alert" className="mt-0.5 max-w-[220px] text-right text-xs text-un1t-danger">{error}</p>}
     </div>
   )
 }

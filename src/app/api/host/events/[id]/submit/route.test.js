@@ -9,6 +9,7 @@ const H1 = 'b0000000-0000-4000-8000-0000000000b1'
 const H2 = 'b0000000-0000-4000-8000-0000000000b2'
 const ORG = 'c0000000-0000-4000-8000-0000000000c1'
 const ANCHOR = 'a0000000-0000-4000-8000-0000000000a1'
+const W1 = 'f0000000-0000-4000-8000-0000000000f1'
 let session
 let db
 
@@ -33,8 +34,13 @@ function seed(status, extra = {}) {
         id: E1, host_id: H1, status, name: 'Mobility', slug: 'studio-1-dec05-1000', location_id: ANCHOR, active: true,
         rejected_reason: status === 'rejected' ? 'Wrong venue' : null, submitted_at: null, reviewed_at: null,
         member_pricing_enabled: false, create_in_glofox: false, shared: false, members_only: false,
+        // PUBLISHCHECK.1 — an event that can take a booking: a date still to
+        // come, a session, a group size, and free unless a test prices it.
+        kind: 'workshop', race_date: '2099-06-05', allowed_team_sizes: [1, 2], non_member_fee_cents: 0,
         ...extra,
       }],
+      race_waves: [{ id: W1, race_event_id: E1, start_time: '10:00:00', capacity: 20 }],
+      locations: [{ id: ANCHOR, name: 'Run Club (host events)', timezone: 'Europe/Dublin', is_host_anchor: true }],
       event_hosts: [{ id: H1, name: 'Run Club', email: 'host@example.com', organization_id: ORG }],
     },
   })
@@ -126,5 +132,101 @@ describe('POST /api/host/events/[id]/submit (HOSTAUTOPUB.1)', () => {
     session = null
     expect((await call()).status).toBe(401)
     expect(eventRow().status).toBe('draft')
+  })
+})
+
+// PUBLISHCHECK.1 — an event that could not take a booking is not put on sale.
+describe('POST /api/host/events/[id]/submit: publish checks', () => {
+  const STRIPE_HOST = { id: H1, name: 'Run Club', organization_id: ORG, payment_provider: 'stripe_connect', stripe_connected_account_id: null, charges_enabled: false }
+  const wroteNothing = () => {
+    expect(db.calls.some((c) => c.op === 'update' || c.op === 'insert' || c.op === 'delete')).toBe(false)
+    expect(eventRow().status).toBe('draft')
+    expect(eventRow().submitted_at).toBeNull()
+    expect(notifyAdminsEventPublished).not.toHaveBeenCalled()
+  }
+  const codes = async (res) => (await res.json()).issues.map((i) => i.code)
+
+  it('a paid event whose host has no Stripe account is refused: 409, the reason, nothing written', async () => {
+    seed('draft', { non_member_fee_cents: 2500 })
+    session = { host: STRIPE_HOST }
+    const res = await call()
+    expect(res.status).toBe(409)
+    const body = await res.clone().json()
+    expect(body).toMatchObject({ success: false, code: 'publish_blocked' })
+    // The error itself says why, for a client that shows nothing else.
+    expect(body.error).toBe(`This event cannot go on sale yet: ${body.issues[0].message}`)
+    expect(body.issues).toEqual([expect.objectContaining({ code: 'stripe_not_connected', fix: 'payments' })])
+    expect(body.issues[0].message).toMatch(/Stripe/)
+    wroteNothing()
+  })
+
+  it('a connected account that cannot take charges yet is refused too', async () => {
+    seed('draft', { non_member_fee_cents: 2500 })
+    session = { host: { ...STRIPE_HOST, stripe_connected_account_id: 'acct_test' } }
+    const res = await call()
+    expect(res.status).toBe(409)
+    expect(await codes(res)).toEqual(['stripe_not_ready'])
+    wroteNothing()
+  })
+
+  it('the same paid event publishes once the host can take charges', async () => {
+    seed('draft', { non_member_fee_cents: 2500 })
+    session = { host: { ...STRIPE_HOST, stripe_connected_account_id: 'acct_test', charges_enabled: true } }
+    expect((await call()).status).toBe(200)
+    expect(eventRow().status).toBe('published')
+  })
+
+  it('a FREE event needs no Stripe account', async () => {
+    session = { host: STRIPE_HOST }
+    expect((await call()).status).toBe(200)
+    expect(eventRow().status).toBe('published')
+  })
+
+  it('a FIRST publish of a draft dated in the past is refused', async () => {
+    seed('draft', { race_date: '2020-01-05' })
+    const res = await call()
+    expect(res.status).toBe(409)
+    expect(await codes(res)).toEqual(['date_passed'])
+    wroteNothing()
+  })
+
+  it('a first publish of an event whose booking has already closed is refused', async () => {
+    seed('draft', { registration_closes_at: '2020-01-01T10:00:00.000Z' })
+    const res = await call()
+    expect(res.status).toBe(409)
+    expect(await codes(res)).toEqual(['booking_closed'])
+    wroteNothing()
+  })
+
+  it('an event that has been on sale always goes back on sale: past its date it is published, with a warning', async () => {
+    // Taken off sale (a draft again, the publish stamp still on it), then published on a later day.
+    seed('draft', { race_date: '2020-01-05', submitted_at: '2019-12-01T10:00:00.000Z' })
+    const res = await call()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body).toMatchObject({ success: true, data: { id: E1, status: 'published' } })
+    expect(body.warnings.map((w) => w.code)).toEqual(['date_passed'])
+    expect(eventRow().status).toBe('published')
+  })
+
+  it('a re-publish is still refused for what the clock does not explain (no Stripe account)', async () => {
+    seed('draft', { race_date: '2020-01-05', submitted_at: '2019-12-01T10:00:00.000Z', non_member_fee_cents: 2500 })
+    session = { host: STRIPE_HOST }
+    const res = await call()
+    expect(res.status).toBe(409)
+    expect(await codes(res)).toEqual(['stripe_not_connected'])
+    expect(eventRow().status).toBe('draft')
+  })
+
+  it('a publish with nothing to say carries no warnings key', async () => {
+    expect(await (await call()).json()).toEqual({ success: true, data: { id: E1, status: 'published' } })
+  })
+
+  it('another host is still told 404 before anything is judged', async () => {
+    seed('draft', { race_date: '2020-01-05' })
+    session = { host: { id: H2, name: 'Other', organization_id: ORG } }
+    const res = await call()
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ success: false, error: 'Not found' })
   })
 })

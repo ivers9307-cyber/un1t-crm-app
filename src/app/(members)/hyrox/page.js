@@ -14,6 +14,7 @@ import { resolveHyroxSettings } from '@/lib/hyrox/settings'
 import { logError } from '@/lib/log'
 import { weekNoFor, slotFor } from '@/lib/hyrox/mapping'
 import { zoneOfLocation } from '@/lib/location-time'
+import { PageHeader } from '@/components/ui'
 import HyroxPlanner from './HyroxPlanner'
 
 export const dynamic = 'force-dynamic'
@@ -23,7 +24,8 @@ export default async function HyroxAdmin() {
   if (!user) redirect('/login')
   if (!hasPermission(user, 'approvals_hyrox_sessions')) {
     return (
-      <div className="p-6">
+      <div className="max-w-6xl px-4 py-5 md:px-8">
+        <PageHeader title="Hyrox Training Club" />
         <p className="text-sm text-un1t-subtle">You don&apos;t have access to Hyrox planning.</p>
       </div>
     )

@@ -26,17 +26,10 @@ import { listRuns } from '@/lib/zoom/sync-runs'
 import { zoomSyncStatus } from '@/lib/integration-health'
 import { buildDesiredContacts } from '@/lib/zoom/desired-contacts'
 import { E164_REJECTION_LABELS } from '@/lib/zoom/publishable-e164'
-import { Card, Table, EmptyState } from '@/components/ui'
+import { Card, Table, EmptyState, Tag } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import { HEALTH_STATUS } from './IntegrationHealthPanel'
 import Controls from './zoom/Controls.jsx'
-
-// Light-theme status chips (un1t-* palette — text on the -700 ramp per
-// check:guardrails' no-low-contrast-chip rule). Matches the Health view.
-const STATUS = {
-  ok: { label: 'Healthy', chip: 'bg-green-500/10 text-green-700' },
-  warn: { label: 'Degraded', chip: 'bg-amber-500/10 text-amber-700' },
-  down: { label: 'Down', chip: 'bg-red-500/10 text-red-700' },
-  unknown: { label: 'Unknown', chip: 'bg-slate-500/10 text-slate-700' },
-}
 
 // invalid_e164 first: it is the newest and the most actionable group (~12 rows,
 // ZOOMSYNC.4) — every one of them is a real member whose number is wrong in the
@@ -75,7 +68,7 @@ export default async function ZoomContactsPanel({ user, db }) {
   if (orgForbidden) {
     return (
       <div className="max-w-3xl">
-        <h2 className="text-xl font-bold text-un1t-text mb-6">Zoom phone directory</h2>
+        <h2 className="mb-4 text-lg font-bold text-un1t-text">Zoom phone directory</h2>
         <EmptyState
           title="Not configured for this organisation"
           description="The Zoom Phone contact sync is scoped to one organisation. There is nothing to show for the organisation you're currently in."
@@ -106,7 +99,8 @@ export default async function ZoomContactsPanel({ user, db }) {
   // the newest run that actually wrote to Zoom.
   const lastRealRun = runs.find((r) => !r.dry) || null
   const status = zoomSyncStatus(lastRealRun)
-  const s = STATUS[status.status] || STATUS.unknown
+  // The same words and colours as the Health view.
+  const s = HEALTH_STATUS[status.status] || HEALTH_STATUS.unknown
 
   // The guard-override control reads "the last run's guard_sample" verbatim
   // (spec: "approving a list you can read is [consent]") — the newest run of
@@ -123,17 +117,17 @@ export default async function ZoomContactsPanel({ user, db }) {
 
   return (
     <div className="max-w-4xl">
-      <div className="flex items-center justify-between mb-1">
-        <h2 className="text-xl font-bold text-un1t-text">Zoom phone directory</h2>
-        <span className={`text-xs font-medium px-2 py-0.5 rounded ${s.chip}`}>{s.label}</span>
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <h2 className="text-lg font-bold text-un1t-text">Zoom phone directory</h2>
+        <Tag tone={s.tone}>{s.label}</Tag>
       </div>
-      <p className="text-sm text-un1t-subtle mb-6">{status.detail}</p>
+      <p className="mb-5 text-sm text-un1t-subtle">{status.detail}</p>
 
-      <Card title="Controls" className="mb-6">
+      <Card title="Controls" className="mb-4">
         <Controls canManage={canManage} initialGuard={initialGuard} />
       </Card>
 
-      <Card title="Run history" className="mb-6">
+      <Card title="Run history" className="mb-4">
         <Table
           columns={[
             { key: 'started', header: 'Started', render: (r) => fmtDate(r.started_at) },
@@ -144,7 +138,7 @@ export default async function ZoomContactsPanel({ user, db }) {
                 <span className="inline-flex items-center gap-2">
                   {r.trigger === 'manual' ? (namesById[r.triggered_by] || 'Manual') : 'Cron'}
                   {r.dry ? (
-                    <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-500/10 text-slate-700">Preview</span>
+                    <Tag>Preview</Tag>
                   ) : null}
                 </span>
               ),
@@ -159,7 +153,7 @@ export default async function ZoomContactsPanel({ user, db }) {
               key: 'guard',
               header: 'Guard',
               render: (r) => (r.guard_tripped ? (
-                <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-red-500/10 text-red-700">Guard tripped</span>
+                <Tag tone="rose">Guard tripped</Tag>
               ) : '—'),
             },
           ]}
@@ -171,7 +165,7 @@ export default async function ZoomContactsPanel({ user, db }) {
 
       <Card title="Contacts the sync cannot use">
         {!reportRes.ok ? (
-          <p className="text-sm text-red-700">{reportRes.error}</p>
+          <p className="text-sm text-un1t-danger">{reportRes.error}</p>
         ) : (
           <div className="flex flex-col gap-6">
             {reportRes.rejects.length === 0 ? (
@@ -192,7 +186,7 @@ export default async function ZoomContactsPanel({ user, db }) {
                         key: 'name',
                         header: 'Contact',
                         render: (row) => (
-                          <Link href={`/contacts/${row.id}`} className="text-mia hover:underline">
+                          <Link href={`/contacts/${row.id}`} className={TEXT_LINK}>
                             {row.name || '(no name)'}
                           </Link>
                         ),
@@ -211,7 +205,7 @@ export default async function ZoomContactsPanel({ user, db }) {
                     rowKey={(row) => row.id}
                   />
                   {group.length > REPORT_CAP ? (
-                    <p className="text-xs text-un1t-muted mt-1">Showing {REPORT_CAP} of {group.length}.</p>
+                    <p className="mt-1 text-sm text-un1t-subtle">Showing {REPORT_CAP} of {group.length}.</p>
                   ) : null}
                 </div>
               )

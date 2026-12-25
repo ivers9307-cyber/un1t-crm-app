@@ -14,11 +14,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
+vi.mock('@/lib/agent/purge-agent-decisions', () => ({ purgeAgentDecisions: vi.fn(async () => ({ ok: false, outcome: { deleted: 0 } })) }))
 vi.mock('@/lib/cron-heartbeat', () => ({ stampHeartbeat: vi.fn(async () => {}) }))
 
 import { GET, RETENTION_DAYS, PURGE_PAGE_SIZE, retentionCutoff } from './route'
 import { createServerClient } from '@/lib/supabase'
 import { stampHeartbeat } from '@/lib/cron-heartbeat'
+import { purgeAgentDecisions } from '@/lib/agent/purge-agent-decisions'
 import { RUN_RETENTION_DAYS } from '@/lib/studio-agents/constants'
 
 const NOW = Date.parse('2026-11-01T10:00:00Z')
@@ -172,5 +174,38 @@ describe('does not stamp when a delete errors', () => {
     setupDb([row('old', 200)], { failScan: true })
     expect((await GET(req())).status).toBe(500)
     expect(stampHeartbeat).not.toHaveBeenCalled()
+  })
+})
+
+// CRONLIMIT.1 — the decisions purge rides this schedule with a row of its own.
+// Everywhere above it fails, so those tests also prove it never stamps then.
+describe('the agent_decisions purge arm', () => {
+  const ARM = ['purge-agent-decisions', { cutoff: 'c', deleted: 3 }]
+  const clean = () => purgeAgentDecisions.mockResolvedValueOnce({ ok: true, outcome: { cutoff: 'c', deleted: 3 } })
+
+  it('stamps its own row on a clean run, beside the job\'s', async () => {
+    setupDb([])
+    clean()
+    const res = await GET(req())
+    expect(res.status).toBe(200)
+    expect(stampHeartbeat).toHaveBeenCalledWith(...ARM)
+    expect(stampHeartbeat).toHaveBeenCalledWith('purge-agent-runs', expect.anything())
+  })
+
+  it('still runs and stamps when the runs purge failed', async () => {
+    setupDb([row('old', 200)], { failScan: true })
+    clean()
+    expect((await GET(req())).status).toBe(500)
+    expect(stampHeartbeat.mock.calls).toEqual([ARM])
+  })
+
+  it('failing or throwing, it is not stamped and does not fail the runs purge', async () => {
+    for (const arm of [async () => ({ ok: false, outcome: {} }), async () => { throw new Error('boom') }]) {
+      vi.clearAllMocks()
+      setupDb([])
+      purgeAgentDecisions.mockImplementationOnce(arm)
+      expect((await GET(req())).status).toBe(200)
+      expect(stampHeartbeat.mock.calls.map(([n]) => n)).toEqual(['purge-agent-runs'])
+    }
   })
 })

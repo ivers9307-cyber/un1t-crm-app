@@ -20,6 +20,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('./RosterSummaryPanel', () => ({ default: () => null }))
 
 import ScheduleCalendar from './ScheduleCalendar.jsx'
+import { answerQuestion } from '../../tests/helpers/rota-question.js'
 
 vi.setConfig({ testTimeout: 20000 })
 const WAIT = { timeout: 5000 }
@@ -52,7 +53,6 @@ beforeEach(() => {
     if (u.includes('/schedule/blocks')) return okResponse({ success: true, data: [block] })
     return okResponse({ success: true, data: [] })
   })
-  window.confirm = vi.fn(() => true)
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
@@ -90,6 +90,7 @@ describe('REPLACE.1b — Offer to team in the block dialog', () => {
     await screen.findByText('Offered to the team · coaches are told from 7am', {}, WAIT)
     expect(screen.queryByRole('button', { name: 'Offer to team' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Withdraw offer' }))
+    expect(await answerQuestion(true)).toBe('Coaches will no longer see it.\n\nWithdraw this offer?')
     await screen.findByText('Offer withdrawn.', {}, WAIT)
     expect(callsTo('/api/schedule/offers/o1', 'DELETE')).toHaveLength(1)
   })

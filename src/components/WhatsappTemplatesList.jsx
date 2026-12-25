@@ -3,24 +3,17 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
-import { Trash2, RefreshCw } from 'lucide-react'
-import { Button } from '@/components/ui'
+import { MessageCircle, RefreshCw, Trash2 } from 'lucide-react'
+import { Button, EmptyState, Loading, Tag } from '@/components/ui'
+import { INPUT, TEXT_LINK } from '@/components/field-classes'
+import { LIST } from '@/components/requests/row-styles'
+import { useAsk } from '@/components/use-ask'
+import NoteStrip from '@/components/NoteStrip'
 import { createBrowserClient } from '@/lib/supabase'
 import { groupWaTemplates, listWaTemplateGroups, UNGROUPED_LABEL } from '@shared/wa-template-groups'
+import { inWords, MANAGER_URL, QUALITY_TONE, STATUS_TONE } from './wa-template-editor/status'
 
-const STATUS_COLOR = {
-  APPROVED: 'text-green-600',
-  REJECTED: 'text-red-600',
-  PAUSED: 'text-amber-600',
-  DISABLED: 'text-red-600',
-  PENDING: 'text-un1t-muted',
-}
-const QUALITY_CHIP = {
-  GREEN: 'bg-green-500/15 text-green-700',
-  YELLOW: 'bg-amber-500/15 text-amber-700',
-  RED: 'bg-red-500/15 text-red-700',
-}
-const MANAGER_URL = 'https://business.facebook.com/wa/manage/message-templates/'
+const ROW_LINK = `${TEXT_LINK} inline-flex items-center whitespace-nowrap text-sm max-md:min-h-[44px]`
 
 // WATPLROLE.1 — `canManage` (MANAGER_ROLES at this location, computed by the
 // page with the routes' rule) decides whether Delete and "Edit & resubmit" are
@@ -28,13 +21,18 @@ const MANAGER_URL = 'https://business.facebook.com/wa/manage/message-templates/'
 // open to them. Defaults to false so a new caller cannot forget it and offer a
 // control the route refuses.
 export default function WhatsappTemplatesList({ locationId, canManage = false }) {
-  const [templates, setTemplates] = useState([])
+  // null until the first answer: a list not read yet, or that could not be
+  // read, is never drawn as "no templates".
+  const [templates, setTemplates] = useState(null)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [ask, askDialog] = useAsk()
   const [deletingId, setDeletingId] = useState(null)
   const [deleteError, setDeleteError] = useState(null)
   // WA-TPL-GROUPS — per-row inline group edits (mig 450). Draft values keyed
   // by template id; saved on blur/Enter so a batch of templates can be
   // organised without opening each editor page.
   const [groupDrafts, setGroupDrafts] = useState({})
+  const [groupError, setGroupError] = useState(null)
   // These rows are a CACHE of Meta's templates, and nothing refreshes them on its
   // own — so what is on screen can be months behind what Meta will actually send.
   // "Refresh from Meta" is the only trigger, and syncError is the only way a failed
@@ -48,7 +46,10 @@ export default function WhatsappTemplatesList({ locationId, canManage = false })
       const res = await fetch(`/api/whatsapp/templates?location_id=${locationId}`)
       const data = await res.json()
       if (data.success) setTemplates(data.templates || [])
-    } catch { /* best-effort */ }
+      setLoadFailed(!data.success)
+    } catch {
+      setLoadFailed(true)
+    }
   }, [locationId])
 
   // Deliberately NOT folded into fetchTemplates: that one also runs on every
@@ -62,6 +63,7 @@ export default function WhatsappTemplatesList({ locationId, canManage = false })
       const data = await res.json()
       if (!data.success) throw new Error(data.error || 'Refresh failed')
       setTemplates(data.templates || [])
+      setLoadFailed(false)
       // null means the refresh genuinely landed; a string means these rows are stale.
       setSyncError(data.sync_error || null)
     } catch (err) {
@@ -72,7 +74,12 @@ export default function WhatsappTemplatesList({ locationId, canManage = false })
   }
 
   async function handleDelete(t) {
-    if (!confirm(`Delete "${t.name}"? It will also be removed from your Meta account, and any automation still sending it will fail. This cannot be undone.`)) return
+    if (!(await ask({
+      title: `Delete "${t.name}"?`,
+      body: 'It will also be removed from your Meta account, and any automation still sending it will fail. This cannot be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+    }))) return
     setDeletingId(t.id)
     setDeleteError(null)
     try {
@@ -105,23 +112,28 @@ export default function WhatsappTemplatesList({ locationId, canManage = false })
     if (draft === undefined) return
     const next = draft.trim()
     if (next === (template.display_group || '')) return
+    setGroupError(null)
     try {
-      await fetch(`/api/whatsapp/templates/${template.id}`, {
+      const res = await fetch(`/api/whatsapp/templates/${template.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ display_group: next || null }),
       })
+      const data = await res.json()
+      if (!data.success) throw new Error(data.error || 'Save failed')
       await fetchTemplates()
-      // Drop the draft so the row reflects the saved value (or reverts
-      // visibly if the save didn't stick).
+      // Drop the draft so the row reflects the saved value.
       setGroupDrafts(d => { const rest = { ...d }; delete rest[template.id]; return rest })
-    } catch { /* best-effort — the realtime refresh will reconcile */ }
+    } catch (err) {
+      // The typed group stays in its box, so it can be saved again.
+      setGroupError(`The group for "${template.name}" was not saved. ${err.message}`)
+    }
   }
 
   const header = (
-    <div className="flex items-center justify-between gap-3 px-1 pb-1">
-      <p className="text-xs text-un1t-subtle">Cached from Meta — refresh to pick up edits made in WhatsApp Manager.</p>
-      <Button variant="secondary" size="sm" icon={RefreshCw} loading={syncing} onClick={refreshFromMeta} disabled={!locationId}>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm text-un1t-subtle">A copy of your templates from Meta. Refresh it to pick up edits made in WhatsApp Manager.</p>
+      <Button variant="secondary" size="sm" icon={RefreshCw} loading={syncing} onClick={refreshFromMeta} disabled={!locationId} className="max-md:min-h-[44px]">
         Refresh from Meta
       </Button>
     </div>
@@ -131,15 +143,28 @@ export default function WhatsappTemplatesList({ locationId, canManage = false })
   // most when the list looks wrong or empty, which is exactly when the old code
   // returned early and showed nothing at all.
   const syncBanner = syncError ? (
-    <p className="text-xs text-amber-700 px-1 py-2" role="status">Showing cached templates — {syncError}</p>
+    <NoteStrip tone="apricot" className="mb-3">Not refreshed from Meta, so this may be out of date. {syncError}</NoteStrip>
   ) : null
 
-  if (templates.length === 0) {
+  if (!templates?.length) {
     return (
       <div>
         {header}
         {syncBanner}
-        <p className="text-sm text-un1t-subtle px-1 py-4">No WhatsApp templates yet.</p>
+        {!locationId ? <p className="text-sm text-un1t-subtle">Pick a studio to see its WhatsApp templates.</p>
+          : loadFailed ? (
+            <NoteStrip>
+              The WhatsApp templates could not be loaded.{' '}
+              <button type="button" onClick={fetchTemplates} className="font-semibold underline underline-offset-4 max-md:min-h-[44px]">Try again</button>
+            </NoteStrip>
+          ) : templates === null ? <Loading inline label="Loading WhatsApp templates…" />
+            : (
+              <EmptyState
+                icon={<MessageCircle size={24} aria-hidden="true" />}
+                title="No WhatsApp templates yet."
+                description="A template is a message Meta has approved, so you can start a chat or send a broadcast with it."
+              />
+            )}
       </div>
     )
   }
@@ -151,34 +176,43 @@ export default function WhatsappTemplatesList({ locationId, canManage = false })
     <div>
       {header}
       {syncBanner}
+      {loadFailed && <NoteStrip tone="apricot" className="mb-3">The latest changes could not be loaded, so this list may be out of date.</NoteStrip>}
       <datalist id="wa-template-group-options">
         {groupSuggestions.map(g => <option key={g} value={g} />)}
       </datalist>
-      {deleteError && (
-        <p className="text-xs text-red-700 px-1 py-2">{deleteError}</p>
-      )}
+      {deleteError && <NoteStrip className="mb-3">Not deleted. {deleteError}</NoteStrip>}
+      {groupError && <NoteStrip className="mb-3">{groupError}</NoteStrip>}
       {groups.map(group => (
-        <div key={group.label} className="mb-2">
+        <div key={group.label} className="mb-6">
           {/* A lone Ungrouped bucket (nobody has set groups yet) needs no header. */}
           {!(groups.length === 1 && group.label === UNGROUPED_LABEL) && (
-            <p className="text-[10px] text-un1t-muted font-semibold uppercase tracking-wider px-1 pt-2 pb-1">{group.label}</p>
+            <h3 className="mb-1.5 font-semibold text-un1t-text">{group.label}</h3>
           )}
-          <div className="divide-y divide-un1t-border">
+          <ul className={LIST}>
             {group.templates.map(t => (
-              <div key={t.id} className="flex items-center justify-between gap-3 py-3 px-1">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <Link href={`/communications/templates/whatsapp/${t.id}`} className="text-sm font-medium text-un1t-text hover:underline truncate">{t.name}</Link>
-                    {t.quality_rating && QUALITY_CHIP[t.quality_rating] && (
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${QUALITY_CHIP[t.quality_rating]}`}>{t.quality_rating}</span>
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
+                <div className="min-w-0 flex-[1_1_300px]">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Link href={`/communications/templates/whatsapp/${t.id}`} className="inline-flex min-w-0 items-center break-all font-semibold text-un1t-text hover:underline max-md:min-h-[44px]">{t.name}</Link>
+                    <Tag tone={STATUS_TONE[t.status]}>{inWords(t.status)}</Tag>
+                    {t.quality_rating && QUALITY_TONE[t.quality_rating] && (
+                      <Tag tone={QUALITY_TONE[t.quality_rating]}>Quality {t.quality_rating.toLowerCase()}</Tag>
                     )}
                   </div>
-                  <p className="text-xs text-un1t-subtle truncate">
-                    {t.category} · {t.language} · <span className={STATUS_COLOR[t.status] || 'text-un1t-muted'}>{t.status}</span>
-                    {t.status === 'REJECTED' && t.rejection_reason ? ` — ${t.rejection_reason}` : ''}
-                  </p>
+                  <p className="mt-0.5 text-sm text-un1t-subtle">{inWords(t.category)} · {t.language}</p>
+                  {t.status === 'REJECTED' && t.rejection_reason && (
+                    <p className="mt-0.5 break-words text-sm text-un1t-danger">Why it was rejected: {t.rejection_reason}</p>
+                  )}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 max-md:w-full md:justify-end">
+                  {['REJECTED', 'PAUSED'].includes(t.status) && (
+                    <>
+                      {canManage && (
+                        <Link href={`/communications/templates/whatsapp/${t.id}`} className={ROW_LINK}>Edit &amp; resubmit</Link>
+                      )}
+                      <a href={MANAGER_URL} target="_blank" rel="noopener noreferrer" className={ROW_LINK}>Appeal ↗</a>
+                    </>
+                  )}
                   <input
                     type="text"
                     list="wa-template-group-options"
@@ -187,17 +221,10 @@ export default function WhatsappTemplatesList({ locationId, canManage = false })
                     onBlur={() => saveGroup(t)}
                     onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
                     placeholder="Group…"
-                    title="Picker group — templates with the same group appear together in the inbox template picker"
-                    className="w-28 bg-un1t-bg border border-un1t-border rounded-md px-2 py-1 text-xs text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
+                    aria-label={`Group for ${t.name}`}
+                    title="Picker group: templates with the same group appear together in the inbox template picker"
+                    className={`${INPUT} max-md:flex-1 md:w-40`}
                   />
-                  {['REJECTED', 'PAUSED'].includes(t.status) && (
-                    <>
-                      {canManage && (
-                        <Link href={`/communications/templates/whatsapp/${t.id}`} className="text-xs text-blue-600 hover:underline">Edit &amp; resubmit</Link>
-                      )}
-                      <a href={MANAGER_URL} target="_blank" rel="noopener noreferrer" className="text-xs text-un1t-subtle hover:underline">Appeal ↗</a>
-                    </>
-                  )}
                   {canManage && (
                     <Button
                       variant="ghost"
@@ -206,17 +233,16 @@ export default function WhatsappTemplatesList({ locationId, canManage = false })
                       loading={deletingId === t.id}
                       onClick={() => handleDelete(t)}
                       title="Delete template"
-                      // COMMSLAYOUT.5 — light surface: the destructive hover needs
-                      // the -700 ramp, same as every other red on this page.
-                      className="text-un1t-muted hover:text-red-700"
+                      className="text-un1t-subtle hover:text-un1t-danger max-md:h-11 max-md:w-11"
                     />
                   )}
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       ))}
+      {askDialog}
     </div>
   )
 }

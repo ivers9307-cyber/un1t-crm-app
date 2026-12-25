@@ -178,6 +178,9 @@ const nextConfig = {
     const frameable = [
       { key: 'Content-Security-Policy', value: 'frame-ancestors *' },
     ]
+    const doorCamera = [
+      { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
+    ]
     return [
       {
         source: '/(.*)',
@@ -189,6 +192,11 @@ const nextConfig = {
           { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
         ],
       },
+      // DOORMODE.1 — the two door pages scan ticket QRs with the device's own
+      // camera, so they alone lift `camera` to this origin (a later entry for
+      // the same header wins). Everywhere else the camera stays off.
+      { source: '/events/:id/checkin', headers: doorCamera },
+      { source: '/host/events/:id/checkin', headers: doorCamera },
       { source: '/embed/:path*', headers: frameable },
       { source: '/book/:path*', headers: frameable },
     ]

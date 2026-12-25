@@ -174,8 +174,9 @@ async function fetchTopupInvoices(db, locs) {
 async function fetchMonthRollups(db, locationIds, monthStart) {
   const PAGE = 1000
   const rows = []
+  let unread = false
   for (let from = 0; ; from += PAGE) {
-    const { data } = await db
+    const { data, error } = await db
       .from('usage_rollups_daily')
       .select('location_id, meter, quantity')
       .in('location_id', locationIds)
@@ -185,10 +186,11 @@ async function fetchMonthRollups(db, locationIds, monthStart) {
       .order('location_id', { ascending: true })
       .order('meter', { ascending: true })
       .range(from, from + PAGE - 1)
+    if (error) unread = true
     rows.push(...(data || []))
     if (!data || data.length < PAGE) break
   }
-  return rows
+  return { rows, unread }
 }
 
 // Live derived ai_message counts for one location: billable (allowance-
@@ -204,11 +206,11 @@ async function fetchAiMessageCounts(db, locationId, monthStartIso) {
       .eq('location_id', locationId)
       .eq('meter', 'anthropic_tokens')
       .gte('occurred_at', monthStartIso)
-  const [{ count: billable }, { count: exempt }] = await Promise.all([
+  const [{ count: billable, error }, { count: exempt }] = await Promise.all([
     base().neq('source', 'assistant_chat'),
     base().eq('source', 'assistant_chat'),
   ])
-  return { billable: billable || 0, exempt: exempt || 0 }
+  return { billable: billable || 0, exempt: exempt || 0, unread: !!error }
 }
 
 /**
@@ -261,17 +263,17 @@ export async function getBillingPageData(db, orgId, { todayStr = todayStrIn(PLAT
   // early return — invoices: [] mirrors the empty locations list.
   if (pinned.length === 0) return { ...base, pinned: false, locations: [], invoices: [] }
 
-  const [rollupRows, invoices] = await Promise.all([
+  const [rollups, invoices] = await Promise.all([
     fetchMonthRollups(db, pinned.map((p) => p.loc.id), monthStart),
     // Top-up invoices span ALL the org's locations (permanent records —
     // a later unpin must not hide them), newest first, last 24.
     fetchTopupInvoices(db, locs),
   ])
-  const rollupsByLocation = foldRollupsByLocation(rollupRows)
+  const rollupsByLocation = foldRollupsByLocation(rollups.rows)
 
   const locations = []
   for (const { loc, plan } of pinned) {
-    const [wallet, ai, { data: ledger }] = await Promise.all([
+    const [wallet, ai, { data: ledger, error: ledgerError }] = await Promise.all([
       getWallet(db, loc.id),
       fetchAiMessageCounts(db, loc.id, monthStartIso),
       db
@@ -282,7 +284,7 @@ export async function getBillingPageData(db, orgId, { todayStr = todayStrIn(PLAT
         .limit(20),
     ])
 
-    const rollups = rollupsByLocation[loc.id] || {}
+    const used = rollupsByLocation[loc.id] || {}
     const balanceCents = wallet?.balance_cents ?? 0
 
     locations.push({
@@ -301,11 +303,14 @@ export async function getBillingPageData(db, orgId, { todayStr = todayStrIn(PLAT
         })),
       },
       meters: shapeMeterUsage(plan.resolved?.allowances, {
-        wa_template_send: rollups.wa_template_send,
-        email_send: rollups.email_send,
+        wa_template_send: used.wa_template_send,
+        email_send: used.email_send,
         ai_message: ai.billable,
       }),
       assistant_exempt_messages: ai.exempt,
+      // What could not be read: its zeros and its empty list mean nothing, so a
+      // screen says so instead of drawing them.
+      unread: { rollups: rollups.unread, ai: ai.unread, ledger: !!ledgerError },
       wallet: {
         balance_cents: balanceCents,
         period_start: wallet?.period_start ?? null,

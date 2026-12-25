@@ -7,7 +7,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Heart, RefreshCw, Plug, Square, Tv } from 'lucide-react'
+import { Heart, RefreshCw, Square, Tv } from 'lucide-react'
+import { Button, EmptyState, Loading, Modal, PageHeader, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { useAsk } from '@/components/use-ask'
+import { INPUT, chipClasses } from '@/components/field-classes'
 import { zoneForBpm } from '@/lib/heart-rate'
 import { nextPollDelay, ACTIVE_POLL_MS } from '@/lib/live-poll'
 import { DEFAULT_TZ } from '@shared/zoned-time'
@@ -34,6 +38,8 @@ export default function LiveClassClient({ locationId, locationName, canMutate = 
   const [pairing, setPairing] = useState(null) // strap object being paired
   const [tab, setTab] = useState('live')   // 'live' | 'detected'
   const [testModeUntil, setTestModeUntil] = useState(null)
+  const [everLoaded, setEverLoaded] = useState(false)
+  const [ask, askDialog] = useAsk()
   const lastTickRef = useRef(0)
 
   async function poll() {
@@ -51,6 +57,7 @@ export default function LiveClassClient({ locationId, locationName, canMutate = 
       })
       setTestModeUntil(json.test_mode_until || null)
       setError(null)
+      setEverLoaded(true)
       return json
     } catch (e) {
       setError(e.message)
@@ -77,7 +84,7 @@ export default function LiveClassClient({ locationId, locationName, canMutate = 
   }, [locationId, timeZone])
 
   async function endAll() {
-    if (!confirm(`End all ${data.sessions.length} active sessions?`)) return
+    if (!(await ask({ title: `End all ${data.sessions.length} active sessions?`, confirmLabel: 'End all sessions', cancelLabel: 'Keep going', danger: true }))) return
     setEndingAll(true)
     try {
       const res = await fetch(`/api/live/${locationId}/end-all`, { method: 'POST' })
@@ -123,63 +130,38 @@ export default function LiveClassClient({ locationId, locationName, canMutate = 
   }
 
   return (
-    <main className="mx-auto max-w-7xl p-4 sm:p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wider text-un1t-subtle">Live class</p>
-          <h1 className="text-2xl font-bold">{locationName}</h1>
-        </div>
-        <div className="flex items-center gap-2">
-          <RefreshIndicator lastTickRef={lastTickRef} />
-          {/* Open the in-class TV display (the token-keyed board this location
-              casts to the studio screen) in a new tab. W0.9c removed the
-              location-keyed /tv/<locationId>; LIVE-TVBTN.1 restored the link
-              via the page-loaded tv_displays token. Deliberately NO ?kiosk=1
-              and NO ?device= — a staff preview must not stamp a kiosk render
-              heartbeat (src/app/api/public/tv-live/[token]/route.js). */}
-          {tvToken && (
-            <Link
-              href={`/tv/live/${encodeURIComponent(tvToken)}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-md border border-un1t-border bg-white px-3 py-1.5 text-sm font-medium hover:bg-un1t-surface"
-            >
-              <Tv size={14} /> TV display
-            </Link>
-          )}
-          {canMutate && data.sessions.length > 0 && (
-            <button
-              type="button"
-              onClick={endAll}
-              disabled={endingAll}
-              className="inline-flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-50"
-            >
-              <Square size={14} /> {endingAll ? 'Ending…' : 'End all sessions'}
-            </button>
-          )}
-          <Link
-            href="/"
-            className="text-sm font-medium text-un1t-subtle hover:text-un1t-text"
-          >
-            Done
-          </Link>
-        </div>
-      </header>
+    <main className="max-w-6xl px-4 py-5 md:px-8">
+      <PageHeader
+        title="Live class"
+        context={<>{locationName} · <RefreshIndicator lastTickRef={lastTickRef} everLoaded={everLoaded} /></>}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Open the in-class TV display (the token-keyed board this location
+                casts to the studio screen) in a new tab. W0.9c removed the
+                location-keyed /tv/<locationId>; LIVE-TVBTN.1 restored the link
+                via the page-loaded tv_displays token. Deliberately NO ?kiosk=1
+                and NO ?device= — a staff preview must not stamp a kiosk render
+                heartbeat (src/app/api/public/tv-live/[token]/route.js). */}
+            {tvToken && (
+              <Button as={Link} variant="secondary" icon={Tv} className="max-md:h-11" href={`/tv/live/${encodeURIComponent(tvToken)}`} target="_blank" rel="noreferrer">
+                TV display
+              </Button>
+            )}
+            {canMutate && data.sessions.length > 0 && (
+              <Button variant="danger" icon={Square} className="max-md:h-11" onClick={endAll} loading={endingAll}>
+                {endingAll ? 'Ending…' : 'End all sessions'}
+              </Button>
+            )}
+            <Button as={Link} variant="ghost" className="max-md:h-11" href="/">Done</Button>
+          </div>
+        }
+      />
 
-      {error && (
-        <p className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {error}
-        </p>
-      )}
+      {error && <NoteStrip className="mb-4">{error}</NoteStrip>}
 
-      <div className="mt-4 flex items-center gap-2 border-b border-un1t-border">
+      <div className="mb-5 flex flex-wrap gap-2">
         {[['live', 'Live board'], ['detected', 'Detected']].map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === key ? 'border-un1t-accent text-un1t-text' : 'border-transparent text-un1t-subtle hover:text-un1t-text'}`}
-          >
+          <button key={key} type="button" onClick={() => setTab(key)} aria-pressed={tab === key} className={chipClasses(tab === key)}>
             {label}
           </button>
         ))}
@@ -188,7 +170,10 @@ export default function LiveClassClient({ locationId, locationName, canMutate = 
       {tab === 'detected' ? (
         <DetectedTab locationId={locationId} canClaim={canMutate} timeZone={timeZone} />
       ) : loading && data.sessions.length === 0 ? (
-        <p className="mt-10 text-center text-sm text-un1t-subtle">Loading live class…</p>
+        <Loading label="Loading live class…" />
+      ) : !everLoaded ? (
+        // Nothing has been read yet, so an empty board would be a guess.
+        <p className="text-sm text-un1t-subtle">The board could not be loaded. It keeps trying by itself.</p>
       ) : (
         <>
           <TestModeControl locationId={locationId} testModeUntil={testModeUntil} onChange={setTestModeUntil} canMutate={canMutate} />
@@ -215,6 +200,7 @@ export default function LiveClassClient({ locationId, locationName, canMutate = 
           )}
         </>
       )}
+      {askDialog}
     </main>
   )
 }
@@ -248,36 +234,34 @@ function TestModeControl({ locationId, testModeUntil, onChange, canMutate = fals
 
   if (active) {
     return (
-      <div className="mb-4 flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm">
-        <span className="font-semibold text-amber-800">HR test mode on</span>
-        <span className="text-amber-700">registered straps route for ~{minsLeft} min</span>
-        {canMutate && <button type="button" onClick={disable} disabled={busy} className="ml-auto rounded-md bg-amber-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-amber-500 disabled:opacity-50">Turn off</button>}
-      </div>
+      <NoteStrip tone="apricot" className="mb-5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p><span className="font-semibold">HR test mode on</span>: registered straps route for about {minsLeft} min</p>
+          {canMutate && <Button variant="secondary" size="sm" className="max-md:h-11 sm:ml-auto" onClick={disable} loading={busy}>Turn off</Button>}
+        </div>
+      </NoteStrip>
     )
   }
   if (!canMutate) return null
   return (
-    <button type="button" onClick={enable} disabled={busy} className="mb-4 rounded-md border border-un1t-border px-3 py-1.5 text-sm font-medium hover:bg-un1t-surface disabled:opacity-50">
+    <Button variant="secondary" size="sm" className="mb-5 max-md:h-11" onClick={enable} loading={busy}>
       Enable HR test mode (2h)
-    </button>
+    </Button>
   )
 }
 
 function SessionGrid({ sessions, onEndOne }) {
   if (sessions.length === 0) {
     return (
-      <div className="mt-10 rounded-2xl border border-dashed border-un1t-border bg-white p-10 text-center">
-        <Heart size={28} className="mx-auto text-un1t-subtle" />
-        <p className="mt-3 font-medium">No active sessions</p>
-        <p className="mt-1 text-sm text-un1t-subtle">
-          Sessions auto-create when a registered strap starts broadcasting
-          during a booked class. Walk-ins can be paired below.
-        </p>
-      </div>
+      <EmptyState
+        icon={<Heart size={28} aria-hidden="true" />}
+        title="No active sessions"
+        description="Sessions start by themselves when a registered strap starts broadcasting during a booked class. Walk-ins can be paired below."
+      />
     )
   }
   return (
-    <section className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {sessions.map((s) => (
         <SessionTile key={s.id} session={s} onEnd={onEndOne ? () => onEndOne(s.id) : null} />
       ))}
@@ -285,6 +269,7 @@ function SessionGrid({ sessions, onEndOne }) {
   )
 }
 
+// The zone colours are the heart-rate ones the TV and the member app use.
 function SessionTile({ session, onEnd }) {
   const zone = session.currentBpm != null
     ? zoneForBpm(session.currentBpm, session.maxHrUsed)
@@ -293,61 +278,41 @@ function SessionTile({ session, onEnd }) {
 
   return (
     <div
-      className="relative overflow-hidden rounded-2xl border bg-white p-4 transition"
-      style={{
-        borderColor: zone ? zone.color : '#E2E5E9',
-      }}
+      className="relative overflow-hidden rounded-xl border border-un1t-border bg-un1t-bg p-4 green:rounded-[16px]"
+      style={zone ? { borderColor: zone.color } : undefined}
     >
-      {/* Big zone-coloured background tint */}
-      {zone && (
-        <div
-          className="absolute inset-0 opacity-10"
-          style={{ backgroundColor: zone.color }}
-          aria-hidden="true"
-        />
-      )}
+      {zone && <div className="absolute inset-0 opacity-10" style={{ backgroundColor: zone.color }} aria-hidden="true" />}
       <div className="relative">
-        <div className="flex items-start justify-between">
+        <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">{session.contactFirstName}</p>
-            <p className="truncate text-xs text-un1t-subtle">{session.contactName}</p>
+            <p className="truncate text-base font-semibold text-un1t-text">{session.contactFirstName}</p>
+            <p className="truncate text-sm text-un1t-subtle">{session.contactName}</p>
           </div>
           {onEnd && (
-            <button
-              type="button"
-              onClick={onEnd}
-              className="rounded p-1 text-un1t-subtle hover:bg-un1t-border"
-              title="End this session"
-            >
-              <Square size={12} />
-            </button>
+            <Button variant="secondary" size="sm" className="h-11 shrink-0" onClick={onEnd} title="End this session" aria-label={`End the session for ${session.contactName || session.contactFirstName || 'this member'}`}>End</Button>
           )}
         </div>
 
-        <div className="mt-3 flex items-baseline justify-between">
-          <p className="text-3xl font-bold tabular-nums">
+        <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-3xl font-bold tabular-nums text-un1t-text">
             {session.currentBpm ?? '—'}
-            <span className="ml-1 text-xs font-medium text-un1t-subtle">bpm</span>
+            <span className="ml-1 text-sm font-medium text-un1t-subtle">bpm</span>
           </p>
           {zone && (
-            <span
-              className="rounded-full px-2 py-0.5 text-xs font-bold text-white"
-              style={{ backgroundColor: zone.color }}
-            >
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-un1t-text">
+              <span className="h-3 w-3 rounded-full" style={{ backgroundColor: zone.color }} aria-hidden="true" />
               {zone.label}
             </span>
           )}
         </div>
 
-        <p className="mt-2 text-[11px] text-un1t-subtle">
+        <p className="mt-2 text-sm text-un1t-subtle">
           {stale ? (
-            <span className="text-red-600">Strap silent · {formatSinceShort(session.lastSampleAt)}</span>
+            <span className="font-medium text-tone-rose-ink">Strap silent · {formatSinceShort(session.lastSampleAt)}</span>
           ) : (
             <>
               Started {formatSinceShort(session.startedAt)}
-              {session.deviceIdentifier && (
-                <span className="ml-1 font-mono">· {session.deviceIdentifier.slice(-5)}</span>
-              )}
+              {session.deviceIdentifier && ` · ${session.deviceIdentifier.slice(-5)}`}
             </>
           )}
         </p>
@@ -361,48 +326,29 @@ function AvailableStrapsPanel({ straps, onStartPair }) {
     return null
   }
   return (
-    <section className="mt-8 rounded-2xl border border-un1t-border bg-white p-5">
-      <div className="flex items-center gap-2">
-        <Plug size={16} className="text-un1t-subtle" />
-        <h2 className="text-sm font-semibold">Available straps</h2>
-        <span className="ml-auto text-xs text-un1t-subtle">
-          Broadcasting · not yet routed
-        </span>
-      </div>
-      <p className="mt-1 text-xs text-un1t-subtle">
-        Members with a registered strap auto-route to their session
-        when they walk in. Use this list to pair a walk-in or lent
-        strap to someone.
+    <section className="mt-8">
+      <h2 className="text-lg font-semibold text-un1t-text green:font-bold">Available straps</h2>
+      <p className="mb-3 mt-1 max-w-prose text-sm text-un1t-subtle">
+        Broadcasting, not yet routed. Members with a registered strap go to their
+        session by themselves when they walk in. Use this list to pair a walk-in
+        or lent strap to someone.
       </p>
-      <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="divide-y divide-un1t-border border-y border-un1t-border">
         {straps.map((s) => (
-          <li
-            key={s.device_key}
-            className="flex items-center gap-3 rounded-lg border border-un1t-border bg-un1t-surface p-3"
-          >
+          <li key={s.device_key} className="flex items-center gap-3 py-3">
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <p className="truncate text-sm font-medium">{s.name || 'Heart-rate strap'}</p>
-                <span className="shrink-0 rounded-full bg-un1t-border px-1.5 py-0.5 text-[10px] font-semibold uppercase text-un1t-subtle">
-                  {s.protocol === 'ant' ? 'ANT+' : 'BLE'}
-                </span>
-              </div>
-              <p className="truncate font-mono text-xs text-un1t-subtle">{s.device_key}</p>
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="break-words text-sm font-medium text-un1t-text">{s.name || 'Heart-rate strap'}</span>
+                <Tag>{s.protocol === 'ant' ? 'ANT+' : 'BLE'}</Tag>
+              </p>
+              <p className="break-all text-sm text-un1t-subtle">{s.device_key}</p>
             </div>
-            <div className="text-right">
-              {s.lastBpm != null && (
-                <p className="text-sm font-semibold tabular-nums">{s.lastBpm}<span className="ml-0.5 text-[10px] text-un1t-subtle">bpm</span></p>
-              )}
-              {onStartPair && (
-                <button
-                  type="button"
-                  onClick={() => onStartPair(s)}
-                  className="mt-1 inline-flex items-center rounded-md bg-indigo-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-indigo-500"
-                >
-                  Pair
-                </button>
-              )}
-            </div>
+            {s.lastBpm != null && (
+              <p className="shrink-0 text-base font-semibold tabular-nums text-un1t-text">{s.lastBpm}<span className="ml-1 text-sm font-normal text-un1t-subtle">bpm</span></p>
+            )}
+            {onStartPair && (
+              <Button variant="secondary" className="h-11 shrink-0" onClick={() => onStartPair(s)}>Pair</Button>
+            )}
           </li>
         ))}
       </ul>
@@ -413,6 +359,7 @@ function AvailableStrapsPanel({ straps, onStartPair }) {
 function PairModal({ strap, locationId, onCancel, onConfirm }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
+  const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -421,70 +368,58 @@ function PairModal({ strap, locationId, onCancel, onConfirm }) {
       try {
         const res = await fetch(`/api/live/${locationId}/contacts?q=${encodeURIComponent(query.trim())}`)
         const json = await res.json()
-        if (!cancelled) setResults(json.ok ? (json.contacts || []) : [])
-      } catch { if (!cancelled) setResults([]) }
+        if (!cancelled) { setResults(json.ok ? (json.contacts || []) : []); setFailed(!json.ok) }
+      } catch { if (!cancelled) { setResults([]); setFailed(true) } }
     }, 250)
     return () => { cancelled = true; clearTimeout(t) }
   }, [query, locationId])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onCancel}>
-      <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <h2 className="text-lg font-semibold">Pair strap</h2>
-        <p className="mt-1 font-mono text-sm text-un1t-subtle">{strap.device_key}</p>
-        <p className="mt-3 text-sm">
-          Pick a member to assign this strap to for the rest of class.
-          You can also register the strap permanently on their profile
-          afterward so it auto-routes next time.
-        </p>
+    <Modal open onClose={onCancel} title="Pair strap" footer={<Button variant="secondary" className="max-md:h-11" onClick={onCancel}>Cancel</Button>}>
+      <p className="break-all text-sm text-un1t-subtle">{strap.device_key}</p>
+      <p className="mt-2 text-sm text-un1t-text">
+        Pick a member to assign this strap to for the rest of class.
+        You can also register the strap permanently on their profile
+        afterwards so it goes to them by itself next time.
+      </p>
 
-        <input
-          type="search"
-          autoFocus
-          placeholder="Search members…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="mt-3 w-full rounded-md border border-un1t-border bg-white px-3 py-2 text-sm"
-        />
+      <input
+        type="search"
+        autoFocus
+        placeholder="Search members…"
+        aria-label="Search members"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        className={`${INPUT} mt-3 w-full`}
+      />
 
-        <ul className="mt-2 max-h-60 overflow-auto rounded-md border border-un1t-border">
-          {results.length === 0 ? (
-            <li className="p-3 text-center text-xs text-un1t-subtle">No matches</li>
-          ) : (
-            results.map((c) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true)
-                    await onConfirm(c.id)
-                    setBusy(false)
-                  }}
-                  className="block w-full px-3 py-2 text-left text-sm hover:bg-un1t-surface disabled:opacity-50"
-                >
-                  {c.name}
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
-
-        <div className="mt-4 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="text-sm font-medium text-un1t-subtle hover:text-un1t-text"
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
+      <ul className="mt-2 max-h-72 divide-y divide-un1t-border overflow-auto border-y border-un1t-border">
+        {results.length === 0 ? (
+          <li className="py-3 text-sm text-un1t-subtle">{failed ? 'Could not search. Type again to retry.' : 'No matches'}</li>
+        ) : (
+          results.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true)
+                  await onConfirm(c.id)
+                  setBusy(false)
+                }}
+                className="block min-h-[44px] w-full px-3 py-2 text-left text-sm text-un1t-text hover:bg-un1t-surface disabled:opacity-50"
+              >
+                {c.name}
+              </button>
+            </li>
+          ))
+        )}
+      </ul>
+    </Modal>
   )
 }
 
-function RefreshIndicator({ lastTickRef }) {
+function RefreshIndicator({ lastTickRef, everLoaded }) {
   const [, force] = useState(0)
   // Re-render once a second so the "Xs ago" stays fresh.
   useEffect(() => {
@@ -494,9 +429,10 @@ function RefreshIndicator({ lastTickRef }) {
   // eslint-disable-next-line react-hooks/refs -- reading lastTickRef.current during render is intentional: the parent component mutates this ref each time it refreshes; we re-render via the force-tick above and read the ref here to compute the freshness label. Moving the timestamp into state would force a re-render on every parent tick, which is the opposite of what we want.
   const sinceMs = Date.now() - lastTickRef.current
   return (
-    <span className="inline-flex items-center gap-1 text-xs text-un1t-subtle">
-      <RefreshCw size={12} className={sinceMs < 4000 ? '' : 'animate-spin'} />
-      Updated {Math.floor(sinceMs / 1000)}s ago
+    <span className="inline-flex items-center gap-1 tabular-nums">
+      <RefreshCw size={14} aria-hidden="true" className={everLoaded && sinceMs < 4000 ? '' : 'animate-spin'} />
+      {/* Nothing read yet: a count from zero would differ between server and browser. */}
+      {everLoaded ? `Updated ${Math.floor(sinceMs / 1000)}s ago` : 'Updating…'}
     </span>
   )
 }

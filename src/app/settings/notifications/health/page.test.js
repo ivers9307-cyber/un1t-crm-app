@@ -157,14 +157,14 @@ describe('/settings/notifications/health — failed reads (HUBREAD.1)', () => {
     expect(html).toContain('Push counts for the last 30 days could not be loaded just now')
     // The Pushes 30d cell is a dash, never a zero (the healthy render below
     // proves this pattern does match that cell when the read succeeds).
-    expect(html).not.toMatch(/text-un1t-subtle">0<\/td>/)
+    expect(html).not.toMatch(/>Pushes 30d<\/span>0<\/td>/)
   })
 
   it('a healthy push-count read still renders the counts (pin)', async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(users.master())
     vi.mocked(createServerClient).mockReturnValue(makeTenantDb(fleetWorld()))
     const html = renderToStaticMarkup(await PushHealthPage())
-    expect(html).toMatch(/text-un1t-subtle">0<\/td>/)
+    expect(html).toMatch(/>Pushes 30d<\/span>0<\/td>/)
     expect(html).not.toContain('could not be loaded')
   })
 })

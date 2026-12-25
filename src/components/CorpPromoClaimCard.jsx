@@ -42,8 +42,9 @@ export default function CorpPromoClaimCard({ item, onDecided, timezone = null, a
 
   return (
     <CustomerCardShell
-      source="CORPORATE PROMO"
-      state={{ label: 'Credits not added', tone: 'amber' }}
+      source="Corporate promo"
+      sourceTone="plum"
+      state={{ label: 'Credits not added', tone: 'apricot' }}
       name={item.title}
       studio={studioChip(item, activeStudioId)}
       meta={item.meta}
@@ -55,7 +56,7 @@ export default function CorpPromoClaimCard({ item, onDecided, timezone = null, a
           {item.phone && <span>{item.phone}</span>}
           {item.glofoxMemberId && <span>Glofox member {item.glofoxMemberId}</span>}
           {item.un1tUserId && <span>un1t.online user {item.un1tUserId}</span>}
-          {item.contactId && <StudioLink item={item} activeStudioId={activeStudioId} href={`/contacts/${item.contactId}`} className="underline">Open contact</StudioLink>}
+          {item.contactId && <StudioLink item={item} activeStudioId={activeStudioId} href={`/contacts/${item.contactId}`}>Open contact</StudioLink>}
         </>
       )}
       outcome={outcome}

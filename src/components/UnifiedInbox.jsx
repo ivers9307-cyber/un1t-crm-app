@@ -27,30 +27,20 @@ import {
 } from '@/lib/inbox-queues'
 import { matchesSearch } from '@/lib/inbox-search'
 import { createListReloader } from '@/lib/inbox-list-reload'
-import {
-  MessageCircle, RefreshCw, Check, Inbox as InboxIcon,
-  ArrowLeft, Search,
-} from 'lucide-react'
+import { ArrowLeft, Check, CheckCircle2, Inbox as InboxIcon, MessageCircle, RefreshCw, Search, UserRound } from 'lucide-react'
 import WAInbox from '@/components/WAInbox'
 import IGInbox from '@/components/IGInbox'
 import CommandCentre from '@/components/CommandCentre'
-import { ChannelGlyph, ChannelAvatar } from '@/components/inbox/ChannelBits'
+import { ChannelGlyph } from '@/components/inbox/ChannelBits'
 import OwnerFilter from '@/components/inbox/OwnerFilter'
 import OwnerTag from '@/components/inbox/OwnerTag'
+import { formatTime } from '@/components/inbox/ChatList'
+import { ICON_BUTTON, UNREAD, pillClasses, rowClasses } from '@/components/inbox/styles'
+import { useRoomLeft } from '@/components/inbox/use-room-left'
+import { Button, EmptyState, Loading, Tag, ToastProvider, useToast } from '@/components/ui'
 import { WaitChip, WindowChip, StateLine, stateLineText } from '@/components/inbox/RowChips'
 import { matchesOwnerFilter } from '@/lib/inbox-owner'
 import { channelOf } from '../../shared/channels'
-
-function formatTime(dateStr) {
-  if (!dateStr) return ''
-  const d = new Date(dateStr)
-  const now = new Date()
-  const diffDays = Math.floor((now - d) / 86400000)
-  if (diffDays === 0) return d.toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit' })
-  if (diffDays === 1) return 'Yesterday'
-  if (diffDays < 7) return d.toLocaleDateString('en-IE', { weekday: 'short' })
-  return d.toLocaleDateString('en-IE', { month: 'short', day: 'numeric' })
-}
 
 // Channel-aware display name — mirrors WAInbox.getDisplayName and
 // IGInbox.displayName so rows read identically to the old per-channel
@@ -63,20 +53,34 @@ function rowName(conv) {
   return 'Instagram user'
 }
 
-// Two-letter initials for the queue row's ChannelAvatar tile — first
-// letters of the first two words of the display name (INBOX-REDESIGN.4).
-// Strips a leading "@" and splits on non-alphanumerics so Instagram
-// handles like "@niamh.obrien" yield "NO" instead of a lone "@"
-// (INBOX-REDESIGN.6).
-function initialsOf(name) {
-  return String(name || '').replace(/^@/, '').split(/[^A-Za-z0-9]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?'
-}
-
+const HANDLED_FAILED = 'That chat could not be marked handled. Try again.'
 const VALID_CHANNELS = new Set(['wa', 'ig'])
 // A list fetch that has not answered in this long is aborted and treated as failed.
 const LIST_FETCH_TIMEOUT_MS = 20000
 
-export default function UnifiedInbox({ locationId, timezone = null, userId, initialConversationId, initialChannel, canEditConsent = false }) {
+// What an empty list means, and what to do about it.
+const EMPTY_QUEUE = {
+  needs_reply: ['Nothing needs a reply.', 'Choose Everything to see older chats.'],
+  mia_help: ['No handoffs waiting.', 'Mia is handling things. A chat shows here when she needs a person.'],
+  waiting: ['Nothing waiting on a customer.', null],
+  pending_approval: ['No approvals waiting.', null],
+  all: ['No conversations.', null],
+}
+function emptyWords(search, ownerFilter, queueFilter) {
+  if (search) return [`No matches for "${search}"`, 'Try a name, a phone number or a word from the chat.']
+  if (ownerFilter === 'mine') return ['Nothing assigned to you here.', 'Choose Anyone to see the rest of this queue.']
+  if (ownerFilter !== 'any') return ['Nothing unassigned here.', 'Choose Anyone to see the rest of this queue.']
+  return EMPTY_QUEUE[queueFilter] || EMPTY_QUEUE.needs_reply
+}
+
+// The app shell has no toast area of its own yet, so the inbox brings one.
+export default function UnifiedInbox(props) {
+  return <ToastProvider><InboxPanes {...props} /></ToastProvider>
+}
+
+function InboxPanes({ locationId, timezone = null, userId, initialConversationId, initialChannel, canEditConsent = false }) {
+  const toast = useToast()
+  const [frameRef, roomLeft] = useRoomLeft()
   const [waConvs, setWaConvs] = useState([])
   const [igConvs, setIgConvs] = useState([])
   const [loading, setLoading] = useState(true)
@@ -100,6 +104,9 @@ export default function UnifiedInbox({ locationId, timezone = null, userId, init
       : null
   )
   const [ccTab, setCcTab] = useState('profile')
+  // Below xl the person's details take the thread's place, one at a time.
+  const [showDetails, setShowDetails] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
 
   // INBOXPERM.1 — a list load that never settles (a laptop that slept, a network
   // switch) must not freeze the inbox: each list fetch carries a 20 s timeout
@@ -158,6 +165,7 @@ export default function UnifiedInbox({ locationId, timezone = null, userId, init
     // blanking part of the queue.
     if (wa) setWaConvs(wa)
     if (ig) setIgConvs(ig)
+    setLoadFailed(!wa || !ig)
     setNowMs(Date.now())
     setLoading(false)
   }, [locationId])
@@ -261,12 +269,12 @@ export default function UnifiedInbox({ locationId, timezone = null, userId, init
         body: JSON.stringify({ resolved: true }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!data.success) return
+      if (!data.success) { toast.error(HANDLED_FAILED); return }
       const stamp = new Date().toISOString()
       const apply = prev => prev.map(c => (c.id === conv.id ? { ...c, resolved_at: stamp } : c))
       if (conv._ch === 'ig') setIgConvs(apply)
       else setWaConvs(apply)
-    } catch { /* leave state as-is */ }
+    } catch { toast.error(HANDLED_FAILED) }
   }
 
   const merged = [
@@ -305,7 +313,6 @@ export default function UnifiedInbox({ locationId, timezone = null, userId, init
   // INBOXASSIGN.1 — the owner filter narrows the queue and search alike.
   visible = visible.filter(conv => matchesOwnerFilter(conv, ownerFilter, userId))
   const counts = queueCounts(merged, nowMs, cfg)
-  const needsReplyCount = counts.needs_reply
 
   // UIX-P2 — the command centre needs the selected thread's linked
   // contact. The queue rows already embed contacts!contact_id, so no
@@ -316,191 +323,147 @@ export default function UnifiedInbox({ locationId, timezone = null, userId, init
       || (searchActive ? visible.find(c => c._ch === selected.ch && c.id === selected.id) : null))
     : null
   const selectedContactId = selectedConv?.contacts?.id || null
+  const [emptyTitle, emptyHint] = emptyWords(search.trim(), ownerFilter, queueFilter)
+  const openThread = next => { setSelected(next); setShowDetails(false) }
 
   // When the operator resolves/replies inside the embedded thread, the
   // unified queue refreshes on the next poll tick; the refresh button
   // covers the impatient path.
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] bg-un1t-bg">
+    // The panes run to the edges of the page. The CSS height is only the
+    // starting guess; useRoomLeft then gives the space really left.
+    <div
+      ref={frameRef}
+      style={roomLeft ? { height: roomLeft } : undefined}
+      className="-mx-6 -mb-6 flex h-[calc(100vh-4rem-var(--phone-bar,0px))] overflow-hidden border-t border-un1t-border bg-un1t-bg"
+    >
       {/* ── Unified queue ── */}
-      <div className={`${selected ? 'hidden md:flex' : 'flex'} flex-col w-full md:w-96 border-r border-un1t-border bg-un1t-surface`}>
-        <div className="flex items-center justify-between p-4 border-b border-un1t-border">
-          <div className="flex items-center gap-2">
-            <InboxIcon size={18} className="text-un1t-accent" />
-            <h2 className="font-semibold">Inbox</h2>
-            {needsReplyCount > 0 && (
-              <span className="bg-green-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                {needsReplyCount}
-              </span>
-            )}
-          </div>
-          <button type="button" onClick={reloadNow} className="text-un1t-subtle hover:text-un1t-text" aria-label="Refresh">
-            <RefreshCw size={16} />
-          </button>
-        </div>
-
+      <div className={`${selected ? 'hidden lg:flex' : 'flex'} w-full shrink-0 flex-col border-r border-un1t-border bg-un1t-surface lg:w-80 2xl:w-96`}>
+        <h2 className="sr-only">Inbox</h2>
         {/* Search — instant client filter over the loaded queue, plus a
             debounced server search (?q=, INBOX-SEARCH.1) so matches beyond
-            each channel's latest-50 window surface too. (Channel is obvious
-            per-row via ChannelGlyph — the old channel-filter row is gone;
-            INBOX-REDESIGN.5) */}
-        <div className="px-3 pt-2">
-          <div className="flex items-center gap-2 rounded-[9px] border border-un1t-border bg-un1t-surface px-[11px] py-2 text-un1t-subtle">
-            <Search size={15} className="flex-none" />
+            each channel's latest-50 window surface too. */}
+        <div className="flex items-center gap-1 px-4 pt-4">
+          <label className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-lg border border-un1t-border bg-un1t-bg px-3 text-un1t-subtle focus-within:border-un1t-accent md:min-h-[38px]">
+            <Search size={16} className="flex-none" aria-hidden="true" />
             <input
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Search people & messages"
-              className="w-full border-0 bg-transparent text-sm text-un1t-text outline-none placeholder:text-un1t-subtle"
+              aria-label="Search people and messages"
+              className="w-full min-w-0 border-0 bg-transparent text-base text-un1t-text outline-none placeholder:text-un1t-subtle md:text-sm"
             />
-          </div>
+          </label>
+          <Button type="button" variant="ghost" size="icon" icon={RefreshCw} aria-label="Refresh" title="Refresh" onClick={reloadNow} className={ICON_BUTTON} />
         </div>
 
-        {/* Queue chips: the five queues in the shared rules' order
-            (INBOXFOLLOW.1; before that P1a, INBOX-HANDOFF.1, INBOX-REDESIGN.6) */}
-        <div className="flex flex-wrap gap-1.5 px-3 py-2 border-b border-un1t-border">
+        {/* Queue filters: the five queues in the shared rules' order (INBOXFOLLOW.1). */}
+        <div role="group" aria-label="Filter by queue" className="flex gap-2 overflow-x-auto px-4 pb-1 pt-3 [scrollbar-width:none] md:flex-wrap [&::-webkit-scrollbar]:hidden">
           {QUEUES.map(({ key, label }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setQueueFilter(key)}
-              className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
-                queueFilter === key
-                  ? key === 'mia_help'
-                    ? 'bg-amber-500 text-white border-transparent'
-                    : key === 'pending_approval'
-                      ? 'bg-purple-500 text-white border-transparent'
-                      : 'bg-un1t-text text-un1t-bg border-transparent'
-                  : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
-              }`}
-            >
+            <button key={key} type="button" aria-pressed={queueFilter === key} onClick={() => setQueueFilter(key)} className={pillClasses(queueFilter === key)}>
               {label}
-              {key !== 'all' && counts[key] > 0 && <span className="ml-1">· {counts[key]}</span>}
+              {key !== 'all' && counts[key] > 0 && <span className="tabular-nums">{` ${counts[key]}`}</span>}
             </button>
           ))}
         </div>
-        <OwnerFilter value={ownerFilter} onChange={setOwnerFilter} className="px-3 py-1.5 border-b border-un1t-border" />
+        <OwnerFilter
+          value={ownerFilter}
+          onChange={setOwnerFilter}
+          className="border-b border-un1t-border px-4 pb-3 pt-2 [&>button]:px-3 [&>button]:text-sm max-md:[&>button]:min-h-[44px]"
+        />
 
-        <div className="flex-1 overflow-y-auto">
-          {loading && <p className="p-4 text-sm text-un1t-subtle text-center">Loading…</p>}
+        <div className="flex-1 overflow-y-auto px-2 py-2">
+          {loading && <Loading />}
 
-          {!loading && merged.length === 0 && (
-            <div className="p-6 text-center text-sm text-un1t-subtle">
-              <MessageCircle size={28} className="mx-auto mb-2 opacity-40" />
-              No conversations yet.
-            </div>
-          )}
+          {!loading && merged.length === 0 && (loadFailed ? (
+            <EmptyState
+              title="The chats could not be loaded."
+              description="Check your connection, then try again."
+              action={<Button type="button" size="sm" variant="secondary" onClick={reloadNow}>Try again</Button>}
+            />
+          ) : (
+            <EmptyState
+              icon={<MessageCircle className="h-6 w-6" aria-hidden="true" />}
+              title="No conversations yet."
+              description="WhatsApp and Instagram messages show here as customers write in."
+            />
+          ))}
 
           {!loading && merged.length > 0 && visible.length === 0 && (
-            <p className="p-4 text-xs text-un1t-subtle text-center">
-              {search.trim()
-                ? `No matches for "${search.trim()}"`
-                : ownerFilter !== 'any'
-                  ? (ownerFilter === 'mine' ? 'Nothing assigned to you here.' : 'Nothing unassigned here.')
-                  : queueFilter === 'mia_help'
-                    ? 'No agent handoffs waiting — the agent is handling things. 🤖'
-                    : queueFilter === 'waiting'
-                      ? 'Nothing waiting on a customer.'
-                      : queueFilter === 'pending_approval'
-                        ? 'No approvals waiting.'
-                        : queueFilter === 'all'
-                          ? 'No conversations.'
-                          : 'Queue clear — nothing needs a reply. 🎉'}
-            </p>
+            <EmptyState title={emptyTitle} description={emptyHint} />
           )}
 
           {visible.map(conv => {
             const isSelected = selected?.id === conv.id && selected?.ch === conv._ch
-            const name = rowName(conv)
             const hasStateLine = !!stateLineText({ conv, nowMs, cfg, zone: timezone })
-            const owesReply = needsReply(conv, nowMs, cfg, conv._ch)
+            const needsHelp = needsMiaHelp(conv, nowMs)
+            const canMarkHandled = needsReply(conv, nowMs, cfg, conv._ch) || needsHelp
+            const handledLabel = needsHelp ? 'Mark handled: hand back to Mia' : 'Mark handled: no reply needed'
             return (
-              <button
-                key={`${conv._ch}:${conv.id}`}
-                type="button"
-                onClick={() => { setSelected({ ch: conv._ch, id: conv.id }); setCcTab('profile') }}
-                className={`relative grid grid-cols-[auto_auto_1fr_auto] items-center gap-[11px] w-full text-left px-4 py-3 border-b border-un1t-border/50 transition-colors ${
-                  isSelected
-                    ? 'bg-un1t-surface before:absolute before:inset-y-0 before:left-0 before:w-[2.5px] before:bg-un1t-text before:content-[""]'
-                    : 'hover:bg-un1t-border/20'
-                }`}
-              >
-                <ChannelGlyph channel={channelOf(conv)} />
-                <ChannelAvatar channel={channelOf(conv)} initials={initialsOf(name)} />
-                <div className="min-w-0 flex flex-col gap-0.5">
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-medium text-sm truncate">{name}</span>
-                    {needsMiaHelp(conv, nowMs) && (
-                      <span className="text-[10px] font-semibold text-amber-700 bg-amber-500/10 px-1.5 py-0.5 rounded-full shrink-0">
-                        Needs human
-                      </span>
-                    )}
-                    {conv.resolved_at && <Check size={12} className="text-green-600 shrink-0" />}
-                    {conv.pending_approval && (
-                      <span className="text-[10px] font-semibold text-purple-700 bg-purple-500/10 px-1.5 py-0.5 rounded-full shrink-0">
-                        Approval
-                      </span>
-                    )}
-                    <OwnerTag row={conv} userId={userId} />
+              <div key={`${conv._ch}:${conv.id}`} className={`${rowClasses(isSelected)} mb-1`}>
+                <button
+                  type="button"
+                  aria-current={isSelected ? 'true' : undefined}
+                  onClick={() => { openThread({ ch: conv._ch, id: conv.id }); setCcTab('profile') }}
+                  className="block w-full rounded-xl px-3 py-2.5 text-left focus-visible:-outline-offset-2"
+                >
+                  <span className="flex items-center gap-2">
+                    <ChannelGlyph channel={channelOf(conv)} />
+                    <span className="min-w-0 flex-1 truncate font-semibold text-un1t-text">{rowName(conv)}</span>
+                    <span className="shrink-0 text-xs text-un1t-subtle">{formatTime(conv.last_message_at)}</span>
                   </span>
-                  {/* WAMSGSEARCH.1 — a thread found by its message text shows the matching words. */}
-                  {searchActive && conv.search_snippet
-                    ? <span className="text-xs text-un1t-muted truncate" data-search-snippet>{conv.search_snippet}</span>
-                    : (hasStateLine ? <StateLine conv={conv} nowMs={nowMs} cfg={cfg} zone={timezone} /> : <span className="text-xs text-un1t-subtle truncate">{conv.last_message_preview || '—'}</span>)}
+                  <span className="mt-1 flex items-center gap-2">
+                    <span className="flex min-w-0 flex-1">
+                      {/* WAMSGSEARCH.1 — a thread found by its message text shows the matching words. */}
+                      {searchActive && conv.search_snippet
+                        ? <span className="truncate text-sm text-un1t-subtle" data-search-snippet>{conv.search_snippet}</span>
+                        : (hasStateLine ? <StateLine conv={conv} nowMs={nowMs} cfg={cfg} zone={timezone} /> : <span className="truncate text-sm text-un1t-subtle">{conv.last_message_preview || 'No messages'}</span>)}
+                    </span>
+                    {conv.unread_count > 0 && <span className={UNREAD}>{conv.unread_count}<span className="sr-only"> unread</span></span>}
+                  </span>
                   {/* INBOXFOLLOW.1 — how long, and how long the WhatsApp window has left. */}
-                  <span className="flex items-center gap-1.5 empty:hidden">
+                  <span className={`mt-1.5 flex flex-wrap items-center gap-1.5 empty:hidden ${canMarkHandled ? 'min-h-[44px] pr-12 md:min-h-[28px] md:pr-10' : ''}`}>
+                    {needsHelp && <Tag tone="apricot">Needs human</Tag>}
+                    {conv.pending_approval && <Tag tone="plum">Approval</Tag>}
                     <WaitChip conv={conv} nowMs={nowMs} cfg={cfg} />
                     <WindowChip conv={conv} nowMs={nowMs} />
+                    {conv.resolved_at && <span className="inline-flex items-center gap-1 text-xs text-un1t-subtle"><CheckCircle2 size={14} aria-hidden="true" />Handled</span>}
+                    <OwnerTag row={conv} userId={userId} />
                   </span>
-                </div>
-                <div className="flex flex-col items-end gap-0.5">
-                  <span className="text-xs text-un1t-muted shrink-0">{formatTime(conv.last_message_at)}</span>
-                  <span className="flex items-center gap-1.5 shrink-0">
-                    {conv.unread_count > 0 && (
-                      <span className="bg-green-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                        {conv.unread_count}
-                      </span>
-                    )}
-                    {(owesReply || needsMiaHelp(conv, nowMs)) && (
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        title={needsMiaHelp(conv, nowMs) ? 'Mark handled — hand back to the agent' : 'Mark handled — no reply needed'}
-                        onClick={e => { e.stopPropagation(); quickResolve(conv) }}
-                        onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); quickResolve(conv) } }}
-                        className="p-1 rounded-md border border-un1t-border text-un1t-muted hover:text-emerald-700 hover:border-emerald-600 transition-colors"
-                      >
-                        <Check size={11} />
-                      </span>
-                    )}
-                  </span>
-                </div>
-              </button>
+                </button>
+                {canMarkHandled && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    icon={Check}
+                    title={handledLabel}
+                    aria-label={`${handledLabel} (${rowName(conv)})`}
+                    onClick={() => quickResolve(conv)}
+                    className={`absolute bottom-1.5 right-1.5 ${ICON_BUTTON}`}
+                  />
+                )}
+              </div>
             )
           })}
         </div>
       </div>
 
       {/* ── Thread (embedded channel inbox) ── */}
-      <div className={`${selected ? 'flex' : 'hidden md:flex'} flex-col flex-1 min-w-0`}>
+      <div className={`${selected ? 'flex' : 'hidden lg:flex'} ${showDetails ? 'max-xl:hidden' : ''} min-w-0 flex-1 flex-col`}>
         {!selected ? (
-          <div className="flex-1 flex items-center justify-center text-un1t-subtle">
-            <div className="text-center">
-              <InboxIcon size={40} className="mx-auto mb-3 opacity-30" />
-              <p className="text-sm">Select a conversation</p>
-            </div>
+          <div className="grid flex-1 place-items-center">
+            <EmptyState icon={<InboxIcon className="h-6 w-6" aria-hidden="true" />} title="Select a conversation" description="Pick one on the left to read it and reply." />
           </div>
         ) : (
           <>
-            {/* Mobile back to the unified queue */}
-            <button
-              onClick={() => setSelected(null)}
-              className="md:hidden flex items-center gap-1.5 px-4 py-2 text-xs text-un1t-subtle border-b border-un1t-border"
-            >
-              <ArrowLeft size={14} /> Back to inbox
-            </button>
+            {/* One pane at a time: back to the queue, or on to the person. */}
+            <div className="flex shrink-0 items-center justify-between border-b border-un1t-border px-2 lg:justify-end xl:hidden">
+              <Button type="button" variant="ghost" size="sm" icon={ArrowLeft} onClick={() => openThread(null)} className="min-h-[44px] lg:hidden">Back to inbox</Button>
+              <Button type="button" variant="ghost" size="sm" icon={UserRound} onClick={() => setShowDetails(true)} className="min-h-[44px]">Details</Button>
+            </div>
             <div className="flex-1 min-h-0">
               {selected.ch === 'wa' ? (
                 <WAInbox
@@ -533,23 +496,33 @@ export default function UnifiedInbox({ locationId, timezone = null, userId, init
         )}
       </div>
 
-      {/* ── Contact command centre (UIX-P2, desktop) ── */}
+      {/* ── The person's details (UIX-P2): beside the thread from xl, in its place below ── */}
       {selected && (
-        <div className="hidden xl:flex flex-col w-80 border-l border-un1t-border bg-un1t-surface shrink-0">
+        <div className={`${showDetails ? 'flex max-xl:flex-1' : 'hidden xl:flex'} min-w-0 shrink-0 flex-col border-l border-un1t-border bg-un1t-bg xl:w-80`}>
+          <div className="shrink-0 border-b border-un1t-border px-2 xl:hidden">
+            <Button type="button" variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setShowDetails(false)} className="min-h-[44px]">Back to conversation</Button>
+          </div>
           {selectedContactId ? (
-            <CommandCentre
-              key={selectedContactId}
-              contactId={selectedContactId}
-              locationId={locationId}
-              canEditConsent={canEditConsent}
-              channel={selected.ch}
-              conversationId={selected.id}
-              tab={ccTab}
-              onTabChange={setCcTab}
-            />
+            <div className="min-h-0 flex-1">
+              <CommandCentre
+                key={selectedContactId}
+                contactId={selectedContactId}
+                locationId={locationId}
+                canEditConsent={canEditConsent}
+                channel={selected.ch}
+                conversationId={selected.id}
+                tab={ccTab}
+                onTabChange={setCcTab}
+              />
+            </div>
           ) : (
-            <div className="flex-1 flex items-center justify-center p-6 text-center text-xs text-un1t-subtle">
-              No linked contact yet — use “Add to Contacts” in the thread header.
+            <div className="grid flex-1 place-items-center">
+              <EmptyState
+                title="No linked contact yet"
+                description={selected.ch === 'ig'
+                  ? 'Use "Link to a contact" at the top of the conversation.'
+                  : 'Use "Add to Contacts" in the conversation\'s More actions menu.'}
+              />
             </div>
           )}
         </div>

@@ -8,6 +8,7 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui'
 import { approveSwapAnyway } from '@/lib/approvals/team-actions'
+import { CARD_NOTE } from './card-styles'
 import TeamDecideCard from './TeamDecideCard'
 
 const SWAP_CONFLICTS_CODE = 'swap_conflicts'
@@ -23,14 +24,14 @@ function ConflictStep({ item, result, controls }) {
   }
 
   return (
-    <div role="alert" className="w-full rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 space-y-2">
-      <div className="font-medium">Check before approving</div>
+    <div role="alert" className={`${CARD_NOTE.warn} w-full space-y-2.5 py-3`}>
+      <div className="font-semibold">Check before approving</div>
       <ul className="list-disc pl-5 space-y-0.5">
         {lines.map((m, i) => <li key={i}>{m}</li>)}
       </ul>
-      <div className="flex gap-2 flex-wrap">
-        <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy} onClick={anyway}>Approve anyway</Button>
+      <div className="flex flex-wrap gap-2 max-md:[&>button]:min-h-[44px] max-md:[&>button]:flex-1">
         <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={controls.dismiss}>Back</Button>
+        <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy} onClick={anyway}>Approve anyway</Button>
       </div>
     </div>
   )

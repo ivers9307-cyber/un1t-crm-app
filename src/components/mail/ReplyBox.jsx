@@ -25,7 +25,7 @@
 // reason on the same day.
 //
 // THE CARD SHOWS THE EMAIL, NOT THE CHROME (MAIL-READER.1). The expanded form
-// is capped at 40% of the reader card and scrolls inside that cap, so the
+// is capped at 50% of the reader and scrolls inside that cap, so the
 // thread above it can never be squeezed to a single line by a composer with a
 // lot of recipients. The footer is ONE row: attachments left, Send right. The
 // sentence naming every recipient moved onto the Send button's tooltip and an
@@ -134,7 +134,7 @@ export default function ReplyBox({
   // it; this box only reports the two events that drive it and reads back the
   // one thing that changes here.
   //
-  // `reading` widens the cap from 40% to 46% of the card: with the header
+  // `reading` widens the cap from 50% to 58% of the pane: with the header
   // folded to a single line the thread and the draft are meant to share what
   // is left roughly half and half. It is a CLASS, not a measurement — jsdom
   // has no layout engine, so the recipe is all a test can pin (a recorded
@@ -453,24 +453,16 @@ export default function ReplyBox({
         <button
           type="button"
           onClick={() => expand('reply')}
-          className="min-w-0 flex-1 truncate text-left text-xs text-un1t-subtle transition-colors hover:text-un1t-text"
+          className="min-w-0 flex-1 truncate text-left text-sm text-un1t-subtle transition-colors hover:text-un1t-text max-md:min-h-[44px]"
         >
           {replyPillLabel(conversation)}
         </button>
-        <button
-          type="button"
-          onClick={() => expand('note')}
-          className="shrink-0 rounded-md border border-un1t-border bg-un1t-bg px-2.5 py-1 text-xs font-medium text-un1t-text transition-colors hover:bg-un1t-surface"
-        >
+        <Button variant="secondary" size="sm" onClick={() => expand('note')} className="shrink-0 max-md:min-h-[44px]">
           Note
-        </button>
-        <button
-          type="button"
-          onClick={() => expand('reply')}
-          className="shrink-0 rounded-md bg-un1t-text px-2.5 py-1 text-xs font-semibold text-un1t-bg transition-opacity hover:opacity-90"
-        >
+        </Button>
+        <Button size="sm" onClick={() => expand('reply')} className="shrink-0 max-md:min-h-[44px]">
           Reply ↵
-        </button>
+        </Button>
       </div>
     )
   }
@@ -478,17 +470,17 @@ export default function ReplyBox({
   return (
     <form
       onSubmit={handleSubmit}
-      // MAIL-READER.1 — the composer may never own more than ~40% of the
-      // reader card. `max-h-[40%]` resolves against the card's flex column
-      // (MailDock gives it a definite height); where that height is
+      // MAIL-READER.1 — the composer may never own more than half of the
+      // reader. `max-h-[50%]` resolves against the reader's flex column
+      // (the Mail shell gives it a definite height); where that height is
       // indeterminate the cap simply computes to `none` and the form behaves
       // exactly as it did before, which is the right way for a cap to fail.
       // `shrink-0` keeps the flex layout from squeezing it instead of the
       // thread — the thread carries `flex-1 min-h-0` and is the part that is
       // supposed to absorb the height.
-      // MAIL-READER.1 (05) — 46% while the header is folded: reading mode
+      // MAIL-READER.1 (05) — 58% while the header is folded: reading mode
       // trades a header the operator has stopped reading for draft room.
-      className={`shrink-0 ${reading ? 'max-h-[46%]' : 'max-h-[40%]'} overflow-y-auto border-t px-4 py-3 ${isNote ? 'border-amber-500/40 bg-amber-500/10' : 'border-un1t-border bg-un1t-bg'}`}
+      className={`shrink-0 ${reading ? 'max-h-[58%]' : 'max-h-[50%]'} overflow-y-auto border-t px-4 py-3 md:px-5 ${isNote ? 'border-tone-apricot-ink/40 bg-tone-apricot' : 'border-un1t-border bg-un1t-bg'}`}
     >
       {/* Mode switch. type="button" on both — a bare <button> inside a <form>
           defaults to submit and would fire the send (CLAUDE.md). */}
@@ -548,7 +540,7 @@ export default function ReplyBox({
               the reply. */}
           <p
             id="reply-removed-participants"
-            className="mb-1 text-[11px] font-medium uppercase tracking-wider text-un1t-muted"
+            className="mb-1 text-xs font-medium text-un1t-subtle"
           >
             Not on this reply
           </p>
@@ -560,7 +552,7 @@ export default function ReplyBox({
             {removedParticipants.map(address => (
               <span
                 key={`removed-${address}`}
-                className="inline-flex items-center gap-1 rounded-full border border-dashed border-un1t-border px-2 py-0.5 text-xs text-un1t-subtle"
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-un1t-border px-2.5 py-0.5 text-xs text-un1t-subtle"
               >
                 <span className="line-through">{address}</span>
                 {/* Restore is not a second way to add somebody: the route only
@@ -575,9 +567,9 @@ export default function ReplyBox({
                     disabled={sending || participantSaving}
                     aria-label={`Restore ${address}`}
                     title="Put this person back on the reply"
-                    className="text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
+                    className="grid h-5 w-5 place-items-center text-un1t-subtle hover:text-un1t-text disabled:opacity-50 max-md:h-11 max-md:w-11"
                   >
-                    <RotateCcw size={11} aria-hidden="true" />
+                    <RotateCcw size={13} aria-hidden="true" />
                   </button>
                 )}
               </span>
@@ -589,12 +581,12 @@ export default function ReplyBox({
       {/* Word for word what the reply route answers, so the composer and the
           400 cannot describe the same conversation differently. */}
       {noAudience && (
-        <p className="mb-2 text-[11px] text-amber-700" role="alert">
+        <p className="mb-2 text-xs text-tone-apricot-ink" role="alert">
           This conversation has no recipients left — restore one to reply.
         </p>
       )}
       {overCap && (
-        <p className="mb-2 text-[11px] text-amber-700">
+        <p className="mb-2 text-xs text-tone-apricot-ink">
           This thread has {lockedTo.length} recipients and the limit is {MAX_RECIPIENTS}. Remove some before replying.
         </p>
       )}
@@ -617,15 +609,15 @@ export default function ReplyBox({
         maxLength={MAX_LENGTH}
         disabled={!isNote && !canReply}
         placeholder={isNote ? 'Staff-only note. Nothing is sent.' : replyPlaceholder}
-        className={`w-full resize-none rounded-lg border px-3 py-2 text-sm text-un1t-text focus:outline-none disabled:opacity-60 ${
+        className={`w-full resize-none rounded-xl border px-3 py-2 text-sm text-un1t-text max-md:text-base focus:outline-none disabled:opacity-60 ${
           isNote
-            ? 'border-amber-500/50 bg-un1t-bg focus:border-amber-600'
+            ? 'border-tone-apricot-ink/40 bg-un1t-bg focus:border-tone-apricot-ink'
             : 'border-un1t-border bg-un1t-surface focus:border-un1t-accent'
         }`}
       />
 
       {filesBlockNote && (
-        <p className="mt-2 flex items-start gap-1.5 text-[11px] text-amber-700" role="alert">
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-tone-apricot-ink" role="alert">
           <AlertCircle size={11} className="mt-0.5 shrink-0" aria-hidden="true" />
           {files.length === 1 ? 'A file is' : `${files.length} files are`} attached, and an internal
           note is not sent to anyone. Switch back to Reply to send {files.length === 1 ? 'it' : 'them'},
@@ -641,12 +633,16 @@ export default function ReplyBox({
           The picker keeps its own full form and simply wraps here — it has no
           compact variant, and inventing one would fork the size rules,
           the wording and the failure states away from the New email composer
-          that mounts the very same component. */}
+          that mounts the very same component.
+
+          Held at the foot of the box (-bottom-3 cancels the form's own py-3):
+          the box is capped and scrolls, and the send button must not scroll
+          out of sight with it. A long file list scrolls inside its own half. */}
       <div
         data-composer-toolbar=""
-        className="mt-2 flex flex-wrap items-end justify-between gap-x-3 gap-y-1"
+        className={`sticky -bottom-3 z-[1] -mb-3 mt-1 flex flex-wrap items-end justify-between gap-x-3 gap-y-1 pb-3 pt-1 ${isNote ? 'bg-tone-apricot' : 'bg-un1t-bg'}`}
       >
-        <div className="min-w-0 flex-1">
+        <div className="max-h-24 min-w-0 flex-1 overflow-y-auto">
           {/* Files ride on a reply only. In note mode the picker is gone but
               any already-attached files stay visible in the notice above —
               dropping them silently would be the thing this composer is most
@@ -668,7 +664,7 @@ export default function ReplyBox({
               textarea, next to the box that caused them, and are not repeated.
               Everything else about the audience is on the button itself. */}
           {noteOrBlockedLine && (
-            <p className={`mt-2 text-[11px] ${isNote ? 'text-amber-700' : 'text-un1t-subtle'}`}>
+            <p className={`mt-2 text-xs ${isNote ? 'text-tone-apricot-ink' : 'text-un1t-subtle'}`}>
               {noteOrBlockedLine}
             </p>
           )}
@@ -678,6 +674,7 @@ export default function ReplyBox({
           <Button
             type="submit"
             size="sm"
+            className="max-md:min-h-[44px]"
             variant={isNote ? 'secondary' : 'primary'}
             loading={sending}
             // The audience sentence, verbatim, as a tooltip. It is not a
@@ -710,7 +707,7 @@ export default function ReplyBox({
 
       {!isNote && archived && (
         archivedHint !== undefined ? archivedHint : (
-          <p className="mt-1.5 text-[11px] text-un1t-muted">
+          <p className="mt-3 text-xs text-un1t-subtle">
             This conversation is {statusMeta(conversation?.status).label.toLowerCase()} — sending a reply moves it back to pending.
           </p>
         )
@@ -721,14 +718,14 @@ export default function ReplyBox({
 
 function ModePill({ active, onClick, icon: Icon, label, tone }) {
   const activeClasses = tone === 'note'
-    ? 'border-amber-600 bg-amber-500/10 font-semibold text-amber-700'
-    : 'border-transparent bg-un1t-text font-medium text-un1t-bg'
+    ? 'border-tone-apricot-ink bg-tone-apricot font-semibold text-tone-apricot-ink'
+    : 'border-transparent bg-un1t-text font-semibold text-un1t-bg green:bg-un1t-selected green:text-un1t-menu'
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors max-md:min-h-[44px] ${
         active ? activeClasses : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
       }`}
     >

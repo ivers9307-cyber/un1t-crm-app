@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { Modal, Button } from '@/components/ui'
+import { INPUT } from '@/components/inbox/styles'
 
 // IG-LINK.1 — attach an Instagram thread to a CRM contact.
 //
@@ -93,38 +94,39 @@ export default function LinkInstagramContactModal({ open, onClose, conversation,
 
   return (
     <Modal open={open} onClose={onClose} title="Link to a contact" size="md">
-      <p className="text-sm text-un1t-muted mb-3">
-        Who is <span className="text-un1t-text font-medium">{igName}</span>? Instagram doesn&apos;t share a
-        phone or email, so pick the person once — after this, their future messages link automatically.
+      <p className="text-sm text-un1t-subtle mb-3">
+        Who is <span className="text-un1t-text font-semibold">{igName}</span>? Instagram doesn&apos;t share a
+        phone or email, so pick the person once. After this, their future messages link automatically.
       </p>
 
       <input
-        className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text mb-3"
+        className={`${INPUT} mb-3`}
+        aria-label="Search contacts"
         placeholder="Search contacts by name, email or phone"
         value={q}
         onChange={e => setQ(e.target.value)}
         autoComplete="off"
       />
 
-      {error && <div className="text-sm text-red-600 mb-2">{error}</div>}
-      {loading && <div className="text-sm text-un1t-muted">Searching…</div>}
+      {error && <div className="mb-2 text-sm font-semibold text-un1t-danger" role="alert">{error}</div>}
+      {loading && <div className="text-sm text-un1t-subtle">Searching…</div>}
 
       {!loading && results.length === 0 && (
-        <div className="text-sm text-un1t-muted py-2">
-          {q.trim() ? 'No contacts match that search.' : 'No likely matches — search above, or create a new contact.'}
+        <div className="text-sm text-un1t-subtle py-2">
+          {q.trim() ? 'No contacts match that search.' : 'No likely matches. Search above, or create a new contact.'}
         </div>
       )}
 
-      <ul className="divide-y divide-un1t-border/60 max-h-72 overflow-y-auto">
+      <ul className="divide-y divide-un1t-border max-h-72 overflow-y-auto">
         {results.map(({ contact, score }) => (
           <li key={contact.id} className="flex items-center justify-between gap-3 py-2">
             <div className="min-w-0">
-              <div className="text-sm text-un1t-text truncate">{contact.name}</div>
-              <div className="text-xs text-un1t-muted truncate">
+              <div className="font-semibold text-un1t-text truncate">{contact.name}</div>
+              <div className="text-sm text-un1t-subtle truncate">
                 {[contact.email, contact.phone].filter(Boolean).join(' · ') || 'No email or phone on file'}
               </div>
               {scoreLabel(score) && (
-                <div className="text-[11px] text-un1t-muted mt-0.5">{scoreLabel(score)}</div>
+                <div className="text-xs text-un1t-subtle mt-0.5">{scoreLabel(score)}</div>
               )}
             </div>
             <Button
@@ -143,7 +145,7 @@ export default function LinkInstagramContactModal({ open, onClose, conversation,
         <Button type="button" onClick={createContact} disabled={!!busyId}>
           {busyId === 'new' ? 'Creating…' : 'Create a new contact instead'}
         </Button>
-        <p className="text-xs text-un1t-muted mt-2">
+        <p className="text-sm text-un1t-subtle mt-2">
           Creates a contact from their Instagram name and handle. You can add an email or phone later.
         </p>
       </div>

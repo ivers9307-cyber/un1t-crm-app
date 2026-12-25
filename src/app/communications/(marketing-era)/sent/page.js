@@ -15,18 +15,17 @@ import { hasPermission } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { MessageCircle, Mail, Send } from 'lucide-react'
-import { sendStatusChip } from './send-status.js'
+import { Mail, Send } from 'lucide-react'
+import { EmptyState, PageHeader, buttonClasses } from '@/components/ui'
+import { INPUT, TEXT_LINK, chipClasses } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
+import { logError } from '@/lib/log'
+import SendsTable from './SendsTable'
 // REPORT-SOT.2 — the email rows on this list are counted from
 // campaign_recipients, not from campaigns.total_*.
-import { loadCampaignRecipientStats, campaignDisplayStats, pct } from '@/lib/campaign-display-stats'
+import { loadCampaignRecipientStats, campaignDisplayStats } from '@/lib/campaign-display-stats'
 
 export const dynamic = 'force-dynamic'
-
-function fmtDate(iso) {
-  if (!iso) return ''
-  return new Date(iso).toLocaleString('en-IE', { dateStyle: 'medium', timeStyle: 'short' })
-}
 
 const SELECT = 'id, name, status, total_recipients, total_sent, total_failed, created_at, scheduled_at, sent_at'
 
@@ -71,10 +70,16 @@ export default async function SendsHistoryPage(props) {
   const locationId = user.activeLocation?.id
   const db = createServerClient()
   const rows = []
+  // A channel whose list could not be read is named, never shown as "nothing sent".
+  const unread = []
 
   if (canWa && locationId) {
-    const { data } = await narrow(db.from('whatsapp_broadcasts').select(`${SELECT}, delivery_summary, delivery_mode`)
+    const { data, error } = await narrow(db.from('whatsapp_broadcasts').select(`${SELECT}, delivery_summary, delivery_mode`)
       .eq('location_id', locationId), params).order('created_at', { ascending: false }).limit(params.limit + 1)
+    if (error) {
+      unread.push('WhatsApp')
+      logError('sent-page', 'whatsapp sends read failed', { message: error.message })
+    }
     for (const b of data || []) {
       const row = { ...b, channel: 'whatsapp', detail: `/communications/sent/whatsapp/${b.id}` }
       // An in-flight drip's total_sent is a per-tick snapshot that lags the live
@@ -97,7 +102,11 @@ export default async function SendsHistoryPage(props) {
     const campaignQuery = db.from('campaigns')
       .select('id, name, status, total_recipients, total_sent, total_bounced, created_at, scheduled_at, sent_at, parent_campaign_id, resend_enabled, last_error, created_via')
       .eq('location_id', locationId)
-    const { data } = await narrow(campaignQuery, params).order('created_at', { ascending: false }).limit(params.limit + 1)
+    const { data, error } = await narrow(campaignQuery, params).order('created_at', { ascending: false }).limit(params.limit + 1)
+    if (error) {
+      unread.push('email')
+      logError('sent-page', 'email campaigns read failed', { message: error.message })
+    }
     // REPORT-SOT.2 — the displayed counts come from campaign_recipients, one
     // RPC for the whole page rather than one per row. The stored counters stay
     // in the select: campaignDisplayStats falls back to them if the RPC fails,
@@ -140,143 +149,67 @@ export default async function SendsHistoryPage(props) {
 
   return (
     <div>
-      <div className="flex items-start justify-between gap-4 mb-5">
-        <div>
-          <h1 className="text-xl font-semibold text-un1t-text">Sent</h1>
-          <p className="text-sm text-un1t-subtle">One-off WhatsApp and email sends at this location.</p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {/* NEWEMAIL.1 — the full editor's own way in, blank or from a template. */}
-          {canEmail && (
-            <Link href="/communications/new-email"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-un1t-border px-3 py-2 text-sm font-medium text-un1t-text hover:border-un1t-text/30">
-              <Mail size={15} /> New email
+      <PageHeader
+        title="Sent"
+        context="One-off WhatsApp and email sends at this location."
+        action={(
+          <div className="flex flex-wrap gap-2 max-md:w-full max-md:[&>a]:min-h-[44px] max-md:[&>a]:flex-1">
+            {/* NEWEMAIL.1 — the full editor's own way in, blank or from a template. */}
+            {canEmail && (
+              <Link href="/communications/new-email" className={buttonClasses({ variant: 'secondary' })}>
+                <Mail size={16} aria-hidden="true" /> New email
+              </Link>
+            )}
+            <Link href="/communications/send" className={buttonClasses()}>
+              <Send size={16} aria-hidden="true" /> Send a message
             </Link>
-          )}
-          <Link href="/communications/send"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-un1t-text text-un1t-bg px-3 py-2 text-sm font-medium hover:bg-un1t-accent">
-            <Send size={15} /> Send a message
-          </Link>
-        </div>
-      </div>
+          </div>
+        )}
+      />
 
       {/* SENTSEARCH.1 — a plain GET form: the page is a server component, so
           the search and the status chips are links and need no client JS. */}
-      <form method="get" action="/communications/sent" className="flex flex-wrap items-center gap-2 mb-4">
-        <input type="search" name="q" defaultValue={params.q} placeholder="Search by name" maxLength={100}
-          className="w-64 max-w-full rounded-lg border border-un1t-border bg-un1t-surface px-3 py-2 text-sm text-un1t-text" />
+      <form method="get" action="/communications/sent" role="search" className="mb-3 flex gap-2">
+        <input type="search" name="q" defaultValue={params.q} placeholder="Search by name" aria-label="Search sends by name" maxLength={100}
+          className={`${INPUT} w-full md:w-72`} />
         {params.status !== 'all' && <input type="hidden" name="status" value={params.status} />}
-        <button type="submit" className="rounded-lg border border-un1t-border px-3 py-2 text-sm text-un1t-text hover:border-un1t-text/30">Search</button>
-        <div className="flex items-center gap-1 ml-2">
-          {[['all', 'All'], ['drafts', 'Drafts'], ['scheduled', 'Scheduled'], ['sent', 'Sent']].map(([key, label]) => (
-            <Link key={key} href={hrefWith({ status: key, limit: PAGE })}
-              className={`text-xs px-2.5 py-1 rounded-full border ${params.status === key ? 'bg-un1t-text text-un1t-bg border-un1t-text' : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'}`}>
-              {label}
-            </Link>
-          ))}
-        </div>
-        {filtering && <Link href="/communications/sent" className="text-xs text-un1t-subtle underline ml-1">Clear</Link>}
+        <button type="submit" className={buttonClasses({ variant: 'secondary', className: 'max-md:min-h-[44px]' })}>Search</button>
       </form>
+      <nav aria-label="Which sends to show" className="-mx-4 mb-4 flex items-center gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:px-0">
+        {[['all', 'All'], ['drafts', 'Drafts'], ['scheduled', 'Scheduled'], ['sent', 'Sent']].map(([key, label]) => (
+          <Link key={key} href={hrefWith({ status: key, limit: PAGE })}
+            aria-current={params.status === key ? 'page' : undefined}
+            className={chipClasses(params.status === key)}>
+            {label}
+          </Link>
+        ))}
+        {filtering && <Link href="/communications/sent" className={`${TEXT_LINK} inline-flex min-h-[44px] items-center px-1 text-sm md:min-h-0`}>Clear</Link>}
+      </nav>
 
-      {rows.length === 0 && filtering ? (
-        <div className="text-center text-sm text-un1t-subtle py-12 border border-dashed border-un1t-border rounded-2xl">
-          Nothing matches. <Link href="/communications/sent" className="text-un1t-text underline">Show everything</Link>.
-        </div>
-      ) : rows.length === 0 ? (
-        <div className="text-center py-16 border border-dashed border-un1t-border rounded-2xl">
-          <Send size={28} className="mx-auto mb-3 text-un1t-subtle" />
-          <h2 className="text-base font-semibold text-un1t-text mb-1">Nothing sent from this studio yet</h2>
-          <p className="text-sm text-un1t-subtle max-w-md mx-auto">
-            Every WhatsApp and email send shows here with who it went to and how it did.{' '}
-            <Link href="/communications/send" className="text-un1t-text underline">Send your first message</Link>.
-          </p>
-        </div>
+      {unread.length > 0 && (
+        <NoteStrip className="mb-4">
+          Could not load the {unread.join(' and ')} sends, so they are missing here. Reload the page to try again.
+        </NoteStrip>
+      )}
+
+      {rows.length > 0 ? <SendsTable rows={rows} /> : unread.length > 0 ? null : filtering ? (
+        <EmptyState
+          title="Nothing matches."
+          description="Try another name, or a different filter."
+          action={<Link href="/communications/sent" className={buttonClasses({ variant: 'secondary' })}>Show everything</Link>}
+        />
       ) : (
-        <div className="rounded-2xl border border-un1t-border overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-un1t-bg/40 text-un1t-subtle text-xs uppercase tracking-wider">
-              <tr>
-                <th className="text-left font-medium px-4 py-2.5">Message</th>
-                <th className="text-left font-medium px-4 py-2.5">Status</th>
-                <th className="text-right font-medium px-4 py-2.5">Sent</th>
-                <th className="text-right font-medium px-4 py-2.5 hidden lg:table-cell">Delivered</th>
-                <th className="text-right font-medium px-4 py-2.5 hidden lg:table-cell">Clicked</th>
-                <th className="text-right font-medium px-4 py-2.5 hidden sm:table-cell">When</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(r => {
-                const Icon = r.channel === 'email' ? Mail : MessageCircle
-                return (
-                  <tr key={`${r.channel}-${r.id}`} className="border-t border-un1t-border hover:bg-un1t-bg/30">
-                    <td className="px-4 py-3 max-w-0 w-full">
-                      <Link href={r.detail} className="flex items-center gap-2 min-w-0">
-                        <Icon size={15} className="text-un1t-subtle shrink-0" />
-                        <span className="text-un1t-text truncate">{r.name || 'Untitled'}</span>
-                        {/* CAMPAIGN-RESEND — child = a resend campaign; a flagged
-                            parent still has its resend pending. */}
-                        {r.parent_campaign_id && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-un1t-border/40 text-un1t-subtle shrink-0">Resend</span>
-                        )}
-                        {/* MCPEMAIL.1 — drafted from Claude through the staff MCP server. */}
-                        {r.created_via === 'mcp' && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-500/10 text-violet-700 shrink-0">Made in Claude</span>
-                        )}
-                        {r.resend_enabled && r.status === 'sent' && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-700 shrink-0">resend scheduled</span>
-                        )}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3">
-                      {(() => {
-                        const chip = sendStatusChip(r)
-                        return (
-                          <span
-                            title={chip.title}
-                            className={`text-[11px] font-medium px-2 py-0.5 rounded-full capitalize ${chip.className}`}
-                          >{r.status}</span>
-                        )
-                      })()}
-                    </td>
-                    {/* MKTSHELL.3 — one line per campaign: the counts and the date never wrap. */}
-                    <td className="px-4 py-3 text-right text-un1t-subtle tabular-nums whitespace-nowrap">
-                      {(r.status === 'sent' || r.status === 'sending')
-                        ? <>
-                            {(r.total_sent || 0).toLocaleString()}
-                            {r.total_failed ? <span className="text-rose-700"> · {r.total_failed} failed</span> : null}
-                            {(() => {
-                              const ds = r.delivery_summary
-                              const k = ds && ds.matched != null && ds.reachable != null ? ds.matched - ds.reachable : 0
-                              return k > 0 ? <span className="text-amber-700"> · {k} excluded</span> : null
-                            })()}
-                          </>
-                        : '—'}
-                    </td>
-                    {/* MKTSHELL.2 — email only; WhatsApp rows and anything not yet sent read as a dash. */}
-                    <td className="px-4 py-3 text-right text-un1t-subtle hidden lg:table-cell tabular-nums whitespace-nowrap">
-                      {r.channel === 'email' && r.status === 'sent' && r.delivered != null
-                        ? r.delivered.toLocaleString()
-                        : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-right text-un1t-subtle hidden lg:table-cell tabular-nums whitespace-nowrap">
-                      {r.channel === 'email' && r.status === 'sent' && r.clicked != null
-                        ? <>{r.clicked.toLocaleString()}{r.click_rate != null ? <span className="text-un1t-subtle/70"> · {pct(r.click_rate)}</span> : null}</>
-                        : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-right text-un1t-subtle hidden sm:table-cell tabular-nums whitespace-nowrap">
-                      {r.status === 'scheduled' ? `⏱ ${fmtDate(r.scheduled_at)}` : fmtDate(r.sent_at || r.created_at)}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <EmptyState
+          icon={<Send size={28} aria-hidden="true" />}
+          title="Nothing sent from this studio yet"
+          description="Every WhatsApp and email send shows here with who it went to and how it did."
+          action={<Link href="/communications/send" className={buttonClasses({ variant: 'secondary' })}>Send your first message</Link>}
+        />
       )}
       {moreAvailable && params.limit < MAX_LIMIT && (
         <div className="mt-4 text-center">
           <Link href={hrefWith({ limit: params.limit + PAGE })} scroll={false}
-            className="inline-block rounded-lg border border-un1t-border px-4 py-2 text-sm text-un1t-text hover:border-un1t-text/30">
+            className={buttonClasses({ variant: 'secondary', className: 'max-md:min-h-[44px] max-md:w-full' })}>
             Show more
           </Link>
         </div>

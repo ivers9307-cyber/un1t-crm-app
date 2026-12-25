@@ -2,7 +2,7 @@
 //
 // Thin presentational shell over buttonClasses() (see styles.js, where
 // the variant/size logic is unit-tested). Replaces the per-feature
-// *Button.jsx wrappers (CloneSequenceButton, DeleteTemplateButton, …)
+// *Button.jsx wrappers (CloneSequenceButton, …)
 // which each re-implemented spinner + disabled + colour handling.
 //
 // No 'use client' directive: this component has no hooks/state, so it
@@ -14,7 +14,7 @@ import { buttonClasses } from './styles.js'
 /**
  * @param {object} props
  * @param {'primary'|'secondary'|'ghost'|'danger'} [props.variant]
- * @param {'sm'|'md'|'lg'} [props.size]
+ * @param {'sm'|'md'|'lg'|'icon'} [props.size]
  * @param {boolean} [props.loading]   shows a spinner and disables the button
  * @param {React.ComponentType} [props.icon]  lucide icon rendered before children
  * @param {React.ElementType} [props.as]  render as a different element (e.g. 'a', Link)
@@ -33,7 +33,7 @@ export default function Button({
   const isButton = Tag === 'button'
   return (
     <Tag
-      className={buttonClasses({ variant, size, className })}
+      className={buttonClasses({ variant, size, loading, className })}
       disabled={isButton ? disabled || loading : undefined}
       aria-busy={loading || undefined}
       aria-disabled={!isButton && (disabled || loading) ? true : undefined}
@@ -41,7 +41,7 @@ export default function Button({
       {...rest}
     >
       {loading ? (
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        <Loader2 className="h-4 w-4 animate-spin green:motion-reduce:animate-none" aria-hidden="true" />
       ) : (
         Icon && <Icon className="h-4 w-4" aria-hidden="true" />
       )}

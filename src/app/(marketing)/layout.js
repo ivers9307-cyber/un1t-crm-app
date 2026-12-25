@@ -75,9 +75,9 @@ export default async function MarketingHubLayout({ children }) {
   return (
     <>
       {tabs.length > 1 && (
-        // MKTSHELL.1 — the shared title + strip row, at the same `p-6` inset
-        // CommsShell gives the communications half of this hub.
-        <div className="px-6 pt-6 print:hidden">
+        // MKTSHELL.1 — the shared title + strip row, at the same inset the
+        // communications half of this hub has.
+        <div className="px-4 pt-4 print:hidden md:px-8 md:pt-6">
           <MarketingHeader tabs={tabs} />
         </div>
       )}

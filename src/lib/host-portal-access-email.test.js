@@ -30,6 +30,12 @@ describe('renderHostPortalAccessEmail', () => {
     expect(html).toContain('your Acme Fitness host portal')
   })
 
+  it('an expired link is fixed by the host, from the sign-in page (HOSTSETUP.1)', () => {
+    const html = renderHostPortalAccessEmail({ url: URL, brand: BRAND })
+    expect(html).toContain('If it has expired, use &quot;Forgot password?&quot; on the sign-in page to get a new one.')
+    expect(html).not.toMatch(/ask Acme Fitness/)
+  })
+
   it('escapes the brand name', () => {
     const html = renderHostPortalAccessEmail({ url: URL, brand: { name: '<b>X</b>' } })
     expect(html).not.toContain('<b>X</b>')

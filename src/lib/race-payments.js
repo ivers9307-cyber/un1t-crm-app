@@ -28,17 +28,19 @@ import { isoDurationFromHours } from './revolut-order-fields'
 import {
   resolveEventHost,
   resolvePaymentProvider,
-  computeApplicationFeeCents,
+  entryCharge,
   hostCanTakePayments,
   PROVIDER_STRIPE_CONNECT,
 } from './event-hosts'
 import { syncOrderFromRacePayment } from './orders'
 import { emitEvent, applyTagRules, EVENT_TYPES } from './contact-events'
-import { triggerSequencesForOrderStatus } from './sequences'
+import { triggerSequencesForOrderStatus, triggerSequencesForRaceRegistered } from './sequences'
+import { releasePromoForEntry } from './promo-codes'
 import { addEventAttendeesToHostList } from './host-contact-list'
 import { logWarn, logError } from './log'
 import { GAP_PAYMENT_KIND, completeGapPayment } from './race-gap-payment'
 import { runRacePaymentCompletedEffects } from './race-payment-completed'
+import { recordStripeProcessingFee } from './stripe-processing-fee'
 import { after } from 'next/server'
 
 /**
@@ -71,12 +73,20 @@ import { after } from 'next/server'
  * @param {object} args.captain             { name, email, phone }
  * @param {object} args.pricing             output of computeTeamPricing
  * @param {string} args.returnUrl           where Revolut sends the buyer post-payment
+ * @param {{ metadata?: object, startSequences?: boolean }} [args.freeEntry]
+ *   HOSTTOOLS.1 — read by the free path only, for an entry a host added by
+ *   hand: `metadata` is stored on the payment row (how a report tells a comp
+ *   from a free booking), and `startSequences: false` leaves the
+ *   order_completed sequences unstarted. Absent, the free path is unchanged.
+ * @param {object|null} [args.paymentMetadata]
+ *   W19b — read by the PAID path only: stored as the payment row's `metadata`
+ *   (a staff walk-up: `{ walk_up: true, created_by: <staff profile id>, over_capacity: boolean|null }`). Absent, nothing is stored.
  * @returns {Promise<{
  *   payment: object,
  *   checkout: { token: string|null, url: string|null, free: boolean }
  * }>}
  */
-export async function createRacePayment({ db, race, registration, captain, pricing, returnUrl, cancelUrl }) {
+export async function createRacePayment({ db, race, registration, captain, pricing, returnUrl, cancelUrl, freeEntry = null, paymentMetadata = null }) {
   const amount = Number(pricing?.total_cents || 0)
   const currency = race?.payment_currency || 'EUR'
 
@@ -100,6 +110,8 @@ export async function createRacePayment({ db, race, registration, captain, prici
         status: 'completed',
         payment_provider: 'free',
         completed_at: new Date().toISOString(),
+        // HOSTTOOLS.1 — an entry added by hand says so on its payment row.
+        ...(freeEntry?.metadata ? { metadata: freeEntry.metadata } : {}),
       })
       .select('*')
       .single()
@@ -147,7 +159,8 @@ export async function createRacePayment({ db, race, registration, captain, prici
       if (registration.contact_id) {
         await applyTagRules({ db, contactId: registration.contact_id })
         // Free entry → fire order_completed sequence trigger (Tier 1A).
-        await triggerSequencesForOrderStatus({
+        // HOSTTOOLS.1 — not for an entry added by hand with "email them" off.
+        if (freeEntry?.startSequences !== false) await triggerSequencesForOrderStatus({
           contactId: registration.contact_id,
           locationId: race.location_id,
           status: 'completed',
@@ -171,9 +184,9 @@ export async function createRacePayment({ db, race, registration, captain, prici
   if (providerName === PROVIDER_STRIPE_CONNECT && !hostCanTakePayments(host)) {
     throw new Error("This event host hasn't finished connecting their Stripe account — payments can't be taken yet.")
   }
-  const seatCount = Number(pricing.member_count || 0) + Number(pricing.non_member_count || 0)
-  const applicationFee = computeApplicationFeeCents(host, seatCount) // 0 for internal/Revolut
-  const chargeAmount = amount + applicationFee                       // customer pays ticket + booking fee
+  // entryCharge: the fee on every seat of a paid order (0 for internal/Revolut);
+  // the customer pays ticket + booking fee. The promo preview uses the same sum.
+  const { applicationFeeCents: applicationFee, chargeCents: chargeAmount } = entryCharge(host, pricing)
 
   const created = await paymentsFor(providerName).createPayment({
     amountCents: chargeAmount,
@@ -223,6 +236,8 @@ export async function createRacePayment({ db, race, registration, captain, prici
       connected_account_id: host?.stripe_connected_account_id || null,
       application_fee_cents: applicationFee || null,
       net_to_host_cents: providerName === PROVIDER_STRIPE_CONNECT ? amount : null,
+      // W19b — a walk-up says so on its payment row (metadata.walk_up).
+      ...(paymentMetadata ? { metadata: paymentMetadata } : {}),
     })
     .select('*')
     .single()
@@ -381,6 +396,16 @@ export async function markRacePaymentStatus({ db, payment, revolutState, revolut
     return { applied: null, state_changed: false }
   }
 
+  // KEEP THIS BLOCK HERE: directly after the compare-and-set write above (so
+  // only the caller whose write landed asks Stripe) and BEFORE the gap branch
+  // below (which returns, and a price difference has a processing fee too).
+  // HOSTEARN.1 — a Stripe payment just completed: record what Stripe took for
+  // processing it, off the response path. It never throws and never blocks
+  // the completion; an unread fee stays NULL ("not recorded").
+  if (updates.status === 'completed' && payment.payment_provider === PROVIDER_STRIPE_CONNECT) {
+    await runAfterResponse(() => recordStripeProcessingFee(db, { ...payment, ...updates }))
+  }
+
   // EVENT-MOVE.5 — a PRICE DIFFERENCE landed, not an entry. It settles the
   // move and nothing else: the entry is already confirmed, its people are
   // already on the host's list, its tags and sequences already ran. (Failed
@@ -393,12 +418,26 @@ export async function markRacePaymentStatus({ db, payment, revolutState, revolut
   if (updates.status === 'completed' && payment.race_registration_id) {
     // Zero rows is normal (already confirmed, or an operator edit stands).
     // The payment is committed, so a failed write is logged, never thrown.
-    const { error: regErr } = await db.from('race_registrations')
+    const { data: confirmedRows, error: regErr } = await db.from('race_registrations')
       .update({ status: 'confirmed' })
       .eq('id', payment.race_registration_id)
       .eq('status', 'pending_payment') // don't clobber operator edits
+      .select('id')
     if (regErr) {
       logError('race-payments', 'payment completed but the registration was NOT confirmed; confirm it by hand', { err: regErr, paymentId: payment.id, registrationId: payment.race_registration_id })
+    }
+    // EVENTSEQ.1 — the entry is confirmed HERE, so the race_registered
+    // follow-up starts here and not at registration (someone who never paid
+    // used to get it). Only the write that moved the row from pending_payment
+    // starts it: a webhook and the status page cannot both, an entry staff
+    // confirmed by hand was started by that route, and an entry cancelled
+    // meanwhile starts nothing. Best-effort; never fails the payment.
+    if (Array.isArray(confirmedRows) && confirmedRows.length > 0) {
+      try {
+        await triggerSequencesForRaceRegistered(payment.race_registration_id)
+      } catch (e) {
+        logWarn('race-payments', 'race_registered trigger failed after the payment confirmed the entry', { err: e, registrationId: payment.race_registration_id })
+      }
     }
     // HOST-EMAIL.1 — registration confirmed by the payment: sync the host's
     // contact list. Fire-and-forget with its own catch — never affects the
@@ -407,6 +446,23 @@ export async function markRacePaymentStatus({ db, payment, revolutState, revolut
       await addEventAttendeesToHostList(db, payment.race_event_id)
     } catch (e) {
       logError('race-payments', 'host contact list sync (payment completed) failed', { err: e })
+    }
+  }
+
+  // EVENTSEQ.1 — the checkout was abandoned (a cancelled Revolut order, an
+  // expired Stripe session: neither can be paid any more), so a discounted
+  // entry that is still unpaid gives its promo use back. releasePromoForEntry
+  // releases once per entry and only for one still pending_payment that was
+  // never paid, so a price-difference link (its entry is confirmed) and a
+  // second observer both release nothing. NOT on 'failed': this state machine
+  // lets a failed payment complete later, and that entry must still hold its
+  // use. Best-effort; never fails the status change.
+  if (updates.status === 'abandoned' && payment.race_registration_id && payment.kind !== GAP_PAYMENT_KIND) {
+    try {
+      const released = await releasePromoForEntry(db, payment.race_registration_id)
+      if (!released.ok) logWarn('race-payments', 'promo use not given back after an abandoned checkout', { err: released.error, paymentId: payment.id, registrationId: payment.race_registration_id })
+    } catch (e) {
+      logWarn('race-payments', 'promo use not given back after an abandoned checkout', { err: e, paymentId: payment.id, registrationId: payment.race_registration_id })
     }
   }
 

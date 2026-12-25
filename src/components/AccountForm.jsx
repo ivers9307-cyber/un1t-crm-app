@@ -1,16 +1,19 @@
 'use client'
 
 // Client-side form for /account preferences. Currently a single
-// dropdown (landing preference) — additional self-service prefs
+// choice (landing preference) — additional self-service prefs
 // would slot in here as additional sections.
 //
 // On save: PATCH /api/me/preferences with { landing_preference }.
-// The dropdown is disabled while the request is in flight; success
+// The choices are disabled while the request is in flight; success
 // shows a brief confirmation, error shows the server message.
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, AlertCircle, Loader2 } from 'lucide-react'
+import NoteStrip from '@/components/NoteStrip'
+import { Button, Tag } from '@/components/ui'
+import { changeProblem } from '@/components/money/answers'
+import { HINT, LABEL, Panel, SavedTag } from './account/parts'
 import { LANDING_PREFERENCE_OPTIONS } from '@shared/permissions'
 
 export default function AccountForm({ initialPreference, allowed }) {
@@ -40,31 +43,27 @@ export default function AccountForm({ initialPreference, allowed }) {
       setTimeout(() => setStatus(null), 2500)
     } catch (e) {
       setStatus('error')
-      setError(e.message)
+      setError(changeProblem(e))
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-2xl overflow-hidden">
-      <div className="px-5 pt-5 pb-3">
-        <h2 className="text-base font-semibold text-un1t-text">Default landing page</h2>
-        <p className="text-xs text-un1t-subtle mt-1">
-          The page you see first when you open the CRM on web. On mobile this picks which dashboard the Dashboard tab opens on.
-        </p>
-      </div>
-
-      <div className="border-t border-un1t-border">
+    <Panel
+      title="Default landing page"
+      hint="The page you see first when you open the CRM on web. On mobile this picks which dashboard the Dashboard tab opens on."
+    >
+      <div role="radiogroup" aria-label="Default landing page" className="space-y-2">
         {LANDING_PREFERENCE_OPTIONS.map((opt) => {
           const isAllowed = allowed[opt.value]
           const selected = preference === opt.value
           return (
             <label
               key={opt.value}
-              className={`flex items-start gap-3 px-5 py-3.5 border-b border-un1t-border last:border-b-0 transition-colors ${
-                isAllowed ? 'cursor-pointer hover:bg-un1t-border/30' : 'opacity-50 cursor-not-allowed'
-              } ${selected && isAllowed ? 'bg-un1t-border/40' : ''}`}
+              className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 ${
+                isAllowed ? 'cursor-pointer hover:border-un1t-muted' : 'cursor-not-allowed'
+              } ${selected && isAllowed ? 'border-un1t-accent bg-un1t-selected' : 'border-un1t-border bg-un1t-bg'}`}
             >
               <input
                 type="radio"
@@ -73,57 +72,24 @@ export default function AccountForm({ initialPreference, allowed }) {
                 checked={selected}
                 disabled={!isAllowed || saving}
                 onChange={() => isAllowed && setPreference(opt.value)}
-                className="mt-1 accent-un1t-text shrink-0"
+                className="mt-1 h-4 w-4 shrink-0 accent-un1t-accent"
               />
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-un1t-text flex items-center gap-2">
+              <span className="min-w-0">
+                <span className={`flex flex-wrap items-center gap-2 ${LABEL} ${isAllowed ? '' : 'text-un1t-subtle'}`}>
                   {opt.label}
-                  {!isAllowed && opt.value !== 'auto' && (
-                    <span className="text-[10px] uppercase tracking-wider text-un1t-muted">
-                      not available at this location
-                    </span>
-                  )}
-                </div>
-                <div className="text-xs text-un1t-subtle mt-0.5">
-                  {opt.hint}
-                </div>
-              </div>
+                  {!isAllowed && opt.value !== 'auto' && <Tag>Not available at this studio</Tag>}
+                </span>
+                <span className={`mt-0.5 block ${HINT}`}>{opt.hint}</span>
+              </span>
             </label>
           )
         })}
       </div>
-
-      <div className="px-5 py-4 border-t border-un1t-border flex items-center justify-between gap-3">
-        <div className="min-h-5 text-xs">
-          {status === 'saved' && (
-            <span className="flex items-center gap-1.5 text-emerald-500">
-              <Check size={14} /> Saved
-            </span>
-          )}
-          {status === 'error' && (
-            <span className="flex items-center gap-1.5 text-red-500">
-              <AlertCircle size={14} /> {error}
-            </span>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={!dirty || saving}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            dirty && !saving
-              ? 'bg-un1t-text text-un1t-bg hover:bg-un1t-text/90'
-              : 'bg-un1t-border text-un1t-subtle cursor-not-allowed'
-          }`}
-        >
-          {saving ? (
-            <span className="flex items-center gap-1.5">
-              <Loader2 size={14} className="animate-spin" /> Saving…
-            </span>
-          ) : 'Save'}
-        </button>
+      {status === 'error' && <NoteStrip>{error}</NoteStrip>}
+      <div className="flex items-center gap-3">
+        <Button type="button" onClick={handleSave} loading={saving} disabled={!dirty}>{saving ? 'Saving…' : 'Save'}</Button>
+        <SavedTag show={status === 'saved'} />
       </div>
-    </div>
+    </Panel>
   )
 }

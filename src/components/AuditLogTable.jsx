@@ -17,8 +17,11 @@
 // snapshots; for auth + business events it's whatever the
 // instrumentation site supplied. The panel handles both shapes.
 
-import { useEffect, useMemo, useState } from 'react'
-import { Download, ChevronDown, ChevronRight, RefreshCw, AlertCircle, Loader2 } from 'lucide-react'
+import { useEffect, useId, useMemo, useState } from 'react'
+import { Download, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
+import { Button, EmptyState, Field, Loading, Tag } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import LoadProblem from '@/components/maintenance/LoadProblem'
 import { PLATFORM_TZ } from '@shared/zoned-time'
 
 const CATEGORY_LABELS = {
@@ -83,6 +86,11 @@ export function fmtDt(iso) {
   }
 }
 
+/**
+ * @param {object} props
+ * @param {{ id: string, full_name: string }[]|null} props.staff      null: could not be read
+ * @param {{ id: string, name: string }[]|null} props.locations       null: could not be read
+ */
 export default function AuditLogTable({ staff, locations }) {
   const [filters, setFilters] = useState({
     actor_id: '',
@@ -98,7 +106,7 @@ export default function AuditLogTable({ staff, locations }) {
 
   const [rows, setRows] = useState([])
   const [total, setTotal] = useState(0)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [expanded, setExpanded] = useState(new Set())
   const [facetActions, setFacetActions] = useState([])
@@ -193,165 +201,108 @@ export default function AuditLogTable({ staff, locations }) {
   }, [facetActions])
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const people = [{ value: '', label: 'Anyone' }, ...(staff || []).map((s) => ({ value: s.id, label: s.full_name }))]
+  const peopleHint = staff ? undefined : 'The names did not load. Reload the page to filter by person.'
 
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5">
-      {/* Filters */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-        <FilterSelect
-          label="Category"
-          value={filters.category}
-          onChange={(v) => setFilters({ ...filters, category: v, action: '' })}
-          options={CATEGORY_OPTIONS}
-        />
-        <FilterSelect
-          label="Action"
-          value={filters.action}
-          onChange={(v) => setFilters({ ...filters, action: v })}
-          options={actionOptions}
-        />
-        <FilterSelect
-          label="Actor"
-          value={filters.actor_id}
-          onChange={(v) => setFilters({ ...filters, actor_id: v })}
-          options={[{ value: '', label: 'Anyone' }, ...staff.map((s) => ({ value: s.id, label: s.full_name }))]}
-        />
-        <FilterSelect
-          label="Affected user"
-          value={filters.target_profile_id}
-          onChange={(v) => setFilters({ ...filters, target_profile_id: v })}
-          options={[{ value: '', label: 'Anyone' }, ...staff.map((s) => ({ value: s.id, label: s.full_name }))]}
-        />
-        <FilterSelect
-          label="Location"
-          value={filters.location_id}
-          onChange={(v) => setFilters({ ...filters, location_id: v })}
-          options={[{ value: '', label: 'Any location' }, ...locations.map((l) => ({ value: l.id, label: l.name }))]}
-        />
-        <FilterDate
-          label="From"
-          value={filters.from}
-          onChange={(v) => setFilters({ ...filters, from: v })}
-        />
-        <FilterDate
-          label="To"
-          value={filters.to}
-          onChange={(v) => setFilters({ ...filters, to: v })}
-        />
-        <div className="flex items-end gap-2">
-          <button
-            type="button"
-            onClick={applyFilters}
-            disabled={loading}
-            className="text-xs bg-un1t-text text-un1t-bg px-3 py-1.5 rounded-md hover:bg-un1t-accent font-medium disabled:opacity-40"
-          >
-            Apply
-          </button>
-          <button
-            type="button"
-            onClick={resetFilters}
-            disabled={loading}
-            className="text-xs text-un1t-subtle hover:text-un1t-text disabled:opacity-40"
-          >
-            Reset
-          </button>
-          <div className="flex-1" />
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={loading || total === 0}
-            className="text-xs text-un1t-subtle hover:text-un1t-text inline-flex items-center gap-1 disabled:opacity-40"
-            title="Download the current filtered set as CSV"
-          >
-            <Download size={12} /> Export CSV
-          </button>
+    <div className="space-y-5">
+      <div className="space-y-4 rounded-xl border border-un1t-border bg-un1t-surface p-4 green:rounded-[16px] green:border-0 sm:p-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <FilterSelect
+            label="Category"
+            value={filters.category}
+            onChange={(v) => setFilters({ ...filters, category: v, action: '' })}
+            options={CATEGORY_OPTIONS}
+          />
+          <FilterSelect
+            label="Action"
+            value={filters.action}
+            onChange={(v) => setFilters({ ...filters, action: v })}
+            options={actionOptions}
+          />
+          <FilterSelect
+            label="Actor"
+            value={filters.actor_id}
+            onChange={(v) => setFilters({ ...filters, actor_id: v })}
+            options={people}
+            hint={peopleHint}
+          />
+          <FilterSelect
+            label="Affected user"
+            value={filters.target_profile_id}
+            onChange={(v) => setFilters({ ...filters, target_profile_id: v })}
+            options={people}
+            hint={peopleHint}
+          />
+          <FilterSelect
+            label="Location"
+            value={filters.location_id}
+            onChange={(v) => setFilters({ ...filters, location_id: v })}
+            options={[{ value: '', label: 'Any location' }, ...(locations || []).map((l) => ({ value: l.id, label: l.name }))]}
+            hint={locations ? undefined : 'The locations did not load. Reload the page to filter by location.'}
+          />
+          <FilterDate
+            label="From"
+            value={filters.from}
+            onChange={(v) => setFilters({ ...filters, from: v })}
+          />
+          <FilterDate
+            label="To"
+            value={filters.to}
+            onChange={(v) => setFilters({ ...filters, to: v })}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 max-md:[&>button]:h-11">
+          <Button size="sm" onClick={applyFilters} disabled={loading}>Apply</Button>
+          <Button size="sm" variant="secondary" onClick={resetFilters} disabled={loading}>Reset</Button>
         </div>
       </div>
 
-      {/* Status bar */}
-      <div className="flex items-center justify-between mb-3 text-xs text-un1t-subtle">
-        <div>
-          {loading ? (
-            <span className="inline-flex items-center gap-1"><Loader2 size={11} className="animate-spin" /> Loading…</span>
-          ) : (
-            <span>{total.toLocaleString()} entries</span>
-          )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm font-medium tabular-nums text-un1t-text" role="status">
+          {loading ? 'Loading…' : error ? '' : `${total.toLocaleString()} entries`}
+        </p>
+        <div className="flex flex-wrap items-center gap-2 max-md:[&>button]:h-11">
+          <Button size="sm" variant="secondary" icon={RefreshCw} onClick={fetchRows} disabled={loading}>Reload</Button>
+          <Button size="sm" variant="secondary" icon={Download} onClick={handleExportCsv} disabled={loading || total === 0}
+            title="Download the current filtered set as CSV">
+            Export CSV
+          </Button>
         </div>
-        <button
-          type="button"
-          onClick={fetchRows}
-          disabled={loading}
-          className="text-xs text-un1t-subtle hover:text-un1t-text inline-flex items-center gap-1 disabled:opacity-40"
-          title="Reload"
-        >
-          <RefreshCw size={11} /> Reload
-        </button>
       </div>
 
-      {error && (
-        <div className="text-xs text-red-700 bg-red-500/10 border border-red-500/30 rounded-md p-2 mb-3 inline-flex items-start gap-2">
-          <AlertCircle size={12} className="mt-0.5 shrink-0" /> {error}
+      {/* A failed read shows no list and no count: the last ones may belong to
+          other filters, and none is not the same as unknown. */}
+      {error && !loading && <LoadProblem what="The audit log could not be loaded." detail={error} onRetry={fetchRows} />}
+      {loading && rows.length === 0 && <Loading label="Loading entries…" />}
+      {!error && !loading && rows.length === 0 && <EmptyState title="No audit entries match the current filters." />}
+
+      {!error && rows.length > 0 && (
+        <div className={`border-y border-un1t-border lg:overflow-x-auto ${loading ? 'opacity-60' : ''}`} aria-busy={loading || undefined}>
+          <table role="table" className="w-full border-collapse text-sm max-lg:block">
+            <thead role="rowgroup" className="max-lg:sr-only">
+              <tr role="row" className="border-b border-un1t-border text-left text-un1t-subtle">
+                <th role="columnheader" scope="col" className="w-9 py-2"><span className="sr-only">Details</span></th>
+                {['When', 'Category', 'Actor', 'Action', 'Affected user', 'Location'].map((h) => (
+                  <th key={h} role="columnheader" scope="col" className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody role="rowgroup" className="divide-y divide-un1t-border max-lg:block">
+              {rows.map((r) => (
+                <Row key={r.id} row={r} isOpen={expanded.has(r.id)} onToggle={() => toggleExpand(r.id)} />
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
-      {/* Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs border-collapse">
-          <thead>
-            <tr className="text-un1t-subtle text-[11px] uppercase tracking-wider">
-              <th className="text-left p-2 w-6"></th>
-              <th className="text-left p-2 whitespace-nowrap">When</th>
-              <th className="text-left p-2 whitespace-nowrap">Category</th>
-              <th className="text-left p-2 whitespace-nowrap">Actor</th>
-              <th className="text-left p-2 whitespace-nowrap">Action</th>
-              <th className="text-left p-2 whitespace-nowrap">Affected user</th>
-              <th className="text-left p-2 whitespace-nowrap">Location</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-un1t-border/40">
-            {rows.length === 0 && !loading && (
-              <tr>
-                <td colSpan={7} className="p-6 text-center text-un1t-subtle text-sm">
-                  No audit entries match the current filters.
-                </td>
-              </tr>
-            )}
-            {rows.map((r) => {
-              const isOpen = expanded.has(r.id)
-              return (
-                <Row
-                  key={r.id}
-                  row={r}
-                  isOpen={isOpen}
-                  onToggle={() => toggleExpand(r.id)}
-                />
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Pagination */}
-      {total > PAGE_SIZE && (
-        <div className="flex items-center justify-between mt-4 text-xs text-un1t-subtle">
+      {!error && total > PAGE_SIZE && (
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm tabular-nums text-un1t-subtle">
           <div>Page {page} of {totalPages}</div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={loading || page === 1}
-              className="text-xs px-2 py-1 rounded bg-un1t-bg border border-un1t-border hover:border-un1t-muted disabled:opacity-40"
-            >
-              ← Prev
-            </button>
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={loading || page === totalPages}
-              className="text-xs px-2 py-1 rounded bg-un1t-bg border border-un1t-border hover:border-un1t-muted disabled:opacity-40"
-            >
-              Next →
-            </button>
+          <div className="flex items-center gap-2 max-md:[&>button]:h-11">
+            <Button size="sm" variant="secondary" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={loading || page === 1}>← Prev</Button>
+            <Button size="sm" variant="secondary" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={loading || page === totalPages}>Next →</Button>
           </div>
         </div>
       )}
@@ -359,56 +310,74 @@ export default function AuditLogTable({ staff, locations }) {
   )
 }
 
+const none = <><span aria-hidden="true">–</span><span className="sr-only">None</span></>
+
+/** A cell: a column on a wide screen, a "label  value" line below `lg`. */
+function Cell({ label, children }) {
+  return (
+    <td
+      role="cell"
+      data-label={label}
+      className="px-3 py-2.5 text-un1t-text max-lg:flex max-lg:justify-between max-lg:gap-4 max-lg:px-0 max-lg:py-1 max-lg:before:shrink-0 max-lg:before:text-un1t-subtle max-lg:before:content-[attr(data-label)]"
+    >
+      <div className="min-w-0 break-words max-lg:text-right">{children}</div>
+    </td>
+  )
+}
+
 function Row({ row, isOpen, onToggle }) {
+  const detailId = useId()
   const actorName = row.actor?.full_name || row.actor_label
   const targetName = row.target?.full_name || row.target_label
+  const actionName = ACTION_LABELS[row.action] || row.action
   // Details may carry the legacy { before, after } shape (assignment
   // events) OR be a flat payload (auth/business). Detect and render.
   const details = row.details || null
   const hasBeforeAfter = details && (Object.prototype.hasOwnProperty.call(details, 'before')
     || Object.prototype.hasOwnProperty.call(details, 'after'))
+  const Chevron = isOpen ? ChevronDown : ChevronRight
   return (
     <>
-      <tr className="hover:bg-un1t-border/10 cursor-pointer" onClick={onToggle}>
-        <td className="p-2 text-un1t-subtle">
-          {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+      <tr role="row" className="cursor-pointer hover:bg-un1t-surface max-lg:relative max-lg:block max-lg:py-3 max-lg:pr-12" onClick={onToggle}>
+        <td role="cell" className="max-lg:absolute max-lg:right-0 max-lg:top-1">
+          <button
+            type="button"
+            aria-expanded={isOpen}
+            aria-controls={isOpen ? detailId : undefined}
+            aria-label={`Details of ${actionName}, ${fmtDt(row.occurred_at)}`}
+            onClick={(e) => { e.stopPropagation(); onToggle() }}
+            className="grid h-11 w-11 place-items-center rounded-lg text-un1t-subtle hover:text-un1t-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent lg:h-9 lg:w-9"
+          >
+            <Chevron size={16} aria-hidden="true" />
+          </button>
         </td>
-        <td className="p-2 whitespace-nowrap font-mono text-[11px]">{fmtDt(row.occurred_at)}</td>
-        <td className="p-2 whitespace-nowrap">
-          <CategoryPill category={row.category} />
-        </td>
-        <td className="p-2 whitespace-nowrap">
-          {actorName ? (
-            <span title={row.actor?.email || row.actor_label || ''}>{actorName}</span>
-          ) : (
-            <span className="text-un1t-muted italic">system</span>
-          )}
-        </td>
-        <td className="p-2 whitespace-nowrap">
-          <span className="text-[11px] text-un1t-text">{ACTION_LABELS[row.action] || row.action}</span>
-        </td>
-        <td className="p-2 whitespace-nowrap">
-          {targetName ? (
-            <span title={row.target?.email || ''}>{targetName}</span>
-          ) : (
-            <span className="text-un1t-muted">—</span>
-          )}
-        </td>
-        <td className="p-2 whitespace-nowrap">
-          {row.location ? row.location.name : <span className="text-un1t-muted">—</span>}
-        </td>
+        <Cell label="When"><span className="tabular-nums">{fmtDt(row.occurred_at)}</span></Cell>
+        <Cell label="Category">{row.category ? <Tag>{CATEGORY_LABELS[row.category] || row.category}</Tag> : none}</Cell>
+        <Cell label="Actor">
+          {actorName
+            ? <span title={row.actor?.email || row.actor_label || ''}>{actorName}</span>
+            : <span className="text-un1t-subtle">system</span>}
+        </Cell>
+        <Cell label="Action"><span className="font-medium">{actionName}</span></Cell>
+        <Cell label="Affected user">{targetName ? <span title={row.target?.email || ''}>{targetName}</span> : none}</Cell>
+        <Cell label="Location">{row.location ? row.location.name : none}</Cell>
       </tr>
       {isOpen && (
-        <tr>
-          <td colSpan={7} className="p-3 bg-un1t-bg/40">
-            {hasBeforeAfter ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
-                <DiffPanel title="Before" data={details.before} />
-                <DiffPanel title="After" data={details.after} />
-              </div>
-            ) : (
-              <DetailsPanel row={row} />
-            )}
+        <tr role="row" id={detailId} className="max-lg:block">
+          <td role="cell" colSpan={7} className="px-3 pb-4 pt-1 max-lg:block max-lg:px-0">
+            <div className="grid gap-4 md:grid-cols-2">
+              {hasBeforeAfter ? (
+                <>
+                  <Payload title="Before" data={details.before} />
+                  <Payload title="After" data={details.after} />
+                </>
+              ) : (
+                <>
+                  <Payload title="Details" data={row.details} />
+                  <Context row={row} />
+                </>
+              )}
+            </div>
           </td>
         </tr>
       )}
@@ -416,72 +385,46 @@ function Row({ row, isOpen, onToggle }) {
   )
 }
 
-function CategoryPill({ category }) {
-  const styles = {
-    auth: 'bg-blue-500/10 text-blue-700 border-blue-500/30',
-    business: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30',
-    mutation: 'bg-orange-500/10 text-orange-700 border-orange-500/30',
-    assignment: 'bg-purple-500/10 text-purple-700 border-purple-500/30',
-  }
-  const cls = styles[category] || 'bg-un1t-border/20 text-un1t-subtle border-un1t-border'
-  return (
-    <span className={`text-[10px] uppercase tracking-wider border rounded px-1.5 py-0.5 ${cls}`}>
-      {category || '—'}
-    </span>
-  )
-}
+const PANEL = 'rounded-lg border border-un1t-border bg-un1t-surface p-3 text-sm text-un1t-text'
 
-function DetailsPanel({ row }) {
+function Payload({ title, data }) {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
-      <div>
-        <div className="text-[10px] uppercase tracking-wider text-un1t-subtle mb-1">Details</div>
-        <pre className="bg-un1t-bg border border-un1t-border rounded p-2 text-[10px] text-un1t-text whitespace-pre-wrap break-words font-mono leading-relaxed">
-          {row.details
-            ? JSON.stringify(row.details, null, 2)
-            : <span className="text-un1t-muted italic">(none)</span>}
-        </pre>
-      </div>
-      <div>
-        <div className="text-[10px] uppercase tracking-wider text-un1t-subtle mb-1">Context</div>
-        <dl className="bg-un1t-bg border border-un1t-border rounded p-2 text-[11px] grid grid-cols-[auto_1fr] gap-x-2 gap-y-1">
-          <dt className="text-un1t-subtle">Resource</dt>
-          <dd className="text-un1t-text font-mono break-all">{row.target_resource || '—'}</dd>
-          <dt className="text-un1t-subtle">IP</dt>
-          <dd className="text-un1t-text font-mono">{row.ip_address || '—'}</dd>
-          <dt className="text-un1t-subtle">User agent</dt>
-          <dd className="text-un1t-text break-words">{row.user_agent || '—'}</dd>
-        </dl>
-      </div>
-    </div>
-  )
-}
-
-function DiffPanel({ title, data }) {
-  return (
-    <div>
-      <div className="text-[10px] uppercase tracking-wider text-un1t-subtle mb-1">{title}</div>
-      <pre className="bg-un1t-bg border border-un1t-border rounded p-2 text-[10px] text-un1t-text whitespace-pre-wrap break-words font-mono leading-relaxed">
-        {data ? JSON.stringify(data, null, 2) : <span className="text-un1t-muted italic">(none)</span>}
+    <div className="min-w-0">
+      <h3 className="mb-1.5 text-sm font-semibold text-un1t-text">{title}</h3>
+      <pre className={`${PANEL} whitespace-pre-wrap break-words font-mono text-xs leading-relaxed`}>
+        {data ? JSON.stringify(data, null, 2) : <span className="text-un1t-subtle">(none)</span>}
       </pre>
     </div>
   )
 }
 
-function FilterSelect({ label, value, onChange, options }) {
+function Context({ row }) {
   return (
-    <label className="block">
-      <div className="text-[11px] text-un1t-subtle mb-1">{label}</div>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full text-xs bg-un1t-bg border border-un1t-border rounded px-2 py-1.5 text-un1t-text"
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
-      </select>
-    </label>
+    <div className="min-w-0">
+      <h3 className="mb-1.5 text-sm font-semibold text-un1t-text">Context</h3>
+      <dl className={`${PANEL} grid grid-cols-[auto_1fr] gap-x-3 gap-y-1`}>
+        <dt className="text-un1t-subtle">Resource</dt>
+        <dd className="break-all">{row.target_resource || none}</dd>
+        <dt className="text-un1t-subtle">IP</dt>
+        <dd className="break-all">{row.ip_address || none}</dd>
+        <dt className="text-un1t-subtle">User agent</dt>
+        <dd className="min-w-0 break-words">{row.user_agent || none}</dd>
+      </dl>
+    </div>
+  )
+}
+
+function FilterSelect({ label, value, onChange, options, hint }) {
+  return (
+    <Field id={useId()} label={label} hint={hint}>
+      {(p) => (
+        <select {...p} value={value} onChange={(e) => onChange(e.target.value)} className={`${INPUT} w-full`}>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </select>
+      )}
+    </Field>
   )
 }
 
@@ -499,15 +442,9 @@ function FilterSelect({ label, value, onChange, options }) {
 // round-trip into the input stays valid and the picker locks in.
 function FilterDate({ label, value, onChange }) {
   return (
-    <label className="block">
-      <div className="text-[11px] text-un1t-subtle mb-1">{label}</div>
-      <input
-        type="datetime-local"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full text-xs bg-un1t-bg border border-un1t-border rounded px-2 py-1.5 text-un1t-text"
-      />
-    </label>
+    <Field id={useId()} label={label}>
+      {(p) => <input {...p} type="datetime-local" value={value} onChange={(e) => onChange(e.target.value)} className={`${INPUT} w-full`} />}
+    </Field>
   )
 }
 

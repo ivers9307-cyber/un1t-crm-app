@@ -10,11 +10,11 @@ const state = {
   rollup: { bookings: 0, views: 0, signups: 0, contacts: 0 }, windowRevenue: null, windowThrows: false,
   recent: new Map(), billing: null, billingThrows: false,
   fill: { ok: true, sessions: [], booked: 0, capacity: null },
-  stats: { ok: true, stats: { views: 0, unique_visitors: 0, confirmed: 0, conversion_pct: null, waitlist: { waiting: 0, offered: 0, claimed: 0 } } },
+  stats: { ok: true, stats: { views: 0, unique_visitors: 0, bookings: 0, people: 0, conversion_pct: null, waitlist: { waiting: 0, offered: 0, claimed: 0 } } },
 }
 
 vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn() }))
-vi.mock('@/lib/host-auth', () => ({ getCurrentHost: vi.fn(async () => (state.signedOut ? null : { host: state.host })) }))
+vi.mock('@/lib/host-auth', () => ({ getCurrentHost: vi.fn(async () => (state.signedOut ? null : { host: state.host, ...(state.impersonatedBy ? { impersonatedBy: state.impersonatedBy } : {}) })) }))
 vi.mock('@/lib/supabase', () => ({
   createServerClient: () => ({
     from: () => {
@@ -23,17 +23,24 @@ vi.mock('@/lib/supabase', () => ({
       b.eq = () => b
       b.order = () => b
       b.limit = async () => ({ data: state.eventsError ? null : state.events, error: state.eventsError })
+      // HOSTSETUP.1 — the sender read, made only while the setup list is open.
+      b.maybeSingle = async () => { state.senderReads += 1; return { data: state.sender, error: null } }
       return b
     },
   }),
 }))
+// HOSTEARN.1 — one ledger read, summarised twice (all time and the window).
+const LEDGER = { events: [], lines: [], currency: 'EUR' }
 vi.mock('@/lib/host-revenue', () => ({
-  getHostRevenue: vi.fn(async (_db, _id, opts) => {
-    if (opts?.sinceIso) {
+  loadHostLedger: vi.fn(async () => {
+    if (state.revenueThrows) throw new Error('boom')
+    return LEDGER
+  }),
+  summarizeHostLedger: vi.fn((_ledger, _events, window) => {
+    if (window?.startMs != null) {
       if (state.windowThrows) throw new Error('boom')
       return state.windowRevenue
     }
-    if (state.revenueThrows) throw new Error('boom')
     return state.revenue
   }),
 }))
@@ -52,9 +59,24 @@ vi.mock('@/lib/host-portal', async (orig) => ({
   loadHostToday: vi.fn(async () => ({ zone: 'Europe/Dublin', today: '2026-11-09' })),
 }))
 vi.mock('@/components/host/HostEventRow', () => ({ default: function HostEventRow() { return null } }))
+// HOSTSETUP.1 — the list is judged by its own tests; here it is the props the page hands it.
+vi.mock('@/components/host/HostSetupChecklist', () => ({ default: function HostSetupChecklist() { return null } }))
+vi.mock('@/lib/host-stripe-setup', async (orig) => ({
+  ...(await orig()),
+  refreshHostStripeStatus: vi.fn(async (_db, host) => (state.refreshed ? { ...host, ...state.refreshed } : host)),
+}))
+vi.mock('@/lib/event-publish-checks', async (orig) => ({
+  ...(await orig()),
+  loadHostPublishBlockers: vi.fn(async () => state.blockers),
+}))
 
 const { default: Page } = await import('./page.js')
 const { default: HostEventRow } = await import('@/components/host/HostEventRow')
+const { default: HostSetupChecklist } = await import('@/components/host/HostSetupChecklist')
+const { refreshHostStripeStatus } = await import('@/lib/host-stripe-setup')
+const { loadHostPublishBlockers } = await import('@/lib/event-publish-checks')
+const READY = { stripe_connected_account_id: 'acct_1', charges_enabled: true }
+const setup = (el) => all(el, HostSetupChecklist)[0]?.props
 
 function walk(el, visit) {
   if (!el || typeof el !== 'object') return
@@ -84,6 +106,13 @@ const ev = (id, status, race_date, extra = {}) => ({
 beforeEach(() => {
   state.signedOut = false
   state.host = { id: 'h1', name: 'Host One', payment_provider: 'stripe_connect', charges_enabled: true }
+  state.impersonatedBy = null
+  state.refreshed = null
+  state.blockers = new Map()
+  state.sender = { sender_domain_verified: false, sender_email: null }
+  state.senderReads = 0
+  refreshHostStripeStatus.mockClear()
+  loadHostPublishBlockers.mockClear()
   state.events = []
   state.eventsError = null
   state.revenue = { currency: 'EUR', totals: {}, perEvent: [] }
@@ -95,7 +124,7 @@ beforeEach(() => {
   state.billing = { fee_cents: 15000, currency: 'EUR', card: { brand: 'visa', last4: '4242', exp_month: 8, exp_year: 2028 }, consent_at: '2026-11-01T00:00:00Z', fees: [] }
   state.billingThrows = false
   state.fill = { ok: true, sessions: [], booked: 0, capacity: null }
-  state.stats = { ok: true, stats: { views: 0, unique_visitors: 0, confirmed: 0, conversion_pct: null, waitlist: { waiting: 0, offered: 0, claimed: 0 } } }
+  state.stats = { ok: true, stats: { views: 0, unique_visitors: 0, bookings: 0, people: 0, conversion_pct: null, waitlist: { waiting: 0, offered: 0, claimed: 0 } } }
 })
 
 describe('host overview page', () => {
@@ -119,13 +148,14 @@ describe('host overview page', () => {
     expect(text(await Page())).toContain('Nothing on sale yet — create an event.')
   })
 
-  it('keeps the Stripe warning above the unavailable line when the events read fails', async () => {
-    state.host = { ...state.host, charges_enabled: false }
+  it('still says where payments stand when the events read fails', async () => {
+    state.host = { ...state.host, stripe_connected_account_id: 'acct_1', charges_enabled: false }
     state.eventsError = { message: 'boom' }
-    const t = text(await Page())
-    expect(t).toContain("Your Stripe account isn't fully connected yet")
-    expect(t).toContain('Your events are unavailable right now.')
-    expect(t.indexOf("Your Stripe account")).toBeLessThan(t.indexOf('Your events are unavailable'))
+    const el = await Page()
+    expect(text(el)).toContain('Your events are unavailable right now.')
+    const { checklist } = setup(el)
+    expect(checklist.show).toBe(true)
+    expect(checklist.items.map((i) => i.key)).toEqual(['payments'])
   })
 
   it('shows the reviewer note for a needs-changes event with a link to it', async () => {
@@ -145,11 +175,77 @@ describe('host overview page', () => {
     expect(headings(el)).not.toContain('Needs your attention')
   })
 
-  it('shows the Stripe warning under Needs your attention for an unconnected Stripe host', async () => {
-    state.host = { ...state.host, charges_enabled: false }
-    const el = await Page()
-    expect(headings(el)).toContain('Needs your attention')
-    expect(text(el)).toContain("Your Stripe account isn't fully connected yet")
+  describe('Get set up (HOSTSETUP.1)', () => {
+    it('a Stripe host with no account gets the list, and no separate Stripe warning', async () => {
+      state.host = { ...state.host, charges_enabled: false }
+      const el = await Page()
+      const { checklist, viewOnly } = setup(el)
+      expect(viewOnly).toBe(false)
+      expect(checklist.show).toBe(true)
+      expect(checklist.items.map((i) => [i.key, i.done])).toEqual([['payments', false], ['event', false], ['on_sale', false], ['sender', false]])
+      expect(checklist.items[0]).toMatchObject({ state: 'none', actionLabel: 'Set up payments' })
+      expect(headings(el)).not.toContain('Needs your attention')
+      expect(text(el)).not.toContain("Stripe account isn't")
+    })
+
+    it('asks Stripe how a started account stands, and shows what came back, not a return address', async () => {
+      state.host = { ...state.host, stripe_connected_account_id: 'acct_1', charges_enabled: false }
+      state.events = [ev('u1', 'published', '2026-12-05')]
+      expect(setup(await Page()).checklist.items[0]).toMatchObject({ key: 'payments', state: 'started', actionLabel: 'Finish setting up payments' })
+      expect(refreshHostStripeStatus).toHaveBeenCalledWith(expect.anything(), state.host, { viewOnly: false })
+
+      state.refreshed = { charges_enabled: true }
+      expect(setup(await Page()).checklist).toBeNull()
+    })
+
+    it('hides the list, and makes none of its reads, once everything is done', async () => {
+      state.host = { ...state.host, ...READY }
+      state.events = [ev('u1', 'published', '2026-12-05')]
+      expect(setup(await Page()).checklist).toBeNull()
+      expect(state.senderReads).toBe(0)
+      expect(loadHostPublishBlockers).not.toHaveBeenCalled()
+    })
+
+    it('names what stops the next event going on sale, from the publish checks, for the host’s own event only', async () => {
+      state.host = { ...state.host, ...READY }
+      state.events = [ev('d1', 'draft', '2026-12-05')]
+      state.blockers = new Map([['d1', [{ code: 'no_sessions', message: 'Add at least one session with a start time.', fix: 'event' }]]])
+      const { checklist } = setup(await Page())
+      expect(loadHostPublishBlockers).toHaveBeenCalledWith(expect.anything(), state.host, ['d1'])
+      const onSale = checklist.items.find((i) => i.key === 'on_sale')
+      expect(onSale).toMatchObject({ done: false, href: '/host/events/d1/setup', reasons: [{ code: 'no_sessions', message: 'Add at least one session with a start time.' }] })
+    })
+
+    it('publish checks that could not be read say nothing about why', async () => {
+      state.host = { ...state.host, ...READY }
+      state.events = [ev('d1', 'draft', '2026-12-05')]
+      state.blockers = new Map() // the reader's answer for a failed read
+      const onSale = setup(await Page()).checklist.items.find((i) => i.key === 'on_sale')
+      expect(onSale.detail).toBe('Event d1 is not on sale yet.')
+      expect(onSale.reasons).toBeUndefined()
+    })
+
+    it('a Revolut host is shown nothing about payments', async () => {
+      state.host = { id: 'h1', name: 'Host One', payment_provider: 'revolut', charges_enabled: false }
+      const { checklist } = setup(await Page())
+      expect(checklist.items.map((i) => i.key)).toEqual(['event', 'on_sale', 'sender'])
+      expect(JSON.stringify(checklist)).not.toMatch(/stripe/i)
+    })
+
+    it('the sending address is told with the organisation’s name, as staff’s to set up', async () => {
+      state.host = { ...state.host, ...READY }
+      const sender = setup(await Page()).checklist.items.find((i) => i.key === 'sender')
+      expect(sender).toMatchObject({ info: true, done: false })
+      expect(sender.detail).toContain('Brand X sets up your sending address')
+    })
+
+    it('view-as is passed down, so the Stripe button is not offered', async () => {
+      state.host = { ...state.host, charges_enabled: false }
+      state.impersonatedBy = { id: 'admin' }
+      expect(setup(await Page()).viewOnly).toBe(true)
+      // ...and the live Stripe read is told so (it then asks and writes nothing)
+      expect(refreshHostStripeStatus).toHaveBeenCalledWith(expect.anything(), state.host, { viewOnly: true })
+    })
   })
 
   it('shows the welcome line and today in the anchor zone', async () => {
@@ -166,8 +262,8 @@ describe('host overview page', () => {
       ev('u1', 'published', '2026-12-05', { race_waves: [{ id: 'w1', start_time: '09:00:00', capacity: 10, label: null, display_order: 0 }] }),
     ]
     state.fill = { ok: true, sessions: [{ id: 'w1', label: null, time: '09:00', capacity: 10, booked: 4, full: false }], booked: 4, capacity: 10 }
-    state.stats = { ok: true, stats: { views: 120, unique_visitors: 80, confirmed: 4, conversion_pct: 5, waitlist: { waiting: 2, offered: 0, claimed: 0 } } }
-    state.revenue = { currency: 'EUR', totals: {}, perEvent: [{ event_id: 'u1', paidCount: 3, gross_cents: 9000, net_to_host_cents: 8000 }] }
+    state.stats = { ok: true, stats: { views: 120, unique_visitors: 80, bookings: 4, people: 4, conversion_pct: 5, waitlist: { waiting: 2, offered: 0, claimed: 0 } } }
+    state.revenue = { currency: 'EUR', totals: {}, perEvent: [{ event_id: 'u1', paidCount: 3, gross_cents: 9000, net_to_host_cents: 8500, net_cents: 8000, net_basis: 'before_fees' }] }
     const el = await Page()
     expect(headings(el)).toContain('Next up')
     const t = text(el)
@@ -176,10 +272,10 @@ describe('host overview page', () => {
     expect(t).toContain('The Hall')
     expect(t).toContain('4 / 10')
     expect(t).toContain('120')
-    expect(t).toContain('5% booked')
+    expect(t).toContain('5% of visitors booked')
     expect(t).toContain('Net so far')
     expect(t).toContain('€80.00')
-    expect(t).toContain('3 sold')
+    expect(t).toContain('3 sold · before processing fees')
     const h = hrefs(el)
     expect(h).toContain('/host/events/u1/attendees')
     expect(h).toContain('/event/s-u1')
@@ -214,15 +310,17 @@ describe('host overview page', () => {
     expect(t).not.toMatch(/Booked\s*0/)
   })
 
-  it('labels the money tile gross for a non-Stripe host', async () => {
+  it('labels the money tile ticket sales after refunds for a non-Stripe host', async () => {
     state.host = { id: 'h1', name: 'Host One', payment_provider: 'revolut', charges_enabled: false }
     state.events = [ev('u1', 'published', '2026-12-05')]
-    state.revenue = { currency: 'EUR', totals: {}, perEvent: [{ event_id: 'u1', paidCount: 2, gross_cents: 5000, net_to_host_cents: 4000 }] }
+    state.revenue = { currency: 'EUR', totals: {}, perEvent: [{ event_id: 'u1', paidCount: 2, gross_cents: 5200, net_to_host_cents: 0, net_cents: 5000, net_basis: 'before_fees' }] }
     const el = await Page()
     const t = text(el)
-    expect(t).toContain('Gross so far')
+    expect(t).toContain('Ticket sales so far')
     expect(t).not.toContain('Net so far')
     expect(t).toContain('€50.00')
+    expect(t).toContain('2 sold · after refunds')
+    expect(t).not.toContain('processing fees')
     expect(t).not.toContain("Stripe account isn't")
   })
 
@@ -287,14 +385,14 @@ describe('host overview page', () => {
     it('sits between Next up and Coming up and shows the four figures', async () => {
       state.events = [ev('u1', 'published', '2026-12-05'), ev('u2', 'published', '2026-12-06')]
       state.rollup = { bookings: 12, views: 340, signups: 5, contacts: 48 }
-      state.windowRevenue = { currency: 'EUR', totals: { gross_cents: 20000, net_to_host_cents: 18000 }, perEvent: [] }
+      state.windowRevenue = { currency: 'EUR', totals: { gross_cents: 20000, net_to_host_cents: 19000, net_cents: 18000, net_basis: 'after_fees' }, perEvent: [] }
       const el = await Page()
       const hs = headings(el)
       expect(hs.indexOf('Last 30 days')).toBeGreaterThan(hs.indexOf('Next up'))
       expect(hs.indexOf('Last 30 days')).toBeLessThan(hs.indexOf('Coming up'))
       const b = block(text(el))
       expect(b).toContain('Bookings12')
-      expect(b).toContain('Net earned€180.00')
+      expect(b).toContain('Net earned€180.00Event page views')
       expect(b).toContain('Event page views340across all events')
       expect(b).toContain('List signups548 contacts')
     })
@@ -316,12 +414,18 @@ describe('host overview page', () => {
       expect(block(text(await Page()))).toContain('Net earnedunavailable')
     })
 
-    it('shows Gross collected, not Net earned, for a non-Stripe host', async () => {
+    it('says before processing fees under Net earned until every fee is recorded', async () => {
+      state.events = [ev('u1', 'published', '2026-12-05')]
+      state.windowRevenue = { currency: 'EUR', totals: { net_cents: 18000, net_basis: 'partial_fees' }, perEvent: [] }
+      expect(block(text(await Page()))).toContain('Net earned€180.00before some processing fees')
+    })
+
+    it('shows Ticket sales after refunds, not Net earned, for a non-Stripe host', async () => {
       state.host = { id: 'h1', name: 'Host One', payment_provider: 'revolut', charges_enabled: false }
       state.events = [ev('u1', 'published', '2026-12-05')]
-      state.windowRevenue = { currency: 'EUR', totals: { gross_cents: 5000, net_to_host_cents: 4000 }, perEvent: [] }
+      state.windowRevenue = { currency: 'EUR', totals: { gross_cents: 5200, net_to_host_cents: 0, net_cents: 5000, net_basis: 'before_fees' }, perEvent: [] }
       const b = block(text(await Page()))
-      expect(b).toContain('Gross collected€50.00')
+      expect(b).toContain('Ticket sales€50.00after refunds')
       expect(b).not.toContain('Net earned')
     })
 
@@ -332,12 +436,19 @@ describe('host overview page', () => {
     })
 
     it('asks for the window from 30 days before today at local midnight', async () => {
-      const { getHostRevenue } = await import('@/lib/host-revenue')
+      const { loadHostLedger, summarizeHostLedger } = await import('@/lib/host-revenue')
+      loadHostLedger.mockClear()
+      summarizeHostLedger.mockClear()
       const { loadHostRollup } = await import('@/lib/host-rollup')
       state.events = [ev('u1', 'published', '2026-12-05')]
       await Page()
       expect(loadHostRollup).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ hostId: 'h1', eventIds: ['u1'], sinceDay: '2026-10-10', sinceIso: '2026-10-09T23:00:00.000Z' }))
-      expect(getHostRevenue).toHaveBeenCalledWith(expect.anything(), 'h1', { sinceIso: '2026-10-09T23:00:00.000Z' })
+      // The payments and disputes are read once; both figures are cut from that one ledger.
+      expect(loadHostLedger).toHaveBeenCalledTimes(1)
+      expect(loadHostLedger).toHaveBeenCalledWith(expect.anything(), 'h1')
+      expect(summarizeHostLedger).toHaveBeenCalledTimes(2)
+      expect(summarizeHostLedger).toHaveBeenCalledWith(LEDGER, LEDGER.events)
+      expect(summarizeHostLedger).toHaveBeenCalledWith(LEDGER, LEDGER.events, { startMs: Date.parse('2026-10-09T23:00:00.000Z') })
     })
 
     it('is absent when the events read fails', async () => {

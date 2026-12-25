@@ -19,8 +19,12 @@
 
 import { useRouter } from 'next/navigation'
 import { useState, useRef, useEffect, useTransition } from 'react'
-import { MoreVertical, MessageSquare, CheckSquare, Repeat, Snowflake, RotateCcw, FileX, UserCheck, Loader2 } from 'lucide-react'
+import { ChevronDown, MoreVertical, MessageSquare, CheckSquare, Repeat, Snowflake, RotateCcw, FileX, UserCheck, Loader2 } from 'lucide-react'
 import dynamic from 'next/dynamic'
+import { Button, Modal } from '@/components/ui'
+import { buttonClasses } from '@/components/ui/styles'
+import { INPUT } from '@/components/field-classes'
+import { FIELD, TOUCH } from '@/components/contact/profile-ui'
 import { postActivityWrite } from '@/lib/activity-write-gate'
 import { CONTACT_CHANNELS, CONTACT_OUTCOMES } from '@/lib/contact-log'
 
@@ -59,6 +63,8 @@ export default function PersonActionBar({
   // has been SAVED, never on a refusal. The contact panel closes on it.
   onColdToggled = null,
   align = 'right',
+  // The contact page: a button that says "Actions" instead of the small dots.
+  large = false,
   className = '',
 }) {
   const router = useRouter()
@@ -70,6 +76,7 @@ export default function PersonActionBar({
   const [overlay, setOverlay] = useState(null) // 'task' | 'sequence' | 'cancel_form' | null
   const [saving, setSaving] = useState(false)
   const [taskError, setTaskError] = useState(null)
+  const [coldError, setColdError] = useState(null)
   // Two refs — trigger + dropdown — so the outside-click handler skips
   // closing when the click lands in either (the DealCard v1 bug:
   // mousedown closed the menu before the item's click could fire).
@@ -114,7 +121,7 @@ export default function PersonActionBar({
       if (!res.ok) {
         let msg = 'Could not update pipeline status'
         try { const j = await res.json(); msg = j.error || msg } catch { /* non-JSON */ }
-        alert(msg)
+        setColdError(msg)
         return
       }
       // COLDMOVE.1 — the host first, THEN the redraw. Next's router throws away
@@ -128,7 +135,7 @@ export default function PersonActionBar({
       onColdToggled?.(!isCold)
       startRefresh(() => { router.refresh() })
     } catch {
-      alert('Could not update pipeline status')
+      setColdError('Could not update pipeline status')
     } finally {
       setSaving(false)
     }
@@ -203,19 +210,25 @@ export default function PersonActionBar({
         onClick={(e) => { e.stopPropagation(); setMenuOpen((o) => !o) }}
         disabled={busy}
         aria-busy={busy || undefined}
-        className="shrink-0 text-un1t-subtle hover:text-un1t-text p-0.5 -m-0.5 rounded disabled:cursor-wait"
+        className={large
+          ? buttonClasses({ variant: 'secondary', className: `disabled:cursor-wait ${TOUCH}` })
+          : "relative max-md:after:absolute max-md:after:-inset-x-3 max-md:after:-inset-y-3.5 max-md:after:content-[''] shrink-0 rounded p-0.5 -m-0.5 text-un1t-subtle hover:text-un1t-text disabled:cursor-wait"}
         title="Actions"
+        aria-label={large ? undefined : 'Actions'}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
       >
-        {busy ? <Loader2 size={14} className="animate-spin" /> : <MoreVertical size={14} />}
+        {large && 'Actions'}
+        {busy
+          ? <Loader2 size={large ? 16 : 14} className="animate-spin" aria-hidden="true" />
+          : large ? <ChevronDown size={16} aria-hidden="true" /> : <MoreVertical size={14} aria-hidden="true" />}
       </button>
 
       {menuOpen && (
         <div
           ref={menuRef}
           role="menu"
-          className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} top-7 z-20 bg-un1t-surface border border-un1t-border rounded-md shadow-lg py-1 min-w-[150px]`}
+          className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} ${large ? 'top-full mt-1' : 'top-7'} z-20 min-w-[180px] rounded-xl border border-un1t-border bg-un1t-bg py-1 shadow-lg`}
         >
           {items.map((a) => {
             // FUNNEL.4 — the Cold toggle: dynamic label + icon, and a subtle
@@ -230,9 +243,9 @@ export default function PersonActionBar({
                   role="menuitem"
                   disabled={saving}
                   onClick={(e) => pick(a, e)}
-                  className="w-full text-left px-3 py-1.5 text-xs text-un1t-text hover:bg-un1t-border/40 flex items-center gap-2 border-t border-un1t-border/60 disabled:opacity-50"
+                  className="flex min-h-[44px] w-full items-center gap-2 border-t border-un1t-border px-3 text-left text-sm text-un1t-text hover:bg-un1t-control-hover disabled:opacity-50 md:min-h-[36px]"
                 >
-                  <Icon size={13} className="text-un1t-subtle" /> {label}
+                  <Icon size={16} className="text-un1t-subtle" aria-hidden="true" /> {label}
                 </button>
               )
             }
@@ -243,14 +256,26 @@ export default function PersonActionBar({
                 type="button"
                 role="menuitem"
                 onClick={(e) => pick(a, e)}
-                className="w-full text-left px-3 py-1.5 text-xs text-un1t-text hover:bg-un1t-border/40 flex items-center gap-2"
+                className="flex min-h-[44px] w-full items-center gap-2 whitespace-nowrap px-3 text-left text-sm text-un1t-text hover:bg-un1t-control-hover md:min-h-[36px]"
               >
-                <Icon size={13} className="text-un1t-subtle" /> {label}
+                <Icon size={16} className="text-un1t-subtle" aria-hidden="true" /> {label}
               </button>
             )
           })}
         </div>
       )}
+
+      {/* A refused Cold press, in place of a browser alert. A dialog and not a
+          toast: this bar is drawn on every pipeline card. */}
+      <Modal
+        open={Boolean(coldError)}
+        onClose={() => setColdError(null)}
+        title="Pipeline not changed"
+        size="sm"
+        footer={<Button type="button" onClick={() => setColdError(null)}>Close</Button>}
+      >
+        <p role="alert" className="text-sm text-un1t-text">{coldError}</p>
+      </Modal>
 
       {/* Task overlay — fixed centred so it never clips inside a narrow
           column. */}
@@ -259,18 +284,18 @@ export default function PersonActionBar({
           <form
             onSubmit={addTask}
             onClick={(e) => e.stopPropagation()}
-            className="bg-un1t-surface border border-un1t-border rounded-lg p-4 w-80 shadow-lg space-y-2"
+            className="w-80 max-w-full space-y-3 rounded-xl border border-un1t-border bg-un1t-bg p-4 shadow-lg"
           >
             <input
               name="subject"
               placeholder="Follow up with lead"
               required
               autoFocus
-              className="w-full bg-un1t-bg border border-un1t-border rounded px-2 py-1.5 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
+              className={FIELD}
             />
             <select
               name="type"
-              className="w-full bg-un1t-bg border border-un1t-border rounded px-2 py-1.5 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
+              className={FIELD}
             >
               <option value="call">Call</option>
               <option value="email">Email</option>
@@ -281,32 +306,28 @@ export default function PersonActionBar({
               <input
                 name="due_date"
                 type="date"
-                className="flex-1 bg-un1t-bg border border-un1t-border rounded px-2 py-1.5 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
+                className={`flex-1 ${INPUT}`}
               />
               <input
                 name="due_time"
                 type="time"
-                className="w-28 bg-un1t-bg border border-un1t-border rounded px-2 py-1.5 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
+                className={`w-28 ${INPUT}`}
               />
             </div>
             <textarea
               name="note"
               rows={2}
               placeholder="Optional note..."
-              className="w-full bg-un1t-bg border border-un1t-border rounded p-2 text-sm text-un1t-text placeholder:text-un1t-muted resize-none focus:outline-none focus:border-un1t-muted"
+              className={`${FIELD} resize-none`}
             />
-            {taskError && <p role="alert" className="text-xs text-red-400">{taskError}</p>}
+            {taskError && <p role="alert" className="text-sm text-un1t-danger">{taskError}</p>}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setOverlay(null)} className="text-xs text-un1t-subtle hover:text-un1t-text">
+              <Button type="button" variant="ghost" size="sm" className={TOUCH} onClick={() => setOverlay(null)}>
                 Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="text-xs px-3 py-1 bg-un1t-text text-un1t-bg rounded font-medium hover:bg-un1t-accent disabled:opacity-50"
-              >
+              </Button>
+              <Button type="submit" size="sm" className={TOUCH} disabled={saving}>
                 {saving ? 'Saving...' : 'Save task'}
-              </button>
+              </Button>
             </div>
           </form>
         </Overlay>
@@ -318,16 +339,16 @@ export default function PersonActionBar({
           <form
             onSubmit={(e) => e.preventDefault()}
             onClick={(e) => e.stopPropagation()}
-            className="bg-un1t-surface border border-un1t-border rounded-lg p-4 w-80 shadow-lg space-y-2"
+            className="w-80 max-w-full space-y-3 rounded-xl border border-un1t-border bg-un1t-bg p-4 shadow-lg"
             aria-label="Log a contact"
           >
-            <p className="text-sm font-medium text-un1t-text">Log a contact</p>
-            <fieldset className="flex gap-1">
+            <p className="text-base font-semibold text-un1t-text">Log a contact</p>
+            <fieldset className="flex gap-1.5">
               <legend className="sr-only">How</legend>
               {Object.entries(CONTACT_CHANNELS).map(([key, label]) => (
                 <label key={key} className="flex-1 cursor-pointer">
                   <input type="radio" name="channel" value={key} defaultChecked={key === 'call'} className="peer sr-only" />
-                  <span className="block text-center text-xs px-2 py-1.5 rounded border border-un1t-border text-un1t-subtle peer-checked:bg-un1t-text peer-checked:text-un1t-bg peer-checked:border-un1t-text peer-focus-visible:ring-2 peer-focus-visible:ring-un1t-accent">
+                  <span className="flex items-center justify-center rounded-lg border border-un1t-border px-2 py-2 text-sm text-un1t-subtle max-md:min-h-[44px] peer-checked:border-un1t-accent peer-checked:bg-un1t-accent peer-checked:text-white green:peer-checked:bg-un1t-selected green:peer-checked:text-un1t-text peer-focus-visible:ring-2 peer-focus-visible:ring-un1t-accent">
                     {label}
                   </span>
                 </label>
@@ -338,23 +359,25 @@ export default function PersonActionBar({
               rows={2}
               placeholder="Optional note..."
               maxLength={2000}
-              className="w-full bg-un1t-bg border border-un1t-border rounded p-2 text-sm text-un1t-text placeholder:text-un1t-muted resize-none focus:outline-none focus:border-un1t-muted"
+              className={`${FIELD} resize-none`}
             />
-            {taskError && <p role="alert" className="text-xs text-red-400">{taskError}</p>}
+            {taskError && <p role="alert" className="text-sm text-un1t-danger">{taskError}</p>}
             <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={() => setOverlay(null)} className="text-xs text-un1t-subtle hover:text-un1t-text mr-auto">
+              <Button type="button" variant="ghost" size="sm" className={`mr-auto ${TOUCH}`} onClick={() => setOverlay(null)}>
                 Cancel
-              </button>
+              </Button>
               {Object.entries(CONTACT_OUTCOMES).map(([key, label]) => (
-                <button
+                <Button
                   key={key}
                   type="button"
+                  variant="secondary"
+                  size="sm"
+                  className={TOUCH}
                   disabled={saving}
                   onClick={(e) => logContact(key, e)}
-                  className="text-xs px-3 py-1 bg-un1t-text text-un1t-bg rounded font-medium hover:bg-un1t-accent disabled:opacity-50"
                 >
                   {label.charAt(0).toUpperCase() + label.slice(1)}
-                </button>
+                </Button>
               ))}
             </div>
           </form>

@@ -20,12 +20,15 @@ import { hasPermission } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import { loadAdsDashboard } from '@/lib/ads/read'
 import { loadFunnel } from '@/lib/ads/funnel'
-import { EmptyState } from '@/components/ui'
+import { loadTrialSteps } from '@/lib/ads/trial-steps'
+import { EmptyState, Tag } from '@/components/ui'
+import { Notice, Section } from '@/components/dashboard/Report'
 import AdsKpiStrip from '@/components/dashboard/AdsKpiStrip'
 import AdsPerAdTable from '@/components/dashboard/AdsPerAdTable'
 import AdsTrendChart from '@/components/dashboard/AdsTrendChartLazy'
 import AdsRefreshButton from '@/components/dashboard/AdsRefreshButton'
 import AdsFunnelPanel from '@/components/dashboard/AdsFunnelPanel'
+import AdsTrialStepsPanel from '@/components/dashboard/AdsTrialStepsPanel'
 import { zoneOfLocation } from '@/lib/location-time'
 
 export const dynamic = 'force-dynamic'
@@ -42,7 +45,7 @@ export default async function AdsDashboardPage() {
     return (
       <EmptyState
         title="Select a studio to view ads"
-        description="Ad performance is scoped per location — choose an active studio to see spend and bookings."
+        description="Ad performance is shown one studio at a time. Choose a studio to see its spend and bookings."
       />
     )
   }
@@ -51,6 +54,9 @@ export default async function AdsDashboardPage() {
   const locationId = user.activeLocation.id
   const dash = await loadAdsDashboard(db, locationId, 30)
   const funnel = await loadFunnel(db, locationId, 30)
+  // TRIALPANEL.1: the €39 trial page's steps, for this studio only (the same
+  // scoping as everything above: the active studio, behind dashboard_ads).
+  const trialSteps = await loadTrialSteps(db, locationId)
 
   const { data: accounts } = await db
     .from('ad_accounts')
@@ -64,26 +70,24 @@ export default async function AdsDashboardPage() {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3 mb-1">
-        <h2 className="text-xl font-bold text-un1t-text">
-          Ads — {user.activeLocation.name || 'this location'}
-        </h2>
-        {providers.length > 0 && (
-          <span className="inline-flex items-center rounded-full bg-blue-500/10 text-blue-700 text-xs font-medium px-2.5 py-1">
-            {providers.map((p) => (p === 'meta' ? 'Meta' : p)).join(' · ')}
-          </span>
-        )}
-      </div>
-      <div className="flex items-center justify-between gap-3 mb-5">
-        <p className="text-sm text-un1t-subtle">Last 30 days</p>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold text-un1t-text green:text-xl">
+              Ads at {user.activeLocation.name || 'this location'}
+            </h2>
+            {providers.length > 0 && <Tag>{providers.map((p) => (p === 'meta' ? 'Meta' : p)).join(' · ')}</Tag>}
+          </div>
+          <p className="text-sm text-un1t-subtle">Last 30 days</p>
+        </div>
         <AdsRefreshButton locationId={locationId} timezone={zoneOfLocation(user.activeLocation)} lastSyncedAt={lastSynced} />
       </div>
 
       {erroringAccount && (
-        <div className="rounded-lg bg-amber-500/10 text-amber-700 text-sm px-3 py-2 mb-5">
+        <Notice className="mb-6">
           Ad sync issue on {erroringAccount.provider === 'meta' ? 'Meta' : erroringAccount.provider}:{' '}
           {erroringAccount.last_sync_error}
-        </div>
+        </Notice>
       )}
 
       <AdsKpiStrip kpis={dash.kpis} />
@@ -91,20 +95,29 @@ export default async function AdsDashboardPage() {
       {dash.perAd.length === 0 ? (
         <EmptyState
           title="No ad data yet"
-          description="Connect a Meta ad account in Settings → Integrations → Ads to start seeing spend and bookings here."
+          description="Connect a Meta ad account in Settings, Integrations, Ads to start seeing spend and bookings here."
         />
       ) : (
-        <>
+        <div className="mt-9 space-y-10">
           <AdsTrendChart data={dash.trend} />
-          <div className="mt-6">
+          <Section title="By ad" hint="Cheapest booking first" line={false}>
             <AdsPerAdTable rows={dash.perAd} />
-          </div>
-        </>
+          </Section>
+        </div>
+      )}
+
+      {/* The €39 trial page's steps (funnel_events, funnel 'trial'): what the ads
+          sell now. Shown only where the organisation has a trial page; the key
+          gives each studio its own period choice. */}
+      {trialSteps.available && (
+        <div className="mt-10">
+          <AdsTrialStepsPanel key={locationId} locationId={locationId} initial={trialSteps} />
+        </div>
       )}
 
       {/* Funnel drop-off (from funnel_events) — independent of ad-spend data,
           so it renders even before the first insight rows land. */}
-      <div className="mt-6">
+      <div className="mt-10">
         <AdsFunnelPanel funnel={funnel} />
       </div>
     </>

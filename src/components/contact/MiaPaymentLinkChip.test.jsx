@@ -42,12 +42,12 @@ describe('livePaymentLink', () => {
 })
 
 describe('MiaPaymentLinkChip', () => {
-  it('shows the sky chip for a live link_sent intent', async () => {
+  it('shows the waiting (apricot) chip for a live link_sent intent', async () => {
     stubFetch(ok([intent({ expires_at: new Date(Date.now() + 3600e3).toISOString() })]))
     render(<MiaPaymentLinkChip contactId="c1" />)
     const chip = await screen.findByText('Payment link sent')
-    expect(chip.className).toContain('bg-sky-500/10')
-    expect(chip.className).toContain('text-sky-700')
+    expect(chip.className).toContain('bg-tone-apricot')
+    expect(chip.className).toContain('text-tone-apricot-ink')
     expect(chip.getAttribute('title') || '').toContain('10 class pack')
     expect(fetch).toHaveBeenCalledWith('/api/contacts/c1/mia-purchase-intents', expect.anything())
   })

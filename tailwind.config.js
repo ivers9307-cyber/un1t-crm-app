@@ -1,3 +1,9 @@
+// LOOK.1: a staff colour is a CSS variable holding space-separated RGB
+// channels (set in src/app/globals.css), so one class works in both looks and
+// opacity classes such as bg-un1t-border/60 keep working.
+const look = (name) => `rgb(var(--un1t-${name}) / <alpha-value>)`
+const tone = (name) => ({ DEFAULT: look(`tone-${name}`), ink: look(`tone-${name}-ink`) })
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   // `shared/` is included so Tailwind picks up class strings used by
@@ -18,6 +24,10 @@ module.exports = {
       fontFamily: {
         display: ['var(--font-body)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         body: ['var(--font-body)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+      },
+      // LOOK.1: text-xs is 12px today and 13px in the green look.
+      fontSize: {
+        xs: ['var(--text-xs-size, 0.75rem)', { lineHeight: 'var(--text-xs-line, 1rem)' }],
       },
       colors: {
         // Editorial funnel pages (TRIALFIRST.1): the pale band between
@@ -59,14 +69,32 @@ module.exports = {
           // Intent-based tokens (UI-FOUND.1). Names previously meant
           // their opposite (e.g. `black` held #FFFFFF) after a
           // dark→light retrofit; renamed so a class never lies about
-          // its colour. Hex values unchanged — pure rename.
-          bg: '#FFFFFF',       // was `black`  — page background
-          surface: '#F7F8FA',  // was `dark`   — cards / raised
-          border: '#E2E5E9',   // was `gray`   — hairlines
-          muted: '#94A3B8',    // was `mid`    — secondary text
-          subtle: '#64748B',   // was `light`  — tertiary text
-          text: '#111827',     // was `white`  — primary text
-          accent: '#1E293B',
+          // its colour. The values live in globals.css since LOOK.1.
+          bg: look('bg'),           // was `black`: page background
+          surface: look('surface'), // was `dark`: cards / raised
+          border: look('border'),   // was `gray`: hairlines
+          muted: look('muted'),     // was `mid`: secondary text
+          subtle: look('subtle'),   // was `light`: tertiary text
+          text: look('text'),       // was `white`: primary text
+          accent: look('accent'),
+          // LOOK.1: new with the green look; in the classic look each one
+          // resolves to what those places already use.
+          'accent-hover': look('accent-hover'),
+          menu: look('menu'),
+          selected: look('selected'),
+          control: look('control'),
+          'control-hover': look('control-hover'),
+          danger: look('danger'),
+          'danger-hover': look('danger-hover'),
+          'disabled-text': look('disabled-text'),
+        },
+        // Label tones (the Tag part). Colour never stands alone: a tag has words.
+        tone: {
+          mint: tone('mint'),
+          apricot: tone('apricot'),
+          plum: tone('plum'),
+          rose: tone('rose'),
+          neutral: tone('neutral'),
         },
         stage: {
           new: '#3B82F6',
@@ -92,5 +120,8 @@ module.exports = {
       }
     }
   },
-  plugins: [],
+  plugins: [
+    // `green:` applies only inside the green look (LOOK.1).
+    ({ addVariant }) => addVariant('green', '[data-look="green"] &'),
+  ],
 }

@@ -5,8 +5,11 @@
 // push window. A dated image shows on its day until a person pushes or clears
 // that TV (the server stamps it replaced); this file only asks and displays.
 
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { Copy, Check, X, CalendarClock } from 'lucide-react'
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react'
+import { Copy, Check, X } from 'lucide-react'
+import { Button, Field, Tag } from '@/components/ui'
+import { INPUT, chipClasses } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
 import { tvRequest, tvAdminPaths } from '@/lib/tv-admin-client'
 
 /**
@@ -21,6 +24,10 @@ export function formatScheduleDate(ymd) {
   const get = (t) => parts.find((p) => p.type === t)?.value
   return `${get('weekday')} ${get('day')} ${get('month')}`
 }
+
+const never = () => () => {}
+/** This site's address: empty while the server draws the page, so the two agree. */
+export const useOrigin = () => useSyncExternalStore(never, () => window.location.origin, () => '')
 
 const VISIBLE_REFETCH_MIN_MS = 30_000
 
@@ -52,12 +59,13 @@ export function useRefetchOnVisible(refetch) {
  * @param {(msg: string | null) => void} onError
  */
 export function useTvSchedule(displayId, onError) {
-  const [schedule, setSchedule] = useState({ today: null, entries: [] })
+  const [schedule, setSchedule] = useState({ today: null, entries: [], unread: false })
 
   const reload = useCallback(async () => {
     const r = await tvRequest(tvAdminPaths.schedule(displayId))
-    if (!r.ok) { onError(r.error); return }
-    setSchedule({ today: r.data?.today ?? null, entries: r.data?.entries ?? [] })
+    // Never read, or read before: either way what we hold is not the answer.
+    if (!r.ok) { onError(r.error); setSchedule((s) => ({ ...s, unread: true })); return }
+    setSchedule({ today: r.data?.today ?? null, entries: r.data?.entries ?? [], unread: false })
   }, [displayId, onError])
 
   useEffect(() => { reload() }, [reload])
@@ -71,7 +79,7 @@ export function useTvSchedule(displayId, onError) {
 /** The short address (large, copyable) with the long one under a disclosure. */
 export function TvAddress({ shortCode, longUrl }) {
   const [copied, setCopied] = useState(null)
-  const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  const origin = useOrigin()
   const shortUrl = shortCode ? `${origin}/tv/${shortCode}` : null
 
   function copy(which, text) {
@@ -81,29 +89,31 @@ export function TvAddress({ shortCode, longUrl }) {
   }
 
   const copyButton = (which, text) => (
-    <button
-      type="button"
+    <Button
+      variant="secondary"
+      size="sm"
+      className="max-md:h-11"
+      icon={copied === which ? Check : Copy}
       onClick={() => copy(which, text)}
-      className="inline-flex items-center gap-1 text-xs text-un1t-subtle hover:text-un1t-text px-2 py-1 rounded border border-un1t-border"
       title="Copy URL"
     >
-      {copied === which ? <Check size={12} className="text-emerald-700" /> : <Copy size={12} />}
       {copied === which ? 'Copied' : 'Copy'}
-    </button>
+    </Button>
   )
 
   return (
-    <div className="mt-2 max-w-full">
+    <div className="min-w-0 text-sm">
+      <h3 className="mb-1 font-medium text-un1t-text">Address</h3>
       {shortUrl && (
         <div className="flex items-center gap-2">
-          <code className="text-base font-semibold text-un1t-text bg-un1t-bg border border-un1t-border rounded px-3 py-1.5 flex-1 truncate">{shortUrl}</code>
+          <code className="min-w-0 flex-1 break-all rounded-lg bg-un1t-control px-3 py-2 text-base font-semibold text-un1t-text">{shortUrl}</code>
           {copyButton('short', shortUrl)}
         </div>
       )}
-      <details className="mt-2" open={!shortUrl}>
-        <summary className="text-xs text-un1t-muted cursor-pointer">Show long address</summary>
+      <details className="mt-1" open={!shortUrl}>
+        <summary className="cursor-pointer py-1 text-un1t-subtle max-md:py-3">Show long address</summary>
         <div className="mt-1 flex items-center gap-2">
-          <code className="text-[11px] text-un1t-subtle bg-un1t-bg border border-un1t-border rounded px-2 py-1 flex-1 truncate">{longUrl}</code>
+          <code className="min-w-0 flex-1 break-all rounded-lg bg-un1t-control px-3 py-2 text-un1t-text">{longUrl}</code>
           {copyButton('long', longUrl)}
         </div>
       </details>
@@ -115,40 +125,45 @@ export function TvAddress({ shortCode, longUrl }) {
 
 /**
  * The dated images queued for this TV, today first. `onRemove(entry)` asks the
- * caller to confirm and delete.
+ * caller to confirm and delete. `unread`: the last read failed, so an empty list
+ * is not known and a full one may be out of date.
  */
-export function ComingUp({ today, entries, onRemove }) {
+export function ComingUp({ today, entries, unread = false, onRetry, onRemove }) {
   return (
-    <div className="mt-3">
-      <div className="text-xs text-un1t-muted uppercase tracking-wide inline-flex items-center gap-1.5">
-        <CalendarClock size={12} /> Coming up
-      </div>
+    <div className="min-w-0 text-sm">
+      <h3 className="font-medium text-un1t-text">Coming up</h3>
+      {unread && (
+        <NoteStrip tone="apricot" className="mt-2">
+          <p>{entries.length ? 'We couldn’t check this list again, so it may be out of date.' : 'We couldn’t read what is scheduled for this TV.'}</p>
+          <Button variant="secondary" size="sm" className="mt-2 max-md:h-11" onClick={onRetry}>Try again</Button>
+        </NoteStrip>
+      )}
       {entries.length === 0 ? (
-        <p className="text-xs text-un1t-muted mt-1">Nothing scheduled.</p>
+        !unread && <p className="mt-1 text-un1t-subtle">Nothing scheduled.</p>
       ) : (
-        <ul className="mt-1.5 space-y-1.5">
+        <ul className="mt-1 divide-y divide-un1t-border">
           {entries.map((e) => {
             const isToday = e.show_on === today
             return (
-              <li key={e.id} className="flex items-center gap-3">
-                <div className="w-16 aspect-video rounded overflow-hidden bg-black border border-un1t-border shrink-0">
-                  <img src={e.image_url} alt="" className="w-full h-full object-cover" />
-                </div>
-                <div className="min-w-0 flex-1 text-xs">
-                  <span className="text-un1t-text font-medium">{isToday ? 'Today' : formatScheduleDate(e.show_on)}</span>
+              <li key={e.id} className="flex items-center gap-3 py-2">
+                <img src={e.image_url} alt="" className="aspect-video w-16 shrink-0 rounded-md bg-black object-cover" />
+                <div className="min-w-0 flex-1 break-words">
+                  <span className="font-semibold text-un1t-text">{isToday ? 'Today' : formatScheduleDate(e.show_on)}</span>
                   {e.label && <span className="text-un1t-subtle"> · {e.label}</span>}
                   {isToday && e.overridden_at && (
-                    <span className="ml-2 text-[10px] bg-amber-500/10 text-amber-700 rounded px-1.5 py-0.5">replaced by a manual push</span>
+                    <span className="mt-1 block"><Tag tone="apricot">Replaced by a manual push</Tag></span>
                   )}
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="max-md:h-11 max-md:w-11"
                   onClick={() => onRemove(e)}
                   title="Remove"
-                  className="text-un1t-subtle hover:text-un1t-text border border-un1t-border rounded p-1"
+                  aria-label={`Remove the image for ${isToday ? 'today' : formatScheduleDate(e.show_on)}`}
                 >
-                  <X size={12} />
-                </button>
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </Button>
               </li>
             )
           })}
@@ -163,34 +178,29 @@ export function ComingUp({ today, entries, onRemove }) {
 /** The push window's "when" choice for a photo; `today` is the studio's date. */
 export function WhenChoice({ when, onWhen, date, onDate, today }) {
   const tab = (key, label) => (
-    <button
-      type="button"
-      onClick={() => onWhen(key)}
-      className={`text-xs px-3 py-1.5 ${when === key ? 'bg-un1t-border text-un1t-text' : 'text-un1t-subtle hover:bg-un1t-border/30'}`}
-    >
+    <button type="button" onClick={() => onWhen(key)} aria-pressed={when === key} className={chipClasses(when === key)}>
       {label}
     </button>
   )
   return (
-    <div className="px-4 pb-3">
-      <div className="inline-flex border border-un1t-border rounded-md overflow-hidden">
+    <div className="space-y-3">
+      <div role="group" aria-label="When to show it" className="flex gap-2">
         {tab('now', 'Now')}
         {tab('date', 'On a date')}
       </div>
       {when === 'date' && (
-        <div className="mt-2">
-          <label className="block">
-            <span className="block text-xs text-un1t-subtle mb-1">Date</span>
+        <Field id="tv-show-on" label="Date" hint="Shows all day on that date, until someone pushes or clears the TV.">
+          {(props) => (
             <input
-            type="date"
-            value={date}
-            min={today || undefined}
-            onChange={(e) => onDate(e.target.value)}
-            className="bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-          />
-          </label>
-          <p className="text-[11px] text-un1t-muted mt-1">Shows all day on that date, until someone pushes or clears the TV.</p>
-        </div>
+              {...props}
+              type="date"
+              value={date}
+              min={today || undefined}
+              onChange={(e) => onDate(e.target.value)}
+              className={`${INPUT} w-full sm:w-auto`}
+            />
+          )}
+        </Field>
       )}
     </div>
   )

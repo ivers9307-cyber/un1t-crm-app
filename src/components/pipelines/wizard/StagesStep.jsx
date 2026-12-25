@@ -1,6 +1,6 @@
 'use client'
 
-import { INPUT, NUMBER_INPUT } from './styles'
+import { CHECKBOX, INPUT, NUMBER_INPUT } from './styles'
 
 // Step 4: the recipe's stages. The first stage is always on; the rest can be
 // switched off and renamed, and a check-in day or class count changed (a
@@ -11,11 +11,12 @@ import { INPUT, NUMBER_INPUT } from './styles'
 export default function StagesStep({ state, dispatch, structureLocked = false, disabled = false }) {
   const fixed = structureLocked || disabled
   return (
-    <ul className="space-y-3">
+    <ul className="divide-y divide-un1t-border">
       {state.stages.map((s, index) => (
-        <li key={`${s.role}-${index}`} className="flex flex-wrap items-center gap-3 rounded-lg border border-un1t-border bg-un1t-surface p-3">
+        <li key={`${s.role}-${index}`} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
           <input
             type="checkbox"
+            className={CHECKBOX}
             aria-label={`Use the ${s.defaultName} stage`}
             checked={s.enabled}
             disabled={s.locked || fixed}
@@ -23,7 +24,7 @@ export default function StagesStep({ state, dispatch, structureLocked = false, d
           />
           <input
             aria-label={`Name for the ${s.defaultName} stage`}
-            className={`${INPUT} max-w-xs`}
+            className={`${INPUT} min-w-0 max-w-xs flex-1`}
             value={s.name}
             disabled={!s.enabled || disabled}
             onChange={(e) => dispatch({ type: 'renameStage', index, name: e.target.value })}
@@ -62,7 +63,7 @@ export default function StagesStep({ state, dispatch, structureLocked = false, d
               />
             </label>
           )}
-          {s.locked && <span className="text-xs text-un1t-subtle">Everyone starts here</span>}
+          {s.locked && <span className="text-sm text-un1t-subtle">Everyone starts here</span>}
         </li>
       ))}
     </ul>

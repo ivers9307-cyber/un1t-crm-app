@@ -6,8 +6,8 @@
 // or a minimum (COACHSCOPE.1). Renders nothing when nothing is on offer.
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Megaphone } from 'lucide-react'
-import { SectionHeader } from '@/components/dashboard/Cards'
+import { Button } from '@/components/ui'
+import { ActionRow, Notice, Rows, Section } from '@/components/dashboard/Report'
 import { offerWhenLine, offerClaimResultText } from '@shared/offer-to-team'
 
 export default function OfferedShifts({ locationId }) {
@@ -48,39 +48,35 @@ export default function OfferedShifts({ locationId }) {
 
   if (offers.length === 0 && !message) return null
   return (
-    <>
-      <SectionHeader title="Shifts up for grabs" count={offers.length || null} />
+    <Section title="Shifts up for grabs" count={offers.length || null}>
       {message && (
-        <p role="status" className={`mb-2 text-xs px-3 py-2 rounded-md ${message.tone === 'success' ? 'bg-green-500/10 text-green-700' : 'bg-red-500/10 text-red-700'}`}>
-          {message.text}
-        </p>
+        <Notice role="status" tone={message.tone === 'success' ? 'mint' : 'rose'} className="mt-3">{message.text}</Notice>
       )}
       {offers.length > 0 && (
-        <div className="bg-un1t-surface border border-un1t-border rounded-2xl overflow-hidden mb-3">
-          {offers.map((o, i) => {
+        <Rows>
+          {offers.map((o) => {
             const when = offerWhenLine(o)
-            const title = [o.shift_name || 'Shift', o.studio_name].filter(Boolean).join(' · ')
             return (
-              <div key={o.id} className={`flex items-center gap-3 px-4 py-3 ${i < offers.length - 1 ? 'border-b border-un1t-border' : ''}`}>
-                <Megaphone size={16} className="text-un1t-subtle flex-shrink-0" aria-hidden="true" />
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-medium text-un1t-text truncate">{title}</div>
-                  {when ? <div className="text-xs text-un1t-subtle truncate">{when}</div> : null}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => claim(o)}
-                  disabled={!!busyId}
-                  aria-label={`Claim ${o.shift_name || 'shift'}, ${when}`}
-                  className="text-xs font-semibold px-3 py-1.5 rounded-md bg-un1t-text text-un1t-bg hover:bg-un1t-accent disabled:opacity-50 flex-shrink-0"
-                >
-                  {busyId === o.id ? '…' : 'Claim'}
-                </button>
-              </div>
+              <ActionRow
+                key={o.id}
+                title={[o.shift_name || 'Shift', o.studio_name].filter(Boolean).join(' · ')}
+                subtitle={when}
+                actions={(
+                  <Button
+                    type="button"
+                    onClick={() => claim(o)}
+                    disabled={!!busyId}
+                    loading={busyId === o.id}
+                    aria-label={`Claim ${o.shift_name || 'shift'}, ${when}`}
+                  >
+                    Claim
+                  </Button>
+                )}
+              />
             )
           })}
-        </div>
+        </Rows>
       )}
-    </>
+    </Section>
   )
 }

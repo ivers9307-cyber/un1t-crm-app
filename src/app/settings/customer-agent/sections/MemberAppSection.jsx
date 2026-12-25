@@ -4,11 +4,11 @@
 // saved with Mia's but not Mia's own. Studio-only (champ-app reads this
 // studio's own value).
 
-import { CARD } from './field-renderer'
+import { CARD, PLAIN_SET } from '../components/look'
 
 export default function MemberAppSection({ renderField, canEdit }) {
   return (
-    <fieldset disabled={!canEdit} className="m-0 min-w-0 border-0 p-0">
+    <fieldset disabled={!canEdit} className={PLAIN_SET}>
       <section className={`space-y-5 ${CARD}`}>
         {renderField('monthly_points_target')}
         {renderField('social_enabled')}

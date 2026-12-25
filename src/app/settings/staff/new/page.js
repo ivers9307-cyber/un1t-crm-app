@@ -2,6 +2,9 @@ import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import StaffForm from '@/components/StaffForm'
+import BackLink from '@/components/BackLink'
+import { PageHeader } from '@/components/ui'
+import { PAGE } from '@/components/settings/SettingsPage'
 import { loadStaffFormLocations } from '@/lib/staff-form-locations'
 
 export const dynamic = 'force-dynamic'
@@ -17,8 +20,8 @@ export default async function NewStaffPage() {
   // STAFFFORMSETTINGS.1 — identity + unifi_configured, never `settings`
   // (it carried the customer agent's test phone numbers and every
   // integration's config into this page). A failed read is logged inside
-  // and flagged to StaffForm, which still renders but says so.
-  const [{ locations, error: locationsError }, { data: templateRows }] = await Promise.all([
+  // and flagged to StaffForm, which still renders but says so and cannot be saved.
+  const [{ locations, error: locationsError }, { data: templateRows, error: templatesError }] = await Promise.all([
     loadStaffFormLocations(db),
     // PERM-AUDIT.3 — role templates (mig 364) so new assignments
     // start at the role's EFFECTIVE defaults for the chosen location.
@@ -44,12 +47,13 @@ export default async function NewStaffPage() {
         .map(([loc]) => loc)
 
   return (
-    <div className="p-8 max-w-2xl">
-      <h2 className="text-2xl font-bold mb-1">Add Team Member</h2>
-      <p className="text-sm text-un1t-subtle mb-6">Create a login for a new staff member</p>
+    <div className={`${PAGE} max-w-[1000px]`}>
+      <BackLink href="/settings/staff">Team members</BackLink>
+      <PageHeader title="Add team member" context="Create a login for a new staff member" />
       <StaffForm
         locations={locations}
         locationsLoadFailed={!!locationsError}
+        roleTemplatesLoadFailed={!!templatesError}
         callerIsMaster={!!user.isMaster}
         callerOwnerLocationIds={callerOwnerLocationIds}
         roleTemplates={roleTemplates}

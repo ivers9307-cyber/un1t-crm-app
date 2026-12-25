@@ -16,19 +16,76 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, AlertCircle, RefreshCw, Unplug, PlugZap } from 'lucide-react'
+import { PlugZap, RefreshCw, Unplug } from 'lucide-react'
+import { Button, Loading, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { useAsk } from '@/components/use-ask'
+import { SwitchRow } from '../../staff-form/parts'
 import { DEFAULT_APP_SECTION_COPY } from '@/lib/un1t-online-app-links'
+import ClassCoachSyncCard from './ClassCoachSyncCard'
+import { Box, ErrorNote, Group, HINT, SavedNote, TOUCH } from './parts'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const EXPIRY_WARN_DAYS = 30
 
-const UNKNOWN_CHIP = { label: 'Unknown', tone: 'bg-un1t-border/40 text-un1t-subtle' }
+const UNKNOWN_CHIP = { label: 'Unknown', tone: 'neutral' }
 const SOURCE_NOT_SET_NOTE = 'Connected, but this studio\'s membership source was not switched to un1t.online. Set it on the Membership source card.'
 
 const STATUS_CHIP = {
-  connected: { label: 'Connected', tone: 'bg-green-500/10 text-green-700' },
-  action_needed: { label: 'Action needed', tone: 'bg-amber-500/10 text-amber-700' },
-  error: { label: 'Error', tone: 'bg-red-500/10 text-red-700' },
+  connected: { label: 'Connected', tone: 'mint' },
+  action_needed: { label: 'Action needed', tone: 'apricot' },
+  error: { label: 'Error', tone: 'rose' },
+}
+
+const RUN_TONE = { ok: 'mint', error: 'rose' }
+
+// What is said when a request got no answer: the outcome is not known.
+const LOST = {
+  save: 'No answer came back, so this may not be saved. What you typed is still here. Check your connection and try again.',
+  connect: 'No answer came back, so it is not known whether un1t.online was connected. The token you pasted is still here. Check your connection and try again.',
+  sync: 'No answer came back, so it is not known whether the sync ran. Reload the page to see the last sync.',
+  disconnect: 'No answer came back, so it is not known whether un1t.online was disconnected. Reload the page to check.',
+}
+
+const APP_LINK_FIELDS = [
+  ['ios_url', 'App Store link', 'https://apps.apple.com/...', 'input'],
+  ['android_url', 'Google Play link', 'https://play.google.com/...', 'input'],
+  ['heading', 'App section heading', DEFAULT_APP_SECTION_COPY.heading, 'input'],
+  ['body', 'App section text', DEFAULT_APP_SECTION_COPY.body, 'textarea'],
+]
+
+const PAYMENT_LINK_FIELDS = [
+  ['template_name', 'WhatsApp template name', 'input'],
+  ['whatsapp_text', 'WhatsApp message', 'textarea'],
+  ['button_text', 'Button text', 'input'],
+  ['page_title_new', 'Page title (new customer)', 'input'],
+  ['page_title_existing', 'Page title (existing customer)', 'input'],
+  ['paid_heading', 'Paid heading', 'input'],
+  ['paid_text', 'Already paid text', 'textarea'],
+  ['confirming_text', 'Confirming payment text', 'textarea'],
+  ['set_password_text', 'Set password text', 'textarea'],
+  ['continue_button', 'Continue button', 'input'],
+  ['not_you_text', 'Not you text', 'input'],
+  ['retry_later_text', 'Try again later text', 'input'],
+  ['expired_text', 'Expired link text', 'textarea'],
+  ['unavailable_text', 'Payment system unavailable text', 'textarea'],
+  ['help_text', 'Account help text', 'textarea'],
+  ['set_password_email_subject', 'Set password email subject ({studio} = studio name)', 'input'],
+  ['set_password_email_body', 'Set password email text ({studio} = studio name)', 'textarea'],
+]
+
+const WELCOME_SWITCHES = [
+  ['un1t_sends_welcome', 'un1t.online sends its own welcome email', 'Then the CRM does not send its account email.'],
+  ['un1t_welcome_sets_login', 'That welcome email lets them set a password', 'Then the CRM does not ask un1t.online for a set-password code either.'],
+  ['un1t_sends_booking_confirmation', 'un1t.online confirms bookings itself', 'Then the CRM does not send its booking confirmation.'],
+]
+
+function describePermissions(p) {
+  if (p?.unreadable) return 'Write permissions could not be checked just now.'
+  if (p?.not_connected) return 'Connect a token first.'
+  if (p?.wrong_studio) return 'This token is for a different un1t.online studio.'
+  if (p?.all_present) return 'Write permissions: all present'
+  return `Write permissions missing: ${(p?.missing || []).join(', ')}`
 }
 
 // `zone` is the studio's own IANA zone when the page supplies it; otherwise the
@@ -69,6 +126,7 @@ function describeContacts(counts) {
 
 export default function Un1tOnlineIntegrationTab({ location, canEdit }) {
   const router = useRouter()
+  const [ask, askDialog] = useAsk()
 
   const [state, setState] = useState({ loading: true, data: null, error: null })
   const [token, setToken] = useState('')
@@ -88,7 +146,7 @@ export default function Un1tOnlineIntegrationTab({ location, canEdit }) {
       }
       setState({ loading: false, data: json.data, error: null })
     } catch (e) {
-      setState({ loading: false, data: null, error: `Could not load: ${e?.message || 'network error'}` })
+      setState({ loading: false, data: null, error: `Could not load the un1t.online connection just now: ${e?.message || 'network error'}. Reload the page to try again.` })
     }
   }, [location.id])
 
@@ -96,14 +154,14 @@ export default function Un1tOnlineIntegrationTab({ location, canEdit }) {
 
   // `send` makes the request; each fetch below names its /api/locations/${id}
   // path literally (tests/location-settings-target.test.js scans for that).
-  async function call(send) {
+  async function call(send, lost) {
     let res
     let json = null
     try {
       res = await send()
       json = await res.json().catch(() => null)
-    } catch (e) {
-      return { ok: false, error: `Request failed: ${e?.message || 'network error'}` }
+    } catch {
+      return { ok: false, error: lost }
     }
     if (!res.ok || !json?.success) return { ok: false, error: json?.issues?.[0]?.message || json?.message || json?.error || `Request failed (${res.status})` }
     return { ok: true, json }
@@ -118,7 +176,7 @@ export default function Un1tOnlineIntegrationTab({ location, canEdit }) {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: value }),
-    }))
+    }), LOST.connect)
     setBusy(null)
     if (!r.ok) { setError(r.error); return }
     setToken('')
@@ -131,7 +189,7 @@ export default function Un1tOnlineIntegrationTab({ location, canEdit }) {
 
   async function syncNow() {
     setBusy('sync'); setError(null); setNotice(null)
-    const r = await call(() => fetch(`/api/locations/${location.id}/un1t-online/sync`, { method: 'POST' }))
+    const r = await call(() => fetch(`/api/locations/${location.id}/un1t-online/sync`, { method: 'POST' }), LOST.sync)
     if (!r.ok) { setBusy(null); setError(r.error); return }
     const result = r.json.data || {}
     if (result.ok) setNotice('Sync finished.')
@@ -156,7 +214,7 @@ export default function Un1tOnlineIntegrationTab({ location, canEdit }) {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
-    }))
+    }), LOST.save)
     if (!r.ok) { setError(r.error); return }
     setState((s) => {
       const next = { ...(s.data?.write || {}), ...(r.json.data?.write || {}) }
@@ -166,9 +224,14 @@ export default function Un1tOnlineIntegrationTab({ location, canEdit }) {
   }
 
   async function disconnect() {
-    if (!window.confirm('Disconnect un1t.online? The token is deleted and the sync stops. Existing data stays.')) return
+    if (!(await ask({
+      title: 'Disconnect un1t.online?',
+      body: 'The token is deleted and the sync stops. Existing data stays.',
+      confirmLabel: 'Disconnect un1t.online',
+      danger: true,
+    }))) return
     setBusy('disconnect'); setError(null); setNotice(null)
-    const r = await call(() => fetch(`/api/locations/${location.id}/un1t-online`, { method: 'DELETE' }))
+    const r = await call(() => fetch(`/api/locations/${location.id}/un1t-online`, { method: 'DELETE' }), LOST.disconnect)
     setBusy(null)
     if (!r.ok) { setError(r.error); return }
     setSourceNotSet(false)
@@ -177,9 +240,7 @@ export default function Un1tOnlineIntegrationTab({ location, canEdit }) {
   }
 
   const { loading, data } = state
-  if (loading) {
-    return <div className="text-xs text-un1t-subtle inline-flex items-center gap-2"><Loader2 size={12} className="animate-spin" /> Loading…</div>
-  }
+  if (loading) return <Loading inline size="sm" />
 
   const connected = !!data?.connected
   const chip = STATUS_CHIP[data?.status] || (data?.status ? { ...UNKNOWN_CHIP, label: data.status } : UNKNOWN_CHIP)
@@ -190,263 +251,195 @@ export default function Un1tOnlineIntegrationTab({ location, canEdit }) {
   const shownError = error || state.error
   const write = data?.write && !data.write.unreadable ? data.write : null
 
+  // A box saves when it is left, and only if it changed. What was typed stays
+  // in it when the save fails; a saved value redraws it.
+  const savedOnLeave = (group, key, props) => {
+    const stored = write[group]?.[key] || ''
+    return {
+      key: `${key}:${stored}`,
+      defaultValue: stored,
+      onBlur: (e) => {
+        const v = e.target.value.trim()
+        if (v !== stored) saveWrite({ [group]: { [key]: v === '' ? null : v } })
+      },
+      ...props,
+    }
+  }
+
   return (
-    <div className="space-y-4">
-      <p className="text-xs text-un1t-subtle">
+    <div className="space-y-5">
+      <p className={`max-w-prose ${HINT}`}>
         Syncs members, subscriptions, payments and bookings from un1t.online every 15 minutes.
         Create an API token there (Settings, API tokens) with the Read-only preset and paste it below.
       </p>
 
-      {shownError && (
-        <div role="alert" className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2 flex items-start gap-2">
-          <AlertCircle size={12} className="mt-0.5" /> <span>{shownError}</span>
-        </div>
-      )}
-      {sourceNotSet && connected && (
-        <div role="status" className="bg-amber-500/10 border border-amber-500/30 text-amber-700 text-xs rounded-md p-2">{SOURCE_NOT_SET_NOTE}</div>
-      )}
-      {notice && !shownError && (
-        <div role="status" className="bg-green-500/10 border border-green-500/30 text-green-700 text-xs rounded-md p-2">{notice}</div>
-      )}
+      <ErrorNote>{shownError}</ErrorNote>
+      {sourceNotSet && connected && <NoteStrip tone="apricot">{SOURCE_NOT_SET_NOTE}</NoteStrip>}
+      {notice && !shownError && <SavedNote>{notice}</SavedNote>}
 
       {connected && (
-        <div className="border border-un1t-border rounded-md p-3 space-y-2">
-          <div className="flex items-center justify-between gap-3">
-            <div className="text-sm font-semibold text-un1t-text">{data.studio_title}</div>
-            <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${chip.tone}`}>{chip.label}</span>
-          </div>
-          <div className="text-xs text-un1t-subtle">
-            Token: {data.token_name || 'unnamed'} · {data.permissions_count} {data.permissions_count === 1 ? 'permission' : 'permissions'}
-          </div>
-          <div
-            data-testid="un1t-expiry"
-            data-expiring={expiry.expiring ? 'true' : 'false'}
-            className={expiry.expiring ? 'text-xs font-medium text-amber-700' : 'text-xs text-un1t-subtle'}
-          >
-            {expiry.text}
-          </div>
-          {data.last_error && (
-            <div className="text-xs text-red-700">Last error: {data.last_error}</div>
-          )}
-          {data.has_write_permissions && !data.writes_enabled && !write?.writes_enabled && (
-            <div className="bg-amber-500/10 border border-amber-500/30 text-amber-700 text-xs rounded-md p-2">
-              This token can change data on un1t.online. The CRM only reads, so a read-only token is safer: create one with the Read-only preset and paste it here.
-            </div>
-          )}
-        </div>
-      )}
-
-      {write && (
-        <div data-testid="un1t-writes" className="border border-un1t-border rounded-md p-3 space-y-2 text-xs">
-          <div className="text-sm font-semibold text-un1t-text">Writes</div>
-          <label className="flex items-center gap-2 text-un1t-text">
-            <input
-              type="checkbox"
-              checked={!!write.writes_enabled}
-              onChange={(e) => saveWrite({ writes_enabled: e.target.checked })}
-            />
-            Allow the CRM to write to un1t.online
-          </label>
-          <div className="space-y-1">
-            <label htmlFor="un1t-trial-product" className="block text-un1t-subtle">Trial product</label>
-            <select
-              id="un1t-trial-product"
-              value={write.trial_product_id || ''}
-              onChange={(e) => saveWrite({ trial_product_id: e.target.value || null })}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-sm text-un1t-text"
+        <Group title={data.studio_title} tag={<Tag tone={chip.tone}>{chip.label}</Tag>}>
+          <div className="space-y-1 text-sm text-un1t-subtle">
+            <p>Token: {data.token_name || 'unnamed'} · {data.permissions_count} {data.permissions_count === 1 ? 'permission' : 'permissions'}</p>
+            <p
+              data-testid="un1t-expiry"
+              data-expiring={expiry.expiring ? 'true' : 'false'}
+              className={expiry.expiring ? 'font-medium text-tone-apricot-ink' : undefined}
             >
-              <option value="">Not set</option>
-              {(write.trial_products || []).map((p) => <option key={p.un1t_id} value={p.un1t_id}>{p.title}</option>)}
-            </select>
-            <div className="text-un1t-subtle">Only active, free, one-time products are listed.</div>
+              {expiry.text}
+            </p>
+            {data.last_error && <p className="text-un1t-danger">Last error: {data.last_error}</p>}
           </div>
-          <label className="flex items-center gap-2 text-un1t-text">
-            <input
-              type="checkbox"
-              checked={!!write.funnel_enabled}
-              disabled={!write.writes_enabled}
-              onChange={(e) => saveWrite({ funnel_enabled: e.target.checked })}
-            />
-            Take new people through un1t.online
-          </label>
-          <div className="text-un1t-subtle">
-            {write.writes_enabled
-              ? 'The website class form and the WhatsApp booking flow create the account, give the free trial and book the class in un1t.online.'
-              : 'Turn writes on first.'}
-          </div>
-          <div className="space-y-1">
-            <label htmlFor="un1t-hidden-keywords" className="block text-un1t-subtle">Classes to hide from new people</label>
-            <textarea
-              id="un1t-hidden-keywords"
-              rows={2}
-              key={write.hidden_class_keywords || ''}
-              defaultValue={write.hidden_class_keywords || ''}
-              onBlur={(e) => { if (e.target.value !== (write.hidden_class_keywords || '')) saveWrite({ hidden_class_keywords: e.target.value }) }}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-sm text-un1t-text"
-            />
-            <div className="text-un1t-subtle">Words separated by commas. A class whose name contains one is not offered to new people.</div>
-          </div>
-          <div className="space-y-2">
-            <div className="text-un1t-text font-medium">App download links in the emails</div>
-            {[
-              ['ios_url', 'App Store link', 'https://apps.apple.com/...', 'input'],
-              ['android_url', 'Google Play link', 'https://play.google.com/...', 'input'],
-              ['heading', 'App section heading', DEFAULT_APP_SECTION_COPY.heading, 'input'],
-              ['body', 'App section text', DEFAULT_APP_SECTION_COPY.body, 'textarea'],
-            ].map(([key, label, placeholder, kind]) => {
-              const stored = write.app_links?.[key] || ''
-              const props = {
-                id: `un1t-app-${key}`,
-                defaultValue: stored,
-                placeholder,
-                onBlur: (e) => {
-                  const v = e.target.value.trim()
-                  if (v !== stored) saveWrite({ app_links: { [key]: v === '' ? null : v } })
-                },
-                className: 'w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-sm text-un1t-text',
-              }
-              return (
-                <div key={key} className="space-y-1">
-                  <label htmlFor={props.id} className="block text-un1t-subtle">{label}</label>
-                  {kind === 'textarea'
-                    ? <textarea key={`${key}:${stored}`} rows={3} {...props} />
-                    : <input key={`${key}:${stored}`} type={key === 'heading' ? 'text' : 'url'} {...props} />}
-                </div>
-              )
-            })}
-            <div className="text-un1t-subtle">Links must start with https://. With no link, the emails leave the app section out.</div>
-          </div>
-          <div className="space-y-2">
-            <div className="text-un1t-text font-medium">Payment links</div>
-            <div className="text-un1t-subtle">Send payment links from a contact&apos;s Hatch card. Outside WhatsApp&apos;s 24-hour window the message uses this approved UTILITY template; its button URL must be https://&lt;your customer site&gt;/buy/{'{{1}}'}.</div>
-            {[
-              ['template_name', 'WhatsApp template name', 'input'],
-              ['whatsapp_text', 'WhatsApp message', 'textarea'],
-              ['button_text', 'Button text', 'input'],
-              ['page_title_new', 'Page title (new customer)', 'input'],
-              ['page_title_existing', 'Page title (existing customer)', 'input'],
-              ['paid_heading', 'Paid heading', 'input'],
-              ['paid_text', 'Already paid text', 'textarea'],
-              ['confirming_text', 'Confirming payment text', 'textarea'],
-              ['set_password_text', 'Set password text', 'textarea'],
-              ['continue_button', 'Continue button', 'input'],
-              ['not_you_text', 'Not you text', 'input'],
-              ['retry_later_text', 'Try again later text', 'input'],
-              ['expired_text', 'Expired link text', 'textarea'],
-              ['unavailable_text', 'Payment system unavailable text', 'textarea'],
-              ['help_text', 'Account help text', 'textarea'],
-              ['set_password_email_subject', 'Set password email subject ({studio} = studio name)', 'input'],
-              ['set_password_email_body', 'Set password email text ({studio} = studio name)', 'textarea'],
-            ].map(([key, label, kind]) => {
-              const stored = write.payment_link?.[key] || ''
-              const props = {
-                id: `un1t-paylink-${key}`,
-                defaultValue: stored,
-                placeholder: key === 'template_name' ? 'approved_template_name' : (write.payment_link_defaults?.[key] || ''),
-                maxLength: key === 'template_name' ? 512 : 1000,
-                onBlur: (e) => {
-                  const v = e.target.value.trim()
-                  if (v !== stored) saveWrite({ payment_link: { [key]: v === '' ? null : v } })
-                },
-                className: 'w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-sm text-un1t-text',
-              }
-              return (
-                <div key={key} className="space-y-1">
-                  <label htmlFor={props.id} className="block text-un1t-subtle">{label}</label>
-                  {kind === 'textarea'
-                    ? <textarea key={`${key}:${stored}`} rows={2} {...props} />
-                    : <input key={`${key}:${stored}`} type="text" {...props} />}
-                </div>
-              )
-            })}
-            <div className="text-un1t-subtle">Leave a field blank to use the default shown in it. Use {'{first_name}'}, {'{studio}'} and {'{product}'} where the default does.</div>
-          </div>
-          {[
-            ['un1t_sends_welcome', 'un1t.online sends its own welcome email', 'Then the CRM does not send its account email.'],
-            ['un1t_welcome_sets_login', 'That welcome email lets them set a password', 'Then the CRM does not ask un1t.online for a set-password code either.'],
-            ['un1t_sends_booking_confirmation', 'un1t.online confirms bookings itself', 'Then the CRM does not send its booking confirmation.'],
-          ].map(([key, label, hint]) => (
-            <div key={key}>
-              <label className="flex items-center gap-2 text-un1t-text">
-                <input type="checkbox" checked={!!write[key]} disabled={key === 'un1t_welcome_sets_login' && !write.un1t_sends_welcome} onChange={(e) => saveWrite({ [key]: e.target.checked })} />
-                {label}
-              </label>
-              <div className="text-un1t-subtle pl-6">{hint}</div>
-            </div>
-          ))}
-          <div className={write.permissions?.all_present ? 'text-green-700' : 'text-amber-700'}>
-            {write.permissions?.unreadable
-              ? 'Write permissions could not be checked just now.'
-              : write.permissions?.not_connected
-                ? 'Connect a token first.'
-                : write.permissions?.wrong_studio
-                  ? 'This token is for a different un1t.online studio.'
-                  : write.permissions?.all_present
-                ? 'Write permissions: all present'
-                : `Write permissions missing: ${(write.permissions?.missing || []).join(', ')}`}
-          </div>
-        </div>
+          {data.has_write_permissions && !data.writes_enabled && !write?.writes_enabled && (
+            <NoteStrip tone="apricot">
+              This token can change data on un1t.online. The CRM only reads, so a read-only token is safer: create one with the Read-only preset and paste it here.
+            </NoteStrip>
+          )}
+        </Group>
       )}
 
       {run && (
-        <div data-testid="un1t-last-run" className="border border-un1t-border rounded-md p-3 text-xs space-y-1">
-          <div className="text-un1t-text font-medium">
-            Last sync: {formatWhen(run.started_at, location.timezone) || 'unknown time'} ·{' '}
-            <span className={run.status === 'ok' ? 'text-green-700' : run.status === 'error' ? 'text-red-700' : 'text-amber-700'}>
-              {run.status}
-            </span>
+        <Group
+          data-testid="un1t-last-run"
+          title={`Last sync: ${formatWhen(run.started_at, location.timezone) || 'unknown time'}`}
+          tag={<Tag tone={RUN_TONE[run.status] || 'apricot'}>{run.status}</Tag>}
+        >
+          <div className="space-y-1 break-words text-sm text-un1t-subtle">
+            {runCounts && <p>Pulled: {runCounts}</p>}
+            {contactCounts && <p data-testid="un1t-contact-counts">Contacts: {contactCounts}</p>}
+            {run.first_error && <p className="text-un1t-danger">{run.first_error}</p>}
           </div>
-          {runCounts && <div className="text-un1t-subtle">Pulled: {runCounts}</div>}
-          {contactCounts && <div data-testid="un1t-contact-counts" className="text-un1t-subtle">Contacts: {contactCounts}</div>}
-          {run.first_error && <div className="text-red-700">{run.first_error}</div>}
-        </div>
+        </Group>
       )}
 
       {canEdit ? (
-        <form onSubmit={connect} className="space-y-2">
-          <label htmlFor="un1t-online-token" className="block text-xs text-un1t-subtle">API token</label>
-          <input
+        <form onSubmit={connect} className="space-y-3 border-t border-un1t-border pt-5">
+          <Box
             id="un1t-online-token"
+            label="API token"
             type="password"
             autoComplete="new-password"
+            mono
             value={token}
             onChange={(e) => setToken(e.target.value)}
             placeholder={connected ? 'Saved (hidden). Paste a new token to replace it.' : 'un1t_…'}
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text"
           />
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button
-              type="submit"
-              disabled={busy !== null}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-un1t-text text-un1t-bg text-sm font-semibold hover:bg-un1t-accent disabled:opacity-50"
-            >
-              {busy === 'connect' ? <><Loader2 size={12} className="animate-spin" /> Connecting…</> : <><PlugZap size={12} /> Connect</>}
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" icon={PlugZap} loading={busy === 'connect'} disabled={busy !== null} className={TOUCH}>
+              {busy === 'connect' ? 'Connecting…' : 'Connect'}
+            </Button>
             {connected && (
               <>
-                <button
-                  type="button"
-                  onClick={syncNow}
-                  disabled={busy !== null}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-un1t-border text-sm font-semibold text-un1t-text hover:bg-un1t-border/30 disabled:opacity-50"
-                >
-                  {busy === 'sync' ? <><Loader2 size={12} className="animate-spin" /> Syncing…</> : <><RefreshCw size={12} /> Sync now</>}
-                </button>
-                <button
-                  type="button"
-                  onClick={disconnect}
-                  disabled={busy !== null}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-red-500/30 text-sm font-semibold text-red-700 hover:bg-red-500/10 disabled:opacity-50"
-                >
-                  <Unplug size={12} /> Disconnect
-                </button>
+                <Button variant="secondary" icon={RefreshCw} loading={busy === 'sync'} disabled={busy !== null} onClick={syncNow} className={TOUCH}>
+                  {busy === 'sync' ? 'Syncing…' : 'Sync now'}
+                </Button>
+                <Button variant="danger" icon={Unplug} loading={busy === 'disconnect'} disabled={busy !== null} onClick={disconnect} className={TOUCH}>
+                  Disconnect
+                </Button>
               </>
             )}
           </div>
         </form>
       ) : (
-        !connected && <div className="text-xs text-un1t-subtle">Not connected. Only owners can connect un1t.online.</div>
+        // A failed read says so above; it is never "Not connected".
+        !connected && !state.error && <p className={HINT}>Not connected. Only owners can connect un1t.online.</p>
       )}
+
+      {write && (
+        <div data-testid="un1t-writes" className="space-y-5">
+          <Group title="Writes" hint="Each choice saves as you make it. A box saves when you leave it.">
+            <SwitchRow
+              label="Allow the CRM to write to un1t.online"
+              checked={!!write.writes_enabled}
+              onChange={(on) => saveWrite({ writes_enabled: on })}
+            />
+            <p className={write.permissions?.all_present ? 'text-sm text-tone-mint-ink' : 'text-sm text-tone-apricot-ink'}>
+              {describePermissions(write.permissions)}
+            </p>
+            <SwitchRow
+              label="Take new people through un1t.online"
+              hint={write.writes_enabled
+                ? 'The website class form and the WhatsApp booking flow create the account, give the free trial and book the class in un1t.online.'
+                : 'Turn writes on first.'}
+              checked={!!write.funnel_enabled}
+              disabled={!write.writes_enabled}
+              onChange={(on) => saveWrite({ funnel_enabled: on })}
+            />
+            <Box
+              as="select"
+              id="un1t-trial-product"
+              label="Trial product"
+              hint="Only active, free, one-time products are listed."
+              value={write.trial_product_id || ''}
+              onChange={(e) => saveWrite({ trial_product_id: e.target.value || null })}
+            >
+              <option value="">Not set</option>
+              {(write.trial_products || []).map((p) => <option key={p.un1t_id} value={p.un1t_id}>{p.title}</option>)}
+            </Box>
+            <Box
+              as="textarea"
+              id="un1t-hidden-keywords"
+              label="Classes to hide from new people"
+              hint="Words separated by commas. A class whose name contains one is not offered to new people."
+              rows={2}
+              key={write.hidden_class_keywords || ''}
+              defaultValue={write.hidden_class_keywords || ''}
+              onBlur={(e) => { if (e.target.value !== (write.hidden_class_keywords || '')) saveWrite({ hidden_class_keywords: e.target.value }) }}
+            />
+          </Group>
+
+          <Group title="Who sends what">
+            {WELCOME_SWITCHES.map(([key, label, hint]) => (
+              <SwitchRow
+                key={key}
+                label={label}
+                hint={hint}
+                checked={!!write[key]}
+                disabled={key === 'un1t_welcome_sets_login' && !write.un1t_sends_welcome}
+                onChange={(on) => saveWrite({ [key]: on })}
+              />
+            ))}
+          </Group>
+
+          <Group title="App download links in the emails" hint="Links must start with https://. With no link, the emails leave the app section out.">
+            {APP_LINK_FIELDS.map(([key, label, placeholder, kind]) => {
+              const { key: reactKey, ...box } = savedOnLeave('app_links', key, {
+                id: `un1t-app-${key}`,
+                label,
+                placeholder,
+                as: kind,
+                ...(kind === 'textarea' ? { rows: 3 } : { type: key === 'heading' ? 'text' : 'url' }),
+              })
+              return <Box key={reactKey} {...box} />
+            })}
+          </Group>
+
+          <Group
+            title="Payment links"
+            hint={(
+              <>
+                Send payment links from a contact&apos;s Hatch card. Outside WhatsApp&apos;s 24-hour window the message uses this approved UTILITY template; its button URL must be https://&lt;your customer site&gt;/buy/{'{{1}}'}.
+                Leave a field blank to use the default shown in it. Use {'{first_name}'}, {'{studio}'} and {'{product}'} where the default does.
+              </>
+            )}
+          >
+            {PAYMENT_LINK_FIELDS.map(([key, label, kind]) => {
+              const { key: reactKey, ...box } = savedOnLeave('payment_link', key, {
+                id: `un1t-paylink-${key}`,
+                label,
+                placeholder: key === 'template_name' ? 'approved_template_name' : (write.payment_link_defaults?.[key] || ''),
+                maxLength: key === 'template_name' ? 512 : 1000,
+                as: kind,
+                ...(kind === 'textarea' ? { rows: 2 } : {}),
+              })
+              return <Box key={reactKey} {...box} />
+            })}
+          </Group>
+        </div>
+      )}
+
+      {write && connected && <ClassCoachSyncCard locationId={location.id} writesEnabled={!!write.writes_enabled} />}
+      {askDialog}
     </div>
   )
 }

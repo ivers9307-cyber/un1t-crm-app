@@ -92,7 +92,7 @@ describe('<WebhookDeadLetterTable /> — Replay surfaces its answer inline', () 
     const notice = await screen.findByText(/replay ran but filed nothing/i)
     expect(notice.textContent).toContain('no_matching_mailbox')
     expect(notice.textContent).toMatch(/stays open/)
-    expect(notice.closest('div').className).toContain('text-amber-700')
+    expect(notice.closest('[role="status"]').className).toContain('text-tone-apricot-ink')
     expect(screen.queryByText(/action failed/i)).toBeNull()
     expect(screen.queryByText(/row resolved/i)).toBeNull()
   })
@@ -101,7 +101,7 @@ describe('<WebhookDeadLetterTable /> — Replay surfaces its answer inline', () 
     replayAnswer = { success: true, status: 'resolved', recorded: true, result: { ticket_id: 'T-9' }, id: 7, provider: 'postmark_inbound' }
     await clickReplay()
     const notice = await screen.findByText(/replayed and filed on ticket T-9/i)
-    expect(notice.closest('div').className).toContain('text-green-700')
+    expect(notice.closest('[role="status"]').className).toContain('text-tone-mint-ink')
   })
 
   it('a non-2xx replay answer takes the generic error path', async () => {

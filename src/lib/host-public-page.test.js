@@ -59,6 +59,7 @@ describe('hostPageMetadata', () => {
   it('uses the events headline and description in the page and social metadata', () => {
     expect(metadata()).toEqual({
       title: 'Train together — PTC', description: 'Monthly sessions',
+      alternates: { canonical: path },
       openGraph: { title: 'Train together — PTC', description: 'Monthly sessions', siteName: 'Our Gym', type: 'website', url: path },
       twitter: { card: 'summary_large_image' },
     })
@@ -103,7 +104,9 @@ const reads = vi.hoisted(() => ({ from: vi.fn(), zone: vi.fn() }))
 vi.mock('@/lib/supabase', () => ({ createServerClient: () => ({ from: reads.from }) }))
 vi.mock('@/lib/location-time', async (original) => ({ ...(await original()), getLocationZone: reads.zone }))
 vi.mock('@/lib/location-branding', () => ({ getOrgBrandName: async () => 'Our Gym' }))
-vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: 'hosts.example.com' }) }))
+// EVENTSHARE.1 — the pages' address is the tenant's customer host, not the request's.
+const baseUrl = vi.hoisted(() => ({ fn: null }))
+vi.mock('@/lib/tenant-host', () => ({ resolveCustomerBaseUrl: (...args) => baseUrl.fn(...args) }))
 vi.mock('@/fonts/poppins', () => ({ poppinsBody: { variable: '' } }))
 vi.mock('@/components/HostListSignup', () => ({ default: () => null }))
 vi.mock('@/components/host/HostPublicEvents', () => ({ default: () => null }))
@@ -138,6 +141,7 @@ describe.each(pages)('%s metadata lookup degradation', (_page, load) => {
   beforeEach(() => {
     reads.from.mockReset()
     reads.zone.mockReset().mockResolvedValue('UTC')
+    baseUrl.fn = vi.fn(async () => 'https://gym-a.example.test')
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-07-01T23:30:00Z'))
   })
@@ -147,6 +151,15 @@ describe.each(pages)('%s metadata lookup degradation', (_page, load) => {
     reads.from.mockImplementation(() => { throw new Error('DB unavailable') })
     const { generateMetadata } = await load()
     expect(await generateMetadata(props)).toEqual({})
+  })
+  it('names the page on the customer host of the host\'s anchor studio, as the canonical address', async () => {
+    dbFixture()
+    const { generateMetadata } = await load()
+    const metadata = await generateMetadata(props)
+    const url = `https://gym-a.example.test/h/ptc${_page === 'join' ? '/join' : ''}`
+    expect(baseUrl.fn).toHaveBeenCalledWith(expect.anything(), 'loc-1')
+    expect(metadata.alternates).toEqual({ canonical: url })
+    expect(metadata.openGraph.url).toBe(url)
   })
   it('returns empty metadata for an unknown host', async () => {
     dbFixture({ hostRow: null })

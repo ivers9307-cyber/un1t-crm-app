@@ -11,7 +11,10 @@
 // card asks for one; a number the organisation already holds keeps its own.
 
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
+import { Button } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { WARN_BOX } from '../../staff-form/parts'
+import { Box, CODE, ErrorNote, Group, HINT, noAnswer, SavedNote, TOUCH } from './parts'
 
 // WA-TECHPROV.5 — Embedded Signup launcher (v5 since ESV5.1). The FB JS SDK is loaded on
 // demand (never globally, so it doesn't clash with other pages); the
@@ -78,8 +81,8 @@ export function ConnectWhatsAppCard({ organizationId, locations = [], canEdit, o
     let cancelled = false
     fetch(`/api/organizations/${organizationId}/whatsapp/embedded-signup`)
       .then((r) => r.json())
-      .then((j) => { if (!cancelled) setLaunch(j.success ? j.data : { configured: false }) })
-      .catch(() => { if (!cancelled) setLaunch({ configured: false }) }) // fetch failed → amber not-configured chip
+      .then((j) => { if (!cancelled) setLaunch(j.success ? j.data : { configured: false, unread: true }) })
+      .catch(() => { if (!cancelled) setLaunch({ configured: false, unread: true }) }) // not read is not "not configured"
     return () => { cancelled = true }
   }, [organizationId])
 
@@ -143,7 +146,7 @@ export function ConnectWhatsAppCard({ organizationId, locations = [], canEdit, o
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: signupMode, code: authCode, waba_id, phone_number_id, home_location_id: homeLocationId || undefined }),
-      })
+      }).catch(noAnswer('No answer came back, so it is not known whether the number was connected. Reload the page and check the list before trying again.'))
       const json = await res.json()
       if (!json.success) throw new Error(json.error || 'Connection failed')
       setConnectedLabel(json.data.label)
@@ -156,69 +159,49 @@ export function ConnectWhatsAppCard({ organizationId, locations = [], canEdit, o
     }
   }
 
+  const off = !canEdit || busy || !launch?.configured || !homeLocationId
   return (
-    <div className="bg-un1t-bg border border-un1t-border rounded-md p-3 space-y-2">
-      <div>
-        <h4 className="text-sm font-semibold text-un1t-text mb-1">Connect with WhatsApp</h4>
-        <p className="text-xs text-un1t-subtle">
+    <Group
+      title="Connect with WhatsApp"
+      hint={(
+        <>
           Onboard a WhatsApp Business account and number through Meta&apos;s guided signup —
           the connected number appears in the list above, ready to send.
-        </p>
-      </div>
-
-      {connectedLabel && (
-        <div className="text-xs text-green-700 bg-green-500/10 border border-green-200 rounded p-2 inline-flex items-center gap-1.5">
-          <CheckCircle2 size={12} /> Connected: {connectedLabel}
-        </div>
+        </>
       )}
-      {error && (
-        <div className="text-xs text-red-700 bg-red-500/10 border border-red-200 rounded p-2 inline-flex items-center gap-1.5">
-          <AlertCircle size={12} /> {error}
-        </div>
+    >
+      {connectedLabel && <p><SavedNote>Connected: {connectedLabel}</SavedNote></p>}
+      <ErrorNote>{error}</ErrorNote>
+      {launch?.unread && (
+        <NoteStrip tone="apricot">Could not check whether Embedded Signup is ready. Reload the page to try again.</NoteStrip>
       )}
-      {launch && !launch.configured && (
-        <div className="text-xs text-amber-700 bg-amber-500/10 border border-amber-200 rounded p-2 inline-flex items-center gap-1.5">
-          <AlertCircle size={12} /> Embedded Signup isn&apos;t configured yet — set{' '}
-          <code className="text-amber-700">WHATSAPP_ES_CONFIG_ID</code> (plus the app id/secret) to enable it.
-        </div>
+      {launch && !launch.configured && !launch.unread && (
+        <NoteStrip tone="apricot">
+          Embedded Signup isn&apos;t configured yet — set{' '}
+          <code className={CODE}>WHATSAPP_ES_CONFIG_ID</code> (plus the app id/secret) to enable it.
+        </NoteStrip>
       )}
 
-      <label className="block">
-        <div className="text-[10px] uppercase tracking-wider text-un1t-subtle mb-0.5">Home studio</div>
-        <select
-          value={homeLocationId}
-          onChange={(e) => setHomeLocationId(e.target.value)}
-          className="bg-un1t-surface border border-un1t-border rounded px-2 py-1 text-[11px] text-un1t-text"
-        >
-          <option value="">Choose a studio…</option>
-          {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
-        <div className="text-[10px] text-un1t-muted mt-0.5">
-          Where a new number is switched on first and new-enquiry threads land. A number the organisation already holds keeps its own.
-        </div>
-      </label>
+      <Box
+        as="select"
+        label="Home studio"
+        hint="Where a new number is switched on first and new-enquiry threads land. A number the organisation already holds keeps its own."
+        value={homeLocationId}
+        onChange={(e) => setHomeLocationId(e.target.value)}
+      >
+        <option value="">Choose a studio…</option>
+        {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+      </Box>
 
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => connect('cloud_api')}
-          disabled={!canEdit || busy || !launch?.configured || !homeLocationId}
-          className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md bg-un1t-text text-un1t-bg font-semibold hover:bg-un1t-accent disabled:opacity-50"
-        >
-          {busy ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+        <Button onClick={() => connect('cloud_api')} loading={busy} disabled={off} className={TOUCH}>
           {busy ? 'Connecting…' : 'Connect'}
-        </button>
-        <button
-          type="button"
-          onClick={() => connect('coexistence')}
-          disabled={!canEdit || busy || !launch?.configured || !homeLocationId}
-          className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md bg-un1t-bg border border-un1t-border text-un1t-text hover:bg-un1t-surface disabled:opacity-50"
-        >
-          {busy ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+        </Button>
+        <Button variant="secondary" onClick={() => connect('coexistence')} loading={busy} disabled={off} className={TOUCH}>
           {busy ? 'Connecting…' : 'Connect existing number'}
-        </button>
+        </Button>
       </div>
-      <p className="text-xs text-un1t-subtle">
+      <p className={HINT}>
         Already using the WhatsApp Business app on this number? Use “Connect existing number” to link it without moving off your phone.
       </p>
       {/* ECHOAUTOREPLIES.1 — the app's own greeting/away auto-replies reach
@@ -226,9 +209,9 @@ export function ConnectWhatsAppCard({ organizationId, locations = [], canEdit, o
           typed, and every echo takes the thread over from Mia
           (whatsapp-coexistence-ingest.js). Until a real echo is captured and
           can be filtered, they must be off before linking. */}
-      <p className="text-xs text-amber-700 bg-amber-500/10 border border-amber-200 rounded p-2">
+      <p className={WARN_BOX}>
         Before you connect an existing number, turn off the app&apos;s Greeting message and Away message (WhatsApp Business app → Business tools). The CRM can&apos;t tell them apart from a reply you typed, so each one would stop Mia answering in that chat.
       </p>
-    </div>
+    </Group>
   )
 }

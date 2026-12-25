@@ -1,12 +1,14 @@
 // CC.2 — command-centre header band for /contacts/[id].
 //
 // Everything the operator should see without scrolling, whatever else
-// they're doing on the page: member photo + PersonHeader (name, stage
-// pill, linked chip), the churn-radar risk chip + PersonActionBar in
-// the actions slot, alert chips (needs-attention + credits + next
-// class), and a health-stats strip (LTV / arrears / attended / deals /
-// first-90 / last attended). Server component — all data via props.
+// they're doing on the page: member photo + PersonHeader (name, stage,
+// linked accounts, the churn-radar risk), Message + PersonActionBar in the
+// actions slot, how to reach them, alert tags (needs-attention + credits +
+// next class), and the key figures (membership / LTV / arrears / attended /
+// deals / first-90 / last attended). Server component — all data via props.
 
+import { Mail, MessageSquare, Phone } from 'lucide-react'
+import { Card, Tag, buttonClasses } from '@/components/ui'
 import PersonHeader from '@/components/PersonHeader'
 import PersonActionBar from '@/components/PersonActionBar'
 // HOST-MASTER.6 — "No auto-enrol" chip + Manager+ toggle (client component).
@@ -18,14 +20,13 @@ import { formatMoney, formatDate, nextClassLabel } from './format'
 import { formatRecordDay, zoneForStudio } from '@/lib/record-time'
 import { arrearsTile } from '@/components/command-centre-arrears'
 
-// PULSE-90.4 — first-90-days journey status chips. Light-theme contrast
-// recipe (bg-<c>-500/10 text-<c>-700 — never the -300/-400 ramp).
-const PULSE_STATUS_CHIP = {
-  on_track:  'bg-emerald-500/10 text-emerald-700',
-  completed: 'bg-emerald-500/10 text-emerald-700',
-  behind:    'bg-amber-500/10 text-amber-700',
-  at_risk:   'bg-red-500/10 text-red-700',
-  expired:   'bg-gray-500/10 text-gray-600',
+// PULSE-90.4 — first-90-days journey status tags.
+const PULSE_STATUS_TONE = {
+  on_track:  'mint',
+  completed: 'mint',
+  behind:    'apricot',
+  at_risk:   'rose',
+  expired:   'neutral',
 }
 const PULSE_STATUS_LABEL = {
   on_track:  'On track',
@@ -36,7 +37,7 @@ const PULSE_STATUS_LABEL = {
 }
 
 // CANCEL-FORM.4 — the cancellation-form link chip. Hidden once the link is
-// revoked or expired; red once submitted (a request is waiting in Approvals).
+// revoked or expired; rose once submitted (a request is waiting in Approvals).
 // CONTACTDATES.1 — each date is the day on the clock of the studio the link
 // was issued at (`zone`), in the short form it always had ("14/7/2026").
 const CHIP_DAY = { day: 'numeric', month: 'numeric', year: 'numeric' }
@@ -45,19 +46,20 @@ export function cancellationLinkChip(link, zone = null) {
   const via = link.channel === 'whatsapp' ? 'WhatsApp' : 'email'
   const day = (iso) => formatRecordDay(iso, zone, CHIP_DAY) ?? 'Invalid Date'
   if (link.used_at) {
-    return { label: 'Cancel form submitted', cls: 'bg-red-500/10 text-red-700', title: `Submitted ${day(link.used_at)} — see Approvals` }
+    return { label: 'Cancel form submitted', tone: 'rose', title: `Submitted ${day(link.used_at)} — see Approvals` }
   }
   if (Date.parse(link.expires_at || '') < Date.now()) return null
   if (link.opened_at) {
-    return { label: 'Cancel form opened', cls: 'bg-amber-500/10 text-amber-700', title: `Opened ${day(link.opened_at)}, not submitted yet` }
+    return { label: 'Cancel form opened', tone: 'apricot', title: `Opened ${day(link.opened_at)}, not submitted yet` }
   }
-  return { label: `Cancel form sent`, cls: 'bg-gray-500/10 text-gray-600', title: `Sent by ${via} ${day(link.issued_at)}, not opened yet` }
+  return { label: `Cancel form sent`, tone: 'neutral', title: `Sent by ${via} ${day(link.issued_at)}, not opened yet` }
 }
 
-const ATTENTION_CHIP = {
-  danger: 'bg-red-500/10 text-red-700',
-  warn: 'bg-amber-500/10 text-amber-700',
-}
+const ATTENTION_TONES = { danger: 'rose', warn: 'apricot' }
+
+// A risk made on the page carries a tone; one from src/lib/contact-lens.js still
+// carries colour classes, red for a debt or a high risk.
+const riskTone = (risk) => risk.tone || (/red/.test(risk.cls || '') ? 'rose' : 'apricot')
 
 // Funnel stages show the trial-credit + next-class chips (mirrors the
 // DealCard BADGE_SLUGS set).
@@ -89,11 +91,13 @@ export function headerActions(manual, actionGates) {
 }
 
 function StatTile({ label, value, tone = 'default' }) {
-  const valueCls = tone === 'danger' ? 'text-red-700' : 'text-un1t-text'
+  const valueCls = tone === 'danger' ? 'text-un1t-danger' : 'text-un1t-text'
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg px-3 py-2 min-w-[92px]">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-un1t-subtle whitespace-nowrap">{label}</p>
-      <p className={`text-base font-bold mt-0.5 tabular-nums ${valueCls}`}>{value}</p>
+    <div className="min-w-0">
+      <p className="text-sm text-un1t-subtle">{label}</p>
+      <p className={`mt-0.5 break-words text-lg font-bold leading-tight tabular-nums ${valueCls}`}>
+        {value}{value === '—' && <span className="sr-only"> Not known</span>}
+      </p>
     </div>
   )
 }
@@ -109,7 +113,8 @@ function StatTile({ label, value, tone = 'default' }) {
 // cancellation chip on its link's studio (`zones`, location id → zone), and
 // "Last attended" on the studio the page's lens reads it for (`lastAttendedZone`,
 // else the home studio's). A day names no zone.
-export default function ContactHeaderBand({ contact, person, risk, journey, metrics, attention = [], nextClassAt = null, timezone = null, viewerZone = null, zones = null, lastAttendedZone = null, canToggleExempt = false, cancellationLink = null, manual = false, actionGates = null, actingLocationId = null }) {
+// `membershipPlan` is the acting studio's plan name, as the membership card has it.
+export default function ContactHeaderBand({ contact, person, risk, journey, metrics, attention = [], nextClassAt = null, timezone = null, viewerZone = null, zones = null, lastAttendedZone = null, canToggleExempt = false, cancellationLink = null, manual = false, actionGates = null, actingLocationId = null, membershipPlan = null }) {
   // CANCEL-FORM.4 — latest issued form link → one chip (sent / opened / submitted).
   const cancelChip = cancellationLinkChip(cancellationLink, zoneForStudio(zones, cancellationLink?.location_id, timezone))
   const funnel = BADGE_SLUGS.has(contact.pipeline_stage_slug)
@@ -149,122 +154,118 @@ export default function ContactHeaderBand({ contact, person, risk, journey, metr
   const pauseResumeLabel = pauseResumeFuture ? formatDate(contact.glofox_membership_resume_at, timezone) : null
 
   return (
-    <div className="mb-6">
-      <div className="flex items-start gap-4">
-        {/* GLOFOX-PROFILE — member photo (mig 196 glofox_image_url).
-            Plain <img>: Glofox CDN URLs aren't whitelisted for
-            next/image and adding a remote pattern per third-party
-            host isn't worth it for one avatar. */}
-        {contact.glofox_image_url && (
-          <img
-            src={contact.glofox_image_url}
-            alt={contact.name || 'Member'}
-            className="w-16 h-16 rounded-full object-cover border border-un1t-border shrink-0"
-          />
-        )}
-        <div className="flex-1 min-w-0">
-          <PersonHeader
-            name={contact.name}
-            stageSlug={contact.pipeline_stage_slug}
-            linkedCount={person ? person.accounts.length : 1}
-          >
-            {/* CHURN-CONTACT.1 — the radar's at-risk signal, on the person. */}
-            {risk && (
-              <span title={risk.title} className={`px-3 py-1 rounded-full text-sm border ${risk.cls}`}>
-                {risk.label}
-              </span>
-            )}
-            {/* GLOFOX-REACTIVE — membership pause: prominent but neutral. */}
-            {membershipPaused && (
-              <span
-                title={pauseResumeLabel ? `Membership paused — resumes ${pauseResumeLabel}` : 'Membership paused'}
-                className="px-3 py-1 rounded-full text-sm border bg-amber-500/10 text-amber-700 border-amber-500/20"
-              >
-                Paused{pauseResumeLabel ? ` · resumes ${pauseResumeLabel}` : ''}
-              </span>
-            )}
-            {/* FUNNEL.4 — Message / Task / Sequence + the Cold toggle
-                (WAITLIST.6: Cold only on a derived board). */}
-            <PersonActionBar
-              contactId={contact.id}
-              // CARDLENS.6 — the kebab's Task, Log a contact and Sequence act at
-              // the page's acting studio (the items that read locationId).
-              locationId={actingLocationId || contact.location_id}
-              actions={headerActions(manual, actionGates)}
-              isCold={contact.pipeline_stage_slug === 'cold_lead'}
+    <Card padding="none" className="mb-5">
+      <div className="p-4 sm:p-6">
+        <PersonHeader
+          large
+          name={contact.name}
+          stageSlug={contact.pipeline_stage_slug}
+          linkedCount={person ? person.accounts.length : 1}
+          // GLOFOX-PROFILE — member photo (mig 196 glofox_image_url).
+          // Plain <img>: Glofox CDN URLs aren't whitelisted for
+          // next/image and adding a remote pattern per third-party
+          // host isn't worth it for one avatar.
+          avatar={contact.glofox_image_url ? (
+            <img
+              src={contact.glofox_image_url}
+              alt={contact.name || 'Member'}
+              className="h-14 w-14 shrink-0 rounded-full border border-un1t-border object-cover sm:h-16 sm:w-16"
             />
-          </PersonHeader>
+          ) : null}
+          tags={(
+            <>
+              {/* CHURN-CONTACT.1 — the radar's at-risk signal, on the person. */}
+              {risk && <Tag tone={riskTone(risk)} title={risk.title} className="max-md:whitespace-normal">{risk.label}</Tag>}
+              {/* GLOFOX-REACTIVE — membership pause: prominent but neutral. */}
+              {membershipPaused && (
+                <Tag
+                  tone="apricot"
+                  title={pauseResumeLabel ? `Membership paused — resumes ${pauseResumeLabel}` : 'Membership paused'}
+                >
+                  Paused{pauseResumeLabel ? ` · resumes ${pauseResumeLabel}` : ''}
+                </Tag>
+              )}
+            </>
+          )}
+        >
+          {/* The composer on this page: the same place the menu's Message goes. */}
+          <a href="#message" className={buttonClasses({ className: 'max-md:min-h-[44px]' })}>
+            <MessageSquare size={16} aria-hidden="true" /> Message
+          </a>
+          {/* FUNNEL.4 — Message / Task / Sequence + the Cold toggle
+              (WAITLIST.6: Cold only on a derived board). */}
+          <PersonActionBar
+            contactId={contact.id}
+            // CARDLENS.6 — the kebab's Task, Log a contact and Sequence act at
+            // the page's acting studio (the items that read locationId).
+            locationId={actingLocationId || contact.location_id}
+            actions={headerActions(manual, actionGates)}
+            isCold={contact.pipeline_stage_slug === 'cold_lead'}
+            large
+          />
+        </PersonHeader>
 
-          {/* Contact line — phone + email at a glance, clickable, with
-              source + created for quick context. */}
-          <p className="text-xs text-un1t-subtle mt-1.5 break-words">
-            {contact.phone && (
-              <a href={`tel:${contact.phone}`} className="hover:text-un1t-text hover:underline">{contact.phone}</a>
-            )}
-            {contact.phone && contact.email && ' · '}
-            {contact.email && (
-              <a href={`mailto:${contact.email}`} className="hover:text-un1t-text hover:underline">{contact.email}</a>
-            )}
+        {/* How to reach them: phone + email, clickable, with source +
+            created for quick context. */}
+        <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 break-words text-sm text-un1t-subtle">
+          {contact.phone && (
+            <a href={`tel:${contact.phone}`} className="inline-flex items-center gap-2 font-medium text-un1t-text hover:underline max-md:min-h-[44px]">
+              <Phone size={16} aria-hidden="true" className="shrink-0 text-un1t-subtle" />{contact.phone}
+            </a>
+          )}
+          {contact.email && (
+            <a href={`mailto:${contact.email}`} className="inline-flex min-w-0 items-center gap-2 font-medium text-un1t-text hover:underline max-md:min-h-[44px]">
+              <Mail size={16} aria-hidden="true" className="shrink-0 text-un1t-subtle" /><span className="min-w-0 break-all">{contact.email}</span>
+            </a>
+          )}
+          <span>
             {(contact.lead_source || contact.source) && (
-              <span> · {contact.lead_source || contact.source}</span>
+              <span>{contact.lead_source || contact.source}</span>
             )}
             {contact.created_at && (
-              <span> · added {formatRecordDay(contact.created_at, timezone) ?? 'Invalid Date'}</span>
+              <span>{(contact.lead_source || contact.source) ? ' · ' : ''}added {formatRecordDay(contact.created_at, timezone) ?? 'Invalid Date'}</span>
             )}
-          </p>
+          </span>
+        </p>
 
-          {/* Alert chips — needs-attention + funnel context. */}
-          <div className="flex flex-wrap items-center gap-1.5 mt-2">
-            {attention.map((a) => (
-              <span
-                key={a.key}
-                title={a.detail}
-                className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${ATTENTION_CHIP[a.tone] || ATTENTION_CHIP.warn}`}
-              >
-                {a.label}
-              </span>
-            ))}
-            {funnel && nextClassAt && (
-              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700">
-                Next: {nextClassLabel(nextClassAt, timezone, viewerZone)}
-              </span>
-            )}
-            {funnel && contact.trial_credits_remaining != null && (
-              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-700">
-                {contact.trial_credits_remaining} trial credit{contact.trial_credits_remaining === 1 ? '' : 's'}
-              </span>
-            )}
-            {journey?.inWindow && (
-              <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${PULSE_STATUS_CHIP[journey.status] || 'bg-gray-500/10 text-gray-600'}`}>
-                First 90: {PULSE_STATUS_LABEL[journey.status] || journey.status}
-              </span>
-            )}
-            {cancelChip && (
-              <span title={cancelChip.title} className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${cancelChip.cls}`}>
-                {cancelChip.label}
-              </span>
-            )}
-            {/* MIAHATCH.6 — Mia's open payment link; fetches after render, hides on failure. */}
-            <MiaPaymentLinkChip contactId={contact.id} />
-            {/* HOST-MASTER.6 — mig 464 flag on host-sourced contacts. Chip
-                for everyone while the flag is on; toggle for Manager+. Not
-                rendered at all when the flag is off (non-managers never see
-                it; the toggle only appears alongside an active chip). */}
-            {contact.automations_exempt && (
-              <AutomationsExemptToggle
-                contactId={contact.id}
-                initial={contact.automations_exempt}
-                canToggle={canToggleExempt}
-              />
-            )}
-          </div>
+        {/* Alert tags — needs-attention + funnel context. */}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 empty:hidden">
+          {attention.map((a) => (
+            <Tag key={a.key} tone={ATTENTION_TONES[a.tone] || 'apricot'} title={a.detail}>{a.label}</Tag>
+          ))}
+          {funnel && nextClassAt && (
+            <Tag tone="mint">Next: {nextClassLabel(nextClassAt, timezone, viewerZone)}</Tag>
+          )}
+          {funnel && contact.trial_credits_remaining != null && (
+            <Tag>{contact.trial_credits_remaining} trial credit{contact.trial_credits_remaining === 1 ? '' : 's'}</Tag>
+          )}
+          {journey?.inWindow && (
+            <Tag tone={PULSE_STATUS_TONE[journey.status] || 'neutral'}>
+              First 90: {PULSE_STATUS_LABEL[journey.status] || journey.status}
+            </Tag>
+          )}
+          {cancelChip && <Tag tone={cancelChip.tone} title={cancelChip.title}>{cancelChip.label}</Tag>}
+          {/* MIAHATCH.6 — Mia's open payment link; fetches after render, hides on failure. */}
+          <MiaPaymentLinkChip contactId={contact.id} />
+          {/* HOST-MASTER.6 — mig 464 flag on host-sourced contacts. Chip
+              for everyone while the flag is on; toggle for Manager+. Not
+              rendered at all when the flag is off (non-managers never see
+              it; the toggle only appears alongside an active chip). */}
+          {contact.automations_exempt && (
+            <AutomationsExemptToggle
+              contactId={contact.id}
+              initial={contact.automations_exempt}
+              canToggle={canToggleExempt}
+            />
+          )}
         </div>
       </div>
 
-      {/* Health-stats strip. Uses the person aggregate when grouped,
+      {/* Key figures. Uses the person aggregate when grouped,
           single-contact figures otherwise (same sources as the old
           Overview metric grid). */}
-      <div className="flex flex-wrap gap-2 mt-4">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-un1t-border p-4 sm:flex sm:flex-wrap sm:gap-x-10 sm:px-6">
+        {membershipPlan && <StatTile label="Membership" value={membershipPlan} />}
         <StatTile label="Lifetime value" value={formatMoney(metrics.ltvCents, metrics.currency) || '—'} />
         {arrearsStat}
         <StatTile label="Attended (30d)" value={metrics.attended ?? '—'} />
@@ -276,6 +277,6 @@ export default function ContactHeaderBand({ contact, person, risk, journey, metr
           <StatTile label="Last attended" value={formatLastSeen(lastAttended, lastAttendedZone || timezone)} />
         )}
       </div>
-    </div>
+    </Card>
   )
 }

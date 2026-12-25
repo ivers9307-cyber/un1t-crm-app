@@ -41,7 +41,7 @@
 
 import OwnerTag from '@/components/inbox/OwnerTag'
 import { Inbox, Search, Archive, ArchiveRestore, Mail, MailOpen, Paperclip, AlertCircle } from 'lucide-react'
-import { EmptyState, Loading } from '@/components/ui'
+import { Button, EmptyState, Loading, Tag } from '@/components/ui'
 import { requesterLabel, relativeTime } from '@/lib/mail/conversation-display'
 import { isArchived, needsReply, isUnread, mailboxShortTag } from './mail-vocabulary'
 import { DEFAULT_DENSITY } from './mail-preferences'
@@ -110,26 +110,26 @@ export default function MailList({
 }) {
   return (
     <>
-      <div className="flex items-baseline justify-between gap-2 border-b border-un1t-border px-3 py-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-un1t-subtle">
+      <div className="flex items-baseline justify-between gap-2 border-b border-un1t-border px-4 py-2">
+        <span className="text-sm font-semibold text-un1t-text">
           {view?.label || 'Mail'}
           {conversations.length > 0 && (
-            <span className="ml-1.5 font-normal text-un1t-muted">{conversations.length}</span>
+            <span className="ml-1.5 font-normal text-un1t-subtle">{conversations.length}</span>
           )}
         </span>
         {locationName && (
-          <span className="truncate text-[11px] text-un1t-muted">{locationName}</span>
+          <span className="truncate text-xs text-un1t-subtle">{locationName}</span>
         )}
       </div>
 
       {countsUnavailable && (
-        <p className="border-b border-un1t-border bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-700" role="status">
+        <p className="border-b border-un1t-border bg-tone-apricot px-3 py-1.5 text-xs text-tone-apricot-ink" role="status">
           Read state could not be loaded for this page — rows may look read when they are not.
         </p>
       )}
 
       {searchPartial && (
-        <p className="border-b border-un1t-border bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-700" role="status">
+        <p className="border-b border-un1t-border bg-tone-apricot px-3 py-1.5 text-xs text-tone-apricot-ink" role="status">
           This search scanned only part of the mailbox — narrow the search to see everything that matches.
         </p>
       )}
@@ -209,14 +209,15 @@ export default function MailList({
             </ul>
             {hasMore && (
               <div className="px-3 py-3">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={onLoadMore}
                   disabled={loadingMore}
-                  className="w-full rounded-md border border-un1t-border px-3 py-1.5 text-xs text-un1t-subtle transition-colors hover:text-un1t-text disabled:opacity-50"
+                  className="w-full max-md:min-h-[44px]"
                 >
                   {loadingMore ? 'Loading…' : 'Older conversations'}
-                </button>
+                </Button>
               </div>
             )}
           </>
@@ -249,30 +250,31 @@ function MailSection({
   const name = section.name || 'Unnamed studio'
   return (
     <section aria-label={name}>
-      <div className="sticky top-0 z-10 flex items-baseline justify-between gap-2 border-b border-un1t-border bg-un1t-surface px-3 py-1">
-        <span className="truncate text-[10px] font-bold uppercase tracking-widest text-un1t-subtle">
+      <div className="sticky top-0 z-10 flex items-baseline justify-between gap-2 border-b border-un1t-border bg-un1t-surface px-4 py-1.5">
+        <span className="truncate text-xs font-semibold text-un1t-text">
           {name}
         </span>
         {typeof section.needsReplyCount === 'number' && section.needsReplyCount > 0 && (
-          <span className="shrink-0 text-[10px] font-semibold tabular-nums text-amber-700">
+          <span className="shrink-0 text-xs font-semibold tabular-nums text-tone-apricot-ink">
             {section.needsReplyCount} need{section.needsReplyCount === 1 ? 's' : ''} reply
           </span>
         )}
       </div>
 
       {section.unavailable ? (
-        <div className="flex items-center justify-between gap-2 border-b border-un1t-border/60 bg-amber-500/10 px-3 py-2">
-          <span className="flex min-w-0 items-center gap-1.5 text-xs text-amber-700">
+        <div className="flex items-center justify-between gap-2 border-b border-un1t-border/60 bg-tone-apricot px-3 py-2">
+          <span className="flex min-w-0 items-center gap-1.5 text-xs text-tone-apricot-ink">
             <AlertCircle size={12} className="shrink-0" />
             <span className="truncate">{name} couldn’t be reached</span>
           </span>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => onRetrySection?.(section.locationId)}
-            className="shrink-0 rounded-md border border-un1t-border bg-un1t-bg px-2 py-0.5 text-[11px] text-un1t-subtle transition-colors hover:text-un1t-text"
+            className="shrink-0 max-md:min-h-[44px]"
           >
             Retry
-          </button>
+          </Button>
         </div>
       ) : rows.length > 0 ? (
         <>
@@ -296,7 +298,7 @@ function MailSection({
             ))}
           </ul>
           {section.searchPartial && (
-            <p className="border-b border-un1t-border/60 bg-amber-500/10 px-3 py-1 text-[11px] text-amber-700" role="status">
+            <p className="border-b border-un1t-border/60 bg-tone-apricot px-3 py-1 text-xs text-tone-apricot-ink" role="status">
               This search scanned only part of {name} — narrow it to see everything that matches.
             </p>
           )}
@@ -304,14 +306,14 @@ function MailSection({
             <button
               type="button"
               onClick={() => onScopeLocation?.(section.locationId)}
-              className="w-full border-b border-un1t-border/60 px-3 py-1.5 text-center text-xs font-medium text-un1t-subtle transition-colors hover:text-un1t-text"
+              className="w-full border-b border-un1t-border/60 px-4 py-2 text-center text-sm font-medium text-un1t-subtle max-md:min-h-[44px] transition-colors hover:text-un1t-text"
             >
               View all {section.viewTotal} in {name} →
             </button>
           )}
         </>
       ) : (
-        <p className="border-b border-un1t-border/60 px-3 py-2 text-xs text-un1t-muted">
+        <p className="border-b border-un1t-border/60 px-3 py-2 text-xs text-un1t-subtle">
           {searchActive ? 'No matches here' : 'Nothing here'}
         </p>
       )}
@@ -340,8 +342,10 @@ function MailSection({
  * wrapper.
  *
  * The actions are visible on hover and on keyboard focus, and NOT on touch
- * hover alone — `focus-within` is what keeps them reachable by tab, and they
- * stay rendered (never `hidden`) so a screen reader always finds them.
+ * hover alone: `focus-within` is what keeps them reachable by tab, and they
+ * stay rendered so a screen reader always finds them. On a phone they are left
+ * out: invisible buttons over the row's date caught taps meant for the row, and
+ * the open conversation has the same two verbs at full size.
  */
 function MailRow({
   conversation, selected, busy, onSelect, onArchive, onMarkRead, onMarkUnread,
@@ -369,14 +373,14 @@ function MailRow({
   // Shared fragments so the two densities cannot drift apart on the facts
   // they both show.
   const countNode = !countsUnavailable && count > 1 && (
-    <span data-testid="mail-row-count" className="shrink-0 text-[11px] font-normal text-un1t-muted">
+    <span data-testid="mail-row-count" className="shrink-0 text-xs font-normal text-un1t-subtle">
       {count}
     </span>
   )
   const accountNode = accountTag && (
     <span
       data-testid="mail-row-account"
-      className="max-w-[80px] shrink-0 truncate text-[10px] text-un1t-muted"
+      className="max-w-[80px] shrink-0 truncate text-xs text-un1t-subtle"
       title={mailbox?.address || undefined}
     >
       {accountTag}
@@ -385,9 +389,7 @@ function MailRow({
   // INBOXASSIGN.1 — the owner, compactly ("You" or a first name).
   const ownerNode = <OwnerTag row={conversation} userId={userId} />
   const archivedNode = archived && (
-    <span className="shrink-0 rounded-full bg-slate-500/10 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
-      Archived
-    </span>
+    <Tag className="shrink-0">Archived</Tag>
   )
   /* MAIL-ATTACH.1 — the paperclip. `has_attachments` is stamped by the list
      route off loadConversationCounts' one message scan (a skipped-but-
@@ -397,7 +399,7 @@ function MailRow({
   const clipNode = conversation.has_attachments && (
     <span
       data-testid="mail-row-attachment"
-      className="inline-flex shrink-0 items-center text-un1t-muted"
+      className="inline-flex shrink-0 items-center text-un1t-subtle"
       title="Has attachments"
     >
       <Paperclip size={12} aria-hidden="true" />
@@ -411,8 +413,8 @@ function MailRow({
       // unread row carries a faint blue wash on top of the bold + dot, the
       // Outlook treatment: catchable at a glance across a long list.
       // Selection/hover greys win over it, so the open row still reads open.
-      className={`group relative border-b border-un1t-border/60 transition-colors hover:bg-un1t-surface focus-within:bg-un1t-surface ${
-        selected ? 'bg-un1t-surface' : unread ? 'bg-blue-500/[0.06]' : ''
+      className={`group relative border-b border-un1t-border/60 transition-colors hover:bg-un1t-surface ${
+        selected ? 'bg-un1t-selected' : unread ? 'bg-channel-em/[0.06]' : ''
       }`}
       data-unread={unread || undefined}
     >
@@ -423,7 +425,7 @@ function MailRow({
       {waiting && (
         <span
           data-testid="mail-row-rail"
-          className="absolute bottom-1.5 left-0 top-1.5 w-[3px] rounded-r-full bg-amber-500"
+          className="absolute bottom-1.5 left-0 top-1.5 w-[3px] rounded-r-full bg-tone-apricot-ink"
           aria-hidden="true"
         />
       )}
@@ -433,7 +435,7 @@ function MailRow({
           type="button"
           onClick={() => onSelect?.(conversation)}
           aria-current={selected ? 'true' : undefined}
-          className="flex w-full items-start gap-2.5 px-3 py-1.5 pr-16 text-left"
+          className="flex w-full items-start gap-2.5 px-3 py-2.5 text-left"
         >
           {/* The blue dot — unread's second half beside the darker ink. */}
           <span
@@ -457,7 +459,7 @@ function MailRow({
               {accountNode}
               {archivedNode}
               {ownerNode}
-              <span className="ml-auto shrink-0 pl-2 text-right text-[11px] tabular-nums text-un1t-muted">
+              <span className="ml-auto shrink-0 pl-2 text-right text-xs tabular-nums text-un1t-subtle">
                 {time}
               </span>
             </span>
@@ -481,7 +483,7 @@ function MailRow({
                 >
                   {/* Our own last word is marked on the SNIPPET here — the
                       subject is the thread's name, not the last message's. */}
-                  {outbound && <span className="text-un1t-muted">You: </span>}
+                  {outbound && <span className="text-un1t-subtle">You: </span>}
                   {preview}
                 </span>
               )}
@@ -493,7 +495,7 @@ function MailRow({
           type="button"
           onClick={() => onSelect?.(conversation)}
           aria-current={selected ? 'true' : undefined}
-          className="grid w-full grid-cols-[auto_7rem_1fr_auto] items-center gap-x-2.5 px-3 py-1.5 pr-16 text-left"
+          className="grid w-full grid-cols-[auto_7rem_1fr_auto] items-center gap-x-2.5 px-3 py-2 text-left max-md:min-h-[44px] max-md:grid-cols-[auto_6rem_1fr_auto]"
         >
           <span
             className={`h-2 w-2 shrink-0 rounded-full ${unread ? 'bg-channel-em' : 'bg-transparent'}`}
@@ -528,14 +530,14 @@ function MailRow({
               {/* With no snippet to carry it, the outbound marker rides the
                   subject so a row can still never look like it is waiting on
                   us. */}
-              {outbound && <span className="text-un1t-muted">You: </span>}
+              {outbound && <span className="text-un1t-subtle">You: </span>}
               {conversation.subject || '(no subject)'}
             </span>
           </span>
 
           {/* Date: right-aligned and tabular, so a column of them lines up
               digit-on-digit instead of each width drifting with its text. */}
-          <span className="text-right text-[11px] tabular-nums text-un1t-muted">
+          <span className="text-right text-xs tabular-nums text-un1t-subtle">
             {time}
           </span>
         </button>
@@ -550,7 +552,7 @@ function MailRow({
           markUnseen(). A column-only version would undo itself within about a
           quarter of an hour with nothing on screen to explain why — which is
           why this row had no such button until that pairing existed. */}
-      <div className="absolute right-2 top-2 flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+      <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5 bg-un1t-surface py-1 pl-2 opacity-0 max-md:hidden transition-opacity focus-within:opacity-100 group-hover:opacity-100">
         <RowAction
           onClick={() => (unread ? onMarkRead?.(conversation) : onMarkUnread?.(conversation))}
           disabled={busy}
@@ -570,20 +572,16 @@ function MailRow({
   )
 }
 
-// type="button" is not optional anywhere in this tree — these sit on a page
-// that also renders the composer's <form>, and a bare <button> defaults to
-// submit (CLAUDE.md).
-function RowAction({ onClick, disabled, icon: Icon, label, title }) {
+function RowAction({ onClick, disabled, icon, label, title }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="secondary"
+      size="icon"
+      icon={icon}
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
       title={title}
-      className="rounded-md border border-un1t-border bg-un1t-bg p-1.5 text-un1t-subtle transition-colors hover:text-un1t-text disabled:opacity-50"
-    >
-      <Icon size={13} aria-hidden="true" />
-    </button>
+    />
   )
 }

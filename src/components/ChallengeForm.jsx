@@ -8,12 +8,13 @@
 // what the operator can actually change.
 
 import { useState } from 'react'
-import { AlertCircle, Loader2, Save } from 'lucide-react'
 import { challengePhase } from '@/lib/challenges'
 import { useLocationBrand } from './use-location-brand'
+import { Button, Tag } from '@/components/ui'
+import NoteStrip from './NoteStrip'
+import { INPUT } from './field-classes'
 
-const inputCls =
-  'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text disabled:opacity-50'
+const inputCls = `${INPUT} w-full`
 
 const MODES = [
   { value: 'individual', label: 'Individual ranked' },
@@ -74,7 +75,7 @@ export default function ChallengeForm({ challenge, locationId, onSaved }) {
     }
 
     if (!isEditing && !locationId) {
-      setError('No active location — please reload and try again.')
+      setError('No active location. Please reload and try again.')
       return
     }
 
@@ -118,20 +119,15 @@ export default function ChallengeForm({ challenge, locationId, onSaved }) {
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3 inline-flex items-start gap-2">
-          <AlertCircle size={14} className="mt-0.5 shrink-0" /> {error}
-        </div>
+        <NoteStrip>{error}</NoteStrip>
       )}
 
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5 space-y-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
-          Challenge details
-        </h3>
-
+      <div className="space-y-4">
         {/* Name — always editable */}
         <div>
-          <label className="block text-sm text-un1t-subtle mb-1">Name *</label>
+          <label htmlFor="challenge-name" className="mb-1 block text-sm font-medium text-un1t-text">Name *</label>
           <input
+            id="challenge-name"
             type="text"
             required
             value={name}
@@ -143,8 +139,9 @@ export default function ChallengeForm({ challenge, locationId, onSaved }) {
 
         {/* Mode — locked once started */}
         <div>
-          <label className="block text-sm text-un1t-subtle mb-1">Mode *</label>
+          <label htmlFor="challenge-mode" className="mb-1 block text-sm font-medium text-un1t-text">Mode *</label>
           <select
+            id="challenge-mode"
             value={mode}
             onChange={(e) => handleModeChange(e.target.value)}
             disabled={started}
@@ -155,16 +152,17 @@ export default function ChallengeForm({ challenge, locationId, onSaved }) {
             ))}
           </select>
           {started && (
-            <p className="text-[11px] text-un1t-muted mt-1">
-              Locked — challenge has already started.
+            <p className="mt-1 text-sm text-un1t-subtle">
+              Locked: the challenge has already started.
             </p>
           )}
         </div>
 
         {/* Metric — locked once started */}
         <div>
-          <label className="block text-sm text-un1t-subtle mb-1">Metric *</label>
+          <label htmlFor="challenge-metric" className="mb-1 block text-sm font-medium text-un1t-text">Metric *</label>
           <select
+            id="challenge-metric"
             value={metric}
             onChange={(e) => setMetric(e.target.value)}
             disabled={started}
@@ -177,10 +175,11 @@ export default function ChallengeForm({ challenge, locationId, onSaved }) {
         </div>
 
         {/* Dates — locked once started */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="block text-sm text-un1t-subtle mb-1">Start date *</label>
+            <label htmlFor="challenge-start" className="mb-1 block text-sm font-medium text-un1t-text">Start date *</label>
             <input
+              id="challenge-start"
               type="date"
               required={!started}
               value={startsOn}
@@ -190,8 +189,9 @@ export default function ChallengeForm({ challenge, locationId, onSaved }) {
             />
           </div>
           <div>
-            <label className="block text-sm text-un1t-subtle mb-1">End date *</label>
+            <label htmlFor="challenge-end" className="mb-1 block text-sm font-medium text-un1t-text">End date *</label>
             <input
+              id="challenge-end"
               type="date"
               required={!started}
               value={endsOn}
@@ -205,19 +205,20 @@ export default function ChallengeForm({ challenge, locationId, onSaved }) {
         {/* Target — shown only for collective; always editable */}
         {mode === 'collective' && (
           <div>
-            <label className="block text-sm text-un1t-subtle mb-1">
+            <label htmlFor="challenge-target" className="mb-1 block text-sm font-medium text-un1t-text">
               Collective target *
             </label>
             <input
+              id="challenge-target"
               type="number"
               min={1}
               step={1}
               value={target}
               onChange={(e) => setTarget(e.target.value)}
               placeholder="e.g. 10000"
-              className="w-48 bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
+              className={`${INPUT} w-48`}
             />
-            <p className="text-[11px] text-un1t-muted mt-1">
+            <p className="mt-1 text-sm text-un1t-subtle">
               Total the group needs to hit together.
             </p>
           </div>
@@ -237,29 +238,22 @@ export default function ChallengeForm({ challenge, locationId, onSaved }) {
               <span>
                 Flagship transformation challenge
                 {isFlagship && (
-                  <span className="ml-2 align-middle inline-flex items-center rounded-full bg-amber-500/10 text-amber-700 text-[11px] font-medium px-2 py-0.5">
-                    Flagship
-                  </span>
+                  <Tag tone="plum" className="ml-2 align-middle">Flagship</Tag>
                 )}
               </span>
             </label>
-            <p className="text-[11px] text-un1t-muted mt-1 ml-6">
+            <p className="ml-6 mt-1 text-sm text-un1t-subtle">
               Switches on the InBody transformation bookend + a Challenge Wrapped
               finisher in the member app.
-              {started && ' Locked — challenge has already started.'}
+              {started && ' Locked: the challenge has already started.'}
             </p>
           </div>
         )}
       </div>
 
-      <button
-        type="submit"
-        disabled={saving}
-        className="w-full inline-flex items-center justify-center gap-2 bg-un1t-text text-un1t-bg font-medium text-sm py-2.5 rounded-md hover:bg-un1t-accent disabled:opacity-50"
-      >
-        {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-        {saving ? 'Saving…' : isEditing ? 'Save Changes' : 'Create challenge'}
-      </button>
+      <Button type="submit" className="w-full max-md:h-11" loading={saving}>
+        {saving ? 'Saving…' : isEditing ? 'Save changes' : 'Create challenge'}
+      </Button>
     </form>
   )
 }

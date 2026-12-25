@@ -9,8 +9,7 @@ import {
   buildConnectionPatch,
   SUPPORTED_PLATFORMS,
   isAgentEnabledForConnection,
-  buildTokenRefreshPatch,
-} from './channels'
+  buildTokenRefreshPatch, isWrongInstagramToken } from './channels'
 
 describe('maskSecret', () => {
   // SECFIX.3a (review S1) — it used to keep the last 6 characters as a hint;
@@ -244,5 +243,16 @@ describe('resolveLocationByExternalAccount', () => {
     ] } })
     const out = await resolveLocationByExternalAccount('instagram', 'acct-1', db)
     expect(out.locationId).toBe('loc-a')
+  })
+})
+
+describe('isWrongInstagramToken (IGQUIET.1)', () => {
+  it('refuses only a fresh Facebook token on Instagram', () => {
+    expect(isWrongInstagramToken('instagram', ' EAAsynthetic ')).toBe(true)
+    expect(isWrongInstagramToken('instagram', 'IGAAsynthetic')).toBe(false)
+    expect(isWrongInstagramToken('instagram', 'IGAFsynthetic')).toBe(false)
+    expect(isWrongInstagramToken('instagram', '••••••')).toBe(false)
+    expect(isWrongInstagramToken('instagram', undefined)).toBe(false)
+    expect(isWrongInstagramToken('messenger', 'EAAsynthetic')).toBe(false)
   })
 })

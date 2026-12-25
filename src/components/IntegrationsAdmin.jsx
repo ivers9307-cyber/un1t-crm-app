@@ -6,104 +6,65 @@
 // indicator but never echo the stored value back to the form.
 
 import { useState } from 'react'
-import { ChevronDown, ChevronUp, Save, Loader2, CheckCircle2, XCircle } from 'lucide-react'
+import { Button, EmptyState, Field, Tag } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
+import { LIST } from '@/components/requests/row-styles'
+
+const CONTROL = `${INPUT} w-full`
 
 export default function IntegrationsAdmin({ initial }) {
   const [rows, setRows] = useState(initial)
   const [openId, setOpenId] = useState(null)
-  const [error, setError] = useState(null)
 
+  /** null when saved, else why not. */
   async function save(id, patch) {
-    setError(null)
-    const res = await fetch(`/api/admin/integrations/${id}`, {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(patch),
-    })
-    const json = await res.json()
-    if (!json.ok) {
-      setError(json.error || 'Save failed')
-      return false
+    try {
+      const res = await fetch(`/api/admin/integrations/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
+      })
+      const json = await res.json()
+      if (!json.ok) return json.error || 'Save failed'
+      setRows((rs) => rs.map((r) => (r.id === id ? json.integration : r)))
+      return null
+    } catch {
+      return 'Could not reach the server. Nothing was saved. Try again.'
     }
-    setRows((rs) => rs.map((r) => (r.id === id ? json.integration : r)))
-    return true
   }
 
+  if (rows.length === 0) return <EmptyState title="No service integrations are set up" />
   return (
-    <div>
-      {error && <p className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-
-      <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
-        <table className="w-full text-sm">
-          <thead className="bg-neutral-50 text-left text-xs uppercase text-un1t-subtle">
-            <tr>
-              <th className="px-4 py-2">Provider</th>
-              <th className="px-4 py-2">Client ID</th>
-              <th className="px-4 py-2">Secret</th>
-              <th className="px-4 py-2">Status</th>
-              <th className="px-4 py-2"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <Row key={r.id} row={r} expanded={openId === r.id} onToggle={() => setOpenId(openId === r.id ? null : r.id)} onSave={(p) => save(r.id, p)} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <ul className={LIST}>
+      {rows.map((r) => {
+        const open = openId === r.id
+        const toggle = () => setOpenId(open ? null : r.id)
+        return (
+          <li key={r.id} className="py-3.5">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="min-w-0 flex-[1_1_260px]">
+                <p className="flex flex-wrap items-center gap-2 font-semibold text-un1t-text">
+                  {r.display_name}
+                  <Tag tone={r.is_enabled ? 'mint' : 'neutral'}>{r.is_enabled ? 'Enabled' : 'Disabled'}</Tag>
+                </p>
+                <p className="mt-0.5 text-sm text-un1t-subtle">
+                  Client ID {r.client_id ? 'set' : 'missing'} · Secret {r.client_secret ? 'set' : 'missing'}
+                </p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={toggle} aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Edit'} ${r.display_name}`} className="max-md:h-11">
+                {open ? 'Collapse' : 'Edit'}
+              </Button>
+            </div>
+            {open && <Editor row={r} onDone={toggle} onSave={(p) => save(r.id, p)} />}
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
-function Row({ row, expanded, onToggle, onSave }) {
-  const hasClientId = Boolean(row.client_id)
-  const hasSecret   = Boolean(row.client_secret)
-  return (
-    <>
-      <tr className="border-t border-neutral-200">
-        <td className="px-4 py-3 font-medium">{row.display_name}</td>
-        <td className="px-4 py-3">
-          {hasClientId
-            ? <span className="inline-flex items-center gap-1 text-xs text-emerald-600"><CheckCircle2 size={12} /> set</span>
-            : <span className="inline-flex items-center gap-1 text-xs text-neutral-500"><XCircle size={12} /> missing</span>}
-        </td>
-        <td className="px-4 py-3">
-          {hasSecret
-            ? <span className="inline-flex items-center gap-1 text-xs text-emerald-600"><CheckCircle2 size={12} /> set</span>
-            : <span className="inline-flex items-center gap-1 text-xs text-neutral-500"><XCircle size={12} /> missing</span>}
-        </td>
-        <td className="px-4 py-3">
-          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-            row.is_enabled
-              ? 'bg-emerald-100 text-emerald-800'
-              : 'bg-neutral-100 text-neutral-600'
-          }`}>
-            {row.is_enabled ? 'enabled' : 'disabled'}
-          </span>
-        </td>
-        <td className="px-4 py-3 text-right">
-          <button
-            type="button"
-            onClick={onToggle}
-            className="inline-flex items-center gap-1 rounded p-1.5 text-xs text-neutral-600 hover:bg-neutral-100"
-          >
-            {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            {expanded ? 'Collapse' : 'Edit'}
-          </button>
-        </td>
-      </tr>
-      {expanded && (
-        <tr className="border-t border-neutral-200 bg-neutral-50">
-          <td colSpan={5} className="px-4 py-4">
-            <Editor row={row} onCancel={onToggle} onSave={onSave} />
-          </td>
-        </tr>
-      )}
-    </>
-  )
-}
-
-function Editor({ row, onCancel, onSave }) {
+function Editor({ row, onDone, onSave }) {
   const [clientId, setClientId]    = useState(row.client_id || '')
   const [clientSecret, setSecret]  = useState('')
   const [redirectUri, setRedirect] = useState(row.redirect_uri || '')
@@ -111,10 +72,12 @@ function Editor({ row, onCancel, onSave }) {
   const [isEnabled, setEnabled]    = useState(Boolean(row.is_enabled))
   const [notes, setNotes]          = useState(row.notes || '')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
 
   async function submit(e) {
     e.preventDefault()
     setBusy(true)
+    setError(null)
     const patch = {
       client_id: clientId.trim(),
       redirect_uri: redirectUri.trim(),
@@ -124,59 +87,39 @@ function Editor({ row, onCancel, onSave }) {
     }
     // Only send client_secret if the user typed a new one.
     if (clientSecret.trim()) patch.client_secret = clientSecret.trim()
-    const ok = await onSave(patch)
+    const problem = await onSave(patch)
     setBusy(false)
-    if (ok) onCancel()
+    if (problem) setError(problem)
+    else onDone()
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <Field label="Client ID">
-          <input className="ipt" type="text" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="from the provider's developer portal" />
+    <form onSubmit={submit} className="mt-4 space-y-4 rounded-xl border border-un1t-border bg-un1t-surface p-4 green:rounded-[16px] green:border-0 sm:p-5">
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field id="svc-client-id" label="Client ID">
+          {(p) => <input {...p} className={CONTROL} type="text" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="from the provider's developer portal" />}
         </Field>
-        <Field label="Client secret" hint={row.client_secret ? '(hidden — leave blank to keep)' : ''}>
-          <input className="ipt" type="password" value={clientSecret} onChange={(e) => setSecret(e.target.value)} placeholder={row.client_secret ? '••••••••' : 'paste from provider'} />
+        <Field id="svc-secret" label="Client secret" hint={row.client_secret ? 'Hidden. Leave blank to keep it.' : ''}>
+          {(p) => <input {...p} className={CONTROL} type="password" autoComplete="new-password" value={clientSecret} onChange={(e) => setSecret(e.target.value)} placeholder={row.client_secret ? '••••••••' : 'paste from provider'} />}
         </Field>
-        <Field label="Redirect URI" hint="set on the provider's app config">
-          <input className="ipt" type="text" value={redirectUri} onChange={(e) => setRedirect(e.target.value)} placeholder="https://app.champfitness.ie/api/oauth/strava/callback" />
+        <Field id="svc-redirect" label="Redirect URI" hint="Set on the provider's app config.">
+          {(p) => <input {...p} className={CONTROL} type="text" value={redirectUri} onChange={(e) => setRedirect(e.target.value)} placeholder="https://app.champfitness.ie/api/oauth/strava/callback" />}
         </Field>
-        <Field label="Scopes (comma-separated)">
-          <input className="ipt" type="text" value={scopes} onChange={(e) => setScopes(e.target.value)} placeholder="activity:write,read" />
+        <Field id="svc-scopes" label="Scopes (comma-separated)">
+          {(p) => <input {...p} className={CONTROL} type="text" value={scopes} onChange={(e) => setScopes(e.target.value)} placeholder="activity:write,read" />}
         </Field>
       </div>
-      <Field label="Notes (operator-only)">
-        <textarea className="ipt" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+      <Field id="svc-notes" label="Notes (operator-only)">
+        {(p) => <textarea {...p} className={CONTROL} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />}
       </Field>
-      <div className="flex items-center gap-3 pt-1">
-        <label className="inline-flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={isEnabled} onChange={(e) => setEnabled(e.target.checked)} />
-          Enabled — members can connect this provider
+      {error && <NoteStrip>{error}</NoteStrip>}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className="flex min-h-[44px] items-center gap-2.5 text-sm text-un1t-text">
+          <input type="checkbox" className="h-4 w-4 accent-un1t-accent" checked={isEnabled} onChange={(e) => setEnabled(e.target.checked)} />
+          Enabled: members can connect this provider
         </label>
-        <button type="submit" disabled={busy} className="ml-auto inline-flex items-center gap-1 rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50">
-          {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save
-        </button>
+        <Button type="submit" loading={busy} className="max-md:h-11">Save</Button>
       </div>
-      <style jsx>{`
-        :global(.ipt) {
-          width: 100%; padding: 0.4rem 0.6rem;
-          border: 1px solid #d4d4d8; border-radius: 6px;
-          background: white; font-size: 0.875rem;
-        }
-        :global(.ipt:focus) { outline: none; border-color: #71717a; box-shadow: 0 0 0 1px #71717a; }
-      `}</style>
     </form>
-  )
-}
-
-function Field({ label, hint, children }) {
-  return (
-    <label className="block">
-      <span className="mb-0.5 block text-xs font-medium text-neutral-700">
-        {label}
-        {hint && <span className="ml-2 font-normal text-un1t-subtle">{hint}</span>}
-      </span>
-      {children}
-    </label>
   )
 }

@@ -208,6 +208,10 @@ export const HostEventSchema = z
     registration_questions: RegistrationQuestionsSchema.nullable().optional(),
     // CALENDAR.1 — how long a session runs (race_events.duration_minutes); null = the kind's default.
     duration_minutes: z.number().int().min(5).max(1440).nullable().optional(),
+    // EVENTFORM.1 (mig 920) — whether the signup form requires a phone number.
+    // Left out, a new event takes the column's default (not required) and an
+    // edit leaves the stored value alone.
+    phone_required: z.boolean().optional(),
     hero_image_url: z.string().url().optional().nullable(),
     accent_hex: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().nullable(),
     venue_name: z.string().trim().min(1).max(200),

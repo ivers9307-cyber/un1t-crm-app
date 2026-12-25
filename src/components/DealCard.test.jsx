@@ -77,8 +77,8 @@ describe('DealCard — Task follows Contacts at the board\'s studio (C146 TASKSN
 
 // HATCHPIPE.5 — a board with the next-class badge switched off (a un1t.online
 // board: boardCardOptionsForModule) shows neither "No class booked" nor
-// "Next: …". Stillorgan's cards (badge on) render byte-identically: the markup
-// below was recorded against DealCard BEFORE this change.
+// "Next: …". The markup of Stillorgan's cards (badge on) is recorded below, so a
+// change to it is always a deliberate one (last recorded for the 2026 look).
 describe('DealCard — next-class chip follows the board badge', () => {
   const card = (contacts, extra = {}) => renderToStaticMarkup(
     <DealCard
@@ -90,17 +90,17 @@ describe('DealCard — next-class chip follows the board badge', () => {
 
   it('Stillorgan, booked: markup unchanged', () => {
     expect(card({ id: 'c-9', name: 'Bea B', pipeline_stage_slug: 'first_class', lead_source: 'web', trial_credits_remaining: 2, next_class_at: NEXT }))
-      .toMatchInlineSnapshot(`"<div class="relative mb-2"><div class="block bg-un1t-bg border border-un1t-border border-l-green-500 border-l-2 rounded-md p-3 hover:border-un1t-muted transition-colors cursor-pointer"><div class="flex items-start justify-between gap-2"><p class="text-sm font-medium truncate flex-1">Bea</p><div data-actions="message,log_contact,task,sequence,cold"></div></div><div class="flex items-center gap-1.5 mt-1.5 text-xs text-un1t-subtle"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg><span class="truncate">Bea B</span></div><span class="inline-block mt-1.5 text-[10px] px-1.5 py-0.5 bg-un1t-border rounded text-un1t-subtle">web</span><span class="inline-block mt-1.5 ml-1 text-[10px] px-1.5 py-0.5 bg-green-500/10 rounded text-green-700">2 credits</span><span class="inline-block mt-1.5 text-[10px] px-1.5 py-0.5 bg-emerald-500/10 rounded text-emerald-700">Next: Tue, 20 Oct</span><div class="flex items-center justify-between gap-2 mt-2 pt-1.5 border-t border-un1t-border text-[10px]"><span class="flex items-center gap-1 min-w-0 text-un1t-subtle"><svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg><span class="truncate">3d in 1st Class</span></span><span class="text-un1t-muted shrink-0">2w total</span></div></div></div>"`)
+      .toMatchInlineSnapshot(`"<div class="relative mb-2"><div class="block cursor-pointer rounded-xl border border-un1t-border border-l-[3px] bg-un1t-bg px-3.5 py-3 transition-shadow hover:shadow-md border-l-green-500"><div class="flex items-start justify-between gap-2"><p class="min-w-0 flex-1 break-words font-semibold leading-snug text-un1t-text">Bea</p><div data-actions="message,log_contact,task,sequence,cold"></div></div><p class="mt-0.5 truncate text-sm text-un1t-subtle">Bea B</p><div class="mt-2 flex flex-wrap gap-1.5"><span class="inline-flex items-center gap-1 whitespace-nowrap rounded-[7px] px-[9px] py-[3px] text-[13px] font-semibold leading-tight bg-tone-mint text-tone-mint-ink">Next: Tue, 20 Oct</span><span class="inline-flex items-center gap-1 whitespace-nowrap rounded-[7px] px-[9px] py-[3px] text-[13px] font-semibold leading-tight bg-tone-neutral text-tone-neutral-ink">2 credits</span></div><p class="mt-2 truncate text-sm text-un1t-subtle">From web</p><div class="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-xs"><span class="min-w-0 truncate text-un1t-subtle">3d in 1st Class</span><span class="shrink-0 text-un1t-subtle">2w total</span></div></div></div>"`)
   })
 
   it('Stillorgan, nothing booked: markup unchanged (still says No class booked)', () => {
     expect(card({ id: 'c-9', name: 'Bea B', pipeline_stage_slug: 'new_lead', next_class_at: null }))
-      .toMatchInlineSnapshot(`"<div class="relative mb-2"><div class="block bg-un1t-bg border border-un1t-border border-l-blue-500 border-l-2 rounded-md p-3 hover:border-un1t-muted transition-colors cursor-pointer"><div class="flex items-start justify-between gap-2"><p class="text-sm font-medium truncate flex-1">Bea</p><div data-actions="message,log_contact,task,sequence,cold"></div></div><div class="flex items-center gap-1.5 mt-1.5 text-xs text-un1t-subtle"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg><span class="truncate">Bea B</span></div><span class="inline-block mt-1.5 text-[10px] px-1.5 py-0.5 bg-red-500/10 rounded text-red-700">No class booked</span><div class="flex items-center justify-between gap-2 mt-2 pt-1.5 border-t border-un1t-border text-[10px]"><span class="flex items-center gap-1 min-w-0 text-un1t-subtle"><svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg><span class="truncate">3d in 1st Class</span></span><span class="text-un1t-muted shrink-0">2w total</span></div></div></div>"`)
+      .toMatchInlineSnapshot(`"<div class="relative mb-2"><div class="block cursor-pointer rounded-xl border border-un1t-border border-l-[3px] bg-un1t-bg px-3.5 py-3 transition-shadow hover:shadow-md border-l-blue-500"><div class="flex items-start justify-between gap-2"><p class="min-w-0 flex-1 break-words font-semibold leading-snug text-un1t-text">Bea</p><div data-actions="message,log_contact,task,sequence,cold"></div></div><p class="mt-0.5 truncate text-sm text-un1t-subtle">Bea B</p><div class="mt-2 flex flex-wrap gap-1.5"><span class="inline-flex items-center gap-1 whitespace-nowrap rounded-[7px] px-[9px] py-[3px] text-[13px] font-semibold leading-tight bg-tone-rose text-tone-rose-ink">No class booked</span></div><div class="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-xs"><span class="min-w-0 truncate text-un1t-subtle">3d in 1st Class</span><span class="shrink-0 text-un1t-subtle">2w total</span></div></div></div>"`)
   })
 
   it('Stillorgan, off-funnel stage: markup unchanged', () => {
     expect(card({ id: 'c-9', name: 'Bea B', pipeline_stage_slug: 'member', next_class_at: null }))
-      .toMatchInlineSnapshot(`"<div class="relative mb-2"><div class="block bg-un1t-bg border border-un1t-border border-l-slate-500 border-l-2 rounded-md p-3 hover:border-un1t-muted transition-colors cursor-pointer"><div class="flex items-start justify-between gap-2"><p class="text-sm font-medium truncate flex-1">Bea</p><div data-actions="message,log_contact,task,sequence,cold"></div></div><div class="flex items-center gap-1.5 mt-1.5 text-xs text-un1t-subtle"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg><span class="truncate">Bea B</span></div><div class="flex items-center justify-between gap-2 mt-2 pt-1.5 border-t border-un1t-border text-[10px]"><span class="flex items-center gap-1 min-w-0 text-un1t-subtle"><svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg><span class="truncate">3d in 1st Class</span></span><span class="text-un1t-muted shrink-0">2w total</span></div></div></div>"`)
+      .toMatchInlineSnapshot(`"<div class="relative mb-2"><div class="block cursor-pointer rounded-xl border border-un1t-border border-l-[3px] bg-un1t-bg px-3.5 py-3 transition-shadow hover:shadow-md border-l-slate-500"><div class="flex items-start justify-between gap-2"><p class="min-w-0 flex-1 break-words font-semibold leading-snug text-un1t-text">Bea</p><div data-actions="message,log_contact,task,sequence,cold"></div></div><p class="mt-0.5 truncate text-sm text-un1t-subtle">Bea B</p><div class="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-xs"><span class="min-w-0 truncate text-un1t-subtle">3d in 1st Class</span><span class="shrink-0 text-un1t-subtle">2w total</span></div></div></div>"`)
   })
 
   it('badge off (deal.next_class_badge === false): no "No class booked" and no "Next:" line', () => {
@@ -166,7 +166,7 @@ describe('DealCard — un1t card signals (HATCHCARD.1)', () => {
     expect(html).toContain('2 credits left')
     expect(html).toContain('No class booked')
     expect(html).toContain('Last class 9d ago')
-    expect(html).toMatch(/bg-amber-500\/10 text-amber-700">Last class 9d ago</)
+    expect(html).toMatch(/bg-tone-apricot text-tone-apricot-ink">Last class 9d ago</)
     expect(html).toContain('No reply, 6d')
     expect(html).toContain('website')
   })
@@ -184,7 +184,7 @@ describe('DealCard — un1t card signals (HATCHCARD.1)', () => {
     expect(html).toContain('Last class today')
     expect(html).toContain('Replied today')
     expect(html).not.toContain('credits left')
-    expect(html).toMatch(/bg-un1t-border text-un1t-subtle">Last class today</)   // not amber within a week
+    expect(html).toMatch(/bg-tone-neutral text-tone-neutral-ink">Last class today</)   // not amber within a week
   })
   it('a never-trained lead: 0 of 3, no last-class chip, never messaged', () => {
     const html = r(deal({ ...SIG, classes_attended: 0, last_class_days: null, last_class_warm: false, wa_state: 'never', wa_days: null }, 'new_lead'))
@@ -249,8 +249,8 @@ describe('DealCard — Glofox card signals (CARDSIGNALS.1)', () => {
     expect(html.match(/No class booked/g)).toHaveLength(1)
   })
   it('a €39 column turns stale like the free-trial columns', () => {
-    expect(r(glofox())).toContain('min-w-0 text-red-700')
-    expect(r(glofox({ live_funnel: undefined, showSignals: false, signals: undefined }))).toContain('min-w-0 text-un1t-subtle')
+    expect(r(glofox())).toContain('text-un1t-danger">20d in Day 7')
+    expect(r(glofox({ live_funnel: undefined, showSignals: false, signals: undefined }))).toContain('text-un1t-subtle">20d in Day 7')
   })
   it('a failed signals read keeps the old badges', () => {
     const html = r(glofox({ signals: undefined, showSignals: undefined, contacts: { id: 'c-1', name: 'Ada Lovelace', pipeline_stage_slug: 'new_lead', trial_credits_remaining: 8 } }))
@@ -269,19 +269,19 @@ describe('DealCard — trial end chip (HATCHCARD.2)', () => {
   it('a running €39 trial: its end date in the studio zone and the days left', () => {
     const html = card({ trial_kind: 'paid', trial_ends_at: '2026-11-15T12:16:53Z', trial_days_left: 13 })
     expect(html).toContain('€39 trial ends 15 Nov · 13d left')
-    expect(html).toMatch(/bg-un1t-border text-un1t-subtle">€39 trial ends/)
+    expect(html).toMatch(/bg-tone-neutral text-tone-neutral-ink">€39 trial ends/)
   })
   it('three days or fewer left turns amber; a free trial says Trial', () => {
     const html = card({ trial_kind: 'free', trial_ends_at: '2026-11-04T09:00:00Z', trial_days_left: 2 }, 'new_lead')
-    expect(html).toMatch(/bg-amber-500\/10 text-amber-700">Trial ends 4 Nov · 2d left</)
+    expect(html).toMatch(/bg-tone-apricot text-tone-apricot-ink">Trial ends 4 Nov · 2d left</)
   })
   it('ending later today: "ends today", amber (HATCHCARD.4)', () => {
     expect(card({ trial_kind: 'paid', trial_ends_at: '2026-11-02T20:00:00Z', trial_days_left: 0 }))
-      .toMatch(/bg-amber-500\/10 text-amber-700">€39 trial ends today</)
+      .toMatch(/bg-tone-apricot text-tone-apricot-ink">€39 trial ends today</)
   })
   it('an ended trial: how long ago, amber', () => {
     expect(card({ trial_kind: 'free', trial_ends_at: '2026-10-30T09:00:00Z', trial_ended_days: 3 }, 'first_class'))
-      .toMatch(/bg-amber-500\/10 text-amber-700">Trial ended 3d ago</)
+      .toMatch(/bg-tone-apricot text-tone-apricot-ink">Trial ended 3d ago</)
     expect(card({ trial_kind: 'paid', trial_ends_at: '2026-11-02T09:00:00Z', trial_ended_days: 0 }, 'paid_trial_done'))
       .toContain('€39 trial ended today')
   })

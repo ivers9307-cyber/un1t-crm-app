@@ -73,10 +73,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AlertCircle, Droplet, Fan, Lightbulb, Plug, Trash2, Tv } from 'lucide-react'
-import { Button, Card } from '@/components/ui'
+import { Droplet, Fan, Lightbulb, Plug, Power, Trash2, Tv } from 'lucide-react'
+import { Button, Card, Tag } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
 import { DEFAULT_TZ, instantToZonedParts, timeLabelIn } from '@shared/zoned-time'
 import { fetchJson, errorText, jsonBody } from './shelly-fetch'
+import { GROUP, GROUP_TITLE, ResultLine, ROW_INPUT, TOUCH } from './device-parts'
 import { MAX_GROUP_NAME, SHELLY_GROUP_ICONS } from '@/lib/shelly/schemas'
 import { overrideUntilLabel } from './ShellyDeviceCard'
 import ShellyScheduleEditor from './ShellyScheduleEditor'
@@ -278,17 +280,17 @@ export function toggleOutcomeText(pendingMembers, total, state, nameOf) {
 export const isMixedPendingAnswer = (json) => json?.code === 'pending' && json?.kind === undefined
 
 const SWITCH_FACE = {
-  on: { text: 'On', cls: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/40', aria: 'true' },
-  off: { text: 'Off', cls: 'bg-un1t-muted/10 text-un1t-subtle border-un1t-border', aria: 'false' },
-  mixed: { text: null, cls: 'bg-amber-500/10 text-amber-700 border-amber-500/40', aria: 'mixed' },
-  empty: { text: 'No devices', cls: 'bg-un1t-muted/10 text-un1t-subtle border-un1t-border', aria: 'false' },
+  on: { text: 'On', cls: 'bg-tone-mint text-tone-mint-ink border-tone-mint-ink/40', aria: 'true' },
+  off: { text: 'Off', cls: 'bg-un1t-control text-un1t-text border-un1t-border', aria: 'false' },
+  mixed: { text: null, cls: 'bg-tone-apricot text-tone-apricot-ink border-tone-apricot-ink/40', aria: 'mixed' },
+  empty: { text: 'No devices', cls: 'bg-un1t-control text-un1t-subtle border-un1t-border', aria: 'false' },
 }
 
 function memberDot(state) {
   if (state?.online === false) return 'bg-un1t-border'
-  if (state?.output === true) return 'bg-emerald-500'
+  if (state?.output === true) return 'bg-tone-mint-ink'
   if (state?.output === false) return 'bg-un1t-muted'
-  return 'bg-amber-500'
+  return 'bg-tone-apricot-ink'
 }
 
 function MemberRow({ device }) {
@@ -298,13 +300,13 @@ function MemberRow({ device }) {
   // hardware meters nothing.
   const noPower = state.online === true && state.apower == null && state.aenergy_wh == null
   return (
-    <li className="flex items-center justify-between gap-2 text-xs">
+    <li className="flex items-center justify-between gap-3 py-2 text-sm">
       <span className="inline-flex min-w-0 items-center gap-2 text-un1t-text">
         <span className={`h-2 w-2 shrink-0 rounded-full ${memberDot(state)}`} aria-hidden="true" />
         <span className="truncate">{deviceLabel(device)}</span>
       </span>
       {offline ? (
-        <span className="shrink-0 rounded-full bg-un1t-muted/10 px-2 py-0.5 text-[11px] text-un1t-subtle">Offline</span>
+        <Tag>Offline</Tag>
       ) : (
         <span className="shrink-0 text-un1t-subtle">
           {typeof state.apower === 'number' ? `${Math.round(state.apower)} W` : noPower ? 'Doesn’t report power' : '—'}
@@ -486,15 +488,11 @@ export default function ShellyGroupCard({
 
   const editorRow = { ...group, schedule_mode: group.enabled ? group.schedule_mode || 'none' : 'none' }
 
-  const resultClass = result?.tone === 'error'
-    ? 'text-red-700'
-    : result?.tone === 'warn' ? 'text-amber-700' : 'text-emerald-700'
-
   return (
-    <Card padding="md" className="space-y-3">
+    <Card padding="md" className="space-y-4">
       {/* ——— header: icon, name, reason, the ONE switch ———————————————— */}
       <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2">
+        <div className="flex min-w-0 items-start gap-3">
           <button
             type="button"
             onClick={() => setPickingIcon((v) => !v)}
@@ -502,9 +500,9 @@ export default function ShellyGroupCard({
             aria-expanded={pickingIcon ? 'true' : 'false'}
             aria-label={`Change icon, now ${ICON_LABELS[iconKey]}`}
             title="Change icon"
-            className="mt-0.5 shrink-0 rounded-md bg-un1t-muted/10 p-1.5 text-un1t-text hover:bg-un1t-muted/20 disabled:opacity-60"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-un1t-control text-un1t-text hover:bg-un1t-control-hover disabled:opacity-60 md:h-10 md:w-10"
           >
-            <Icon size={16} aria-hidden="true" />
+            <Icon size={18} aria-hidden="true" />
           </button>
           <div className="min-w-0">
             {renaming ? (
@@ -521,25 +519,25 @@ export default function ShellyGroupCard({
                       if (e.key === 'Escape') { e.preventDefault(); cancelRename() }
                     }}
                     aria-label="Group name"
-                    className="rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-sm text-un1t-text"
+                    className={`${INPUT} max-w-full`}
                   />
-                  <Button size="sm" variant="secondary" loading={savingName} onClick={saveName} aria-label="Save name">Save</Button>
-                  <Button size="sm" variant="ghost" onClick={cancelRename}>Cancel</Button>
+                  <Button size="sm" variant="secondary" className={TOUCH} loading={savingName} onClick={saveName} aria-label="Save name">Save</Button>
+                  <Button size="sm" variant="ghost" className={TOUCH} onClick={cancelRename}>Cancel</Button>
                 </div>
-                {nameError && <p className="text-xs text-red-700" role="alert">{nameError}</p>}
+                {nameError && <ResultLine tone="error" role="alert">{nameError}</ResultLine>}
               </div>
             ) : (
               <button
                 type="button"
                 onClick={() => { setNameDraft(group.name || ''); setNameError(null); setRenaming(true) }}
-                className="block max-w-full truncate text-left text-sm font-semibold text-un1t-text hover:underline"
+                className="block max-w-full break-words text-left text-base font-semibold text-un1t-text hover:underline max-md:min-h-[44px]"
                 aria-label={`Rename ${group.name}`}
                 title="Rename"
               >
                 {group.name}
               </button>
             )}
-            <p className="mt-0.5 text-xs text-un1t-subtle" title={`Times shown in ${locationTz}`}>
+            <p className="text-sm text-un1t-subtle" title={`Times shown in ${locationTz}`}>
               {groupReasonLine(group, locationTz, nowMs)}
             </p>
           </div>
@@ -553,14 +551,15 @@ export default function ShellyGroupCard({
           // is in flight would race it on the same members.
           disabled={controlsOff || face === 'empty' || anyBusy}
           onClick={() => toggle(face === 'on' ? 'off' : 'on')}
-          className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition disabled:opacity-60 ${faceInfo.cls}`}
+          className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition disabled:opacity-60 md:min-h-[38px] ${faceInfo.cls}`}
         >
+          <Power size={15} aria-hidden="true" />
           {busy === 'on' || busy === 'off' ? 'Switching…' : switchText}
         </button>
       </div>
 
       {pickingIcon && (
-        <div role="group" aria-label="Group icon" className="flex flex-wrap items-center gap-1">
+        <div role="group" aria-label="Group icon" className="flex flex-wrap items-center gap-2">
           {SHELLY_GROUP_ICONS.map((key) => {
             const Glyph = ICONS[key]
             const current = key === iconKey
@@ -572,11 +571,11 @@ export default function ShellyGroupCard({
                 aria-pressed={current ? 'true' : 'false'}
                 title={ICON_LABELS[key]}
                 onClick={() => pickIcon(key)}
-                className={`rounded-md border p-1.5 ${current
-                  ? 'border-un1t-accent bg-un1t-accent/10 text-un1t-text'
-                  : 'border-un1t-border text-un1t-subtle hover:bg-un1t-muted/10 hover:text-un1t-text'}`}
+                className={`grid h-11 w-11 place-items-center rounded-lg border md:h-10 md:w-10 ${current
+                  ? 'border-un1t-accent bg-un1t-selected text-un1t-text'
+                  : 'border-un1t-border text-un1t-subtle hover:bg-un1t-control hover:text-un1t-text'}`}
               >
-                <Glyph size={16} aria-hidden="true" />
+                <Glyph size={18} aria-hidden="true" />
               </button>
             )
           })}
@@ -590,31 +589,29 @@ export default function ShellyGroupCard({
             onChange={(e) => setDuration(e.target.value)}
             aria-label="How long"
             disabled={controlsOff}
-            className="rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-xs text-un1t-text"
+            className={ROW_INPUT}
           >
             {DURATIONS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
           </select>
-          <Button size="sm" variant="ghost" disabled={controlsOff || face === 'empty' || anyBusy} loading={busy === 'auto'} onClick={() => toggle('auto')}>
+          <Button size="sm" variant="ghost" className={TOUCH} disabled={controlsOff || face === 'empty' || anyBusy} loading={busy === 'auto'} onClick={() => toggle('auto')}>
             Back to schedule
           </Button>
         </div>
       )}
 
       {result && (
-        <p className={`flex items-start gap-1 text-xs ${resultClass}`} role="status">
-          {result.tone === 'error' && <AlertCircle size={12} className="mt-0.5 shrink-0" aria-hidden="true" />}
-          {result.text}
-        </p>
+        <ResultLine tone={result.tone} role="status">{result.text}</ResultLine>
       )}
 
       {/* ——— members ——————————————————————————————————————————————— */}
-      <div className="border-t border-un1t-border/60 pt-3 space-y-2">
+      <div className={`${GROUP} space-y-2`}>
+        <h3 className={GROUP_TITLE}>Devices</h3>
         {members.length > 0 ? (
-          <ul className="space-y-1.5" aria-label="Devices in this group">
+          <ul className="divide-y divide-un1t-border" aria-label="Devices in this group">
             {members.map((d) => <MemberRow key={d.id} device={d} />)}
           </ul>
         ) : (
-          <p className="text-xs text-un1t-subtle">No devices in this group yet.</p>
+          <p className="text-sm text-un1t-subtle">No devices in this group yet.</p>
         )}
         {editingMembers ? (
           <ShellyGroupMembersEditor
@@ -630,27 +627,28 @@ export default function ShellyGroupCard({
             }}
           />
         ) : (
-          <Button size="sm" variant="ghost" onClick={() => setEditingMembers(true)}>Edit devices</Button>
+          <Button size="sm" variant="secondary" className={TOUCH} onClick={() => setEditingMembers(true)}>Edit devices</Button>
         )}
       </div>
 
       {/* ——— the schedule ————————————————————————————————————————— */}
-      <div className="border-t border-un1t-border/60 pt-3">
+      <div className={`${GROUP} space-y-2`}>
+        <h3 className={GROUP_TITLE}>Schedule</h3>
         <ShellyScheduleEditor row={editorRow} glofoxConnected={glofoxConnected} glofoxUnknown={glofoxUnknown} onSave={saveSchedule} />
       </div>
 
       {/* ——— delete ——————————————————————————————————————————————— */}
-      <div className="border-t border-un1t-border/60 pt-3">
+      <div className={GROUP}>
         {!confirmingDelete ? (
-          <Button size="sm" variant="ghost" icon={Trash2} disabled={anyBusy} onClick={() => setConfirmingDelete(true)}>Delete group</Button>
+          <Button size="sm" variant="ghost" className={TOUCH} icon={Trash2} disabled={anyBusy} onClick={() => setConfirmingDelete(true)}>Delete group</Button>
         ) : (
           <div className="space-y-2">
-            <p className="text-xs text-un1t-text">
+            <p className="text-sm text-un1t-text">
               Delete this group? Its devices stay as they are, with no schedule, until you switch them or add them to another group.
             </p>
             <div className="flex items-center gap-2">
-              <Button size="sm" variant="danger" disabled={anyBusy} loading={busy === 'delete'} onClick={remove}>Delete group</Button>
-              <Button size="sm" variant="ghost" onClick={() => setConfirmingDelete(false)}>Keep it</Button>
+              <Button size="sm" variant="danger" className={TOUCH} disabled={anyBusy} loading={busy === 'delete'} onClick={remove}>Delete group</Button>
+              <Button size="sm" variant="ghost" className={TOUCH} onClick={() => setConfirmingDelete(false)}>Keep it</Button>
             </div>
           </div>
         )}

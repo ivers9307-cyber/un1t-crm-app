@@ -13,17 +13,18 @@ const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
 const NOW = new Date('2026-11-23T12:00:00.000Z')
 const now = () => NOW
-const conn = (location_id, contacts_last_synced_at) => ({ id: `conn-${location_id[0]}`, location_id, contacts_last_synced_at })
+const conn = (location_id, contacts_last_synced_at, contacts_sync_tried_at = null) =>
+  ({ id: `conn-${location_id[0]}`, location_id, contacts_last_synced_at, contacts_sync_tried_at })
 
 describe('refreshStaleSupplierList', () => {
   let pull
   beforeEach(() => { vi.clearAllMocks(); pull = vi.fn(async () => ({ syncedCount: 3 })) })
 
-  it('pulls a studio whose list is over a day old and moves its stamp', async () => {
+  it('pulls a studio whose list is over a day old and stamps the try', async () => {
     const db = createFakeDb({ tables: { xero_connections: [conn(A, '2026-11-20T12:00:00.000Z')] } })
     expect(await refreshStaleSupplierList(db, { now, pull })).toEqual({ refreshed: A })
     expect(pull).toHaveBeenCalledWith(A)
-    expect(db.tables.xero_connections[0].contacts_last_synced_at).toBe(NOW.toISOString())
+    expect(db.tables.xero_connections[0].contacts_sync_tried_at).toBe(NOW.toISOString())
   })
 
   it('leaves a list refreshed within the day alone', async () => {
@@ -48,19 +49,33 @@ describe('refreshStaleSupplierList', () => {
     db.from = (table) => {
       const builder = realFrom(table)
       // After this call's read, another tick claims the studio.
-      if (table === 'xero_connections' && ++reads === 2) db.tables.xero_connections[0].contacts_last_synced_at = '2026-11-23T11:59:59.000Z'
+      if (table === 'xero_connections' && ++reads === 2) db.tables.xero_connections[0].contacts_sync_tried_at = '2026-11-23T11:59:59.000Z'
       return builder
     }
     expect(await refreshStaleSupplierList(db, { now, pull: racing })).toEqual({ refreshed: null })
     expect(racing).not.toHaveBeenCalled()
   })
 
-  it('a failed pull is logged, keeps the stamp and never throws', async () => {
-    const db = createFakeDb({ tables: { xero_connections: [conn(A, null)] } })
+  // XEROHONEST.1 — the try used to be stamped as a sync, so a dead connection
+  // read "Last synced: today" for a month.
+  it('a failed pull is logged, never throws, and is not recorded as a sync', async () => {
+    const lastRealSync = '2026-11-20T12:00:00.000Z'
+    const db = createFakeDb({ tables: { xero_connections: [conn(A, lastRealSync)] } })
     pull.mockRejectedValueOnce(new Error('token expired'))
     expect(await refreshStaleSupplierList(db, { now, pull })).toEqual({ refreshed: null })
-    expect(db.tables.xero_connections[0].contacts_last_synced_at).toBe(NOW.toISOString())
+    expect(db.tables.xero_connections[0].contacts_last_synced_at).toBe(lastRealSync)
     expect(logWarn).toHaveBeenCalled()
+  })
+
+  it('a studio whose pull failed is tried once a day, not every tick, and holds nobody else back', async () => {
+    const db = createFakeDb({ tables: { xero_connections: [conn(A, '2026-11-01T12:00:00.000Z'), conn(B, '2026-11-20T12:00:00.000Z')] } })
+    pull.mockRejectedValueOnce(new Error('token expired'))
+    expect(await refreshStaleSupplierList(db, { now, pull })).toEqual({ refreshed: null })
+    expect(await refreshStaleSupplierList(db, { now, pull })).toEqual({ refreshed: B })
+    expect(await refreshStaleSupplierList(db, { now, pull })).toEqual({ refreshed: null })
+    expect(pull).toHaveBeenCalledTimes(2)
+    const nextDay = () => new Date(NOW.getTime() + 25 * 60 * 60 * 1000)
+    expect(await refreshStaleSupplierList(db, { now: nextDay, pull })).toEqual({ refreshed: A })
   })
 
   it('a failed read of the connections never throws', async () => {

@@ -169,6 +169,17 @@ describe('sendRegistrationMovedEmail — guards', () => {
     expect(sent().htmlBody).not.toContain('Free entry')
     expect(logError).toHaveBeenCalledWith('race-confirmations', expect.stringContaining('See your original receipt'), expect.objectContaining({ moveId: 'mv1' }))
   })
+  it('an entry a host added by hand has no "Total paid" row at all, so never "Free entry" (HOSTTOOLS.1)', async () => {
+    const byHand = { ...PAYMENT, amount_cents: 0, member_count: 0, non_member_count: 1, member_fee_cents: null, non_member_fee_cents: 0, metadata: { manual_entry: { by: 'host', reason: 'Paid cash' } } }
+    await sendRegistrationMovedEmail(fakeDb({ payments: { data: [byHand], error: null } }), { registrationId: 'r1', moveId: 'mv1' })
+    expect(sent().htmlBody).not.toContain('Total paid')
+    expect(sent().htmlBody).not.toContain('Free entry')
+    expect(sent().htmlBody).not.toContain('Paid cash')
+  })
+  it('an ordinary free booking still says "Free entry"', async () => {
+    await sendRegistrationMovedEmail(fakeDb({ payments: { data: [{ ...PAYMENT, amount_cents: 0, metadata: {} }], error: null } }), { registrationId: 'r1', moveId: 'mv1' })
+    expect(sent().htmlBody).toContain('Free entry')
+  })
   it('Total paid is the entry payment, never a paid price difference from an earlier move (EVENT-MOVE.5)', async () => {
     const gap = { id: 'gp1', kind: 'move_gap', amount_cents: 1000, currency: 'EUR', status: 'completed', contact_email: 'pay@x.ie', member_count: 0, non_member_count: 0, member_fee_cents: null, non_member_fee_cents: null }
     await sendRegistrationMovedEmail(fakeDb({ payments: { data: [gap, { ...PAYMENT, kind: 'entry' }], error: null } }), { registrationId: 'r1', moveId: 'mv1' })

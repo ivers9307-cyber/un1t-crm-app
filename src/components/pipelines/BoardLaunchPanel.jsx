@@ -2,8 +2,11 @@
 
 import { useRef, useState } from 'react'
 import Link from 'next/link'
-import { Button, Card, Modal } from '@/components/ui'
-import { followupChip, placementCadence } from './BoardList'
+import { Button, Modal, Tag } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
+import { Chip, followupChip, placementCadence } from './BoardList'
 
 // RAILS.4 — keyed by the board's placement cadence (placementCadence).
 export const TURN_ON_CONFIRM = {
@@ -94,40 +97,38 @@ export default function BoardLaunchPanel({ board, followups, issues = [], onRetr
 
   return (
     <div className="space-y-4">
-      <Card>
-        <h2 className="mb-3 text-lg font-semibold text-un1t-text">Follow-ups</h2>
-        <ul className="space-y-1">
+      <FormSection title="Follow-ups">
+        <ul className="divide-y divide-un1t-border">
           {stages.map((st) => {
             const chip = followupChip(followups, st.id)
             return (
-              <li key={st.id} className="flex items-center gap-2 text-sm text-un1t-text">
-                <span>{st.name}</span>
-                <span className={`rounded-full px-2 py-0.5 text-xs ${chip.tone}`}>{chip.label}</span>
+              <li key={st.id} className="flex min-h-[40px] items-center justify-between gap-3 text-sm text-un1t-text">
+                <span className="min-w-0 break-words">{st.name}</span>
+                <Chip chip={chip} />
               </li>
             )
           })}
         </ul>
         {issues.length > 0 && (
-          <ul className="mt-3 space-y-2" role="alert">
+          <ul className="space-y-2 rounded-lg bg-tone-rose p-3" role="alert">
             {issues.map((i) => (
-              <li key={i.key} className="flex flex-wrap items-center gap-2 text-sm text-red-700">
+              <li key={i.key} className="flex flex-wrap items-center justify-between gap-2 text-sm text-tone-rose-ink">
                 <span>{i.label}: {i.error}</span>
-                {onRetry && <Button type="button" size="sm" variant="secondary" disabled={retryDisabled} onClick={() => onRetry(i.key)}>Try again</Button>}
+                {onRetry && <Button type="button" size="sm" variant="secondary" className="max-md:h-11" disabled={retryDisabled} onClick={() => onRetry(i.key)}>Try again</Button>}
               </li>
             ))}
           </ul>
         )}
         {!hasFollowup && (
-          <p className="mt-3 text-sm text-un1t-subtle">The board needs at least one live follow-up, or one waiting for Meta, before it can be turned on.{hasWhatsapp === false && ' This studio has no WhatsApp number switched on, so a follow-up cannot be submitted yet.'}</p>
+          <p className="text-sm text-un1t-subtle">The board needs at least one live follow-up, or one waiting for Meta, before it can be turned on.{hasWhatsapp === false && ' This studio has no WhatsApp number switched on, so a follow-up cannot be submitted yet.'}</p>
         )}
-      </Card>
+      </FormSection>
 
-      <Card>
-        <h2 className="mb-3 text-lg font-semibold text-un1t-text">Who would enter</h2>
-        <Button type="button" variant="secondary" loading={dryBusy} onClick={runDry}>Check who would enter</Button>
-        {dryError && <p className="mt-2 text-sm text-red-700" role="alert">{dryError}</p>}
+      <FormSection title="Who would enter">
+        <Button type="button" variant="secondary" className="max-md:h-11" loading={dryBusy} onClick={runDry}>Check who would enter</Button>
+        {dryError && <NoteStrip>{dryError}</NoteStrip>}
         {dry && (
-          <div className="mt-3 space-y-2 text-sm text-un1t-text">
+          <div className="space-y-2 text-sm tabular-nums text-un1t-text">
             <p><strong>{dry.entering}</strong> {dry.entering === 1 ? 'person would' : 'people would'} enter this board.</p>
             <ul className="space-y-0.5">
               {(dry.byStage || []).map((s) => <li key={s.slug}>{s.name}: {s.count}</li>)}
@@ -137,16 +138,16 @@ export default function BoardLaunchPanel({ board, followups, issues = [], onRetr
                 {dry.overlap.map((o) => <li key={o.boardKey}>{overlapLine(o)}</li>)}
               </ul>
             )}
-            {dryErrors > 0 && <p className="text-amber-700">{DRY_RUN_ERRORS_NOTE(dryErrors)}</p>}
+            {dryErrors > 0 && <p className="text-tone-apricot-ink">{DRY_RUN_ERRORS_NOTE(dryErrors)}</p>}
           </div>
         )}
-      </Card>
+      </FormSection>
 
       <div className="flex flex-wrap items-center gap-3">
         {enabled
-          ? <span className="rounded-full bg-green-500/10 px-2 py-0.5 text-xs text-green-700">On</span>
-          : <Button type="button" disabled={!canTurnOn} onClick={() => setConfirming(true)}>Turn on</Button>}
-        {showBoardLink && <Link href={`/settings/pipelines/${board.id}`} className="text-sm text-un1t-accent">Open the board</Link>}
+          ? <Tag tone="mint">On</Tag>
+          : <Button type="button" className="max-md:h-11" disabled={!canTurnOn} onClick={() => setConfirming(true)}>Turn on</Button>}
+        {showBoardLink && <Link href={`/settings/pipelines/${board.id}`} className={`${TEXT_LINK} inline-flex min-h-[44px] items-center text-sm`}>Open the board</Link>}
         {!enabled && !settled && <span className="text-sm text-un1t-subtle">Installing follow-ups…</span>}
         {!enabled && !dry && <span className="text-sm text-un1t-subtle">Check who would enter first.</span>}
       </div>
@@ -163,7 +164,7 @@ export default function BoardLaunchPanel({ board, followups, issues = [], onRetr
         )}
       >
         <p className="text-sm text-un1t-text">{TURN_ON_CONFIRM[placementCadence(board)]}</p>
-        {onError && <p className="mt-2 text-sm text-red-700" role="alert">{onError}</p>}
+        {onError && <NoteStrip className="mt-3">{onError}</NoteStrip>}
       </Modal>
     </div>
   )

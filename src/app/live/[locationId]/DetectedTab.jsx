@@ -12,7 +12,10 @@
 // for today" lives on the Live tab's straps panel.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Plug, ChevronDown, ChevronRight, Link2, Check } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
+import { Button, EmptyState, Loading, Modal, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { INPUT, chipClasses } from '@/components/field-classes'
 import { DEFAULT_TZ } from '@shared/zoned-time'
 import { visitTimeLabel } from '@/lib/tv-board-time'
 
@@ -65,44 +68,42 @@ export default function DetectedTab({ locationId, canClaim = false, timeZone = D
   }, [rows, filter, query])
 
   return (
-    <section className="mt-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <Plug size={16} className="text-un1t-subtle" />
-        <h2 className="text-sm font-semibold">Detected heart-rate devices</h2>
-        <span className="ml-auto text-xs text-un1t-subtle">{filtered.length} shown</span>
+    <section>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg font-semibold text-un1t-text green:font-bold">Detected heart-rate devices</h2>
+        <span className="text-sm tabular-nums text-un1t-subtle">{filtered.length} shown</span>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className="mb-4 mt-3 flex flex-wrap items-center gap-2">
         {[['all', 'All'], ['unlinked', 'Unlinked'], ['live', 'Live now']].map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setFilter(key)}
-            className={`rounded-full px-3 py-1 text-xs font-medium ${filter === key ? 'bg-un1t-accent text-white' : 'border border-un1t-border bg-white text-un1t-subtle hover:bg-un1t-surface'}`}
-          >
+          <button key={key} type="button" onClick={() => setFilter(key)} aria-pressed={filter === key} className={chipClasses(filter === key)}>
             {label}
           </button>
         ))}
         <input
           type="search"
           placeholder="Search name or key…"
+          aria-label="Search name or key"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="ml-auto w-44 rounded-md border border-un1t-border bg-white px-3 py-1 text-sm"
+          className={`${INPUT} w-full sm:ml-auto sm:w-56`}
         />
       </div>
 
-      {error && <p className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      {error && <NoteStrip className="mb-4">{error}</NoteStrip>}
 
       {loading && rows.length === 0 ? (
-        <p className="mt-8 text-center text-sm text-un1t-subtle">Loading detections…</p>
+        <Loading label="Loading detections…" />
       ) : filtered.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-dashed border-un1t-border bg-white p-10 text-center">
-          <p className="font-medium">No detections{filter !== 'all' ? ' match this filter' : ' yet'}</p>
-          <p className="mt-1 text-sm text-un1t-subtle">Straps appear here once the bridge sees them broadcasting during a class.</p>
-        </div>
+        // With an error above and nothing read, "none yet" would be a guess.
+        !(error && rows.length === 0) && (
+          <EmptyState
+            title={`No detections${filter !== 'all' || query.trim() ? ' match this filter' : ' yet'}`}
+            description="Straps appear here once the bridge sees them broadcasting during a class."
+          />
+        )
       ) : (
-        <ul className="mt-3 divide-y divide-un1t-border rounded-2xl border border-un1t-border bg-white">
+        <ul className="divide-y divide-un1t-border border-y border-un1t-border">
           {filtered.map((r) => (
             <DetectionRow key={r.id} row={r} locationId={locationId} timeZone={timeZone} onLink={canClaim ? () => setLinking(r) : null} />
           ))}
@@ -132,51 +133,48 @@ function DetectionRow({ row, locationId, timeZone, onLink }) {
       try {
         const res = await fetch(`/api/live/${locationId}/detection-visits?detection_id=${row.id}`, { cache: 'no-store' })
         const json = await res.json()
-        setVisits(json.ok ? (json.visits || []) : [])
-      } catch { setVisits([]) }
+        setVisits(json.ok ? (json.visits || []) : 'failed')
+      } catch { setVisits('failed') }
     }
   }
 
   return (
-    <li className="px-4 py-3">
-      <div className="flex items-center gap-3">
-        <button type="button" onClick={toggle} className="text-un1t-subtle hover:text-un1t-text" title="Show visit history">
-          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-        </button>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="truncate text-sm font-medium">{row.last_name || 'Heart-rate strap'}</span>
-            <span className="shrink-0 rounded-full bg-un1t-border px-1.5 py-0.5 text-[10px] font-semibold uppercase text-un1t-subtle">
-              {row.protocol === 'ant' ? 'ANT+' : 'BLE'}
-            </span>
-            {row.live_now && <span className="shrink-0 rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">live</span>}
+    <li className="py-3 text-sm">
+      <div className="flex items-start gap-2">
+        <Button variant="ghost" size="icon" icon={open ? ChevronDown : ChevronRight} className="-ml-2 h-11 w-11 shrink-0" onClick={toggle} title="Show visit history" aria-label={`Visit history for ${row.last_name || row.device_key}`} aria-expanded={open} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="break-words text-base font-semibold text-un1t-text">{row.last_name || 'Heart-rate strap'}</span>
+              <Tag>{row.protocol === 'ant' ? 'ANT+' : 'BLE'}</Tag>
+              {row.live_now && <Tag tone="mint">Live now</Tag>}
+            </p>
+            <p className="break-all text-un1t-subtle">{row.device_key}</p>
           </div>
-          <p className="truncate font-mono text-xs text-un1t-subtle">{row.device_key}</p>
+          <div className="text-un1t-subtle sm:text-right">
+            {row.linked_contact && <p className="font-medium text-un1t-text">Linked to {row.linked_contact.name}</p>}
+            <p className="tabular-nums">
+              {row.visit_count} visit{row.visit_count === 1 ? '' : 's'} · {row.last_bpm != null ? `${row.last_bpm} bpm · ` : ''}{formatSince(row.last_seen_at)}
+            </p>
+          </div>
         </div>
-        <div className="text-right">
-          {row.linked_contact ? (
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700"><Check size={12} /> {row.linked_contact.name}</span>
-          ) : onLink && (
-            <button type="button" onClick={onLink} className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-indigo-500">
-              <Link2 size={12} /> Claim
-            </button>
-          )}
-          <p className="mt-0.5 text-[11px] text-un1t-subtle">
-            {row.visit_count} visit{row.visit_count === 1 ? '' : 's'} · {row.last_bpm != null ? `${row.last_bpm} bpm · ` : ''}{formatSince(row.last_seen_at)}
-          </p>
-        </div>
+        {!row.linked_contact && onLink && (
+          <Button variant="secondary" className="h-11 shrink-0" onClick={onLink}>Claim</Button>
+        )}
       </div>
 
       {open && (
-        <div className="mt-2 pl-7">
+        <div className="mt-1 pl-11 text-un1t-subtle">
           {visits == null ? (
-            <p className="text-xs text-un1t-subtle">Loading…</p>
+            <p>Loading…</p>
+          ) : visits === 'failed' ? (
+            <p>Could not load the visits. Reload the page to try again.</p>
           ) : visits.length === 0 ? (
-            <p className="text-xs text-un1t-subtle">No recorded visits.</p>
+            <p>No recorded visits.</p>
           ) : (
             <ul className="space-y-1">
               {visits.map((v) => (
-                <li key={v.id} className="text-xs text-un1t-subtle">
+                <li key={v.id}>
                   {visitTimeLabel(v.started_at, timeZone)}{v.class_name ? ` · ${v.class_name}` : ''}
                   {v.peak_bpm != null ? ` · peak ${v.peak_bpm} bpm` : ''}
                 </li>
@@ -197,6 +195,7 @@ function ClaimModal({ row, locationId, onClose, onDone }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
   const [className, setClassName] = useState(null)
+  const [failed, setFailed] = useState(false)
   const [deviceType, setDeviceType] = useState('chest_strap')
   const [busyId, setBusyId] = useState(null)
   const [error, setError] = useState(null)
@@ -210,8 +209,9 @@ function ClaimModal({ row, locationId, onClose, onDone }) {
         if (!cancelled) {
           setResults(json.ok ? (json.contacts || []) : [])
           setClassName(json.ok ? (json.class_name || null) : null)
+          setFailed(!json.ok)
         }
-      } catch { if (!cancelled) setResults([]) }
+      } catch { if (!cancelled) { setResults([]); setFailed(true) } }
     }, 250)
     return () => { cancelled = true; clearTimeout(t) }
   }, [query, locationId])
@@ -249,7 +249,7 @@ function ClaimModal({ row, locationId, onClose, onDone }) {
           type="button"
           disabled={!!busyId}
           onClick={() => claim(c.id)}
-          className={`block w-full px-3 py-2 text-left text-sm hover:bg-un1t-surface disabled:opacity-50 ${busyId === c.id ? 'bg-indigo-50 font-medium' : ''}`}
+          className={`block min-h-[44px] w-full px-3 py-2 text-left text-sm text-un1t-text hover:bg-un1t-surface disabled:opacity-50 ${busyId === c.id ? 'bg-un1t-surface font-medium' : ''}`}
         >
           {busyId === c.id ? `Claiming for ${c.name}…` : c.name}
         </button>
@@ -258,64 +258,52 @@ function ClaimModal({ row, locationId, onClose, onDone }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
-      <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <h2 className="text-lg font-semibold">Claim strap for member</h2>
-        <p className="mt-1 font-mono text-sm text-un1t-subtle">{row.device_key}</p>
+    <Modal open onClose={onClose} title="Claim strap for member" footer={<Button variant="secondary" className="max-md:h-11" onClick={onClose}>Cancel</Button>}>
+      <p className="break-all text-sm text-un1t-subtle">{row.device_key}</p>
+      <p className="mt-2 text-sm text-un1t-text">
+        Tapping a member registers this strap to their profile: today&apos;s class is credited to them and every future class goes to them by itself. For a one-off lent strap, use &quot;Pair&quot; on the Live board instead.
+      </p>
 
-        <input
-          type="search"
-          autoFocus
-          placeholder="Search members…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="mt-3 w-full rounded-md border border-un1t-border bg-white px-3 py-2 text-sm"
-        />
-        <ul className="mt-2 max-h-56 overflow-auto rounded-md border border-un1t-border">
-          {results.length === 0 ? (
-            <li className="p-3 text-center text-xs text-un1t-subtle">No matches</li>
-          ) : (
-            <>
-              {rosterResults.length > 0 && (
-                <li className="bg-un1t-surface px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-un1t-subtle">
-                  In this class{className ? ` · ${className}` : ''}
-                </li>
-              )}
-              {rosterResults.map(candidateButton)}
-              {rosterResults.length > 0 && otherResults.length > 0 && (
-                <li className="bg-un1t-surface px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-un1t-subtle">
-                  All members
-                </li>
-              )}
-              {otherResults.map(candidateButton)}
-            </>
-          )}
-        </ul>
-
-        <div className="mt-3 flex items-center gap-2 text-xs">
-          <span className="text-un1t-subtle">Device type:</span>
-          {[['chest_strap', 'Chest strap'], ['watch', 'Watch']].map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setDeviceType(key)}
-              className={`rounded-full px-2 py-0.5 ${deviceType === key ? 'bg-un1t-accent text-white' : 'border border-un1t-border text-un1t-subtle'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
-
-        <div className="mt-4 flex items-center justify-end">
-          <button type="button" onClick={onClose} className="text-sm font-medium text-un1t-subtle hover:text-un1t-text">Cancel</button>
-        </div>
-        <p className="mt-2 text-[11px] text-un1t-subtle">
-          Tapping a member registers this strap to their profile: today&apos;s class is credited to them and every future class auto-routes. For a one-off lent strap, use &quot;Pair&quot; on the Live tab instead.
-        </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-un1t-subtle">Device type:</span>
+        {[['chest_strap', 'Chest strap'], ['watch', 'Watch']].map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setDeviceType(key)} aria-pressed={deviceType === key} className={chipClasses(deviceType === key)}>
+            {label}
+          </button>
+        ))}
       </div>
-    </div>
+
+      <input
+        type="search"
+        autoFocus
+        placeholder="Search members…"
+        aria-label="Search members"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        className={`${INPUT} mt-3 w-full`}
+      />
+      {error && <NoteStrip className="mt-3">{error}</NoteStrip>}
+      <ul className="mt-2 max-h-72 divide-y divide-un1t-border overflow-auto border-y border-un1t-border">
+        {results.length === 0 ? (
+          <li className="py-3 text-sm text-un1t-subtle">{failed ? 'Could not search. Type again to retry.' : 'No matches'}</li>
+        ) : (
+          <>
+            {rosterResults.length > 0 && (
+              <li className="bg-un1t-surface px-3 py-1.5 text-sm font-semibold text-un1t-subtle">
+                In this class{className ? ` · ${className}` : ''}
+              </li>
+            )}
+            {rosterResults.map(candidateButton)}
+            {rosterResults.length > 0 && otherResults.length > 0 && (
+              <li className="bg-un1t-surface px-3 py-1.5 text-sm font-semibold text-un1t-subtle">
+                All members
+              </li>
+            )}
+            {otherResults.map(candidateButton)}
+          </>
+        )}
+      </ul>
+    </Modal>
   )
 }
 

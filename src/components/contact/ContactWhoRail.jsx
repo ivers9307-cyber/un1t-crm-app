@@ -5,6 +5,7 @@
 // Overview / Admin tabs.
 
 import { Mail, Phone } from 'lucide-react'
+import { Card, Tag } from '@/components/ui'
 import LinkedAccountsCard from '@/components/LinkedAccountsCard'
 import ContactMarketingPreferencesCard from '@/components/ContactMarketingPreferencesCard'
 import GlofoxProfileCard from './GlofoxProfileCard'
@@ -15,15 +16,7 @@ import ChangePrimaryStudio from './ChangePrimaryStudio'
 import StudioConsentCard from './StudioConsentCard'
 import { visitOriginLabel } from '@/lib/visit-origin'
 import { zoneForStudio } from '@/lib/record-time'
-
-function InfoRow({ label, value }) {
-  return (
-    <div className="flex justify-between text-sm">
-      <span className="text-un1t-subtle">{label}</span>
-      <span className="font-medium">{value ?? '—'}</span>
-    </div>
-  )
-}
+import { Fact } from './profile-ui'
 
 // CONTACTDATES.1 — `zones` (location id → zone, the page's one batched read),
 // `timezone` (the contact's home studio zone) and `viewerZone` (the viewer's
@@ -46,44 +39,41 @@ export default function ContactWhoRail({ contact, person, identityEmails, identi
       {/* CARDLENS.3 — one Person card: emails + phones (deduped across the
           group when linked), then the CRM-native rows the header does not
           already carry (source and created date live in the header line). */}
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-1">Person</h3>
-        <div className="space-y-1.5">
+      <Card title="Person">
+        <div className="space-y-2">
           {identityEmails.length === 0 && identityPhones.length === 0 && (
-            <p className="text-sm text-un1t-muted">No contact details</p>
+            <p className="text-sm text-un1t-subtle">No contact details</p>
           )}
           {identityEmails.map((e) => (
             <div key={`em-${e.value}`} className="flex items-center gap-2 text-sm text-un1t-text">
-              <Mail size={14} className="text-un1t-subtle shrink-0" />
-              <span className="truncate">{e.value}</span>
+              <Mail size={14} aria-hidden="true" className="shrink-0 text-un1t-subtle" />
+              <span className="min-w-0 truncate" title={e.value}>{e.value}</span>
               {e.contactable === false && (
-                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-red-500/10 text-red-700">
-                  Not contactable
-                </span>
+                <Tag tone="rose" className="shrink-0">Not contactable</Tag>
               )}
             </div>
           ))}
           {identityPhones.map((p) => (
             <div key={`ph-${p.value}`} className="flex items-center gap-2 text-sm text-un1t-text">
-              <Phone size={14} className="text-un1t-subtle shrink-0" />
+              <Phone size={14} aria-hidden="true" className="shrink-0 text-un1t-subtle" />
               <span className="truncate">{p.value}</span>
             </div>
           ))}
         </div>
-        <div className="pt-2 border-t border-un1t-border space-y-1.5">
+        <div className="mt-3 space-y-1.5 border-t border-un1t-border pt-3">
           {/* VISIT-ORIGIN.1 — only when something is known; no "unknown" row. */}
-          {visitOriginLabel(contact) && <InfoRow label="Came via" value={visitOriginLabel(contact)} />}
-          <InfoRow label="Label" value={contact.label || '—'} />
+          {visitOriginLabel(contact) && <Fact label="Came via" value={visitOriginLabel(contact)} />}
+          <Fact label="Label" value={contact.label || '—'} />
         </div>
-      </div>
+      </Card>
 
       {multi ? (
         <>
           {canRehome && contact?.id && contactStudios.some((r) => r?.location_id && r.location_id !== contact.location_id
             && r.location?.active !== false && r.location?.is_host_anchor !== true) && (
-            <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
+            <Card>
               <ChangePrimaryStudio contactId={contact.id} currentLocationId={contact.location_id} studios={contactStudios} />
-            </div>
+            </Card>
           )}
           {shown.map((m) => (
             <StudioMembershipCard

@@ -23,8 +23,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('./revolut', () => ({ createOrder: vi.fn(), getOrder: vi.fn() }))
+vi.mock('./stripe-processing-fee', () => ({ recordStripeProcessingFee: vi.fn(async () => null) }))
 
 import { markRacePaymentStatus } from './race-payments'
+import { recordStripeProcessingFee } from './stripe-processing-fee'
 
 // A DB mock that captures all .update() calls on every table and supports
 // chained .eq() calls (including the two-level .eq().eq() on race_registrations).
@@ -280,3 +282,26 @@ describe('markRacePaymentStatus — the status write is a compare-and-set (EVENT
   })
 })
 
+
+// HOSTEARN.1 — Stripe's processing fee is asked for once, when a Stripe payment
+// completes, and for nothing else.
+describe('markRacePaymentStatus — processing fee', () => {
+  const stripePayment = (over = {}) => ({
+    id: 'p-1', status: 'pending', race_registration_id: null, amount_cents: 4700, contact_id: null,
+    payment_provider: 'stripe_connect', payment_provider_ref: 'cs_1', connected_account_id: 'acct_host', currency: 'EUR', ...over,
+  })
+
+  it('records the fee when a Stripe Connect payment completes', async () => {
+    const db = makeCapturingDb()
+    await markRacePaymentStatus({ db, payment: stripePayment(), revolutState: 'completed', revolutAmount: 4700 })
+    expect(recordStripeProcessingFee).toHaveBeenCalledTimes(1)
+    expect(recordStripeProcessingFee).toHaveBeenCalledWith(db, expect.objectContaining({ id: 'p-1', status: 'completed', payment_provider_ref: 'cs_1', connected_account_id: 'acct_host' }))
+  })
+
+  it('does not ask for a Revolut payment, a failed one, or one already completed', async () => {
+    await markRacePaymentStatus({ db: makeCapturingDb(), payment: stripePayment({ payment_provider: 'revolut' }), revolutState: 'completed', revolutAmount: 4700 })
+    await markRacePaymentStatus({ db: makeCapturingDb(), payment: stripePayment(), revolutState: 'failed', revolutAmount: null })
+    await markRacePaymentStatus({ db: makeCapturingDb(), payment: stripePayment({ status: 'completed' }), revolutState: 'completed', revolutAmount: 4700 })
+    expect(recordStripeProcessingFee).not.toHaveBeenCalled()
+  })
+})

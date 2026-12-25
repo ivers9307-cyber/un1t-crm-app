@@ -20,8 +20,10 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import MoveEntryDialog, { NOT_EMAILED_MESSAGE } from '@/components/MoveEntryDialog'
 import HostRefundDialog from '@/components/host/HostRefundDialog'
+import HostAddAttendeeDialog from '@/components/host/HostAddAttendeeDialog'
 import AnswerList from '@/components/AnswerList'
-import { HOST_HINT, HOST_NOTICE, HOST_NOTICE_TONE, HOST_TD, HOST_TH, HOST_TR } from '@/components/host/host-ui'
+import { matchesAttendeeQuery, hostEntryFields } from '@/lib/attendee-search'
+import { HOST_BTN_PRIMARY, HOST_HINT, HOST_INPUT, HOST_NOTICE, HOST_NOTICE_TONE, HOST_TD, HOST_TH, HOST_TR } from '@/components/host/host-ui'
 
 const STATUS_LABEL = { confirmed: 'Confirmed', pending_payment: 'Awaiting payment', cancelled: 'Cancelled', no_show: 'No-show' }
 const th = HOST_TH
@@ -34,15 +36,23 @@ function fmtDate(d) {
   try { return new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('en-IE', { day: 'numeric', month: 'short' }) } catch { return d }
 }
 
-export default function HostAttendeeTable({ entries, movedOut }) {
+// HOSTTOOLS.1 — `addAttendee` ({ eventId, waves, sizes }) switches on the "Add
+// attendee" button; the page leaves it out under admin view-as (the route
+// refuses it). The search box filters the rows this component already holds
+// (the page reads the whole event), by name, email or team name.
+export default function HostAttendeeTable({ entries, movedOut, addAttendee = null }) {
   const [moving, setMoving] = useState(null) // the entry being moved
+  const [query, setQuery] = useState('')
+  const [adding, setAdding] = useState(false)
   const [notice, setNotice] = useState(null)
   // REFUNDCANCEL.2 — the entry being refunded. An entry carries `refundables`
   // (its payments with something left to refund) only when it has any.
   const [refunding, setRefunding] = useState(null)
   const router = useRouter()
-  const rows = Array.isArray(entries) ? entries : []
+  const all = Array.isArray(entries) ? entries : []
+  const rows = all.filter((e) => matchesAttendeeQuery(hostEntryFields(e), query))
   const out = Array.isArray(movedOut) ? movedOut : []
+  const searching = query.trim() !== ''
 
   return (
     <section className="mt-8">
@@ -52,9 +62,36 @@ export default function HostAttendeeTable({ entries, movedOut }) {
           <button type="button" onClick={() => setNotice(null)} className="text-host-warn hover:opacity-80" aria-label="Dismiss notice">×</button>
         </div>
       )}
-      {rows.length === 0 ? (
+      {(all.length > 0 || addAttendee) && (
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+          {all.length > 0 && (
+            <div className="min-w-0 flex-1">
+              <label htmlFor="host-attendee-search" className="sr-only">Find an attendee</label>
+              <input
+                id="host-attendee-search"
+                type="search"
+                inputMode="search"
+                autoComplete="off"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Find by name, email or team"
+                className={HOST_INPUT}
+              />
+            </div>
+          )}
+          {addAttendee && (
+            <button type="button" onClick={() => { setNotice(null); setAdding(true) }} className={`${HOST_BTN_PRIMARY} shrink-0`}>Add attendee</button>
+          )}
+        </div>
+      )}
+      {searching && (
+        <p role="status" className={`mb-2 ${HOST_HINT}`}>
+          {rows.length === 0 ? 'Nobody on this event matches.' : `${rows.length} of ${all.length} ${all.length === 1 ? 'entry' : 'entries'}`}
+        </p>
+      )}
+      {all.length === 0 ? (
         <p className={HOST_HINT}>No attendees yet.</p>
-      ) : (
+      ) : rows.length === 0 ? null : (
         <div className="overflow-x-auto rounded-xl border border-host-border bg-host-panel">
           <table className="w-full text-sm whitespace-nowrap">
             <thead>
@@ -145,6 +182,15 @@ export default function HostAttendeeTable({ entries, movedOut }) {
             onMoved={() => { setMoving(null); router.refresh() }}
           />
         </div>
+      )}
+      {adding && addAttendee && (
+        <HostAddAttendeeDialog
+          eventId={addAttendee.eventId}
+          waves={addAttendee.waves}
+          sizes={addAttendee.sizes}
+          onClose={() => setAdding(false)}
+          onAdded={() => { setAdding(false); setQuery(''); router.refresh() }}
+        />
       )}
       {refunding && (
         <HostRefundDialog

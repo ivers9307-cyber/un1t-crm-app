@@ -4,14 +4,16 @@
 // on first call) and returns a hosted-onboarding Account Link URL. The operator
 // UI redirects the browser to that URL — Account Links MUST be presented inside
 // an authenticated session (Stripe's rule), which a Manager+ operator page is.
-// (EVENTS-HOST.2)
+// (EVENTS-HOST.2) The account is made through ensureHostConnectedAccount
+// (HOSTSETUP.1), the same rule the host's own portal and the token page use.
 
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/with-auth'
 import { logError } from '@/lib/log'
 import { getAppUrl } from '@/lib/app-url'
 import { loadHostForOrg } from '@/lib/hosts'
-import { createConnectedAccount, createOnboardingLink } from '@/lib/payments/stripe-connect'
+import { createOnboardingLink } from '@/lib/payments/stripe-connect'
+import { ensureHostConnectedAccount } from '@/lib/host-stripe-setup'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -39,18 +41,8 @@ export const POST = withAuth({ permission: null, location: false }, async ({ use
   }
 
   try {
-    let accountId = host.stripe_connected_account_id
-    if (!accountId) {
-      accountId = await createConnectedAccount({ name: host.name, email: host.email, hostId: host.id })
-      const { error: upErr } = await db
-        .from('event_hosts')
-        .update({ stripe_connected_account_id: accountId })
-        .eq('id', host.id)
-      if (upErr) {
-        logError('host-stripe-connect', 'saving the connected account failed', { hostId: host.id, err: upErr })
-        return NextResponse.json({ success: false, error: 'Could not save the Stripe account. Try again.' }, { status: 500 })
-      }
-    }
+    // HOSTSETUP.1: one account per host, whoever presses and however often.
+    const accountId = await ensureHostConnectedAccount(db, host)
     const base = getAppUrl()
     const url = await createOnboardingLink({
       accountId,

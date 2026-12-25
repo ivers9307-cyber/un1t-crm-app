@@ -20,7 +20,7 @@
 // this file is the fetch, the 30s tick, and the markup.
 
 import { useEffect, useMemo, useState } from 'react'
-import { Clock } from 'lucide-react'
+import NoteStrip from '@/components/NoteStrip'
 import { evaluateSendTime } from '@/lib/send-quiet-hours'
 import { DEFAULT_TZ } from '@shared/zoned-time'
 
@@ -108,30 +108,22 @@ export default function SendQuietHoursNotice({ locationId, at = null, onSuggest,
   if (!loaded || !verdict.quiet) return null
 
   return (
-    <div
-      role="status"
-      className={`rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 flex items-start gap-2 ${className}`}
-    >
-      <Clock size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
-      <div className="min-w-0">
-        <p>
-          This lands at {verdict.whenLabel}, inside quiet hours for this location ({verdict.windowLabel}).
-        </p>
-        {onSuggest ? (
-          <button
-            type="button"
-            onClick={() => onSuggest(verdict.nextSlotIso)}
-            className="mt-1 underline underline-offset-2 font-medium hover:no-underline"
-          >
-            Set the send time to {verdict.nextSlotLabel} instead
-          </button>
-        ) : (
-          <p className="mt-1">The next slot outside quiet hours is {verdict.nextSlotLabel}.</p>
-        )}
-        <p className="text-[11px] text-amber-700/80 mt-1">
-          Nothing is blocked. This is a heads-up, not a gate.
-        </p>
-      </div>
-    </div>
+    <NoteStrip tone="apricot" className={className}>
+      <p>
+        This lands at {verdict.whenLabel}, inside quiet hours for this location ({verdict.windowLabel}).
+      </p>
+      {onSuggest ? (
+        <button
+          type="button"
+          onClick={() => onSuggest(verdict.nextSlotIso)}
+          className="mt-1 text-left font-medium underline underline-offset-2 hover:no-underline max-md:min-h-[44px]"
+        >
+          Set the send time to {verdict.nextSlotLabel} instead
+        </button>
+      ) : (
+        <p className="mt-1">The next slot outside quiet hours is {verdict.nextSlotLabel}.</p>
+      )}
+      <p className="mt-1">Nothing is blocked. This is a heads-up, not a gate.</p>
+    </NoteStrip>
   )
 }

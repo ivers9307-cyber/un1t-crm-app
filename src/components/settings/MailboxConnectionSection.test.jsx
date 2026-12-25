@@ -23,7 +23,7 @@
 //     getting it right.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react'
 import MailboxConnectionSection, { PROVIDER_PRESETS, connectionStatus, providerNote } from './MailboxConnectionSection'
 
 const LOC = 'a0000000-0000-0000-0000-000000000001'
@@ -142,7 +142,7 @@ describe('connectionStatus — the three states must be distinguishable', () => 
     expect(s.detail).toMatch(/could not be read/i)
   })
 
-  it('uses the light-theme chip recipe on every state', () => {
+  it('has a tag tone on every state', () => {
     const states = [
       connectionStatus({ ingress: 'postmark', connection: null, folders: [] }),
       connectionStatus({ ingress: 'imap', connection: CONNECTION, folders: [okInbox] }),
@@ -151,7 +151,7 @@ describe('connectionStatus — the three states must be distinguishable', () => 
       connectionStatus({ ingress: 'postmark', connection: null, folders: [], reachability: { state: 'unreachable' } }),
       connectionStatus({ ingress: 'postmark', connection: null, folders: [], reachability: { state: 'indirect' } }),
     ]
-    for (const s of states) expect(s.chip).toMatch(/^bg-[a-z]+-500\/10 text-[a-z]+-700$/)
+    for (const s of states) expect(s.chip).toMatch(/^(mint|apricot|rose|neutral)$/)
   })
 
   // MAILBOX-UNREACHABLE.1 — the 'Not connected' detail line used to assert
@@ -473,29 +473,29 @@ describe('rendering — connected', () => {
   })
 
   it('confirms before disconnecting, and does nothing if the operator backs out', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<MailboxConnectionSection locationId={LOC} mailbox={connectedMailbox} />)
     fireEvent.click(screen.getByRole('button', { name: /mailbox connection/i }))
     await waitFor(() => expect(screen.getByRole('button', { name: /disconnect/i })).toBeTruthy())
 
     fireEvent.click(screen.getByRole('button', { name: /disconnect/i }))
-    await waitFor(() => expect(confirmSpy).toHaveBeenCalled())
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.textContent).toMatch(/Stop pulling mail into/)
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })) })
     expect(global.fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
-    confirmSpy.mockRestore()
   })
 
   it('disconnects and tells the operator the password is gone', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const onChanged = vi.fn()
     render(<MailboxConnectionSection locationId={LOC} mailbox={connectedMailbox} onChanged={onChanged} />)
     fireEvent.click(screen.getByRole('button', { name: /mailbox connection/i }))
     await waitFor(() => expect(screen.getByRole('button', { name: /disconnect/i })).toBeTruthy())
 
     fireEvent.click(screen.getByRole('button', { name: /disconnect/i }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: /disconnect/i }))
     await waitFor(() => expect(screen.getByText(/stored password has been deleted/i)).toBeTruthy())
     // The card reloads so the chip on the account row stops saying Connected.
     expect(onChanged).toHaveBeenCalled()
-    confirmSpy.mockRestore()
   })
 })
 

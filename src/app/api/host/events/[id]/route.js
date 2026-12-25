@@ -15,6 +15,7 @@ import { getCurrentHost } from '@/lib/host-auth'
 import { createServerClient } from '@/lib/supabase'
 import { HostEventSchema, studioUseGrew, studioHoursGrowth, studioChangesFromInput } from '@/lib/host-events'
 import { eventSlug, uniqueEventSlug, shouldRederiveSlug } from '@/lib/event-slug'
+import { publishChecks, publishBlockedBody, saveMakesChargeable } from '@/lib/event-publish-checks'
 import { resolveHostOrgBrand } from '@/lib/host-org-brand'
 import { syncEventSessions, judgeSessions, sessionsFromWaves } from '@/lib/event-sessions'
 import { hostOwnsSeries } from '@/lib/event-series'
@@ -30,7 +31,7 @@ export const dynamic = 'force-dynamic'
 async function loadOwn(db, session, id) {
   const { data } = await db
     .from('race_events')
-    .select('id, host_id, location_id, status, kind, name, slug, description, race_date, registration_opens_at, registration_closes_at, allowed_team_sizes, non_member_fee_cents, hero_image_url, accent_hex, venue_name, venue_address, venue_location_id, confirmation_email_subject, confirmation_email_intro, reminder_email_subject, reminder_email_intro, rating_email_subject, rating_email_intro, series_id, pricing_tiers, registration_questions, duration_minutes, race_waves ( id, start_time, capacity, label, display_order )')
+    .select('id, host_id, location_id, status, kind, name, slug, description, race_date, registration_opens_at, registration_closes_at, allowed_team_sizes, non_member_fee_cents, hero_image_url, accent_hex, venue_name, venue_address, venue_location_id, confirmation_email_subject, confirmation_email_intro, reminder_email_subject, reminder_email_intro, rating_email_subject, rating_email_intro, series_id, pricing_tiers, registration_questions, duration_minutes, phone_required, submitted_at, reviewed_at, active, member_pricing_enabled, member_fee_cents, charity_enabled, charity, race_waves ( id, start_time, capacity, label, display_order ), locations:location_id ( is_host_anchor )')
     .eq('id', id)
     .maybeSingle()
   if (!data || data.host_id !== session.host.id) return null
@@ -45,7 +46,13 @@ export async function GET(_request, props) {
   const event = await loadOwn(db, session, params.id)
   if (!event) return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 })
   // HOSTSERIES.1 — the form reads sessions (HH:MM), not raw waves.
-  const { race_waves: waves, location_id: _locationId, ...rest } = event
+  // SLUGFREEZE.1 — the three facts the slug rule reads stay server-side.
+  const {
+    race_waves: waves, location_id: _locationId, submitted_at: _submittedAt, reviewed_at: _reviewedAt, locations: _location,
+    // PUBLISHCHECK.1 — read for the Stripe check below; never the form's.
+    active: _active, member_pricing_enabled: _memberPricing, member_fee_cents: _memberFee, charity_enabled: _charityOn, charity: _charity,
+    ...rest
+  } = event
   return NextResponse.json({ success: true, data: { ...rest, sessions: sessionsFromWaves(waves) } })
 }
 
@@ -95,6 +102,16 @@ export async function PUT(request, props) {
     venuePatch = { venue_location_id: venue.venueLocationId }
   }
 
+  // PUBLISHCHECK.1 — an event ON SALE that this save turns from charging
+  // nothing into charging something needs a host who can take a card payment:
+  // the Stripe part of the publish checks, before anything is written. An
+  // event left paid as it was (or off sale) is not judged.
+  const after = { ...current, non_member_fee_cents: input.ticket_price_cents, pricing_tiers: input.pricing_tiers ?? null }
+  if (saveMakesChargeable(current, after)) {
+    const { blockers } = publishChecks(after, { host: session.host, audience: 'host', only: 'stripe' })
+    if (blockers.length > 0) return NextResponse.json(publishBlockedBody(blockers), { status: 409 })
+  }
+
   // HOSTSERIES.1 — judge the session change BEFORE the event row is written:
   // a refused swap or removal must not leave the event row half-edited.
   const judged = await judgeSessions(db, { eventId: current.id, sessions: input.sessions, currentWaves: current.race_waves || [] })
@@ -103,9 +120,10 @@ export async function PUT(request, props) {
     return NextResponse.json({ success: false, error: judged.error, message: judged.message, session_time: judged.session_time ?? null }, { status })
   }
 
-  // EVENT-SLUG.1 — a draft's URL follows its venue/date/time; once
-  // published the slug is frozen (the link may be out).
-  const slugPatch = shouldRederiveSlug(current.status)
+  // EVENT-SLUG.1 / SLUGFREEZE.1 — the URL follows the venue, date and time
+  // only until the event is FIRST published. After that it is frozen for
+  // good: an event taken off sale is a 'draft' again, and its link is out.
+  const slugPatch = shouldRederiveSlug(current)
     ? { slug: await uniqueEventSlug(db, eventSlug({ place: input.venue_name, date: input.race_date, time: input.sessions[0].start_time, name: input.name }), { excludeId: current.id }) }
     : {}
 
@@ -134,6 +152,9 @@ export async function PUT(request, props) {
     rating_email_subject: input.rating_email_subject ?? null,
     rating_email_intro: input.rating_email_intro ?? null,
     ...('series_id' in input ? { series_id: input.series_id ?? null } : {}),
+    // EVENTFORM.1 (mig 920) — only when the body states it: a form loaded
+    // before the switch existed must not change the event's setting.
+    ...(typeof input.phone_required === 'boolean' ? { phone_required: input.phone_required } : {}),
   }).eq('id', current.id)
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
 

@@ -1,133 +1,107 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef } from 'react'
 // `Image` is renamed to ImageIcon so eslint-plugin-jsx-a11y doesn't
 // confuse it with an HTML <img> element and demand an alt prop.
-import { Image as ImageIcon, Upload, Trash2, Check } from 'lucide-react'
+import { Image as ImageIcon } from 'lucide-react'
+import { Button } from '@/components/ui'
+import NoteStrip from './NoteStrip'
+import { HINT, ON_CARD, TextField } from './staff-form/parts'
+import { SaveRow, SettingSection } from './location-settings/parts'
+import { NO_ANSWER, sendSave, useSavedFlash, useStored } from './location-settings/save'
 
 // `locationId` is optional and falls back to the user's active location,
 // but the only mounter today is /settings/locations/[id], which passes the
 // explicit id of the location being edited so a master can upload, e.g.
 // CCF Autos branding while their active location is UN1T Stillorgan. The
-// routes gate on master-or-owner AT THAT location; a refusal surfaces as an
-// alert rather than a button that quietly returns to "Save".
+// routes gate on master-or-owner AT THAT location; a refusal is said on
+// the page rather than a button that quietly returns to "Save".
 export default function BrandingSettings({ user, locationId: propLocationId }) {
   const [settings, setSettings] = useState(null)
-  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(null) // 'logo' | 'favicon' | null
   const [companyName, setCompanyName] = useState('')
-  const [saved, setSaved] = useState(false)
-  const logoInputRef = useRef(null)
-  const faviconInputRef = useRef(null)
+  const [saved, flashSaved] = useSavedFlash()
+  const [nameError, setNameError] = useState(null)
+  const [imageError, setImageError] = useState(null) // null, or { type, text }
 
   const locationId = propLocationId || user.activeLocation?.id
 
-  useEffect(() => {
-    async function load() {
-      const res = await fetch(`/api/settings/branding?location_id=${locationId}`)
-      const data = await res.json()
-      if (data.success && data.data) {
-        setSettings(data.data)
-        setCompanyName(data.data.company_name || '')
-      }
-      setLoading(false)
-    }
-    load()
-  }, [locationId])
+  // Every save here sends the name and both pictures, so nothing can be saved
+  // until all three have been read.
+  const [state, reload, reason] = useStored(`/api/settings/branding?location_id=${locationId}`, (data) => {
+    if (!data) return
+    setSettings(data)
+    setCompanyName(data.company_name || '')
+  })
+
+  /** Saves the whole branding record with `changed` over what is stored. */
+  async function saveBranding(changed, failed) {
+    const { data, error } = await sendSave('/api/settings/branding', {
+      location_id: locationId,
+      company_name: companyName || null,
+      logo_url: settings?.logo_url || null,
+      favicon_url: settings?.favicon_url || null,
+      ...changed,
+    }, { failed })
+    if (!error) setSettings(data)
+    return error
+  }
 
   async function handleUpload(file, type) {
     if (!file) return
     setUploading(type)
+    setImageError(null)
 
     const formData = new FormData()
     formData.append('file', file)
     formData.append('type', type)
     formData.append('location_id', locationId)
 
-    const res = await fetch('/api/settings/branding/upload', {
-      method: 'POST',
-      body: formData,
-    })
-    const data = await res.json()
+    let data
+    try {
+      const res = await fetch('/api/settings/branding/upload', {
+        method: 'POST',
+        body: formData,
+      })
+      data = await res.json()
+    } catch {
+      data = { success: false, error: 'No answer came back, so the picture was not changed. Check your connection and upload it again.' }
+    }
 
     if (data.success) {
       // Update the settings record with the new URL
-      const updateBody = {
-        location_id: locationId,
-        company_name: companyName || null,
-        logo_url: type === 'logo' ? data.url : (settings?.logo_url || null),
-        favicon_url: type === 'favicon' ? data.url : (settings?.favicon_url || null),
-      }
-
-      const saveRes = await fetch('/api/settings/branding', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updateBody),
-      })
-      const saveData = await saveRes.json()
-      if (saveData.success) {
-        setSettings(saveData.data)
+      const error = await saveBranding({ [`${type}_url`]: data.url }, 'The picture was uploaded but could not be saved')
+      if (error) {
+        setImageError({ type, text: error === NO_ANSWER ? 'The picture was uploaded, but no answer came back when saving it. Reload the page to see whether it changed.' : error })
+      } else if (type === 'favicon' && locationId === user.activeLocation?.id) {
         // Only update the live browser favicon when editing the
         // ACTIVE location — otherwise editing CCF Autos branding
         // from a UN1T-active session would clobber the UN1T tab
         // icon until reload.
-        if (type === 'favicon' && locationId === user.activeLocation?.id) {
-          updateBrowserFavicon(data.url)
-        }
+        updateBrowserFavicon(data.url)
       }
     } else {
-      alert(data.error || 'Upload failed')
+      setImageError({ type, text: data.error || 'Upload failed' })
     }
     setUploading(null)
   }
 
   async function handleRemove(type) {
-    const updateBody = {
-      location_id: locationId,
-      company_name: companyName || null,
-      logo_url: type === 'logo' ? null : (settings?.logo_url || null),
-      favicon_url: type === 'favicon' ? null : (settings?.favicon_url || null),
-    }
-
     setSaving(true)
-    const res = await fetch('/api/settings/branding', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updateBody),
-    })
-    const data = await res.json()
-    if (data.success) {
-      setSettings(data.data)
-      if (type === 'favicon' && locationId === user.activeLocation?.id) {
-        updateBrowserFavicon(null)
-      }
-    } else {
-      alert(data.error || 'Remove failed')
-    }
+    setImageError(null)
+    const error = await saveBranding({ [`${type}_url`]: null }, 'Remove failed')
+    if (error) setImageError({ type, text: error === NO_ANSWER ? 'No answer came back, so the picture may or may not be removed. Reload the page to see.' : error })
+    else if (type === 'favicon' && locationId === user.activeLocation?.id) updateBrowserFavicon(null)
     setSaving(false)
   }
 
   async function handleSaveName() {
     setSaving(true)
-    const res = await fetch('/api/settings/branding', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        location_id: locationId,
-        company_name: companyName || null,
-        logo_url: settings?.logo_url || null,
-        favicon_url: settings?.favicon_url || null,
-      }),
-    })
-    const data = await res.json()
-    if (data.success) {
-      setSettings(data.data)
-      setSaved(true)
-      setTimeout(() => setSaved(false), 2000)
-    } else {
-      alert(data.error || 'Save failed')
-    }
+    setNameError(null)
+    const error = await saveBranding({}, 'Save failed')
+    if (error) setNameError(error)
+    else flashSaved()
     setSaving(false)
   }
 
@@ -141,122 +115,82 @@ export default function BrandingSettings({ user, locationId: propLocationId }) {
     link.href = url || '/favicon.ico'
   }
 
-  if (loading) {
-    return <div className="text-sm text-un1t-subtle py-4">Loading branding...</div>
-  }
+  const picture = (type) => ({
+    url: settings?.[`${type}_url`],
+    uploading: uploading === type,
+    busy: saving,
+    error: imageError?.type === type ? imageError.text : null,
+    onPick: (file) => handleUpload(file, type),
+    onRemove: () => handleRemove(type),
+  })
 
   return (
-    <div className="space-y-6">
-      {/* Company Name */}
+    <SettingSection
+      title="Studio branding"
+      hint="Shown in the sidebar, on the login page and on the pages customers of this studio see."
+      state={state} what="this studio’s branding" onRetry={reload} reason={reason}
+    >
+      <TextField
+        id="branding-name" label="Company name" value={companyName} placeholder="Your brand name"
+        onChange={e => setCompanyName(e.target.value)}
+      />
+      <SaveRow label="Save name" error={nameError} saving={saving} saved={saved} onSave={handleSaveName} />
+
+      <PictureRow
+        label="Logo" hint="Transparent PNG or SVG recommended. Displayed in the sidebar and login page." {...picture('logo')}
+        accept="image/png,image/svg+xml,image/webp" frame="w-32"
+      />
+      <PictureRow
+        label="Favicon" hint="Small icon shown in browser tabs. PNG or ICO, ideally 32x32 or 64x64." {...picture('favicon')}
+        accept="image/png,image/x-icon,image/vnd.microsoft.icon,image/webp" frame="w-16"
+      />
+      <p className={HINT}>A picture is changed as soon as you upload or remove it.</p>
+    </SettingSection>
+  )
+}
+
+// Squares behind the picture, so one with a clear background can be seen
+// whether it is light or dark.
+const SQUARES = {
+  backgroundImage: 'repeating-conic-gradient(rgb(var(--un1t-muted)) 0 25%, rgb(var(--un1t-bg)) 0 50%)',
+  backgroundSize: '16px 16px',
+}
+
+function PictureRow({ label, hint, url, accept, frame, uploading, busy, error, onPick, onRemove }) {
+  const input = useRef(null)
+  return (
+    <div className="space-y-3 border-t border-un1t-border pt-4">
       <div>
-        <label className="block text-xs font-medium text-un1t-subtle mb-1.5">Company Name</label>
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={companyName}
-            onChange={e => setCompanyName(e.target.value)}
-            className="flex-1 bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-            placeholder="Your brand name"
-          />
-          <button
-            onClick={handleSaveName}
-            disabled={saving}
-            className="px-4 py-2 bg-un1t-text text-un1t-bg text-xs font-medium rounded-md hover:bg-un1t-accent transition-colors disabled:opacity-50 flex items-center gap-1.5"
-          >
-            {saved ? <><Check size={12} /> Saved</> : saving ? 'Saving...' : 'Save'}
-          </button>
-        </div>
+        <h3 className="text-sm font-medium text-un1t-text green:text-[15px] green:font-semibold">{label}</h3>
+        <p className={`mt-0.5 ${HINT}`}>{hint}</p>
       </div>
-
-      {/* Logo Upload */}
-      <div>
-        <label className="block text-xs font-medium text-un1t-subtle mb-1.5">Logo</label>
-        <p className="text-xs text-un1t-muted mb-3">Transparent PNG or SVG recommended. Displayed in the sidebar and login page.</p>
-
-        <div className="flex items-start gap-4">
-          {/* Preview */}
-          <div className="w-32 h-16 bg-un1t-bg border border-un1t-border rounded-lg flex items-center justify-center overflow-hidden shrink-0"
-               style={{ backgroundImage: 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'16\' height=\'16\' fill=\'none\'%3E%3Crect x=\'0\' y=\'0\' width=\'8\' height=\'8\' fill=\'%23222\'/%3E%3Crect x=\'8\' y=\'8\' width=\'8\' height=\'8\' fill=\'%23222\'/%3E%3C/svg%3E")' }}>
-            {settings?.logo_url ? (
-              <img src={settings.logo_url} alt="Logo" className="max-w-full max-h-full object-contain" />
-            ) : (
-              <ImageIcon size={20} className="text-un1t-muted" />
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <input
-              ref={logoInputRef}
-              type="file"
-              accept="image/png,image/svg+xml,image/webp"
-              className="hidden"
-              onChange={e => handleUpload(e.target.files[0], 'logo')}
-            />
-            <button
-              onClick={() => logoInputRef.current?.click()}
-              disabled={uploading === 'logo'}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-un1t-surface border border-un1t-border rounded-md text-un1t-text hover:bg-un1t-border/50 transition-colors disabled:opacity-50"
-            >
-              <Upload size={12} />
-              {uploading === 'logo' ? 'Uploading...' : 'Upload Logo'}
-            </button>
-            {settings?.logo_url && (
-              <button
-                onClick={() => handleRemove('logo')}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-red-400 hover:text-red-300 transition-colors"
-              >
-                <Trash2 size={12} />
-                Remove
-              </button>
-            )}
-          </div>
+      <div className="flex flex-wrap items-center gap-4">
+        <div
+          className={`grid h-16 shrink-0 place-items-center overflow-hidden rounded-lg border border-un1t-border bg-un1t-bg p-1 ${frame}`}
+          style={url ? SQUARES : undefined}
+        >
+          {url
+            ? <img src={url} alt={label} className="max-h-full max-w-full object-contain" />
+            : <ImageIcon size={20} className="text-un1t-muted" aria-hidden="true" />}
         </div>
+        <input
+          ref={input}
+          type="file"
+          accept={accept}
+          aria-label={`Choose a ${label.toLowerCase()}`}
+          className="hidden"
+          onChange={e => onPick(e.target.files[0])}
+        />
+        <Button type="button" variant="secondary" size="sm" className={ON_CARD} loading={uploading} onClick={() => input.current?.click()}>
+          Upload {label.toLowerCase()}
+        </Button>
+        {url && (
+          <Button type="button" variant="secondary" size="sm" className={ON_CARD} disabled={busy} aria-label={`Remove ${label.toLowerCase()}`} onClick={onRemove}>
+            Remove
+          </Button>
+        )}
       </div>
-
-      {/* Favicon Upload */}
-      <div>
-        <label className="block text-xs font-medium text-un1t-subtle mb-1.5">Favicon</label>
-        <p className="text-xs text-un1t-muted mb-3">Small icon shown in browser tabs. PNG or ICO, ideally 32x32 or 64x64.</p>
-
-        <div className="flex items-start gap-4">
-          {/* Preview */}
-          <div className="w-16 h-16 bg-un1t-bg border border-un1t-border rounded-lg flex items-center justify-center overflow-hidden shrink-0"
-               style={{ backgroundImage: 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'16\' height=\'16\' fill=\'none\'%3E%3Crect x=\'0\' y=\'0\' width=\'8\' height=\'8\' fill=\'%23222\'/%3E%3Crect x=\'8\' y=\'8\' width=\'8\' height=\'8\' fill=\'%23222\'/%3E%3C/svg%3E")' }}>
-            {settings?.favicon_url ? (
-              <img src={settings.favicon_url} alt="Favicon" className="w-8 h-8 object-contain" />
-            ) : (
-              <ImageIcon size={16} className="text-un1t-muted" />
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <input
-              ref={faviconInputRef}
-              type="file"
-              accept="image/png,image/x-icon,image/vnd.microsoft.icon,image/webp"
-              className="hidden"
-              onChange={e => handleUpload(e.target.files[0], 'favicon')}
-            />
-            <button
-              onClick={() => faviconInputRef.current?.click()}
-              disabled={uploading === 'favicon'}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-un1t-surface border border-un1t-border rounded-md text-un1t-text hover:bg-un1t-border/50 transition-colors disabled:opacity-50"
-            >
-              <Upload size={12} />
-              {uploading === 'favicon' ? 'Uploading...' : 'Upload Favicon'}
-            </button>
-            {settings?.favicon_url && (
-              <button
-                onClick={() => handleRemove('favicon')}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-red-400 hover:text-red-300 transition-colors"
-              >
-                <Trash2 size={12} />
-                Remove
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
+      {error && <NoteStrip>{error}</NoteStrip>}
     </div>
   )
 }

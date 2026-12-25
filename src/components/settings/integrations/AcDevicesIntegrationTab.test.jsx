@@ -12,6 +12,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/re
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
 
+import { answerAsk } from '../../answer-ask.test-helper'
 import AcDevicesIntegrationTab from './AcDevicesIntegrationTab.jsx'
 
 const LOC_ID = 'b0000000-0000-4000-8000-00000000000b'
@@ -42,7 +43,7 @@ const bodyOf = (fetchFn, key) => {
   return call ? JSON.parse(call[1].body) : undefined
 }
 
-beforeEach(() => { window.alert = vi.fn(); window.confirm = vi.fn(() => true); window.prompt = vi.fn(() => 'Floor unit') })
+beforeEach(() => { window.alert = vi.fn() })
 afterEach(() => { cleanup(); delete global.fetch })
 
 describe('AcDevicesIntegrationTab — a failed devices read (CHANNELREAD.1)', () => {
@@ -122,6 +123,10 @@ describe('AcDevicesIntegrationTab — the location in the URL (ACDEVLOC.1)', () 
     render(<AcDevicesIntegrationTab location={LOC} canEdit canManage />)
     fireEvent.click(await screen.findByRole('button', { name: /Add Sensibo/ }))
     fireEvent.click(await screen.findByText('Floor'))
+    const name = screen.getByLabelText('CRM label for this device?')
+    expect(name.value).toBe('Floor')
+    fireEvent.change(name, { target: { value: 'Floor unit' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add unit' }))
     await waitFor(() => expect(bodyOf(global.fetch, `POST ${BASE}`)).toEqual({ provider: 'sensibo', provider_device_id: 'pod1', label: 'Floor unit' }))
     await waitFor(() => expect(global.fetch.mock.calls.filter(([, init = {}]) => !init.method).length).toBe(2))
     expect(global.fetch.unexpected).toEqual([])
@@ -164,6 +169,7 @@ describe('AcDevicesIntegrationTab — the location in the URL (ACDEVLOC.1)', () 
     })
     render(<AcDevicesIntegrationTab location={LOC} canEdit canManage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Disable device' }))
+    expect(answerAsk(true)).toBe('Disable "Gym floor"? Staff will lose access. You can re-enable it from this same screen.')
     await waitFor(() => expect(bodyOf(global.fetch, `PATCH ${BASE}/${DEVICE.id}`)).toEqual({ enabled: false }))
   })
 

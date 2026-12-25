@@ -334,3 +334,26 @@ describe('DELETE /api/host/events/[id] keeps a venue hire fee on record (HIREFEE
     expect(await res.json()).toEqual({ success: false, error: 'This event has a venue hire fee on record and cannot be deleted.' })
   })
 })
+
+// EVENTFORM.1 — whether signup requires a phone (race_events.phone_required, mig 920).
+describe('host event: the phone setting', () => {
+  const updated = () => db.queries.find((q) => q.table === 'race_events' && q.action === 'update').payload
+  it('GET reads the column by name and returns it', async () => {
+    row.phone_required = true
+    const res = await GET(new Request('https://crm.test'), props())
+    expect((await res.json()).data.phone_required).toBe(true)
+    const read = db.queries.find((q) => q.table === 'race_events' && q.action === 'select')
+    expect(read.ops.find((o) => o[0] === 'select')[1]).toMatch(/\bphone_required\b/)
+  })
+  it('PUT writes the switch either way', async () => {
+    expect((await put({ ...BODY, phone_required: false })).status).toBe(200)
+    expect(updated().phone_required).toBe(false)
+    db.queries.length = 0
+    expect((await put({ ...BODY, phone_required: true })).status).toBe(200)
+    expect(updated().phone_required).toBe(true)
+  })
+  it('a body that does not state it leaves the stored setting alone', async () => {
+    expect((await put(BODY)).status).toBe(200)
+    expect(updated()).not.toHaveProperty('phone_required')
+  })
+})

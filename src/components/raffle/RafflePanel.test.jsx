@@ -93,4 +93,58 @@ describe('RafflePanel till', () => {
     const body = JSON.parse(calls.find((c) => c.opts?.method === 'POST').opts.body)
     expect(body).toMatchObject({ ticket_price_cents: 400, ticket_options: [{ tickets: 3, price_cents: 1000 }, { tickets: 10, price_cents: 2500 }] })
   })
+
+  // LOOK.4: the two browser pop-ups are dialogs, with the same decision and request.
+  const SALE = { id: 's1', first_ticket: 4, last_ticket: 6, buyer_name: 'Ann Test', buyer_email: 'ann@example.test', payment_method: 'cash', total_cents: 1000, email_status: 'sent', created_at: '2026-12-01T10:00:00Z' }
+  const DRAW = { id: 'd1', prize_name: 'Hamper', ticket_number: 5, buyer_name: 'Ann Test' }
+  async function open(tab, data) {
+    const posts = []
+    vi.stubGlobal('fetch', vi.fn(async (url, opts) => {
+      if (opts?.method === 'POST') posts.push({ url: String(url), body: JSON.parse(opts.body) })
+      return json({ ...STATE, data: { ...STATE.data, can_manage: true, ...data } })
+    }))
+    render(<RafflePanel raceId="e1" />)
+    fireEvent.click(await screen.findByRole('tab', { name: tab }))
+    return posts
+  }
+
+  it('voids a sale only with a reason, and sends it trimmed', async () => {
+    const posts = await open('Sales', { sales: [SALE] })
+    fireEvent.click(screen.getByRole('button', { name: 'Void' }))
+    expect(screen.getByRole('dialog').textContent).toContain('for Ann Test?')
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Void sale' }))
+    expect(screen.getByRole('alert').textContent).toBe('Give a reason first.')
+    expect(posts).toEqual([])
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: ' Paid twice ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Void sale' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(posts).toEqual([{ url: '/api/events/e1/raffle/sales/s1/void', body: { reason: 'Paid twice' } }])
+  })
+
+  it('cancelling a void sends nothing', async () => {
+    const posts = await open('Sales', { sales: [SALE] })
+    fireEvent.click(screen.getByRole('button', { name: 'Void' }))
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Paid twice' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(posts).toEqual([])
+  })
+
+  it.each([['', {}], [' Left early ', { note: 'Left early' }]])('marks a prize not claimed with the note %j', async (typed, body) => {
+    const posts = await open('Draw', { draws: [DRAW] })
+    fireEvent.click(screen.getByRole('button', { name: 'Not claimed' }))
+    if (typed) fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: typed } })
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as not claimed' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(posts).toEqual([{ url: '/api/events/e1/raffle/draws/d1/unclaimed', body }])
+    expect(screen.getByLabelText('Prize').value).toBe('Hamper')
+  })
+
+  it('cancelling "not claimed" sends nothing', async () => {
+    const posts = await open('Draw', { draws: [DRAW] })
+    fireEvent.click(screen.getByRole('button', { name: 'Not claimed' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(posts).toEqual([])
+  })
 })

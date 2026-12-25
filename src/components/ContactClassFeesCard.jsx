@@ -8,7 +8,8 @@
 // clears one. Renders nothing when the member owes nothing here.
 
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card } from '@/components/ui'
+import { Button, Card, Tag } from '@/components/ui'
+import { ROW, TOUCH } from '@/components/contact/profile-ui'
 import { WaiveModal } from '@/components/ClassFeesReview'
 
 const euro = (c) => `€${(Number(c || 0) / 100).toFixed(2)}`
@@ -81,12 +82,12 @@ export default function ContactClassFeesCard({ contactId, locationId, studioName
   // FEES.4 — with nothing owed, the card is just the never-charge switch.
   if (!fees.length) {
     return (
-      <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-un1t-border bg-un1t-surface px-3 py-2 text-sm">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-un1t-border bg-un1t-bg px-4 py-2 text-sm">
         <span className="text-un1t-subtle">{data.exempt ? 'Never charged class fees here' : 'Class fees apply here'}</span>
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => toggleExempt(!data.exempt)}>
+        <Button type="button" variant="ghost" size="sm" className={TOUCH} disabled={busy} onClick={() => toggleExempt(!data.exempt)}>
           {data.exempt ? 'Remove exemption' : 'Never charge'}
         </Button>
-        {msg && <span className="text-xs text-red-700">{msg}</span>}
+        {msg && <span className="text-sm text-un1t-danger">{msg}</span>}
       </div>
     )
   }
@@ -94,32 +95,32 @@ export default function ContactClassFeesCard({ contactId, locationId, studioName
   return (
     <Card
       title={<span>Class fees{studioName ? ` · ${studioName}` : ''}</span>}
-      actions={owed.length > 0 && <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-red-500/10 text-red-700">Outstanding {euro(data.owed_cents)}</span>}
+      actions={owed.length > 0 && <Tag tone="rose">Outstanding {euro(data.owed_cents)}</Tag>}
       className="mt-4"
     >
-      <ul className="space-y-3 text-sm">
+      <ul className="text-sm">
         {fees.map((f) => (
-          <li key={f.id} className="flex items-start justify-between gap-3">
+          <li key={f.id} className={`flex items-start justify-between gap-3 ${ROW}`}>
             <div>
               <div className="text-un1t-text">{f.charge_description}</div>
-              <div className="text-xs text-un1t-subtle">
+              <div className="text-sm text-un1t-subtle">
                 {euro(f.amount_cents)} · {f.status === 'outstanding' ? 'Outstanding' : f.status === 'retry_scheduled' ? 'Retry scheduled' : f.status === 'charging' ? 'Charging' : f.status === 'appealed' ? 'Appealed, on hold' : 'Charged at the next charge time unless waived'}
               </div>
-              {f.failure_message && <div className="text-xs text-red-700">{f.failure_message}</div>}
+              {f.failure_message && <div className="text-sm text-un1t-danger">{f.failure_message}</div>}
             </div>
             {f.status !== 'charging' && (
-              <Button type="button" variant="ghost" size="sm" onClick={() => setWaiving(f)}>Waive</Button>
+              <Button type="button" variant="ghost" size="sm" className={TOUCH} onClick={() => setWaiving(f)}>Waive</Button>
             )}
           </li>
         ))}
       </ul>
       <div className="mt-3">
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => toggleExempt(true)}>Never charge this member</Button>
+        <Button type="button" variant="ghost" size="sm" className={TOUCH} disabled={busy} onClick={() => toggleExempt(true)}>Never charge this member</Button>
       </div>
       {owed.length > 0 && (
-        <div className="mt-4 flex items-center gap-3">
-          <Button type="button" size="sm" disabled={busy} onClick={retry}>{busy ? 'Charging…' : 'Retry charge'}</Button>
-          {msg && <span className="text-xs text-un1t-subtle">{msg}</span>}
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button type="button" size="sm" className={TOUCH} disabled={busy} onClick={retry}>{busy ? 'Charging…' : 'Retry charge'}</Button>
+          {msg && <span className="text-sm text-un1t-subtle">{msg}</span>}
         </div>
       )}
       {waiving && (

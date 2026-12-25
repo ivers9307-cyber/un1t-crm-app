@@ -13,7 +13,7 @@ vi.mock('./SequencePicker', () => ({ default: () => null }))
 const { default: ContactActions } = await import('./ContactActions.jsx')
 
 const render = (props) => renderToStaticMarkup(<ContactActions contactId="c-1" locationId="l-1" {...props} />)
-const has = (html, label) => html.includes(`</svg> ${label}</button>`)
+const has = (html, label) => html.includes(`</svg>${label}</button>`)
 
 describe('ContactActions — each button follows its route (ROLEUI.2)', () => {
   it('all three when every flag is on', () => {

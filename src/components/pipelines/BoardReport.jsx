@@ -1,7 +1,10 @@
 'use client'
 // PIPEBUILD.6-4 — the report card on a board's settings page.
 import { useEffect, useState } from 'react'
-import { Card } from '@/components/ui'
+import { Loading, Tag } from '@/components/ui'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
+import RecordTable from '@/components/requests/RecordTable'
 
 // The report's own currency (EUR when it names none, or one Intl refuses).
 function money(cents, currency) {
@@ -17,12 +20,16 @@ function Broken() {
   return <p className="text-sm text-un1t-subtle">{BROKEN}</p>
 }
 
-function Th({ children, right }) {
-  return <th className={`py-1 pr-3 font-medium text-un1t-subtle ${right ? 'text-right' : 'text-left'}`}>{children}</th>
-}
-function Td({ children, right }) {
-  return <td className={`py-1 pr-3 text-un1t-text ${right ? 'text-right' : 'text-left'}`}>{children}</td>
-}
+const num = (key, header) => ({ key, header, align: 'right', render: (r) => r[key] })
+const FUNNEL = [
+  { key: 'name', header: 'Stage', lead: true, render: (r) => r.name },
+  num('now', 'Now'), num('movedIn7', 'Moved in 7 days'), num('movedIn30', 'Moved in 30 days'),
+]
+const FOLLOWUPS = [
+  num('sent', 'Sent'), num('failed', 'Failed'), num('delivered', 'Delivered'), num('read', 'Read'),
+  num('replied', 'Replied'), num('bookedAfter', 'Class booked within 14 days'),
+]
+const H3 = 'mb-2 text-sm font-semibold text-un1t-text'
 
 export default function BoardReport({ boardId, stages: boardStages = [] }) {
   const [state, setState] = useState({ loading: true, error: null, report: null })
@@ -54,44 +61,37 @@ export default function BoardReport({ boardId, stages: boardStages = [] }) {
   )
 
   let body
-  if (loading) body = <p className="text-sm text-un1t-subtle">Loading…</p>
-  else if (error) body = <p className="text-sm text-red-700" role="alert">{error}</p>
+  if (loading) body = <Loading />
+  else if (error) body = <NoteStrip>{error}</NoteStrip>
   else {
     const { funnel, conversion, revenue, followups, health } = report
     body = (
-      <div className="space-y-5">
+      <div className="space-y-6">
         {Array.isArray(health) && health.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {health.map((h, i) => (
-              <span key={`${h.code}-${h.stageId || i}`} className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700">{h.message}</span>
+              <Tag key={`${h.code}-${h.stageId || i}`} tone="apricot">{h.message}</Tag>
             ))}
           </div>
         )}
 
         <div>
-          <h3 className="mb-1 text-sm font-semibold text-un1t-text">Funnel</h3>
+          <h3 className={H3}>Funnel</h3>
           {!funnel ? <Broken /> : (
             <>
-              <table className="w-full text-sm">
-                <thead><tr><Th>Stage</Th><Th right>Now</Th><Th right>Moved in 7 days</Th><Th right>Moved in 30 days</Th></tr></thead>
-                <tbody>
-                  {funnel.stages.map((s) => (
-                    <tr key={s.id}><Td>{s.name}</Td><Td right>{s.now}</Td><Td right>{s.movedIn7}</Td><Td right>{s.movedIn30}</Td></tr>
-                  ))}
-                </tbody>
-              </table>
-              {funnel.historyNote && <p className="mt-1 text-xs text-un1t-subtle">{funnel.historyNote}</p>}
+              <RecordTable columns={FUNNEL} rows={funnel.stages} rowKey={(r) => r.id} />
+              {funnel.historyNote && <p className="mt-2 text-sm text-un1t-subtle">{funnel.historyNote}</p>}
             </>
           )}
         </div>
 
         <div>
-          <h3 className="mb-1 text-sm font-semibold text-un1t-text">Conversion</h3>
+          <h3 className={H3}>Conversion</h3>
           {!conversion ? <Broken /> : (
-            <dl className="grid grid-cols-3 gap-3 text-sm">
-              <div><dt className="text-un1t-subtle">Entered in 30 days</dt><dd className="text-un1t-text">{conversion.entered30 ?? '—'}</dd></div>
-              <div><dt className="text-un1t-subtle">Converted</dt><dd className="text-un1t-text">{conversion.converted30 ?? '—'}</dd></div>
-              <div><dt className="text-un1t-subtle">Conversion rate</dt><dd className="text-un1t-text">{conversion.rate == null ? '—' : `${Math.round(conversion.rate * 100)}%`}</dd></div>
+            <dl className="grid gap-3 text-sm sm:grid-cols-3">
+              <div><dt className="text-un1t-subtle">Entered in 30 days</dt><dd className="text-lg font-bold tabular-nums text-un1t-text">{conversion.entered30 ?? '—'}</dd></div>
+              <div><dt className="text-un1t-subtle">Converted</dt><dd className="text-lg font-bold tabular-nums text-un1t-text">{conversion.converted30 ?? '—'}</dd></div>
+              <div><dt className="text-un1t-subtle">Conversion rate</dt><dd className="text-lg font-bold tabular-nums text-un1t-text">{conversion.rate == null ? '—' : `${Math.round(conversion.rate * 100)}%`}</dd></div>
             </dl>
           )}
         </div>
@@ -103,30 +103,20 @@ export default function BoardReport({ boardId, stages: boardStages = [] }) {
         )}
 
         <div>
-          <h3 className="mb-1 text-sm font-semibold text-un1t-text">Follow-ups</h3>
+          <h3 className={H3}>Follow-ups</h3>
           {!followups ? <Broken /> : followups.length === 0 ? (
             <p className="text-sm text-un1t-subtle">No follow-ups yet.</p>
           ) : (
-            <table className="w-full text-sm">
-              <thead><tr><Th>Stage</Th><Th right>Sent</Th><Th right>Failed</Th><Th right>Delivered</Th><Th right>Read</Th><Th right>Replied</Th><Th right>Class booked within 14 days</Th></tr></thead>
-              <tbody>
-                {followups.map((f) => (
-                  <tr key={`${f.stageId}-${f.packKey}`}>
-                    <Td>{stageName(f.stageId)}</Td><Td right>{f.sent}</Td><Td right>{f.failed}</Td><Td right>{f.delivered}</Td><Td right>{f.read}</Td><Td right>{f.replied}</Td><Td right>{f.bookedAfter}</Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <RecordTable
+              columns={[{ key: 'stage', header: 'Stage', lead: true, render: (r) => stageName(r.stageId) }, ...FOLLOWUPS]}
+              rows={followups}
+              rowKey={(r) => `${r.stageId}-${r.packKey}`}
+            />
           )}
         </div>
       </div>
     )
   }
 
-  return (
-    <Card>
-      <h2 className="mb-3 text-lg font-semibold text-un1t-text">Report</h2>
-      {body}
-    </Card>
-  )
+  return <FormSection title="Report">{body}</FormSection>
 }

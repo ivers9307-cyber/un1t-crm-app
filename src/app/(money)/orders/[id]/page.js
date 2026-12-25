@@ -34,7 +34,7 @@ export default async function OrderDetailPage(props) {
   if (!hasPermissionForLocation(user, order.location_id, 'orders')) redirect('/')
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
+    <div className="max-w-4xl px-4 py-5 md:px-8">
       <OrderDetail orderId={params.id} />
     </div>
   )

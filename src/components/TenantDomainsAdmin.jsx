@@ -9,46 +9,51 @@
 
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
-import { Button, Field } from '@/components/ui'
+import { Button, Field, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import FormSection from '@/components/FormSection'
+import RecordTable from '@/components/requests/RecordTable'
+import { FULL, SMALL, Section } from '@/components/admin/parts'
+import { NOT_KNOWN } from '@/components/money/answers'
+import { useAsk } from '@/components/use-ask'
 
 const MODES = [
   {
     value: 'marketing',
-    label: 'Marketing site (strays land on /welcome)',
+    label: 'Marketing site: any other page goes to the welcome page',
     brand: undefined, // omit — the row's {} default is exactly this
   },
   {
     value: 'locked',
-    label: 'Locked down (everything 404s until paths are allowlisted)',
+    label: 'Locked: nothing opens until its pages are allowed',
     brand: { rootHandler: 'reject', fallbackHandler: 'reject', allowedPaths: [] },
   },
 ]
 
-const CONTROL_CLASS = 'w-full rounded-lg border border-un1t-border bg-un1t-surface px-3 py-2 text-sm text-un1t-text'
-
 function modeSummary(brand) {
   const cfg = brand && typeof brand === 'object' ? brand : {}
-  if (!Object.keys(cfg).length) return 'Marketing defaults'
+  if (!Object.keys(cfg).length) return 'Marketing site'
   const root = cfg.rootHandler || 'rewrite'
   const fallback = cfg.fallbackHandler || 'rewrite'
-  return `root: ${root} · strays: ${fallback}`
+  return `Home page: ${root}. Other pages: ${fallback}`
 }
 
 export default function TenantDomainsAdmin({ initialDomains, organizations, locations = [], legacyDomains = [] }) {
   const [rows, setRows] = useState(initialDomains)
   const [error, setError] = useState(null)
   const [busyId, setBusyId] = useState(null)
+  const [ask, askDialog] = useAsk()
 
   const orgName = (row) =>
     row.organizations?.name
     || organizations.find((o) => o.id === row.organization_id)?.name
     || row.organization_id
 
-  // "Whole org" when unscoped; the studio name otherwise (from the GET
+  // "Whole organisation" when unscoped; the studio name otherwise (from the GET
   // embed, or the preloaded locations list for a just-created row).
   const locName = (row) =>
     !row.location_id
-      ? 'Whole org'
+      ? 'Whole organisation'
       : row.locations?.name
         || locations.find((l) => l.id === row.location_id)?.name
         || row.location_id
@@ -67,7 +72,7 @@ export default function TenantDomainsAdmin({ initialDomains, organizations, loca
       }
       return json.data
     } catch {
-      setError('Network error — nothing saved')
+      setError(NOT_KNOWN)
       return null
     }
   }
@@ -99,129 +104,84 @@ export default function TenantDomainsAdmin({ initialDomains, organizations, loca
   }
 
   async function remove(row) {
-    if (!window.confirm(`Remove ${row.hostname}? The domain falls back to the CRM login gate.`)) return
+    if (!(await ask({
+      title: `Remove ${row.hostname}?`,
+      body: 'Anyone who opens it will get the CRM sign-in page instead.',
+      confirmLabel: 'Remove domain',
+      danger: true,
+    }))) return
     setBusyId(row.id)
     const data = await call(`/api/admin/tenant-domains/${row.id}`, { method: 'DELETE' })
     setBusyId(null)
     if (data) setRows((rs) => rs.filter((r) => r.id !== row.id))
   }
 
+  const platformTag = (
+    <Tag title="Made with the organisation. It can be turned off, not edited or deleted.">platform</Tag>
+  )
+
   return (
-    <div>
-      {error && (
-        <p className="mb-4 rounded-lg border border-red-200 bg-red-500/10 p-3 text-sm text-red-700">{error}</p>
-      )}
+    <div className="space-y-10">
+      {error && <NoteStrip onDismiss={() => setError(null)}>{error}</NoteStrip>}
 
       <AddForm organizations={organizations} locations={locations} onAdd={add} />
 
-      <div className="overflow-hidden rounded-xl border border-un1t-border bg-un1t-surface">
-        <table className="w-full text-sm">
-          <thead className="bg-un1t-border/30 text-left text-xs uppercase text-un1t-subtle">
-            <tr>
-              <th className="px-4 py-2">Hostname</th>
-              <th className="px-4 py-2">Organization</th>
-              <th className="px-4 py-2">Location</th>
-              <th className="px-4 py-2">Routing</th>
-              <th className="px-4 py-2">Status</th>
-              <th className="px-4 py-2"><span className="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-6 text-un1t-muted italic">
-                  No tenant domains yet. The legacy hostnames below are managed in code (src/lib/brands.js).
-                </td>
-              </tr>
-            )}
-            {rows.map((row) => (
-              <tr key={row.id} className="border-t border-un1t-border">
-                <td className="px-4 py-3 font-medium">
-                  {row.hostname}
-                  {row.source === 'platform' && (
-                    <span
-                      className="ml-2 rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] font-semibold text-sky-700"
-                      title="Automatic platform host — born with the organisation (W1.L1). Can be disabled, not edited or deleted."
-                    >
-                      platform
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-3">{orgName(row)}</td>
-                <td className="px-4 py-3 text-un1t-subtle">{locName(row)}</td>
-                <td className="px-4 py-3 text-un1t-subtle">{modeSummary(row.brand)}</td>
-                <td className="px-4 py-3">
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                    row.active ? 'bg-emerald-500/10 text-emerald-700' : 'bg-neutral-500/10 text-neutral-700'
-                  }`}>
-                    {row.active ? 'active' : 'inactive'}
+      <Section title="Domains">
+        {rows.length === 0 ? (
+          <p className="border-y border-un1t-border py-4 text-sm text-un1t-subtle">No domains added yet.</p>
+        ) : (
+          <RecordTable
+            rows={rows}
+            rowKey={(r) => r.id}
+            columns={[
+              { key: 'host', header: 'Domain', lead: true, render: (r) => <span className="flex flex-wrap items-center gap-2"><span className="break-all font-medium">{r.hostname}</span>{r.source === 'platform' && platformTag}</span> },
+              { key: 'org', header: 'Organisation', render: orgName },
+              { key: 'loc', header: 'Location', render: locName },
+              { key: 'mode', header: 'Opens', render: (r) => modeSummary(r.brand) },
+              { key: 'status', header: 'Status', render: (r) => <Tag tone={r.active ? 'mint' : 'neutral'}>{r.active ? 'On' : 'Off'}</Tag> },
+              {
+                key: 'do',
+                header: <span className="sr-only">Actions</span>,
+                bare: true,
+                align: 'right',
+                render: (r) => (
+                  <span className="inline-flex gap-2">
+                    <Button type="button" variant="secondary" size="sm" className={SMALL} loading={busyId === r.id} onClick={() => toggle(r)}>
+                      {r.active ? 'Disable' : 'Enable'}
+                    </Button>
+                    {/* W1.L1: the platform row lives and dies with the org —
+                        the API answers 409 to DELETE, so don't offer it.
+                        Enable/Disable stays: active is the hostname kill
+                        switch the suspend route leaves to this screen. */}
+                    {r.source !== 'platform' && (
+                      <Button type="button" variant="ghost" size="sm" icon={Trash2} className={`${SMALL} max-md:w-11`} disabled={busyId === r.id} onClick={() => remove(r)} aria-label={`Delete ${r.hostname}`} />
+                    )}
                   </span>
-                </td>
-                <td className="px-4 py-3 text-right whitespace-nowrap">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => toggle(row)}
-                    loading={busyId === row.id}
-                    className="mr-1"
-                  >
-                    {row.active ? 'Disable' : 'Enable'}
-                  </Button>
-                  {/* W1.L1: the platform row lives and dies with the org —
-                      the API answers 409 to DELETE, so don't offer it.
-                      Enable/Disable stays: active is the hostname kill
-                      switch the suspend route leaves to this screen. */}
-                  {row.source !== 'platform' && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon={Trash2}
-                      onClick={() => remove(row)}
-                      disabled={busyId === row.id}
-                      aria-label={`Delete ${row.hostname}`}
-                    />
-                  )}
-                </td>
-              </tr>
-            ))}
+                ),
+              },
+            ]}
+          />
+        )}
+      </Section>
 
-            {/* Legacy in-code hostnames — READ-ONLY. Pulled from the
-                BRANDS registry (+ CRM default) so the operator sees the
-                full domain picture; these are never writable via the
-                API (mig 415 forbids seeding them). */}
-            {legacyDomains.length > 0 && (
-              <>
-                <tr className="border-t border-un1t-border bg-un1t-border/20">
-                  <td colSpan={6} className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-un1t-subtle">
-                    Managed in code · read-only
-                  </td>
-                </tr>
-                {legacyDomains.map((ld) => (
-                  <tr key={`legacy-${ld.key}`} className="border-t border-un1t-border bg-un1t-border/5 text-un1t-subtle">
-                    <td className="px-4 py-3 font-medium">
-                      {ld.hostname}
-                      {ld.extraHostnames?.length > 0 && (
-                        <span className="ml-2 text-xs text-un1t-muted">+ {ld.extraHostnames.join(', ')}</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">{ld.label}</td>
-                    <td className="px-4 py-3">—</td>
-                    <td className="px-4 py-3">{ld.description || 'in code'}</td>
-                    <td className="px-4 py-3">
-                      <span className="rounded-full bg-neutral-500/10 px-2 py-0.5 text-xs font-semibold text-neutral-700">
-                        read-only
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right text-xs text-un1t-muted whitespace-nowrap">
-                      in code
-                    </td>
-                  </tr>
-                ))}
-              </>
-            )}
-          </tbody>
-        </table>
-      </div>
+      {/* Legacy in-code hostnames — READ-ONLY. Pulled from the BRANDS
+          registry (+ CRM default) so the operator sees the full domain
+          picture; these are never writable via the API (mig 415 forbids
+          seeding them). */}
+      {legacyDomains.length > 0 && (
+        <Section title="Built in" hint="These are set in the code and cannot be changed here.">
+          <RecordTable
+            rows={legacyDomains}
+            rowKey={(d) => d.key}
+            columns={[
+              { key: 'host', header: 'Domain', lead: true, render: (d) => <span className="break-all">{[d.hostname, ...(d.extraHostnames || [])].join(', ')}</span> },
+              { key: 'label', header: 'For', render: (d) => d.label },
+              { key: 'what', header: 'Opens', render: (d) => d.description || null },
+            ]}
+          />
+        </Section>
+      )}
+      {askDialog}
     </div>
   )
 }
@@ -256,25 +216,27 @@ function AddForm({ organizations, locations, onAdd }) {
   }
 
   return (
-    <form onSubmit={submit} className="mb-6 flex flex-wrap items-end gap-3">
-      <Field id="td-hostname" label="Hostname" className="w-64">
+    <form onSubmit={submit}>
+      <FormSection title="Add a domain" hint="Point the domain at this platform first. Once added, it works within about 5 minutes.">
+      <div className="grid gap-4 sm:grid-cols-2">
+      <Field id="td-hostname" label="Hostname">
         {(props) => (
           <input
             {...props}
             value={hostname}
             onChange={(e) => setHostname(e.target.value)}
             placeholder="members.acmegym.ie"
-            className={CONTROL_CLASS}
+            className={FULL}
           />
         )}
       </Field>
-      <Field id="td-org" label="Organization" className="w-56">
+      <Field id="td-org" label="Organisation">
         {(props) => (
           <select
             {...props}
             value={organizationId}
             onChange={(e) => onOrgChange(e.target.value)}
-            className={CONTROL_CLASS}
+            className={FULL}
           >
             {organizations.map((o) => (
               <option key={o.id} value={o.id}>{o.name}</option>
@@ -282,13 +244,13 @@ function AddForm({ organizations, locations, onAdd }) {
           </select>
         )}
       </Field>
-      <Field id="td-location" label="Location (optional)" className="w-56">
+      <Field id="td-location" label="Location (optional)">
         {(props) => (
           <select
             {...props}
             value={locationId}
             onChange={(e) => setLocationId(e.target.value)}
-            className={CONTROL_CLASS}
+            className={FULL}
           >
             <option value="">Whole organisation</option>
             {orgLocations.map((l) => (
@@ -297,13 +259,13 @@ function AddForm({ organizations, locations, onAdd }) {
           </select>
         )}
       </Field>
-      <Field id="td-mode" label="Mode" className="w-96 max-w-full">
+      <Field id="td-mode" label="Mode">
         {(props) => (
           <select
             {...props}
             value={mode}
             onChange={(e) => setMode(e.target.value)}
-            className={CONTROL_CLASS}
+            className={FULL}
           >
             {MODES.map((m) => (
               <option key={m.value} value={m.value}>{m.label}</option>
@@ -311,14 +273,9 @@ function AddForm({ organizations, locations, onAdd }) {
           </select>
         )}
       </Field>
-      <Button
-        type="submit"
-        icon={Plus}
-        loading={saving}
-        disabled={!hostname.trim() || !organizationId}
-      >
-        Add domain
-      </Button>
+      </div>
+      <Button type="submit" icon={Plus} loading={saving} disabled={!hostname.trim() || !organizationId}>Add domain</Button>
+      </FormSection>
     </form>
   )
 }

@@ -5,7 +5,7 @@
 // info sidebar. Mirrors the shape of /api/public/events/[slug].
 
 import { NextResponse } from 'next/server'
-import { resolvePricingTiers, loadSoldByTier, publicPricing } from '@/lib/pricing-tiers'
+import { loadPublicPricing } from '@/lib/pricing-tiers'
 import { eventCalendarLinks } from '@/lib/event-calendar-links'
 import { zoneOfLocation } from '@/lib/location-time'
 import { bookingWindow } from '@/lib/event-booking-window'
@@ -13,6 +13,7 @@ import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
 import { createServerClient } from '@/lib/supabase'
 import { loadForMode } from '@/lib/event-signups'
 import { eventIsPublic } from '@/lib/host-events'
+import { bookingFeeCentsPerTicket } from '@/lib/event-hosts'
 import { isHostAnchorLocation, pickAudienceVenueName } from '@/lib/event-comms-location'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
 import { getOrgBrandName } from '@/lib/location-branding'
@@ -22,6 +23,7 @@ import { resolveFindTeamSettings, isSoloClosedForWave } from '@/lib/find-team'
 import { loadRaffleForEvent, publicRaffleBlock } from '@/lib/raffle-online'
 import { getLocationZone } from '@/lib/location-time'
 import { logWarn } from '@/lib/log'
+import { eventPhoneRequired } from '@/lib/event-entry-phone'
 
 export const runtime = 'nodejs'
 // Force-dynamic so wave / fee edits in the operator UI show up
@@ -52,10 +54,10 @@ export async function GET(request, props) {
       member_pricing_enabled, member_fee_cents, non_member_fee_cents,
       members_only, payment_currency,
       hero_image_url, accent_hex, active, status,
-      charity_enabled, charity, find_team, pricing_tiers, registration_questions, duration_minutes, wave_window_minutes,
+      charity_enabled, charity, find_team, pricing_tiers, registration_questions, duration_minutes, wave_window_minutes, phone_required,
       waves:race_waves ( id, start_time, capacity, label, display_order ),
       locations:location_id ( id, name, address, timezone, is_host_anchor, organization_id ),
-      host:event_hosts!host_id ( name )
+      host:event_hosts!host_id ( name, payment_provider, platform_fee_cents )
     `)
     .eq('slug', params.slug)
     .eq('active', true)
@@ -203,8 +205,17 @@ export async function GET(request, props) {
       waves: publicWaves,
       registration_state,
       host_name: data.host?.name || null,
+      // EVENTFORM.1 — whether the form's phone field is required (mig 920);
+      // the register route judges by the same rule (eventPhoneRequired).
+      phone_required: eventPhoneRequired(data),
+      // EVENTFEE.1 — the flat fee checkout adds to each ticket of a paid order
+      // (a host on the Stripe Connect rail), from the charge's own function.
+      // Only the number leaves: the host row itself is stripped above.
+      booking_fee_cents_per_ticket: bookingFeeCentsPerTicket(data.host) || null,
       organization_name: organizationName,
-      pricing: await buildPublicPricing(db, data, now),
+      // TIERS.1 — the buyer's view of the tiers: the tier one person gets now,
+      // what follows, the group price; never a count.
+      pricing: await loadPublicPricing(db, data, now),
       calendar: await buildPublicCalendar(db, data),
     },
   })
@@ -227,20 +238,6 @@ async function buildPublicCalendar(db, race) {
     logWarn('public-event', 'calendar links unavailable', { err, eventId: race.id })
   }
   return { by_wave }
-}
-
-// TIERS.1 — the buyer's view of the tiers: the tier one person gets now, what
-// follows, the group price; never a count. A failed sold-count read shows the
-// base price (logged), never a failed page: the booking itself re-resolves
-// with the count and refuses to price blind.
-async function buildPublicPricing(db, race, nowMs) {
-  if (resolvePricingTiers(race).length === 0) return publicPricing({ race, nowMs, soldByTier: {} })
-  const sold = await loadSoldByTier(db, { eventId: race.id, race, nowMs })
-  if (!sold.ok) {
-    logWarn('public-event', 'tier sold-count unreadable; showing the base price', { eventId: race.id })
-    return { base_cents: race.non_member_fee_cents ?? null, current: null, next: null, group: null, prices_by_headcount: null }
-  }
-  return publicPricing({ race, nowMs, soldByTier: sold.soldByTier })
 }
 
 // CHARITY.4 — the donor-facing charity block, or null when the event has not

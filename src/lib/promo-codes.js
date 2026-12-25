@@ -1,6 +1,8 @@
 // Event checkout discount codes (EVENTS-PROMO.1). Validation + discount maths,
-// and the claim that takes one use of a code (unit-tested). The DB load lives in
-// the public register route (the only caller that applies a code).
+// and the claim that takes one use of a code (unit-tested). The DB load and the
+// judgement of a typed code live in judgeEntryPromo (src/lib/event-entry-pricing.js),
+// called by the public register route (the only caller that applies a code and
+// the only one that claims a use) and by the read-only promo preview.
 
 /** Canonical form for storage + lookup: trimmed, uppercased. */
 export function normalizeCode(code) {
@@ -106,4 +108,110 @@ export async function releasePromoRedemption(db, codeId) {
     if (Array.isArray(data) && data.length > 0) return { ok: true, released: true }
   }
   return { ok: false, error: null }
+}
+
+/**
+ * EVENTSEQ.1 — give back the use held by a discounted entry that was NEVER
+ * PAID FOR and is not kept: its checkout was abandoned, a rebook cleared it, or
+ * it was cancelled unpaid. Every such observer calls this; it gives the use
+ * back at most once per entry.
+ *
+ * The registration row is the marker. Its promo_code_id is cleared by a
+ * conditional update (the row still names the code read, and still holds
+ * `status`), and only the caller whose update returned the row decrements the
+ * code. A second observer, at the same moment or later, matches no row and
+ * changes nothing. promo_discount_cents stays on the entry for the record.
+ *
+ * An entry that was ever paid keeps its use, whatever it reads now (cancelled,
+ * refunded): any payment of its own with a completed_at is "was paid", and a
+ * 100%-off entry's free payment counts. A payments read that failed releases
+ * nothing (a use held too long is put right by the next observer; a use given
+ * back twice is a code honoured past its limit).
+ *
+ * If the count could not be written the code is put back on the entry, so the
+ * next observer tries again.
+ *
+ * @param {object} db
+ * @param {string} registrationId
+ * @param {{status?: string}} [opts]  the status the row must hold right now:
+ *   'pending_payment' (default), or 'cancelled' straight after a cancel of an
+ *   entry that was pending_payment.
+ * @returns {Promise<{ok:boolean, released?:boolean, codeId?:string, error?:unknown}>}
+ */
+export async function releasePromoForEntry(db, registrationId, { status = 'pending_payment' } = {}) {
+  if (!registrationId) return { ok: true, released: false }
+  const { data: reg, error: readErr } = await db.from('race_registrations')
+    .select('id, status, promo_code_id')
+    .eq('id', registrationId)
+    .maybeSingle()
+  if (readErr) return { ok: false, error: readErr }
+  const codeId = reg?.promo_code_id
+  if (!codeId || reg.status !== status) return { ok: true, released: false }
+
+  const paid = await entryEverPaid(db, registrationId)
+  if (!paid.ok) return { ok: false, error: paid.error }
+  if (paid.paid) return { ok: true, released: false }
+
+  const { data: taken, error: takeErr } = await db.from('race_registrations')
+    .update({ promo_code_id: null })
+    .eq('id', registrationId)
+    .eq('promo_code_id', codeId)
+    .eq('status', status)
+    .select('id')
+  if (takeErr) return { ok: false, error: takeErr }
+  if (!Array.isArray(taken) || taken.length === 0) return { ok: true, released: false }
+
+  const back = await releasePromoRedemption(db, codeId)
+  if (!back.ok) {
+    const { error: restoreErr } = await db.from('race_registrations')
+      .update({ promo_code_id: codeId })
+      .eq('id', registrationId)
+      .is('promo_code_id', null)
+    return { ok: false, error: back.error || restoreErr || null, codeId }
+  }
+  return { ok: true, released: !!back.released, codeId }
+}
+
+/**
+ * Was this entry ever paid for? Any payment of its own with a completed_at
+ * (completed, or refunded since; a 100%-off entry's free payment counts).
+ * A failed read is `ok: false`, never "unpaid".
+ * @returns {Promise<{ok:true, paid:boolean}|{ok:false, error:unknown}>}
+ */
+export async function entryEverPaid(db, registrationId) {
+  const { data, error } = await db.from('race_payments')
+    .select('id')
+    .eq('race_registration_id', registrationId)
+    .not('completed_at', 'is', null)
+    .limit(1)
+  if (error) return { ok: false, error }
+  return { ok: true, paid: Array.isArray(data) && data.length > 0 }
+}
+
+/**
+ * EVENTSEQ.1 — the sibling of releasePromoForEntry for an unpaid entry that was
+ * DELETED (a rebook's clear, a staff delete). The row is gone, so the delete is
+ * the marker: the caller asks entryEverPaid FIRST (the payments may go with the
+ * row), deletes with `.select('id, promo_code_id')`, and hands the row the
+ * delete returned here. Only one deleter gets a row back, a row another
+ * observer already released names no code, and a delete that failed returns
+ * none, so the use is given back at most once and never for an entry that is
+ * still there.
+ *
+ * Nothing is given back unless the row was pending_payment before the delete
+ * and the paid check answered "never paid": a check that failed, or was not
+ * made, keeps the use.
+ * @param {object} db
+ * @param {{id:string, promo_code_id:string|null}|null|undefined} deleted  the row the delete returned
+ * @param {{statusBefore?:string, paid?:{ok:boolean, paid?:boolean}}} judged
+ * @returns {Promise<{ok:boolean, released?:boolean, codeId?:string, error?:unknown}>}
+ */
+export async function releasePromoForDeletedEntry(db, deleted, { statusBefore, paid } = {}) {
+  const codeId = deleted?.promo_code_id
+  if (!codeId || statusBefore !== 'pending_payment') return { ok: true, released: false }
+  if (!paid?.ok) return { ok: false, error: paid?.error ?? 'paid check not made', codeId }
+  if (paid.paid) return { ok: true, released: false }
+  const back = await releasePromoRedemption(db, codeId)
+  if (!back.ok) return { ok: false, error: back.error, codeId }
+  return { ok: true, released: !!back.released, codeId }
 }

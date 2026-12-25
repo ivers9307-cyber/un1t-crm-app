@@ -7,6 +7,7 @@
 // studio, in sort order, each saving its own STUDIO half.
 
 import { useMemo } from 'react'
+import { HINT } from '@/components/landing-pages/fields'
 import StudioOfferRow from '@/components/landing-pages/StudioOfferRow'
 
 export default function OfferBlockEditor({
@@ -21,10 +22,10 @@ export default function OfferBlockEditor({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-3">{renderPageHalf ? renderPageHalf(block, onUpdateBlock) : null}</div>
-      <div className="space-y-2 pt-3 border-t border-un1t-border">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Studios</h3>
-        <p className="text-[11px] text-un1t-muted">
+      <div className="space-y-4">{renderPageHalf ? renderPageHalf(block, onUpdateBlock) : null}</div>
+      <div className="space-y-3 border-t border-un1t-border pt-4">
+        <h3 className="text-base font-semibold text-un1t-text">Studios</h3>
+        <p className={HINT}>
           Each studio&apos;s plan, price and tracking. Each studio saves on its own, apart from the page&apos;s Save.
         </p>
         {rows.length === 0 && <p className="text-sm text-un1t-subtle">No studio is on this page yet.</p>}

@@ -34,6 +34,7 @@
 
 import { useCallback, useId, useRef, useState } from 'react'
 import { Paperclip, X, Loader2, AlertCircle } from 'lucide-react'
+import { Button } from '@/components/ui'
 import { createBrowserClient } from '@/lib/supabase'
 import { EMAIL_ATTACHMENT_BUCKET, formatBytes } from '@/lib/email-attachment-quota'
 import {
@@ -220,17 +221,18 @@ export default function AttachmentPicker({ scope, files = [], onChange, disabled
           disabled={disabled || full}
           onChange={handlePick}
         />
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={Paperclip}
           onClick={() => inputRef.current?.click()}
           disabled={disabled || full}
-          className="inline-flex items-center gap-1.5 rounded-full border border-un1t-border px-2.5 py-1 text-xs text-un1t-subtle transition-colors hover:text-un1t-text disabled:opacity-50"
+          className="max-md:min-h-[44px]"
         >
-          <Paperclip size={12} aria-hidden="true" />
           Attach files
-        </button>
+        </Button>
         {files.length > 0 && (
-          <span className={`text-[11px] ${budget.over ? 'text-red-700' : 'text-un1t-muted'}`}>
+          <span className={`text-xs ${budget.over ? 'text-tone-rose-ink' : 'text-un1t-subtle'}`}>
             {formatBytes(budget.used)} of {formatBytes(budget.limit)}
           </span>
         )}
@@ -241,9 +243,9 @@ export default function AttachmentPicker({ scope, files = [], onChange, disabled
           {files.map(f => (
             <li
               key={f.key}
-              className={`flex max-w-[15rem] items-center gap-1 rounded-lg border pl-2 pr-1 text-[11px] ${
+              className={`flex max-w-[15rem] items-center gap-1 rounded-lg border pl-2 pr-1 text-xs ${
                 f.status === 'failed'
-                  ? 'border-red-500/60 bg-red-500/10 text-red-700'
+                  ? 'border-tone-rose-ink/40 bg-tone-rose text-tone-rose-ink'
                   : 'border-un1t-border bg-un1t-surface text-un1t-text'
               }`}
             >
@@ -251,7 +253,7 @@ export default function AttachmentPicker({ scope, files = [], onChange, disabled
                 ? <Loader2 size={11} className="shrink-0 animate-spin" aria-hidden="true" />
                 : <Paperclip size={11} className="shrink-0" aria-hidden="true" />}
               <span className="truncate py-1" title={f.error || f.filename}>{f.filename}</span>
-              <span className="shrink-0 text-un1t-muted">
+              <span className="shrink-0 text-un1t-subtle">
                 {f.status === 'uploading' ? 'Uploading…' : formatBytes(f.size)}
               </span>
               <button
@@ -259,9 +261,9 @@ export default function AttachmentPicker({ scope, files = [], onChange, disabled
                 onClick={() => remove(f)}
                 disabled={disabled}
                 aria-label={`Remove ${f.filename}`}
-                className="shrink-0 rounded p-1 hover:bg-un1t-bg disabled:opacity-50"
+                className="grid shrink-0 place-items-center rounded p-1 hover:bg-un1t-control disabled:opacity-50 max-md:h-11 max-md:w-11"
               >
-                <X size={11} aria-hidden="true" />
+                <X size={13} aria-hidden="true" />
               </button>
             </li>
           ))}
@@ -269,13 +271,13 @@ export default function AttachmentPicker({ scope, files = [], onChange, disabled
       )}
 
       {files.some(f => f.status === 'failed') && (
-        <p className="mt-1 text-[11px] text-red-700" role="alert">
+        <p className="mt-1 text-xs text-tone-rose-ink" role="alert">
           A file did not upload. Remove it and try again — it will not be sent.
         </p>
       )}
 
       {error && (
-        <p className="mt-1 flex items-start gap-1.5 text-[11px] text-red-700" role="alert">
+        <p className="mt-1 flex items-start gap-1.5 text-xs text-tone-rose-ink" role="alert">
           <AlertCircle size={11} className="mt-0.5 shrink-0" aria-hidden="true" />
           {error}
         </p>

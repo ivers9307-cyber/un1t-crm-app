@@ -102,7 +102,7 @@ async function openPublishModal(user = managerHere) {
   await waitFor(() => expect(screen.queryByText(/Loading roster/)).toBeNull())
   fireEvent.click(screen.getByText('Publish'))
   await screen.findByText('Publish roster')
-  await waitFor(() => expect(screen.getByText('Blocks in period')).toBeTruthy())
+  await waitFor(() => expect(screen.getByText('Shifts in this period')).toBeTruthy())
 }
 
 function clickConfirm() {

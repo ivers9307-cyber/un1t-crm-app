@@ -20,6 +20,7 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
+import SettingsPage from '@/components/settings/SettingsPage'
 import AuditLogTable from '@/components/AuditLogTable'
 
 export const dynamic = 'force-dynamic'
@@ -40,20 +41,25 @@ export default async function AdminAuditLogPage() {
   ])
 
   return (
-    <div className="p-8 max-w-7xl">
-      <h2 className="text-2xl font-bold mb-1">Audit log</h2>
-      <p className="text-sm text-un1t-subtle mb-8">
-        Unified record of authentication events, high-value business
-        actions, and assignment / role changes across the platform.
-        Append-only — entries are never edited or deleted. Filter at the
-        top to narrow by category, actor, target, location, or date; click
-        any row to expand the full event payload. CSV export available for
-        compliance and external review.
-      </p>
+    <SettingsPage
+      wide
+      title="Audit log"
+      context={(
+        <span className="block max-w-prose">
+          Unified record of authentication events, high-value business
+          actions, and assignment / role changes across the platform.
+          Append-only: entries are never edited or deleted. Filter at the
+          top to narrow by category, actor, target, location, or date; click
+          any row to expand the full event payload. CSV export available for
+          compliance and external review.
+        </span>
+      )}
+    >
+      {/* null: the names behind a filter could not be read, which the filter says. */}
       <AuditLogTable
-        staff={staffRes.data || []}
-        locations={locsRes.data || []}
+        staff={staffRes.error ? null : staffRes.data || []}
+        locations={locsRes.error ? null : locsRes.data || []}
       />
-    </div>
+    </SettingsPage>
   )
 }

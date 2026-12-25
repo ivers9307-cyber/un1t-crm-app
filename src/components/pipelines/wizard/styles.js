@@ -1,3 +1,7 @@
-// Shared classes for the board wizard's steps (light theme, un1t-* tokens).
-export const INPUT = 'w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted'
-export const NUMBER_INPUT = 'w-24 rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted'
+// Shared classes for the board wizard's steps.
+import { INPUT as CONTROL } from '@/components/field-classes'
+
+export const INPUT = `${CONTROL} w-full`
+export const NUMBER_INPUT = `${CONTROL} w-24 tabular-nums`
+export const SELECT = `${CONTROL} w-full sm:w-auto`
+export const CHECKBOX = 'h-4 w-4 shrink-0 accent-un1t-accent'

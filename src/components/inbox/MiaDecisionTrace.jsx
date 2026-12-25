@@ -14,6 +14,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ScrollText, Sparkles, MessageSquare, CircleSlash } from 'lucide-react'
+import { buttonClasses } from '@/components/ui'
+import { POPOVER, TOUCH } from './styles'
 import { formatRelative } from '@/lib/dates'
 
 // Raw reason tokens (from src/lib/agent/auto-reply.js) → staff-readable text.
@@ -109,55 +111,51 @@ export default function MiaDecisionTrace({ conversationId }) {
         aria-label="Why Mia replied or stayed silent"
         aria-expanded={open}
         title="Mia’s recent decisions"
-        className={`flex items-center gap-1 rounded-md border px-2 py-1.5 text-xs font-medium transition-colors ${
-          open
-            ? 'border-mia/40 bg-mia/10 text-mia'
-            : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
-        }`}
+        className={buttonClasses({ variant: 'secondary', size: 'sm', className: `${TOUCH} ${open ? '!text-mia' : ''}` })}
       >
-        <ScrollText size={12} />
+        <ScrollText size={16} aria-hidden="true" />
         Why?
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-30 mt-2 w-80 rounded-lg border border-un1t-border bg-un1t-bg shadow-lg">
-          <div className="flex items-center gap-1.5 border-b border-un1t-border px-3 py-2">
-            <Sparkles size={12} className="text-mia" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-un1t-muted">
+        <div className={`${POPOVER} w-80 rounded-xl border border-un1t-border bg-un1t-bg shadow-lg`}>
+          <div className="flex items-center gap-1.5 border-b border-un1t-border px-4 py-3">
+            <Sparkles size={16} className="text-mia" aria-hidden="true" />
+            <span className="text-sm font-bold text-un1t-text">
               Mia’s recent decisions
             </span>
           </div>
 
           <div className="max-h-72 overflow-y-auto">
             {loading && (
-              <p className="px-3 py-4 text-xs text-un1t-subtle">Loading…</p>
+              <p className="px-4 py-4 text-sm text-un1t-subtle">Loading…</p>
             )}
             {!loading && error && (
-              <p className="px-3 py-4 text-xs text-red-700">{error}</p>
+              <p className="px-4 py-4 text-sm font-semibold text-un1t-danger">{error}</p>
             )}
             {!loading && !error && decisions && decisions.length === 0 && (
-              <p className="px-3 py-4 text-xs text-un1t-subtle">
+              <p className="px-4 py-4 text-sm text-un1t-subtle">
                 No agent activity recorded on this conversation yet.
               </p>
             )}
             {!loading && !error && decisions && decisions.length > 0 && (
-              <ul className="divide-y divide-un1t-border/60">
+              <ul className="divide-y divide-un1t-border">
                 {decisions.map((d) => {
                   const replied = d.decision === 'reply'
                   return (
-                    <li key={d.id} className="flex items-start gap-2.5 px-3 py-2.5">
-                      <span className={`mt-0.5 shrink-0 ${replied ? 'text-green-700' : 'text-un1t-subtle'}`}>
-                        {replied ? <MessageSquare size={14} /> : <CircleSlash size={14} />}
+                    <li key={d.id} className="flex items-start gap-2.5 px-4 py-3">
+                      <span className={`mt-0.5 shrink-0 ${replied ? 'text-tone-mint-ink' : 'text-un1t-subtle'}`}>
+                        {replied ? <MessageSquare size={16} aria-hidden="true" /> : <CircleSlash size={16} aria-hidden="true" />}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-medium text-un1t-text">
+                        <p className="text-sm font-semibold text-un1t-text">
                           {replied ? 'Mia replied' : 'Mia stayed silent'}
                         </p>
                         {!replied && d.reason && (
-                          <p className="mt-0.5 text-xs text-un1t-subtle">{humanise(d.reason)}</p>
+                          <p className="mt-0.5 text-sm text-un1t-subtle">{humanise(d.reason)}</p>
                         )}
                       </div>
-                      <span className="shrink-0 text-[10px] text-un1t-muted" title={new Date(d.created_at).toLocaleString('en-IE')}>
+                      <span className="shrink-0 text-xs text-un1t-subtle" title={new Date(d.created_at).toLocaleString('en-IE')}>
                         {formatRelative(d.created_at)}
                       </span>
                     </li>

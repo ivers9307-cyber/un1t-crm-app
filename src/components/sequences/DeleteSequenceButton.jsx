@@ -5,25 +5,35 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Trash2 } from 'lucide-react'
+import { Button, useToast } from '@/components/ui'
+import { useAsk } from '@/components/use-ask'
 
 export default function DeleteSequenceButton({ sequenceId, sequenceName }) {
   const router = useRouter()
+  const toast = useToast()
+  const [ask, askDialog] = useAsk()
   const [busy, setBusy] = useState(false)
 
   const onDelete = async () => {
-    if (!window.confirm(`Delete “${sequenceName || 'this automation'}”? This can’t be undone.`)) return
+    if (!(await ask({
+      title: `Delete “${sequenceName || 'this automation'}”?`,
+      body: 'This can’t be undone.',
+      confirmLabel: 'Delete automation',
+      danger: true,
+    }))) return
     setBusy(true)
     try {
       const r = await fetch(`/api/sequences/${sequenceId}`, { method: 'DELETE' })
       const j = await r.json()
-      if (j.success) { router.refresh() } else { setBusy(false); window.alert(j.error || 'Could not delete the automation.') }
-    } catch { setBusy(false); window.alert('Network error deleting the automation.') }
+      if (j.success) { router.refresh() } else { setBusy(false); toast.error(j.error || 'Could not delete the automation.') }
+    } catch { setBusy(false); toast.error('Network error deleting the automation.') }
   }
 
   return (
-    <button type="button" onClick={onDelete} disabled={busy} title="Delete automation" aria-label="Delete automation"
-      className="flex items-center justify-center w-7 h-7 rounded-md text-un1t-subtle hover:text-rose-700 hover:bg-rose-500/10 transition-colors disabled:opacity-40">
-      <Trash2 size={14} />
-    </button>
+    <>
+      <Button variant="ghost" size="icon" icon={Trash2} onClick={onDelete} disabled={busy} title="Delete automation"
+        aria-label={sequenceName ? `Delete ${sequenceName}` : 'Delete automation'} className="hover:text-un1t-danger max-md:h-11 max-md:w-11" />
+      {askDialog}
+    </>
   )
 }
