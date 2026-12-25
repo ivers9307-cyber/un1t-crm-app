@@ -42,7 +42,7 @@ async function renderManager({ quals = { types: TYPES, requirements: { 't-class'
   return writes
 }
 
-const save = async (label = 'Save Changes') => {
+const save = async (label = 'Save changes') => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: label })) })
 }
 
@@ -87,10 +87,10 @@ describe('template editor — Requires', () => {
 
   it('a NEW template gets its requirements under the id the create returned', async () => {
     const writes = await renderManager()
-    fireEvent.click(screen.getByRole('button', { name: 'New Shift' }))
+    fireEvent.click(screen.getByRole('button', { name: 'New shift' }))
     fireEvent.change(screen.getByPlaceholderText(/e\.g\. Morning/), { target: { value: 'Evening' } })
     fireEvent.click(screen.getByRole('checkbox', { name: 'Garda vetting' }))
-    await save('Create Shift Template')
+    await save('Create shift template')
     expect(writes.map((w) => `${w.method} ${w.url}`)).toEqual([
       'POST /api/schedule/templates',
       'PUT /api/schedule/template-qualifications',

@@ -3,31 +3,33 @@
 import NoWhatsappNotice from './NoWhatsappNotice'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Button, Card } from '@/components/ui'
+import { Plus } from 'lucide-react'
+import { Button, EmptyState, Loading, PageHeader, Tag } from '@/components/ui'
+import LoadProblem from '@/components/maintenance/LoadProblem'
 import { RECIPES } from '@shared/pipelines/recipes.js'
 
-// Follow-up state -> chip. Several rows can exist for a stage (a rejected one
+// Follow-up state -> chip ({ label, tone }, a Tag tone). Several rows can exist for a stage (a rejected one
 // kept beside its replacement), so the most current one wins.
 const CHIPS = {
-  live: { label: 'Live', tone: 'bg-green-500/10 text-green-700' },
-  awaiting_approval: { label: 'Waiting for Meta', tone: 'bg-amber-500/10 text-amber-700' },
-  rejected: { label: 'Rejected', tone: 'bg-red-500/10 text-red-700' },
-  draft: { label: 'Off', tone: 'bg-gray-500/10 text-gray-700' },
-  off: { label: 'Off', tone: 'bg-gray-500/10 text-gray-700' },
+  live: { label: 'Live', tone: 'mint' },
+  awaiting_approval: { label: 'Waiting for Meta', tone: 'apricot' },
+  rejected: { label: 'Rejected', tone: 'rose' },
+  draft: { label: 'Off', tone: 'neutral' },
+  off: { label: 'Off', tone: 'neutral' },
 }
 // RAILS.3 — a row's health (derived by the server from its template's and
 // sequence's status) overrides the state's chip, so "Live" never hides a
 // template WhatsApp paused or rejected. Any other (state, health) pair keeps
 // the state's own chip: an off row is already truthful.
-const PAUSED_BY_WHATSAPP = { label: 'Paused by WhatsApp', tone: 'bg-amber-500/10 text-amber-700' }
-const REJECTED_BY_WHATSAPP = { label: 'Rejected by WhatsApp', tone: 'bg-red-500/10 text-red-700' }
+const PAUSED_BY_WHATSAPP = { label: 'Paused by WhatsApp', tone: 'apricot' }
+const REJECTED_BY_WHATSAPP = { label: 'Rejected by WhatsApp', tone: 'rose' }
 const HEALTH_CHIPS = {
   'live:template_paused': PAUSED_BY_WHATSAPP,
   'live:template_rejected': REJECTED_BY_WHATSAPP,
-  'live:sequence_paused': { label: 'Paused', tone: 'bg-amber-500/10 text-amber-700' },
+  'live:sequence_paused': { label: 'Paused', tone: 'apricot' },
   'awaiting_approval:template_rejected': REJECTED_BY_WHATSAPP,
 }
-const NONE_CHIP = { label: 'None', tone: 'bg-gray-500/10 text-gray-700' }
+const NONE_CHIP = { label: 'None', tone: 'neutral' }
 const PRECEDENCE = ['live', 'awaiting_approval', 'draft', 'rejected', 'off']
 
 /** The health that changes this row's chip, or null. */
@@ -75,25 +77,25 @@ export function boardStatus(board) {
     const n = Number(pending.last_run.errors) || 0
     const date = runDateLabel(pending.last_run.started_at)
     const when = date ? ` (${date})` : ''
-    if (n > 0) return `On — first placement held: ${n} ${n === 1 ? 'person' : 'people'} could not be checked${when}`
+    if (n > 0) return `On: first placement held: ${n} ${n === 1 ? 'person' : 'people'} could not be checked${when}`
     // A run that failed outright (or whose exclusion read failed) skipped
     // nobody by count: never "0 people".
-    return `On — first placement held: the last run could not complete${when}`
+    return `On: first placement held: the last run could not complete${when}`
   }
   return placementCadence(board) === 'hourly'
-    ? 'On — first placement within the hour, no messages'
-    : 'On — first placement tonight, no messages'
+    ? 'On: first placement within the hour, no messages'
+    : 'On: first placement tonight, no messages'
 }
 
-function Chip({ chip }) {
-  return <span className={`text-xs px-2 py-0.5 rounded-full ${chip.tone}`}>{chip.label}</span>
+export function Chip({ chip }) {
+  return <Tag tone={chip.tone}>{chip.label}</Tag>
 }
 
 // PIPEBUILD.5p — a built-in board's follow-ups are hand-built sequences, which
 // pipeline_stage_followups never holds, so its chips come from the
 // stage-coverage read (the strip on the board). No coverage for the board (a
 // failed read, or a board that is off) shows no chip: never a false "None".
-const SEQ_CHIP = { tone: 'bg-green-500/10 text-green-700' }
+const SEQ_CHIP = { tone: 'mint' }
 export function builtInChip(coverageStages, stageId) {
   if (!coverageStages) return null
   const st = coverageStages.find((s) => s.id === stageId)
@@ -103,64 +105,71 @@ export function builtInChip(coverageStages, stageId) {
   return { ...SEQ_CHIP, label: `${n} sequence${n === 1 ? '' : 's'}` }
 }
 
+const LINK_BUTTON = 'max-md:h-11'
+
 function BoardCard({ board, coverageStages }) {
   const builtIn = !board.board_type
   const stages = [...(board.stages || [])].sort((a, b) => a.display_order - b.display_order)
   return (
-    <Card>
-      <div className="flex items-center gap-2 flex-wrap">
-        <h3 className="text-base font-semibold text-un1t-text">{board.name}</h3>
-        <span className="text-xs px-2 py-0.5 rounded-full bg-gray-500/10 text-gray-700">
-          {builtIn ? 'Built in' : 'Offer'}
-        </span>
-        <span className="text-sm text-un1t-subtle">{boardStatus(board)}</span>
-        {!builtIn && <span className="text-sm text-un1t-subtle">Priority {board.priority}</span>}
+    <section className="py-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-[1_1_260px]">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="min-w-0 break-words text-base font-semibold text-un1t-text">{board.name}</h3>
+            <Tag tone={builtIn ? 'neutral' : 'plum'}>{builtIn ? 'Built in' : 'Offer'}</Tag>
+          </div>
+          <p className="mt-1 flex flex-wrap gap-x-3 text-sm text-un1t-subtle">
+            <span>{boardStatus(board)}</span>
+            {!builtIn && <span>Priority {board.priority}</span>}
+          </p>
+          {builtIn && <p className="mt-0.5 text-sm text-un1t-subtle">Built in code, read only</p>}
+        </div>
         {!builtIn && (
-          <Link href={`/settings/pipelines/${board.id}`} className="ml-auto text-sm text-un1t-accent">
-            Open
-          </Link>
+          <Button as={Link} href={`/settings/pipelines/${board.id}`} variant="secondary" size="sm" className={LINK_BUTTON}>Open</Button>
         )}
       </div>
-      {builtIn && <p className="text-xs text-un1t-subtle mt-1">Built in code — read only</p>}
-      {board.health_unread && <p className="text-xs text-amber-700 mt-1">{HEALTH_UNREAD_NOTICE}</p>}
-      <ul className="mt-3 space-y-1">
-        {stages.map((st) => (
-          <li key={st.id} className="flex items-center gap-2 text-sm text-un1t-text">
-            <span>{st.name}</span>
-            {builtIn
-              ? (builtInChip(coverageStages, st.id) && <Chip chip={builtInChip(coverageStages, st.id)} />)
-              : <Chip chip={followupChip(board.followups, st.id)} />}
-          </li>
-        ))}
+      {board.health_unread && <p className="mt-2 text-sm text-tone-apricot-ink">{HEALTH_UNREAD_NOTICE}</p>}
+      <ul className="mt-3 grid gap-x-8 sm:grid-cols-2">
+        {stages.map((st) => {
+          const chip = builtIn ? builtInChip(coverageStages, st.id) : followupChip(board.followups, st.id)
+          return (
+            <li key={st.id} className="flex min-h-[36px] items-center justify-between gap-3 text-sm text-un1t-text">
+              <span className="min-w-0 break-words">{st.name}</span>
+              {chip && <Chip chip={chip} />}
+            </li>
+          )
+        })}
       </ul>
-    </Card>
+    </section>
   )
 }
 
 // PIPEBUILD.6-5 — a studio with no offer boards starts from a recipe.
 function RecipeCards({ hasWhatsapp }) {
   return (
-    <div className="space-y-2">
-      <h2 className="text-base font-semibold text-un1t-text">Start from a recipe</h2>
+    <section>
+      <h2 className="mb-3 text-lg font-bold text-un1t-text">Start from a recipe</h2>
       <div className="grid gap-3 sm:grid-cols-3">
         {Object.values(RECIPES).map((r) => (
-          <Card key={r.key}>
-            <h3 className="text-sm font-semibold text-un1t-text">{r.name}</h3>
-            <p className="text-sm text-un1t-subtle mt-1">{r.description}</p>
-            {hasWhatsapp === false && <NoWhatsappNotice className="text-xs text-amber-700 mt-2" />}
-            <Link href={`/settings/pipelines/new?recipe=${encodeURIComponent(r.key)}`} className="inline-block mt-2 text-sm text-un1t-accent">
-              Set up
-            </Link>
-          </Card>
+          <div key={r.key} className="flex flex-col items-start rounded-xl border border-un1t-border bg-un1t-surface p-4 green:rounded-[16px] green:border-0">
+            <h3 className="font-semibold text-un1t-text">{r.name}</h3>
+            <p className="mt-1 text-sm text-un1t-subtle">{r.description}</p>
+            {hasWhatsapp === false && <NoWhatsappNotice className="mt-2 text-sm text-tone-apricot-ink" />}
+            <div className="mt-auto pt-3">
+              <Button as={Link} href={`/settings/pipelines/new?recipe=${encodeURIComponent(r.key)}`} variant="secondary" size="sm" className={LINK_BUTTON}>Set up</Button>
+            </div>
+          </div>
         ))}
       </div>
-    </div>
+    </section>
   )
 }
 
 export default function BoardList({ locationId }) {
   const [state, setState] = useState({ loading: true, error: null, boards: [], canEdit: false, hasWhatsapp: null })
   const [coverage, setCoverage] = useState(null)
+
+  const [attempt, setAttempt] = useState(0) // Try again reads once more
 
   useEffect(() => {
     let cancelled = false
@@ -188,25 +197,42 @@ export default function BoardList({ locationId }) {
     load()
     loadCoverage()
     return () => { cancelled = true }
-  }, [locationId])
+  }, [locationId, attempt])
 
-  if (state.loading) return <p className="text-sm text-un1t-subtle">Loading…</p>
-  if (state.error) return <p className="text-sm text-red-700">{state.error}</p>
+  const header = (
+    <PageHeader
+      title="Pipelines"
+      context={<>Offer boards and their follow-ups. Built-in boards are set in code and can&apos;t be changed here.</>}
+      action={state.canEdit ? <Button as={Link} href="/settings/pipelines/new" icon={Plus} className={LINK_BUTTON}>New board</Button> : null}
+    />
+  )
+  if (state.loading) return <>{header}<Loading /></>
+  if (state.error) {
+    return (
+      <>
+        {header}
+        <LoadProblem what="The pipelines could not be loaded." detail={state.error}
+          onRetry={() => { setState((s) => ({ ...s, loading: true, error: null })); setAttempt((n) => n + 1) }} />
+      </>
+    )
+  }
 
   const builtIn = state.boards.filter((b) => !b.board_type)
   const offers = state.boards.filter((b) => b.board_type)
 
   return (
-    <div className="space-y-4">
-      {state.canEdit && (
-        <div>
-          <Button as={Link} href="/settings/pipelines/new">New board</Button>
-        </div>
-      )}
-      {state.canEdit && offers.length === 0 && <RecipeCards hasWhatsapp={state.hasWhatsapp} />}
-      {offers.length === 0 && <p className="text-sm text-un1t-subtle">No offer boards yet.</p>}
-      {offers.map((b) => <BoardCard key={b.id} board={b} />)}
-      {builtIn.map((b) => <BoardCard key={b.id} board={b} coverageStages={coverage?.[b.id] || null} />)}
+    <div>
+      {header}
+      <div className="space-y-8">
+        {state.canEdit && offers.length === 0 && <RecipeCards hasWhatsapp={state.hasWhatsapp} />}
+        {offers.length === 0 && <EmptyState title="No offer boards yet." />}
+        {state.boards.length > 0 && (
+          <div className="divide-y divide-un1t-border border-y border-un1t-border">
+            {offers.map((b) => <BoardCard key={b.id} board={b} />)}
+            {builtIn.map((b) => <BoardCard key={b.id} board={b} coverageStages={coverage?.[b.id] || null} />)}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

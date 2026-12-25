@@ -9,15 +9,10 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Search, X } from 'lucide-react'
-import { geofencePermissionChip } from '@/lib/geofence-permission-chips'
-
-const ROLE_COLORS = {
-  master: 'bg-amber-500/20 text-amber-700',
-  owner: 'bg-purple-500/20 text-purple-700',
-  manager: 'bg-blue-500/20 text-blue-700',
-  head_coach: 'bg-emerald-500/20 text-emerald-700',
-  staff: 'bg-gray-500/20 text-gray-700',
-}
+import { Tag } from '@/components/ui'
+import { chipClasses, INPUT, TEXT_LINK } from '../field-classes'
+import RecordTable from '../requests/RecordTable'
+import LocationPermissionTag from './LocationPermissionTag'
 
 const ROLE_LABELS = {
   master: 'Master',
@@ -79,31 +74,63 @@ export default function StaffSearchableList({ staff, user: _user, canEditFns, sh
     })
   }, [staff, query, statusFilter, verdictsById])
 
+  const studioNames = (s) => (s.profile_locations || []).map(pl => pl.locations?.name).filter(Boolean).join(', ')
+  const columns = [
+    {
+      key: 'name', header: 'Name', lead: true,
+      render: (s) => (
+        <>
+          <span className="font-medium">{s.full_name}</span>
+          <span className="block break-all text-sm font-normal text-un1t-subtle">{s.email}</span>
+        </>
+      ),
+    },
+    { key: 'role', header: 'Role', render: (s) => ROLE_LABELS[s.role] || s.role || null },
+    { key: 'locations', header: 'Locations', render: (s) => studioNames(s) || null },
+    showDevices && {
+      key: 'device', label: 'Device',
+      header: <span title={targetVersion ? `Latest reported version: ${targetVersion}` : undefined}>Device</span>,
+      render: (s) => <DeviceCell verdict={verdictsById[s.id]} permission={permissionsById[s.id]} />,
+    },
+    { key: 'status', header: 'Status', render: (s) => <Tag tone={s.active ? 'mint' : 'neutral'}>{s.active ? 'Active' : 'Inactive'}</Tag> },
+    {
+      key: 'edit', header: <span className="sr-only">Edit</span>, bare: true, align: 'right',
+      render: (s) => (canEditFns[s.id] ? (
+        <Link href={`/settings/staff/${s.id}`} aria-label={`Edit ${s.full_name}`} className={`inline-flex min-h-[44px] items-center md:min-h-[32px] ${TEXT_LINK}`}>
+          Edit
+        </Link>
+      ) : (
+        <span className="text-sm text-un1t-subtle" title="Master only. Owners can't edit themselves or other owners">Locked</span>
+      )),
+    },
+  ].filter(Boolean)
+
   return (
     <div className="space-y-4">
-      {/* Search + status filter row */}
-      <div className="flex items-center gap-3 flex-wrap">
-        <div className="relative flex-1 min-w-[240px]">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-un1t-subtle pointer-events-none" />
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative min-w-0 flex-[1_1_260px]">
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-un1t-subtle" aria-hidden="true" />
           <input
             type="text"
             value={query}
             onChange={e => setQuery(e.target.value)}
+            aria-label="Search team members"
             placeholder="Search by name, email, role, or location…"
-            className="w-full pl-9 pr-9 py-2 bg-un1t-bg border border-un1t-border rounded-md text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
+            className={`w-full !pl-9 !pr-11 ${INPUT}`}
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-un1t-subtle hover:text-un1t-text p-1"
+              className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-lg text-un1t-subtle hover:text-un1t-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent"
               title="Clear"
+              aria-label="Clear the search"
             >
-              <X size={12} />
+              <X size={16} aria-hidden="true" />
             </button>
           )}
         </div>
-        <div className="inline-flex border border-un1t-border rounded-md overflow-hidden">
+        <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
           {[
             { key: 'all', label: 'All' },
             { key: 'active', label: 'Active' },
@@ -113,126 +140,41 @@ export default function StaffSearchableList({ staff, user: _user, canEditFns, sh
             <button
               key={key}
               type="button"
+              aria-pressed={statusFilter === key}
               onClick={() => setStatusFilter(key)}
-              className={`text-xs px-3 py-1.5 ${
-                statusFilter === key ? 'bg-un1t-border text-un1t-text' : 'text-un1t-subtle hover:bg-un1t-border/30'
-              }`}
+              className={chipClasses(statusFilter === key)}
             >
               {label}
             </button>
           ))}
         </div>
-        <div className="text-xs text-un1t-subtle">
+        <p aria-live="polite" className="text-sm text-un1t-subtle">
           {filtered.length} of {staff.length}
-        </div>
+        </p>
       </div>
 
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg overflow-x-auto">
-        <table className="w-full text-sm min-w-[600px]">
-          <thead>
-            <tr className="border-b border-un1t-border text-un1t-subtle text-xs uppercase tracking-wider">
-              <th className="text-left p-3">Name</th>
-              <th className="text-left p-3">Email</th>
-              <th className="text-left p-3">Role</th>
-              <th className="text-left p-3">Locations</th>
-              {showDevices && (
-                <th className="text-left p-3" title={targetVersion ? `Latest reported version: ${targetVersion}` : undefined}>Device</th>
-              )}
-              <th className="text-left p-3">Status</th>
-              <th className="w-8"></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-un1t-border">
-            {filtered.length === 0 && (
-              <tr>
-                <td colSpan={showDevices ? 7 : 6} className="p-6 text-center text-sm text-un1t-subtle">
-                  {staff.length === 0 ? 'No team members yet.' : 'No matches for that search.'}
-                </td>
-              </tr>
-            )}
-            {filtered.map(s => {
-              const canEdit = canEditFns[s.id]
-              return (
-                <tr key={s.id} className="hover:bg-un1t-border/20 transition-colors">
-                  <td className="p-3 font-medium">{s.full_name}</td>
-                  <td className="p-3 text-un1t-subtle">{s.email}</td>
-                  <td className="p-3">
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${ROLE_COLORS[s.role] || ROLE_COLORS.staff}`}>
-                      {ROLE_LABELS[s.role] || s.role}
-                    </span>
-                  </td>
-                  <td className="p-3 text-un1t-subtle text-xs">
-                    {(s.profile_locations || []).map(pl => pl.locations?.name).filter(Boolean).join(', ') || '—'}
-                  </td>
-                  {showDevices && (
-                    <td className="p-3">
-                      <DeviceCell verdict={verdictsById[s.id]} permission={permissionsById[s.id]} />
-                    </td>
-                  )}
-                  <td className="p-3">
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${s.active ? 'bg-green-500/20 text-green-700' : 'bg-red-500/20 text-red-700'}`}>
-                      {s.active ? 'Active' : 'Inactive'}
-                    </span>
-                  </td>
-                  <td className="p-3">
-                    {canEdit ? (
-                      <Link
-                        href={`/settings/staff/${s.id}`}
-                        className="text-xs text-blue-400 hover:text-blue-300"
-                      >
-                        Edit
-                      </Link>
-                    ) : (
-                      <span
-                        className="text-xs text-un1t-muted"
-                        title="Master only — owners can't edit themselves or other owners"
-                      >
-                        Locked
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      {filtered.length === 0 ? (
+        <p className="border-y border-un1t-border py-8 text-center text-sm text-un1t-subtle">
+          {staff.length === 0 ? 'No team members yet.' : 'No matches for that search.'}
+        </p>
+      ) : (
+        <RecordTable columns={columns} rows={filtered} rowKey={(s) => s.id} />
+      )}
     </div>
   )
 }
 
-// Current device's version + how long since it was last seen, with an
-// amber Outdated chip or a neutral No app chip. The verdict keys off the
-// person's NEWEST device, so an old spare on a newer build can't hide a
-// daily phone that never updated.
-// STAFF-DEV.10 — background-location state for the CURRENT device.
-// A null/unknown value renders as "—" and NEVER as "Denied": the column
-// is null until a device reports (any client below 2.2.0 never does),
-// and absence of data is not a denial — conflating the two is what makes
-// the whole diagnostic useless.
-
-// GEO-ATT.22 — labels/tones from the shared registry; null still renders "—".
-function PermissionChip({ value }) {
-  const chip = geofencePermissionChip(value)
-  if (!chip) return <span className="text-un1t-muted">—</span>
-  return <span className={`px-2 py-0.5 rounded-full ${chip.className}`}>{chip.label}</span>
-}
-
+// The person's NEWEST device: its version and how long since it was seen, so
+// an old spare on a newer build can't hide a daily phone that never updated.
 function DeviceCell({ verdict, permission }) {
-  if (!verdict || verdict.kind === 'no_device') {
-    return (
-      <span className="text-xs px-2 py-0.5 rounded-full bg-gray-500/10 text-gray-700">No app</span>
-    )
-  }
+  if (!verdict || verdict.kind === 'no_device') return <Tag>No app</Tag>
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs">
-      <span className="text-un1t-text">
-        {verdict.version || 'unknown'} <span className="text-un1t-muted">· {fmtAge(verdict.lastSeenAt)}</span>
+    <span className="inline-flex flex-wrap items-center gap-1.5 max-md:justify-end">
+      <span>
+        {verdict.version || 'unknown'} <span className="text-un1t-subtle">· {fmtAge(verdict.lastSeenAt)}</span>
       </span>
-      {verdict.kind === 'outdated' && (
-        <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700">Outdated</span>
-      )}
-      <PermissionChip value={permission} />
+      {verdict.kind === 'outdated' && <Tag tone="apricot">Outdated</Tag>}
+      <LocationPermissionTag value={permission} />
     </span>
   )
 }

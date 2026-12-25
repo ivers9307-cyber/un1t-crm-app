@@ -14,11 +14,9 @@
 // staff form down with it.
 
 import { useEffect, useState } from 'react'
-import { Smartphone } from 'lucide-react'
-import { geofencePermissionChip, CHIP_TONE_CLASSES as TONE } from '@/lib/geofence-permission-chips'
-
-const CHIP = 'text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full'
-
+import { Tag } from '@/components/ui'
+import FormSection from '../FormSection'
+import LocationPermissionTag from './LocationPermissionTag'
 
 function fmtWhen(iso) {
   if (!iso) return 'never'
@@ -29,17 +27,6 @@ function fmtWhen(iso) {
   if (d === 1) return 'yesterday'
   if (d < 30) return `${d} days ago`
   return `${Math.floor(d / 30)}mo ago`
-}
-
-// null = the device has never reported (client below 2.2.0, or pre-STAFF-DEV
-// JS). It renders as "—", NEVER as denied — absence of data is not a denial,
-// and that distinction is the diagnostic value. Labels/tones come from
-// @/lib/geofence-permission-chips (GEO-ATT.22) so this surface cannot drift
-// from the other two or from the DB's CHECK constraint.
-function PermissionChip({ value }) {
-  const chip = geofencePermissionChip(value)
-  if (!chip) return <span className="text-xs text-un1t-muted">—</span>
-  return <span className={`${CHIP} ${chip.className}`}>{chip.label}</span>
 }
 
 export default function StaffDevicesCard({ profileId }) {
@@ -72,65 +59,45 @@ export default function StaffDevicesCard({ profileId }) {
   const verdict = state.entry?.verdict
 
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5">
-      <div className="flex items-center justify-between mb-3">
-        <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle inline-flex items-center gap-1.5">
-            <Smartphone size={13} /> Devices
-          </h3>
-          <p className="text-xs text-un1t-subtle mt-1">
-            Registered app installs, their version and background-location permission.
-            {state.target ? ` Latest version in use: ${state.target}.` : ''}
-          </p>
-        </div>
-        {verdict?.kind === 'outdated' && (
-          <span className={`${CHIP} ${TONE.amber} shrink-0`}>Outdated</span>
-        )}
-      </div>
+    <FormSection
+      title="Devices"
+      hint={`Registered app installs, their version and background-location permission.${state.target ? ` Latest version in use: ${state.target}.` : ''}`}
+      action={verdict?.kind === 'outdated' && <Tag tone="apricot">Outdated</Tag>}
+    >
+      {state.status === 'loading' && <p className="text-sm text-un1t-subtle">Loading devices…</p>}
 
-      {state.status === 'loading' && (
-        <div className="text-xs text-un1t-subtle">Loading devices…</div>
-      )}
-
-      {state.status === 'error' && (
-        <div className="text-xs text-amber-700">{state.error}</div>
-      )}
+      {state.status === 'error' && <p role="alert" className="text-sm text-un1t-danger">{state.error}</p>}
 
       {state.status === 'ready' && devices.length === 0 && (
-        <div className="text-xs text-un1t-subtle">
-          No app installed — this staff member has never registered a device.
-        </div>
+        <p className="text-sm text-un1t-subtle">
+          No app installed. This staff member has never registered a device.
+        </p>
       )}
 
       {state.status === 'ready' && devices.length > 0 && (
-        <div className="divide-y divide-un1t-border">
+        <ul className="divide-y divide-un1t-border border-y border-un1t-border">
           {devices.map((d) => (
-            <div
-              key={d.id}
-              className={`flex items-center justify-between gap-3 py-2 ${d.stale ? 'opacity-60' : ''}`}
-            >
+            <li key={d.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-sm">
               <div className="min-w-0">
-                <div className="text-sm text-un1t-text truncate">
-                  {d.device_name || 'Unnamed device'}
-                  <span className="text-un1t-muted"> · {d.platform || '—'}</span>
-                  {/* "Current" is whichever row the verdict keyed off —
-                      read from the server's decision, not re-derived. */}
-                  {d.id === verdict?.deviceId && (
-                    <span className="ml-2 text-[10px] uppercase tracking-wider text-un1t-subtle">Current</span>
-                  )}
-                </div>
-                <div className="text-xs text-un1t-subtle">
+                <p className="break-words text-un1t-text">
+                  <span className="font-medium">{d.device_name || 'Unnamed device'}</span>
+                  <span className="text-un1t-subtle"> · {d.platform || '—'}</span>
+                  {/* "Current" is whichever row the verdict keyed off, read
+                      from the server's decision, not re-derived. */}
+                  {d.id === verdict?.deviceId && <Tag tone="mint" className="ml-2">Current</Tag>}
+                </p>
+                <p className="text-un1t-subtle">
                   {d.app_version || 'version unknown'} · last seen {fmtWhen(d.last_seen_at)}
-                </div>
+                </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {d.stale && <span className={`${CHIP} ${TONE.neutral}`}>Stale</span>}
-                <PermissionChip value={d.geofence_permission} />
+              <div className="flex shrink-0 items-center gap-2">
+                {d.stale && <Tag>Stale</Tag>}
+                <LocationPermissionTag value={d.geofence_permission} />
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </div>
+    </FormSection>
   )
 }

@@ -31,12 +31,11 @@ import { hubManageHref } from '@/lib/integrations-hub-links'
 // bounces back to the hub with this drawer open (returnTo).
 export default function XeroIntegrationTab({ location, connection, readFailed = false, showCallbackNotice = true, onRetry = null, returnTo = null }) {
   return (
-    <div className="space-y-3">
-      <div className="text-xs text-un1t-subtle">
-        Connect this location to a Xero organisation. Used today to push customer invoices
-        when a car is marked completed, and to forward supplier-invoice docs into Xero's
-        Bills inbox via auto-OCR.
-      </div>
+    <div className="space-y-4">
+      <p className="max-w-prose text-sm text-un1t-subtle">
+        Connect this location to a Xero organisation. It is used to send customer invoices when a car is marked completed,
+        and to send supplier invoices to Xero as bills.
+      </p>
       {showCallbackNotice && <XeroCallbackNotice />}
       {readFailed ? (
         onRetry

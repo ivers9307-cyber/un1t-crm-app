@@ -34,7 +34,7 @@ export default function FollowupsStep({ state, dispatch, packKeys = null }) {
             const id = `wiz-body-${pack.key}-${t.ref}`
             const { components, error } = previewTemplate(state, pack.key, t.ref)
             return (
-              <div key={t.ref} className="grid gap-3 md:grid-cols-2">
+              <div key={t.ref} className="grid gap-4 md:grid-cols-2">
                 <div>
                   <label htmlFor={id} className="mb-1 block text-sm font-medium text-un1t-text">
                     {`${pack.name}: ${REF_LABELS[t.ref] || t.ref}`}
@@ -47,7 +47,7 @@ export default function FollowupsStep({ state, dispatch, packKeys = null }) {
                     aria-invalid={error ? true : undefined}
                     onChange={(e) => dispatch({ type: 'setBody', packKey: pack.key, ref: t.ref, body: e.target.value })}
                   />
-                  {error && <p className="mt-1 text-xs text-red-700" role="alert">{error}</p>}
+                  {error && <p className="mt-1 text-xs text-tone-rose-ink" role="alert">{error}</p>}
                   <p className="mt-1 text-xs text-un1t-subtle">{TOKEN_NOTE}</p>
                 </div>
                 <WhatsAppTemplatePreview components={components} />

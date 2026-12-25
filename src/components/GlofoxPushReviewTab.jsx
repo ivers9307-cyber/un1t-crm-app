@@ -11,11 +11,17 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, AlertCircle, RefreshCw, Check, ExternalLink, Loader2 } from 'lucide-react'
+import { RefreshCw, Check, ExternalLink } from 'lucide-react'
+import { Button, EmptyState, Loading, Tag } from '@/components/ui'
+import NoteStrip from './NoteStrip'
+import LoadProblem from './maintenance/LoadProblem'
+import { TEXT_LINK } from './field-classes'
+import { changeProblem, readProblem } from './money/answers'
+import { LIST, ROW, ROW_WORDS, ROW_ACTIONS } from './requests/row-styles'
 
-const STATUS_META = {
-  failed:       { Icon: AlertCircle,    cls: 'text-red-700 border-red-500/40 bg-red-500/10' },
-  needs_review: { Icon: AlertTriangle,  cls: 'text-amber-700 border-amber-500/40 bg-amber-500/10' },
+const STATUS_TAG = {
+  failed: { label: 'Failed', tone: 'rose' },
+  needs_review: { label: 'Needs review', tone: 'apricot' },
 }
 
 const SOURCE_LABEL = {
@@ -24,6 +30,11 @@ const SOURCE_LABEL = {
   manual_button:      'Manual button',
   dup_check:          'Dup-check (on contact create)',
   cron:               'Background cron',
+}
+
+const NOT_KNOWN = {
+  retry: 'No answer came back, so it is not known whether the retry went through. Open the contact to see whether they are linked to Glofox before trying again.',
+  dismiss: 'No answer came back, so it is not known whether this was marked reviewed. Reload the page to check.',
 }
 
 function relativeTime(iso) {
@@ -62,7 +73,7 @@ export default function GlofoxPushReviewTab() {
       }
       setEvents(j.events || [])
     } catch (e) {
-      setError(e?.message || 'Network error')
+      setError(readProblem(e, 'the push events'))
       setEvents([])
     }
   }, [])
@@ -88,7 +99,7 @@ export default function GlofoxPushReviewTab() {
       }
       await load() // refresh the list — the old row is now reviewed_at != null
     } catch (e) {
-      setActionResult({ eventId: ev.id, kind: 'error', text: e?.message || 'Network error' })
+      setActionResult({ eventId: ev.id, kind: 'error', text: changeProblem(e, NOT_KNOWN.retry) })
     } finally {
       setBusyId(null)
     }
@@ -107,127 +118,86 @@ export default function GlofoxPushReviewTab() {
       setActionResult({ eventId: ev.id, kind: 'ok', text: 'Marked reviewed.' })
       await load()
     } catch (e) {
-      setActionResult({ eventId: ev.id, kind: 'error', text: e?.message || 'Network error' })
+      setActionResult({ eventId: ev.id, kind: 'error', text: changeProblem(e, NOT_KNOWN.dismiss) })
     } finally {
       setBusyId(null)
     }
   }
 
-  if (events === null) {
-    return (
-      <div className="flex items-center gap-2 text-sm text-un1t-subtle py-8 justify-center">
-        <Loader2 size={14} className="animate-spin" /> Loading push events…
-      </div>
-    )
-  }
-  if (error) {
-    return (
-      <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3 inline-flex items-start gap-2">
-        <AlertCircle size={14} className="mt-0.5 shrink-0" /> {error}
-      </div>
-    )
-  }
+  // The note about a row that has left the list: it would vanish with the row.
+  const goneResult = actionResult && events && !events.some((ev) => ev.id === actionResult.eventId) ? actionResult : null
+
+  if (events === null) return <Loading label="Loading push events…" />
+  if (error) return <LoadProblem what="The push events could not be loaded." detail={error} onRetry={load} />
   if (events.length === 0) {
     return (
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-8 text-center text-sm text-un1t-subtle">
-        <Check size={24} className="mx-auto text-emerald-400 mb-2" />
-        <p className="text-un1t-text font-medium">All clear.</p>
-        <p className="mt-1">No failed or needs-review pushes outstanding.</p>
-      </div>
+      <>
+        {goneResult && <Outcome result={goneResult} />}
+        <EmptyState icon={<Check size={24} />} title="All clear" description="No failed or needs-review pushes outstanding." />
+      </>
     )
   }
 
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-un1t-subtle">
+    <div className="space-y-4">
+      <p className="max-w-prose text-sm text-un1t-subtle">
         Showing the {events.length} most recent push event{events.length === 1 ? '' : 's'} needing review.
         Retry re-runs the same push (search-and-link for dup-check rows, search-or-create-with-trial for the rest).
-        Dismiss marks the row reviewed without retrying — use for cases you fixed in Glofox directly.
+        Mark reviewed clears the row without retrying: use it for cases you fixed in Glofox directly.
       </p>
+      {goneResult && <Outcome result={goneResult} />}
 
-      {events.map((ev) => {
-        const meta = STATUS_META[ev.status] || STATUS_META.failed
-        const Icon = meta.Icon
-        const c = ev.contacts
-        const contactLabel = c
-          ? (c.name || c.email || `Contact ${ev.contact_id?.slice(0, 8)}`)
-          : `Contact ${ev.contact_id?.slice(0, 8) || 'unknown'}`
-        const isBusy = busyId === ev.id
-        const myResult = actionResult?.eventId === ev.id ? actionResult : null
+      <ul className={LIST}>
+        {events.map((ev) => {
+          const tag = STATUS_TAG[ev.status] || { label: ev.status.replace('_', ' '), tone: 'neutral' }
+          const c = ev.contacts
+          const contactLabel = c
+            ? (c.name || c.email || `Contact ${ev.contact_id?.slice(0, 8)}`)
+            : `Contact ${ev.contact_id?.slice(0, 8) || 'unknown'}`
+          const isBusy = busyId === ev.id
 
-        return (
-          <div
-            key={ev.id}
-            className={`rounded-lg border p-3 space-y-2 ${meta.cls}`}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2 min-w-0 flex-1">
-                <Icon size={14} className="mt-0.5 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium text-un1t-text truncate">
+          return (
+            <li key={ev.id} className={ROW}>
+              <div className={ROW_WORDS}>
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-un1t-text green:text-[15px]">
+                  <span className="min-w-0 break-words">
                     {contactLabel}
-                    {c?.email && c.name && (
-                      <span className="text-un1t-subtle font-normal ml-1.5">· {c.email}</span>
-                    )}
-                  </div>
-                  <div className="text-[11px] text-un1t-subtle mt-0.5">
-                    <span className="uppercase tracking-wider">{ev.status.replace('_', ' ')}</span>
-                    {' · '}
-                    {SOURCE_LABEL[ev.source] || ev.source}
-                    {' · '}
-                    {relativeTime(ev.created_at)}
-                  </div>
-                  {ev.error_message && (
-                    <p className="text-[11px] text-un1t-subtle mt-1 leading-snug whitespace-pre-wrap break-words">
-                      {ev.error_message}
-                    </p>
-                  )}
-                  {ev.glofox_member_id && (
-                    <p className="text-[11px] text-un1t-muted mt-1 font-mono truncate">
-                      Glofox ID: {ev.glofox_member_id}
-                    </p>
-                  )}
-                </div>
+                    {c?.email && c.name && <span className="font-normal text-un1t-subtle"> · {c.email}</span>}
+                  </span>
+                  <Tag tone={tag.tone}>{tag.label}</Tag>
+                </p>
+                <p className="text-sm text-un1t-subtle">
+                  {SOURCE_LABEL[ev.source] || ev.source}
+                  {' · '}
+                  {relativeTime(ev.created_at)}
+                </p>
+                {ev.error_message && (
+                  <p className="whitespace-pre-wrap break-words text-sm text-un1t-subtle">{ev.error_message}</p>
+                )}
+                {ev.glofox_member_id && (
+                  <p className="break-all text-sm text-un1t-subtle">Glofox ID: {ev.glofox_member_id}</p>
+                )}
+                {actionResult?.eventId === ev.id && <Outcome result={actionResult} />}
               </div>
-              <div className="flex flex-col items-end gap-1 shrink-0">
+              <div className={ROW_ACTIONS}>
                 {ev.contact_id && (
-                  <Link
-                    href={`/contacts/${ev.contact_id}`}
-                    className="text-[11px] text-blue-400 hover:text-blue-300 inline-flex items-center gap-1"
-                  >
-                    Contact <ExternalLink size={10} />
+                  <Link href={`/contacts/${ev.contact_id}`} className={`inline-flex items-center gap-1 px-2 text-sm max-md:min-h-[44px] ${TEXT_LINK}`}>
+                    Contact <ExternalLink size={14} aria-hidden="true" />
                   </Link>
                 )}
+                <Button type="button" size="sm" variant="secondary" icon={RefreshCw} loading={isBusy} onClick={() => retry(ev)}>Retry</Button>
+                <Button type="button" size="sm" variant="secondary" icon={Check} disabled={isBusy} onClick={() => dismiss(ev)}>Mark reviewed</Button>
               </div>
-            </div>
-
-            <div className="flex items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => retry(ev)}
-                disabled={isBusy}
-                className="text-[11px] px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-700 border border-emerald-500/40 hover:bg-emerald-500/25 disabled:opacity-50 inline-flex items-center gap-1"
-              >
-                {isBusy ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}
-                Retry
-              </button>
-              <button
-                type="button"
-                onClick={() => dismiss(ev)}
-                disabled={isBusy}
-                className="text-[11px] px-2.5 py-1 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-muted disabled:opacity-50 inline-flex items-center gap-1"
-              >
-                <Check size={11} /> Mark reviewed
-              </button>
-              {myResult && (
-                <span className={`text-[11px] ${myResult.kind === 'error' ? 'text-red-400' : 'text-emerald-400'}`}>
-                  {myResult.text}
-                </span>
-              )}
-            </div>
-          </div>
-        )
-      })}
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
+}
+
+/** What a press did, in words. */
+function Outcome({ result }) {
+  if (result.kind === 'error') return <NoteStrip>{result.text}</NoteStrip>
+  return <p role="status" className="text-sm font-medium text-tone-mint-ink">{result.text}</p>
 }

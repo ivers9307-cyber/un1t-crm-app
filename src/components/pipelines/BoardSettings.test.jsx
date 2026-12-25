@@ -145,7 +145,7 @@ describe('BoardSettings', () => {
     await screen.findByLabelText(/^Board name/)
     const chips = screen.getAllByText('Paused by WhatsApp')
     expect(chips.length).toBeGreaterThan(0)
-    chips.forEach((c) => expect(c.className).toContain('text-amber-700'))
+    chips.forEach((c) => expect(c.className).toContain('text-tone-apricot-ink'))
     expect(screen.queryByText('Live')).toBeNull()
     expect(screen.getByRole('button', { name: 'Switch off' })).toBeTruthy()
   })
@@ -265,7 +265,7 @@ describe('BoardSettings', () => {
     renderPage()
     await screen.findByLabelText(/^Board name/)
     const line = screen.getByText('Could not check whether WhatsApp has paused or rejected a follow-up just now. Reload the page to try again.')
-    expect(line.className).toContain('text-amber-700')
+    expect(line.className).toContain('text-tone-apricot-ink')
   })
 
   it("one message's wording not found blocks Change wording for that follow-up", async () => {

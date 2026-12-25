@@ -1,5 +1,6 @@
 import { getCurrentUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
+import { PAGE } from '@/components/settings/SettingsPage'
 import ShiftTemplateManager from '@/components/ShiftTemplateManager'
 import { MANAGER_ROLES } from '@/lib/schemas'
 
@@ -12,7 +13,7 @@ export default async function ShiftSettingsPage() {
   }
 
   return (
-    <div className="p-8">
+    <div className={`${PAGE} max-w-5xl`}>
       <ShiftTemplateManager user={user} />
     </div>
   )

@@ -11,6 +11,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn(), 
 
 // CLASSCOACH.2: the card loads its own data and has its own test.
 vi.mock('./ClassCoachSyncCard', () => ({ default: () => null }))
+import { answerAsk } from '../../answer-ask.test-helper'
 import Un1tOnlineIntegrationTab from './Un1tOnlineIntegrationTab.jsx'
 
 const LOC = { id: 'a0000000-0000-4000-8000-000000000001', name: 'Hatch' }
@@ -53,11 +54,9 @@ beforeEach(() => {
   })
   vi.stubGlobal('fetch', fetchMock)
 })
-let confirmSpy = null
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-  if (confirmSpy) { confirmSpy.mockRestore(); confirmSpy = null }
 })
 
 const callsOf = (method) => fetchMock.mock.calls.filter(([, init]) => (init?.method || 'GET') === method)
@@ -77,7 +76,7 @@ describe('Un1tOnlineIntegrationTab', () => {
     render(<Un1tOnlineIntegrationTab location={LOC} canEdit />)
     const note = await screen.findByTestId('un1t-expiry')
     expect(note.getAttribute('data-expiring')).toBe('true')
-    expect(note.className).toMatch(/amber-700/)
+    expect(note.className).toMatch(/text-tone-apricot-ink/)
   })
 
   it('does not warn about expiry for a token with plenty of time left', async () => {
@@ -197,16 +196,17 @@ describe('Un1tOnlineIntegrationTab', () => {
 
   it('Disconnect asks for confirmation and only then DELETEs', async () => {
     current = connected()
-    confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     render(<Un1tOnlineIntegrationTab location={LOC} canEdit />)
     const btn = await screen.findByRole('button', { name: 'Disconnect' })
     fireEvent.click(btn)
+    expect(answerAsk(false)).toMatch(/un1t\.online/)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(callsOf('DELETE')).toHaveLength(0)
     fireEvent.click(btn)
+    answerAsk(true)
     await waitFor(() => expect(callsOf('DELETE')).toHaveLength(1))
     expect(callsOf('DELETE')[0][0]).toBe(`/api/locations/${LOC.id}/un1t-online`)
     await waitFor(() => expect(screen.queryByText('UN1T Hatch Street')).toBeNull())
-    expect(confirmSpy).toHaveBeenCalledTimes(2)
   })
 
   it('Connect shows the membership-source note when the studio was not switched', async () => {
@@ -246,7 +246,7 @@ describe('Un1tOnlineIntegrationTab', () => {
     current = connected({ status: 'mystery' })
     render(<Un1tOnlineIntegrationTab location={LOC} canEdit />)
     const chip = await screen.findByText('mystery')
-    expect(chip.className).not.toMatch(/green/)
+    expect(chip.className).not.toMatch(/green-|tone-mint/)
     expect(screen.queryByText('Connected')).toBeNull()
   })
 
@@ -304,7 +304,7 @@ describe('Un1tOnlineIntegrationTab — Writes (UN1TWRITE.12)', () => {
       return reply(current)
     })
     render(<Un1tOnlineIntegrationTab location={LOC} canEdit />)
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Allow the CRM to write to un1t.online' }))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Allow the CRM to write to un1t.online' }))
     await waitFor(() => expect(callsOf('PATCH')).toHaveLength(1))
     expect(JSON.parse(callsOf('PATCH')[0][1].body)).toEqual({ writes_enabled: true })
     fireEvent.change(screen.getByLabelText('Trial product'), { target: { value: 'p-trial' } })
@@ -337,12 +337,12 @@ describe('Un1tOnlineIntegrationTab — funnel settings (UN1TWRITE.24)', () => {
   it('the funnel switch is disabled while writes are off', async () => {
     current = connected({ write: write() })
     render(<Un1tOnlineIntegrationTab location={LOC} canEdit />)
-    const funnel = await screen.findByRole('checkbox', { name: 'Take new people through un1t.online' })
+    const funnel = await screen.findByRole('switch', { name: 'Take new people through un1t.online' })
     expect(funnel.disabled).toBe(true)
     cleanup()
     current = connected({ write: write({ writes_enabled: true }) })
     render(<Un1tOnlineIntegrationTab location={LOC} canEdit />)
-    expect((await screen.findByRole('checkbox', { name: 'Take new people through un1t.online' })).disabled).toBe(false)
+    expect((await screen.findByRole('switch', { name: 'Take new people through un1t.online' })).disabled).toBe(false)
   })
 
   it('the keyword box and the three flags PATCH their keys', async () => {
@@ -357,7 +357,7 @@ describe('Un1tOnlineIntegrationTab — funnel settings (UN1TWRITE.24)', () => {
     fireEvent.blur(box)
     await waitFor(() => expect(callsOf('PATCH')).toHaveLength(1))
     expect(JSON.parse(callsOf('PATCH')[0][1].body)).toEqual({ hidden_class_keywords: 'elite' })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'un1t.online sends its own welcome email' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'un1t.online sends its own welcome email' }))
     await waitFor(() => expect(callsOf('PATCH')).toHaveLength(2))
     expect(JSON.parse(callsOf('PATCH')[1][1].body)).toEqual({ un1t_sends_welcome: true })
   })

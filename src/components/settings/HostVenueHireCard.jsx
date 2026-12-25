@@ -5,9 +5,8 @@
 // action, and the host's venue hire fees with Waive (with a reason), Retry
 // now and Refund. Which action applies to a fee comes from the server
 // (`can_waive`, `can_retry`, `refundable_cents`); the routes judge each again.
-// Refund shows only to owners and masters (`canRefund`). Waive and Refund are
-// confirmed in a dialog, Retry now and Remove card with a confirm prompt; the
-// list reloads after every action.
+// Refund shows only to owners and masters (`canRefund`). Every action is
+// confirmed in a dialog first; the list reloads after every action.
 //
 // The card fields arrive on the host row (HOST_COLS: display fields only);
 // the fees from GET /api/hosts/[id]/hire-fees. A fee's times are shown in its
@@ -15,24 +14,24 @@
 // date belongs to the host, not a studio, and stays in the browser's clock.
 
 import { useState, useEffect, useCallback } from 'react'
-import { CreditCard, RefreshCw, AlertTriangle, Ban, Undo2, Trash2 } from 'lucide-react'
-import { Button, Card, Field, Modal } from '@/components/ui'
+import { CreditCard, RefreshCw, Ban, Undo2, Trash2 } from 'lucide-react'
+import { Button, Field, Loading, Modal, Tag } from '@/components/ui'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
+import LoadProblem from '@/components/maintenance/LoadProblem'
+import { LIST, ROW, ROW_WORDS, ROW_ACTIONS } from '@/components/requests/row-styles'
+import { changeProblem, readProblem } from '@/components/money/answers'
+import { useAsk } from '@/components/use-ask'
 import { formatInZone } from '@shared/zoned-time'
+import { CRASHED, NoAnswer } from './host/requests'
+import { CardButton, FULL } from './host/parts'
 
-const INPUT_CLASS =
-  'w-full bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm ' +
-  'text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted'
-
-// Light-theme status chips (bg-<c>-500/10 text-<c>-700).
-const STATUS_CHIP = {
-  pending: 'bg-blue-500/10 text-blue-700',
-  charging: 'bg-blue-500/10 text-blue-700',
-  retry_scheduled: 'bg-amber-500/10 text-amber-700',
-  outstanding: 'bg-red-500/10 text-red-700',
-  charged: 'bg-green-500/10 text-green-700',
-  refunded: 'bg-purple-500/10 text-purple-700',
-  waived: 'bg-gray-500/10 text-gray-700',
-  skipped: 'bg-gray-500/10 text-gray-700',
+const STATUS_TONE = {
+  charging: 'apricot',
+  retry_scheduled: 'apricot',
+  outstanding: 'rose',
+  charged: 'mint',
+  refunded: 'plum',
 }
 
 export function formatHireMoney(cents, currency = 'EUR') {
@@ -70,10 +69,24 @@ const postJson = async (url, body) => {
     headers: { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  const j = await res.json().catch(() => ({}))
+  return readReply(res)
+}
+// An answer nobody can read, or a crash (the server's fixed 500), says nothing
+// about whether money moved: never "failed", and never "done".
+const readReply = async (res) => {
+  const j = await res.json().catch(() => null)
+  const words = j?.issues?.[0]?.message || j?.error
+  if (!j || words === CRASHED || (res.status >= 500 && !words)) throw new NoAnswer()
   return { ok: res.ok && j.success !== false, status: res.status, j }
 }
-const errorText = (j, status) => j?.issues?.[0]?.message || j?.error || `HTTP ${status}`
+const errorText = (j, status) => j?.issues?.[0]?.message || j?.error || `The server refused this (HTTP ${status}).`
+
+const NOT_KNOWN = {
+  card: 'No clear answer came back, so it is not known whether the card was removed. Reload the page to check.',
+  charge: "No clear answer came back, so it is not known whether the host's card was charged. Check this fee in the list, and the payment in Stripe, before trying again.",
+  waive: 'No clear answer came back, so it is not known whether the fee was waived. Check this fee in the list before trying again.',
+  refund: 'No clear answer came back, so it is not known whether the refund was made. Check the payment in Stripe. Pressing Refund again with nothing changed here will not refund twice.',
+}
 
 /** Parse "150", "150.5", "150,50" to whole cents; null when not a positive amount. */
 function eurosToCents(text) {
@@ -102,16 +115,17 @@ export default function HostVenueHireCard({ hostId, host, canRefund = false, onH
   const [refundRequestId, setRefundRequestId] = useState(null)
   const [dialogError, setDialogError] = useState(null)
   const [dialogBusy, setDialogBusy] = useState(false)
+  const [ask, askDialog] = useAsk()
 
   const loadFees = useCallback(async () => {
     setLoadError(null)
     try {
       const res = await fetch(`/api/hosts/${hostId}/hire-fees`)
-      const j = await res.json().catch(() => ({}))
-      if (!res.ok || !j.success) throw new Error(errorText(j, res.status))
+      const { ok, status, j } = await readReply(res)
+      if (!ok) throw new Error(errorText(j, status))
       setFees(Array.isArray(j.data?.fees) ? j.data.fees : [])
     } catch (e) {
-      setLoadError(e.message || 'Could not load the venue hire fees')
+      setLoadError(readProblem(e, 'the venue hire fees'))
     }
   }, [hostId])
 
@@ -122,17 +136,22 @@ export default function HostVenueHireCard({ hostId, host, canRefund = false, onH
 
   async function removeCard() {
     if (removingCard) return
-    if (!window.confirm('Remove this host\'s saved card?\n\nNothing more is charged until the host adds a card and agrees again. Fees already paid are not affected.')) return
+    if (!(await ask({
+      title: "Remove this host's saved card?",
+      body: 'Nothing more is charged until the host adds a card and agrees again. Fees already paid are not affected.',
+      confirmLabel: 'Remove card',
+      danger: true,
+    }))) return
     setRemovingCard(true)
     setNotice(null)
     try {
       const res = await fetch(`/api/hosts/${hostId}/hire-card`, { method: 'DELETE' })
-      const j = await res.json().catch(() => ({}))
-      if (!res.ok || !j.success) throw new Error(errorText(j, res.status))
+      const { ok, status, j } = await readReply(res)
+      if (!ok) throw new Error(errorText(j, status))
       onHostChanged?.()
       setNotice({ tone: 'ok', text: 'Card removed.' })
     } catch (e) {
-      setNotice({ tone: 'warn', text: e.message || 'Could not remove the card' })
+      setNotice({ tone: 'warn', text: changeProblem(e, NOT_KNOWN.card) })
     } finally {
       setRemovingCard(false)
     }
@@ -140,7 +159,12 @@ export default function HostVenueHireCard({ hostId, host, canRefund = false, onH
 
   async function retry(fee) {
     if (busyId) return
-    if (!window.confirm(`Charge the host's card ${formatHireMoney(fee.amount_cents, fee.currency)} now for ${fee.event_name || 'this event'}?`)) return
+    const amount = formatHireMoney(fee.amount_cents, fee.currency)
+    if (!(await ask({
+      title: `Charge the host's card ${amount} now for ${fee.event_name || 'this event'}?`,
+      body: host?.name ? `${host.name} pays, with the card they saved.` : undefined,
+      confirmLabel: `Charge ${amount}`,
+    }))) return
     setBusyId(fee.id)
     setNotice(null)
     try {
@@ -150,7 +174,7 @@ export default function HostVenueHireCard({ hostId, host, canRefund = false, onH
       const text = d.result === 'declined' && d.decline_reason ? `${d.message} ${d.decline_reason}` : d.message
       setNotice({ tone: d.result === 'charged' ? 'ok' : 'warn', text })
     } catch (e) {
-      setNotice({ tone: 'warn', text: e.message || 'Retry failed' })
+      setNotice({ tone: 'warn', text: changeProblem(e, NOT_KNOWN.charge) })
     } finally {
       setBusyId(null)
       loadFees()
@@ -190,7 +214,7 @@ export default function HostVenueHireCard({ hostId, host, canRefund = false, onH
       setNotice({ tone: 'ok', text: 'Fee waived.' })
       setWaiving(null)
     } catch (err) {
-      setDialogError(err.message || 'Could not waive the fee')
+      setDialogError(changeProblem(err, NOT_KNOWN.waive))
     } finally {
       setDialogBusy(false)
       loadFees()
@@ -229,7 +253,7 @@ export default function HostVenueHireCard({ hostId, host, canRefund = false, onH
       else setNotice({ tone: 'ok', text: `Refunded ${formatHireMoney(cents, refunding.currency)}.` })
       setRefunding(null)
     } catch (err) {
-      setDialogError(err.message || 'Could not refund the fee')
+      setDialogError(changeProblem(err, NOT_KNOWN.refund))
     } finally {
       setDialogBusy(false)
       loadFees()
@@ -237,91 +261,88 @@ export default function HostVenueHireCard({ hostId, host, canRefund = false, onH
   }
 
   return (
-    <Card title="Venue hire">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-sm text-un1t-text flex items-center gap-2">
-          <CreditCard size={16} className="text-un1t-muted" />
-          {hasCard ? (
-            <span>
-              Card on file: <span className="capitalize">{host.hire_card_brand || 'card'}</span> ···· {host.hire_card_last4}
-              {host.hire_card_exp_month && host.hire_card_exp_year
-                ? ` exp ${String(host.hire_card_exp_month).padStart(2, '0')}/${String(host.hire_card_exp_year).slice(-2)}`
-                : ''}
-              {consentDate ? <span className="text-un1t-muted"> · agreed {consentDate}</span> : null}
-            </span>
-          ) : (
-            <span className="text-un1t-subtle">No card on file{consentDate ? ` · agreed ${consentDate}` : ''}</span>
-          )}
-        </div>
-        {hasCard && (
-          <Button type="button" variant="secondary" size="sm" icon={Trash2} loading={removingCard} onClick={removeCard}>
-            Remove card
-          </Button>
+    <FormSection
+      title="Venue hire"
+      action={hasCard && (
+        <CardButton type="button" size="sm" icon={Trash2} loading={removingCard} onClick={removeCard}>Remove card</CardButton>
+      )}
+    >
+      <div className="flex items-start gap-2 text-sm text-un1t-text">
+        <CreditCard size={16} className="mt-0.5 shrink-0 text-un1t-subtle" aria-hidden="true" />
+        {hasCard ? (
+          <span>
+            Card on file: <span className="capitalize">{host.hire_card_brand || 'card'}</span> ···· {host.hire_card_last4}
+            {host.hire_card_exp_month && host.hire_card_exp_year
+              ? ` exp ${String(host.hire_card_exp_month).padStart(2, '0')}/${String(host.hire_card_exp_year).slice(-2)}`
+              : ''}
+            {consentDate ? <span className="text-un1t-subtle"> · agreed {consentDate}</span> : null}
+          </span>
+        ) : (
+          <span className="text-un1t-subtle">No card on file{consentDate ? ` · agreed ${consentDate}` : ''}</span>
         )}
       </div>
 
       {notice && (
-        <p role={notice.tone === 'ok' ? 'status' : 'alert'} className={`mt-3 text-xs ${notice.tone === 'ok' ? 'text-green-700' : 'text-amber-700'}`}>
+        <p
+          role={notice.tone === 'ok' ? 'status' : 'alert'}
+          className={`rounded-lg p-3 text-sm ${notice.tone === 'ok' ? 'bg-tone-mint text-tone-mint-ink' : 'bg-tone-apricot text-tone-apricot-ink'}`}
+        >
           {notice.text}
         </p>
       )}
 
-      <div className="mt-4">
-        {loadError ? (
-          <p className="text-xs text-stage-lost flex items-center gap-1"><AlertTriangle size={12} /> {loadError}</p>
-        ) : fees === null ? (
-          <p className="text-sm text-un1t-muted">Loading fees…</p>
-        ) : fees.length === 0 ? (
-          <p className="text-sm text-un1t-muted">No venue hire fees yet.</p>
-        ) : (
-          <ul className="divide-y divide-un1t-border">
-            {fees.map((f) => (
-              <li key={f.id} className="py-3 flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-sm text-un1t-text">
-                    {f.race_date ? <span className="tabular-nums">{f.race_date}</span> : null} {f.event_name || 'Event'}
-                  </p>
-                  <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-un1t-subtle">
-                    <span className="tabular-nums text-un1t-text">{formatHireMoney(f.amount_cents, f.currency)}</span>
-                    <span className={`inline-flex rounded-full px-2 py-0.5 font-medium ${STATUS_CHIP[f.status] || STATUS_CHIP.skipped}`}>
-                      {f.state_label || f.status}
-                    </span>
-                    {f.next_retry_at && <span>Next try {formatDateTime(f.next_retry_at, f.zone)}</span>}
-                    {f.refunded_amount_cents > 0 && <span>Refunded {formatHireMoney(f.refunded_amount_cents, f.currency)}</span>}
-                    {f.paid_via === 'host_paid' && f.status === 'charged' && <span>Paid by the host</span>}
-                  </p>
-                  {f.status === 'outstanding' && f.failure_message && (
-                    <p className="mt-1 text-xs text-un1t-muted">{f.failure_message}</p>
-                  )}
-                  {f.status === 'waived' && f.waive_reason && (
-                    <p className="mt-1 text-xs text-un1t-muted">Waived: {f.waive_reason}</p>
-                  )}
-                  {f.refunded_amount_cents > 0 && f.refund_reason && (
-                    <p className="mt-1 text-xs text-un1t-muted">Refund reason: {f.refund_reason}</p>
-                  )}
+      {loadError ? (
+        <LoadProblem what="The venue hire fees could not be loaded." detail={loadError} onRetry={loadFees} />
+      ) : fees === null ? (
+        <Loading inline label="Loading fees…" />
+      ) : fees.length === 0 ? (
+        <p className="text-sm text-un1t-subtle">No venue hire fees yet.</p>
+      ) : (
+        <ul className={LIST}>
+          {fees.map((f) => (
+            <li key={f.id} className={ROW}>
+              <div className={ROW_WORDS}>
+                <p className="break-words text-sm font-medium text-un1t-text">
+                  {f.race_date ? <span className="tabular-nums">{f.race_date}</span> : null} {f.event_name || 'Event'}
+                </p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-un1t-subtle">
+                  <span className="font-medium tabular-nums text-un1t-text">{formatHireMoney(f.amount_cents, f.currency)}</span>
+                  <Tag tone={STATUS_TONE[f.status] || 'neutral'}>{f.state_label || f.status}</Tag>
+                  {f.next_retry_at && <span>Next try {formatDateTime(f.next_retry_at, f.zone)}</span>}
+                  {f.refunded_amount_cents > 0 && <span>Refunded {formatHireMoney(f.refunded_amount_cents, f.currency)}</span>}
+                  {f.paid_via === 'host_paid' && f.status === 'charged' && <span>Paid by the host</span>}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {f.can_retry && (
-                    <Button type="button" variant="secondary" size="sm" icon={RefreshCw} loading={busyId === f.id} disabled={!!busyId} onClick={() => retry(f)}>
-                      Retry now
-                    </Button>
-                  )}
-                  {f.can_waive && (
-                    <Button type="button" variant="secondary" size="sm" icon={Ban} disabled={!!busyId} onClick={() => openWaive(f)}>
-                      Waive
-                    </Button>
-                  )}
-                  {canRefund && f.refundable_cents > 0 && (
-                    <Button type="button" variant="secondary" size="sm" icon={Undo2} disabled={!!busyId} onClick={() => openRefund(f)}>
-                      Refund
-                    </Button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+                {f.status === 'outstanding' && f.failure_message && (
+                  <p className="text-sm text-un1t-subtle">{f.failure_message}</p>
+                )}
+                {f.status === 'waived' && f.waive_reason && (
+                  <p className="text-sm text-un1t-subtle">Waived: {f.waive_reason}</p>
+                )}
+                {f.refunded_amount_cents > 0 && f.refund_reason && (
+                  <p className="text-sm text-un1t-subtle">Refund reason: {f.refund_reason}</p>
+                )}
+              </div>
+              <div className={ROW_ACTIONS}>
+                {f.can_retry && (
+                  <CardButton type="button" size="sm" icon={RefreshCw} loading={busyId === f.id} disabled={!!busyId} onClick={() => retry(f)}>
+                    Retry now
+                  </CardButton>
+                )}
+                {f.can_waive && (
+                  <CardButton type="button" size="sm" icon={Ban} disabled={!!busyId} onClick={() => openWaive(f)}>
+                    Waive
+                  </CardButton>
+                )}
+                {canRefund && f.refundable_cents > 0 && (
+                  <CardButton type="button" size="sm" icon={Undo2} disabled={!!busyId} onClick={() => openRefund(f)}>
+                    Refund
+                  </CardButton>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <Modal open={!!waiving} onClose={closeDialogs} title="Waive this fee?" dismissOnBackdrop={false}>
         {waiving && (
@@ -331,10 +352,10 @@ export default function HostVenueHireCard({ hostId, host, canRefund = false, onH
               for it, and any payment still open for it is cancelled.
             </p>
             <Field id="hire-waive-reason" label="Reason" required>
-              {(p) => <input {...p} value={waiveReason} onChange={(e) => setWaiveReason(e.target.value)} maxLength={500} className={INPUT_CLASS} />}
+              {(p) => <input {...p} value={waiveReason} onChange={(e) => setWaiveReason(e.target.value)} maxLength={500} className={FULL} />}
             </Field>
-            {dialogError && <p role="alert" className="text-xs text-stage-lost">{dialogError}</p>}
-            <div className="flex justify-end gap-2">
+            {dialogError && <NoteStrip>{dialogError}</NoteStrip>}
+            <div className="flex flex-wrap justify-end gap-2 max-md:[&>button]:min-h-[44px] max-md:[&>button]:flex-1">
               <Button type="button" variant="secondary" onClick={closeDialogs} disabled={dialogBusy}>Cancel</Button>
               <Button type="submit" loading={dialogBusy} disabled={!waiveReason.trim()}>Waive fee</Button>
             </div>
@@ -359,21 +380,22 @@ export default function HostVenueHireCard({ hostId, host, canRefund = false, onH
                   inputMode="decimal"
                   value={refundEuros}
                   onChange={(e) => { setRefundEuros(e.target.value); setRefundRequestId(newRequestId()) }}
-                  className={INPUT_CLASS}
+                  className={FULL}
                 />
               )}
             </Field>
             <Field id="hire-refund-reason" label="Reason" required>
-              {(p) => <input {...p} value={refundReason} onChange={(e) => { setRefundReason(e.target.value); setRefundRequestId(newRequestId()) }} maxLength={500} className={INPUT_CLASS} />}
+              {(p) => <input {...p} value={refundReason} onChange={(e) => { setRefundReason(e.target.value); setRefundRequestId(newRequestId()) }} maxLength={500} className={FULL} />}
             </Field>
-            {dialogError && <p role="alert" className="text-xs text-stage-lost">{dialogError}</p>}
-            <div className="flex justify-end gap-2">
+            {dialogError && <NoteStrip>{dialogError}</NoteStrip>}
+            <div className="flex flex-wrap justify-end gap-2 max-md:[&>button]:min-h-[44px] max-md:[&>button]:flex-1">
               <Button type="button" variant="secondary" onClick={closeDialogs} disabled={dialogBusy}>Cancel</Button>
               <Button type="submit" loading={dialogBusy} disabled={!refundReason.trim()}>Refund</Button>
             </div>
           </form>
         )}
       </Modal>
-    </Card>
+      {askDialog}
+    </FormSection>
   )
 }

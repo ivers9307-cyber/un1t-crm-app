@@ -22,8 +22,8 @@
 // wrong profile's devices.
 
 import { useEffect, useState } from 'react'
-import { AlertCircle } from 'lucide-react'
-import { Card, Button } from '@/components/ui'
+import { Button } from '@/components/ui'
+import FormSection from './FormSection'
 import { PLATFORM_NAME } from '@/lib/brand-name'
 
 function formatDate(iso) {
@@ -87,66 +87,51 @@ export default function WidgetTokensCard({ profileId }) {
   }
 
   return (
-    <Card title="Home-screen widgets">
-      <p className="text-xs text-un1t-subtle mb-3">
-        Each row below is one device this person has added a {PLATFORM_NAME} home-screen widget
-        to. Revoking a device kills every widget on it immediately — including its
-        door button — without signing them out of the app itself. Use this if a
-        phone is lost or stolen.
-      </p>
-
+    <FormSection
+      title="Home-screen widgets"
+      hint={`Each row below is one device this person has added a ${PLATFORM_NAME} home-screen widget to. Revoking a device kills every widget on it immediately, including its door button, without signing them out of the app itself. Use this if a phone is lost or stolen.`}
+    >
       {loading && <p className="text-sm text-un1t-subtle">Loading…</p>}
 
-      {!loading && error && (
-        <p className="text-xs text-red-700 mb-3 flex items-center gap-1">
-          <AlertCircle size={12} className="shrink-0" />
-          {error}
-        </p>
-      )}
+      {!loading && error && <p role="alert" className="text-sm font-medium text-un1t-danger">{error}</p>}
 
       {!loading && !error && tokens.length === 0 && (
         <p className="text-sm text-un1t-subtle">No widgets set up on any device.</p>
       )}
 
       {!loading && !error && tokens.length > 0 && (
-        <ul className="divide-y divide-un1t-border/50">
+        <ul className="divide-y divide-un1t-border border-y border-un1t-border">
           {tokens.map((t) => {
             const isRevoking = revokingId === t.id
             const rowError = revokeErrors[t.id]
             return (
               <li key={t.id} className="py-3">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3 text-sm">
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-un1t-text">
+                    <div className="break-words font-medium text-un1t-text">
                       {t.device_label || 'Unnamed device'}
                     </div>
-                    <div className="text-xs text-un1t-subtle">
+                    <div className="text-un1t-subtle">
                       Added {formatDate(t.created_at)}
                       {t.last_used_at ? ` · last used ${formatDate(t.last_used_at)}` : ' · never used'}
                     </div>
                   </div>
                   <Button
-                    type="button"
                     variant="danger"
                     size="sm"
+                    className="shrink-0 max-md:min-h-[44px]"
                     loading={isRevoking}
-                    disabled={isRevoking}
                     onClick={() => revoke(t.id)}
                   >
                     {isRevoking ? 'Revoking…' : 'Revoke'}
                   </Button>
                 </div>
-                {rowError && (
-                  <p className="text-xs text-red-700 mt-1.5 flex items-center gap-1">
-                    <AlertCircle size={12} className="shrink-0" />
-                    {rowError}
-                  </p>
-                )}
+                {rowError && <p role="alert" className="mt-1.5 text-sm font-medium text-un1t-danger">{rowError}</p>}
               </li>
             )
           })}
         </ul>
       )}
-    </Card>
+    </FormSection>
   )
 }

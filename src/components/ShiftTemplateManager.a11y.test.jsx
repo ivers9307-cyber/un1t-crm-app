@@ -32,7 +32,7 @@ describe('ShiftTemplateManager accessibility (ROSTER-FIX.6b)', () => {
 
     const dialog = screen.getByRole('dialog')
     expect(dialog.getAttribute('aria-modal')).toBe('true')
-    expect(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent).toBe('Edit Shift Template')
+    expect(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent).toBe('Edit shift template')
     expect(dialog.contains(document.activeElement)).toBe(true)
 
     fireEvent.keyDown(document, { key: 'Escape' })

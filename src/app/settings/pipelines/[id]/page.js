@@ -1,11 +1,13 @@
 import { notFound, redirect } from 'next/navigation'
-import Link from 'next/link'
 import { getCurrentUser, assertLocationAccessOr404 } from '@/lib/auth'
 import { MANAGER_ROLES, uuidLike } from '@/lib/schemas'
 import { createServerClient } from '@/lib/supabase'
 import { boardLocationId } from '@/lib/pipeline-boards'
 import { locationsWithWhatsApp } from '@/lib/whatsapp-config'
 import { renderInputsFor } from '@/lib/pipeline-board-followups'
+import { PageHeader } from '@/components/ui'
+import BackLink from '@/components/BackLink'
+import { PAGE } from '@/components/settings/SettingsPage'
 import BoardSettings from '@/components/pipelines/BoardSettings'
 
 export const dynamic = 'force-dynamic'
@@ -46,9 +48,9 @@ export default async function BoardSettingsPage({ params }) {
   } catch { /* unknown */ }
 
   return (
-    <div className="p-8 max-w-4xl">
-      <Link href="/settings/pipelines" className="text-sm text-un1t-accent">Pipelines</Link>
-      <h1 className="text-2xl font-bold mt-1 mb-6">Board settings</h1>
+    <div className={`${PAGE} max-w-[824px]`}>
+      <BackLink href="/settings/pipelines">Pipelines</BackLink>
+      <PageHeader title="Board settings" />
       <BoardSettings
         boardId={id}
         locationId={locationId}

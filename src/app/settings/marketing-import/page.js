@@ -9,6 +9,7 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
+import SettingsPage from '@/components/settings/SettingsPage'
 import MarketingPreferencesImportPanel from '@/components/MarketingPreferencesImportPanel'
 
 export const dynamic = 'force-dynamic'
@@ -22,15 +23,18 @@ export default async function MarketingImportPage() {
   if (!hasPermission(user, 'preferences_import')) redirect('/')
 
   return (
-    <div className="p-8 max-w-5xl">
-      <h2 className="text-2xl font-bold mb-1">Marketing preferences import</h2>
-      <p className="text-sm text-un1t-subtle mb-6 max-w-3xl">
-        Migrate consent state from another platform (Mailchimp, Klaviyo, ActiveCampaign,
-        anything that exports a CSV). Preview the change plan before committing — only
-        contacts whose preferences actually need to change will be touched, and ClassPass
-        contacts are skipped automatically per the deliverability rule.
-      </p>
+    <SettingsPage
+      title="Marketing preferences import"
+      context={(
+        <p className="max-w-prose">
+          Migrate consent state from another platform (Mailchimp, Klaviyo, ActiveCampaign,
+          anything that exports a CSV). Preview the change plan before committing: only
+          contacts whose preferences actually need to change will be touched, and ClassPass
+          contacts are skipped automatically per the deliverability rule.
+        </p>
+      )}
+    >
       <MarketingPreferencesImportPanel />
-    </div>
+    </SettingsPage>
   )
 }

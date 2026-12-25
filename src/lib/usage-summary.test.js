@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { aggregateRollups } from './usage-summary.js'
+import { aggregateRollups, getOrgUsageSummary } from './usage-summary.js'
 
 describe('aggregateRollups (SAAS4-M3)', () => {
   const rows = [
@@ -21,5 +21,32 @@ describe('aggregateRollups (SAAS4-M3)', () => {
   it('tolerates empty/absent input', () => {
     expect(aggregateRollups([])).toEqual({ meters: {}, byLocation: {} })
     expect(aggregateRollups(null)).toEqual({ meters: {}, byLocation: {} })
+  })
+})
+
+describe('getOrgUsageSummary names what it could not read', () => {
+  // Every builder method returns the builder; awaiting it gives the answer.
+  const fakeDb = (bad) => {
+    const table = (name) => {
+      const data = name === 'org_settings' ? { ai_hard_cap_cents: 5000 } : []
+      const answer = bad.includes(name) ? { data: null, error: { message: 'x' } } : { data, error: null }
+      const b = new Proxy({}, { get: (_, k) => (k === 'then' ? (done) => done(answer) : () => b) })
+      return b
+    }
+    return { from: table, rpc: async (fn) => (bad.includes(fn) ? { data: null, error: { message: 'x' } } : { data: 7, error: null }) }
+  }
+
+  it('nothing failed', async () => {
+    const s = await getOrgUsageSummary(fakeDb([]), 'org')
+    expect(s.unread).toEqual({ caps: false, ai_spend: false, email_sends: false, rollups: false })
+    expect(s.caps.ai_hard_cap_cents).toBe(5000)
+  })
+
+  it.each([
+    ['org_settings', 'caps'], ['org_ai_spend_month_cents', 'ai_spend'],
+    ['org_email_sends_month', 'email_sends'], ['usage_rollups_daily', 'rollups'],
+  ])('%s failing marks only %s', async (source, flag) => {
+    const { unread } = await getOrgUsageSummary(fakeDb([source]), 'org')
+    expect(Object.keys(unread).filter((k) => unread[k])).toEqual([flag])
   })
 })

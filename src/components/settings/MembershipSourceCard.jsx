@@ -23,14 +23,16 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Database, Loader2, Check, AlertTriangle } from 'lucide-react'
+import { Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { Box, ErrorNote, Group, noAnswer, SavedNote, SaveRow } from './integrations/parts'
 import { MEMBERSHIP_SOURCE_CHOICES, NOT_AVAILABLE_YET_LABEL, GLOFOX_CREDENTIALS_KEPT } from '@/lib/membership/choices'
 
 const STATE_COPY = {
-  none: { tone: 'bg-un1t-border/40 text-un1t-subtle', label: 'No membership source' },
-  configured: { tone: 'bg-green-500/10 text-green-700', label: 'Connected' },
-  unconfigured: { tone: 'bg-amber-500/10 text-amber-700', label: 'Credentials incomplete' },
-  unknown: { tone: 'bg-amber-500/10 text-amber-700', label: 'Could not load' },
+  none: { tone: 'neutral', label: 'No membership source' },
+  configured: { tone: 'mint', label: 'Connected' },
+  unconfigured: { tone: 'apricot', label: 'Credentials incomplete' },
+  unknown: { tone: 'apricot', label: 'Could not load' },
 }
 
 function StateChip({ membershipSource }) {
@@ -38,11 +40,7 @@ function StateChip({ membershipSource }) {
   const copy = STATE_COPY[state] || STATE_COPY.none
   const choice = MEMBERSHIP_SOURCE_CHOICES.find((c) => c.key === membershipSource?.source)
   const label = state === 'none' || !choice ? copy.label : `${choice.label}: ${copy.label}`
-  return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${copy.tone}`}>
-      {label}
-    </span>
-  )
+  return <Tag tone={copy.tone}>{label}</Tag>
 }
 
 export default function MembershipSourceCard({ locationId, membershipSource, canEdit }) {
@@ -68,7 +66,7 @@ export default function MembershipSourceCard({ locationId, membershipSource, can
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ membership_source: value }),
-      })
+      }).catch(noAnswer())
       const j = await res.json()
       if (!res.ok || !j.success) {
         setError(j.error || `HTTP ${res.status}`)
@@ -87,86 +85,48 @@ export default function MembershipSourceCard({ locationId, membershipSource, can
     }
   }
 
+  const hint = MEMBERSHIP_SOURCE_CHOICES.find((c) => c.key === value)?.hint
+  const missing = membershipSource?.state === 'unconfigured' && Array.isArray(membershipSource.missing) ? membershipSource.missing : []
+
   return (
-    <section className="mb-4 bg-un1t-surface border border-un1t-border rounded-lg p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="inline-flex items-center gap-2">
-            <Database size={14} className="text-un1t-subtle" />
-            <h4 className="text-sm font-semibold text-un1t-text">Membership source</h4>
-          </div>
-          <p className="text-xs text-un1t-subtle mt-1 max-w-md">
-            Where memberships, bookings and credits come from at this studio.
-            Radars, the membership trend, class automations and Mia&apos;s booking
-            tools follow it. A studio with no source is a lead CRM only.
-          </p>
-        </div>
-        <StateChip membershipSource={membershipSource} />
-      </div>
-
+    <Group
+      first
+      title="Membership source"
+      tag={<StateChip membershipSource={membershipSource} />}
+      hint={(
+        <>
+          Where memberships, bookings and credits come from at this studio. Radars, the membership trend, class
+          automations and Mia&apos;s booking tools follow it. A studio with no source is a lead CRM only.
+        </>
+      )}
+    >
       {readFailed && (
-        <p className="mt-2 text-xs text-amber-700">
-          Could not load the membership source for this studio. Try again, and
-          save only if you mean to change it.
-        </p>
+        <NoteStrip tone="apricot">
+          Could not load the membership source for this studio. Try again, and save only if you mean to change it.
+        </NoteStrip>
       )}
-
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-un1t-text">
-        <label htmlFor="membership-source">Membership source</label>
-        <select
-          id="membership-source"
-          value={value}
-          disabled={!canEdit}
-          onChange={(e) => setValue(e.target.value)}
-          className="rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-xs text-un1t-text disabled:opacity-60"
-        >
-          {MEMBERSHIP_SOURCE_CHOICES.map((c) => (
-            <option key={c.key} value={c.key} disabled={!c.registered}>
-              {c.registered ? c.label : `${c.label} (${NOT_AVAILABLE_YET_LABEL})`}
-            </option>
-          ))}
-        </select>
-        <span className="text-un1t-muted">
-          {MEMBERSHIP_SOURCE_CHOICES.find((c) => c.key === value)?.hint}
-        </span>
-      </div>
-
-      {membershipSource?.state === 'unconfigured' && Array.isArray(membershipSource.missing) && membershipSource.missing.length > 0 && (
-        <p className="mt-1 text-xs text-amber-700">
-          Missing: {membershipSource.missing.join(', ')}.
-        </p>
-      )}
-
-      {error && (
-        <div className="mt-2 text-xs text-red-700 bg-red-500/10 border border-red-200 rounded p-2 inline-flex items-center gap-1.5">
-          <AlertTriangle size={12} /> {error}
-        </div>
-      )}
-      {notice && (
-        <div className="mt-2 text-xs text-amber-700 bg-amber-500/10 border border-amber-200 rounded p-2 inline-flex items-center gap-1.5">
-          <AlertTriangle size={12} /> {notice}
-        </div>
-      )}
-
+      <Box
+        as="select"
+        id="membership-source"
+        label="Membership source"
+        hint={hint}
+        className="max-w-sm"
+        value={value}
+        disabled={!canEdit}
+        onChange={(e) => setValue(e.target.value)}
+      >
+        {MEMBERSHIP_SOURCE_CHOICES.map((c) => (
+          <option key={c.key} value={c.key} disabled={!c.registered}>
+            {c.registered ? c.label : `${c.label} (${NOT_AVAILABLE_YET_LABEL})`}
+          </option>
+        ))}
+      </Box>
+      {missing.length > 0 && <p className="text-sm text-tone-apricot-ink">Missing: {missing.join(', ')}.</p>}
+      <ErrorNote>{error}</ErrorNote>
+      {notice && <NoteStrip tone="apricot">{notice}</NoteStrip>}
       {canEdit && (
-        <div className="mt-3 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={save}
-            disabled={!dirty || saving}
-            aria-label="Save membership source"
-            className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md bg-un1t-text text-un1t-bg font-semibold hover:bg-un1t-accent disabled:opacity-50"
-          >
-            {saving ? <Loader2 size={12} className="animate-spin" /> : null}
-            Save
-          </button>
-          {savedFlash && (
-            <span className="inline-flex items-center gap-1 text-xs text-green-700">
-              <Check size={12} /> Saved
-            </span>
-          )}
-        </div>
+        <SaveRow onSave={save} saving={saving} disabled={!dirty} aria-label="Save membership source" saved={savedFlash && <SavedNote />} />
       )}
-    </section>
+    </Group>
   )
 }

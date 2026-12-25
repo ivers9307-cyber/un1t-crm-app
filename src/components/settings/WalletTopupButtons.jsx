@@ -9,6 +9,8 @@
 // charged on top of the credited amount, and the buttons say so.
 
 import { useState } from 'react'
+import NoteStrip from '@/components/NoteStrip'
+import { ACTIONS, CardButton } from './host/parts'
 
 // Mirror of the server's whitelist (src/lib/wallet-topup.js
 // TOPUP_DENOMINATIONS_CENTS / TOPUP_VAT_RATE_PERCENT) — NOT imported:
@@ -28,6 +30,7 @@ export default function WalletTopupButtons({ locationId }) {
   const [error, setError] = useState(null)
 
   async function startTopup(amountCents) {
+    if (startingCents !== null) return
     setStartingCents(amountCents)
     setError(null)
     let json
@@ -39,7 +42,7 @@ export default function WalletTopupButtons({ locationId }) {
       })
       json = await res.json()
     } catch {
-      json = { success: false, error: 'Network error starting the top-up. Try again.' }
+      json = { success: false, error: "No answer came back, so Stripe's page did not open. Nothing is charged until you pay there. Choose an amount to try again." }
     }
     if (!json.success || !json.data?.checkout_url) {
       setError(json.error || 'Could not start the top-up checkout. Try again.')
@@ -52,32 +55,28 @@ export default function WalletTopupButtons({ locationId }) {
   }
 
   return (
-    <div className="border-t border-un1t-border pt-4 mt-4">
-      <div className="text-sm font-medium mb-1">Top up</div>
-      <p className="text-xs text-un1t-subtle mb-3 max-w-xl">
-        Add credit with a one-off card payment. VAT ({TOPUP_VAT_RATE_PERCENT}%) is added at
-        checkout and a VAT invoice is emailed to you once the payment lands.
-      </p>
-
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3 mb-3">
-          {error}
-        </div>
-      )}
-
-      <div className="flex flex-wrap gap-2">
+    <div className="space-y-3 border-t border-un1t-border pt-4">
+      <div>
+        <h3 className="text-sm font-medium text-un1t-text green:text-[15px]">Top up</h3>
+        <p className="max-w-prose text-sm text-un1t-subtle">
+          Add credit with a one-off card payment. VAT ({TOPUP_VAT_RATE_PERCENT}%) is added at
+          checkout and a VAT invoice is emailed to you once the payment lands.
+        </p>
+      </div>
+      <div className={ACTIONS}>
         {TOPUP_DENOMINATIONS_CENTS.map((cents) => (
-          <button
+          <CardButton
             key={cents}
             type="button"
+            loading={startingCents === cents}
             disabled={startingCents !== null}
             onClick={() => startTopup(cents)}
-            className="text-sm bg-un1t-text text-un1t-bg px-4 py-2 rounded-md hover:bg-un1t-accent transition-colors font-medium disabled:opacity-50"
           >
             {startingCents === cents ? 'Opening checkout…' : `+${euros(cents)}`}
-          </button>
+          </CardButton>
         ))}
       </div>
+      {error && <NoteStrip>{error}</NoteStrip>}
     </div>
   )
 }

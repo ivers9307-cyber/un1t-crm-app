@@ -94,7 +94,6 @@ describe('ShiftTemplateManager discarded responses (ROSTER-FIX.6a)', () => {
   }
 
   it('reports a refused deactivate instead of silently refetching', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     global.fetch = vi.fn(async (url, opts) => {
       if (opts?.method === 'DELETE') return { ok: false, status: 403, json: async () => ({ error: 'Not your location' }) }
       return ok({ data: [template] })
@@ -102,6 +101,7 @@ describe('ShiftTemplateManager discarded responses (ROSTER-FIX.6a)', () => {
     render(<ShiftTemplateManager user={user} />)
     await waitFor(() => expect(screen.getByText('Morning')).toBeTruthy())
     fireEvent.click(screen.getByTitle('Deactivate'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Deactivate template' }))
     await waitFor(() => expect(screen.getByText('Not your location')).toBeTruthy())
   })
 

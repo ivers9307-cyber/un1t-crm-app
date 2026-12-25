@@ -47,7 +47,7 @@ const LOCATION = { id: 'loc-1', name: 'Studio', slug: 'studio', timezone: 'Europ
 describe('LocationForm edit save (SECFIX.3b)', () => {
   it('returns only id and does not send organization_id', async () => {
     render(<LocationForm location={LOCATION} organizations={[{ id: 'org-1', name: 'Org' }]} />)
-    fireEvent.submit(screen.getByRole('button', { name: /Update Location/ }).closest('form'))
+    fireEvent.submit(screen.getByRole('button', { name: /Update studio/ }).closest('form'))
     await waitFor(() => expect(calls.update).toBeTruthy())
     expect(calls.select).toBe('id')
     expect(calls.update).not.toHaveProperty('organization_id')
@@ -56,7 +56,7 @@ describe('LocationForm edit save (SECFIX.3b)', () => {
 
   it('sends exactly the edit form\'s share of the client UPDATE grant (648 minus 719), no more and no less', async () => {
     render(<LocationForm location={LOCATION} organizations={[{ id: 'org-1', name: 'Org' }]} />)
-    fireEvent.submit(screen.getByRole('button', { name: /Update Location/ }).closest('form'))
+    fireEvent.submit(screen.getByRole('button', { name: /Update studio/ }).closest('form'))
     await waitFor(() => expect(calls.update).toBeTruthy())
     expect(Object.keys(calls.update).sort()).toEqual([...LOCATION_FORM_UPDATE].sort())
     expect(LOCATION_FORM_UPDATE).toHaveLength(10)
@@ -113,7 +113,7 @@ describe('LocationForm timezone (TZ.2)', () => {
     fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'IE' } })
     // IE + New York: a warning, never a block.
     expect(screen.getByRole('status').textContent).toMatch(/Country is IE but the timezone is America\/New_York/)
-    fireEvent.submit(screen.getByRole('button', { name: /Create Location/ }).closest('form'))
+    fireEvent.submit(screen.getByRole('button', { name: /Create studio/ }).closest('form'))
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/locations')

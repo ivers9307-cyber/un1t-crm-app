@@ -12,7 +12,8 @@
 // for why there is no category (PUSH-TEST.1).
 
 import { useState } from 'react'
-import { Send, Check, AlertTriangle, Loader2 } from 'lucide-react'
+import { Send, Check, AlertTriangle } from 'lucide-react'
+import { Button } from '@/components/ui'
 
 export default function TestPushButton({ recipientId, recipientName }) {
   const [state, setState] = useState('idle')  // 'idle' | 'sending' | 'done' | 'error'
@@ -45,35 +46,30 @@ export default function TestPushButton({ recipientId, recipientName }) {
   if (state === 'done' && result) {
     const { sent, skipped, invalidated } = result
     return (
-      <span className="inline-flex items-center gap-1 text-[11px]">
+      <span role="status" className="inline-flex flex-wrap items-center gap-1 text-sm">
         {sent > 0
-          ? <><Check size={12} className="text-emerald-400" /> <span className="text-emerald-300">sent {sent}</span></>
-          : <><AlertTriangle size={12} className="text-amber-400" /> <span className="text-amber-200">0 sent</span></>}
-        {invalidated > 0 && <span className="text-red-300">· {invalidated} stale</span>}
-        {skipped > 0 && <span className="text-un1t-muted">· {skipped} blocked</span>}
+          ? <span className="inline-flex items-center gap-1 text-tone-mint-ink"><Check size={14} aria-hidden="true" /> sent {sent}</span>
+          : <span className="inline-flex items-center gap-1 text-tone-apricot-ink"><AlertTriangle size={14} aria-hidden="true" /> 0 sent</span>}
+        {invalidated > 0 && <span className="text-un1t-danger">· {invalidated} stale</span>}
+        {skipped > 0 && <span className="text-un1t-subtle">· {skipped} blocked</span>}
       </span>
     )
   }
 
   if (state === 'error') {
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] text-red-300" title={result}>
-        <AlertTriangle size={12} /> failed
+      <span role="alert" className="inline-flex items-center gap-1 text-sm text-un1t-danger" title={result}>
+        <AlertTriangle size={14} aria-hidden="true" /> failed
       </span>
     )
   }
 
   return (
-    <button
-      type="button"
-      onClick={send}
-      disabled={state === 'sending'}
-      title={`Send a test push to ${recipientName}`}
-      className="inline-flex items-center gap-1 text-[11px] text-un1t-subtle hover:text-un1t-text border border-un1t-border rounded px-2 py-1 disabled:opacity-50"
+    <Button
+      size="sm" variant="secondary" icon={Send} loading={state === 'sending'} onClick={send}
+      title={`Send a test push to ${recipientName}`} className="max-md:min-h-[44px]"
     >
-      {state === 'sending'
-        ? <><Loader2 size={11} className="animate-spin" /> sending</>
-        : <><Send size={11} /> Test push</>}
-    </button>
+      {state === 'sending' ? 'sending' : 'Test push'}
+    </Button>
   )
 }

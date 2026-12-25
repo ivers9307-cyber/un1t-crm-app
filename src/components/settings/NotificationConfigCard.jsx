@@ -19,8 +19,14 @@
 // Validation mirrors the server's validateConfig so feedback is
 // instant; the server is still the authority.
 
-import { useState, useEffect } from 'react'
-import { Plus, X, Bell, Loader2, Check, AlertTriangle } from 'lucide-react'
+import { useState } from 'react'
+import { Plus, X } from 'lucide-react'
+import { Button } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { INPUT } from '@/components/field-classes'
+import { HINT, ON_CARD } from '@/components/staff-form/parts'
+import { Problem, SettingSection } from '@/components/location-settings/parts'
+import { NO_ANSWER, useSavedFlash, useStored } from '@/components/location-settings/save'
 import {
   CONFIGURABLE_CATEGORIES,
 } from '@/lib/notifications-registry'
@@ -34,12 +40,11 @@ const ROLE_LABELS = {
   owner: 'Owner',
   manager: 'Manager',
   head_coach: 'Head coach',
+  reception: 'Reception',
   staff: 'Staff (all on-shift)',
 }
 
 export default function NotificationConfigCard({ locationId }) {
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
   const [effective, setEffective] = useState(null)
   // Working draft. Shape mirrors `effective` so each category's
   // sub-card can mutate its own slice without touching siblings.
@@ -51,49 +56,18 @@ export default function NotificationConfigCard({ locationId }) {
   // 403 on Save. Same rule as the sibling cards on this page.
   const [editable, setEditable] = useState(false)
 
-  useEffect(() => {
-    let cancelled = false
-    async function load() {
-      setLoading(true); setError(null)
-      try {
-        const res = await fetch(`/api/locations/${locationId}/notification-config`)
-        const j = await res.json()
-        if (cancelled) return
-        if (!res.ok || !j.success) {
-          setError(j.error || `HTTP ${res.status}`)
-        } else {
-          setEffective(j.data.effective)
-          setDraft(deepClone(j.data.effective))
-          setEditable(!!j.data.can_edit)
-        }
-      } catch (e) {
-        if (!cancelled) setError(e.message || 'Network error')
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-    load()
-    return () => { cancelled = true }
-  }, [locationId])
+  const [state, reload, reason] = useStored(`/api/locations/${locationId}/notification-config`, (data) => {
+    setEffective(data.effective)
+    setDraft(deepClone(data.effective))
+    setEditable(!!data.can_edit)
+  })
 
-  if (loading) {
-    return (
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4 text-sm text-un1t-subtle inline-flex items-center gap-2">
-        <Loader2 size={14} className="animate-spin" /> Loading notification config…
-      </div>
-    )
+  if (state !== 'ready' || !effective || !draft) {
+    return <SettingSection title="Push notifications" state={state} what="the notification settings" onRetry={reload} reason={reason} />
   }
-  if (error) {
-    return (
-      <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-sm text-red-700 inline-flex items-center gap-2">
-        <AlertTriangle size={14} /> {error}
-      </div>
-    )
-  }
-  if (!effective || !draft) return null
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-5">
       {CONFIGURABLE_CATEGORIES.map(meta => (
         <CategoryEditor
           key={meta.category}
@@ -121,9 +95,7 @@ export default function NotificationConfigCard({ locationId }) {
         />
       ))}
       {!editable && (
-        <p className="text-[11px] text-un1t-muted">
-          Read-only — only owners and masters can edit notification config.
-        </p>
+        <p className={HINT}>You can look at these. Only owners and masters can change them.</p>
       )}
     </div>
   )
@@ -131,7 +103,7 @@ export default function NotificationConfigCard({ locationId }) {
 
 function CategoryEditor({ meta, slice, savedSlice, editable, locationId, onChange, onSaved }) {
   const [saving, setSaving] = useState(false)
-  const [savedAt, setSavedAt] = useState(null)
+  const [saved, flashSaved] = useSavedFlash()
   const [err, setErr] = useState(null)
 
   const dirty = JSON.stringify(slice) !== JSON.stringify(savedSlice)
@@ -168,10 +140,9 @@ function CategoryEditor({ meta, slice, savedSlice, editable, locationId, onChang
         return
       }
       onSaved(j.data.effective.categories[meta.category])
-      setSavedAt(Date.now())
-      setTimeout(() => setSavedAt(null), 1500)
+      flashSaved()
     } catch (e) {
-      setErr(e.message || 'Network error')
+      setErr(e instanceof StoredUnread ? e.message : NO_ANSWER)
     } finally {
       setSaving(false)
     }
@@ -183,27 +154,10 @@ function CategoryEditor({ meta, slice, savedSlice, editable, locationId, onChang
   }
 
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-      <div className="flex items-start justify-between mb-2">
-        <div>
-          <div className="flex items-center gap-2">
-            <Bell size={14} className="text-un1t-subtle" />
-            <h4 className="text-sm font-semibold text-un1t-text">{meta.label}</h4>
-          </div>
-          <p className="text-xs text-un1t-subtle mt-0.5">{meta.description}</p>
-        </div>
-        {savedAt && (
-          <span className="text-[11px] text-emerald-400 inline-flex items-center gap-1">
-            <Check size={12} /> Saved
-          </span>
-        )}
-      </div>
-
+    <SettingSection title={meta.label} hint={meta.description}>
       {meta.configurable.leadTimes && (
-        <div className="mt-3">
-          <label className="block text-[11px] uppercase tracking-wider text-un1t-subtle mb-1.5">
-            Lead times
-          </label>
+        <div role="group" aria-label={`${meta.label}: lead times`} className="space-y-2">
+          <p className="text-sm font-medium text-un1t-text green:text-[15px]">Lead times</p>
           <LeadTimeEditor
             values={slice.lead_times_minutes || []}
             editable={editable}
@@ -213,51 +167,27 @@ function CategoryEditor({ meta, slice, savedSlice, editable, locationId, onChang
       )}
 
       {meta.configurable.roles && (
-        <div className="mt-3">
-          <label className="block text-[11px] uppercase tracking-wider text-un1t-subtle mb-1.5">
-            Notify these roles
-          </label>
+        <fieldset>
+          <legend className="mb-1 text-sm font-medium text-un1t-text green:text-[15px]">Notify these roles</legend>
           <RoleEditor
             values={slice.notify_roles || []}
             editable={editable}
             onChange={(next) => onChange({ ...slice, notify_roles: next })}
           />
-        </div>
+        </fieldset>
       )}
 
-      {sliceErrors.length > 0 && (
-        <div className="mt-3 bg-red-500/10 border border-red-500/30 rounded p-2 text-xs text-red-700">
-          {sliceErrors.map(([k, v]) => <div key={k}>{v}</div>)}
-        </div>
-      )}
-
-      {err && (
-        <div className="mt-3 bg-red-500/10 border border-red-500/30 rounded p-2 text-xs text-red-700 inline-flex items-center gap-1.5">
-          <AlertTriangle size={12} /> {err}
-        </div>
-      )}
+      {sliceErrors.map(([k, v]) => <Problem key={k}>{v}</Problem>)}
+      {err && <NoteStrip>{err}</NoteStrip>}
 
       {editable && dirty && (
-        <div className="mt-3 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving || sliceErrors.length > 0}
-            className="text-xs bg-un1t-text text-un1t-bg font-medium px-3 py-1.5 rounded hover:bg-un1t-accent disabled:opacity-50"
-          >
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-          <button
-            type="button"
-            onClick={cancel}
-            disabled={saving}
-            className="text-xs text-un1t-subtle hover:text-un1t-text px-3 py-1.5 rounded"
-          >
-            Cancel
-          </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" className="max-md:min-h-[44px]" onClick={save} loading={saving} disabled={sliceErrors.length > 0}>Save</Button>
+          <Button type="button" variant="secondary" className={ON_CARD} onClick={cancel} disabled={saving}>Cancel</Button>
         </div>
       )}
-    </div>
+      {saved && <p role="status" className="text-sm font-medium text-tone-mint-ink">Saved</p>}
+    </SettingSection>
   )
 }
 
@@ -279,60 +209,50 @@ function LeadTimeEditor({ values, editable, onChange }) {
   const presets = LEAD_PRESETS_MIN.filter(p => !values.includes(p))
 
   return (
-    <div>
-      <div className="flex flex-wrap gap-1.5">
-        {values.length === 0 && (
-          <span className="text-xs text-un1t-muted italic">No reminders configured.</span>
-        )}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {values.length === 0 && <span className={HINT}>No reminders are set.</span>}
         {values.map((v, i) => (
           <span
             key={`${v}-${i}`}
-            className="inline-flex items-center gap-1 bg-un1t-border/40 border border-un1t-border rounded-full px-2 py-0.5 text-xs text-un1t-text"
+            className={`inline-flex min-h-[34px] items-center rounded-full bg-un1t-selected pl-3 text-sm font-medium text-un1t-text ${editable ? '' : 'pr-3'}`}
           >
             {formatLeadTime(v)}
             {editable && (
               <button
                 type="button"
                 onClick={() => remove(i)}
-                className="text-un1t-subtle hover:text-un1t-text"
+                className="grid h-[34px] w-9 place-items-center rounded-full text-un1t-subtle hover:text-un1t-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent max-md:h-11 max-md:w-11"
                 aria-label={`Remove ${formatLeadTime(v)}`}
               >
-                <X size={10} />
+                <X size={14} aria-hidden="true" />
               </button>
             )}
           </span>
         ))}
       </div>
       {editable && (
-        <div className="mt-2 flex items-center gap-2 flex-wrap">
+        <div className="flex flex-wrap items-center gap-2">
           {presets.map(p => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => add(p)}
-              className="text-[11px] text-un1t-subtle hover:text-un1t-text border border-un1t-border rounded px-2 py-0.5 inline-flex items-center gap-1"
-            >
-              <Plus size={10} /> {formatLeadTime(p)}
-            </button>
+            <Button key={p} type="button" variant="secondary" size="sm" icon={Plus} className={ON_CARD} onClick={() => add(p)}>
+              {formatLeadTime(p)}
+            </Button>
           ))}
-          <span className="text-[11px] text-un1t-muted">or custom min:</span>
-          <input
-            type="number"
-            min={LEAD_TIME_MIN_MINUTES}
-            max={LEAD_TIME_MAX_MINUTES}
-            value={customMin}
-            onChange={(e) => setCustomMin(e.target.value)}
-            placeholder="e.g. 45"
-            className="w-20 bg-un1t-bg border border-un1t-border rounded px-2 py-0.5 text-[11px] text-un1t-text"
-          />
-          <button
-            type="button"
-            onClick={addCustom}
-            disabled={!customMin}
-            className="text-[11px] text-un1t-subtle hover:text-un1t-text border border-un1t-border rounded px-2 py-0.5 disabled:opacity-40"
-          >
-            Add
-          </button>
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-2 text-sm text-un1t-subtle">
+              or minutes:
+              <input
+                type="number"
+                min={LEAD_TIME_MIN_MINUTES}
+                max={LEAD_TIME_MAX_MINUTES}
+                value={customMin}
+                onChange={(e) => setCustomMin(e.target.value)}
+                placeholder="e.g. 45"
+                className={`${INPUT} w-24`}
+              />
+            </label>
+            <Button type="button" variant="secondary" size="sm" className={ON_CARD} onClick={addCustom} disabled={!customMin}>Add</Button>
+          </span>
         </div>
       )}
     </div>
@@ -344,15 +264,15 @@ function RoleEditor({ values, editable, onChange }) {
     onChange(values.includes(role) ? values.filter(r => r !== role) : [...values, role])
   }
   return (
-    <div className="flex flex-wrap gap-3">
+    <div className="flex flex-wrap gap-x-5 gap-y-1">
       {VALID_NOTIFY_ROLES.map(role => (
-        <label key={role} className="inline-flex items-center gap-1.5 text-xs text-un1t-text cursor-pointer">
+        <label key={role} className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-un1t-text md:min-h-[32px]">
           <input
             type="checkbox"
             checked={values.includes(role)}
             onChange={() => toggle(role)}
             disabled={!editable}
-            className="accent-un1t-text"
+            className="h-4 w-4 accent-un1t-accent"
           />
           {ROLE_LABELS[role] || role}
         </label>
@@ -364,10 +284,13 @@ function RoleEditor({ values, editable, onChange }) {
 // Build the PUT body that preserves all categories' current state
 // (so saving Tasks doesn't wipe Bookings). The endpoint replaces
 // the whole notification_config row each PUT — sending less = the
-// missing categories drop to defaults next read.
+// missing categories drop to defaults next read. So if what is stored cannot be
+// read, nothing is saved.
+class StoredUnread extends Error {}
+
 async function buildFullPutBody(locationId, changedCategory, changedSlice) {
-  const res = await fetch(`/api/locations/${locationId}/notification-config`)
-  const j = await res.json().catch(() => ({}))
+  const j = await fetch(`/api/locations/${locationId}/notification-config`).then((res) => res.json()).catch(() => null)
+  if (!j?.success) throw new StoredUnread('Not saved: the other notification settings of this studio could not be read. Everything you changed is still here. Try again in a minute.')
   const stored = j?.data?.stored?.categories || {}
   const next = {
     categories: {

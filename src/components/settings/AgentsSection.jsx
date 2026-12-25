@@ -12,11 +12,15 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button, Modal } from '@/components/ui'
+import { FULL as inputClass, SwitchRow } from '../staff-form/parts'
+import { OnOff } from './OnOff'
 import { WEB_PERMISSIONS, DEFAULT_WEB_PERMISSIONS_BY_ROLE, permissionOfferedToRole } from 'shared/permissions'
 import { AGENT_ROLES, AGENT_ROLE_LABELS, MAX_DAILY_SPEND_CAP_CENTS } from '@/lib/studio-agents/constants'
 import AgentJobs from './AgentJobs'
+import { ErrorNote as ErrorLine, HINT, TOUCH } from './integrations/parts'
 
 const SAVE_FAILED = 'Could not save the agent just now.'
+const NOT_KNOWN = 'No answer came back, so it is not known whether this was saved. Reload the page to check.'
 const defaultName = (studio) => (studio?.name ? `${studio.name} Agent` : '')
 
 /** One request to the org-agents routes. Never throws: `{ ok, data, error }`. */
@@ -31,33 +35,9 @@ async function callApi(method, path, body) {
     if (!res.ok || !json?.success) return { ok: false, error: json?.error || SAVE_FAILED }
     return { ok: true, data: json.data }
   } catch {
-    return { ok: false, error: SAVE_FAILED }
+    return { ok: false, error: NOT_KNOWN }
   }
 }
-
-function Switch({ checked, onClick, disabled, label, labelledBy }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      aria-labelledby={labelledBy}
-      disabled={disabled}
-      onClick={onClick}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
-        checked ? 'bg-emerald-600' : 'bg-un1t-border'
-      }`}
-    >
-      <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-4' : 'translate-x-0.5'}`} />
-    </button>
-  )
-}
-
-const inputClass = 'w-full rounded-md border border-un1t-border bg-white px-2 py-1.5 text-sm text-un1t-text'
-const ErrorLine = ({ children }) => (children
-  ? <p role="alert" className="text-xs text-red-700 bg-red-500/10 rounded px-2 py-1">{children}</p>
-  : null)
 
 /**
  * @param {object} props
@@ -104,31 +84,33 @@ export default function AgentsSection({ organizationId, agents: initial, studios
   }
 
   return (
-    <div className="border-t border-un1t-border pt-3 flex flex-col gap-2">
+    <div className="flex flex-col gap-3 border-t border-un1t-border pt-4">
       <div>
         <h4 className="text-sm font-semibold text-un1t-text">Agents</h4>
-        <p className="text-xs text-un1t-muted mt-0.5">An agent works as the studio, not as a person. Give it a job to put it to work.</p>
+        <p className={`mt-0.5 ${HINT}`}>An agent works as the studio, not as a person. Give it a job to put it to work.</p>
       </div>
 
       {agents === null ? (
-        <p className="text-xs text-amber-700">Could not load the agents just now. Reload the page to try again.</p>
+        <p className="text-sm text-tone-apricot-ink">Could not load the agents just now. Reload the page to try again.</p>
       ) : (
         <>
-          {agents.length === 0 && !adding && <p className="text-xs text-un1t-subtle">No agents yet.</p>}
+          {agents.length === 0 && !adding && <p className={HINT}>No agents yet.</p>}
 
           {agents.length > 0 && (
-            <ul className="flex flex-col divide-y divide-un1t-border rounded-lg border border-un1t-border">
+            <ul className="divide-y divide-un1t-border border-y border-un1t-border">
               {agents.map((agent) => (
                 // The name keeps at least 10rem; on a narrow card the buttons wrap under it, so it is never cut to "Test …".
-                <li key={agent.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                <li key={agent.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                   <div className="min-w-40 flex-1">
                     <p id={`agent-name-${agent.id}`} className="text-sm font-medium text-un1t-text break-words">{agent.name}</p>
-                    <p className="text-xs text-un1t-muted">{`${agent.location_name || 'Unknown studio'} · ${AGENT_ROLE_LABELS[agent.role] || agent.role}`}</p>
+                    <p className={HINT}>{`${agent.location_name || 'Unknown studio'} · ${AGENT_ROLE_LABELS[agent.role] || agent.role}`}</p>
                   </div>
-                  <Button variant="ghost" size="sm" aria-expanded={jobsOpenId === agent.id} onClick={() => setJobsOpenId(jobsOpenId === agent.id ? null : agent.id)}>Jobs</Button>
-                  <Button variant="ghost" size="sm" onClick={() => { setError(null); setEditingId(agent.id) }}>Permissions</Button>
-                  <Button variant="ghost" size="sm" onClick={() => { setError(null); setRemovingId(agent.id) }}>Remove</Button>
-                  <Switch checked={agent.enabled} disabled={busy} onClick={() => toggle(agent)} labelledBy={`agent-name-${agent.id}`} />
+                  <OnOff name={agent.name} checked={agent.enabled} disabled={busy} onChange={() => toggle(agent)} />
+                  <div className="-ml-3 flex basis-full flex-wrap items-center gap-x-1">
+                    <Button variant="ghost" size="sm" className={TOUCH} aria-expanded={jobsOpenId === agent.id} onClick={() => setJobsOpenId(jobsOpenId === agent.id ? null : agent.id)}>Jobs</Button>
+                    <Button variant="ghost" size="sm" className={TOUCH} onClick={() => { setError(null); setEditingId(agent.id) }}>Permissions</Button>
+                    <Button variant="ghost" size="sm" className={TOUCH} onClick={() => { setError(null); setRemovingId(agent.id) }}>Remove</Button>
+                  </div>
                   {jobsOpenId === agent.id && (
                     <div className="basis-full">
                       <AgentJobs agentId={agent.id} agentName={agent.name} />
@@ -150,7 +132,7 @@ export default function AgentsSection({ organizationId, agents: initial, studios
             />
           ) : (
             <div>
-              <Button variant="secondary" size="sm" icon={Plus} disabled={studios.length === 0} onClick={() => { setError(null); setAdding(true) }}>Add agent</Button>
+              <Button variant="secondary" size="sm" className={TOUCH} icon={Plus} disabled={studios.length === 0} onClick={() => { setError(null); setAdding(true) }}>Add agent</Button>
             </div>
           )}
         </>
@@ -202,18 +184,18 @@ function AddAgentForm({ organizationId, studios, onCancel, onCreated }) {
   }
 
   return (
-    <div className="rounded-lg border border-un1t-border bg-un1t-surface p-3 flex flex-col gap-2">
-      <label className="flex flex-col gap-1 text-xs text-un1t-text">
+    <div className="flex flex-col gap-3 border-t border-un1t-border pt-3">
+      <label className="flex flex-col gap-1 text-sm font-medium text-un1t-text">
         Studio
         <select className={inputClass} value={studioId} onChange={(e) => pickStudio(e.target.value)}>
           {studios.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       </label>
-      <label className="flex flex-col gap-1 text-xs text-un1t-text">
+      <label className="flex flex-col gap-1 text-sm font-medium text-un1t-text">
         Name
         <input className={inputClass} value={name} maxLength={60} onChange={(e) => { setNameTouched(true); setName(e.target.value) }} />
       </label>
-      <label className="flex flex-col gap-1 text-xs text-un1t-text">
+      <label className="flex flex-col gap-1 text-sm font-medium text-un1t-text">
         Role
         <select className={inputClass} value={role} onChange={(e) => setRole(e.target.value)}>
           {AGENT_ROLES.map((r) => <option key={r} value={r}>{AGENT_ROLE_LABELS[r]}</option>)}
@@ -221,8 +203,8 @@ function AddAgentForm({ organizationId, studios, onCancel, onCreated }) {
       </label>
       <ErrorLine>{error}</ErrorLine>
       <div className="flex gap-2">
-        <Button size="sm" loading={saving} disabled={!studioId || name.trim().length < 2} onClick={create}>Create agent</Button>
-        <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+        <Button size="sm" className={TOUCH} loading={saving} disabled={!studioId || name.trim().length < 2} onClick={create}>Create agent</Button>
+        <Button variant="ghost" size="sm" className={TOUCH} onClick={onCancel}>Cancel</Button>
       </div>
     </div>
   )
@@ -258,50 +240,52 @@ function AgentPermissionsDialog({ agent, busy, onPatch, onClose }) {
   // Connect an Agent is for people who sign in from Claude; an agent the CRM
   // runs does not come through that door.
   const entries = WEB_PERMISSIONS.filter((p) => p.key !== 'mcp_access' && permissionOfferedToRole(p, agent.role))
-  const payLabelId = `agent-pay-${agent.id}`
 
   return (
     <Modal open onClose={onClose} title={`${agent.name}: permissions`} size="lg" footer={<Button variant="secondary" size="sm" onClick={onClose}>Done</Button>}>
       <div className="flex flex-col gap-4">
         <ErrorLine>{error}</ErrorLine>
 
-        <label className="flex flex-col gap-1 text-xs text-un1t-text max-w-xs">
+        <label className="flex max-w-xs flex-col gap-1 text-sm font-medium text-un1t-text">
           Role
           <select className={inputClass} value={agent.role} disabled={busy} onChange={(e) => save({ role: e.target.value })}>
             {AGENT_ROLES.map((r) => <option key={r} value={r}>{AGENT_ROLE_LABELS[r]}</option>)}
           </select>
         </label>
 
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p id={payLabelId} className="text-sm font-medium text-un1t-text">May read pay</p>
-            <p className="text-xs text-un1t-muted">Lets this agent read salaries and hourly rates where a tool allows it. Off unless you switch it on.</p>
-          </div>
-          <Switch checked={agent.may_read_pay} disabled={busy} onClick={() => save({ may_read_pay: !agent.may_read_pay })} labelledBy={payLabelId} />
-        </div>
+        <SwitchRow
+          label="May read pay"
+          hint="Lets this agent read salaries and hourly rates where a tool allows it. Off unless you switch it on."
+          checked={agent.may_read_pay}
+          disabled={busy}
+          onChange={() => save({ may_read_pay: !agent.may_read_pay })}
+        />
 
         <div className="flex items-end gap-2">
-          <label className="flex flex-col gap-1 text-xs text-un1t-text">
+          <label className="flex flex-col gap-1 text-sm font-medium text-un1t-text">
             Daily spend ceiling (€)
-            <input className={`${inputClass} w-28`} inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} />
+            <input className={`${inputClass} !w-28`} inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} />
           </label>
-          <Button variant="secondary" size="sm" disabled={busy} onClick={saveCap}>Save ceiling</Button>
+          <Button variant="secondary" className={TOUCH} disabled={busy} onClick={saveCap}>Save ceiling</Button>
         </div>
 
-        <ul className="flex flex-col divide-y divide-un1t-border rounded-lg border border-un1t-border">
+        <ul className="divide-y divide-un1t-border border-y border-un1t-border">
           {entries.map((p) => {
             const { on, overridden } = effective(agent, p.key)
-            const labelId = `agent-perm-${agent.id}-${p.key}`
             return (
-              <li key={p.key} data-permission={p.key} className="flex items-center gap-3 px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <p id={labelId} className="text-sm text-un1t-text">{p.label}</p>
-                  <p className="text-xs text-un1t-muted">{overridden ? (on ? 'On' : 'Off') : `${on ? 'On' : 'Off'} (role default)`}</p>
-                </div>
+              <li key={p.key} data-permission={p.key} className="py-1">
+                <SwitchRow
+                  label={p.label}
+                  hint={overridden ? undefined : `${on ? 'On' : 'Off'} (role default)`}
+                  checked={on}
+                  disabled={busy}
+                  onChange={() => save({ permissions: { ...(agent.permissions || {}), [p.key]: !on } })}
+                />
                 {overridden && (
                   <Button
                     variant="ghost"
                     size="sm"
+                    className={`${TOUCH} -ml-3`}
                     disabled={busy}
                     onClick={() => {
                       const next = { ...(agent.permissions || {}) }
@@ -312,12 +296,6 @@ function AgentPermissionsDialog({ agent, busy, onPatch, onClose }) {
                     Reset to default
                   </Button>
                 )}
-                <Switch
-                  checked={on}
-                  disabled={busy}
-                  labelledBy={labelId}
-                  onClick={() => save({ permissions: { ...(agent.permissions || {}), [p.key]: !on } })}
-                />
               </li>
             )
           })}

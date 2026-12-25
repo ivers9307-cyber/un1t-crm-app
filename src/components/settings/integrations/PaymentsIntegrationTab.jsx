@@ -12,7 +12,9 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Save, Loader2, Check, AlertCircle, ExternalLink, RefreshCw } from 'lucide-react'
+import { ExternalLink, RefreshCw } from 'lucide-react'
+import { Button, Tag } from '@/components/ui'
+import { Box, ErrorNote, Group, HINT, noAnswer, SavedNote, SaveRow, TOUCH } from './parts'
 import { PLATFORM_NAME } from '@/lib/brand-name'
 
 export default function PaymentsIntegrationTab({ location, canEdit }) {
@@ -62,7 +64,7 @@ export default function PaymentsIntegrationTab({ location, canEdit }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ provider }),
-      })
+      }).catch(noAnswer())
       const j = await r.json().catch(() => ({}))
       if (!r.ok || !j.success) { setError(j.error || 'Could not save.'); return }
       setSavedAt(new Date())
@@ -78,6 +80,7 @@ export default function PaymentsIntegrationTab({ location, canEdit }) {
     setConnecting(true); setError(null)
     try {
       const r = await fetch(`/api/locations/${location.id}/stripe-connect/connect`, { method: 'POST' })
+        .catch(noAnswer('No answer came back, so Stripe was not opened. Check your connection and try again.'))
       const j = await r.json().catch(() => ({}))
       if (!r.ok || !j.success) throw new Error(j.error || 'Could not start Stripe onboarding')
       window.open(j.data.url, '_blank', 'noopener')
@@ -101,100 +104,54 @@ export default function PaymentsIntegrationTab({ location, canEdit }) {
     }
   }
 
-  if (!canEdit) {
-    return (
-      <div className="text-xs text-un1t-subtle">
-        Only owners + masters can edit payment settings.
-      </div>
-    )
-  }
+  if (!canEdit) return <p className={HINT}>Only owners and masters can edit payment settings.</p>
+
+  const ready = !!status?.charges_enabled
+  const unread = hasStripeAccount && statusFailed && !status
 
   return (
-    <div className="space-y-4">
-      <p className="text-xs text-un1t-subtle">
-        Which processor takes the class-funnel intro payment for this location. Revolut
-        charges to the {PLATFORM_NAME} merchant account and needs no extra setup. Stripe charges
-        directly to this location&apos;s own connected account — onboarding must be finished
-        (charges enabled) before it can be selected below.
+    <div className="space-y-5">
+      <p className={`max-w-prose ${HINT}`}>
+        Who takes the class-funnel intro payment for this location. Revolut charges to the {PLATFORM_NAME} merchant
+        account and needs no extra setup. Stripe charges straight to this location&apos;s own connected account, and its
+        setup must be finished (charges enabled) before it can be saved here.
       </p>
-
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2 flex items-start gap-2">
-          <AlertCircle size={12} className="mt-0.5" /> {error}
-        </div>
-      )}
-      {savedAt && !error && (
-        <div className="bg-green-500/10 border border-green-500/30 text-green-700 text-xs rounded-md p-2 inline-flex items-center gap-2">
-          <Check size={12} /> Saved at {savedAt.toLocaleTimeString()}
-        </div>
-      )}
-
-      <div>
-        <label className="block text-xs text-un1t-subtle mb-1">Payment rail</label>
-        <select
-          value={provider}
-          onChange={(e) => setProvider(e.target.value)}
-          className="w-full max-w-xs bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-        >
-          <option value="revolut">Revolut ({PLATFORM_NAME})</option>
-          <option value="stripe_connect">Stripe (this location)</option>
-        </select>
-      </div>
+      <Box as="select" id="payments-provider" label="Payment rail" className="max-w-sm" value={provider} onChange={(e) => setProvider(e.target.value)}>
+        <option value="revolut">Revolut ({PLATFORM_NAME})</option>
+        <option value="stripe_connect">Stripe (this location)</option>
+      </Box>
 
       {provider === 'stripe_connect' && (
-        <div className="bg-un1t-bg border border-un1t-border rounded-md p-3 space-y-2">
-          <div className="text-sm font-semibold text-un1t-text">Stripe Connect</div>
-          <div className="text-[11px] text-un1t-muted">
-            {status?.charges_enabled
-              ? 'Ready — charges enabled.'
-              : hasStripeAccount && statusFailed && !status
-                ? "Couldn't check the Stripe status just now. Refresh to try again."
-                : hasStripeAccount
-                  ? 'Onboarding not finished — charges not yet enabled.'
-                  : 'Not connected yet.'}
-          </div>
-          <div className="flex items-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={connectStripe}
-              disabled={connecting}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-un1t-text text-un1t-bg text-sm font-semibold hover:bg-un1t-accent disabled:opacity-50"
-            >
-              {connecting
-                ? <><Loader2 size={12} className="animate-spin" /> Opening…</>
-                : <><ExternalLink size={12} /> {hasStripeAccount ? 'Finish setup' : 'Connect Stripe'}</>
-              }
-            </button>
+        <Group
+          title="Stripe Connect"
+          tag={(
+            <Tag tone={ready ? 'mint' : hasStripeAccount ? 'apricot' : 'neutral'}>
+              {ready ? 'Ready' : unread ? 'Could not check' : hasStripeAccount ? 'Not finished' : 'Not connected'}
+            </Tag>
+          )}
+          hint={ready
+            ? 'Ready — charges enabled.'
+            : unread
+              ? "Couldn't check the Stripe status just now. Refresh to try again."
+              : hasStripeAccount
+                ? 'Onboarding not finished — charges not yet enabled.'
+                : 'Not connected yet.'}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" icon={ExternalLink} loading={connecting} onClick={connectStripe} className={TOUCH}>
+              {connecting ? 'Opening…' : hasStripeAccount ? 'Finish setup' : 'Connect Stripe'}
+            </Button>
             {hasStripeAccount && (
-              <button
-                type="button"
-                onClick={refreshStatus}
-                disabled={statusLoading}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-un1t-border text-un1t-subtle text-sm hover:text-un1t-text disabled:opacity-50"
-              >
-                {statusLoading
-                  ? <><Loader2 size={12} className="animate-spin" /> Checking…</>
-                  : <><RefreshCw size={12} /> Refresh status</>
-                }
-              </button>
+              <Button variant="ghost" icon={RefreshCw} loading={statusLoading} onClick={refreshStatus} className={TOUCH}>
+                {statusLoading ? 'Checking…' : 'Refresh status'}
+              </Button>
             )}
           </div>
-        </div>
+        </Group>
       )}
 
-      <div className="flex justify-end pt-2 border-t border-un1t-border/40">
-        <button
-          type="button"
-          onClick={save}
-          disabled={saving}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-un1t-text text-un1t-bg text-sm font-semibold hover:bg-un1t-accent disabled:opacity-50"
-        >
-          {saving
-            ? <><Loader2 size={12} className="animate-spin" /> Saving…</>
-            : <><Save size={12} /> Save</>
-          }
-        </button>
-      </div>
+      <ErrorNote>{error}</ErrorNote>
+      <SaveRow onSave={save} saving={saving} saved={savedAt && !error && <SavedNote>Saved at {savedAt.toLocaleTimeString()}</SavedNote>} />
     </div>
   )
 }

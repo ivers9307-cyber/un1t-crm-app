@@ -17,7 +17,11 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, AlertCircle, RotateCcw, Mail, ChevronDown, Plus, X } from 'lucide-react'
+import { ChevronDown, Plus, RotateCcw, X } from 'lucide-react'
+import { Button } from '@/components/ui'
+import { useAsk } from '@/components/use-ask'
+import { TEXT_LINK } from '@/components/field-classes'
+import { Box, CODE, ErrorNote, FULL, Group, noAnswer, SavedNote, SaveRow, TOUCH } from './integrations/parts'
 import {
   validateBcaConfig,
   DEFAULT_BCA_CONFIG,
@@ -36,6 +40,7 @@ export default function BcaSubmitSettings({ location, initialConfig, sampleCar }
   const [fieldErrors, setFieldErrors] = useState({})
   const [savedAt, setSavedAt] = useState(null)
   const [showPreview, setShowPreview] = useState(true)
+  const [ask, askDialog] = useAsk()
 
   function update(patch) {
     setConfig(c => ({ ...c, ...patch }))
@@ -68,14 +73,15 @@ export default function BcaSubmitSettings({ location, initialConfig, sampleCar }
     })
     if (fieldErrors.documents) setFieldErrors(fe => ({ ...fe, documents: undefined }))
   }
-  function removeDoc(i) {
+  async function removeDoc(i) {
     if (config.documents.length <= MIN_BCA_DOCUMENTS) return
     const doc = config.documents[i]
-    if (!confirm(
-      `Remove slot ${i + 1} (${doc.label})?\n\n` +
-      `If any file is currently staged in this slot on a car, it'll stay in storage but won't ` +
-      `be visible — re-adding the slot later (same slug ${doc.slug.toUpperCase()}) brings it back.`
-    )) return
+    if (!(await ask({
+      title: `Remove slot ${i + 1} (${doc.label})?`,
+      body: `If any file is currently staged in this slot on a car, it'll stay in storage but won't be visible — re-adding the slot later (same slug ${doc.slug.toUpperCase()}) brings it back.`,
+      confirmLabel: 'Remove slot',
+      danger: true,
+    }))) return
     setConfig(c => ({ ...c, documents: c.documents.filter((_, idx) => idx !== i) }))
     if (fieldErrors.documents) setFieldErrors(fe => ({ ...fe, documents: undefined }))
   }
@@ -96,7 +102,7 @@ export default function BcaSubmitSettings({ location, initialConfig, sampleCar }
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(v.value),
-      })
+      }).catch(noAnswer())
       const j = await r.json()
       if (!r.ok || j.success === false) {
         if (j.errors) setFieldErrors(j.errors)
@@ -127,212 +133,145 @@ export default function BcaSubmitSettings({ location, initialConfig, sampleCar }
   const renderedBody = renderPreview(config.body_template, previewCar)
 
   return (
-    <div className="space-y-5 max-w-2xl">
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-md p-3 flex items-start gap-2">
-          <AlertCircle size={14} className="mt-0.5 shrink-0" /> {error}
-        </div>
-      )}
-      {savedAt && !error && (
-        <div className="bg-green-500/10 border border-green-500/30 text-green-700 text-sm rounded-md p-3 flex items-center gap-2">
-          <Check size={14} /> Saved at {savedAt.toLocaleTimeString()}
-        </div>
-      )}
-
-      <section className="bg-un1t-surface border border-un1t-border rounded-lg p-5">
-        <h3 className="text-sm font-semibold text-un1t-text mb-1 inline-flex items-center gap-1.5">
-          <Mail size={14} /> Email
-        </h3>
-        <p className="text-xs text-un1t-subtle mb-4">
-          The send-from address must be a Postmark-approved sender on this account.
-          Add it under{' '}
-          <a href="https://account.postmarkapp.com/signature_domains" target="_blank" rel="noopener noreferrer" className="underline hover:text-un1t-text">
-            Postmark → Sender Signatures
-          </a>{' '}
-          first, otherwise the submit endpoint will refuse with a 422.
-        </p>
-
-        <Field
+    <div className="space-y-5">
+      <Group
+        first
+        title="Email"
+        hint={(
+          <>
+            The send-from address must be approved in Postmark on this account. Add it under{' '}
+            <a href="https://account.postmarkapp.com/signature_domains" target="_blank" rel="noopener noreferrer" className={TEXT_LINK}>
+              Postmark → Sender Signatures
+            </a>{' '}
+            first, or the pack will be refused when you submit it.
+          </>
+        )}
+      >
+        <Box
+          type="email"
           label="Send from"
           hint="Branded address like vat-claims@ccfautos.com. Must be approved in Postmark."
           error={fieldErrors.send_from}
-        >
-          <input
-            type="email"
-            value={config.send_from}
-            onChange={e => update({ send_from: e.target.value })}
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-            placeholder="vat-claims@ccfautos.com"
-          />
-        </Field>
-
-        <Field
+          value={config.send_from}
+          onChange={e => update({ send_from: e.target.value })}
+          placeholder="vat-claims@ccfautos.com"
+        />
+        <Box
+          type="email"
           label="Send to (BCA recipient)"
           hint="BCA's claims address. Confirm with the operator before saving."
           error={fieldErrors.send_to}
-        >
-          <input
-            type="email"
-            value={config.send_to}
-            onChange={e => update({ send_to: e.target.value })}
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-            placeholder="vatclaims@bca.example"
-          />
-        </Field>
-
-        <Field
+          value={config.send_to}
+          onChange={e => update({ send_to: e.target.value })}
+          placeholder="vatclaims@bca.example"
+        />
+        <Box
+          type="email"
           label="CC (optional)"
-          hint="Use this when the send-from address is a Postmark send-only sender (no inbox). The CC lands in a mailbox you actually monitor so you can confirm BCA received the pack. Leave blank for no CC."
+          hint="Use this when the send-from address only sends and has no inbox. The copy goes to a mailbox you read, so you can confirm BCA received the pack. Leave blank for no CC."
           error={fieldErrors.cc}
-        >
-          <input
-            type="email"
-            value={config.cc || ''}
-            onChange={e => update({ cc: e.target.value })}
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-            placeholder="ops@ccfautos.com"
-          />
-        </Field>
-
-        <Field
+          value={config.cc || ''}
+          onChange={e => update({ cc: e.target.value })}
+          placeholder="ops@ccfautos.com"
+        />
+        <Box
           label="Subject template"
-          hint={<>Supports merge vars: {BCA_MERGE_TAGS.map(t => <code key={t} className="text-[10px] mx-0.5 px-1 py-0.5 bg-un1t-border/40 rounded">{'{{'}{t}{'}}'}</code>)}</>}
+          hint={<>You can use: {BCA_MERGE_TAGS.map(t => <code key={t} className={`${CODE} mr-1 inline-block`}>{'{{'}{t}{'}}'}</code>)}</>}
           error={fieldErrors.subject_template}
-        >
-          <input
-            type="text"
-            value={config.subject_template}
-            onChange={e => update({ subject_template: e.target.value })}
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted font-mono"
-            placeholder={DEFAULT_BCA_CONFIG.subject_template}
-          />
-        </Field>
-
-        <Field
+          mono
+          value={config.subject_template}
+          onChange={e => update({ subject_template: e.target.value })}
+          placeholder={DEFAULT_BCA_CONFIG.subject_template}
+        />
+        <Box
+          as="textarea"
           label="Body template"
-          hint="Plain text. Same merge vars as the subject."
+          hint="Plain text. The same tags work here as in the subject."
           error={fieldErrors.body_template}
-        >
-          <textarea
-            value={config.body_template}
-            onChange={e => update({ body_template: e.target.value })}
-            rows={8}
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted font-mono"
-            placeholder={DEFAULT_BCA_CONFIG.body_template}
-          />
-        </Field>
+          mono
+          rows={8}
+          value={config.body_template}
+          onChange={e => update({ body_template: e.target.value })}
+          placeholder={DEFAULT_BCA_CONFIG.body_template}
+        />
 
-        <button
-          type="button"
-          onClick={() => setShowPreview(p => !p)}
-          className="mt-2 inline-flex items-center gap-1 text-xs text-un1t-subtle hover:text-un1t-text"
-        >
-          <ChevronDown size={12} className={`transition-transform ${showPreview ? '' : '-rotate-90'}`} />
+        <Button variant="ghost" size="sm" aria-expanded={showPreview} onClick={() => setShowPreview(p => !p)} className={TOUCH}>
+          <ChevronDown size={16} aria-hidden="true" className={`transition-transform ${showPreview ? '' : '-rotate-90'}`} />
           {showPreview ? 'Hide' : 'Show'} preview with sample car
-        </button>
+        </Button>
         {showPreview && (
-          <div className="mt-3 bg-un1t-bg border border-un1t-border rounded-md p-3 text-xs">
-            <div className="text-un1t-muted mb-1">Subject</div>
-            <div className="text-un1t-text font-mono mb-3">{renderedSubject}</div>
-            <div className="text-un1t-muted mb-1">Body</div>
-            <pre className="text-un1t-text whitespace-pre-wrap font-mono text-[11px]">{renderedBody}</pre>
-            <p className="text-[10px] text-un1t-muted mt-3">
-              Preview uses {sampleCar ? 'the most recent pending car at this location' : 'synthetic sample values'}.
+          <div className="space-y-3 rounded-lg bg-un1t-control p-3 text-sm">
+            <div>
+              <p className="text-un1t-subtle">Subject</p>
+              <p className="break-words font-mono text-un1t-text">{renderedSubject}</p>
+            </div>
+            <div>
+              <p className="text-un1t-subtle">Body</p>
+              <pre className="whitespace-pre-wrap break-words font-mono text-un1t-text">{renderedBody}</pre>
+            </div>
+            <p className="text-un1t-subtle">
+              Preview uses {sampleCar ? 'the most recent pending car at this location' : 'made-up sample values'}.
             </p>
           </div>
         )}
-      </section>
+      </Group>
 
-      <section className="bg-un1t-surface border border-un1t-border rounded-lg p-5">
-        <h3 className="text-sm font-semibold text-un1t-text mb-1">Document slots</h3>
-        <p className="text-xs text-un1t-subtle mb-4">
-          The documents BCA requires for the UK VAT claim. Edit labels to match BCA's checklist;
-          add or remove slots if their requirements change. Slot keys (DOC_01…) are managed by
-          the system and stable across renames — a removed slot re-added later keeps the same key.
-          Currently {config.documents.length} slot{config.documents.length === 1 ? '' : 's'}
-          (min {MIN_BCA_DOCUMENTS}, max {MAX_BCA_DOCUMENTS}).
-        </p>
-        {fieldErrors.documents && (
-          <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2 mb-3">
-            {fieldErrors.documents}
-          </div>
+      <Group
+        title="Document slots"
+        hint={(
+          <>
+            The documents BCA requires for the UK VAT claim. Edit labels to match BCA&apos;s checklist;
+            add or remove slots if their requirements change. Slot keys (DOC_01…) never change when you rename a slot, and
+            a removed slot added again later keeps the same key.
+            Currently {config.documents.length} slot{config.documents.length === 1 ? '' : 's'}
+            {' '}(min {MIN_BCA_DOCUMENTS}, max {MAX_BCA_DOCUMENTS}).
+          </>
         )}
-        <div className="space-y-2">
+      >
+        <ErrorNote>{fieldErrors.documents}</ErrorNote>
+        <ul className="space-y-2">
           {config.documents.map((d, i) => (
-            <div key={d.slug} className="flex items-center gap-2">
-              <span className="text-[10px] font-mono text-un1t-muted w-14 shrink-0">{d.slug.toUpperCase()}</span>
+            <li key={d.slug} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="w-14 shrink-0 font-mono text-xs text-un1t-subtle">{d.slug.toUpperCase()}</span>
               <input
                 type="text"
+                aria-label={`Label of ${d.slug.toUpperCase()}`}
                 value={d.label}
                 onChange={e => updateDoc(i, { label: e.target.value })}
                 maxLength={80}
-                className="flex-1 bg-un1t-bg border border-un1t-border rounded-md px-2.5 py-1.5 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
+                className={`${FULL} flex-[1_1_180px]`}
                 placeholder={DEFAULT_BCA_DOCUMENTS[i]?.label || `Document ${i + 1} (placeholder)`}
               />
-              <button
-                type="button"
-                onClick={() => resetDoc(i)}
-                title="Reset to placeholder label"
-                className="text-un1t-subtle hover:text-un1t-text p-1"
-              >
-                <RotateCcw size={12} />
-              </button>
-              <button
-                type="button"
-                onClick={() => removeDoc(i)}
-                disabled={config.documents.length <= MIN_BCA_DOCUMENTS}
-                title={config.documents.length <= MIN_BCA_DOCUMENTS
-                  ? `Can't remove — at least ${MIN_BCA_DOCUMENTS} slot required.`
-                  : 'Remove this slot'}
-                className="text-un1t-subtle hover:text-red-400 p-1 disabled:opacity-30 disabled:hover:text-un1t-subtle disabled:cursor-not-allowed"
-              >
-                <X size={12} />
-              </button>
-            </div>
+              <span className="ml-auto flex shrink-0">
+                <Button variant="ghost" size="icon" icon={RotateCcw} onClick={() => resetDoc(i)} title="Reset to placeholder label" className="max-md:h-11 max-md:w-11" />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  icon={X}
+                  onClick={() => removeDoc(i)}
+                  disabled={config.documents.length <= MIN_BCA_DOCUMENTS}
+                  title={config.documents.length <= MIN_BCA_DOCUMENTS
+                    ? `Can't remove — at least ${MIN_BCA_DOCUMENTS} slot required.`
+                    : 'Remove this slot'}
+                  className="max-md:h-11 max-md:w-11"
+                />
+              </span>
+            </li>
           ))}
-        </div>
-
-        <div className="mt-3 pt-3 border-t border-un1t-border/40 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={addDoc}
-            disabled={config.documents.length >= MAX_BCA_DOCUMENTS}
-            className="inline-flex items-center gap-1 text-xs text-un1t-subtle hover:text-un1t-text px-2 py-1 rounded border border-un1t-border hover:border-un1t-subtle disabled:opacity-40 disabled:hover:text-un1t-subtle disabled:cursor-not-allowed"
-          >
-            <Plus size={11} /> Add document slot
-          </button>
+        </ul>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="secondary" size="sm" icon={Plus} onClick={addDoc} disabled={config.documents.length >= MAX_BCA_DOCUMENTS} className={TOUCH}>
+            Add document slot
+          </Button>
           {config.documents.length >= MAX_BCA_DOCUMENTS && (
-            <span className="text-[11px] text-un1t-muted">Maximum {MAX_BCA_DOCUMENTS} reached.</span>
+            <span className="text-sm text-un1t-subtle">Maximum {MAX_BCA_DOCUMENTS} reached.</span>
           )}
         </div>
-      </section>
+      </Group>
 
-      <div className="flex items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={save}
-          disabled={busy}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-un1t-text text-un1t-bg text-sm font-semibold hover:bg-un1t-accent disabled:opacity-50"
-        >
-          {busy ? 'Saving…' : 'Save'}
-        </button>
-      </div>
-    </div>
-  )
-}
-
-// Tiny field wrapper — label, hint, child, optional error message.
-function Field({ label, hint, error, children }) {
-  return (
-    <div className="mb-3">
-      <label className="block text-xs text-un1t-subtle mb-1">{label}</label>
-      {children}
-      {hint && <p className="text-[11px] text-un1t-muted mt-1">{hint}</p>}
-      {error && (
-        <p className="text-[11px] text-red-400 mt-1 inline-flex items-center gap-1">
-          <AlertCircle size={10} /> {error}
-        </p>
-      )}
+      <ErrorNote>{error}</ErrorNote>
+      <SaveRow onSave={save} saving={busy} saved={savedAt && !error && <SavedNote>Saved at {savedAt.toLocaleTimeString()}</SavedNote>} />
+      {askDialog}
     </div>
   )
 }

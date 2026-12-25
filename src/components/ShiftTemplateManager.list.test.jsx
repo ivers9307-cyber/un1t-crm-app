@@ -13,7 +13,7 @@
 //   4. A template created by mistake could only be deactivated, never removed.
 
 import React from 'react'
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, act, waitFor } from '@testing-library/react'
 
 import ShiftTemplateManager from '@/components/ShiftTemplateManager'
@@ -46,7 +46,8 @@ async function renderManager(templates = [ONE_OFF, WEEKLY], handler) {
   return global.fetch
 }
 
-beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true) })
+/** Answer the question the button asked. */
+const answer = (name) => act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 describe('one-off templates', () => {
@@ -121,6 +122,7 @@ describe('hard delete', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete the Morning template permanently' }))
     })
+    await answer('Delete template')
     expect(deleteUrl).toContain('hard=true')
     await waitFor(() => expect(screen.getByTestId('template-notice').textContent).toMatch(/was deleted/))
   })
@@ -143,6 +145,7 @@ describe('hard delete', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete the Morning template permanently' }))
     })
+    await answer('Delete template')
     await waitFor(() => expect(screen.getByText(/Deactivate it instead/)).toBeTruthy())
     // Never the raw code, never "Could not load shift templates" over it, and
     // no Retry — retrying a refusal is not the answer.
@@ -153,7 +156,6 @@ describe('hard delete', () => {
   })
 
   it('does nothing when the confirm is declined', async () => {
-    window.confirm.mockReturnValue(false)
     let called = false
     await renderManager([WEEKLY], (url, opts) => {
       if (opts?.method === 'DELETE') { called = true }
@@ -162,6 +164,7 @@ describe('hard delete', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete the Morning template permanently' }))
     })
+    await answer('Cancel')
     expect(called).toBe(false)
   })
 })
@@ -186,6 +189,7 @@ describe('deactivate', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Deactivate the Morning template' }))
     })
+    await answer('Deactivate template')
     await waitFor(() => {
       const notice = screen.getByTestId('template-notice').textContent
       expect(notice).toMatch(/cleared 12 empty future slots/)

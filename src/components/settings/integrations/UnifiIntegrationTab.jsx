@@ -15,7 +15,8 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Save, Loader2, Check, AlertCircle } from 'lucide-react'
+import { SwitchRow } from '../../staff-form/parts'
+import { Box, CODE, ErrorNote, HINT, NO_ANSWER, SavedNote, SaveRow, SecretField } from './parts'
 
 export default function UnifiIntegrationTab({ location, canEdit }) {
   const router = useRouter()
@@ -51,9 +52,9 @@ export default function UnifiIntegrationTab({ location, canEdit }) {
         body: JSON.stringify(body),
       })
       json = await res.json().catch(() => null)
-    } catch (e) {
+    } catch {
       setSaving(false)
-      setError(`Could not save: ${e?.message || 'network error'}`)
+      setError(NO_ANSWER)
       return
     }
     setSaving(false)
@@ -64,96 +65,38 @@ export default function UnifiIntegrationTab({ location, canEdit }) {
     router.refresh()
   }
 
-  if (!canEdit) {
-    return (
-      <div className="text-xs text-un1t-subtle">
-        UniFi controller settings are master-only.
-      </div>
-    )
-  }
+  if (!canEdit) return <p className={HINT}>UniFi controller settings are master-only.</p>
 
   return (
-    <div className="space-y-4">
-      <p className="text-xs text-un1t-subtle">
-        Controller host should be reachable from Vercel (Cloudflare Tunnel works well —
-        port-forwarding the LAN does not). API token needs scopes <code className="text-[10px] mx-1 px-1 bg-un1t-bg/40 rounded">view:user</code>,
-        <code className="text-[10px] mx-1 px-1 bg-un1t-bg/40 rounded">edit:user</code>,
-        <code className="text-[10px] mx-1 px-1 bg-un1t-bg/40 rounded">view:policy</code>.
-        The two policy IDs must be pre-created in UniFi Access — staff = main door + physio, manager = all staff doors.
+    <div className="space-y-5">
+      <p className={`max-w-prose ${HINT}`}>
+        The CRM must be able to reach the controller over the internet. A Cloudflare Tunnel works well; opening a port on
+        the studio&apos;s own network does not. The API token needs <code className={CODE}>view:user</code>,{' '}
+        <code className={CODE}>edit:user</code> and <code className={CODE}>view:policy</code>. Make the two policies in
+        UniFi Access first: staff is the main door and physio, manager is all staff doors.
       </p>
-
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2 flex items-start gap-2">
-          <AlertCircle size={12} className="mt-0.5" /> {error}
-        </div>
-      )}
-      {savedAt && !error && (
-        <div className="bg-green-500/10 border border-green-500/30 text-green-700 text-xs rounded-md p-2 inline-flex items-center gap-2">
-          <Check size={12} /> Saved at {savedAt.toLocaleTimeString()}
-        </div>
-      )}
-
-      <Field label="Host" htmlFor="unifi-host" hint="Public-facing URL, include port (default 12445), e.g. https://unifi.example.com:12445">
-        <input id="unifi-host" type="text" value={host} onChange={e => setHost(e.target.value)}
-          placeholder="https://unifi.example.com:12445"
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text" />
-      </Field>
-      <Field label="API Token" htmlFor="unifi-api-token">
-        <input id="unifi-api-token" type="password" autoComplete="new-password" aria-describedby="unifi-api-token-status" value={apiToken} onChange={e => setApiToken(e.target.value)}
-          placeholder={savedToken ? 'Saved (hidden). Type to replace.' : ''}
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text" />
-        <p id="unifi-api-token-status" className="text-[11px] text-un1t-muted mt-1">
-          {savedToken ? 'Currently set. Leave blank to keep it, or enter a new value to replace it.' : 'Not set yet.'}
-        </p>
-      </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Staff policy ID" htmlFor="unifi-staff-policy">
-          <input id="unifi-staff-policy" type="text" value={staffPolicyId} onChange={e => setStaffPolicyId(e.target.value)}
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text" />
-        </Field>
-        <Field label="Manager policy ID" htmlFor="unifi-manager-policy">
-          <input id="unifi-manager-policy" type="text" value={managerPolicyId} onChange={e => setManagerPolicyId(e.target.value)}
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text" />
-        </Field>
+      <Box
+        id="unifi-host"
+        label="Host"
+        hint="The public address, with its port (usually 12445), for example https://unifi.example.com:12445"
+        mono
+        placeholder="https://unifi.example.com:12445"
+        value={host}
+        onChange={(e) => setHost(e.target.value)}
+      />
+      <SecretField id="unifi-api-token" label="API Token" isSet={savedToken} value={apiToken} onChange={setApiToken} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Box id="unifi-staff-policy" label="Staff policy ID" mono value={staffPolicyId} onChange={(e) => setStaffPolicyId(e.target.value)} />
+        <Box id="unifi-manager-policy" label="Manager policy ID" mono value={managerPolicyId} onChange={(e) => setManagerPolicyId(e.target.value)} />
       </div>
-
-      <div className="flex items-center justify-between border border-un1t-border rounded-md px-3 py-2">
-        <div>
-          <div className="text-sm text-un1t-text">Allow self-signed certs</div>
-          <div className="text-[11px] text-un1t-muted">Only flip on for dev / LAN. Production should use a trusted cert.</div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setAllowSelfSigned(v => !v)}
-          className={`w-10 h-5 rounded-full transition-colors ${allowSelfSigned ? 'bg-green-500' : 'bg-un1t-border'}`}
-        >
-          <div className={`w-4 h-4 rounded-full bg-white transition-transform ${allowSelfSigned ? 'translate-x-5' : 'translate-x-0.5'}`} />
-        </button>
-      </div>
-
-      <div className="flex justify-end pt-2 border-t border-un1t-border/40">
-        <button
-          type="button"
-          onClick={save}
-          disabled={saving}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-un1t-text text-un1t-bg text-sm font-semibold hover:bg-un1t-accent disabled:opacity-50"
-        >
-          {saving
-            ? <><Loader2 size={12} className="animate-spin" /> Saving…</>
-            : <><Save size={12} /> Save</>
-          }
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function Field({ label, hint, htmlFor, children }) {
-  return (
-    <div>
-      <label htmlFor={htmlFor} className="block text-xs text-un1t-subtle mb-1">{label}</label>
-      {children}
-      {hint && <p className="text-[11px] text-un1t-muted mt-1">{hint}</p>}
+      <SwitchRow
+        label="Allow self-signed certs"
+        hint="Only for testing or a local network. Leave it off for a live studio."
+        checked={allowSelfSigned}
+        onChange={setAllowSelfSigned}
+      />
+      <ErrorNote>{error}</ErrorNote>
+      <SaveRow onSave={save} saving={saving} saved={savedAt && !error && <SavedNote>Saved at {savedAt.toLocaleTimeString()}</SavedNote>} />
     </div>
   )
 }

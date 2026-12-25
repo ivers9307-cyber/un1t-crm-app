@@ -1,6 +1,7 @@
 import { getCurrentUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { hasPermission } from '@/lib/permissions'
+import { PAGE } from '@/components/settings/SettingsPage'
 import OffersEditorCard from '@/components/settings/OffersEditorCard'
 
 export const dynamic = 'force-dynamic'
@@ -15,11 +16,7 @@ export default async function OffersSettingsPage() {
   if (!locationId) redirect('/settings')
 
   return (
-    <div className="p-8 max-w-3xl">
-      <h2 className="text-2xl font-bold mb-1">Offers</h2>
-      <p className="text-sm text-un1t-subtle mb-6">
-        What the studio sells on its offers page: packs, memberships and gift cards, with their price, dates and stock.
-      </p>
+    <div className={`${PAGE} max-w-[824px]`}>
       <OffersEditorCard locationId={locationId} />
     </div>
   )

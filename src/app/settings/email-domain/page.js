@@ -16,9 +16,10 @@ import { orgHasEmailDomainAddon, tenantEmailStatePayload } from '@/lib/tenant-em
 import { plansGrantingFeature } from '@/lib/plans'
 import { resolveEmailDomainOrgId, loadEmailDomainRow } from '@/lib/email-domain-service'
 import { redirect } from 'next/navigation'
-import { AtSign } from 'lucide-react'
+import { PageHeader } from '@/components/ui'
 import EmailDomainWizard from '@/components/settings/EmailDomainWizard'
 import ReadFailedNote from '@/components/settings/ReadFailedNote'
+import { PAGE } from '@/components/settings/SettingsPage'
 import { logError } from '@/lib/log'
 
 export const runtime = 'nodejs'
@@ -41,15 +42,10 @@ export default async function EmailDomainSettingsPage({ searchParams }) {
   const db = createServerClient()
   const orgName = user.organizationsById?.[orgId]?.name || null
   const header = (
-    <>
-      <div className="flex items-center gap-2 mb-1">
-        <AtSign size={20} className="text-un1t-subtle" />
-        <h1 className="text-2xl font-semibold">Email domain</h1>
-      </div>
-      <p className="text-sm text-un1t-subtle mb-6">
-        {orgName ? `${orgName} · ` : ''}send from your own verified domain on a dedicated mail server.
-      </p>
-    </>
+    <PageHeader
+      title="Email domain"
+      context={`${orgName ? `${orgName}: send` : 'Send'} from your own verified domain on a dedicated mail server.`}
+    />
   )
 
   let row
@@ -68,7 +64,7 @@ export default async function EmailDomainSettingsPage({ searchParams }) {
     // state over a provisioned domain. Say so; Try again re-renders.
     logError('tenant-email-domain', 'email-domain page read failed', { orgId, err: e?.message })
     return (
-      <div className="p-6 max-w-3xl">
+      <div className={`${PAGE} max-w-[824px]`}>
         {header}
         <ReadFailedNote
           what="this organisation's sending domain"
@@ -80,7 +76,7 @@ export default async function EmailDomainSettingsPage({ searchParams }) {
   const state = tenantEmailStatePayload(row, { addonActive, accountConfigured })
 
   return (
-    <div className="p-6 max-w-3xl">
+    <div className={`${PAGE} max-w-[824px]`}>
       {header}
       <EmailDomainWizard
         initialState={state}

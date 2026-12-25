@@ -16,7 +16,8 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { buildTrialOptions } from '@/lib/glofox-trial-options'
 import { parseTrainerNames, formatTrainerNames } from '@/lib/glofox-trainer-names'
-import { Save, Loader2, Check, AlertCircle } from 'lucide-react'
+import { Tag } from '@/components/ui'
+import { Box, CODE, ErrorNote, Group, HINT, NO_ANSWER, SavedNote, SaveRow, SecretField } from './parts'
 
 export default function GlofoxIntegrationTab({ location, canEdit }) {
   const router = useRouter()
@@ -52,6 +53,7 @@ export default function GlofoxIntegrationTab({ location, canEdit }) {
 
   const [memberships, setMemberships] = useState([])
   const [membershipsLoading, setMembershipsLoading] = useState(false)
+  const [membershipsFailed, setMembershipsFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const [savedAt, setSavedAt] = useState(null)
@@ -62,6 +64,7 @@ export default function GlofoxIntegrationTab({ location, canEdit }) {
     let cancelled = false
     async function load() {
       setMembershipsLoading(true)
+      setMembershipsFailed(false)
       try {
         const r = await fetch(`/api/locations/${location.id}/glofox-memberships`, { cache: 'no-store' })
         const j = await r.json()
@@ -70,8 +73,10 @@ export default function GlofoxIntegrationTab({ location, canEdit }) {
         // top-level key). Reading `j.data` (the wrong key) was the bug
         // that left the picker permanently empty.
         if (r.ok && j.success !== false) setMemberships(j.memberships || j.data || [])
+        else setMembershipsFailed(true)
       } catch {
-        // Silently ignore — picker just shows what we have stored.
+        // The picker still shows what we have stored.
+        if (!cancelled) setMembershipsFailed(true)
       } finally {
         if (!cancelled) setMembershipsLoading(false)
       }
@@ -123,9 +128,9 @@ export default function GlofoxIntegrationTab({ location, canEdit }) {
         body: JSON.stringify(body),
       })
       json = await res.json().catch(() => null)
-    } catch (e) {
+    } catch {
       setSaving(false)
-      setError(`Could not save: ${e?.message || 'network error'}`)
+      setError(NO_ANSWER)
       return
     }
     setSaving(false)
@@ -140,154 +145,98 @@ export default function GlofoxIntegrationTab({ location, canEdit }) {
     router.refresh()
   }
 
-  if (!canEdit) {
-    return (
-      <div className="text-xs text-un1t-subtle">
-        Only owners + masters can edit Glofox credentials.
-      </div>
-    )
-  }
+  if (!canEdit) return <p className={HINT}>Only owners and masters can edit Glofox credentials.</p>
 
   return (
-    <div className="space-y-4">
-      <p className="text-xs text-un1t-subtle">
-        Glofox is the gym-side member + booking source. The three-header auth (Branch ID
-        + API Key + API Token) is required by Glofox v3; the webhook secret signs incoming
-        Glofox webhooks (HMAC-SHA256). The namespace is the value Glofox sends in
-        <code className="text-[10px] mx-1 px-1 bg-un1t-bg/40 rounded">/Analytics/report</code>
-        responses — set it once or the report endpoint silently returns empty.
-      </p>
-
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2 flex items-start gap-2">
-          <AlertCircle size={12} className="mt-0.5" /> {error}
-        </div>
-      )}
-      {savedAt && !error && (
-        <div className="bg-green-500/10 border border-green-500/30 text-green-700 text-xs rounded-md p-2 inline-flex items-center gap-2">
-          <Check size={12} /> Saved at {savedAt.toLocaleTimeString()}
-        </div>
-      )}
-
-      <Field label="Branch ID" htmlFor="glofox-branch">
-        <input id="glofox-branch" type="text" value={branchId} onChange={e => setBranchId(e.target.value)}
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text" />
-      </Field>
-      <Field label="API Key" htmlFor="glofox-api-key">
-        <input id="glofox-api-key" type="password" autoComplete="new-password" aria-describedby="glofox-api-key-status" value={apiKey} onChange={e => setApiKey(e.target.value)}
-          placeholder={saved.api_key ? 'Saved (hidden). Type to replace.' : ''}
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text" />
-        <SecretStatus id="glofox-api-key-status" isSet={saved.api_key} />
-      </Field>
-      <Field label="API Token" htmlFor="glofox-api-token">
-        <input id="glofox-api-token" type="password" autoComplete="new-password" aria-describedby="glofox-api-token-status" value={apiToken} onChange={e => setApiToken(e.target.value)}
-          placeholder={saved.api_token ? 'Saved (hidden). Type to replace.' : ''}
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text" />
-        <SecretStatus id="glofox-api-token-status" isSet={saved.api_token} />
-      </Field>
-      <Field label="Webhook Secret" htmlFor="glofox-webhook-secret">
-        <input id="glofox-webhook-secret" type="password" autoComplete="new-password" aria-describedby="glofox-webhook-secret-status" value={webhookSecret} onChange={e => setWebhookSecret(e.target.value)}
-          placeholder={saved.webhook_secret ? 'Saved (hidden). Type to replace.' : ''}
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text" />
-        <SecretStatus id="glofox-webhook-secret-status" isSet={saved.webhook_secret} />
-      </Field>
-      <p className="text-[11px] text-un1t-muted">
-        Saved credentials are never shown. To disconnect Glofox, use Disconnect in the Integrations hub.
-      </p>
-      <Field label="Namespace" htmlFor="glofox-namespace" hint="Required for /Analytics/report queries. Glofox provides this on request.">
-        <input id="glofox-namespace" type="text" value={namespace} onChange={e => setNamespace(e.target.value)}
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text" />
-      </Field>
-
-      <Field
-        label="Trial membership"
-        hint="Auto-attached when the CRM creates a Glofox account for a new contact (booking/event opt-in)."
+    <div className="space-y-5">
+      <Group
+        first
+        title="Credentials"
+        hint={(
+          <>
+            Glofox is where this studio&apos;s members and bookings come from. It needs all three of Branch ID, API Key
+            and API Token. The webhook secret checks that messages really come from Glofox. The namespace is the value
+            Glofox sends in <code className={CODE}>/Analytics/report</code> answers: without it, that report comes back empty.
+          </>
+        )}
       >
-        <select
-          value={trialKey}
-          onChange={e => setTrialKey(e.target.value)}
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-        >
-          <option value="">— None —</option>
-          {buildTrialOptions(memberships, trialKey).map(o => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </select>
-        {membershipsLoading && <p className="text-[11px] text-un1t-muted mt-1">Loading membership list…</p>}
-      </Field>
+        <Box id="glofox-branch" label="Branch ID" mono value={branchId} onChange={(e) => setBranchId(e.target.value)} />
+        <SecretField id="glofox-api-key" label="API Key" isSet={saved.api_key} value={apiKey} onChange={setApiKey} />
+        <SecretField id="glofox-api-token" label="API Token" isSet={saved.api_token} value={apiToken} onChange={setApiToken} />
+        <SecretField id="glofox-webhook-secret" label="Webhook Secret" isSet={saved.webhook_secret} value={webhookSecret} onChange={setWebhookSecret} />
+        <p className={HINT}>Saved credentials are never shown. To disconnect Glofox, use Disconnect in the Integrations hub.</p>
+        <Box
+          id="glofox-namespace"
+          label="Namespace"
+          hint="Needed for /Analytics/report. Glofox provides it on request."
+          mono
+          value={namespace}
+          onChange={(e) => setNamespace(e.target.value)}
+        />
+      </Group>
 
-      <Field
-        label="Hide classes from public booking"
-        hint="Comma- or line-separated name keywords. Any class whose name contains one is hidden from the public /start picker AND can't be booked there (e.g. EL1TES, OPEN GYM). Case-insensitive; leave blank to show every class."
-      >
-        <textarea
-          value={hiddenClasses}
-          onChange={e => setHiddenClasses(e.target.value)}
+      <Group title="Classes and trials">
+        <div>
+          <Box
+            as="select"
+            id="glofox-trial"
+            label="Trial membership"
+            hint="Added when the CRM creates a Glofox account for a new contact, from a booking or an event sign-up."
+            value={trialKey}
+            onChange={(e) => setTrialKey(e.target.value)}
+          >
+            <option value="">None</option>
+            {buildTrialOptions(memberships, trialKey).map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </Box>
+          {membershipsLoading && <p role="status" className={`mt-1 ${HINT}`}>Loading membership list…</p>}
+          {membershipsFailed && (
+            <p role="status" className="mt-1 text-sm text-tone-apricot-ink">Could not load the membership list just now, so only the saved choice is listed.</p>
+          )}
+        </div>
+        <Box
+          as="textarea"
+          id="glofox-hidden"
+          label="Hide classes from public booking"
+          hint="Words from class names, separated by commas or on their own lines. A class whose name contains one is not shown on the public /start page and can't be booked there (for example EL1TES, OPEN GYM). Capitals don't matter. Leave blank to show every class."
           rows={2}
           placeholder="EL1TES, OPEN GYM"
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
+          value={hiddenClasses}
+          onChange={(e) => setHiddenClasses(e.target.value)}
         />
-      </Field>
+        <div>
+          <Box
+            as="textarea"
+            id="glofox-trainers"
+            label="Trainer names"
+            hint="One per line: trainerId = Name. Glofox sends only an id for each class's trainer. This list turns the ids into the coach names on the Studio scorecard, and a name here wins over the one Glofox gives."
+            mono
+            rows={3}
+            placeholder="<24-character trainer id> = Coach name"
+            value={trainerNames}
+            onChange={(e) => setTrainerNames(e.target.value)}
+          />
+          {seenTrainers.length > 0 && (
+            <div className="mt-3">
+              <p className="text-sm font-medium text-un1t-text">Seen in the timetable (last 28 days)</p>
+              <ul className="mt-1 divide-y divide-un1t-border">
+                {seenTrainers.map((tr) => (
+                  <li key={tr.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                    <span className="min-w-0 break-all font-mono text-un1t-subtle">{tr.id}</span>
+                    {tr.name
+                      ? <span className="text-un1t-text">{tr.name} <span className="text-un1t-subtle">({tr.source === 'override' ? 'mapped here' : 'from Glofox'}, {tr.classes} classes)</span></span>
+                      : <span className="flex flex-wrap items-center gap-2 text-un1t-subtle"><Tag tone="apricot">No name yet</Tag> add a line above ({tr.classes} classes)</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </Group>
 
-      <Field
-        label="Trainer names"
-        hint="One per line: trainerId = Name. Glofox class events carry only opaque trainer IDs — this map (or the Glofox API, when it can) turns them into the coach names the Studio scorecard groups by. Entries here override API-resolved names."
-      >
-        <textarea
-          value={trainerNames}
-          onChange={e => setTrainerNames(e.target.value)}
-          rows={3}
-          placeholder="<24-character trainer id> = Coach name"
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text"
-        />
-        {seenTrainers.length > 0 && (
-          <div className="mt-2 text-[11px] text-un1t-muted space-y-0.5">
-            <p className="font-semibold">Seen in the timetable (last 28 days):</p>
-            {seenTrainers.map(t => (
-              <p key={t.id} className="font-mono">
-                {t.id} — {t.name
-                  ? <>{t.name} <span className="text-un1t-subtle">({t.source === 'override' ? 'mapped here' : 'from Glofox'}, {t.classes} classes)</span></>
-                  : <span className="text-amber-700">unresolved — add a line above ({t.classes} classes)</span>}
-              </p>
-            ))}
-          </div>
-        )}
-      </Field>
-
-      <div className="flex justify-end pt-2 border-t border-un1t-border/40">
-        <button
-          type="button"
-          onClick={save}
-          disabled={saving}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-un1t-text text-un1t-bg text-sm font-semibold hover:bg-un1t-accent disabled:opacity-50"
-        >
-          {saving
-            ? <><Loader2 size={12} className="animate-spin" /> Saving…</>
-            : <><Save size={12} /> Save</>
-          }
-        </button>
-      </div>
-    </div>
-  )
-}
-
-// N3 — says whether a write-only credential is stored (the input is always
-// blank), wired to the input by aria-describedby. Same words as the
-// Integrations hub drawer.
-function SecretStatus({ id, isSet }) {
-  return (
-    <p id={id} className="text-[11px] text-un1t-muted mt-1">
-      {isSet ? 'Currently set. Leave blank to keep it, or enter a new value to replace it.' : 'Not set yet.'}
-    </p>
-  )
-}
-
-function Field({ label, hint, htmlFor, children }) {
-  return (
-    <div>
-      <label htmlFor={htmlFor} className="block text-xs text-un1t-subtle mb-1">{label}</label>
-      {children}
-      {hint && <p className="text-[11px] text-un1t-muted mt-1">{hint}</p>}
+      <ErrorNote>{error}</ErrorNote>
+      <SaveRow onSave={save} saving={saving} saved={savedAt && !error && <SavedNote>Saved at {savedAt.toLocaleTimeString()}</SavedNote>} />
     </div>
   )
 }

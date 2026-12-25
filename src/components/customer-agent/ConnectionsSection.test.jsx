@@ -117,7 +117,7 @@ describe('ConnectionsSection — real answers are unchanged (pins)', () => {
     mockFetch({ gets: [ok([LIVE_IG])] })
     render(<ConnectionsSection locationId={LOC} embedded />)
     fireEvent.click(await screen.findByRole('button', { name: 'Update Instagram' }))
-    await screen.findByText('Saved ✓')
+    await screen.findByText('Saved')
     expect(calls('POST')).toHaveLength(0)
     expect(calls('PATCH')).toHaveLength(1)
     expect(String(calls('PATCH')[0][0])).toBe(`/api/locations/${LOC}/channels/conn-1`)
@@ -153,7 +153,7 @@ describe('ConnectionsSection — real answers are unchanged (pins)', () => {
     // A field the operator never typed shows the live row's value.
     expect(input('Instagram professional account ID').value).toBe(LIVE_IG.external_account_id)
     fireEvent.click(screen.getByRole('button', { name: 'Update Instagram' }))
-    await screen.findByText('Saved ✓')
+    await screen.findByText('Saved')
     const sent = JSON.parse(calls('PATCH')[0][1].body)
     expect(sent.access_token).toBe('IGAA-synthetic-new-token')
     expect(sent.display_name).toBe('@typed_handle')
@@ -169,7 +169,7 @@ describe('ConnectionsSection — real answers are unchanged (pins)', () => {
     mockFetch({ gets: [ok([STALE, LIVE_IG])] })
     render(<ConnectionsSection locationId={LOC} embedded />)
     fireEvent.click(await screen.findByRole('button', { name: 'Update Instagram' }))
-    await screen.findByText('Saved ✓')
+    await screen.findByText('Saved')
     expect(screen.getByText('Connected')).toBeTruthy()
     expect(String(calls('PATCH')[0][0])).toBe(`/api/locations/${LOC}/channels/conn-1`)
   })
@@ -180,7 +180,7 @@ describe('ConnectionsSection — real answers are unchanged (pins)', () => {
     render(<ConnectionsSection locationId={LOC} embedded />)
     fireEvent.click(await screen.findByRole('button', { name: 'Connect Instagram' }))
     expect(screen.getByText('Not connected')).toBeTruthy()
-    await screen.findByText('Saved ✓')
+    await screen.findByText('Saved')
     expect(calls('PATCH')).toHaveLength(0)
     expect(calls('POST')).toHaveLength(1)
     const sent = JSON.parse(calls('POST')[0][1].body)
@@ -196,7 +196,7 @@ describe('ConnectionsSection — real answers are unchanged (pins)', () => {
 // else sees the switch disabled with the reason, and it fails closed when the
 // flag is missing.
 describe('ConnectionsSection — Mia per-channel switch is owner-only (MIANITS)', () => {
-  const miaSwitch = () => screen.getByRole('checkbox', { name: /Mia auto-replies on Instagram/ })
+  const miaSwitch = () => screen.getByRole('switch', { name: /Mia auto-replies on Instagram/ })
 
   it('disabled, with the reason, when the caller may not change it', async () => {
     mockFetch({ gets: [reply(200, { success: true, connections: [LIVE_IG], can_edit_agent: false })] })
@@ -221,7 +221,7 @@ describe('ConnectionsSection — Mia per-channel switch is owner-only (MIANITS)'
     expect(screen.queryByText(/Only an owner can switch Mia on or off/)).toBeNull()
     fireEvent.click(miaSwitch())
     fireEvent.click(screen.getByRole('button', { name: 'Update Instagram' }))
-    await screen.findByText('Saved ✓')
+    await screen.findByText('Saved')
     expect(JSON.parse(calls('PATCH')[0][1].body).agent_enabled).toBe(true)
   })
 })

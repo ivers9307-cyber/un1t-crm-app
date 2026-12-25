@@ -2,6 +2,9 @@ import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser, hasRoleAtAnyLocation } from '@/lib/auth'
 import { redirect, notFound } from 'next/navigation'
 import StaffForm from '@/components/StaffForm'
+import BackLink from '@/components/BackLink'
+import { PageHeader } from '@/components/ui'
+import { PAGE } from '@/components/settings/SettingsPage'
 import WidgetTokensCard from '@/components/WidgetTokensCard'
 import { isActiveOrgAdmin } from '@/lib/org-admin'
 import { canEditStaffMember, mapProfileLocationToAssignment } from '@/lib/staff-access'
@@ -174,13 +177,15 @@ export default async function EditStaffPage(props) {
   }
 
   return (
-    <div className="p-8 max-w-2xl">
-      <h2 className="text-2xl font-bold mb-1">Edit Team Member</h2>
-      <p className="text-sm text-un1t-subtle mb-6">Update role, permissions, and access</p>
+    <div className={`${PAGE} max-w-[1000px]`}>
+      <BackLink href="/settings/staff">Team members</BackLink>
+      <PageHeader title={staff.full_name || 'Edit team member'} context="Update role, permissions, and access" />
       <StaffForm
         staff={staff}
         locations={staffFormLocations.locations}
         locationsLoadFailed={!!staffFormLocations.error}
+        roleTemplatesLoadFailed={!!templatesRes.error}
+        orgAdminLoadFailed={!!(orgsRes?.error || orgGrantsRes?.error)}
         callerIsMaster={!!user.isMaster}
         callerOwnerLocationIds={callerOwnerLocationIds}
         roleTemplates={roleTemplates}
@@ -195,7 +200,7 @@ export default async function EditStaffPage(props) {
           loadFailed: !!datesRes?.error,
         }}
       />
-      <div className="mt-8">
+      <div className="mt-6 xl:ml-[192px]">
         <WidgetTokensCard profileId={staff.id} />
       </div>
     </div>

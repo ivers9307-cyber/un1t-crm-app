@@ -5,12 +5,16 @@
 // so in can_edit); everyone else who sees Offer sales reads. An offer that
 // could not be sold shows why, and the API refuses to make it active.
 import { useCallback, useEffect, useState } from 'react'
-import { Plus, Pencil, AlertTriangle, Loader2 } from 'lucide-react'
-import { Button, Modal, Field } from '@/components/ui'
+import { Plus, Pencil, AlertTriangle } from 'lucide-react'
+import { Button, EmptyState, Field, Loading, Modal, PageHeader, Tag } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
+import LoadProblem from '@/components/maintenance/LoadProblem'
+import { LIST } from '@/components/requests/row-styles'
 import { isoToLocalDatetime, localDatetimeToIso } from '@/lib/datetime-local'
 
 const CATEGORY_LABELS = { membership: 'Membership', class_pack: 'Class pack', gift_card: 'Gift card' }
-const input = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text'
+const input = `${INPUT} w-full`
 const euro = (c) => (Number.isFinite(c) ? `€${(c / 100).toFixed(2)}` : '')
 
 const EMPTY = {
@@ -60,43 +64,44 @@ export default function OffersEditorCard({ locationId }) {
   useEffect(() => { load() }, [load])
 
   const { loading, error, data } = state
-  if (loading && !data) return <p className="text-sm text-un1t-subtle inline-flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Loading offers…</p>
-  if (error) return <p role="alert" className="text-sm text-red-700">{error}</p>
-
   const canEdit = !!data?.can_edit
+  const header = (
+    <PageHeader
+      title="Offers"
+      context="What the studio sells on its offers page: packs, memberships and gift cards, with their price, dates and stock."
+      action={canEdit && !error ? <Button type="button" icon={Plus} onClick={() => setEditing('new')} className="max-md:h-11">New offer</Button> : null}
+    />
+  )
+  if (loading && !data) return <>{header}<Loading label="Loading offers…" /></>
+  if (error) return <>{header}<LoadProblem what="The offers could not be loaded." detail={error} onRetry={load} /></>
+
   return (
-    <div className="space-y-4">
-      {canEdit && (
-        <Button type="button" icon={Plus} onClick={() => setEditing('new')}>New offer</Button>
-      )}
-      {!canEdit && <p className="text-xs text-un1t-subtle">Only owners and masters can change offers.</p>}
+    <div>
+      {header}
+      {!canEdit && <p className="mb-4 text-sm text-un1t-subtle">Only owners and masters can change offers.</p>}
       {data.offers.length === 0 ? (
-        <p className="text-sm text-un1t-subtle">No offers yet.</p>
+        <EmptyState title="No offers yet" description="What you add here goes on sale on the offers page once it is active." />
       ) : (
-        <ul className="bg-un1t-surface border border-un1t-border rounded-lg divide-y divide-un1t-border">
+        <ul className={LIST}>
           {data.offers.map((o) => (
-            <li key={o.id} className="px-4 py-3 flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-un1t-text">{o.name}</div>
-                <div className="text-xs text-un1t-subtle">
+            <li key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
+              <div className="min-w-0 flex-[1_1_240px]">
+                <div className="flex flex-wrap items-center gap-2 font-semibold text-un1t-text">
+                  {o.name}
+                  <Tag tone={o.active ? 'mint' : 'neutral'}>{o.active ? 'Active' : 'Off'}</Tag>
+                </div>
+                <div className="mt-0.5 break-words text-sm tabular-nums text-un1t-subtle">
                   {CATEGORY_LABELS[o.category] || o.category} · {euro(o.price_cents)} · /{o.slug}
                 </div>
                 {o.problems?.map((p) => (
-                  <div key={p.code} className="text-xs text-amber-700 inline-flex items-center gap-1 mt-1">
-                    <AlertTriangle size={12} /> {p.message}
-                  </div>
+                  <p key={p.code} className="mt-1.5 flex items-start gap-1.5 text-sm text-tone-apricot-ink">
+                    <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" /> {p.message}
+                  </p>
                 ))}
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full ${o.active ? 'bg-emerald-500/10 text-emerald-700' : 'bg-slate-500/10 text-slate-600'}`}>
-                  {o.active ? 'Active' : 'Off'}
-                </span>
-                {canEdit && (
-                  <button type="button" onClick={() => setEditing(o)} className="text-xs text-un1t-subtle hover:text-un1t-text inline-flex items-center gap-1" aria-label={`Edit ${o.name}`}>
-                    <Pencil size={12} /> Edit
-                  </button>
-                )}
-              </div>
+              {canEdit && (
+                <Button type="button" variant="secondary" size="sm" icon={Pencil} onClick={() => setEditing(o)} aria-label={`Edit ${o.name}`} className="max-md:h-11">Edit</Button>
+              )}
             </li>
           ))}
         </ul>
@@ -145,10 +150,21 @@ function OfferForm({ locationId, offer, products, un1tStudio, onClose, onSaved }
   }
 
   return (
-    <Modal open onClose={onClose} title={offer ? `Edit ${offer.name}` : 'New offer'} size="lg">
-      <form onSubmit={save} className="space-y-3">
+    <Modal
+      open
+      onClose={onClose}
+      title={offer ? `Edit ${offer.name}` : 'New offer'}
+      size="lg"
+      footer={(
+        <>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" form="offer-form" loading={busy}>{offer ? 'Save' : 'Create offer'}</Button>
+        </>
+      )}
+    >
+      <form id="offer-form" onSubmit={save} className="space-y-4">
         <Field id="offer-name" label="Name" required>{(p) => <input {...p} className={input} value={f.name} onChange={set('name')} />}</Field>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field id="offer-category" label="Kind">
             {(p) => (
               <select {...p} className={input} value={f.category} onChange={set('category')}>
@@ -161,11 +177,11 @@ function OfferForm({ locationId, offer, products, un1tStudio, onClose, onSaved }
         <Field id="offer-bonus" label="Bonus headline" required hint="The line buyers see first, e.g. “10 classes free”.">{(p) => <input {...p} className={input} value={f.bonus_headline} onChange={set('bonus_headline')} />}</Field>
         <Field id="offer-description" label="Description">{(p) => <textarea {...p} rows={3} className={input} value={f.description} onChange={set('description')} />}</Field>
         <Field id="offer-fine-print" label="Fine print">{(p) => <textarea {...p} rows={2} className={input} value={f.fine_print} onChange={set('fine_print')} />}</Field>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field id="offer-starts" label="On sale from" hint="Your device's time. Blank = now.">{(p) => <input {...p} type="datetime-local" className={input} value={f.starts_at} onChange={set('starts_at')} />}</Field>
           <Field id="offer-ends" label="On sale until" hint="Blank = no end date.">{(p) => <input {...p} type="datetime-local" className={input} value={f.ends_at} onChange={set('ends_at')} />}</Field>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field id="offer-stock" label="Stock limit" hint="Blank = unlimited.">{(p) => <input {...p} type="number" min="1" className={input} value={f.stock_limit} onChange={set('stock_limit')} />}</Field>
           <Field id="offer-sort" label="Order on the page">{(p) => <input {...p} type="number" min="0" className={input} value={f.sort} onChange={set('sort')} />}</Field>
         </div>
@@ -180,18 +196,12 @@ function OfferForm({ locationId, offer, products, un1tStudio, onClose, onSaved }
           </Field>
         )}
         {mismatch && (
-          <p className="text-xs text-amber-700 inline-flex items-center gap-1">
-            <AlertTriangle size={12} /> The un1t.online product costs {euro(product.price_cents)}; buyers are turned away until the prices agree.
-          </p>
+          <NoteStrip tone="apricot">The un1t.online product costs {euro(product.price_cents)}; buyers are turned away until the prices agree.</NoteStrip>
         )}
-        <label className="flex items-center gap-2 text-sm text-un1t-text">
-          <input type="checkbox" checked={f.active} onChange={set('active')} /> Active (on the offers page)
+        <label className="flex min-h-[44px] items-center gap-2.5 text-sm text-un1t-text">
+          <input type="checkbox" className="h-4 w-4 accent-un1t-accent" checked={f.active} onChange={set('active')} /> Active (on the offers page)
         </label>
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" loading={busy}>{offer ? 'Save' : 'Create offer'}</Button>
-        </div>
+        {error && <NoteStrip>{error}</NoteStrip>}
       </form>
     </Modal>
   )

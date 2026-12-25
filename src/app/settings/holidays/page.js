@@ -5,6 +5,10 @@ import Link from 'next/link'
 import { mergeHolidays, countryName, SUPPORTED_HOLIDAY_COUNTRIES } from '@/lib/bank-holidays'
 import HolidayManager from '@/components/HolidayManager'
 import { MANAGER_ROLES } from '@/lib/schemas'
+import NoteStrip from '@/components/NoteStrip'
+import LoadProblem from '@/components/LoadProblem'
+import SettingsPage from '@/components/settings/SettingsPage'
+import { logError } from '@/lib/log'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +21,7 @@ export default async function HolidaysSettingsPage() {
   if (!locationId) redirect('/settings')
 
   const db = createServerClient()
-  const [{ data: locRow }, { data: customRows }] = await Promise.all([
+  const [{ data: locRow, error: locError }, { data: customRows, error: rowsError }] = await Promise.all([
     db.from('locations').select('country').eq('id', locationId).single(),
     db.from('location_holidays')
       .select('id, location_id, date, name')
@@ -25,34 +29,43 @@ export default async function HolidaysSettingsPage() {
       .order('date', { ascending: true }),
   ])
 
+  // Unread is not "no closures", and an unread country is not Ireland.
+  const unread = locError || rowsError
+  if (unread) logError('settings-holidays', 'holidays unreadable', { locationId, code: unread.code ?? null })
+
   const country = locRow?.country || 'IE'
   const merged = mergeHolidays(customRows || [], { country })
   const isSupportedCountry = SUPPORTED_HOLIDAY_COUNTRIES.includes(country)
 
   return (
-    <div className="p-8 max-w-3xl">
-      <h2 className="text-2xl font-bold mb-1">Bank Holidays</h2>
-      <p className="text-sm text-un1t-subtle mb-2">
-        Public holidays for <span className="text-un1t-text font-medium">{user.activeLocation?.name}</span>
-        {' '}({countryName(country)}) are highlighted on the schedule. Add custom holidays
-        here for closures specific to this location.
-      </p>
-      {!isSupportedCountry && (
-        <div className="mb-6 rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-300">
-          We don&apos;t have a built-in public-holiday list for{' '}
-          <span className="font-medium">{countryName(country)}</span> yet —
-          add the dates below as custom holidays. (Set the country on{' '}
-          <Link href={`/settings/locations/${locationId}`} className="underline hover:text-amber-200">
-            the location settings page
-          </Link>{' '}
-          if this isn&apos;t right.)
-        </div>
+    <SettingsPage
+      title="Bank holidays"
+      context={(
+        <>
+          Public holidays for <span className="font-medium text-un1t-text">{user.activeLocation?.name}</span>
+          {!unread && ` (${countryName(country)})`} are highlighted on the schedule. Add custom holidays
+          here for closures specific to this location.
+        </>
       )}
-
-      <HolidayManager
-        locationId={locationId}
-        initialHolidays={merged}
-      />
-    </div>
+    >
+      {unread ? (
+        <LoadProblem title="The holidays could not be loaded." />
+      ) : (
+        <>
+          {!isSupportedCountry && (
+            <NoteStrip tone="apricot" className="mb-5">
+              We don&apos;t have a built-in public-holiday list for{' '}
+              <span className="font-medium">{countryName(country)}</span> yet, so
+              add the dates below as custom holidays. (Set the country on{' '}
+              <Link href={`/settings/locations/${locationId}`} className="underline underline-offset-2">
+                the location settings page
+              </Link>{' '}
+              if this isn&apos;t right.)
+            </NoteStrip>
+          )}
+          <HolidayManager locationId={locationId} initialHolidays={merged} />
+        </>
+      )}
+    </SettingsPage>
   )
 }

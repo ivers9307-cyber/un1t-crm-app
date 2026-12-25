@@ -17,11 +17,12 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Plus, Pencil, Trash2, Power } from 'lucide-react'
-import { Button, Card, Field, Loading, EmptyState } from '@/components/ui'
-
-const inputCls = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text disabled:opacity-60'
-const LIVE_CHIP = 'bg-green-500/10 text-green-700'
-const OFF_CHIP = 'bg-gray-500/10 text-gray-700'
+import { Button, EmptyState, Field, Loading, PageHeader, Tag } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
+import LoadProblem from '@/components/maintenance/LoadProblem'
+import { LIST } from '@/components/requests/row-styles'
+import { useAsk } from '@/components/use-ask'
 
 const EMPTY_FORM = Object.freeze({
   key: '', name: '', credits: '3', expires_in_days: '7', tag: '', lead_source: 'corp_promo',
@@ -103,7 +104,7 @@ function TextInput({ id, label, hint, value, onChange, disabled, maxLength = 80,
   return (
     <Field id={id} label={label} hint={hint} required={required}>
       {(props) => (
-        <input {...props} className={inputCls} value={value} onChange={(e) => onChange(e.target.value)}
+        <input {...props} className={`${INPUT} w-full`} value={value} onChange={(e) => onChange(e.target.value)}
           disabled={disabled} maxLength={maxLength} inputMode={inputMode} />
       )}
     </Field>
@@ -142,8 +143,9 @@ function PromoForm({ initial, creating, platform, publicPath, onCancel, onSaved,
   }
 
   return (
-    <form onSubmit={submit} className="border border-un1t-border rounded-lg bg-un1t-bg p-4 space-y-3" aria-label={creating ? 'New promo' : `Edit ${initial.name}`}>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <form onSubmit={submit} className="space-y-4 rounded-xl border border-un1t-border bg-un1t-surface p-4 green:rounded-[16px] green:border-0 sm:p-5" aria-label={creating ? 'New promo' : `Edit ${initial.name}`}>
+      <h2 className="text-base font-semibold text-un1t-text green:text-lg green:font-bold">{creating ? 'New promo' : `Edit ${initial.name}`}</h2>
+      <div className="grid gap-4 md:grid-cols-2">
         <TextInput id="promo-name" label="Name" value={form.name} onChange={(v) => set({ name: v })} required />
         <TextInput id="promo-key" label="Key" value={form.key} onChange={(v) => set({ key: v })} disabled={!creating} maxLength={40} required
           hint={creating
@@ -155,16 +157,16 @@ function PromoForm({ initial, creating, platform, publicPath, onCancel, onSaved,
         <TextInput id="promo-lead-source" label="Lead source" value={form.lead_source} onChange={(v) => set({ lead_source: v })} hint="What the reports carry: letters, digits, _ or -, no spaces. Stored in lowercase." />
       </div>
       {platform === 'glofox' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-un1t-border">
+        <div className="grid gap-4 border-t border-un1t-border pt-4 md:grid-cols-3">
           <TextInput id="promo-glofox-membership" label="Glofox membership id" value={form.glofox_membership_id} onChange={(v) => set({ glofox_membership_id: v })} maxLength={200} required />
           <TextInput id="promo-glofox-plan-code" label="Glofox plan code" value={form.glofox_plan_code} onChange={(v) => set({ glofox_plan_code: v })} maxLength={200} required />
           <TextInput id="promo-glofox-plan-name" label="Glofox plan name" value={form.glofox_plan_name} onChange={(v) => set({ glofox_plan_name: v })} maxLength={200} required />
         </div>
       )}
-      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+      {error && <NoteStrip>{error}</NoteStrip>}
       <div className="flex items-center justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" size="sm" loading={saving}>{creating ? 'Create promo' : 'Save promo'}</Button>
+        <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" loading={saving}>{creating ? 'Create promo' : 'Save promo'}</Button>
       </div>
     </form>
   )
@@ -181,10 +183,12 @@ export default function CorpPromosCard({ locationId }) {
   const [hasClaims, setHasClaims] = useState({})    // promo id → true after a 409
   const [rowError, setRowError] = useState(null)
   const [busy, setBusy] = useState(null)
+  const [attempt, setAttempt] = useState(0)         // Try again reads once more
+  const [ask, askDialog] = useAsk()
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
+    setLoading(true); setLoadError(null)
     fetch(`/api/locations/${encodeURIComponent(locationId)}/corp-promos`, { cache: 'no-store' })
       .then(async (r) => ({ r, j: await r.json().catch(() => ({})) }))
       .then(({ r, j }) => {
@@ -198,7 +202,7 @@ export default function CorpPromosCard({ locationId }) {
       .catch(() => { if (!cancelled) setLoadError('Could not load the promos') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [locationId])
+  }, [locationId, attempt])
 
   const upsert = useCallback((promo) => {
     setPromos((list) => {
@@ -225,7 +229,7 @@ export default function CorpPromosCard({ locationId }) {
   }
 
   async function remove(promo) {
-    if (!window.confirm(`Delete ${promo.name}? Its claim link stops working.`)) return
+    if (!(await ask({ title: `Delete ${promo.name}?`, body: 'Its claim link stops working.', confirmLabel: 'Delete promo', danger: true }))) return
     setBusy(promo.id); setRowError(null)
     try {
       const res = await fetch(`/api/locations/${encodeURIComponent(locationId)}/corp-promos/${encodeURIComponent(promo.id)}`, { method: 'DELETE' })
@@ -240,64 +244,71 @@ export default function CorpPromosCard({ locationId }) {
     }
   }
 
-  if (loading) return <Card title="Promos"><Loading /></Card>
-  if (loadError) return <Card title="Promos"><p role="alert" className="text-sm text-red-700">{loadError}</p></Card>
-
   const noPlatform = !platform
-  return (
-    <Card
+  const ready = !loading && !loadError
+  const header = (
+    <PageHeader
       title="Promos"
-      actions={canEdit && !noPlatform && editing !== 'new'
-        ? <Button type="button" size="sm" icon={Plus} onClick={() => setEditing('new')}>New promo</Button>
+      context="Corporate and partner promos: free classes with a claim link. The words visitors read live on the promo block of the studio's landing page."
+      action={ready && canEdit && !noPlatform && editing !== 'new'
+        ? <Button type="button" icon={Plus} onClick={() => setEditing('new')} className="max-md:h-11">New promo</Button>
         : null}
-    >
-      <div className="space-y-3">
-        {noPlatform && (
-          <p className="text-sm text-un1t-subtle">This studio has no membership platform (Glofox or un1t.online), so it cannot grant promo credits.</p>
-        )}
-        {editing === 'new' && (
-          <PromoForm initial={{ ...EMPTY_FORM }} creating platform={platform} publicPath={publicPath} locationId={locationId}
-            onCancel={() => setEditing(null)} onSaved={upsert} />
-        )}
-        {rowError && <p role="alert" className="text-xs text-red-700">{rowError}</p>}
-        {promos.length === 0 && editing !== 'new' && (
-          <EmptyState title="No promos yet" description="A promo gives free classes to anyone with its claim link." />
-        )}
-        <ul className="space-y-3">
+    />
+  )
+  if (loading) return <>{header}<Loading /></>
+  if (loadError) return <>{header}<LoadProblem what="The promos could not be loaded." detail={loadError} onRetry={() => setAttempt((n) => n + 1)} /></>
+
+  return (
+    <div className="space-y-4">
+      {header}
+      {noPlatform && (
+        <p className="text-sm text-un1t-subtle">This studio has no membership platform (Glofox or un1t.online), so it cannot grant promo credits.</p>
+      )}
+      {editing === 'new' && (
+        <PromoForm initial={{ ...EMPTY_FORM }} creating platform={platform} publicPath={publicPath} locationId={locationId}
+          onCancel={() => setEditing(null)} onSaved={upsert} />
+      )}
+      {rowError && <NoteStrip>{rowError}</NoteStrip>}
+      {promos.length === 0 && editing !== 'new' && (
+        <EmptyState title="No promos yet" description="A promo gives free classes to anyone with its claim link." />
+      )}
+      {promos.length > 0 && (
+        <ul className={LIST}>
           {promos.map((p) => (
-            <li key={p.id} className="border border-un1t-border rounded-lg p-3 space-y-2">
+            <li key={p.id} className="py-4">
               {editing === p.id ? (
                 <PromoForm initial={formFromPromo(p)} creating={false} platform={p.platform} publicPath={publicPath} locationId={locationId}
                   promoId={p.id} onCancel={() => setEditing(null)} onSaved={upsert} />
               ) : (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-un1t-text">{p.name}</p>
-                      <p className="text-xs text-un1t-subtle">{`${p.key} · ${p.credits} credits for ${p.expiresInDays} days · tag ${p.tag} · source ${p.leadSource}`}</p>
-                    </div>
-                    <span className={`text-[11px] font-medium rounded-full px-2 py-0.5 ${p.live ? LIVE_CHIP : OFF_CHIP}`}>{p.live ? 'Live' : 'Off'}</span>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                  <div className="min-w-0 flex-[1_1_260px]">
+                    <p className="flex flex-wrap items-center gap-2 font-semibold text-un1t-text">
+                      {p.name}
+                      <Tag tone={p.live ? 'mint' : 'neutral'}>{p.live ? 'Live' : 'Off'}</Tag>
+                    </p>
+                    <p className="mt-0.5 break-words text-sm text-un1t-subtle">{`${p.key} · ${p.credits} credits for ${p.expiresInDays} days · tag ${p.tag} · source ${p.leadSource}`}</p>
+                    {hasClaims[p.id] && (
+                      <p className="mt-1.5 text-sm text-un1t-subtle">This promo has claims, so it can only be switched off.</p>
+                    )}
                   </div>
                   {canEdit && (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 max-md:[&>button]:h-11">
                       <Button type="button" variant="secondary" size="sm" icon={Power} loading={busy === p.id}
                         onClick={() => toggle(p)}>{p.live ? 'Switch off' : 'Switch on'}</Button>
-                      <Button type="button" variant="ghost" size="sm" icon={Pencil} onClick={() => setEditing(p.id)}>Edit</Button>
+                      <Button type="button" variant="secondary" size="sm" icon={Pencil} onClick={() => setEditing(p.id)}>Edit</Button>
                       {!p.live && (
-                        <Button type="button" variant="danger" size="sm" icon={Trash2} disabled={hasClaims[p.id] || busy === p.id}
+                        <Button type="button" variant="ghost" size="sm" icon={Trash2} disabled={hasClaims[p.id] || busy === p.id}
                           onClick={() => remove(p)}>{hasClaims[p.id] ? 'Delete (has claims)' : 'Delete'}</Button>
                       )}
                     </div>
                   )}
-                  {hasClaims[p.id] && (
-                    <p className="text-xs text-un1t-subtle">This promo has claims, so it can only be switched off.</p>
-                  )}
-                </>
+                </div>
               )}
             </li>
           ))}
         </ul>
-      </div>
-    </Card>
+      )}
+      {askDialog}
+    </div>
   )
 }

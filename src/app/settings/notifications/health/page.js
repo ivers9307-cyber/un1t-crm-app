@@ -52,13 +52,16 @@ import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
 import { isActiveOrgAdmin } from '@/lib/org-admin'
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
-import { ArrowLeft, ShieldCheck, Smartphone, Mail } from 'lucide-react'
+import { Mail } from 'lucide-react'
+import { PageHeader, Stat, Tag, buttonClasses } from '@/components/ui'
+import BackLink from '@/components/BackLink'
+import NoteStrip from '@/components/NoteStrip'
+import { PAGE } from '@/components/settings/SettingsPage'
+import LocationPermissionTag from '@/components/settings/LocationPermissionTag'
 import TestPushButton from '@/components/settings/TestPushButton'
 import NudgeUpdateButton from '@/components/settings/NudgeUpdateButton'
 import { deriveTargetVersion, deviceVerdict, currentDevice, pushHealthStatus, PUSH_HEALTHY_DAYS } from '@/lib/staff-devices'
 import { loadFleetScope, inFleetScope } from '@/lib/staff-fleet-scope'
-import { geofencePermissionChip } from '@/lib/geofence-permission-chips'
 import { logError, logWarn } from '@/lib/log'
 
 export const dynamic = 'force-dynamic'
@@ -223,125 +226,95 @@ export default async function PushHealthPage() {
   }
 
   return (
-    <div className="p-8 max-w-5xl">
-      <Link
-        href="/settings/notifications"
-        className="inline-flex items-center gap-1.5 text-xs text-un1t-subtle hover:text-un1t-text mb-4"
-      >
-        <ArrowLeft size={12} /> Notification registry
-      </Link>
-      <div className="flex items-center gap-2 mb-1">
-        <ShieldCheck size={20} className="text-un1t-subtle" />
-        <h2 className="text-2xl font-bold">Push delivery health</h2>
-      </div>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Per-staff device-token status. A push will only reach a phone if the staff member has the app installed, granted push permission, and opened it recently enough that their token is still valid.
+    <div className={`${PAGE} max-w-7xl`}>
+      <Top />
+      <p className={`mb-5 max-w-prose ${HINT}`}>
+        A push only reaches a phone if the person has the app installed, allowed push notifications, and opened it recently enough that their token is still valid.
       </p>
 
       {/* Rollup */}
-      <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 mb-6">
-        <SummaryCard label="Total staff" value={totals.profiles} kind="neutral" />
-        <SummaryCard label="Healthy" value={totals.healthy} kind="green" />
-        <SummaryCard label="Stale" value={totals.stale} kind="amber" />
-        <SummaryCard label="Visible, no push" value={totals.no_push} kind="amber" sub="reports, unreachable" />
-        <SummaryCard label="No app installed" value={totals.no_app} kind="red" />
-        <SummaryCard
-          label="On latest"
-          value={`${totals.on_latest}/${totals.profiles}`}
-          kind="neutral"
-          sub={targetVersion ? `v${targetVersion}` : 'no version reported'}
-        />
+      <div className="mb-6 grid grid-cols-2 gap-x-6 gap-y-5 border-y border-un1t-border py-5 sm:grid-cols-3 xl:grid-cols-6">
+        <Stat label="Total staff" value={totals.profiles} />
+        <Stat label="Healthy" value={totals.healthy} />
+        <Stat label="Stale" value={totals.stale} />
+        <Stat label="Visible, no push" value={totals.no_push} hint="reports, but cannot be reached" />
+        <Stat label="No app installed" value={totals.no_app} danger={totals.no_app > 0} />
+        <Stat label="On latest" value={`${totals.on_latest}/${totals.profiles}`} hint={targetVersion ? `v${targetVersion}` : 'no version reported'} />
       </div>
 
       {!sendsKnown && (
-        <p className="text-xs text-amber-700 mb-4">
+        <NoteStrip tone="apricot" className="mb-5">
           Push counts for the last 30 days could not be loaded just now, so that column shows a dash. Reload the page to try again.
-        </p>
+        </NoteStrip>
       )}
 
       {totals.no_app > 0 && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 mb-6 text-xs text-amber-700">
-          <strong className="font-semibold">{totals.no_app}</strong> of {totals.profiles} active staff have no device tokens registered.
-          They won&apos;t receive any push notifications until they install the mobile app and grant push permission on first launch.
-        </div>
+        <p className={`mb-6 ${WARN_BOX}`}>
+          <strong className="font-semibold">{totals.no_app}</strong> of {totals.profiles} active staff have no device registered.
+          They won&apos;t receive any push notifications until they install the mobile app and allow notifications when it first opens.
+        </p>
       )}
 
       {groups.map(({ location, profiles }) => (
-        <div key={location.id} className="mb-6 bg-un1t-surface border border-un1t-border rounded-lg overflow-hidden">
-          <div className="bg-un1t-border/30 px-4 py-2.5 border-b border-un1t-border flex items-center justify-between gap-3">
-            <div className="text-sm font-semibold text-un1t-text">{location.name}</div>
-            <div className="flex items-center gap-3">
-              <div className="text-[11px] text-un1t-subtle">
-                {profiles.length} staff
-              </div>
-              {/* STAFF-DEV.8 — recipients here are a PREVIEW. The route
-                  recomputes who is outdated server-side and intersects,
-                  so this list can never nominate an up-to-date staffer. */}
-              <NudgeUpdateButton
-                recipients={profiles
-                  .filter(p => p.verdict.kind === 'outdated')
-                  .map(p => ({ id: p.id, name: p.full_name, version: p.verdict.version }))}
-              />
-            </div>
+        <section key={location.id} aria-label={location.name} className="mb-8">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-un1t-border pb-2">
+            <h2 className="text-base font-semibold text-un1t-text green:text-lg green:font-bold">
+              {location.name} <span className="ml-1 text-sm font-normal text-un1t-subtle">{profiles.length} staff</span>
+            </h2>
+            {/* STAFF-DEV.8 — recipients here are a PREVIEW. The route
+                recomputes who is outdated server-side and intersects,
+                so this list can never nominate an up-to-date staffer. */}
+            <NudgeUpdateButton
+              recipients={profiles
+                .filter(p => p.verdict.kind === 'outdated')
+                .map(p => ({ id: p.id, name: p.full_name, version: p.verdict.version }))}
+            />
           </div>
           {profiles.length === 0 ? (
-            <div className="px-4 py-3 text-xs text-un1t-muted">No active staff at this location.</div>
+            <p className={`py-3 ${HINT}`}>No active staff at this location.</p>
           ) : (
-            <table className="w-full text-sm">
-              <thead className="text-[10px] uppercase tracking-wider text-un1t-subtle">
-                <tr className="border-b border-un1t-border">
-                  <th className="text-left px-4 py-2 font-medium">Name</th>
-                  <th className="text-left px-4 py-2 font-medium">Role</th>
-                  <th className="text-left px-4 py-2 font-medium">Status</th>
-                  <th className="text-left px-4 py-2 font-medium">Devices</th>
-                  <th className="text-left px-4 py-2 font-medium">App version</th>
+            // One table; on a phone and beside a narrow menu each person is a
+            // block of labelled lines instead of a row.
+            <div className="lg:overflow-x-auto">
+            <table className="w-full text-sm max-lg:block">
+              <thead className="max-lg:sr-only">
+                <tr className="border-b border-un1t-border text-left text-un1t-subtle">
+                  <th scope="col" className={HEAD}>Name</th>
+                  <th scope="col" className={HEAD}>Status</th>
+                  <th scope="col" className={HEAD}>Devices</th>
+                  <th scope="col" className={HEAD}>App version</th>
                   {/* REPSET-PUB.1A — the BINARY's build number, which the JS
                       version cannot tell you: an OTA changes App version on
                       every phone and leaves this untouched. */}
-                  <th className="text-left px-4 py-2 font-medium">Build</th>
-                  <th className="text-left px-4 py-2 font-medium">Location permission</th>
-                  <th className="text-left px-4 py-2 font-medium">Last seen</th>
-                  <th className="text-left px-4 py-2 font-medium">Pushes 30d</th>
-                  <th className="px-4 py-2"></th>
+                  <th scope="col" className={HEAD}>Build</th>
+                  <th scope="col" className={HEAD}>Location permission</th>
+                  <th scope="col" className={HEAD}>Last seen</th>
+                  <th scope="col" className={HEAD}>Pushes 30d</th>
+                  <th scope="col" className={HEAD}><span className="sr-only">Reach them</span></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="max-lg:block">
                 {profiles.map(p => {
                   const s = pushHealthStatus(p.tokens, now)
                   const newestSeen = p.tokens.reduce((max, t) =>
                     !max || (t.last_seen_at && t.last_seen_at > max) ? t.last_seen_at : max, null)
                   return (
-                    <tr key={p.id} className="border-b border-un1t-border/30 last:border-b-0">
-                      <td className="px-4 py-2.5">
-                        <div className="text-un1t-text">{p.full_name}</div>
-                        <div className="text-[11px] text-un1t-muted">{p.email}</div>
+                    <tr key={p.id} className="border-b border-un1t-border max-lg:grid max-lg:grid-cols-2 max-lg:gap-x-4 max-lg:gap-y-2 max-lg:py-4">
+                      <td className="py-3 pr-3 max-lg:col-span-2 max-lg:py-0">
+                        <div className="font-medium text-un1t-text">{p.full_name}</div>
+                        <div className="text-un1t-subtle max-lg:break-all">{p.email}</div>
+                        <div className="text-un1t-subtle first-letter:uppercase">{p.role.replace('_', ' ')}</div>
                       </td>
-                      <td className="px-4 py-2.5 text-xs text-un1t-subtle capitalize">{p.role.replace('_', ' ')}</td>
-                      <td className="px-4 py-2.5"><StatusPill status={s} /></td>
-                      <td className="px-4 py-2.5 text-xs text-un1t-subtle">
-                        {p.tokens.length === 0 ? (
-                          <span className="text-un1t-muted">—</span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1">
-                            <Smartphone size={12} /> {p.tokens.length}
-                            <span className="text-un1t-muted">
-                              ({[...new Set(p.tokens.map(t => t.platform))].join(', ')})
-                            </span>
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5 text-xs text-un1t-subtle">
-                        <VersionCell verdict={p.verdict} />
-                      </td>
-                      <td className="px-4 py-2.5 text-xs text-un1t-subtle">
-                        <BuildCell value={p.nativeBuild} />
-                      </td>
-                      <td className="px-4 py-2.5 text-xs">
-                        <PermissionChip value={p.permission} />
-                      </td>
-                      <td className="px-4 py-2.5 text-xs text-un1t-subtle">{fmtRelative(newestSeen)}</td>
-                      <td className="px-4 py-2.5 text-xs text-un1t-subtle">{p.pushesLast30d ?? '—'}</td>
-                      <td className="px-4 py-2.5 text-right">
+                      <Cell label="Status"><Tag tone={STATUS_TONES[s.kind] || 'neutral'}>{s.label}</Tag></Cell>
+                      <Cell label="Devices">
+                        {p.tokens.length === 0 ? <None /> : `${p.tokens.length}\u00a0(${[...new Set(p.tokens.map(t => t.platform))].join(', ')})`}
+                      </Cell>
+                      <Cell label="App version"><VersionCell verdict={p.verdict} /></Cell>
+                      <Cell label="Build"><BuildCell value={p.nativeBuild} /></Cell>
+                      <Cell label="Location permission"><LocationPermissionTag value={p.permission} /></Cell>
+                      <Cell label="Last seen">{fmtRelative(newestSeen)}</Cell>
+                      <Cell label="Pushes 30d">{p.pushesLast30d ?? <None />}</Cell>
+                      <td className="whitespace-nowrap py-3 text-right max-lg:col-span-2 max-lg:py-0 max-lg:text-left">
                         {/* ANDROID-VIS.1b — gated on canPush, NOT on having
                             a device row: a token-less device has a row and
                             no way to receive anything. */}
@@ -350,9 +323,9 @@ export default async function PushHealthPage() {
                         ) : (
                           <a
                             href={`mailto:${p.email}?subject=${encodeURIComponent('Install the Repset mobile app')}&body=${encodeURIComponent('Hi ' + (p.full_name?.split(' ')[0] || '') + ',\n\nPlease install the Repset mobile app from TestFlight and grant push notification permission so you can receive task and booking reminders.\n\nThanks')}`}
-                            className="inline-flex items-center gap-1 text-[11px] text-un1t-subtle hover:text-un1t-text border border-un1t-border rounded px-2 py-1"
+                            className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'max-md:min-h-[44px]' })}
                           >
-                            <Mail size={11} /> Nudge
+                            <Mail size={14} aria-hidden="true" /> Nudge
                           </a>
                         )}
                       </td>
@@ -361,79 +334,79 @@ export default async function PushHealthPage() {
                 })}
               </tbody>
             </table>
+            </div>
           )}
-        </div>
+        </section>
       ))}
 
-      <p className="text-xs text-un1t-muted mt-2">
-        Stale = the device hasn&apos;t opened the app in {PUSH_HEALTHY_DAYS}+ days. Token may still be valid; a test push tells you for sure.
-        Visible, no push = the device reports its version and permissions but holds no push token, so nothing can reach it — Android until FCM credentials are set up (mobile/docs/android-fcm-setup.md), or a declined iOS notification prompt. There is no test push to send.
-        Tokens that come back DeviceNotRegistered from Expo are auto-pruned by src/lib/push.js.
-      </p>
+      <dl className={`max-w-prose space-y-2 ${HINT}`}>
+        <div>
+          <dt className="inline font-medium text-un1t-text">Stale: </dt>
+          <dd className="inline">the device hasn&apos;t opened the app in {PUSH_HEALTHY_DAYS}+ days. A push may still arrive; a test push tells you for sure.</dd>
+        </div>
+        <div>
+          <dt className="inline font-medium text-un1t-text">Visible, no push: </dt>
+          <dd className="inline">
+            the device reports its version and permissions but holds no push token, so nothing can reach it. That is Android until FCM credentials are set up
+            (mobile/docs/android-fcm-setup.md), or someone who said no to notifications on an iPhone. There is no test push to send.
+          </dd>
+        </div>
+      </dl>
+      <p className={`mt-2 ${HINT}`}>A token that comes back as no longer registered is removed by itself.</p>
     </div>
+  )
+}
+
+// Kept here, not imported from the staff form: a server page cannot read a plain
+// value out of a client file.
+const HINT = 'text-sm text-un1t-subtle'
+const WARN_BOX = 'rounded-lg bg-tone-apricot px-3 py-2 text-sm text-tone-apricot-ink'
+const HEAD = 'py-2 pr-3 font-medium'
+const STATUS_TONES = { green: 'mint', amber: 'apricot', nopush: 'apricot', red: 'rose' }
+
+function Top() {
+  return (
+    <>
+      <BackLink href="/settings/notifications">Notifications</BackLink>
+      <PageHeader title="Push delivery health" context="Whether a push would reach each person’s phone." />
+    </>
   )
 }
 
 function FleetUnavailable() {
   return (
-    <div className="p-8 max-w-5xl">
-      <Link
-        href="/settings/notifications"
-        className="inline-flex items-center gap-1.5 text-xs text-un1t-subtle hover:text-un1t-text mb-4"
-      >
-        <ArrowLeft size={12} /> Notification registry
-      </Link>
-      <h2 className="text-2xl font-bold mb-2">Push delivery health</h2>
-      <p className="text-sm text-amber-700">
+    <div className={`${PAGE} max-w-7xl`}>
+      <Top />
+      <NoteStrip>
         Could not load the staff fleet just now. Nothing is shown rather than a wrong count. Reload the page to try again.
-      </p>
+      </NoteStrip>
     </div>
   )
 }
 
-function SummaryCard({ label, value, kind, sub }) {
-  const colors = {
-    neutral: 'border-un1t-border text-un1t-text',
-    green:   'border-emerald-500/40 text-emerald-700',
-    amber:   'border-amber-500/40 text-amber-700',
-    red:     'border-red-500/40 text-red-700',
-  }
+/** One fact about a person; its name is written beside it where there are no column heads. */
+function Cell({ label, children }) {
   return (
-    <div className={`bg-un1t-surface border ${colors[kind]} rounded-lg p-3`}>
-      <div className="text-2xl font-bold">{value}</div>
-      <div className="text-[11px] uppercase tracking-wider text-un1t-subtle">{label}</div>
-      {sub && <div className="text-[11px] text-un1t-muted mt-0.5">{sub}</div>}
-    </div>
+    <td className="py-3 pr-3 align-top text-un1t-subtle max-lg:p-0">
+      <span className="block text-xs lg:hidden" aria-hidden="true">{label}</span>
+      {children}
+    </td>
   )
 }
 
-// House chip recipe: bg-<c>-500/10 + the -700 text ramp. The amber pill
-// previously used text-amber-200, which is invisible on this light
-// surface (the palette has inverted token names) — fixed in STAFF-DEV.4.
-const CHIP = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] uppercase font-semibold'
-const CHIP_TONE = {
-  green:   'bg-emerald-500/10 text-emerald-700',
-  amber:   'bg-amber-500/10 text-amber-700',
-  red:     'bg-red-500/10 text-red-700',
-  // ANDROID-VIS.1b — "Visible, no push". Amber-toned: the device is not
-  // missing, it is unreachable. Same -700 ramp the house chip recipe wants.
-  nopush:  'bg-amber-500/10 text-amber-700',
-  neutral: 'bg-un1t-border/40 text-un1t-subtle',
+function None() {
+  return <span className="text-un1t-subtle">—</span>
 }
 
-function StatusPill({ status }) {
-  return <span className={`${CHIP} ${CHIP_TONE[status.kind]}`}>{status.label}</span>
-}
-
-// Current device's version + an Outdated chip. Never shows a version the
+// Current device's version + an Outdated tag. Never shows a version the
 // person isn't actually running: the verdict keys off their newest
 // device, not the best build they happen to own.
 function VersionCell({ verdict }) {
-  if (verdict.kind === 'no_device') return <span className="text-un1t-muted">—</span>
+  if (verdict.kind === 'no_device') return <None />
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex flex-wrap items-center gap-1.5">
       <span className="text-un1t-text">{verdict.version || '—'}</span>
-      {verdict.kind === 'outdated' && <span className={`${CHIP} ${CHIP_TONE.amber}`}>Outdated</span>}
+      {verdict.kind === 'outdated' && <Tag tone="apricot">Outdated</Tag>}
     </span>
   )
 }
@@ -445,17 +418,6 @@ function VersionCell({ verdict }) {
 // from it — classifyBinary needs the old app's final build number, which
 // arrives at Phase 2.
 function BuildCell({ value }) {
-  if (!value) return <span className="text-un1t-muted">—</span>
+  if (!value) return <None />
   return <span className="text-un1t-text">{value}</span>
-}
-
-// Background-location state for the CURRENT device. A null value means
-// the device has never reported (client below 2.2.0, or pre-STAFF-DEV
-// JS) and MUST render as "—" — absence of data is not a denial, and
-// that distinction is the whole diagnostic point.
-function PermissionChip({ value }) {
-  // GEO-ATT.22 — labels/tones from the shared registry; null still renders "—".
-  const chip = geofencePermissionChip(value)
-  if (!chip) return <span className="text-un1t-muted">—</span>
-  return <span className={`${CHIP} ${chip.className}`}>{chip.label}</span>
 }

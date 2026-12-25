@@ -14,7 +14,9 @@
 
 import { useState } from 'react'
 import { BellRing, AlertTriangle, Check } from 'lucide-react'
-import { Button, Modal } from '@/components/ui'
+import { Button, Field, Modal } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { FULL, HINT, TOUCH } from '@/components/staff-form/parts'
 
 // Mirrors the route's DEFAULT_BODY. Prefilled rather than hard-coded so
 // the operator can say what the update actually contains.
@@ -53,8 +55,8 @@ export default function NudgeUpdateButton({ recipients = [] }) {
         setResult(json.data)
         setOpen(false)
       }
-    } catch (err) {
-      setError(err.message || 'Network error')
+    } catch {
+      setError('No answer came back, so the nudge may or may not have been sent. Sending again is safe: anyone nudged in the last 24 hours is skipped.')
     } finally {
       setSending(false)
     }
@@ -62,12 +64,12 @@ export default function NudgeUpdateButton({ recipients = [] }) {
 
   return (
     <>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {result && (
-          <span className="inline-flex items-center gap-1 text-[11px] text-un1t-subtle">
+          <span role="status" className="inline-flex flex-wrap items-center gap-1 text-sm text-un1t-subtle">
             {result.sent > 0
-              ? <Check size={12} className="text-emerald-700" />
-              : <AlertTriangle size={12} className="text-amber-700" />}
+              ? <Check size={14} className="text-tone-mint-ink" aria-hidden="true" />
+              : <AlertTriangle size={14} className="text-tone-apricot-ink" aria-hidden="true" />}
             {result.sent} sent
             {result.skipped_throttled > 0 && <span>· {result.skipped_throttled} nudged today</span>}
             {result.skipped_no_app > 0 && <span>· {result.skipped_no_app} no app</span>}
@@ -81,6 +83,7 @@ export default function NudgeUpdateButton({ recipients = [] }) {
           variant="secondary"
           size="sm"
           icon={BellRing}
+          className={TOUCH}
           onClick={() => { setResult(null); setError(null); setOpen(true) }}
         >
           Nudge to update ({recipients.length})
@@ -94,16 +97,16 @@ export default function NudgeUpdateButton({ recipients = [] }) {
         size="md"
         footer={
           <>
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={sending}>
+            <Button type="button" variant="secondary" className={TOUCH} onClick={() => setOpen(false)} disabled={sending}>
               Cancel
             </Button>
-            <Button type="button" onClick={send} loading={sending}>
+            <Button type="button" className={TOUCH} onClick={send} loading={sending}>
               Send
             </Button>
           </>
         }
       >
-        <p className="text-sm text-un1t-subtle mb-3">
+        <p className={`mb-3 ${HINT}`}>
           A push goes to {recipients.length} staff member{recipients.length === 1 ? '' : 's'} whose
           current device is on an older build. Anyone already nudged in the last 24 hours is skipped
           automatically.
@@ -112,25 +115,16 @@ export default function NudgeUpdateButton({ recipients = [] }) {
           {recipients.map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-3">
               <span>{r.name}</span>
-              <span className="text-[11px] text-un1t-muted">{r.version || 'no version'}</span>
+              <span className="text-un1t-subtle">{r.version || 'no version'}</span>
             </li>
           ))}
         </ul>
-        <label htmlFor="nudge-message" className="block text-xs text-un1t-subtle mb-1">
-          Message
-        </label>
-        <textarea
-          id="nudge-message"
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-          rows={3}
-          maxLength={200}
-          className="w-full bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm text-un1t-text"
-        />
-        <div className="text-[11px] text-un1t-muted mt-1">{message.length}/200</div>
-        {error && (
-          <div className="mt-3 bg-red-500/10 text-red-700 rounded-lg px-3 py-2 text-xs">{error}</div>
-        )}
+        <Field id="nudge-message" label="Message" hint={`${message.length} of 200 characters`}>
+          {(control) => (
+            <textarea {...control} value={message} onChange={(e) => setMessage(e.target.value)} rows={3} maxLength={200} className={FULL} />
+          )}
+        </Field>
+        {error && <NoteStrip className="mt-3">{error}</NoteStrip>}
       </Modal>
     </>
   )

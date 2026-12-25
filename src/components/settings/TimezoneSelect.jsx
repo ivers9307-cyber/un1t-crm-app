@@ -8,6 +8,7 @@
 // the convenience, not the fence.
 
 import { useId, useMemo, useState, useSyncExternalStore } from 'react'
+import { FULL } from '@/components/staff-form/parts'
 import { COMMON_ZONES, allZones, countryZoneMismatch, filterZones, zoneOffsetLabel } from '@/lib/timezone-options'
 
 // The full zone list comes from the RUNTIME's Intl, and Node's and the
@@ -17,7 +18,6 @@ import { COMMON_ZONES, allZones, countryZoneMismatch, filterZones, zoneOffsetLab
 const noop = () => () => {}
 const useHydrated = () => useSyncExternalStore(noop, () => true, () => false)
 
-const inputCls = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted'
 const display = (z) => z.replace(/_/g, ' ')
 
 /**
@@ -55,21 +55,21 @@ export default function TimezoneSelect({ value, onChange, country, label = 'Time
 
   return (
     <div>
-      <label htmlFor={id} className="block text-sm mb-1.5">{label} *</label>
+      <label htmlFor={id} className="mb-1 block text-sm font-medium text-un1t-text green:mb-1.5 green:text-[15px] green:font-semibold">{label} *</label>
       <input
         type="search"
         aria-label="Search timezones"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Search, e.g. New York"
-        className={`${inputCls} mb-2`}
+        className={`${FULL} mb-2`}
       />
       <select
         id={id}
         required
         value={value || ''}
         onChange={(e) => onChange(e.target.value)}
-        className={inputCls}
+        className={FULL}
       >
         {searching ? (
           <>
@@ -90,7 +90,7 @@ export default function TimezoneSelect({ value, onChange, country, label = 'Time
         )}
       </select>
       {hint && (
-        <p role="status" className="text-xs text-amber-700 mt-1">{hint}</p>
+        <p role="status" className="mt-1 text-sm text-tone-apricot-ink">{hint}</p>
       )}
     </div>
   )

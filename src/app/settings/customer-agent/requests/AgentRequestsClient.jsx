@@ -161,7 +161,7 @@ export default function AgentRequestsClient({ timezone = null }) {
   const decided = requests.filter(r => r.status !== 'pending' && !liftedIds.has(r.id))
 
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-3xl px-4 pb-8 pt-4 md:px-8">
       <h1 className="text-xl font-bold text-un1t-text mb-1">Agent Requests</h1>
       <p className="text-sm text-un1t-muted mb-6">
         Requests from the customer agent and booking flows. Review and decide — approving a

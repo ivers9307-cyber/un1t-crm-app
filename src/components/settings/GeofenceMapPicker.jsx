@@ -19,7 +19,9 @@
 
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
+import { Button } from '@/components/ui'
+import { FULL, HINT, ON_CARD } from '@/components/staff-form/parts'
 
 const DUBLIN = { lat: 53.3498, lng: -6.2603 }
 const PICK_ZOOM = 16
@@ -49,7 +51,7 @@ function markerIcon(L) {
     className: '',
     iconSize: [14, 14],
     iconAnchor: [7, 7],
-    html: '<div style="width:14px;height:14px;border-radius:9999px;background:#1E293B;border:2px solid #FFFFFF;box-shadow:0 0 0 1px #1E293B"></div>',
+    html: '<div class="h-3.5 w-3.5 rounded-full border-2 border-un1t-bg bg-un1t-accent ring-1 ring-un1t-accent"></div>',
   })
 }
 
@@ -191,9 +193,9 @@ export default function GeofenceMapPicker({ latitude, longitude, radiusM, onPick
 
       const circle = L.circle(center, {
         radius: r,
-        color: '#1E293B',
+        // The colours are classes, so they follow the look.
+        className: 'fill-un1t-accent stroke-un1t-accent',
         weight: 2,
-        fillColor: '#1E293B',
         fillOpacity: 0.08,
         interactive: false,
       })
@@ -248,16 +250,16 @@ export default function GeofenceMapPicker({ latitude, longitude, radiusM, onPick
         })
       }
     } catch {
-      if (aliveRef.current) setSearchMsg('Search failed — try again or click the map')
+      if (aliveRef.current) setSearchMsg('The search did not work. Try again or click the map.')
     } finally {
       if (aliveRef.current) setSearching(false)
     }
   }
 
   return (
-    <div className="max-w-md">
+    <div className="max-w-xl">
       {interactive && (
-        <div className="mb-2">
+        <div className="mb-3">
           <div className="flex items-center gap-2">
             <input
               type="text"
@@ -271,30 +273,24 @@ export default function GeofenceMapPicker({ latitude, longitude, radiusM, onPick
                   runSearch()
                 }
               }}
-              className="w-full rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-xs text-un1t-text"
+              className={FULL}
             />
-            <button
-              type="button"
-              onClick={runSearch}
-              disabled={searching || !query.trim()}
-              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded border border-un1t-border text-un1t-text hover:bg-un1t-surface disabled:opacity-50 flex-shrink-0"
-            >
-              {searching ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />}
+            <Button type="button" variant="secondary" icon={Search} className={`shrink-0 ${ON_CARD}`} onClick={runSearch} loading={searching} disabled={!query.trim()}>
               Search
-            </button>
+            </Button>
           </div>
-          {searchMsg && <p className="mt-1 text-xs text-un1t-muted">{searchMsg}</p>}
+          {searchMsg && <p role="status" className={`mt-1 ${HINT}`}>{searchMsg}</p>}
         </div>
       )}
+      {/* isolate: the map's own layers must never sit over a menu or a save bar. */}
       <div
         ref={containerRef}
-        className="w-full rounded border border-un1t-border overflow-hidden"
-        style={{ height: 320 }}
+        className="isolate h-80 w-full overflow-hidden rounded-lg border border-un1t-border"
         aria-label="Geofence location map"
       />
       {interactive && (
-        <p className="mt-1 text-xs text-un1t-muted">
-          Click the map or drag the pin to set the gym location — the circle shows the geofence radius.
+        <p className={`mt-1 ${HINT}`}>
+          Click the map or drag the pin to set the gym location. The circle shows the geofence radius.
         </p>
       )}
     </div>

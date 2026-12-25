@@ -1,4 +1,5 @@
-// SETTINGS.2g Task 2 — shared /settings layout. Chrome ONLY: a slim
+// SETTINGS.2g Task 2 — shared /settings layout. Chrome ONLY: the settings
+// groups down the left (LOOK.7.1, for people who can open /settings) and a slim
 // breadcrumb header rendered above every settings page (the single
 // back-link style, replacing ~10 hand-rolled copies — see Task 2 step 3
 // commit notes for the per-page keep/remove list). Auth-gated (signed-in
@@ -6,7 +7,10 @@
 
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
+import { hasPermission } from '@/lib/permissions'
+import { settingsNavGroups, settingsPathGroups } from '@/lib/settings-nav'
 import SettingsBreadcrumb from '@/components/settings/SettingsBreadcrumb'
+import SettingsNav from '@/components/settings/SettingsNav'
 import { staffTabMetadata } from '@/lib/staff-tab-title'
 
 export const dynamic = 'force-dynamic'
@@ -54,10 +58,20 @@ export default async function SettingsLayout({ children }) {
   // check. Each sub-page already enforces its own real gate; this layout
   // supplies chrome only, and relies on those per-page gates for
   // enforcement, same as before this layout existed.
+  //
+  // The groups all lead to /settings, which only a `settings` holder can open,
+  // so nobody else is shown them.
+  const groups = hasPermission(user, 'settings')
+    ? settingsNavGroups(user, (key) => hasPermission(user, key))
+    : null
+  const paths = groups ? settingsPathGroups() : {}
   return (
-    <>
-      <SettingsBreadcrumb />
-      {children}
-    </>
+    <div className="min-h-full xl:flex">
+      {groups && <SettingsNav groups={groups} paths={paths} />}
+      <div className="min-w-0 flex-1">
+        <SettingsBreadcrumb groups={groups} paths={paths} />
+        {children}
+      </div>
+    </div>
   )
 }

@@ -11,44 +11,30 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { Store, Plus, AlertTriangle } from 'lucide-react'
-import { Button, Card, Field, Table, EmptyState, Loading } from '@/components/ui'
+import Link from 'next/link'
+import { ChevronRight, Store, Plus } from 'lucide-react'
+import { Button, Field, EmptyState, Loading, Tag } from '@/components/ui'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
+import LoadProblem from '@/components/maintenance/LoadProblem'
+import { readProblem } from '@/components/money/answers'
+import { LIST } from '@/components/requests/row-styles'
 import { hostCanTakePayments, PROVIDER_STRIPE_CONNECT } from '@/lib/event-hosts'
 import { PLATFORM_NAME } from '@/lib/brand-name'
+import { euroInputToCents } from './host/values'
+import { read, send, problem } from './host/requests'
+import { ACTIONS, FULL } from './host/parts'
 
 const PROVIDER_LABELS = {
   stripe_connect: 'Stripe Connect',
   revolut: 'Revolut',
 }
 
-// Operators think in euros; the API + DB store the booking fee in cents
-// (a €2 fee = 200). Convert on the boundary in both directions.
-function centsToEuroInput(cents) {
-  const n = Number(cents)
-  if (!Number.isFinite(n) || n <= 0) return ''
-  return (n / 100).toFixed(2)
+function statusTag(host) {
+  if (hostCanTakePayments(host)) return { label: 'Ready to take payments', tone: 'mint' }
+  if (host.stripe_connected_account_id) return { label: 'Onboarding incomplete', tone: 'apricot' }
+  return { label: 'Not connected', tone: 'neutral' }
 }
-function euroInputToCents(euros) {
-  const n = parseFloat(String(euros).replace(',', '.'))
-  if (!Number.isFinite(n) || n < 0) return 0
-  return Math.round(n * 100)
-}
-
-// Resolve the light-theme status chip (bg-<c>-500/10 text-<c>-700 — the
-// only recipe check:guardrails accepts on operator surfaces).
-function statusChip(host) {
-  if (hostCanTakePayments(host)) {
-    return { label: 'Ready to take payments', cls: 'bg-green-500/10 text-green-700' }
-  }
-  if (host.stripe_connected_account_id) {
-    return { label: 'Onboarding incomplete', cls: 'bg-amber-500/10 text-amber-700' }
-  }
-  return { label: 'Not connected', cls: 'bg-gray-500/10 text-gray-700' }
-}
-
-const INPUT_CLASS =
-  'w-full bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm ' +
-  'text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted'
 
 export default function HostsManager() {
   const router = useRouter()
@@ -66,12 +52,10 @@ export default function HostsManager() {
     setLoading(true)
     setLoadError(null)
     try {
-      const res = await fetch('/api/hosts')
-      const j = await res.json().catch(() => ({}))
-      if (!res.ok || !j.success) throw new Error(j.error || `HTTP ${res.status}`)
-      setHosts(Array.isArray(j.data) ? j.data : [])
+      const data = await read('/api/hosts')
+      setHosts(Array.isArray(data) ? data : [])
     } catch (e) {
-      setLoadError(e.message || 'Failed to load hosts')
+      setLoadError(readProblem(e, 'the hosts'))
     } finally {
       setLoading(false)
     }
@@ -85,10 +69,8 @@ export default function HostsManager() {
     setCreating(true)
     setCreateError(null)
     try {
-      const res = await fetch('/api/hosts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const data = await send('/api/hosts', {
+        body: {
           name: name.trim(),
           email: email.trim() || undefined,
           platform_fee_cents: euroInputToCents(feeEuros),
@@ -96,113 +78,68 @@ export default function HostsManager() {
           // for third-party payees, so new hosts are created as
           // stripe_connect and the detail page offers "Connect with Stripe".
           payment_provider: PROVIDER_STRIPE_CONNECT,
-        }),
+        },
       })
-      const j = await res.json().catch(() => ({}))
-      if (!res.ok || !j.success) throw new Error(j.error || `HTTP ${res.status}`)
       // Land the operator on the new host's page — the natural next step
       // is "Connect with Stripe".
-      if (j.data?.id) router.push(`/settings/hosts/${j.data.id}`)
+      if (data?.id) router.push(`/settings/hosts/${data.id}`)
       else await load()
     } catch (err) {
-      setCreateError(err.message || 'Failed to create host')
+      setCreateError(problem(err, 'What you typed is still here. Reload the list to see whether the host is on it before creating it again.'))
       setCreating(false)
     }
   }
 
-  const columns = [
-    { key: 'name', header: 'Host', render: (h) => (
-      <span className="font-medium text-un1t-text">{h.name}</span>
-    ) },
-    { key: 'provider', header: 'Payout', render: (h) => (
-      <span className="text-un1t-subtle">{PROVIDER_LABELS[h.payment_provider] || h.payment_provider || '—'}</span>
-    ) },
-    { key: 'status', header: 'Status', render: (h) => {
-      const chip = statusChip(h)
-      return (
-        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${chip.cls}`}>
-          {chip.label}
-        </span>
-      )
-    } },
-  ]
-
+  const boxes = 'grid gap-4 sm:grid-cols-2'
   return (
     <div className="space-y-6">
-      {/* Create */}
-      <Card title="New host">
-        <p className="text-xs text-un1t-subtle mb-4">
-          Add a third-party organiser. After creating, open the host to connect their Stripe account —
-          their event tickets will settle to that account with {PLATFORM_NAME}&rsquo;s booking fee kept per ticket.
-        </p>
+      <FormSection
+        title="New host"
+        hint={`Add a third-party organiser. After creating, open the host to connect their Stripe account: their event tickets will settle to that account with ${PLATFORM_NAME}\u2019s booking fee kept per ticket.`}
+      >
         <form onSubmit={createHost} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className={boxes}>
             <Field id="host-name" label="Name" required>
+              {(p) => <input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Dublin Run Club" className={FULL} />}
+            </Field>
+            <Field id="host-email" label="Email" hint="Where Stripe sends onboarding and payout notices.">
               {(p) => (
-                <input
-                  {...p}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Dublin Run Club"
-                  className={INPUT_CLASS}
-                />
+                <input {...p} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="organiser@example.com" className={FULL} />
               )}
             </Field>
-            <Field id="host-email" label="Email" hint="Where Stripe sends onboarding + payout notices.">
+            <Field
+              id="host-fee"
+              label="Booking fee per ticket (€)"
+              hint={`${PLATFORM_NAME} keeps this on every ticket the host sells. Leave blank for no fee. e.g. 2.00`}
+            >
               {(p) => (
                 <input
                   {...p}
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="organiser@example.com"
-                  className={INPUT_CLASS}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={feeEuros}
+                  onChange={(e) => setFeeEuros(e.target.value)}
+                  placeholder="0.00"
+                  className={FULL}
                 />
               )}
             </Field>
           </div>
-          <Field
-            id="host-fee"
-            label="Booking fee per ticket (€)"
-            hint={`${PLATFORM_NAME} keeps this on every ticket the host sells. Leave blank for no fee. e.g. 2.00`}
-            className="sm:max-w-xs"
-          >
-            {(p) => (
-              <input
-                {...p}
-                type="number"
-                min="0"
-                step="0.01"
-                inputMode="decimal"
-                value={feeEuros}
-                onChange={(e) => setFeeEuros(e.target.value)}
-                placeholder="0.00"
-                className={INPUT_CLASS}
-              />
-            )}
-          </Field>
-          {createError && (
-            <p className="text-xs text-stage-lost flex items-center gap-1">
-              <AlertTriangle size={12} /> {createError}
-            </p>
-          )}
-          <Button type="submit" icon={Plus} loading={creating} disabled={!name.trim()}>
-            Create host
-          </Button>
+          {createError && <NoteStrip>{createError}</NoteStrip>}
+          <div className={ACTIONS}>
+            <Button type="submit" icon={Plus} loading={creating} disabled={!name.trim()}>Create host</Button>
+          </div>
         </form>
-      </Card>
+      </FormSection>
 
-      {/* List */}
-      <Card title="Hosts" padding="none">
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold text-un1t-text green:text-lg green:font-bold">Hosts</h2>
         {loading ? (
           <Loading label="Loading hosts…" />
         ) : loadError ? (
-          <div className="px-4 py-8 text-center">
-            <p className="text-sm text-stage-lost flex items-center justify-center gap-1">
-              <AlertTriangle size={12} /> {loadError}
-            </p>
-            <Button variant="secondary" size="sm" onClick={load} className="mt-3">Retry</Button>
-          </div>
+          <LoadProblem what="The hosts could not be loaded." detail={loadError} onRetry={load} />
         ) : hosts.length === 0 ? (
           <EmptyState
             icon={<Store size={24} />}
@@ -210,14 +147,25 @@ export default function HostsManager() {
             description="Create your first third-party event host above to start taking payments on their behalf."
           />
         ) : (
-          <Table
-            columns={columns}
-            rows={hosts}
-            onRowClick={(h) => router.push(`/settings/hosts/${h.id}`)}
-            rowKey={(h) => h.id}
-          />
+          <ul className={LIST}>
+            {hosts.map((h) => {
+              const status = statusTag(h)
+              return (
+                <li key={h.id}>
+                  <Link href={`/settings/hosts/${h.id}`} className="flex min-h-[56px] items-center gap-3 py-3 hover:bg-un1t-surface">
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+                      <span className="min-w-0 flex-[1_1_220px] break-words text-sm font-medium text-un1t-text green:text-[15px]">{h.name}</span>
+                      <span className="text-sm text-un1t-subtle sm:w-32">{PROVIDER_LABELS[h.payment_provider] || h.payment_provider || '—'}</span>
+                      <span className="sm:w-48"><Tag tone={status.tone}>{status.label}</Tag></span>
+                    </span>
+                    <ChevronRight size={16} className="shrink-0 text-un1t-subtle" aria-hidden="true" />
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
         )}
-      </Card>
+      </section>
     </div>
   )
 }

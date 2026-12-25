@@ -7,6 +7,7 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
+import SettingsPage from '@/components/settings/SettingsPage'
 import StatusPageSettingsForm from '@/components/settings/StatusPageSettingsForm'
 
 export const dynamic = 'force-dynamic'
@@ -17,12 +18,11 @@ export default async function StatusPageSettings() {
   if (!hasPermission(user, 'settings')) redirect('/')
 
   return (
-    <div className="p-6 max-w-2xl">
-      <h1 className="text-2xl font-bold text-un1t-text mb-1">Public status page</h1>
-      <p className="text-sm text-un1t-subtle mb-6">
-        The wording members see on your public status page. Leave a field blank to use the default shown as its placeholder. Members only ever see a plain-language status — never internal detail.
-      </p>
+    <SettingsPage
+      title="Public status page"
+      context="The wording members see on your public status page. Leave a field blank to use the default shown as its placeholder. Members only ever see a plain-language status, never internal detail."
+    >
       <StatusPageSettingsForm />
-    </div>
+    </SettingsPage>
   )
 }

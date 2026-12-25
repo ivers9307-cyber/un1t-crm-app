@@ -4,11 +4,18 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@/lib/supabase'
 import { PLATFORM_TZ } from '@shared/zoned-time'
+import { Button, Field } from '@/components/ui'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
+import { INPUT, TEXT_LINK } from '@/components/field-classes'
+import { FormGroup } from '@/components/staff-form/FormMenu'
+import { FULL, HINT, ON_CARD, SwitchRow, TextField } from '@/components/staff-form/parts'
+import { NO_ANSWER } from '@/components/location-settings/save'
 import TimezoneSelect from '@/components/settings/TimezoneSelect'
 import TimezoneChangeDialog from '@/components/settings/TimezoneChangeDialog'
 import { COUNTRY_OPTIONS, browserZone, countryZoneMismatch, zoneOffsetLabel } from '@/lib/timezone-options'
 
-export default function LocationForm({ location, callerRole = 'owner', organizations = [], showEmailTab = false }) {
+export default function LocationForm({ location, callerRole = 'owner', organizations = [], organizationsLoadFailed = false, showEmailTab = false }) {
   const router = useRouter()
   const isEditing = !!location
   // SETTINGS.1 — Integration configs (UniFi, Sensibo, Glofox) used
@@ -97,12 +104,12 @@ export default function LocationForm({ location, callerRole = 'owner', organizat
     // dropdown is required for new locations; for edits it's read-only
     // and we fall back to the existing value.
     if (!isEditing && !organizationId) {
-      setError('Pick an organization for this location.')
+      setError('Pick an organisation for this studio.')
       setSaving(false)
       return
     }
     if (invoiceSlugInvalid) {
-      setError('Invoice forwarding slug must be 2–41 chars: lowercase letters, digits, hyphens (must start with a letter or digit).')
+      setError('The invoice forwarding name must be 2 to 41 characters: lowercase letters, digits and hyphens, starting with a letter or digit.')
       setSaving(false)
       return
     }
@@ -146,7 +153,8 @@ export default function LocationForm({ location, callerRole = 'owner', organizat
       // updated" (RLS) into an error.
       const result = await db.from('locations').update(payload).eq('id', location.id).select('id').single()
       if (result.error) {
-        setError(result.error.message)
+        // status 0: the browser never got an answer.
+        setError(result.status === 0 ? NO_ANSWER : result.error.message)
         setSaving(false)
         return
       }
@@ -179,10 +187,10 @@ export default function LocationForm({ location, callerRole = 'owner', organizat
         })
         json = await res.json()
       } catch {
-        json = { success: false, error: 'Network error creating the location. Try again.' }
+        json = { success: false, error: 'No answer came back, so this studio may or may not have been created. Look for it in Settings before you try again. Everything you typed is still here.' }
       }
       if (!json.success) {
-        setError(json.error || 'Failed to create the location.')
+        setError(json.error || 'Could not create the studio.')
         setSaving(false)
         return
       }
@@ -203,223 +211,161 @@ export default function LocationForm({ location, callerRole = 'owner', organizat
   return (
     <>
     <form onSubmit={handleSubmit} className="space-y-6">
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3">
-          {error}
-        </div>
-      )}
+      <FormGroup id="studio-details" label="Studio details">
+        <FormSection title="Studio details">
+          {/* Organization picker (mig 079). Required when creating; read-only when editing. */}
+          {organizationsLoadFailed && (
+            <NoteStrip>
+              {isEditing
+                ? 'Could not load the name of this studio’s organisation. The rest of the form is not affected.'
+                : 'Could not load the organisations, and a new studio must belong to one. Reload before adding it.'}
+            </NoteStrip>
+          )}
+          {organizations.length > 0 && (isEditing ? (
+            <div>
+              <p className="text-sm font-medium text-un1t-text green:text-[15px] green:font-semibold">Organisation</p>
+              <p className="mt-1 text-sm text-un1t-text">
+                {organizations.find(o => o.id === location?.organization_id)?.name || 'Not set'}
+              </p>
+              <p className={`mt-0.5 ${HINT}`}>This cannot be changed here. Moving a studio to another organisation is rare and is done by hand.</p>
+            </div>
+          ) : (
+            <Field id="studio-organisation" label="Organisation" required>
+              {(control) => (
+                <select {...control} required value={organizationId} onChange={e => setOrganizationId(e.target.value)} className={FULL}>
+                  <option value="">Pick an organisation…</option>
+                  {organizations.map(o => (
+                    <option key={o.id} value={o.id}>{o.name}</option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          ))}
 
-      {/* Basic Info */}
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5 space-y-4">
-        <h3 className="font-semibold text-sm text-un1t-subtle uppercase tracking-wider">Location Details</h3>
+          <TextField id="studio-name" label="Name" required value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Dublin City" />
+          <TextField id="studio-address" label="Address" value={address} onChange={e => setAddress(e.target.value)} placeholder="123 Example St, Dublin 2" />
 
-        {/* Organization picker (mig 079). Required when creating; read-only when editing. */}
-        {organizations.length > 0 && (
-          <div>
-            <label className="block text-sm mb-1.5">Organization *</label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField id="studio-phone" label="Phone" value={phone} onChange={e => setPhone(e.target.value)} placeholder="+353 1 234 5678" />
+            <TextField id="studio-email" label="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="info@yourgym.com" />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              id="studio-country"
+              label="Country"
+              hint="Decides the public holidays shown on the schedule. Every country here has its holidays built in through 2030."
+            >
+              {(control) => (
+                <select {...control} value={country} onChange={e => setCountry(e.target.value)} className={FULL}>
+                  {COUNTRY_OPTIONS.map(c => <option key={c.code} value={c.code}>{c.label}</option>)}
+                </select>
+              )}
+            </Field>
             {isEditing ? (
-              <div className="w-full bg-un1t-bg/60 border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-subtle">
-                {organizations.find(o => o.id === location?.organization_id)?.name || '—'}
-                <span className="ml-2 text-[11px] text-un1t-muted">(read-only — moving locations between orgs is rare; do via SQL with intent)</span>
-              </div>
+              <TimezoneReadOnly
+                timezone={timezone}
+                country={country}
+                notice={timezoneNotice}
+                onChangeClick={() => { setTimezoneNotice(null); setChangingTimezone(true) }}
+              />
             ) : (
-              <select
-                required
-                value={organizationId}
-                onChange={e => setOrganizationId(e.target.value)}
-                className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-              >
-                <option value="">Pick an organization…</option>
-                {organizations.map(o => (
-                  <option key={o.id} value={o.id}>{o.name}</option>
-                ))}
-              </select>
+              <TimezoneSelect
+                value={timezone}
+                country={country}
+                onChange={z => { timezoneTouched.current = true; setTimezone(z) }}
+              />
             )}
           </div>
-        )}
 
-        <div>
-          <label className="block text-sm mb-1.5">Name *</label>
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={e => setName(e.target.value)}
-            placeholder="e.g. Dublin City"
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm mb-1.5">Address</label>
-          <input
-            type="text"
-            value={address}
-            onChange={e => setAddress(e.target.value)}
-            placeholder="123 Example St, Dublin 2"
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm mb-1.5">Phone</label>
-            <input
-              type="text"
-              value={phone}
-              onChange={e => setPhone(e.target.value)}
-              placeholder="+353 1 234 5678"
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-            />
-          </div>
-          <div>
-            <label className="block text-sm mb-1.5">Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              placeholder="info@un1t.ie"
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm mb-1.5">Country</label>
-            <select
-              aria-label="Country"
-              value={country}
-              onChange={e => setCountry(e.target.value)}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-            >
-              {COUNTRY_OPTIONS.map(c => <option key={c.code} value={c.code}>{c.label}</option>)}
-            </select>
-            <p className="text-xs text-un1t-muted mt-1">Drives the public-holiday list on the schedule. All listed countries have built-in holidays through 2030.</p>
-          </div>
-          {isEditing ? (
-            <TimezoneReadOnly
-              timezone={timezone}
-              country={country}
-              notice={timezoneNotice}
-              onChangeClick={() => { setTimezoneNotice(null); setChangingTimezone(true) }}
-            />
-          ) : (
-            <TimezoneSelect
-              value={timezone}
-              country={country}
-              onChange={z => { timezoneTouched.current = true; setTimezone(z) }}
-            />
+          {isEditing && (
+            <div className="border-t border-un1t-border pt-2">
+              <SwitchRow label="Active" name="Studio is active" checked={active} onChange={setActive} />
+            </div>
           )}
-        </div>
-
-        {isEditing && (
-          <div>
-            <label className="block text-sm mb-1.5">Status</label>
-            <button
-              type="button"
-              onClick={() => setActive(!active)}
-              className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                active ? 'bg-green-500/20 text-green-700' : 'bg-red-500/20 text-red-700'
-              }`}
-            >
-              {active ? 'Active' : 'Inactive'}
-            </button>
-          </div>
-        )}
-      </div>
+        </FormSection>
+      </FormGroup>
 
       {/* Roster v2 phase 4 — Monthly contractor labour budget (mig 071).
           FTE labour is sunk cost and doesn't count; this ceiling
           tracks contractor hours × hourly_rate for the month. */}
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5 space-y-4">
-        <h3 className="font-semibold text-sm text-un1t-subtle uppercase tracking-wider">Coaching Budget</h3>
-        <p className="text-xs text-un1t-muted">
-          Monthly euro ceiling for <strong>contractor</strong> labour at this location. FTE coaches are sunk cost and don&apos;t count against this. Leave blank if you don&apos;t want to track a budget — the schedule summary will still show the spend total.
-        </p>
-
-        <div>
-          <label className="block text-sm mb-1.5">Monthly contractor budget (€)</label>
-          <input
-            type="number"
-            min={0}
-            step={50}
-            value={contractorBudget}
-            onChange={e => setContractorBudget(e.target.value)}
-            placeholder="e.g. 2500"
-            className="w-48 bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-          />
-          <p className="text-[11px] text-un1t-muted mt-1">
-            Phase 5 will add an owner-approval gate when a published roster exceeds this budget. Right now the summary panel below the schedule is read-only / advisory.
-          </p>
-        </div>
-      </div>
-
+      <FormGroup id="studio-budget" label="Coaching budget">
+        <FormSection
+          title="Coaching budget"
+          hint={<>A monthly limit in euro for <strong>contractor</strong> hours at this studio. Full-time coaches do not count against it. Leave it blank if you do not want to track a budget: the schedule summary still shows the total spent.</>}
+        >
+          <Field
+            id="studio-contractor-budget"
+            label="Monthly contractor budget (€)"
+            hint="A roster that goes over this needs an owner to approve or confirm it before it is published."
+          >
+            {(control) => (
+              <input
+                {...control} type="number" min={0} step={50} value={contractorBudget}
+                onChange={e => setContractorBudget(e.target.value)} placeholder="e.g. 2500" className={`${INPUT} block w-48`}
+              />
+            )}
+          </Field>
+        </FormSection>
+      </FormGroup>
 
       {/* INVOICES.1 — Dext-style inbound invoice ingest. Slug must
           be unique across all locations (partial unique index in
           mig 184). Leave blank to disable inbound ingest for this
           studio — the /invoices inbox still works for direct
           uploads but no forwarded email will route here. */}
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5 space-y-4">
-        <h3 className="font-semibold text-sm text-un1t-subtle uppercase tracking-wider">Invoice Forwarding</h3>
-        <p className="text-xs text-un1t-muted">
-          Forward supplier invoices to <code className="text-un1t-subtle">{(invoicesInboundSlug || '<slug>')}-invoices@mail.un1tdublin.com</code> and they&apos;ll land in <a href="/invoices" className="underline text-un1t-subtle">Invoices</a> awaiting quality review. Lowercase letters, digits, hyphens only. Must be unique across locations. Leave blank to disable.
-        </p>
-
-        <div>
-          <label className="block text-sm mb-1.5">Forwarding slug</label>
-          <input
-            type="text"
-            value={invoicesInboundSlug}
-            onChange={e => setInvoicesInboundSlug(e.target.value.toLowerCase())}
-            placeholder="e.g. dublin-city"
-            className={`w-64 bg-un1t-bg border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted ${
-              invoiceSlugInvalid ? 'border-red-500' : 'border-un1t-border'
-            }`}
-          />
-          {invoiceSlugInvalid && (
-            <p className="text-[11px] text-red-400 mt-1">
-              Must be 2–41 chars, start with a letter or digit, lowercase only.
-            </p>
+      <FormGroup id="studio-invoices" label="Invoice forwarding">
+        <FormSection
+          title="Invoice forwarding"
+          hint={(
+            <>
+              Forward supplier invoices to <span className="break-all font-mono text-un1t-text">{(invoicesInboundSlug || '<name>')}-invoices@mail.un1tdublin.com</span> and
+              they land in <a href="/invoices" className={TEXT_LINK}>Invoices</a>, waiting to be checked. No two studios can share a name. Leave it blank to turn this off.
+            </>
           )}
-        </div>
-      </div>
-
+        >
+          <Field
+            id="studio-invoice-name"
+            label="Forwarding name"
+            hint="Lowercase letters, digits and hyphens only."
+            error={invoiceSlugInvalid ? 'Must be 2 to 41 characters, start with a letter or digit, lowercase only.' : undefined}
+          >
+            {(control) => (
+              <input
+                {...control} type="text" value={invoicesInboundSlug}
+                onChange={e => setInvoicesInboundSlug(e.target.value.toLowerCase())}
+                placeholder="e.g. dublin-city" className={`${INPUT} block w-full max-w-xs`}
+              />
+            )}
+          </Field>
+        </FormSection>
+      </FormGroup>
 
       {/* EMAIL-MAILBOX-ADMIN.1 — the single "Email Inbox / Reply-To" field
           that used to sit here is gone; a studio has many accounts now, each
-          separately permissioned. Pointer, not a form: the editor lives on
-          the Email tab of this page, which is master/owner-gated. */}
+          separately permissioned. Pointer, not a form: the editor lives under
+          Email accounts on this page, which is master/owner-gated. */}
       {isEditing && showEmailTab && (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5 space-y-2">
-          <h3 className="font-semibold text-sm text-un1t-subtle uppercase tracking-wider">Email Accounts</h3>
-          <p className="text-xs text-un1t-muted">
-            This studio&apos;s inbound email addresses — and who may read each one — are managed on the{' '}
-            <a href="?section=email" className="underline text-un1t-subtle">Email tab</a>. A studio can
-            run several (studio@, accounts@, sales@); the default account is the one stamped as
-            Reply-To on campaign and marketing sends.
-          </p>
-        </div>
+        <p className={HINT}>
+          The addresses this studio receives mail at, and who may read each one, are under{' '}
+          <a href="?section=email" className={TEXT_LINK}>Email accounts</a>. A studio can have several (studio@, accounts@,
+          sales@). The default one is the Reply-To on campaign and marketing sends.
+        </p>
       )}
 
-
-      {/* Submit */}
-      <div className="flex gap-3">
-        <button
-          type="submit"
-          disabled={saving}
-          className="bg-un1t-text text-un1t-bg text-sm font-medium px-5 py-2.5 rounded-md hover:bg-un1t-accent transition-colors disabled:opacity-50"
-        >
-          {saving ? 'Saving...' : isEditing ? 'Update Location' : 'Create Location'}
-        </button>
-        <button
-          type="button"
-          onClick={() => router.push('/settings')}
-          className="text-sm text-un1t-subtle hover:text-un1t-text transition-colors px-4 py-2.5"
-        >
-          Cancel
-        </button>
+      <div className="sticky bottom-0 z-10 space-y-3 border-t border-un1t-border bg-un1t-bg py-3">
+        {error && <NoteStrip>{error}</NoteStrip>}
+        <div className="flex flex-wrap gap-3">
+          <Button
+            type="submit" loading={saving} disabled={!isEditing && organizationsLoadFailed}
+            className="max-md:min-h-[44px] max-md:flex-1"
+          >
+            {isEditing ? 'Update studio' : 'Create studio'}
+          </Button>
+          <Button type="button" variant="secondary" className="max-md:min-h-[44px]" onClick={() => router.push('/settings')}>
+            Cancel
+          </Button>
+        </div>
       </div>
     </form>
     {/* TZ.3 — outside the <form>: the dialog has its own form, and nested
@@ -460,23 +406,14 @@ function TimezoneReadOnly({ timezone, country, notice, onChangeClick }) {
   const offset = zoneOffsetLabel(timezone)
   const hint = countryZoneMismatch(country, timezone)
   return (
-    <div>
-      <span className="block text-sm mb-1.5">Timezone</span>
-      <div
-        aria-label="Timezone"
-        className="w-full bg-un1t-bg/60 border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-subtle"
-      >
+    <div className="space-y-1.5">
+      <p className="text-sm font-medium text-un1t-text green:text-[15px] green:font-semibold">Timezone</p>
+      <div aria-label="Timezone" className="text-sm text-un1t-text">
         {timezone.replace(/_/g, ' ')}{offset ? ` (${offset})` : ''}
       </div>
-      <button
-        type="button"
-        onClick={onChangeClick}
-        className="mt-2 text-xs text-un1t-subtle border border-un1t-border rounded-md px-2.5 py-1 hover:text-un1t-text"
-      >
-        Change timezone
-      </button>
-      {notice && <p role="status" className="text-xs text-un1t-subtle mt-1">{notice}</p>}
-      {hint && <p role="status" className="text-xs text-amber-700 mt-1">{hint}</p>}
+      <Button type="button" variant="secondary" size="sm" className={ON_CARD} onClick={onChangeClick}>Change timezone</Button>
+      {notice && <p role="status" className={HINT}>{notice}</p>}
+      {hint && <p role="status" className="text-sm text-tone-apricot-ink">{hint}</p>}
     </div>
   )
 }

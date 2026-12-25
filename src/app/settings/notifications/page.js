@@ -23,23 +23,21 @@ import { hasPermission } from '@/lib/permissions'
 import { isActiveOrgAdmin } from '@/lib/org-admin'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { Bell, Clock, Users, User, Mail, Cog, Webhook, ChevronRight, ShieldCheck } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
+import { PageHeader, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { PAGE } from '@/components/settings/SettingsPage'
+import { logError } from '@/lib/log'
 import { NOTIFICATION_REGISTRY } from '@/lib/notifications-registry'
 import { getEffectiveConfig, formatLeadTimes } from '@/lib/notification-config'
 
 export const dynamic = 'force-dynamic'
 
-function TriggerIcon({ kind }) {
-  if (kind === 'cron')    return <Clock size={14} className="text-blue-400" />
-  if (kind === 'webhook') return <Webhook size={14} className="text-violet-400" />
-  return <Cog size={14} className="text-amber-400" />
-}
-
-function RecipientIcon({ kind }) {
-  if (kind === 'roles_at_location') return <Users size={14} className="text-emerald-400" />
-  if (kind === 'specific_user' || kind === 'individual_or_creator') return <User size={14} className="text-emerald-400" />
-  return <Mail size={14} className="text-emerald-400" />
-}
+// Kept here, not imported from the staff form: a server page cannot read a plain
+// value out of a client file.
+const HINT = 'text-sm text-un1t-subtle'
+const TRIGGERS = { cron: 'On a schedule', webhook: 'When another service tells us', event: 'When something is done in the CRM' }
+const ROW_LINK = 'flex min-h-[44px] items-center gap-3 rounded-lg px-2 py-2 text-sm hover:bg-un1t-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent'
 
 export default async function NotificationRegistryPage() {
   const user = await getCurrentUser()
@@ -58,15 +56,22 @@ export default async function NotificationRegistryPage() {
   const scopeIds = isMaster ? null : getUserLocationIds(user)
   const NONE = ['00000000-0000-0000-0000-000000000000']
   let profileIds = null
+  let linksErr = null
   if (scopeIds) {
-    const { data: links } = await db.from('profile_locations').select('profile_id').in('location_id', scopeIds.length ? scopeIds : NONE)
+    const { data: links, error } = await db.from('profile_locations').select('profile_id').in('location_id', scopeIds.length ? scopeIds : NONE)
+    linksErr = error
     profileIds = [...new Set((links || []).map((l) => l.profile_id))]
   }
   let profilesQ = db.from('profiles').select('id, role, active, permissions').eq('active', true)
   if (profileIds) profilesQ = profilesQ.in('id', profileIds.length ? profileIds : NONE)
   let locationsQ = db.from('locations').select('id, name, slug, active, notification_config').eq('active', true).eq('is_host_anchor', false).order('name')
   if (scopeIds) locationsQ = locationsQ.in('id', scopeIds.length ? scopeIds : NONE)
-  const [{ data: profiles }, { data: locations }] = await Promise.all([profilesQ, locationsQ])
+  const [{ data: profiles, error: profilesErr }, { data: locations, error: locationsErr }] = await Promise.all([profilesQ, locationsQ])
+
+  // A list that could not be read is said, never counted as nobody.
+  const peopleErr = linksErr || profilesErr
+  if (peopleErr) logError('settings/notifications', 'staff read failed', { err: peopleErr.message })
+  if (locationsErr) logError('settings/notifications', 'locations read failed', { err: locationsErr.message })
 
   // Compute, for each notify_<category>, the enabled count.
   const enabledCounts = {}
@@ -80,115 +85,103 @@ export default async function NotificationRegistryPage() {
   const totalProfiles = (profiles || []).length
 
   return (
-    <div className="p-8 max-w-5xl">
-      <div className="flex items-center gap-2 mb-1">
-        <Bell size={20} className="text-un1t-subtle" />
-        <h2 className="text-2xl font-bold">Notification registry</h2>
-      </div>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Every push notification the CRM sends. {totalProfiles} active staff member{totalProfiles === 1 ? '' : 's'} can receive notifications, subject to per-user toggles in their profile.
-      </p>
+    <div className={`${PAGE} max-w-[1000px]`}>
+      <PageHeader
+        title="Notifications"
+        context={peopleErr
+          ? 'Every push notification the CRM sends.'
+          : `Every push notification the CRM sends. ${totalProfiles} active staff member${totalProfiles === 1 ? '' : 's'} can receive them, unless they turned one off.`}
+      />
 
       {/* C18 ORGROLE.1 — the staff device fleet is for organisation admins
           (the health page's and /api/staff-devices' rule). */}
       {isActiveOrgAdmin(user) && (
         <Link
           href="/settings/notifications/health"
-          className="bg-un1t-surface border border-un1t-border hover:border-un1t-subtle rounded-lg p-4 flex items-center justify-between text-sm group transition-colors mb-6"
+          className="mb-5 flex min-h-[44px] items-center justify-between gap-3 rounded-xl border border-un1t-border bg-un1t-surface p-4 text-sm hover:border-un1t-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent green:rounded-[16px]"
         >
-          <div className="flex items-start gap-3">
-            <ShieldCheck size={16} className="text-un1t-subtle mt-0.5" />
-            <div>
-              <div className="text-un1t-text">Delivery health</div>
-              <div className="text-xs text-un1t-subtle mt-0.5">
-                See which staff have the mobile app installed and tokens registered. Send test pushes to verify end-to-end delivery.
-              </div>
-            </div>
-          </div>
-          <ChevronRight size={16} className="text-un1t-subtle group-hover:text-un1t-text" />
+          <span>
+            <span className="block font-semibold text-un1t-text green:text-base">Delivery health</span>
+            <span className="mt-0.5 block text-un1t-subtle">
+              See which staff have the mobile app installed and can be reached, and send a test push.
+            </span>
+          </span>
+          <ChevronRight size={16} className="shrink-0 text-un1t-subtle" aria-hidden="true" />
         </Link>
       )}
 
-      <div className="space-y-3">
-        {NOTIFICATION_REGISTRY.map(n => (
-          <div
-            key={n.category}
-            className="bg-un1t-surface border border-un1t-border rounded-lg p-5"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex-1">
-                <h3 className="text-base font-semibold text-un1t-text">{n.label}</h3>
-                <p className="text-xs text-un1t-subtle mt-1">{n.description}</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-xs">
-                  <div className="flex items-start gap-1.5">
-                    <TriggerIcon kind={n.trigger.kind} />
-                    <div>
-                      <div className="text-un1t-muted uppercase tracking-wider text-[10px]">Trigger</div>
-                      <div className="text-un1t-text">{n.trigger.source}</div>
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-1.5">
-                    <RecipientIcon kind={n.recipients.kind} />
-                    <div>
-                      <div className="text-un1t-muted uppercase tracking-wider text-[10px]">Recipients</div>
-                      <div className="text-un1t-text">{n.recipients.detail}</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div className="text-right shrink-0">
-                <div className="text-2xl font-bold text-un1t-text">{enabledCounts[n.category]}</div>
-                <div className="text-[10px] uppercase tracking-wider text-un1t-muted">opted in</div>
-                <div className="text-[10px] text-un1t-muted">of {totalProfiles}</div>
-              </div>
-            </div>
+      {peopleErr && <NoteStrip className="mb-5">Could not load the staff just now, so how many people have each one switched on is not shown. Reload the page to try again.</NoteStrip>}
+      {locationsErr && <NoteStrip className="mb-5">Could not load the studios just now, so their own settings are not shown. Reload the page to try again.</NoteStrip>}
 
-            {(n.configurable.leadTimes || n.configurable.roles) && (
-              <div className="mt-4 pt-4 border-t border-un1t-border">
-                <div className="text-[10px] uppercase tracking-wider text-un1t-muted mb-2">
-                  Per-location config
-                </div>
-                <div className="space-y-1">
+      <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+        {NOTIFICATION_REGISTRY.map(n => (
+          <li key={n.category} className="py-5">
+            <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+              <div className="min-w-0 flex-[1_1_320px]">
+                <h2 className="text-base font-semibold text-un1t-text">{n.label}</h2>
+                <p className={`mt-0.5 max-w-prose ${HINT}`}>{n.description}</p>
+              </div>
+              <p className="shrink-0 text-sm text-un1t-subtle">
+                {peopleErr ? 'Number of people not known' : (
+                  <><strong className="text-lg tabular-nums text-un1t-text">{enabledCounts[n.category]}</strong> of {totalProfiles} have it on</>
+                )}
+              </p>
+            </div>
+            <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+              <div className="min-w-0">
+                <dt className="text-un1t-subtle">Sent</dt>
+                <dd className="break-words text-un1t-text">
+                  {TRIGGERS[n.trigger.kind] || TRIGGERS.event}
+                  <span className="block text-xs text-un1t-subtle">{n.trigger.source}</span>
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-un1t-subtle">Goes to</dt>
+                <dd className="break-words text-un1t-text">{n.recipients.detail}</dd>
+              </div>
+            </dl>
+
+            {(n.configurable.leadTimes || n.configurable.roles) && !locationsErr && (
+              <div className="mt-4">
+                <h3 className="text-sm font-medium text-un1t-text">Set for each studio</h3>
+                {(locations || []).length === 0 && <p className={`mt-1 ${HINT}`}>No active studios.</p>}
+                <ul className="-mx-2 mt-1">
                   {(locations || []).map(loc => {
                     const eff = getEffectiveConfig(loc.notification_config)
                     const slice = eff.categories?.[n.category] || {}
                     const usingDefault = !loc.notification_config?.categories?.[n.category]
                     return (
-                      <Link
-                        key={loc.id}
-                        href={`/settings/locations/${loc.id}`}
-                        className="flex items-center justify-between text-xs hover:bg-un1t-border/30 -mx-2 px-2 py-1.5 rounded group"
-                      >
-                        <span className="text-un1t-text">{loc.name}</span>
-                        <span className="text-un1t-subtle flex items-center gap-2">
-                          {n.configurable.leadTimes && (
-                            <span>
-                              Lead times: <span className="text-un1t-text font-mono">{formatLeadTimes(slice.lead_times_minutes)}</span>
-                            </span>
-                          )}
-                          {n.configurable.roles && (
-                            <span>
-                              · Roles: <span className="text-un1t-text">{(slice.notify_roles || []).join(', ') || '—'}</span>
-                            </span>
-                          )}
-                          {usingDefault && (
-                            <span className="text-[10px] bg-un1t-border/40 px-1.5 py-0.5 rounded-full">default</span>
-                          )}
-                          <ChevronRight size={12} className="text-un1t-subtle group-hover:text-un1t-text" />
-                        </span>
-                      </Link>
+                      <li key={loc.id}>
+                        <Link href={`/settings/locations/${loc.id}`} className={ROW_LINK}>
+                          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-0.5">
+                            <span className="font-medium text-un1t-text">{loc.name}</span>
+                            {usingDefault && <Tag tone="neutral">Default</Tag>}
+                            {n.configurable.leadTimes && (
+                              <span className="text-un1t-subtle">
+                                Lead times: <span className="text-un1t-text">{slice.lead_times_minutes?.length ? formatLeadTimes(slice.lead_times_minutes) : 'none'}</span>
+                              </span>
+                            )}
+                            {n.configurable.roles && (
+                              <span className="text-un1t-subtle">
+                                Roles: <span className="text-un1t-text">{(slice.notify_roles || []).join(', ').replaceAll('_', ' ') || 'none'}</span>
+                              </span>
+                            )}
+                          </span>
+                          <ChevronRight size={16} className="shrink-0 text-un1t-subtle" aria-hidden="true" />
+                        </Link>
+                      </li>
                     )
                   })}
-                </div>
+                </ul>
               </div>
             )}
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
 
-      <p className="text-xs text-un1t-muted mt-6">
-        Per-user opt-outs live in Settings → Team Members → [staff] → Mobile permissions.
-        Per-location lead times for cron-driven categories are editable from each location&apos;s settings page.
+      <p className={`mt-5 max-w-prose ${HINT}`}>
+        What one person has switched off is on their own page: Settings → Team members → the person → Mobile permissions.
+        Each studio&apos;s lead times are changed on that studio&apos;s settings page.
       </p>
     </div>
   )

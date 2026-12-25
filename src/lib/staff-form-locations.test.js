@@ -7,7 +7,7 @@
 // Fictional values only (public repo).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { collectSchema, parseSelect } from '../../scripts/check-select-columns.mjs'
 import { stripComments } from '../../tests/helpers/js-code.js'
@@ -179,9 +179,13 @@ describe('loadStaffFormLocations (STAFFFORMSETTINGS.1)', () => {
 
 describe('StaffForm reads no location settings (STAFFFORMSETTINGS.1 D4)', () => {
   it('names .settings nowhere in code', () => {
-    const src = readFileSync(path.resolve(import.meta.dirname, '../components/StaffForm.jsx'), 'utf8')
+    const dir = path.resolve(import.meta.dirname, '../components')
+    // The form and every group it is split into.
+    const groups = readdirSync(path.join(dir, 'staff-form')).filter((f) => /\.jsx?$/.test(f) && !/\.test\./.test(f))
+    expect(groups).toContain('StudiosSection.jsx')
     // Comments blanked by the TypeScript parser's ranges, never a regex (GUARDSTRIP.1).
-    const code = stripComments(src)
+    const code = ['StaffForm.jsx', ...groups.map((f) => `staff-form/${f}`)]
+      .map((f) => stripComments(readFileSync(path.join(dir, f), 'utf8'))).join('\n')
     expect(code).not.toMatch(/\.settings\b/)
     expect(code).toMatch(/unifi_configured/)
   })

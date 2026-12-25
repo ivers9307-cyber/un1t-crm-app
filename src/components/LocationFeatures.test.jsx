@@ -35,9 +35,8 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-// Both the outer widget <details> and the nested "Advanced" <details>
-// start collapsed — open them so their content is in the accessible
-// tree for getByRole/getByLabelText queries.
+// The single features start collapsed — open them so their content is in
+// the accessible tree for getByRole/getByLabelText queries.
 function openAllDetails(container) {
   container.querySelectorAll('details').forEach((d) => { d.open = true })
 }
@@ -66,9 +65,9 @@ describe('LocationFeatures — bundle-denied rows are disabled, not silently fli
 
     const web = webFeaturesSection(container)
     const row = rowFor(web, 'Pipeline & Deals')
-    const toggle = within(row).getByRole('button', { name: 'Pipeline & Deals toggle' })
+    const toggle = within(row).getByRole('switch', { name: 'Pipeline & Deals toggle' })
     expect(toggle.disabled).toBe(true)
-    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
     expect(within(row).getByText(/Off via Sales bundle/)).toBeTruthy()
 
     fireEvent.click(toggle)
@@ -81,9 +80,9 @@ describe('LocationFeatures — bundle-denied rows are disabled, not silently fli
     openAllDetails(container)
 
     const web = webFeaturesSection(container)
-    const toggle = within(web).getByRole('button', { name: 'Pipeline & Deals toggle' })
+    const toggle = within(web).getByRole('switch', { name: 'Pipeline & Deals toggle' })
     expect(toggle.disabled).toBe(false)
-    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
 
     fireEvent.click(toggle)
     expect(calls).toHaveLength(1)
@@ -99,9 +98,9 @@ describe('LocationFeatures — bundle-denied rows are disabled, not silently fli
     openAllDetails(container)
 
     const web = webFeaturesSection(container)
-    const toggle = within(web).getByRole('button', { name: 'Contacts toggle' })
+    const toggle = within(web).getByRole('switch', { name: 'Contacts toggle' })
     expect(toggle.disabled).toBe(false)
-    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
 
     fireEvent.click(toggle)
     expect(calls).toHaveLength(1)
@@ -113,7 +112,7 @@ describe('LocationFeatures — bundle-denied rows are disabled, not silently fli
     const { container } = render(<LocationFeatures location={location} />)
     openAllDetails(container)
 
-    const bundleToggle = screen.getByRole('button', { name: 'Sales toggle' })
+    const bundleToggle = screen.getByRole('switch', { name: 'Sales toggle' })
     expect(bundleToggle.disabled).toBe(false)
   })
 })

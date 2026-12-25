@@ -1,7 +1,11 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { Button, Loading, Tag } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import { SwitchRow } from '@/components/staff-form/parts'
 import ReadFailedNote from '@/components/settings/ReadFailedNote'
+import { Box, ErrorNote, Group, HINT, NO_ANSWER, SavedNote, SaveRow, TOUCH } from '@/components/settings/integrations/parts'
 import { hubManageHref, HUB_PATH } from '@/lib/integrations-hub-links'
 
 // RADAR-AGENT.0b / IG-HOME.1 — per-location channel connections.
@@ -145,106 +149,90 @@ export default function ConnectionsSection({ locationId, locationName, embedded 
         // know about. Re-read so the card shows it and offers Update.
         if (res.status === 409) await load(typedFields(draft))
       }
-    } catch { setError('Failed to save') }
+    } catch { setError(NO_ANSWER) }
     finally { setSaving(false) }
   }
 
   async function disconnectInstagram() {
     if (!igConn) return
-    await fetch(`/api/locations/${locationId}/channels/${igConn.id}`, { method: 'DELETE' })
+    setError(null); setSavedAt(null)
+    let problem = null
+    try {
+      const res = await fetch(`/api/locations/${locationId}/channels/${igConn.id}`, { method: 'DELETE' })
+      if (!res.ok) problem = (await res.json().catch(() => ({}))).error || 'Instagram was not disconnected. Try again.'
+    } catch {
+      problem = 'No answer came back, so it is not known whether Instagram was disconnected. What is shown here was read again just now.'
+    }
     await load()
+    setError(problem)
     onChanged?.()
   }
 
-  if (readState === 'loading') return <div className="text-sm text-un1t-muted">Loading connections…</div>
+  if (readState === 'loading') return <Loading inline label="Loading connections…" />
 
-  const inputCls = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text'
   const igLive = !!(igConn && igConn.has_access_token)
   // A saved token is not proof it works: a problem on the row wins (IGQUIET.1).
   const igProblem = igLive && (igConn.status === 'error' || igConn.status === 'action_needed')
-  const igChip = !igLive ? { text: 'Not connected', cls: 'bg-gray-100 text-gray-600' }
-    : igConn.status === 'error' ? { text: 'Error', cls: 'bg-red-500/10 text-red-700' }
-      : igProblem ? { text: 'Action needed', cls: 'bg-amber-500/10 text-amber-700' }
-        : { text: 'Connected', cls: 'bg-green-100 text-green-700' }
+  const igChip = !igLive ? { text: 'Not connected', tone: 'neutral' }
+    : igConn.status === 'error' ? { text: 'Error', tone: 'rose' }
+      : igProblem ? { text: 'Action needed', tone: 'apricot' }
+        : { text: 'Connected', tone: 'mint' }
 
   const unknownCard = (
-    <div className="border border-un1t-border rounded-md px-4 py-4">
-      <div className="flex items-center justify-between mb-3">
-        <div className="text-sm font-medium text-un1t-text">
-          Instagram
-          <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700">Could not load</span>
-        </div>
-      </div>
+    <Group first title="Instagram" tag={<Tag tone="apricot">Could not load</Tag>}>
       <ReadFailedNote what="the Instagram connection" onRetry={load} />
-    </div>
+    </Group>
   )
 
   const connectedCard = (
-    <div className="border border-un1t-border rounded-md px-4 py-4">
-        <div className="flex items-center justify-between mb-3">
-          <div className="text-sm font-medium text-un1t-text">
-            Instagram
-            <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${igChip.cls}`}>
-              {igChip.text}
-            </span>
-          </div>
-          {igConn && (
-            <button onClick={disconnectInstagram} className="text-xs text-red-600 hover:underline">Disconnect</button>
-          )}
-        </div>
-
-        {igProblem && igConn.last_error && (
-          <p className="text-sm text-un1t-text mb-3">{igConn.last_error}</p>
-        )}
-
-        <p className="text-xs text-un1t-muted mb-3">
+    <Group
+      first
+      title="Instagram"
+      tag={<Tag tone={igChip.tone}>{igChip.text}</Tag>}
+      action={igConn && <Button variant="danger" size="sm" onClick={disconnectInstagram} className={TOUCH}>Disconnect</Button>}
+      hint={(
+        <>
           Connect this studio&apos;s Instagram via the Instagram Login API: add the account under the
           Instagram app&apos;s API setup page and paste its token here (docs/instagram-setup.md has the
           full runbook). Tokens refresh automatically each week. (A one-click business login can be
           added later — for now these are entered manually.)
-        </p>
+        </>
+      )}
+    >
+      {igProblem && igConn.last_error && <p className="break-words text-sm font-medium text-un1t-text">{igConn.last_error}</p>}
 
-        <div className="grid sm:grid-cols-2 gap-3">
-          {IG_FIELDS.map(f => (
-            <div key={f.key} className={f.full ? 'sm:col-span-2' : ''}>
-              <label className="block text-xs text-un1t-muted mb-1">{f.label}</label>
-              <input
-                className={inputCls}
-                type={f.secret ? 'password' : 'text'}
-                value={draft[f.key] || ''}
-                onChange={e => setField(f.key, e.target.value)}
-                placeholder={f.placeholder}
-                autoComplete="off"
-              />
-            </div>
-          ))}
-        </div>
-
-        <label className={`flex items-center gap-2 mt-4 ${canEditAgent ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}>
-          <input
-            type="checkbox"
-            checked={!!draft.agent_enabled}
-            disabled={!canEditAgent}
-            onChange={e => setField('agent_enabled', e.target.checked)}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {IG_FIELDS.map(f => (
+          <Box
+            key={f.key}
+            label={f.label}
+            className={f.full ? 'sm:col-span-2' : ''}
+            type={f.secret ? 'password' : 'text'}
+            value={draft[f.key] || ''}
+            onChange={e => setField(f.key, e.target.value)}
+            placeholder={f.placeholder}
+            autoComplete="off"
           />
-          <span className="text-sm text-un1t-text">Mia auto-replies on Instagram</span>
-        </label>
-        <p className="text-xs text-un1t-muted mt-1">
-          Off by default. Inbound DMs still land in the inbox and notify staff — Mia only answers when this is on.
-        </p>
-        {!canEditAgent && (
-          <p className="text-xs text-un1t-muted mt-1">Only an owner can switch Mia on or off.</p>
-        )}
+        ))}
+      </div>
 
-        {error && <div className="text-sm text-red-600 mt-3">{error}</div>}
-        <div className="mt-4">
-          <button onClick={saveInstagram} disabled={saving}
-            className="bg-un1t-text text-un1t-bg px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50">
-            {saving ? 'Saving…' : igConn ? 'Update Instagram' : 'Connect Instagram'}
-          </button>
-          {savedAt && <span className="ml-3 text-sm text-green-600">Saved ✓</span>}
-        </div>
-    </div>
+      <SwitchRow
+        label="Mia auto-replies on Instagram"
+        hint="Off by default. Inbound DMs still land in the inbox and notify staff — Mia only answers when this is on."
+        checked={!!draft.agent_enabled}
+        disabled={!canEditAgent}
+        onChange={on => setField('agent_enabled', on)}
+      />
+      {!canEditAgent && <p className={HINT}>Only an owner can switch Mia on or off.</p>}
+
+      <ErrorNote>{error}</ErrorNote>
+      <SaveRow
+        onSave={saveInstagram}
+        saving={saving}
+        label={igConn ? 'Update Instagram' : 'Connect Instagram'}
+        saved={savedAt && !error && <SavedNote />}
+      />
+    </Group>
   )
 
   const instagramCard = readState === 'unknown' ? unknownCard : connectedCard
@@ -252,20 +240,22 @@ export default function ConnectionsSection({ locationId, locationName, embedded 
   if (embedded) return instagramCard
 
   return (
-    <section className="border border-un1t-border rounded-lg p-5 mb-6">
-      <h2 className="text-base font-semibold text-un1t-text mb-1">Connections</h2>
-      <p className="text-sm text-un1t-muted mb-4">
-        The channels this studio&apos;s agent answers on{locationName ? ` — ${locationName}` : ''}. Each location
-        connects its own accounts.
-      </p>
+    <section className="space-y-5">
+      <div>
+        <h2 className="text-lg font-bold text-un1t-text">Connections</h2>
+        <p className={HINT}>
+          The channels this studio&apos;s agent answers on{locationName ? ` — ${locationName}` : ''}. Each location
+          connects its own accounts.
+        </p>
+      </div>
 
       {/* WhatsApp — managed in the Integrations hub's WhatsApp drawer (INTEGONE.1) */}
-      <div className="flex items-center justify-between border border-un1t-border rounded-md px-4 py-3 mb-4">
+      <div className="flex items-center justify-between gap-3 border-y border-un1t-border py-3 text-sm">
         <div>
-          <div className="text-sm font-medium text-un1t-text">WhatsApp</div>
-          <div className="text-xs text-un1t-muted">Managed under Settings → Integrations → WhatsApp.</div>
+          <p className="font-medium text-un1t-text">WhatsApp</p>
+          <p className="text-un1t-subtle">Managed under Settings → Integrations → WhatsApp.</p>
         </div>
-        <a href={locationId ? hubManageHref(locationId, 'whatsapp') : HUB_PATH} className="text-xs text-un1t-text underline">Manage</a>
+        <a href={locationId ? hubManageHref(locationId, 'whatsapp') : HUB_PATH} className={TEXT_LINK}>Manage</a>
       </div>
 
       {instagramCard}

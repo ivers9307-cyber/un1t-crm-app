@@ -6,10 +6,14 @@
 // picture.
 
 import { redirect } from 'next/navigation'
-import { UserCog, History } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import ImpersonatePickerFull from '@/components/ImpersonatePickerFull'
+import LoadProblem from '@/components/LoadProblem'
+import NoteStrip from '@/components/NoteStrip'
+import RecordTable from '@/components/requests/RecordTable'
+import { PAGE } from '@/components/settings/SettingsPage'
+import { PageHeader, Tag } from '@/components/ui'
 import { excludeNonPeople } from '@/lib/staff-tombstone'
 
 export const dynamic = 'force-dynamic'
@@ -58,62 +62,58 @@ export default async function ImpersonatePage() {
     reason: row.reason,
   }))
 
+  const heading = 'mb-3 text-lg font-bold text-un1t-text'
+
   return (
-    <div className="p-8 max-w-4xl">
-      <h2 className="text-2xl font-bold mb-1">View as user</h2>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Master-only. Sign in as another user to debug their experience. Every session is logged below — both you and the impersonated user can review their own row in the audit trail.
-      </p>
+    <div className={`${PAGE} max-w-4xl`}>
+      <PageHeader
+        title="View as user"
+        context="Master-only. Sign in as another user to debug their experience. Every session is logged below. Both you and the impersonated user can review their own row in the audit trail."
+      />
 
       {user.impersonatingFrom && (
-        <div className="bg-amber-500/10 border border-amber-500/30 text-amber-700 text-sm rounded-lg p-3 mb-4">
+        <NoteStrip tone="apricot" className="mb-5">
           You are currently viewing as <strong>{user.full_name}</strong>. Pick a different user below to switch, or use the sidebar &ldquo;Stop impersonating&rdquo; button to end the session.
-        </div>
+        </NoteStrip>
       )}
 
-      <div className="flex items-center gap-2 mb-3">
-        <UserCog size={16} className="text-un1t-subtle" />
-        <h3 className="text-lg font-semibold">Pick a user</h3>
-      </div>
-      <ImpersonatePickerFull users={users} />
+      <section>
+        <h2 className={heading}>Pick a user</h2>
+        {profilesRes.error
+          ? <LoadProblem title="The list of people could not be loaded." />
+          : <ImpersonatePickerFull users={users} />}
+      </section>
 
-      <div className="flex items-center gap-2 mt-10 mb-3">
-        <History size={16} className="text-un1t-subtle" />
-        <h3 className="text-lg font-semibold">Recent sessions</h3>
-      </div>
-      {log.length === 0 ? (
-        <p className="text-sm text-un1t-subtle">No impersonation sessions yet.</p>
-      ) : (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg overflow-x-auto">
-          <table className="w-full text-sm min-w-[600px]">
-            <thead>
-              <tr className="border-b border-un1t-border text-un1t-subtle text-xs uppercase tracking-wider">
-                <th className="text-left p-3">User</th>
-                <th className="text-left p-3">Started</th>
-                <th className="text-left p-3">Ended</th>
-                <th className="text-left p-3">Reason</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-un1t-border">
-              {log.map(row => (
-                <tr key={row.id}>
-                  <td className="p-3">
-                    <div className="text-sm text-un1t-text">{row.target_name}</div>
-                    <div className="text-xs text-un1t-subtle">{row.target_email} · {row.target_role}</div>
-                  </td>
-                  <td className="p-3 text-xs text-un1t-subtle">{new Date(row.started_at).toLocaleString()}</td>
-                  <td className="p-3 text-xs text-un1t-subtle">
-                    {row.ended_at
-                      ? new Date(row.ended_at).toLocaleString()
-                      : <span className="text-amber-400">Active</span>}
-                  </td>
-                  <td className="p-3 text-xs text-un1t-subtle truncate max-w-[200px]">{row.reason || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <section className="mt-10">
+        <h2 className={heading}>Recent sessions</h2>
+        {logRes.error ? (
+          <LoadProblem title="Your recent sessions could not be loaded." />
+        ) : log.length === 0 ? (
+          <p className="text-sm text-un1t-subtle">No impersonation sessions yet.</p>
+        ) : (
+          <RecordTable
+            rows={log}
+            rowKey={(row) => row.id}
+            columns={[
+              {
+                key: 'user', header: 'User', lead: true,
+                render: (row) => (
+                  <>
+                    <span className="font-medium">{row.target_name}</span>
+                    <span className="block break-words text-sm font-normal text-un1t-subtle">{row.target_email} · {row.target_role}</span>
+                  </>
+                ),
+              },
+              { key: 'started', header: 'Started', render: (row) => new Date(row.started_at).toLocaleString() },
+              {
+                key: 'ended', header: 'Ended',
+                render: (row) => (row.ended_at ? new Date(row.ended_at).toLocaleString() : <Tag tone="apricot">Active</Tag>),
+              },
+              { key: 'reason', header: 'Reason', render: (row) => row.reason || null },
+            ]}
+          />
+        )}
+      </section>
     </div>
   )
 }

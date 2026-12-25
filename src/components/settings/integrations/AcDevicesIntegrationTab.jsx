@@ -26,12 +26,17 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import {
-  Save, Loader2, Check, AlertCircle, Plus, Power, PowerOff, Edit3, X,
-} from 'lucide-react'
+import { Pencil, Plus, Power, PowerOff, X } from 'lucide-react'
+import { Button, Loading, Tag } from '@/components/ui'
+import { useAsk } from '@/components/use-ask'
+import { TEXT_LINK } from '@/components/field-classes'
 import ReadFailedNote from '@/components/settings/ReadFailedNote'
+import AcDeviceNameDialog from './AcDeviceNameDialog'
+import { Box, ErrorNote, Group, HINT, NO_ANSWER, noAnswer, SavedNote, SaveRow, TOUCH } from './parts'
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
+const ADD_NOT_KNOWN = 'No answer came back, so it is not known whether the unit was added. Reload the page and check the list before trying again.'
+const CHANGE_NOT_KNOWN = 'No answer came back, so it is not known whether that change was saved. Reload the page to check.'
 
 export default function AcDevicesIntegrationTab({ location, canEdit, canManage = false }) {
   const router = useRouter()
@@ -63,6 +68,9 @@ export default function AcDevicesIntegrationTab({ location, canEdit, canManage =
   const [discoveryLoading, setDiscoveryLoading] = useState(false)
   const [discoveryError, setDiscoveryError] = useState(null)
   const [discoveryResults, setDiscoveryResults] = useState(null)
+  const [naming, setNaming] = useState(null) // { id, label } of the found unit being named
+  const [deviceError, setDeviceError] = useState(null)
+  const [ask, askDialog] = useAsk()
 
   useEffect(() => { loadDevices() }, [])
 
@@ -97,7 +105,7 @@ export default function AcDevicesIntegrationTab({ location, canEdit, canManage =
     try {
       const r = await fetch(`/api/locations/${location.id}/integrations/ac`, {
         method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(body),
-      })
+      }).catch(noAnswer(NO_ANSWER))
       const j = await r.json().catch(() => ({}))
       if (!r.ok || j.success !== true) throw new Error(j.error || `Save failed (${r.status})`)
       setHasSensiboKey(!!j.data?.has_sensibo_key)
@@ -144,50 +152,50 @@ export default function AcDevicesIntegrationTab({ location, canEdit, canManage =
   }
 
   async function addDevice(provider, providerDeviceId, label) {
+    setDeviceError(null)
     try {
       const r = await fetch(`/api/locations/${location.id}/ac-devices`, {
         method: 'POST', headers: JSON_HEADERS,
         body: JSON.stringify({ provider, provider_device_id: providerDeviceId, label }),
-      })
+      }).catch(noAnswer(ADD_NOT_KNOWN))
       const j = await r.json().catch(() => ({}))
-      if (!r.ok || j.success !== true) {
-        alert(j.error || `Add failed (${r.status})`)
-        return
-      }
+      if (!r.ok || j.success !== true) throw new Error(j.error || `Add failed (${r.status})`)
       setAdding(null)
       setDiscoveryResults(null)
       await loadDevices()
     } catch (e) {
-      alert(e.message || 'Add failed')
+      setDeviceError(e.message || 'Add failed')
     }
   }
 
+  // Answers null when it worked, or the words to show beside what was pressed.
   async function patchDevice(deviceId, patch, verb = 'Save') {
     try {
       const r = await fetch(`/api/locations/${location.id}/ac-devices/${deviceId}`, {
         method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(patch),
-      })
+      }).catch(noAnswer(CHANGE_NOT_KNOWN))
       const j = await r.json().catch(() => ({}))
-      if (!r.ok || j.success !== true) {
-        alert(j.error || `${verb} failed (${r.status})`)
-        return
-      }
+      if (!r.ok || j.success !== true) return j.error || `${verb} failed (${r.status})`
       await loadDevices()
+      return null
     } catch (e) {
-      alert(e.message || `${verb} failed`)
+      return e.message || `${verb} failed`
     }
   }
 
-  function disableDevice(deviceId, label) {
-    if (!confirm(`Disable "${label}"? Staff will lose access. You can re-enable it from this same screen.`)) return
+  async function disableDevice(deviceId, label) {
+    if (!(await ask({
+      title: `Disable "${label}"?`,
+      body: 'Staff will lose access. You can re-enable it from this same screen.',
+      confirmLabel: 'Disable',
+      danger: true,
+    }))) return null
     return patchDevice(deviceId, { enabled: false }, 'Disable')
   }
 
   if (!canEdit) {
     return (
-      <div className="text-xs text-un1t-subtle">
-        Only owners + masters can edit AC settings.
-      </div>
+      <p className={HINT}>Only an owner or the master can see the AC settings.</p>
     )
   }
 
@@ -196,249 +204,218 @@ export default function AcDevicesIntegrationTab({ location, canEdit, canManage =
   // Discovery takes a just-typed secret in its body, but adding a unit needs
   // it SAVED on this location (the add route answers 412 otherwise).
   const unsavedSecret = !!sensiboApiKey.trim() || !!thinqPat.trim()
-  const inputClass = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm font-mono text-un1t-text'
 
   return (
-    <div className="space-y-8">
-      <p className="text-xs text-un1t-subtle">
+    <div className="space-y-6">
+      <p className={`max-w-prose ${HINT}`}>
         AC devices at this location. Sensibo and LG ThinQ are supported.
-        Credentials are per-account-per-vendor (one Sensibo API key
-        controls all pods on that account; one ThinQ PAT controls all
-        LG devices on that account); the device list below is per
-        physical unit and gets a per-staff allowlist on the staff edit
-        screen. Saved keys are never shown here.
+        One Sensibo API key controls every pod on that account, and one ThinQ PAT controls every
+        LG device on that account. The device list below is per physical unit; who may use each
+        unit is set on the staff edit screen. Saved keys are never shown here.
       </p>
 
-      {/* ============================================================
-          1. Sensibo credentials
-      ============================================================ */}
-      <section className="space-y-3">
-        <h4 className="text-xs font-bold text-un1t-text uppercase tracking-wider">Sensibo credentials</h4>
-        <Field
-          label="API key"
-          hint={hasSensiboKey
-            ? 'Saved. It is never shown here; paste a new key to replace it.'
-            : 'From Sensibo Web → Profile → API Keys.'}
-        >
-          {canManage ? (
-            <input
-              type="password"
-              autoComplete="new-password"
-              aria-label="Sensibo API key"
-              value={sensiboApiKey}
-              onChange={(e) => setSensiboApiKey(e.target.value)}
-              className={inputClass}
-              placeholder={hasSensiboKey ? 'Saved (hidden)' : 'paste Sensibo API key'}
-            />
-          ) : (
-            <div className="text-sm text-un1t-text">{hasSensiboKey ? 'Saved' : 'Not set'}</div>
-          )}
-        </Field>
-      </section>
+      <Group first title="Sensibo credentials">
+        {canManage ? (
+          <Box
+            label="API key"
+            aria-label="Sensibo API key"
+            hint={hasSensiboKey
+              ? 'Saved. It is never shown here; paste a new key to replace it.'
+              : 'From Sensibo Web → Profile → API Keys.'}
+            type="password"
+            autoComplete="new-password"
+            mono
+            value={sensiboApiKey}
+            onChange={(e) => setSensiboApiKey(e.target.value)}
+            placeholder={hasSensiboKey ? 'Saved (hidden)' : 'paste Sensibo API key'}
+          />
+        ) : <ReadOnly label="API key" value={hasSensiboKey ? 'Saved' : 'Not set'} />}
+      </Group>
 
-      {/* ============================================================
-          2. LG ThinQ credentials
-      ============================================================ */}
-      <section className="space-y-3">
-        <h4 className="text-xs font-bold text-un1t-text uppercase tracking-wider">LG ThinQ credentials</h4>
-        <p className="text-[11px] text-un1t-muted">
-          Generate a PAT at <a href="https://connect-pat.lgthinq.com/" target="_blank" rel="noopener noreferrer" className="text-un1t-text underline">connect-pat.lgthinq.com</a> scoped to Air Conditioner status + control. The client id is generated when you first save a PAT.
-        </p>
-        <Field label="Personal Access Token (PAT)" hint={hasThinqPat ? 'Saved. It is never shown here; paste a new PAT to replace it.' : undefined}>
-          {canManage ? (
-            <input
+      <Group
+        title="LG ThinQ credentials"
+        hint={(
+          <>
+            Generate a PAT at <a href="https://connect-pat.lgthinq.com/" target="_blank" rel="noopener noreferrer" className={TEXT_LINK}>connect-pat.lgthinq.com</a> scoped to Air Conditioner status + control. The client id is generated when you first save a PAT.
+          </>
+        )}
+      >
+        {canManage ? (
+          <>
+            <Box
+              label="Personal Access Token (PAT)"
+              aria-label="LG ThinQ PAT"
+              hint={hasThinqPat ? 'Saved. It is never shown here; paste a new PAT to replace it.' : undefined}
               type="password"
               autoComplete="new-password"
-              aria-label="LG ThinQ PAT"
+              mono
               value={thinqPat}
               onChange={(e) => setThinqPat(e.target.value)}
-              className={inputClass}
               placeholder={hasThinqPat ? 'Saved (hidden)' : 'paste LG ThinQ PAT'}
             />
-          ) : (
-            <div className="text-sm text-un1t-text">{hasThinqPat ? 'Saved' : 'Not set'}</div>
-          )}
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Client ID" hint="uuid4, generated on the first PAT save.">
-            {canManage ? (
-              <input
-                type="text"
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Box
+                label="Client ID"
                 aria-label="ThinQ client ID"
+                hint="A long code, made for you on the first PAT save."
+                mono
                 value={thinqClientId}
                 onChange={(e) => setThinqClientId(e.target.value)}
-                className={inputClass}
                 placeholder="generated on save"
               />
-            ) : (
-              <div className="text-sm font-mono text-un1t-text">{thinqClientId || 'Not set'}</div>
-            )}
-          </Field>
-          <Field label="Country code" hint="Two-letter ISO. Defaults to IE.">
-            {canManage ? (
-              <input
-                type="text"
+              <Box
+                label="Country code"
                 aria-label="ThinQ country code"
+                hint="Two-letter ISO. Defaults to IE."
+                mono
                 value={thinqCountryCode}
                 onChange={(e) => setThinqCountryCode(e.target.value.toUpperCase())}
                 maxLength={2}
-                className="w-24 bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm font-mono uppercase text-un1t-text"
+                boxClassName="uppercase !w-24"
               />
-            ) : (
-              <div className="text-sm font-mono text-un1t-text">{thinqCountryCode}</div>
-            )}
-          </Field>
-        </div>
-      </section>
-
-      {/* ============================================================
-          Save credentials (master only)
-      ============================================================ */}
-      {credsError && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2 flex items-start gap-2">
-          <AlertCircle size={12} className="mt-0.5" /> {credsError}
-        </div>
-      )}
-      {credsSavedAt && !credsError && (
-        <div className="bg-green-500/10 border border-green-500/30 text-green-700 text-xs rounded-md p-2 inline-flex items-center gap-2">
-          <Check size={12} /> Credentials saved at {credsSavedAt.toLocaleTimeString()}
-        </div>
-      )}
-      {canManage && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={saveCreds}
-            disabled={savingCreds}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-un1t-text text-un1t-bg text-sm font-semibold hover:bg-un1t-accent disabled:opacity-50"
-          >
-            {savingCreds
-              ? <><Loader2 size={12} className="animate-spin" /> Saving…</>
-              : <><Save size={12} /> Save credentials</>
-            }
-          </button>
-        </div>
-      )}
-
-      {/* ============================================================
-          3. Devices table
-      ============================================================ */}
-      <section className="space-y-3 pt-4 border-t border-un1t-border/40">
-        <div className="flex items-center justify-between">
-          <h4 className="text-xs font-bold text-un1t-text uppercase tracking-wider">Devices</h4>
-          {canManage && devices !== null && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => startDiscovery('sensibo')}
-                disabled={!sensiboReady || discoveryLoading}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-un1t-border text-xs text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
-                title={!sensiboReady ? 'Save or paste a Sensibo API key first' : ''}
-              >
-                <Plus size={11} /> Add Sensibo
-              </button>
-              <button
-                type="button"
-                onClick={() => startDiscovery('thinq')}
-                disabled={!thinqReady || discoveryLoading}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-un1t-border text-xs text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
-                title={!thinqReady ? 'Save a ThinQ PAT first (a client id is generated then)' : ''}
-              >
-                <Plus size={11} /> Add LG ThinQ
-              </button>
             </div>
-          )}
-        </div>
-
-        {canManage && devices !== null && unsavedSecret && (
-          <p className="text-[11px] text-un1t-muted">Save the key first, then add units.</p>
+          </>
+        ) : (
+          <>
+            <ReadOnly label="Personal Access Token (PAT)" value={hasThinqPat ? 'Saved' : 'Not set'} />
+            <ReadOnly label="Client ID" value={thinqClientId || 'Not set'} />
+            <ReadOnly label="Country code" value={thinqCountryCode} />
+          </>
         )}
+      </Group>
 
-        {/* Add-device discovery panel (never over an unread device list) */}
+      <ErrorNote>{credsError}</ErrorNote>
+      {canManage && (
+        <SaveRow
+          onSave={saveCreds}
+          saving={savingCreds}
+          label="Save credentials"
+          saved={credsSavedAt && !credsError && <SavedNote>Credentials saved at {credsSavedAt.toLocaleTimeString()}</SavedNote>}
+        />
+      )}
+
+      <Group
+        title="Devices"
+        action={canManage && devices !== null && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={Plus}
+              className={TOUCH}
+              onClick={() => startDiscovery('sensibo')}
+              disabled={!sensiboReady || discoveryLoading}
+              title={!sensiboReady ? 'Save or paste a Sensibo API key first' : ''}
+            >
+              Add Sensibo
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={Plus}
+              className={TOUCH}
+              onClick={() => startDiscovery('thinq')}
+              disabled={!thinqReady || discoveryLoading}
+              title={!thinqReady ? 'Save a ThinQ PAT first (a client id is generated then)' : ''}
+            >
+              Add LG ThinQ
+            </Button>
+          </div>
+        )}
+      >
+        {canManage && devices !== null && unsavedSecret && (
+          <p className={HINT}>Save the key first, then add units.</p>
+        )}
+        <ErrorNote>{deviceError}</ErrorNote>
+
+        {/* What the vendor found (never over an unread device list) */}
         {adding && devices !== null && (
-          <div className="bg-un1t-bg/60 border border-un1t-border rounded-md p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-un1t-text">
+          <div className="space-y-2 rounded-lg bg-un1t-control p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-un1t-text">
                 Discover {adding === 'sensibo' ? 'Sensibo pods' : 'LG ThinQ devices'}
               </span>
-              <button
-                type="button"
-                onClick={() => { setAdding(null); setDiscoveryResults(null); setDiscoveryError(null) }}
-                className="text-un1t-subtle hover:text-un1t-text"
+              <Button
+                variant="ghost"
+                size="icon"
+                icon={X}
                 aria-label="Close"
-              >
-                <X size={14} />
-              </button>
+                className="max-md:h-11 max-md:w-11"
+                onClick={() => { setAdding(null); setDiscoveryResults(null); setDiscoveryError(null) }}
+              />
             </div>
-            {discoveryLoading && (
-              <div className="text-xs text-un1t-subtle inline-flex items-center gap-2">
-                <Loader2 size={12} className="animate-spin" /> Asking the vendor…
-              </div>
-            )}
-            {discoveryError && (
-              <div className="text-xs text-red-700 bg-red-500/10 border border-red-500/30 rounded p-2 inline-flex items-start gap-2">
-                <AlertCircle size={11} className="mt-0.5" /> {discoveryError}
-              </div>
-            )}
+            {discoveryLoading && <p role="status" className={HINT}>Asking the vendor…</p>}
+            <ErrorNote>{discoveryError}</ErrorNote>
             {discoveryResults && discoveryResults.length === 0 && (
-              <div className="text-xs text-un1t-subtle">No devices returned by the vendor.</div>
+              <p className={HINT}>No devices returned by the vendor.</p>
             )}
             {discoveryResults && discoveryResults.length > 0 && (
-              <div className="space-y-1">
+              <ul className="divide-y divide-un1t-border">
                 {discoveryResults.map((r) => {
                   const pdid = adding === 'sensibo' ? r.id : r.device_id
                   const defaultLabel = adding === 'sensibo'
                     ? (r.room_name || r.product_model || pdid)
                     : (r.alias || r.model || pdid)
                   return (
-                    <button
-                      key={pdid}
-                      type="button"
-                      onClick={() => {
-                        const name = prompt(`CRM label for this device?`, defaultLabel)
-                        if (name && name.trim()) addDevice(adding, pdid, name.trim())
-                      }}
-                      className="w-full text-left bg-un1t-bg border border-un1t-border rounded p-2 hover:border-un1t-muted"
-                    >
-                      <div className="text-sm text-un1t-text">{defaultLabel}</div>
-                      <div className="text-[11px] text-un1t-muted font-mono">{pdid}</div>
-                    </button>
+                    <li key={pdid}>
+                      <button
+                        type="button"
+                        onClick={() => setNaming({ id: pdid, label: defaultLabel })}
+                        className="min-h-[44px] w-full rounded-lg px-2 py-2 text-left hover:bg-un1t-control-hover"
+                      >
+                        <span className="block text-sm font-medium text-un1t-text">{defaultLabel}</span>
+                        <span className="block break-all font-mono text-xs text-un1t-subtle">{pdid}</span>
+                      </button>
+                    </li>
                   )
                 })}
-              </div>
+              </ul>
             )}
           </div>
         )}
 
-        {/* Devices list */}
-        {devicesLoading && devices === null && (
-          <div className="text-xs text-un1t-subtle inline-flex items-center gap-2">
-            <Loader2 size={12} className="animate-spin" /> Loading…
-          </div>
-        )}
+        {devicesLoading && devices === null && <Loading inline />}
         {!devicesLoading && devices === null && (
           <ReadFailedNote what="this studio's AC devices" onRetry={() => loadDevices({ silent: true })} />
         )}
         {devices !== null && devices.length === 0 && (
-          <div className="text-xs text-un1t-subtle">
+          <p className={HINT}>
             No devices configured.{canManage ? ' Add one above after saving credentials.' : ''}
-          </div>
+          </p>
         )}
         {devices !== null && devices.length > 0 && (
-          <div className="space-y-2">
+          <ul className="divide-y divide-un1t-border border-y border-un1t-border">
             {devices.map((d) => (
               <DeviceRow
                 key={d.id}
                 device={d}
                 readOnly={!canManage}
-                onPatch={(patch) => patchDevice(d.id, patch)}
+                onPatch={(patch, verb) => patchDevice(d.id, patch, verb)}
                 onDisable={() => disableDevice(d.id, d.label)}
               />
             ))}
-          </div>
+          </ul>
         )}
-      </section>
+      </Group>
+
+      {naming && (
+        <AcDeviceNameDialog
+          defaultName={naming.label}
+          onClose={() => setNaming(null)}
+          onAdd={(name) => { setNaming(null); addDevice(adding, naming.id, name) }}
+        />
+      )}
+      {askDialog}
     </div>
+  )
+}
+
+function ReadOnly({ label, value }) {
+  return (
+    <p className="text-sm">
+      <span className="block text-un1t-subtle">{label}</span>
+      <span className="break-words font-medium text-un1t-text">{value}</span>
+    </p>
   )
 }
 
@@ -448,6 +425,8 @@ export default function AcDevicesIntegrationTab({ location, canEdit, canManage =
 
 function DeviceRow({ device, readOnly = false, onPatch, onDisable }) {
   const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
   const [label, setLabel] = useState(device.label)
   const [deviceGroup, setDeviceGroup] = useState(device.device_group || '')
   const [mode, setMode] = useState(device.default_mode || 'cool')
@@ -462,6 +441,7 @@ function DeviceRow({ device, readOnly = false, onPatch, onDisable }) {
   )
 
   function reset() {
+    setError(null)
     setLabel(device.label)
     setDeviceGroup(device.device_group || '')
     setMode(device.default_mode || 'cool')
@@ -471,8 +451,17 @@ function DeviceRow({ device, readOnly = false, onPatch, onDisable }) {
     setExternalOff(device.external_auto_off_minutes == null ? '' : String(device.external_auto_off_minutes))
   }
 
+  // The editor closes only once the change is saved, so nothing typed is lost.
+  async function run(change) {
+    setBusy(true); setError(null)
+    const problem = await change()
+    setBusy(false)
+    setError(problem || null)
+    return !problem
+  }
+
   async function save() {
-    await onPatch({
+    const saved = await run(() => onPatch({
       label: label.trim() || device.label,
       // Send empty string and let the server normalise to null. The
       // PATCH handler treats null as "clear the group".
@@ -484,163 +473,94 @@ function DeviceRow({ device, readOnly = false, onPatch, onDisable }) {
       // Send the raw value. The PATCH handler coerces '' / null to
       // null (disable rule), positive int to int.
       external_auto_off_minutes: externalOff === '' ? null : Number(externalOff),
-    })
-    setEditing(false)
+    }))
+    if (saved) setEditing(false)
   }
 
+  const icon = 'max-md:h-11 max-md:w-11'
   return (
-    <div className="bg-un1t-bg/40 border border-un1t-border rounded-md p-3">
-      <div className="flex items-center justify-between gap-3 mb-1">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-semibold text-un1t-text truncate">{device.label}</span>
-            <span className="text-[10px] uppercase tracking-wider text-un1t-muted font-mono">
-              {device.provider === 'thinq' ? 'LG ThinQ' : 'Sensibo'}
-            </span>
-            {device.device_group && (
-              <span className="text-[10px] uppercase tracking-wider text-blue-700 bg-blue-500/15 px-1.5 py-0.5 rounded">
-                {device.device_group}
-              </span>
-            )}
-            {!device.enabled && (
-              <span className="text-[10px] uppercase tracking-wider text-red-400">disabled</span>
-            )}
+    <li className="py-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="break-words font-semibold text-un1t-text">{device.label}</span>
+            <Tag>{device.provider === 'thinq' ? 'LG ThinQ' : 'Sensibo'}</Tag>
+            {device.device_group && <Tag tone="plum">{device.device_group}</Tag>}
+            {!device.enabled && <Tag tone="rose">Disabled</Tag>}
           </div>
-          <div className="text-[11px] text-un1t-subtle mt-0.5">
+          <p className="mt-1 text-un1t-subtle">
             Default: {device.default_mode} · {device.default_temp_c}°C · fan {device.default_fan} · {device.session_minutes} min
-          </div>
-          <div className="text-[11px] text-un1t-subtle mt-0.5">
+          </p>
+          <p className="text-un1t-subtle">
             External auto-off:{' '}
-            {device.external_auto_off_minutes == null
-              ? <span className="text-un1t-muted">off</span>
-              : <span className="text-blue-300">{device.external_auto_off_minutes} min</span>}
-          </div>
+            {device.external_auto_off_minutes == null ? 'off' : `${device.external_auto_off_minutes} min`}
+          </p>
         </div>
         {!readOnly && (
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
+          <div className="flex shrink-0 items-center">
+            <Button
+              variant="ghost"
+              size="icon"
+              icon={editing ? X : Pencil}
+              className={icon}
+              disabled={busy}
               onClick={() => { reset(); setEditing(!editing) }}
-              className="text-un1t-subtle hover:text-un1t-text"
               aria-label={editing ? 'Cancel edit' : 'Edit device'}
-            >
-              {editing ? <X size={14} /> : <Edit3 size={14} />}
-            </button>
+            />
             {device.enabled ? (
-              <button
-                type="button"
-                onClick={onDisable}
-                className="text-red-300 hover:text-red-200"
-                aria-label="Disable device"
-                title="Disable"
-              >
-                <PowerOff size={14} />
-              </button>
+              <Button variant="ghost" size="icon" icon={PowerOff} className={icon} disabled={busy} onClick={() => run(onDisable)} aria-label="Disable device" title="Disable" />
             ) : (
-              <button
-                type="button"
-                onClick={() => onPatch({ enabled: true })}
-                className="text-green-300 hover:text-green-200"
-                aria-label="Re-enable device"
-                title="Re-enable"
-              >
-                <Power size={14} />
-              </button>
+              <Button variant="ghost" size="icon" icon={Power} className={icon} disabled={busy} onClick={() => run(() => onPatch({ enabled: true }))} aria-label="Re-enable device" title="Re-enable" />
             )}
           </div>
         )}
       </div>
+      {!editing && <ErrorNote className="mt-2">{error}</ErrorNote>}
 
       {editing && !readOnly && (
-        <div className="mt-3 pt-3 border-t border-un1t-border/40 space-y-2">
-          <Field label="Label">
-            <input
-              type="text"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-            />
-          </Field>
-          <Field
+        <div className="mt-3 space-y-3 border-t border-un1t-border pt-3">
+          <Box label="Label" value={label} onChange={(e) => setLabel(e.target.value)} />
+          <Box
             label="Group"
-            hint="Devices with the same group render together on the control panel (e.g. 'Gym Floor', 'Bathrooms'). Leave blank to show under 'Other'."
-          >
-            <input
-              type="text"
-              value={deviceGroup}
-              onChange={(e) => setDeviceGroup(e.target.value)}
-              placeholder="e.g. Bathrooms"
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-            />
-          </Field>
-          <div className="grid grid-cols-4 gap-2">
-            <Field label="Mode">
-              <select value={mode} onChange={(e) => setMode(e.target.value)}
-                className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-2 text-sm text-un1t-text">
-                <option value="cool">Cool</option>
-                <option value="heat">Heat</option>
-                <option value="auto">Auto</option>
-                <option value="fan">Fan</option>
-                <option value="dry">Dry</option>
-              </select>
-            </Field>
-            <Field label="Temp °C">
-              <input type="number" min={16} max={30} value={tempC}
-                onChange={(e) => setTempC(e.target.value)}
-                className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-2 text-sm text-un1t-text" />
-            </Field>
-            <Field label="Fan">
-              <select value={fan} onChange={(e) => setFan(e.target.value)}
-                className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-2 text-sm text-un1t-text">
-                <option value="auto">Auto</option>
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-              </select>
-            </Field>
-            <Field label="Session (min)">
-              <input type="number" min={5} max={720} value={sessionMinutes}
-                onChange={(e) => setSessionMinutes(e.target.value)}
-                className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-2 text-sm text-un1t-text" />
-            </Field>
+            hint="Devices with the same group show together on the control panel (e.g. 'Gym Floor', 'Bathrooms'). Leave blank to show under 'Other'."
+            value={deviceGroup}
+            onChange={(e) => setDeviceGroup(e.target.value)}
+            placeholder="e.g. Bathrooms"
+          />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Box as="select" label="Mode" value={mode} onChange={(e) => setMode(e.target.value)}>
+              <option value="cool">Cool</option>
+              <option value="heat">Heat</option>
+              <option value="auto">Auto</option>
+              <option value="fan">Fan</option>
+              <option value="dry">Dry</option>
+            </Box>
+            <Box label="Temp °C" type="number" min={16} max={30} value={tempC} onChange={(e) => setTempC(e.target.value)} />
+            <Box as="select" label="Fan" value={fan} onChange={(e) => setFan(e.target.value)}>
+              <option value="auto">Auto</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </Box>
+            <Box label="Session (min)" type="number" min={5} max={720} value={sessionMinutes} onChange={(e) => setSessionMinutes(e.target.value)} />
           </div>
-          <Field
+          <Box
             label="External auto-off (min)"
-            hint="Cap how long this unit may run when started outside the CRM (LG remote, Sensibo app, wall panel). Leave empty to disable the rule for this device."
-          >
-            <input
-              type="number"
-              min={5}
-              max={720}
-              value={externalOff}
-              onChange={(e) => setExternalOff(e.target.value)}
-              placeholder="off"
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-            />
-          </Field>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => { reset(); setEditing(false) }}
-              className="text-xs text-un1t-subtle hover:text-un1t-text px-3 py-1.5">
-              Cancel
-            </button>
-            <button type="button" onClick={save}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-un1t-text text-un1t-bg text-xs font-semibold hover:bg-un1t-accent">
-              <Save size={11} /> Save
-            </button>
+            hint="How long this unit may run when started outside the CRM (LG remote, Sensibo app, wall panel). Leave empty to switch the rule off for this device."
+            type="number"
+            min={5}
+            max={720}
+            value={externalOff}
+            onChange={(e) => setExternalOff(e.target.value)}
+            placeholder="off"
+          />
+          <ErrorNote>{error}</ErrorNote>
+          <div className="flex flex-wrap gap-2">
+            <Button loading={busy} onClick={save} className={TOUCH}>Save</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => { reset(); setEditing(false) }} className={TOUCH}>Cancel</Button>
           </div>
         </div>
       )}
-    </div>
+    </li>
   )
 }
-
-function Field({ label, hint, children }) {
-  return (
-    <div className="flex-1">
-      <label className="block text-xs text-un1t-subtle mb-1">{label}</label>
-      {children}
-      {hint && <p className="text-[11px] text-un1t-muted mt-1">{hint}</p>}
-    </div>
-  )
-}
-

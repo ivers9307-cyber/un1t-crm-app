@@ -90,7 +90,7 @@ describe('AgentRunHistory', () => {
     await waitFor(() => expect(screen.getByText('Failed')).toBeTruthy())
     const code = screen.getByText('timed_out')
     expect(code.className).toMatch(/\bfont-mono\b/)
-    expect(code.className).toMatch(/\btext-un1t-muted\b/)
+    expect(code.className).toMatch(/\btext-un1t-subtle\b/)
   })
 
   it('a run that did not fail never shows an error code', async () => {

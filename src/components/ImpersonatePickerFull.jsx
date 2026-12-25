@@ -5,15 +5,12 @@
 // field that's saved on the audit row.
 
 import { useState, useMemo } from 'react'
-import { Search, Crown, ShieldCheck } from 'lucide-react'
+import { Search } from 'lucide-react'
+import { Button, Field, Tag } from '@/components/ui'
+import { chipClasses, INPUT } from './field-classes'
+import NoteStrip from './NoteStrip'
 
-const ROLE_BADGES = {
-  master: { label: 'Master', cls: 'bg-amber-500/30 text-amber-300', icon: Crown },
-  owner: { label: 'Owner', cls: 'bg-purple-500/20 text-purple-700', icon: ShieldCheck },
-  manager: { label: 'Manager', cls: 'bg-blue-500/20 text-blue-700' },
-  head_coach: { label: 'Head Coach', cls: 'bg-emerald-500/20 text-emerald-700' },
-  staff: { label: 'Staff', cls: 'bg-gray-500/20 text-gray-700' },
-}
+const ROLE_LABELS = { master: 'Master', owner: 'Owner', manager: 'Manager', head_coach: 'Head Coach', staff: 'Staff' }
 
 const ROLE_FILTERS = [
   { key: 'all', label: 'All' },
@@ -69,80 +66,78 @@ export default function ImpersonatePickerFull({ users }) {
 
   return (
     <div>
-      <div className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-4 space-y-3">
-        <div className="flex items-center gap-2 bg-un1t-bg border border-un1t-border rounded-md px-3 py-2">
-          <Search size={14} className="text-un1t-subtle" />
+      <div className="mb-5 space-y-4">
+        <div className="relative">
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-un1t-subtle" aria-hidden="true" />
           <input
+            type="text"
             value={filter}
             onChange={e => setFilter(e.target.value)}
+            aria-label="Search people"
             placeholder="Search name / email / location…"
-            className="flex-1 bg-transparent text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none"
+            className={`w-full !pl-9 ${INPUT}`}
           />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-un1t-subtle mr-1">Role:</span>
-          {ROLE_FILTERS.map(r => (
-            <button
-              key={r.key}
-              onClick={() => setRoleFilter(r.key)}
-              className={`text-xs px-2 py-1 rounded-md ${roleFilter === r.key ? 'bg-un1t-text text-un1t-bg' : 'bg-un1t-border/40 text-un1t-subtle hover:bg-un1t-border'}`}
-            >
-              {r.label}
-            </button>
-          ))}
-          <label className="ml-auto inline-flex items-center gap-2 text-xs text-un1t-subtle cursor-pointer">
-            <input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} />
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <div role="group" aria-label="Role" className="flex flex-wrap gap-2">
+            {ROLE_FILTERS.map(r => (
+              <button
+                key={r.key}
+                type="button"
+                aria-pressed={roleFilter === r.key}
+                onClick={() => setRoleFilter(r.key)}
+                className={chipClasses(roleFilter === r.key)}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-un1t-text md:min-h-[34px]">
+            <input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} className="h-5 w-5 accent-un1t-accent" />
             Show inactive
           </label>
         </div>
-        <div>
-          <label className="block text-xs text-un1t-subtle mb-1">Reason (optional, saved to audit log)</label>
-          <input
-            value={reason}
-            onChange={e => setReason(e.target.value)}
-            placeholder="e.g. Investigating Sarah&rsquo;s schedule access bug"
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-subtle"
-          />
-        </div>
-        {error && (
-          <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2">{error}</div>
-        )}
+        <Field id="view-as-reason" label="Reason (optional, saved to audit log)">
+          {(p) => (
+            <input
+              {...p}
+              type="text"
+              value={reason}
+              onChange={e => setReason(e.target.value)}
+              placeholder="e.g. Investigating Sarah&rsquo;s schedule access bug"
+              className={`w-full ${INPUT}`}
+            />
+          )}
+        </Field>
+        {error && <NoteStrip>{error}</NoteStrip>}
       </div>
 
       {filtered.length === 0 ? (
-        <p className="text-sm text-un1t-subtle">No users match.</p>
+        <p className="border-y border-un1t-border py-8 text-center text-sm text-un1t-subtle">No users match.</p>
       ) : (
-        <div className="bg-un1t-surface border border-un1t-border rounded-2xl overflow-hidden divide-y divide-un1t-border">
-          {filtered.map(u => {
-            const badge = ROLE_BADGES[u.role] || { label: u.role, cls: 'bg-gray-500/20 text-gray-700' }
-            const BadgeIcon = badge.icon
-            return (
-              <div key={u.id} className="flex items-center gap-3 p-3 hover:bg-un1t-border/20">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-un1t-text truncate">{u.full_name}</span>
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded ${badge.cls} inline-flex items-center gap-1`}>
-                      {BadgeIcon && <BadgeIcon size={9} />}
-                      {badge.label}
-                    </span>
-                    {!u.active && <span className="text-[10px] text-un1t-muted">inactive</span>}
-                  </div>
-                  <div className="text-xs text-un1t-subtle truncate">
-                    {u.email}
-                    {u.locations?.length > 0 && <> · {u.locations.join(', ')}</>}
-                  </div>
-                </div>
-                <button
-                  onClick={() => impersonate(u.id)}
-                  disabled={busyId === u.id}
-                  className="text-xs font-semibold bg-amber-500 text-un1t-bg px-3 py-1.5 rounded-md hover:bg-amber-400 disabled:opacity-50"
-                >
-                  {busyId === u.id ? 'Switching…' : 'View as'}
-                </button>
+        <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+          {filtered.map(u => (
+            <li key={u.id} className="flex items-center gap-3 py-3">
+              <div className="min-w-0 flex-1 text-sm">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="break-words font-medium text-un1t-text green:text-[15px]">{u.full_name}</span>
+                  <Tag>{ROLE_LABELS[u.role] || u.role}</Tag>
+                  {!u.active && <Tag tone="rose">Inactive</Tag>}
+                </p>
+                <p className="mt-0.5 break-words text-un1t-subtle">
+                  {u.email}
+                  {u.locations?.length > 0 && <> · {u.locations.join(', ')}</>}
+                </p>
               </div>
-            )
-          })}
-        </div>
+              <Button
+                size="sm" variant="secondary" className="shrink-0 max-md:min-h-[44px]"
+                loading={busyId === u.id} aria-label={`View as ${u.full_name}`} onClick={() => impersonate(u.id)}
+              >
+                {busyId === u.id ? 'Switching…' : 'View as'}
+              </Button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   )

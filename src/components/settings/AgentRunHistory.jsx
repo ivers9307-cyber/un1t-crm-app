@@ -15,6 +15,8 @@
 
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
+import { Button } from '@/components/ui'
+import { ErrorNote, FULL, HINT, SavedNote, TOUCH } from './integrations/parts'
 
 /** How a run's status reads, on the job row and in the history. */
 export const RUN_STATUS_LABELS = Object.freeze({
@@ -41,6 +43,7 @@ export function runOutcomeLabel(run) {
 }
 
 const REQUEST_FAILED = 'Could not reach the server just now.'
+const NOT_KNOWN = 'No answer came back, so it is not known whether this went through. Reload the page to check before trying again.'
 
 /**
  * One request to the org-agents routes. Never throws: `{ ok, data, error }`.
@@ -58,7 +61,8 @@ export async function callAgentApi(method, path, body, fallback = REQUEST_FAILED
     if (!res.ok || !json?.success) return { ok: false, error: json?.error || fallback }
     return { ok: true, data: json.data }
   } catch {
-    return { ok: false, error: fallback }
+    // A read that got no answer just did not load; a change may have gone through.
+    return { ok: false, error: method === 'GET' ? fallback : NOT_KNOWN }
   }
 }
 
@@ -75,11 +79,9 @@ export function formatCost(cents) {
   return `€${((Number.isFinite(n) ? n : 0) / 100).toFixed(2)}`
 }
 
-export const ErrorLine = ({ children }) => (children
-  ? <p role="alert" className="text-xs text-red-700 bg-red-500/10 rounded px-2 py-1">{children}</p>
-  : null)
+export const ErrorLine = ErrorNote
 
-const cell = 'px-2 py-1.5 align-top'
+const cell = 'py-2 pr-3 align-top'
 
 /** One stored brief, sent again to one person on the job's list. */
 function SendAgain({ agentId, jobId, runId, people }) {
@@ -89,7 +91,7 @@ function SendAgain({ agentId, jobId, runId, people }) {
   const [error, setError] = useState(null)
   const selectId = `brief-send-again-${runId}`
 
-  if (people.length === 0) return <p className="text-un1t-subtle">Nobody on this job&apos;s list can be sent the brief.</p>
+  if (people.length === 0) return <p className={HINT}>Nobody on this job&apos;s list can be sent the brief.</p>
 
   const send = async () => {
     setBusy(true)
@@ -105,27 +107,22 @@ function SendAgain({ agentId, jobId, runId, people }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
-        <label htmlFor={selectId} className="text-un1t-muted">Send this brief again to</label>
+        <label htmlFor={selectId} className={HINT}>Send this brief again to</label>
         <select
           id={selectId}
           value={picked}
           onChange={(event) => { setPicked(event.target.value); setNote(null); setError(null) }}
-          className="rounded border border-un1t-border bg-white px-2 py-1 text-xs text-un1t-text"
+          className={`${FULL} max-w-[220px]`}
         >
           <option value="">Choose a person</option>
           {people.map((person) => <option key={person.id} value={person.id}>{person.full_name || 'Unnamed person'}</option>)}
         </select>
-        <button
-          type="button"
-          disabled={!picked || busy}
-          onClick={send}
-          className="rounded border border-un1t-border px-2 py-1 font-medium text-un1t-text hover:bg-un1t-surface disabled:opacity-50"
-        >
+        <Button variant="secondary" size="sm" className={TOUCH} loading={busy} disabled={!picked} onClick={send}>
           {busy ? 'Sending' : 'Send again'}
-        </button>
+        </Button>
       </div>
-      <p className="text-un1t-subtle">Only that person is emailed. The brief is the one already written.</p>
-      {note && <p role="status" className="text-emerald-700">{note}</p>}
+      <p className={HINT}>Only that person is emailed. The brief is the one already written.</p>
+      {note && <SavedNote>{note}</SavedNote>}
       <ErrorLine>{error}</ErrorLine>
     </div>
   )
@@ -165,13 +162,13 @@ export default function AgentRunHistory({ agentId, jobId, recipients = [] }) {
   }, [agentId, jobId])
 
   if (error) return <ErrorLine>{error}</ErrorLine>
-  if (runs === null) return <p className="text-xs text-un1t-subtle">Loading the history.</p>
-  if (runs.length === 0) return <p className="text-xs text-un1t-subtle">No runs yet.</p>
+  if (runs === null) return <p className={HINT}>Loading the history.</p>
+  if (runs.length === 0) return <p className={HINT}>No runs yet.</p>
 
   return (
-    <div className="overflow-x-auto rounded-md border border-un1t-border bg-white">
-      <table className="w-full text-left text-xs text-un1t-text">
-        <thead className="text-un1t-muted">
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[440px] text-left text-sm text-un1t-text">
+        <thead className="text-un1t-subtle">
           <tr className="border-b border-un1t-border">
             <th scope="col" className={`${cell} font-medium`}>When</th>
             <th scope="col" className={`${cell} font-medium`}>Outcome</th>
@@ -190,16 +187,16 @@ export default function AgentRunHistory({ agentId, jobId, recipients = [] }) {
                     type="button"
                     aria-expanded={open}
                     onClick={() => setOpenId(open ? null : run.id)}
-                    className="inline-flex items-center gap-1 text-left hover:underline"
+                    className="inline-flex items-center gap-1 text-left underline-offset-4 hover:underline max-md:min-h-[44px]"
                   >
-                    <Chevron className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <Chevron className="h-4 w-4 shrink-0" aria-hidden="true" />
                     {formatWhen(run.started_at)}
                   </button>
                 </td>
                 <td className={cell}>
                   <span>{runOutcomeLabel(run)}</span>
                   {run.status === 'failed' && run.error_code && (
-                    <span className="ml-1.5 font-mono text-[11px] text-un1t-muted">{run.error_code}</span>
+                    <span className="ml-1.5 font-mono text-xs text-un1t-subtle">{run.error_code}</span>
                   )}
                 </td>
                 <td className={cell}>{formatCost(run.cost_cents)}</td>
@@ -207,9 +204,9 @@ export default function AgentRunHistory({ agentId, jobId, recipients = [] }) {
               </tr>
               {open && (
                 <tr>
-                  <td colSpan={4} className="px-2 pb-2 pl-6">
+                  <td colSpan={4} className="pb-3 pl-5">
                     {run.calls?.length > 0 ? (
-                      <ul className="flex flex-col gap-0.5 text-un1t-muted">
+                      <ul className="flex flex-col gap-0.5 text-un1t-subtle">
                         {run.calls.map((call, index) => (
                           <li key={index}>{`${call.tool} · ${call.ok ? 'Worked' : (call.error_code || 'Failed')} · ${call.duration_ms ?? 0} ms`}</li>
                         ))}

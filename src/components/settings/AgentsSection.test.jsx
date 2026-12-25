@@ -94,12 +94,12 @@ describe('AgentsSection', () => {
     expect(screen.getByLabelText('Name')).toBeTruthy()
   })
 
-  it('a failed request with no readable answer shows a plain sentence', async () => {
+  it('a save that got no answer says it is not known whether it saved', async () => {
     fetchMock.mockRejectedValueOnce(new Error('offline'))
     render(<AgentsSection organizationId={ORG} agents={[]} studios={STUDIOS} />)
     fireEvent.click(screen.getByRole('button', { name: 'Add agent' }))
     fireEvent.click(screen.getByRole('button', { name: 'Create agent' }))
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Could not save the agent just now.'))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('No answer came back, so it is not known whether this was saved. Reload the page to check.'))
   })
 
   it('switches an agent off with a PATCH and shows the saved state', async () => {

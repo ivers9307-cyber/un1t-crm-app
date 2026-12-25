@@ -17,7 +17,7 @@
 import { useState } from 'react'
 import { buttonClasses } from '@/components/ui'
 
-const retryClass = buttonClasses({ variant: 'secondary', size: 'sm' })
+const retryClass = buttonClasses({ variant: 'secondary', size: 'sm', className: 'max-md:h-11' })
 
 export default function ReadFailedNote({ what, onRetry, href }) {
   const [pending, setPending] = useState(false)
@@ -35,7 +35,7 @@ export default function ReadFailedNote({ what, onRetry, href }) {
 
   return (
     <div className="space-y-2">
-      <p className="text-xs text-amber-700 bg-amber-500/10 rounded px-2 py-1.5">
+      <p className="rounded-lg bg-tone-apricot p-3 text-sm text-tone-apricot-ink">
         {`Could not load ${what} just now, so nothing is shown and nothing can be changed here until it loads.`}
       </p>
       <span className="inline-flex flex-wrap items-center gap-2">
@@ -50,7 +50,7 @@ export default function ReadFailedNote({ what, onRetry, href }) {
             changes. A live region created together with its text is not
             reliably announced. The text clears while a retry is pending, so a
             second failure is announced again. */}
-        <span role="status" aria-live="polite" className="text-xs text-amber-700">
+        <span role="status" aria-live="polite" className="text-sm text-tone-apricot-ink">
           {!pending && tried ? 'Still could not load. Try again in a minute.' : ''}
         </span>
       </span>
