@@ -128,13 +128,14 @@ describe('the registry is well formed', () => {
 // is exactly how the three copies drifted apart in the first place, and a
 // registry nobody reads guards nothing.
 describe('the editors render the registry rather than their own copy', () => {
-  const EDITORS = ['components/CampaignEditor.jsx', 'components/TemplateEditor.jsx']
+  // CampaignEditor's reference panel lives in its Settings tab.
+  const EDITORS = ['components/campaign-editor/SettingsTab.jsx', 'components/TemplateEditor.jsx']
 
   it.each(EDITORS)('%s imports from lib/merge-tags', (rel) => {
     expect(read(rel)).toMatch(/from ['"]@\/lib\/merge-tags['"]/)
   })
 
-  it.each(EDITORS)('%s declares no merge-tag list of its own', (rel) => {
+  it.each([...EDITORS, 'components/CampaignEditor.jsx'])('%s declares no merge-tag list of its own', (rel) => {
     const source = read(rel)
     // An Unlayer entry (`value: '{{x}}'`) or a reference-panel pair
     // (`['{{x}}', '…']`) written by hand.

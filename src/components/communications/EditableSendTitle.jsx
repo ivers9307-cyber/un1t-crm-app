@@ -25,12 +25,12 @@ export default function EditableSendTitle({
   return (
     // -ml-2 cancels the input's own px-2, so the text starts on the same
     // vertical as the static <h2> the other two channels render.
-    <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full -ml-2">
+    <span className="inline-flex items-center gap-1.5 min-w-0 max-w-[calc(100%+0.5rem)] -ml-2 max-md:-my-2">
       <span className="grid items-center min-w-0 max-w-full">
         <span
           data-testid="editable-send-title-sizer"
           aria-hidden="true"
-          className="col-start-1 row-start-1 invisible whitespace-pre overflow-hidden px-2 min-w-[7rem] max-w-full text-lg font-semibold"
+          className="col-start-1 row-start-1 invisible whitespace-pre overflow-hidden px-2 min-w-[7rem] max-w-full text-xl font-bold"
         >
           {value || placeholder}
         </span>
@@ -42,7 +42,7 @@ export default function EditableSendTitle({
           onChange={(e) => onChange?.(e.target.value)}
           placeholder={placeholder}
           disabled={disabled}
-          className="col-start-1 row-start-1 w-full min-w-0 bg-transparent rounded-md border border-transparent px-2 text-lg font-semibold text-un1t-text placeholder:text-un1t-muted transition-colors hover:border-un1t-border focus:border-un1t-text/30 focus:outline-none disabled:opacity-70 disabled:hover:border-transparent"
+          className="col-start-1 row-start-1 w-full min-w-0 bg-transparent rounded-md border border-transparent px-2 text-xl font-bold text-un1t-text placeholder:text-un1t-muted transition-colors hover:border-un1t-border focus:border-un1t-accent focus:outline-none max-md:min-h-[44px] disabled:opacity-70 disabled:hover:border-transparent"
         />
       </span>
       {/* The affordance is the point: a borderless input reads as a heading

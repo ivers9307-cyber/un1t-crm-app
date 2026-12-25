@@ -13,7 +13,7 @@
 // every client session, so there is no browser path left to guard.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, cleanup, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, cleanup, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 const push = vi.fn()
 const refresh = vi.fn()
@@ -21,6 +21,13 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }))
 vi.mock('./AudienceBuilder', () => ({ default: () => <div data-testid="audience-builder" /> }))
 
 import CampaignEditor from './CampaignEditor.jsx'
+
+// The question on the page, answered by its confirm button (the last one) or,
+// with false, by the first one.
+const reply = async (yes = true) => {
+  const buttons = within(await screen.findByRole('dialog')).getAllByRole('button')
+  fireEvent.click(yes ? buttons.at(-1) : buttons[0])
+}
 
 const BASE = {
   id: 'camp-1',
@@ -43,7 +50,6 @@ const deleteCalls = () => fetch.mock.calls.filter(([url, init]) =>
 beforeEach(() => {
   vi.clearAllMocks()
   deleteAnswer = { status: 200, body: { success: true } }
-  vi.stubGlobal('confirm', vi.fn(() => true))
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     if (init.method === 'DELETE') {
       return { ok: deleteAnswer.status < 400, status: deleteAnswer.status, json: async () => deleteAnswer.body }
@@ -60,6 +66,7 @@ describe('CampaignEditor delete guard', () => {
   it('deletes a draft through the route and lands on the sends list', async () => {
     renderEditor()
     fireEvent.click(screen.getByTitle('Delete this draft'))
+    await reply()
     await waitFor(() => expect(deleteCalls()).toHaveLength(1))
     await waitFor(() => expect(push).toHaveBeenCalledWith('/communications/sent'))
   })
@@ -72,6 +79,7 @@ describe('CampaignEditor delete guard', () => {
     }
     renderEditor({ status: 'scheduled' })
     fireEvent.click(screen.getByTestId('campaign-delete'))
+    await reply()
     await screen.findByText(/cannot be deleted/i)
     expect(push).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.getByTestId('campaign-status-pill').textContent).toMatch(/sent/i))
@@ -81,15 +89,16 @@ describe('CampaignEditor delete guard', () => {
     deleteAnswer = { status: 409, body: { success: false, error: 'This campaign is sending. Cancel the send first, then delete.', data: { status: 'sending' } } }
     renderEditor()
     fireEvent.click(screen.getByTestId('campaign-delete'))
+    await reply()
     await screen.findByText('This campaign is sending. Cancel the send first, then delete.')
     expect(push).not.toHaveBeenCalled()
   })
 
   it('asks first, and deletes nothing when declined', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => false))
     renderEditor()
     fireEvent.click(screen.getByTestId('campaign-delete'))
-    await Promise.resolve()
+    await reply(false)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(deleteCalls()).toHaveLength(0)
   })
 })

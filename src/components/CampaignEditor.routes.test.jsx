@@ -9,7 +9,7 @@
 // route must reach the operator in the editor's error slot.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, cleanup, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, cleanup, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 const push = vi.fn()
 const refresh = vi.fn()
@@ -18,6 +18,13 @@ vi.mock('./AudienceBuilder', () => ({ default: () => <div data-testid="audience-
 vi.mock('./communications/SendQuietHoursNotice', () => ({ default: () => null }))
 
 import CampaignEditor from './CampaignEditor.jsx'
+
+// The question on the page, answered by its confirm button (the last one) or,
+// with false, by the first one.
+const reply = async (yes = true) => {
+  const buttons = within(await screen.findByRole('dialog')).getAllByRole('button')
+  fireEvent.click(yes ? buttons.at(-1) : buttons[0])
+}
 
 const ID = 'c0000000-0000-4000-8000-000000000001'
 const BASE = {
@@ -56,7 +63,6 @@ const writes = () => routeCalls.filter((c) => c.method !== 'GET')
 beforeEach(() => {
   vi.clearAllMocks()
   installFetch()
-  vi.stubGlobal('confirm', vi.fn(() => true))
 })
 afterEach(() => {
   cleanup()
@@ -123,11 +129,12 @@ describe('Save', () => {
 })
 
 describe('Schedule', () => {
-  function scheduleFor(localValue) {
+  async function scheduleFor(localValue) {
     fireEvent.click(screen.getByTitle('Send at a later date and time'))
     fireEvent.change(document.querySelector('input[type="datetime-local"]'), { target: { value: localValue } })
     const tray = screen.getAllByRole('button', { name: /Schedule/ }).find((b) => !b.title)
     fireEvent.click(tray)
+    await reply()
   }
 
   it('saves, then POSTs scheduled_at to the schedule route', async () => {
@@ -135,7 +142,7 @@ describe('Schedule', () => {
       ? { status: 200, body: { success: true, data: { status: 'scheduled', scheduled_at: '2099-01-01T09:00:00.000Z' } } }
       : { status: 200, body: { success: true, data: { id: ID } } })
     renderEditor()
-    scheduleFor('2099-01-01T09:00')
+    await scheduleFor('2099-01-01T09:00')
     await waitFor(() => expect(writes()).toHaveLength(2))
     const [save, schedule] = writes()
     expect(save.method).toBe('PUT')
@@ -147,7 +154,7 @@ describe('Schedule', () => {
   it('does not schedule when the save failed', async () => {
     answer = () => ({ status: 500, body: { success: false, error: 'Could not save' } })
     renderEditor()
-    scheduleFor('2099-01-01T09:00')
+    await scheduleFor('2099-01-01T09:00')
     await screen.findByText('Could not save')
     expect(writes().map((c) => c.url)).toEqual([`/api/communications/campaigns/${ID}`])
   })
@@ -157,7 +164,7 @@ describe('Schedule', () => {
       ? { status: 400, body: { success: false, error: 'This campaign has no email body — nothing was queued. Open it in the editor and add content.' } }
       : { status: 200, body: { success: true, data: { id: ID } } })
     renderEditor()
-    scheduleFor('2099-01-01T09:00')
+    await scheduleFor('2099-01-01T09:00')
     await screen.findByText(/has no email body/)
     expect(screen.getByTestId('campaign-status-pill').textContent).toMatch(/draft/i)
   })
@@ -168,6 +175,7 @@ describe('Stop', () => {
     answer = () => ({ status: 200, body: { success: true, data: { status: 'draft', cancel_requested_at: null } } })
     renderEditor({ status: 'scheduled', scheduled_at: '2099-01-01T09:00:00.000Z' })
     fireEvent.click(screen.getByRole('button', { name: /Unschedule/ }))
+    await reply()
     await waitFor(() => expect(writes()).toEqual([{ method: 'POST', url: `/api/communications/campaigns/${ID}/stop`, body: undefined }]))
     await waitFor(() => expect(screen.getByTestId('campaign-status-pill').textContent).toMatch(/draft/i))
     expect(refresh).toHaveBeenCalled()
@@ -179,6 +187,7 @@ describe('Stop', () => {
       : { status: 200, body: { success: true, data: { status: 'queued', cancel_requested_at: '2099-01-01T00:00:00.000Z' } } })
     renderEditor({ status: 'queued' })
     fireEvent.click(screen.getByRole('button', { name: /^Cancel$/ }))
+    await reply()
     await waitFor(() => expect(writes().map((c) => c.url)).toEqual([`/api/communications/campaigns/${ID}/stop`]))
     await screen.findByText('Cancelling…')
   })
@@ -189,6 +198,7 @@ describe('Stop', () => {
       : { status: 409, body: { success: false, error: "The campaign's status changed; reload.", data: { status: 'queued' } } })
     renderEditor({ status: 'scheduled' })
     fireEvent.click(screen.getByRole('button', { name: /Unschedule/ }))
+    await reply()
     await screen.findByText("The campaign's status changed; reload.")
   })
 })

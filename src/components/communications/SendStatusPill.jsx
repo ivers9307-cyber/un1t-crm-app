@@ -10,17 +10,17 @@
 // moving the markup here must not move that guard's target.
 
 import { sendStatusDisplay } from '@/lib/send-status-display'
+import { Tag } from '@/components/ui'
+
+// The same tones the Sent list draws (sent/send-status.js).
+const TONE = { scheduled: 'plum', queued: 'apricot', sending: 'apricot', sent: 'mint', cancelled: 'rose', failed: 'rose' }
+
+export const sendTone = (status) => TONE[String(status || '').toLowerCase()] || 'neutral'
 
 export default function SendStatusPill({ status, title = undefined, testId = 'send-status-pill' }) {
   const d = sendStatusDisplay(status)
   if (!d) return null
   return (
-    <span
-      data-testid={testId}
-      title={title || undefined}
-      className={`inline-flex items-center whitespace-nowrap text-xs font-medium px-2 py-0.5 rounded-full ${d.cls}`}
-    >
-      {d.label}
-    </span>
+    <Tag tone={sendTone(status)} data-testid={testId} title={title || undefined}>{d.label}</Tag>
   )
 }

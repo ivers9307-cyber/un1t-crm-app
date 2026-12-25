@@ -18,6 +18,7 @@
 
 import Link from 'next/link'
 import { ArrowLeft, Mail, MessageCircle } from 'lucide-react'
+import { Tag } from '@/components/ui'
 
 export const SEND_CHANNELS = {
   whatsapp: { label: 'WhatsApp', Icon: MessageCircle },
@@ -28,18 +29,18 @@ export default function SendDetailHeader({ channel, title, status = null, meta =
   const { label, Icon } = SEND_CHANNELS[channel] || SEND_CHANNELS.email
 
   return (
-    <div className="border-b border-un1t-border pb-4 mb-5">
+    <header className="mb-5 border-b border-un1t-border pb-4">
       {/* COMMSLAYOUT.4 kept this pointing straight at the list the user came
           from, with no retired-stub hop in between. Still true, now in one
           place instead of four. */}
       <Link
         href="/communications/sent"
-        className="inline-flex items-center gap-1.5 text-xs text-un1t-subtle hover:text-un1t-text"
+        className="inline-flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text max-md:min-h-[44px]"
       >
-        <ArrowLeft size={13} /> Back to Sent
+        <ArrowLeft size={14} aria-hidden="true" /> Back to Sent
       </Link>
 
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 mt-2">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 md:mt-2">
         {/* COMMS-DETAIL-FIX.4 — this row was `items-center`, which is right for
             a one-line title and wrong for email's two-line one (name +
             preheader): the chip and the status pill centred on the whole block
@@ -49,24 +50,22 @@ export default function SendDetailHeader({ channel, title, status = null, meta =
             on the title's FIRST line however many lines it grows to. */}
         <div
           data-testid="send-detail-title-row"
-          className="flex items-start gap-3 min-w-0 flex-wrap"
+          className="flex min-w-0 flex-[1_1_320px] flex-wrap items-start gap-x-3 gap-y-1"
         >
           <span data-testid="send-detail-channel-chip" className="flex h-7 items-center shrink-0">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full bg-un1t-border/40 text-un1t-subtle">
-              <Icon size={12} /> {label}
-            </span>
+            <Tag icon={Icon}>{label}</Tag>
           </span>
-          <div className="min-w-0">{title}</div>
+          <div className="min-w-0 max-w-full">{title}</div>
           {status ? (
             <span data-testid="send-detail-status" className="flex h-7 items-center shrink-0">
               {status}
             </span>
           ) : null}
         </div>
-        {actions ? <div className="flex items-center gap-2 shrink-0">{actions}</div> : null}
+        {actions ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
 
       {meta ? <div className="mt-1.5">{meta}</div> : null}
-    </div>
+    </header>
   )
 }

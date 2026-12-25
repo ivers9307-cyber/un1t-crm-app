@@ -15,7 +15,8 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { uuidLike } from '@/lib/schemas'
-import { Card } from '@/components/ui'
+import { PageHeader } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
 import { canUploadEmailImagesAt, emailImageUploadHref } from '@/lib/email-image-upload'
 import EmailImageUploader from './EmailImageUploader'
 
@@ -23,9 +24,9 @@ export const dynamic = 'force-dynamic'
 
 function Shell({ children }) {
   return (
-    <div className="max-w-2xl mx-auto py-8 px-4">
-      <h1 className="text-2xl font-bold text-un1t-text mb-4">Add pictures for email</h1>
-      <Card className="p-6 space-y-4">{children}</Card>
+    <div className="max-w-2xl px-4 py-5 md:px-8">
+      <PageHeader title="Add pictures for email" />
+      <div className="space-y-5">{children}</div>
     </div>
   )
 }
@@ -44,7 +45,7 @@ export default async function EmailImageUploadPage({ searchParams }) {
     return (
       <Shell>
         <p className="text-un1t-text">This link does not name a studio you work at. Ask for a new upload link.</p>
-        <Link href="/communications" className="text-sm underline text-un1t-text">Go to communications</Link>
+        <Link href="/communications" className={`${TEXT_LINK} inline-flex items-center text-sm max-md:min-h-[44px]`}>Go to communications</Link>
       </Shell>
     )
   }
@@ -54,7 +55,7 @@ export default async function EmailImageUploadPage({ searchParams }) {
         <p className="text-un1t-text">
           Adding pictures at {location.name} needs the Email and Landing Page permissions there. Ask an admin to switch them on for you.
         </p>
-        <Link href="/communications" className="text-sm underline text-un1t-text">Go to communications</Link>
+        <Link href="/communications" className={`${TEXT_LINK} inline-flex items-center text-sm max-md:min-h-[44px]`}>Go to communications</Link>
       </Shell>
     )
   }

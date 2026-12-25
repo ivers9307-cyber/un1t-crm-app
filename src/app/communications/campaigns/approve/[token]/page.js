@@ -22,7 +22,8 @@ import {
   loadApprovalView, approvalRefusalMessage, APPROVABLE_STATUSES, actingAsSomeoneElse, OWN_SESSION_MESSAGE,
 } from '@/lib/campaign-approval-view'
 import { zoneOfLocation, formatInZone } from '@/lib/location-time'
-import { Card } from '@/components/ui'
+import { PageHeader } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
 import CampaignApproveForm from '@/components/CampaignApproveForm'
 
 export const dynamic = 'force-dynamic'
@@ -38,9 +39,9 @@ function whenIn(at, zone) {
 
 function Shell({ children }) {
   return (
-    <div className="max-w-2xl mx-auto py-8 px-4">
-      <h1 className="text-2xl font-bold text-un1t-text mb-4">Approve an email campaign</h1>
-      <Card className="p-6 space-y-4">{children}</Card>
+    <div className="max-w-2xl px-4 py-5 md:px-8">
+      <PageHeader title="Approve an email campaign" />
+      <div className="space-y-5">{children}</div>
     </div>
   )
 }
@@ -49,16 +50,16 @@ function Refusal({ text, href, linkLabel }) {
   return (
     <Shell>
       <p className="text-un1t-text">{text}</p>
-      <Link href={href} className="text-sm underline text-un1t-text">{linkLabel}</Link>
+      <Link href={href} className={`${TEXT_LINK} inline-flex items-center text-sm max-md:min-h-[44px]`}>{linkLabel}</Link>
     </Shell>
   )
 }
 
 function Fact({ label, children }) {
   return (
-    <div className="flex flex-col sm:flex-row sm:gap-4">
-      <dt className="text-sm text-un1t-subtle sm:w-44 shrink-0">{label}</dt>
-      <dd className="text-un1t-text">{children}</dd>
+    <div className="grid gap-x-4 gap-y-0.5 py-3 sm:grid-cols-[176px_minmax(0,1fr)]">
+      <dt className="text-sm text-un1t-subtle">{label}</dt>
+      <dd className="min-w-0 break-words text-un1t-text">{children}</dd>
     </div>
   )
 }
@@ -115,7 +116,7 @@ export default async function CampaignApprovePage({ params }) {
 
   return (
     <Shell>
-      <dl className="space-y-2">
+      <dl className="divide-y divide-un1t-border border-y border-un1t-border">
         <Fact label="Campaign">{campaign.name || 'Untitled campaign'}</Fact>
         <Fact label="Subject">
           {campaign.subject}
@@ -143,7 +144,7 @@ export default async function CampaignApprovePage({ params }) {
       ) : (
         <p className="text-un1t-text">This campaign is {campaign.status}, so it can no longer be released from an approval.</p>
       )}
-      <Link href={campaignHref(campaign.id)} className="text-sm underline text-un1t-text">Open the campaign in the CRM</Link>
+      <Link href={campaignHref(campaign.id)} className={`${TEXT_LINK} inline-flex items-center text-sm max-md:min-h-[44px]`}>Open the campaign in the CRM</Link>
     </Shell>
   )
 }

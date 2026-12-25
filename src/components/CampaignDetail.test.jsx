@@ -8,7 +8,7 @@
 // the page operators are steered to".
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, cleanup, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, cleanup, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 const refresh = vi.fn()
 const replace = vi.fn()
@@ -25,6 +25,13 @@ let stopAnswer = { status: 200, body: { success: true, data: { status: 'draft', 
 const stopCalls = () => fetch.mock.calls.filter(([url]) => url === '/api/communications/campaigns/camp-1/stop')
 
 import CampaignDetail from './CampaignDetail.jsx'
+
+// The question on the page, answered by its confirm button (the last one) or,
+// with false, by the first one.
+const reply = async (yes = true) => {
+  const buttons = within(await screen.findByRole('dialog')).getAllByRole('button')
+  fireEvent.click(yes ? buttons.at(-1) : buttons[0])
+}
 
 const BASE = {
   id: 'camp-1',
@@ -76,13 +83,14 @@ describe('CampaignDetail — status chip is driven by the campaign status', () =
     expect(chip.textContent).not.toMatch(/^\s*Sent\s*$/)
   })
 
-  it('uses the light-theme chip recipe (bg-<c>-500/10 text-<c>-700)', () => {
-    for (const status of ['scheduled', 'queued', 'sending', 'sent', 'cancelled', 'failed']) {
+  it('gives each status its tag colour', () => {
+    const tones = { scheduled: 'plum', queued: 'apricot', sending: 'apricot', sent: 'mint', cancelled: 'rose', failed: 'rose' }
+    for (const [status, tone] of Object.entries(tones)) {
       cleanup()
       renderDetail({ status })
       const cls = screen.getByTestId('campaign-status-chip').className
-      expect(cls, status).toMatch(/bg-[a-z]+-500\/10/)
-      expect(cls, status).toMatch(/text-[a-z]+-700/)
+      expect(cls, status).toContain(`bg-tone-${tone} `)
+      expect(cls, status).toContain(`text-tone-${tone}-ink`)
     }
   })
 
@@ -109,9 +117,9 @@ describe('CampaignDetail — cancel / unschedule', () => {
   })
 
   it('unschedules a scheduled campaign back to draft through the stop route', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => true))
     renderDetail({ status: 'scheduled', scheduled_at: '2026-08-20T09:00:00.000Z' })
     fireEvent.click(screen.getByTestId('campaign-cancel'))
+    await reply()
     await waitFor(() => expect(stopCalls()).toHaveLength(1))
     expect(stopCalls()[0][1]).toEqual({ method: 'POST' })
     await waitFor(() => expect(refresh).toHaveBeenCalled())
@@ -119,29 +127,28 @@ describe('CampaignDetail — cancel / unschedule', () => {
 
   it.each(['queued', 'sending'])('requests a cancel of a %s campaign through the stop route', async (status) => {
     stopAnswer = { status: 200, body: { success: true, data: { status, cancel_requested_at: '2026-08-20T09:00:00.000Z' } } }
-    vi.stubGlobal('confirm', vi.fn(() => true))
     renderDetail({ status })
     fireEvent.click(screen.getByTestId('campaign-cancel'))
+    await reply()
     await waitFor(() => expect(stopCalls()).toHaveLength(1))
     await waitFor(() => expect(refresh).toHaveBeenCalled())
   })
 
   it('shows the route\'s refusal and does not refresh', async () => {
     stopAnswer = { status: 409, body: { success: false, error: "The campaign's status changed; reload.", data: { status: 'sent' } } }
-    vi.stubGlobal('confirm', vi.fn(() => true))
     renderDetail({ status: 'queued' })
     fireEvent.click(screen.getByTestId('campaign-cancel'))
+    await reply()
     await screen.findByText("The campaign's status changed; reload.")
     expect(refresh).not.toHaveBeenCalled()
   })
 
-  it('names the recipient count in the confirm dialog and sends nothing when declined', () => {
-    const confirmSpy = vi.fn(() => false)
-    vi.stubGlobal('confirm', confirmSpy)
+  it('names the recipient count in the confirm dialog and sends nothing when declined', async () => {
     renderDetail({ status: 'queued', total_recipients: 3053 })
     fireEvent.click(screen.getByTestId('campaign-cancel'))
-    expect(confirmSpy).toHaveBeenCalledTimes(1)
-    expect(confirmSpy.mock.calls[0][0]).toContain('3,053')
+    expect((await screen.findByRole('dialog')).textContent).toContain('3,053')
+    await reply(false)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(stopCalls()).toHaveLength(0)
   })
 
@@ -154,12 +161,11 @@ describe('CampaignDetail — cancel / unschedule', () => {
 
 describe('CampaignDetail — a failed campaign can be re-sent', () => {
   it('offers a re-send control that posts to the send route', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => true))
     renderDetail({ status: 'failed', last_error: 'populate failed' })
     const btn = screen.getByTestId('campaign-resend-failed')
     fireEvent.click(btn)
-    await Promise.resolve()
-    expect(global.fetch).toHaveBeenCalledWith('/api/campaigns/camp-1/send', { method: 'POST' })
+    await reply()
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/campaigns/camp-1/send', { method: 'POST' }))
   })
 
   it('offers no re-send control on a sent campaign', () => {
@@ -315,5 +321,13 @@ describe('CampaignDetail — From line', () => {
     expect(from.textContent).toBe('Example Gym')
     expect(from.nextElementSibling.textContent).toMatch(/platform address/i)
     expect(document.body.textContent).not.toContain('UN1T')
+  })
+})
+
+describe('CampaignDetail — an email with nothing in it', () => {
+  it('says so on Preview', () => {
+    renderDetail({ html_content: null })
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    expect(screen.getByText('No email content')).toBeTruthy()
   })
 })
