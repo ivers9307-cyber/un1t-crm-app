@@ -24,9 +24,12 @@
 // the active sections.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Play, Square, RotateCcw, Loader2, Trophy, Clock, Users, AlertCircle, BadgeCheck, Filter, SlidersHorizontal } from 'lucide-react'
+import { Play, Square, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { Button, Loading, Tag } from '@/components/ui'
 import { formatElapsed, classifyBookingState, penaltySumSeconds, elapsedWithPenalties, canStartRace } from '@/lib/race-control'
 import RaceAdjustModal from './RaceAdjustModal'
+import NoteStrip from './NoteStrip'
+import { chipClasses } from './field-classes'
 
 const COMPOSITION_FILTERS = [
   { id: 'all', label: 'All' },
@@ -143,63 +146,47 @@ export default function RaceControlPanel({ raceId, brand = '' }) {
 
   if (loadError && !board) {
     return (
-      <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-md p-4 inline-flex items-start gap-2">
-        <AlertCircle size={14} className="mt-0.5 shrink-0" /> {loadError}
-      </div>
+      <NoteStrip>
+        <p className="font-semibold">Could not load the race board</p>
+        <p>{loadError}. It tries again every 2 seconds.</p>
+      </NoteStrip>
     )
   }
-  if (!board) {
-    return (
-      <div className="text-sm text-un1t-subtle inline-flex items-center gap-2">
-        <Loader2 size={14} className="animate-spin" /> Loading race board…
-      </div>
-    )
-  }
+  if (!board) return <Loading label="Loading race board…" />
+
+  const adjusting = (board.registrations || []).find((r) => r.id === adjustingId) || null
 
   return (
-    <div className="space-y-6">
-      {actionError && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-md p-3 inline-flex items-start gap-2">
-          <AlertCircle size={14} className="mt-0.5 shrink-0" /> {actionError}
-        </div>
-      )}
+    <div className="space-y-8">
+      {actionError && <NoteStrip>{actionError}</NoteStrip>}
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <Filter size={13} className="text-un1t-subtle" />
-        <span className="text-[11px] uppercase tracking-wider text-un1t-subtle mr-1">Composition</span>
-        {COMPOSITION_FILTERS.map((f) => {
-          const on = compositionFilter === f.id
-          return (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setCompositionFilter(f.id)}
-              className={`text-xs px-2.5 py-1 rounded-full border ${
-                on
-                  ? 'bg-un1t-text text-un1t-bg border-un1t-text'
-                  : 'border-un1t-border text-un1t-subtle hover:border-un1t-muted'
-              }`}
-            >
-              {f.label}
-            </button>
-          )
-        })}
+      <div role="group" aria-label="Show teams" className="flex flex-wrap items-center gap-2">
+        {COMPOSITION_FILTERS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            aria-pressed={compositionFilter === f.id}
+            onClick={() => setCompositionFilter(f.id)}
+            className={chipClasses(compositionFilter === f.id)}
+          >
+            {f.label}
+          </button>
+        ))}
       </div>
 
-
-      <Section title="On Course" icon={Clock} count={sections.on_course.length} emptyText="No teams currently on the course.">
+      <Section title="On course" count={sections.on_course.length} emptyText="No teams currently on the course.">
         {sections.on_course.map((r) => (
           <OnCourseRow key={r.id} registration={r} wave={wavesById.get(r.wave_id)} busy={actionBusy === r.id} onFinish={() => fireAction(r.id, 'race-finish')} onAdjust={() => setAdjustingId(r.id)} brand={brand} />
         ))}
       </Section>
 
-      <Section title="Next Up" icon={Play} count={sections.next_up.length} emptyText="No teams registered yet.">
+      <Section title="Next up" count={sections.next_up.length} emptyText="No teams registered yet.">
         {sections.next_up.map((r) => (
           <NextUpRow key={r.id} registration={r} wave={wavesById.get(r.wave_id)} busy={actionBusy === r.id} onStart={() => fireAction(r.id, 'race-start')} onAdjust={() => setAdjustingId(r.id)} brand={brand} />
         ))}
       </Section>
 
-      <Section title="Completed" icon={Trophy} count={sections.completed.length} emptyText="No teams have finished yet.">
+      <Section title="Completed" count={sections.completed.length} emptyText="No teams have finished yet.">
         {sections.completed.map((r, i) => (
           <CompletedRow key={r.id} registration={r} wave={wavesById.get(r.wave_id)} rank={i + 1} busy={actionBusy === r.id} onReset={() => fireAction(r.id, 'race-reset')} onAdjust={() => setAdjustingId(r.id)} brand={brand} />
         ))}
@@ -211,8 +198,8 @@ export default function RaceControlPanel({ raceId, brand = '' }) {
           click + the X button. */}
       <RaceAdjustModal
         open={adjustingId != null}
-        registration={(board?.registrations || []).find((r) => r.id === adjustingId) || null}
-        teamName={(board?.registrations || []).find((r) => r.id === adjustingId)?.teams?.name || ''}
+        registration={adjusting}
+        teamName={adjusting?.teams?.name || ''}
         onClose={() => setAdjustingId(null)}
         onChanged={fetchBoard}
       />
@@ -220,120 +207,94 @@ export default function RaceControlPanel({ raceId, brand = '' }) {
   )
 }
 
-function Section({ title, icon: Icon, count, emptyText, children }) {
-  const items = Array.isArray(children) ? children : (children ? [children] : [])
+function Section({ title, count, emptyText, children }) {
   return (
     <section>
-      <div className="flex items-center gap-2 mb-2">
-        <Icon size={16} className="text-un1t-subtle" />
-        <h3 className="text-base font-semibold">{title}</h3>
-        <span className="text-xs bg-un1t-border/40 text-un1t-subtle px-2 py-0.5 rounded-full">{count}</span>
-      </div>
-      <div className="space-y-2">
-        {items.length === 0 ? (
-          <div className="text-xs text-un1t-subtle italic px-2 py-3">{emptyText}</div>
-        ) : items}
-      </div>
+      <h2 className="mb-2 flex items-center gap-2 text-lg font-semibold text-un1t-text green:font-bold">
+        {title} <Tag>{count}</Tag>
+      </h2>
+      {count === 0
+        ? <p className="border-y border-un1t-border py-4 text-sm text-un1t-subtle">{emptyText}</p>
+        : <ul className="divide-y divide-un1t-border border-y border-un1t-border">{children}</ul>}
     </section>
   )
 }
 
-function TeamHeader({ registration, wave, accent = 'default', brand = '' }) {
+// One team: who they are on the left; the clock and the buttons on the right,
+// or underneath on a phone.
+function TeamRow({ registration, wave, brand = '', rank = null, clock = null, children }) {
   const memberNoun = brand ? `${brand} member` : 'member'
   const team = registration.teams
-  const teamName = team?.name || '(no team)'
-  const size = team?.size
   const members = team?.team_members || []
-  const composition = registration.team_composition
-  const accentClass = accent === 'on_course'
-    ? 'border-amber-500/50 bg-amber-500/5'
-    : accent === 'completed'
-      ? 'border-emerald-500/30 bg-emerald-500/5'
-      : 'border-un1t-border bg-un1t-surface'
-  // Wave badge label: prefer "Label (HH:MM)", fall back to just HH:MM,
-  // fall back to "(no wave)" only when the registration is unlinked.
   const waveTime = wave?.start_time ? wave.start_time.slice(0, 5) : null
-  const waveBadge = wave
-    ? wave.label ? `${wave.label} · ${waveTime}` : waveTime
-    : null
+  const waveText = wave ? (wave.label ? `${wave.label} · ${waveTime}` : waveTime) : null
   return (
-    <div className={`flex-1 min-w-0 border rounded-md p-3 ${accentClass}`}>
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-base font-semibold text-un1t-text">{teamName}</span>
-        {size && (
-          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-un1t-border/40 text-un1t-subtle inline-flex items-center gap-1">
-            <Users size={10} /> {size}-person
-          </span>
-        )}
-        {waveBadge && (
-          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-700 inline-flex items-center gap-1">
-            <Clock size={10} /> {waveBadge}
-          </span>
-        )}
-        {composition === 'all_members' && (
-          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 inline-flex items-center gap-1" title={`All team members are verified ${memberNoun}s`}>
-            <BadgeCheck size={10} /> Members
-          </span>
-        )}
-        {composition === 'mixed' && (
-          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700" title="Mixed team — members + non-members">
-            Mixed
-          </span>
-        )}
-      </div>
-      {members.length > 0 && (
-        <div className="text-[11px] text-un1t-subtle mt-1">
-          {members.map((m, i) => (
-            <span key={m.id || i}>
-              {i > 0 && ', '}
-              <span className={m.role === 'captain' ? 'text-un1t-text font-medium' : ''}>
-                {m.name}
-                {m.role === 'captain' && <span className="text-amber-700 ml-0.5">★</span>}
-                {m.is_member && (
-                  <span title={`Verified ${memberNoun}`} className="ml-1 inline-flex items-center text-emerald-700">
-                    <BadgeCheck size={10} />
-                  </span>
-                )}
-              </span>
-            </span>
-          ))}
+    <li className="flex flex-col gap-3 py-3 md:flex-row md:items-center md:gap-4">
+      <div className="flex min-w-0 flex-1 gap-3">
+        {rank != null && <span className="shrink-0 pt-0.5 text-lg font-bold tabular-nums text-un1t-subtle">#{rank}</span>}
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 break-words text-lg font-semibold text-un1t-text">{team?.name || '(no team)'}</span>
+            {registration.team_composition === 'all_members' && <Tag tone="mint" title={`All team members are verified ${memberNoun}s`}>Members</Tag>}
+            {registration.team_composition === 'mixed' && <Tag title="Mixed team: members and non-members">Mixed</Tag>}
+          </p>
+          <p className="text-sm text-un1t-subtle">{[waveText, team?.size && `${team.size}-person`].filter(Boolean).join(' · ')}</p>
+          {members.length > 0 && (
+            <p className="break-words text-sm text-un1t-subtle">
+              {members.map((m, i) => (
+                <span key={m.id || i}>
+                  {i > 0 && ', '}
+                  <span className={m.role === 'captain' ? 'font-medium text-un1t-text' : ''}>{m.name}</span>
+                  {m.role === 'captain' && ' (captain)'}
+                  {m.is_member && <span title={`Verified ${memberNoun}`}> (member)</span>}
+                </span>
+              ))}
+            </p>
+          )}
         </div>
-      )}
-    </div>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 md:justify-end">
+        {clock}
+        {children}
+      </div>
+    </li>
   )
 }
 
-// Small annotation rendered next to elapsed time when penalties
-// are present. e.g. " (+30s)" or " (-15s)". Hidden when penalty
-// total is zero. Title hover lists individual penalties.
-function PenaltyBadge({ penalties }) {
+// The clock, with the penalties already in it. When there are any, their sum
+// is written beside it; the title lists each one.
+function RaceClock({ seconds, penalties }) {
   const total = penaltySumSeconds(penalties)
-  if (total === 0) return null
-  const sign = total > 0 ? '+' : ''
-  const tone = total > 0 ? 'text-amber-700' : 'text-emerald-700'
-  const breakdown = (penalties || [])
-    .map((p) => `${p.seconds > 0 ? '+' : ''}${p.seconds}s — ${p.reason}`)
-    .join('\n')
+  const breakdown = (penalties || []).map((p) => `${p.seconds > 0 ? '+' : ''}${p.seconds}s: ${p.reason}`).join('\n')
   return (
-    <span className={`text-[11px] font-mono tabular-nums ml-1 ${tone}`} title={breakdown}>
-      ({sign}{total}s)
+    <span className="flex items-baseline gap-2 max-md:w-full md:pr-2">
+      <span className="text-2xl font-bold tabular-nums text-un1t-text">{formatElapsed(seconds)}</span>
+      {total !== 0 && (
+        <span className={`text-sm font-semibold tabular-nums ${total > 0 ? 'text-tone-apricot-ink' : 'text-tone-mint-ink'}`} title={breakdown}>
+          {total > 0 ? `+${total}s penalty` : `${total}s credit`}
+        </span>
+      )}
     </span>
   )
 }
 
-function AdjustButton({ onAdjust }) {
+function AdjustButton({ registration, onAdjust }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="secondary"
+      icon={SlidersHorizontal}
+      className="min-h-[48px]"
       onClick={onAdjust}
-      className="text-[11px] text-un1t-subtle hover:text-un1t-text inline-flex items-center gap-1"
-      title="Adjust times + manage penalties"
+      title="Adjust times and manage penalties"
+      aria-label={`Adjust ${registration.teams?.name || 'team'}`}
     >
-      <SlidersHorizontal size={11} />
       Adjust
-    </button>
+    </Button>
   )
 }
+
+// The one big press of a row: at least 56px tall, whatever the screen.
+const BIG = '!h-auto min-h-[56px] min-w-[136px] !text-base max-md:flex-1'
 
 // RACEDAY.3 — a Start button the server can only refuse is worse than no
 // button. race-start 409s anything but `confirmed`, and classifyBookingState
@@ -343,96 +304,53 @@ function AdjustButton({ onAdjust }) {
 // a competitor already on the line. Show WHY instead — the row stays, because
 // the team is really there and somebody has to sort the payment out.
 function NextUpRow({ registration, wave, busy, onStart, onAdjust, brand }) {
-  const startable = canStartRace(registration)
   return (
-    <div className="flex items-stretch gap-2">
-      <TeamHeader registration={registration} wave={wave} brand={brand} />
-      <div className="flex flex-col items-end justify-center gap-1 min-w-[110px]">
-        {startable ? (
-          <button
-            type="button"
-            onClick={onStart}
-            disabled={busy}
-            className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold px-4 py-3 rounded-md inline-flex items-center gap-1.5 disabled:opacity-40 text-sm"
-          >
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
-            {busy ? 'Starting…' : 'Start'}
-          </button>
-        ) : (
-          <span
-            className="bg-rose-500/10 text-rose-700 text-xs font-semibold px-2.5 py-2 rounded-md text-center"
-            title="This registration can't be started until its status is confirmed."
-          >
-            {String(registration?.status || 'not confirmed').replace(/_/g, ' ')}
-          </span>
-        )}
-        <AdjustButton onAdjust={onAdjust} />
-      </div>
-    </div>
+    <TeamRow registration={registration} wave={wave} brand={brand}>
+      <AdjustButton registration={registration} onAdjust={onAdjust} />
+      {canStartRace(registration) ? (
+        <Button size="lg" icon={Play} loading={busy} className={BIG} onClick={onStart}>{busy ? 'Starting…' : 'Start'}</Button>
+      ) : (
+        <Tag tone="rose" className="!inline-block first-letter:uppercase" title="This registration can't be started until its status is confirmed.">
+          {String(registration?.status || 'not confirmed').replace(/_/g, ' ')}
+        </Tag>
+      )}
+    </TeamRow>
   )
 }
 
 function OnCourseRow({ registration, wave, busy, onFinish, onAdjust, brand }) {
   const nowMs = Date.now()
   const startedMs = registration.race_started_at ? Date.parse(registration.race_started_at) : nowMs
-  // Live elapsed = wallclock - start. Penalties shown separately
-  // alongside (sums into displayed value during On Course too —
-  // operator might apply mid-race, e.g. "false start, +10s").
+  // Live elapsed = wallclock - start, with any penalty already given added in
+  // (an operator may give one mid-race: "false start, +10s").
   const baseElapsed = Math.max(0, Math.floor((nowMs - startedMs) / 1000))
   const totalElapsed = Math.max(0, baseElapsed + penaltySumSeconds(registration.penalties))
 
   return (
-    <div className="flex items-stretch gap-2">
-      <TeamHeader registration={registration} wave={wave} accent="on_course" brand={brand} />
-      <div className="flex flex-col items-end justify-center gap-1 min-w-[110px]">
-        <div className="font-mono text-base font-semibold text-amber-700 tabular-nums">
-          {formatElapsed(totalElapsed)}
-          <PenaltyBadge penalties={registration.penalties} />
-        </div>
-        <button
-          type="button"
-          onClick={onFinish}
-          disabled={busy}
-          className="bg-un1t-text hover:bg-un1t-accent text-un1t-bg font-semibold px-4 py-3 rounded-md inline-flex items-center gap-1.5 disabled:opacity-40 text-sm"
-        >
-          {busy ? <Loader2 size={14} className="animate-spin" /> : <Square size={14} />}
-          {busy ? 'Finishing…' : 'Finish'}
-        </button>
-        <AdjustButton onAdjust={onAdjust} />
-      </div>
-    </div>
+    <TeamRow registration={registration} wave={wave} brand={brand} clock={<RaceClock seconds={totalElapsed} penalties={registration.penalties} />}>
+      <AdjustButton registration={registration} onAdjust={onAdjust} />
+      <Button size="lg" icon={Square} loading={busy} className={BIG} onClick={onFinish}>{busy ? 'Finishing…' : 'Finish'}</Button>
+    </TeamRow>
   )
 }
 
 function CompletedRow({ registration, wave, rank, busy, onReset, onAdjust, brand }) {
-  // Use the new helper — base elapsed + penalties — so the Completed
-  // section's leaderboard sort + display reflect adjusted times.
+  // Base elapsed + penalties, so the order and the time shown agree.
   const elapsed = elapsedWithPenalties(registration.race_started_at, registration.race_finished_at, registration.penalties)
   return (
-    <div className="flex items-stretch gap-2">
-      <div className="flex items-center justify-center min-w-[40px] text-base font-semibold text-un1t-subtle">
-        #{rank}
-      </div>
-      <TeamHeader registration={registration} wave={wave} accent="completed" brand={brand} />
-      <div className="flex flex-col items-end justify-center gap-1 min-w-[110px]">
-        <div className="font-mono text-base font-semibold text-emerald-700 tabular-nums">
-          {formatElapsed(elapsed)}
-          <PenaltyBadge penalties={registration.penalties} />
-        </div>
-        <div className="flex items-center gap-3">
-          <AdjustButton onAdjust={onAdjust} />
-          <button
-            type="button"
-            onClick={onReset}
-            disabled={busy}
-            className="text-[11px] text-un1t-subtle hover:text-un1t-text inline-flex items-center gap-1 disabled:opacity-40"
-            title="Clear this team's race timing (operator mistake undo)"
-          >
-            {busy ? <Loader2 size={11} className="animate-spin" /> : <RotateCcw size={11} />}
-            Reset
-          </button>
-        </div>
-      </div>
-    </div>
+    <TeamRow registration={registration} wave={wave} rank={rank} brand={brand} clock={<RaceClock seconds={elapsed} penalties={registration.penalties} />}>
+      <AdjustButton registration={registration} onAdjust={onAdjust} />
+      <Button
+        variant="ghost"
+        icon={RotateCcw}
+        loading={busy}
+        className="min-h-[48px]"
+        onClick={onReset}
+        title="Clear this team's race timing (undo a mistaken press)"
+        aria-label={`Reset ${registration.teams?.name || 'team'}`}
+      >
+        Reset
+      </Button>
+    </TeamRow>
   )
 }

@@ -17,6 +17,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Loader2, AlertTriangle, Coins, MapPin } from 'lucide-react'
 import { Modal, Button } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
 import { entryLabel } from '@/lib/registration-entry' // browser-safe half; never '@/lib/registration-move' in a client component
 
 export const NOT_EMAILED_MESSAGE = 'Moved. The customer could not be emailed; tell them yourself.'
@@ -37,11 +38,33 @@ function targetLabel(t) {
   return `${fmtDate(t.race_date)} · ${t.name}${t.same_event ? ' · this event (change time)' : ''}`
 }
 
+// The host portal draws this dialog too and keeps the look it has. The staff
+// Teams page passes `staff` for the CRM's own.
+const HOST_LOOK = {
+  field: 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text',
+  hint: 'text-[11px] text-un1t-muted',
+  full: 'text-sm text-amber-700 inline-flex items-center gap-2',
+  problem: 'text-sm text-red-700',
+  place: 'text-sm text-un1t-text bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 inline-flex items-start gap-2',
+  gap: 'text-sm text-amber-700 bg-amber-500/10 border border-amber-500/30 rounded-md px-3 py-2 flex items-start gap-2',
+  tick: 'flex items-center gap-2 text-sm text-un1t-text',
+}
+const STAFF_LOOK = {
+  field: `${INPUT} w-full`,
+  hint: 'text-sm text-un1t-subtle',
+  full: 'flex items-center gap-2 rounded-lg bg-tone-apricot px-3 py-2 text-sm text-tone-apricot-ink',
+  problem: 'rounded-lg bg-tone-rose p-3 text-sm text-tone-rose-ink',
+  place: 'flex items-start gap-2 rounded-lg bg-tone-neutral px-3 py-2 text-sm text-tone-neutral-ink',
+  gap: 'flex items-start gap-2 rounded-lg bg-tone-apricot px-3 py-2 text-sm text-tone-apricot-ink',
+  tick: 'flex min-h-[44px] items-center gap-2 text-sm text-un1t-text md:min-h-0',
+}
+
 export default function MoveEntryDialog({
-  open, registration, onClose, onMoved, onNotice,
+  open, registration, onClose, onMoved, onNotice, staff = false,
   targetsUrl = `/api/event-registrations/${registration?.id}/move-targets`,
   moveUrl = `/api/event-registrations/${registration?.id}/move`,
 }) {
+  const look = staff ? STAFF_LOOK : HOST_LOOK
   const [data, setData] = useState(null)        // { entry, source, targets }
   const [loadError, setLoadError] = useState(null)
   const [targetEventId, setTargetEventId] = useState('')
@@ -115,7 +138,7 @@ export default function MoveEntryDialog({
 
   const footer = fullWarning ? (
     <div className="flex items-center justify-between gap-3 flex-wrap">
-      <div role="alert" className="text-sm text-amber-700 inline-flex items-center gap-2">
+      <div role="alert" className={look.full}>
         <AlertTriangle size={14} /> This time is full{Number.isFinite(fullWarning.spots_left) ? ` (${fullWarning.spots_left} left)` : ''}. Move anyway?
       </div>
       <div className="flex gap-2">
@@ -139,7 +162,7 @@ export default function MoveEntryDialog({
       <p className="text-sm text-un1t-subtle mb-4">
         The entry, its people and its payment travel together. Nothing is charged or refunded by this move.
       </p>
-      {loadError && <div role="alert" className="text-sm text-red-700 mb-3">{loadError}</div>}
+      {loadError && <div role="alert" className={`${look.problem} mb-3`}>{loadError}</div>}
       {!data && !loadError && (
         <div className="text-sm text-un1t-subtle inline-flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Loading events…</div>
       )}
@@ -154,7 +177,7 @@ export default function MoveEntryDialog({
               id="move-target-event"
               value={targetEventId}
               onChange={(e) => { setTargetEventId(e.target.value); setTargetWaveId(''); setFullWarning(null) }}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
+              className={look.field}
             >
               <option value="">Choose an event…</option>
               {studios.length > 1
@@ -167,7 +190,7 @@ export default function MoveEntryDialog({
                 ))
                 : data.targets.map((t) => (<option key={t.id} value={t.id}>{targetLabel(t)}</option>))}
             </select>
-            <p className="text-[11px] text-un1t-muted mt-1">
+            <p className={`${look.hint} mt-1`}>
               {data.targets.some((t) => t.same_event)
                 ? "This event's other times, and upcoming events paid to the same host."
                 : 'Only upcoming events paid to the same host are listed.'}
@@ -181,7 +204,7 @@ export default function MoveEntryDialog({
                 id="move-target-wave"
                 value={targetWaveId}
                 onChange={(e) => { setTargetWaveId(e.target.value); setFullWarning(null) }}
-                className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
+                className={look.field}
               >
                 <option value="">Choose a time…</option>
                 {target.waves.map((w) => (
@@ -195,17 +218,17 @@ export default function MoveEntryDialog({
           )}
 
           {target?.crosses_studio && (
-            <div className="text-sm text-un1t-text bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 inline-flex items-start gap-2">
+            <div className={look.place}>
               <MapPin size={14} className="mt-0.5 shrink-0" />
               <span>This moves the entry to {target.location_name}.{teamName ? ` ${teamName} is copied there.` : ''}</span>
             </div>
           )}
 
           {target && (target.has_tiers || data?.source?.has_tiers) && (
-            <p className="text-[11px] text-un1t-muted">Tier pricing is not reflected in this difference: it compares the events&apos; standard prices.</p>
+            <p className={look.hint}>Tier pricing is not reflected in this difference: it compares the events&apos; standard prices.</p>
           )}
           {target && gap !== 0 && (
-            <div className="text-sm text-amber-700 bg-amber-500/10 border border-amber-500/30 rounded-md px-3 py-2 flex items-start gap-2">
+            <div className={look.gap}>
               <Coins size={14} className="mt-0.5 shrink-0" />
               <span>
                 Target price is {money(perPerson, target.currency)} {gap > 0 ? 'more' : 'less'} per person ({money(gap, target.currency)} for this entry).
@@ -214,7 +237,7 @@ export default function MoveEntryDialog({
             </div>
           )}
 
-          <label className="flex items-center gap-2 text-sm text-un1t-text">
+          <label className={look.tick}>
             <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
             Email {leadFirstName} the new tickets and QR codes
           </label>
@@ -228,11 +251,11 @@ export default function MoveEntryDialog({
               onChange={(e) => setNote(e.target.value)}
               maxLength={1000}
               placeholder="Customer asked to switch dates"
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
+              className={look.field}
             />
           </div>
 
-          {formError && <div role="alert" className="text-sm text-red-700">{formError}</div>}
+          {formError && <div role="alert" className={look.problem}>{formError}</div>}
         </form>
       )}
     </Modal>

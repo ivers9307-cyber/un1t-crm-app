@@ -7,7 +7,7 @@
 // waiting for the 10-minute cron.
 //
 // Staff and host data: the count and the list are never shown to the public.
-// Status is plain text (no chip), so one component serves both themes.
+// Staff see WaitlistRows; hosts see the table drawn here.
 //
 // Props:
 //   listUrl       GET → { rows, waiting }
@@ -19,6 +19,8 @@
 
 import { useEffect, useState } from 'react'
 import { HOST_SECTION } from '@/components/host/host-ui'
+import { useAsk } from './use-ask'
+import WaitlistRows from './race-teams/WaitlistRows'
 
 const STATUS_LABEL = { waiting: 'Waiting', offered: 'Offered', claimed: 'Booked', expired: 'Expired', removed: 'Removed' }
 
@@ -65,6 +67,9 @@ export default function EventWaitlistPanel({ listUrl, offerUrl, removeUrlFor = n
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
   const [busy, setBusy] = useState(null) // 'offer' | rowId
+  const [ask, askDialog] = useAsk()
+  // The host pages keep the browser's own question, as they had it.
+  const agree = (q) => (dark ? confirm(q.body ? `${q.title} ${q.body}` : q.title) : ask(q))
 
   async function load() {
     try {
@@ -86,7 +91,11 @@ export default function EventWaitlistPanel({ listUrl, offerUrl, removeUrlFor = n
   useEffect(() => { load() }, [listUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function offerNow() {
-    if (!confirm('Offer the spot to everyone on the waitlist now? This emails everyone on the list again, even people offered in the last 24 hours. The first to book gets it.')) return
+    if (!(await agree({
+      title: 'Offer the spot to everyone on the waitlist now?',
+      body: 'This emails everyone on the list again, even people offered in the last 24 hours. The first to book gets it.',
+      confirmLabel: 'Offer to everyone',
+    }))) return
     setBusy('offer')
     setNotice(null)
     try {
@@ -106,7 +115,11 @@ export default function EventWaitlistPanel({ listUrl, offerUrl, removeUrlFor = n
   }
 
   async function offerOne(row) {
-    if (!confirm(`Offer a space to ${row.name}? Only they are emailed (and WhatsApped if they gave a number). Nothing holds the place, so it still goes to whoever books first.`)) return
+    if (!(await agree({
+      title: `Offer a space to ${row.name}?`,
+      body: 'Only they are emailed (and WhatsApped if they gave a number). Nothing holds the place, so it still goes to whoever books first.',
+      confirmLabel: 'Offer the space',
+    }))) return
     setBusy(row.id)
     setNotice(null)
     setError(null)
@@ -127,7 +140,7 @@ export default function EventWaitlistPanel({ listUrl, offerUrl, removeUrlFor = n
 
   async function remove(row) {
     if (!removeUrlFor) return
-    if (!confirm(`Take ${row.name} off the waitlist?`)) return
+    if (!(await agree({ title: `Take ${row.name} off the waitlist?`, confirmLabel: 'Take them off', cancelLabel: 'Keep them', danger: true }))) return
     setBusy(row.id)
     try {
       const r = await fetch(removeUrlFor(row.id), { method: 'DELETE' })
@@ -141,33 +154,42 @@ export default function EventWaitlistPanel({ listUrl, offerUrl, removeUrlFor = n
     }
   }
 
-  const c = dark
-    ? {
-        section: 'mt-8',
-        heading: HOST_SECTION,
-        sub: 'text-host-hint text-sm',
-        table: 'overflow-x-auto rounded-xl border border-host-border bg-host-panel',
-        thead: 'text-left text-[12.5px] text-host-hint bg-host-well border-b border-host-border',
-        row: 'border-b border-host-border last:border-0',
-        cell: 'px-3 py-2 text-host-label',
-        strong: 'text-host-text',
-        button: 'rounded-md border border-host-edge bg-host-panel text-host-text text-xs px-2.5 py-1 hover:bg-host-hover disabled:opacity-50',
-        error: 'text-sm text-host-bad',
-        notice: 'text-sm text-host-label',
-      }
-    : {
-        section: 'mt-6 pt-4 border-t border-un1t-border',
-        heading: 'text-sm font-semibold text-un1t-text',
-        sub: 'text-sm text-un1t-subtle',
-        table: 'overflow-x-auto rounded-md border border-un1t-border',
-        thead: 'text-left text-xs uppercase tracking-wide text-un1t-subtle border-b border-un1t-border',
-        row: 'border-b border-un1t-border last:border-0',
-        cell: 'px-3 py-2 text-un1t-text',
-        strong: 'text-un1t-text font-medium',
-        button: 'text-xs border border-un1t-border text-un1t-text px-2.5 py-1 rounded-md hover:bg-un1t-bg disabled:opacity-50',
-        error: 'text-sm text-red-700',
-        notice: 'text-sm text-un1t-text',
-      }
+  const statusText = (row) => `${STATUS_LABEL[row.status] || row.status}${row.status === 'removed' && row.removed_by_name ? ` by ${row.removed_by_name}` : ''}`
+
+  if (!dark) {
+    return (
+      <>
+        <WaitlistRows
+          rows={rows}
+          waiting={waiting}
+          openNoticesText={openNotices > 0 ? openNoticesLine(openNotices) : null}
+          error={error}
+          notice={notice}
+          busy={busy}
+          statusText={statusText}
+          fmtWhen={fmtWhen}
+          onOfferAll={offerNow}
+          onOffer={offerOne}
+          onRemove={removeUrlFor ? remove : null}
+        />
+        {askDialog}
+      </>
+    )
+  }
+
+  const c = {
+    section: 'mt-8',
+    heading: HOST_SECTION,
+    sub: 'text-host-hint text-sm',
+    table: 'overflow-x-auto rounded-xl border border-host-border bg-host-panel',
+    thead: 'text-left text-[12.5px] text-host-hint bg-host-well border-b border-host-border',
+    row: 'border-b border-host-border last:border-0',
+    cell: 'px-3 py-2 text-host-label',
+    strong: 'text-host-text',
+    button: 'rounded-md border border-host-edge bg-host-panel text-host-text text-xs px-2.5 py-1 hover:bg-host-hover disabled:opacity-50',
+    error: 'text-sm text-host-bad',
+    notice: 'text-sm text-host-label',
+  }
 
   const list = Array.isArray(rows) ? rows : []
 
@@ -215,8 +237,7 @@ export default function EventWaitlistPanel({ listUrl, offerUrl, removeUrlFor = n
                     <td className={c.cell}>{fmtWhen(row.created_at)}</td>
                     <td className={c.cell}>{row.last_offered_at ? `${fmtWhen(row.last_offered_at)}${row.offer_count > 1 ? ` (${row.offer_count}x)` : ''}` : ''}</td>
                     <td className={c.cell}>
-                      {STATUS_LABEL[row.status] || row.status}
-                      {row.status === 'removed' && row.removed_by_name ? ` by ${row.removed_by_name}` : ''}
+                      {statusText(row)}
                     </td>
                     <td className={`${c.cell} text-right`}>
                       {onList && (

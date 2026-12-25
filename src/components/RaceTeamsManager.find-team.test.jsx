@@ -6,6 +6,7 @@
 import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest'
 import { render, cleanup, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import RaceTeamsManager from './RaceTeamsManager.jsx'
+import { answerAsk } from './answer-ask.test-helper.js'
 
 const race = {
   id: 'e1',
@@ -125,36 +126,31 @@ describe('RaceTeamsManager — Looking for a team group', () => {
 
   // FINDTEAM.8 (M5) — a team in another wave is confirmed first.
   it('a team in another wave asks first; declining sends nothing', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<RaceTeamsManager race={race} canPlaceSolos />)
     await screen.findByRole('region', { name: /Looking for a team/ })
     fireEvent.change(screen.getByLabelText('Place Aoife Byrne in a team'), { target: { value: 'tB' } })
     fireEvent.click(within(group()).getByRole('button', { name: 'Place Aoife Byrne' }))
-    expect(confirm).toHaveBeenCalledWith('Aoife Byrne is in the 09:00 wave but this team runs at 10:00. Place them anyway?')
+    expect(answerAsk(false)).toBe('Place them anyway? Aoife Byrne is in the 09:00 wave but this team runs at 10:00.')
     expect(posts).toHaveLength(0)
-    confirm.mockRestore()
   })
 
   it('a team in another wave places once confirmed', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<RaceTeamsManager race={race} canPlaceSolos />)
     await screen.findByRole('region', { name: /Looking for a team/ })
     fireEvent.change(screen.getByLabelText('Place Aoife Byrne in a team'), { target: { value: 'tB' } })
     fireEvent.click(within(group()).getByRole('button', { name: 'Place Aoife Byrne' }))
+    answerAsk(true)
     await waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0].body).toEqual({ team_registration_id: 'tB' })
-    confirm.mockRestore()
   })
 
   it('a team in the same wave never asks', async () => {
-    const confirm = vi.spyOn(window, 'confirm')
     render(<RaceTeamsManager race={race} canPlaceSolos />)
     await screen.findByRole('region', { name: /Looking for a team/ })
     fireEvent.change(screen.getByLabelText('Place Aoife Byrne in a team'), { target: { value: 'tA' } })
     fireEvent.click(within(group()).getByRole('button', { name: 'Place Aoife Byrne' }))
     await waitFor(() => expect(posts).toHaveLength(1))
-    expect(confirm).not.toHaveBeenCalled()
-    confirm.mockRestore()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('a refused Place shows the route message', async () => {
@@ -260,7 +256,7 @@ describe('RaceTeamsManager — a placed entry', () => {
     expect(screen.getAllByRole('button', { name: /Cancel entry/ })).toHaveLength(4)
     expect(screen.getAllByRole('button', { name: /Move to event/ })).toHaveLength(4)
     expect(screen.getAllByRole('button', { name: /Remove/ })).toHaveLength(4)
-    const card = chip.closest('.bg-un1t-surface')
+    const card = chip.closest('article')
     expect(within(card).queryByRole('button')).toBeNull()
   })
 

@@ -6,7 +6,7 @@
 // booked and nothing about straps or arrival, so the header is always
 // "{n} booked" and the per-row bpm / "no strap" cell is not rendered.
 
-import { Users } from 'lucide-react'
+import { Tag } from '@/components/ui'
 
 export default function ClassRosterPanel({ roster, occurrence, hasBridge = true, showHr = true }) {
   // Only shown while a class is live (occurrence resolved) and there's a roster
@@ -17,41 +17,33 @@ export default function ClassRosterPanel({ roster, occurrence, hasBridge = true,
   const walkins = roster.filter((r) => !r.booked)
 
   return (
-    <section className="mt-8 rounded-2xl border border-un1t-border bg-white p-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <Users size={16} className="text-un1t-subtle" />
-        <h2 className="text-sm font-semibold">Class roster</h2>
-        {occurrence.class_name && (
-          <span className="rounded-full bg-un1t-border px-2 py-0.5 text-[11px] font-medium text-un1t-subtle">
-            {occurrence.class_name}
-          </span>
-        )}
-        <span className="ml-auto text-xs text-un1t-subtle">
+    <section className={showHr ? 'mt-8' : ''}>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 className="text-lg font-semibold text-un1t-text green:font-bold">
+          Class roster{occurrence.class_name ? `: ${occurrence.class_name}` : ''}
+        </h2>
+        <span className="text-sm tabular-nums text-un1t-subtle">
           {showHr && hasBridge ? `${presentBooked}/${booked.length} booked here` : `${booked.length} booked`}
           {walkins.length > 0 && ` · ${walkins.length} walk-in${walkins.length > 1 ? 's' : ''}`}
         </span>
       </div>
 
-      <ul className="mt-3 divide-y divide-un1t-border">
+      <ul className="divide-y divide-un1t-border border-y border-un1t-border">
         {roster.map((r, i) => (
-          <li key={r.sessionId || `roster-${i}`} className="flex items-center gap-3 py-2">
-            <span className={`min-w-0 flex-1 truncate text-sm ${r.hasHr ? 'font-medium' : 'text-un1t-subtle'}`}>
-              {r.anon ? <span className="font-mono">{r.label}</span> : r.label}
-              {r.anon && <span className="ml-1.5 text-[10px] font-semibold uppercase text-indigo-700">walk-in</span>}
-              {!r.booked && !r.anon && <span className="ml-1.5 text-[10px] text-amber-700">not booked</span>}
+          <li key={r.sessionId || `roster-${i}`} className="flex min-h-[48px] items-center gap-3 py-2 text-sm">
+            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className={`break-words text-base ${r.hasHr ? 'font-semibold text-un1t-text' : 'text-un1t-text'}`}>{r.label}</span>
+              {r.anon && <Tag tone="plum">Walk-in</Tag>}
+              {!r.booked && !r.anon && <Tag tone="apricot">Not booked</Tag>}
+              {r.booked && <Tag tone="mint">Booked</Tag>}
             </span>
             {showHr && (r.hasHr ? (
-              <span className="shrink-0 text-sm font-semibold tabular-nums">
-                {r.currentBpm ?? '—'}<span className="ml-0.5 text-[10px] font-normal text-un1t-subtle">bpm</span>
+              <span className="shrink-0 text-base font-semibold tabular-nums text-un1t-text">
+                {r.currentBpm ?? '—'}<span className="ml-1 text-sm font-normal text-un1t-subtle">bpm</span>
               </span>
             ) : (
-              <span className="shrink-0 text-[11px] text-un1t-subtle">no strap</span>
+              <span className="shrink-0 text-un1t-subtle">no strap</span>
             ))}
-            {r.booked && (
-              <span className="shrink-0 rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                booked
-              </span>
-            )}
           </li>
         ))}
       </ul>

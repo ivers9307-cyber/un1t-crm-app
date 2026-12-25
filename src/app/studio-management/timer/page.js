@@ -6,6 +6,7 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
+import { PageHeader } from '@/components/ui'
 import TimerControlClient from '@/components/TimerControlClient'
 
 export const dynamic = 'force-dynamic'
@@ -17,16 +18,14 @@ export default async function StudioTimerPage() {
 
   const locationId = user.activeLocation?.id
   return (
-    <div className="p-6 max-w-3xl">
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold">Class timer</h2>
-        <p className="mt-1 text-sm text-un1t-subtle">
-          Start an interval timer on the studio TV for {user.activeLocation?.name || 'your active location'}.
-        </p>
-      </div>
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <PageHeader
+        title="Class timer"
+        context={`Start an interval timer on the studio TV for ${user.activeLocation?.name || 'your active location'}.`}
+      />
       {locationId
         ? <TimerControlClient locationId={locationId} />
-        : <p className="text-sm text-un1t-subtle">No active location selected.</p>}
+        : <p className="text-sm text-un1t-subtle">No studio is selected. Choose one in the menu to run its timer.</p>}
     </div>
   )
 }

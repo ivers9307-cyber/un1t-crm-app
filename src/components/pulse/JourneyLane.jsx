@@ -9,28 +9,27 @@
 // /api/pulse/journey/touch and refreshes the lane so the touch column
 // updates.
 //
-// Status chips follow the light-theme contrast rule (bg-<c>-500/10
-// text-<c>-700 — never the -300/-400 ramp; lint no-low-contrast-chip
-// enforces it): on_track + completed emerald, behind amber, at_risk red,
-// expired a neutral grey (window over — nothing to intervene on).
+// Status tags: on track and completed mint, behind apricot, at risk rose,
+// expired neutral (window over: nothing to intervene on).
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Loader2, Users } from 'lucide-react'
+import { Users } from 'lucide-react'
+import { Button, EmptyState, Loading, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
 import { formatLastSeen } from '@/lib/person-view'
 
-// Status → { label, chip } (chip = light-theme contrast recipe).
 const STATUS_META = {
-  on_track:  { label: 'On track', chip: 'bg-emerald-500/10 text-emerald-700' },
-  completed: { label: 'Completed', chip: 'bg-emerald-500/10 text-emerald-700' },
-  behind:    { label: 'Behind',    chip: 'bg-amber-500/10 text-amber-700' },
-  at_risk:   { label: 'At risk',   chip: 'bg-red-500/10 text-red-700' },
-  expired:   { label: 'Window over', chip: 'bg-gray-500/10 text-gray-600' },
+  on_track:  { label: 'On track', tone: 'mint' },
+  completed: { label: 'Completed', tone: 'mint' },
+  behind:    { label: 'Behind', tone: 'apricot' },
+  at_risk:   { label: 'At risk', tone: 'rose' },
+  expired:   { label: 'Window over', tone: 'neutral' },
 }
 
 function statusMeta(status) {
-  return STATUS_META[status] || { label: status || '—', chip: 'bg-gray-500/10 text-gray-600' }
+  return STATUS_META[status] || { label: status || '—', tone: 'neutral' }
 }
 
 export default function JourneyLane() {
@@ -89,19 +88,15 @@ export default function JourneyLane() {
     }
   }, [load])
 
-  if (state.status === 'loading') {
-    return (
-      <div className="flex items-center gap-2 text-un1t-subtle text-sm py-8">
-        <Loader2 size={14} className="animate-spin" /> Loading journey…
-      </div>
-    )
-  }
+  if (state.status === 'loading') return <Loading label="Loading journey…" />
 
   if (state.status === 'error') {
     return (
-      <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-4">
-        {state.error}
-      </div>
+      <NoteStrip>
+        <p className="font-semibold">Could not load the journey</p>
+        <p>{state.error}</p>
+        <Button variant="secondary" size="sm" className="mt-2 max-md:h-11" onClick={load}>Try again</Button>
+      </NoteStrip>
     )
   }
 
@@ -111,96 +106,47 @@ export default function JourneyLane() {
 
   if (lane.length === 0) {
     return (
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg p-8 text-center">
-        <Users size={28} className="mx-auto text-un1t-subtle mb-3" />
-        <p className="text-sm text-un1t-subtle">
-          No members are in their first {windowDays} days right now.
-        </p>
-      </div>
+      <EmptyState
+        icon={<Users size={28} aria-hidden="true" />}
+        title="Nobody to pace just now"
+        description={`No members are in their first ${windowDays} days right now.`}
+      />
     )
   }
 
   return (
     <>
-      {touchError && (
-        <div className="mb-4 bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3">
-          {touchError}
-        </div>
-      )}
+      {touchError && <NoteStrip className="mb-4">{touchError}</NoteStrip>}
 
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-un1t-border text-un1t-subtle text-[11px] uppercase tracking-wider">
-              <th className="text-left p-3">Member</th>
-              <th className="text-left p-3">Joined</th>
-              <th className="text-left p-3">Day</th>
-              <th className="text-left p-3">Progress</th>
-              <th className="text-left p-3">Status</th>
-              <th className="text-left p-3">Last attended</th>
-              <th className="text-left p-3">Last touch</th>
-              <th className="text-right p-3">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-un1t-border">
-            {lane.map((row) => {
-              const meta = statusMeta(row.status)
-              return (
-                <tr key={row.contactId} className="hover:bg-un1t-border/20">
-                  {/* Member → profile */}
-                  <td className="p-3">
-                    <Link
-                      href={`/contacts/${row.contactId}`}
-                      className="font-medium text-un1t-text hover:text-un1t-accent"
-                    >
-                      {row.name}
-                    </Link>
-                  </td>
-                  {/* Joined */}
-                  <td className="p-3 text-un1t-subtle text-xs whitespace-nowrap">
-                    {formatLastSeen(row.joinedAt)}
-                  </td>
-                  {/* Day X / windowDays */}
-                  <td className="p-3 text-un1t-subtle text-xs whitespace-nowrap">
-                    Day {row.dayIndex}/{row.windowDays ?? windowDays}
-                  </td>
-                  {/* Attended / target */}
-                  <td className="p-3 text-un1t-text text-xs whitespace-nowrap">
-                    <span className="font-medium">{row.attended}</span>
-                    <span className="text-un1t-muted">/{row.target ?? target}</span>
-                  </td>
-                  {/* Status chip */}
-                  <td className="p-3">
-                    <span className={`inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full ${meta.chip}`}>
-                      {meta.label}
-                    </span>
-                  </td>
-                  {/* Last attended */}
-                  <td className="p-3 text-un1t-subtle text-xs whitespace-nowrap">
-                    {row.lastAttendedAt ? formatLastSeen(row.lastAttendedAt) : '—'}
-                  </td>
-                  {/* Last touch */}
-                  <td className="p-3 text-un1t-subtle text-xs whitespace-nowrap">
-                    {row.lastTouch?.at ? formatLastSeen(row.lastTouch.at) : '—'}
-                  </td>
-                  {/* Log touch */}
-                  <td className="p-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => logTouch(row.contactId)}
-                      disabled={touching === row.contactId}
-                      className="inline-flex items-center gap-1 text-[11px] border border-un1t-border text-un1t-subtle hover:text-un1t-text px-2 py-1 rounded-md disabled:opacity-40"
-                    >
-                      {touching === row.contactId && <Loader2 size={11} className="animate-spin" />}
-                      Log touch
-                    </button>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+        {lane.map((row) => {
+          const meta = statusMeta(row.status)
+          return (
+            <li key={row.contactId} className="flex flex-col gap-2 py-3 text-sm md:flex-row md:items-center md:gap-4">
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Link href={`/contacts/${row.contactId}`} className="break-words text-base font-semibold text-un1t-text hover:underline max-md:py-2">
+                    {row.name}
+                  </Link>
+                  <Tag tone={meta.tone}>{meta.label}</Tag>
+                </p>
+                <p className="flex flex-wrap gap-x-3 text-un1t-subtle">
+                  <span>Joined {formatLastSeen(row.joinedAt)}</span>
+                  <span>Last attended {row.lastAttendedAt ? formatLastSeen(row.lastAttendedAt) : '—'}</span>
+                  <span>Last touch {row.lastTouch?.at ? formatLastSeen(row.lastTouch.at) : '—'}</span>
+                </p>
+              </div>
+              <p className="shrink-0 tabular-nums md:w-40 md:text-right">
+                <span className="block font-semibold text-un1t-text">{row.attended} of {row.target ?? target} classes</span>
+                <span className="text-un1t-subtle">Day {row.dayIndex} of {row.windowDays ?? windowDays}</span>
+              </p>
+              <Button variant="secondary" size="sm" className="shrink-0 self-start max-md:h-11 md:self-center" onClick={() => logTouch(row.contactId)} loading={touching === row.contactId}>
+                Log touch
+              </Button>
+            </li>
+          )
+        })}
+      </ul>
     </>
   )
 }
