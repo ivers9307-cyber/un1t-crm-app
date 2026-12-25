@@ -112,6 +112,13 @@ describe('INCPLAN.3 — phone plan screens', () => {
     expect(value).toContain('flex-1')
   })
 
+  it('an ended plan says Ended for pay now, in the list and on the plan', () => {
+    expect(SCREENS['index.jsx']).toMatch(/row\.state === 'ended' \? ENDED : euro\(row\.provisional_pay\?\.total\)/)
+    expect(SCREENS['[id].jsx']).toMatch(/const ended = detail\.state === 'ended'/)
+    expect(SCREENS['[id].jsx']).toMatch(/<PayNow [^\n]*endedPlan=\{ended \? plan : null\}/)
+    expect(SCREENS['[id].jsx']).toMatch(/if \(endedPlan\) \{/)
+  })
+
   it('the More tile opens /plan only when the plans list is not empty, and the stack registers the folder', () => {
     const more = stripComments(readFileSync(path.join(ROOT, 'mobile/app/(staff)/(tabs)/more.jsx'), 'utf8'), 'more.jsx')
     expect(more).toMatch(/import \{ listPlans, knownToHaveNoPlans, notePlanList, planTileFor, shownPlanLabel \} from '\.\.\/\.\.\/\.\.\/lib\/incentive-plans-api'/)

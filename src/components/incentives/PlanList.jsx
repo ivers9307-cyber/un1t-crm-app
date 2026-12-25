@@ -4,6 +4,7 @@
 // a debt milestone due this month included; the list shows its total.
 import Link from 'next/link'
 import RecordTable from '@/components/requests/RecordTable'
+import { ENDED } from '@shared/incentive-words'
 import { NAME_LINK, PlanSection } from './parts'
 import { euro, bonusWords, planStateLabel } from './format'
 
@@ -23,7 +24,7 @@ const COLUMNS = [
     ),
   },
   { key: 'tier', header: 'Tier', render: (r) => tierWords(r.paid_tier) },
-  { key: 'pay', header: 'Pay now (provisional)', render: (r) => euro(r.provisional_pay?.total) ?? 'Open the plan' },
+  { key: 'pay', header: 'Pay now (provisional)', render: (r) => (r.state === 'ended' ? ENDED : euro(r.provisional_pay?.total) ?? 'Open the plan') },
   {
     key: 'bonus', header: 'KPI bonus so far',
     // The detail's words (bonusWords): none closed yet, not read, or awaiting sign-off.

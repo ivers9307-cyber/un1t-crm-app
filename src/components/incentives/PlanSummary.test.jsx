@@ -84,4 +84,11 @@ describe('PlanSummary bonus so far', () => {
     render(<PlanSummary terms={TERMS} paidTier={1} pay={{ base: null, supplement: 100, total: null }} bonusSoFar={{ amount: null, quarters: 0 }} inputsUnreadable />)
     expect(screen.getByText(/could not be read/i)).toBeTruthy()
   })
+
+  it('an ended plan says Ended with its last day, never a pay figure for today or a next tier', () => {
+    const { container } = render(<PlanSummary terms={TERMS} paidTier={1} pay={{ base: 1000, supplement: 100, total: 1100 }} nextTier={{ tier: 2, rise: 150 }} endedPlan={{ ends_on: '2026-06-30' }} />)
+    expect(screen.getByText('Ended')).toBeTruthy()
+    expect(screen.getByText('Last day 30 June 2026')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/€|Next tier|provisional/)
+  })
 })

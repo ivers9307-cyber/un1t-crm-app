@@ -49,6 +49,7 @@ export default function PlanView({ detail, studios, canManage = false, names = {
   const unknownCount = measures?.unknown?.length ?? 0
   const unreadable = detail.inputs_unreadable === true
   const state = planStateWords(plan, today)
+  const ended = state?.words === 'Ended'
   return (
     <div className="space-y-8">
       <div>
@@ -69,8 +70,8 @@ export default function PlanView({ detail, studios, canManage = false, names = {
         )}
       </div>
 
-      <PlanSummary terms={terms} paidTier={paidTier} pay={pay} bonusSoFar={detail.bonus_so_far} nextTier={nextTier} inputsUnreadable={unreadable} />
-      <TierLadder terms={terms} studios={studios} counts={measures?.byLocation ?? {}} paidTier={paidTier} />
+      <PlanSummary terms={terms} paidTier={paidTier} pay={pay} bonusSoFar={detail.bonus_so_far} nextTier={nextTier} inputsUnreadable={unreadable} endedPlan={ended ? plan : null} />
+      <TierLadder terms={terms} studios={studios} counts={measures?.byLocation ?? {}} paidTier={ended ? null : paidTier} />
       <KpiTable kpis={kpis} terms={terms} studios={studios} unknown={detail.kpis_unknown ?? []} />
       <PayDue months={detail.months ?? []} yearBonusDue={detail.year_bonus_due ?? null} />
       <QuarterList year={detail.year} quarters={detail.quarters ?? []} yearBonus={detail.year_bonus ?? null} previousYear={detail.previous_year ?? null} />

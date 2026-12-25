@@ -13,7 +13,7 @@ import { View, Text, ScrollView, ActivityIndicator, RefreshControl } from 'react
 import { useLocalSearchParams, Stack } from 'expo-router'
 import {
   NOT_KNOWN, NOT_TRACKED, WORKED_OUT, euro, formatKpiValue, kpiLabel, kpiWaitsOnPerson, kpiStatusWords,
-  bonusWords, paidTierWords, payDueMonthNote, nextTierWords, monthLabel, quarterLabel, profitCheckWords, quarterTotalWords,
+  ENDED, lastDayNote, bonusWords, paidTierWords, payDueMonthNote, nextTierWords, monthLabel, quarterLabel, profitCheckWords, quarterTotalWords,
 } from 'shared/incentive-words'
 import { useAuth } from '../../../lib/auth-context'
 import { getPlan, planStudios } from '../../../lib/incentive-plans-api'
@@ -68,8 +68,18 @@ function Notice({ children }) {
   )
 }
 
-// Pay now: the month's total, then its lines (base, tier supplement, anything due this month).
-function PayNow({ pay, nextTier, paidTier, unreadable }) {
+// Pay now: the month's total, then its lines (base, tier supplement, anything due this month). A plan
+// that has ended pays nothing now: it says Ended with its last day, and Pay due below keeps what it paid.
+function PayNow({ pay, nextTier, paidTier, unreadable, endedPlan }) {
+  if (endedPlan) {
+    const lastDay = lastDayNote(endedPlan)
+    return (
+      <Card title="Pay now">
+        <Text className="text-xl font-extrabold text-un1t-text">{ENDED}</Text>
+        {lastDay ? <Text className="text-sm text-un1t-subtle mt-1">{lastDay}</Text> : null}
+      </Card>
+    )
+  }
   const lines = Array.isArray(pay?.lines) ? pay.lines : []
   return (
     <Card title="Pay now (provisional)">
@@ -83,11 +93,11 @@ function PayNow({ pay, nextTier, paidTier, unreadable }) {
 }
 
 // The tier being paid, then each studio's members this month and how far it is to the next tier.
-function Tiers({ terms, studios, counts, paidTier }) {
+function Tiers({ terms, studios, counts, paidTier, ended }) {
   const tiers = [...(terms?.tiers || [])].sort((a, b) => a.tier - b.tier)
   return (
     <Card title="Tier" note="This month, provisional">
-      <Row label="Paid now" value={paidTierWords(paidTier) ?? NOT_KNOWN} strong />
+      {ended ? null : <Row label="Paid now" value={paidTierWords(paidTier) ?? NOT_KNOWN} strong />}
       {studios.map((studio) => {
         const count = counts?.[studio.id]?.qualifying
         if (typeof count !== 'number') return <Row key={studio.id} label={studio.name} value={NOT_TRACKED} />
@@ -254,6 +264,7 @@ export default function PlanDetailScreen() {
   const { plan, person, version, measures } = detail
   const studios = planStudios(plan?.location_ids, locations)
   const unreadable = detail.inputs_unreadable === true
+  const ended = detail.state === 'ended'
   const unknownCount = Array.isArray(measures?.unknown) ? measures.unknown.length : 0
   const bonus = bonusWords(detail.bonus_so_far, { unreadable })
   const previous = detail.previous_year
@@ -275,11 +286,11 @@ export default function PlanDetailScreen() {
         {unknownCount > 0 ? <Notice>{`Some figures could not be read just now. They show as “${NOT_TRACKED}”, never as zero.`}</Notice> : null}
         {unreadable ? <Notice>The figures typed in could not be read just now. Anything that depends on them shows as not known, never as zero.</Notice> : null}
 
-        <PayNow pay={detail.pay} nextTier={detail.next_tier} paidTier={detail.paid_tier} unreadable={unreadable} />
+        <PayNow pay={detail.pay} nextTier={detail.next_tier} paidTier={detail.paid_tier} unreadable={unreadable} endedPlan={ended ? plan : null} />
         <Card title="KPI bonus this year" note={bonus.note}>
           <Text className="text-xl font-extrabold text-un1t-text">{bonus.value}</Text>
         </Card>
-        <Tiers terms={version?.terms} studios={studios} counts={measures?.byLocation} paidTier={detail.paid_tier} />
+        <Tiers terms={version?.terms} studios={studios} counts={measures?.byLocation} paidTier={detail.paid_tier} ended={ended} />
         <Kpis kpis={detail.kpis} terms={version?.terms} studios={studios} unknown={detail.kpis_unknown} />
         <PayDue months={detail.months} yearBonusDue={detail.year_bonus_due} />
         {previous ? <Quarters year={previous.year} quarters={previous.quarters} yearBonus={previous.year_bonus} /> : null}
