@@ -24,21 +24,17 @@ function renderDock(props = {}) {
 }
 
 describe('MailDock — one card, three shapes', () => {
-  it('dock: bottom-right absolute card at md, a plain full pane below (mobile untouched)', () => {
+  it('dock: the column beside the list at md, a plain full pane below', () => {
     renderDock({ mode: 'dock' })
     const el = dock()
     expect(el.getAttribute('data-reader-mode')).toBe('dock')
     // Mobile base: an ordinary flex pane…
     expect(el.className).toMatch(/(?:^|\s)flex(?:\s|$)/)
     expect(el.className).toMatch(/(?:^|\s)flex-1(?:\s|$)/)
-    // …dock-shaped only at md.
-    expect(el.className).toContain('md:absolute')
-    expect(el.className).toContain('md:bottom-0')
-    expect(el.className).toContain('md:right-4')
-    expect(el.className).toContain('md:h-[78vh]')
-    // MAILFIX-DOCK.1 — %-clamped: the card is absolute inside the pane's
-    // relative shell, so 100% is the PANE, and the card can never outgrow it.
-    expect(el.className).toContain('md:w-[min(1120px,calc(100%-2rem))]')
+    // …and the same column at md: it shares the row with the list, so nothing
+    // may lift it out of the flow or give it a size of its own.
+    expect(el.className).toMatch(/(?:^|\s)min-w-0(?:\s|$)/)
+    expect(el.className).not.toMatch(/absolute|fixed|(?:^|\s)md:/)
   })
 
   it('full: the SAME card at fixed inset-4, body centred at reading measure', () => {
@@ -59,7 +55,10 @@ describe('MailDock — one card, three shapes', () => {
 
   it('an unknown mode renders as dock rather than an unstyled card', () => {
     renderDock({ mode: 'sideways' })
-    expect(dock().className).toContain('md:h-[78vh]')
+    const unknown = dock().className
+    cleanup()
+    renderDock({ mode: 'dock' })
+    expect(unknown).toBe(dock().className)
   })
 })
 
@@ -95,11 +94,18 @@ describe('MailDock — the title bar', () => {
   })
 
   it('says (no subject) rather than an empty bar, and chips Needs reply only when told', () => {
-    renderDock({ mode: 'dock', subject: '', needsReply: false })
+    renderDock({ mode: 'min', subject: '', needsReply: false })
     expect(screen.getByText('(no subject)')).toBeTruthy()
     expect(screen.queryByText('Needs reply')).toBeNull()
     cleanup()
-    renderDock({ mode: 'dock', needsReply: true })
+    renderDock({ mode: 'min', needsReply: true })
     expect(screen.getByText('Needs reply')).toBeTruthy()
+  })
+
+  it('open, it leaves the subject and the state to the conversation’s own heading', () => {
+    renderDock({ mode: 'dock', needsReply: true })
+    expect(screen.queryByText('Membership freeze')).toBeNull()
+    expect(screen.queryByText('Needs reply')).toBeNull()
+    expect(screen.getByText('Conversation')).toBeTruthy()
   })
 })

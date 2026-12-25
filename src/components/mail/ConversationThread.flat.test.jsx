@@ -129,11 +129,11 @@ describe('ConversationThread — the note never loses its identity', () => {
     created_at: '2026-08-27T09:00:00Z',
   }
 
-  it('collapsed: amber, locked and marked STAFF-ONLY — never skimmable as correspondence', () => {
+  it('collapsed: amber, locked and marked staff only — never skimmable as correspondence', () => {
     renderThread({ messages: [NOTE, NEWEST] })
     const line = screen.getByRole('button', { name: /Expand the message from Alex Example/ })
-    expect(line.className).toContain('bg-amber-500/10')
-    expect(line.textContent).toContain('STAFF-ONLY')
+    expect(line.className).toContain('bg-tone-apricot')
+    expect(line.textContent).toContain('Staff only')
     expect(screen.queryByText(NOTE.text_body)).toBeNull()
   })
 
@@ -143,7 +143,7 @@ describe('ConversationThread — the note never loses its identity', () => {
     expect(screen.getByText(NOTE.text_body)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Collapse the note by Alex Example/ }))
     expect(screen.queryByText(NOTE.text_body)).toBeNull()
-    expect(screen.getByText(/STAFF-ONLY/)).toBeTruthy()
+    expect(screen.getByText(/Staff only/)).toBeTruthy()
   })
 })
 

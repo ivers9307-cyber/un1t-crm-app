@@ -45,10 +45,13 @@ const FIELDS = [
 ]
 
 const INPUT_CLASSES =
-  'min-w-[12rem] flex-1 bg-transparent text-sm text-un1t-text placeholder:text-un1t-subtle/60 focus:outline-none'
+  'min-w-[12rem] flex-1 bg-transparent text-sm text-un1t-text max-md:min-h-[32px] max-md:text-base placeholder:text-un1t-subtle/60 focus:outline-none'
 
 const BOX_CLASSES =
-  'flex flex-wrap items-center gap-1.5 rounded-md border border-un1t-border bg-un1t-bg px-2 py-1.5 focus-within:ring-1 focus-within:ring-un1t-text/30'
+  'flex flex-wrap items-center gap-1.5 rounded-md border border-un1t-border bg-un1t-bg px-2 py-1.5 green:border-un1t-muted max-md:min-h-[44px] focus-within:ring-1 focus-within:ring-un1t-text/30'
+
+// A larger target on a phone without making every chip 44px tall in the row.
+const CHIP_BUTTON = '-mr-1.5 grid h-5 w-5 shrink-0 place-items-center text-un1t-subtle hover:text-un1t-text disabled:opacity-50 max-md:h-11 max-md:w-11'
 
 /**
  * @param {object} props
@@ -171,7 +174,7 @@ export default function RecipientEditor({
           <div className="flex items-baseline justify-between gap-2">
             <label
               htmlFor={`${idPrefix}-${field.key}`}
-              className="text-[11px] font-medium uppercase tracking-wider text-un1t-muted"
+              className="text-sm font-medium text-un1t-text green:text-[15px] green:font-semibold"
             >
               {field.label}
             </label>
@@ -183,7 +186,7 @@ export default function RecipientEditor({
                 type="button"
                 onClick={() => setShowExtras(true)}
                 disabled={disabled}
-                className="inline-flex items-center gap-1 text-[11px] text-un1t-subtle hover:text-un1t-text"
+                className="inline-flex items-center gap-1 text-xs text-un1t-subtle hover:text-un1t-text max-md:min-h-[44px]"
               >
                 <Plus size={11} aria-hidden="true" />
                 Cc / Bcc
@@ -196,7 +199,7 @@ export default function RecipientEditor({
               <span
                 key={`locked-${address}`}
                 title={lockedHint}
-                className="inline-flex items-center gap-1 rounded-full bg-un1t-surface px-2 py-0.5 text-xs text-un1t-text"
+                className="inline-flex items-center gap-1 rounded-full bg-un1t-control px-2.5 py-0.5 text-xs text-un1t-text"
               >
                 {address}
                 {/* Same chip, same ×, same place as an address the operator
@@ -211,9 +214,9 @@ export default function RecipientEditor({
                     // leaving a live-looking × that silently does nothing.
                     disabled={disabled || lockedBusy}
                     aria-label={`Remove ${address}`}
-                    className="text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
+                    className={CHIP_BUTTON}
                   >
-                    <X size={11} aria-hidden="true" />
+                    <X size={13} aria-hidden="true" />
                   </button>
                 )}
               </span>
@@ -221,7 +224,7 @@ export default function RecipientEditor({
             {value[field.key].map(address => (
               <span
                 key={address}
-                className="inline-flex items-center gap-1 rounded-full bg-un1t-surface px-2 py-0.5 text-xs text-un1t-text"
+                className="inline-flex items-center gap-1 rounded-full bg-un1t-control px-2.5 py-0.5 text-xs text-un1t-text"
               >
                 {address}
                 <button
@@ -229,9 +232,9 @@ export default function RecipientEditor({
                   onClick={() => remove(field.key, address)}
                   disabled={disabled}
                   aria-label={`Remove ${address}`}
-                  className="text-un1t-subtle hover:text-un1t-text"
+                  className={CHIP_BUTTON}
                 >
-                  <X size={11} aria-hidden="true" />
+                  <X size={13} aria-hidden="true" />
                 </button>
               </span>
             ))}
@@ -262,21 +265,21 @@ export default function RecipientEditor({
           </div>
 
           {field.hint && (
-            <p className="mt-0.5 text-[11px] text-un1t-muted">{field.hint}</p>
+            <p className="mt-0.5 text-xs text-un1t-subtle">{field.hint}</p>
           )}
         </div>
       ))}
 
       {lockedTo.length > 0 && lockedHint && (
-        <p className="text-[11px] text-un1t-muted">{lockedHint}</p>
+        <p className="text-xs text-un1t-subtle">{lockedHint}</p>
       )}
 
       {error && (
-        <p className="text-[11px] text-red-700" role="alert">{error}</p>
+        <p className="text-xs text-tone-rose-ink" role="alert">{error}</p>
       )}
 
       {full && (
-        <p className="text-[11px] text-amber-700">
+        <p className="text-xs text-tone-apricot-ink">
           {MAX_RECIPIENTS} recipients — the limit for one email.
         </p>
       )}

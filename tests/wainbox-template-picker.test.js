@@ -11,7 +11,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8')
-const INBOX = read('src/components/WAInbox.jsx')
+// The picker's display parts live in their own file; both are read together.
+const INBOX = read('src/components/WAInbox.jsx') + read('src/components/inbox/WATemplatePicker.jsx')
 
 describe('web WhatsApp inbox: template picker', () => {
   it('uses the shared rules the phone uses', () => {
@@ -62,11 +63,11 @@ const handlerBody = (name) => {
 }
 
 describe('web WhatsApp inbox: send-flow and react warnings', () => {
-  it('handleSendFlow alerts the route\'s warnings on a successful send', () => {
-    expect(handlerBody('handleSendFlow')).toMatch(/if \(data\.warnings\?\.length\) alert\(data\.warnings\.join\('\\n\\n'\)\)/)
+  it('handleSendFlow shows the route\'s warnings on a successful send', () => {
+    expect(handlerBody('handleSendFlow')).toMatch(/if \(data\.warnings\?\.length\) toast\.error\(data\.warnings\.join\(' '\)\)/)
   })
 
-  it('reactToMessage reads the response and alerts its warnings', () => {
+  it('reactToMessage reads the response and shows its warnings', () => {
     const body = handlerBody('reactToMessage')
     expect(body).toMatch(/await res\.json\(\)/)
     expect(body).toMatch(/data\.warnings\?\.length/)

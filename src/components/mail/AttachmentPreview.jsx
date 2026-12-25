@@ -184,7 +184,7 @@ export default function AttachmentPreview({ conversationId, attachment, onClose 
       title={attachment.filename}
       footer={
         <>
-          <span className="mr-auto text-[11px] text-un1t-muted">
+          <span className="mr-auto text-xs text-un1t-subtle">
             {formatBytes(attachment.size_bytes)}
             {attachment.mime_type ? ` · ${attachment.mime_type}` : ''}
           </span>
@@ -202,7 +202,7 @@ export default function AttachmentPreview({ conversationId, attachment, onClose 
         onRetry={loadPreview}
       />
       {downloadError && (
-        <p className="mt-3 flex items-center gap-1.5 text-xs text-red-700" role="alert">
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-tone-rose-ink" role="alert">
           <AlertCircle size={12} className="shrink-0" aria-hidden="true" />
           {downloadError}
         </p>
@@ -292,7 +292,7 @@ function PreviewBody({ attachment, state, previewKind, onRetry }) {
           referrerPolicy="no-referrer"
           className="h-[70vh] w-full rounded-lg border border-un1t-border bg-white"
         />
-        <p className="mt-2 text-[11px] text-un1t-muted">
+        <p className="mt-2 text-xs text-un1t-subtle">
           If the PDF doesn’t appear, download it instead.{' '}
           <button type="button" onClick={onRetry} className="text-un1t-accent hover:underline">
             Reload preview
@@ -312,17 +312,17 @@ function Unavailable({ attachment, message, onRetry, tone }) {
   return (
     <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
       {tone === 'error' ? (
-        <AlertCircle size={40} className="text-red-700" aria-hidden="true" />
+        <AlertCircle size={40} className="text-tone-rose-ink" aria-hidden="true" />
       ) : (
         <AttachmentIcon
           mimeType={attachment?.mime_type}
           filename={attachment?.filename}
           size={40}
-          className="text-un1t-muted"
+          className="text-un1t-subtle"
           aria-hidden="true"
         />
       )}
-      <p className={`max-w-md text-sm ${tone === 'error' ? 'text-red-700' : 'text-un1t-subtle'}`} role={tone === 'error' ? 'alert' : undefined}>
+      <p className={`max-w-md text-sm ${tone === 'error' ? 'text-tone-rose-ink' : 'text-un1t-subtle'}`} role={tone === 'error' ? 'alert' : undefined}>
         {message}
       </p>
       {onRetry && (

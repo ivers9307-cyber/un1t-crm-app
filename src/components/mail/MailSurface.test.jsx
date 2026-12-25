@@ -501,9 +501,9 @@ describe('MailSurface — the dock', () => {
   it('selecting a conversation opens the card in dock mode, wearing its title and controls', async () => {
     await openFirst()
     expect(dock().getAttribute('data-reader-mode')).toBe('dock')
-    // The dark bar names the conversation; the subject is also the list row
-    // and the thread heading, hence at least 3.
-    expect(screen.getAllByText('Membership freeze').length).toBeGreaterThanOrEqual(3)
+    // Named by its own heading, with its row still in the list beside it.
+    expect(within(dock()).getByRole('heading', { name: 'Membership freeze' })).toBeTruthy()
+    expect(screen.getAllByText('Membership freeze')).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Minimise the conversation' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Expand to full screen' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Close the conversation' })).toBeTruthy()
@@ -959,27 +959,33 @@ describe('MailSurface — archiving during a search', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Archive$/ }))
 
     // The row survives IN THE LIST — a search hit, archived or not — as well
-    // as in the thread heading and the dock's title bar (MAIL-DOCK.1 added
-    // the third): three instances of the subject on screen, not two. The old
+    // as in the thread heading: two instances of the subject on screen. The old
     // behaviour would drop the list row for a moment and then bounce it back
     // once the quiet refetch below landed.
-    await waitFor(() => expect(screen.getAllByText('Membership freeze')).toHaveLength(3))
+    await screen.findByRole('button', { name: 'Move back to inbox' }) // the archive has landed
+    expect(screen.getAllByText('Membership freeze')).toHaveLength(2)
+    expect(screen.getAllByTestId('mail-row-subject').map(n => n.textContent)).toContain('Membership freeze')
     // …and the operator is left reading the same conversation, not bounced
     // off it onto a successor.
     expect(screen.getByText('Message on Membership freeze')).toBeTruthy()
   })
 })
 
-// Defect 4 — below `md`, the rail must not consume width the shell cannot
-// afford. jsdom has NO layout engine, so pixel overflow cannot be measured
+// Defect 4 — below `md`, the folders must not consume width the shell cannot
+// afford: they are a strip above the list that scrolls inside itself. jsdom has NO layout engine, so pixel overflow cannot be measured
 // here; this asserts the CLASS/structure that produces the responsive
 // behaviour instead — a structural stand-in, not a claim about pixels.
 describe('MailSurface — the rail below md', () => {
-  it('wraps the rail in hidden/md:flex, so it drops out of the layout below md', async () => {
+  it('is a strip that scrolls inside itself on a phone, and steps aside while a conversation is open', async () => {
     renderSurface()
     await screen.findByText('Membership freeze')
     const rail = screen.getByRole('navigation', { name: 'Mail folders' })
     const wrapper = rail.parentElement
+    expect(rail.className).toMatch(/(?:^|\s)max-lg:overflow-x-auto(?:\s|$)/)
+    expect(rail.className).toMatch(/(?:^|\s)min-w-0(?:\s|$)/)
+    expect(wrapper.className).not.toMatch(/(?:^|\s)hidden(?:\s|$)/)
+    fireEvent.click(screen.getByText('Membership freeze'))
+    await screen.findByText('Message on Membership freeze')
     expect(wrapper.className).toMatch(/(?:^|\s)hidden(?:\s|$)/)
     expect(wrapper.className).toMatch(/(?:^|\s)md:flex(?:\s|$)/)
   })

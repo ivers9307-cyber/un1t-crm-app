@@ -15,6 +15,7 @@ vi.mock('@/components/ApprovalActionCard', () => ({ default: ({ timezone }) => <
 
 import WAInbox from './WAInbox.jsx'
 import IGInbox from './IGInbox.jsx'
+import { ToastProvider } from '@/components/ui'
 
 const REQ = { id: 'r1', kind: 'pause', status: 'pending', details: {}, created_at: '2026-11-14T10:00:00Z' }
 const WA = {
@@ -44,7 +45,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('approval card timezone threading', () => {
   it('WAInbox passes timezone to ApprovalActionCard', async () => {
-    render(<WAInbox locationId="loc1" timezone="America/New_York" initialConversationId="conv1" embedded />)
+    render(<ToastProvider><WAInbox locationId="loc1" timezone="America/New_York" initialConversationId="conv1" embedded /></ToastProvider>)
     expect((await screen.findByTestId('approval')).getAttribute('data-tz')).toBe('America/New_York')
   })
   it('IGInbox passes timezone to ApprovalActionCard', async () => {

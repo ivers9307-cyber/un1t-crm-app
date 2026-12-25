@@ -21,6 +21,7 @@ import { SpeedInsights } from '@vercel/speed-insights/next'
 import { Analytics } from '@vercel/analytics/next'
 import UsageTracker from './UsageTracker'
 import LookScope from './LookScope'
+import { ToastProvider } from './ui/Toast'
 
 // NOTE: '/event-pay' must be listed SEPARATELY from '/event' — the matcher
 // is `pathname === p || startsWith(p + '/')`, so '/event' does NOT cover
@@ -168,6 +169,7 @@ export default function AppShell({ user, children, isLinkedHost = false, isPubli
 
   return (
     <LookScope look={look}>
+    <ToastProvider>
     {/* --phone-bar is the bar's height, 0 from 768px. The dynamic height keeps
         the bar above a phone browser's own toolbar. */}
     <div className="flex h-screen flex-col overflow-hidden bg-un1t-bg [--phone-bar:calc(65px+env(safe-area-inset-bottom))] max-md:supports-[height:100dvh]:h-[100dvh] md:flex-row md:[--phone-bar:0px]">
@@ -247,6 +249,7 @@ export default function AppShell({ user, children, isLinkedHost = false, isPubli
       <SpeedInsights />
       <Analytics />
     </div>
+    </ToastProvider>
     </LookScope>
   )
 }

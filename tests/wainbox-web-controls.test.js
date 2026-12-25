@@ -11,6 +11,9 @@ import { fileURLToPath } from 'node:url'
 
 const INBOX = readFileSync(fileURLToPath(new URL('../src/components/WAInbox.jsx', import.meta.url)), 'utf8')
 
+// The form's heading moved to its own display-only file.
+const FORM = readFileSync(fileURLToPath(new URL('../src/components/inbox/WAAddContactForm.jsx', import.meta.url)), 'utf8')
+
 describe('web WhatsApp inbox: web-only thread controls (C126)', () => {
   it('reads the flag from the thread GET, strictly (absent = off)', () => {
     expect(INBOX).toContain('setCanUseWebControls(data.canUseWebControls === true)')
@@ -25,8 +28,10 @@ describe('web WhatsApp inbox: web-only thread controls (C126)', () => {
   it('offers Add to Contacts (menu item and form) only with the flag', () => {
     expect(INBOX).toMatch(/isUnknown \? \(canUseWebControls && \(\s*<button/)
     expect(INBOX).toContain('{showAddContact && isUnknown && canUseWebControls && (')
-    // The menu item, the form's comment and its heading: no other way in.
-    expect((INBOX.match(/Add to Contacts/g) || []).length).toBe(3)
+    // The menu item and the form's heading: no other way in.
+    expect((INBOX.match(/^\s*Add to Contacts$/gm) || []).length).toBe(1)
+    expect((FORM.match(/>Add to Contacts</g) || []).length).toBe(1)
+    expect((INBOX.match(/<WAAddContactForm/g) || []).length).toBe(1)
     expect(INBOX.split('setShowAddContact(!showAddContact)').length - 1).toBe(1)
   })
 })
