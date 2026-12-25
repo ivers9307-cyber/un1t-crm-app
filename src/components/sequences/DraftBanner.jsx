@@ -8,16 +8,26 @@
 //     production version to discard back to.
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Button } from '@/components/ui'
+import { useAsk } from '@/components/use-ask'
+import { SECTION } from './parts'
 
 export default function DraftBanner({ sequenceId, isDraft, isPublished, writeSteps = [] }) {
   const router = useRouter()
   const [discarding, setDiscarding] = useState(false)
   const [error, setError] = useState(null)
+  const [ask, askDialog] = useAsk()
 
   if (!isDraft) return null
 
   async function discard() {
-    if (!window.confirm('Discard this draft? The editor will reopen the published version — your unpublished changes are gone for good.')) return
+    if (!(await ask({
+      title: 'Discard this draft?',
+      body: 'The editor will reopen the published version. Your unpublished changes are gone for good.',
+      confirmLabel: 'Discard draft',
+      cancelLabel: 'Keep it',
+      danger: true,
+    }))) return
     setDiscarding(true)
     setError(null)
     try {
@@ -32,26 +42,24 @@ export default function DraftBanner({ sequenceId, isDraft, isPublished, writeSte
   }
 
   return (
-    <div className="max-w-md mx-auto mb-4 rounded-lg border border-amber-500/30 bg-amber-500/[0.05] px-3 py-2 text-xs text-amber-700">
-      {isPublished ? (
-        <div className="flex items-start justify-between gap-3">
-          <p className="font-semibold">Viewing draft — production differs. The live automation still runs the published version until you Publish.</p>
-          <button
-            type="button"
-            onClick={discard}
-            disabled={discarding}
-            className="shrink-0 px-2 py-1 rounded-md border border-amber-500/40 font-semibold hover:bg-amber-500/10 disabled:opacity-50"
-          >
-            {discarding ? 'Discarding…' : 'Discard draft'}
-          </button>
+    <div className={`${SECTION} bg-tone-apricot text-sm text-tone-apricot-ink`}>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-[1_1_300px] space-y-1">
+          {isPublished
+            ? <p className="font-semibold">Viewing draft: production differs. The live automation still runs the published version until you Publish.</p>
+            : <p className="font-semibold">Unpublished draft. Review it, then Publish to make it live.</p>}
+          {writeSteps.length > 0 && (
+            <p>Heads up: this draft will also {writeSteps.join(', ')}. Double-check those steps are right.</p>
+          )}
+          {error && <p role="alert" className="font-semibold text-tone-rose-ink">{error}</p>}
         </div>
-      ) : (
-        <p className="font-semibold">Unpublished draft — review, then Publish to make it live.</p>
-      )}
-      {writeSteps.length > 0 && (
-        <p className="mt-1">Heads up: this draft will also {writeSteps.join(', ')}. Double-check those steps are right.</p>
-      )}
-      {error && <p className="mt-1 text-rose-700">{error}</p>}
+        {isPublished && (
+          <Button variant="secondary" onClick={discard} disabled={discarding} className="max-md:h-11">
+            {discarding ? 'Discarding…' : 'Discard draft'}
+          </Button>
+        )}
+      </div>
+      {askDialog}
     </div>
   )
 }

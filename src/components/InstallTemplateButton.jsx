@@ -9,7 +9,8 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Loader2 } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
+import { Button } from '@/components/ui'
 
 export default function InstallTemplateButton({ templateId, templateName }) {
   const router = useRouter()
@@ -35,18 +36,11 @@ export default function InstallTemplateButton({ templateId, templateName }) {
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
-      <button
-        type="button"
-        onClick={install}
-        disabled={busy}
-        aria-label={`Install ${templateName}`}
-        className="inline-flex items-center gap-1.5 bg-un1t-text text-un1t-bg text-xs font-semibold px-3 py-1.5 rounded-md hover:bg-un1t-accent transition-colors disabled:opacity-50"
-      >
-        {busy ? <Loader2 size={12} className="animate-spin" /> : <ArrowRight size={12} />}
+    <div className="flex flex-col items-start gap-1 md:items-end">
+      <Button variant="secondary" size="sm" icon={ArrowRight} onClick={install} loading={busy} aria-label={`Install ${templateName}`} className="max-md:h-11">
         {busy ? 'Installing…' : 'Install'}
-      </button>
-      {error && <p className="text-[10px] text-red-400">{error}</p>}
+      </Button>
+      {error && <p role="alert" className="text-sm text-tone-rose-ink">{error}</p>}
     </div>
   )
 }

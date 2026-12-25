@@ -1,30 +1,33 @@
-// FLOW-GRAPH Phase 2 — shared per-type presentation for the builder. Icons +
-// light-theme tint chips (literal class strings so Tailwind keeps them) + the
-// palette of types an operator can add. The pure one-line summaries live in
+// FLOW-GRAPH Phase 2: shared per-type presentation for the builder. Icons, chip
+// colours (messages to a person are plum, everything else is quiet) and the
+// types an operator can add. The pure one-line summaries live in
 // src/lib/sequences/graph/view.js (describeNode); this is the visual half.
 import {
   Mail, MessageCircle, MessageSquare, Hourglass, Tag, PencilLine,
   ClipboardList, Webhook, GitBranch, ArrowRightCircle, CircleDot, UserPlus,
 } from 'lucide-react'
 
+const MESSAGE = 'bg-tone-plum text-tone-plum-ink'
+const QUIET = 'bg-tone-neutral text-tone-neutral-ink'
+
 export const NODE_STYLES = {
-  email: { icon: Mail, chip: 'bg-blue-500/10 text-blue-700', label: 'Email' },
-  whatsapp: { icon: MessageCircle, chip: 'bg-green-500/10 text-green-700', label: 'WhatsApp' },
-  sms: { icon: MessageSquare, chip: 'bg-cyan-500/10 text-cyan-700', label: 'SMS' },
-  wait: { icon: Hourglass, chip: 'bg-un1t-border/50 text-un1t-subtle', label: 'Wait' },
-  apply_tag: { icon: Tag, chip: 'bg-amber-500/10 text-amber-700', label: 'Apply tag' },
-  update_field: { icon: PencilLine, chip: 'bg-indigo-500/10 text-indigo-700', label: 'Update field' },
-  internal_task: { icon: ClipboardList, chip: 'bg-sky-500/10 text-sky-700', label: 'Internal task' },
-  webhook: { icon: Webhook, chip: 'bg-fuchsia-500/10 text-fuchsia-700', label: 'Webhook' },
-  branch: { icon: GitBranch, chip: 'bg-purple-500/10 text-purple-700', label: 'Branch' },
+  email: { icon: Mail, chip: MESSAGE, label: 'Email' },
+  whatsapp: { icon: MessageCircle, chip: MESSAGE, label: 'WhatsApp' },
+  sms: { icon: MessageSquare, chip: MESSAGE, label: 'SMS' },
+  wait: { icon: Hourglass, chip: QUIET, label: 'Wait' },
+  apply_tag: { icon: Tag, chip: QUIET, label: 'Apply tag' },
+  update_field: { icon: PencilLine, chip: QUIET, label: 'Update field' },
+  internal_task: { icon: ClipboardList, chip: QUIET, label: 'Internal task' },
+  webhook: { icon: Webhook, chip: QUIET, label: 'Webhook' },
+  branch: { icon: GitBranch, chip: QUIET, label: 'Branch' },
   // RETIRED (FUNNEL.1) — not addable (see ADDABLE_TYPES); style kept so
   // legacy drafts containing the node still render a labelled card.
-  move_pipeline_stage: { icon: ArrowRightCircle, chip: 'bg-un1t-border/50 text-un1t-subtle', label: 'Move pipeline (retired)' },
-  glofox_provision: { icon: UserPlus, chip: 'bg-teal-500/10 text-teal-700', label: 'Create in Glofox' },
+  move_pipeline_stage: { icon: ArrowRightCircle, chip: QUIET, label: 'Move pipeline (retired)' },
+  glofox_provision: { icon: UserPlus, chip: QUIET, label: 'Create in Glofox' },
 }
 
 export function styleForType(type) {
-  return NODE_STYLES[type] || { icon: CircleDot, chip: 'bg-un1t-border/40 text-un1t-subtle', label: type }
+  return NODE_STYLES[type] || { icon: CircleDot, chip: QUIET, label: type }
 }
 
 // Types an operator can add in the linear builder. `branch` is excluded here —

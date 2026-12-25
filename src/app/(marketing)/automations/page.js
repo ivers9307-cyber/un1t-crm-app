@@ -1,7 +1,7 @@
 // src/app/automations/page.js — Automations home (curated toggles + custom flows).
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { Music2, Plug } from 'lucide-react'
+import { ChevronRight, Music2, Plug } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
@@ -13,6 +13,9 @@ import { followupOwnedSequenceIds } from '@/lib/followup-owned-sequences'
 import { AUTOMATIONS } from '@/lib/automations/registry'
 import { readGlofoxAutomationStatus } from '@/lib/automations/glofox-status'
 import { membershipSettingsHref, canManageMembershipSource } from '@/lib/membership/state-for-page'
+import { PageHeader } from '@/components/ui'
+import LoadProblem from '@/components/LoadProblem'
+import NoteStrip from '@/components/NoteStrip'
 import MembershipSourceGate from '@/components/MembershipSourceGate'
 import AutomationsView from '@/components/automations/AutomationsView'
 import AutomationsFlowList from '@/components/automations/AutomationsFlowList'
@@ -51,6 +54,10 @@ export default async function AutomationsPage() {
   let climate = null
   let bathroom = null
   let climateDevices = []
+  // A read that failed is said, never drawn as "off" or "none here": saving a
+  // card drawn from settings we could not read would replace the real ones.
+  let settingsUnread = false
+  let devicesUnread = false
   let glofox = null
   // SCREENMODE.12 — the class-screens card sits OUTSIDE the membership-source
   // gate (Hatch's source, un1t.online, declares no schedule capability, so
@@ -67,13 +74,18 @@ export default async function AutomationsPage() {
     // (it logs and answers unknown), so running it alongside the
     // location_automations read changes neither read's failure handling.
     let rows
-    ;[glofox, { data: rows }] = await Promise.all([
+    let rowsError
+    ;[glofox, { data: rows, error: rowsError }] = await Promise.all([
       readGlofoxAutomationStatus(db, location?.id || null),
       db
         .from('location_automations')
         .select('automation_key, enabled, config')
         .eq('location_id', location?.id || NO_LOCATION),
     ])
+    if (rowsError) {
+      logError('automations', 'automation settings read failed; the cards are not shown', { code: rowsError.code || null, locationId: location?.id || NO_LOCATION })
+      settingsUnread = true
+    }
     const byKey = Object.fromEntries((rows || []).map((r) => [r.automation_key, r]))
 
     cards = AUTOMATIONS
@@ -85,11 +97,15 @@ export default async function AutomationsPage() {
         status: glofox.statuses[a.key],
       }))
 
-    const { data: devices } = await db
+    const { data: devices, error: devicesError } = await db
       .from('ac_devices')
       .select('id, label, provider, enabled')
       .eq('location_id', location?.id || NO_LOCATION)
       .order('label', { ascending: true })
+    if (devicesError) {
+      logError('automations', 'AC units read failed', { code: devicesError.code || null, locationId: location?.id || NO_LOCATION })
+      devicesUnread = true
+    }
     climateDevices = devices || []
     const row = byKey['class_climate']
     climate = { enabled: Boolean(row?.enabled), config: row?.config || {} }
@@ -183,11 +199,8 @@ export default async function AutomationsPage() {
   const canClone = canFlows && canCloneSequenceAt(user, location?.id || null)
 
   return (
-    <div className="px-6 pb-6 max-w-7xl space-y-10">
-      <div>
-        <h1 className="text-xl font-semibold text-un1t-text">Automations</h1>
-        <p className="text-sm text-un1t-subtle mt-1">Things that run by themselves for {location?.name || 'your studio'}</p>
-      </div>
+    <div className="max-w-7xl space-y-10 px-4 pb-8 md:px-8">
+      <PageHeader title="Automations" context={`Things that run by themselves for ${location?.name || 'your studio'}`} />
       {/* W1.M3a — every curated card needs the membership source (Glofox
           accounts for lead provisioning, its class schedule for the climate
           cards), so the cards render only behind the gate: a studio with no
@@ -195,17 +208,23 @@ export default async function AutomationsPage() {
           disabled toggles; a failed state read sees the gate's retry copy.
           Inside the gate, a failed SETTINGS read (trial config) keeps the
           PROFILESPREAD.1 notice and the unknown cards. */}
-      {canCurated && (
+      {settingsUnread && (
+        <LoadProblem
+          title="The quick automations couldn't be loaded"
+          description="They keep running as they were set. Nothing has been changed."
+        />
+      )}
+      {canCurated && !settingsUnread && (
         <MembershipSourceGate
           state={glofox?.membership}
           capability="schedule"
           settingsHref={membershipSettingsHref(location?.id || null)}
           canManage={canManageMembershipSource(user, location?.id || null)}
           padding="md"
-          className="bg-un1t-surface border border-un1t-border rounded-lg"
+          className="rounded-xl border border-un1t-border bg-un1t-bg green:rounded-[16px]"
         >
           {glofox?.known === false && (
-            <p role="alert" className="text-sm bg-amber-500/10 text-amber-700 border border-amber-500/30 rounded-md px-3 py-2 mb-4">
+            <p role="alert" className="mb-4 rounded-lg bg-tone-apricot p-3 text-sm text-tone-apricot-ink">
               Couldn&apos;t check whether Glofox is connected at this location. The automation cards below can&apos;t be changed until it can. Reload to try again.
             </p>
           )}
@@ -217,6 +236,7 @@ export default async function AutomationsPage() {
               glofoxConnected={glofox?.connected === true}
               glofoxUnknown={glofox?.known === false}
               devices={climateDevices}
+              devicesUnread={devicesUnread}
               initialEnabled={climate?.enabled}
               initialConfig={climate?.config}
             />
@@ -226,6 +246,7 @@ export default async function AutomationsPage() {
               glofoxConnected={glofox?.connected === true}
               glofoxUnknown={glofox?.known === false}
               devices={climateDevices}
+              devicesUnread={devicesUnread}
               initialEnabled={bathroom?.enabled}
               initialConfig={bathroom?.config}
             />
@@ -234,13 +255,13 @@ export default async function AutomationsPage() {
       )}
       {/* SHELLYEVENTS.3 — outside the gate on purpose: events count at every
           studio, whatever its membership source (Hatch's declares no schedule). */}
-      {canCurated && location?.id && (
+      {canCurated && !settingsUnread && location?.id && (
         <div className="space-y-4">
           <EventHoldCard locationId={location.id} locationName={location.name || ''} initialConfig={eventHoldConfig} />
         </div>
       )}
       {/* SCREENMODE.12 — outside the gate on purpose; see the reads above. */}
-      {canCurated && screens.length > 0 && (
+      {canCurated && !settingsUnread && screens.length > 0 && (
         <div className="space-y-4">
           <ScreenModeCard
             locationId={location?.id || null}
@@ -253,49 +274,60 @@ export default async function AutomationsPage() {
         </div>
       )}
       {canDevices && (
-        <div className="space-y-4">
-          <Link href="/automations/sonos"
-            className="block bg-un1t-surface border border-un1t-border rounded-lg p-4 hover:border-un1t-muted transition">
-            <div className="flex items-center gap-2">
-              <Music2 size={16} className="text-un1t-subtle" />
-              <h2 className="font-semibold text-un1t-text">Studio music</h2>
-            </div>
-            <p className="text-sm text-un1t-subtle mt-1">Scheduled Sonos playback — when the music starts, what plays, and how loud.</p>
-          </Link>
-          {/* SHELLY-UI.6 — same `device_control` gate as the Sonos card: the
-              two surfaces are the same permission, one page each. */}
-          <Link href="/automations/shelly"
-            className="block bg-un1t-surface border border-un1t-border rounded-lg p-4 hover:border-un1t-muted transition">
-            <div className="flex items-center gap-2">
-              <Plug size={16} className="text-un1t-subtle" />
-              <h2 className="font-semibold text-un1t-text">Smart plugs</h2>
-            </div>
-            <p className="text-sm text-un1t-subtle mt-1">Shelly plugs and relays — power schedules, live switching, energy use.</p>
-          </Link>
-        </div>
+        <section aria-labelledby="studio-devices">
+          <h2 id="studio-devices" className="mb-2 text-lg font-bold text-un1t-text">Studio devices</h2>
+          {/* SHELLY-UI.6 — same `device_control` gate on both: the two surfaces
+              are the same permission, one page each. */}
+          <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+            <DeviceLink href="/automations/sonos" icon={Music2} title="Studio music">
+              Scheduled Sonos playback: when the music starts, what plays, and how loud.
+            </DeviceLink>
+            <DeviceLink href="/automations/shelly" icon={Plug} title="Smart plugs">
+              Shelly plugs and relays: power schedules, live switching, energy use.
+            </DeviceLink>
+          </ul>
+        </section>
+      )}
+      {canFlows && attention.ok === false && (
+        <NoteStrip tone="apricot">Couldn&apos;t check for runs that are overdue or stopped. Reload to try again.</NoteStrip>
       )}
       {canFlows && attention.rows.length > 0 && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5">
-          <h2 className="text-sm font-semibold text-amber-700 mb-1">Runs that need a look</h2>
-          <p className="text-xs text-un1t-subtle mb-3">
+        <section aria-labelledby="runs-to-look-at" className="rounded-xl bg-tone-apricot p-4 text-tone-apricot-ink green:rounded-[16px] sm:p-5">
+          <h2 id="runs-to-look-at" className="text-base font-semibold">Runs that need a look</h2>
+          <p className="mt-1 max-w-prose text-sm">
             People whose next step is overdue by more than two hours, or whose run stopped on an error in the
-            last {STOPPED_DAYS} days. Open an automation and its Performance tab to see who.
+            last {STOPPED_DAYS} days. Open an automation and look under Performance to see who.
           </p>
-          <ul className="divide-y divide-amber-500/20">
+          <ul className="mt-2 divide-y divide-tone-apricot-ink/20">
             {attention.rows.map((r) => (
-              <li key={r.sequence_id} className="py-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <Link href={`/automations/${r.sequence_id}`} className="text-sm font-medium text-un1t-text underline">{r.name}</Link>
-                {r.overdue > 0 && <span className="text-xs text-amber-700">{r.overdue} overdue</span>}
-                {r.stopped > 0 && <span className="text-xs text-rose-700">{r.stopped} stopped on an error</span>}
-                {r.sample_error && <span className="text-xs text-un1t-subtle truncate max-w-full">Latest: {r.sample_error}</span>}
+              <li key={r.sequence_id} className="flex flex-wrap items-center gap-x-4 gap-y-0.5 py-1.5 text-sm">
+                <Link href={`/automations/${r.sequence_id}`} className="inline-flex min-h-[44px] min-w-0 items-center break-words font-semibold underline underline-offset-4 md:min-h-[28px]">{r.name}</Link>
+                {r.overdue > 0 && <span>{r.overdue} overdue</span>}
+                {r.stopped > 0 && <span className="font-semibold text-tone-rose-ink">{r.stopped} stopped on an error</span>}
+                {r.sample_error && <span className="min-w-0 break-words">Latest: {r.sample_error}</span>}
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
       {canFlows && (
         <AutomationsFlowList sequences={sequences} loadFailed={flowsLoadFailed} canClone={canClone} />
       )}
     </div>
+  )
+}
+
+function DeviceLink({ href, icon: Icon, title, children }) {
+  return (
+    <li>
+      <Link href={href} className="flex items-center gap-3 py-3 hover:bg-un1t-control md:px-2">
+        <Icon size={20} className="shrink-0 text-un1t-subtle" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold text-un1t-text">{title}</span>
+          <span className="block text-sm text-un1t-subtle">{children}</span>
+        </span>
+        <ChevronRight size={18} className="shrink-0 text-un1t-subtle" aria-hidden="true" />
+      </Link>
+    </li>
   )
 }

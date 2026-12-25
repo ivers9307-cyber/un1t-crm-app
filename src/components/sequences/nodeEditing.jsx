@@ -8,19 +8,20 @@ import { useState } from 'react'
 import { ChevronUp, ChevronDown, Trash2, Pencil, AlertTriangle, Send } from 'lucide-react'
 import { describeNode, BRANCH_PREDICATE_TYPES } from '@/lib/sequences/graph'
 import { isPhantomTag } from '@/lib/sequences/tag-vocabulary'
+import { Button } from '@/components/ui'
+import { INPUT, TEXT_LINK } from '@/components/field-classes'
 import { styleForType } from './nodeStyles'
+import { STEP_CARD, StepWords } from './parts'
 import { groupWaTemplates, UNGROUPED_LABEL } from '@shared/wa-template-groups'
 import {
   dynamicUrlButtonIndex, urlButtonStepBlock, URL_BUTTON_MAPPING_KEY,
 } from '@/lib/whatsapp-template-buttons'
 import { WA_VARIABLE_FIELDS } from '@/lib/communications/compose'
 
-export function IconBtn({ children, label, onClick, disabled, danger }) {
+export function IconBtn({ icon, label, onClick, disabled, danger }) {
   return (
-    <button type="button" title={label} aria-label={label} onClick={onClick} disabled={disabled}
-      className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${danger ? 'hover:bg-rose-500/10 hover:text-rose-700' : 'hover:bg-un1t-border/40 hover:text-un1t-text'}`}>
-      {children}
-    </button>
+    <Button variant="ghost" size="icon" icon={icon} title={label} aria-label={label} onClick={onClick} disabled={disabled}
+      className={`max-md:h-11 max-md:w-11 ${danger ? 'hover:text-un1t-danger' : 'hover:text-un1t-text'}`} />
   )
 }
 
@@ -29,20 +30,17 @@ export function IconBtn({ children, label, onClick, disabled, danger }) {
 // header row of any node, with controls wired by the caller.
 export function NodeCardHeader({ node, isFirst, isLast, expanded, onToggle, onMove, onRemove }) {
   const s = styleForType(node.type)
-  const Icon = s.icon
   const { typeLabel, summary } = describeNode(node)
   return (
-    <div className="flex items-center gap-3 px-4 py-3">
-      <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${s.chip}`}><Icon size={18} /></div>
-      <button type="button" onClick={onToggle} className="min-w-0 flex-1 text-left">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-un1t-subtle">{typeLabel}</p>
-        <p className="text-sm text-un1t-text truncate">{summary}</p>
+    <div className="flex flex-wrap items-center gap-x-3 px-4 py-3 max-md:pb-1">
+      <button type="button" onClick={onToggle} aria-expanded={!!expanded} className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left">
+        <StepWords icon={s.icon} chip={s.chip} label={typeLabel} summary={summary} />
       </button>
-      <div className="flex items-center gap-0.5 shrink-0 text-un1t-subtle">
-        {onMove && <IconBtn label="Move up" disabled={isFirst} onClick={() => onMove('up')}><ChevronUp size={15} /></IconBtn>}
-        {onMove && <IconBtn label="Move down" disabled={isLast} onClick={() => onMove('down')}><ChevronDown size={15} /></IconBtn>}
-        <IconBtn label={expanded ? 'Close' : 'Edit'} onClick={onToggle}><Pencil size={14} /></IconBtn>
-        <IconBtn label="Delete" onClick={onRemove} danger><Trash2 size={14} /></IconBtn>
+      <div className="flex shrink-0 items-center text-un1t-subtle max-md:w-full max-md:justify-end">
+        {onMove && <IconBtn icon={ChevronUp} label="Move up" disabled={isFirst} onClick={() => onMove('up')} />}
+        {onMove && <IconBtn icon={ChevronDown} label="Move down" disabled={isLast} onClick={() => onMove('down')} />}
+        <IconBtn icon={Pencil} label={expanded ? 'Close' : 'Edit'} onClick={onToggle} />
+        <IconBtn icon={Trash2} label="Delete" onClick={onRemove} danger />
       </div>
     </div>
   )
@@ -72,30 +70,29 @@ export function EmailTestButton({ sequenceId, config }) {
     }
   }
   return (
-    <div className="flex items-center gap-2 flex-wrap">
-      <button type="button" onClick={send} disabled={state.status === 'sending'}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-un1t-border px-2.5 py-1.5 text-xs font-medium text-un1t-text hover:border-un1t-text/30 disabled:opacity-60">
-        <Send size={12} />{state.status === 'sending' ? 'Sending…' : 'Send me a test'}
-      </button>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="secondary" size="sm" icon={Send} onClick={send} disabled={state.status === 'sending'} className="max-md:h-11">
+        {state.status === 'sending' ? 'Sending…' : 'Send me a test'}
+      </Button>
       {state.message && (
-        <span className={`text-[11px] ${state.status === 'error' ? 'text-rose-700' : 'text-un1t-subtle'}`}>{state.message}</span>
+        <span role="status" className={`text-sm ${state.status === 'error' ? 'text-tone-rose-ink' : 'text-un1t-subtle'}`}>{state.message}</span>
       )}
     </div>
   )
 }
 
 // Full step card (non-branch). Branch cards are assembled in FlowEditor.
-export function EditableNodeCard({ node, isFirst, isLast, expanded, errors, onToggle, onMove, onRemove, onPatch, templates, emailTemplates, tagVocabulary, sequenceId }) {
+export function EditableNodeCard({ node, isFirst, isLast, expanded, errors, onToggle, onMove, onRemove, onPatch, templates, emailTemplates, templatesState, emailTemplatesState, tagVocabulary, sequenceId }) {
   const hasErr = errors.length > 0
   return (
-    <div className={`w-72 bg-un1t-surface border rounded-lg shadow-sm ${hasErr ? 'border-rose-500/40' : 'border-un1t-border'}`}>
+    <div className={`${STEP_CARD} ${hasErr ? 'border-un1t-danger' : 'border-un1t-border'}`}>
       <NodeCardHeader node={node} isFirst={isFirst} isLast={isLast} expanded={expanded} onToggle={onToggle} onMove={onMove} onRemove={onRemove} />
-      {hasErr && !expanded && <p className="px-4 pb-2 -mt-1 text-xs text-rose-700">{errors[0]}</p>}
+      {hasErr && !expanded && <p className="px-4 pb-3 text-sm text-tone-rose-ink">{errors[0]}</p>}
       {expanded && (
-        <div className="border-t border-un1t-border px-4 py-3 space-y-3">
-          <NodeConfig node={node} onPatch={onPatch} templates={templates} emailTemplates={emailTemplates} tagVocabulary={tagVocabulary} />
+        <div className="space-y-4 border-t border-un1t-border px-4 py-4">
+          <NodeConfig node={node} onPatch={onPatch} templates={templates} emailTemplates={emailTemplates} templatesState={templatesState} emailTemplatesState={emailTemplatesState} tagVocabulary={tagVocabulary} />
           {node.type === 'email' && sequenceId && <EmailTestButton sequenceId={sequenceId} config={node.config || {}} />}
-          {hasErr && <ul className="text-xs text-rose-700 list-disc pl-4">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
+          {hasErr && <ul className="list-disc pl-4 text-sm text-tone-rose-ink">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
         </div>
       )}
     </div>
@@ -174,7 +171,14 @@ export function variablesAfterTemplateChange(currentVariables, prevTemplateId, n
   return carried
 }
 
-export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabulary }) {
+// What the template menus say under them. A list that is loading, or that could
+// not be read, is never described as empty.
+const LISTS = {
+  loading: 'Loading the templates…',
+  failed: 'The templates could not be loaded, so they are not listed. This step keeps the one it has. Reload to try again.',
+}
+
+export function NodeConfig({ node, onPatch, templates, emailTemplates, templatesState, emailTemplatesState, tagVocabulary }) {
   const c = node.config || {}
   switch (node.type) {
     case 'email': {
@@ -186,25 +190,25 @@ export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabu
       const list = emailTemplates || []
       const tplId = c.template_id || ''
       const usingTemplate = !!tplId
-      const missing = usingTemplate && list.length > 0 && !list.some(t => t.id === tplId)
+      const missing = usingTemplate && !list.some(t => t.id === tplId)
       return (
         <>
-          <Labeled label="Content" hint={list.length ? 'A saved template uses the full designer. Or write HTML here.' : 'No saved email templates at this location yet. Write HTML here, or make one under Templates.'}>
+          <Labeled label="Content" hint={LISTS[emailTemplatesState] || (list.length ? 'A saved template uses the full designer. Or write HTML here.' : 'No saved email templates at this location yet. Write HTML here, or make one under Templates.')}>
             <select className={fieldCls} value={tplId} onChange={e => {
               const next = e.target.value || null
               onPatch(next ? { template_id: next, html_content: '' } : { template_id: null })
             }}>
               <option value="">Write HTML here</option>
               {list.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-              {missing && <option value={tplId}>Template no longer available</option>}
+              {missing && <option value={tplId}>{list.length > 0 && !LISTS[emailTemplatesState] ? 'Template no longer available' : 'The template already picked'}</option>}
             </select>
           </Labeled>
           <Labeled label="Subject" hint={usingTemplate ? "Leave blank to use the template's subject." : undefined}>
             <Text value={c.subject} onChange={v => onPatch({ subject: v })} placeholder={usingTemplate ? "Template's subject" : 'Email subject'} />
           </Labeled>
           {usingTemplate ? (
-            <p className="text-[11px] text-un1t-subtle">
-              <a href={`/communications/templates/email/${tplId}`} target="_blank" rel="noopener noreferrer" className="underline text-un1t-text">Open the template in the designer</a>
+            <p className="text-sm text-un1t-subtle">
+              <a href={`/communications/templates/email/${tplId}`} target="_blank" rel="noopener noreferrer" className={TEXT_LINK}>Open the template in the designer</a>
               {' '}to change what this step sends. Changes apply to the next email this step sends.
             </p>
           ) : (
@@ -229,13 +233,16 @@ export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabu
       const setVar = (key, v) => onPatch({ variables: { ...curVars, [key]: v } })
       return (
         <>
-          <Labeled label="Template" hint={list.length ? 'Approved WhatsApp templates at this location.' : 'No approved WhatsApp templates at this location yet.'}>
+          <Labeled label="Template" hint={LISTS[templatesState] || (list.length ? 'Approved WhatsApp templates at this location.' : 'No approved WhatsApp templates at this location yet.')}>
             <select className={fieldCls} value={c.template_id || ''} onChange={e => {
               const nextId = e.target.value || null
               const nextTpl = list.find(t => t.id === nextId) || null
               onPatch({ template_id: nextId, variables: variablesAfterTemplateChange(curVars, c.template_id ?? null, nextTpl) })
             }}>
               <option value="">Choose a template…</option>
+              {c.template_id && !selected && (
+                <option value={c.template_id}>{LISTS[templatesState] ? 'The template already picked' : 'Template not on the approved list'}</option>
+              )}
               {/* WA-TPL-GROUPS — optgroups by operator-set display_group
                   (mig 450); a lone Ungrouped bucket renders flat. */}
               {groupWaTemplates(list).map((group, _, groups) => {
@@ -249,7 +256,7 @@ export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabu
           </Labeled>
           {selected && vars.length > 0 && (
             <div className="space-y-2">
-              <p className="text-[11px] text-un1t-subtle">
+              <p className="text-sm text-un1t-subtle">
                 Map each variable to a contact field ({STEP_CONTACT_FIELDS.join(' / ')}), one of the
                 reserved names ({STEP_RESERVED_VARIABLES.map(r => r.value).join(' / ')}, filled in from
                 the run), or a literal value.
@@ -261,7 +268,7 @@ export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabu
               ))}
             </div>
           )}
-          {selected && vars.length === 0 && !urlBtn && <p className="text-[11px] text-un1t-subtle">This template has no variables.</p>}
+          {selected && vars.length === 0 && !urlBtn && <p className="text-sm text-un1t-subtle">This template has no variables.</p>}
           {urlBtn && (
             <div className="space-y-1">
               <Labeled label={`Link value for the “${urlBtn.text}” button`}>
@@ -269,10 +276,10 @@ export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabu
                   placeholder="pay_link_suffix, a contact field, or literal text"
                   list={listId} />
               </Labeled>
-              <p className="text-[11px] text-un1t-subtle/80">Goes on the end of {urlBtn.url}.</p>
+              <p className="text-sm text-un1t-subtle">Goes on the end of {urlBtn.url}.</p>
               {urlBlock && (
-                <p className="flex items-start gap-1.5 text-[11px] text-rose-700 leading-relaxed">
-                  <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+                <p className="flex items-start gap-1.5 text-sm text-tone-rose-ink">
+                  <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
                   <span>{urlBlock}</span>
                 </p>
               )}
@@ -291,8 +298,8 @@ export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabu
       return (
         // RETIRED (TWILIO-RETIRE.1) — read-only so a legacy draft still shows
         // what the step said; it cannot publish until the step is removed.
-        <Labeled label="Message" hint="SMS has been retired — remove this step">
-          <p className="text-sm text-un1t-subtle whitespace-pre-wrap">{c.body || '—'}</p>
+        <Labeled label="Message" hint="SMS has been retired. Remove this step.">
+          <p className="text-sm text-un1t-subtle whitespace-pre-wrap">{c.body || 'No text'}</p>
         </Labeled>
       )
     case 'wait':
@@ -307,7 +314,7 @@ export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabu
       return <Labeled label="Tag to add"><Text value={c.tag} onChange={v => onPatch({ tag: v })} placeholder="e.g. vip" /></Labeled>
     case 'update_field':
       return (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid gap-3 md:grid-cols-2">
           <Labeled label="Field" hint="e.g. label"><Text value={c.field} onChange={v => onPatch({ field: v })} placeholder="field" /></Labeled>
           <Labeled label="Value"><Text value={c.value} onChange={v => onPatch({ value: v })} placeholder="value" /></Labeled>
         </div>
@@ -317,7 +324,7 @@ export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabu
         <>
           <Labeled label="Task subject"><Text value={c.subject} onChange={v => onPatch({ subject: v })} placeholder="Follow up with member" /></Labeled>
           <Labeled label="Note"><Area value={c.note} onChange={v => onPatch({ note: v })} rows={2} placeholder="Optional detail" /></Labeled>
-          <Labeled label="Due in (minutes)" hint="Optional — leave blank for none"><Num value={c.due_offset_minutes} onChange={v => onPatch({ due_offset_minutes: v })} max={100000} /></Labeled>
+          <Labeled label="Due in (minutes)" hint="Optional. Leave blank for none."><Num value={c.due_offset_minutes} onChange={v => onPatch({ due_offset_minutes: v })} max={100000} /></Labeled>
         </>
       )
     case 'webhook':
@@ -332,8 +339,8 @@ export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabu
       // skips this step. No config editor: legacy drafts render this
       // notice instead so the operator knows to delete the node.
       return (
-        <p className="text-xs text-un1t-subtle">
-          This step type was retired — pipeline stages are set automatically
+        <p className="text-sm text-un1t-subtle">
+          This step type was retired: pipeline stages are set automatically
           by the classifier. The runner skips this step; you can delete it.
         </p>
       )
@@ -352,7 +359,7 @@ export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabu
               <Labeled label="Stage (comma-separated)" hint="Stage names as the board stores them, e.g. trial_done">
                 <Text value={(p.stages || []).join(', ')} onChange={v => setPred({ stages: v.split(',').map(s => s.trim()).filter(Boolean) })} placeholder="trial_done" />
               </Labeled>
-              <p className="text-xs text-un1t-subtle">
+              <p className="text-sm text-un1t-subtle">
                 Yes when the contact has an open deal at this studio, on one of its switched-on boards,
                 in one of these stages. Reads this studio&apos;s own board, so it works for people whose
                 home studio is elsewhere.
@@ -360,20 +367,20 @@ export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabu
             </>
           )}
           {ptype === 'whatsapp_reply_since_enrolment' && (
-            <p className="text-xs text-un1t-subtle">
+            <p className="text-sm text-un1t-subtle">
               Yes when the contact has sent us a WhatsApp message, at any studio in this organisation,
               since they entered this flow.
             </p>
           )}
           {ptype === 'has_future_booking_at_studio' && (
-            <p className="text-xs text-un1t-subtle">
+            <p className="text-sm text-un1t-subtle">
               Yes when the contact has a class booked from now on at this studio, or a booking request
               still in flight. A class they already attended does not count.
             </p>
           )}
           {ptype === 'booked_class_at_studio' && (
             <>
-              <p className="text-xs text-un1t-subtle">
+              <p className="text-sm text-un1t-subtle">
                 Yes when the contact has a class booking at this studio from any booking system
                 (Glofox or un1t.online), or a booking request from the website still being processed.
               </p>
@@ -390,11 +397,11 @@ export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabu
                   never blocks publish — it catches typos and tags nothing
                   writes (a branch on one always takes the No path). */}
               {tagVocabulary && isPhantomTag(p.tag, tagVocabulary) && (
-                <p className="flex items-start gap-1.5 text-[11px] text-amber-700 leading-relaxed">
-                  <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+                <p className="flex items-start gap-1.5 text-sm text-tone-apricot-ink">
+                  <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
                   <span>
-                    Nothing in this flow or the platform&apos;s built-in tags writes &ldquo;{String(p.tag).trim()}&rdquo; —
-                    unless another flow or a staff member adds it, this branch will always take the No path.
+                    Nothing in this flow or the platform&apos;s built-in tags writes &ldquo;{String(p.tag).trim()}&rdquo;.
+                    Unless another flow or a staff member adds it, this branch will always take the No path.
                     Tip: the platform stamps <span className="font-mono">glofox_first_booking</span> on a
                     contact&apos;s first class booking.
                   </span>
@@ -403,13 +410,13 @@ export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabu
             </>
           )}
           {ptype === 'field_equals' && (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid gap-3 md:grid-cols-2">
               <Labeled label="Field"><Text value={p.field} onChange={v => setPred({ field: v })} placeholder="field" /></Labeled>
               <Labeled label="Equals"><Text value={p.value} onChange={v => setPred({ value: v })} placeholder="value" /></Labeled>
             </div>
           )}
           {ptype === 'field_in' && (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid gap-3 md:grid-cols-2">
               <Labeled label="Field"><Text value={p.field} onChange={v => setPred({ field: v })} placeholder="field" /></Labeled>
               <Labeled label="Is one of (comma-separated)">
                 <Text value={(p.values || []).join(', ')} onChange={v => setPred({ values: v.split(',').map(s => s.trim()).filter(Boolean) })} placeholder="a, b, c" />
@@ -420,7 +427,7 @@ export function NodeConfig({ node, onPatch, templates, emailTemplates, tagVocabu
       )
     }
     default:
-      return <p className="text-xs text-un1t-subtle">No editable settings.</p>
+      return <p className="text-sm text-un1t-subtle">No editable settings.</p>
   }
 }
 
@@ -438,14 +445,14 @@ const BRANCH_PREDICATE_LABELS = {
 
 // --- field primitives -----------------------------------------------------
 
-const fieldCls = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-1.5 text-sm text-un1t-text placeholder:text-un1t-subtle/60 focus:outline-none focus:ring-1 focus:ring-un1t-text/30'
+const fieldCls = `${INPUT} w-full`
 
 export function Labeled({ label, hint, children }) {
   return (
-    <label className="block">
-      <span className="block text-xs font-medium text-un1t-subtle mb-1">{label}</span>
+    <label className="block min-w-0">
+      <span className="mb-1 block text-sm font-medium text-un1t-text">{label}</span>
       {children}
-      {hint && <span className="block text-[11px] text-un1t-subtle/80 mt-1">{hint}</span>}
+      {hint && <span className="mt-1 block text-sm text-un1t-subtle">{hint}</span>}
     </label>
   )
 }

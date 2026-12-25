@@ -25,14 +25,26 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Mail, Calendar, MessageSquare, RefreshCw, Tag, Zap, AlertCircle, Check, ChevronLeft, Loader2 } from 'lucide-react'
+import { Check, ChevronLeft, Loader2, X } from 'lucide-react'
+import { Button, Loading, Stat, Tag } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
 
-const TRIGGER_META = {
-  manual:           { label: 'Manual',          icon: Zap,            cls: 'bg-blue-500/20 text-blue-700' },
-  booking_created:  { label: 'Booking',         icon: Calendar,       cls: 'bg-purple-500/20 text-purple-700' },
-  status_change:    { label: 'Status change',   icon: RefreshCw,      cls: 'bg-amber-500/20 text-amber-700' },
-  event_reminder:   { label: 'Event reminder',  icon: Calendar,       cls: 'bg-emerald-500/20 text-emerald-700' },
-  tag_added:        { label: 'Tag',             icon: Tag,            cls: 'bg-pink-500/20 text-pink-700' },
+// How an automation usually starts, in a word or two.
+const TRIGGER_WORDS = {
+  manual: 'Manual',
+  booking_created: 'Booking',
+  status_change: 'Status change',
+  event_reminder: 'Event reminder',
+  tag_added: 'Tag',
+  audience_match: 'Audience',
+  contact_created: 'New lead',
+  un1t_account_created: 'New account',
+}
+
+const triggerWord = (t) => {
+  const words = TRIGGER_WORDS[t] || String(t || 'manual').replace(/_/g, ' ')
+  return words[0].toUpperCase() + words.slice(1)
 }
 
 // SEQPAGEGATE.1: the enrol route answers a missing sequence and another
@@ -158,33 +170,26 @@ export default function SequencePicker({ contactIds, locationId, variant = 'popo
     setResult(null)
   }
 
-  const widthCls = variant === 'modal' ? 'w-full max-w-lg' : 'w-80'
-  const maxHCls = variant === 'modal' ? 'max-h-[70vh]' : 'max-h-96'
+  const widthCls = variant === 'modal' ? 'w-[min(32rem,calc(100vw-2rem))]' : 'w-80'
+  const maxHCls = variant === 'modal' ? 'max-h-[60vh]' : 'max-h-96'
 
   return (
-    <div className={`bg-un1t-surface border border-un1t-border rounded-lg p-4 shadow-lg ${widthCls}`}>
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <Mail size={14} className="text-un1t-subtle" />
-          <span className="text-sm font-semibold text-un1t-text">
-            Add to sequence
-          </span>
-          <span className="text-xs text-un1t-subtle">
-            ({contactIds.length} contact{contactIds.length === 1 ? '' : 's'})
-          </span>
+    <div className={`rounded-xl border border-un1t-border bg-un1t-bg p-4 text-left shadow-lg green:rounded-[16px] ${widthCls}`}>
+      <div className="mb-3 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-base font-semibold text-un1t-text">Add to sequence</p>
+          <p className="text-sm text-un1t-subtle">{contactIds.length} contact{contactIds.length === 1 ? '' : 's'}</p>
         </div>
         {onClose && (
-          <button onClick={onClose} className="text-xs text-un1t-subtle hover:text-un1t-text">
-            ✕
-          </button>
+          <Button variant="ghost" size="icon" icon={X} onClick={onClose} aria-label="Close" className="-mr-2 -mt-1 max-md:h-11 max-md:w-11" />
         )}
       </div>
 
       {/* Step 3: Success summary after a real enrol. */}
       {step === 'done' && result && !result.error && (
-        <div className="mb-3 p-2 rounded bg-green-500/10 border border-green-500/30 text-xs text-green-700 flex items-start gap-2">
-          <Check size={12} className="shrink-0 mt-0.5" />
-          <div>
+        <div role="status" className="flex items-start gap-2 rounded-lg bg-tone-mint p-3 text-sm text-tone-mint-ink">
+          <Check size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <div className="min-w-0 break-words">
             Added to <span className="font-semibold">{result.sequence.name}</span>:
             {' '}{result.enrolled} enrolled
             {result.skipped > 0 && `, ${result.skipped} already active`}
@@ -194,12 +199,7 @@ export default function SequencePicker({ contactIds, locationId, variant = 'popo
       )}
 
       {/* Errors at any step. */}
-      {result?.error && (
-        <div className="mb-3 p-2 rounded bg-red-500/10 border border-red-500/30 text-xs text-red-700 flex items-start gap-2">
-          <AlertCircle size={12} className="shrink-0 mt-0.5" />
-          <div>{result.error}</div>
-        </div>
-      )}
+      {result?.error && <NoteStrip className="mb-3">{result.error}</NoteStrip>}
 
       {/* Step 2: Preview screen with confirm/back. */}
       {step === 'preview' && preview && (
@@ -207,7 +207,8 @@ export default function SequencePicker({ contactIds, locationId, variant = 'popo
           preview={preview}
           sequence={selectedSequence}
           contactCount={contactIds.length}
-          maxHCls={maxHCls}
+          // Shorter in the window, which does not scroll, so Enrol stays on screen.
+          maxHCls={variant === 'modal' ? 'max-h-[min(35vh,calc(100vh-31rem))]' : maxHCls}
           busy={busy}
           onConfirm={confirmEnrol}
           onBack={backToPicker}
@@ -217,60 +218,41 @@ export default function SequencePicker({ contactIds, locationId, variant = 'popo
       {/* Step 1: Sequence list. Shown when not previewing or done. */}
       {step === 'picking' && (
         <>
-          {loadError && (
-            <div className="text-xs text-red-400 py-2">{loadError}</div>
-          )}
+          {loadError && <NoteStrip>{loadError}</NoteStrip>}
 
-          {!loadError && sequences === null && (
-            <div className="text-xs text-un1t-subtle py-2">Loading sequences…</div>
-          )}
+          {!loadError && sequences === null && <Loading inline size="sm" label="Loading sequences…" />}
 
           {sequences && sequences.length === 0 && (
-            <div className="text-xs text-un1t-subtle py-2">
-              No active sequences at this location.
-              <br />
-              <Link href="/automations" className="text-blue-400 hover:underline">
-                Create one →
-              </Link>
-            </div>
+            <p className="text-sm text-un1t-subtle">
+              No active sequences at this location.{' '}
+              <Link href="/automations" className={TEXT_LINK}>Create one</Link>
+            </p>
           )}
 
           {sequences && sequences.length > 0 && (
-            <div className={`space-y-1.5 overflow-y-auto ${maxHCls}`}>
-              {sequences.map(s => {
-                const meta = TRIGGER_META[s.trigger_type] || {
-                  label: s.trigger_type, icon: MessageSquare, cls: 'bg-un1t-border/40 text-un1t-subtle',
-                }
-                const Icon = meta.icon
-                const isLoadingThis = busy && selectedSequence?.id === s.id
-                return (
+            <ul className={`divide-y divide-un1t-border overflow-y-auto border-y border-un1t-border ${maxHCls}`}>
+              {sequences.map(s => (
+                <li key={s.id}>
                   <button
-                    key={s.id}
+                    type="button"
                     onClick={() => loadPreview(s)}
                     disabled={busy}
-                    className="w-full text-left p-2.5 rounded border border-un1t-border hover:border-un1t-muted hover:bg-un1t-border/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    className="min-h-[44px] w-full px-1 py-2.5 text-left transition-colors hover:bg-un1t-control disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="text-sm font-medium text-un1t-text truncate">{s.name}</div>
-                        {s.description && (
-                          <div className="text-xs text-un1t-subtle line-clamp-2 mt-0.5">{s.description}</div>
-                        )}
-                      </div>
-                      <span className={`text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded inline-flex items-center gap-1 shrink-0 ${meta.cls}`}>
-                        <Icon size={10} />
-                        {meta.label}
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="min-w-0 break-words text-sm font-semibold text-un1t-text">{s.name}</span>
+                      <Tag tone="plum">{triggerWord(s.trigger_type)}</Tag>
+                    </span>
+                    {s.description && <span className="mt-0.5 line-clamp-2 text-sm text-un1t-subtle">{s.description}</span>}
+                    {busy && selectedSequence?.id === s.id && (
+                      <span className="mt-1 flex items-center gap-1.5 text-sm text-un1t-subtle">
+                        <Loader2 size={14} className="animate-spin" aria-hidden="true" /> Building preview…
                       </span>
-                    </div>
-                    {isLoadingThis && (
-                      <div className="text-[10px] text-un1t-subtle mt-1 inline-flex items-center gap-1">
-                        <Loader2 size={10} className="animate-spin" /> Building preview…
-                      </div>
                     )}
                   </button>
-                )
-              })}
-            </div>
+                </li>
+              ))}
+            </ul>
           )}
         </>
       )}
@@ -278,15 +260,11 @@ export default function SequencePicker({ contactIds, locationId, variant = 'popo
   )
 }
 
-const STATUS_PILL = {
-  eligible:        'bg-emerald-500/15 text-emerald-700',
-  already_active:  'bg-amber-500/15 text-amber-700',
-  wrong_location:  'bg-gray-500/15 text-gray-700',
-}
+const STATUS_TONE = { eligible: 'mint', already_active: 'apricot', wrong_location: 'neutral' }
 const STATUS_LABEL = {
   eligible:        'Eligible',
   already_active:  'Already enrolled',
-  wrong_location:  'Wrong location',
+  wrong_location:  'Not at this studio',
 }
 
 // Preview screen — what the operator sees between clicking a sequence
@@ -297,42 +275,33 @@ function PreviewPanel({ preview, sequence, contactCount, maxHCls, busy, onConfir
   const nothingToDo = preview.would_enrol === 0
 
   return (
-    <div>
-      <button
-        type="button"
-        onClick={onBack}
-        disabled={busy}
-        className="text-xs text-un1t-subtle hover:text-un1t-text inline-flex items-center gap-1 mb-3 disabled:opacity-40"
-      >
-        <ChevronLeft size={11} /> Back to sequences
-      </button>
+    <div className="space-y-3">
+      <Button variant="ghost" size="sm" icon={ChevronLeft} onClick={onBack} disabled={busy} className="-ml-3 max-md:h-11">Back to sequences</Button>
 
-      <div className="text-sm font-medium text-un1t-text mb-1">{sequence.name}</div>
-      <p className="text-[11px] text-un1t-subtle mb-3">
-        Preview of what will happen when you enrol {contactCount} contact{contactCount === 1 ? '' : 's'}.
-      </p>
+      <div>
+        <p className="break-words text-sm font-semibold text-un1t-text">{sequence.name}</p>
+        <p className="text-sm text-un1t-subtle">
+          Preview of what will happen when you enrol {contactCount} contact{contactCount === 1 ? '' : 's'}.
+        </p>
+      </div>
 
-      <div className="grid grid-cols-3 gap-2 mb-3">
-        <Stat label="Will enrol" value={preview.would_enrol} tone="emerald" />
-        <Stat label="Already in" value={preview.already_active} tone="amber" />
-        <Stat label="Wrong loc." value={preview.ignored_invalid} tone="gray" />
+      <div className="grid grid-cols-3 gap-3">
+        <Stat label="Will enrol" value={preview.would_enrol} />
+        <Stat label="Already in" value={preview.already_active} />
+        <Stat label="Not at this studio" value={preview.ignored_invalid} />
       </div>
 
       {preview.sample && preview.sample.length > 0 && (
-        <div className={`mb-3 overflow-y-auto border border-un1t-border rounded ${maxHCls}`}>
-          <div className="text-[10px] uppercase tracking-wider text-un1t-subtle px-2 py-1.5 bg-un1t-border/20 sticky top-0">
-            Sample ({preview.sample.length} of {preview.total_requested})
-          </div>
-          <ul className="divide-y divide-un1t-border/40">
+        <div>
+          <p className="mb-1 text-sm text-un1t-subtle">Showing {preview.sample.length} of {preview.total_requested}</p>
+          <ul className={`divide-y divide-un1t-border overflow-y-auto border-y border-un1t-border ${maxHCls}`}>
             {preview.sample.map((c) => (
-              <li key={c.id} className="px-2 py-1.5 flex items-center justify-between gap-2 text-xs">
+              <li key={c.id} className="flex items-center justify-between gap-2 py-2 text-sm">
                 <div className="min-w-0 flex-1">
-                  <div className="text-un1t-text truncate">{c.name}</div>
-                  {c.email && <div className="text-[10px] text-un1t-subtle truncate">{c.email}</div>}
+                  <div className="break-words font-medium text-un1t-text">{c.name}</div>
+                  {c.email && <div className="break-words text-un1t-subtle">{c.email}</div>}
                 </div>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded-full whitespace-nowrap ${STATUS_PILL[c.status]}`}>
-                  {STATUS_LABEL[c.status] || c.status}
-                </span>
+                <Tag tone={STATUS_TONE[c.status]} className="shrink-0">{STATUS_LABEL[c.status] || c.status}</Tag>
               </li>
             ))}
           </ul>
@@ -340,35 +309,14 @@ function PreviewPanel({ preview, sequence, contactCount, maxHCls, busy, onConfir
       )}
 
       {nothingToDo && (
-        <div className="mb-3 text-[11px] text-amber-700 bg-amber-500/10 border border-amber-500/30 rounded p-2 inline-flex items-start gap-2">
-          <AlertCircle size={11} className="mt-0.5 shrink-0" />
+        <NoteStrip tone="apricot">
           Nothing to enrol. Every selected contact is either already in this sequence or not at this location.
-        </div>
+        </NoteStrip>
       )}
 
-      <button
-        type="button"
-        onClick={onConfirm}
-        disabled={busy || nothingToDo}
-        className="w-full inline-flex items-center justify-center gap-1.5 text-sm bg-un1t-text text-un1t-bg font-semibold px-4 py-2 rounded-md hover:bg-un1t-accent disabled:opacity-40"
-      >
-        {busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+      <Button onClick={onConfirm} loading={busy} disabled={busy || nothingToDo} icon={Check} className="w-full max-md:h-11">
         {busy ? 'Enrolling…' : `Enrol ${preview.would_enrol} contact${preview.would_enrol === 1 ? '' : 's'}`}
-      </button>
-    </div>
-  )
-}
-
-function Stat({ label, value, tone }) {
-  const toneCls = tone === 'emerald'
-    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700'
-    : tone === 'amber'
-      ? 'border-amber-500/30 bg-amber-500/10 text-amber-700'
-      : 'border-un1t-border bg-un1t-bg/40 text-un1t-subtle'
-  return (
-    <div className={`border rounded p-2 ${toneCls}`}>
-      <div className="text-[10px] uppercase tracking-wider opacity-80">{label}</div>
-      <div className="text-lg font-semibold leading-tight mt-0.5">{value}</div>
+      </Button>
     </div>
   )
 }

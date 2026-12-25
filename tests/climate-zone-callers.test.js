@@ -133,9 +133,9 @@ describe('TZ.10 every schedule-engine and climate-slot caller passes the zone', 
     expect(calls).toBeGreaterThanOrEqual(15)
     expect(files).toEqual(expect.arrayContaining([
       'src/app/api/sonos/schedules/[id]/run-now/route.js',
-      'src/components/automations/BathroomClimateCard.jsx',
-      'src/components/automations/ClassClimateCard.jsx',
-      'src/components/automations/SonosScheduleClient.jsx',
+      // The class list both climate cards draw.
+      'src/components/automations/climate-parts.jsx',
+      'src/components/automations/sonos-schedule-health.js',
       'src/lib/bathroom-climate-runner.js',
       'src/lib/bathroom-climate.js',
       'src/lib/class-climate-runner.js',
@@ -151,4 +151,12 @@ describe('TZ.10 every schedule-engine and climate-slot caller passes the zone', 
   it('no call omits the zone', () => {
     expect(offences().out).toEqual([])
   }, SCAN_TIMEOUT_MS)
+
+  it('both climate cards hand the class list their studio zone', () => {
+    for (const card of ['BathroomClimateCard', 'ClassClimateCard']) {
+      const src = fs.readFileSync(path.join(ROOT, `src/components/automations/${card}.jsx`), 'utf8')
+      const list = src.slice(src.indexOf('<ClimateSchedule'), src.indexOf('/>', src.indexOf('<ClimateSchedule')))
+      expect(list, card).toMatch(/\btimezone=\{timezone\}/)
+    }
+  })
 })

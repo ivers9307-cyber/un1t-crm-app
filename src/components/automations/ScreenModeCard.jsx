@@ -13,8 +13,8 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Monitor, CalendarClock, X } from 'lucide-react'
-import { Field } from '@/components/ui'
+import { Button, Field } from '@/components/ui'
+import { INPUT, chipClasses } from '@/components/field-classes'
 import { slotKey } from '@/lib/class-climate'
 import { zoneCity } from '@/lib/record-time'
 import { useViewerZone } from '@/lib/use-viewer-zone'
@@ -26,7 +26,9 @@ import {
   planScreenWindows,
 } from '@/lib/screen-mode'
 import { AUTOMATIONS } from '@/lib/automations/registry'
-import { fmtClassTime } from './ClassClimateCard'
+import { fmtClassTime } from './climate-parts'
+import { CARD, CardHead, ExcludedSlots, GroupHead } from './card-parts'
+import { ResultLine } from './device-parts'
 
 const DESCRIPTION = AUTOMATIONS.find((a) => a.key === SCREEN_MODE_KEY)?.description || ''
 
@@ -138,163 +140,108 @@ export default function ScreenModeCard({ locationId, timezone, screens, hasTimet
   }
 
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <Monitor size={16} className="text-blue-500" />
-            <h2 className="font-semibold text-un1t-text">Class screens</h2>
-          </div>
-          <p className="text-sm text-un1t-subtle mt-1">{DESCRIPTION}</p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className={`text-xs font-semibold ${enabled ? 'text-emerald-700' : 'text-un1t-subtle'}`}>
-            {enabled ? 'On' : 'Off'}
-          </span>
-          <button
-            type="button"
-            onClick={() => save(!enabled)}
-            disabled={busy || (!enabled && !canEnable)}
-            aria-pressed={enabled}
-            aria-label={enabled ? 'Turn automation off' : 'Turn automation on'}
-            title={!enabled && !canEnable ? whyNot : (enabled ? 'Turn off' : 'Turn on')}
-            className={`inline-flex h-6 w-11 items-center rounded-full border transition disabled:opacity-50 disabled:cursor-not-allowed ${enabled ? 'bg-emerald-500 border-emerald-600' : 'bg-un1t-muted border-un1t-muted'}`}
-          >
-            <span className={`h-5 w-5 rounded-full bg-white shadow-sm transition ${enabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
-          </button>
-        </div>
-      </div>
+    <div className={`${CARD} space-y-4`}>
+      <CardHead title="Class screens" description={DESCRIPTION} on={enabled} onToggle={() => save(!enabled)}
+        disabled={busy || (!enabled && !canEnable)} reason={!enabled && !canEnable ? whyNot : null} />
 
-      {/* Config */}
-      <div className="mt-4 border-t border-un1t-border/60 pt-3 space-y-3">
-        <fieldset>
-          <legend className="text-xs font-semibold text-un1t-text mb-1.5">Which screens follow the timetable</legend>
-          <div className="flex flex-wrap gap-2">
-            {screens.map((s) => {
-              const on = deviceNames.includes(s.device_name)
-              return (
-                <label
-                  key={s.device_name}
-                  className={`inline-flex items-center gap-2 text-xs px-2.5 py-1 rounded-full border cursor-pointer transition ${on ? 'bg-blue-500/10 border-blue-500/40 text-blue-700' : 'border-un1t-border text-un1t-subtle hover:border-un1t-muted'}`}
-                >
-                  <input type="checkbox" checked={on} onChange={() => toggleScreen(s.device_name)} />
+      <div className="grid gap-x-10 gap-y-5 border-t border-un1t-border pt-4 xl:grid-cols-2">
+        {/* Config */}
+        <div className="min-w-0 space-y-4">
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold text-un1t-text">Which screens follow the timetable</legend>
+            <div className="flex flex-wrap gap-2">
+              {screens.map((s) => (
+                <label key={s.device_name} className={`${chipClasses(false)} cursor-pointer`}>
+                  <input type="checkbox" className="h-4 w-4 accent-un1t-accent" checked={deviceNames.includes(s.device_name)} onChange={() => toggleScreen(s.device_name)} />
                   {s.label || s.device_name}
                 </label>
-              )
-            })}
+              ))}
+            </div>
+          </fieldset>
+
+          <Field
+            id="screen-mode-package"
+            label="Class app package"
+            hint="The Android package name of the class app on the screens, for example com.example.classapp."
+            error={pkgError || undefined}
+          >
+            {(props) => (
+              <input
+                {...props}
+                type="text"
+                value={pkg}
+                onChange={(e) => { setPkg(e.target.value); setSaved(false) }}
+                placeholder="com.example.classapp"
+                className={`${INPUT} w-full`}
+              />
+            )}
+          </Field>
+
+          <div className="grid grid-cols-2 items-end gap-3">
+            <label className="block min-w-0 text-sm font-medium text-un1t-text">
+              Show class app (min before)
+              <input type="number" min="0" value={leadIn} onChange={(e) => { setLeadIn(e.target.value); setSaved(false) }} className={`${INPUT} mt-1 w-full`} />
+            </label>
+            <label className="block min-w-0 text-sm font-medium text-un1t-text">
+              Keep it (min after)
+              <input type="number" min="0" value={leadOut} onChange={(e) => { setLeadOut(e.target.value); setSaved(false) }} className={`${INPUT} mt-1 w-full`} />
+            </label>
           </div>
-        </fieldset>
 
-        <Field
-          id="screen-mode-package"
-          label="Class app package"
-          hint="The Android package name of the class app on the screens, for example com.example.classapp."
-          error={pkgError || undefined}
-        >
-          {(props) => (
-            <input
-              {...props}
-              type="text"
-              value={pkg}
-              onChange={(e) => { setPkg(e.target.value); setSaved(false) }}
-              placeholder="com.example.classapp"
-              className="w-full rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-sm text-un1t-text"
-            />
-          )}
-        </Field>
+          <label className="block text-sm font-medium text-un1t-text">
+            Only these classes (optional)
+            <input type="text" value={filterText} onChange={(e) => { setFilterText(e.target.value); setSaved(false) }}
+              placeholder="e.g. Strength, Conditioning" className={`${INPUT} mt-1 w-full`} />
+            <span className="mt-1 block font-normal text-un1t-subtle">Separate names with commas. Leave blank for all.</span>
+          </label>
 
-        <div className="flex flex-wrap gap-4">
-          <label className="text-xs text-un1t-subtle">
-            Show class app (min before)
-            <input type="number" min="0" value={leadIn} onChange={(e) => { setLeadIn(e.target.value); setSaved(false) }}
-              className="ml-2 w-16 rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-un1t-text" />
-          </label>
-          <label className="text-xs text-un1t-subtle">
-            Keep it (min after)
-            <input type="number" min="0" value={leadOut} onChange={(e) => { setLeadOut(e.target.value); setSaved(false) }}
-              className="ml-2 w-16 rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-un1t-text" />
-          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="secondary" className="max-md:h-11" onClick={() => save(enabled)} loading={busy} disabled={busy}>Save settings</Button>
+            {saved && <ResultLine role="status">Saved ✓</ResultLine>}
+          </div>
+          {error && <ResultLine tone="error" role="alert">{error}</ResultLine>}
         </div>
 
-        <label className="text-xs text-un1t-subtle block">
-          Only these classes (optional, comma-separated — leave blank for all)
-          <input type="text" value={filterText} onChange={(e) => { setFilterText(e.target.value); setSaved(false) }}
-            placeholder="e.g. Strength, Conditioning"
-            className="mt-1 w-full rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-un1t-text" />
-        </label>
+        {/* Today's plan: the merged windows the screens show the class app */}
+        <div className="min-w-0 space-y-2">
+          <GroupHead title="Today's plan" onRefresh={hasTimetable ? loadSchedule : null} refreshing={schedLoading} />
 
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => save(enabled)} disabled={busy}
-            className="text-xs font-semibold px-3 py-1.5 rounded bg-un1t-text text-un1t-bg disabled:opacity-40">
-            {busy ? <Loader2 size={12} className="animate-spin inline" /> : 'Save settings'}
-          </button>
-          {saved && <span className="text-[11px] text-emerald-700">Saved ✓</span>}
-        </div>
-      </div>
-
-      {error && <p className="mt-2 text-[11px] text-red-700">{error}</p>}
-
-      {/* Today's plan — the merged windows the screens show the class app */}
-      <div className="mt-4 border-t border-un1t-border/60 pt-3">
-        <div className="flex items-center justify-between mb-1">
-          <p className="text-xs font-semibold text-un1t-text inline-flex items-center gap-1">
-            <CalendarClock size={13} /> Today&apos;s plan
-          </p>
-          {hasTimetable && (
-            <button type="button" onClick={loadSchedule} className="text-[11px] underline text-un1t-subtle">
-              {schedLoading ? 'Refreshing…' : 'Refresh'}
-            </button>
+          {!hasTimetable ? (
+            <p className="text-sm text-un1t-subtle">No class timetable is being synced for this studio.</p>
+          ) : (
+            <>
+              <p className="text-sm text-un1t-subtle">
+                The class app shows on the screens in these windows, marketing content the rest of the time. Press a class to leave its weekly time slot out. Times in {zoneCity(timezone)}.
+              </p>
+              <ExcludedSlots slots={excludedSlots} onToggle={toggleSlot} />
+              {schedError && <ResultLine tone="error" role="alert">Couldn&apos;t load the schedule. Reload to try again.</ResultLine>}
+              {windows.length === 0 && !schedLoading && !schedError && (
+                <p className="text-sm text-un1t-subtle">No class windows in the synced schedule.</p>
+              )}
+              {windows.length > 0 && (
+                <ul className="max-h-72 divide-y divide-un1t-border overflow-y-auto border-y border-un1t-border">
+                  {windows.map((w) => (
+                    <li key={w.from} data-testid="plan-window" className="px-1 py-2">
+                      <p className="text-sm tabular-nums text-un1t-subtle">
+                        {fmtClassTime(w.from, timezone, viewerZone)} → {fmtClassTime(w.until, timezone, viewerZone)}
+                      </p>
+                      <div className="flex flex-wrap gap-x-4">
+                        {w.classes.map((c) => (
+                          <button key={c.id} type="button" onClick={() => toggleSlot(slotKey(c.starts_at, timezone))}
+                            title="Press to leave this weekly time slot out"
+                            className="min-h-[44px] text-sm font-medium text-un1t-text underline-offset-4 hover:underline md:min-h-[28px]">
+                            {c.name || 'Class'}
+                          </button>
+                        ))}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="text-sm text-un1t-subtle">Changes apply when you save.</p>
+            </>
           )}
         </div>
-
-        {!hasTimetable ? (
-          <p className="text-[11px] text-un1t-subtle">No class timetable is being synced for this studio.</p>
-        ) : (
-          <>
-            <p className="text-[10px] text-un1t-subtle mb-2">
-              The class app shows on the screens in these windows, marketing content the rest of the time. Click a class to exclude its weekly time slot. Times in {zoneCity(timezone)}.
-            </p>
-
-            {excludedSlots.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mb-2">
-                {excludedSlots.map((s) => (
-                  <button key={s} type="button" onClick={() => toggleSlot(s)}
-                    className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/40 text-amber-700">
-                    {s} <X size={11} />
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {schedError && (
-              <p className="text-[11px] text-amber-700">Couldn&apos;t load the schedule. Reload to try again.</p>
-            )}
-            {windows.length === 0 && !schedLoading && !schedError && (
-              <p className="text-[11px] text-un1t-subtle">No class windows in the synced schedule.</p>
-            )}
-            {windows.length > 0 && (
-              <ul className="space-y-1 max-h-64 overflow-y-auto pr-1">
-                {windows.map((w) => (
-                  <li key={w.from} data-testid="plan-window" className="rounded bg-blue-500/5 px-2 py-1">
-                    <p className="text-[11px] text-un1t-text tabular-nums">
-                      {fmtClassTime(w.from, timezone, viewerZone)} → {fmtClassTime(w.until, timezone, viewerZone)}
-                    </p>
-                    <div className="flex flex-wrap gap-x-2">
-                      {w.classes.map((c) => (
-                        <button key={c.id} type="button" onClick={() => toggleSlot(slotKey(c.starts_at, timezone))}
-                          title="Click to exclude this weekly time slot"
-                          className="text-[11px] text-un1t-subtle hover:text-un1t-text underline-offset-2 hover:underline">
-                          {c.name || 'Class'}
-                        </button>
-                      ))}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="mt-1.5 text-[10px] text-un1t-subtle">Changes apply on Save above.</p>
-          </>
-        )}
       </div>
     </div>
   )

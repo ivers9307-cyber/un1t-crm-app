@@ -8,7 +8,10 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarClock, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import { CARD, CARD_TITLE } from './card-parts'
+import { ResultLine } from './device-parts'
 import {
   EVENT_HOLD_KEY, resolveEventHoldMinutes,
   DEFAULT_EVENT_HOLD_MINUTES, MIN_EVENT_HOLD_MINUTES, MAX_EVENT_HOLD_MINUTES,
@@ -43,18 +46,17 @@ export default function EventHoldCard({ locationId, locationName = '', initialCo
   }
 
   return (
-    <form onSubmit={save} noValidate className="bg-un1t-surface border border-un1t-border rounded-lg p-4">
-      <div className="flex items-center gap-2">
-        <CalendarClock size={16} className="text-purple-700" />
-        <h2 className="font-semibold text-un1t-text">Events keep the studio on</h2>
+    <form onSubmit={save} noValidate className={`${CARD} space-y-3`}>
+      <div className="space-y-1">
+        <h2 className={CARD_TITLE}>Events keep the studio on</h2>
+        <p className="max-w-prose text-sm text-un1t-subtle">
+          An event held at {locationName || 'this studio'} keeps its lights, power and air conditioning on like a class does.
+          This is how long the studio stays on after the event&apos;s last start time.
+        </p>
       </div>
-      <p className="text-sm text-un1t-subtle mt-1">
-        An event held at {locationName || 'this studio'} keeps its lights, power and air conditioning on like a class does.
-        This is how long the studio stays on after the event&apos;s last start time.
-      </p>
-      <div className="mt-3 flex flex-wrap items-end gap-3">
-        <div>
-          <label htmlFor="event-hold-minutes" className="block text-xs text-un1t-subtle mb-1">Keep the studio on for (minutes)</label>
+      <div>
+        <label htmlFor="event-hold-minutes" className="mb-1 block text-sm font-medium text-un1t-text">Keep the studio on for (minutes)</label>
+        <div className="flex flex-wrap items-center gap-3">
           <input
             id="event-hold-minutes"
             type="number"
@@ -63,20 +65,17 @@ export default function EventHoldCard({ locationId, locationName = '', initialCo
             step={5}
             value={minutes}
             onChange={(e) => { setMinutes(e.target.value); setSaved(false) }}
-            className="w-32 bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
+            className={`${INPUT} w-32`}
           />
+          <Button type="submit" variant="secondary" className="max-md:h-11" loading={busy} disabled={busy || !locationId}>Save</Button>
+          {saved && <ResultLine role="status">Saved ✓</ResultLine>}
         </div>
-        <button type="submit" disabled={busy || !locationId}
-          className="text-xs font-semibold px-3 py-2 rounded bg-un1t-text text-un1t-bg disabled:opacity-40">
-          {busy ? <Loader2 size={12} className="animate-spin inline" /> : 'Save'}
-        </button>
-        {saved && <span className="text-[11px] text-emerald-700">Saved ✓</span>}
       </div>
-      <p className="text-[11px] text-un1t-muted mt-2">
+      <p className="max-w-prose text-sm text-un1t-subtle">
         Applies to every event held here, yours and a host&apos;s. An event with a longer duration stays on for its duration.
         Smart plug groups add their own time before and after. Default {DEFAULT_EVENT_HOLD_MINUTES} minutes.
       </p>
-      {error && <p role="alert" className="mt-2 text-sm text-amber-700">{error}</p>}
+      {error && <ResultLine tone="error" role="alert">{error}</ResultLine>}
     </form>
   )
 }

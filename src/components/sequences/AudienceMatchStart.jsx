@@ -15,8 +15,9 @@
 // (409), which this shows so the operator can confirm again.
 
 import { useState } from 'react'
-import { Play, Square, AlertTriangle, Check } from 'lucide-react'
+import { Play, Square } from 'lucide-react'
 import { Button } from '@/components/ui'
+import { useAsk } from '@/components/use-ask'
 
 /**
  * @param {object}  sequence  needs id, status, audience_seeded_at, audience_seed_count
@@ -29,15 +30,19 @@ export default function AudienceMatchStart({ sequence, matchingCount, dirty = fa
   const [fresh, setFresh] = useState(null) // a recount the route answered with
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
+  const [ask, askDialog] = useAsk()
 
   const count = fresh ?? matchingCount
   const live = sequence?.status === 'active'
 
   async function start() {
     if (count == null) return
-    if (typeof window !== 'undefined' && !window.confirm(
-      `Start this flow for ${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}? They are enrolled over the next few minutes, and an enrolment cannot be undone.`,
-    )) return
+    const people = `${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}`
+    if (!(await ask({
+      title: `Start this flow for ${people}?`,
+      body: 'They are enrolled over the next few minutes, and an enrolment cannot be undone.',
+      confirmLabel: `Start for ${people}`,
+    }))) return
     setBusy(true)
     setMessage(null)
     try {
@@ -64,9 +69,11 @@ export default function AudienceMatchStart({ sequence, matchingCount, dirty = fa
   }
 
   async function stop() {
-    if (typeof window !== 'undefined' && !window.confirm(
-      'Stop enrolling new people? Everyone already in the flow carries on.',
-    )) return
+    if (!(await ask({
+      title: 'Stop enrolling new people?',
+      body: 'Everyone already in the flow carries on.',
+      confirmLabel: 'Stop enrolling',
+    }))) return
     setBusy(true)
     setMessage(null)
     try {
@@ -94,36 +101,35 @@ export default function AudienceMatchStart({ sequence, matchingCount, dirty = fa
   }
 
   return (
-    <div className="mt-2 rounded-lg border border-un1t-border/70 bg-un1t-surface p-3 space-y-2" data-testid="audience-match-start">
+    <div className="space-y-2 border-t border-un1t-border pt-4" data-testid="audience-match-start">
       {seededAt ? (
         <>
-          <p className="text-xs text-un1t-text">
+          <p className="text-sm text-un1t-text">
             <span className="font-semibold">Started</span>{' '}
             {new Date(seededAt).toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' })}
             {Number.isInteger(seedCount) ? ` for ${seedCount.toLocaleString()} ${seedCount === 1 ? 'person' : 'people'}` : ''}.
             {' '}Anyone who starts matching is enrolled within five minutes.
           </p>
-          <Button type="button" variant="secondary" size="sm" icon={Square} loading={busy} disabled={busy} onClick={stop}>
+          <Button type="button" variant="secondary" className="max-md:h-11" icon={Square} loading={busy} disabled={busy} onClick={stop}>
             Stop enrolling new people
           </Button>
         </>
       ) : (
         <>
-          <p className="text-xs text-un1t-subtle">This flow has not been started, so it enrols nobody yet.</p>
-          <Button type="button" variant="primary" size="sm" icon={Play} loading={busy} disabled={busy || blocker != null} onClick={start}>
+          <p className="text-sm text-un1t-subtle">This flow has not been started, so it enrols nobody yet.</p>
+          <Button type="button" variant="primary" className="max-md:h-11" icon={Play} loading={busy} disabled={busy || blocker != null} onClick={start}>
             {count != null && count > 0 ? `Start for ${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}` : 'Start'}
           </Button>
-          {blocker && <p className="text-[11px] text-un1t-subtle">{blocker}</p>}
+          {blocker && <p className="text-sm text-un1t-subtle">{blocker}</p>}
           {!blocker && !live && (
-            <p className="text-[11px] text-un1t-subtle">Enrolment begins once the flow is published.</p>
+            <p className="text-sm text-un1t-subtle">Enrolment begins once the flow is published.</p>
           )}
         </>
       )}
       {message && (
-        <p className={`text-xs flex items-center gap-1 ${message.ok ? 'text-emerald-700' : 'text-rose-700'}`}>
-          {message.ok ? <Check size={13} /> : <AlertTriangle size={13} />}{message.text}
-        </p>
+        <p role={message.ok ? 'status' : 'alert'} className={`text-sm font-medium ${message.ok ? 'text-tone-mint-ink' : 'text-tone-rose-ink'}`}>{message.text}</p>
       )}
+      {askDialog}
     </div>
   )
 }

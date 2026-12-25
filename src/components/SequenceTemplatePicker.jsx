@@ -14,7 +14,9 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { LayoutTemplate, Loader2, X } from 'lucide-react'
+import { LayoutTemplate, Loader2 } from 'lucide-react'
+import { Button, Loading, Modal } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
 
 export default function SequenceTemplatePicker() {
   const router = useRouter()
@@ -27,6 +29,7 @@ export default function SequenceTemplatePicker() {
   async function openPicker() {
     setOpen(true)
     if (templates !== null) return
+    setLoadError(null)
     try {
       const r = await fetch('/api/sequences/from-template', { cache: 'no-store' })
       const j = await r.json()
@@ -74,83 +77,44 @@ export default function SequenceTemplatePicker() {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={openPicker}
-        className="inline-flex items-center gap-2 border border-un1t-border text-un1t-subtle text-sm font-medium px-4 py-2 rounded-lg hover:text-un1t-text hover:border-un1t-muted transition-colors"
-      >
-        <LayoutTemplate size={16} />
-        Use a recipe
-      </button>
+      <Button variant="secondary" icon={LayoutTemplate} onClick={openPicker} className="max-md:h-11">Use a recipe</Button>
 
-      {open && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setOpen(false)}>
-          <div
-            className="bg-un1t-surface border border-un1t-border rounded-xl max-w-3xl w-full max-h-[80vh] overflow-auto p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-base font-semibold text-un1t-text">Pick a recipe</h3>
-                <p className="text-xs text-un1t-subtle mt-0.5">
-                  Clones into a fresh draft you can rename, edit, and activate.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="text-un1t-subtle hover:text-un1t-text p-1"
-              >
-                <X size={16} />
-              </button>
-            </div>
+      <Modal open={open} onClose={() => setOpen(false)} title="Pick a recipe" size="xl">
+        <div className="space-y-5">
+          <p className="text-sm text-un1t-subtle">Copied into a fresh draft you can rename, edit and turn on.</p>
+          {createError && <NoteStrip>{createError}</NoteStrip>}
+          {loadError && <NoteStrip>{loadError}</NoteStrip>}
+          {!templates && !loadError && <Loading />}
+          {templates && templates.length === 0 && <p className="text-sm text-un1t-subtle">No recipes to pick from.</p>}
 
-            {createError && (
-              <div className="mb-3 bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-md p-2">
-                {createError}
-              </div>
-            )}
-
-            {loadError && (
-              <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-md p-3">
-                {loadError}
-              </div>
-            )}
-
-            {!templates && !loadError && (
-              <div className="text-sm text-un1t-subtle inline-flex items-center gap-2">
-                <Loader2 size={14} className="animate-spin" /> Loading…
-              </div>
-            )}
-
-            {grouped && Object.keys(grouped).map((category) => (
-              <div key={category} className="mb-5">
-                <div className="text-[11px] uppercase tracking-wider text-un1t-subtle mb-2">{category}</div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                  {grouped[category].map((t) => (
+          {grouped && Object.keys(grouped).map((category) => (
+            <section key={category}>
+              <h3 className="mb-1 text-base font-semibold text-un1t-text">{category}</h3>
+              <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+                {grouped[category].map((t) => (
+                  <li key={t.id}>
                     <button
-                      key={t.id}
                       type="button"
                       onClick={() => pick(t.id)}
                       disabled={busyId !== null}
-                      className="text-left bg-un1t-bg border border-un1t-border hover:border-un1t-muted rounded-lg p-3 disabled:opacity-40"
+                      className="w-full space-y-1 py-3 text-left hover:bg-un1t-control disabled:opacity-50 md:px-2"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="text-sm font-medium text-un1t-text">{t.name}</div>
-                        {busyId === t.id && <Loader2 size={12} className="animate-spin text-un1t-subtle" />}
-                      </div>
-                      <div className="text-xs text-un1t-subtle mt-1">{t.description}</div>
-                      <div className="text-[10px] uppercase tracking-wider text-un1t-muted mt-2">
-                        {t.trigger_type.replaceAll('_', ' ')} · {t.step_count} step{t.step_count === 1 ? '' : 's'}
-                      </div>
+                      <span className="flex items-center gap-2 text-sm font-semibold text-un1t-text">
+                        {t.name}
+                        {busyId === t.id && <Loader2 size={14} className="animate-spin" aria-label="Installing" />}
+                      </span>
+                      <span className="block text-sm text-un1t-subtle">{t.description}</span>
+                      <span className="block text-sm text-un1t-subtle">
+                        Starts on: {t.trigger_type.replaceAll('_', ' ')} · {t.step_count} step{t.step_count === 1 ? '' : 's'}
+                      </span>
                     </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
-      )}
+      </Modal>
     </>
   )
 }
