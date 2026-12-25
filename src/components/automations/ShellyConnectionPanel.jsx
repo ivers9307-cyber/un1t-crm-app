@@ -29,20 +29,21 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AlertCircle, KeyRound, Link2Off, RefreshCw } from 'lucide-react'
-import { Button, Card, Field } from '@/components/ui'
+import { KeyRound, Link2Off, RefreshCw } from 'lucide-react'
+import { Button, Card, Field, Tag } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
 import { formatRelative } from '@/lib/dates'
 import { SECRET_MASK } from '@/lib/secret-keys'
 import { fetchJson, errorText, jsonBody } from './shelly-fetch'
+import { ResultLine, TOUCH } from './device-parts'
 
-// Same recipe as the health chip (light theme: bg-<c>-500/10 text-<c>-700).
 const STATUS_CHIP = {
-  connected: { cls: 'bg-emerald-500/10 text-emerald-700', label: 'Connected' },
-  action_needed: { cls: 'bg-amber-500/10 text-amber-700', label: 'Action needed — re-paste the key' },
-  // Amber, NOT red: a transient cloud blip parks the row here and the cron
-  // recovers on its own. Red would send an owner to re-paste a key that is
+  connected: { tone: 'mint', label: 'Connected' },
+  action_needed: { tone: 'apricot', label: 'Action needed — re-paste the key' },
+  // Apricot, NOT rose: a transient cloud blip parks the row here and the cron
+  // recovers on its own. Rose would send an owner to re-paste a key that is
   // fine.
-  error: { cls: 'bg-amber-500/10 text-amber-700', label: 'Retrying — Shelly unreachable' },
+  error: { tone: 'apricot', label: 'Retrying — Shelly unreachable' },
 }
 
 const HOST_PLACEHOLDER = 'shelly-68-eu.shelly.cloud'
@@ -74,11 +75,9 @@ export default function ShellyConnectionPanel({ connection, canManage, deviceCou
       <Card title="Shelly account">
         <div className="flex flex-wrap items-center gap-2 text-sm text-un1t-subtle">
           {chip ? (
-            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${chip.cls}`}>{chip.label}</span>
+            <Tag tone={chip.tone} className="whitespace-normal">{chip.label}</Tag>
           ) : (
-            <span className="rounded-full bg-un1t-muted/10 px-2 py-0.5 text-xs font-medium text-un1t-subtle">
-              Not connected
-            </span>
+            <Tag>Not connected</Tag>
           )}
           <span>Managed by the studio owner.</span>
         </div>
@@ -131,21 +130,21 @@ export default function ShellyConnectionPanel({ connection, canManage, deviceCou
       {linked && !editing && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            {chip && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${chip.cls}`}>{chip.label}</span>}
-            <span className="text-xs text-un1t-subtle">
+            {chip && <Tag tone={chip.tone} className="whitespace-normal">{chip.label}</Tag>}
+            <span className="min-w-0 break-words text-sm text-un1t-subtle">
               {connection.host || 'no server on file'}
               {connection.has_auth_key ? ` · key ${SECRET_MASK}` : ' · no key on file'}
               {connection.last_ok_at ? ` · last OK ${formatRelative(connection.last_ok_at)}` : ' · never confirmed'}
             </span>
           </div>
           {connection.status === 'error' && connection.last_error && (
-            <p className="text-xs text-un1t-subtle">{connection.last_error}</p>
+            <p className="text-sm text-un1t-subtle">{connection.last_error}</p>
           )}
           {connection.status === 'action_needed' && connection.last_error && (
-            <p className="text-xs text-amber-700">{connection.last_error}</p>
+            <p className="text-sm text-tone-apricot-ink">{connection.last_error}</p>
           )}
           {saved && (
-            <p className="text-xs text-emerald-700">
+            <p className="text-sm text-tone-mint-ink">
               Connected
               {typeof saved.devices_seen === 'number' ? ` — ${saved.devices_seen} devices found` : ''}
               {saved.shared_with?.length ? `. Also used by ${saved.shared_with.join(', ')}.` : ''}
@@ -157,13 +156,14 @@ export default function ShellyConnectionPanel({ connection, canManage, deviceCou
             <Button
               size="sm"
               variant="secondary"
+              className={TOUCH}
               icon={KeyRound}
               onClick={() => { setServer(connection.host || ''); setAuthKey(''); setSaved(null); setError(null); setEditing(true) }}
             >
               Re-paste key
             </Button>
             {!confirmingDisconnect ? (
-              <Button size="sm" variant="ghost" icon={Link2Off} onClick={() => setConfirmingDisconnect(true)}>
+              <Button size="sm" variant="ghost" className={TOUCH} icon={Link2Off} onClick={() => setConfirmingDisconnect(true)}>
                 Disconnect
               </Button>
             ) : (
@@ -171,27 +171,25 @@ export default function ShellyConnectionPanel({ connection, canManage, deviceCou
                 {/* The count is dropped, not zeroed, when GET could not
                     compute it — "0 adopted plugs stay adopted" would read as
                     permission to disconnect a studio full of them. */}
-                <span className="text-xs text-un1t-text">
+                <span className="text-sm text-un1t-text">
                   {plugCount === null
                     ? 'Disconnect? Your adopted plugs stay adopted; control stops until you re-link.'
                     : `Disconnect? Your ${plugCount} adopted plug${plugCount === 1 ? '' : 's'} `
                       + `stay${plugCount === 1 ? 's' : ''} adopted; control stops until you re-link.`}
                 </span>
-                <Button size="sm" variant="danger" loading={busy} onClick={disconnect}>Disconnect</Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirmingDisconnect(false)}>Keep it</Button>
+                <Button size="sm" variant="danger" className={TOUCH} loading={busy} onClick={disconnect}>Disconnect</Button>
+                <Button size="sm" variant="ghost" className={TOUCH} onClick={() => setConfirmingDisconnect(false)}>Keep it</Button>
               </span>
             )}
           </div>
           {error && (
-            <p className="flex items-center gap-1 text-xs text-red-700" role="alert">
-              <AlertCircle size={12} aria-hidden="true" /> {error}
-            </p>
+            <ResultLine tone="error" role="alert">{error}</ResultLine>
           )}
         </div>
       )}
 
       {(!linked || editing) && (
-        <form onSubmit={submit} className="space-y-3">
+        <form onSubmit={submit} className="max-w-xl space-y-4">
           {!linked && (
             <p className="text-sm text-un1t-subtle">
               Link this studio&rsquo;s Shelly Cloud account to schedule and switch its plugs.
@@ -206,7 +204,7 @@ export default function ShellyConnectionPanel({ connection, canManage, deviceCou
                 onChange={(e) => setServer(e.target.value)}
                 placeholder={HOST_PLACEHOLDER}
                 autoComplete="off"
-                className="w-full rounded border border-un1t-border bg-un1t-bg px-2 py-1.5 text-sm text-un1t-text"
+                className={`${INPUT} w-full`}
               />
             )}
           </Field>
@@ -229,14 +227,14 @@ export default function ShellyConnectionPanel({ connection, canManage, deviceCou
                 // here would silently paste the wrong secret into a field the
                 // UI never echoes back.
                 autoComplete="new-password"
-                className="w-full rounded border border-un1t-border bg-un1t-bg px-2 py-1.5 text-sm text-un1t-text"
+                className={`${INPUT} w-full`}
               />
             )}
           </Field>
 
-          <details className="rounded border border-un1t-border/60 p-2">
-            <summary className="cursor-pointer text-xs font-medium text-un1t-text">Where to find these</summary>
-            <div className="mt-2 space-y-1 text-xs text-un1t-subtle">
+          <details className="border-y border-un1t-border py-1">
+            <summary className="cursor-pointer py-2.5 text-sm font-medium text-un1t-text">Where to find these</summary>
+            <div className="space-y-2 pb-3 text-sm text-un1t-subtle">
               <p>In the Shelly app: <strong>User settings → Authorization cloud key</strong>. That screen shows both the server and the key.</p>
               <p>Changing the Shelly account password invalidates the key — come back here and paste the new one.</p>
             </div>
@@ -244,13 +242,11 @@ export default function ShellyConnectionPanel({ connection, canManage, deviceCou
 
           {error && (
             <div className="space-y-1">
-              <p className="flex items-start gap-1 text-xs text-red-700" role="alert">
-                <AlertCircle size={12} className="mt-0.5 shrink-0" aria-hidden="true" /> {error}
-              </p>
+              <ResultLine tone="error" role="alert">{error}</ResultLine>
               {/* Transient, unlike the cross-org refusal — the fingerprint read
                   failed, so the same paste may well work a second later. */}
               {errorCode === 'verification_unavailable' && (
-                <Button size="sm" variant="secondary" icon={RefreshCw} loading={busy} onClick={submit}>
+                <Button size="sm" variant="secondary" className={TOUCH} icon={RefreshCw} loading={busy} onClick={submit}>
                   Try again
                 </Button>
               )}
@@ -258,9 +254,9 @@ export default function ShellyConnectionPanel({ connection, canManage, deviceCou
           )}
 
           <div className="flex items-center gap-2">
-            <Button type="submit" size="sm" loading={busy}>{linked ? 'Save' : 'Connect'}</Button>
+            <Button type="submit" size="sm" className={TOUCH} loading={busy}>{linked ? 'Save' : 'Connect'}</Button>
             {linked && (
-              <Button type="button" size="sm" variant="ghost" onClick={() => { setEditing(false); setError(null); setAuthKey('') }}>
+              <Button type="button" size="sm" variant="ghost" className={TOUCH} onClick={() => { setEditing(false); setError(null); setAuthKey('') }}>
                 Cancel
               </Button>
             )}
@@ -269,7 +265,7 @@ export default function ShellyConnectionPanel({ connection, canManage, deviceCou
       )}
 
       {!linked && saved && (
-        <p className="mt-2 text-xs text-emerald-700">
+        <p className="mt-2 text-sm text-tone-mint-ink">
           Connected
           {typeof saved.devices_seen === 'number' ? ` — ${saved.devices_seen} devices found` : ''}
           {saved.shared_with?.length ? `. Also used by ${saved.shared_with.join(', ')}.` : ''}

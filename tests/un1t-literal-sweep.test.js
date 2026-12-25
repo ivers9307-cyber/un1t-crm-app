@@ -160,6 +160,8 @@ const SWEPT = [
   'src/components/landing-page/EditModeOverlay.jsx',
   'src/lib/landing-page-blocks.js',
   'src/components/LandingPageSettingsForm.jsx',
+  'src/components/landing-pages/offer-edits.jsx',
+  'src/components/landing-pages/section-edits.jsx',
   'src/components/ClassFunnel.jsx',
   'src/app/welcome/page.js',
   'src/app/welcome/[location]/page.js',

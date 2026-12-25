@@ -2,8 +2,7 @@
 // SonosScheduleClient.jsx so the Shelly smart-plug surface edits a window
 // with the same control, not a second one that looks like it.
 //
-// Markup and classes are the Sonos originals unchanged — this is a move,
-// not a redesign. What was Sonos-specific went out through props:
+// What was Sonos-specific went out through props:
 //   • the per-window volume + favourite controls  → renderExtra
 //   • their read-only text                        → summaryExtra
 //   • "Save a favourite in the Sonos app first"   → addDisabled/Title
@@ -30,7 +29,10 @@
 'use client'
 
 import { Plus, X } from 'lucide-react'
+import { Button } from '@/components/ui'
+import { chipClasses } from '@/components/field-classes'
 import { DAY_LABELS, BASE_WINDOW } from '@/lib/schedule/windows'
+import { GROUP_TITLE, ROW_INPUT, TOUCH } from './device-parts'
 
 /**
  * @param {object}   props
@@ -89,10 +91,10 @@ export default function WindowsEditor({
   }
 
   return (
-    <div className="mt-3 border-t border-un1t-border/60 pt-3 space-y-2">
-      <p className="text-xs font-semibold text-un1t-text">Windows</p>
+    <div className="space-y-2">
+      <p className={GROUP_TITLE}>Windows</p>
       {list.length === 0 && (
-        <p className="text-[11px] text-un1t-subtle">No windows yet{editable ? ' — add one below.' : '.'}</p>
+        <p className="text-sm text-un1t-subtle">No windows yet{editable ? ' — add one below.' : '.'}</p>
       )}
       {/* Index keys are deliberate: a window has no id, and every input's
           value derives from win.* rather than from internal state, so a
@@ -101,34 +103,31 @@ export default function WindowsEditor({
       {editable ? list.map((win, i) => {
         const days = Array.isArray(win.days) ? win.days : []
         return (
-          <div key={i} className="rounded border border-un1t-border/60 p-2 space-y-2">
+          <div key={i} className="space-y-3 rounded-lg bg-un1t-surface p-3">
             <div className="flex flex-wrap gap-1.5">
               {DAY_LABELS.map((d) => {
                 const on = days.includes(d.n)
                 return (
                   <button key={d.n} type="button" aria-pressed={on} onClick={() => toggleDay(i, d.n)}
-                    className={`text-[11px] px-2 py-0.5 rounded-full border transition ${on ? 'bg-blue-500/10 border-blue-500/40 text-blue-700' : 'border-un1t-border text-un1t-subtle hover:border-un1t-muted'}`}>
+                    className={chipClasses(on)}>
                     {d.label}
                   </button>
                 )
               })}
             </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="text-[11px] text-un1t-subtle inline-flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              <label className="inline-flex items-center gap-2 text-sm text-un1t-subtle">
                 On
                 <input type="time" value={win.on} onChange={(e) => setWindowField(i, 'on', e.target.value)}
-                  className="rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-un1t-text" />
+                  className={ROW_INPUT} />
               </label>
-              <label className="text-[11px] text-un1t-subtle inline-flex items-center gap-1">
+              <label className="inline-flex items-center gap-2 text-sm text-un1t-subtle">
                 Off
                 <input type="time" value={win.off} onChange={(e) => setWindowField(i, 'off', e.target.value)}
-                  className="rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-un1t-text" />
+                  className={ROW_INPUT} />
               </label>
               {renderExtra ? renderExtra(win, i, setWindowField) : null}
-              <button type="button" onClick={() => removeWindow(i)}
-                className="ml-auto text-[11px] text-un1t-subtle hover:text-red-700 inline-flex items-center gap-1">
-                <X size={12} /> Remove
-              </button>
+              <Button size="sm" variant="ghost" className={`ml-auto ${TOUCH}`} icon={X} onClick={() => removeWindow(i)}>Remove</Button>
             </div>
           </div>
         )
@@ -139,18 +138,17 @@ export default function WindowsEditor({
           // which is exactly when there are no live favourites to resolve an
           // id to a name — hence a plain restatement of what is stored rather
           // than a "(not found)" label this data could not support.
-          <div key={i} className="rounded border border-un1t-border/60 p-2 text-[11px] text-un1t-subtle">
+          <div key={i} className="rounded-lg bg-un1t-surface p-3 text-sm text-un1t-subtle">
             {DAY_LABELS.filter((d) => days.includes(d.n)).map((d) => d.label).join(', ') || 'No days'}
             {' · '}{win.on}–{win.off}{summaryExtra ? summaryExtra(win) : null}
           </div>
         )
       })}
       {editable && list.length < max && (
-        <button type="button" onClick={addWindow} disabled={addDisabled}
-          title={addDisabled ? addDisabledTitle : undefined}
-          className="text-[11px] underline text-un1t-subtle inline-flex items-center gap-1 disabled:opacity-40 disabled:no-underline">
-          <Plus size={12} /> Add window
-        </button>
+        <Button size="sm" variant="secondary" className={TOUCH} icon={Plus} onClick={addWindow} disabled={addDisabled}
+          title={addDisabled ? addDisabledTitle : undefined}>
+          Add window
+        </Button>
       )}
     </div>
   )

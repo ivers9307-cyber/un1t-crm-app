@@ -51,14 +51,17 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertCircle, ChevronDown, ChevronRight, Plus, RefreshCw, Tag } from 'lucide-react'
-import { Button, Card } from '@/components/ui'
+import { ChevronDown, ChevronRight, Plus, RefreshCw, Tag } from 'lucide-react'
+import { Button, Card, Loading } from '@/components/ui'
 import { fetchJson, errorText, jsonBody } from './shelly-fetch'
 import ShellyConnectionPanel from './ShellyConnectionPanel'
 import ShellyDiscoverPanel from './ShellyDiscoverPanel'
 import ShellyDeviceCard from './ShellyDeviceCard'
 import ShellyGroupCard from './ShellyGroupCard'
 import ShellyDayPreview from './ShellyDayPreview'
+import NoteStrip from '@/components/NoteStrip'
+import { INPUT } from '@/components/field-classes'
+import { ResultLine, TOUCH } from './device-parts'
 import { MAX_GROUP_NAME } from '@/lib/shelly/schemas'
 
 const POLL_MS = 30_000
@@ -139,7 +142,9 @@ export function unadoptedCount(rows, adoptedIds) {
     && !adoptedIds?.has?.(`${r.device_id}_${r.channel}`)).length
 }
 
-const MSG_TONE = { error: 'text-red-700', warn: 'text-amber-700', ok: 'text-un1t-subtle' }
+// A plain "it worked" stays quiet: it is news for a few seconds, not a state.
+const MSG_TONE = { error: 'error', warn: 'warn', ok: 'quiet' }
+const HEADING = 'text-base font-semibold text-un1t-text green:text-lg green:font-bold'
 
 export default function ShellyDevicesClient({ locationName, locationTz, glofoxConnected, glofoxUnknown = false, canManageConnection }) {
   // Last GOOD payloads. Null means "has never loaded", NOT "empty".
@@ -384,7 +389,7 @@ export default function ShellyDevicesClient({ locationName, locationTz, glofoxCo
   const missing = discovered ? unadoptedCount(discovered, adoptedIds) : 0
 
   if (loading && !conn && !dev) {
-    return <p className="text-sm text-un1t-subtle">Loading {locationName || 'your studio'}&rsquo;s plugs…</p>
+    return <Loading label={<>Loading {locationName || 'your studio'}&rsquo;s plugs…</>} />
   }
 
   const deviceCard = (d) => (
@@ -401,28 +406,24 @@ export default function ShellyDevicesClient({ locationName, locationTz, glofoxCo
   )
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* ONE "retrying" line, never two. When the connection itself is the
           thing we could not read, the card below says so in the words that
           name what is unknown — a generic "couldn't refresh" stacked on top of
           it is the same news twice. */}
       {refreshError && !unreadable && (
-        <p className="flex items-center gap-1 text-xs text-un1t-subtle" role="status">
-          <AlertCircle size={12} aria-hidden="true" /> {refreshError}
-        </p>
+        <NoteStrip tone="apricot">{refreshError}</NoteStrip>
       )}
 
       {/* ——— toolbar ——————————————————————————————————————————————— */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-un1t-text">
+          <h2 className={HEADING}>
             Lights and plugs{locationName ? ` · ${locationName}` : ''}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             {refreshMsg && (
-              <span className={`text-xs ${MSG_TONE[refreshMsg.tone] || MSG_TONE.ok}`} role="status">
-                {refreshMsg.text}
-              </span>
+              <ResultLine tone={MSG_TONE[refreshMsg.tone] || MSG_TONE.ok} role="status">{refreshMsg.text}</ResultLine>
             )}
             {/* Gated on a LIVE connection, exactly like Find devices: this is
                 an account-wide cloud read, and offering it against a
@@ -434,7 +435,8 @@ export default function ShellyDevicesClient({ locationName, locationTz, glofoxCo
             {connected === true && devices.length > 0 && (
               <Button
                 size="sm"
-                variant="ghost"
+                variant="secondary"
+                className={TOUCH}
                 icon={Tag}
                 loading={syncing}
                 disabled={syncCooling}
@@ -448,7 +450,8 @@ export default function ShellyDevicesClient({ locationName, locationTz, glofoxCo
             {devices.length > 0 && (
               <Button
                 size="sm"
-                variant="ghost"
+                variant="secondary"
+                className={TOUCH}
                 icon={RefreshCw}
                 loading={refreshing}
                 disabled={cooling}
@@ -466,18 +469,18 @@ export default function ShellyDevicesClient({ locationName, locationTz, glofoxCo
             not kept anywhere. */}
         {syncOpen && connected === true && devices.length > 0 && (
           <div
-            className="flex flex-wrap items-center gap-2 rounded-md border border-un1t-border bg-un1t-surface p-2"
+            className="flex flex-wrap items-center gap-2 rounded-lg bg-un1t-surface p-3"
             role="group"
             aria-label="Use Shelly names"
           >
-            <span className="text-xs text-un1t-subtle">Copy the names from your Shelly app to:</span>
-            <Button size="sm" variant="secondary" onClick={() => doSyncNames(false)}>
+            <span className="text-sm text-un1t-text max-md:basis-full">Copy the names from your Shelly app to:</span>
+            <Button size="sm" variant="secondary" className={TOUCH} onClick={() => doSyncNames(false)}>
               Only unnamed plugs
             </Button>
-            <Button size="sm" variant="danger" onClick={() => doSyncNames(true)}>
+            <Button size="sm" variant="danger" className="max-md:h-auto max-md:min-h-[44px]" onClick={() => doSyncNames(true)}>
               All plugs — replaces names typed here
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setSyncOpen(false)}>
+            <Button size="sm" variant="ghost" className={TOUCH} onClick={() => setSyncOpen(false)}>
               Cancel
             </Button>
           </div>
@@ -486,11 +489,11 @@ export default function ShellyDevicesClient({ locationName, locationTz, glofoxCo
 
       {/* ——— the nudge: devices on the account not set up here ——————————— */}
       {connected === true && missing > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2">
-          <p className="text-sm text-amber-700">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-tone-apricot px-3 py-2 text-sm text-tone-apricot-ink">
+          <p>
             {missing} {missing === 1 ? 'device' : 'devices'} on your Shelly account {missing === 1 ? 'isn’t' : 'aren’t'} set up here
           </p>
-          <a href="#shelly-discover" className="text-sm font-medium text-amber-700 underline">
+          <a href="#shelly-discover" className="inline-flex min-h-[44px] items-center font-semibold underline underline-offset-4 md:min-h-[28px]">
             Set them up
           </a>
         </div>
@@ -500,20 +503,20 @@ export default function ShellyDevicesClient({ locationName, locationTz, glofoxCo
       {status !== null && (
         <section className="space-y-3" aria-labelledby="shelly-groups-heading">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="shelly-groups-heading" className="text-sm font-semibold text-un1t-text">Groups</h2>
+            <h2 id="shelly-groups-heading" className={HEADING}>Groups</h2>
             {!creating && (
-              <Button size="sm" variant="secondary" icon={Plus} onClick={() => { setCreating(true); setCreateError(null) }}>
+              <Button size="sm" className={TOUCH} icon={Plus} onClick={() => { setCreating(true); setCreateError(null) }}>
                 New group
               </Button>
             )}
           </div>
 
           {groupMsg && (
-            <p className={`text-xs ${MSG_TONE[groupMsg.tone] || MSG_TONE.ok}`} role="status">{groupMsg.text}</p>
+            <ResultLine tone={MSG_TONE[groupMsg.tone] || MSG_TONE.ok} role="status">{groupMsg.text}</ResultLine>
           )}
 
           {creating && (
-            <form onSubmit={createGroup} className="space-y-1 rounded-md border border-un1t-border bg-un1t-surface p-2">
+            <form onSubmit={createGroup} className="space-y-2 rounded-lg bg-un1t-surface p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="text"
@@ -523,15 +526,19 @@ export default function ShellyDevicesClient({ locationName, locationTz, glofoxCo
                   onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setCreating(false); setNewName(''); setCreateError(null) } }}
                   placeholder="Studio lights"
                   aria-label="New group name"
-                  className="min-w-0 flex-1 rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-sm text-un1t-text"
+                  className={`${INPUT} max-md:basis-full md:flex-1`}
                 />
-                <Button size="sm" variant="primary" type="submit" loading={createBusy}>Create group</Button>
-                <Button size="sm" variant="ghost" type="button" onClick={() => { setCreating(false); setNewName(''); setCreateError(null) }}>
+                <Button size="sm" variant="primary" type="submit" className={TOUCH} loading={createBusy}>Create group</Button>
+                <Button size="sm" variant="ghost" type="button" className={TOUCH} onClick={() => { setCreating(false); setNewName(''); setCreateError(null) }}>
                   Cancel
                 </Button>
               </div>
-              {createError && <p className="text-xs text-red-700" role="alert">{createError}</p>}
+              {createError && <ResultLine tone="error" role="alert">{createError}</ResultLine>}
             </form>
+          )}
+
+          {groups === null && refreshError && (
+            <p className="text-sm text-un1t-subtle">We couldn’t load your groups. This page tries again every 30 seconds.</p>
           )}
 
           {groups !== null && groupList.length === 0 && !creating && (
@@ -566,9 +573,13 @@ export default function ShellyDevicesClient({ locationName, locationTz, glofoxCo
       {/* ——— devices in no group ——————————————————————————————————— */}
       {/* Not drawn for a studio with no connection: there is nothing to list,
           and the Connect form below is the only thing to do. */}
-      {(devices.length > 0 || (dev && status !== null)) && (
+      {(devices.length > 0 || status !== null) && (
       <section className="space-y-3" aria-labelledby="shelly-ungrouped-heading">
-        <h2 id="shelly-ungrouped-heading" className="text-sm font-semibold text-un1t-text">Not in a group</h2>
+        <h2 id="shelly-ungrouped-heading" className={HEADING}>Not in a group</h2>
+
+        {!dev && (
+          <p className="text-sm text-un1t-subtle">We couldn’t load this studio’s plugs. This page tries again every 30 seconds.</p>
+        )}
 
         {/* `dev` guards the CLAIM: "no plugs" is a fact about the studio, and
             we only have it when the devices read succeeded. */}
@@ -597,9 +608,9 @@ export default function ShellyDevicesClient({ locationName, locationTz, glofoxCo
             type="button"
             onClick={() => setShowGrouped((v) => !v)}
             aria-expanded={showGrouped}
-            className="inline-flex items-center gap-1 text-sm font-semibold text-un1t-text"
+            className={`inline-flex min-h-[44px] items-center gap-1.5 md:min-h-[32px] ${HEADING}`}
           >
-            {showGrouped ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+            {showGrouped ? <ChevronDown size={18} aria-hidden="true" /> : <ChevronRight size={18} aria-hidden="true" />}
             Devices in groups ({groupedDevices.length})
           </button>
           {showGrouped && (

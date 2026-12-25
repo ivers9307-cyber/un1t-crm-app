@@ -17,6 +17,9 @@ import { createServerClient } from '@/lib/supabase'
 import Link from 'next/link'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission, hasPermissionForLocation } from '@/lib/permissions'
+import { PageHeader } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import LoadProblem from '@/components/LoadProblem'
 import ChooserEditorForm from '@/components/ChooserEditorForm'
 import PagesList from '@/components/landing-pages/PagesList'
 import { isActiveOrgAdmin } from '@/lib/org-admin'
@@ -31,15 +34,15 @@ function canEditChooser(user) {
 }
 
 const backToPages = (
-  <Link href="/settings/landing-page" className="text-sm font-medium text-un1t-accent hover:underline">
+  <Link href="/settings/landing-page" className={`${TEXT_LINK} inline-flex min-h-[44px] items-center text-sm md:min-h-0`}>
     Back to pages
   </Link>
 )
 
 const unreadable = (heading, what) => (
-  <div className="p-8 max-w-2xl">
-    <h2 className="text-2xl font-bold mb-2">{heading}</h2>
-    <p className="text-sm text-un1t-subtle">{what} could not be loaded. Try again in a minute.</p>
+  <div className="px-4 pb-8 pt-4 md:px-8">
+    <PageHeader title={heading} />
+    <LoadProblem title={`${what} could not be loaded.`} description="Nothing has been changed. Try again in a minute." />
   </div>
 )
 
@@ -69,7 +72,7 @@ async function pagesListMode(db, user) {
     return { slug: p.slug, name: studio?.name || p.title || p.slug, baseUrl }
   }))
   return (
-    <div className="p-6 max-w-[1800px]">
+    <div className="max-w-[1800px] px-4 pb-8 pt-4 md:px-8">
       <PagesList
         pages={pages}
         studios={studios}
@@ -110,16 +113,12 @@ async function chooserMode(db, user) {
     publish_state: pageStateToTileState(t.publish_state),
   }))
   return (
-    <div className="p-6 max-w-[1800px]">
-      <div className="mb-4 flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <h2 className="text-2xl font-bold">Front page</h2>
-          <p className="text-sm text-un1t-subtle mt-1">
-            The split landing page at <code>un1tdublin.com</code>: the two studio tiles visitors choose from.
-          </p>
-        </div>
-        {backToPages}
-      </div>
+    <div className="max-w-[1800px] px-4 pb-8 pt-4 md:px-8">
+      <PageHeader
+        title="Front page"
+        context={<>The split landing page at <code>un1tdublin.com</code>: the two studio tiles visitors choose from.</>}
+        action={backToPages}
+      />
       <ChooserEditorForm
         initialChooser={chooserRes.data || { id: 'default', headline: null, intro: null, tile_order: [] }}
         initialTiles={tiles}

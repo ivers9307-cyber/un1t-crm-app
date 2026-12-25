@@ -48,12 +48,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AlertCircle, ChevronDown, ChevronRight, Play, Trash2 } from 'lucide-react'
-import { Button, Card } from '@/components/ui'
+import { ChevronDown, ChevronRight, Play, Trash2 } from 'lucide-react'
+import { Button, Card, Tag } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
 import { formatRelative } from '@/lib/dates'
 // @shared/zoned-time (a client component; location-time carries the DB side).
 import { addDaysISO, strictDayStrIn as dayStrInTz, DEFAULT_TZ } from '@shared/zoned-time'
-import { deviceHealth, HEALTH_TONE_CLASSES } from '@/lib/shelly/device-health'
+import { deviceHealth } from '@/lib/shelly/device-health'
 // The ENGINE's own answer to "is this override live", not a second copy of the
 // same comparison — a planner that stopped honouring an override and a card
 // that kept showing the banner would disagree silently.
@@ -61,8 +62,12 @@ import { isLiveOverride, overrideKey } from '@/lib/shelly/plan'
 import { fetchJson, errorText, jsonBody } from './shelly-fetch'
 import ShellyScheduleEditor, { GLOFOX_UNKNOWN_HINT } from './ShellyScheduleEditor'
 import ShellyEnergyChart from './ShellyEnergyChart'
+import { GROUP, ResultLine, ROW_INPUT, TICK, TOUCH } from './device-parts'
 
 const HOUR_MS = 60 * 60 * 1000
+
+// deviceHealth's grades as tags.
+const HEALTH_TAG = { green: 'mint', amber: 'apricot', red: 'rose', grey: 'neutral' }
 
 // What the toggle's `code` means for someone standing in front of the plug.
 // Keyed by OUR vocabulary (the route maps the client's `kind` onto it), and
@@ -366,12 +371,8 @@ export default function ShellyDeviceCard({ device, group = null, connected, loca
         : !device.enabled ? 'Turn the schedule on first' : undefined
   const runNowDisabled = connected === false || (grouped ? !managed : (!device.enabled || device.schedule_mode === 'none'))
 
-  const resultClass = result?.tone === 'error'
-    ? 'text-red-700'
-    : result?.tone === 'warn' ? 'text-amber-700' : 'text-emerald-700'
-
   return (
-    <Card padding="md" className="space-y-3">
+    <Card padding="md" className="space-y-4">
       {/* ——— header ——————————————————————————————————————————————— */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -390,39 +391,35 @@ export default function ShellyDeviceCard({ device, group = null, connected, loca
                 }}
                 placeholder={placeholderName(device)}
                 aria-label="Device name"
-                className="rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-sm text-un1t-text"
+                className={`${INPUT} max-w-full`}
               />
-              <Button size="sm" variant="secondary" loading={busy === 'name'} onClick={saveName}>Save</Button>
-              <Button size="sm" variant="ghost" onClick={cancelRename}>Cancel</Button>
+              <Button size="sm" variant="secondary" className={TOUCH} loading={busy === 'name'} onClick={saveName}>Save</Button>
+              <Button size="sm" variant="ghost" className={TOUCH} onClick={cancelRename}>Cancel</Button>
             </div>
           ) : (
             <button
               type="button"
               onClick={() => { setNameDraft(device.name || ''); setRenaming(true) }}
-              className="truncate text-left text-sm font-semibold text-un1t-text hover:underline"
+              className="block max-w-full break-words text-left text-base font-semibold text-un1t-text hover:underline max-md:min-h-[44px]"
               title="Rename"
             >
               {device.name || placeholderName(device)}
             </button>
           )}
-          <p className="mt-0.5 text-xs text-un1t-subtle">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-un1t-subtle">
+            <span>
             {device.model || 'Shelly'}
             {device.gen ? ` · Gen ${device.gen}` : ''}
-            {device.channel > 0 ? (
-              <span className="ml-2 rounded-full bg-un1t-muted/10 px-2 py-0.5 text-[11px] text-un1t-subtle">
-                Channel {device.channel}
-              </span>
-            ) : null}
-          </p>
+            </span>
+            {device.channel > 0 ? <Tag>Channel {device.channel}</Tag> : null}
+          </div>
         </div>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${HEALTH_TONE_CLASSES[health.tone]}`}>
-          {health.label}
-        </span>
+        <Tag tone={HEALTH_TAG[health.tone]} className="min-w-0 shrink-0 max-w-[55%] whitespace-normal">{health.label}</Tag>
       </div>
 
       {/* ——— what it is doing ————————————————————————————————————— */}
-      <p className="text-xs text-un1t-subtle">
-        <span className="font-medium text-un1t-text">{outputLabel(state.output, state.brightness, device.kind)}</span>
+      <p className="text-sm text-un1t-subtle">
+        <span className="font-semibold text-un1t-text">{outputLabel(state.output, state.brightness, device.kind)}</span>
         {' · '}
         {typeof state.apower === 'number' ? `${Math.round(state.apower)} W` : noPower ? 'Doesn’t report power' : '—'}
         {state.at ? ` · ${formatRelative(state.at)}` : ''}
@@ -430,7 +427,7 @@ export default function ShellyDeviceCard({ device, group = null, connected, loca
 
       {overrideLive && (
         <p
-          className="text-xs text-amber-700"
+          className="text-sm text-tone-apricot-ink"
           // Named, not implied: the number is the STUDIO's clock, which is
           // only the reader's clock by coincidence.
           title={holdsUntilChanged ? undefined : `Times shown in ${locationTz}`}
@@ -447,8 +444,8 @@ export default function ShellyDeviceCard({ device, group = null, connected, loca
 
       {/* ——— the manual switch ————————————————————————————————————— */}
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="secondary" title={toggleTitle} disabled={controlsOff} loading={busy === 'on'} onClick={() => toggle('on')}>On</Button>
-        <Button size="sm" variant="secondary" title={toggleTitle} disabled={controlsOff} loading={busy === 'off'} onClick={() => toggle('off')}>Off</Button>
+        <Button size="sm" variant="secondary" className={`${TOUCH} min-w-[64px]`} title={toggleTitle} disabled={controlsOff} loading={busy === 'on'} onClick={() => toggle('on')}>On</Button>
+        <Button size="sm" variant="secondary" className={`${TOUCH} min-w-[64px]`} title={toggleTitle} disabled={controlsOff} loading={busy === 'off'} onClick={() => toggle('off')}>Off</Button>
         {managed && (
           <>
             <select
@@ -456,36 +453,31 @@ export default function ShellyDeviceCard({ device, group = null, connected, loca
               onChange={(e) => setDuration(e.target.value)}
               aria-label="How long"
               disabled={controlsOff}
-              className="rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-xs text-un1t-text"
+              className={ROW_INPUT}
             >
               {DURATIONS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
             </select>
-            <Button size="sm" variant="ghost" disabled={controlsOff} loading={busy === 'auto'} onClick={() => toggle('auto')}>
+            <Button size="sm" variant="ghost" className={TOUCH} disabled={controlsOff} loading={busy === 'auto'} onClick={() => toggle('auto')}>
               Back to schedule
             </Button>
           </>
         )}
       </div>
-      {!managed && !grouped && <p className="text-xs text-un1t-subtle">{UNMANAGED_HINT}</p>}
+      {!managed && !grouped && <p className="text-sm text-un1t-subtle">{UNMANAGED_HINT}</p>}
       {!managed && grouped && group && (
-        <p className="text-xs text-un1t-subtle">No schedule runs {group.name} — this device stays as you set it until you change it.</p>
+        <p className="text-sm text-un1t-subtle">No schedule runs {group.name} — this device stays as you set it until you change it.</p>
       )}
 
       {result && (
-        <p className={`flex items-start gap-1 text-xs ${resultClass}`} role="status">
-          {result.tone === 'error' && <AlertCircle size={12} className="mt-0.5 shrink-0" aria-hidden="true" />}
-          {result.text}
-        </p>
+        <ResultLine tone={result.tone} role="status">{result.text}</ResultLine>
       )}
 
       {/* ——— the schedule ————————————————————————————————————————— */}
-      <div className="border-t border-un1t-border/60 pt-3">
+      <div className={GROUP}>
         {grouped ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="rounded-full bg-un1t-muted/10 px-2 py-0.5 text-[11px] font-medium text-un1t-subtle">
-              {group?.name ? `Follows ${group.name}` : 'Follows its group'}
-            </span>
-            <Button size="sm" variant="ghost" icon={Play} loading={busy === 'run'} disabled={runNowDisabled} title={runNowTitle} onClick={runNow}>
+            <Tag className="whitespace-normal">{group?.name ? `Follows ${group.name}` : 'Follows its group'}</Tag>
+            <Button size="sm" variant="ghost" className={TOUCH} icon={Play} loading={busy === 'run'} disabled={runNowDisabled} title={runNowTitle} onClick={runNow}>
               Run now
             </Button>
           </div>
@@ -493,13 +485,14 @@ export default function ShellyDeviceCard({ device, group = null, connected, loca
           <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label
-              className="inline-flex items-center gap-1.5 text-xs text-un1t-text"
+              className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-un1t-text md:min-h-[32px]"
               title={canEnable ? undefined
                 : glofoxUnknown && device.schedule_mode === 'class' ? GLOFOX_UNKNOWN_HINT
                   : 'Add a window (or connect a membership source with a class schedule for class mode) first'}
             >
               <input
                 type="checkbox"
+                className={TICK}
                 checked={Boolean(device.enabled)}
                 // Only the ENABLE direction needs a schedule to enable; turning
                 // one off must never be blocked by the state it is in.
@@ -511,6 +504,7 @@ export default function ShellyDeviceCard({ device, group = null, connected, loca
             <Button
               size="sm"
               variant="ghost"
+              className={TOUCH}
               icon={Play}
               loading={busy === 'run'}
               // `connected === false`, NOT `!== true`: an UNKNOWN connection is
@@ -533,14 +527,14 @@ export default function ShellyDeviceCard({ device, group = null, connected, loca
       </div>
 
       {/* ——— energy ——————————————————————————————————————————————— */}
-      {!noPower && <div className="border-t border-un1t-border/60 pt-3">
+      {!noPower && <div className={GROUP}>
         <button
           type="button"
           onClick={() => setShowEnergy((v) => !v)}
           aria-expanded={showEnergy}
-          className="inline-flex items-center gap-1 text-xs font-medium text-un1t-text"
+          className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-un1t-text md:min-h-[32px]"
         >
-          {showEnergy ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
+          {showEnergy ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
           Energy
         </button>
         {/* Mounted only when open — the fetch lives in the chart, so a page of
@@ -549,21 +543,21 @@ export default function ShellyDeviceCard({ device, group = null, connected, loca
       </div>}
 
       {/* ——— remove ——————————————————————————————————————————————— */}
-      <div className="border-t border-un1t-border/60 pt-3">
+      <div className={GROUP}>
         {/* "Remove plug", not "Remove": the window editor above renders its
             own per-window Remove, and two controls a screen reader announces
             identically is how the wrong one gets pressed. */}
         {!confirmingRemove ? (
-          <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setConfirmingRemove(true)}>Remove plug</Button>
+          <Button size="sm" variant="ghost" className={TOUCH} icon={Trash2} onClick={() => setConfirmingRemove(true)}>Remove plug</Button>
         ) : (
           <div className="space-y-2">
-            <p className="text-xs text-un1t-text">
+            <p className="text-sm text-un1t-text">
               Remove this plug? Its energy history is deleted with it. To move a plug to another studio, remove it here
               and adopt it there.
             </p>
             <div className="flex items-center gap-2">
-              <Button size="sm" variant="danger" loading={busy === 'remove'} onClick={remove}>Remove plug</Button>
-              <Button size="sm" variant="ghost" onClick={() => setConfirmingRemove(false)}>Keep it</Button>
+              <Button size="sm" variant="danger" className={TOUCH} loading={busy === 'remove'} onClick={remove}>Remove plug</Button>
+              <Button size="sm" variant="ghost" className={TOUCH} onClick={() => setConfirmingRemove(false)}>Keep it</Button>
             </div>
           </div>
         )}

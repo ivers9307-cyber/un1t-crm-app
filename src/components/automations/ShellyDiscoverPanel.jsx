@@ -20,9 +20,10 @@
 'use client'
 
 import { useState } from 'react'
-import { AlertCircle, Search } from 'lucide-react'
-import { Button, Card } from '@/components/ui'
+import { Search } from 'lucide-react'
+import { Button, Card, Tag } from '@/components/ui'
 import { fetchJson, errorText, jsonBody } from './shelly-fetch'
+import { ResultLine, TOUCH } from './device-parts'
 
 // Keyed by the normaliser's own `reason` so a new one shows up as a missing
 // title rather than as confident, wrong copy.
@@ -30,10 +31,6 @@ const UNSUPPORTED_TITLE = {
   gen1: 'Gen1 devices are not supported yet',
   no_switch: 'This device has no switch to control',
 }
-
-const CHIP = 'rounded-full px-2 py-0.5 text-[11px] font-medium'
-const CHIP_GREY = `${CHIP} bg-un1t-muted/10 text-un1t-subtle`
-const CHIP_AMBER = `${CHIP} bg-amber-500/10 text-amber-700`
 
 const rowKey = (r) => `${r.device_id}_${r.channel}`
 
@@ -97,15 +94,13 @@ export default function ShellyDiscoverPanel({ adoptedIds, onAdopted }) {
   return (
     <Card
       title="Find devices"
-      actions={<Button size="sm" variant="secondary" icon={Search} loading={busy} onClick={find}>Find devices</Button>}
+      actions={<Button size="sm" variant="secondary" className={TOUCH} icon={Search} loading={busy} onClick={find}>Find devices</Button>}
     >
       {error && (
         <div className="space-y-1">
-          <p className="flex items-start gap-1 text-xs text-red-700" role="alert">
-            <AlertCircle size={12} className="mt-0.5 shrink-0" aria-hidden="true" /> {error}
-          </p>
+          <ResultLine tone="error" role="alert">{error}</ResultLine>
           {errorCode === 'key_rejected' && (
-            <p className="text-xs text-un1t-subtle">Re-paste the cloud auth key in the Shelly account panel above.</p>
+            <p className="text-sm text-un1t-subtle">Re-paste the cloud auth key in the Shelly account panel above.</p>
           )}
         </div>
       )}
@@ -128,16 +123,17 @@ export default function ShellyDiscoverPanel({ adoptedIds, onAdopted }) {
               the sentence can never disagree with the list under it. The
               wording keeps it apart from the connection panel's
               `devices_seen`, which counts DEVICES. */}
-          <p className="text-xs text-un1t-subtle">
+          <p className="text-sm text-un1t-subtle">
             {rows.length} relay{rows.length === 1 ? '' : 's'} across {groups.length} device{groups.length === 1 ? '' : 's'}
           </p>
+          <div className="divide-y divide-un1t-border border-y border-un1t-border">
           {groups.map((g) => (
-            <div key={g.device_id} className="rounded border border-un1t-border/60 p-2">
-              <p className="text-sm font-medium text-un1t-text">
+            <div key={g.device_id} className="py-3">
+              <p className="break-words text-sm font-semibold text-un1t-text">
                 {g.label}
-                {g.gen ? <span className="ml-2 text-xs font-normal text-un1t-subtle">Gen {g.gen}</span> : null}
+                {g.gen ? <span className="ml-2 font-normal text-un1t-subtle">Gen {g.gen}</span> : null}
               </p>
-              <div className="mt-2 space-y-1.5">
+              <div className="mt-1 space-y-1">
                 {g.rows.map((r) => {
                   const key = rowKey(r)
                   // The route's answer wins; the locally-adopted set only fills
@@ -145,26 +141,24 @@ export default function ShellyDiscoverPanel({ adoptedIds, onAdopted }) {
                   const adoptedHere = r.adopted === 'here' || adoptedIds?.has?.(key)
                   const canAdopt = !adoptedHere && r.adopted == null && r.supported !== false
                   return (
-                    <div key={key} className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs text-un1t-text">Channel {r.channel}</span>
-                      {r.kind === 'light' && <span className={CHIP_GREY}>Light</span>}
-                      {adoptedHere && <span className={CHIP_GREY}>Adopted here</span>}
+                    <div key={key} className="flex min-h-[44px] flex-wrap items-center gap-2 md:min-h-[36px]">
+                      <span className="text-sm text-un1t-text">Channel {r.channel}</span>
+                      {r.kind === 'light' && <Tag>Light</Tag>}
+                      {adoptedHere && <Tag tone="mint">Adopted here</Tag>}
                       {!adoptedHere && r.adopted === 'elsewhere' && (
-                        <span className={CHIP_AMBER}>
+                        <Tag tone="apricot">
                           {r.elsewhere_location_name ? `In use at ${r.elsewhere_location_name}` : 'In use elsewhere'}
-                        </span>
+                        </Tag>
                       )}
                       {r.supported === false && (
-                        <span className={CHIP_GREY} title={UNSUPPORTED_TITLE[r.reason] || 'This device is not supported yet'}>
-                          Not supported yet
-                        </span>
+                        <Tag title={UNSUPPORTED_TITLE[r.reason] || 'This device is not supported yet'}>Not supported yet</Tag>
                       )}
-                      {r.online === false && <span className={CHIP_GREY}>Offline</span>}
+                      {r.online === false && <Tag>Offline</Tag>}
                       {canAdopt && (
                         <Button
                           size="sm"
                           variant="secondary"
-                          className="ml-auto"
+                          className={`ml-auto ${TOUCH}`}
                           loading={adopting === key}
                           onClick={() => adopt(r)}
                         >
@@ -172,7 +166,7 @@ export default function ShellyDiscoverPanel({ adoptedIds, onAdopted }) {
                         </Button>
                       )}
                       {adoptError?.key === key && (
-                        <span className="basis-full text-xs text-red-700" role="alert">{adoptError.message}</span>
+                        <ResultLine tone="error" role="alert" className="basis-full">{adoptError.message}</ResultLine>
                       )}
                     </div>
                   )
@@ -180,6 +174,7 @@ export default function ShellyDiscoverPanel({ adoptedIds, onAdopted }) {
               </div>
             </div>
           ))}
+          </div>
         </div>
       )}
     </Card>

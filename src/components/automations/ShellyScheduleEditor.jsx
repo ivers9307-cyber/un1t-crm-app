@@ -30,13 +30,14 @@
 'use client'
 
 import { useState } from 'react'
-import { AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui'
+import { chipClasses } from '@/components/field-classes'
 import {
   MAX_FIXED_WINDOWS, MAX_CLASS_LEAD_LAG_MIN, DEFAULT_LEAD_MIN, DEFAULT_LAG_MIN, DEFAULT_MERGE_GAP_MIN, ALL_DAYS,
 } from '@/lib/shelly/schemas'
 import { DAY_LABELS } from '@/lib/schedule/windows'
 import WindowsEditor from './WindowsEditor'
+import { ResultLine, ROW_INPUT, TICK, TOUCH } from './device-parts'
 
 const MODES = [
   { value: 'none', label: 'Never automatic', hint: 'Stays wherever you leave it.' },
@@ -161,18 +162,19 @@ export default function ShellyScheduleEditor({ row, device: deviceProp, glofoxCo
   }
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap gap-3">
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-x-5 md:gap-y-1">
         {MODES.map((m) => {
           const disabled = m.value === 'class' && !glofoxConnected
           return (
             <label
               key={m.value}
               title={disabled ? classHint : m.hint}
-              className={`inline-flex items-center gap-1.5 text-xs ${disabled ? 'text-un1t-muted' : 'text-un1t-text'}`}
+              className={`inline-flex min-h-[44px] items-center gap-2 text-sm md:min-h-[32px] ${disabled ? 'text-un1t-disabled-text' : 'text-un1t-text'}`}
             >
               <input
                 type="radio"
+                className={TICK}
                 name={`shelly-mode-${device.id}`}
                 value={m.value}
                 checked={mode === m.value}
@@ -195,14 +197,14 @@ export default function ShellyScheduleEditor({ row, device: deviceProp, glofoxCo
       )}
 
       {mode === 'class' && (
-        <div className="space-y-2 pt-1">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="space-y-3 pt-1">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             {[
               { label: 'On before each class', value: lead, set: setLead, stored: storedRule.lead_min },
               { label: 'Off after each class', value: lag, set: setLag, stored: storedRule.lag_min },
               { label: 'Keep on if the gap is under', value: gap, set: setGap, stored: storedRule.merge_gap_min },
             ].map((f) => (
-              <label key={f.label} className="inline-flex items-center gap-1 text-xs text-un1t-subtle">
+              <label key={f.label} className="inline-flex items-center gap-2 text-sm text-un1t-subtle">
                 {f.label}
                 <input
                   type="number"
@@ -214,13 +216,13 @@ export default function ShellyScheduleEditor({ row, device: deviceProp, glofoxCo
                   title={!glofoxConnected ? classHint : undefined}
                   onChange={(e) => { f.set(e.target.value); setSaved(false) }}
                   onKeyDown={(e) => onRuleKeyDown(e, () => f.set(f.stored))}
-                  className="w-16 rounded border border-un1t-border bg-un1t-bg px-2 py-1 text-un1t-text disabled:opacity-40"
+                  className={`${ROW_INPUT} w-20`}
                 />
                 min
               </label>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Class days">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Class days">
             {DAY_LABELS.map((d) => {
               const on = days.includes(d.n)
               return (
@@ -230,39 +232,33 @@ export default function ShellyScheduleEditor({ row, device: deviceProp, glofoxCo
                   aria-pressed={on}
                   disabled={!glofoxConnected}
                   onClick={() => toggleDay(d.n)}
-                  className={`text-[11px] px-2 py-0.5 rounded-full border transition disabled:opacity-40 ${
-                    on ? 'bg-blue-500/10 border-blue-500/40 text-blue-700' : 'border-un1t-border text-un1t-subtle hover:border-un1t-muted'
-                  }`}
+                  className={`${chipClasses(on)} disabled:opacity-50`}
                 >
                   {d.label}
                 </button>
               )
             })}
           </div>
-          {emptyMinutes && <p className="text-xs text-red-700" role="alert">{EMPTY_MINUTES_MESSAGE}</p>}
-          {noDays && <p className="text-xs text-red-700" role="alert">{NO_DAYS_MESSAGE}</p>}
+          {emptyMinutes && <ResultLine tone="error" role="alert">{EMPTY_MINUTES_MESSAGE}</ResultLine>}
+          {noDays && <ResultLine tone="error" role="alert">{NO_DAYS_MESSAGE}</ResultLine>}
         </div>
       )}
 
       {mode === 'class' && !glofoxConnected && (
-        <p className="text-xs text-amber-700">{glofoxUnknown ? GLOFOX_UNKNOWN_HINT : `${GLOFOX_HINT}.`}</p>
+        <ResultLine tone="warn">{glofoxUnknown ? GLOFOX_UNKNOWN_HINT : `${GLOFOX_HINT}.`}</ResultLine>
       )}
 
       <div className="flex items-center gap-2 pt-1">
-        <Button size="sm" variant="secondary" loading={busy} disabled={!canSave} onClick={save}>Save schedule</Button>
-        {saved && !dirty && <span className="text-xs text-emerald-700">Saved</span>}
+        <Button size="sm" variant="secondary" className={TOUCH} loading={busy} disabled={!canSave} onClick={save}>Save schedule</Button>
+        {saved && !dirty && <span className="text-sm font-medium text-tone-mint-ink">Saved</span>}
       </div>
 
       {notice && (
-        <p className="flex items-start gap-1 text-xs text-amber-700" role="status">
-          <AlertCircle size={12} className="mt-0.5 shrink-0" aria-hidden="true" /> {notice}
-        </p>
+        <ResultLine tone="warn" role="status">{notice}</ResultLine>
       )}
 
       {error && (
-        <p className="flex items-start gap-1 text-xs text-red-700" role="alert">
-          <AlertCircle size={12} className="mt-0.5 shrink-0" aria-hidden="true" /> {error}
-        </p>
+        <ResultLine tone="error" role="alert">{error}</ResultLine>
       )}
     </div>
   )
