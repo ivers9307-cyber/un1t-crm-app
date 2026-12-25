@@ -35,7 +35,3 @@ export function fieldRenderer(agent) {
 export function registryField(id, ctx) {
   return fieldsFor('studio', null, ctx).find((f) => f.id === id) || null
 }
-
-// The panel every section's settings sit in.
-export const CARD = 'border border-un1t-border rounded-lg p-5'
-export const inputCls = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text'

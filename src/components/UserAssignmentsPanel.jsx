@@ -19,9 +19,15 @@
 // operation called out, and the matrix re-renders from server state on
 // close so partial successes are visible.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { X, Plus, Trash2, ShieldCheck, AlertCircle, Save, Loader2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
+import { Button, SidePanel } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { INPUT } from '@/components/field-classes'
+import { Done, ROWS, SMALL } from '@/components/admin/parts'
+import { SwitchRow } from '@/components/staff-form/parts'
+import { changeProblem } from '@/components/money/answers'
 
 const ROLE_OPTIONS = [
   { value: 'owner', label: 'Owner' },
@@ -57,15 +63,6 @@ export default function UserAssignmentsPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [savedSummary, setSavedSummary] = useState(null)
-
-  // Close on Escape.
-  useEffect(() => {
-    function onKey(e) {
-      if (e.key === 'Escape' && !busy) onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, busy])
 
   function setRoleAt(locationId, role) {
     setAssignments((prev) => ({ ...prev, [locationId]: role }))
@@ -183,163 +180,83 @@ export default function UserAssignmentsPanel({
       // Auto-close after a brief moment so the user sees the success state.
       setTimeout(onClose, 750)
     } catch (e) {
-      setError(e.message || 'Save failed')
+      setError(changeProblem(e))
       // Don't close — let them retry or undo.
     } finally {
       setBusy(false)
     }
   }
 
+  const changes = diff.assignments.length + (diff.masterToggle ? 1 : 0)
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/40 z-40"
-        onClick={() => !busy && onClose()}
-        aria-hidden="true"
-      />
-      {/* Panel */}
-      <div
-        role="dialog"
-        aria-label={`Edit assignments for ${user.full_name}`}
-        className="fixed top-0 right-0 bottom-0 w-full sm:w-[480px] bg-un1t-bg border-l border-un1t-border z-50 overflow-y-auto"
-      >
-        <header className="sticky top-0 bg-un1t-bg border-b border-un1t-border p-4 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="text-base font-semibold text-un1t-text truncate">{user.full_name}</h3>
-            <p className="text-xs text-un1t-subtle truncate">{user.email}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => !busy && onClose()}
-            disabled={busy}
-            className="text-un1t-subtle hover:text-un1t-text disabled:opacity-40"
-            aria-label="Close"
-          >
-            <X size={18} />
-          </button>
-        </header>
-
-        <div className="p-4 space-y-6">
-          {/* Master toggle */}
-          <section>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">Platform role</h4>
-            <label className="flex items-start gap-2 p-3 bg-un1t-surface border border-un1t-border rounded-md cursor-pointer hover:border-un1t-muted">
-              <input
-                type="checkbox"
-                checked={isMaster}
-                onChange={(e) => setIsMaster(e.target.checked)}
-                className="mt-0.5"
-                disabled={busy}
-              />
-              <span className="flex-1">
-                <span className="block text-sm font-medium text-un1t-text inline-flex items-center gap-1.5">
-                  <ShieldCheck size={12} className="text-amber-700" /> Master (platform admin)
-                </span>
-                <span className="block text-[11px] text-un1t-subtle mt-0.5">
-                  Sees and modifies every organization&apos;s data. Per-location role assignments
-                  below remain in effect even when master is on.
-                </span>
-                {wouldDemoteLastMaster && (
-                  <span className="block mt-2 text-[11px] text-amber-700 inline-flex items-start gap-1.5">
-                    <AlertCircle size={11} className="mt-0.5 shrink-0" />
-                    There&apos;s only one active master. Promote another user to master before saving this change.
-                  </span>
-                )}
-              </span>
-            </label>
-          </section>
-
-          {/* Per-org assignments */}
-          {organizations.map((org) => {
-            const locs = locationsByOrg[org.id] || []
-            if (locs.length === 0) return null
-            return (
-              <section key={org.id}>
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">{org.name}</h4>
-                <div className="space-y-1.5">
-                  {locs.map((loc) => {
-                    const currentRole = assignments[loc.id]
-                    const hasRole = !!currentRole
-                    return (
-                      <div
-                        key={loc.id}
-                        className="flex items-center gap-2 p-2 bg-un1t-surface border border-un1t-border rounded-md"
-                      >
-                        <div className="flex-1 min-w-0 text-sm text-un1t-text truncate">{loc.name}</div>
-                        {hasRole ? (
-                          <>
-                            <select
-                              value={currentRole}
-                              onChange={(e) => setRoleAt(loc.id, e.target.value)}
-                              disabled={busy}
-                              className="text-xs bg-un1t-bg border border-un1t-border rounded px-2 py-1 text-un1t-text disabled:opacity-40"
-                            >
-                              {ROLE_OPTIONS.map((o) => (
-                                <option key={o.value} value={o.value}>{o.label}</option>
-                              ))}
-                            </select>
-                            <button
-                              type="button"
-                              onClick={() => removeAt(loc.id)}
-                              disabled={busy}
-                              className="text-un1t-subtle hover:text-red-700 disabled:opacity-40 p-1"
-                              title="Remove from this location"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => addAt(loc.id)}
-                            disabled={busy}
-                            className="text-xs text-blue-700 hover:text-blue-800 disabled:opacity-40 inline-flex items-center gap-1"
-                          >
-                            <Plus size={12} /> Add as Staff
-                          </button>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              </section>
-            )
-          })}
-
-          {error && (
-            <div className="text-xs text-red-700 bg-red-500/10 border border-red-500/30 rounded-md p-2 inline-flex items-start gap-2">
-              <AlertCircle size={12} className="mt-0.5 shrink-0" /> {error}
-            </div>
-          )}
+    <SidePanel
+      open
+      onClose={onClose}
+      title={user.full_name}
+      dismissable={!busy}
+      dismissOnBackdrop={!hasChanges}
+      footer={(
+        <>
+          {error && <NoteStrip>{error}</NoteStrip>}
           {savedSummary && !error && (
-            <div className="text-xs text-green-700 bg-green-500/10 border border-green-500/30 rounded-md p-2">
+            <Done>
               Saved: {savedSummary.created} added, {savedSummary.updated} updated, {savedSummary.deleted} removed
-              {savedSummary.master && `, master ${savedSummary.master}`}.
-            </div>
+              {savedSummary.master && `, ${savedSummary.master === 'promoted' ? 'now a master' : 'no longer a master'}`}.
+            </Done>
           )}
-        </div>
+          <Button type="button" onClick={handleSave} loading={busy} disabled={!hasChanges || wouldDemoteLastMaster}>
+            {`Save${hasChanges ? ` (${changes})` : ''}`}
+          </Button>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+        </>
+      )}
+    >
+      <p className="mb-4 break-all text-sm text-un1t-subtle">{user.email}</p>
+      <div className="space-y-6">
+        <SwitchRow
+          label="Master"
+          hint="Sees and can change everything in every organisation. The roles below stay as they are."
+          warning={wouldDemoteLastMaster ? 'This is the only active master. Make someone else a master first.' : undefined}
+          checked={isMaster}
+          onChange={setIsMaster}
+          disabled={busy}
+        />
 
-        <footer className="sticky bottom-0 bg-un1t-bg border-t border-un1t-border p-4 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => !busy && onClose()}
-            disabled={busy}
-            className="text-sm text-un1t-subtle hover:text-un1t-text disabled:opacity-40"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={busy || !hasChanges || wouldDemoteLastMaster}
-            className="inline-flex items-center gap-1.5 text-sm bg-un1t-text text-un1t-bg font-semibold px-4 py-2 rounded-md hover:bg-un1t-accent disabled:opacity-40"
-          >
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-            {busy ? 'Saving…' : `Save${hasChanges ? ` (${diff.assignments.length + (diff.masterToggle ? 1 : 0)})` : ''}`}
-          </button>
-        </footer>
+        {organizations.map((org) => {
+          const locs = locationsByOrg[org.id] || []
+          if (locs.length === 0) return null
+          return (
+            <section key={org.id}>
+              <h3 className="mb-2 font-semibold text-un1t-text">{org.name}</h3>
+              <ul className={ROWS}>
+                {locs.map((loc) => (
+                  <li key={loc.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                    <span className="min-w-0 flex-1 text-un1t-text">{loc.name}</span>
+                    {assignments[loc.id] ? (
+                      <span className="flex items-center gap-1">
+                        <select
+                          aria-label={`Role at ${loc.name}`}
+                          value={assignments[loc.id]}
+                          onChange={(e) => setRoleAt(loc.id, e.target.value)}
+                          disabled={busy}
+                          className={INPUT}
+                        >
+                          {ROLE_OPTIONS.map((o) => (
+                            <option key={o.value} value={o.value}>{o.label}</option>
+                          ))}
+                        </select>
+                        <Button type="button" variant="ghost" size="icon" icon={Trash2} onClick={() => removeAt(loc.id)} disabled={busy} aria-label={`Remove from ${loc.name}`} title="Remove from this location" />
+                      </span>
+                    ) : (
+                      <Button type="button" variant="ghost" size="sm" icon={Plus} className={SMALL} onClick={() => addAt(loc.id)} disabled={busy}>Add as Staff</Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        })}
       </div>
-    </>
+    </SidePanel>
   )
 }

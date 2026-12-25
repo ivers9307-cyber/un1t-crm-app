@@ -20,7 +20,11 @@
 // password.
 
 import { useState, useMemo } from 'react'
-import { Check, X, Eye, EyeOff, Lock, KeyRound, Loader2 } from 'lucide-react'
+import { Check, X, Eye, EyeOff } from 'lucide-react'
+import NoteStrip from '@/components/NoteStrip'
+import { Button } from '@/components/ui'
+import { TextField } from '@/components/staff-form/parts'
+import { HINT, Panel, SavedTag } from './account/parts'
 import { createBrowserClient } from '@/lib/supabase'
 import { passwordRequirements, validatePasswordComplexity } from '@/lib/schemas'
 
@@ -99,110 +103,49 @@ export default function PasswordChangeForm({ email }) {
     }
   }
 
+  const type = show ? 'text' : 'password'
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="flex items-center gap-2">
-        <KeyRound size={16} className="text-un1t-subtle" />
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-un1t-subtle">
-          Password
-        </h2>
-      </div>
+    <Panel title="Password">
+      <form onSubmit={handleSubmit} className="max-w-md space-y-4">
+        <TextField id="account-current-password" label="Current password" type={type} autoComplete="current-password"
+          value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
+        <TextField id="account-new-password" label="New password" type={type} autoComplete="new-password"
+          value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
 
-      <div className="bg-un1t-surface border border-un1t-border rounded-xl p-4 space-y-3">
-        <FieldRow
-          label="Current password"
-          value={currentPassword}
-          onChange={setCurrentPassword}
-          show={show}
-          autoComplete="current-password"
-        />
-
-        <FieldRow
-          label="New password"
-          value={newPassword}
-          onChange={setNewPassword}
-          show={show}
-          autoComplete="new-password"
-        />
-
-        {/* Live requirements list — green tick when the rule passes,
-            grey X otherwise. Only shows after the user starts typing
-            a new password to avoid a wall of red on initial render. */}
+        {/* The rules, ticked as each one passes. Only after the user starts
+            typing a new password, to avoid a wall of misses on first sight. */}
         {newPassword.length > 0 && (
-          <ul className="space-y-1 pl-1">
+          <ul className="flex flex-wrap gap-x-4 gap-y-1">
             {reqState.map((r) => (
-              <li key={r.id} className={`text-xs inline-flex items-center gap-1.5 mr-3 ${r.ok ? 'text-emerald-700' : 'text-un1t-muted'}`}>
-                {r.ok ? <Check size={11} /> : <X size={11} />}
+              <li key={r.id} className={`inline-flex items-center gap-1.5 text-sm ${r.ok ? 'text-tone-mint-ink' : 'text-un1t-subtle'}`}>
+                {r.ok ? <Check size={14} aria-label="Met:" /> : <X size={14} aria-label="Not yet:" />}
                 {r.label}
               </li>
             ))}
           </ul>
         )}
 
-        <FieldRow
-          label="Confirm new password"
-          value={confirmPassword}
-          onChange={setConfirmPassword}
-          show={show}
-          autoComplete="new-password"
-        />
+        <TextField id="account-confirm-password" label="Confirm new password" type={type} autoComplete="new-password"
+          value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
         {confirmPassword.length > 0 && !confirmMatches && (
-          <p className="text-xs text-red-500">Passwords don&apos;t match.</p>
+          <p role="alert" className="text-sm text-un1t-danger">Passwords don&apos;t match.</p>
         )}
+        {error && <NoteStrip>{error}</NoteStrip>}
 
-        <div className="flex items-center justify-between pt-1">
-          <button
-            type="button"
-            onClick={() => setShow((v) => !v)}
-            className="text-xs text-un1t-subtle hover:text-un1t-text inline-flex items-center gap-1"
-            title={show ? 'Hide passwords' : 'Show passwords'}
-          >
-            {show ? <EyeOff size={12} /> : <Eye size={12} />}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" loading={busy} disabled={!canSubmit}>{busy ? 'Updating…' : 'Change password'}</Button>
+          <Button type="button" variant="ghost" icon={show ? EyeOff : Eye} onClick={() => setShow((v) => !v)}
+            title={show ? 'Hide passwords' : 'Show passwords'}>
             {show ? 'Hide' : 'Show'}
-          </button>
-
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className="inline-flex items-center gap-2 bg-un1t-text text-un1t-bg px-4 py-2 rounded-md text-sm font-medium hover:bg-un1t-accent disabled:opacity-50"
-          >
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />}
-            {busy ? 'Updating…' : 'Change password'}
-          </button>
+          </Button>
         </div>
+        <SavedTag show={success}>Password updated. You stay signed in on this device.</SavedTag>
 
-        {success && (
-          <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 rounded-md px-3 py-2 text-xs inline-flex items-center gap-2">
-            <Check size={12} /> Password updated. You stay signed in on this device.
-          </div>
-        )}
-
-        {error && (
-          <div className="bg-red-500/10 border border-red-500/30 text-red-500 rounded-md px-3 py-2 text-xs">
-            {error}
-          </div>
-        )}
-
-        <p className="text-[11px] text-un1t-muted pt-1">
+        <p className={HINT}>
           Forgot your current password? Sign out and use the &quot;Forgot password?&quot;
           link on the sign-in page to receive a reset email.
         </p>
-      </div>
-    </form>
-  )
-}
-
-function FieldRow({ label, value, onChange, show, autoComplete }) {
-  return (
-    <div>
-      <label className="block text-xs text-un1t-subtle mb-1">{label}</label>
-      <input
-        type={show ? 'text' : 'password'}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        autoComplete={autoComplete}
-        className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-      />
-    </div>
+      </form>
+    </Panel>
   )
 }

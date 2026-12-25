@@ -11,6 +11,7 @@
 
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
+import SettingsPage from '@/components/settings/SettingsPage'
 import WebhookDeadLetterTable from '@/components/WebhookDeadLetterTable'
 
 export const dynamic = 'force-dynamic'
@@ -21,15 +22,12 @@ export default async function WebhookDeadLetterPage() {
   if (user.profileRole !== 'master' && user.role !== 'owner') redirect('/')
 
   return (
-    <div className="p-6 md:p-8 max-w-4xl">
-      <h2 className="text-2xl font-bold mb-1">Webhook dead letters</h2>
-      <p className="text-sm text-un1t-subtle mb-6 max-w-2xl">
-        Events a provider delivered that we could not process — unroutable or unparseable inbound email,
-        delivery events (bounces, spam complaints, one-click unsubscribes) that ran out of retries, and
-        email that was sent but could not be filed on its ticket. Nothing retries these on its own:
-        replay the few that are safely replayable, handle the rest by hand, then mark them resolved.
-      </p>
+    <SettingsPage
+      wide
+      title="Dead letters"
+      context="Emails and updates that reached us but could not be filed. Nothing tries them again on its own: replay the ones that allow it, sort the rest out by hand, then mark them resolved."
+    >
       <WebhookDeadLetterTable />
-    </div>
+    </SettingsPage>
   )
 }

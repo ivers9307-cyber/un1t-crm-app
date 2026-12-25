@@ -29,10 +29,14 @@
 // scopes stay mounted, so a draft survives a section switch either way.
 // Switching scope while the scope you are in has unsaved changes asks
 // "Discard your unsaved changes?" first: No stays, Yes drops them and
-// switches.
+// switches. The menu's links out ask the same question.
 
 import { useEffect, useRef, useState } from 'react'
+import { ConfirmDialog, Loading, PageHeader, Tag } from '@/components/ui'
+import { chipClasses } from '@/components/field-classes'
+import { NOTE_BOX } from '@/components/staff-form/parts'
 import ReadFailedNote from '@/components/settings/ReadFailedNote'
+import SettingsPage, { PAGE } from '@/components/settings/SettingsPage'
 import { hubManageHref } from '@/lib/integrations-hub-links'
 import OrgDefaultsClient from './OrgDefaultsClient'
 import { useAgentSettings } from './useAgentSettings'
@@ -42,6 +46,7 @@ import { fieldsFor } from './fields'
 import SectionMenu from './components/SectionMenu'
 import SaveBar from './components/SaveBar'
 import { changedFieldCount } from './dirty'
+import { CARD_TITLE } from './components/look'
 import { fieldRenderer } from './sections/field-renderer'
 import OverviewSection from './sections/OverviewSection'
 import PersonalitySection from './sections/PersonalitySection'
@@ -65,13 +70,13 @@ const SECTION_COMPONENTS = {
   'member-app': MemberAppSection,
 }
 
-const CHIP = 'text-xs rounded-full px-2 py-0.5 whitespace-nowrap'
-const STATUS_CHIPS = {
-  off: { text: 'Off', cls: 'border border-un1t-border text-un1t-muted' },
-  test: { text: 'Test', cls: 'bg-amber-500/10 text-amber-700' },
-  live: { text: 'Live', cls: 'bg-green-500/10 text-green-700' },
+const TITLE = 'Customer agent'
+const STATUS_TAGS = {
+  off: { text: 'Off', tone: 'neutral' },
+  test: { text: 'Test', tone: 'apricot' },
+  live: { text: 'Live', tone: 'mint' },
   // Live and Test both on is live for everyone: it reads as Live.
-  live_and_test: { text: 'Live', cls: 'bg-green-500/10 text-green-700' },
+  live_and_test: { text: 'Live', tone: 'mint' },
 }
 
 // The section and scope the page opens on: the URL's, made safe
@@ -97,6 +102,8 @@ export default function CustomerAgentClient({ canEdit = false, orgDefaults = nul
   // MIASETTINGS.4 — the organisation editor's unsaved changes (its own state).
   const [orgDirty, setOrgDirty] = useState({ count: 0, sections: NO_SECTIONS })
   const orgRef = useRef(null)
+  // What waits on "Discard your unsaved changes?": { scope } or { go }.
+  const [leaving, setLeaving] = useState(null)
 
   // Leaving the page (close, reload, a typed address) with unsaved changes.
   const isDirty = dirtyPaths.length > 0
@@ -118,27 +125,33 @@ export default function CustomerAgentClient({ canEdit = false, orgDefaults = nul
   function switchScope(next) {
     if (next === scope) return
     const leavingDirty = scope === 'org' ? orgDirty.count > 0 : isDirty
-    if (leavingDirty) {
-      if (!window.confirm('Discard your unsaved changes?')) return
-      if (scope === 'org') orgRef.current?.discard()
-      else discard()
-    }
+    if (leavingDirty) { setLeaving({ scope: next }); return }
+    moveTo(next)
+  }
+  function moveTo(next) {
     const has = SECTIONS.find((s) => s.key === section)?.scopes.includes(next)
     const place = { section: has ? section : 'overview', scope: next }
     setPlace(place)
     writeLocation(place)
   }
+  function discardAndLeave() {
+    const { scope: next, go } = leaving
+    setLeaving(null)
+    if (go) { go(); return }
+    if (scope === 'org') orgRef.current?.discard()
+    else discard()
+    moveTo(next)
+  }
   function onOrgDirtyChange(count, sections) {
     setOrgDirty({ count, sections })
   }
 
-  if (loading) return <div className="p-6 text-sm text-un1t-muted">Loading…</div>
+  if (loading) return <SettingsPage title={TITLE}><Loading /></SettingsPage>
   if (loadFailed || !settings) {
     return (
-      <div className="max-w-3xl px-4 pb-8 pt-4 md:px-8">
-        <h1 className="text-xl font-bold text-un1t-text mb-4">Customer Agent</h1>
+      <SettingsPage title={TITLE}>
         <ReadFailedNote what="the customer agent settings" onRetry={() => reload()} />
-      </div>
+      </SettingsPage>
     )
   }
 
@@ -149,11 +162,11 @@ export default function CustomerAgentClient({ canEdit = false, orgDefaults = nul
     ...(knowledgeCount == null ? {} : { knowledge: knowledgeCount }),
   }
   const firstFieldError = Object.values(agent.serverFieldErrors || {}).find((m) => typeof m === 'string' && m)
-  const status = STATUS_CHIPS[statusOf(saved || settings)]
+  const status = STATUS_TAGS[statusOf(saved || settings)]
   const quiet = saved?.quiet_hours
   const quietChip = quiet && !quiet.off && quiet.start && quiet.end ? `Quiet ${quiet.start} to ${quiet.end}` : null
   const readOnlyNote = (
-    <p className="text-sm text-un1t-muted border border-un1t-border rounded-lg px-4 py-3 mb-6">
+    <p className={`mb-4 ${NOTE_BOX}`}>
       Only an owner can change Mia&apos;s settings here.
     </p>
   )
@@ -166,46 +179,44 @@ export default function CustomerAgentClient({ canEdit = false, orgDefaults = nul
   ]
 
   return (
-    <div className="max-w-5xl px-4 pb-8 pt-4 md:px-8">
-      <header className="mb-6">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="text-xl font-bold text-un1t-text">Customer Agent</h1>
-          {location?.name && <span className="text-sm text-un1t-muted">{location.name}</span>}
-          {!inOrg && <span className={`${CHIP} ${status.cls}`}>{status.text}</span>}
-          {!inOrg && quietChip && <span className={`${CHIP} border border-un1t-border text-un1t-muted`}>{quietChip}</span>}
+    <div className={`${PAGE} max-w-5xl`}>
+      <PageHeader title={TITLE} context={(
+        <div className="flex flex-wrap items-center gap-2">
+          {location?.name && <span>{location.name}</span>}
+          {!inOrg && <Tag tone={status.tone}>{status.text}</Tag>}
+          {!inOrg && quietChip && <Tag>{quietChip}</Tag>}
         </div>
+      )}>
         {canOrg && (
-          <div role="radiogroup" aria-label="Editing" className="flex flex-wrap items-center gap-2 mt-3">
-            <span className="text-sm text-un1t-muted" aria-hidden="true">Editing:</span>
+          <div role="radiogroup" aria-label="Editing" className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="text-sm text-un1t-subtle" aria-hidden="true">Editing:</span>
             {SCOPES.map(([key, text]) => {
               const on = scope === key
               return (
                 <button key={key} type="button" role="radio" aria-checked={on} onClick={() => switchScope(key)}
-                  className={`text-sm rounded-md px-3 py-1 border ${on
-                    ? 'bg-un1t-surface border-un1t-border font-medium text-un1t-text'
-                    : 'border-transparent text-un1t-muted hover:text-un1t-text'}`}>
+                  className={chipClasses(on)}>
                   {text}
                 </button>
               )
             })}
           </div>
         )}
-        <p className="text-sm text-un1t-muted mt-1">
+        <p className="max-w-prose text-sm text-un1t-subtle">
           The AI assistant that answers customers on WhatsApp and Instagram. It answers only from its
           knowledge and hands anything else to a human.
         </p>
-      </header>
+      </PageHeader>
 
-      <div className="md:flex md:items-start md:gap-8">
+      <div className="md:flex md:items-stretch md:gap-8">
         <div className="md:w-56 md:shrink-0">
           <SectionMenu sections={inOrg ? ORG_SECTIONS : SECTIONS} active={section} onSelect={openSection} links={links}
-            dirtySections={inOrg ? orgDirty.sections : dirtySections} dirty={anyDirty} counts={menuCounts} />
+            dirtySections={inOrg ? orgDirty.sections : dirtySections} dirty={anyDirty} counts={menuCounts} onAsk={(go) => setLeaving({ go })} />
         </div>
 
         <div className="flex-1 min-w-0">
           {canOrg && (
             <div hidden={!inOrg} data-testid="org-scope">
-              <h2 className="text-lg font-semibold text-un1t-text mb-4">{SECTIONS.find((s) => s.key === section)?.label}</h2>
+              <h2 className={`mb-3 ${CARD_TITLE}`}>{SECTIONS.find((s) => s.key === section)?.label}</h2>
               <OrgDefaultsClient
                 ref={orgRef}
                 organizationId={orgDefaults.organizationId}
@@ -226,7 +237,7 @@ export default function CustomerAgentClient({ canEdit = false, orgDefaults = nul
               const Section = SECTION_COMPONENTS[key]
               return (
                 <div key={key} hidden={section !== key} data-testid={`section-${key}`}>
-                  <h2 className="text-lg font-semibold text-un1t-text mb-4">{label}</h2>
+                  <h2 className={`mb-3 ${CARD_TITLE}`}>{label}</h2>
                   <Section agent={agent} renderField={renderField} canEdit={canEdit} canEditVoices={canEditVoices} onOpenSection={openSection} onCountChange={key === 'knowledge' ? setKnowledgeCount : undefined}
                     readOnlyNote={key === 'personality' && section === 'personality' && !canEdit ? readOnlyNote : null} />
                 </div>
@@ -244,6 +255,12 @@ export default function CustomerAgentClient({ canEdit = false, orgDefaults = nul
           </div>
         </div>
       </div>
+      {leaving && (
+        <ConfirmDialog open danger title="Discard your unsaved changes?" confirmLabel="Discard changes" cancelLabel="Keep editing"
+          onConfirm={discardAndLeave} onClose={() => setLeaving(null)}>
+          What you changed here has not been saved.
+        </ConfirmDialog>
+      )}
     </div>
   )
 }

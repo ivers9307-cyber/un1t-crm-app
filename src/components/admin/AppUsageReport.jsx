@@ -7,7 +7,11 @@
 // trail. Reads /api/admin/app-usage and /api/admin/app-usage/[profileId].
 
 import { useEffect, useMemo, useState } from 'react'
-import { Card, Table, Loading } from '@/components/ui'
+import { Button, Loading, Stat, Table } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { INPUT, chipClasses } from '@/components/field-classes'
+import { readProblem } from '@/components/money/answers'
+import { SMALL, Section } from './parts'
 import { todayStrIn, PLATFORM_TZ } from '@shared/zoned-time'
 import { formatUsageDuration, formatLastActive, formatPerDay, timelineBars } from '@/lib/app-usage/format'
 
@@ -23,8 +27,8 @@ const PLATFORMS = [
   { value: 'phone', label: 'Phone' },
   { value: 'web', label: 'Web' },
 ]
-const BAR_CLASS = { phone: 'bg-un1t-accent', web: 'bg-violet-500' }
-const SELECT = 'rounded-md border border-un1t-border bg-un1t-surface px-2 py-1.5 text-sm text-un1t-text'
+const BAR_CLASS = { phone: 'bg-un1t-accent', web: 'bg-tone-plum-ink' }
+const SELECT = `${INPUT} max-md:w-full`
 
 function query(params) {
   const q = new URLSearchParams()
@@ -37,15 +41,6 @@ async function getJson(url) {
   const body = await res.json().catch(() => null)
   if (!res.ok || !body?.success) throw new Error(body?.error || `HTTP ${res.status}`)
   return body.data
-}
-
-function Metric({ label, value }) {
-  return (
-    <div className="rounded-lg bg-un1t-surface border border-un1t-border px-4 py-3">
-      <div className="text-xs text-un1t-muted">{label}</div>
-      <div className="text-xl font-semibold text-un1t-text">{value}</div>
-    </div>
-  )
 }
 
 function phoneWebLabel(row) {
@@ -73,7 +68,7 @@ export default function AppUsageReport() {
     setError(null)
     getJson(`/api/admin/app-usage?${query({ ...filters, view })}`)
       .then((d) => { if (live) setData(d) })
-      .catch((e) => { if (live) setError(e.message) })
+      .catch((e) => { if (live) setError(readProblem(e, 'the figures')) })
       .finally(() => { if (live) setLoading(false) })
     return () => { live = false }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -91,7 +86,7 @@ export default function AppUsageReport() {
       key: 'name',
       header: 'Person',
       render: (r) => (
-        <span className={r.seconds > 0 ? 'text-un1t-text font-medium' : 'text-un1t-muted'}>{r.name}</span>
+        <span className={r.seconds > 0 ? 'font-medium text-un1t-text' : 'text-un1t-subtle'}>{r.name}</span>
       ),
     },
     ...(showTenant ? [{ key: 'tenant', header: 'Tenant', render: (r) => r.tenant || '—' }] : []),
@@ -110,7 +105,7 @@ export default function AppUsageReport() {
   ]
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="flex flex-wrap gap-2">
         <select aria-label="Date range" className={SELECT} value={range} onChange={(e) => setRange(e.target.value)}>
           {RANGES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
@@ -133,32 +128,24 @@ export default function AppUsageReport() {
         </select>
       </div>
 
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && <NoteStrip>{error}{data ? ' The figures below are from before this choice.' : ''}</NoteStrip>}
 
       {totals && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Metric label="Active staff" value={`${totals.activeStaff} / ${totals.staffCount}`} />
-          <Metric label="Sessions" value={totals.sessions} />
-          <Metric label="Time in app" value={formatUsageDuration(totals.seconds)} />
-          <Metric label="Top feature" value={totals.topFeature || '—'} />
+        <div className="grid grid-cols-2 gap-6 md:grid-cols-4">
+          <Stat label="Active staff" value={`${totals.activeStaff} / ${totals.staffCount}`} />
+          <Stat label="Sessions" value={totals.sessions} />
+          <Stat label="Time in app" value={formatUsageDuration(totals.seconds)} />
+          <Stat label="Top feature" value={totals.topFeature || '—'} />
         </div>
       )}
 
-      <Card
-        padding="none"
-        title={<span className="px-4 pt-4 inline-block">{view === 'people' ? 'Who' : 'By feature'}</span>}
-        actions={(
-          <div className="flex gap-1 px-4 pt-4" role="group" aria-label="Group by">
+      <Section
+        title={view === 'people' ? 'Each person' : 'Each feature'}
+        hint={view === 'people' ? 'Press a person to see what they use.' : undefined}
+        action={(
+          <div className="flex gap-2" role="group" aria-label="Group by">
             {[['people', 'Who'], ['features', 'By feature']].map(([v, label]) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => setView(v)}
-                className={`rounded-md px-3 py-1 text-sm border ${view === v ? 'border-un1t-text text-un1t-text bg-un1t-bg' : 'border-un1t-border text-un1t-subtle'}`}
-              >
-                {label}
-              </button>
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={chipClasses(view === v)}>{label}</button>
             ))}
           </div>
         )}
@@ -170,9 +157,9 @@ export default function AppUsageReport() {
           rows={data?.view === view ? data.rows : []}
           rowKey={(r) => r.profileId || r.feature}
           onRowClick={view === 'people' ? (r) => setSelected(r) : undefined}
-          empty="No app usage recorded in this range yet."
+          empty={error ? 'Nothing to show, because the figures did not load.' : 'No app usage recorded in this range yet.'}
         />
-      </Card>
+      </Section>
 
       {view === 'people' && selected && (
         <PersonDetail person={selected} filters={filters} onClose={() => setSelected(null)} />
@@ -192,7 +179,7 @@ function PersonDetail({ person, filters, onClose }) {
     setError(null)
     getJson(`/api/admin/app-usage/${person.profileId}?${query({ ...filters, day })}`)
       .then((d) => { if (live) setDetail(d) })
-      .catch((e) => { if (live) setError(e.message) })
+      .catch((e) => { if (live) setError(readProblem(e, 'the figures')) })
     return () => { live = false }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [person.profileId, day, filters.range, filters.platform, filters.organization_id, filters.location_id])
@@ -205,11 +192,11 @@ function PersonDetail({ person, filters, onClose }) {
   const trail = (detail?.timeline || []).find((s) => s.sessionId === openSession)
 
   return (
-    <Card
-      title={`${person.name} by feature`}
-      actions={<button type="button" onClick={onClose} className="text-sm text-un1t-subtle">Close</button>}
+    <Section
+      title={`What ${person.name} uses`}
+      action={<Button type="button" variant="secondary" size="sm" className={SMALL} onClick={onClose}>Close</Button>}
     >
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && <NoteStrip>{error}</NoteStrip>}
       {!detail && !error && <Loading />}
       {detail && (
         <div className="space-y-6">
@@ -233,8 +220,8 @@ function PersonDetail({ person, filters, onClose }) {
           />
 
           <div>
-            <div className="flex items-center justify-between mb-2">
-              <h4 className="text-sm font-semibold text-un1t-text">{person.name} timeline</h4>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold text-un1t-text">One day</h3>
               <input
                 type="date"
                 aria-label="Day"
@@ -250,7 +237,7 @@ function PersonDetail({ person, filters, onClose }) {
               <p className="text-sm text-un1t-subtle">No sessions on this day.</p>
             ) : (
               <>
-                <div className="relative h-9 rounded-md bg-un1t-bg border border-un1t-border">
+                <div className="relative h-11 rounded-lg border border-un1t-border bg-un1t-bg">
                   {strip.bars.map((b) => (
                     <button
                       key={b.sessionId}
@@ -262,14 +249,14 @@ function PersonDetail({ person, filters, onClose }) {
                     />
                   ))}
                 </div>
-                <div className="flex justify-between text-xs text-un1t-muted mt-1">
+                <div className="flex justify-between text-sm text-un1t-subtle mt-1">
                   <span>{String(strip.startHour).padStart(2, '0')}:00</span>
                   <span>{String(strip.endHour % 24).padStart(2, '0')}:00</span>
                 </div>
-                <p className="text-xs text-un1t-subtle mt-2">
+                <p className="text-sm text-un1t-subtle mt-2">
                   <span className="inline-block w-2.5 h-2.5 rounded-sm bg-un1t-accent align-middle mr-1" />Phone
-                  <span className="inline-block w-2.5 h-2.5 rounded-sm bg-violet-500 align-middle ml-3 mr-1" />Web
-                  <span className="ml-3">Each bar is one session. Tap it to see the features in order.</span>
+                  <span className="inline-block w-2.5 h-2.5 rounded-sm bg-tone-plum-ink align-middle ml-3 mr-1" />Web
+                  <span className="ml-3">Each bar is one visit to the app. Press it to see what was opened, in order.</span>
                 </p>
                 {trail && (
                   <div className="mt-3 text-sm text-un1t-text">
@@ -278,7 +265,7 @@ function PersonDetail({ person, filters, onClose }) {
                       ? <span className="text-un1t-subtle">No feature visits recorded.</span>
                       : trail.trail.map((t, i) => (
                         <span key={`${t.feature}-${i}`}>
-                          {i > 0 && <span className="text-un1t-muted mx-1">→</span>}
+                          {i > 0 && <span className="mx-1 text-un1t-subtle">→</span>}
                           {t.label} {formatUsageDuration(t.seconds)}
                         </span>
                       ))}
@@ -289,6 +276,6 @@ function PersonDetail({ person, filters, onClose }) {
           </div>
         </div>
       )}
-    </Card>
+    </Section>
   )
 }

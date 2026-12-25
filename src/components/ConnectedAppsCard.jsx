@@ -10,8 +10,10 @@
 // the list is the part that matters.
 
 import { useCallback, useEffect, useState } from 'react'
-import { Plug } from 'lucide-react'
+import NoteStrip from '@/components/NoteStrip'
 import { Button } from '@/components/ui'
+import { useAsk } from '@/components/use-ask'
+import { HINT, LABEL, ON_CARD, Panel } from './account/parts'
 import { createBrowserClient } from '@/lib/supabase'
 import { formatRecordTime } from '@/lib/record-time'
 import { useViewerZone } from '@/lib/use-viewer-zone'
@@ -30,6 +32,7 @@ export default function ConnectedAppsCard({ connectorUrl, timezone = null }) {
   const [usage, setUsage] = useState({})     // client_id -> { last_used_at, calls_7d }
   const [busyId, setBusyId] = useState(null)
   const [error, setError] = useState(null)
+  const [ask, askDialog] = useAsk()
 
   const load = useCallback(async () => {
     try {
@@ -59,7 +62,7 @@ export default function ConnectedAppsCard({ connectorUrl, timezone = null }) {
 
   async function revoke(grant) {
     const name = grant.client?.name || 'this app'
-    if (!window.confirm(`Disconnect ${name}? It will stop being able to use the CRM on your behalf.`)) return
+    if (!(await ask({ title: `Disconnect ${name}?`, body: 'It will stop being able to use the CRM on your behalf.', confirmLabel: 'Disconnect', danger: true }))) return
     setBusyId(grant.client.id)
     setError(null)
     try {
@@ -77,60 +80,52 @@ export default function ConnectedAppsCard({ connectorUrl, timezone = null }) {
   }
 
   return (
-    <div className="border-t border-un1t-border pt-6">
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-un1t-subtle mb-3">Connected apps</h2>
-      <div className="p-4 rounded-xl bg-un1t-surface border border-un1t-border">
-        <div className="flex items-start gap-3">
-          <Plug size={18} className="text-un1t-subtle mt-0.5 shrink-0" />
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium text-un1t-text">Apps that can use the CRM as you</div>
-            <p className="text-xs text-un1t-subtle mt-1">
-              An app you connect can only do what you can do here. Disconnect one and it stops straight away.
-            </p>
+    <Panel
+      title="Apps that can use the CRM as you"
+      hint="An app you connect can only do what you can do here. Disconnect one and it stops straight away."
+    >
+      {askDialog}
+      {error && <NoteStrip>{error}</NoteStrip>}
 
-            {error && <p role="alert" className="text-xs text-red-700 mt-2">{error}</p>}
+      {grants && grants.length === 0 && (
+        <p className="break-words text-sm text-un1t-text">
+          Nothing connected. Add the CRM in Claude{connectorUrl ? <> from {connectorUrl}</> : ''}.
+        </p>
+      )}
 
-            {grants && grants.length === 0 && (
-              <p className="text-xs text-un1t-text mt-3">
-                Nothing connected. Add the CRM in Claude{connectorUrl ? <> from {connectorUrl}</> : ''}.
-              </p>
-            )}
-
-            {grants && grants.length > 0 && (
-              <ul className="mt-3 divide-y divide-un1t-border">
-                {grants.map((g) => {
-                  const u = usage[g.client.id]
-                  const connected = stamp(g.granted_at ?? g.created_at, timezone, viewerZone)
-                  const lastUsed = stamp(u?.last_used_at, timezone, viewerZone)
-                  return (
-                    <li key={g.client.id} className="py-3 first:pt-0 flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium text-un1t-text">{g.client.name}</div>
-                        {connected && <div className="text-xs text-un1t-subtle mt-0.5">Connected {connected}</div>}
-                        {u ? (
-                          <div className="text-xs text-un1t-subtle mt-0.5">
-                            {lastUsed ? `Last used ${lastUsed}. ` : ''}{u.calls_7d} {u.calls_7d === 1 ? 'call' : 'calls'} in the last 7 days.
-                          </div>
-                        ) : null}
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        loading={busyId === g.client.id}
-                        disabled={busyId !== null}
-                        onClick={() => revoke(g)}
-                      >
-                        Revoke
-                      </Button>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+      {grants && grants.length > 0 && (
+        <ul className="divide-y divide-un1t-border">
+          {grants.map((g) => {
+            const u = usage[g.client.id]
+            const connected = stamp(g.granted_at ?? g.created_at, timezone, viewerZone)
+            const lastUsed = stamp(u?.last_used_at, timezone, viewerZone)
+            return (
+              <li key={g.client.id} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                <div className="min-w-0">
+                  <div className={LABEL}>{g.client.name}</div>
+                  {connected && <div className={HINT}>Connected {connected}</div>}
+                  {u ? (
+                    <div className={HINT}>
+                      {lastUsed ? `Last used ${lastUsed}. ` : ''}{u.calls_7d} {u.calls_7d === 1 ? 'call' : 'calls'} in the last 7 days.
+                    </div>
+                  ) : null}
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className={ON_CARD}
+                  loading={busyId === g.client.id}
+                  disabled={busyId !== null}
+                  onClick={() => revoke(g)}
+                >
+                  Revoke
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </Panel>
   )
 }

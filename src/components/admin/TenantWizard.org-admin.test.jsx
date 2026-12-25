@@ -47,7 +47,7 @@ describe('TenantWizard owner step — org_admin grant (W1.E1)', () => {
     render(<TenantWizard initialParams={{ org: ORG, loc: LOC }} />)
 
     const box = screen.getByLabelText(/Organisation admin/)
-    expect(box.checked).toBe(true)
+    expect(box.getAttribute('aria-checked')).toBe('true')
     fillOwnerForm()
     fireEvent.click(screen.getByRole('button', { name: 'Send invite' }))
 

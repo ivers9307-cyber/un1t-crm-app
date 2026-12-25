@@ -2,240 +2,177 @@
 
 // STUDIO-PIN.2 — admin UI for paired devices + trusted IPs.
 //
-// Two panels:
+// Three lists, each read on its own, so one that did not load says so and
+// the others still work:
 //   - Trusted IPs (per location) — list + add + remove. The IP gate
 //     for PIN-login is checked against these CIDRs.
 //   - Paired devices — list across all locations + pair new + revoke.
-//     On pair, the cleartext token is shown ONCE in a banner.
+//     On pair, the cleartext token is shown ONCE (OneTimeToken).
+//   - Recent PIN activity.
 //
-// Both panels are master-only — the server-side routes enforce that;
-// this page is also redirect-gated in the parent server component.
+// Master-only — the server-side routes enforce that; this page is also
+// redirect-gated in the parent server component.
 //
 // Mutations go through fetch(); on success we re-fetch the relevant
 // list to refresh the table. No optimistic state — the round-trip is
 // fast enough that the simpler shape is worth the half-second.
 
-import { useEffect, useState } from 'react'
-import {
-  Wifi, WifiOff, Smartphone, Monitor, Plus, Trash2,
-  Copy, Check, AlertTriangle, Activity, ArrowRight,
-} from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { Button, Field, Loading, Modal, Tag } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
+import LoadProblem from '@/components/maintenance/LoadProblem'
+import RecordTable from '@/components/requests/RecordTable'
+import { changeProblem, readProblem } from '@/components/money/answers'
+import { useAsk } from '@/components/use-ask'
 import { describePinOutcome, bareHost } from '@/lib/studio-pin-outcomes'
+import OneTimeToken from './OneTimeToken'
+import { FULL, SMALL, Section } from './parts'
 
-export default function StudioDevicesManager({ locations }) {
-  const [trustedIps, setTrustedIps] = useState([])
-  const [devices, setDevices] = useState([])
-  const [activity, setActivity] = useState([])
-  const [loadingIps, setLoadingIps] = useState(true)
-  const [loadingDevices, setLoadingDevices] = useState(true)
-  const [loadingActivity, setLoadingActivity] = useState(true)
-  const [error, setError] = useState(null)
+// The token comes back in the answer and nowhere else.
+const LOST_TOKEN = 'No answer came back, so it is not known whether the device was paired. Reload the page: if it is in the list, revoke it and pair it again, because its token was never shown.'
+
+/** One of the three lists. `rows` stays null until a read worked. */
+function useList(url, key) {
+  const [rows, setRows] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [problem, setProblem] = useState(null)
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    setProblem(null)
+    try {
+      const res = await fetch(url)
+      const json = await res.json()
+      if (!json.success) throw new Error(json.error || 'Failed to load')
+      setRows(json[key] || [])
+    } catch (e) {
+      setRows(null)
+      setProblem(readProblem(e, 'it'))
+    } finally {
+      setLoading(false)
+    }
+  }, [url, key])
+  useEffect(() => { refresh() }, [refresh])
+  return { rows, loading, problem, refresh }
+}
+
+async function change(url, method, body, fallback) {
+  const res = await fetch(url, {
+    method,
+    ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
+  })
+  const json = await res.json()
+  if (!res.ok || !json.success) throw new Error(json.error || fallback)
+  return json
+}
+
+export default function StudioDevicesManager({ locations, studiosUnread = false }) {
+  const ips = useList('/api/admin/location-trusted-ips', 'ips')
+  const devices = useList('/api/admin/studio-devices', 'devices')
+  const activity = useList('/api/admin/studio-devices/activity', 'attempts')
   const [pairingToken, setPairingToken] = useState(null) // shown once
-  const [tokenCopied, setTokenCopied] = useState(false)
-  // Set by the activity panel's "Add to trusted IPs" action to prefill +
-  // open the Trusted-IPs form. The nonce re-triggers the prefill effect
-  // even when the same IP is clicked twice.
+  // Set by the activity list's "Add to trusted IPs" to open the form filled
+  // in. A new object each time, so the same IP can be picked twice.
   const [ipPrefill, setIpPrefill] = useState(null)
 
-  // --------- fetchers ---------
-  const refreshIps = async () => {
-    setLoadingIps(true)
-    try {
-      const res = await fetch('/api/admin/location-trusted-ips')
-      const json = await res.json()
-      if (!json.success) throw new Error(json.error || 'Failed to load')
-      setTrustedIps(json.ips || [])
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setLoadingIps(false)
-    }
-  }
+  const locName = (id) => locations.find((l) => l.id === id)?.name || id
+  const shared = { locations, locName, studiosUnread }
 
-  const refreshDevices = async () => {
-    setLoadingDevices(true)
-    try {
-      const res = await fetch('/api/admin/studio-devices')
-      const json = await res.json()
-      if (!json.success) throw new Error(json.error || 'Failed to load')
-      setDevices(json.devices || [])
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setLoadingDevices(false)
-    }
-  }
-
-  const refreshActivity = async () => {
-    setLoadingActivity(true)
-    try {
-      const res = await fetch('/api/admin/studio-devices/activity')
-      const json = await res.json()
-      if (!json.success) throw new Error(json.error || 'Failed to load')
-      setActivity(json.attempts || [])
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setLoadingActivity(false)
-    }
-  }
-
-  useEffect(() => {
-    refreshIps()
-    refreshDevices()
-    refreshActivity()
-  }, [])
-
-  // Prefill the Trusted-IPs form from an "untrusted network" activity
-  // row and scroll it into view. `nonce` makes repeat clicks re-fire.
-  const prefillTrustedIp = (ip, locationId) => {
-    const host = bareHost(ip)
-    if (!host) return
-    setError(null)
-    setIpPrefill({ ip_cidr: host, location_id: locationId || '', nonce: Date.now() })
-    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  // --------- mutations ---------
-  const addIp = async (form) => {
-    setError(null)
-    const res = await fetch('/api/admin/location-trusted-ips', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(form),
-    })
-    const json = await res.json()
-    if (!res.ok || !json.success) {
-      setError(json.error || 'Failed to add trusted IP')
-      return false
-    }
-    await refreshIps()
-    return true
-  }
-
-  const removeIp = async (id) => {
-    if (!confirm('Remove this trusted IP? Devices on this network will no longer be able to PIN-login.')) return
-    setError(null)
-    const res = await fetch(`/api/admin/location-trusted-ips/${id}`, { method: 'DELETE' })
-    const json = await res.json()
-    if (!res.ok || !json.success) {
-      setError(json.error || 'Failed to remove')
-      return
-    }
-    await refreshIps()
-  }
-
-  const pairDevice = async (form) => {
-    setError(null)
-    setPairingToken(null)
-    setTokenCopied(false)
-    const res = await fetch('/api/admin/studio-devices', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(form),
-    })
-    const json = await res.json()
-    if (!res.ok || !json.success) {
-      setError(json.error || 'Failed to pair device')
-      return false
-    }
-    setPairingToken({ token: json.pairing_token, device: json.device })
-    await refreshDevices()
-    return true
-  }
-
-  const revokeDevice = async (id, label) => {
-    if (!confirm(`Revoke "${label || 'this device'}"? Its pairing token will stop working immediately.`)) return
-    setError(null)
-    const res = await fetch(`/api/admin/studio-devices/${id}`, { method: 'DELETE' })
-    const json = await res.json()
-    if (!res.ok || !json.success) {
-      setError(json.error || 'Failed to revoke')
-      return
-    }
-    await refreshDevices()
-  }
-
-  const copyToken = async () => {
-    if (!pairingToken?.token) return
-    try {
-      await navigator.clipboard.writeText(pairingToken.token)
-      setTokenCopied(true)
-      setTimeout(() => setTokenCopied(false), 2000)
-    } catch {
-      // ignore; user can select + copy manually
-    }
-  }
-
-  // --------- render ---------
   return (
-    <div className="space-y-8">
-      {error && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 text-red-200 p-3 text-sm flex items-start gap-2">
-          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
+    <div className="space-y-10">
+      <TrustedIps list={ips} prefill={ipPrefill} {...shared} />
+      <Devices list={devices} onPaired={setPairingToken} {...shared} />
+      <RecentActivity
+        list={activity}
+        locName={locName}
+        onAddTrusted={(ip, locationId) => setIpPrefill({ location_id: locationId, ip_cidr: ip, label: 'Studio wifi' })}
+      />
       {pairingToken && (
-        <PairingTokenBanner
-          token={pairingToken.token}
-          device={pairingToken.device}
-          locations={locations}
-          copied={tokenCopied}
-          onCopy={copyToken}
-          onDismiss={() => setPairingToken(null)}
-        />
+        <OneTimeToken
+          title={`Pairing token for "${pairingToken.device.label}"`}
+          values={[{ label: 'Pairing token', value: pairingToken.token }]}
+          onDone={() => setPairingToken(null)}
+        >
+          <p>{KINDS[pairingToken.device.device_kind] || pairingToken.device.device_kind} at {locName(pairingToken.device.location_id)}.</p>
+          <p>Copy this now: it&apos;s shown only once. Paste it into the device&apos;s pairing screen.</p>
+        </OneTimeToken>
       )}
-
-      <TrustedIpsPanel
-        ips={trustedIps}
-        locations={locations}
-        loading={loadingIps}
-        onAdd={addIp}
-        onRemove={removeIp}
-        prefill={ipPrefill}
-      />
-
-      <DevicesPanel
-        devices={devices}
-        locations={locations}
-        loading={loadingDevices}
-        onPair={pairDevice}
-        onRevoke={revokeDevice}
-      />
-
-      <RecentActivityPanel
-        activity={activity}
-        locations={locations}
-        loading={loadingActivity}
-        onRefresh={refreshActivity}
-        onAddTrusted={prefillTrustedIp}
-      />
     </div>
   )
 }
 
+const KINDS = { mac: 'Mac', ipad: 'iPad' }
+
+/** What a list shows before it has rows: loading, not loaded, or none. */
+function ListBody({ list, what, empty, children }) {
+  if (list.rows === null) {
+    return list.loading
+      ? <Loading inline size="sm" label={`Loading ${what}…`} className="text-un1t-subtle" />
+      : <LoadProblem what={`Could not load ${what}.`} detail={list.problem} onRetry={list.refresh} />
+  }
+  if (list.rows.length === 0) return <p className="border-y border-un1t-border py-4 text-sm text-un1t-subtle">{empty}</p>
+  return children
+}
+
+/** A form in a dialog. What was typed stays until it is saved, even after Cancel. */
+function FormDialog({ id, title, submitLabel, busy, error, studiosUnread, onSubmit, onClose, children }) {
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={title}
+      dismissable={!busy}
+      dismissOnBackdrop={false}
+      footer={(
+        <>
+          <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button type="submit" form={id} loading={busy}>{submitLabel}</Button>
+        </>
+      )}
+    >
+      <form id={id} onSubmit={onSubmit} className="space-y-4">
+        {error && <NoteStrip>{error}</NoteStrip>}
+        {studiosUnread && <NoteStrip tone="apricot">The list of studios could not be loaded. Reload the page before adding anything here.</NoteStrip>}
+        {children}
+      </form>
+    </Modal>
+  )
+}
+
+function StudioField({ id, locations, value, onChange }) {
+  return (
+    <Field id={id} label="Location">
+      {(p) => (
+        <select {...p} required value={value} onChange={(e) => onChange(e.target.value)} className={FULL}>
+          <option value="">Pick a location</option>
+          {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
+      )}
+    </Field>
+  )
+}
+
 // ============================================================
-// Trusted IPs panel
+// Trusted IPs
 // ============================================================
 
-function TrustedIpsPanel({ ips, locations, loading, onAdd, onRemove, prefill }) {
+const NO_IP = { location_id: '', ip_cidr: '', label: '' }
+
+function TrustedIps({ list, locations, locName, studiosUnread, prefill }) {
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ location_id: '', ip_cidr: '', label: '' })
+  const [form, setForm] = useState(NO_IP)
   const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState(null)
+  const [error, setError] = useState(null)
+  const [ask, askDialog] = useAsk()
 
-  const locName = (id) => locations.find((l) => l.id === id)?.name || id
-
-  // Apply a prefill pushed from the activity panel: open the form and
+  // Apply a prefill pushed from the activity list: open the form and
   // drop in the offending IP + its device's location.
   useEffect(() => {
     if (!prefill) return
-    setForm({
-      location_id: prefill.location_id || '',
-      ip_cidr: prefill.ip_cidr || '',
-      label: 'Studio wifi',
-    })
+    setForm(prefill)
+    setFormError(null)
     setShowForm(true)
   }, [prefill])
 
@@ -243,461 +180,269 @@ function TrustedIpsPanel({ ips, locations, loading, onAdd, onRemove, prefill }) 
     e.preventDefault()
     if (!form.location_id || !form.ip_cidr) return
     setSubmitting(true)
-    const ok = await onAdd({
-      location_id: form.location_id,
-      ip_cidr: form.ip_cidr.trim(),
-      label: form.label.trim() || undefined,
-    })
-    setSubmitting(false)
-    if (ok) {
-      setForm({ location_id: '', ip_cidr: '', label: '' })
+    setFormError(null)
+    try {
+      await change('/api/admin/location-trusted-ips', 'POST', {
+        location_id: form.location_id,
+        ip_cidr: form.ip_cidr.trim(),
+        label: form.label.trim() || undefined,
+      }, 'Failed to add trusted IP')
+      setForm(NO_IP)
       setShowForm(false)
+      await list.refresh()
+    } catch (err) {
+      setFormError(changeProblem(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const remove = async (ip) => {
+    const yes = await ask({
+      title: `Remove ${ip.ip_cidr}?`,
+      body: `This is a trusted IP at ${locName(ip.location_id)}. Devices on this network will no longer be able to PIN-login.`,
+      confirmLabel: 'Remove trusted IP',
+      cancelLabel: 'Keep it',
+      danger: true,
+    })
+    if (!yes) return
+    setError(null)
+    try {
+      await change(`/api/admin/location-trusted-ips/${ip.id}`, 'DELETE', null, 'Failed to remove')
+      await list.refresh()
+    } catch (err) {
+      setError(`${ip.ip_cidr}: ${changeProblem(err)}`)
     }
   }
 
   return (
-    <section>
-      <div className="flex items-center justify-between mb-3">
-        <div>
-          <h3 className="text-lg font-semibold flex items-center gap-2">
-            <Wifi size={16} className="text-blue-400" /> Trusted IPs
-          </h3>
-          <p className="text-xs text-un1t-subtle mt-0.5">
-            CIDRs that PIN-login accepts as &quot;on studio wifi.&quot; Get the studio&apos;s public IP from <a className="underline" href="https://www.whatismyip.com/" target="_blank" rel="noreferrer">whatismyip.com</a> when standing on the studio network.
-          </p>
-        </div>
-        <button
-          onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-un1t-text text-un1t-bg hover:bg-un1t-subtle/90 transition-colors"
-        >
-          <Plus size={14} /> Add IP
-        </button>
-      </div>
-
+    <Section
+      title="Trusted IPs"
+      hint={<>CIDRs that PIN-login accepts as &quot;on studio wifi&quot;. Get the studio&apos;s public IP from <a className={TEXT_LINK} href="https://www.whatismyip.com/" target="_blank" rel="noreferrer">whatismyip.com</a> when standing on the studio network.</>}
+      action={<Button type="button" variant="secondary" size="sm" className={SMALL} icon={Plus} onClick={() => { setFormError(null); setShowForm(true) }}>Add IP</Button>}
+    >
+      {error && <NoteStrip className="mb-3" onDismiss={() => setError(null)}>{error}</NoteStrip>}
+      <ListBody list={list} what="the trusted IPs" empty="No trusted IPs configured yet. Add the studio's public IP before pairing any devices.">
+        <RecordTable
+          rows={list.rows || []}
+          rowKey={(ip) => ip.id}
+          columns={[
+            { key: 'location', header: 'Location', lead: true, render: (ip) => locName(ip.location_id) },
+            { key: 'cidr', header: 'CIDR', render: (ip) => ip.ip_cidr },
+            { key: 'label', header: 'Label', render: (ip) => ip.label || null },
+            { key: 'added', header: 'Added', render: (ip) => new Date(ip.created_at).toLocaleDateString('en-IE') },
+            {
+              key: 'actions',
+              header: <span className="sr-only">Actions</span>,
+              align: 'right',
+              bare: true,
+              render: (ip) => (
+                <Button type="button" variant="secondary" size="sm" className={SMALL} onClick={() => remove(ip)}>
+                  Remove<span className="sr-only"> {ip.ip_cidr}</span>
+                </Button>
+              ),
+            },
+          ]}
+        />
+      </ListBody>
       {showForm && (
-        <form onSubmit={submit} className="rounded-lg border border-un1t-border bg-un1t-surface p-4 mb-3 grid grid-cols-1 md:grid-cols-4 gap-3 text-sm">
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-un1t-subtle">Location</span>
-            <select
-              required
-              value={form.location_id}
-              onChange={(e) => setForm({ ...form, location_id: e.target.value })}
-              className="bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-un1t-text"
-            >
-              <option value="">— pick a location —</option>
-              {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-un1t-subtle">CIDR</span>
-            <input
-              required
-              type="text"
-              placeholder="203.0.113.0/24 or 192.168.1.10"
-              value={form.ip_cidr}
-              onChange={(e) => setForm({ ...form, ip_cidr: e.target.value })}
-              className="bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-un1t-text"
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-un1t-subtle">Label (optional)</span>
-            <input
-              type="text"
-              placeholder="Main wifi"
-              value={form.label}
-              onChange={(e) => setForm({ ...form, label: e.target.value })}
-              className="bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-un1t-text"
-            />
-          </label>
-          <div className="flex items-end gap-2">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="text-xs px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50"
-            >
-              {submitting ? 'Saving...' : 'Save'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="text-xs px-3 py-2 rounded-lg border border-un1t-border text-un1t-subtle hover:text-un1t-text"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+        <FormDialog id="trusted-ip-form" title="Add a trusted IP" submitLabel="Save" busy={submitting} error={formError} studiosUnread={studiosUnread} onSubmit={submit} onClose={() => setShowForm(false)}>
+          <StudioField id="ip-location" locations={locations} value={form.location_id} onChange={(v) => setForm({ ...form, location_id: v })} />
+          <Field id="ip-cidr" label="CIDR" hint="A range, or one address.">
+            {(p) => <input {...p} required type="text" placeholder="203.0.113.0/24 or 192.168.1.10" value={form.ip_cidr} onChange={(e) => setForm({ ...form, ip_cidr: e.target.value })} className={FULL} />}
+          </Field>
+          <Field id="ip-label" label="Label (optional)">
+            {(p) => <input {...p} type="text" placeholder="Main wifi" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} className={FULL} />}
+          </Field>
+        </FormDialog>
       )}
-
-      <div className="rounded-lg border border-un1t-border overflow-hidden">
-        {loading ? (
-          <div className="p-4 text-xs text-un1t-subtle">Loading...</div>
-        ) : ips.length === 0 ? (
-          <div className="p-4 text-xs text-un1t-subtle flex items-center gap-2">
-            <WifiOff size={14} /> No trusted IPs configured yet. Add the studio&apos;s public IP before pairing any devices.
-          </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="text-xs text-un1t-subtle bg-un1t-border/30">
-              <tr>
-                <th className="text-left px-3 py-2">Location</th>
-                <th className="text-left px-3 py-2">CIDR</th>
-                <th className="text-left px-3 py-2">Label</th>
-                <th className="text-left px-3 py-2">Added</th>
-                <th className="px-3 py-2"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-un1t-border">
-              {ips.map((ip) => (
-                <tr key={ip.id} className="hover:bg-un1t-border/20">
-                  <td className="px-3 py-2 text-un1t-text">{locName(ip.location_id)}</td>
-                  <td className="px-3 py-2 font-mono text-xs">{ip.ip_cidr}</td>
-                  <td className="px-3 py-2 text-un1t-subtle">{ip.label || <span className="text-un1t-muted italic">—</span>}</td>
-                  <td className="px-3 py-2 text-xs text-un1t-subtle">
-                    {new Date(ip.created_at).toLocaleDateString('en-IE')}
-                  </td>
-                  <td className="px-3 py-2 text-right">
-                    <button
-                      onClick={() => onRemove(ip.id)}
-                      className="text-xs text-red-400 hover:text-red-300 inline-flex items-center gap-1"
-                    >
-                      <Trash2 size={12} /> Remove
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </section>
+      {askDialog}
+    </Section>
   )
 }
 
 // ============================================================
-// Devices panel
+// Devices
 // ============================================================
 
-function DevicesPanel({ devices, locations, loading, onPair, onRevoke }) {
-  const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ location_id: '', device_kind: 'mac', label: '' })
-  const [submitting, setSubmitting] = useState(false)
+const NO_DEVICE = { location_id: '', device_kind: 'mac', label: '' }
 
-  const locName = (id) => locations.find((l) => l.id === id)?.name || id
+function Devices({ list, locations, locName, studiosUnread, onPaired }) {
+  const [showForm, setShowForm] = useState(false)
+  const [form, setForm] = useState(NO_DEVICE)
+  const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState(null)
+  const [error, setError] = useState(null)
+  const [ask, askDialog] = useAsk()
 
   const submit = async (e) => {
     e.preventDefault()
     if (!form.location_id || !form.label) return
     setSubmitting(true)
-    const ok = await onPair(form)
-    setSubmitting(false)
-    if (ok) {
-      setForm({ location_id: '', device_kind: 'mac', label: '' })
+    setFormError(null)
+    try {
+      const json = await change('/api/admin/studio-devices', 'POST', form, 'Failed to pair device')
+      onPaired({ token: json.pairing_token, device: json.device })
+      setForm(NO_DEVICE)
       setShowForm(false)
+      await list.refresh()
+    } catch (err) {
+      setFormError(changeProblem(err, LOST_TOKEN))
+    } finally {
+      setSubmitting(false)
     }
   }
 
-  const active = devices.filter((d) => !d.revoked_at)
-  const revoked = devices.filter((d) => d.revoked_at)
+  const revoke = async (d) => {
+    const yes = await ask({
+      title: `Revoke "${d.label || 'this device'}"?`,
+      body: `${KINDS[d.device_kind] || d.device_kind} at ${locName(d.location_id)}. Its pairing token will stop working immediately.`,
+      confirmLabel: 'Revoke device',
+      cancelLabel: 'Keep it',
+      danger: true,
+    })
+    if (!yes) return
+    setError(null)
+    try {
+      await change(`/api/admin/studio-devices/${d.id}`, 'DELETE', null, 'Failed to revoke')
+      await list.refresh()
+    } catch (err) {
+      setError(`${d.label || 'This device'}: ${changeProblem(err)}`)
+    }
+  }
+
+  const active = (list.rows || []).filter((d) => !d.revoked_at)
+  const revoked = (list.rows || []).filter((d) => d.revoked_at)
 
   return (
-    <section>
-      <div className="flex items-center justify-between mb-3">
-        <div>
-          <h3 className="text-lg font-semibold flex items-center gap-2">
-            <Monitor size={16} className="text-purple-400" /> Paired devices
-          </h3>
-          <p className="text-xs text-un1t-subtle mt-0.5">
-            Each Mac shell or iPad in the studio needs to be paired before staff can PIN-login on it.
-          </p>
+    <Section
+      title="Paired devices"
+      hint="Each Mac shell or iPad in the studio needs to be paired before staff can PIN-login on it."
+      action={<Button type="button" size="sm" className={SMALL} icon={Plus} onClick={() => { setFormError(null); setShowForm(true) }}>Pair new device</Button>}
+    >
+      {error && <NoteStrip className="mb-3" onDismiss={() => setError(null)}>{error}</NoteStrip>}
+      <ListBody list={list} what="the paired devices" empty="No devices paired yet.">
+        <div className="space-y-6">
+          <DevicesTable title="Active" rows={active} locName={locName} onRevoke={revoke} />
+          {revoked.length > 0 && <DevicesTable title="Revoked" rows={revoked} locName={locName} />}
         </div>
-        <button
-          onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-un1t-text text-un1t-bg hover:bg-un1t-subtle/90 transition-colors"
-        >
-          <Plus size={14} /> Pair new device
-        </button>
-      </div>
-
+      </ListBody>
       {showForm && (
-        <form onSubmit={submit} className="rounded-lg border border-un1t-border bg-un1t-surface p-4 mb-3 grid grid-cols-1 md:grid-cols-4 gap-3 text-sm">
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-un1t-subtle">Location</span>
-            <select
-              required
-              value={form.location_id}
-              onChange={(e) => setForm({ ...form, location_id: e.target.value })}
-              className="bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-un1t-text"
-            >
-              <option value="">— pick a location —</option>
-              {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-un1t-subtle">Kind</span>
-            <select
-              value={form.device_kind}
-              onChange={(e) => setForm({ ...form, device_kind: e.target.value })}
-              className="bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-un1t-text"
-            >
-              <option value="mac">Mac</option>
-              <option value="ipad">iPad</option>
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-un1t-subtle">Label</span>
-            <input
-              required
-              type="text"
-              placeholder="Reception Mac"
-              value={form.label}
-              onChange={(e) => setForm({ ...form, label: e.target.value })}
-              className="bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-un1t-text"
-            />
-          </label>
-          <div className="flex items-end gap-2">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="text-xs px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50"
-            >
-              {submitting ? 'Pairing...' : 'Pair device'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="text-xs px-3 py-2 rounded-lg border border-un1t-border text-un1t-subtle hover:text-un1t-text"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+        <FormDialog id="pair-device-form" title="Pair a new device" submitLabel="Pair device" busy={submitting} error={formError} studiosUnread={studiosUnread} onSubmit={submit} onClose={() => setShowForm(false)}>
+          <StudioField id="device-location" locations={locations} value={form.location_id} onChange={(v) => setForm({ ...form, location_id: v })} />
+          <Field id="device-kind" label="Kind">
+            {(p) => (
+              <select {...p} value={form.device_kind} onChange={(e) => setForm({ ...form, device_kind: e.target.value })} className={FULL}>
+                <option value="mac">Mac</option>
+                <option value="ipad">iPad</option>
+              </select>
+            )}
+          </Field>
+          <Field id="device-label" label="Label">
+            {(p) => <input {...p} required type="text" placeholder="Reception Mac" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} className={FULL} />}
+          </Field>
+        </FormDialog>
       )}
-
-      <DevicesTable
-        title="Active"
-        rows={active}
-        locName={locName}
-        loading={loading}
-        onRevoke={onRevoke}
-      />
-
-      {revoked.length > 0 && (
-        <div className="mt-6 opacity-60">
-          <DevicesTable
-            title="Revoked"
-            rows={revoked}
-            locName={locName}
-            loading={false}
-            onRevoke={null}
-          />
-        </div>
-      )}
-    </section>
+      {askDialog}
+    </Section>
   )
 }
 
-function DevicesTable({ title, rows, locName, loading, onRevoke }) {
+function DevicesTable({ title, rows, locName, onRevoke }) {
+  const columns = [
+    { key: 'label', header: 'Label', lead: true, render: (d) => d.label || <span className="text-un1t-subtle">No label</span> },
+    { key: 'kind', header: 'Kind', render: (d) => KINDS[d.device_kind] || d.device_kind },
+    { key: 'location', header: 'Location', render: (d) => locName(d.location_id) },
+    { key: 'paired', header: 'Paired', render: (d) => new Date(d.paired_at).toLocaleDateString('en-IE') },
+    {
+      key: 'seen',
+      header: 'Last seen',
+      render: (d) => (d.last_seen_at
+        ? new Date(d.last_seen_at).toLocaleString('en-IE', { dateStyle: 'short', timeStyle: 'short' })
+        : 'Never'),
+    },
+    ...(onRevoke ? [{
+      key: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      align: 'right',
+      bare: true,
+      render: (d) => (
+        <Button type="button" variant="secondary" size="sm" className={SMALL} onClick={() => onRevoke(d)}>
+          Revoke<span className="sr-only"> {d.label || 'this device'}</span>
+        </Button>
+      ),
+    }] : []),
+  ]
   return (
-    <div className="rounded-lg border border-un1t-border overflow-hidden">
-      <div className="text-xs uppercase tracking-wider text-un1t-subtle px-3 py-2 bg-un1t-border/30">
-        {title} ({rows.length})
-      </div>
-      {loading ? (
-        <div className="p-4 text-xs text-un1t-subtle">Loading...</div>
-      ) : rows.length === 0 ? (
-        <div className="p-4 text-xs text-un1t-subtle">None.</div>
-      ) : (
-        <table className="w-full text-sm">
-          <thead className="text-xs text-un1t-subtle bg-un1t-border/20">
-            <tr>
-              <th className="text-left px-3 py-2">Label</th>
-              <th className="text-left px-3 py-2">Kind</th>
-              <th className="text-left px-3 py-2">Location</th>
-              <th className="text-left px-3 py-2">Paired</th>
-              <th className="text-left px-3 py-2">Last seen</th>
-              <th className="px-3 py-2"></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-un1t-border">
-            {rows.map((d) => (
-              <tr key={d.id} className="hover:bg-un1t-border/20">
-                <td className="px-3 py-2 text-un1t-text">{d.label || <span className="text-un1t-muted italic">—</span>}</td>
-                <td className="px-3 py-2 text-un1t-subtle inline-flex items-center gap-1.5">
-                  {d.device_kind === 'ipad' ? <Smartphone size={12} /> : <Monitor size={12} />}
-                  {d.device_kind}
-                </td>
-                <td className="px-3 py-2 text-un1t-subtle">{locName(d.location_id)}</td>
-                <td className="px-3 py-2 text-xs text-un1t-subtle">
-                  {new Date(d.paired_at).toLocaleDateString('en-IE')}
-                </td>
-                <td className="px-3 py-2 text-xs text-un1t-subtle">
-                  {d.last_seen_at
-                    ? new Date(d.last_seen_at).toLocaleString('en-IE', { dateStyle: 'short', timeStyle: 'short' })
-                    : <span className="text-un1t-muted italic">never</span>}
-                </td>
-                <td className="px-3 py-2 text-right">
-                  {onRevoke && (
-                    <button
-                      onClick={() => onRevoke(d.id, d.label)}
-                      className="text-xs text-red-400 hover:text-red-300 inline-flex items-center gap-1"
-                    >
-                      <Trash2 size={12} /> Revoke
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+    <div>
+      <h3 className="mb-2 text-sm font-semibold text-un1t-text">{title} ({rows.length})</h3>
+      {rows.length === 0
+        ? <p className="border-y border-un1t-border py-4 text-sm text-un1t-subtle">None.</p>
+        : <RecordTable rows={rows} rowKey={(d) => d.id} columns={columns} />}
     </div>
   )
 }
 
 // ============================================================
-// Recent PIN activity panel
+// Recent PIN activity
 // ============================================================
 
-const TONE_CLASSES = {
-  success: 'text-emerald-700 bg-emerald-500/10 border-emerald-500/30',
-  warn: 'text-amber-700 bg-amber-500/10 border-amber-500/30',
-  error: 'text-red-700 bg-red-500/10 border-red-500/30',
-  muted: 'text-un1t-subtle bg-un1t-border/30 border-un1t-border',
-}
+const OUTCOME_TONES = { success: 'mint', warn: 'apricot', error: 'rose', muted: 'neutral' }
 
-function ActivityBadge({ outcome }) {
-  const { label, tone } = describePinOutcome(outcome)
+function RecentActivity({ list, locName, onAddTrusted }) {
   return (
-    <span className={`inline-block text-xs px-2 py-0.5 rounded-full border ${TONE_CLASSES[tone] || TONE_CLASSES.muted}`}>
-      {label}
-    </span>
-  )
-}
-
-function RecentActivityPanel({ activity, locations, loading, onRefresh, onAddTrusted }) {
-  const locName = (id) => locations.find((l) => l.id === id)?.name || id
-
-  return (
-    <section>
-      <div className="flex items-center justify-between mb-3">
-        <div>
-          <h3 className="text-lg font-semibold flex items-center gap-2">
-            <Activity size={16} className="text-emerald-400" /> Recent PIN activity
-          </h3>
-          <p className="text-xs text-un1t-subtle mt-0.5 max-w-3xl">
-            The real reason each sign-in attempt passed or failed. The device itself only ever
-            shows a generic &quot;Incorrect PIN&quot; — so when staff can&apos;t get in, check here:
-            an <span className="text-red-300">untrusted network</span> means the device&apos;s IP
-            isn&apos;t in the trusted list above (add it with one click).
-          </p>
-        </div>
-        <button
-          onClick={onRefresh}
-          className="inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg border border-un1t-border text-un1t-subtle hover:text-un1t-text"
-        >
-          Refresh
-        </button>
-      </div>
-
-      <div className="rounded-lg border border-un1t-border overflow-hidden">
-        {loading ? (
-          <div className="p-4 text-xs text-un1t-subtle">Loading...</div>
-        ) : activity.length === 0 ? (
-          <div className="p-4 text-xs text-un1t-subtle">No PIN attempts logged yet.</div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="text-xs text-un1t-subtle bg-un1t-border/20">
-              <tr>
-                <th className="text-left px-3 py-2">When</th>
-                <th className="text-left px-3 py-2">Result</th>
-                <th className="text-left px-3 py-2">Device</th>
-                <th className="text-left px-3 py-2">Location</th>
-                <th className="text-left px-3 py-2">Source IP</th>
-                <th className="px-3 py-2"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-un1t-border">
-              {activity.map((a) => {
-                const { actionable } = describePinOutcome(a.outcome)
-                const ip = bareHost(a.source_ip)
-                const canAdd = actionable === 'trusted_ip' && ip && a.device?.location_id
+    <Section
+      title="Recent PIN activity"
+      hint={(
+        <>
+          The real reason each sign-in attempt passed or failed. The device itself only ever
+          shows a generic &quot;Incorrect PIN&quot;, so when staff can&apos;t get in, check here:
+          an untrusted network means the device&apos;s IP isn&apos;t in the trusted list above
+          (add it with one click).
+        </>
+      )}
+      action={<Button type="button" variant="secondary" size="sm" className={SMALL} loading={list.loading} onClick={list.refresh}>Refresh</Button>}
+    >
+      <ListBody list={list} what="the PIN activity" empty="No PIN attempts logged yet.">
+        <RecordTable
+          rows={list.rows || []}
+          rowKey={(a) => a.id}
+          columns={[
+            { key: 'when', header: 'When', lead: true, render: (a) => new Date(a.attempted_at).toLocaleString('en-IE', { dateStyle: 'short', timeStyle: 'short' }) },
+            {
+              key: 'result',
+              header: 'Result',
+              render: (a) => {
+                const { label, tone } = describePinOutcome(a.outcome)
                 return (
-                  <tr key={a.id} className="hover:bg-un1t-border/20">
-                    <td className="px-3 py-2 text-xs text-un1t-subtle whitespace-nowrap">
-                      {new Date(a.attempted_at).toLocaleString('en-IE', { dateStyle: 'short', timeStyle: 'short' })}
-                    </td>
-                    <td className="px-3 py-2">
-                      <ActivityBadge outcome={a.outcome} />
-                      {a.matched_name && (
-                        <span className="text-xs text-un1t-subtle ml-2">{a.matched_name}</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-un1t-subtle">
-                      {a.device?.label || <span className="text-un1t-muted italic">unknown</span>}
-                    </td>
-                    <td className="px-3 py-2 text-un1t-subtle">
-                      {a.device?.location_id ? locName(a.device.location_id) : <span className="text-un1t-muted italic">—</span>}
-                    </td>
-                    <td className="px-3 py-2 font-mono text-xs text-un1t-subtle">
-                      {ip || <span className="text-un1t-muted italic">—</span>}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      {canAdd && (
-                        <button
-                          onClick={() => onAddTrusted(ip, a.device.location_id)}
-                          className="text-xs text-blue-300 hover:text-blue-200 inline-flex items-center gap-1 whitespace-nowrap"
-                        >
-                          Add to trusted IPs <ArrowRight size={12} />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
+                  <span className="inline-flex flex-wrap items-center gap-2 max-md:justify-end">
+                    <Tag tone={OUTCOME_TONES[tone]}>{label}</Tag>
+                    {a.matched_name && <span>{a.matched_name}</span>}
+                  </span>
                 )
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </section>
-  )
-}
-
-// ============================================================
-// Pairing-token banner (shown once after a successful pair)
-// ============================================================
-
-function PairingTokenBanner({ token, device, locations, copied, onCopy, onDismiss }) {
-  const locName = locations.find((l) => l.id === device.location_id)?.name || device.location_id
-  return (
-    <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-4">
-      <div className="flex items-start gap-3">
-        <AlertTriangle size={16} className="text-amber-300 mt-0.5 shrink-0" />
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-semibold text-amber-100">
-            Pairing token for &quot;{device.label}&quot; ({device.device_kind} · {locName})
-          </div>
-          <div className="text-xs text-amber-100/80 mt-1">
-            Copy this now — it&apos;s shown only once. Paste it into the device&apos;s pairing screen.
-          </div>
-          <div className="mt-3 flex items-center gap-2">
-            <code className="flex-1 font-mono text-xs bg-un1t-bg/40 border border-amber-500/30 rounded px-3 py-2 text-amber-100 break-all">
-              {token}
-            </code>
-            <button
-              onClick={onCopy}
-              className="inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-amber-950"
-            >
-              {copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy</>}
-            </button>
-          </div>
-        </div>
-        <button
-          onClick={onDismiss}
-          className="text-xs text-amber-100/70 hover:text-amber-100 underline shrink-0"
-        >
-          Dismiss
-        </button>
-      </div>
-    </div>
+              },
+            },
+            { key: 'device', header: 'Device', render: (a) => a.device?.label || 'Not known' },
+            { key: 'location', header: 'Location', render: (a) => (a.device?.location_id ? locName(a.device.location_id) : null) },
+            { key: 'ip', header: 'Source IP', render: (a) => bareHost(a.source_ip) },
+            {
+              key: 'actions',
+              header: <span className="sr-only">Actions</span>,
+              align: 'right',
+              bare: true,
+              render: (a) => {
+                const ip = bareHost(a.source_ip)
+                const canAdd = describePinOutcome(a.outcome).actionable === 'trusted_ip' && ip && a.device?.location_id
+                return canAdd ? (
+                  <Button type="button" variant="secondary" size="sm" className={SMALL} onClick={() => onAddTrusted(ip, a.device.location_id)}>
+                    Add to trusted IPs
+                  </Button>
+                ) : null
+              },
+            },
+          ]}
+        />
+      </ListBody>
+    </Section>
   )
 }

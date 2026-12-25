@@ -7,7 +7,7 @@
 
 import MiaOffersSection from '../MiaOffersSection'
 import { bookingLinkErrors } from '../save-payload'
-import { CARD } from './field-renderer'
+import { CARD, PLAIN_SET } from '../components/look'
 
 export default function BookingsSection({ agent, renderField, canEdit }) {
   const { settings, serverFieldErrors, membershipSourceKey, location } = agent
@@ -15,7 +15,7 @@ export default function BookingsSection({ agent, renderField, canEdit }) {
   const bookingErrors = { ...serverFieldErrors, ...bookingLinkErrors(settings) }
   return (
     <>
-      <fieldset disabled={!canEdit} className="m-0 min-w-0 border-0 p-0">
+      <fieldset disabled={!canEdit} className={PLAIN_SET}>
         <section className={`space-y-5 ${CARD}`}>
           {/* AGENT-HANDS.1 — class-booking autonomy. Consultations for new
               leads are always autonomous; this controls member CLASS bookings only. */}

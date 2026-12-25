@@ -13,7 +13,10 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Building2, Check, AlertCircle, LayoutGrid } from 'lucide-react'
+import { Button } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { SMALL } from '@/components/admin/parts'
+import { NOT_KNOWN } from '@/components/money/answers'
 import { WEB_PERMISSIONS, MOBILE_PERMISSIONS, isFeatureGatedByLocation, isFeatureEnabledAtLocation } from '@shared/permissions'
 import { BUNDLE_KEYS, BUNDLE_LABELS } from '@shared/permission-bundles'
 import { nextRawFeatureValue, isBundleDenied, bundleDenialNote } from '@/lib/feature-toggle-ui'
@@ -43,12 +46,15 @@ function ToggleCell({ on, busy, onClick, disabled, deniedNote, locationName, lab
       type="button"
       onClick={onClick}
       disabled={isDisabled}
-      className={`shrink-0 w-8 h-4 rounded-full transition-colors disabled:opacity-40 ${on ? 'bg-green-500' : 'bg-un1t-border'}`}
+      className="flex min-h-[44px] items-center gap-2 rounded-lg px-1 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[36px]"
       aria-pressed={on}
       aria-label={`${locationName} — ${label} toggle`}
       title={title}
     >
-      <div className={`w-3 h-3 rounded-full bg-white transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
+      <span className={`block h-5 w-9 shrink-0 rounded-full p-0.5 transition-colors ${on ? 'bg-un1t-accent' : 'bg-un1t-muted'}`}>
+        <span className={`block h-4 w-4 rounded-full bg-un1t-bg transition-transform ${on ? 'translate-x-4' : ''}`} />
+      </span>
+      <span className={on ? 'font-semibold text-un1t-text' : 'text-un1t-subtle'}>{on ? 'On' : 'Off'}</span>
     </button>
   )
 }
@@ -79,6 +85,8 @@ export default function AdminFeatureMatrix({ organizations, locationsByOrg }) {
   const webFeatures = WEB_PERMISSIONS.filter(p => isFeatureGatedByLocation(p.key))
   const mobileFeatures = MOBILE_PERMISSIONS.filter(p => isFeatureGatedByLocation(p.key))
 
+  const nameOf = (id) => Object.values(locationsByOrg).flat().find((l) => l.id === id)?.name || 'This location'
+
   async function toggle(locationId, featureKey) {
     const cellKey = `${locationId}::${featureKey}`
     setBusyCell(cellKey)
@@ -104,14 +112,14 @@ export default function AdminFeatureMatrix({ organizations, locationsByOrg }) {
       })
       const j = await r.json()
       if (!r.ok || j.success === false) {
-        setError(`${locationId}: ${j.error || `Save failed (${r.status})`}`)
+        setError(`${nameOf(locationId)}: ${j.error || `Save failed (${r.status})`}`)
         setFeaturesByLoc({ ...featuresByLoc, [locationId]: current })
         return
       }
       setSavedAt(new Date())
       router.refresh()
-    } catch (e) {
-      setError(`${locationId}: ${e.message || 'Network error'}`)
+    } catch {
+      setError(`${nameOf(locationId)}: ${NOT_KNOWN}`)
       setFeaturesByLoc({ ...featuresByLoc, [locationId]: current })
     } finally {
       setBusyCell(null)
@@ -119,33 +127,20 @@ export default function AdminFeatureMatrix({ organizations, locationsByOrg }) {
   }
 
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5">
-      <div className="flex items-center justify-between mb-3 gap-3">
-        <p className="text-xs text-un1t-subtle">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 flex-[1_1_280px] text-sm text-un1t-subtle">
           {showAdvanced
-            ? 'Showing bundles + every fine-grained key.'
-            : 'Showing bundles only — the 8 flags that gate a whole hub (or module) at once.'}
+            ? 'Every feature, in its group and on its own.'
+            : 'The 8 groups. Turning one off hides everything in it.'}
         </p>
-        <button
-          type="button"
-          onClick={() => setShowAdvanced(v => !v)}
-          className="shrink-0 inline-flex items-center gap-1.5 text-xs text-un1t-subtle hover:text-un1t-text border border-un1t-border rounded-md px-2.5 py-1"
-        >
-          <LayoutGrid size={12} />
+        <Button type="button" variant="secondary" size="sm" className={SMALL} onClick={() => setShowAdvanced((v) => !v)}>
           {showAdvanced ? 'Show bundles only' : 'Show all feature keys'}
-        </button>
+        </Button>
       </div>
 
-      {error && (
-        <div className="mb-3 bg-red-500/10 border border-red-500/30 text-red-700 text-xs rounded-md p-2 flex items-start gap-2">
-          <AlertCircle size={12} className="mt-0.5" /> {error}
-        </div>
-      )}
-      {savedAt && !error && (
-        <div className="mb-3 text-[11px] text-green-700 inline-flex items-center gap-1">
-          <Check size={11} /> Saved at {savedAt.toLocaleTimeString()}
-        </div>
-      )}
+      {error && <NoteStrip>{error}</NoteStrip>}
+      {savedAt && !error && <p role="status" className="text-sm text-tone-mint-ink">Saved at {savedAt.toLocaleTimeString()}</p>}
 
       <FeatureSection
         title="Bundles"
@@ -159,8 +154,6 @@ export default function AdminFeatureMatrix({ organizations, locationsByOrg }) {
 
       {showAdvanced && (
         <>
-          <div className="h-6" />
-
           <FeatureSection
             title="Web features"
             features={webFeatures}
@@ -170,8 +163,6 @@ export default function AdminFeatureMatrix({ organizations, locationsByOrg }) {
             busyCell={busyCell}
             onToggle={toggle}
           />
-
-          <div className="h-6" />
 
           <FeatureSection
             title="Mobile features"
@@ -201,29 +192,19 @@ function FeatureSection({
 
   return (
     <section>
-      <h4 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">
-        {title}
-      </h4>
-      <div className="overflow-x-auto -mx-1 px-1">
-        <table className="text-xs border-collapse">
+      <h3 className="mb-2 font-semibold text-un1t-text">{title}</h3>
+      <div className="relative overflow-x-auto border-y border-un1t-border">
+        <table className="border-collapse text-sm">
           <thead>
-            <tr>
-              <th className="sticky left-0 z-10 bg-un1t-surface text-left p-2 font-medium text-un1t-subtle min-w-[180px]">
-                Location
-              </th>
-              {features.map(f => (
-                <th
-                  key={f.key}
-                  className="p-2 text-left font-medium text-un1t-subtle whitespace-nowrap"
-                  title={f.hint || ''}
-                >
-                  {f.label}
-                </th>
+            <tr className="border-b border-un1t-border text-left text-un1t-subtle">
+              <th scope="col" className={`${STICKY} min-w-[120px] py-2 pr-3 font-medium md:min-w-[180px]`}>Location</th>
+              {features.map((f) => (
+                <th key={f.key} scope="col" className="min-w-[96px] px-2 py-2 align-bottom font-medium" title={f.hint || ''}>{f.label}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {organizations.map(org => {
+            {organizations.map((org) => {
               const locs = locationsByOrg[org.id] || []
               if (locs.length === 0) return null
               return (
@@ -245,34 +226,27 @@ function FeatureSection({
   )
 }
 
+const STICKY = 'sticky left-0 z-10 bg-un1t-bg'
+
 function FeatureOrgRows({ org, locations, features, featuresByLoc, busyCell, onToggle }) {
   return (
     <>
       <tr>
-        <td
-          colSpan={features.length + 1}
-          className="sticky left-0 bg-un1t-border/30 px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-un1t-subtle"
-        >
-          <div className="inline-flex items-center gap-1.5">
-            <Building2 size={11} /> {org.name}
-          </div>
-        </td>
+        <th scope="rowgroup" colSpan={features.length + 1} className="pt-3 text-left text-sm font-semibold text-un1t-text">
+          <span className="sticky left-0">{org.name}</span>
+        </th>
       </tr>
-      {locations.map(loc => (
-        <tr key={loc.id} className="hover:bg-un1t-border/10">
-          <td className="sticky left-0 z-10 bg-un1t-surface px-2 py-1.5 font-medium text-un1t-text whitespace-nowrap">
-            {loc.name}
-          </td>
-          {features.map(f => {
-            const cellKey = `${loc.id}::${f.key}`
+      {locations.map((loc) => (
+        <tr key={loc.id} className="border-b border-un1t-border last:border-0">
+          <th scope="row" className={`${STICKY} py-1 pr-3 text-left font-medium text-un1t-text`}>{loc.name}</th>
+          {features.map((f) => {
             const locFeatures = featuresByLoc[loc.id]
-            const on = isOn(locFeatures, f.key)
             const denied = isBundleDenied(locFeatures, f.key)
             return (
-              <td key={f.key} className="px-2 py-1.5">
+              <td key={f.key} className="px-2 py-1">
                 <ToggleCell
-                  on={on}
-                  busy={busyCell === cellKey}
+                  on={isOn(locFeatures, f.key)}
+                  busy={busyCell === `${loc.id}::${f.key}`}
                   onClick={() => onToggle(loc.id, f.key)}
                   disabled={denied}
                   deniedNote={denied ? bundleDenialNote(f.key) : null}

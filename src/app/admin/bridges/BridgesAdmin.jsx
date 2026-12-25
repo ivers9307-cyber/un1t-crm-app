@@ -4,39 +4,52 @@
 // see its live status, and rotate its token. Talks to the existing
 // /api/admin/bridges routes (master-only).
 //
-// The bearer token is shown exactly once — on create or rotate. We
-// surface it in a prominent, copyable panel with a ready-to-paste
-// .env snippet so the operator can drop it straight onto the Pi.
+// The bearer token is shown exactly once — on create or rotate — with a
+// ready-to-paste .env snippet so the operator can drop it straight onto
+// the Pi.
 
 import { useEffect, useState } from 'react'
-import { Radio, Plus, KeyRound, Copy, Check } from 'lucide-react'
+import { Plus, KeyRound } from 'lucide-react'
+import { Button, EmptyState, Field, Loading, Modal, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import LoadProblem from '@/components/maintenance/LoadProblem'
+import OneTimeToken from '@/components/admin/OneTimeToken'
+import { FULL, ROWS, SMALL } from '@/components/admin/parts'
+import SettingsPage from '@/components/settings/SettingsPage'
+import { changeProblem, readProblem } from '@/components/money/answers'
+import { useAsk } from '@/components/use-ask'
 
-const STATUS_STYLES = {
-  online: 'bg-green-100 text-green-700',
-  offline: 'bg-un1t-border text-un1t-subtle',
-  error: 'bg-red-100 text-red-700',
+const STATUS = {
+  online: { label: 'Online', tone: 'mint' },
+  offline: { label: 'Offline', tone: 'neutral' },
+  error: { label: 'Error', tone: 'rose' },
 }
 
-export default function BridgesAdmin({ locations }) {
+// The token comes back in the answer and nowhere else.
+const LOST_TOKEN = 'No answer came back, so it is not known whether this went through. If it did, its new token was never shown: reload the page, then rotate the token to get one you can use.'
+
+export default function BridgesAdmin({ locations, studiosUnread = false }) {
   const [bridges, setBridges] = useState(null)
+  const [loadError, setLoadError] = useState(null)
   const [error, setError] = useState(null)
   const [adding, setAdding] = useState(false)
   // One-time token reveal: { token, bridge, kind: 'created'|'rotated' }.
   const [reveal, setReveal] = useState(null)
   const [rotatingId, setRotatingId] = useState(null)
+  const [ask, askDialog] = useAsk()
 
-  const locationName = (id) => locations.find((l) => l.id === id)?.name || '—'
+  const locationName = (id) => locations.find((l) => l.id === id)?.name || 'Studio not known'
 
   async function load() {
-    setError(null)
+    setLoadError(null)
     try {
       const res = await fetch('/api/admin/bridges', { cache: 'no-store' })
       const data = await res.json()
       if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to load bridges')
       setBridges(data.bridges || [])
     } catch (e) {
-      setError(e.message)
-      setBridges([])
+      setLoadError(readProblem(e, 'them'))
+      setBridges(null)
     }
   }
 
@@ -56,9 +69,12 @@ export default function BridgesAdmin({ locations }) {
   }
 
   async function handleRotate(bridge) {
-    if (!confirm(
-      `Rotate the token for "${bridge.name}"? The previous token keeps working for 24h, so live HR ingest won't drop while you update the Pi.`,
-    )) return
+    const yes = await ask({
+      title: `Rotate the token for "${bridge.name}"?`,
+      body: 'The previous token keeps working for 24 hours, so live heart rates won’t drop while you update the Pi.',
+      confirmLabel: 'Rotate token',
+    })
+    if (!yes) return
     setRotatingId(bridge.id)
     setError(null)
     try {
@@ -73,84 +89,41 @@ export default function BridgesAdmin({ locations }) {
       })
       await load()
     } catch (e) {
-      setError(e.message)
+      setError(`${bridge.name}: ${changeProblem(e, LOST_TOKEN)}`)
     } finally {
       setRotatingId(null)
     }
   }
 
   return (
-    <div className="p-6 md:p-8 max-w-4xl">
-      <div className="flex items-center gap-2">
-        <Radio size={20} className="text-un1t-subtle" />
-        <h2 className="text-2xl font-bold">HR Bridges</h2>
-      </div>
-      <p className="mt-1 mb-6 max-w-2xl text-sm text-un1t-subtle">
-        Each studio runs a champ-bridge on a Raspberry Pi that reads
-        heart-rate straps over ANT+ and Bluetooth. Register a bridge
-        here to get its token, then paste it into the Pi&apos;s config.
-      </p>
+    <SettingsPage
+      title="HR bridges"
+      context="Each studio runs a champ-bridge on a Raspberry Pi that reads heart-rate straps over ANT+ and Bluetooth. Register a bridge here to get its token, then paste it into the Pi's config."
+      action={<Button type="button" icon={Plus} onClick={() => setAdding(true)}>Register a bridge</Button>}
+    >
+      <div className="space-y-4">
+        {error && <NoteStrip onDismiss={() => setError(null)}>{error}</NoteStrip>}
+        {loadError && <LoadProblem what="Could not load the registered bridges." detail={loadError} onRetry={load} />}
+        {bridges === null && !loadError && <Loading label="Loading bridges…" />}
 
-      {error && (
-        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {error}
-        </p>
-      )}
-
-      {reveal && (
-        <TokenReveal reveal={reveal} onDone={() => setReveal(null)} />
-      )}
-
-      <div className="mb-4 flex items-center justify-between">
-        <h3 className="text-sm font-semibold">Registered bridges</h3>
-        {!adding && (
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
-          >
-            <Plus size={14} /> Register a bridge
-          </button>
+        {bridges && bridges.length === 0 && (
+          <EmptyState title="No bridges registered yet" description="Register one to set up a studio's Pi." />
         )}
-      </div>
 
-      {adding && (
-        <RegisterForm
-          locations={locations}
-          onCancel={() => setAdding(false)}
-          onSubmit={handleRegister}
-        />
-      )}
-
-      {bridges === null && <p className="text-sm text-un1t-subtle">Loading…</p>}
-
-      {bridges && bridges.length === 0 && !adding && (
-        <p className="rounded-lg border border-dashed border-un1t-border p-6 text-center text-sm text-un1t-subtle">
-          No bridges registered yet. Register one to deploy a studio Pi.
-        </p>
-      )}
-
-      {bridges && bridges.length > 0 && (
-        <ul className="space-y-2">
-          {bridges.map((b) => {
-            const strapCount = Array.isArray(b.last_seen_straps) ? b.last_seen_straps.length : 0
-            return (
-              <li
-                key={b.id}
-                className="rounded-lg border border-un1t-border bg-un1t-surface p-4"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="font-medium text-un1t-text">{b.name}</p>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${STATUS_STYLES[b.status] || STATUS_STYLES.offline}`}>
-                        {b.status}
-                      </span>
+        {bridges && bridges.length > 0 && (
+          <ul className={ROWS}>
+            {bridges.map((b) => {
+              const strapCount = Array.isArray(b.last_seen_straps) ? b.last_seen_straps.length : 0
+              const status = STATUS[b.status] || { label: b.status || 'Status not known', tone: 'neutral' }
+              return (
+                <li key={b.id} className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-4">
+                  <div className="min-w-0 flex-[1_1_260px]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="break-words font-medium text-un1t-text">{b.name}</p>
+                      <Tag tone={status.tone}>{status.label}</Tag>
                     </div>
-                    <p className="mt-0.5 text-xs text-un1t-subtle">
-                      {locationName(b.location_id)} · <span className="font-mono">{b.hardware_id}</span>
-                    </p>
-                    <p className="mt-0.5 text-xs text-un1t-muted">
+                    <p className="mt-0.5 break-words text-sm text-un1t-subtle">{locationName(b.location_id)} · {b.hardware_id}</p>
+                    <p className="mt-0.5 text-sm text-un1t-subtle">
                       {b.last_seen_at
                         ? `Last seen ${formatSince(b.last_seen_at)}`
                         : 'Never connected'}
@@ -158,23 +131,35 @@ export default function BridgesAdmin({ locations }) {
                       {b.status === 'online' && ` · ${strapCount} strap${strapCount === 1 ? '' : 's'} visible`}
                     </p>
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="sm"
+                    icon={KeyRound}
+                    className={SMALL}
+                    loading={rotatingId === b.id}
                     onClick={() => handleRotate(b)}
-                    disabled={rotatingId === b.id}
-                    className="inline-flex items-center gap-1 rounded-md border border-un1t-border bg-un1t-bg px-2.5 py-1.5 text-xs font-medium text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
-                    title="Issue a new token — invalidates the current one"
                   >
-                    <KeyRound size={13} />
-                    {rotatingId === b.id ? 'Rotating…' : 'Rotate token'}
-                  </button>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+                    Rotate token<span className="sr-only"> for {b.name}</span>
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
+
+      {adding && (
+        <RegisterForm
+          locations={locations}
+          studiosUnread={studiosUnread}
+          onCancel={() => setAdding(false)}
+          onSubmit={handleRegister}
+        />
       )}
-    </div>
+      {reveal && <TokenReveal reveal={reveal} onDone={() => setReveal(null)} />}
+      {askDialog}
+    </SettingsPage>
   )
 }
 
@@ -187,81 +172,25 @@ function TokenReveal({ reveal, onDone }) {
   const envSnippet = `CHAMP_BRIDGE_TOKEN=${token}\nCHAMP_API_URL=https://crm.repset.ie`
 
   return (
-    <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4">
-      <div className="flex items-center gap-2">
-        <KeyRound size={16} className="text-amber-700" />
-        <h3 className="text-sm font-semibold text-amber-900">
-          {kind === 'created' ? 'Bridge registered' : 'Token rotated'} — {bridge?.name}
-        </h3>
-      </div>
-      <p className="mt-1 text-xs text-amber-800">
-        This token is shown <strong>once</strong>. Copy it now — if you
-        lose it you&apos;ll have to rotate again.
-      </p>
+    <OneTimeToken
+      title={`${kind === 'created' ? 'Bridge registered' : 'Token rotated'}: ${bridge?.name}`}
+      values={[{ label: 'Token', value: token }, { label: 'For the Pi’s .env file', value: envSnippet }]}
+      onDone={onDone}
+    >
+      <p>This token is shown <strong>once</strong>. Copy it now: if you lose it you&apos;ll have to rotate again.</p>
       {kind === 'rotated' && previousExpiresAt && (
-        <p className="mt-1 text-xs text-amber-800">
-          The previous token still works until{' '}
-          <strong>{formatUntil(previousExpiresAt)}</strong>, so the bridge
-          keeps sending HR data while you update the Pi.
+        <p>
+          The previous token still works until <strong>{formatUntil(previousExpiresAt)}</strong>, so the bridge
+          keeps sending heart rates while you update the Pi.
         </p>
       )}
-
-      <div className="mt-3">
-        <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-amber-800">Token</p>
-        <CopyBox value={token} mono />
-      </div>
-
-      <div className="mt-3">
-        <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-amber-800">
-          Paste into the Pi&apos;s <span className="font-mono">.env</span>
-        </p>
-        <CopyBox value={envSnippet} mono multiline />
-      </div>
-
-      <button
-        type="button"
-        onClick={onDone}
-        className="mt-3 rounded-md bg-amber-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-800"
-      >
-        Done — I&apos;ve saved the token
-      </button>
-    </div>
-  )
-}
-
-function CopyBox({ value, mono, multiline }) {
-  const [copied, setCopied] = useState(false)
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setCopied(false)
-    }
-  }
-
-  return (
-    <div className="flex items-stretch gap-2">
-      <pre className={`min-w-0 flex-1 overflow-x-auto rounded-md border border-amber-300 bg-white p-2 text-xs text-un1t-text ${mono ? 'font-mono' : ''} ${multiline ? 'whitespace-pre' : 'whitespace-nowrap'}`}>
-        {value}
-      </pre>
-      <button
-        type="button"
-        onClick={copy}
-        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-300 bg-white px-2.5 text-xs font-medium text-amber-800 hover:bg-amber-100"
-      >
-        {copied ? <Check size={13} /> : <Copy size={13} />}
-        {copied ? 'Copied' : 'Copy'}
-      </button>
-    </div>
+    </OneTimeToken>
   )
 }
 
 // ── register form ────────────────────────────────────────────────
 
-function RegisterForm({ locations, onSubmit, onCancel }) {
+function RegisterForm({ locations, studiosUnread, onSubmit, onCancel }) {
   const [name, setName] = useState('')
   const [locationId, setLocationId] = useState(locations[0]?.id || '')
   const [hardwareId, setHardwareId] = useState('')
@@ -281,93 +210,54 @@ function RegisterForm({ locations, onSubmit, onCancel }) {
         tailscale_hostname: tailscaleHostname.trim(),
       })
     } catch (e2) {
-      setErr(e2.message)
+      setErr(changeProblem(e2, LOST_TOKEN))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <form
-      onSubmit={submit}
-      className="mb-4 space-y-3 rounded-lg border border-un1t-border bg-un1t-surface p-4"
+    <Modal
+      open
+      onClose={onCancel}
+      title="Register a bridge"
+      dismissable={!busy}
+      dismissOnBackdrop={false}
+      footer={(
+        <>
+          <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>Cancel</Button>
+          <Button type="submit" form="bridge-form" loading={busy} disabled={!name.trim() || !locationId || !hardwareId.trim()}>Register bridge</Button>
+        </>
+      )}
     >
-      <div>
-        <label className="block text-xs font-medium text-un1t-subtle">Bridge name</label>
-        <input
-          type="text"
-          required
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Stillorgan studio bridge"
-          className="mt-1 w-full rounded-md border border-un1t-border bg-un1t-bg px-2.5 py-1.5 text-sm"
-        />
-      </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div>
-          <label className="block text-xs font-medium text-un1t-subtle">Location</label>
-          <select
-            required
-            value={locationId}
-            onChange={(e) => setLocationId(e.target.value)}
-            className="mt-1 w-full rounded-md border border-un1t-border bg-un1t-bg px-2.5 py-1.5 text-sm"
-          >
-            <option value="" disabled>Select a studio…</option>
-            {locations.map((l) => (
-              <option key={l.id} value={l.id}>{l.name}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-un1t-subtle">Hardware ID</label>
-          <input
-            type="text"
-            required
-            value={hardwareId}
-            onChange={(e) => setHardwareId(e.target.value)}
-            placeholder="stillorgan-pi-01"
-            className="mt-1 w-full rounded-md border border-un1t-border bg-un1t-bg px-2.5 py-1.5 font-mono text-sm"
-          />
-        </div>
-      </div>
-      <div>
-        <label className="block text-xs font-medium text-un1t-subtle">
-          Tailscale hostname <span className="font-normal text-un1t-muted">(optional)</span>
-        </label>
-        <input
-          type="text"
-          value={tailscaleHostname}
-          onChange={(e) => setTailscaleHostname(e.target.value)}
-          placeholder="stillorgan-bridge"
-          className="mt-1 w-full rounded-md border border-un1t-border bg-un1t-bg px-2.5 py-1.5 font-mono text-sm"
-        />
-      </div>
-      <p className="text-xs text-un1t-muted">
-        The hardware ID is a unique label for the physical Pi — anything
-        memorable works (e.g. the studio name plus a number). The Tailscale
-        hostname is the device name from <span className="font-mono">fleet.yaml</span> in
-        un1t-pi, and is what lets fleet alerting tell &ldquo;the Pi is off&rdquo;
-        apart from &ldquo;the Pi is on but the bridge is dead&rdquo;. Leave it
-        blank if this bridge isn&rsquo;t on the tailnet.
-      </p>
-      {err && <p className="text-xs text-red-600">{err}</p>}
-      <div className="flex items-center gap-2">
-        <button
-          type="submit"
-          disabled={busy || !name.trim() || !locationId || !hardwareId.trim()}
-          className="inline-flex items-center rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+      <form id="bridge-form" onSubmit={submit} className="space-y-4">
+        {err && <NoteStrip>{err}</NoteStrip>}
+        {studiosUnread && <NoteStrip tone="apricot">The list of studios could not be loaded. Reload the page before registering a bridge.</NoteStrip>}
+        <Field id="bridge-name" label="Bridge name">
+          {(p) => <input {...p} type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Stillorgan studio bridge" className={FULL} />}
+        </Field>
+        <Field id="bridge-studio" label="Location">
+          {(p) => (
+            <select {...p} required value={locationId} onChange={(e) => setLocationId(e.target.value)} className={FULL}>
+              <option value="" disabled>Select a studio…</option>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>{l.name}</option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field id="bridge-hardware" label="Hardware ID" hint="A label for the physical Pi that no other bridge has. Anything memorable works, such as the studio name plus a number.">
+          {(p) => <input {...p} type="text" required value={hardwareId} onChange={(e) => setHardwareId(e.target.value)} placeholder="stillorgan-pi-01" className={FULL} />}
+        </Field>
+        <Field
+          id="bridge-tailscale"
+          label="Tailscale hostname (optional)"
+          hint="The device name from fleet.yaml in un1t-pi. It lets fleet alerting tell “the Pi is off” apart from “the Pi is on but the bridge is dead”. Leave it blank if this bridge isn’t on the tailnet."
         >
-          {busy ? 'Registering…' : 'Register bridge'}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-xs font-medium text-un1t-subtle hover:text-un1t-text"
-        >
-          Cancel
-        </button>
-      </div>
-    </form>
+          {(p) => <input {...p} type="text" value={tailscaleHostname} onChange={(e) => setTailscaleHostname(e.target.value)} placeholder="stillorgan-bridge" className={FULL} />}
+        </Field>
+      </form>
+    </Modal>
   )
 }
 

@@ -5,10 +5,13 @@
 // For the custom editors (quiet hours, template pickers, trial finisher);
 // the plain fields use AgentField. Moved out of CustomerAgentClient
 // (MIASETTINGS.2c) unchanged.
-export default function FieldLabel({ tag, children }) {
+import { FIELD_LABEL } from './look'
+
+// `htmlFor` ties the label to its control.
+export default function FieldLabel({ tag, htmlFor, children }) {
   return (
-    <div className="flex items-center justify-between gap-2 mb-1">
-      <label className="block text-sm font-medium text-un1t-text">{children}</label>
+    <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2">
+      <label htmlFor={htmlFor} className={FIELD_LABEL}>{children}</label>
       {tag}
     </div>
   )

@@ -9,21 +9,19 @@
 //   source   fieldSource(paths, { overridden, org }): 'studio' | 'org' | 'default'
 //   orgHas   orgSetsAny(paths, org): the organisation sets one of the paths
 
-import { Button } from '@/components/ui'
+import { Button, Tag } from '@/components/ui'
 import { sourceTagLabel } from '@/lib/agent/settings-overrides'
 
 export default function SourceTag({ source, canEdit = false, orgHas = false, onRevert }) {
   if (source === 'studio') {
     if (!canEdit) return null
     return (
-      <Button variant="ghost" size="sm" className="h-6 px-2 text-xs underline" onClick={onRevert}>
+      <Button variant="ghost" size="sm" className="px-2 underline max-md:min-h-[44px] md:h-7" onClick={onRevert}>
         {orgHas ? 'Use organisation default' : 'Use default'}
       </Button>
     )
   }
   return (
-    <span className="text-[11px] rounded-full border border-un1t-border px-2 py-0.5 text-un1t-muted whitespace-nowrap">
-      {sourceTagLabel(source)}
-    </span>
+    <Tag className="font-medium">{sourceTagLabel(source)}</Tag>
   )
 }

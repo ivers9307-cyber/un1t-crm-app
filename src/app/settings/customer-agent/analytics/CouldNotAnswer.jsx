@@ -12,6 +12,10 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import NoteStrip from '@/components/NoteStrip'
+import { Button, Tag } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import { HEADING, ROWS, SMALL } from '@/components/admin/parts'
 
 const TITLE_MAX = 200
 
@@ -57,54 +61,51 @@ export default function CouldNotAnswer({ list, categories }) {
   return (
     <>
       {kinds.length > 0 && (
-        <section className="mb-8">
-          <h3 className="text-sm font-semibold text-un1t-text mb-2">Handoffs by kind</h3>
+        <section>
+          <h2 className={`mb-3 ${HEADING}`}>Handoffs by kind</h2>
           <ul className="flex flex-wrap gap-2">
             {kinds.map((k) => (
-              <li key={k.category} className="text-xs rounded-full px-2.5 py-1 bg-slate-500/10 text-slate-700">
-                {k.label} <span className="font-semibold">{k.count}</span>
-              </li>
+              <li key={k.category}><Tag>{k.label} <span className="font-semibold">{k.count}</span></Tag></li>
             ))}
           </ul>
-          <p className="text-xs text-un1t-subtle mt-2">Counted from the day this was switched on; earlier handoffs have no kind.</p>
+          <p className="mt-2 text-sm text-un1t-subtle">Counted from the day this was switched on; earlier handoffs have no kind.</p>
         </section>
       )}
 
       {list && (
-        <section className="mb-8">
-          <h3 className="text-sm font-semibold text-un1t-text mb-2">
+        <section>
+          <h2 className={`mb-3 ${HEADING}`}>
             What Mia could not answer{' '}
-            <span className="text-un1t-muted font-normal">
+            <span className="block text-sm font-normal text-un1t-subtle">
               last {list.days} days, {list.count} {list.count === 1 ? 'question' : 'questions'}
             </span>
-          </h3>
-          {error && <p className="text-sm text-red-600 mb-2" role="alert">{error}</p>}
+          </h2>
+          {error && <NoteStrip className="mb-3">{error}</NoteStrip>}
           {list.items.length === 0 ? (
-            <p className="text-sm text-un1t-muted">
+            <p className="text-sm text-un1t-subtle">
               Nothing in the last {list.days} days. A question Mia hands to the team because the answer is not in her Knowledge is listed here.
             </p>
           ) : (
             <>
-              <ul className="space-y-1.5">
+              <ul className={ROWS}>
                 {list.items.map((item, i) => (
-                  <li key={i} className="text-sm text-un1t-text flex items-start gap-2">
-                    <span className="flex-1">
-                      {item.reason}
-                      <Link href={threadHref(item)} className="text-xs text-un1t-subtle ml-2 hover:text-un1t-text">
-                        {new Date(item.created_at).toLocaleDateString('en-IE', { month: 'short', day: 'numeric' })} ↗
+                  <li key={i} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-sm">
+                    <span className="min-w-0 flex-[1_1_260px] break-words text-un1t-text">{item.reason}</span>
+                    <span className="flex items-center gap-4">
+                      <Link href={threadHref(item)} className={`inline-flex min-h-[44px] items-center md:min-h-0 ${TEXT_LINK}`}>
+                        Open, {new Date(item.created_at).toLocaleDateString('en-IE', { month: 'short', day: 'numeric' })}
                       </Link>
+                      <Button type="button" variant="secondary" size="sm" className={SMALL} onClick={() => writeNote(item, i)} disabled={busy != null}>
+                        {busy === i ? 'Opening…' : 'Write a note'}
+                      </Button>
                     </span>
-                    <button type="button" onClick={() => writeNote(item, i)} disabled={busy != null}
-                      className="shrink-0 text-xs border border-un1t-border rounded-md px-2 py-1 text-un1t-text hover:bg-un1t-bg disabled:opacity-50">
-                      {busy === i ? 'Opening…' : 'Write a note'}
-                    </button>
                   </li>
                 ))}
               </ul>
               {list.count > list.items.length && (
-                <p className="text-xs text-un1t-subtle mt-2">Showing the newest {list.items.length} of {list.count}.</p>
+                <p className="mt-2 text-sm text-un1t-subtle">Showing the newest {list.items.length} of {list.count}.</p>
               )}
-              <p className="text-xs text-un1t-subtle mt-2">
+              <p className="mt-2 max-w-prose text-sm text-un1t-subtle">
                 Write a note makes a Knowledge entry that is switched off, with the line as its title. Write the answer, check the title names nobody, then switch it on.
               </p>
             </>

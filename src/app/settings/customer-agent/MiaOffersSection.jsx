@@ -24,14 +24,16 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical } from 'lucide-react'
+import NoteStrip from '@/components/NoteStrip'
+import { Button, Loading, Tag } from '@/components/ui'
+import { ON_CARD } from '@/components/staff-form/parts'
+import { CARD, CARD_TITLE, FULL, HINT, NOT_KNOWN } from './components/look'
 import { MIA_OFFER_BLURB_MAX } from '@/lib/agent/mia-offer-limits'
 
 // Exact titles, in the order Mia offers them.
 export const SUGGESTED_STARTER_TITLES = Object.freeze([
   '1 Class Credit', '5 Class Pack', '10 Class Pack', 'The Monthly Foundation Membership',
 ])
-
-const PRIVATE_CHIP = 'bg-amber-500/10 text-amber-700'
 
 function euro(cents) {
   const n = Number(cents)
@@ -42,7 +44,7 @@ function euro(cents) {
 const priceLine = (o) => `${euro(o.price_cents)}${o.interval ? ` a ${o.interval}` : ''}`
 
 function PrivateChip() {
-  return <span className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-medium ${PRIVATE_CHIP}`}>Private</span>
+  return <Tag tone="apricot">Private</Tag>
 }
 
 // A draft row: what the editor holds. `inactive` rows came from the server.
@@ -60,27 +62,20 @@ function OfferRow({ row, canEdit, onBlurb, onRemove }) {
   const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : 1 }
   return (
     <li ref={setNodeRef} style={style} data-testid="offer-row"
-      className="bg-un1t-surface border border-un1t-border rounded-lg p-3">
-      <div className="flex items-center gap-2">
+      className="rounded-lg border border-un1t-border bg-un1t-bg p-3">
+      <div className="flex flex-wrap items-center gap-2">
         {canEdit && (
           <button type="button" {...attributes} {...listeners} aria-label={`Drag ${row.title}`} title="Drag to reorder"
-            className="cursor-grab active:cursor-grabbing text-un1t-muted hover:text-un1t-text touch-none">
-            <GripVertical size={16} />
+            className="-ml-2 grid h-11 w-9 cursor-grab touch-none place-items-center rounded-lg text-un1t-subtle hover:text-un1t-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent active:cursor-grabbing">
+            <GripVertical size={18} aria-hidden="true" />
           </button>
         )}
-        <span data-testid="offer-title" className="text-sm font-medium text-un1t-text">{row.title}</span>
+        <span data-testid="offer-title" className="text-sm font-semibold text-un1t-text">{row.title}</span>
+        <span className={HINT}>{priceLine(row)}</span>
         {row.private && <PrivateChip />}
-        <span className="text-xs text-un1t-muted">{priceLine(row)}</span>
-        {row.inactive && (
-          <span className="rounded px-1.5 py-0.5 text-[11px] font-medium bg-red-500/10 text-red-600">
-            Inactive, Mia will not offer it
-          </span>
-        )}
+        {row.inactive && <Tag tone="rose">Inactive, Mia will not offer it</Tag>}
         {canEdit && (
-          <button type="button" onClick={onRemove} aria-label={`Remove ${row.title}`}
-            className="ml-auto text-xs text-un1t-muted hover:text-red-600">
-            Remove
-          </button>
+          <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove ${row.title}`} className="ml-auto max-md:h-11">Remove</Button>
         )}
       </div>
       <div className="mt-2">
@@ -89,11 +84,11 @@ function OfferRow({ row, canEdit, onBlurb, onRemove }) {
             <input aria-label={`Blurb for ${row.title}`} maxLength={MIA_OFFER_BLURB_MAX} value={row.blurb}
               onChange={(e) => onBlurb(e.target.value)}
               placeholder="One line Mia can use to pitch it (optional)"
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text" />
-            <p className="text-xs text-un1t-muted mt-1 text-right">{row.blurb.length}/{MIA_OFFER_BLURB_MAX}</p>
+              className={FULL} />
+            <p className={`mt-1 text-right ${HINT}`}>{row.blurb.length}/{MIA_OFFER_BLURB_MAX}</p>
           </>
         ) : (
-          row.blurb && <p className="text-sm text-un1t-subtle">{row.blurb}</p>
+          row.blurb && <p className={HINT}>{row.blurb}</p>
         )}
       </div>
     </li>
@@ -175,30 +170,30 @@ export default function MiaOffersSection({ locationId, canEdit = false }) {
         setError(json?.error || 'Could not save. Nothing was changed.')
       }
     } catch {
-      setError('Could not save. Check your connection and try again.')
+      setError(NOT_KNOWN)
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <section className="border border-un1t-border rounded-lg p-5 mt-6" data-testid="mia-offers-section">
-      <h2 className="text-base font-semibold text-un1t-text mb-1">What Mia can sell</h2>
-      <p className="text-sm text-un1t-muted mb-4">
+    <section className={`mt-5 ${CARD}`} data-testid="mia-offers-section">
+      <h3 className={CARD_TITLE}>What Mia can sell</h3>
+      <p className={`mb-4 mt-1 max-w-prose ${HINT}`}>
         The products Mia can offer a customer who wants to buy, in the order she offers them. Mia sends a
         payment link for the one they pick. Private products are members-only plans: list one only if Mia should offer it.
       </p>
 
-      {loading && <p className="text-sm text-un1t-muted">Loading…</p>}
+      {loading && <Loading />}
       {!loading && loadFailed && (
-        <p role="alert" className="text-sm text-red-600">
+        <NoteStrip>
           Could not load the offer list just now, so nothing is shown and nothing can be changed here until it loads.
-        </p>
+        </NoteStrip>
       )}
 
       {!loading && !loadFailed && (
-        <div className="space-y-4">
-          {rows.length === 0 && <p className="text-sm text-un1t-muted">No offers yet. Mia will not offer to sell anything.</p>}
+        <div className="space-y-5">
+          {rows.length === 0 && <p className={HINT}>No offers yet. Mia will not offer to sell anything.</p>}
 
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={ids} strategy={verticalListSortingStrategy}>
@@ -212,27 +207,21 @@ export default function MiaOffersSection({ locationId, canEdit = false }) {
           </DndContext>
 
           {canEdit && (
-            <div data-testid="offer-picker" className="space-y-2">
-              <div className="flex items-center gap-3">
-                <h3 className="text-sm font-medium text-un1t-text">Add a product</h3>
-                <button type="button" onClick={addStarter} disabled={starterMatches.length === 0}
-                  className="text-xs underline text-un1t-subtle hover:text-un1t-text disabled:opacity-50 disabled:no-underline">
-                  Suggested starter
-                </button>
+            <div data-testid="offer-picker">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-sm font-semibold text-un1t-text">Add a product</h4>
+                <Button type="button" variant="ghost" size="sm" className="max-md:h-11" onClick={addStarter} disabled={starterMatches.length === 0}>Suggested starter</Button>
               </div>
               {available.length === 0 ? (
-                <p className="text-xs text-un1t-muted">Every active product is already listed.</p>
+                <p className={HINT}>Every active product is already listed.</p>
               ) : (
-                <ul className="space-y-1">
+                <ul className="mt-1 divide-y divide-un1t-border border-y border-un1t-border">
                   {available.map((p) => (
-                    <li key={p.id} className="flex items-center gap-2 text-sm">
-                      <button type="button" onClick={() => add(p)} aria-label={`Add ${p.title}`}
-                        className="rounded border border-un1t-border px-2 py-0.5 text-xs text-un1t-text hover:bg-un1t-border/40">
-                        Add
-                      </button>
+                    <li key={p.id} className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
                       <span className="text-un1t-text">{p.title}</span>
+                      <span className={HINT}>{priceLine(p)}</span>
                       {p.private && <PrivateChip />}
-                      <span className="text-xs text-un1t-muted">{priceLine(p)}</span>
+                      <Button type="button" variant="secondary" size="sm" className={`ml-auto ${ON_CARD}`} onClick={() => add(p)} aria-label={`Add ${p.title}`}>Add</Button>
                     </li>
                   ))}
                 </ul>
@@ -240,17 +229,12 @@ export default function MiaOffersSection({ locationId, canEdit = false }) {
             </div>
           )}
 
-          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-          {hasInactive && canEdit && (
-            <p className="text-xs text-un1t-muted">Remove the inactive offers to save.</p>
-          )}
+          {error && <NoteStrip>{error}</NoteStrip>}
+          {hasInactive && canEdit && <p className={HINT}>Remove the inactive offers to save.</p>}
           {canEdit && (
-            <div>
-              <button type="button" onClick={save} disabled={saving || hasInactive}
-                className="bg-un1t-text text-un1t-bg px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50">
-                {saving ? 'Saving…' : 'Save'}
-              </button>
-              {savedAt && <span className="ml-3 text-sm text-green-600">Saved ✓</span>}
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" onClick={save} loading={saving} disabled={hasInactive}>{saving ? 'Saving…' : 'Save'}</Button>
+              {savedAt && <Tag tone="mint">Saved</Tag>}
             </div>
           )}
         </div>

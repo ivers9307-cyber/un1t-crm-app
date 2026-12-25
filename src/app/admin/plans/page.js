@@ -15,6 +15,9 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
+import { logError } from '@/lib/log'
+import NoteStrip from '@/components/NoteStrip'
+import SettingsPage from '@/components/settings/SettingsPage'
 import PlansAdmin from '@/components/PlansAdmin'
 
 export const dynamic = 'force-dynamic'
@@ -25,10 +28,12 @@ export default async function AdminPlansPage() {
   if (!user || user.profileRole !== 'master') redirect('/')
 
   const db = createServerClient()
-  const { data } = await db
+  const { data, error } = await db
     .from('plans')
     .select('*, versions:plan_versions!plan_id(*)')
     .order('sort', { ascending: true })
+
+  if (error) logError('admin-plans', 'plans read failed', { err: error })
 
   const plans = (data || []).map((p) => ({
     ...p,
@@ -38,17 +43,14 @@ export default async function AdminPlansPage() {
   }))
 
   return (
-    <div className="p-8 max-w-5xl">
-      <h2 className="text-2xl font-bold mb-1">Plans &amp; pricing</h2>
-      <p className="text-sm text-un1t-subtle mb-8 max-w-3xl">
-        Per-location SaaS tiers and add-ons. All prices, allowances and
-        overage rates live here, not in code. A plan&apos;s numbers are never
-        edited in place — create a new version with an effective date, and
-        locations pinned to an older version keep their existing pricing.
-        EUR only. Nothing is enforced or billed yet — assignment ships with
-        the wallets track.
-      </p>
-      <PlansAdmin initial={plans} />
-    </div>
+    <SettingsPage
+      wide
+      title="Plans and pricing"
+      context="What a location can be put on, and what it costs in euro. A price is never edited: make a new version with a start date, and locations on an older version keep the price they have. Nothing here charges anyone yet."
+    >
+      {error
+        ? <NoteStrip>The plans could not be loaded. Reload the page to try again.</NoteStrip>
+        : <PlansAdmin initial={plans} />}
+    </SettingsPage>
   )
 }

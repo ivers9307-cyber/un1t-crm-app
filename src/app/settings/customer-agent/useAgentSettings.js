@@ -21,6 +21,7 @@ import {
 } from './save-payload'
 import { changedPaths, dirtySections as sectionsOf } from './dirty'
 import SourceTag from './components/SourceTag'
+import { NOT_KNOWN } from './components/look'
 
 const SETTINGS_URL = '/api/settings/customer-agent'
 const NO_BRAND = { companyName: '', shortName: '' }
@@ -261,7 +262,7 @@ export function useAgentSettings({ canEdit = false } = {}) {
         setServerFieldErrors(bookingIssuesFromResponse(j.issues))
         setError(j.error || 'Failed to save')
       }
-    } catch { setError('Failed to save') } finally { setSaving(false) }
+    } catch { setError(NOT_KNOWN) } finally { setSaving(false) }
   }
 
   // MIASETTINGS.2a — put back what was last loaded or saved.

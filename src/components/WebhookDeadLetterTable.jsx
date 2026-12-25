@@ -26,16 +26,21 @@
 // sanctioned sanitiser path. This table shows envelopes, never bodies.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { RefreshCw, AlertCircle, Loader2, CheckCircle2, Trash2, RotateCcw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
+import { Button, Loading, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { INPUT, chipClasses } from '@/components/field-classes'
+import { Done, ROWS, SMALL } from '@/components/admin/parts'
+import LoadProblem from '@/components/maintenance/LoadProblem'
+import { changeProblem, readProblem } from '@/components/money/answers'
+import { useAsk } from '@/components/use-ask'
 import { providerLabel, summarizeDeadLetter, discardConfirmText } from '@/lib/dead-letter-summary'
 
-// Light-theme status chips (un1t-* palette — -700 text ramp per the
-// check:guardrails no-low-contrast-chip rule).
-const STATUS_CHIP = {
-  pending: 'bg-amber-500/10 text-amber-700',
-  failed: 'bg-red-500/10 text-red-700',
-  resolved: 'bg-green-500/10 text-green-700',
-  discarded: 'bg-slate-500/10 text-slate-700',
+const STATUS = {
+  pending: { label: 'Waiting', tone: 'apricot' },
+  failed: { label: 'Failed', tone: 'rose' },
+  resolved: { label: 'Resolved', tone: 'mint' },
+  discarded: { label: 'Discarded', tone: 'neutral' },
 }
 
 const TABS = [
@@ -93,7 +98,9 @@ function ago(iso) {
 }
 
 export default function WebhookDeadLetterTable() {
-  const [rows, setRows] = useState([])
+  // null until a read worked: a list that did not load is never "all clear".
+  const [list, setList] = useState(null)
+  const rows = useMemo(() => list || [], [list])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [tab, setTab] = useState('open')
@@ -104,6 +111,7 @@ export default function WebhookDeadLetterTable() {
   // is the one action with three answers (filed / nothing to file / failed),
   // and "nothing to file" is a 200 that must not read as success.
   const [replayNotice, setReplayNotice] = useState(null)
+  const [ask, askDialog] = useAsk()
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -112,9 +120,9 @@ export default function WebhookDeadLetterTable() {
       const res = await fetch('/api/admin/webhook-dead-letter')
       const json = await res.json()
       if (!res.ok || !json.success) throw new Error(json.error || `HTTP ${res.status}`)
-      setRows(json.data || [])
+      setList(json.data || [])
     } catch (e) {
-      setLoadError(e.message || 'Failed to load')
+      setLoadError(readProblem(e, 'the list'))
     } finally {
       setLoading(false)
     }
@@ -151,7 +159,7 @@ export default function WebhookDeadLetterTable() {
       }
       await load()
     } catch (e) {
-      setActionError(`Row ${row.id}: ${e.message || 'action failed'}`)
+      setActionError(`Row ${row.id}: ${changeProblem(e)}`)
     } finally {
       setBusyId(null)
     }
@@ -184,173 +192,101 @@ export default function WebhookDeadLetterTable() {
       if (!res.ok || json.success === false) throw new Error(json.error || `HTTP ${res.status}`)
       await load()
     } catch (e) {
-      setActionError(`Bulk resolve: ${e.message || 'action failed'}`)
+      setActionError(`Resolve all: ${changeProblem(e)}`)
     } finally {
       setBusyId(null)
     }
   }
 
+  async function askBulk() {
+    if (await ask({
+      title: `Mark all ${bulkOpenCount} from ${providerLabel(provider)} as resolved?`,
+      body: 'Do this once the one cause behind them is fixed. Anything still broken will come back.',
+      confirmLabel: 'Mark all resolved',
+    })) bulkResolve()
+  }
+
+  async function askDiscard(row) {
+    if (await ask({ title: 'Discard this?', body: discardConfirmText(row.provider), confirmLabel: 'Discard it', danger: true })) {
+      act(row, 'resolve', { status: 'discarded' })
+    }
+  }
+
   return (
-    <div>
-      {/* Filter bar */}
-      <div className="flex flex-wrap items-center gap-2 mb-4">
-        <div className="flex rounded-lg border border-un1t-border overflow-hidden">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setTab(t.key)}
-              className={`px-3 py-1.5 text-xs font-medium ${
-                tab === t.key ? 'bg-un1t-border/40 text-un1t-text' : 'bg-un1t-surface text-un1t-subtle hover:text-un1t-text'
-              }`}
-            >
-              {t.label}{t.key === 'open' && openCount > 0 ? ` (${openCount})` : ''}
-            </button>
-          ))}
-        </div>
-        <select
-          value={provider}
-          onChange={(e) => setProvider(e.target.value)}
-          className="text-xs border border-un1t-border rounded-lg px-2 py-1.5 bg-un1t-surface text-un1t-text"
-        >
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        {TABS.map((t) => (
+          <button key={t.key} type="button" aria-pressed={tab === t.key} onClick={() => setTab(t.key)} className={chipClasses(tab === t.key)}>
+            {t.label}{t.key === 'open' && openCount > 0 ? ` (${openCount})` : ''}
+          </button>
+        ))}
+        <select aria-label="Source" value={provider} onChange={(e) => setProvider(e.target.value)} className={`${INPUT} max-md:w-full`}>
           <option value="">All sources</option>
           {providers.map((p) => (
             <option key={p} value={p}>{providerLabel(p)}</option>
           ))}
         </select>
-        {bulkOpenCount > 0 ? (
-          <button
-            type="button"
-            disabled={busyId === 'bulk'}
-            onClick={() => {
-              if (confirm(
-                `Mark all ${bulkOpenCount} open ${providerLabel(provider)} rows as resolved? `
-                + 'Use this after fixing the one underlying cause — it acknowledges every row '
-                + 'for this source, so anything still genuinely broken will simply come back.'
-              )) bulkResolve()
-            }}
-            className="flex items-center gap-1 text-xs font-medium text-green-700 border border-un1t-border rounded-lg px-2.5 py-1.5 hover:bg-green-500/10 disabled:opacity-50"
-          >
-            {busyId === 'bulk'
-              ? <Loader2 size={13} className="animate-spin" />
-              : <CheckCircle2 size={13} />} Resolve all {bulkOpenCount}
-          </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={load}
-          className="ml-auto flex items-center gap-1.5 text-xs text-un1t-subtle hover:text-un1t-text px-2 py-1.5"
-        >
-          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh
-        </button>
+        {bulkOpenCount > 0 && (
+          <Button type="button" variant="secondary" size="sm" className={SMALL} loading={busyId === 'bulk'} onClick={askBulk}>Resolve all {bulkOpenCount}</Button>
+        )}
+        <Button type="button" variant="ghost" size="sm" icon={RefreshCw} loading={loading && list !== null} onClick={load} className={`ml-auto ${SMALL}`}>Refresh</Button>
       </div>
 
-      {actionError ? (
-        <div className="flex items-center gap-2 text-sm text-red-700 bg-red-500/10 rounded-lg px-3 py-2 mb-3">
-          <AlertCircle size={14} className="shrink-0" /> {actionError}
-        </div>
-      ) : null}
-      {replayNotice ? (
-        <div className={`flex items-center gap-2 text-sm rounded-lg px-3 py-2 mb-3 ${
-          replayNotice.tone === 'ok' ? 'text-green-700 bg-green-500/10'
-            : replayNotice.tone === 'warn' ? 'text-amber-700 bg-amber-500/10'
-              : 'text-red-700 bg-red-500/10'
-        }`}>
-          {replayNotice.tone === 'ok' ? <CheckCircle2 size={14} className="shrink-0" /> : <AlertCircle size={14} className="shrink-0" />}
-          {replayNotice.text}
-        </div>
-      ) : null}
+      {actionError && <NoteStrip>{actionError}</NoteStrip>}
+      {replayNotice && (replayNotice.tone === 'ok'
+        ? <Done>{replayNotice.text}</Done>
+        : <NoteStrip tone={replayNotice.tone === 'warn' ? 'apricot' : 'rose'}>{replayNotice.text}</NoteStrip>)}
+      {loadError && <LoadProblem what={list ? 'The list could not be refreshed, so it may be out of date.' : 'The list could not be loaded.'} detail={loadError} onRetry={load} />}
 
-      {/* List */}
-      <div className="rounded-lg border border-un1t-border overflow-hidden">
-        {loading && rows.length === 0 ? (
-          <div className="p-8 text-center text-sm text-un1t-subtle">
-            <Loader2 size={16} className="animate-spin inline mr-2" /> Loading…
-          </div>
-        ) : loadError ? (
-          <div className="p-8 text-center text-sm text-red-700">{loadError}</div>
-        ) : visible.length === 0 ? (
-          <div className="p-8 text-center text-sm text-un1t-subtle">
-            {tab === 'open' ? 'Nothing needs attention — the dead-letter queue is clear.' : 'No rows.'}
-          </div>
-        ) : (
-          visible.map((row) => {
+      {list === null ? (loading && <Loading inline size="sm" label="Loading…" className="text-un1t-subtle" />) : visible.length === 0 ? (
+        <p className="border-y border-un1t-border py-4 text-sm text-un1t-subtle">{tab === 'open' ? 'Nothing needs attention.' : 'Nothing here.'}</p>
+      ) : (
+        <ul className={ROWS}>
+          {visible.map((row) => {
             const summary = summarizeDeadLetter(row)
             const busy = busyId === row.id
+            const status = STATUS[row.status] || { label: row.status, tone: 'neutral' }
             return (
-              <div key={row.id} className="px-4 py-3 border-b border-un1t-border last:border-b-0 bg-un1t-surface">
-                <div className="flex items-start gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-medium text-un1t-text">{providerLabel(row.provider)}</span>
-                      <span className={`text-[11px] font-medium px-2 py-0.5 rounded ${STATUS_CHIP[row.status] || STATUS_CHIP.discarded}`}>
-                        {row.status}
-                      </span>
-                      <span className="text-xs text-un1t-muted">#{row.id}</span>
-                    </div>
-                    {summary ? (
-                      <div className="text-xs text-un1t-subtle mt-1 break-words">{summary}</div>
-                    ) : null}
-                    {row.error ? (
-                      <div className="text-xs text-un1t-muted mt-1 break-words">{String(row.error).slice(0, 300)}</div>
-                    ) : null}
+              <li key={row.id} className="flex flex-wrap items-start gap-x-8 gap-y-3 py-4">
+                <div className="min-w-0 flex-[1_1_320px] space-y-1 text-sm">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-un1t-text">{providerLabel(row.provider)}</span>
+                    <Tag tone={status.tone}>{status.label}</Tag>
                   </div>
-                  <div className="shrink-0 text-right">
-                    <div className="text-xs text-un1t-subtle">{ago(row.received_at)}</div>
-                    <div className="text-[11px] text-un1t-muted mt-0.5">
-                      {row.attempts} attempt{row.attempts === 1 ? '' : 's'}
-                    </div>
-                  </div>
+                  {summary ? <p className="break-words text-un1t-text">{summary}</p> : null}
+                  {row.error ? <p className="break-words text-un1t-subtle">{String(row.error).slice(0, 300)}</p> : null}
+                  <p className="text-un1t-subtle">Row {row.id}, {ago(row.received_at)}, {row.attempts} attempt{row.attempts === 1 ? '' : 's'}</p>
+                  {actionable(row) && !row.replayable && <p className="text-un1t-subtle">This one cannot be replayed. Sort it out by hand, then mark it resolved.</p>}
                 </div>
-                {actionable(row) ? (
-                  <div className="flex items-center gap-2 mt-2">
-                    {row.replayable ? (
-                      <button
+                {actionable(row) && (
+                  <div className="flex flex-wrap gap-2">
+                    {row.replayable && (
+                      <Button
                         type="button"
+                        variant="secondary"
+                        size="sm"
+                        className={SMALL}
                         disabled={busy}
                         onClick={() => act(row, 'replay')}
                         title={row.provider === 'postmark_inbound'
-                          ? 'Re-runs the inbound email pipeline on the stored message. Fix the cause first (e.g. add the missing mailbox); a replay that files nothing leaves the row open. A replayed message is filed as if it had just arrived, so staff get the new-mail push even for days-old mail.'
-                          : 'Re-runs the provider\'s idempotent re-driver on the stored payload.'}
-                        className="flex items-center gap-1 text-xs font-medium text-un1t-text border border-un1t-border rounded-lg px-2.5 py-1 hover:bg-un1t-border/30 disabled:opacity-50"
+                          ? 'Runs the stored email again. Fix the cause first, such as a missing mailbox. It is filed as if it had just arrived, so staff get the new mail alert even for old mail.'
+                          : 'Runs the stored event again.'}
                       >
-                        <RotateCcw size={12} /> Replay
-                      </button>
-                    ) : (
-                      <span className="text-[11px] text-un1t-muted">Not replayable — handle by hand, then resolve.</span>
+                        Replay
+                      </Button>
                     )}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => act(row, 'resolve', { status: 'resolved' })}
-                      className="flex items-center gap-1 text-xs font-medium text-green-700 border border-un1t-border rounded-lg px-2.5 py-1 hover:bg-green-500/10 disabled:opacity-50"
-                    >
-                      <CheckCircle2 size={12} /> Mark resolved
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        if (confirm(discardConfirmText(row.provider))) {
-                          act(row, 'resolve', { status: 'discarded' })
-                        }
-                      }}
-                      className="flex items-center gap-1 text-xs font-medium text-un1t-subtle border border-un1t-border rounded-lg px-2.5 py-1 hover:bg-un1t-border/30 disabled:opacity-50"
-                    >
-                      <Trash2 size={12} /> Discard
-                    </button>
-                    {busy ? <Loader2 size={13} className="animate-spin text-un1t-muted" /> : null}
+                    <Button type="button" variant="secondary" size="sm" className={SMALL} disabled={busy} onClick={() => act(row, 'resolve', { status: 'resolved' })}>Mark resolved</Button>
+                    <Button type="button" variant="ghost" size="sm" className={SMALL} disabled={busy} onClick={() => askDiscard(row)}>Discard</Button>
                   </div>
-                ) : null}
-              </div>
+                )}
+              </li>
             )
-          })
-        )}
-      </div>
+          })}
+        </ul>
+      )}
 
-      <p className="text-xs text-un1t-muted mt-3">
-        Newest 200 rows. Payloads are summarised — addresses, subjects and event names only; message bodies are never shown here.
-      </p>
+      <p className="text-sm text-un1t-subtle">The newest 200. Only addresses, subjects and event names are shown, never the message itself.</p>
+      {askDialog}
     </div>
   )
 }

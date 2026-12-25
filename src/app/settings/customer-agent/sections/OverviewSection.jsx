@@ -6,8 +6,10 @@
 
 import StatusSwitch from '../components/StatusSwitch'
 import FieldLabel from '../components/FieldLabel'
+import { INPUT } from '@/components/field-classes'
+import { SwitchRow } from '@/components/staff-form/parts'
 import { flagsFor } from '../status'
-import { CARD } from './field-renderer'
+import { CARD, CARD_TITLE, HINT, PLAIN_SET, QUIET_BUTTON } from '../components/look'
 import { SECTIONS } from '../sections'
 import { overrideCountsBySection } from '../overview-counts'
 
@@ -22,15 +24,15 @@ export default function OverviewSection({ agent, canEdit, onOpenSection }) {
     <>
     {org != null && (
       <section className={`mb-4 ${CARD}`}>
-        <h3 className="text-sm font-semibold text-un1t-text mb-2">What this studio has changed</h3>
+        <h3 className={`mb-1 ${CARD_TITLE}`}>What this studio has changed</h3>
         {changed.length === 0 ? (
-          <p className="text-sm text-un1t-muted">This studio uses the organisation&apos;s settings for everything.</p>
+          <p className={HINT}>This studio uses the organisation&apos;s settings for everything.</p>
         ) : (
-          <ul className="space-y-1">
+          <ul>
             {changed.map((s) => (
               <li key={s.key}>
                 <button type="button" onClick={() => onOpenSection?.(s.key)}
-                  className="text-sm text-un1t-accent underline">
+                  className={QUIET_BUTTON}>
                   {`${s.label}: ${counts[s.key]} ${counts[s.key] === 1 ? 'setting' : 'settings'}`}
                 </button>
               </li>
@@ -39,10 +41,10 @@ export default function OverviewSection({ agent, canEdit, onOpenSection }) {
         )}
       </section>
     )}
-    <fieldset disabled={!canEdit} className="m-0 min-w-0 border-0 p-0">
+    <fieldset disabled={!canEdit} className={PLAIN_SET}>
       <section className={`space-y-5 ${CARD}`}>
         {/* MIAORG.1 Task 3 — what the source tags mean (staff copy). */}
-        <p className="text-xs text-un1t-muted">
+        <p className={`max-w-prose ${HINT}`}>
           A field tagged Organisation default or Default follows your organisation&apos;s setting, or the
           built-in default, until you change it here. Changing it sets it for this studio only.
           Use organisation default puts it back.
@@ -55,24 +57,22 @@ export default function OverviewSection({ agent, canEdit, onOpenSection }) {
 
         <div>
           <FieldLabel tag={sourceTag(['quiet_hours'])}>Quiet hours (optional)</FieldLabel>
-          <div className="flex items-center gap-2 text-sm">
-            <input type="time" className="bg-un1t-bg border border-un1t-border rounded-md px-2 py-1 text-un1t-text"
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <input type="time" className={INPUT}
               aria-label="Quiet hours start" disabled={noQuietHours}
               value={settings.quiet_hours?.start || ''}
               onChange={e => setQuietHours('start', e.target.value)} />
-            <span className="text-un1t-muted">to</span>
-            <input type="time" className="bg-un1t-bg border border-un1t-border rounded-md px-2 py-1 text-un1t-text"
+            <span className="text-un1t-subtle">to</span>
+            <input type="time" className={INPUT}
               aria-label="Quiet hours end" disabled={noQuietHours}
               value={settings.quiet_hours?.end || ''}
               onChange={e => setQuietHours('end', e.target.value)} />
-            <span className="text-xs text-un1t-muted">{settings.quiet_hours?.tz || location?.timezone || "the studio's timezone"}. The agent stays quiet and a human replies.</span>
+            <span className={HINT}>{settings.quiet_hours?.tz || location?.timezone || "the studio's timezone"}. The agent stays quiet and a human replies.</span>
           </div>
-          {quietHalf && <p className="text-xs text-red-600 mt-1" role="alert">Set both times</p>}
-          <label className="flex items-center gap-2 text-sm text-un1t-text mt-2">
-            <input type="checkbox" className="h-4 w-4" checked={noQuietHours}
-              onChange={e => setNoQuietHours(e.target.checked)} />
-            No quiet hours (ignore the organisation&apos;s)
-          </label>
+          {quietHalf && <p className="mt-1 text-sm text-un1t-danger" role="alert">Set both times</p>}
+          <div className="mt-2">
+            <SwitchRow label="No quiet hours (ignore the organisation's)" checked={noQuietHours} onChange={setNoQuietHours} />
+          </div>
         </div>
       </section>
     </fieldset>

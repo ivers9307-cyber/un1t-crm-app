@@ -9,17 +9,22 @@
 //   count     unsaved changes (dirty.js changedFieldCount)
 //   holds     [{ section, message }]
 //   savedAt   ms epoch of the last good save, or null
+//   onCard    the bar sits inside a grey card, so it takes the card's colour
 //   saveLabel the Save button's text (default "Save")
 
 import { useEffect, useState } from 'react'
+import NoteStrip from '@/components/NoteStrip'
+import { Button, Tag } from '@/components/ui'
+import { TOUCH } from '@/components/staff-form/parts'
 import { SECTIONS } from '../sections'
 
 const SAVED_MS = 4000
+const FIX_LINK = 'text-left font-medium underline underline-offset-4 max-md:min-h-[44px]'
 const LABELS = Object.fromEntries(SECTIONS.map((s) => [s.key, s.label]))
 
 export default function SaveBar({
   count, holds = [], saving = false, savedAt = null, error = null,
-  onSave, onDiscard, onGoTo, saveLabel = 'Save', errorLink = null,
+  onSave, onDiscard, onGoTo, saveLabel = 'Save', errorLink = null, onCard = false,
 }) {
   const [showSaved, setShowSaved] = useState(false)
   useEffect(() => {
@@ -34,43 +39,44 @@ export default function SaveBar({
   const idle = count === 0 && !showSaved
   return (
     <div role="region" aria-label="Save settings"
-      className="sticky bottom-0 mt-6 border border-un1t-border bg-un1t-surface rounded-lg px-4 py-3 shadow-sm">
-      {error && <div className="text-sm text-red-600 mb-2" role="alert">{error}</div>}
-      {error && errorLink && (
-        <button type="button" onClick={() => onGoTo?.(errorLink.section)}
-          className="text-sm text-amber-700 underline text-left mb-2">
-          {`${errorLink.message} in ${LABELS[errorLink.section] || errorLink.section}`}
-        </button>
+      className={`sticky bottom-0 z-10 mt-6 space-y-3 border-t border-un1t-border py-3 ${onCard ? 'bg-un1t-surface' : 'bg-un1t-bg'}`}>
+      {error && (
+        <NoteStrip>
+          <p>{error}</p>
+          {errorLink && (
+            <button type="button" onClick={() => onGoTo?.(errorLink.section)} className={FIX_LINK}>
+              {`${errorLink.message} in ${LABELS[errorLink.section] || errorLink.section}`}
+            </button>
+          )}
+        </NoteStrip>
       )}
       {holds.length > 0 && (
-        <ul className="mb-2 space-y-1">
-          {holds.map((h) => (
-            <li key={`${h.section}:${h.message}`}>
-              <button type="button" onClick={() => onGoTo?.(h.section)}
-                className="text-sm text-amber-700 underline text-left">
-                {`${h.message} in ${LABELS[h.section] || h.section}`}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <NoteStrip tone="apricot">
+          <p>Fix this before you save:</p>
+          <ul>
+            {holds.map((h) => (
+              <li key={`${h.section}:${h.message}`}>
+                <button type="button" onClick={() => onGoTo?.(h.section)} className={FIX_LINK}>
+                  {`${h.message} in ${LABELS[h.section] || h.section}`}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </NoteStrip>
       )}
       <div className="flex flex-wrap items-center gap-3">
         {count > 0 && (
-          <span className="text-sm text-un1t-text">{count === 1 ? '1 unsaved change' : `${count} unsaved changes`}</span>
+          <span className="text-sm font-medium text-un1t-text">{count === 1 ? '1 unsaved change' : `${count} unsaved changes`}</span>
         )}
-        {idle && <span className="text-sm text-un1t-muted">No unsaved changes</span>}
-        {count === 0 && showSaved && <span className="text-sm text-green-700">Saved</span>}
+        {idle && <span className="text-sm text-un1t-subtle">No unsaved changes</span>}
+        {count === 0 && showSaved && <Tag tone="mint">Saved</Tag>}
         <span className="flex-1" />
         {count > 0 && (
-          <button type="button" onClick={onDiscard} disabled={saving}
-            className="px-3 py-2 rounded-md text-sm text-un1t-muted hover:text-un1t-text disabled:opacity-50">
-            Discard
-          </button>
+          <Button variant="secondary" className={TOUCH} onClick={onDiscard} disabled={saving}>Discard</Button>
         )}
-        <button type="button" onClick={onSave} disabled={saving || holds.length > 0}
-          className="bg-un1t-text text-un1t-bg px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50">
+        <Button className={TOUCH} onClick={onSave} loading={saving} disabled={holds.length > 0}>
           {saving ? 'Saving…' : saveLabel}
-        </button>
+        </Button>
       </div>
     </div>
   )
