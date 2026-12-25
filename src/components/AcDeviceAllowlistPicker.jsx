@@ -9,6 +9,8 @@
 // `inheritLabel` names the inherit option for the surface.
 
 import { useState } from 'react'
+import { Button, Tag } from '@/components/ui'
+import { PickerBox, PickerNote, PickerOption, TOUCH } from './staff-form/parts'
 
 export default function AcDeviceAllowlistPicker({ locationId, locationName, value, onChange, inheritLabel = 'Inherit default' }) {
   const [open, setOpen] = useState(false)
@@ -59,62 +61,28 @@ export default function AcDeviceAllowlistPicker({ locationId, locationName, valu
   function setInherit() { onChange(null) }
 
   return (
-    <div className="space-y-1.5">
-      <button
-        type="button"
-        onClick={handleToggle}
-        className="w-full flex items-center justify-between text-left rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm hover:border-un1t-muted"
-      >
-        <div className="min-w-0">
-          <div className="text-xs text-un1t-subtle">Studio Management AC units</div>
-          <div className="truncate">{currentLabel}</div>
-        </div>
-        <span className="text-un1t-subtle text-xs ml-2">{open ? '▴' : '▾'}</span>
-      </button>
-
-      {open && (
-        <div className="rounded-md border border-un1t-border bg-un1t-bg p-2 space-y-1">
-          <div className="flex items-center gap-3 px-2 py-1 text-[11px]">
-            <button type="button" onClick={setInherit} className={inheriting ? 'text-blue-300 font-semibold' : 'text-un1t-subtle hover:text-un1t-text'}>
-              {inheritLabel}
-            </button>
-            <span className="text-un1t-muted">·</span>
-            <button type="button" onClick={selectAll} className="text-blue-300 hover:text-blue-200">All</button>
-            <button type="button" onClick={selectNone} className="text-blue-300 hover:text-blue-200">None</button>
-          </div>
-          <div className="border-t border-un1t-border/50 my-1" />
-          {loading && <div className="text-xs text-un1t-subtle px-2 py-1.5">Loading AC devices from {locationName}…</div>}
-          {error && <div className="text-xs text-red-700 px-2 py-1.5">{error}</div>}
-          {!loading && !error && devices && (
-            <div className="max-h-64 overflow-y-auto">
-              {devices.length === 0 && (
-                <div className="text-xs text-un1t-subtle px-2 py-1.5">
-                  No AC devices configured at this location. Add devices under Settings → Integrations → Climate devices first.
-                </div>
-              )}
-              {devices.map((d) => {
-                const isOn = !inheriting && selectedSet.has(d.id)
-                return (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => toggleDevice(d.id)}
-                    className="w-full text-left text-sm px-2 py-1.5 rounded hover:bg-un1t-border/40 flex items-center gap-2"
-                  >
-                    <span className={`inline-block w-3.5 h-3.5 rounded border flex items-center justify-center text-[10px] ${isOn ? 'bg-blue-500 border-blue-500 text-white' : 'border-un1t-border text-transparent'}`}>
-                      {isOn ? '✓' : ''}
-                    </span>
-                    <span className="truncate">{d.label}</span>
-                    <span className="ml-auto text-[10px] uppercase tracking-wider text-un1t-muted font-mono shrink-0">
-                      {d.provider === 'thinq' ? 'LG ThinQ' : 'Sensibo'}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
+    <PickerBox label="Studio Management AC units" current={currentLabel} open={open} onToggle={handleToggle}>
+      <div className="flex flex-wrap items-center gap-x-1 border-b border-un1t-border pb-1">
+        <Button size="sm" variant="ghost" className={TOUCH} aria-pressed={inheriting} onClick={setInherit}>
+          {inheriting ? '✓ ' : ''}{inheritLabel}
+        </Button>
+        <Button size="sm" variant="ghost" className={TOUCH} onClick={selectAll}>All</Button>
+        <Button size="sm" variant="ghost" className={TOUCH} onClick={selectNone}>None</Button>
+      </div>
+      {loading && <PickerNote>Loading AC devices from {locationName}…</PickerNote>}
+      {error && <PickerNote bad>{error}</PickerNote>}
+      {!loading && !error && devices && (
+        <div className="max-h-64 overflow-y-auto pt-1">
+          {devices.length === 0 && (
+            <PickerNote>No AC devices configured at this location. Add devices under Settings → Integrations → Climate devices first.</PickerNote>
           )}
+          {devices.map((d) => (
+            <PickerOption key={d.id} ticked on={!inheriting && selectedSet.has(d.id)} onClick={() => toggleDevice(d.id)}>
+              {d.label} <Tag className="ml-1">{d.provider === 'thinq' ? 'LG ThinQ' : 'Sensibo'}</Tag>
+            </PickerOption>
+          ))}
         </div>
       )}
-    </div>
+    </PickerBox>
   )
 }

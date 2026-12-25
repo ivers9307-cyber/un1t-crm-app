@@ -14,7 +14,10 @@
 // (user → location → built-in default).
 
 import { useState } from 'react'
-import { Plus, X, Bell } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
+import { Button } from '@/components/ui'
+import { chipClasses, INPUT } from '../field-classes'
+import { ON_CARD } from '../staff-form/parts'
 import { formatLeadTime, LEAD_TIME_MIN_MINUTES, LEAD_TIME_MAX_MINUTES } from '@/lib/notification-config'
 
 const LEAD_PRESETS_MIN = [15, 30, 60, 120, 240, 1440, 2880]
@@ -60,25 +63,18 @@ export default function LeadTimeOverrideRow({ overrides, onChange, category = 't
     setValues(null)
   }
 
+  const heading = 'text-sm font-semibold text-un1t-text green:text-[15px]'
+
   if (!expanded) {
     return (
-      <div className="bg-un1t-bg/40 border border-un1t-border rounded-md p-3 mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Bell size={14} className="text-un1t-subtle" />
-          <div>
-            <div className="text-xs font-semibold text-un1t-text">{labels.title}</div>
-            <div className="text-[11px] text-un1t-subtle">
-              Using location default (1h + 24h before due).
-            </div>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+        <div className="min-w-0">
+          <h4 className={heading}>{labels.title}</h4>
+          <p className="text-sm text-un1t-subtle">Using location default (1h + 24h before due).</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setExpanded(true)}
-          className="text-[11px] text-blue-400 hover:text-blue-300"
-        >
-          Customize for this user
-        </button>
+        <Button size="sm" variant="secondary" className={ON_CARD} aria-label={`Customise for this user: ${labels.title}`} onClick={() => setExpanded(true)}>
+          Customise for this user
+        </Button>
       </div>
     )
   }
@@ -86,83 +82,59 @@ export default function LeadTimeOverrideRow({ overrides, onChange, category = 't
   const presets = LEAD_PRESETS_MIN.filter(p => !(currentValues || []).includes(p))
 
   return (
-    <div className="bg-un1t-bg/40 border border-un1t-border rounded-md p-3 mb-3">
-      <div className="flex items-start justify-between mb-2">
-        <div className="flex items-center gap-2">
-          <Bell size={14} className="text-un1t-subtle" />
-          <div>
-            <div className="text-xs font-semibold text-un1t-text">
-              {labels.title} — user override
-            </div>
-            <div className="text-[11px] text-un1t-subtle">
-              {labels.subtitle}
-            </div>
-          </div>
+    <div className="space-y-3 py-3">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-[1_1_260px]">
+          <h4 className={heading}>{labels.title}, set for this person</h4>
+          <p className="text-sm text-un1t-subtle">{labels.subtitle}</p>
         </div>
         {isOverridden && (
-          <button
-            type="button"
-            onClick={() => { clearOverride(); setExpanded(false) }}
-            className="text-[11px] text-un1t-subtle hover:text-un1t-text"
-          >
+          <Button size="sm" variant="secondary" className={ON_CARD} onClick={() => { clearOverride(); setExpanded(false) }}>
             Reset to default
-          </button>
+          </Button>
         )}
       </div>
 
-      <div className="flex flex-wrap gap-1.5 mb-2 min-h-6">
-        {!isOverridden && (
-          <span className="text-[11px] text-un1t-muted italic">
-            No override set — using location default (1h + 24h).
-          </span>
-        )}
-        {(currentValues || []).map((v, i) => (
-          <span
-            key={`${v}-${i}`}
-            className="inline-flex items-center gap-1 bg-un1t-border/40 border border-un1t-border rounded-full px-2 py-0.5 text-xs text-un1t-text"
-          >
-            {formatLeadTime(v)}
-            <button
-              type="button"
-              onClick={() => remove(i)}
-              className="text-un1t-subtle hover:text-un1t-text"
-              aria-label={`Remove ${formatLeadTime(v)}`}
-            >
-              <X size={10} />
-            </button>
-          </span>
-        ))}
-      </div>
+      {!isOverridden && (
+        <p className="text-sm text-un1t-subtle">None set for this person, so the location default is used (1h + 24h).</p>
+      )}
+      {isOverridden && (
+        <ul className="flex flex-wrap gap-2">
+          {currentValues.map((v, i) => (
+            <li key={`${v}-${i}`} className="inline-flex items-center rounded-full bg-tone-neutral pl-3 text-sm font-semibold text-tone-neutral-ink">
+              {formatLeadTime(v)}
+              <button
+                type="button"
+                onClick={() => remove(i)}
+                className="grid h-11 w-11 place-items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent md:h-8 md:w-8"
+                aria-label={`Remove ${formatLeadTime(v)}`}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
-      <div className="flex items-center gap-2 flex-wrap">
+      <div className="flex flex-wrap items-center gap-2">
         {presets.map(p => (
-          <button
-            key={p}
-            type="button"
-            onClick={() => add(p)}
-            className="text-[11px] text-un1t-subtle hover:text-un1t-text border border-un1t-border rounded px-2 py-0.5 inline-flex items-center gap-1"
-          >
-            <Plus size={10} /> {formatLeadTime(p)}
+          <button key={p} type="button" onClick={() => add(p)} className={chipClasses(false)}>
+            <Plus size={14} aria-hidden="true" /> {formatLeadTime(p)}
           </button>
         ))}
-        <span className="text-[11px] text-un1t-muted">or custom min:</span>
-        <input
-          type="number"
-          min={LEAD_TIME_MIN_MINUTES}
-          max={LEAD_TIME_MAX_MINUTES}
-          value={customMin}
-          onChange={(e) => setCustomMin(e.target.value)}
-          placeholder="45"
-          className="w-16 bg-un1t-bg border border-un1t-border rounded px-2 py-0.5 text-[11px] text-un1t-text"
-        />
-        <button
-          type="button"
-          onClick={addCustom}
-          disabled={!customMin}
-          className="text-[11px] text-un1t-subtle hover:text-un1t-text border border-un1t-border rounded px-2 py-0.5 disabled:opacity-40"
-        >
-          Add
-        </button>
+        <label className="flex items-center gap-2 text-sm text-un1t-subtle">
+          or custom minutes
+          <input
+            type="number"
+            min={LEAD_TIME_MIN_MINUTES}
+            max={LEAD_TIME_MAX_MINUTES}
+            value={customMin}
+            onChange={(e) => setCustomMin(e.target.value)}
+            placeholder="45"
+            className={`${INPUT} w-24`}
+          />
+        </label>
+        <Button size="sm" variant="secondary" className={ON_CARD} disabled={!customMin} onClick={addCustom}>Add</Button>
       </div>
     </div>
   )

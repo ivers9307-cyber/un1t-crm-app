@@ -49,7 +49,7 @@ const TARGET = 'c0000000-0000-0000-0000-000000000003'
 
 // Records which tables were read, so "never read the person" is an
 // assertion rather than an assumption.
-function makeDb({ targetLocationIds = [LOC_THEIRS], locError = null, locationRows = [], locationsError = null } = {}) {
+function makeDb({ targetLocationIds = [LOC_THEIRS], locError = null, locationRows = [], locationsError = null, failing = null } = {}) {
   const touched = []
   const from = (table) => {
     touched.push(table)
@@ -85,7 +85,7 @@ function makeDb({ targetLocationIds = [LOC_THEIRS], locError = null, locationRow
     chain.then = (res) => Promise.resolve(
       table === 'locations'
         ? { data: locationsError ? null : locationRows, error: locationsError }
-        : { data: [] },
+        : table === failing ? { data: null, error: { message: 'timeout' } } : { data: [] },
     ).then(res)
     return chain
   }
@@ -261,5 +261,17 @@ describe('/settings/staff/[id] — STAFFFORMSETTINGS.1: StaffForm gets identity 
     expect(el).toBeTruthy()
     expect(el.props.locations).toEqual([])
     expect(el.props.locationsLoadFailed).toBe(true)
+  })
+
+  // LOOK.7.3: a read that failed is never handed on as "none".
+  it.each([
+    ['location_role_permissions', { roleTemplatesLoadFailed: true, orgAdminLoadFailed: false }],
+    ['organizations', { roleTemplatesLoadFailed: false, orgAdminLoadFailed: true }],
+    ['profile_organizations', { roleTemplatesLoadFailed: false, orgAdminLoadFailed: true }],
+    [null, { roleTemplatesLoadFailed: false, orgAdminLoadFailed: false }],
+  ])('a failed read of %s is flagged', async (failing, flags) => {
+    createServerClient.mockReturnValue(makeDb({ failing }))
+    getCurrentUser.mockResolvedValue(user({ role: 'master', isMaster: true, rolesByLocation: {} }))
+    expect(findElement(await call(), 'StaffForm').props).toMatchObject(flags)
   })
 })

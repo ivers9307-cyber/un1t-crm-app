@@ -47,7 +47,7 @@ const COMP_COLUMNS = [
   'annual_leave_entitlement', 'overtime_rate',
 ]
 
-function makeDb({ peersError = null } = {}) {
+function makeDb({ peersError = null, failing = null } = {}) {
   const calls = []
   const from = (table) => {
     const q = { table, cols: null, inCol: null, inVals: null, is: [], eq: [] }
@@ -59,6 +59,7 @@ function makeDb({ peersError = null } = {}) {
       eq: (col, val) => { q.eq.push([col, val]); return chain }, // MCPAGENT.1 — excludeNonPeople()
       order: () => chain,
       then: (res) => {
+        if (table === failing) return Promise.resolve({ data: null, error: { message: 'timeout' } }).then(res)
         let data = []
         if (table === 'profile_locations') {
           if (peersError) return Promise.resolve({ data: null, error: peersError }).then(res)
@@ -220,5 +221,21 @@ describe('/settings/staff — Device column is organisation-admin only (C141)', 
     getCurrentUser.mockResolvedValue(user({ isMaster: true }))
     const props = listProps(await StaffIndexPage())
     expect(props.showDevices).toBe(true)
+  })
+})
+
+// LOOK.7.3: a failed read is never drawn as "nobody" or as "No app" for all.
+describe('/settings/staff — a read that failed', () => {
+  it('the roster: no list at all', async () => {
+    createServerClient.mockReturnValue(makeDb({ failing: 'profiles' }))
+    getCurrentUser.mockResolvedValue(user({ isMaster: true }))
+    expect(listProps(await StaffIndexPage())).toBeNull()
+  })
+  it('the devices: the list without its Device column', async () => {
+    createServerClient.mockReturnValue(makeDb({ failing: 'device_tokens' }))
+    getCurrentUser.mockResolvedValue(user({ isMaster: true }))
+    const props = listProps(await StaffIndexPage())
+    expect(props.staff.length).toBeGreaterThan(0)
+    expect(props.showDevices).toBe(false)
   })
 })
