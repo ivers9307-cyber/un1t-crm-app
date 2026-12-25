@@ -11,6 +11,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui'
+import { CARD_LINK } from './card-styles'
 import { setActiveLocation, ACTIVE_LOCATION_COOKIE } from '@/lib/active-location'
 
 export const needsStudioSwitch = (item, activeStudioId) =>
@@ -30,7 +31,7 @@ function SwitchLink({ item, href, className, asButton }) {
     setFailed(false)
     window.location.assign(href)
   }
-  const problem = failed && <span role="alert" className="text-xs text-red-700">Could not switch studio.</span>
+  const problem = failed && <span role="alert" className="text-sm font-semibold text-un1t-danger">Could not switch studio.</span>
   if (asButton) {
     return (
       <>
@@ -41,7 +42,7 @@ function SwitchLink({ item, href, className, asButton }) {
   }
   return (
     <>
-      <button type="button" onClick={go} className={className || 'underline text-un1t-subtle'}>
+      <button type="button" onClick={go} className={className || CARD_LINK}>
         {label}
       </button>
       {problem}
@@ -55,5 +56,5 @@ export default function StudioLink({ item, activeStudioId, href, className, asBu
     return <SwitchLink item={item} href={href} className={className} asButton={asButton} />
   }
   if (asButton) return <Button as={Link} href={href} size="sm" variant="primary">{children}</Button>
-  return <Link href={href} className={className}>{children}</Link>
+  return <Link href={href} className={className || CARD_LINK}>{children}</Link>
 }

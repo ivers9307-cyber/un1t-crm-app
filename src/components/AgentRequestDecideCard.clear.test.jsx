@@ -79,11 +79,11 @@ describe('AgentRequestDecideCard chips and bodies', () => {
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ status: 'declined', silent: true, decision_note: null })
   })
 
-  it("a cancellation card's kind chip is red and the MIA chip keeps text-mia", () => {
+  it("a cancellation card's kind chip is red and the Mia chip keeps text-mia", () => {
     const { container } = render(<AgentRequestDecideCard item={cancel} />)
-    const chips = [...container.querySelectorAll('span.uppercase')]
-    expect(chips.some((c) => /text-red-700/.test(c.className))).toBe(true)
-    expect(chips.some((c) => c.textContent.includes('MIA') && /text-mia/.test(c.className))).toBe(true)
+    const chips = [...container.querySelectorAll('span[class*="bg-tone"]')]
+    expect(chips.some((c) => /text-tone-rose-ink/.test(c.className))).toBe(true)
+    expect(chips.some((c) => c.textContent.includes('Mia') && /text-mia/.test(c.className))).toBe(true)
   })
 
   it('Decline and tell them, then Confirm, sends no silent key', async () => {

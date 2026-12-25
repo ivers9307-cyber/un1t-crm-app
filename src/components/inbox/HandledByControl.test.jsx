@@ -13,7 +13,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const mia = () => screen.getByRole('button', { name: /mia/i })
 const you = () => screen.getByRole('button', { name: /you/i })
-const active = (el) => el.className.includes('bg-mia/10') || el.className.includes('bg-un1t-text')
+const active = (el) => el.getAttribute('aria-pressed') === 'true' && (el.className.includes('bg-mia/10') || el.className.includes('bg-un1t-accent'))
 
 describe('HandledByControl reads the shared rule', () => {
   it('a coach-owned, unpaused WhatsApp thread shows You, and Mia sends { active: true }', async () => {

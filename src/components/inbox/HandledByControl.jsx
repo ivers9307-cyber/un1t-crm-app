@@ -20,6 +20,7 @@
 
 import { useState } from 'react'
 import { Sparkles, UserCheck } from 'lucide-react'
+import { TOUCH } from './styles'
 import { handledBy } from '@/lib/inbox-queues'
 
 const FLIP_FAILED = 'Could not change who handles this thread. Try again.'
@@ -74,41 +75,43 @@ export default function HandledByControl({ channel, conversation, onChanged }) {
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-col items-end gap-1 max-md:items-start">
       <div className="flex items-center gap-1.5">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-un1t-muted">
+        <span className="text-sm text-un1t-subtle">
           Handled by
         </span>
-        <div className="inline-flex items-center gap-0.5 rounded-md border border-un1t-border p-0.5">
+        <div className="inline-flex items-center gap-0.5 rounded-lg border border-un1t-border p-0.5">
           <button
             type="button"
             onClick={() => flip(true)}
             disabled={busy}
-            className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
+            aria-pressed={handledByMia}
+            className={`flex min-h-[28px] items-center gap-1 rounded-md px-2.5 text-sm font-semibold transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${TOUCH} ${
               handledByMia ? 'bg-mia/10 text-mia' : 'text-un1t-subtle hover:text-un1t-text'
             }`}
           >
-            <Sparkles size={12} />
+            <Sparkles size={14} aria-hidden="true" />
             Mia
           </button>
           <button
             type="button"
             onClick={() => flip(false)}
             disabled={busy}
-            className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
-              !handledByMia ? 'bg-un1t-text text-un1t-bg' : 'text-un1t-subtle hover:text-un1t-text'
+            aria-pressed={!handledByMia}
+            className={`flex min-h-[28px] items-center gap-1 rounded-md px-2.5 text-sm font-semibold transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${TOUCH} ${
+              !handledByMia ? 'bg-un1t-accent text-white' : 'text-un1t-subtle hover:text-un1t-text'
             }`}
           >
-            <UserCheck size={12} />
+            <UserCheck size={14} aria-hidden="true" />
             You
           </button>
         </div>
       </div>
       {status && (
-        <p data-testid="handled-by-status" className="max-w-[18rem] text-right text-[11px] text-un1t-muted">{status}</p>
+        <p data-testid="handled-by-status" className="max-w-[18rem] md:text-right text-xs text-un1t-subtle">{status}</p>
       )}
       {error && (
-        <p role="alert" className="max-w-[18rem] text-right text-[11px] text-red-700">{error}</p>
+        <p role="alert" className="max-w-[18rem] md:text-right text-xs font-semibold text-un1t-danger">{error}</p>
       )}
     </div>
   )

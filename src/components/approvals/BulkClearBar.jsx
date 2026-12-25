@@ -8,6 +8,7 @@
 
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui'
+import { CARD_INPUT, CARD_NOTE } from './card-styles'
 import { withStudio } from '@/lib/approvals/studio-request'
 import { bookingWarningCount, runBulkClear } from '@/lib/approvals/bulk-clear'
 
@@ -66,9 +67,9 @@ export default function BulkClearBar({ items, onSelectAll, onCancel, onFinished 
   }
 
   return (
-    <div className="border border-un1t-border rounded-lg p-3 bg-un1t-surface space-y-3">
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-sm font-medium text-un1t-text mr-2">
+    <div className="space-y-3 rounded-xl bg-un1t-surface p-4 green:rounded-[14px]">
+      <div className="flex flex-wrap items-center gap-2 max-md:[&>button]:min-h-[44px]">
+        <span role="status" className="mr-2 text-sm font-semibold text-un1t-text max-md:w-full">
           {running ? `Clearing ${progress} of ${runTotal}` : `${n} selected`}
         </span>
         <Button type="button" size="sm" variant="secondary" disabled={running} onClick={onSelectAll}>
@@ -83,12 +84,12 @@ export default function BulkClearBar({ items, onSelectAll, onCancel, onFinished 
       </div>
 
       {showConfirm && (
-        <div className="border border-un1t-border rounded-md p-3 space-y-3 bg-un1t-bg/40">
-          <p className="text-sm font-medium text-un1t-text">
+        <div className="max-w-xl space-y-3 border-t border-un1t-border pt-3">
+          <p className="text-base font-semibold text-un1t-text">
             {n === 1 ? 'Clear 1 request without telling the customer?' : `Clear ${n} requests without telling the customers?`}
           </p>
           {told > 0 && (
-            <p className="text-sm rounded-md px-3 py-2 bg-amber-500/10 text-amber-700">
+            <p className={CARD_NOTE.warn}>
               {n === 1 && told === 1
                 ? 'Mia told this customer the team would confirm. Clearing sends them nothing.'
                 : `Mia told ${told} of these customers the team would confirm. Clearing sends them nothing.`}
@@ -100,9 +101,10 @@ export default function BulkClearBar({ items, onSelectAll, onCancel, onFinished 
             disabled={running}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Note (optional)"
-            className="w-full text-sm border border-un1t-border rounded-md px-3 py-2 bg-un1t-surface text-un1t-text"
+            aria-label="Note (optional)"
+            className={`w-full ${CARD_INPUT}`}
           />
-          <div className="flex gap-2 flex-wrap">
+          <div className="flex flex-wrap gap-2 max-md:[&>button]:min-h-[44px] max-md:[&>button]:flex-1">
             <Button type="button" size="sm" disabled={running} onClick={confirm}>
               Clear {n} {n === 1 ? 'request' : 'requests'}, don&apos;t notify
             </Button>

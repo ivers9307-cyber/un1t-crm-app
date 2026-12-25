@@ -17,29 +17,19 @@ import { mergeTimeline } from '@shared/approval-cards'
 import { CHANNELS } from '@shared/channels'
 import LinkInstagramContactModal from '@/components/communications/LinkInstagramContactModal'
 import ApprovalActionCard from '@/components/ApprovalActionCard'
-import { ChannelAvatar } from '@/components/inbox/ChannelBits'
+import ChatList, { formatTime } from '@/components/inbox/ChatList'
 import HandledByControl from '@/components/inbox/HandledByControl'
 import SnoozeControl from '@/components/inbox/SnoozeControl'
 import AssignControl from '@/components/inbox/AssignControl'
 import MiaDecisionTrace from '@/components/inbox/MiaDecisionTrace'
+import { ASSIGN, BUBBLE_META, TOUCH, bubbleClasses } from '@/components/inbox/styles'
+import { Button, EmptyState, Tag, buttonClasses } from '@/components/ui'
 import WAMediaContent from '@/components/WAMediaContent'
 import { isServableInstagramMedia as igHasMedia } from '@shared/whatsapp-media'
-import {
-  ArrowLeft, Send, MessageCircle, Clock, Check, AlertCircle,
-  RefreshCw, Bot, UserCheck,
-} from 'lucide-react'
+import { ArrowLeft, Send, Check, AlertCircle, Sparkles } from 'lucide-react'
 import { Instagram } from '@/components/icons/InstagramIcon'
 
-function formatTime(dateStr) {
-  if (!dateStr) return ''
-  const d = new Date(dateStr)
-  const now = new Date()
-  const diffDays = Math.floor((now - d) / 86400000)
-  if (diffDays === 0) return d.toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit' })
-  if (diffDays === 1) return 'Yesterday'
-  if (diffDays < 7) return d.toLocaleDateString('en-IE', { weekday: 'short' })
-  return d.toLocaleDateString('en-IE', { month: 'short', day: 'numeric' })
-}
+const LINK = 'font-semibold text-un1t-text underline underline-offset-4 hover:no-underline max-md:min-h-[44px] max-md:inline-flex max-md:items-center'
 
 function displayName(conv) {
   if (!conv) return ''
@@ -47,13 +37,6 @@ function displayName(conv) {
   if (conv.contacts?.first_name) return conv.contacts.first_name
   if (conv.ig_username) return `@${conv.ig_username}`
   return 'Instagram user'
-}
-
-// Two-letter avatar initials — first letters of the first two words
-// (mirrors UnifiedInbox.jsx's initialsOf / WAInbox.jsx's twin so a
-// contact's tile initials read the same everywhere in the inbox).
-function initialsOf(name) {
-  return String(name || '').replace(/^@/, '').split(/[^A-Za-z0-9]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?'
 }
 
 // `embedded` (UIX-P1b): thread-pane-only mode for the unified inbox —
@@ -72,6 +55,8 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const endRef = useRef(null)
+  // Phone only: the thread's controls are behind an Actions button.
+  const [showControls, setShowControls] = useState(false)
 
   const listUrl = locationId
     ? `/api/instagram/conversations?location_id=${encodeURIComponent(locationId)}`
@@ -230,6 +215,7 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
   useEffect(() => {
     setApprovals([])
     threadSigRef.current = ''   // force a fresh load when switching threads
+    setShowControls(false)
     if (selectedId) {
       loadThread(selectedId)
       fetchApprovals(selectedId)
@@ -289,127 +275,65 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
 
   return (
     <div className={`flex ${embedded ? 'h-full' : 'h-[calc(100vh-4rem-var(--phone-bar,0px))]'} bg-un1t-bg`}>
-      {/* Conversation list (hidden in embedded mode — the unified queue replaces it) */}
-      <div className={`${embedded ? 'hidden' : selectedId ? 'hidden md:flex' : 'flex'} flex-col w-full md:w-80 border-r border-un1t-border`}>
-        <div className="flex items-center justify-between p-4 border-b border-un1t-border">
-          <div className="flex items-center gap-2">
-            <Instagram size={18} className="text-un1t-accent" />
-            <h2 className="font-semibold">Instagram</h2>
-          </div>
-          <button onClick={loadConversations} className="text-un1t-subtle hover:text-un1t-text" aria-label="Refresh">
-            <RefreshCw size={16} />
-          </button>
-        </div>
-        {/* UIX-P1 — queue split */}
-        <div className="flex gap-1.5 px-3 py-2 border-b border-un1t-border">
-          {[['needs_reply', 'Needs reply'], ['all', 'Everything']].map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setQueueFilter(key)}
-              className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
-                queueFilter === key
-                  ? 'bg-un1t-text text-un1t-bg border-transparent'
-                  : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
-              }`}
-            >
-              {label}
-              {key === 'needs_reply' && conversations.filter(needsReply).length > 0 && (
-                <span className="ml-1">· {conversations.filter(needsReply).length}</span>
-              )}
-            </button>
-          ))}
-        </div>
-        <div className="flex-1 overflow-y-auto">
-          {loading ? (
-            <p className="p-4 text-sm text-un1t-subtle">Loading…</p>
-          ) : conversations.length === 0 ? (
-            <div className="p-6 text-center text-sm text-un1t-subtle">
-              <MessageCircle size={28} className="mx-auto mb-2 opacity-40" />
-              No Instagram conversations yet.
-            </div>
-          ) : visibleConversations.length === 0 ? (
-            <p className="p-4 text-xs text-un1t-subtle text-center">
-              Queue clear — nothing needs a reply. 🎉
-            </p>
-          ) : visibleConversations.map((conv) => (
-            <button
-              key={conv.id}
-              onClick={() => setSelectedId(conv.id)}
-              className={`w-full text-left p-4 border-b border-un1t-border/50 hover:bg-un1t-surface transition-colors ${selectedId === conv.id ? 'bg-un1t-surface' : ''}`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-sm truncate flex items-center gap-1.5">
-                  {displayName(conv)}
-                  {conv.resolved_at && <Check size={12} className="text-green-600 shrink-0" />}
-                </span>
-                <span className="text-xs text-un1t-muted shrink-0">{formatTime(conv.last_message_at)}</span>
-              </div>
-              <div className="flex items-center justify-between gap-2 mt-0.5">
-                <span className="text-xs text-un1t-subtle truncate">{conv.last_message_preview || '—'}</span>
-                {conv.unread_count > 0 && (
-                  <span className="text-[10px] bg-un1t-accent text-un1t-bg rounded-full px-1.5 py-0.5 shrink-0">{conv.unread_count}</span>
-                )}
-              </div>
-              <div className="mt-1">
-                {conv.agent_active === false
-                  ? <span className="inline-flex items-center gap-1 text-[10px] text-amber-400"><UserCheck size={10} /> Staff handling</span>
-                  : <span className="inline-flex items-center gap-1 text-[10px] text-un1t-muted"><Bot size={10} /> Agent</span>}
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
+      {/* Not in embedded mode: the unified queue replaces it. */}
+      {!embedded && (
+        <ChatList
+          title="Instagram"
+          conversations={conversations}
+          visibleConversations={visibleConversations}
+          needsReply={needsReply}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          queueFilter={queueFilter}
+          onQueueFilter={setQueueFilter}
+          loading={loading}
+          onRefresh={loadConversations}
+          nameOf={displayName}
+          rowTag={conv => <Tag className="mt-1.5">{conv.agent_active === false ? 'Staff handling' : 'Mia'}</Tag>}
+          className={selectedId ? 'max-md:hidden' : ''}
+        />
+      )}
 
       {/* Thread */}
-      <div className={`${selectedId ? 'flex' : 'hidden md:flex'} flex-col flex-1 min-w-0`}>
+      <div className={`${selectedId ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col`}>
         {!selectedId ? (
-          <div className="flex-1 flex items-center justify-center text-un1t-subtle">
-            <div className="text-center">
-              <Instagram size={40} className="mx-auto mb-3 opacity-30" />
-              <p className="text-sm">Select a conversation</p>
-            </div>
+          <div className="grid flex-1 place-items-center">
+            <EmptyState icon={<Instagram size={24} />} title="No conversation open" description="Pick one on the left to read it and reply." />
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-4 border-b border-un1t-border">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-un1t-border px-4 py-3 md:px-6 md:py-4">
               <div className="flex items-center gap-3 min-w-0 flex-1 basis-48">
-                <button onClick={() => setSelectedId(null)} className={embedded ? 'hidden' : 'md:hidden text-un1t-subtle'} aria-label="Back">
-                  <ArrowLeft size={18} />
-                </button>
-                <ChannelAvatar channel="ig" initials={initialsOf(displayName(conversation))} badge />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p className="font-medium text-sm truncate min-w-0 max-w-full">{displayName(conversation)}</p>
-                    <span className="text-[10px] font-semibold text-channel-ig">{CHANNELS.ig.name}</span>
-                  </div>
+                {!embedded && (
+                  <button type="button" onClick={() => setSelectedId(null)} className="grid h-11 w-11 shrink-0 place-items-center text-un1t-subtle md:hidden" aria-label="Back">
+                    <ArrowLeft size={20} aria-hidden="true" />
+                  </button>
+                )}
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate min-w-0 max-w-full text-lg font-bold leading-tight md:text-xl">{displayName(conversation)}</h2>
                   {/* IG-LINK.1 — Instagram has no phone/email to match on, so
                       an unlinked thread needs a human to say who this is (once). */}
-                  {conversation?.contacts?.id ? (
-                    <span className="flex items-center gap-2">
-                      <Link href={`/contacts/${conversation.contacts.id}`} className="text-xs text-un1t-accent hover:underline">
-                        View contact
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={unlinkContact}
-                        className="text-xs text-un1t-muted hover:text-un1t-text underline"
-                      >
-                        Unlink
-                      </button>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setLinkOpen(true)}
-                      className="text-xs text-un1t-accent hover:underline"
-                    >
-                      Link to a contact
-                    </button>
-                  )}
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-un1t-subtle">
+                    <span>{CHANNELS.ig.name}</span>
+                    {conversation?.contacts?.id ? (
+                      <>
+                        <Link href={`/contacts/${conversation.contacts.id}`} className={LINK}>View contact</Link>
+                        <button type="button" onClick={unlinkContact} className={LINK}>Unlink</button>
+                      </>
+                    ) : (
+                      <button type="button" onClick={() => setLinkOpen(true)} className={LINK}>Link to a contact</button>
+                    )}
+                  </p>
                 </div>
+                {conversation && (
+                  <Button type="button" variant="secondary" size="sm" aria-expanded={showControls} onClick={() => setShowControls(v => !v)} className="min-h-[44px] shrink-0 md:hidden">
+                    Actions
+                  </Button>
+                )}
               </div>
-              <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 min-w-0 max-w-full ml-auto">
-                <div className="flex items-center gap-3 shrink-0">
+              {/* On a phone these sit behind Actions, so the messages keep the room. */}
+              <div className={`${showControls ? 'flex' : 'hidden md:flex'} ml-auto min-w-0 max-w-full flex-wrap items-start justify-end gap-2 max-md:w-full max-md:justify-start`}>
+                <div className="flex shrink-0 items-center gap-2">
                   {/* INBOXFOLLOW.2 — snooze until a time; a snoozed thread waits. */}
                   {conversation && !conversation.resolved_at && (
                     <SnoozeControl
@@ -421,21 +345,18 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
                   )}
                   {conversation && (
                     <button
+                      type="button"
                       onClick={() => toggleResolved(conversation)}
-                      className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-md border transition-colors ${
-                        conversation.resolved_at
-                          ? 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
-                          : 'bg-green-600 border-transparent text-white hover:bg-green-700'
-                      }`}
+                      className={buttonClasses({ variant: 'secondary', size: 'sm', className: TOUCH })}
                     >
-                      <Check size={11} />
+                      {!conversation.resolved_at && <Check size={16} aria-hidden="true" />}
                       {conversation.resolved_at ? 'Reopen' : 'Resolve'}
                     </button>
                   )}
                 </div>
                 {/* INBOXASSIGN.1 — who owns this thread (same control as WhatsApp). */}
                 {conversation && (
-                  <AssignControl channel="instagram" conversationId={conversation.id} assignedTo={conversation.assigned_to || null} />
+                  <AssignControl channel="instagram" conversationId={conversation.id} assignedTo={conversation.assigned_to || null} className={ASSIGN} />
                 )}
                 <HandledByControl
                   channel="ig"
@@ -448,7 +369,7 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-5 md:px-6">
               {mergeTimeline(messages, approvals).map(item => {
                 if (item.kind === 'approval') {
                   return (
@@ -470,16 +391,14 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
                 const fromAgent = outbound && m.source === 'agent'
                 return (
                   <div key={item.key} className={`flex ${outbound ? 'justify-end' : 'justify-start'}`}>
-                    <div className={`max-w-[75%] rounded-lg px-3 py-2 text-sm ${outbound ? 'bg-un1t-accent text-un1t-bg' : 'bg-un1t-surface text-un1t-text'}`}>
+                    <div className={`text-un1t-text ${bubbleClasses(fromAgent ? 'mia' : outbound ? 'staff' : 'customer')}`}>
                       {igHasMedia(m) && <WAMediaContent message={m} endpoint="/api/instagram/media" />}
-                      {m.body && <div className={igHasMedia(m) ? 'mt-1' : ''}>{m.body}</div>}
-                      <div className={`flex items-center gap-1 mt-1 text-[10px] ${outbound ? 'text-un1t-bg/70' : 'text-un1t-muted'}`}>
-                        {/* MIA-BOARD.4 — rating thumbs removed (0 ratings in
-                            ten weeks); nightly reviewer replaces the signal. */}
-                        {fromAgent && <Bot size={10} />}
-                        {outbound && !fromAgent && <span>Staff</span>}
+                      {m.body && <div className={`whitespace-pre-wrap break-words text-[15px] leading-normal [overflow-wrap:anywhere] ${igHasMedia(m) ? 'mt-1' : ''}`}>{m.body}</div>}
+                      <div className={BUBBLE_META}>
+                        {fromAgent && <span className="inline-flex items-center gap-1 font-semibold text-mia"><Sparkles size={13} aria-hidden="true" />Mia</span>}
+                        {outbound && !fromAgent && <span className="font-semibold">Staff</span>}
                         <span>{formatTime(m.sent_at || m.created_at)}</span>
-                        {outbound && <Check size={10} />}
+                        {outbound && <Check size={14} aria-hidden="true" />}
                       </div>
                     </div>
                   </div>
@@ -489,27 +408,25 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
             </div>
 
             {error && (
-              <div className="px-4 py-2 text-xs text-red-400 flex items-center gap-1 border-t border-un1t-border">
-                <AlertCircle size={12} /> {error}
+              <div role="alert" className="mx-3 mb-2 flex items-start gap-2 rounded-xl bg-tone-rose px-3 py-2.5 text-sm text-tone-rose-ink md:mx-6">
+                <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" /> {error}
               </div>
             )}
 
-            <form onSubmit={handleSend} className="flex items-center gap-2 p-3 border-t border-un1t-border">
-              <input
-                value={newMessage}
-                onChange={(e) => setNewMessage(e.target.value)}
-                placeholder="Reply on Instagram…"
-                maxLength={1000}
-                className="flex-1 bg-un1t-surface border border-un1t-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-un1t-accent"
-              />
-              <button
-                type="submit"
-                disabled={sending || !newMessage.trim()}
-                className="bg-un1t-accent text-un1t-bg rounded-lg px-3 py-2 disabled:opacity-40"
-                aria-label="Send"
-              >
-                {sending ? <Clock size={16} /> : <Send size={16} />}
-              </button>
+            <form onSubmit={handleSend} className="shrink-0 px-3 pb-3 md:px-6 md:pb-5">
+              <div className="flex items-center gap-2 rounded-[14px] border border-un1t-border bg-un1t-control p-2 focus-within:border-un1t-accent green:border-transparent green:focus-within:border-un1t-accent">
+                <input
+                  value={newMessage}
+                  onChange={(e) => setNewMessage(e.target.value)}
+                  placeholder="Reply on Instagram…"
+                  aria-label="Message"
+                  maxLength={1000}
+                  className="min-w-0 flex-1 bg-transparent px-2 py-2 text-base text-un1t-text placeholder:text-un1t-subtle focus:outline-none"
+                />
+                <Button type="submit" size="sm" icon={Send} disabled={sending || !newMessage.trim()} className={TOUCH}>
+                  {sending ? 'Sending…' : 'Send'}
+                </Button>
+              </div>
             </form>
           </>
         )}

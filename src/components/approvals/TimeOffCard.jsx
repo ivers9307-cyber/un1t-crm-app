@@ -9,6 +9,7 @@ import { useRef, useState } from 'react'
 import { Button } from '@/components/ui'
 import { leaveClashPrompt } from '@shared/time-off'
 import { unassignLeaveClashes } from '@/lib/approvals/team-actions'
+import { CARD_NOTE, CARD_PANEL, PANEL_BUTTONS } from './card-styles'
 import TeamDecideCard from './TeamDecideCard'
 
 function ClashStep({ item, name, prompt }) {
@@ -43,15 +44,15 @@ function ClashStep({ item, name, prompt }) {
   }
 
   if (phase === 'kept') return null
-  if (phase === 'done') return <div className="w-full text-sm rounded-md px-3 py-2 bg-green-500/10 text-green-700">{message}</div>
+  if (phase === 'done') return <div role="status" className={`${CARD_NOTE.ok} w-full md:w-80`}>{message}</div>
   return (
-    <div className="w-full space-y-2">
-      <div className="text-sm rounded-md px-3 py-2 bg-amber-500/10 text-amber-700 space-y-1">
+    <div className={CARD_PANEL}>
+      <div className={`${CARD_NOTE.warn} space-y-1`}>
         <div>{`${name} is still rostered for ${count} shift${count === 1 ? '' : 's'} in this leave.`}</div>
-        <div className="text-xs whitespace-pre-line">{prompt.message.split('\n').slice(1).join('\n')}</div>
+        <div className="whitespace-pre-line">{prompt.message.split('\n').slice(1).join('\n')}</div>
       </div>
-      {error && <div className="text-sm rounded-md px-3 py-2 bg-red-500/10 text-red-700">{error}</div>}
-      <div className="flex gap-2 flex-wrap">
+      {error && <div role="alert" className={CARD_NOTE.bad}>{error}</div>}
+      <div className={PANEL_BUTTONS}>
         <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setPhase('kept')}>Keep them rostered</Button>
         <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy} onClick={unassign}>Unassign them</Button>
       </div>
@@ -72,7 +73,7 @@ export default function TimeOffCard({ item, ...rest }) {
           return <ClashStep item={item} name={name} prompt={prompt} />
         }
         const err = result?.body?.clashes_error
-        return err ? <div className="w-full text-sm rounded-md px-3 py-2 bg-amber-500/10 text-amber-700">{`${err}.`}</div> : null
+        return err ? <div className={`${CARD_NOTE.warn} w-full md:w-80`}>{`${err}.`}</div> : null
       }}
     />
   )

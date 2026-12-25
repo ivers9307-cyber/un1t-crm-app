@@ -7,9 +7,11 @@
 // it. The approve route itself refuses with a 503 when the roster cannot be
 // read; that text is shown like any other failure.
 import { useCallback, useEffect, useState } from 'react'
+import { Button } from '@/components/ui'
 import { rosterComparisonSummary } from '@shared/contractor-invoice-review'
 import { loadInvoiceRosterCheck } from '@/lib/approvals/team-actions'
 import { RosterCheckNotes } from '../RosterCheckNotes'
+import { CARD_NOTE } from './card-styles'
 import TeamDecideCard from './TeamDecideCard'
 
 export default function ContractorInvoiceCard({ item, ...rest }) {
@@ -34,15 +36,15 @@ export default function ContractorInvoiceCard({ item, ...rest }) {
   const extra = (
     <div className="space-y-2">
       {check.state === 'ready' && comparison && (
-        <div className={`text-sm rounded-md px-3 py-2 ${comparison.verdict === 'matches' ? 'bg-green-500/10 text-green-700' : 'bg-amber-500/10 text-amber-700'}`}>
+        <div className={comparison.verdict === 'matches' ? CARD_NOTE.ok : CARD_NOTE.warn}>
           Roster check: {rosterComparisonSummary(comparison)}
         </div>
       )}
       {check.state === 'ready' && <RosterCheckNotes data={check.data} />}
       {check.state === 'failed' && (
-        <div className="text-xs rounded-md px-3 py-2 bg-red-500/10 text-red-700 flex items-center gap-3">
+        <div role="alert" className={`${CARD_NOTE.bad} flex flex-wrap items-center gap-3`}>
           <span>The roster check could not be loaded.</span>
-          <button type="button" onClick={load} className="underline font-medium">Retry</button>
+          <Button type="button" size="sm" variant="secondary" onClick={load} className="max-md:min-h-[44px]">Retry</Button>
         </div>
       )}
     </div>

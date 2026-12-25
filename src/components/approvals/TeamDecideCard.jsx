@@ -10,6 +10,7 @@ import { useRef, useState } from 'react'
 import { Button } from '@/components/ui'
 import { TEAM_ACTIONS } from '@/lib/approvals/team-actions'
 import { studioChip, metaIsPlace } from '@/lib/approvals/studio-request'
+import { CARD_INPUT, CARD_NOTE, CARD_PANEL, PANEL_BUTTONS } from './card-styles'
 import CustomerCardShell from './CustomerCardShell'
 import StudioLink from './StudioLink'
 import { formatApprovalDateTime } from './format-date-time'
@@ -111,17 +112,19 @@ export default function TeamDecideCard({
     actions = null
   } else if (mode === 'confirm') {
     actions = (
-      <>
-        <span className="text-sm text-un1t-text">{cfg.approveConfirm}</span>
-        <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy} onClick={() => run('approve')}>Confirm</Button>
-        <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setMode('idle')}>Back</Button>
-      </>
+      <div className={CARD_PANEL}>
+        <p className="text-sm text-un1t-text">{cfg.approveConfirm}</p>
+        <div className={PANEL_BUTTONS}>
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setMode('idle')}>Back</Button>
+          <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy} onClick={() => run('approve')}>Confirm</Button>
+        </div>
+      </div>
     )
   } else if (mode === 'decline') {
     const inputId = `decline-reason-${providerKey}-${item.id}`
     actions = (
-      <>
-        <label htmlFor={inputId} className="text-xs text-un1t-subtle">{cfg.reasonLabel}</label>
+      <div className={CARD_PANEL}>
+        <label htmlFor={inputId} className="block text-sm font-medium text-un1t-text">{cfg.reasonLabel}</label>
         <input
           id={inputId}
           type="text"
@@ -129,18 +132,20 @@ export default function TeamDecideCard({
           maxLength={1000}
           disabled={busy}
           onChange={(e) => setReason(e.target.value)}
-          className="flex-1 min-w-[200px] text-sm bg-un1t-surface border border-un1t-border rounded px-2 py-1.5 text-un1t-text"
+          className={`w-full ${CARD_INPUT}`}
         />
-        <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy || reasonMissing} onClick={() => run('decline')}>Confirm</Button>
-        <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => { setMode('idle'); setError(null) }}>Back</Button>
-      </>
+        <div className={PANEL_BUTTONS}>
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => { setMode('idle'); setError(null) }}>Back</Button>
+          <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy || reasonMissing} onClick={() => run('decline')}>Confirm</Button>
+        </div>
+      </div>
     )
   } else {
     actions = (
       <>
-        <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy || blocked} onClick={pressApprove}>{cfg.approveLabel}</Button>
         <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => { setError(null); setMode('decline') }}>{cfg.declineLabel}</Button>
-        {blocked && <span className="text-xs text-un1t-subtle">{approveDisabledReason}</span>}
+        <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy || blocked} onClick={pressApprove}>{cfg.approveLabel}</Button>
+        {blocked && <span className="w-full text-sm text-un1t-subtle md:text-right">{approveDisabledReason}</span>}
       </>
     )
   }
@@ -148,6 +153,7 @@ export default function TeamDecideCard({
   return (
     <CustomerCardShell
       source={providerLabel}
+      sourceTone="plum"
       name={item.title}
       studio={studioChip(item, activeStudioId)}
       meta={item.meta}
@@ -155,14 +161,14 @@ export default function TeamDecideCard({
       when={`Submitted ${formatApprovalDateTime(item.submittedAt, timezone)}`}
       amount={amount}
       summary={item.subtitle}
-      links={item.reviewUrl && <StudioLink item={item} activeStudioId={activeStudioId} href={item.reviewUrl} className="underline text-un1t-subtle">Open in {cfg.pageLabel}</StudioLink>}
+      links={item.reviewUrl && <StudioLink item={item} activeStudioId={activeStudioId} href={item.reviewUrl}>Open in {cfg.pageLabel}</StudioLink>}
       outcome={done ? { tone: 'ok', text: done.text } : null}
       error={error}
       actions={actions}
     >
-      {item.warning && <div className="text-xs rounded-md px-3 py-2 bg-amber-500/10 text-amber-700">{item.warning}</div>}
+      {item.warning && <div className={CARD_NOTE.warn}>{item.warning}</div>}
       {done?.warnings?.map((w, i) => (
-        <div key={i} className="text-xs rounded-md px-3 py-2 bg-amber-500/10 text-amber-700">{w}</div>
+        <div key={i} className={CARD_NOTE.warn}>{w}</div>
       ))}
       {extra}
       {!done && failureNode}

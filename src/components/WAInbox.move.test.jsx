@@ -10,7 +10,7 @@
 // callback, and which pane UnifiedInbox renders.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, cleanup, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, cleanup, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 vi.mock('@/lib/supabase', () => ({
   createBrowserClient: () => ({
@@ -28,6 +28,10 @@ vi.mock('@/components/IGInbox', () => ({ default: () => <div>ig</div> }))
 
 import WAInbox from './WAInbox.jsx'
 import UnifiedInbox from './UnifiedInbox.jsx'
+import { ToastProvider } from '@/components/ui'
+
+// UnifiedInbox brings the toast area; WAInbox on its own needs one.
+const renderInToasts = (ui) => render(<ToastProvider>{ui}</ToastProvider>)
 
 const CONV = {
   id: 'conv1',
@@ -73,9 +77,6 @@ beforeEach(() => {
   listCalls = 0
   listBody = [CONV]
   vi.stubGlobal('fetch', vi.fn(async (url, init) => routeFetch(url, init)))
-  vi.stubGlobal('confirm', vi.fn(() => true))
-  window.confirm = vi.fn(() => true)
-  window.alert = vi.fn()
   if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {}
 })
 afterEach(() => {
@@ -83,26 +84,47 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function moveFromMenu() {
+const movePosts = () => fetch.mock.calls.filter(([url, init]) => init?.method === 'POST' && /\/move$/.test(String(url)))
+
+async function askToMove() {
   fireEvent.click(await screen.findByTitle('More actions'))
   fireEvent.click(await screen.findByRole('menuitem', { name: /move to hatch street/i }))
+  return screen.findByRole('dialog')
+}
+async function moveFromMenu() {
+  const dialog = await askToMove()
+  expect(movePosts()).toHaveLength(0) // nothing is sent until the answer
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Move conversation' }))
 }
 
 describe('WAInbox — Move to studio', () => {
   it('calls onMoved with the conversation id after a successful move', async () => {
     const onMoved = vi.fn()
-    render(<WAInbox locationId="loc1" initialConversationId="conv1" embedded onMoved={onMoved} />)
+    renderInToasts(<WAInbox locationId="loc1" initialConversationId="conv1" embedded onMoved={onMoved} />)
     await moveFromMenu()
     await waitFor(() => expect(onMoved).toHaveBeenCalledWith('conv1'))
-    expect(window.confirm).toHaveBeenCalled()
+    expect(movePosts()).toHaveLength(1)
+    expect(JSON.parse(movePosts()[0][1].body)).toEqual({ location_id: 'loc2' })
+  })
+
+  it('asks first: it names the studio, says the thread leaves, and Cancel sends nothing', async () => {
+    const onMoved = vi.fn()
+    renderInToasts(<WAInbox locationId="loc1" initialConversationId="conv1" embedded onMoved={onMoved} />)
+    const dialog = await askToMove()
+    expect(dialog.textContent).toContain('Move this conversation to Hatch Street?')
+    expect(dialog.textContent).toContain('It will leave this inbox.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(movePosts()).toHaveLength(0)
+    expect(onMoved).not.toHaveBeenCalled()
   })
 
   it('does not call onMoved when the move is refused', async () => {
     moveResponse = { success: false, error: 'nope' }
     const onMoved = vi.fn()
-    render(<WAInbox locationId="loc1" initialConversationId="conv1" embedded onMoved={onMoved} />)
+    renderInToasts(<WAInbox locationId="loc1" initialConversationId="conv1" embedded onMoved={onMoved} />)
     await moveFromMenu()
-    await waitFor(() => expect(window.alert).toHaveBeenCalledWith('nope'))
+    expect(await screen.findByText('nope')).toBeTruthy()
     expect(onMoved).not.toHaveBeenCalled()
   })
 
@@ -111,19 +133,19 @@ describe('WAInbox — Move to studio', () => {
   it('a target with no WhatsApp number switched on is disabled and says why; clicking it does nothing', async () => {
     moveTargets = [{ id: 'loc2', name: 'Hatch Street', whatsapp: false }]
     const onMoved = vi.fn()
-    render(<WAInbox locationId="loc1" initialConversationId="conv1" embedded onMoved={onMoved} />)
+    renderInToasts(<WAInbox locationId="loc1" initialConversationId="conv1" embedded onMoved={onMoved} />)
     fireEvent.click(await screen.findByTitle('More actions'))
     const item = await screen.findByRole('menuitem', { name: /move to hatch street/i })
     expect(item.disabled).toBe(true)
     expect(item.textContent).toMatch(/no WhatsApp number/i)
     fireEvent.click(item)
-    expect(window.confirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(fetch.mock.calls.some(([url, init]) => init?.method === 'POST' && /\/move$/.test(String(url)))).toBe(false)
     expect(onMoved).not.toHaveBeenCalled()
   })
 
   it('works standalone (no onMoved prop)', async () => {
-    render(<WAInbox locationId="loc1" initialConversationId="conv1" embedded />)
+    renderInToasts(<WAInbox locationId="loc1" initialConversationId="conv1" embedded />)
     await moveFromMenu()
     await waitFor(() => expect(screen.queryByTitle('More actions')).toBeNull())
   })
@@ -142,5 +164,32 @@ describe('UnifiedInbox — a moved thread is dropped from the selection', () => 
     await waitFor(() => expect(screen.queryByTestId('command-centre')).toBeNull())
     expect(screen.getByText('Select a conversation')).toBeTruthy()
     await waitFor(() => expect(listCalls).toBeGreaterThan(before))
+  })
+})
+
+// The block question used to be a browser pop-up; the decision is the same.
+describe('WAInbox — Block sender', () => {
+  const blocks = () => fetch.mock.calls.filter(([url, init]) => init?.method === 'POST' && /\/block$/.test(String(url)))
+  async function askToBlock() {
+    renderInToasts(<WAInbox locationId="loc1" initialConversationId="conv1" embedded />)
+    fireEvent.click(await screen.findByTitle('More actions'))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Block' }))
+    return screen.findByRole('dialog')
+  }
+
+  it('Cancel blocks nobody', async () => {
+    const dialog = await askToBlock()
+    expect(dialog.textContent).toContain('Block this sender?')
+    expect(dialog.textContent).toContain('at every studio that uses it.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(blocks()).toHaveLength(0)
+  })
+
+  it('yes sends one block', async () => {
+    const dialog = await askToBlock()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Block sender' }))
+    await waitFor(() => expect(blocks()).toHaveLength(1))
+    expect(JSON.parse(blocks()[0][1].body)).toEqual({ action: 'block' })
   })
 })

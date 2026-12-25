@@ -56,14 +56,14 @@ describe('CommandCentre Arrears tile', () => {
   it('Stillorgan, no un1t_billing in the bundle: Glofox figure exactly as before', async () => {
     const tile = await arrearsTile(bundle({ signals: { arrearsCents: 5000, arrearsCount: 1 } }))
     expect(tile.textContent).toBe('€50')
-    expect(tile.className).toContain('text-amber-700')
+    expect(tile.className).toContain('text-tone-apricot-ink')
   })
 
   it('Stillorgan, no arrears and no un1t_billing: €0, not amber', async () => {
     const tile = await arrearsTile(bundle())
     expect(tile.textContent).toBe('€0')
     expect(tile.className).toContain('text-un1t-text')
-    expect(tile.className).not.toContain('amber')
+    expect(tile.className).not.toContain('apricot')
   })
 
   it('an empty un1t_billing changes nothing', async () => {
@@ -79,7 +79,7 @@ describe('CommandCentre Arrears tile', () => {
       un1t_billing: { overdue: true, arrears_cents: 8900, studios: [{ location_id: 'loc2', since: '2026-10-03' }] },
     }))
     expect(tile.textContent).toBe('€89')
-    expect(tile.className).toContain('text-amber-700')
+    expect(tile.className).toContain('text-tone-apricot-ink')
   })
 
   it('Glofox plus un1t.online arrears are added', async () => {
@@ -97,7 +97,7 @@ describe('CommandCentre Arrears tile', () => {
     }))
     expect(tile.textContent).toBe('amount not reported')
     expect(tile.textContent).not.toContain('€')
-    expect(tile.className).toContain('text-amber-700')
+    expect(tile.className).toContain('text-tone-apricot-ink')
   })
 
   it('not overdue with no arrears stays €0', async () => {

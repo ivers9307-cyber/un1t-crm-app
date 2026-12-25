@@ -1,33 +1,18 @@
 'use client'
 
-// APPROVALSQ.1 — the one card layout every customer item on /approvals uses
-// (paid trial, corporate promo, offer sale, and the agent request card later).
-// Layout, top to bottom: header row, summary, children (the why line, warnings,
-// lists), contact, links, outcome, then one button row: actions on the left,
-// quietAction pushed to the right end. No <form>: every button is type="button".
-
-const STATE_TONES = {
-  red: 'bg-red-500/10 text-red-700',
-  amber: 'bg-amber-500/10 text-amber-700',
-  neutral: 'bg-un1t-border/30 text-un1t-subtle border border-un1t-border',
-}
-
-const OUTCOME_TONES = {
-  ok: 'bg-green-500/10 text-green-700',
-  bad: 'bg-red-500/10 text-red-700',
-  neutral: 'bg-un1t-border/30 text-un1t-subtle',
-}
-
-const CHIP = 'text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded'
-// APPROVALSQ.6 — the studio a card belongs to ("All my studios"): neutral at
-// the studio the person is in, blue at any other, so it stands out.
-const STUDIO_CHIP_HERE = 'bg-un1t-border/30 text-un1t-subtle border border-un1t-border'
-const STUDIO_CHIP_OTHER = 'bg-blue-500/10 text-blue-700'
+// APPROVALSQ.1 — the one row layout every item on /approvals uses (customer
+// requests, and team and money). Words on the left: labels, name and amount,
+// when, summary, children (the why line, warnings, lists), contact, links,
+// outcome. The decision on the right, under the words on a phone. No <form>:
+// every button is type="button".
+import { MapPin } from 'lucide-react'
+import { Tag } from '@/components/ui'
+import { CARD_NOTE } from './card-styles'
 
 export default function CustomerCardShell({
   source, kind, state, name, meta, when, amount,
   summary, children, contact, links, outcome, outcomeAction, actions, quietAction, error,
-  sourceClassName, kindClassName, leading, summaryClassName, studio, metaIsPlace = true,
+  sourceTone = 'neutral', sourceClassName, kindTone = 'neutral', leading, summaryClassName, studio, metaIsPlace = true,
 }) {
   // One studio per card. With a studio chip (All my studios) the chip is the studio
   // the item was listed under and decided at. A provider meta that is a PLACE
@@ -39,44 +24,47 @@ export default function CustomerCardShell({
   const filedAt = hasPlaceMeta && meta !== studio.name ? meta : null
   const showMeta = meta && !(studio && (hasPlaceMeta || meta === studio.name))
   return (
-    <div className="border border-un1t-border rounded-lg p-4 bg-un1t-surface space-y-3">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div className="min-w-0 flex items-center gap-2 flex-wrap">
-          {leading}
-          {source && <span className={`${CHIP} ${sourceClassName || 'bg-un1t-border/30 text-un1t-text border border-un1t-border'}`}>{source}</span>}
-          {kind && <span className={`${CHIP} ${kindClassName || 'bg-un1t-border/30 text-un1t-subtle border border-un1t-border'}`}>{kind}</span>}
-          {state && <span className={`${CHIP} ${STATE_TONES[state.tone] || STATE_TONES.neutral}`}>{state.label}</span>}
-          <span className="text-sm font-semibold text-un1t-text">{name}</span>
-          {studio?.name && <span title="Studio" className={`${CHIP} ${studio.other ? STUDIO_CHIP_OTHER : STUDIO_CHIP_HERE}`}>{studio.name}</span>}
-          {showMeta && <span className={`${CHIP} bg-un1t-border/30 text-un1t-subtle border border-un1t-border`}>{meta}</span>}
+    <article className="flex flex-wrap items-start gap-x-8 gap-y-3 border-t border-un1t-border py-5">
+      {leading}
+      <div className="min-w-0 flex-[1_1_340px] space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {source && <Tag tone={sourceTone} className={sourceClassName}>{source}</Tag>}
+          {kind && <Tag tone={kindTone}>{kind}</Tag>}
+          {state && <Tag tone={state.tone}>{state.label}</Tag>}
+          {/* APPROVALSQ.6 — in "All my studios", another studio's item stands out. */}
+          {studio?.name && <Tag title="Studio" icon={MapPin} tone={studio.other ? 'apricot' : 'neutral'}>{studio.name}</Tag>}
+          {showMeta && <Tag>{meta}</Tag>}
         </div>
-        <div className="text-right">
-          {amount && <div className="text-sm font-medium text-un1t-text tabular-nums">{amount}</div>}
-          {when && <div className="text-xs text-un1t-subtle">{when}</div>}
+        <div>
+          <h3 className="flex flex-wrap items-baseline gap-x-2.5 text-base font-bold leading-snug text-un1t-text green:text-[19px]">
+            <span className="min-w-0 break-words">{name}</span>
+            {amount && <span className="tabular-nums">{amount}</span>}
+          </h3>
+          {when && <div className="text-sm text-un1t-subtle">{when}</div>}
         </div>
+
+        {filedAt && <div className="text-sm text-un1t-subtle">Filed at {filedAt}</div>}
+        {summary && <div className={summaryClassName || 'text-sm text-un1t-subtle'}>{summary}</div>}
+        {children}
+        {contact && <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-un1t-subtle">{contact}</div>}
+        {links && <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">{links}</div>}
+
+        {outcome && (
+          <div role="status" className={`${CARD_NOTE[outcome.tone] || CARD_NOTE.neutral}${outcomeAction ? ' flex items-center justify-between gap-3' : ''}`}>
+            {/* APPROVALSQ.5 — an Undo beside the result; plain text otherwise. */}
+            {outcomeAction ? <span>{outcome.text}</span> : outcome.text}
+            {outcomeAction}
+          </div>
+        )}
+        {error && <div role="alert" className={CARD_NOTE.bad}>{error}</div>}
       </div>
 
-      {filedAt && <div className="text-xs text-un1t-subtle">Filed at {filedAt}</div>}
-      {summary && <div className={summaryClassName || 'text-xs text-un1t-subtle'}>{summary}</div>}
-      {children}
-      {contact && <div className="text-xs text-un1t-subtle flex flex-wrap gap-x-4 gap-y-1">{contact}</div>}
-      {links && <div className="text-xs flex flex-wrap gap-x-4 gap-y-1">{links}</div>}
-
-      {outcome && (
-        <div className={`text-sm rounded-md px-3 py-2 ${OUTCOME_TONES[outcome.tone] || OUTCOME_TONES.neutral}${outcomeAction ? ' flex items-center justify-between gap-3' : ''}`}>
-          {/* APPROVALSQ.5 — an Undo beside the result; plain text otherwise. */}
-          {outcomeAction ? <span>{outcome.text}</span> : outcome.text}
-          {outcomeAction}
-        </div>
-      )}
-      {error && <div className="text-sm rounded-md px-3 py-2 bg-red-500/10 text-red-700">{error}</div>}
-
       {(actions || quietAction) && (
-        <div className="flex gap-2 flex-wrap items-center">
+        <div className="flex flex-wrap items-center gap-2 max-md:w-full max-md:[&>a]:min-h-[44px] max-md:[&>a]:flex-auto max-md:[&>button]:min-h-[44px] max-md:[&>button]:flex-auto md:max-w-lg md:justify-end">
+          {quietAction}
           {actions}
-          {quietAction && <div className="ml-auto">{quietAction}</div>}
         </div>
       )}
-    </div>
+    </article>
   )
 }

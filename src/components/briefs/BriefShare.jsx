@@ -35,15 +35,15 @@ export default function BriefShare({ text }) {
   }
 
   return (
-    <div className="mt-6 border-t border-un1t-border pt-4">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="mt-8 border-t border-un1t-border pt-5">
+      <div className="flex flex-wrap items-center gap-2 max-md:[&>a]:min-h-[44px] max-md:[&>button]:min-h-[44px]">
         <Button as="a" href={whatsappShareUrl(text)} target="_blank" rel="noopener noreferrer" size="sm" icon={MessageCircle}>
           {BRIEF_SHARE_LABEL}
         </Button>
         <Button type="button" variant="secondary" size="sm" icon={Copy} onClick={copy}>{BRIEF_COPY_LABEL}</Button>
-        <span role="status" className="text-xs text-un1t-subtle">{copied}</span>
+        <span role="status" className="text-sm text-un1t-subtle">{copied}</span>
       </div>
-      <p className="mt-2 text-xs text-un1t-muted">{BRIEF_SHARE_HINT}</p>
+      <p className="mt-2 text-sm text-un1t-subtle">{BRIEF_SHARE_HINT}</p>
     </div>
   )
 }
