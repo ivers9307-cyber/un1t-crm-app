@@ -2,6 +2,7 @@ import { getCurrentUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { hasPermission } from '@/lib/permissions'
 import { getCachedGbpToEur } from '@/lib/fx'
+import { zoneOfLocation } from '@/lib/location-time'
 import CarsList from '@/components/cars/CarsList'
 import AddCarButton from '@/components/cars/AddCarButton'
 
@@ -25,7 +26,8 @@ export default async function ActiveCarsPage() {
       locationId={user.activeLocation?.id}
       liveFxRate={liveFxRate}
       addButton={<AddCarButton locationId={user.activeLocation?.id} liveFxRate={liveFxRate} />}
-      emptyText="No active cars — start by adding one."
+      zone={zoneOfLocation(user.activeLocation)}
+      emptyText="No active cars. Start by adding one."
     />
   )
 }

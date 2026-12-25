@@ -6,14 +6,15 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, X } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { applyIrishVat, salePriceToExVat, IRISH_VAT_RATE, COST_FIELDS, DEFAULT_GBP_TO_EUR } from '@/lib/cars'
-
-function fmt2(n) {
-  if (n == null || n === '') return ''
-  const num = Number(n)
-  return Number.isFinite(num) ? num.toFixed(2) : ''
-}
+import { Button } from '@/components/ui'
+import { TextField } from '@/components/staff-form/parts'
+import { INPUT } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
+import { changeProblem } from '@/components/money/answers'
+import { ReadField } from './InlineField'
+import { Card, FIELDS, ProfitSum, cents, eur, gbp } from './parts'
 
 export default function AddCarButton({ locationId, liveFxRate = null }) {
   const [open, setOpen] = useState(false)
@@ -66,13 +67,19 @@ export default function AddCarButton({ locationId, liveFxRate = null }) {
       // as Commission payout, label hardcoded in COST_FIELDS.
       location_id: locationId,
     }
-    const res = await fetch('/api/cars', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-    const j = await res.json()
-    setSaving(false)
+    let j
+    try {
+      const res = await fetch('/api/cars', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      j = await res.json()
+    } catch (err) {
+      setError(changeProblem(err)); return
+    } finally {
+      setSaving(false)
+    }
     if (!j.success) { setError(j.error || 'Failed to save'); return }
     setOpen(false)
     setForm({
@@ -114,194 +121,68 @@ export default function AddCarButton({ locationId, liveFxRate = null }) {
     : null
 
   if (!open) {
-    return (
-      <button
-        onClick={() => setOpen(true)}
-        className="mb-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-un1t-text text-un1t-bg text-sm font-semibold hover:bg-un1t-accent transition-colors"
-      >
-        <Plus size={16} /> Add car
-      </button>
-    )
+    return <div className="mb-4"><Button icon={Plus} onClick={() => setOpen(true)}>Add car</Button></div>
   }
 
+  const box = (key, label, extra) => (
+    <TextField id={`car-${key}`} label={label} value={form[key]} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} {...extra} />
+  )
+  const price = (key, label, extra) => box(key, label, { type: 'number', step: '0.01', ...extra })
+  const exVat = Number(form.irish_sale_price_ex_vat)
+  const irishVat = Number.isFinite(exVat) && form.irish_sale_price_ex_vat !== '' ? exVat * IRISH_VAT_RATE : null
+
   return (
-    <form onSubmit={submit} className="bg-un1t-surface border border-un1t-border rounded-2xl p-5 mb-4 space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-un1t-text">Add car</h3>
-        <button type="button" onClick={() => setOpen(false)} className="text-un1t-subtle hover:text-un1t-text">
-          <X size={18} />
-        </button>
-      </div>
-
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3">
-          {error}
+    <form onSubmit={submit} className="mb-6 space-y-4">
+      <Card title="Vehicle" action={<Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>}>
+        <div className={FIELDS}>
+          {box('uk_reg', 'UK registration', { placeholder: 'AB12 CDE' })}
+          {box('irish_reg', 'Irish registration', { hint: 'Once it has one' })}
+          {box('vin', 'VIN', { placeholder: '17 characters' })}
+          {box('make', 'Make')}
+          {box('model', 'Model', { placeholder: 'Model 3' })}
+          {box('vehicle_year', 'Year', { type: 'number' })}
         </div>
-      )}
+      </Card>
 
-      {/* Identifiers */}
-      <Section title="Vehicle">
-        <Field label="UK registration" value={form.uk_reg} onChange={v => setForm(f => ({ ...f, uk_reg: v }))} placeholder="e.g. AB12 CDE" />
-        <Field label="Irish registration" value={form.irish_reg} onChange={v => setForm(f => ({ ...f, irish_reg: v }))} placeholder="optional, set after re-reg" />
-        <Field label="VIN" value={form.vin} onChange={v => setForm(f => ({ ...f, vin: v }))} placeholder="17-char VIN" />
-        <div className="grid grid-cols-3 gap-3">
-          <Field label="Make" value={form.make} onChange={v => setForm(f => ({ ...f, make: v }))} />
-          <Field label="Model" value={form.model} onChange={v => setForm(f => ({ ...f, model: v }))} placeholder="e.g. Model 3" />
-          <Field label="Year" type="number" value={form.vehicle_year} onChange={v => setForm(f => ({ ...f, vehicle_year: v }))} />
+      <Card title="Prices and costs">
+        <div className={FIELDS}>
+          {price('uk_purchase_price_ex_vat', 'Price ex-VAT (£)')}
+          {price('uk_vat', 'UK VAT (£)')}
         </div>
-      </Section>
-
-      <Section title="UK purchase">
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Price ex-VAT (£)" type="number" step="0.01" value={form.uk_purchase_price_ex_vat} onChange={v => setForm(f => ({ ...f, uk_purchase_price_ex_vat: v }))} />
-          <Field label="UK VAT (£)" type="number" step="0.01" value={form.uk_vat} onChange={v => setForm(f => ({ ...f, uk_vat: v }))} />
-        </div>
-      </Section>
-
-      <Section title="Irish sale">
-        {/* Two editable inputs (IE ex-VAT and Sale price) — either
-            one is a valid entry point. Editing either re-computes
-            the other plus the derived IE VAT amount, so the
-            operator never has to do the 23% maths in their head. */}
-        <div className="grid grid-cols-3 gap-3">
-          <Field
-            label="IE ex-VAT (€)"
-            type="number"
-            step="0.01"
-            value={form.irish_sale_price_ex_vat}
-            onChange={v => setForm(f => ({
-              ...f,
-              irish_sale_price_ex_vat: v,
-              irish_sale_price_inc_vat:
-                v === '' || v == null ? '' : String(applyIrishVat(v) ?? ''),
-            }))}
-          />
-          <ReadOnlyField
-            label="IE VAT (€)"
-            value={(() => {
-              const ex = Number(form.irish_sale_price_ex_vat)
-              if (!Number.isFinite(ex) || form.irish_sale_price_ex_vat === '') return ''
-              return fmt2(ex * IRISH_VAT_RATE)
-            })()}
-            hint={`${IRISH_VAT_RATE * 100}% Irish VAT`}
-          />
-          <Field
-            label="Sale price (€)"
-            type="number"
-            step="0.01"
-            value={form.irish_sale_price_inc_vat}
-            onChange={v => setForm(f => ({
-              ...f,
-              irish_sale_price_inc_vat: v,
-              // Back-derive ex-VAT from the entered sale price so
-              // the IE VAT cell + downstream profit calc keep up.
-              irish_sale_price_ex_vat:
-                v === '' || v == null ? '' : String(salePriceToExVat(v) ?? ''),
-            }))}
-          />
-        </div>
-      </Section>
-
-      <Section title="Costs">
-        {/* All five cost fields in one evenly-spaced grid so the row
-            doesn't collapse into a wide blank space at the end.
-            Currency suffix per field comes from COST_FIELDS so the
-            UK transporter (£) sits next to the EUR-priced rest
-            without ambiguity. */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-          {COST_FIELDS.map(c => {
-            const sym = c.currency === 'GBP' ? '£' : '€'
-            return (
-              <Field
-                key={c.key}
-                label={`${c.label} (${sym})`}
-                type="number"
-                step="0.01"
-                value={form[c.key]}
-                onChange={v => setForm(f => ({ ...f, [c.key]: v }))}
-              />
-            )
+        {/* Either Irish price can be typed; it works out the other. */}
+        <div className={FIELDS}>
+          {price('irish_sale_price_ex_vat', 'IE ex-VAT (€)', {
+            onChange: (e) => { const v = e.target.value; setForm((f) => ({ ...f, irish_sale_price_ex_vat: v, irish_sale_price_inc_vat: v === '' ? '' : String(applyIrishVat(v) ?? '') })) },
+          })}
+          <ReadField label={`IE VAT (€), ${IRISH_VAT_RATE * 100}%`} value={irishVat} show={cents} />
+          {price('irish_sale_price_inc_vat', 'Sale price (€)', {
+            onChange: (e) => { const v = e.target.value; setForm((f) => ({ ...f, irish_sale_price_inc_vat: v, irish_sale_price_ex_vat: v === '' ? '' : String(salePriceToExVat(v) ?? '') })) },
           })}
         </div>
-      </Section>
-
-      {profit != null && (
-        <div className="bg-un1t-border/30 border border-un1t-border rounded-md px-4 py-3 space-y-1">
-          <div className="text-sm text-un1t-text">
-            Sale €{Math.round(saleEur)} − UK ex-VAT £{Math.round(ukExVatGbp)} (€{Math.round(ukExVatEur)} @ {fx.toFixed(4)})
-            {ancillaryGbp > 0 && <> − UK costs £{Math.round(ancillaryGbp)} (€{Math.round(ancillaryGbp * fx)})</>}
-            {ancillaryEur > 0 && <> − IE costs €{Math.round(ancillaryEur)}</>}
-            {' '}={' '}
-            <span className={profit >= 0 ? 'text-green-700 font-bold' : 'text-red-600 font-bold'}>
-              €{Math.round(profit)}
-            </span>
-          </div>
-          <div className="text-xs text-un1t-subtle">
-            {fxIsDefault
-              ? `FX £→€ ${DEFAULT_GBP_TO_EUR} (live rate unavailable — fallback)`
-              : `FX £→€ ${fx.toFixed(4)} · auto-updated daily from ECB`}
-          </div>
+        <div className={FIELDS}>
+          {COST_FIELDS.map((c) => <div key={c.key} className="min-w-0">{price(c.key, `${c.label} (${c.currency === 'GBP' ? '£' : '€'})`)}</div>)}
         </div>
-      )}
+        {profit != null && (
+          <ProfitSum
+            profit={profit}
+            rows={[
+              ['Sale, ex-VAT', eur(saleEur)],
+              ['UK purchase, ex-VAT', `− ${eur(ukExVatEur)}`, gbp(ukExVatGbp)],
+              ...(ancillaryGbp > 0 ? [['UK costs', `− ${eur(ancillaryGbp * fx)}`, gbp(ancillaryGbp)]] : []),
+              ...(ancillaryEur > 0 ? [['Irish costs', `− ${eur(ancillaryEur)}`]] : []),
+            ]}
+          >
+            {fxIsDefault ? `£1 = €${DEFAULT_GBP_TO_EUR}. Today’s rate could not be read, so this is a stand-in.` : `£1 = €${fx.toFixed(4)}, updated daily from the ECB.`}
+          </ProfitSum>
+        )}
+      </Card>
 
-      <div>
-        <label className="block text-sm text-un1t-subtle mb-1">Notes</label>
-        <textarea
-          value={form.notes}
-          onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
-          rows={3}
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-          placeholder="Anything not covered above"
-        />
-      </div>
+      <Card title="Notes">
+        <textarea aria-label="Notes" value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} rows={3} placeholder="Anything not covered above" className={`${INPUT} w-full`} />
+      </Card>
 
-      <button
-        type="submit"
-        disabled={saving}
-        className="w-full bg-un1t-text text-un1t-bg font-semibold text-sm py-2.5 rounded-md hover:bg-un1t-accent transition-colors disabled:opacity-50"
-      >
-        {saving ? 'Saving…' : 'Add car'}
-      </button>
+      {error && <NoteStrip>{error}</NoteStrip>}
+      <Button type="submit" size="lg" loading={saving} className="max-sm:w-full">Add car</Button>
     </form>
-  )
-}
-
-function Section({ title, children }) {
-  return (
-    <div>
-      <h4 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">{title}</h4>
-      <div className="space-y-2">{children}</div>
-    </div>
-  )
-}
-
-function Field({ label, value, onChange, type = 'text', placeholder, step }) {
-  return (
-    <div>
-      <label className="block text-xs text-un1t-subtle mb-1">{label}</label>
-      <input
-        type={type}
-        step={step}
-        value={value}
-        onChange={e => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-      />
-    </div>
-  )
-}
-
-// Display-only field for derived values (e.g. IE inc-VAT, computed
-// from the ex-VAT input above it). Greyed-out background distinguishes
-// it from editable fields.
-function ReadOnlyField({ label, value, hint }) {
-  return (
-    <div>
-      <label className="block text-xs text-un1t-subtle mb-1">{label}</label>
-      <div className="w-full bg-un1t-border/30 border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text">
-        {value === '' || value == null ? <span className="text-un1t-muted">—</span> : value}
-      </div>
-      {hint && <p className="text-[10px] text-un1t-muted mt-0.5">{hint}</p>}
-    </div>
   )
 }

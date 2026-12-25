@@ -14,13 +14,19 @@
 // and shouldn't be exposed in the car-processing UI.
 
 import { useRef, useState } from 'react'
-import { Check, X, FileText, Inbox, Upload } from 'lucide-react'
 import { ALL_DOCUMENT_TYPES, REQUIRED_DOCUMENT_TYPES } from '@/lib/cars'
 import { CAR_DOCUMENT_ACCEPT } from '@/lib/car-document-media'
 import { uploadCarDocument } from '@/lib/car-document-upload-client'
+import { Button, Tag } from '@/components/ui'
+import { ROWS } from '@/components/admin/parts'
+import { TEXT_LINK } from '@/components/field-classes'
+import { useAsk } from '@/components/use-ask'
+import { changeProblem, readProblem } from '@/components/money/answers'
+import { Card, ON_CARD } from './parts'
 
 export default function DocumentsCard({ car, setCar, setError, disabled }) {
   const [uploadingType, setUploadingType] = useState(null)
+  const [ask, askDialog] = useAsk()
 
   // CARDOCUPLOAD.1 (C124) — straight to Storage through a signed slot
   // (sign → uploadToSignedUrl → finalise), so a 5–25 MB scan never meets
@@ -41,116 +47,76 @@ export default function DocumentsCard({ car, setCar, setError, disabled }) {
   }
 
   async function open(docId) {
-    const res = await fetch(`/api/cars/${car.id}/documents/${docId}`)
-    const j = await res.json()
-    if (j.success && j.data?.url) window.open(j.data.url, '_blank')
-    else setError(j.error || 'Failed to fetch link')
+    try {
+      const res = await fetch(`/api/cars/${car.id}/documents/${docId}`)
+      const j = await res.json()
+      if (j.success && j.data?.url) window.open(j.data.url, '_blank')
+      else setError(j.error || 'The document did not open.')
+    } catch (e) {
+      setError(readProblem(e, 'the document'))
+    }
   }
 
-  async function remove(docId) {
-    if (!confirm('Remove this document?')) return
-    const res = await fetch(`/api/cars/${car.id}/documents/${docId}`, { method: 'DELETE' })
-    const j = await res.json()
-    if (!j.success) { setError(j.error || 'Failed'); return }
-    setCar(c => ({ ...c, car_documents: (c.car_documents || []).filter(d => d.id !== docId) }))
+  async function remove(doc) {
+    if (!(await ask({ title: 'Remove this document?', body: doc.filename, confirmLabel: 'Remove', danger: true }))) return
+    try {
+      const res = await fetch(`/api/cars/${car.id}/documents/${doc.id}`, { method: 'DELETE' })
+      const j = await res.json()
+      if (!j.success) { setError(j.error || 'The document was not removed.'); return }
+      setCar(c => ({ ...c, car_documents: (c.car_documents || []).filter(d => d.id !== doc.id) }))
+    } catch (e) {
+      setError(changeProblem(e))
+    }
   }
 
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-2xl p-5 mb-4">
-      <div className="flex items-center justify-between mb-3 gap-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Documents & invoices</h3>
-      </div>
-      <p className="text-xs text-un1t-subtle mb-3">
-        Uploads automatically enter the bookkeeper queue at <a href="/invoices" className="underline">/invoices</a>.
-        The accountant reviews + pushes each one to Xero from there.
-      </p>
-      <div className="space-y-2">
+    <Card
+      title="Documents and invoices"
+      hint={<>Each upload goes to the bookkeeper in <a href="/invoices" className={TEXT_LINK}>Invoices</a>, who checks it and sends it to Xero.</>}
+    >
+      <ul className={ROWS}>
         {ALL_DOCUMENT_TYPES.map(t => {
           const docs = (car.car_documents || []).filter(d => d.doc_type === t.key)
           const required = REQUIRED_DOCUMENT_TYPES.some(r => r.key === t.key)
-          const anyPushed = docs.some(d => d.xero_bill_id)
-          const hasUpload = docs.length > 0
-          // CAR-DOCS-XERO-FLOW — status badges reflect the new
-          // bookkeeper-queue flow:
-          //   Required + nothing uploaded → 'Required' (amber)
-          //   Uploaded, awaiting bookkeeper → 'Awaiting bookkeeper' (amber)
-          //   Pushed to Xero (xero_bill_id set on doc) → 'In Xero' (green)
-          // Optional rows show no badge until they have a Xero push.
-          let badge = null
-          if (required && !hasUpload) {
-            badge = { label: 'Required', cls: 'text-amber-500' }
-          } else if (hasUpload && !anyPushed) {
-            badge = { label: 'Awaiting bookkeeper', cls: 'text-amber-500' }
-          } else if (anyPushed) {
-            badge = { label: 'In Xero', cls: 'text-green-500' }
-          }
           return (
-            <div key={t.key} className="border border-un1t-border rounded-md p-3">
-              <div className="flex items-center justify-between mb-2">
-                <div>
-                  <span className="text-sm font-medium text-un1t-text">{t.label}</span>
-                  {badge && (
-                    <span className={`ml-2 text-[10px] uppercase ${badge.cls}`}>{badge.label}</span>
-                  )}
+            <li key={t.key} className="py-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="text-sm font-medium text-un1t-text green:text-[15px]">{t.label}</span>
+                  {docs.length === 0
+                    ? required && <Tag tone="apricot">Needed</Tag>
+                    : docs.some(d => d.xero_bill_id) ? <Tag tone="mint">In Xero</Tag> : <Tag tone="plum">With the bookkeeper</Tag>}
                 </div>
-                <UploadOne disabled={disabled || uploadingType === t.key} loading={uploadingType === t.key} onPick={f => upload(t.key, f)} />
+                <UploadOne label={t.label} disabled={disabled || uploadingType === t.key} loading={uploadingType === t.key} onPick={f => upload(t.key, f)} />
               </div>
-              {docs.length > 0 && (
-                <div className="space-y-1">
-                  {docs.map(d => (
-                    <div key={d.id} className="text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <button onClick={() => open(d.id)} className="text-un1t-text hover:underline truncate text-left flex-1 inline-flex items-center gap-1.5 min-w-0">
-                          <FileText size={12} className="shrink-0" />
-                          <span className="truncate">{d.filename}</span>
-                        </button>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {d.xero_bill_id ? (
-                            // Pushed by the bookkeeper — deep link to
-                            // the draft bill in Xero.
-                            <a
-                              href={d.xero_deep_link_url || `https://go.xero.com/AccountsPayable/View.aspx?InvoiceID=${d.xero_bill_id}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-[10px] uppercase text-green-500 hover:underline"
-                              title={`Open ${d.xero_bill_number || d.xero_bill_id} in Xero`}
-                            >
-                              <Check size={11} /> In Xero
-                            </a>
-                          ) : (
-                            // Not yet pushed — surfaces a stable
-                            // 'In bookkeeper queue' affordance with a
-                            // link to /invoices.
-                            <a
-                              href="/invoices"
-                              className="inline-flex items-center gap-1 text-[10px] uppercase text-un1t-subtle hover:text-un1t-text"
-                              title="Bookkeeper handles the Xero push from /invoices"
-                            >
-                              <Inbox size={11} /> In queue
-                            </a>
-                          )}
-                          {!disabled && (
-                            <button onClick={() => remove(d.id)} className="text-un1t-subtle hover:text-red-500 p-0.5">
-                              <X size={14} />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+              {docs.map(d => (
+                <div key={d.id} className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
+                  <button type="button" onClick={() => open(d.id)} className={`${TEXT_LINK} min-h-[44px] min-w-0 break-all text-left text-sm md:min-h-[32px]`}>{d.filename}</button>
+                  <div className="flex shrink-0 items-center gap-3 text-sm">
+                    {d.xero_bill_id && (
+                      <a
+                        href={d.xero_deep_link_url || `https://go.xero.com/AccountsPayable/View.aspx?InvoiceID=${d.xero_bill_id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={`${TEXT_LINK} inline-flex min-h-[44px] items-center md:min-h-0`}
+                      >
+                        {`Open ${d.xero_bill_number || 'bill'} in Xero`}
+                      </a>
+                    )}
+                    {!disabled && <Button variant="ghost" size="sm" className={ON_CARD} aria-label={`Remove ${d.filename}`} onClick={() => remove(d)}>Remove</Button>}
+                  </div>
                 </div>
-              )}
-            </div>
+              ))}
+            </li>
           )
         })}
-      </div>
-    </div>
+      </ul>
+      {askDialog}
+    </Card>
   )
 }
 
-// Local helper — only used by DocumentsCard. Kept in the same file so
-// the dynamic chunk is self-contained.
-function UploadOne({ disabled, loading, onPick }) {
+function UploadOne({ label, disabled, loading, onPick }) {
   const inputRef = useRef(null)
   return (
     <>
@@ -165,14 +131,9 @@ function UploadOne({ disabled, loading, onPick }) {
           e.target.value = ''
         }}
       />
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => inputRef.current?.click()}
-        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-un1t-border/40 text-un1t-text text-xs hover:bg-un1t-border/60 disabled:opacity-50"
-      >
-        <Upload size={12} /> {loading ? 'Uploading…' : 'Upload'}
-      </button>
+      <Button variant="secondary" size="sm" className={`shrink-0 ${ON_CARD}`} aria-label={`Upload ${label}`} disabled={disabled} loading={loading} onClick={() => inputRef.current?.click()}>
+        {loading ? 'Uploading…' : 'Upload'}
+      </Button>
     </>
   )
 }
