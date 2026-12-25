@@ -52,6 +52,7 @@ export default async function CarsReportsPage() {
       metrics={metrics}
       error={error?.message || null}
       fx={fx}
+      zone={zoneOfLocation(user.activeLocation)}
     />
   )
 }

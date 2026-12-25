@@ -30,7 +30,7 @@ export default async function CarsLayout({ children }) {
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
-      <PageHeader title="Car Processing" context={user.activeLocation?.name || 'Tesla import workflow'}>
+      <PageHeader title="Car processing" context={user.activeLocation?.name || 'Tesla import workflow'}>
         <CarTabs />
       </PageHeader>
       {children}
