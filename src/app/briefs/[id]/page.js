@@ -5,14 +5,14 @@
 // studio in code; a run elsewhere, a run with no brief and a brief this
 // person may not see are all "not found", never "forbidden".
 
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { uuidLike } from '@/lib/schemas'
 import { createServerClient } from '@/lib/supabase'
-import { getBrief } from '@/lib/studio-agents/briefs'
+import { getBrief, listBriefs } from '@/lib/studio-agents/briefs'
 import BriefView from '@/components/briefs/BriefView'
+import BriefsFrame from '@/components/briefs/BriefsFrame'
 import BriefShare from '@/components/briefs/BriefShare'
 import { briefShareText } from '@shared/brief-view'
 
@@ -25,18 +25,22 @@ export default async function BriefPage({ params }) {
   if (!user) redirect(uuidLike.safeParse(id).success ? `/login?redirect=/briefs/${id}` : '/login?redirect=/briefs')
   if (!hasPermission(user, 'contacts')) redirect('/')
 
-  const brief = await getBrief(createServerClient(), user, id)
+  const db = createServerClient()
+  const brief = await getBrief(db, user, id)
   if (!brief) notFound()
+  // The dates beside it, by the same rules as /briefs. The brief itself still
+  // opens when they cannot be read; null makes the list say so.
+  const briefs = await listBriefs(db, user).catch((error) => {
+    console.error('briefs: the dates beside a brief could not be read', error)
+    return null
+  })
   // BRIEFSHARE.1 — only a report brief (numbers, no people) has a text to share.
   const shareText = briefShareText(brief)
 
   return (
-    <div className="p-6 md:p-8 max-w-3xl">
-      <p className="mb-4">
-        <Link href="/briefs" className="text-sm text-un1t-subtle hover:text-un1t-text">All briefs</Link>
-      </p>
+    <BriefsFrame briefs={briefs} currentId={brief.id ?? id}>
       <BriefView brief={brief} />
       {shareText && <BriefShare text={shareText} />}
-    </div>
+    </BriefsFrame>
   )
 }

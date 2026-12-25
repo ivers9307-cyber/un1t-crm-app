@@ -4,6 +4,7 @@
 // (invoices queue, rosters, issues, hyrox sessions: each needs what only its own
 // page shows). Same card layout as the decide cards, one Open button, no actions.
 import { studioChip, metaIsPlace } from '@/lib/approvals/studio-request'
+import { CARD_NOTE } from './card-styles'
 import CustomerCardShell from './CustomerCardShell'
 import StudioLink from './StudioLink'
 import { formatApprovalDateTime } from './format-date-time'
@@ -13,6 +14,7 @@ export default function TeamLinkCard({ item, providerKey, providerLabel, timezon
   return (
     <CustomerCardShell
       source={providerLabel}
+      sourceTone="plum"
       name={item.title}
       studio={studioChip(item, activeStudioId)}
       meta={item.meta}
@@ -24,7 +26,7 @@ export default function TeamLinkCard({ item, providerKey, providerLabel, timezon
         <StudioLink asButton item={item} activeStudioId={activeStudioId} href={item.reviewUrl}>Open</StudioLink>
       )}
     >
-      {item.warning && <div className="text-xs rounded-md px-3 py-2 bg-amber-500/10 text-amber-700">{item.warning}</div>}
+      {item.warning && <div className={CARD_NOTE.warn}>{item.warning}</div>}
     </CustomerCardShell>
   )
 }

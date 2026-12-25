@@ -11,6 +11,7 @@ import { visiblePlansQuery } from '@/lib/incentive-access'
 import { visibleSegments } from '@/lib/dashboard-segments'
 import { logError } from '@/lib/log'
 import DashboardTabs from '@/components/dashboard/DashboardTabs'
+import { PageHeader } from '@/components/ui'
 import { staffTabMetadata } from '@/lib/staff-tab-title'
 
 // TABTITLE.1 — the tab names the ACTIVE studio for every page under this
@@ -36,14 +37,10 @@ export default async function DashboardLayout({ children }) {
   const visible = visibleSegments(user, { hasVisiblePlan })
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <h1 className="text-2xl font-bold text-un1t-text mb-1">Dashboard</h1>
-      <p className="text-sm text-un1t-subtle mb-5">
-        {user.activeLocation?.name || 'All locations'}
-      </p>
-      {visible.length > 1 ? (
-        <DashboardTabs segments={visible} />
-      ) : null}
+    <div className="mx-auto max-w-6xl p-4 md:p-6">
+      <PageHeader title="Dashboard" context={user.activeLocation?.name || 'All locations'}>
+        {visible.length > 1 ? <DashboardTabs segments={visible} /> : null}
+      </PageHeader>
       {children}
     </div>
   )

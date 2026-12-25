@@ -127,7 +127,7 @@ export const MODAL_OVERLAY =
 // Drawn on a phone as full-width buttons with the main one on top; callers
 // put the main button last, hence the reverse.
 export const MODAL_FOOTER =
-  'flex items-center justify-end gap-2 border-t border-un1t-border px-5 py-3 shrink-0 ' +
+  'flex items-center justify-end gap-2 border-t border-un1t-border px-5 py-3 shrink-0 max-md:[&>button]:min-h-[44px] ' +
   'green:gap-2.5 green:border-t-0 green:px-6 green:pb-6 green:pt-0 green:max-md:flex-col-reverse ' +
   'green:max-md:items-stretch green:max-md:gap-2 green:max-md:px-4 green:max-md:[&>button]:min-h-[50px]'
 
@@ -136,7 +136,7 @@ export const DIALOG_TITLE =
   'text-sm font-semibold text-un1t-text green:min-w-0 green:flex-1 green:text-[22px] green:font-bold green:leading-tight'
 
 export const DIALOG_CLOSE =
-  'rounded-md p-1 text-un1t-subtle hover:bg-un1t-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent ' +
+  'grid place-items-center rounded-md p-1 max-md:h-11 max-md:w-11 text-un1t-subtle hover:bg-un1t-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent ' +
   'green:grid green:h-11 green:w-11 green:shrink-0 green:place-items-center green:rounded-[10px] green:p-0 ' +
   'green:bg-un1t-control green:text-un1t-text green:hover:bg-un1t-control-hover ' +
   GREEN_FOCUS
@@ -396,7 +396,7 @@ export function badgeText(badge) {
  */
 export function tabClasses({ active = false } = {}) {
   return clsx(
-    'flex-1 whitespace-nowrap text-center px-3 py-2 rounded-lg text-sm transition-colors',
+    'flex-1 whitespace-nowrap text-center px-3 py-2 max-md:py-3 rounded-lg text-sm transition-colors',
     'green:inline-flex green:min-h-[44px] green:flex-none green:items-center green:rounded-[10px] green:py-0 green:text-[15px] green:md:min-h-[40px]',
     // Inset, because the scrolling strip would cut an outer outline off.
     'green:focus-visible:outline green:focus-visible:outline-[3px] green:focus-visible:-outline-offset-2 green:focus-visible:outline-un1t-text',

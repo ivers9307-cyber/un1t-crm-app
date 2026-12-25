@@ -34,7 +34,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Archive, ArchiveRestore, Link2, Mail, MailOpen, ShieldAlert, ShieldCheck, X } from 'lucide-react'
-import { EmptyState, Modal } from '@/components/ui'
+import { Button, EmptyState, Modal, Tag } from '@/components/ui'
 import ConversationThread from '@/components/mail/ConversationThread'
 import AssignControl from '@/components/inbox/AssignControl'
 import { requesterLabel } from '@/lib/mail/conversation-display'
@@ -286,17 +286,11 @@ export default function MailThread({
         // MAIL-SPAM.1 — Spam wins over Archived: it is the reason the
         // conversation is not in the inbox, and the thing Not spam undoes.
         spam ? (
-          <span className="rounded-full bg-red-500/10 px-2 py-0.5 text-[10px] font-medium text-red-700">
-            Spam
-          </span>
+          <Tag tone="rose">Spam</Tag>
         ) : archived ? (
-          <span className="rounded-full bg-slate-500/10 px-2 py-0.5 text-[10px] font-medium text-slate-700">
-            Archived
-          </span>
+          <Tag tone="neutral">Archived</Tag>
         ) : waiting ? (
-          <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-700">
-            Needs reply
-          </span>
+          <Tag tone="apricot">Needs reply</Tag>
         ) : null
       }
       controls={
@@ -351,7 +345,7 @@ export default function MailThread({
           <span
             role="status"
             title={`${nudge.name} has ${nudge.label}`}
-            className="shrink-0 rounded-full bg-blue-500/10 px-2 py-0.5 text-[11px] text-blue-700"
+            className="shrink-0 rounded-full bg-tone-plum px-2 py-0.5 text-xs text-tone-plum-ink"
           >
             {nudge.count} other
           </span>
@@ -366,13 +360,13 @@ export default function MailThread({
         // full-width blue bar between the header and the first message. Same
         // data, same two actions, same role="status" — what changed is that a
         // fact about a DIFFERENT conversation no longer takes a whole row of a
-        // 78vh reader card, in the loudest treatment on the screen, above the
+        // reader, in the loudest treatment on the screen, above the
         // email the operator opened. ConversationThread places it; this file
         // owns its shape.
         nudge && (
         <span
           role="status"
-          className="mt-1 inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-full bg-blue-500/10 px-2 py-0.5 text-[11px] text-blue-700"
+          className="mt-1 inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-full bg-tone-plum px-2.5 py-0.5 text-xs text-tone-plum-ink max-md:rounded-lg"
         >
           <Link2 size={11} className="shrink-0" aria-hidden="true" />
           <span className="min-w-0">
@@ -387,7 +381,7 @@ export default function MailThread({
             <button
               type="button"
               onClick={() => onOpenConversation({ id: nudge.viewId })}
-              className="font-semibold underline"
+              className="font-semibold underline max-md:min-h-[44px]"
             >
               View
             </button>
@@ -396,7 +390,7 @@ export default function MailThread({
           <button
             type="button"
             onClick={() => { setMergeError(null); setPickerOpen(true) }}
-            className="font-semibold underline"
+            className="font-semibold underline max-md:min-h-[44px]"
           >
             Merge into this one
           </button>
@@ -407,7 +401,7 @@ export default function MailThread({
       // Said in this surface's own words: "closed … back to pending" would be
       // the composer contradicting the chip six lines above it.
       archivedHint={
-        <p className="mt-1.5 text-[11px] text-un1t-muted">
+        <p className="mt-1.5 text-xs text-un1t-subtle">
           This conversation is archived — replying brings it back to the inbox.
         </p>
       }
@@ -431,26 +425,16 @@ export default function MailThread({
       size="md"
       footer={
         <>
-          <button
-            type="button"
-            onClick={() => setPickerOpen(false)}
-            disabled={merging}
-            className="rounded-md border border-un1t-border bg-un1t-bg px-3 py-1.5 text-xs font-medium text-un1t-text transition-colors hover:bg-un1t-surface disabled:opacity-50"
-          >
+          <Button variant="secondary" onClick={() => setPickerOpen(false)} disabled={merging}>
             Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleMergeConfirm}
-            disabled={merging || pickerCount === 0}
-            className="rounded-md bg-un1t-text px-3 py-1.5 text-xs font-semibold text-un1t-bg transition-opacity hover:opacity-90 disabled:opacity-50"
-          >
+          </Button>
+          <Button onClick={handleMergeConfirm} disabled={merging || pickerCount === 0}>
             {merging ? 'Merging…' : mergeButtonLabel(pickerCount)}
-          </button>
+          </Button>
         </>
       }
     >
-      <p className="mb-3 text-xs text-un1t-subtle">
+      <p className="mb-3 text-sm text-un1t-subtle">
         Their messages move into “{conversation?.subject || 'this conversation'}”. Each merged
         conversation keeps a pointer here — nothing is deleted.
       </p>
@@ -458,14 +442,14 @@ export default function MailThread({
         {related === null ? (
           // Audit M3 — a failed related read must not wear the empty state's
           // clothes INSIDE the picker either: unmerged candidates may exist.
-          <p className="px-3 py-3 text-xs text-amber-700">
+          <p className="px-3 py-3 text-xs text-tone-apricot-ink">
             Couldn’t load related conversations.{' '}
             <button type="button" className="font-semibold underline" onClick={() => loadRelated(conversationId)}>
               Retry
             </button>
           </p>
         ) : relatedList.length === 0 ? (
-          <p className="px-3 py-3 text-xs text-un1t-muted">
+          <p className="px-3 py-3 text-xs text-un1t-subtle">
             No other conversations from this sender.
           </p>
         ) : relatedList.map(item => (
@@ -481,7 +465,7 @@ export default function MailThread({
               <span className="block truncate text-xs font-semibold text-un1t-text">
                 {item.subject || '(no subject)'}
               </span>
-              <span className="block truncate text-[11px] text-un1t-subtle">
+              <span className="block truncate text-xs text-un1t-subtle">
                 {candidateLine(item)}
               </span>
             </span>
@@ -491,7 +475,7 @@ export default function MailThread({
       {mergeError && (
         // 🔴 A failed merge must never look merged: the picker stays open and
         // says, in the server's words, exactly how far it got.
-        <p className="mt-2 text-xs text-red-700" role="alert">{mergeError}</p>
+        <p className="mt-2 text-xs text-tone-rose-ink" role="alert">{mergeError}</p>
       )}
     </Modal>
 
@@ -504,7 +488,7 @@ export default function MailThread({
     {mergeToast && mergeToast.ids.length > 0 && typeof document !== 'undefined' && createPortal(
       <div
         role="status"
-        className="fixed bottom-4 right-4 z-50 flex max-w-sm flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-black px-4 py-2.5 text-xs text-white shadow-lg"
+        className="fixed bottom-4 right-4 z-50 flex max-w-sm flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-un1t-text px-4 py-2.5 text-sm text-un1t-bg shadow-lg max-md:bottom-[calc(77px+env(safe-area-inset-bottom))] max-md:left-4"
       >
         <span>
           Merged {mergeToast.ids.length} conversation{mergeToast.ids.length === 1 ? '' : 's'} into this one.
@@ -513,7 +497,7 @@ export default function MailThread({
           type="button"
           onClick={handleUndo}
           disabled={undoing}
-          className="font-semibold underline disabled:opacity-60"
+          className="font-semibold underline disabled:opacity-60 max-md:min-h-[44px]"
         >
           {undoing ? 'Undoing…' : 'Undo'}
         </button>
@@ -521,14 +505,12 @@ export default function MailThread({
           type="button"
           onClick={() => setMergeToast(null)}
           aria-label="Dismiss"
-          className="opacity-70 transition-opacity hover:opacity-100"
+          className="grid h-7 w-7 place-items-center opacity-80 transition-opacity hover:opacity-100 max-md:h-11 max-md:w-11"
         >
           <X size={13} aria-hidden="true" />
         </button>
-        {/* A dark island: the low ramp is legible here, and the bg-black on
-            the same element is what the accent-text lint recipe asks for. */}
         {toastError && (
-          <span className="w-full bg-black text-red-300" role="alert">{toastError}</span>
+          <span className="w-full font-semibold" role="alert">{toastError}</span>
         )}
       </div>,
       document.body
@@ -540,16 +522,11 @@ export default function MailThread({
 /**
  * The verbs, and nothing else.
  *
- * Archive is styled as the primary action because on this surface it IS the
- * work: the conversation queue's equivalent is buried in a four-state segmented
- * control inside the thread, which is precisely the ceremony the trial is
- * testing against.
+ * Archive is the one outlined button because on this surface it IS the work.
  *
- * 🔴 THERE IS NO "MARK UNREAD". The CRM's read state is a mirror of the IMAP
- * \Seen flag and the poller converges it in both directions, so a CRM-only
- * unread mark would quietly undo itself within about a quarter of an hour.
- * Mark READ is offered — that one is paired all the way to the mailbox — and
- * only while there is something unread to clear.
+ * MARK UNREAD AND MARK READ are both paired with the real mailbox by the
+ * route: the poller mirrors the IMAP \Seen flag both ways, so a CRM-only mark
+ * would quietly undo itself within about a quarter of an hour.
  *
  * The shortcut hint is rendered, not documented elsewhere: an undiscoverable
  * shortcut is the same as no shortcut.
@@ -591,19 +568,20 @@ function MailControls({ archived, spam, unread, saving, onArchive, onSpam, onMar
       {/* MAIL-READER.1 — the cheat sheet is a TOOLTIP, not a sentence. The
           rule above it still stands (an undiscoverable shortcut is the same as
           no shortcut) and a "?" is discoverable; what is gone is a full line of
-          a 78vh card spent printing three key/description pairs that stop
+          the reader spent printing three key/description pairs that stop
           being read after the first day. Same string, same order — read off
           MAIL_SHORTCUTS, never retyped. type="button": the header sits inside
           no form today, but the convention is what keeps it true if it ever
           does. */}
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon"
         aria-label="Keyboard shortcuts"
         title={MAIL_SHORTCUTS.map(s => `${s.keys} · ${s.description}`).join('   ')}
-        className="ml-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md border border-un1t-border text-[11px] font-semibold text-un1t-subtle transition-colors hover:text-un1t-text"
+        className="max-md:hidden"
       >
         <span aria-hidden="true">?</span>
-      </button>
+      </Button>
     </div>
   )
 }
@@ -618,21 +596,17 @@ function MailControls({ archived, spam, unread, saving, onArchive, onSpam, onMar
  * meaning lives only in its glyph is the failure mode this shape invites, and
  * naming it in two places is the cheap defence.
  */
-function IconAction({ label, icon: Icon, disabled, onClick, tone }) {
+function IconAction({ label, icon, disabled, onClick, tone }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant={tone === 'primary' ? 'secondary' : 'ghost'}
+      size="icon"
+      icon={icon}
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
       title={label}
-      className={`grid h-7 w-7 shrink-0 place-items-center rounded-md border transition-colors disabled:opacity-50 ${
-        tone === 'primary'
-          ? 'border-transparent bg-un1t-text text-un1t-bg hover:opacity-90'
-          : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
-      }`}
-    >
-      <Icon size={15} aria-hidden="true" />
-    </button>
+      className="shrink-0 max-md:h-11 max-md:w-11"
+    />
   )
 }

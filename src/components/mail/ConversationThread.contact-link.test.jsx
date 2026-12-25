@@ -75,7 +75,7 @@ describe('ConversationThread — membership-stage chip', () => {
     // three colour recipes rather than to page text, since the subject line
     // itself ("Membership freeze") would otherwise false-positive a bare
     // word search.
-    expect(container.querySelector('.bg-emerald-500\\/10, .bg-amber-500\\/10, .bg-gray-500\\/10')).toBeNull()
+    expect(container.querySelector('.bg-tone-mint, .bg-tone-apricot, .bg-tone-neutral')).toBeNull()
   })
 
   it('picks the member-ish colour recipe for a member-ish slug', () => {
@@ -83,8 +83,8 @@ describe('ConversationThread — membership-stage chip', () => {
     const conversation = { ...BASE_TICKET, contact: { id: 'c1', name: 'Alice', pipeline_stage_slug: 'member' } }
     render(<ConversationThread {...threadProps(conversation)} />)
     const chip = screen.getByText('Member')
-    expect(chip.className).toContain('bg-emerald-500/10')
-    expect(chip.className).toContain('text-emerald-700')
+    expect(chip.className).toContain('bg-tone-mint')
+    expect(chip.className).toContain('text-tone-mint-ink')
   })
 
   it('picks the lead-ish colour recipe for a lead-ish slug', () => {
@@ -92,8 +92,8 @@ describe('ConversationThread — membership-stage chip', () => {
     const conversation = { ...BASE_TICKET, contact: { id: 'c1', name: 'Alice', pipeline_stage_slug: 'trial_done' } }
     render(<ConversationThread {...threadProps(conversation)} />)
     const chip = screen.getByText('Trial Done')
-    expect(chip.className).toContain('bg-amber-500/10')
-    expect(chip.className).toContain('text-amber-700')
+    expect(chip.className).toContain('bg-tone-apricot')
+    expect(chip.className).toContain('text-tone-apricot-ink')
   })
 
   it('picks the neutral colour recipe for a cold/dormant slug', () => {
@@ -101,8 +101,8 @@ describe('ConversationThread — membership-stage chip', () => {
     const conversation = { ...BASE_TICKET, contact: { id: 'c1', name: 'Alice', pipeline_stage_slug: 'dormant' } }
     render(<ConversationThread {...threadProps(conversation)} />)
     const chip = screen.getByText('Dormant')
-    expect(chip.className).toContain('bg-gray-500/10')
-    expect(chip.className).toContain('text-gray-700')
+    expect(chip.className).toContain('bg-tone-neutral')
+    expect(chip.className).toContain('text-tone-neutral-ink')
   })
 
   // 🔴 Recorded trap: glofox_membership_status is never 'active' in prod.

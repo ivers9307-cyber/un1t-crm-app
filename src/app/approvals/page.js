@@ -16,6 +16,7 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
+import { PageHeader } from '@/components/ui'
 import ApprovalsInbox from '@/components/ApprovalsInbox'
 
 export const dynamic = 'force-dynamic'
@@ -26,13 +27,11 @@ export default async function ApprovalsPage() {
   if (!hasPermission(user, 'approvals_inbox')) redirect('/dashboard')
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold text-un1t-text">Approvals</h1>
-        <p className="text-sm text-un1t-subtle mt-1">
-          Everything waiting on you. Most items are decided right here; a few open their own page.
-        </p>
-      </header>
+    <div className="mx-auto max-w-6xl px-4 py-5 md:px-7">
+      <PageHeader
+        title="Approvals"
+        context="Everything waiting on you. Most items are decided right here; a few open their own page."
+      />
       <ApprovalsInbox timezone={user.activeLocation?.timezone ?? null} activeStudioId={user.activeLocation?.id ?? null} />
     </div>
   )

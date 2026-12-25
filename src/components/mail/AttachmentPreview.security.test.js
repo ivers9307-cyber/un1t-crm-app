@@ -28,7 +28,10 @@ const read = (rel) => readFileSync(path.join(process.cwd(), rel), 'utf8')
 const codeOf = stripComments
 
 const PREVIEW = codeOf(read('src/components/mail/AttachmentPreview.jsx'))
-const THREAD = codeOf(read('src/components/mail/ConversationThread.jsx'))
+// The thread is one component over three files; every rule below covers all of them.
+const THREAD = ['ConversationThread', 'thread-parts', 'ThreadHeader']
+  .map(name => codeOf(read(`src/components/mail/${name}.jsx`)))
+  .join('\n')
 
 // The raw-HTML escape hatch, spelled in pieces so this file does not itself
 // trip a scanner looking for the literal.

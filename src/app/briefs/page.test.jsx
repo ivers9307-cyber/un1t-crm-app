@@ -47,7 +47,7 @@ describe('/briefs', () => {
 
   it('lists each brief as a link to its page', async () => {
     render(await BriefsPage())
-    expect(screen.getByRole('heading', { level: 2, name: 'Briefs' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Briefs' })).toBeTruthy()
     const links = screen.getAllByRole('link')
     expect(links.map((a) => a.getAttribute('href'))).toEqual([`/briefs/${rid(1)}`])
     expect(links[0].textContent).toContain("Today's classes")
@@ -68,7 +68,9 @@ describe('/briefs/[id]', () => {
     getCurrentUser.mockResolvedValue(person(1))
     render(await open(rid(1)))
     expect(screen.getByRole('heading', { level: 2, name: "Today's classes" })).toBeTruthy()
-    expect(screen.getByText('Prepared by Morning Agent')).toBeTruthy()
+    // Once beside its date, once on the brief itself.
+    expect(screen.getAllByText('Prepared by Morning Agent')).toHaveLength(2)
+    expect(screen.getByRole('link', { name: /Wednesday 2 December 2026/ }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('link', { name: 'All briefs' }).getAttribute('href')).toBe('/briefs')
   })
 

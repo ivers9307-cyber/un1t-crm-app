@@ -150,8 +150,8 @@ describe('MailThread — the nudge is a chip, not a banner', () => {
 
     // Chip styling, and NOT the full-width bar it replaced.
     expect(chip.className).toContain('rounded-full')
-    expect(chip.className).toContain('bg-blue-500/10')
-    expect(chip.className).toContain('text-[11px]')
+    expect(chip.className).toContain('bg-tone-plum')
+    expect(chip.className).toContain('text-xs')
     expect(chip.className).not.toContain('border-b')
   })
 
@@ -161,7 +161,7 @@ describe('MailThread — the nudge is a chip, not a banner', () => {
     const chip = await screen.findByRole('status')
     const subject = screen.getByRole('heading', { name: CONVERSATION.subject })
     // The header's min-w-0 flex-1 column holds the subject AND the chip.
-    const column = subject.closest('.min-w-0')
+    const column = subject.parentElement.closest('.min-w-0')
     expect(column.contains(chip)).toBe(true)
   })
 

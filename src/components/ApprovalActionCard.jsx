@@ -10,6 +10,8 @@
 
 import { useRef, useState } from 'react'
 import { Sparkles } from 'lucide-react'
+import { Button, Tag, buttonClasses } from '@/components/ui'
+import { INPUT, TOUCH } from '@/components/inbox/styles'
 import { getNextSteps, buildDeclineDraft, DECLINE_REASONS, BOOKING_KINDS } from '@shared/approvals-next-steps'
 // EVENT-MOVE.7 — event_move reads from the web-only module; every other kind
 // falls through to the shared helpers (the phone shows a generic card for it
@@ -20,13 +22,8 @@ import { formatInZone, resolveZone } from '@shared/zoned-time'
 import UndoClearButton from '@/components/approvals/UndoClearButton'
 import { undoClearRequest } from '@/lib/approvals/undo-clear-request'
 
-const STATUS_CHIP = {
-  pending:  'bg-amber-500/10 text-amber-700',
-  approved: 'bg-green-500/10 text-green-700',
-  actioned: 'bg-green-500/10 text-green-700',
-  saved:    'bg-blue-500/10 text-blue-700',
-  declined: 'bg-red-500/10 text-red-700',
-  failed:   'bg-red-500/10 text-red-700',
+const STATUS_TONE = {
+  pending: 'apricot', approved: 'mint', actioned: 'mint', saved: 'mint', declined: 'neutral', failed: 'rose',
 }
 const STATUS_LABELS = {
   pending: 'Needs approval', approved: 'Approved', actioned: 'Done',
@@ -153,7 +150,7 @@ export default function ApprovalActionCard({
         if (draft) onPrefillComposer?.(draft)
       }
     } catch {
-      setError('Network error — try again')
+      setError('That did not go through. Check your connection and try again.')
     } finally {
       inFlight.current = false
       setBusy(null)
@@ -209,102 +206,84 @@ export default function ApprovalActionCard({
     : DECLINE_REASONS.filter(([k]) => k === 'not_eligible' || k === 'other')
 
   return (
-    <div className="flex justify-center my-2">
-      <div className="w-full max-w-md bg-un1t-surface border border-un1t-border rounded-lg px-3 py-2.5 text-sm relative">
-        {/* Mia eyebrow — every request this card renders originates from
-            the agent (see file header); tag it the same way the thread
-            itself tags Mia's own messages (WAInbox author tag). */}
-        <span className="flex items-center gap-1 text-[10px] font-semibold text-mia mb-1">
-          <Sparkles size={11} />
-          MIA
-        </span>
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-medium text-un1t-text">{kindLabel}</span>
-          <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${STATUS_CHIP[status] || STATUS_CHIP.pending}`}>
-            {wasCleared ? 'Cleared' : (STATUS_LABELS[status] || status)}
-          </span>
+    <div className="my-3 flex justify-center">
+      <div className="relative w-full max-w-lg rounded-2xl border border-un1t-border bg-un1t-bg p-4 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-base font-bold text-un1t-text">{kindLabel}</p>
+          <Tag tone={STATUS_TONE[status] || 'apricot'}>{wasCleared ? 'Cleared' : (STATUS_LABELS[status] || status)}</Tag>
         </div>
-        <p className="text-un1t-text mt-1">{approvalSummary(request)}</p>
+        {/* Every request this card renders came from Mia (see file header). */}
+        <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-mia"><Sparkles size={13} aria-hidden="true" />From Mia</p>
+        <p className="mt-2 break-words text-un1t-text">{approvalSummary(request)}</p>
         {request.customer_note && (
-          <p className="text-xs text-un1t-muted mt-1 border-l-2 border-un1t-border pl-2">“{request.customer_note}”</p>
+          <p className="mt-1.5 break-words border-l-2 border-un1t-border pl-2.5 text-un1t-subtle">“{request.customer_note}”</p>
         )}
 
         {!decided && !declineOpen && !clearOpen && (
-          <div className="flex items-center gap-2 mt-2.5">
-            <button type="button" disabled={!!busy} onClick={() => decide('approved')}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" disabled={!!busy} onClick={() => decide('approved')} className={TOUCH}>
               {busy === 'approved' ? 'Approving…' : 'Approve'}
-            </button>
-            <button type="button" disabled={!!busy} onClick={() => { setDeclineOpen(true); setError(null) }}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-un1t-border text-un1t-text hover:bg-un1t-border/30 disabled:opacity-50">
+            </Button>
+            <Button type="button" size="sm" variant="secondary" disabled={!!busy} onClick={() => { setDeclineOpen(true); setError(null) }} className={TOUCH}>
               Decline
-            </button>
-            <button type="button" disabled={!!busy} onClick={() => { setClearOpen(true); setError(null) }}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-un1t-border text-un1t-muted hover:bg-un1t-border/30 disabled:opacity-50">
-              Clear, don&apos;t notify
-            </button>
+            </Button>
             {request.retention_flagged && request.kind === 'cancellation' && (
-              <button type="button" disabled={!!busy} onClick={() => decide('saved')}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-500/10 text-blue-700 hover:bg-blue-500/20 disabled:opacity-50">
+              <Button type="button" size="sm" variant="secondary" disabled={!!busy} onClick={() => decide('saved')} className={TOUCH}>
                 {busy === 'saved' ? 'Saving…' : 'Saved the member'}
-              </button>
+              </Button>
             )}
+            <Button type="button" size="sm" variant="ghost" disabled={!!busy} onClick={() => { setClearOpen(true); setError(null) }} className={TOUCH}>
+              Clear, don&apos;t notify
+            </Button>
           </div>
         )}
 
         {!decided && declineOpen && (
-          <div className="mt-2.5 space-y-2">
-            <select value={reason} onChange={e => setReason(e.target.value)}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-lg px-2 py-1.5 text-xs text-un1t-text">
+          <div className="mt-3 space-y-2">
+            <select value={reason} onChange={e => setReason(e.target.value)} aria-label="Reason" className={INPUT}>
               {reasonOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
-            <input value={declineNote} onChange={e => setDeclineNote(e.target.value)} placeholder="Note (optional)"
-              className="w-full bg-un1t-bg border border-un1t-border rounded-lg px-2 py-1.5 text-xs text-un1t-text placeholder:text-un1t-muted" />
+            <input value={declineNote} onChange={e => setDeclineNote(e.target.value)} placeholder="Note (optional)" className={INPUT} />
             <div className="flex items-center gap-2">
-              <button type="button" disabled={!!busy} onClick={() => decide('declined')}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-600 text-white hover:bg-red-700 disabled:opacity-50">
+              <Button type="button" size="sm" variant="danger" disabled={!!busy} onClick={() => decide('declined')} className={TOUCH}>
                 {busy === 'declined' ? 'Declining…' : 'Confirm decline'}
-              </button>
-              <button type="button" onClick={() => { setDeclineOpen(false); setError(null) }}
-                className="px-3 py-1.5 rounded-lg text-xs text-un1t-muted hover:text-un1t-text">
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => { setDeclineOpen(false); setError(null) }} className={TOUCH}>
                 Back
-              </button>
+              </Button>
             </div>
           </div>
         )}
 
         {!decided && clearOpen && (
-          <div className="mt-2.5 space-y-2">
+          <div className="mt-3 space-y-2">
             {(BOOKING_KINDS.has(request.kind) || request.kind === 'consultation') && request.status !== 'failed' && (
-              <p className="text-xs text-amber-700">Mia told this customer the team would confirm. Clearing sends them nothing.</p>
+              <p className="text-tone-apricot-ink">Mia told this customer the team would confirm. Clearing sends them nothing.</p>
             )}
-            <p className="text-xs text-un1t-muted">Closes this request. The customer is sent nothing.</p>
-            <input value={clearNote} onChange={e => setClearNote(e.target.value)} placeholder="Note (optional)"
-              className="w-full bg-un1t-bg border border-un1t-border rounded-lg px-2 py-1.5 text-xs text-un1t-text placeholder:text-un1t-muted" />
+            <p className="text-un1t-subtle">Closes this request. The customer is sent nothing.</p>
+            <input value={clearNote} onChange={e => setClearNote(e.target.value)} placeholder="Note (optional)" className={INPUT} />
             <div className="flex items-center gap-2">
-              <button type="button" disabled={!!busy} onClick={() => decide('declined', { silent: true })}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-600 text-red-700 disabled:opacity-50">
+              <Button type="button" size="sm" variant="danger" disabled={!!busy} onClick={() => decide('declined', { silent: true })} className={TOUCH}>
                 {busy === 'cleared' ? 'Clearing…' : "Clear, don't notify"}
-              </button>
-              <button type="button" disabled={!!busy} onClick={() => { setClearOpen(false); setError(null) }}
-                className="px-3 py-1.5 rounded-lg text-xs text-un1t-muted hover:text-un1t-text">
+              </Button>
+              <Button type="button" size="sm" variant="ghost" disabled={!!busy} onClick={() => { setClearOpen(false); setError(null) }} className={TOUCH}>
                 Back
-              </button>
+              </Button>
             </div>
           </div>
         )}
 
         {decided && (
-          <div className="mt-1.5 text-xs text-un1t-muted">
+          <div className="mt-2 text-un1t-subtle">
             {wasCleared && <span>{`Cleared, customer not told${decidedByLine(request, zone) ? ` · ${decidedByLine(request, zone)}` : ''}.`}</span>}
             {wasCleared && clearedAt != null && !undoGone && (
               <span className="ml-2"><UndoClearButton startedAt={clearedAt} disabled={undoBusy} onClick={undoClear} /></span>
             )}
             {request.decision_note && <span> {request.decision_note}</span>}
-            {failedLine && <span className="text-red-700"> {failedLine}</span>}
+            {failedLine && <span className="font-semibold text-un1t-danger"> {failedLine}</span>}
             {/* A quiet clear told nobody on purpose: never nag staff to follow up. */}
             {notified && !wasCleared && notified.reason !== 'cleared' && (
-              <span className={notified.sent ? ' text-green-700' : ' text-amber-700'}>
+              <span className={notified.sent ? 'text-tone-mint-ink' : 'font-semibold text-tone-apricot-ink'}>
                 {notified.sent
                   ? ` Member ${notified.channel === 'email' ? 'emailed' : 'messaged'}.`
                   : notified.reason === 'not_applicable' || notified.reason === 'not_executed' ? '' : ' Member NOT told, please follow up.'}
@@ -314,30 +293,30 @@ export default function ApprovalActionCard({
         )}
 
         {(steps.length > 0 || suggestion || suggestLoading) && (
-          <div className="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-un1t-border/50">
-            <span className="text-[10px] uppercase tracking-wide text-un1t-subtle w-full">Next steps</span>
+          <div className="flex flex-wrap items-center gap-1.5 mt-3 pt-3 border-t border-un1t-border">
+            <span className="w-full text-sm font-semibold text-un1t-text">Next steps</span>
             {steps.map(step => step.type === 'note' ? (
               // UN1TWRITE.8 — plain guidance for staff (a refund done by hand), not an action.
-              <span key={step.id} className="text-xs text-un1t-muted">{step.label}</span>
+              <span key={step.id} className="text-un1t-subtle">{step.label}</span>
             ) : (
               <button key={step.id} type="button" onClick={() => runStep(step)}
-                className={`px-2.5 py-1 rounded-full text-xs font-medium bg-un1t-bg border border-un1t-border text-un1t-text hover:bg-un1t-border/30 ${step.type === 'book' ? 'hidden xl:inline-flex' : ''}`}>
+                className={buttonClasses({ variant: 'secondary', size: 'sm', className: `${TOUCH} ${step.type === 'book' ? 'hidden xl:inline-flex' : ''}` })}>
                 {step.label}
               </button>
             ))}
             {suggestion && (
               <button type="button" title={suggestion} onClick={() => onPrefillComposer?.(suggestion)}
-                className="px-2.5 py-1 rounded-full text-xs font-medium bg-un1t-bg border border-mia/40 text-mia hover:bg-un1t-border/30">
+                className={buttonClasses({ variant: 'secondary', size: 'sm', className: `${TOUCH} !text-mia` })}>
                 Mia suggests
               </button>
             )}
           </div>
         )}
         {suggestLoading && (
-          <p className="text-[10px] text-un1t-subtle mt-1.5">Mia is thinking…</p>
+          <p className="mt-2 text-xs text-un1t-subtle">Mia is thinking…</p>
         )}
 
-        {error && <p className="text-xs text-red-700 mt-1.5">{error}</p>}
+        {error && <p role="alert" className="mt-2 font-semibold text-un1t-danger">{error}</p>}
 
         {/* opens upward — the card usually sits at the bottom of a scroll-clipped thread */}
         {showSequencePicker && contactId && (

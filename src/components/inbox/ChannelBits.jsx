@@ -11,7 +11,6 @@ import { CHANNELS, channelOf } from '../../../shared/channels';
 
 // --- static class maps (literal strings for the Tailwind JIT) ---
 const TEXT = { wa: 'text-channel-wa', ig: 'text-channel-ig' };
-const RING = { wa: 'ring-channel-wa', ig: 'ring-channel-ig' };
 
 // --- brand-recognisable logos, drawn to currentColor ---
 function Logo({ channel, className }) {
@@ -37,30 +36,9 @@ export function ChannelGlyph({ conversation, channel }) {
   const key = channel || channelOf(conversation);
   const m = CHANNELS[key];
   return (
-    <span className={`grid h-6 w-6 flex-none place-items-center ${TEXT[key]}`} title={m.name}>
-      <Logo channel={key} className="h-[21px] w-[21px]" />
+    <span className={`grid h-5 w-5 flex-none place-items-center ${TEXT[key]}`} title={m.name}>
+      <Logo channel={key} className="h-[18px] w-[18px]" />
       <span className="sr-only">{m.name}</span>
     </span>
-  );
-}
-
-// Initials tile with a channel-colour ring and an optional corner logo badge.
-export function ChannelAvatar({ conversation, channel, initials, badge = false, className = '' }) {
-  const key = channel || channelOf(conversation);
-  const m = CHANNELS[key];
-  return (
-    <div
-      className={`relative grid h-9 w-9 flex-none place-items-center rounded-[11px] border border-un1t-border bg-un1t-surface text-[13px] font-semibold text-un1t-text ring-2 ${RING[key]} ${className}`}
-    >
-      {initials}
-      {badge && (
-        <span
-          className={`absolute -bottom-1 -right-1 grid h-[18px] w-[18px] place-items-center rounded-md border border-un1t-border bg-un1t-bg ${TEXT[key]}`}
-          title={m.name}
-        >
-          <Logo channel={key} className="h-3 w-3" />
-        </span>
-      )}
-    </div>
   );
 }

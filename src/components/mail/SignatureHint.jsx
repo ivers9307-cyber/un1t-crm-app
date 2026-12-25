@@ -157,7 +157,7 @@ export default function SignatureHint({ locationId = null }) {
        own label, and links to where it is actually changed. */
     <div className="mt-2 rounded-lg border border-dashed border-un1t-border bg-un1t-surface/60 px-3 py-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-un1t-muted">
+        <span className="flex items-center gap-1.5 text-xs font-medium text-un1t-subtle">
           <PenLine size={11} aria-hidden="true" />
           Added automatically
         </span>
@@ -169,7 +169,7 @@ export default function SignatureHint({ locationId = null }) {
           href="/account"
           target="_blank"
           rel="noopener noreferrer"
-          className="text-[11px] text-un1t-subtle underline decoration-dotted underline-offset-2 hover:text-un1t-text"
+          className="text-xs text-un1t-subtle underline decoration-dotted underline-offset-2 hover:text-un1t-text"
         >
           Edit signature
         </a>
@@ -181,7 +181,7 @@ export default function SignatureHint({ locationId = null }) {
         </pre>
       )}
       {hint.rich && (
-        <p className="mt-1 text-[10px] text-un1t-muted">
+        <p className="mt-1 text-xs text-un1t-subtle">
           {richSuffix(hint)}
         </p>
       )}

@@ -81,6 +81,15 @@ beforeEach(() => {
   un1t.engagement.mockResolvedValue(ok({ activeRatePct: 55, activeMembers: 22, members: 40, visitsPerMemberWeek: 1.5 }))
 })
 
+// One figure only, from its own marker to the next figure's. `label` can be the
+// start of the name ("New members" for "New members 28d").
+const figureOf = (html, label) => {
+  const from = html.indexOf(`data-figure="${label}`)
+  expect(from, `${label} is on the page`).toBeGreaterThan(-1)
+  const next = html.indexOf('data-figure="', from + 1)
+  return html.slice(from, next === -1 ? undefined : next)
+}
+
 describe('/dashboard/studio — per-column membership gate (W1.M3a)', () => {
   it('configured: the scorecard renders as before (MRR, the role sections), no gate copy', async () => {
     membershipStateForPage.mockResolvedValue(CONFIGURED)
@@ -144,12 +153,6 @@ describe('/dashboard/studio — per-column membership gate (W1.M3a)', () => {
 })
 
 describe('/dashboard/studio — un1t.online column reads through the seam (UN1TREAD.4)', () => {
-  const cellOf = (html, label) => {
-    const i = html.indexOf(label)
-    expect(i).toBeGreaterThan(-1)
-    return html.slice(i, i + 600)
-  }
-
   it('un1t.online column: MRR, net growth and active-member rate render from the un1t reads; revenue churn, arrears, at-risk and saves render — (unavailable); the Glofox column is unchanged', async () => {
     membershipStateForPage.mockImplementation(async (_db, id) => (id === LOC ? CONFIGURED : UN1T))
     const [stillorgan, hatch] = await renderColumns()
@@ -165,7 +168,7 @@ describe('/dashboard/studio — un1t.online column reads through the seam (UN1TR
     expect(hatch).toContain('22 of 40 monthly recurring')
     // not available on un1t: draw '—' + unavailable, never a Glofox zero
     for (const label of ['Revenue churn', 'Arrears', 'At risk', 'At-risk saves']) {
-      expect(cellOf(hatch, label)).toContain('unavailable')
+      expect(figureOf(hatch, label)).toContain('unavailable')
     }
     // no Glofox-only read ran for Hatch
     expect(kpis.fetchRevenueChurn).not.toHaveBeenCalledWith(expect.anything(), LOC2, expect.anything())
@@ -174,7 +177,7 @@ describe('/dashboard/studio — un1t.online column reads through the seam (UN1TR
     // pipeline_stage_slug come from the Glofox sync + classifier; joined_at is
     // the Glofox join date), so they are unavailable at Hatch, never zeros
     for (const label of ['New members', 'Trial conversion', 'New leads', 'Trials done', 'CAC']) {
-      expect(cellOf(hatch, label)).toContain('unavailable')
+      expect(figureOf(hatch, label)).toContain('unavailable')
     }
     expect(kpis.fetchAcquisition).not.toHaveBeenCalledWith(expect.anything(), LOC2)
     expect(hatch).not.toContain('became members')
@@ -211,7 +214,7 @@ describe('/dashboard/studio — un1t.online column reads through the seam (UN1TR
     membershipStateForPage.mockResolvedValue(UN1T)
     un1t.mrr.mockResolvedValue({ success: false, error: 'boom' })
     const [html] = await renderColumns()
-    expect(cellOf(html, 'MRR')).toContain('unavailable')
+    expect(figureOf(html, 'MRR')).toContain('unavailable')
     expect(html).toContain('6 started')
     expect(html).toContain('55%')
     expect(html).toContain('Grow the base')
@@ -223,8 +226,8 @@ describe('/dashboard/studio — un1t.online column reads through the seam (UN1TR
     membershipStateForPage.mockResolvedValue(UN1T)
     kpis.fetchAdSpend.mockResolvedValue(ok({ spend: 900, prevSpend: 800 }))
     const [html] = await renderColumns()
-    expect(cellOf(html, 'Ad spend')).toContain('Meta, campaign level')
-    expect(cellOf(html, 'CAC')).toContain('unavailable')
+    expect(figureOf(html, 'Ad spend')).toContain('Meta, campaign level')
+    expect(figureOf(html, 'CAC')).toContain('unavailable')
     expect(html).not.toContain('Meta spend ÷ new members')
   })
 
@@ -242,14 +245,6 @@ describe('/dashboard/studio — un1t.online column reads through the seam (UN1TR
       activation: { cohort: 0, pending: 0, activatedPct: 0 }, noData: false,
     }
 
-    // One ScoreCell only: cellOf() reads 600 chars, which spills into the next cell.
-    const ownCell = (html, label) => {
-      const from = html.indexOf(label)
-      expect(from).toBeGreaterThan(-1)
-      const next = html.indexOf('uppercase tracking-wider', from)
-      return html.slice(from, next === -1 ? undefined : next)
-    }
-
     it('un1t column: no-show and attended visits render from projected bookings; activation stays unavailable', async () => {
       membershipStateForPage.mockImplementation(async (_db, id) => (id === LOC ? CONFIGURED : UN1T))
       kpis.fetchFloor.mockResolvedValue(ok(structuredClone(FLOOR)))
@@ -257,23 +252,23 @@ describe('/dashboard/studio — un1t.online column reads through the seam (UN1TR
 
       expect(kpis.fetchFloor).toHaveBeenCalledWith(expect.anything(), LOC2)
       // fill + classes from the projected timetable
-      const fill = ownCell(hatch, 'Fill rate 28d')
+      const fill = figureOf(hatch, 'Fill rate 28d')
       expect(fill).toContain('72%')
       expect(fill).toContain('65% last 7d')
       expect(hatch).toContain('HYROX')
       expect(hatch).toContain('80%')
       // no-show + attended visits from the projected class_bookings
-      const noShow = ownCell(hatch, 'No-show rate 28d')
+      const noShow = figureOf(hatch, 'No-show rate 28d')
       expect(noShow).toContain('12%')
       expect(noShow).toContain('target under 10%')
       expect(noShow).not.toContain('unavailable')
-      const visits = ownCell(hatch, 'Attended visits 28d')
+      const visits = figureOf(hatch, 'Attended visits 28d')
       expect(visits).toContain('88')
       expect(visits).toContain('across 100 classes')
       expect(visits).not.toContain('unavailable')
       // activation: '—' + unavailable (contacts.converted_at is never written by the un1t sync)
-      const activation = ownCell(hatch, 'New-joiner activation')
-      expect(activation).toContain('—')
+      const activation = figureOf(hatch, 'New-joiner activation')
+      expect(activation).toContain('Not known')
       expect(activation).toContain('unavailable')
       expect(activation).not.toMatch(/>0%?</)
       expect(activation).not.toContain('no complete cohort')
@@ -301,8 +296,8 @@ describe('/dashboard/studio — un1t.online column reads through the seam (UN1TR
       membershipStateForPage.mockResolvedValue(UN1T)
       kpis.fetchFloor.mockResolvedValue(ok({ ...structuredClone(FLOOR), noShowPct: 40, attendedVisits: 3 }))
       const [hatch] = await renderColumns()
-      expect(ownCell(hatch, 'No-show rate 28d')).toContain('40%')
-      expect(ownCell(hatch, 'Attended visits 28d')).toContain('3')
+      expect(figureOf(hatch, 'No-show rate 28d')).toContain('40%')
+      expect(figureOf(hatch, 'Attended visits 28d')).toContain('3')
     })
 
     it('un1t column with no decided bookings shows no-show and attended visits unavailable, never 0', async () => {
@@ -318,8 +313,8 @@ describe('/dashboard/studio — un1t.online column reads through the seam (UN1TR
       })))
       const [hatch] = await renderColumns()
       for (const label of ['No-show rate 28d', 'Attended visits 28d']) {
-        const cell = ownCell(hatch, label)
-        expect(cell).toContain('—')
+        const cell = figureOf(hatch, label)
+        expect(cell).toContain('Not known')
         expect(cell).toContain('unavailable')
         expect(cell).not.toMatch(/>0%?</)
         expect(cell).not.toContain('target under')
@@ -331,8 +326,8 @@ describe('/dashboard/studio — un1t.online column reads through the seam (UN1TR
       membershipStateForPage.mockResolvedValue(UN1T)
       kpis.fetchFloor.mockResolvedValue(ok(structuredClone(FLOOR)))
       const [hatch] = await renderColumns()
-      const activation = ownCell(hatch, 'New-joiner activation')
-      expect(activation).toContain('—')
+      const activation = figureOf(hatch, 'New-joiner activation')
+      expect(activation).toContain('Not known')
       expect(activation).toContain('unavailable')
       expect(activation).not.toMatch(/>0%?</)
     })
@@ -346,8 +341,8 @@ describe('/dashboard/studio — un1t.online column reads through the seam (UN1TR
       kpis.fetchFloor.mockResolvedValue(ok(structuredClone({ ...FLOOR, noShowPct: 0, attendedVisits: 0 })))
       const [html] = await renderColumns()
       for (const label of ['No-show rate 28d', 'New-joiner activation', 'Attended visits 28d']) {
-        const cell = ownCell(html, label)
-        expect(cell).toContain('—')
+        const cell = figureOf(html, label)
+        expect(cell).toContain('Not known')
         expect(cell).toContain('unavailable')
         expect(cell).not.toMatch(/>0%?</)
         expect(cell).not.toContain('target under')
@@ -355,7 +350,7 @@ describe('/dashboard/studio — un1t.online column reads through the seam (UN1TR
       }
       const rows = html.match(/<tr[^>]*>.*?<\/tr>/g).filter((r) => r.includes('HYROX') || r.includes('Strength'))
       for (const row of rows) {
-        expect([...row.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((m) => m[1])[3]).toBe('—')
+        expect([...row.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((m) => m[1])[3]).toBe('–')
       }
     })
 
@@ -369,7 +364,7 @@ describe('/dashboard/studio — un1t.online column reads through the seam (UN1TR
       membershipStateForPage.mockResolvedValue(CONFIGURED)
       kpis.fetchFloor.mockResolvedValue(ok(structuredClone(FLOOR)))
       const [glofox] = await renderColumns()
-      expect(glofox).toContain('per-coach arrives once Glofox trainer names are mapped')
+      expect(glofox).toContain('Per-coach figures arrive once Glofox trainer names are mapped')
     })
 
     it('un1t column: noData is passed through as computed', async () => {
@@ -384,12 +379,12 @@ describe('/dashboard/studio — un1t.online column reads through the seam (UN1TR
       membershipStateForPage.mockResolvedValue(CONFIGURED)
       kpis.fetchFloor.mockResolvedValue(ok({ ...structuredClone(FLOOR), noShowPct: 8, attendedVisits: 900, activation: { cohort: 4, pending: 1, activatedPct: 50 }, groupTable: [{ label: 'HYROX', classes: 40, fillPct: 80, noShowPct: 6 }] }))
       const [html] = await renderColumns()
-      expect(ownCell(html, 'No-show rate 28d')).toContain('8%')
-      expect(ownCell(html, 'No-show rate 28d')).toContain('target under 10%')
-      expect(ownCell(html, 'New-joiner activation')).toContain('50%')
-      expect(ownCell(html, 'New-joiner activation')).toContain('4 joiners')
-      expect(ownCell(html, 'Attended visits 28d')).toContain('900')
-      expect(ownCell(html, 'Attended visits 28d')).toContain('across 100 classes')
+      expect(figureOf(html, 'No-show rate 28d')).toContain('8%')
+      expect(figureOf(html, 'No-show rate 28d')).toContain('target under 10%')
+      expect(figureOf(html, 'New-joiner activation')).toContain('50%')
+      expect(figureOf(html, 'New-joiner activation')).toContain('4 joiners')
+      expect(figureOf(html, 'Attended visits 28d')).toContain('900')
+      expect(figureOf(html, 'Attended visits 28d')).toContain('across 100 classes')
       expect(html).toContain('6%')
     })
   })

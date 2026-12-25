@@ -1,56 +1,48 @@
 'use client'
 
-// ADS-REPORT.3 — lazy-loaded recharts trend chart for /dashboard/ads.
+// ADS-REPORT.3: spend and bookings by day for /dashboard/ads. Two charts, one
+// scale each: euros and bookings on one chart with two axes invites reading a
+// link between the lines that is only the scales.
 //
-// Mirrors MembershipFlowsChart.jsx: its own chunk so recharts only
-// ships when the ads trend actually renders — the page dynamic-imports
-// this with { ssr: false } instead of importing recharts at the top
-// level.
+// Mirrors MembershipFlowsChart.jsx: its own chunk, so recharts only ships when
+// the trend actually renders (AdsTrendChartLazy.jsx).
 
-import {
-  ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
-} from 'recharts'
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
+import { chartTheme, chartSeries } from '@/lib/chart-theme'
+import { Section, Quiet } from '@/components/dashboard/Report'
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+// 'YYYY-MM-DD' to '24 Dec': string work on a calendar day, never a Date.
+function dayLabel(d) {
+  if (typeof d !== 'string' || d.length < 10) return d
+  return `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`
+}
+
+function DayBars({ data, field, name, format }) {
+  return (
+    <div style={{ width: '100%', height: 220 }}>
+      <ResponsiveContainer>
+        <BarChart data={data} margin={{ top: 12, right: 4, bottom: 4, left: -8 }}>
+          <CartesianGrid {...chartTheme.grid} />
+          <XAxis dataKey="date" {...chartTheme.axis} tickFormatter={dayLabel} minTickGap={24} />
+          <YAxis {...chartTheme.axis} width={52} allowDecimals={false} tickFormatter={format} />
+          <Tooltip {...chartTheme.tooltip} labelFormatter={dayLabel} formatter={(v) => [format ? format(v) : v, name]} />
+          <Bar dataKey={field} name={name} fill={chartSeries(0)} radius={[4, 4, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+const euros = (v) => `€${Number(v || 0).toLocaleString('en-IE', { maximumFractionDigits: 2 })}`
 
 export default function AdsTrendChart({ data }) {
-  if (!Array.isArray(data) || data.length === 0) {
-    return <p className="text-sm text-un1t-muted py-6 text-center">No trend yet.</p>
-  }
-
+  if (!Array.isArray(data) || data.length === 0) return <Quiet>No trend yet.</Quiet>
   return (
-    <div style={{ width: '100%', height: 280 }}>
-      <ResponsiveContainer>
-        <LineChart data={data} margin={{ top: 8, right: 12, bottom: 4, left: -8 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#2a2f3a" vertical={false} />
-          <XAxis dataKey="date" stroke="#8b93a7" fontSize={12} tickLine={false} />
-          <YAxis yAxisId="spend" stroke="#8b93a7" fontSize={12} tickLine={false} width={48} />
-          <YAxis yAxisId="bookings" orientation="right" stroke="#8b93a7" fontSize={12} tickLine={false} allowDecimals={false} width={40} />
-          <Tooltip
-            contentStyle={{ background: '#171a21', border: '1px solid #2a2f3a', borderRadius: 8, fontSize: 12 }}
-            labelStyle={{ color: '#e7e9ee' }}
-          />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Line
-            yAxisId="spend"
-            type="monotone"
-            dataKey="spend"
-            name="Spend (€)"
-            stroke="#3b82f6"
-            strokeWidth={2}
-            dot={{ r: 3 }}
-            activeDot={{ r: 5 }}
-          />
-          <Line
-            yAxisId="bookings"
-            type="monotone"
-            dataKey="bookings"
-            name="Bookings"
-            stroke="#10b981"
-            strokeWidth={2}
-            dot={{ r: 3 }}
-            activeDot={{ r: 5 }}
-          />
-        </LineChart>
-      </ResponsiveContainer>
+    <div className="grid gap-x-10 gap-y-9 lg:grid-cols-2">
+      <Section title="Spend by day"><DayBars data={data} field="spend" name="Spend" format={euros} /></Section>
+      <Section title="Bookings by day"><DayBars data={data} field="bookings" name="Bookings" /></Section>
     </div>
   )
 }

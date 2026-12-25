@@ -43,7 +43,7 @@ import { useDialog } from './useDialog.js'
  *   way out (ConfirmDialog).
  */
 export default function Modal({ open, onClose, title, footer, size = 'md', dismissable = true, dismissOnBackdrop = true, restoreFocusRef, showClose = true, className, children }) {
-  const panelRef = useDialog({ open, onClose, dismissable, restoreFocusRef })
+  const panelRef = useDialog({ open, onClose, dismissable, restoreFocusRef, yieldToNested: true })
   const titleId = useId()
 
   if (!open) return null

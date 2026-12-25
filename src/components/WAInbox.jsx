@@ -4,29 +4,24 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { blockConfirmMessage } from '@/lib/whatsapp-block-copy'
 import Link from 'next/link'
 import { createBrowserClient } from '@/lib/supabase'
-import { isServableMedia } from '@shared/whatsapp-media'
 import { mergeTimeline } from '@shared/approval-cards'
 import { CHANNELS } from '@shared/channels'
-import { groupWaTemplates, UNGROUPED_LABEL } from '@shared/wa-template-groups'
-import {
-  bodyVariableSlots, templateSendBlock, SEND_BLOCK_TEXT,
-  initialTemplateValues, renderTemplatePreview, buildTemplateSend,
-} from '@shared/wa-template-send'
-import WAMediaContent from '@/components/WAMediaContent'
+import { Button, ConfirmDialog, EmptyState, Tag, buttonClasses, useToast } from '@/components/ui'
+import { templateSendBlock, initialTemplateValues, buildTemplateSend } from '@shared/wa-template-send'
 import ApprovalActionCard from '@/components/ApprovalActionCard'
-import { ChannelAvatar } from '@/components/inbox/ChannelBits'
 import HandledByControl from '@/components/inbox/HandledByControl'
 import SnoozeControl from '@/components/inbox/SnoozeControl'
 import AssignControl from '@/components/inbox/AssignControl'
 import MiaDecisionTrace from '@/components/inbox/MiaDecisionTrace'
+import ChatList from '@/components/inbox/ChatList'
+import WAMessageBubble from '@/components/inbox/WAMessageBubble'
+import WAAddContactForm from '@/components/inbox/WAAddContactForm'
+import WAComposer, { WACardSetRow } from '@/components/inbox/WAComposer'
+import { WATemplateList, WATemplateSend } from '@/components/inbox/WATemplatePicker'
+import { ASSIGN, ICON_BUTTON, MENU, MENU_ITEM, POPOVER, TOUCH } from '@/components/inbox/styles'
 import WAAttachmentComposer from '@/components/inbox/WAAttachmentComposer'
 import { addContactPayload, addContactErrorText } from '@/lib/add-contact-form'
-import {
-  ArrowLeft, Send, MessageCircle, Clock, CheckCheck,
-  Check, Image as ImageIcon, FileText, Mic, AlertCircle, RefreshCw,
-  UserPlus, X, UserCheck, LayoutTemplate, CalendarPlus, MoreHorizontal,
-  Sparkles, Plus, Paperclip
-} from 'lucide-react'
+import { Ban, MessageCircle, Check, UserPlus, UserCheck, LayoutTemplate, MoreHorizontal } from 'lucide-react'
 import { VOICE_TRANSCRIPT_SUBSCRIPTION, handleVoiceTranscriptUpdate } from '@/components/inbox/wa-voice-realtime'
 import { LIST_RELOAD_DEBOUNCE_MS } from '@/lib/inbox-list-reload'
 
@@ -34,39 +29,6 @@ import { LIST_RELOAD_DEBOUNCE_MS } from '@/lib/inbox-list-reload'
 // INBOXPERM.1 — the value now lives in src/lib/inbox-list-reload.js, shared with
 // the unified inbox; re-exported so this module's export stays.
 export { LIST_RELOAD_DEBOUNCE_MS }
-
-function formatTime(dateStr) {
-  if (!dateStr) return ''
-  const d = new Date(dateStr)
-  const now = new Date()
-  const diffMs = now - d
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
-
-  if (diffDays === 0) return d.toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit' })
-  if (diffDays === 1) return 'Yesterday'
-  if (diffDays < 7) return d.toLocaleDateString('en-IE', { weekday: 'short' })
-  return d.toLocaleDateString('en-IE', { month: 'short', day: 'numeric' })
-}
-
-function StatusIcon({ status }) {
-  switch (status) {
-    case 'read': return <CheckCheck size={12} className="text-blue-400" />
-    case 'delivered': return <CheckCheck size={12} className="text-un1t-subtle" />
-    case 'sent': return <Check size={12} className="text-un1t-subtle" />
-    case 'failed': return <AlertCircle size={12} className="text-red-400" />
-    default: return <Clock size={12} className="text-un1t-muted" />
-  }
-}
-
-function MessageTypeIcon({ type }) {
-  switch (type) {
-    case 'image': return <ImageIcon size={12} className="inline mr-1" />
-    case 'video': return <ImageIcon size={12} className="inline mr-1" />
-    case 'document': return <FileText size={12} className="inline mr-1" />
-    case 'audio': return <Mic size={12} className="inline mr-1" />
-    default: return null
-  }
-}
 
 // WASTUDIOPICK.1 — how this thread's studio was decided (spec R9). Anything
 // not covered (null, unresolved, an unknown status or `by`) renders nothing.
@@ -77,28 +39,31 @@ export function studioNote(resolution) {
   return null
 }
 
-// Display name helper — prefers contact name, falls back to WA profile name, then phone
-function getDisplayName(conv) {
-  if (conv.contacts?.name) return conv.contacts.name
-  if (conv.wa_profile_name) return conv.wa_profile_name
-  return conv.wa_phone
+// 'trial_booked' reads "Trial booked".
+const stageWords = (slug) => slug.charAt(0).toUpperCase() + slug.slice(1).replace(/_/g, ' ')
+const Dot = () => <span aria-hidden="true">·</span>
+
+// What to ask before a move or a block.
+function questionFor({ kind, conv, target }) {
+  if (kind === 'move') return { title: `Move this conversation to ${target.name}?`, body: 'It will leave this inbox.', label: 'Move conversation' }
+  if (conv.is_blocked) return { title: 'Unblock this sender?', body: null, label: 'Unblock sender' }
+  return {
+    title: 'Block this sender?',
+    // WAORGNUMBER.4 (R8) — a block is on the number, shared across studios.
+    body: blockConfirmMessage(conv.whatsapp_numbers?.display_phone).replace(/^Block this sender\?\s*/, ''),
+    label: 'Block sender',
+    danger: true,
+  }
 }
 
-function isUnknownSender(conv) {
-  return !conv.contact_id && !conv.contacts
-}
-
-// Two-letter avatar initials — first letters of the first two words
-// (mirrors UnifiedInbox.jsx's initialsOf so a contact's tile initials
-// read the same everywhere in the inbox).
-function initialsOf(name) {
-  return String(name || '').replace(/^@/, '').split(/[^A-Za-z0-9]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?'
-}
+// Prefers the contact's name, then the WhatsApp profile name, then the number.
+const getDisplayName = (conv) => conv.contacts?.name || conv.wa_profile_name || conv.wa_phone
 
 // `embedded` (UIX-P1b): thread-pane-only mode for the unified inbox —
 // the internal conversation list is hidden and selection is driven by
 // the `initialConversationId` prop (synced on change, not just mount).
 export default function WAInbox({ locationId, timezone = null, userId, initialConversationId, embedded = false, onOpenBookTab, onMoved, onThreadChanged }) {
+  const toast = useToast()
   const [conversations, setConversations] = useState([])
   const [selectedId, setSelectedId] = useState(initialConversationId || null)
   const [messages, setMessages] = useState([])
@@ -121,7 +86,7 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
       })
       const data = await res.json()
       // Sent, but the thread row was lost: say so rather than show nothing.
-      if (data.success && data.warnings?.length) alert(data.warnings.join('\n\n'))
+      if (data.success && data.warnings?.length) toast.error(data.warnings.join(' '))
     } catch {} finally {
       setReactingId(null)
     }
@@ -138,6 +103,8 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
   // No dropdown/menu primitive exists yet in src/components/ui, so this is a
   // minimal click-toggled popover (ref pattern mirrors PersonActionBar.jsx).
   const [showMoreMenu, setShowMoreMenu] = useState(false)
+  // Phone only: the thread's controls are behind an Actions button.
+  const [showControls, setShowControls] = useState(false)
   // WAHOMESTUDIO.1 (R7) — studios this thread can move to (null = not loaded
   // for the open thread; reset whenever the selection changes).
   const [moveTargets, setMoveTargets] = useState(null)
@@ -188,18 +155,6 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
   // the header's ⋯ menu above: trigger + menu refs, outside-click
   // `mousedown` listener, role="menu"/menuitem.
   const [showComposerMenu, setShowComposerMenu] = useState(false)
-  const composerMenuButtonRef = useRef(null)
-  const composerMenuRef = useRef(null)
-  useEffect(() => {
-    if (!showComposerMenu) return
-    function onClick(e) {
-      if (composerMenuButtonRef.current?.contains(e.target)) return
-      if (composerMenuRef.current?.contains(e.target)) return
-      setShowComposerMenu(false)
-    }
-    document.addEventListener('mousedown', onClick)
-    return () => document.removeEventListener('mousedown', onClick)
-  }, [showComposerMenu])
   const messagesEndRef = useRef(null)
   // Slow heartbeat — safety net for cases where Realtime drops a row
   // event (network blip, reconnect race). 60s is plenty given that
@@ -237,13 +192,10 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
 
   // WA-BLOCK — block/unblock the sender at Meta (spam/abuse; protects the
   // number's quality rating). Confirmed action; mirrors is_blocked locally.
+  // Both steps below ask first; `asking` holds the question that is open.
+  const [asking, setAsking] = useState(null) // { kind: 'block' | 'move', conv, target? }
   async function toggleBlocked(conv) {
     const next = !conv.is_blocked
-    const msg = next
-      // WAORGNUMBER.4 (R8) — a block is on the number, shared across studios.
-      ? blockConfirmMessage(conv.whatsapp_numbers?.display_phone)
-      : 'Unblock this sender?'
-    if (!window.confirm(msg)) return
     try {
       const res = await fetch(`/api/whatsapp/conversations/${conv.id}/block`, {
         method: 'POST',
@@ -251,7 +203,7 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
         body: JSON.stringify({ action: next ? 'block' : 'unblock' }),
       })
       const j = await res.json().catch(() => ({}))
-      if (!j.success) { window.alert(j.error || 'Block update failed'); return }
+      if (!j.success) { toast.error(j.error || 'Block update failed'); return }
       setConversations(prev => prev.map(c => c.id === conv.id ? { ...c, is_blocked: next } : c))
       setConversation(prev => prev && prev.id === conv.id ? { ...prev, is_blocked: next } : prev)
     } catch { /* leave state as-is */ }
@@ -289,7 +241,6 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
   }
 
   async function moveTo(conv, target) {
-    if (!window.confirm(`Move this conversation to ${target.name}? It will leave this inbox.`)) return
     try {
       const res = await fetch(`/api/whatsapp/conversations/${conv.id}/move`, {
         method: 'POST',
@@ -297,7 +248,7 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
         body: JSON.stringify({ location_id: target.id }),
       })
       const j = await res.json().catch(() => ({}))
-      if (!j.success) { window.alert(j.error || 'Move failed'); return }
+      if (!j.success) { toast.error(j.error || 'Move failed'); return }
       setConversations(prev => prev.filter(c => c.id !== conv.id))
       // Deliberately close the thread: it no longer belongs to this inbox.
       // selectedId drives the pane, the poll and the realtime handler; a null
@@ -313,7 +264,7 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
       // selection, so tell it once our own state is clear. Standalone: no-op.
       if (typeof onMoved === 'function') onMoved(conv.id)
     } catch {
-      window.alert('Move failed')
+      toast.error('Move failed')
     }
   }
 
@@ -450,6 +401,7 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
       fetchApprovals(selectedId)
       setShowAddContact(false)
       setShowMoreMenu(false)
+      setShowControls(false)
       setShowComposerMenu(false)
       setShowCardSetPicker(false)
       setShowAttachment(false)
@@ -569,17 +521,17 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
       if (data.success) {
         setNewMessage('')
         // WATPLSEND.1 — sent, but the thread row or the conversation update failed.
-        if (data.warnings?.length) alert(data.warnings.join('\n\n'))
+        if (data.warnings?.length) toast.error(data.warnings.join(' '))
         await fetchMessages(selectedId)
         await fetchApprovals(selectedId)
         await fetchConversations()
       } else if (data.window_expired) {
-        alert('The 24-hour messaging window has expired. You can only send approved template messages now.')
+        toast.error('The 24-hour messaging window has expired. You can only send approved template messages now.')
       } else {
-        alert(data.error || 'Failed to send message')
+        toast.error(data.error || 'Failed to send message')
       }
     } catch {
-      alert('Failed to send message')
+      toast.error('Failed to send message')
     } finally {
       setSending(false)
     }
@@ -645,15 +597,15 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
         setShowTemplatePicker(false)
         setSelectedTemplate(null)
         setTemplateVars({})
-        if (data.warnings?.length) alert(data.warnings.join('\n\n'))
+        if (data.warnings?.length) toast.error(data.warnings.join(' '))
         await fetchMessages(selectedId)
         await fetchApprovals(selectedId)
         await fetchConversations()
       } else {
-        alert(data.error || 'Failed to send template')
+        toast.error(data.error || 'Failed to send template')
       }
     } catch {
-      alert('Failed to send template')
+      toast.error('Failed to send template')
     } finally {
       sendingTplRef.current = false
       setSendingTemplate(false)
@@ -678,10 +630,10 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
         await fetchApprovals(selectedId)
         await fetchConversations()
       } else {
-        alert(data.error || 'Failed to send card set')
+        toast.error(data.error || 'Failed to send card set')
       }
     } catch {
-      alert('Failed to send card set')
+      toast.error('Failed to send card set')
     } finally {
       setSendingCardSet(false)
     }
@@ -697,15 +649,15 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
       const data = await res.json()
       if (data.success) {
         // FLOWTOKENDEDUP.1 — sent, but the thread row could not be saved.
-        if (data.warnings?.length) alert(data.warnings.join('\n\n'))
+        if (data.warnings?.length) toast.error(data.warnings.join(' '))
         await fetchMessages(selectedId)
         await fetchApprovals(selectedId)
         await fetchConversations()
       } else {
-        alert(data.error || 'Failed to send booking Flow')
+        toast.error(data.error || 'Failed to send booking Flow')
       }
     } catch {
-      alert('Failed to send booking Flow')
+      toast.error('Failed to send booking Flow')
     } finally {
       setSendingFlow(false)
     }
@@ -718,292 +670,102 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
   const isUnknown = conversation && !conversation.contact_id
   const headerName = conversation?.contacts?.name || conversation?.wa_profile_name || conversation?.wa_phone || ''
 
-  // INBOX-REDESIGN.3.2 — template list + preview/send UI, shared between the
-  // window-closed composer (the only send route when closed) and the
-  // window-open composer's "+" menu → Template item (same picker, now
-  // reachable from both states — defined once so the two call sites can
-  // never drift apart).
-  // WA-TPL-GROUPS — bucketed by operator-set display_group (mig 450),
-  // filtered by the picker's search box; Ungrouped renders last.
-  const templateGroups = groupWaTemplates(templates, templateSearch)
+  // One list and one send step for both composer states (window open or closed).
   const templateListJsx = (
-    <div>
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-xs text-un1t-subtle font-semibold uppercase tracking-wider">Select a template</p>
-        <button type="button" onClick={() => { setShowTemplatePicker(false); setTemplateSearch('') }} className="text-un1t-subtle hover:text-un1t-text">
-          <X size={14} />
-        </button>
-      </div>
-      {templates.length === 0 ? (
-        <p className="text-xs text-un1t-muted py-2">No approved templates available. Create one in WhatsApp → Templates.</p>
-      ) : (
-        <div>
-          <input
-            type="text"
-            value={templateSearch}
-            onChange={e => setTemplateSearch(e.target.value)}
-            placeholder="Search templates…"
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-1.5 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted mb-2"
-          />
-          <div className="space-y-2 max-h-48 overflow-auto">
-            {templateGroups.map(group => (
-              <div key={group.label}>
-                {/* A lone Ungrouped bucket (nobody has set groups yet) needs no header. */}
-                {!(templateGroups.length === 1 && group.label === UNGROUPED_LABEL) && (
-                  <p className="text-[10px] text-un1t-muted font-semibold uppercase tracking-wider px-3 pt-1 pb-0.5">{group.label}</p>
-                )}
-                <div className="space-y-1">
-                  {group.templates.map(t => {
-                    const bodyComp = t.components?.find(c => c.type === 'BODY')
-                    const block = templateSendBlock(t)
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => selectTemplate(t)}
-                        disabled={!!block}
-                        className={`w-full text-left px-3 py-2 rounded-md transition-colors ${block ? 'opacity-60 cursor-not-allowed' : 'hover:bg-un1t-border/30'}`}
-                      >
-                        <p className="text-sm font-medium flex items-center gap-1.5">
-                          {t.name}
-                          {t.quality_rating === 'RED' && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-red-500/15 text-red-700">RED</span>}
-                          {t.quality_rating === 'YELLOW' && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700">YELLOW</span>}
-                        </p>
-                        <p className="text-xs text-un1t-muted truncate mt-0.5">
-                          {bodyComp?.text || 'No body text'}
-                        </p>
-                        {!!block && (
-                          <p className="text-xs text-amber-700 mt-0.5">{SEND_BLOCK_TEXT[block]}</p>
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            ))}
-            {templateGroups.length === 0 && (
-              <p className="text-xs text-un1t-muted py-2 px-3">No templates match &ldquo;{templateSearch}&rdquo;.</p>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
+    <WATemplateList
+      templates={templates}
+      search={templateSearch}
+      onSearch={setTemplateSearch}
+      onSelect={selectTemplate}
+      onClose={() => { setShowTemplatePicker(false); setTemplateSearch('') }}
+    />
   )
-
   const templateSendJsx = selectedTemplate ? (
-    <div>
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-xs text-un1t-subtle font-semibold uppercase tracking-wider">
-          Template: {selectedTemplate.name}
-        </p>
-        <button
-          type="button"
-          onClick={() => { setSelectedTemplate(null); setShowTemplatePicker(true) }}
-          className="text-xs text-un1t-subtle hover:text-un1t-text"
-        >
-          Change
-        </button>
-      </div>
-
-      {/* Template preview — retokened INBOX-REDESIGN.3.2 off a hard-coded
-          WhatsApp-green hex; matches the inbound/preview bubble style from
-          the sibling INBOX-REDESIGN.3.1 bubble retoken. */}
-      <div className="bg-un1t-surface text-un1t-text border border-un1t-border rounded-lg px-3 py-2 mb-3 max-w-[80%]">
-        <p className="text-sm whitespace-pre-wrap">
-          {renderTemplatePreview(selectedTemplate, templateVars)}
-        </p>
-      </div>
-
-      {/* Variable inputs — WATPLLOG.1: one per DISTINCT {{n}}, in number order,
-          which is how Meta takes them; a repeated {{1}} is one box. */}
-      {bodyVariableSlots(selectedTemplate).length > 0 && (
-        <div className="space-y-2 mb-3">
-          {bodyVariableSlots(selectedTemplate).map((n) => {
-            const num = String(n)
-            return (
-              <div key={num} className="flex items-center gap-2">
-                <span className="text-xs text-un1t-muted w-10">{`{{${num}}}`}</span>
-                <input
-                  type="text"
-                  value={templateVars[num] || ''}
-                  onChange={e => setTemplateVars({ ...templateVars, [num]: e.target.value })}
-                  placeholder={num === '1' ? 'e.g. first name' : `Variable ${num}`}
-                  className="flex-1 bg-un1t-bg border border-un1t-border rounded-md px-3 py-1.5 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-                />
-              </div>
-            )
-          })}
-        </div>
-      )}
-
-      <button
-        type="button"
-        onClick={handleSendTemplate}
-        disabled={sendingTemplate || !buildTemplateSend(selectedTemplate, templateVars).ok}
-        className="flex items-center gap-2 text-sm bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700 transition-colors disabled:opacity-50 w-full justify-center"
-      >
-        <Send size={14} />
-        {sendingTemplate ? 'Sending...' : 'Send Template'}
-      </button>
-    </div>
+    <WATemplateSend
+      selectedTemplate={selectedTemplate}
+      templateVars={templateVars}
+      onVarsChange={setTemplateVars}
+      onChangeTemplate={() => { setSelectedTemplate(null); setShowTemplatePicker(true) }}
+      onSend={handleSendTemplate}
+      sending={sendingTemplate}
+    />
   ) : null
+
+  const question = asking && questionFor(asking)
+  function answerYes() {
+    const { kind, conv, target } = asking
+    setAsking(null)
+    if (kind === 'move') moveTo(conv, target)
+    else toggleBlocked(conv)
+  }
 
   return (
     <div className={`flex ${embedded ? 'h-full' : 'h-screen'}`}>
-      {/* Conversation list (hidden in embedded mode — the unified queue replaces it) */}
-      <div className={`${embedded ? 'hidden' : 'flex'} w-80 border-r border-un1t-border flex-col shrink-0 bg-un1t-surface`}>
-        <div className="p-4 border-b border-un1t-border flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link href="/communications" className="text-un1t-subtle hover:text-un1t-text transition-colors">
-              <ArrowLeft size={18} />
-            </Link>
-            <h3 className="font-semibold">Inbox</h3>
-          </div>
-          <button onClick={fetchConversations} className="p-1.5 text-un1t-subtle hover:text-un1t-text transition-colors">
-            <RefreshCw size={14} />
-          </button>
-        </div>
+      {/* Not in embedded mode: the unified queue replaces it. */}
+      {!embedded && (
+        <ChatList
+          title="WhatsApp"
+          backHref="/communications"
+          conversations={conversations}
+          visibleConversations={visibleConversations}
+          needsReply={needsReply}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          queueFilter={queueFilter}
+          onQueueFilter={setQueueFilter}
+          loading={loading}
+          onRefresh={fetchConversations}
+          nameOf={getDisplayName}
+          rowTag={conv => !conv.contact_id && !conv.contacts && <Tag tone="apricot" className="mt-1.5">Not in contacts</Tag>}
+          emptyHint="Messages will appear when contacts message you on WhatsApp"
+        />
+      )}
 
-        {/* UIX-P1 — queue split */}
-        <div className="flex gap-1.5 px-3 py-2 border-b border-un1t-border">
-          {[['needs_reply', 'Needs reply'], ['all', 'Everything']].map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setQueueFilter(key)}
-              className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
-                queueFilter === key
-                  ? 'bg-un1t-text text-un1t-bg border-transparent'
-                  : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
-              }`}
-            >
-              {label}
-              {key === 'needs_reply' && conversations.filter(needsReply).length > 0 && (
-                <span className="ml-1">· {conversations.filter(needsReply).length}</span>
-              )}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex-1 overflow-auto">
-          {loading && (
-            <p className="text-sm text-un1t-subtle p-4 text-center">Loading...</p>
-          )}
-
-          {!loading && conversations.length === 0 && (
-            <div className="p-6 text-center">
-              <MessageCircle size={28} className="mx-auto mb-2 text-un1t-muted" />
-              <p className="text-sm text-un1t-subtle">No conversations yet</p>
-              <p className="text-xs text-un1t-muted mt-1">Messages will appear when contacts message you on WhatsApp</p>
-            </div>
-          )}
-
-          {!loading && conversations.length > 0 && visibleConversations.length === 0 && (
-            <p className="text-xs text-un1t-subtle p-4 text-center">
-              Queue clear — nothing needs a reply. 🎉
-            </p>
-          )}
-
-          {visibleConversations.map(conv => {
-            const isSelected = selectedId === conv.id
-            const displayName = getDisplayName(conv)
-            const unknown = isUnknownSender(conv)
-
-            return (
-              <button
-                key={conv.id}
-                onClick={() => setSelectedId(conv.id)}
-                className={`w-full text-left px-4 py-3 border-b border-un1t-border transition-colors ${
-                  isSelected ? 'bg-un1t-border/50' : 'hover:bg-un1t-border/20'
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-medium truncate">
-                        {displayName}
-                      </p>
-                      {unknown && (
-                        <span className="bg-orange-500/20 text-orange-700 text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0">
-                          NEW
-                        </span>
-                      )}
-                      {conv.resolved_at && (
-                        <Check size={12} className="text-green-600 shrink-0" />
-                      )}
-                      {conv.unread_count > 0 && (
-                        <span className="bg-green-500 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center shrink-0">
-                          {conv.unread_count}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-un1t-muted truncate mt-0.5">
-                      {conv.last_message_direction === 'outbound' && <span className="text-un1t-subtle">You: </span>}
-                      {conv.last_message_preview || 'No messages'}
-                    </p>
-                  </div>
-                  <span className="text-[10px] text-un1t-muted shrink-0 ml-2">
-                    {formatTime(conv.last_message_at)}
-                  </span>
-                </div>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Chat area — min-w-0 lets this pane shrink below its content's
-          intrinsic width (flex items default to min-width:auto). Without it
-          the shrink-0 header controls force the pane wider than its column,
-          overflowing rightward under the embedded CommandCentre panel. */}
-      <div className="flex-1 flex flex-col min-w-0">
+      {/* min-w-0 lets this pane shrink below its content's own width, so the
+          header controls cannot push it under the person's details. */}
+      <div className="flex min-w-0 flex-1 flex-col">
         {!selectedId ? (
-          <div className="flex-1 flex items-center justify-center">
-            <div className="text-center">
-              <MessageCircle size={48} className="mx-auto mb-3 text-un1t-muted" />
-              <p className="text-un1t-subtle">Select a conversation to start messaging</p>
-            </div>
+          <div className="grid flex-1 place-items-center">
+            <EmptyState icon={<MessageCircle className="h-6 w-6" aria-hidden="true" />} title="No conversation open" description="Pick one on the left to read it and reply." />
           </div>
         ) : (
           <>
-            {/* Chat header */}
-            <div className="px-5 py-3 border-b border-un1t-border bg-un1t-surface flex flex-wrap items-center justify-between gap-x-3 gap-y-2 shrink-0">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-un1t-border px-4 py-3 md:px-6 md:py-4">
               <div className="flex items-center gap-3 min-w-0 flex-1 basis-48">
-                <ChannelAvatar channel="wa" initials={initialsOf(headerName)} badge />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p className="font-semibold text-sm truncate min-w-0 max-w-full">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <h2 className="truncate min-w-0 max-w-full text-lg font-bold leading-tight md:text-xl">
                       {headerName}
-                    </p>
-                    {isUnknown && (
-                      <span className="bg-orange-500/20 text-orange-700 text-[9px] font-bold px-1.5 py-0.5 rounded">
-                        Not in contacts
-                      </span>
-                    )}
-                    <span className="text-[10px] font-semibold text-channel-wa">{CHANNELS.wa.name}</span>
+                    </h2>
+                    {isUnknown && <Tag tone="apricot">Not in contacts</Tag>}
                     {conversation?.contacts?.pipeline_stage_slug && (
-                      <span className="text-[10px] text-un1t-subtle">
-                        {conversation.contacts.pipeline_stage_slug.replace(/_/g, ' ')}
-                      </span>
-                    )}
-                    {studioNote(conversation?.studio_resolution) && (
-                      <span className="text-[11px] text-un1t-subtle">{studioNote(conversation.studio_resolution)}</span>
+                      <Tag>{stageWords(conversation.contacts.pipeline_stage_slug)}</Tag>
                     )}
                   </div>
-                  <p className="text-xs text-un1t-muted flex items-center gap-1">
-                    {conversation?.wa_phone}
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-un1t-subtle">
+                    <span>{CHANNELS.wa.name}</span>
+                    {conversation?.wa_phone && <><Dot /><span>{conversation.wa_phone}</span></>}
+                    <Dot />
                     <span
-                      className={windowOpen ? 'text-green-700' : 'text-amber-700'}
-                      title={windowOpen ? `Window open until ${windowExpiry}` : 'Window closed — templates only'}
+                      className={windowOpen ? '' : 'font-semibold text-tone-apricot-ink'}
+                      title={windowOpen ? `Window open until ${windowExpiry}` : 'Window closed: templates only'}
                     >
-                      · {windowOpen ? 'Window open' : 'Window closed'}
+                      {windowOpen ? 'Window open' : 'Window closed'}
                     </span>
+                    {studioNote(conversation?.studio_resolution) && <><Dot /><span>{studioNote(conversation.studio_resolution)}</span></>}
                   </p>
                 </div>
+                {conversation && (
+                  <Button type="button" variant="secondary" size="sm" aria-expanded={showControls} onClick={() => setShowControls(v => !v)} className="min-h-[44px] shrink-0 md:hidden">
+                    Actions
+                  </Button>
+                )}
               </div>
-              <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-2 min-w-0 max-w-full ml-auto">
+              {/* On a phone these sit behind Actions, so the messages keep the room. */}
+              <div className={`${showControls ? 'flex' : 'hidden md:flex'} ml-auto min-w-0 max-w-full flex-wrap items-start justify-end gap-2 max-md:w-full max-md:justify-start`}>
                 {/* INBOXASSIGN.1 — who owns this thread. */}
                 {conversation && (
-                  <AssignControl channel="whatsapp" conversationId={conversation.id} assignedTo={conversation.assigned_to || null} />
+                  <AssignControl channel="whatsapp" conversationId={conversation.id} assignedTo={conversation.assigned_to || null} className={ASSIGN} />
                 )}
                 {conversation && canUseWebControls && (
                   <HandledByControl
@@ -1015,7 +777,7 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
                 {conversation && (
                   <MiaDecisionTrace conversationId={conversation.id} />
                 )}
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex shrink-0 items-center gap-2">
                   {/* INBOXFOLLOW.2 — snooze until a time; a snoozed thread waits. */}
                   {conversation && !conversation.resolved_at && (
                     <SnoozeControl
@@ -1027,14 +789,11 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
                   )}
                   {conversation && (
                     <button
+                      type="button"
                       onClick={() => toggleResolved(conversation)}
-                      className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md border transition-colors ${
-                        conversation.resolved_at
-                          ? 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
-                          : 'bg-green-600 border-transparent text-white hover:bg-green-700'
-                      }`}
+                      className={buttonClasses({ variant: 'secondary', size: 'sm', className: TOUCH })}
                     >
-                      <Check size={12} />
+                      {!conversation.resolved_at && <Check size={16} aria-hidden="true" />}
                       {conversation.resolved_at ? 'Reopen' : 'Resolve'}
                     </button>
                   )}
@@ -1049,30 +808,16 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
                         setShowMoreMenu(opening)
                         if (opening && moveTargets === null) loadMoveTargets(conversation)
                       }}
-                      className="p-1.5 text-un1t-subtle hover:text-un1t-text rounded-md border border-un1t-border transition-colors"
+                      className={buttonClasses({ variant: 'secondary', size: 'icon', className: ICON_BUTTON })}
                       aria-haspopup="menu"
                       aria-expanded={showMoreMenu}
+                      aria-label="More actions"
                       title="More actions"
                     >
-                      <MoreHorizontal size={16} />
+                      <MoreHorizontal size={18} aria-hidden="true" />
                     </button>
                     {showMoreMenu && (
-                      <div
-                        ref={moreMenuRef}
-                        role="menu"
-                        className="absolute right-0 top-full mt-1 z-20 bg-un1t-surface border border-un1t-border rounded-md shadow-lg py-1 min-w-[180px]"
-                      >
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => { setShowMoreMenu(false); toggleBlocked(conversation) }}
-                          title={conversation.is_blocked ? 'Unblock this sender' : 'Block this sender (spam/abuse)'}
-                          className={`w-full text-left px-3 py-1.5 text-xs hover:bg-un1t-border/40 transition-colors ${
-                            conversation.is_blocked ? 'text-red-600' : 'text-un1t-text'
-                          }`}
-                        >
-                          {conversation.is_blocked ? 'Blocked — unblock' : 'Block'}
-                        </button>
+                      <div ref={moreMenuRef} role="menu" className={`${MENU} ${POPOVER}`}>
                         {(moveTargets || []).map((t) => (
                           // WAMOVENUMBER.1 — a studio with no WhatsApp number
                           // switched on could not answer the thread: shown,
@@ -1083,21 +828,23 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
                             role="menuitem"
                             disabled={t.whatsapp === false}
                             title={t.whatsapp === false ? `${t.name} has no WhatsApp number switched on, so it could not answer this conversation.` : undefined}
-                            onClick={() => { setShowMoreMenu(false); moveTo(conversation, t) }}
-                            className="w-full text-left px-3 py-1.5 text-xs text-un1t-text hover:bg-un1t-border/40 transition-colors disabled:text-un1t-muted disabled:hover:bg-transparent disabled:cursor-not-allowed"
+                            onClick={() => { setShowMoreMenu(false); setAsking({ kind: 'move', conv: conversation, target: t }) }}
+                            className={MENU_ITEM}
                           >
-                            Move to {t.name}
-                            {t.whatsapp === false && <span className="block text-[11px] text-un1t-muted">No WhatsApp number switched on</span>}
+                            <span>
+                              Move to {t.name}
+                              {t.whatsapp === false && <span className="block text-xs">No WhatsApp number switched on</span>}
+                            </span>
                           </button>
                         ))}
                         {isUnknown ? (canUseWebControls && (
                           <button
                             type="button"
                             role="menuitem"
-                            onClick={() => { setShowMoreMenu(false); setAddContactError(null); setShowAddContact(!showAddContact) }}
-                            className="w-full text-left px-3 py-1.5 text-xs text-un1t-text hover:bg-un1t-border/40 flex items-center gap-2 transition-colors"
+                            onClick={() => { setShowMoreMenu(false); setShowControls(false); setAddContactError(null); setShowAddContact(!showAddContact) }}
+                            className={MENU_ITEM}
                           >
-                            <UserPlus size={13} />
+                            <UserPlus size={16} aria-hidden="true" />
                             Add to Contacts
                           </button>
                         )) : conversation?.contacts?.id && (
@@ -1105,12 +852,22 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
                             href={`/contacts/${conversation.contacts.id}`}
                             role="menuitem"
                             onClick={() => setShowMoreMenu(false)}
-                            className="w-full text-left px-3 py-1.5 text-xs text-un1t-text hover:bg-un1t-border/40 flex items-center gap-2 transition-colors"
+                            className={MENU_ITEM}
                           >
-                            <UserCheck size={13} />
+                            <UserCheck size={16} aria-hidden="true" />
                             View contact
                           </Link>
                         )}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => { setShowMoreMenu(false); setAsking({ kind: 'block', conv: conversation }) }}
+                          title={conversation.is_blocked ? 'Unblock this sender' : 'Block this sender (spam/abuse)'}
+                          className={`${MENU_ITEM} !text-un1t-danger`}
+                        >
+                          <Ban size={16} aria-hidden="true" />
+                          {conversation.is_blocked ? 'Blocked: unblock' : 'Block'}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1118,101 +875,27 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
               </div>
             </div>
 
-            {/* UIX-P1 composer state — opted-out contact. STOP flipped
-                wa_status to opted_out (#455/#456); marketing sends are
-                blocked elsewhere, this banner tells the operator that
-                only service replies belong in this thread. */}
+            {/* UIX-P1 — STOP flipped wa_status to opted_out; marketing sends are
+                blocked elsewhere, this tells staff only service replies belong here. */}
             {conversation?.contacts?.wa_status === 'opted_out' && (
-              <div className="shrink-0 px-5 py-2 bg-amber-500/10 border-b border-un1t-border text-xs text-amber-700">
-                This contact replied STOP — unsubscribed from WhatsApp marketing. Service replies only.
+              <div className="shrink-0 bg-tone-apricot px-4 py-2 text-sm text-tone-apricot-ink md:px-6">
+                This contact replied STOP: unsubscribed from WhatsApp marketing. Service replies only.
               </div>
             )}
 
-            {/* Add to Contacts form — slides in below header */}
             {showAddContact && isUnknown && canUseWebControls && (
-              <div className="border-b border-un1t-border bg-un1t-surface/80 px-5 py-4 shrink-0">
-                <div className="flex items-center justify-between mb-3">
-                  <h4 className="text-sm font-semibold flex items-center gap-2">
-                    <UserPlus size={14} />
-                    Add to Contacts
-                  </h4>
-                  <button onClick={() => setShowAddContact(false)} className="text-un1t-subtle hover:text-un1t-text">
-                    <X size={14} />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 max-w-2xl">
-                  <div>
-                    <label className="block text-xs text-un1t-subtle mb-1">Full Name *</label>
-                    <input
-                      type="text"
-                      value={addContactForm.name}
-                      onChange={e => setAddContactForm({ ...addContactForm, name: e.target.value, first_name: e.target.value.split(' ')[0] })}
-                      placeholder="John Smith"
-                      className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-1.5 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-un1t-subtle mb-1">Email (optional)</label>
-                    <input
-                      type="email"
-                      value={addContactForm.email}
-                      onChange={e => setAddContactForm({ ...addContactForm, email: e.target.value })}
-                      placeholder="john@example.com"
-                      className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-1.5 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-un1t-subtle mb-1">Pipeline Stage</label>
-                    <select
-                      value={addContactForm.pipeline_stage}
-                      onChange={e => setAddContactForm({ ...addContactForm, pipeline_stage: e.target.value })}
-                      className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-1.5 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-                    >
-                      <option value="new">New</option>
-                      <option value="contacted">Contacted</option>
-                      <option value="trial_booked">Trial Booked</option>
-                      <option value="trial_attended">Trial Attended</option>
-                      <option value="negotiation">Negotiation</option>
-                      <option value="won">Won</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-4 mt-3">
-                  <label className="flex items-center gap-2 text-xs text-un1t-subtle cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={addContactForm.add_to_pipeline}
-                      onChange={e => setAddContactForm({ ...addContactForm, add_to_pipeline: e.target.checked })}
-                      className="rounded border-un1t-border"
-                    />
-                    Add to pipeline
-                  </label>
-                  <div className="flex-1" />
-                  <button
-                    onClick={() => setShowAddContact(false)}
-                    className="text-xs text-un1t-subtle hover:text-un1t-text px-3 py-1.5 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleAddContact}
-                    disabled={addingContact || !addContactForm.name.trim()}
-                    className="flex items-center gap-1.5 text-xs bg-green-600 text-white px-4 py-1.5 rounded-md hover:bg-green-700 transition-colors disabled:opacity-50"
-                  >
-                    <UserPlus size={12} />
-                    {addingContact ? 'Adding...' : 'Add Contact'}
-                  </button>
-                </div>
-                {addContactError && (
-                  <p role="alert" className="mt-2 text-xs text-red-700">{addContactError}</p>
-                )}
-              </div>
+              <WAAddContactForm
+                form={addContactForm}
+                onChange={setAddContactForm}
+                onSubmit={handleAddContact}
+                onClose={() => setShowAddContact(false)}
+                saving={addingContact}
+                error={addContactError}
+              />
             )}
 
             {/* Messages */}
-            <div className="flex-1 overflow-auto p-4 space-y-2 bg-un1t-bg">
+            <div className="flex-1 space-y-2.5 overflow-auto px-4 py-5 md:px-6">
               {mergeTimeline(messages, approvals).map(item => {
                 if (item.kind === 'approval') {
                   return (
@@ -1230,190 +913,41 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
                   )
                 }
                 const msg = item.message
-                // INBOX-REDESIGN.3.1 — an outbound message came from Mia when
-                // source === 'agent' (AGENT_MESSAGE_SOURCE; already the gate
-                // for the thumbs feedback below — confirmed load-bearing by
-                // AGENT-QA.1/AGENT-FIX.1, not a guess). Every other outbound
-                // row was a staff send.
-                const isAgentMsg = msg.direction === 'outbound' && msg.source === 'agent'
-                return (
-                  <div
-                    key={item.key}
-                    className={`flex ${msg.direction === 'outbound' ? 'justify-end' : 'justify-start'}`}
-                  >
-                    <div className={`group max-w-[65%] rounded-lg px-3 py-2 ${
-                      msg.direction === 'outbound'
-                        ? isAgentMsg
-                          ? 'bg-mia/10 text-un1t-text border border-mia/40'
-                          : 'bg-un1t-text/[0.08] text-un1t-text border border-un1t-border'
-                        : 'bg-un1t-surface text-un1t-text border border-un1t-border'
-                    }`}>
-                      {/* INBOX-REDESIGN.3.1 — author tag: Mia gets her violet
-                          brand mark, staff sends fall back to "You" (whatsapp_messages.sent_by
-                          is a bare profiles UUID with no name join on this GET
-                          route, so there's no per-message staff name to show yet —
-                          matches HandledByControl's own "You" convention). */}
-                      {msg.direction === 'outbound' && (
-                        <div className="flex items-center gap-1 mb-1">
-                          {isAgentMsg ? (
-                            <span className="flex items-center gap-1 text-[10px] font-semibold text-mia">
-                              <Sparkles size={11} />
-                              MIA
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-medium text-un1t-subtle">You</span>
-                          )}
-                        </div>
-                      )}
-                      {msg.message_type === 'template' && (
-                        <p className="text-[10px] text-green-700 mb-1">Template: {msg.template_name}</p>
-                      )}
-                      {isServableMedia(msg)
-                        ? <WAMediaContent message={msg} />
-                        : <MessageTypeIcon type={msg.message_type} />}
-                      {(msg.body || !isServableMedia(msg)) && (
-                        <p className="text-sm whitespace-pre-wrap">{msg.body || `[${msg.message_type}]`}</p>
-                      )}
-                      <div className="flex items-center justify-end gap-1 mt-0.5">
-                        {/* C6 — react to a customer message (👍 ❤️ 🔥) — hover/focus reveal only, INBOX-REDESIGN.3.1 */}
-                        {msg.direction === 'inbound' && msg.wa_message_id && (
-                          <span className="flex items-center gap-1 mr-auto opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                            {['👍', '❤️', '🔥'].map(emoji => (
-                              <button
-                                key={emoji}
-                                type="button"
-                                onClick={() => reactToMessage(msg, emoji)}
-                                disabled={reactingId === msg.id}
-                                className="text-[11px] leading-none opacity-40 hover:opacity-90 disabled:opacity-20"
-                                title="React"
-                              >{emoji}</button>
-                            ))}
-                          </span>
-                        )}
-                        {/* MIA-BOARD.4 — the AGENT-QA.1 rating thumbs lived here and
-                            collected ZERO ratings in ten weeks; removed (Richard,
-                            20 Aug). Quality signal now comes from the nightly
-                            reviewer on the analytics page. The /api/agent/feedback
-                            route + table stay (cheap, future-proof). */}
-                        <span className="text-[10px] text-un1t-text/50">
-                          {new Date(msg.sent_at || msg.created_at).toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                        {msg.direction === 'outbound' && <StatusIcon status={msg.status} />}
-                      </div>
-                    </div>
-                  </div>
-                )
+                return <WAMessageBubble key={item.key} msg={msg} onReact={reactToMessage} reacting={reactingId === msg.id} />
               })}
               <div ref={messagesEndRef} />
             </div>
 
             {/* Message input / Template picker */}
-            <div className="border-t border-un1t-border bg-un1t-surface shrink-0">
+            <div className="shrink-0 px-3 pb-3 md:px-6 md:pb-5">
               {windowOpen ? (
                 showTemplatePicker || selectedTemplate ? (
                   /* INBOX-REDESIGN.3.2 — Template opened from the "+" menu
                      below while the window is open. Same list/preview UI as
                      the window-closed path (shared consts above so the two
                      states can never drift apart). */
-                  <div className="px-4 py-3">
+                  <div>
                     {showTemplatePicker && !selectedTemplate && templateListJsx}
                     {templateSendJsx}
                   </div>
                 ) : (
                   /* Normal text input when window is open */
-                  <div className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      {/* INBOX-REDESIGN.3.2 — unified "+" composer menu:
-                          Template / Card set / Booking Flow, replacing the
-                          separate always-visible rows those used to be.
-                          Same popover idiom as the header ⋯ menu above
-                          (trigger + menu refs, outside-click mousedown
-                          listener, role="menu"/menuitem) — anchored
-                          bottom-full instead of top-full since this trigger
-                          sits at the bottom of the pane. */}
-                      <div className="relative shrink-0">
-                        <button
-                          ref={composerMenuButtonRef}
-                          type="button"
-                          onClick={() => setShowComposerMenu(v => !v)}
-                          className="w-9 h-9 flex items-center justify-center text-un1t-subtle hover:text-un1t-text rounded-full border border-un1t-border transition-colors"
-                          aria-haspopup="menu"
-                          aria-expanded={showComposerMenu}
-                          title="More options"
-                        >
-                          <Plus size={18} />
-                        </button>
-                        {showComposerMenu && (
-                          <div
-                            ref={composerMenuRef}
-                            role="menu"
-                            className="absolute bottom-full mb-1 z-20 bg-un1t-surface border border-un1t-border rounded-md shadow-lg py-1 min-w-[180px]"
-                          >
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => { setShowComposerMenu(false); setShowTemplatePicker(true) }}
-                              className="w-full text-left px-3 py-1.5 text-xs text-un1t-text hover:bg-un1t-border/40 flex items-center gap-2 transition-colors"
-                            >
-                              <LayoutTemplate size={13} />
-                              Template
-                            </button>
-                            {/* WAATTACH.1 — a photo or PDF, inside the window only */}
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => { setShowComposerMenu(false); setShowAttachment(true) }}
-                              className="w-full text-left px-3 py-1.5 text-xs text-un1t-text hover:bg-un1t-border/40 flex items-center gap-2 transition-colors"
-                            >
-                              <Paperclip size={13} />
-                              Photo or PDF
-                            </button>
-                            {/* C4 — curated card sets (hidden when the location has none configured) */}
-                            {Array.isArray(cardSets) && cardSets.length > 0 && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => { setShowComposerMenu(false); setShowCardSetPicker(true) }}
-                                className="w-full text-left px-3 py-1.5 text-xs text-un1t-text hover:bg-un1t-border/40 flex items-center gap-2 transition-colors"
-                              >
-                                <ImageIcon size={13} />
-                                Card set
-                              </button>
-                            )}
-                            {/* FLOW-SEND — hidden when the location has no Flow
-                                configured, or the sender isn't a contact yet
-                                (the Flow books against the linked contact) */}
-                            {flowAvailable && conversation?.contact_id && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => { setShowComposerMenu(false); handleSendFlow() }}
-                                disabled={sendingFlow}
-                                className="w-full text-left px-3 py-1.5 text-xs text-un1t-text hover:bg-un1t-border/40 flex items-center gap-2 transition-colors disabled:opacity-50"
-                              >
-                                <CalendarPlus size={13} />
-                                {sendingFlow ? 'Sending…' : 'Booking Flow'}
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      <input
-                        type="text"
-                        value={newMessage}
-                        onChange={e => setNewMessage(e.target.value)}
-                        onKeyDown={e => e.key === 'Enter' && !e.shiftKey && handleSend()}
-                        placeholder="Type a message..."
-                        className="flex-1 bg-un1t-bg border border-un1t-border rounded-full px-4 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-                      />
-                      <button
-                        onClick={handleSend}
-                        disabled={sending || !newMessage.trim()}
-                        className="w-10 h-10 bg-green-600 rounded-full flex items-center justify-center hover:bg-green-700 transition-colors disabled:opacity-50"
-                      >
-                        <Send size={16} className="text-un1t-text ml-0.5" />
-                      </button>
-                    </div>
+                  <div>
+                    <WAComposer
+                      value={newMessage}
+                      onChange={setNewMessage}
+                      onSend={handleSend}
+                      sending={sending}
+                      open={showComposerMenu}
+                      setOpen={setShowComposerMenu}
+                      onTemplate={() => setShowTemplatePicker(true)}
+                      onAttachment={() => setShowAttachment(true)}
+                      canCardSet={Array.isArray(cardSets) && cardSets.length > 0}
+                      onCardSet={() => setShowCardSetPicker(true)}
+                      canFlow={flowAvailable && !!conversation?.contact_id}
+                      onFlow={handleSendFlow}
+                      sendingFlow={sendingFlow}
+                    />
                     {showAttachment && (
                       <WAAttachmentComposer
                         key={selectedId}
@@ -1431,36 +965,14 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
                         revealed on demand from the "+" menu above instead of
                         always-visible (dismiss via the X). */}
                     {showCardSetPicker && Array.isArray(cardSets) && cardSets.length > 0 && (
-                      <div className="flex items-center gap-2 mt-2">
-                        <ImageIcon size={12} className="text-un1t-muted shrink-0" />
-                        <select
-                          value={selectedCardSetId}
-                          onChange={e => setSelectedCardSetId(e.target.value)}
-                          disabled={sendingCardSet}
-                          className="bg-un1t-bg border border-un1t-border rounded-md px-2 py-1 text-xs text-un1t-text focus:outline-none focus:border-un1t-muted disabled:opacity-50"
-                        >
-                          <option value="">Send cards…</option>
-                          {cardSets.map(s => (
-                            <option key={s.id} value={s.id}>{s.name} ({s.cards?.length || 0} cards)</option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={handleSendCardSet}
-                          disabled={sendingCardSet || !selectedCardSetId}
-                          className="text-xs bg-green-600 text-white px-3 py-1 rounded-md hover:bg-green-700 transition-colors disabled:opacity-50"
-                        >
-                          {sendingCardSet ? 'Sending…' : 'Send cards'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowCardSetPicker(false)}
-                          className="text-un1t-subtle hover:text-un1t-text"
-                          title="Close"
-                        >
-                          <X size={12} />
-                        </button>
-                      </div>
+                      <WACardSetRow
+                        cardSets={cardSets}
+                        selectedId={selectedCardSetId}
+                        onSelect={setSelectedCardSetId}
+                        sending={sendingCardSet}
+                        onSend={handleSendCardSet}
+                        onClose={() => setShowCardSetPicker(false)}
+                      />
                     )}
                   </div>
                 )
@@ -1468,20 +980,15 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
                 /* Template picker when window is closed — the only send
                    route in this state; unchanged (same shared list/preview
                    consts as the open-window "+" menu path above). */
-                <div className="px-4 py-3">
+                <div>
                   {!showTemplatePicker && !selectedTemplate && (
-                    <div className="text-center">
-                      <p className="text-xs text-orange-400 mb-2">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-un1t-control p-4">
+                      <p className="min-w-0 flex-1 basis-60 text-sm text-un1t-text">
                         The 24h window is closed. Send a template message to start the conversation.
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => setShowTemplatePicker(true)}
-                        className="flex items-center gap-2 mx-auto text-sm bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700 transition-colors"
-                      >
-                        <LayoutTemplate size={14} />
-                        Choose Template
-                      </button>
+                      <Button type="button" size="sm" icon={LayoutTemplate} onClick={() => setShowTemplatePicker(true)} className={TOUCH}>
+                        Choose template
+                      </Button>
                     </div>
                   )}
 
@@ -1493,6 +1000,17 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
           </>
         )}
       </div>
+      <ConfirmDialog
+        open={!!asking}
+        title={question?.title}
+        confirmLabel={question?.label || 'Continue'}
+        danger={!!question?.danger}
+        onConfirm={answerYes}
+        onClose={() => setAsking(null)}
+        restoreFocusRef={moreButtonRef}
+      >
+        {question?.body}
+      </ConfirmDialog>
     </div>
   )
 }

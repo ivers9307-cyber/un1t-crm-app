@@ -32,7 +32,7 @@
 
 import { useState } from 'react'
 import { AlertCircle } from 'lucide-react'
-import { Modal, Button, Field } from '@/components/ui'
+import { Modal, Button, ConfirmDialog, Field } from '@/components/ui'
 import { mailboxLabel } from '@/lib/mail/conversation-display'
 import RecipientEditor, { EMPTY_RECIPIENTS } from './RecipientEditor'
 import AttachmentPicker, { readyDrafts, hasPendingUploads } from './AttachmentPicker'
@@ -43,7 +43,7 @@ import AttachmentPicker, { readyDrafts, hasPendingUploads } from './AttachmentPi
 const FORM_ID = 'conversation-compose-form'
 
 const INPUT_CLASSES =
-  'w-full rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-subtle/60 focus:outline-none focus:ring-1 focus:ring-un1t-text/30'
+  'w-full rounded-lg border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-subtle focus:border-un1t-accent focus:outline-none max-md:min-h-[44px] max-md:text-base'
 
 // MAIL-DOCK.2 — `shell` lets a caller replace the Modal WRAPPER without
 // touching the fields or the send: a function of
@@ -84,9 +84,10 @@ export default function ComposeForm({ mailboxes = [], initialMailboxId = null, o
     || recipients.to.length || recipients.cc.length || recipients.bcc.length
     || files.length,
   )
+  const [askingDiscard, setAskingDiscard] = useState(false)
   function requestClose() {
-    if (dirty && !confirm('Discard this email? Nothing has been sent, and the draft is not kept.')) return
-    onClose?.()
+    if (dirty) setAskingDiscard(true)
+    else onClose?.()
   }
   // At least one To. A Cc with no To is not an email anyone can reply to, and
   // the route refuses it — say so by leaving the button off.
@@ -153,10 +154,10 @@ export default function ComposeForm({ mailboxes = [], initialMailboxId = null, o
   // so it works as a Modal sibling and inside a dock card's bottom alike.
   const footer = (
     <>
-      <Button type="button" variant="secondary" onClick={requestClose} disabled={sending}>
+      <Button type="button" variant="secondary" className="max-md:min-h-[44px]" onClick={requestClose} disabled={sending}>
         Cancel
       </Button>
-      <Button type="submit" form={FORM_ID} variant="primary" loading={sending} disabled={!canSend}>
+      <Button type="submit" form={FORM_ID} variant="primary" className="max-md:min-h-[44px]" loading={sending} disabled={!canSend}>
         {uploading ? 'Waiting for files…' : 'Send'}
       </Button>
     </>
@@ -248,7 +249,7 @@ export default function ComposeForm({ mailboxes = [], initialMailboxId = null, o
 
         {error && (
           <p
-            className="flex items-start gap-2 rounded-md bg-red-500/10 px-3 py-2 text-xs text-red-700"
+            className="flex items-start gap-2 rounded-lg bg-tone-rose px-3 py-2 text-sm text-tone-rose-ink"
             role="alert"
           >
             <AlertCircle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
@@ -261,11 +262,26 @@ export default function ComposeForm({ mailboxes = [], initialMailboxId = null, o
   // The dock shell (MAIL-DOCK.2). `subject` and `dirty` flow live per render,
   // which is what makes the card's title bar and its dirty-aware Esc ladder
   // possible without lifting any of this component's state.
-  if (shell) return shell({ subject, dirty, sending, requestClose, body, footer })
-
+  // The question sits BESIDE the shell, never inside it: a key pressed in the
+  // question must not reach the card's own Esc ladder.
   return (
-    <Modal open onClose={requestClose} title="New email" size="lg" footer={footer}>
-      {body}
-    </Modal>
+    <>
+      {shell ? shell({ subject, dirty, sending, requestClose, body, footer }) : (
+        <Modal open onClose={requestClose} title="New email" size="lg" footer={footer}>
+          {body}
+        </Modal>
+      )}
+      <ConfirmDialog
+        open={askingDiscard}
+        title="Discard this email?"
+        confirmLabel="Discard email"
+        cancelLabel="Keep writing"
+        danger
+        onConfirm={() => { setAskingDiscard(false); onClose?.() }}
+        onClose={() => setAskingDiscard(false)}
+      >
+        Nothing has been sent, and the draft is not kept.
+      </ConfirmDialog>
+    </>
   )
 }

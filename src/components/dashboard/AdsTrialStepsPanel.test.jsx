@@ -71,7 +71,7 @@ describe('AdsTrialStepsPanel', () => {
     render(<AdsTrialStepsPanel locationId={LOC} initial={steps()} />)
     expect(within(stage('Chose or skipped a class')).getByText('15 chose a class · 6 skipped')).toBeTruthy()
     expect(screen.getAllByText(/biggest drop/)).toHaveLength(1)
-    expect(within(stage('Bought')).getByText('−60% from previous — biggest drop')).toBeTruthy()
+    expect(within(stage('Bought')).getByText('−60% from previous, biggest drop')).toBeTruthy()
     expect(within(stage('Reached payment')).getByText('−50% from previous')).toBeTruthy()
   })
 

@@ -17,6 +17,8 @@
 
 import { useRef, useState } from 'react'
 import { FileText, Image as ImageIcon, Paperclip, X } from 'lucide-react'
+import { Button } from '@/components/ui'
+import { ICON_BUTTON, INPUT, TOUCH } from './styles'
 import { createBrowserClient } from '@/lib/supabase'
 import { compressImageForUpload } from '@/lib/landing-media-upload'
 import { WHATSAPP_MEDIA_BUCKET } from '@shared/whatsapp-media'
@@ -115,22 +117,12 @@ export default function WAAttachmentComposer({ conversationId, windowExpiry, onS
   const label = { preparing: 'Preparing…', uploading: 'Uploading…', sending: 'Sending…' }[stage] || 'Send'
 
   return (
-    <div className="mt-2 rounded-md border border-un1t-border bg-un1t-bg p-3" data-wa-attachment>
+    <div className="mt-2 rounded-[14px] border border-un1t-border bg-un1t-bg p-4" data-wa-attachment>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-medium text-un1t-text flex items-center gap-1.5">
-          <Paperclip size={13} /> Send a photo or PDF
-        </p>
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={busy}
-          className="text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
-          aria-label="Close"
-        >
-          <X size={14} />
-        </button>
+        <p className="text-base font-bold text-un1t-text">Send a photo or PDF</p>
+        <Button type="button" variant="ghost" size="icon" icon={X} aria-label="Close" onClick={onClose} disabled={busy} className={ICON_BUTTON} />
       </div>
-      <p className="mt-1 text-[11px] text-un1t-subtle">
+      <p className="text-sm text-un1t-subtle">
         Photos (JPEG or PNG) up to 5 MB, PDFs up to 16 MB.
         {windowExpiry ? ` Window open until ${windowExpiry}.` : ''}
       </p>
@@ -145,27 +137,14 @@ export default function WAAttachmentComposer({ conversationId, windowExpiry, onS
         data-testid="wa-attachment-input"
       />
       {file ? (
-        <div className="mt-2 flex items-center gap-2 text-sm text-un1t-text">
-          {isPdf ? <FileText size={15} /> : <ImageIcon size={15} />}
-          <span className="truncate">{file.name}</span>
-          <span className="text-xs text-un1t-subtle shrink-0">{sizeLabel(file.size)}</span>
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            disabled={busy}
-            className="ml-auto text-xs underline text-un1t-muted hover:text-un1t-text disabled:opacity-50 shrink-0"
-          >
-            Change
-          </button>
+        <div className="mt-3 flex items-center gap-2 text-sm text-un1t-text">
+          {isPdf ? <FileText size={18} aria-hidden="true" /> : <ImageIcon size={18} aria-hidden="true" />}
+          <span className="truncate font-semibold">{file.name}</span>
+          <span className="shrink-0 text-un1t-subtle">{sizeLabel(file.size)}</span>
+          <Button type="button" variant="ghost" size="sm" onClick={() => inputRef.current?.click()} disabled={busy} className={`ml-auto ${TOUCH}`}>Change</Button>
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          className="mt-2 text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-text hover:bg-un1t-border/40"
-        >
-          Choose file
-        </button>
+        <Button type="button" variant="secondary" size="sm" icon={Paperclip} onClick={() => inputRef.current?.click()} className={`mt-3 ${TOUCH}`}>Choose file</Button>
       )}
 
       <textarea
@@ -175,21 +154,14 @@ export default function WAAttachmentComposer({ conversationId, windowExpiry, onS
         aria-label="Caption"
         rows={2}
         disabled={busy}
-        className="mt-2 w-full bg-un1t-surface border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
+        className={`${INPUT} mt-3`}
       />
 
-      {error && <p role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
-      {notice && <p role="status" className="mt-1 text-xs text-amber-700">{notice}</p>}
+      {error && <p role="alert" className="mt-2 text-sm font-semibold text-un1t-danger">{error}</p>}
+      {notice && <p role="status" className="mt-2 text-sm text-tone-apricot-ink">{notice}</p>}
 
-      <div className="mt-2 flex justify-end">
-        <button
-          type="button"
-          onClick={send}
-          disabled={!file || busy}
-          className="text-xs px-3 py-1.5 rounded-md bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"
-        >
-          {label}
-        </button>
+      <div className="mt-3 flex justify-end">
+        <Button type="button" size="sm" onClick={send} disabled={!file || busy} className={TOUCH}>{label}</Button>
       </div>
     </div>
   )

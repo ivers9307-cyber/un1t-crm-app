@@ -22,7 +22,7 @@
 //   • it comes back on its own on the three exits — the composer collapsing to
 //     the pill, the caret, and scrolling the thread to the top.
 //
-// The 46%/40% composer cap is layout, so it is pinned here only as the class
+// The 58%/50% composer cap is layout, so it is pinned here only as the class
 // recipe: jsdom has no layout engine and would happily pass a cap that
 // resolves to nothing (a recorded trap — a green suite once shipped a toggle
 // that did nothing at all).
@@ -247,15 +247,15 @@ describe('ReplyBox — the cap and the focus report', () => {
     )
   }
 
-  it('widens the cap to 46% of the card while reading, 40% otherwise', async () => {
+  it('widens the cap to 58% of the card while reading, 50% otherwise', async () => {
     await renderRealBox({ reading: true })
-    expect(document.querySelector('form').className).toContain('max-h-[46%]')
-    expect(document.querySelector('form').className).not.toContain('max-h-[40%]')
+    expect(document.querySelector('form').className).toContain('max-h-[58%]')
+    expect(document.querySelector('form').className).not.toContain('max-h-[50%]')
     cleanup()
 
     await renderRealBox({ reading: false })
-    expect(document.querySelector('form').className).toContain('max-h-[40%]')
-    expect(document.querySelector('form').className).not.toContain('max-h-[46%]')
+    expect(document.querySelector('form').className).toContain('max-h-[50%]')
+    expect(document.querySelector('form').className).not.toContain('max-h-[58%]')
   })
 
   it('reports a focus on the TEXTAREA, which is what settling in to write means', async () => {

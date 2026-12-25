@@ -130,9 +130,9 @@ describe('rows', () => {
 
   it('Mark handled shows on rows that need a reply or Mia\'s help, and not on a waiting row', async () => {
     await renderInbox()
-    expect(screen.getAllByTitle('Mark handled — no reply needed')).toHaveLength(3)
+    expect(screen.getAllByTitle('Mark handled: no reply needed')).toHaveLength(3)
     fireEvent.click(chip('Mia needs help'))
-    expect(screen.getAllByTitle('Mark handled — hand back to the agent')).toHaveLength(1)
+    expect(screen.getAllByTitle('Mark handled: hand back to Mia')).toHaveLength(1)
     fireEvent.click(chip('Waiting'))
     expect(screen.queryAllByTitle(/Mark handled/)).toHaveLength(0)
   })

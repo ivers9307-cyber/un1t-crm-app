@@ -14,7 +14,7 @@ export default function OwnerFilter({ value = 'any', onChange, className = '' })
           type="button"
           aria-pressed={value === f.id}
           onClick={() => onChange?.(f.id)}
-          className={`rounded-full border px-2 py-0.5 text-[11px] transition-colors ${
+          className={`rounded-full border px-2.5 py-1 text-xs transition-colors max-lg:min-h-[44px] max-lg:px-3 ${
             value === f.id
               ? 'border-transparent bg-un1t-text text-un1t-bg'
               : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'

@@ -44,11 +44,11 @@ async function notesBlock(latestNote) {
 }
 const classesOf = (el) => el.className.split(/\s+/).filter(Boolean)
 
-// What the block looked like before the highlight existed.
-const PLAIN_CARD = 'bg-un1t-surface border border-un1t-border rounded-lg p-2.5'
-const PLAIN_HEADING = 'text-[10px] uppercase tracking-wide text-un1t-subtle mb-1'
-const PLAIN_BODY = 'text-xs text-un1t-text line-clamp-3'
-const PLAIN_TIME = 'text-[10px] text-un1t-muted mt-1'
+// What the block looks like without the highlight.
+const PLAIN_CARD = 'rounded-xl p-3 bg-un1t-surface'
+const PLAIN_HEADING = 'mb-1 text-sm font-bold text-un1t-text'
+const PLAIN_BODY = 'line-clamp-3 text-sm text-un1t-text'
+const PLAIN_TIME = 'mt-1 text-xs text-un1t-subtle'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
@@ -61,8 +61,8 @@ describe('CommandCentre Notes block', () => {
     expect(classes).toContain('before:absolute')
     expect(classes).toContain('relative')
     expect(classes).not.toContain('bg-un1t-surface')
-    // Still the same card: its border, corners and padding are kept.
-    for (const kept of ['border', 'border-un1t-border', 'rounded-lg', 'p-2.5']) expect(classes).toContain(kept)
+    // Still the same card: its corners and padding are kept.
+    for (const kept of ['rounded-xl', 'p-3']) expect(classes).toContain(kept)
   })
 
   it('turns the heading orange and says in words that staff left the note', async () => {
@@ -81,7 +81,7 @@ describe('CommandCentre Notes block', () => {
     ['a note nobody is known to have left', { content: TEXT, created_at: WHEN, leftByPerson: false }],
     ['a bundle from before the stamp existed', { content: TEXT, created_at: WHEN }],
     ['a note that only names an author', { content: TEXT, created_at: WHEN, author: 'staff' }],
-  ])('leaves the block exactly as it was for %s', async (_name, latestNote) => {
+  ])('leaves the block plain for %s', async (_name, latestNote) => {
     const { card, heading, body, time } = await notesBlock(latestNote)
     expect(card.className).toBe(PLAIN_CARD)
     expect(heading.className).toBe(PLAIN_HEADING)

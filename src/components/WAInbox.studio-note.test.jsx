@@ -19,6 +19,7 @@ vi.mock('@/components/CommandCentre', () => ({ default: () => <div /> }))
 vi.mock('@/components/IGInbox', () => ({ default: () => <div>ig</div> }))
 
 import WAInbox, { studioNote } from './WAInbox.jsx'
+import { ToastProvider } from '@/components/ui'
 
 const BASE = {
   id: 'conv1',
@@ -78,7 +79,7 @@ describe('studioNote', () => {
 
 describe('WAInbox — Filed by note', () => {
   async function renderSelected() {
-    render(<WAInbox locationId="loc1" initialConversationId="conv1" embedded />)
+    render(<ToastProvider><WAInbox locationId="loc1" initialConversationId="conv1" embedded /></ToastProvider>)
     await screen.findByTitle('More actions')
   }
   it.each([

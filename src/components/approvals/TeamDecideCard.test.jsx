@@ -40,8 +40,8 @@ describe('TeamDecideCard warnings and disabled guard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
     await screen.findByText('Approved.')
     expect(screen.queryByText('Approved. It goes to the queue.')).toBeNull()
-    expect(screen.getByText('Queue insert failed').className).toMatch(/amber/)
-    expect(screen.getByText('Email failed').className).toMatch(/amber/)
+    expect(screen.getByText('Queue insert failed').className).toMatch(/apricot/)
+    expect(screen.getByText('Email failed').className).toMatch(/apricot/)
   })
 
   it('approve with no warnings shows the full sentence', async () => {
@@ -58,7 +58,7 @@ describe('TeamDecideCard warnings and disabled guard', () => {
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'x' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     await screen.findByText('Declined.')
-    expect(screen.getByText('Email failed').className).toMatch(/amber/)
+    expect(screen.getByText('Email failed').className).toMatch(/apricot/)
   })
 
   it('a singular warning string is shown for a provider with no warnings-specific text (default short outcome)', async () => {
@@ -66,7 +66,7 @@ describe('TeamDecideCard warnings and disabled guard', () => {
     renderCard()
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
     await screen.findByText('Approved.')
-    expect(screen.getByText('Accountant not told').className).toMatch(/amber/)
+    expect(screen.getByText('Accountant not told').className).toMatch(/apricot/)
   })
 
   it('Confirm sends nothing when approve is disabled by a reason (not only the button)', async () => {
@@ -89,7 +89,7 @@ describe('TeamDecideCard', () => {
     expect(screen.getByText('November 2026 · 3 items')).toBeTruthy()
     expect(screen.getByText(/^Submitted 10 Nov 2026, 10:20$/)).toBeTruthy()
     expect(screen.getByText('€42.50')).toBeTruthy()
-    expect(screen.getByText('Over budget').className).toMatch(/amber/)
+    expect(screen.getByText('Over budget').className).toMatch(/apricot/)
     expect(screen.getByText('Extra body')).toBeTruthy()
     const link = screen.getByRole('link', { name: 'Open in Things' })
     expect(link.getAttribute('href')).toBe('/schedule/expenses?focus=i1')
