@@ -122,10 +122,13 @@ export default async function IntegrationsHubPage({ searchParams } = {}) {
   }
 
   if (view === 'zoom') {
+    // Called, not rendered: as an element its `db` prop (the whole database
+    // client) is copied by the development server, which then answers 500.
+    const zoomPanel = await ZoomContactsPanel({ user, db })
     return (
       <IntegrationsHub
         view="zoom"
-        viewPanel={<ZoomContactsPanel user={user} db={db} />}
+        viewPanel={zoomPanel}
         showZoom={showZoom}
         data={viewShellData(locations)}
         isMaster={user.isMaster}

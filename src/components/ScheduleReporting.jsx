@@ -176,7 +176,7 @@ export default function ScheduleReporting({ user }) {
   return (
     <div>
       <div className="mb-5">
-        <h2 className="text-xl font-bold text-un1t-text">Reporting</h2>
+        <h1 className="text-xl font-bold text-un1t-text">Reporting</h1>
         <p className="mt-0.5 text-sm text-un1t-subtle">{user.activeLocation?.name ? `${user.activeLocation.name}, ` : ''}schedule and labour reports</p>
       </div>
 

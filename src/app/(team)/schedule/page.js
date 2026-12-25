@@ -40,7 +40,12 @@ export default async function SchedulePage({ searchParams }) {
       <ScheduleTabs user={user} />
       {showReporting
         ? <ScheduleReporting user={user} />
-        : <ScheduleRosterView user={user} />}
+        : (
+          <>
+            <h1 className="sr-only">Schedule</h1>
+            <ScheduleRosterView user={user} />
+          </>
+        )}
     </div>
   )
 }

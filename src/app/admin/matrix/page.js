@@ -21,7 +21,6 @@ import { createServerClient } from '@/lib/supabase'
 import { USER_LOCATION_COLUMNS, toUserLocation } from '@/lib/location-secrets'
 import { logError } from '@/lib/log'
 import { buttonClasses } from '@/components/ui'
-import { TEXT_LINK } from '@/components/field-classes'
 import NoteStrip from '@/components/NoteStrip'
 import SettingsPage from '@/components/settings/SettingsPage'
 import { Section } from '@/components/admin/parts'
@@ -102,7 +101,7 @@ export default async function AdminMatrixPage() {
             <NoteStrip tone="apricot">
               {emptyOrgs.map((o) => o.name).join(', ')} {emptyOrgs.length === 1 ? 'has' : 'have'} no locations yet, so{' '}
               {emptyOrgs.length === 1 ? 'it is' : 'they are'} not shown below and nobody can be given a role there.{' '}
-              <Link href="/settings/locations/new" className={TEXT_LINK}>Add the first location</Link>
+              <Link href="/settings/locations/new" className="font-semibold underline underline-offset-4">Add the first location</Link>
             </NoteStrip>
           )}
           <Section
