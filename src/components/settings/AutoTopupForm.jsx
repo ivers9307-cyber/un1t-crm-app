@@ -9,6 +9,9 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Field } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { ACTIONS, CardButton, Done, FULL } from './host/parts'
 
 // Mirror of the route's Zod bounds (EUR): amount €5–€500, threshold €0–€200.
 const AMOUNT_MIN_EUR = 5
@@ -27,6 +30,7 @@ export default function AutoTopupForm({ locationId, initialEnabled, initialAmoun
 
   async function save(e) {
     e.preventDefault()
+    if (saving) return
     setSaving(true)
     setError(null)
     setSaved(false)
@@ -58,7 +62,7 @@ export default function AutoTopupForm({ locationId, initialEnabled, initialAmoun
       })
       json = await res.json()
     } catch {
-      json = { success: false, error: 'Network error saving auto-top-up settings. Try again.' }
+      json = { success: false, error: 'No answer came back, so it is not known whether this was saved. Reload the page to check, or save again.' }
     }
     if (!json.success) {
       setError(json.error || 'Failed to save auto-top-up settings.')
@@ -71,67 +75,60 @@ export default function AutoTopupForm({ locationId, initialEnabled, initialAmoun
   }
 
   return (
-    <form onSubmit={save} className="border-t border-un1t-border pt-4 mt-4">
-      <div className="text-sm font-medium mb-1">Auto top-up</div>
-      <p className="text-xs text-un1t-subtle mb-3 max-w-xl">
-        Automatically add credit when the wallet drops below a threshold. Takes effect when card
-        top-ups go live — the settings are saved now and used from day one.
-      </p>
+    <form onSubmit={save} className="space-y-4 border-t border-un1t-border pt-4">
+      <div>
+        <h3 className="text-sm font-medium text-un1t-text green:text-[15px]">Auto top-up</h3>
+        <p className="max-w-prose text-sm text-un1t-subtle">
+          Automatically add credit when the wallet drops below a threshold. Takes effect when card
+          top-ups go live: the settings are saved now and used from day one.
+        </p>
+      </div>
 
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3 mb-3">
-          {error}
-        </div>
-      )}
-      {saved && !error && (
-        <div className="bg-green-500/10 border border-green-500/30 text-green-700 text-sm rounded-lg p-3 mb-3">
-          Auto top-up settings saved.
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-end gap-4">
-        <label className="flex items-center gap-2 text-sm pb-2">
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => setEnabled(e.target.checked)}
-            className="rounded border-un1t-border"
-          />
-          <span>Enable auto top-up</span>
-        </label>
-        <label className="block text-sm">
-          <span className="text-xs text-un1t-subtle">Top-up amount (€)</span>
-          <input
-            type="number"
-            min={AMOUNT_MIN_EUR}
-            max={AMOUNT_MAX_EUR}
-            step="1"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            placeholder="—"
-            className="mt-1 w-32 bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="text-xs text-un1t-subtle">When balance falls below (€)</span>
-          <input
-            type="number"
-            min={THRESHOLD_MIN_EUR}
-            max={THRESHOLD_MAX_EUR}
-            step="1"
-            value={threshold}
-            onChange={(e) => setThreshold(e.target.value)}
-            placeholder="—"
-            className="mt-1 w-32 bg-un1t-bg border border-un1t-border rounded-lg px-3 py-2 text-sm"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={saving}
-          className="text-xs bg-un1t-text text-un1t-bg px-3 py-2 rounded-md hover:bg-un1t-accent transition-colors font-medium disabled:opacity-50"
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </button>
+      <label className="flex min-h-[44px] items-center gap-3 text-sm text-un1t-text md:min-h-0">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => setEnabled(e.target.checked)}
+          className="h-5 w-5 accent-un1t-accent"
+        />
+        <span>Enable auto top-up</span>
+      </label>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field id={`topup-amount-${locationId}`} label="Top-up amount (€)">
+          {(p) => (
+            <input
+              {...p}
+              type="number"
+              min={AMOUNT_MIN_EUR}
+              max={AMOUNT_MAX_EUR}
+              step="1"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="—"
+              className={FULL}
+            />
+          )}
+        </Field>
+        <Field id={`topup-threshold-${locationId}`} label="When balance falls below (€)">
+          {(p) => (
+            <input
+              {...p}
+              type="number"
+              min={THRESHOLD_MIN_EUR}
+              max={THRESHOLD_MAX_EUR}
+              step="1"
+              value={threshold}
+              onChange={(e) => setThreshold(e.target.value)}
+              placeholder="—"
+              className={FULL}
+            />
+          )}
+        </Field>
+      </div>
+      {error && <NoteStrip>{error}</NoteStrip>}
+      <div className={ACTIONS}>
+        <CardButton type="submit" loading={saving}>{saving ? 'Saving…' : 'Save'}</CardButton>
+        {saved && !error && <Done>Auto top-up settings saved.</Done>}
       </div>
     </form>
   )

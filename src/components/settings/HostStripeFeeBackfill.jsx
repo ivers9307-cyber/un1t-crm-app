@@ -6,8 +6,11 @@
 // walks every page of POST /api/hosts/[id]/backfill-stripe-fees.
 
 import { useState } from 'react'
-import { AlertTriangle } from 'lucide-react'
-import { Button, Card } from '@/components/ui'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
+import { useAsk } from '@/components/use-ask'
+import { problem } from './host/requests'
+import { ACTIONS, CardButton, Note } from './host/parts'
 
 // A runaway guard: 100 payments a page, so this is 20,000 payments.
 const MAX_PAGES = 200
@@ -36,47 +39,45 @@ export async function runFeeBackfill(hostId, dry, fetchImpl = fetch) {
 
 export default function HostStripeFeeBackfill({ hostId }) {
   const [state, setState] = useState({ running: false, result: null, error: null })
+  const [ask, askDialog] = useAsk()
 
   async function go(dry) {
     if (state.running) return
-    if (!dry && !window.confirm('Store Stripe\'s processing fee on every payment listed in the preview?')) return
+    if (!dry && !(await ask({
+      title: "Store Stripe's processing fee on every payment listed in the preview?",
+      body: 'No money moves. Only payments with no fee stored are filled in.',
+      confirmLabel: 'Store fees',
+    }))) return
     setState((prev) => ({ ...prev, running: true, error: null }))
     try {
       setState({ running: false, result: await runFeeBackfill(hostId, dry), error: null })
     } catch (e) {
-      setState((prev) => ({ ...prev, running: false, error: e.message || 'The fee backfill failed.' }))
+      setState((prev) => ({ ...prev, running: false, error: problem(e, 'Preview again to see what is left. A fee already stored is never changed.') }))
     }
   }
 
   const r = state.result
   return (
-    <Card title="Stripe processing fees">
-      <p className="text-xs text-un1t-subtle">
+    <FormSection title="Stripe processing fees">
+      <Note>
         Fill in what Stripe charged for payments that completed before the fee was recorded, so the host&apos;s earnings show a true net. Each figure is read from Stripe, never estimated. Preview first; the live run only fills payments with no fee stored.
-      </p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button type="button" variant="secondary" size="sm" loading={state.running} onClick={() => go(true)}>
-          Preview fee backfill
-        </Button>
+      </Note>
+      <div className={ACTIONS}>
+        <CardButton type="button" loading={state.running} onClick={() => go(true)}>Preview fee backfill</CardButton>
         {r && r.dry && r.readable > 0 && (
-          <Button type="button" variant="secondary" size="sm" loading={state.running} onClick={() => go(false)}>
-            Store fees
-          </Button>
+          <CardButton type="button" loading={state.running} onClick={() => go(false)}>Store fees</CardButton>
         )}
       </div>
       {r && (
-        <p className="mt-2 text-xs text-un1t-muted">
+        <Note>
           {r.outstanding} without a fee · checked {r.scanned} · Stripe answered for {r.readable} · no answer for {r.unreadable} ·
           {' '}fees {money(r.fee_total_cents)} on {money(r.amount_total_cents)} taken
           {r.dry ? ' (preview, nothing stored)' : ` · stored ${r.written}`}
           {r.complete ? '' : ' · stopped early, press again'}
-        </p>
+        </Note>
       )}
-      {state.error && (
-        <p className="mt-2 text-xs text-stage-lost flex items-center gap-1">
-          <AlertTriangle size={12} /> {state.error}
-        </p>
-      )}
-    </Card>
+      {state.error && <NoteStrip>{state.error}</NoteStrip>}
+      {askDialog}
+    </FormSection>
   )
 }

@@ -22,6 +22,7 @@ import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import GlofoxAdminTabs from '@/components/GlofoxAdminTabs'
+import SettingsPage from '@/components/settings/SettingsPage'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,51 +38,55 @@ export default async function GlofoxImportPage() {
 
   // Status — counts of contacts already linked to Glofox at the
   // active location. Helps the operator see "how much is left to
-  // pull" at a glance.
+  // pull" at a glance. null = could not be read, never 0.
   const locationId = user.activeLocation?.id || null
   let crmContactsLinked = 0
   let crmContactsTotal = 0
   if (locationId) {
-    const { count: linked } = await db
+    const { count: linked, error: linkedError } = await db
       .from('contacts')
       .select('id', { count: 'exact', head: true })
       .eq('location_id', locationId)
       .not('glofox_member_id', 'is', null)
-    crmContactsLinked = linked || 0
-    const { count: total } = await db
+    crmContactsLinked = linkedError ? null : linked || 0
+    const { count: total, error: totalError } = await db
       .from('contacts')
       .select('id', { count: 'exact', head: true })
       .eq('location_id', locationId)
-    crmContactsTotal = total || 0
+    crmContactsTotal = totalError ? null : total || 0
   }
 
   // Recent runs — both cron-triggered nightly runs and any future
   // manual-import runs that elect to write here. Latest 10 across
   // all locations the master can see.
-  const { data: recentRuns } = await db
+  const { data: recentRuns, error: runsError } = await db
     .from('glofox_sync_runs')
     .select('id, location_id, started_at, finished_at, duration_ms, pages_fetched, leads_processed, total_available, summary, first_error, status')
     .order('started_at', { ascending: false })
     .limit(10)
 
   return (
-    <div className="p-8 max-w-7xl">
-      <h2 className="text-2xl font-bold mb-1">Glofox sync</h2>
-      <p className="text-sm text-un1t-subtle mb-6 max-w-3xl">
-        Pull members from Glofox into the CRM, and review CRM → Glofox push events that
-        need attention. Use the Import tab for backfills, ad-hoc re-syncs, and dry-run
-        diagnostics; the Review tab surfaces any opt-in pushes (booking forms, event
-        registrations, manual "Create in Glofox" button) that failed or need operator
-        attention.
-      </p>
-
+    <SettingsPage
+      wide
+      title="Glofox sync"
+      context={(
+        <p className="max-w-prose">
+          Pull members from Glofox into the CRM, and review CRM → Glofox push events that
+          need attention. Use Import for backfills, ad-hoc re-syncs, and dry-run
+          diagnostics; Review shows any opt-in pushes (booking forms, event
+          registrations, the manual &ldquo;Create in Glofox&rdquo; button) that failed or need
+          someone to look.
+        </p>
+      )}
+    >
       <GlofoxAdminTabs
         activeLocationId={locationId}
         activeLocationName={user.activeLocation?.name || ''}
         crmContactsLinked={crmContactsLinked}
         crmContactsTotal={crmContactsTotal}
-        recentRuns={recentRuns || []}
+        recentRuns={runsError ? null : recentRuns || []}
+        zone={user.activeLocation?.timezone || null}
       />
-    </div>
+    </SettingsPage>
   )
 }

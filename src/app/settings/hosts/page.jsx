@@ -14,7 +14,7 @@
 import { getCurrentUser } from '@/lib/auth'
 import { ADMIN_ROLES } from '@/lib/schemas'
 import { redirect } from 'next/navigation'
-import { Store } from 'lucide-react'
+import SettingsPage from '@/components/settings/SettingsPage'
 import HostsManager from '@/components/settings/HostsManager'
 import HostEventReviewQueue from '@/components/settings/HostEventReviewQueue'
 import { PLATFORM_NAME } from '@/lib/brand-name'
@@ -30,23 +30,21 @@ export default async function HostsSettingsPage() {
   if (!ADMIN_ROLES.includes(user.role)) redirect('/')
 
   return (
-    <div className="p-8 max-w-4xl">
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold inline-flex items-center gap-2">
-          <Store size={20} className="text-un1t-subtle" /> Event hosts
-        </h2>
-        <p className="text-sm text-un1t-subtle mt-1">
+    <SettingsPage
+      title="Event hosts"
+      context={(
+        <p className="max-w-prose">
           Third-party organisers who get paid directly for their events. Connect a host to Stripe so
           their tickets settle to their own account, with {PLATFORM_NAME}&rsquo;s booking fee kept per ticket.
         </p>
-      </div>
-
+      )}
+    >
       {/* HOST-PORTAL.3 — the staff review queue. HOSTAUTOPUB.1: hosts publish
           with no approval, so it only shows rows left in pending_review from
           before, and renders nothing once there are none. */}
       <HostEventReviewQueue />
 
       <HostsManager />
-    </div>
+    </SettingsPage>
   )
 }
