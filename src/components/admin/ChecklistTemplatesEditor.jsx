@@ -10,7 +10,11 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Edit3, Save, X, Trash2, Loader2, AlertCircle, GripVertical, CheckSquare, Square } from 'lucide-react'
+import { ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { Button, Field, Loading, Modal } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
+import { useAsk } from '@/components/use-ask'
 
 const ROLES = ['staff', 'head_coach', 'manager', 'owner']
 const ROLE_LABELS = {
@@ -60,81 +64,40 @@ export default function ChecklistTemplatesEditor({ canEdit }) {
 
   if (loadError) {
     return (
-      <div className="text-sm text-red-700 bg-red-500/10 border border-red-500/30 rounded p-3 inline-flex items-start gap-2">
-        <AlertCircle size={14} className="mt-0.5 shrink-0" /> {loadError}
-      </div>
+      <NoteStrip>
+        <p>We couldn&rsquo;t load the checklists. {loadError}</p>
+        <Button variant="secondary" size="sm" className="mt-2 max-md:h-11" onClick={load}>Try again</Button>
+      </NoteStrip>
     )
   }
-  if (rows === null) {
-    return (
-      <div className="text-sm text-un1t-subtle inline-flex items-center gap-2">
-        <Loader2 size={14} className="animate-spin" /> Loading…
-      </div>
-    )
-  }
+  if (rows === null) return <Loading label="Loading the checklists" />
 
   return (
     <>
-      {/* Grid */}
-      <div className="overflow-x-auto">
-        <table className="w-full border-separate" style={{ borderSpacing: '6px' }}>
-          <thead>
-            <tr>
-              <th className="text-left text-[11px] uppercase tracking-wider text-un1t-subtle font-semibold px-2 py-1">Role</th>
+      {!canEdit && (
+        <p className="mb-6 text-sm text-un1t-subtle">Read-only. Ask a master or owner to add new templates or edit items.</p>
+      )}
+
+      {/* One row of seven days per role; on a phone the days are a list. */}
+      <div className="space-y-8">
+        {ROLES.map((role) => (
+          <section key={role}>
+            <h2 className="mb-2 text-base font-semibold text-un1t-text green:text-lg green:font-bold">{ROLE_LABELS[role]}</h2>
+            <ul className="grid gap-2 lg:grid-cols-7">
               {DOW_DISPLAY_ORDER.map((dow) => (
-                <th key={dow} className="text-left text-[11px] uppercase tracking-wider text-un1t-subtle font-semibold px-2 py-1">
-                  {DAY_LABELS[dow]}
-                </th>
+                <li key={dow} className="flex">
+                  <DayCell
+                    role={role}
+                    dow={dow}
+                    template={index[role][dow]}
+                    canEdit={canEdit}
+                    onOpen={(template) => setEditing(template ? { mode: 'edit', role, dow, template } : { mode: 'create', role, dow })}
+                  />
+                </li>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {ROLES.map((role) => (
-              <tr key={role}>
-                <td className="text-sm font-semibold text-un1t-text px-2 py-2 whitespace-nowrap">{ROLE_LABELS[role]}</td>
-                {DOW_DISPLAY_ORDER.map((dow) => {
-                  const tpl = index[role][dow]
-                  if (tpl) {
-                    return (
-                      <td key={dow}>
-                        <button
-                          type="button"
-                          onClick={() => canEdit && setEditing({ mode: 'edit', role, dow, template: tpl })}
-                          disabled={!canEdit}
-                          className="w-full bg-blue-600/15 hover:bg-blue-600/25 border border-blue-500/40 rounded-md p-2 text-left disabled:cursor-default disabled:opacity-70"
-                        >
-                          <div className="text-[11px] uppercase tracking-wider text-blue-200 font-semibold truncate">
-                            {tpl.name}
-                          </div>
-                          <div className="text-[11px] text-un1t-subtle mt-0.5 inline-flex items-center gap-1">
-                            <CheckSquare size={11} /> {tpl.items?.length || 0} item{(tpl.items?.length || 0) === 1 ? '' : 's'}
-                          </div>
-                        </button>
-                      </td>
-                    )
-                  }
-                  return (
-                    <td key={dow}>
-                      {canEdit ? (
-                        <button
-                          type="button"
-                          onClick={() => setEditing({ mode: 'create', role, dow })}
-                          className="w-full bg-un1t-bg/40 hover:bg-un1t-border/30 border border-dashed border-un1t-border/60 rounded-md p-2 text-un1t-muted inline-flex items-center justify-center gap-1.5 min-h-[58px]"
-                        >
-                          <Plus size={14} /> <span className="text-xs">Add</span>
-                        </button>
-                      ) : (
-                        <div className="w-full bg-un1t-bg/40 border border-dashed border-un1t-border/60 rounded-md p-2 text-un1t-muted text-[11px] inline-flex items-center justify-center min-h-[58px]">
-                          —
-                        </div>
-                      )}
-                    </td>
-                  )
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+            </ul>
+          </section>
+        ))}
       </div>
 
       {/* Editor drawer */}
@@ -145,14 +108,44 @@ export default function ChecklistTemplatesEditor({ canEdit }) {
           onSaved={async () => { setEditing(null); await load() }}
         />
       )}
-
-      {!canEdit && (
-        <div className="mt-4 text-[12px] text-un1t-muted italic">
-          Read-only — ask a master or owner to add new templates or edit items.
-        </div>
-      )}
     </>
   )
+}
+
+const CELL = 'flex w-full min-w-0 items-center gap-3 rounded-lg border px-3 py-2.5 text-left lg:min-h-[96px] lg:flex-col lg:items-start lg:gap-1'
+const CELL_BUTTON = 'hover:border-un1t-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-un1t-accent'
+
+function DayCell({ role, dow, template, canEdit, onOpen }) {
+  const day = <span className="w-10 shrink-0 text-sm text-un1t-subtle">{DAY_LABELS[dow]}</span>
+  if (!template) {
+    return canEdit ? (
+      <button
+        type="button"
+        onClick={() => onOpen()}
+        aria-label={`Add a checklist for ${ROLE_LABELS[role]}, ${DAY_LABELS[dow]}`}
+        className={`${CELL} ${CELL_BUTTON} min-h-[44px] border-dashed border-un1t-border text-un1t-subtle hover:text-un1t-text`}
+      >
+        {day}
+        <span className="inline-flex items-center gap-1 text-sm"><Plus className="h-4 w-4" aria-hidden="true" /> Add</span>
+      </button>
+    ) : (
+      <div className={`${CELL} min-h-[44px] border-dashed border-un1t-border`}>
+        {day}
+        <span className="text-sm text-un1t-subtle">None</span>
+      </div>
+    )
+  }
+  const count = template.items?.length || 0
+  const words = (
+    <>
+      {day}
+      <span className="min-w-0 flex-1 break-words text-sm font-semibold text-un1t-text max-lg:min-w-0 lg:w-full">{template.name}</span>
+      <span className="shrink-0 text-sm text-un1t-subtle">{count} item{count === 1 ? '' : 's'}</span>
+    </>
+  )
+  return canEdit
+    ? <button type="button" onClick={() => onOpen(template)} className={`${CELL} ${CELL_BUTTON} min-h-[44px] border-un1t-border bg-un1t-control`}>{words}</button>
+    : <div className={`${CELL} min-h-[44px] border-un1t-border bg-un1t-control`}>{words}</div>
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -168,6 +161,7 @@ function TemplateDrawer({ editing, onClose, onSaved }) {
   const [saving, setSaving] = useState(false)
   const [disabling, setDisabling] = useState(false)
   const [error, setError] = useState(null)
+  const [ask, askDialog] = useAsk()
 
   function setItem(idx, label) {
     setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, label } : it)))
@@ -231,7 +225,12 @@ function TemplateDrawer({ editing, onClose, onSaved }) {
 
   async function disableTemplate() {
     if (!editing.template?.id) return
-    if (!window.confirm('Remove this template? Coaches won\'t see it from their next shift onward.')) return
+    if (!(await ask({
+      title: 'Remove this template?',
+      body: "Coaches won't see it from their next shift onward.",
+      confirmLabel: 'Remove it',
+      danger: true,
+    }))) return
     setDisabling(true)
     try {
       const r = await fetch(`/api/checklists/templates/${editing.template.id}`, { method: 'DELETE' })
@@ -241,119 +240,78 @@ function TemplateDrawer({ editing, onClose, onSaved }) {
         return
       }
       await onSaved()
+    } catch (e) {
+      setError(e.message || 'Network error')
     } finally {
       setDisabling(false)
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div
-        className="bg-un1t-surface border border-un1t-border rounded-2xl w-full max-w-lg max-h-[85vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="p-5 border-b border-un1t-border">
-          <div className="flex items-center justify-between">
-            <div className="min-w-0">
-              <div className="text-[11px] uppercase tracking-wider text-un1t-subtle">
-                {ROLE_LABELS[editing.role]} · {DAY_LABELS[editing.dow]}
-              </div>
-              <h3 className="text-lg font-bold text-un1t-text mt-0.5 truncate">
-                {isEdit ? 'Edit checklist' : 'New checklist'}
-              </h3>
-            </div>
-            <button onClick={onClose} className="text-un1t-subtle hover:text-un1t-text p-1">
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-
-        <div className="p-5 space-y-4">
-          <div>
-            <label className="block text-xs text-un1t-subtle mb-1.5">Name</label>
+    <Modal
+      open
+      onClose={onClose}
+      title={`${isEdit ? 'Edit checklist' : 'New checklist'}: ${ROLE_LABELS[editing.role]}, ${DAY_LABELS[editing.dow]}`}
+      footer={
+        <>
+          {isEdit && (
+            <Button variant="danger" className="mr-auto max-md:h-11" onClick={disableTemplate} loading={disabling} disabled={saving}>Remove</Button>
+          )}
+          <Button variant="secondary" className="max-md:h-11" onClick={onClose}>Cancel</Button>
+          <Button className="max-md:h-11" onClick={save} loading={saving} disabled={name.trim().length === 0}>
+            {isEdit ? 'Save' : 'Create'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <Field id="checklist-name" label="Name">
+          {(props) => (
             <input
+              {...props}
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={`e.g. ${DAY_LABELS[editing.dow]} ${ROLE_LABELS[editing.role].toLowerCase()} closer`}
               maxLength={100}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
+              className={`${INPUT} w-full`}
             />
-          </div>
-
-          <div>
-            <label className="block text-xs text-un1t-subtle mb-1.5">Items</label>
-            {items.length === 0 ? (
-              <div className="text-[12px] text-un1t-muted italic mb-2">No items yet — add one to get started.</div>
-            ) : (
-              <div className="space-y-1.5">
-                {items.map((it, idx) => (
-                  <div key={it.id || idx} className="flex items-center gap-2">
-                    <div className="flex flex-col">
-                      <button type="button" onClick={() => moveItem(idx, -1)} disabled={idx === 0} className="text-un1t-subtle hover:text-un1t-text disabled:opacity-30">
-                        <GripVertical size={12} />
-                      </button>
-                    </div>
-                    <Square size={14} className="text-un1t-muted shrink-0" />
-                    <input
-                      type="text"
-                      value={it.label}
-                      onChange={(e) => setItem(idx, e.target.value)}
-                      placeholder={`Item ${idx + 1}`}
-                      maxLength={200}
-                      className="flex-1 bg-un1t-bg border border-un1t-border rounded-md px-3 py-1.5 text-sm text-un1t-text"
-                    />
-                    <button type="button" onClick={() => removeItem(idx)} className="text-red-400 hover:text-red-300">
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={addItem}
-              className="mt-3 text-xs text-blue-300 hover:text-blue-200 inline-flex items-center gap-1.5"
-            >
-              <Plus size={12} /> Add item
-            </button>
-          </div>
-
-          {error && (
-            <div className="text-[12px] text-red-700 bg-red-500/10 border border-red-500/30 rounded p-2 inline-flex items-start gap-2">
-              <AlertCircle size={12} className="mt-0.5 shrink-0" /> {error}
-            </div>
           )}
+        </Field>
+
+        <div>
+          <h3 className="mb-2 text-sm font-medium text-un1t-text">Items</h3>
+          {items.length === 0 ? (
+            <p className="mb-3 text-sm text-un1t-subtle">No items yet. Add one to get started.</p>
+          ) : (
+            <ul className="mb-3 space-y-2">
+              {items.map((it, idx) => (
+                <li key={it.id || idx} className="flex items-center gap-1">
+                  <Button variant="ghost" size="icon" className="max-md:h-11 max-md:w-11" onClick={() => moveItem(idx, -1)} disabled={idx === 0} aria-label={`Move item ${idx + 1} up`}>
+                    <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                  <input
+                    type="text"
+                    value={it.label}
+                    onChange={(e) => setItem(idx, e.target.value)}
+                    placeholder={`Item ${idx + 1}`}
+                    aria-label={`Item ${idx + 1}`}
+                    maxLength={200}
+                    className={`${INPUT} flex-1`}
+                  />
+                  <Button variant="ghost" size="icon" className="max-md:h-11 max-md:w-11" onClick={() => removeItem(idx)} aria-label={`Remove item ${idx + 1}`}>
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button variant="secondary" size="sm" className="max-md:h-11" onClick={addItem} icon={Plus}>Add item</Button>
         </div>
 
-        <div className="p-5 border-t border-un1t-border flex items-center justify-between gap-2">
-          {isEdit ? (
-            <button
-              type="button"
-              onClick={disableTemplate}
-              disabled={disabling || saving}
-              className="text-red-300 hover:text-red-200 text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
-            >
-              {disabling ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
-              Remove
-            </button>
-          ) : <span />}
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={onClose} className="text-un1t-subtle hover:text-un1t-text text-sm px-3 py-1.5">
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={save}
-              disabled={saving || name.trim().length === 0}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
-            >
-              {saving ? <Loader2 size={12} className="animate-spin" /> : (isEdit ? <Edit3 size={12} /> : <Save size={12} />)}
-              {isEdit ? 'Save' : 'Create'}
-            </button>
-          </div>
-        </div>
+        {error && <NoteStrip>{error}</NoteStrip>}
       </div>
-    </div>
+      {askDialog}
+    </Modal>
   )
 }

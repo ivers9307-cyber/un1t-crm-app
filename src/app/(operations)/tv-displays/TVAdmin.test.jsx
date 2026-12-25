@@ -30,7 +30,6 @@ const callsTo = (method, url) => fetch.mock.calls.filter(([u, init]) => u === ur
 
 beforeEach(() => {
   answers = {}
-  vi.stubGlobal('confirm', () => true)
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('fetch', vi.fn(async (url, init) => {
     const key = `${init?.method || 'GET'} ${url}`
@@ -45,6 +44,9 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
+
+/** The question before something that cannot be undone. */
+const answer = async (name) => fireEvent.click(await screen.findByRole('button', { name }))
 
 const renderAdmin = (displays = [TV], templates = [TPL]) =>
   render(<TVAdmin initialDisplays={displays} initialTemplates={templates} locationId={LOC} currentUserId="u-1" />)
@@ -73,12 +75,14 @@ describe('TVAdmin — every action goes through a session route', () => {
   it('delete TV: DELETE /api/admin/tv-displays/[id]', async () => {
     renderAdmin()
     fireEvent.click(screen.getByTitle('Delete TV'))
+    await answer('Delete it')
     await waitFor(() => expect(callsTo('DELETE', '/api/admin/tv-displays/tv-1')).toHaveLength(1))
   })
 
   it('clear: DELETE /api/admin/tv-displays/[id]/content', async () => {
     renderAdmin([{ ...TV, tv_content: { tv_display_id: 'tv-1', source_type: 'url', source_ref: 'https://example.invalid/a.png', label: 'Promo', pushed_at: '2026-09-30T10:00:00Z' } }])
     fireEvent.click(screen.getByTitle('Revert to idle screen'))
+    await answer('Clear it')
     await waitFor(() => expect(callsTo('DELETE', '/api/admin/tv-displays/tv-1/content')).toHaveLength(1))
   })
 
@@ -114,16 +118,89 @@ describe('TVAdmin — every action goes through a session route', () => {
   it('delete template: DELETE /api/admin/tv-templates/[id], then the template list reloads from the route', async () => {
     renderAdmin()
     fireEvent.click(screen.getByTitle('Delete template'))
+    await answer('Delete it')
     await waitFor(() => expect(callsTo('DELETE', '/api/admin/tv-templates/tpl-1')).toHaveLength(1))
     await waitFor(() => expect(callsTo('GET', `/api/admin/tv-templates?location_id=${LOC}`)).toHaveLength(1))
+  })
+
+  it('Cancel on each question sends nothing', async () => {
+    answers['GET /api/admin/tv-displays/tv-1/schedule'] = ok({ today: '2026-11-29', entries: [{ id: 'e2', show_on: '2026-12-05', label: null, image_url: 'https://x.invalid/b.png', overridden_at: null }] })
+    renderAdmin([{ ...TV, tv_content: { tv_display_id: 'tv-1', source_type: 'url', source_ref: 'https://example.invalid/a.png', label: 'Promo', pushed_at: '2026-09-30T10:00:00Z' } }])
+    await screen.findByText('Sat 5 Dec')
+    for (const title of ['Delete TV', 'Revert to idle screen', 'Delete template', 'Remove']) {
+      fireEvent.click(screen.getByTitle(title))
+      await answer('Cancel')
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    expect(fetch.mock.calls.filter(([, init]) => (init?.method || 'GET') !== 'GET')).toEqual([])
+  })
+
+  it('TVs, templates and a schedule that could not be read say so, never "none"', async () => {
+    answers['GET /api/admin/tv-displays/tv-1/schedule'] = fail(500, 'Could not load the schedule')
+    render(<TVAdmin initialDisplays={[]} initialTemplates={[]} locationId={LOC} displaysUnread templatesUnread />)
+    expect(screen.getByText(/couldn.t load the TVs/)).toBeTruthy()
+    expect(screen.getByText(/couldn.t load the templates/)).toBeTruthy()
+    expect(screen.queryByText(/No TVs registered yet|No templates yet/)).toBeNull()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Try again' })[0])
+    expect(await screen.findByText('Lobby TV')).toBeTruthy()
+    fireEvent.click(screen.getByText(/couldn.t load the templates/).parentElement.querySelector('button'))
+    expect((await screen.findAllByText('Welcome board')).length).toBeGreaterThan(0)
+    expect(await screen.findByText(/couldn.t read what is scheduled/)).toBeTruthy()
+    expect(screen.queryByText(/nothing scheduled/i)).toBeNull()
   })
 
   it('a list that cannot be read shows why and keeps the TVs on screen', async () => {
     answers[`GET /api/admin/tv-displays?location_id=${LOC}`] = fail(500, 'Could not load the TVs')
     renderAdmin()
     fireEvent.click(screen.getByTitle('Delete TV'))
+    await answer('Delete it')
     expect(await screen.findByText('Could not load the TVs')).toBeTruthy()
     expect(screen.getByText('Lobby TV')).toBeTruthy()
+  })
+})
+
+describe('TVAdmin — a push of each kind', () => {
+  const ZONE = { id: 'z1', label: 'Headline', x: 10, y: 20, width: 60, height: 20, fontSize: 8, fontWeight: 800, color: '#ffffff', align: 'left', vAlign: 'top', uppercase: false, defaultText: 'Welcome' }
+  const CONTENT_URL = '/api/admin/tv-displays/tv-1/content'
+  const pushed = () => JSON.parse(callsTo('PUT', CONTENT_URL)[0][1].body)
+
+  it('a template push sends the words and the style of every zone', async () => {
+    renderAdmin([TV], [{ ...TPL, zones: [ZONE] }])
+    fireEvent.click(screen.getByText('Push image'))
+    fireEvent.click(screen.getByText('Template'))
+    fireEvent.change(screen.getByRole('option', { name: 'Welcome board' }).closest('select'), { target: { value: 'tpl-1' } })
+    const words = screen.getByPlaceholderText('Welcome')
+    fireEvent.change(words, { target: { value: 'Open day' } })
+    words.setSelectionRange(0, 4)
+    fireEvent.select(words)
+    fireEvent.click(screen.getByTitle('Bold'))
+    fireEvent.click(screen.getByTitle('Bigger text'))
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Push to TV' }))
+    await waitFor(() => expect(callsTo('PUT', CONTENT_URL)).toHaveLength(1))
+    const { defaultText: _d, id: _i, label: _l, ...style } = ZONE
+    expect(pushed()).toEqual({
+      source_type: 'template', source_ref: 'tpl-1', label: 'Welcome board',
+      template_values: { z1: { ...style, lineHeight: 1.15, colorRuns: [], text: 'Open day', uppercase: true, styleRuns: [{ start: 0, end: 4, bold: true, fontSize: 9 }] } },
+    })
+  })
+
+  it('reopens on the template and words the TV is showing', () => {
+    renderAdmin([{ ...TV, tv_content: { source_type: 'template', source_ref: 'tpl-1', template_values: { z1: { text: 'Closed Monday' } }, pushed_at: '2026-09-30T10:00:00Z' } }], [{ ...TPL, zones: [ZONE] }])
+    fireEvent.click(screen.getByText('Push image'))
+    expect(screen.getByDisplayValue('Closed Monday')).toBeTruthy()
+  })
+
+  it('a photo for now is uploaded at the TV\'s studio, then pushed', async () => {
+    answers['POST /api/admin/tv-displays/upload'] = { ok: true, status: 200, json: async () => ({ success: true, path: `${LOC}/new.png` }) }
+    renderAdmin()
+    fireEvent.click(screen.getByText('Push image'))
+    fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [new File(['x'], 'sale.png', { type: 'image/png' })] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Push to TV' }))
+    await waitFor(() => expect(callsTo('PUT', CONTENT_URL)).toHaveLength(1))
+    expect(pushed()).toEqual({ source_type: 'storage', source_ref: `${LOC}/new.png`, label: 'sale.png' })
+    const fd = callsTo('POST', '/api/admin/tv-displays/upload')[0][1].body
+    expect([fd.get('kind'), fd.get('location_id')]).toEqual(['content', LOC])
   })
 })
 
@@ -153,6 +230,7 @@ describe('TVAdmin — dated images (TVDATE.1)', () => {
     expect(await screen.findByText('Sat 5 Dec')).toBeTruthy()
     expect(container.querySelector('img[src="https://x.invalid/b.png"]')).toBeTruthy()
     fireEvent.click(screen.getByTitle('Remove'))
+    await answer('Remove it')
     await waitFor(() => expect(callsTo('DELETE', '/api/admin/tv-displays/tv-1/schedule/e2')).toHaveLength(1))
     // the card re-reads its schedule and the TV list after a removal
     await waitFor(() => expect(callsTo('GET', SCHEDULE_URL).length).toBeGreaterThan(1))
@@ -164,6 +242,7 @@ describe('TVAdmin — dated images (TVDATE.1)', () => {
     answers['DELETE /api/admin/tv-displays/tv-1/schedule/e2'] = fail(500, 'Could not remove that image')
     renderAdmin()
     fireEvent.click(await screen.findByTitle('Remove'))
+    await answer('Remove it')
     expect(await screen.findByText('Could not remove that image')).toBeTruthy()
   })
 
@@ -294,6 +373,21 @@ describe('TemplateEditor — saves through the template routes', () => {
     const [[, init]] = callsTo('PUT', '/api/admin/tv-templates/tpl-1').map((c) => c)
     expect(JSON.parse(init.body)).toEqual({ name: 'Welcome board', base_image_path: TPL.base_image_path, zones: [] })
     expect(onSaved).toHaveBeenCalled()
+  })
+
+  it('a new template with a zone is POST /api/admin/tv-templates at the page\'s studio', async () => {
+    answers['POST /api/admin/tv-displays/upload'] = { ok: true, status: 200, json: async () => ({ success: true, path: `${LOC}/templates/b.png` }) }
+    const { onClose } = editor(null)
+    fireEvent.change(screen.getByPlaceholderText('e.g. Welcome board'), { target: { value: ' Open day ' } })
+    fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [new File(['x'], 'b.png', { type: 'image/png' })] } })
+    fireEvent.click(await screen.findByText('Add zone'))
+    fireEvent.change(screen.getByPlaceholderText('Pre-fills when staff push this template'), { target: { value: 'Welcome' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create template' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    const body = JSON.parse(callsTo('POST', '/api/admin/tv-templates')[0][1].body)
+    expect(body).toMatchObject({ location_id: LOC, name: 'Open day', base_image_path: `${LOC}/templates/b.png` })
+    expect(body.zones).toHaveLength(1)
+    expect(body.zones[0]).toMatchObject({ label: 'Text', x: 12, y: 40, width: 76, height: 18, fontSize: 8, fontWeight: 800, color: '#FFFFFF', align: 'center', vAlign: 'middle', uppercase: false, defaultText: 'Welcome' })
   })
 
   it('a refused save stays open with the route\'s words', async () => {

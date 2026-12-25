@@ -87,20 +87,18 @@ describe('ScreensSection rows', () => {
     expect(screen.getByText('Never')).toBeTruthy()
   })
 
-  it('draws light-theme chips for what is showing and what should show', () => {
+  it('draws a toned label for what is showing and what should show', () => {
     show({ screens: [row({ reportedMode: 'class_app', expectedMode: 'marketing' })] })
     const showing = screen.getByText('Class app')
-    expect(showing.className).toContain('bg-blue-500/10')
-    expect(showing.className).toContain('text-blue-700')
+    expect(showing.className).toContain('bg-tone-plum')
     const should = screen.getByText('Marketing')
-    expect(should.className).toContain('bg-green-500/10')
-    expect(should.className).toContain('text-green-700')
+    expect(should.className).toContain('bg-tone-neutral')
   })
 
   it('reads an unreported mode as Unknown', () => {
     show({ screens: [row({ reportedMode: null })] })
     const chip = screen.getByText('Unknown')
-    expect(chip.className).toContain('bg-slate-500/10')
+    expect(chip.className).toContain('bg-tone-apricot')
   })
 
   it('renders an absent expectation as a dash with an explanatory title', () => {

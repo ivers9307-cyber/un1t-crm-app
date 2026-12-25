@@ -1,12 +1,11 @@
 // EQUIP-MAINT.1 — presentation helpers shared by the maintenance tabs.
+import { formatRecordDay } from '@/lib/record-time'
 
-// Chips MUST use the -700 text ramp on a /10 background. Lower ramps
-// (-300/-400) are unreadable on this light theme and are lint-blocked
-// by check:guardrails (no-low-contrast-chip).
-export const STATUS_CHIP = Object.freeze({
-  in_service:     'bg-emerald-500/10 text-emerald-700',
-  out_of_service: 'bg-red-500/10 text-red-700',
-  retired:        'bg-slate-500/10 text-slate-700',
+// The Tag tone for each status.
+export const STATUS_TONE = Object.freeze({
+  in_service: 'mint',
+  out_of_service: 'rose',
+  retired: 'neutral',
 })
 
 export const STATUS_LABEL = Object.freeze({
@@ -36,3 +35,6 @@ export const WEEKDAYS = Object.freeze([
 ])
 
 export const INTERVAL_OPTIONS = Object.freeze([1, 2, 4, 8, 13, 26, 52])
+
+/** A calendar day ("2026-07-25") written out. Never re-zoned. */
+export const day = (value) => formatRecordDay(value, null)

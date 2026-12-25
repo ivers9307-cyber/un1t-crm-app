@@ -11,6 +11,7 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
+import { PageHeader } from '@/components/ui'
 import ChecklistTemplatesEditor from '@/components/admin/ChecklistTemplatesEditor'
 
 export const dynamic = 'force-dynamic'
@@ -33,11 +34,11 @@ export default async function ChecklistsAdminPage() {
   if (!canEnter(user)) redirect('/')
 
   return (
-    <div className="p-6 md:p-8 max-w-6xl">
-      <h2 className="text-2xl font-bold mb-1">Checklists</h2>
-      <p className="text-sm text-un1t-subtle mb-6 max-w-3xl">
-        Define what each role needs to tick off on each day of the week. Coaches see their matching checklist on their phone when they have a shift; head coaches and owners get notified when items are left undone.
-      </p>
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <PageHeader
+        title="Checklists"
+        context="Define what each role needs to tick off on each day of the week. Coaches see their matching checklist on their phone when they have a shift; head coaches and owners get notified when items are left undone."
+      />
       <ChecklistTemplatesEditor canEdit={user.role === 'master' || user.isMaster || user.role === 'owner'} />
     </div>
   )

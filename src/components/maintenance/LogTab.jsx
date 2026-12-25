@@ -6,8 +6,11 @@
 // out of scope for this PR (the operator asked for on-screen only).
 
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, EmptyState, Table } from '@/components/ui'
+import { Button, EmptyState, Loading, Tag } from '@/components/ui'
 import { FileCheck } from 'lucide-react'
+import RecordTable from '@/components/requests/RecordTable'
+import LoadProblem from './LoadProblem'
+import { day } from './helpers'
 
 const PAGE_SIZE = 50
 
@@ -23,27 +26,21 @@ function faultCount(results) {
 // name column in PR 1).
 export function buildLogColumns() {
   return [
-    { key: 'equipment', header: 'Equipment', render: (r) => r.equipment?.name || '—' },
-    { key: 'type', header: 'Type', render: (r) => r.equipment_types?.name || '—' },
-    { key: 'due', header: 'Due', accessor: 'due_on' },
+    { key: 'equipment', header: 'Equipment', lead: true, render: (r) => r.equipment?.name || 'Unknown' },
+    { key: 'type', header: 'Type', render: (r) => r.equipment_types?.name || null },
+    { key: 'due', header: 'Due', render: (r) => day(r.due_on) },
     {
       key: 'submitted',
       header: 'Submitted',
-      render: (r) => (r.submitted_at ? r.submitted_at.slice(0, 10) : '—'),
+      render: (r) => day(r.submitted_at?.slice(0, 10)),
     },
-    { key: 'inspector', header: 'Inspector', render: (r) => r.profiles?.full_name || '—' },
+    { key: 'inspector', header: 'Inspector', render: (r) => r.profiles?.full_name || null },
     {
       key: 'result',
       header: 'Result',
       render: (r) => {
         const faults = faultCount(r.results)
-        return faults === 0 ? (
-          <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-700">Passed</span>
-        ) : (
-          <span className="rounded bg-red-500/10 px-2 py-0.5 text-xs text-red-700">
-            {faults} fault{faults === 1 ? '' : 's'}
-          </span>
-        )
+        return faults === 0 ? <Tag tone="mint">Passed</Tag> : <Tag tone="rose">{`${faults} fault${faults === 1 ? '' : 's'}`}</Tag>
       },
     },
   ]
@@ -87,59 +84,53 @@ export default function LogTab() {
 
   return (
     <div className="space-y-4">
-      <Card>
-        <div className="flex items-center justify-between p-4">
-          <div>
-            <h2 className="font-medium text-un1t-text">Inspection log</h2>
-            <p className="text-xs text-un1t-subtle">Every submitted inspection, newest first.</p>
-          </div>
-          {equipmentFilter && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => { setEquipmentFilter(''); setOffset(0) }}
-            >
-              Clear filter
-            </Button>
-          )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-un1t-text green:text-lg green:font-bold">Inspection log</h2>
+          <p className="mt-1 text-sm text-un1t-subtle">Every submitted inspection, newest first.</p>
         </div>
-        {loadError && <p className="px-4 pb-4 text-sm text-red-700">{loadError}</p>}
-        {!loading && rows.length === 0 ? (
-          <EmptyState
-            icon={<FileCheck className="h-6 w-6" />}
-            title="No inspections logged yet"
-            description="Submitted inspections will show up here as a running compliance record."
-          />
-        ) : (
-          <Table columns={columns} rows={rows} loading={loading} empty="No inspections logged yet." />
+        {equipmentFilter && (
+          <Button variant="ghost" size="sm" onClick={() => { setEquipmentFilter(''); setOffset(0) }}>Clear filter</Button>
         )}
-        <div className="flex items-center justify-between gap-2 border-t border-un1t-border p-4">
-          <p className="text-xs text-un1t-subtle">
-            {total > 0 ? `${offset + 1}–${offset + rows.length} of ${total}` : ''}
-          </p>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={!hasPrevious || loading}
-              onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
-            >
-              Previous
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={!hasNext || loading}
-              onClick={() => setOffset((o) => o + PAGE_SIZE)}
-            >
-              Next
-            </Button>
-          </div>
+      </div>
+      {loading ? (
+        <Loading label="Loading the inspection log" />
+      ) : loadError ? (
+        <LoadProblem what="We couldn't load the inspection log." detail={loadError} onRetry={() => load(offset, equipmentFilter)} />
+      ) : rows.length === 0 ? (
+        <EmptyState
+          icon={<FileCheck className="h-6 w-6" />}
+          title="No inspections logged yet"
+          description="Submitted inspections will show up here as a running compliance record."
+        />
+      ) : (
+        <RecordTable columns={columns} rows={rows} rowKey={(r) => r.id} />
+      )}
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-un1t-subtle">
+          {total > 0 && !loadError ? `${offset + 1}–${offset + rows.length} of ${total}` : ''}
+        </p>
+        <div className="flex gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            className="max-md:h-11"
+            disabled={!hasPrevious || loading}
+            onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
+          >
+            Previous
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="max-md:h-11"
+            disabled={!hasNext || loading}
+            onClick={() => setOffset((o) => o + PAGE_SIZE)}
+          >
+            Next
+          </Button>
         </div>
-      </Card>
+      </div>
     </div>
   )
 }

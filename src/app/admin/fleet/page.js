@@ -17,6 +17,8 @@ import { hasPermissionForLocation } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import { expectedModesFor } from '@/lib/screen-plan'
 import { logError, logWarn } from '@/lib/log'
+import { EmptyState, PageHeader } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
 import FleetAdmin from './FleetAdmin'
 
 export const dynamic = 'force-dynamic'
@@ -37,10 +39,9 @@ export default async function FleetPage() {
   if (devicesError) {
     logError('fleet', 'fleet_devices unreadable on the fleet page', { error: devicesError.message })
     return (
-      <div className="p-6">
-        <p className="text-sm text-red-700">
-          Couldn&apos;t load the studio devices. Reload to try again.
-        </p>
+      <div className="max-w-6xl px-4 py-5 md:px-8">
+        <PageHeader title="Studio devices" />
+        <NoteStrip>Couldn&apos;t load the studio devices. Reload to try again.</NoteStrip>
       </div>
     )
   }
@@ -59,17 +60,16 @@ export default async function FleetPage() {
   // form that registers the first screen.
   if (!visible.length && !user.isMaster) {
     return (
-      <div className="p-6">
-        <p className="text-sm text-un1t-subtle">
-          You do not have access to any studio devices.
-        </p>
+      <div className="max-w-6xl px-4 py-5 md:px-8">
+        <PageHeader title="Studio devices" />
+        <EmptyState title="Nothing to show" description="You do not have access to any studio devices." />
       </div>
     )
   }
 
   const names = visible.map((d) => d.device_name)
 
-  const [{ data: health }, { data: commands }] = await Promise.all([
+  const [{ data: health, error: healthError }, { data: commands, error: commandsError }] = await Promise.all([
     db.from('fleet_device_health')
       .select('device_name, state, state_since, suppressed_until, last_checked')
       .in('device_name', names),
@@ -79,6 +79,11 @@ export default async function FleetPage() {
       .order('issued_at', { ascending: false })
       .limit(25),
   ])
+
+  // Neither read stops the page, but a failed one is said, not shown as "none".
+  if (healthError || commandsError) {
+    logWarn('fleet', 'device health or recent actions unreadable', { error: (healthError || commandsError).message })
+  }
 
   const healthByName = new Map((health || []).map((h) => [h.device_name, h]))
 
@@ -175,6 +180,8 @@ export default async function FleetPage() {
       displays={displays}
       commands={commands || []}
       isMaster={Boolean(user.isMaster)}
+      healthUnread={Boolean(healthError)}
+      commandsUnread={Boolean(commandsError)}
     />
   )
 }

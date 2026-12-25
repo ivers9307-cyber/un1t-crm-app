@@ -12,8 +12,10 @@
 // and the out-of-service flag.
 
 import { useEffect, useState } from 'react'
-import { AlertCircle } from 'lucide-react'
-import { Button, Field, Modal } from '@/components/ui'
+import { Check, X } from 'lucide-react'
+import { Button, Field, Loading, Modal } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
 
 const MAX_PHOTOS = 3
 
@@ -164,24 +166,19 @@ export default function InspectionRunner({ equipmentId, equipmentName, onClose, 
       size="lg"
       footer={
         <>
-          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="button" onClick={submit} loading={submitting} disabled={!ready}>
-            Submit
-          </Button>
+          <Button variant="secondary" className="max-md:h-12" onClick={onClose}>Cancel</Button>
+          <Button className="max-md:h-12 max-md:flex-1" onClick={submit} loading={submitting} disabled={!ready}>Submit</Button>
         </>
       }
     >
-      {opening && <p className="py-8 text-center text-sm text-un1t-subtle">Loading…</p>}
+      {opening && <Loading label="Opening the inspection" />}
 
-      {openError && (
-        <p className="inline-flex items-start gap-2 rounded border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {openError}
-        </p>
-      )}
+      {openError && <NoteStrip>We couldn&rsquo;t open this inspection. {openError} Close this and press Inspect to try again.</NoteStrip>}
 
       {ready && (
-        <div className="space-y-4">
-          <ul className="space-y-3">
+        <div className="space-y-5">
+          <p className="text-sm text-un1t-subtle">{items.filter((i) => results[i.id]?.state).length} of {items.length} checks marked. Each one saves as you go.</p>
+          <ul className="divide-y divide-un1t-border border-y border-un1t-border">
             {items.map((item) => {
               const result = results[item.id]
               const isPass = result?.state === 'pass'
@@ -191,29 +188,25 @@ export default function InspectionRunner({ equipmentId, equipmentName, onClose, 
               const tickError = tickErrors[item.id]
 
               return (
-                <li
-                  key={item.id}
-                  className={
-                    'rounded-lg border p-3 ' +
-                    (missing ? 'border-amber-500/50 bg-amber-500/5' : 'border-un1t-border')
-                  }
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="text-sm text-un1t-text">{item.label}</p>
-                    <div className="flex shrink-0 gap-2">
+                <li key={item.id} className="space-y-2 py-3.5">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="min-w-0 break-words text-base font-medium text-un1t-text sm:text-sm green:sm:text-[15px]">{item.label}</p>
+                    <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex">
                       <Button
-                        type="button"
-                        size="sm"
+                        className="max-sm:h-12"
                         variant={isPass ? 'primary' : 'secondary'}
+                        icon={isPass ? Check : undefined}
+                        aria-pressed={isPass}
                         onClick={() => markPass(item.id)}
                         loading={tickingId === item.id && !editing}
                       >
                         Pass
                       </Button>
                       <Button
-                        type="button"
-                        size="sm"
+                        className="max-sm:h-12"
                         variant={isFail ? 'danger' : 'secondary'}
+                        icon={isFail ? X : undefined}
+                        aria-pressed={isFail}
                         onClick={() => startFail(item.id)}
                       >
                         Fail
@@ -221,32 +214,26 @@ export default function InspectionRunner({ equipmentId, equipmentName, onClose, 
                     </div>
                   </div>
 
-                  {missing && (
-                    <p className="mt-1 text-xs text-amber-700">Mark this check before submitting.</p>
-                  )}
-                  {tickError && (
-                    <p className="mt-1 text-xs text-red-700">{tickError}</p>
-                  )}
+                  {missing && <p className="text-sm font-medium text-tone-apricot-ink">Mark this check before submitting.</p>}
+                  {tickError && <p role="alert" className="text-sm text-tone-rose-ink">{tickError}</p>}
 
                   {editing && (
-                    <div className="mt-2 space-y-2">
+                    <div className="space-y-2">
                       <textarea
                         autoFocus
                         rows={2}
                         maxLength={500}
-                        className="w-full rounded border border-un1t-border px-2 py-1 text-sm"
+                        aria-label={`What is wrong: ${item.label}`}
+                        className={`${INPUT} w-full`}
                         placeholder="What's wrong? (required)"
                         value={noteDrafts[item.id] || ''}
                         onChange={(e) => setNoteDrafts((d) => ({ ...d, [item.id]: e.target.value }))}
                       />
                       <div className="flex justify-end gap-2">
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setEditingNoteFor(null)}>
-                          Cancel
-                        </Button>
+                        <Button variant="ghost" className="max-md:h-11" onClick={() => setEditingNoteFor(null)}>Cancel</Button>
                         <Button
-                          type="button"
-                          size="sm"
                           variant="danger"
+                          className="max-md:h-11"
                           onClick={() => saveFail(item.id)}
                           disabled={!(noteDrafts[item.id] || '').trim()}
                           loading={tickingId === item.id}
@@ -257,21 +244,19 @@ export default function InspectionRunner({ equipmentId, equipmentName, onClose, 
                     </div>
                   )}
 
-                  {isFail && !editing && (
-                    <p className="mt-1 text-xs text-un1t-subtle">{result.note}</p>
-                  )}
+                  {isFail && !editing && <p className="break-words text-sm text-un1t-subtle">{result.note}</p>}
                 </li>
               )
             })}
           </ul>
 
-          <div className="space-y-3 border-t border-un1t-border pt-4">
+          <div className="space-y-4">
             <Field
               id="inspection-photos"
               label="Photos"
               hint={hasAnyFail
                 ? `Up to ${MAX_PHOTOS} photos of the fault.`
-                : 'Only used when a check fails below.'}
+                : 'You can add photos once a check has failed.'}
             >
               <input
                 id="inspection-photos"
@@ -280,49 +265,46 @@ export default function InspectionRunner({ equipmentId, equipmentName, onClose, 
                 multiple
                 disabled={!hasAnyFail}
                 onChange={handlePhotoChange}
-                className="block w-full text-sm text-un1t-text disabled:opacity-50"
+                className="block min-h-[44px] w-full text-sm text-un1t-text file:mr-3 file:h-11 file:rounded-lg file:border file:border-solid file:border-un1t-border file:bg-un1t-surface file:px-4 file:text-sm file:font-medium file:text-un1t-text disabled:opacity-50"
               />
               {photos.length > 0 && (
                 <ul className="mt-2 space-y-1">
                   {photos.map((f, i) => (
-                    <li key={`${f.name}-${i}`} className="flex items-center justify-between text-xs text-un1t-subtle">
-                      <span className="truncate">{f.name}</span>
-                      <Button type="button" variant="ghost" size="sm" onClick={() => removePhoto(i)}>Remove</Button>
+                    <li key={`${f.name}-${i}`} className="flex items-center justify-between gap-3 text-sm text-un1t-subtle">
+                      <span className="min-w-0 truncate">{f.name}</span>
+                      <Button variant="ghost" size="sm" className="max-md:h-11" onClick={() => removePhoto(i)}>Remove</Button>
                     </li>
                   ))}
                 </ul>
               )}
             </Field>
 
-            <Field id="inspection-note" label="Overall note" hint="Optional — included on the fault report, if any.">
+            <Field id="inspection-note" label="Overall note" hint="Optional. Included on the fault report, if there is one.">
               <textarea
                 id="inspection-note"
                 rows={2}
                 maxLength={1000}
-                className="w-full rounded border border-un1t-border px-2 py-1 text-sm"
+                className={`${INPUT} w-full`}
                 value={overallNote}
                 onChange={(e) => setOverallNote(e.target.value)}
               />
             </Field>
 
-            <label className="flex items-center gap-2 text-sm text-un1t-text">
+            <label className="flex min-h-[44px] items-center gap-3 text-sm text-un1t-text">
               <input
                 type="checkbox"
+                className="h-5 w-5 shrink-0 accent-un1t-accent"
                 checked={takeOutOfService}
                 disabled={!hasAnyFail}
                 onChange={(e) => setTakeOutOfService(e.target.checked)}
               />
-              Take out of service
-              {!hasAnyFail && (
-                <span className="text-xs text-un1t-subtle">(only available once a check has failed)</span>
-              )}
+              <span>
+                Take out of service
+                {!hasAnyFail && <span className="text-un1t-subtle"> (only available once a check has failed)</span>}
+              </span>
             </label>
 
-            {submitError && (
-              <p className="inline-flex items-start gap-2 rounded border border-red-500/30 bg-red-500/10 p-2 text-sm text-red-700">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {submitError}
-              </p>
-            )}
+            {submitError && <NoteStrip>{submitError}</NoteStrip>}
           </div>
         </div>
       )}

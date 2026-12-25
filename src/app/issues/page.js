@@ -14,6 +14,8 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { isIssueHandler } from '@/lib/issues-access'
+import { zoneOfLocation } from '@/lib/location-time'
+import { PageHeader } from '@/components/ui'
 import IssuesInbox from '@/components/issues/IssuesInbox'
 
 export const dynamic = 'force-dynamic'
@@ -24,12 +26,12 @@ export default async function IssuesPage() {
   if (!isIssueHandler(user)) redirect('/')
 
   return (
-    <div className="p-6 md:p-8 max-w-5xl">
-      <h2 className="text-2xl font-bold mb-1">Issues</h2>
-      <p className="text-sm text-un1t-subtle mb-6 max-w-3xl">
-        Problems reported by staff at the studio. Pick one up, mark it resolved when fixed, and the original reporter gets pinged.
-      </p>
-      <IssuesInbox />
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <PageHeader
+        title="Issues"
+        context="Problems reported by staff at the studio. Pick one up, mark it resolved when fixed, and the original reporter gets pinged."
+      />
+      <IssuesInbox timeZone={zoneOfLocation(user.activeLocation)} />
     </div>
   )
 }

@@ -7,6 +7,7 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
+import { PageHeader } from '@/components/ui'
 import StudioManagementPanel from '@/components/StudioManagementPanel'
 
 export const dynamic = 'force-dynamic'
@@ -17,13 +18,8 @@ export default async function StudioManagementPage() {
   if (!hasPermission(user, 'studio_management')) redirect('/')
 
   return (
-    <div className="p-6 max-w-3xl">
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold">Studio management</h2>
-        <p className="text-sm text-un1t-subtle mt-1">
-          On-site actions for {user.activeLocation?.name || 'your active location'}.
-        </p>
-      </div>
+    <div className="max-w-4xl px-4 py-5 md:px-8">
+      <PageHeader title="Studio management" context={`On-site actions for ${user.activeLocation?.name || 'your active location'}.`} />
       <StudioManagementPanel />
     </div>
   )

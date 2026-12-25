@@ -19,6 +19,8 @@
 
 import { useEffect, useState } from 'react'
 import { DoorOpen, Loader2, AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react'
+import { Button, EmptyState, Loading } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
 import AcControlPanel from './AcControlPanel'
 
 export default function StudioManagementPanel() {
@@ -49,58 +51,53 @@ export default function StudioManagementPanel() {
   useEffect(() => { loadDoors() }, [])
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Air conditioning — Sensibo-controlled, with a 90-min auto-off
           timer enforced by /api/cron/ac-auto-off. */}
       <AcControlPanel />
 
-      <div className="flex items-center justify-between">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Doors</h3>
-        <button
-          type="button"
-          onClick={loadDoors}
-          disabled={refreshing}
-          className="inline-flex items-center gap-1.5 text-xs text-un1t-subtle hover:text-un1t-text disabled:opacity-50"
-        >
-          {refreshing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-          Refresh
-        </button>
-      </div>
+      <section>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-un1t-text green:text-lg green:font-bold">Doors</h2>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="max-md:h-11"
+            onClick={loadDoors}
+            loading={refreshing}
+            icon={RefreshCw}
+          >
+            Refresh
+          </Button>
+        </div>
 
-      {loadError && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-700 text-sm rounded-lg p-3 flex items-start gap-2">
-          <AlertCircle size={14} className="mt-0.5 shrink-0" />
-          <div>
-            <div>{loadError}</div>
-            <div className="text-[11px] text-un1t-muted mt-1">
-              If UniFi isn&apos;t configured for this location yet, ask a master to fill in the controller settings under Settings → Locations.
-            </div>
+        {loadError && (
+          <NoteStrip>
+            <p>We couldn&rsquo;t load the doors. {loadError}</p>
+            <p className="mt-1">
+              If UniFi isn&rsquo;t configured for this location yet, ask a master to fill in the controller settings under Settings → Locations.
+            </p>
+          </NoteStrip>
+        )}
+
+        {doors === null && !loadError && <Loading label="Loading doors" />}
+
+        {doors && doors.length === 0 && !loadError && (
+          <EmptyState
+            icon={<DoorOpen className="h-6 w-6" />}
+            title="No doors found on the controller"
+            description="Add at least one door in the UniFi Access console."
+          />
+        )}
+
+        {doors && doors.length > 0 && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {doors.map(d => (
+              <DoorTile key={d.id} door={d} />
+            ))}
           </div>
-        </div>
-      )}
-
-      {doors === null && !loadError && (
-        <div className="text-sm text-un1t-subtle inline-flex items-center gap-2">
-          <Loader2 size={14} className="animate-spin" /> Loading doors…
-        </div>
-      )}
-
-      {doors && doors.length === 0 && !loadError && (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg p-6 text-center">
-          <DoorOpen size={28} className="mx-auto mb-2 text-un1t-subtle" />
-          <p className="text-sm text-un1t-subtle">
-            No doors found on the controller. Add at least one door in the UniFi Access console.
-          </p>
-        </div>
-      )}
-
-      {doors && doors.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {doors.map(d => (
-            <DoorTile key={d.id} door={d} />
-          ))}
-        </div>
-      )}
+        )}
+      </section>
     </div>
   )
 }
@@ -167,33 +164,27 @@ function DoorTile({ door }) {
   }
 
   const colorByStage = {
-    idle: 'border-un1t-border hover:border-un1t-muted',
-    armed: 'border-amber-500 bg-amber-500/10',
-    unlocking: 'border-un1t-muted',
-    unlocked: 'border-emerald-500 bg-emerald-500/10',
-    error: 'border-red-500 bg-red-500/10',
+    idle: 'border-un1t-border bg-un1t-bg text-un1t-subtle hover:border-un1t-muted',
+    armed: 'border-tone-apricot-ink bg-tone-apricot text-tone-apricot-ink',
+    unlocking: 'border-un1t-muted bg-un1t-bg text-un1t-subtle',
+    unlocked: 'border-tone-mint-ink bg-tone-mint text-tone-mint-ink',
+    error: 'border-tone-rose-ink bg-tone-rose text-tone-rose-ink',
   }
+  const Icon = { unlocking: Loader2, unlocked: CheckCircle2, error: AlertCircle }[stage] || DoorOpen
 
   return (
     <button
       type="button"
       onClick={handleClick}
       disabled={stage === 'unlocking'}
-      className={`text-left bg-un1t-surface border rounded-lg p-4 flex items-center gap-3 transition-colors disabled:cursor-wait ${colorByStage[stage]}`}
+      className={`flex min-h-[72px] items-center gap-3 rounded-xl border p-4 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-un1t-accent disabled:cursor-wait ${colorByStage[stage]}`}
     >
-      <div className="w-10 h-10 rounded-lg bg-un1t-bg/40 flex items-center justify-center shrink-0">
-        {stage === 'unlocking' ? <Loader2 size={18} className="animate-spin" /> :
-         stage === 'unlocked' ? <CheckCircle2 size={18} className="text-emerald-700" /> :
-         stage === 'error' ? <AlertCircle size={18} className="text-red-700" /> :
-         <DoorOpen size={18} className="text-un1t-subtle" />}
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="text-sm font-medium text-un1t-text truncate">{door.name}</div>
-        <div className="text-[11px] text-un1t-subtle">{labelByStage[stage]}</div>
-        {stage === 'error' && error && (
-          <div className="text-[11px] text-red-700 mt-1 truncate">{error}</div>
-        )}
-      </div>
+      <Icon className={`h-6 w-6 shrink-0 ${stage === 'unlocking' ? 'animate-spin' : ''}`} aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="block break-words text-base font-semibold text-un1t-text">{door.name}</span>
+        <span className="block text-sm" aria-live="polite">{labelByStage[stage]}</span>
+        {stage === 'error' && error && <span className="mt-1 block break-words text-sm">{error}</span>}
+      </span>
     </button>
   )
 }

@@ -9,7 +9,11 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { Loader2, AlertCircle, Image as ImageIcon, CheckCircle2, X, Lock, Send } from 'lucide-react'
+import { Loader2, ImageOff, Image as ImageIcon, CheckCircle2 } from 'lucide-react'
+import { Button, EmptyState, Field, Loading, Modal, Tag } from '@/components/ui'
+import { INPUT, chipClasses } from '@/components/field-classes'
+import NoteStrip from '@/components/NoteStrip'
+import { formatRecordDay } from '@/lib/record-time'
 
 const TABS = [
   { key: 'open',     label: 'Open',         statuses: ['open', 'in_progress'] },
@@ -17,14 +21,21 @@ const TABS = [
   { key: 'closed',   label: 'Closed',       statuses: ['closed'] },
 ]
 
-const STATUS_TONE = {
-  open:        { fg: 'text-amber-200', bg: 'bg-amber-500/10', border: 'border-amber-500/30', label: 'Open' },
-  in_progress: { fg: 'text-blue-200',  bg: 'bg-blue-500/10',  border: 'border-blue-500/30',  label: 'In progress' },
-  resolved:    { fg: 'text-green-200', bg: 'bg-green-500/10', border: 'border-green-500/30', label: 'Resolved' },
-  closed:      { fg: 'text-un1t-subtle', bg: 'bg-un1t-border/30', border: 'border-un1t-border', label: 'Closed' },
+const STATUS = {
+  open:        { tone: 'apricot', label: 'Open' },
+  in_progress: { tone: 'plum',    label: 'In progress' },
+  resolved:    { tone: 'mint',    label: 'Resolved' },
+  closed:      { tone: 'neutral', label: 'Closed' },
 }
 
-function timeAgo(iso) {
+// The Open tab, split so what nobody has picked up comes first. The order
+// inside each group is the one the API sends (newest first).
+const OPEN_GROUPS = [
+  { title: 'Not claimed yet', has: (r) => r.status !== 'in_progress' },
+  { title: 'In progress', has: (r) => r.status === 'in_progress' },
+]
+
+function timeAgo(iso, zone) {
   if (!iso) return ''
   const ms = Date.now() - new Date(iso).getTime()
   if (ms < 60_000) return 'just now'
@@ -34,10 +45,10 @@ function timeAgo(iso) {
   if (h < 24) return `${h}h ago`
   const d = Math.floor(h / 24)
   if (d < 7) return `${d}d ago`
-  return new Date(iso).toLocaleDateString()
+  return formatRecordDay(iso, zone)
 }
 
-export default function IssuesInbox() {
+export default function IssuesInbox({ timeZone }) {
   const [tab, setTab] = useState('open')
   const [rows, setRows] = useState(null)
   const [error, setError] = useState(null)
@@ -63,82 +74,50 @@ export default function IssuesInbox() {
 
   useEffect(() => { setRows(null); load() }, [load])
 
-  if (error) {
-    return (
-      <div className="text-sm text-red-700 bg-red-500/10 border border-red-500/30 rounded p-3 inline-flex items-start gap-2">
-        <AlertCircle size={14} className="mt-0.5 shrink-0" /> {error}
-      </div>
-    )
-  }
+  const groups = tab === 'open'
+    ? OPEN_GROUPS.map((g) => ({ ...g, rows: (rows || []).filter(g.has) })).filter((g) => g.rows.length > 0)
+    : [{ rows: rows || [] }]
 
   return (
     <>
-      <div className="flex items-center gap-1 mb-4 border-b border-un1t-border">
+      <div role="group" aria-label="Issue status" className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:flex-wrap md:px-0">
         {TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTab(t.key)}
-            className={`px-4 py-2 text-sm border-b-2 -mb-px ${
-              tab === t.key
-                ? 'border-un1t-text text-un1t-text font-semibold'
-                : 'border-transparent text-un1t-subtle hover:text-un1t-text'
-            }`}
-          >
+          <button key={t.key} type="button" onClick={() => setTab(t.key)} aria-pressed={tab === t.key} className={chipClasses(tab === t.key)}>
             {t.label}
           </button>
         ))}
       </div>
 
-      {rows === null ? (
-        <div className="text-sm text-un1t-subtle inline-flex items-center gap-2">
-          <Loader2 size={14} className="animate-spin" /> Loading…
-        </div>
+      {error ? (
+        <NoteStrip>
+          <p>We couldn&rsquo;t load the issues. {error}</p>
+          <Button variant="secondary" size="sm" className="mt-2 max-md:h-11" onClick={load}>Try again</Button>
+        </NoteStrip>
+      ) : rows === null ? (
+        <Loading label="Loading issues" />
       ) : rows.length === 0 ? (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg p-8 text-center">
-          <CheckCircle2 size={28} className="text-un1t-muted mx-auto mb-2" />
-          <div className="text-sm font-semibold text-un1t-text">All clear</div>
-          <div className="text-[12px] text-un1t-subtle mt-1">
-            {tab === 'open' ? 'No open issues at this studio.' : `No ${tab} issues to show.`}
-          </div>
-        </div>
+        <EmptyState
+          icon={<CheckCircle2 className="h-6 w-6" />}
+          title="All clear"
+          description={tab === 'open' ? 'No open issues at this studio.' : `No ${tab} issues to show.`}
+        />
       ) : (
-        <div className="grid grid-cols-1 gap-2">
-          {rows.map((r) => {
-            const tone = STATUS_TONE[r.status] || STATUS_TONE.open
-            return (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => setSelectedId(r.id)}
-                className="text-left bg-un1t-surface border border-un1t-border hover:bg-un1t-border/30 rounded-lg p-4"
-              >
-                <div className="flex items-start justify-between gap-3 mb-1">
-                  <div className="flex items-center gap-2">
-                    <span className={`${tone.bg} ${tone.border} ${tone.fg} text-[10px] uppercase tracking-wider font-semibold border rounded-full px-2 py-0.5`}>
-                      {tone.label}
-                    </span>
-                    {Array.isArray(r.issue_attachments) && r.issue_attachments.length > 0 && (
-                      <span className="text-[11px] text-un1t-subtle inline-flex items-center gap-1">
-                        <ImageIcon size={11} /> {r.issue_attachments.length}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[11px] text-un1t-subtle">{timeAgo(r.created_at)}</span>
-                </div>
-                <div className="text-sm text-un1t-text truncate-2">{r.description}</div>
-                <div className="text-[11px] text-un1t-subtle mt-1">
-                  {r.submitter?.full_name || 'Staff'}{r.claimant?.full_name ? ` · claimed by ${r.claimant.full_name}` : ''}
-                </div>
-              </button>
-            )
-          })}
+        <div className="space-y-8">
+          {groups.map((g) => (
+            <section key={g.title || tab}>
+              {g.title && <h2 className="mb-2 text-base font-semibold text-un1t-text green:text-lg green:font-bold">{g.title}</h2>}
+              <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+                {g.rows.map((r) => <li key={r.id}><IssueRow issue={r} timeZone={timeZone} onOpen={() => setSelectedId(r.id)} /></li>)}
+              </ul>
+            </section>
+          ))}
         </div>
       )}
 
       {selectedId && (
         <IssueDrawer
           id={selectedId}
+          timeZone={timeZone}
           onClose={() => setSelectedId(null)}
           onChanged={() => { load() }}
         />
@@ -147,11 +126,43 @@ export default function IssuesInbox() {
   )
 }
 
+function StatusTag({ status }) {
+  const { tone, label } = STATUS[status] || STATUS.open
+  return <Tag tone={tone}>{label}</Tag>
+}
+
+function IssueRow({ issue: r, timeZone, onOpen }) {
+  const photos = Array.isArray(r.issue_attachments) ? r.issue_attachments.length : 0
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-full flex-wrap items-start gap-x-6 gap-y-1.5 py-3.5 text-left hover:bg-un1t-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent"
+    >
+      <span className="min-w-0 flex-[1_1_260px]">
+        <span className="line-clamp-2 break-words text-sm font-semibold text-un1t-text green:text-[15px]">{r.description}</span>
+        <span className="mt-0.5 block text-sm text-un1t-subtle">
+          {r.submitter?.full_name || 'Staff'}{r.claimant?.full_name ? ` · claimed by ${r.claimant.full_name}` : ''}
+        </span>
+      </span>
+      <span className="flex items-center gap-3 text-sm text-un1t-subtle">
+        {photos > 0 && (
+          <span className="inline-flex items-center gap-1">
+            <ImageIcon className="h-4 w-4" aria-hidden="true" /> {photos}<span className="sr-only"> {photos === 1 ? 'photo' : 'photos'}</span>
+          </span>
+        )}
+        <span>{timeAgo(r.created_at, timeZone)}</span>
+        <StatusTag status={r.status} />
+      </span>
+    </button>
+  )
+}
+
 // ───────────────────────────────────────────────────────────────
 // Drawer — single-issue drill-in with handler actions
 // ───────────────────────────────────────────────────────────────
 
-function IssueDrawer({ id, onClose, onChanged }) {
+function IssueDrawer({ id, timeZone, onClose, onChanged }) {
   const [issue, setIssue] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(null)   // 'claim' | 'resolve' | 'close'
@@ -195,151 +206,90 @@ function IssueDrawer({ id, onClose, onChanged }) {
         setResolving(false)
         setNotes('')
       }
+    } catch (e) {
+      setError(e.message || 'Network error')
     } finally {
       setBusy(null)
     }
   }
 
-  const tone = issue ? (STATUS_TONE[issue.status] || STATUS_TONE.open) : STATUS_TONE.open
   const canClaim   = issue?.status === 'open'
   const canResolve = issue?.status === 'open' || issue?.status === 'in_progress'
   const canClose   = issue?.status === 'resolved'
 
+  const footer = !issue ? undefined : resolving ? (
+    <>
+      <Button variant="secondary" className="max-md:h-11" onClick={() => { setResolving(false); setNotes('') }}>Cancel</Button>
+      <Button className="max-md:h-11" onClick={() => act('resolve', 'resolve')} loading={busy === 'resolve'} disabled={notes.trim().length === 0}>
+        Mark resolved
+      </Button>
+    </>
+  ) : canClaim || canResolve || canClose ? (
+    <>
+      {canClaim && <Button variant="secondary" className="max-md:h-11" onClick={() => act('claim', 'claim')} loading={busy === 'claim'}>Claim</Button>}
+      {canResolve && <Button className="max-md:h-11" onClick={() => setResolving(true)}>Mark resolved</Button>}
+      {canClose && <Button variant="secondary" className="max-md:h-11" onClick={() => act('close', 'close')} loading={busy === 'close'}>Close issue</Button>}
+    </>
+  ) : undefined
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div
-        className="bg-un1t-surface border border-un1t-border rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="p-5 border-b border-un1t-border flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className={`${tone.bg} ${tone.border} ${tone.fg} text-[10px] uppercase tracking-wider font-semibold border rounded-full px-2 py-0.5`}>
-              {tone.label}
-            </span>
-            <span className="text-[11px] text-un1t-subtle">{issue ? timeAgo(issue.created_at) : ''}</span>
-          </div>
-          <button onClick={onClose} className="text-un1t-subtle hover:text-un1t-text p-1">
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="p-5 space-y-4">
-          {!issue ? (
-            <div className="text-sm text-un1t-subtle inline-flex items-center gap-2">
-              <Loader2 size={14} className="animate-spin" /> Loading…
-            </div>
-          ) : (
-            <>
-              <div>
-                <div className="text-xs uppercase tracking-wider text-un1t-subtle mb-1">Reported by</div>
-                <div className="text-sm text-un1t-text">{issue.submitter?.full_name || 'Staff'}</div>
-                {issue.locations?.name && (
-                  <div className="text-[11px] text-un1t-subtle mt-0.5">{issue.locations.name}</div>
-                )}
+    <Modal open onClose={onClose} title="Reported issue" size="lg" footer={footer}>
+      <div className="space-y-5">
+        {!issue ? (
+          error ? (
+            <NoteStrip>
+              <p>We couldn&rsquo;t load this issue. {error}</p>
+              <Button variant="secondary" size="sm" className="mt-2 max-md:h-11" onClick={load}>Try again</Button>
+            </NoteStrip>
+          ) : <Loading label="Loading the issue" />
+        ) : (
+          <>
+            <div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-un1t-subtle">
+                <StatusTag status={issue.status} />
+                <span>
+                  {issue.submitter?.full_name || 'Staff'}
+                  {issue.locations?.name ? ` · ${issue.locations.name}` : ''} · {timeAgo(issue.created_at, timeZone)}
+                </span>
               </div>
-
-              <div>
-                <div className="text-xs uppercase tracking-wider text-un1t-subtle mb-1">Description</div>
-                <div className="text-sm text-un1t-text whitespace-pre-wrap">{issue.description}</div>
-              </div>
-
-              {Array.isArray(issue.issue_attachments) && issue.issue_attachments.length > 0 && (
-                <PhotoStrip issueId={issue.id} attachments={issue.issue_attachments} />
-              )}
-
+              <p className="mt-3 whitespace-pre-wrap break-words text-base text-un1t-text">{issue.description}</p>
               {issue.status === 'in_progress' && issue.claimant?.full_name && (
-                <div className="text-[12px] text-blue-200 bg-blue-500/10 border border-blue-500/30 rounded p-2 inline-flex items-start gap-2">
-                  <Lock size={12} className="mt-0.5 shrink-0" /> Claimed by {issue.claimant.full_name}
-                </div>
+                <p className="mt-2 text-sm text-un1t-subtle">Claimed by {issue.claimant.full_name}</p>
               )}
+            </div>
 
-              {(issue.status === 'resolved' || issue.status === 'closed') && (
-                <div className="bg-green-500/10 border border-green-500/30 rounded p-3">
-                  <div className="text-xs uppercase tracking-wider text-green-200 font-semibold mb-1">
-                    Resolved{issue.resolver?.full_name ? ` by ${issue.resolver.full_name}` : ''}
-                  </div>
-                  <div className="text-sm text-un1t-text whitespace-pre-wrap">
-                    {issue.resolution_notes || '—'}
-                  </div>
-                </div>
-              )}
+            {Array.isArray(issue.issue_attachments) && issue.issue_attachments.length > 0 && (
+              <PhotoStrip issueId={issue.id} attachments={issue.issue_attachments} />
+            )}
 
-              {error && (
-                <div className="text-[12px] text-red-700 bg-red-500/10 border border-red-500/30 rounded p-2 inline-flex items-start gap-2">
-                  <AlertCircle size={12} className="mt-0.5 shrink-0" /> {error}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        {issue && (
-          <div className="p-5 border-t border-un1t-border space-y-3">
-            {resolving ? (
-              <>
-                <label className="block text-xs text-un1t-subtle mb-1.5">Resolution notes (sent to the reporter)</label>
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="What was fixed / replaced / cleaned?"
-                  maxLength={2000}
-                  rows={4}
-                  className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text"
-                />
-                <div className="flex items-center justify-end gap-2">
-                  <button type="button" onClick={() => { setResolving(false); setNotes('') }} className="text-un1t-subtle hover:text-un1t-text text-sm px-3 py-1.5">
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => act('resolve', 'resolve')}
-                    disabled={busy === 'resolve' || notes.trim().length === 0}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-green-600 text-white text-sm font-semibold hover:bg-green-700 disabled:opacity-50"
-                  >
-                    {busy === 'resolve' ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
-                    Mark resolved
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="flex items-center justify-end gap-2">
-                {canClaim && (
-                  <button
-                    type="button"
-                    onClick={() => act('claim', 'claim')}
-                    disabled={busy === 'claim'}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-un1t-border/40 text-un1t-text text-sm font-semibold hover:bg-un1t-border/60 disabled:opacity-50"
-                  >
-                    {busy === 'claim' ? <Loader2 size={12} className="animate-spin" /> : <Lock size={12} />}
-                    Claim
-                  </button>
-                )}
-                {canResolve && (
-                  <button
-                    type="button"
-                    onClick={() => setResolving(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-green-600 text-white text-sm font-semibold hover:bg-green-700"
-                  >
-                    <CheckCircle2 size={12} /> Mark resolved
-                  </button>
-                )}
-                {canClose && (
-                  <button
-                    type="button"
-                    onClick={() => act('close', 'close')}
-                    disabled={busy === 'close'}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-un1t-border/40 text-un1t-text text-sm font-semibold hover:bg-un1t-border/60 disabled:opacity-50"
-                  >
-                    {busy === 'close' ? <Loader2 size={12} className="animate-spin" /> : <X size={12} />}
-                    Close
-                  </button>
-                )}
+            {(issue.status === 'resolved' || issue.status === 'closed') && (
+              <div className="rounded-lg bg-tone-mint p-3 text-sm text-tone-mint-ink">
+                <p className="font-semibold">Resolved{issue.resolver?.full_name ? ` by ${issue.resolver.full_name}` : ''}</p>
+                <p className="mt-1 whitespace-pre-wrap break-words">{issue.resolution_notes || 'No notes were left.'}</p>
               </div>
             )}
-          </div>
+
+            {resolving && (
+              <Field id="issue-resolution" label="Resolution notes" hint="Sent to the person who reported it.">
+                {(props) => (
+                  <textarea
+                    {...props}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="What was fixed / replaced / cleaned?"
+                    maxLength={2000}
+                    rows={4}
+                    className={`${INPUT} w-full`}
+                  />
+                )}
+              </Field>
+            )}
+
+            {error && <NoteStrip>{error}</NoteStrip>}
+          </>
         )}
       </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -350,7 +300,7 @@ function IssueDrawer({ id, onClose, onChanged }) {
 function PhotoStrip({ issueId, attachments }) {
   return (
     <div>
-      <div className="text-xs uppercase tracking-wider text-un1t-subtle mb-2">Photos</div>
+      <h3 className="mb-2 text-sm font-medium text-un1t-text">Photos</h3>
       <div className="grid grid-cols-3 gap-2">
         {attachments
           .slice()
@@ -384,23 +334,17 @@ function Photo({ issueId, attachment }) {
     return () => { alive = false }
   }, [issueId, attachment.id])
 
-  if (err) {
+  if (err || !url) {
     return (
-      <div className="aspect-square bg-un1t-bg/40 border border-un1t-border rounded-md flex items-center justify-center">
-        <AlertCircle size={14} className="text-amber-400" />
-      </div>
-    )
-  }
-  if (!url) {
-    return (
-      <div className="aspect-square bg-un1t-bg/40 border border-un1t-border rounded-md flex items-center justify-center">
-        <Loader2 size={14} className="text-un1t-subtle animate-spin" />
+      <div className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-un1t-border bg-un1t-control p-2 text-center text-xs text-un1t-subtle">
+        {err ? <><ImageOff className="h-5 w-5" aria-hidden="true" /> This photo didn&rsquo;t load</>
+          : <Loader2 className="h-5 w-5 animate-spin" aria-label="Loading the photo" />}
       </div>
     )
   }
   return (
     <a href={url} target="_blank" rel="noreferrer">
-      <img src={url} alt="" className="w-full aspect-square object-cover rounded-md border border-un1t-border" />
+      <img src={url} alt="Reported issue, opens full size" className="aspect-square w-full rounded-lg border border-un1t-border object-cover" />
     </a>
   )
 }

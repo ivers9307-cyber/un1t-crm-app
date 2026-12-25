@@ -4,7 +4,14 @@
 // Also hosts the location's inspection weekday + feature switch.
 
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, Field, Modal, Table } from '@/components/ui'
+import { ClipboardList } from 'lucide-react'
+import { Button, EmptyState, Field, Loading, Modal, Tag } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
+import RecordTable from '@/components/requests/RecordTable'
+import LoadProblem from './LoadProblem'
+import OpenRowButton, { OPEN_ROW } from './OpenRowButton'
 import { formatInterval, INTERVAL_OPTIONS, WEEKDAYS } from './helpers'
 
 const EMPTY_TYPE = { id: null, name: '', intervalWeeks: 4, items: [] }
@@ -15,17 +22,13 @@ const EMPTY_TYPE = { id: null, name: '', intervalWeeks: 4, items: [] }
 // blank and nothing else catches that (see styles.js cellValue).
 export function buildTypeColumns() {
   return [
-    { key: 'name', header: 'Type', accessor: 'name' },
+    { key: 'name', header: 'Type', lead: true, render: (r) => r.name },
     { key: 'interval', header: 'Interval', render: (r) => formatInterval(r.interval_weeks) },
     { key: 'items', header: 'Checks', render: (r) => (r.items || []).length },
     {
       key: 'enabled',
       header: 'Status',
-      render: (r) => (
-        <span className={`rounded px-2 py-0.5 text-xs ${r.enabled ? 'bg-emerald-500/10 text-emerald-700' : 'bg-slate-500/10 text-slate-700'}`}>
-          {r.enabled ? 'Active' : 'Disabled'}
-        </span>
-      ),
+      render: (r) => <Tag tone={r.enabled ? 'mint' : 'neutral'}>{r.enabled ? 'Active' : 'Disabled'}</Tag>,
     },
   ]
 }
@@ -33,6 +36,8 @@ export function buildTypeColumns() {
 export default function TypesTab() {
   const [types, setTypes] = useState([])
   const [settings, setSettings] = useState({ inspection_day_of_week: 2, enabled: false })
+  // The defaults above are a guess until the studio's own settings are read.
+  const [settingsRead, setSettingsRead] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [editing, setEditing] = useState(null)
@@ -52,6 +57,7 @@ export default function TypesTab() {
       if (tRes.success) setTypes(tRes.data)
       else setLoadError(tRes.error || 'Failed to load equipment types.')
       if (sRes.success && sRes.data) setSettings(sRes.data)
+      if (sRes.success) setSettingsRead(true)
     } catch (err) {
       // Without this catch, a network failure never reaches
       // setLoading(false) and the table shows "Loading…" forever.
@@ -161,62 +167,85 @@ export default function TypesTab() {
     setEditing((t) => ({ ...t, items: t.items.filter((_, i) => i !== idx) }))
   }
 
-  const columns = buildTypeColumns()
+  const openEdit = (r) => {
+    setError(null)
+    setEditing({ id: r.id, name: r.name, intervalWeeks: r.interval_weeks, items: r.items || [], enabled: r.enabled })
+  }
+  const columns = buildTypeColumns().map((c) =>
+    c.key === 'name' ? { ...c, render: (r) => <OpenRowButton onClick={() => openEdit(r)}>{r.name}</OpenRowButton> } : c)
 
   return (
-    <div className="space-y-6">
-      <Card>
-        <div className="flex flex-wrap items-end gap-4 p-4">
-          <Field id="inspection-day" label="Inspection day" hint="The weekday inspections are due and reminders are sent.">
-            <select
-              id="inspection-day"
-              className="rounded border border-un1t-border px-2 py-1 text-sm"
-              value={settings.inspection_day_of_week}
-              onChange={(e) => saveSettings({ inspection_day_of_week: Number(e.target.value) })}
-            >
-              {WEEKDAYS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
-            </select>
-          </Field>
-          <Field id="enabled" label="Feature enabled" hint="Off means no due lists and no reminders at this studio.">
-            <input
-              id="enabled"
-              type="checkbox"
-              checked={settings.enabled}
-              onChange={(e) => saveSettings({ enabled: e.target.checked })}
-            />
-          </Field>
-        </div>
-        {settingsError && <p className="px-4 pb-4 text-sm text-red-700">{settingsError}</p>}
-      </Card>
+    <div className="flex flex-col gap-8">
+      <FormSection title="Inspections at this studio">
+        {settingsRead ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="inspection-day" label="Inspection day" hint="The weekday inspections are due and reminders are sent.">
+              <select
+                id="inspection-day"
+                className={`${INPUT} w-full`}
+                value={settings.inspection_day_of_week}
+                onChange={(e) => saveSettings({ inspection_day_of_week: Number(e.target.value) })}
+              >
+                {WEEKDAYS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
+              </select>
+            </Field>
+            <Field id="enabled" label="Feature enabled" hint="Off means no due lists and no reminders at this studio.">
+              <span className="flex min-h-[44px] items-center">
+                <input
+                  id="enabled"
+                  type="checkbox"
+                  className="h-5 w-5 accent-un1t-accent"
+                  checked={settings.enabled}
+                  onChange={(e) => saveSettings({ enabled: e.target.checked })}
+                />
+              </span>
+            </Field>
+          </div>
+        ) : loading ? (
+          <Loading inline label="Loading the inspection settings" />
+        ) : (
+          <LoadProblem what="We couldn't read whether inspections are on, or which day they fall on." onRetry={load} />
+        )}
+        {settingsError && <NoteStrip>{settingsError}</NoteStrip>}
+      </FormSection>
 
-      <Card>
-        <div className="flex items-center justify-between p-4">
-          <h2 className="font-medium text-un1t-text">Equipment types</h2>
-          <Button type="button" onClick={() => setEditing({ ...EMPTY_TYPE })}>Add type</Button>
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-un1t-text green:text-lg green:font-bold">Equipment types</h2>
+          <Button className="max-md:h-11" onClick={() => { setError(null); setEditing({ ...EMPTY_TYPE }) }}>Add type</Button>
         </div>
-        {loadError && <p className="px-4 pb-4 text-sm text-red-700">{loadError}</p>}
-        <Table
-          columns={columns}
-          rows={types}
-          loading={loading}
-          empty="No equipment types yet. Add one to get started."
-          onRowClick={(r) => setEditing({
-            id: r.id, name: r.name, intervalWeeks: r.interval_weeks, items: r.items || [], enabled: r.enabled,
-          })}
-        />
-      </Card>
+        {loadError && !loading && <LoadProblem what="We couldn't load the equipment types." detail={loadError} onRetry={load} />}
+        {types.length > 0 ? (
+          <RecordTable columns={columns} rows={types} rowKey={(r) => r.id} rowClassName={OPEN_ROW} />
+        ) : loading ? (
+          <Loading label="Loading the equipment types" />
+        ) : !loadError && (
+          <EmptyState icon={<ClipboardList className="h-6 w-6" />} title="No equipment types yet" description="Add one to get started." />
+        )}
+      </section>
 
       <Modal
         open={!!editing}
         onClose={() => setEditing(null)}
         title={editing?.id ? 'Edit equipment type' : 'New equipment type'}
+        footer={editing && (
+          <>
+            {editing.id && (
+              <Button variant={editing.enabled ? 'danger' : 'secondary'} className="mr-auto max-md:h-11" onClick={toggleEnabled} loading={toggling}>
+                {editing.enabled ? 'Disable' : 'Enable'}
+              </Button>
+            )}
+            <Button variant="secondary" className="max-md:h-11" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button type="submit" form="equipment-type-form" className="max-md:h-11" loading={saving}>Save</Button>
+          </>
+        )}
       >
         {editing && (
-          <form onSubmit={saveType} className="space-y-4">
+          <form id="equipment-type-form" onSubmit={saveType} className="space-y-4">
             <Field id="type-name" label="Name" required>
               <input
                 id="type-name"
-                className="w-full rounded border border-un1t-border px-2 py-1 text-sm"
+                className={`${INPUT} w-full`}
                 value={editing.name}
                 onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                 maxLength={100}
@@ -227,7 +256,7 @@ export default function TypesTab() {
             <Field id="type-interval" label="Inspect every">
               <select
                 id="type-interval"
-                className="rounded border border-un1t-border px-2 py-1 text-sm"
+                className={`${INPUT} w-full`}
                 value={editing.intervalWeeks}
                 onChange={(e) => setEditing({ ...editing, intervalWeeks: Number(e.target.value) })}
               >
@@ -242,37 +271,20 @@ export default function TypesTab() {
               {editing.items.map((item, idx) => (
                 <div key={item.id} className="flex gap-2">
                   <input
-                    className="flex-1 rounded border border-un1t-border px-2 py-1 text-sm"
+                    className={`${INPUT} flex-1`}
+                    aria-label={`Check ${idx + 1}`}
                     value={item.label}
                     onChange={(e) => setItemLabel(idx, e.target.value)}
                     placeholder="e.g. Emergency stop works"
                     maxLength={200}
                   />
-                  <Button type="button" variant="ghost" onClick={() => removeItem(idx)}>Remove</Button>
+                  <Button variant="ghost" className="max-md:h-11" onClick={() => removeItem(idx)}>Remove</Button>
                 </div>
               ))}
-              <Button type="button" variant="secondary" onClick={addItem}>Add check</Button>
+              <Button variant="secondary" className="max-md:h-11" onClick={addItem}>Add check</Button>
             </div>
 
-            {error && <p className="text-sm text-red-700">{error}</p>}
-
-            <div className="flex items-center justify-between gap-2">
-              {editing.id ? (
-                editing.enabled ? (
-                  <Button type="button" variant="danger" onClick={toggleEnabled} loading={toggling}>
-                    Disable
-                  </Button>
-                ) : (
-                  <Button type="button" variant="secondary" onClick={toggleEnabled} loading={toggling}>
-                    Enable
-                  </Button>
-                )
-              ) : <span />}
-              <div className="flex gap-2">
-                <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
-                <Button type="submit" loading={saving}>Save</Button>
-              </div>
-            </div>
+            {error && <NoteStrip>{error}</NoteStrip>}
           </form>
         )}
       </Modal>
