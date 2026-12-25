@@ -3,14 +3,17 @@
 // It posts to the plan routes and shows their 422 / 409 messages as given (the route's rules are the
 // judge; nothing here repeats them).
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Button, Modal, Field, EmptyState } from '@/components/ui'
+import { Button, Modal, Field, EmptyState, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import RecordTable from '@/components/requests/RecordTable'
+import { FULL as input, HEADING, SMALL } from '@/components/admin/parts'
 import TermsEditor from './TermsEditor'
 import { termsToDraft, draftToTerms } from './terms-draft'
-import { euro } from './format'
+import { euro, dayLabel } from './format'
+import { CHOICE, FIELD_LABEL, NAME_LINK, TICK } from './parts'
 import { planStateLabel } from './PlanList'
-
-const input = 'w-full rounded-lg border border-un1t-border bg-white px-3 py-2 text-sm text-un1t-text'
 
 async function send(url, method, body) {
   let res
@@ -29,10 +32,10 @@ async function send(url, method, body) {
 function ErrorBox({ error }) {
   if (!error) return null
   return (
-    <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700">
+    <NoteStrip>
       <p>{error.error}</p>
       {error.issues?.length > 0 && <ul className="mt-1 list-disc pl-5">{error.issues.map((m, i) => <li key={i}>{m}</li>)}</ul>}
-    </div>
+    </NoteStrip>
   )
 }
 
@@ -91,11 +94,11 @@ function NewPlanDialog({ open, onClose, studios, people, onDone }) {
           </Field>
         </div>
         <fieldset>
-          <legend className="mb-1 text-sm font-medium text-un1t-text">Studios the plan covers</legend>
-          <div className="flex flex-wrap gap-4">
+          <legend className={FIELD_LABEL}>Studios the plan covers</legend>
+          <div className="flex flex-wrap gap-x-6">
             {studios.map((s) => (
-              <label key={s.id} className="flex items-center gap-2 text-sm text-un1t-text">
-                <input type="checkbox" checked={locIds.includes(s.id)} onChange={() => toggle(s.id)} />
+              <label key={s.id} className={CHOICE}>
+                <input type="checkbox" className={TICK} checked={locIds.includes(s.id)} onChange={() => toggle(s.id)} />
                 {s.name}
               </label>
             ))}
@@ -208,55 +211,46 @@ export default function IncentivePlansAdmin({ plans, studios, people }) {
   const done = () => { setDialog(null); router.refresh() }
   const nameOf = new Map(studios.map((s) => [s.id, s.name]))
 
+  const columns = [
+    {
+      key: 'person', header: 'Person', lead: true, rowHeader: true,
+      render: (p) => (
+        <>
+          <Link href={`/dashboard/plan/${p.id}`} className={`max-md:inline-flex max-md:min-h-[44px] max-md:items-center ${NAME_LINK}`}>{p.person_name || 'Unnamed'}</Link>
+          <div className="text-sm font-normal text-un1t-subtle">{p.role_label}, from {dayLabel(p.starts_on)}{p.ends_on ? ` to ${dayLabel(p.ends_on)}` : ''}</div>
+        </>
+      ),
+    },
+    { key: 'studios', header: 'Studios', render: (p) => p.location_ids.map((id) => nameOf.get(id) || 'Studio').join(', ') },
+    { key: 'pay', header: 'Pay now (provisional)', render: (p) => euro(p.provisional_pay?.total) ?? 'Open the plan' },
+    { key: 'status', header: 'Status', render: (p) => <Tag tone={p.state === 'ended' ? 'neutral' : p.state === 'ending' ? 'apricot' : 'mint'}>{planStateLabel(p) ?? 'Active'}</Tag> },
+    {
+      key: 'actions', header: <span className="sr-only">Actions</span>, bare: true, align: 'right',
+      render: (p) => (p.state === 'ended' ? null : (
+        <div className="flex gap-2 md:justify-end">
+          <Button size="sm" variant="secondary" className={`whitespace-nowrap ${SMALL}`} onClick={() => setDialog({ kind: 'terms', plan: p })}>New terms</Button>
+          <Button size="sm" variant="ghost" className={`whitespace-nowrap ${SMALL}`} onClick={() => setDialog({ kind: 'end', plan: p })}>End plan</Button>
+        </div>
+      )),
+    },
+  ]
+
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <Button onClick={() => setDialog({ kind: 'new' })}>New plan</Button>
+    <section aria-labelledby="admin-plans-heading">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 id="admin-plans-heading" className={HEADING}>Plans</h2>
+        <Button className={`whitespace-nowrap ${SMALL}`} onClick={() => setDialog({ kind: 'new' })}>New plan</Button>
       </div>
 
       {plans.length === 0 ? (
         <EmptyState title="No plans yet" description="Create a plan to give someone an incentive dashboard." />
       ) : (
-        <div role="region" aria-labelledby="admin-plans-caption" tabIndex={0} className="overflow-x-auto rounded-xl border border-un1t-border bg-white">
-          <table className="w-full border-collapse text-sm">
-            <caption id="admin-plans-caption" className="px-4 py-3 text-left text-sm font-semibold text-un1t-text">Incentive plans</caption>
-            <thead>
-              <tr className="border-y border-un1t-border text-left text-xs uppercase tracking-wide text-un1t-subtle">
-                <th scope="col" className="px-4 py-2 font-medium">Person</th>
-                <th scope="col" className="px-4 py-2 font-medium">Studios</th>
-                <th scope="col" className="px-4 py-2 font-medium">Pay now (provisional)</th>
-                <th scope="col" className="px-4 py-2 font-medium">Status</th>
-                <th scope="col" className="px-4 py-2 font-medium"><span className="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {plans.map((p) => (
-                <tr key={p.id} className="border-b border-un1t-border last:border-0 align-top">
-                  <th scope="row" className="px-4 py-3 text-left font-medium text-un1t-text">
-                    {p.person_name || 'Unnamed'}
-                    <div className="text-xs font-normal text-un1t-subtle">{p.role_label} · from {p.starts_on}{p.ends_on ? ` to ${p.ends_on}` : ''}</div>
-                  </th>
-                  <td className="px-4 py-3">{p.location_ids.map((id) => nameOf.get(id) || 'Studio').join(', ')}</td>
-                  <td className="px-4 py-3">{euro(p.provisional_pay?.total) ?? 'Open the plan'}</td>
-                  <td className="px-4 py-3">{planStateLabel(p) ?? 'Active'}</td>
-                  <td className="px-4 py-3 text-right">
-                    {p.state !== 'ended' && (
-                      <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'terms', plan: p })}>New terms</Button>
-                        <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'end', plan: p })}>End plan</Button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <RecordTable labelledBy="admin-plans-heading" columns={columns} rows={plans} rowKey={(p) => p.id} />
       )}
 
       {dialog?.kind === 'new' && <NewPlanDialog open onClose={close} studios={studios} people={people} onDone={done} />}
       {dialog?.kind === 'terms' && <NewTermsDialog plan={dialog.plan} studios={studios} onClose={close} onDone={done} />}
       {dialog?.kind === 'end' && <EndPlanDialog plan={dialog.plan} onClose={close} onDone={done} />}
-    </div>
+    </section>
   )
 }

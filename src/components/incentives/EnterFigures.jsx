@@ -10,19 +10,24 @@
 // an ended plan keeps those (its last period's figures fall due after its last day) and loses the
 // plan-wide figures, which the route no longer takes.
 import { Fragment } from 'react'
+import NoteStrip from '@/components/NoteStrip'
 import {
   PassFailForm, CleanlinessForm, CostControlForm, EventCostForm, ProfitGateForm,
   DebtOpeningForm, DebtBalanceForm, DebtMilestoneForm, BaseRiseForm,
 } from './InputForms'
 import { inputKey } from '@/lib/incentive-input-keys'
 import { planState } from '@/lib/incentive-periods'
+import { PlanSection } from './parts'
 import { kpiLabel, monthLabel, quarterLabel, quarterMonths } from './format'
 
 const anchor = (kind, period) => `enter-${kind}-${period}`
-const block = 'scroll-mt-24 space-y-2 rounded-lg target:ring-2 target:ring-un1t-accent target:ring-offset-2'
+const block = 'min-w-0 scroll-mt-24 space-y-3 rounded-xl target:ring-2 target:ring-un1t-accent target:ring-offset-2'
+
+// Two forms side by side where there is room; a line of words takes the whole row.
+const GRID = 'grid items-start gap-3 md:grid-cols-2'
 
 function Pending({ children }) {
-  return <p className="text-sm text-un1t-subtle">{children}</p>
+  return <p className="text-sm text-un1t-subtle md:col-span-2">{children}</p>
 }
 
 /**
@@ -39,17 +44,11 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
   const terms = version?.terms || {}
   const studioName = (id) => studios.find((s) => s.id === id)?.name || 'Studio'
 
-  const heading = (
-    <h3 id="enter-figures-heading" className="text-base font-semibold text-un1t-text">Enter figures</h3>
-  )
   if (unreadable || !Array.isArray(inputs)) {
     return (
-      <section aria-labelledby="enter-figures-heading" className="space-y-2 rounded-xl border border-un1t-border bg-white p-4">
-        {heading}
-        <p role="alert" className="text-sm text-un1t-subtle">
-          The entered figures could not be read just now, so nothing can be entered here. Reload to try again.
-        </p>
-      </section>
+      <PlanSection id="enter-figures-heading" title="Enter figures">
+        <NoteStrip>The entered figures could not be read just now, so nothing can be entered here. Reload to try again.</NoteStrip>
+      </PlanSection>
     )
   }
 
@@ -97,9 +96,9 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
       : quarterKinds[0]
     const quarterWords = listed.charAt(0).toUpperCase() + listed.slice(1)
     return (
-      <section key={q.key} aria-labelledby={`enter-${q.key}`} className="space-y-3 border-t border-un1t-border pt-3">
-        <h4 id={`enter-${q.key}`} className="text-sm font-semibold text-un1t-text">{qWords}</h4>
-
+      <section key={q.key} aria-labelledby={`enter-${q.key}`} className="border-t border-un1t-border pt-4">
+        <h4 id={`enter-${q.key}`} className="mb-3 text-base font-semibold text-un1t-text">{qWords}</h4>
+        <div className={GRID}>
         {months.map((m) => {
           const words = monthLabel(m)
           if (!(m < currentMonth)) {
@@ -129,7 +128,7 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
 
         {kpiOf('events') && (
           !Array.isArray(q.events)
-            ? <p role="note" className="text-sm text-amber-700"><span aria-hidden="true">⚠ </span>This quarter&apos;s events could not be read just now. Reload to try again.</p>
+            ? <NoteStrip tone="apricot" className="md:col-span-2">This quarter&apos;s events could not be read just now. Reload to try again.</NoteStrip>
             : q.events.filter((e) => dayInSpan(e.race_date)).length === 0
               ? <Pending>No UN1T events at these studios in {qWords} so far.</Pending>
               : q.events.filter((e) => dayInSpan(e.race_date)).map((e) => (
@@ -143,6 +142,7 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
                 </div>
               ))
         )}
+        </div>
       </section>
     )
   }
@@ -154,15 +154,16 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
     : []
 
   return (
-    <section aria-labelledby="enter-figures-heading" className="space-y-4 rounded-xl border border-un1t-border bg-white p-4">
-      {heading}
-      <p className="text-sm text-un1t-subtle">
+    <PlanSection id="enter-figures-heading" title="Enter figures">
+      <div className="space-y-6">
+      <p className="-mt-2 text-sm text-un1t-subtle">
         Only organisation admins see this panel. A figure already entered keeps its history: a change needs a reason.
       </p>
 
       {!ended && (terms.debt || terms.base_rise) && (
-        <section aria-labelledby="enter-plan-figures" className="space-y-3">
-          <h4 id="enter-plan-figures" className="text-sm font-semibold text-un1t-text">Plan figures</h4>
+        <section aria-labelledby="enter-plan-figures" className="border-t border-un1t-border pt-4">
+          <h4 id="enter-plan-figures" className="mb-3 text-base font-semibold text-un1t-text">Plan figures</h4>
+          <div className={GRID}>
           {terms.debt && (
             <>
               <div id={anchor('debt_opening', 'plan')} className={block}>
@@ -183,10 +184,12 @@ export default function EnterFigures({ detail, studios, names = {}, zone, today 
               <BaseRiseForm {...common} current={held.get(inputKey('base_rise', null, 'plan')) ?? null} />
             </div>
           )}
+          </div>
         </section>
       )}
 
       {allQuarters.map(quarterSection)}
-    </section>
+      </div>
+    </PlanSection>
   )
 }

@@ -5,12 +5,14 @@
 //
 // columns: [{ key, header, label?, lead?, align?, bare?, render }]
 //   bare: no label on a phone (a cell of buttons).
+//   rowHeader: the cell names its row for a screen reader.
 //   render: null means nothing to say, a dash in the table and no line on a phone.
-export default function RecordTable({ columns, rows, rowKey, rowClassName, foot }) {
+// labelledBy: the id of the heading that names the table.
+export default function RecordTable({ columns, rows, rowKey, rowClassName, foot, labelledBy }) {
   const align = (c) => (c.align === 'right' ? 'md:text-right' : '')
   return (
     <div className="border-y border-un1t-border md:overflow-x-auto">
-      <table role="table" className="w-full border-collapse text-sm tabular-nums max-md:block green:text-[15px]">
+      <table role="table" aria-labelledby={labelledBy} className="w-full border-collapse text-sm tabular-nums max-md:block green:text-[15px]">
         <thead role="rowgroup" className="max-md:sr-only">
           <tr role="row" className="border-b border-un1t-border text-left text-un1t-subtle">
             {columns.map((c) => (
@@ -24,13 +26,15 @@ export default function RecordTable({ columns, rows, rowKey, rowClassName, foot 
               {columns.map((c) => {
                 const value = c.render(r)
                 const label = c.lead || c.bare ? undefined : c.label ?? (typeof c.header === 'string' ? c.header : undefined)
+                const Cell = c.rowHeader ? 'th' : 'td'
                 return (
-                  <td
+                  <Cell
                     key={c.key}
-                    role="cell"
+                    role={c.rowHeader ? 'rowheader' : 'cell'}
+                    scope={c.rowHeader ? 'row' : undefined}
                     data-label={label}
                     className={
-                      `text-un1t-text md:px-3 md:py-2.5 md:first:pl-0 md:last:pr-0 ${align(c)} ` +
+                      `${c.rowHeader ? 'text-left font-normal ' : ''}text-un1t-text md:px-3 md:py-2.5 md:first:pl-0 md:last:pr-0 ${align(c)} ` +
                       (value == null ? 'max-md:hidden'
                         : c.lead ? 'max-md:block max-md:pb-1 max-md:text-base max-md:font-semibold'
                           : c.bare ? 'max-md:block max-md:pt-2'
@@ -40,7 +44,7 @@ export default function RecordTable({ columns, rows, rowKey, rowClassName, foot 
                     <div className={c.lead || c.bare ? '' : 'min-w-0 break-words max-md:text-right'}>
                       {value ?? (label && <><span aria-hidden="true">–</span><span className="sr-only">None</span></>)}
                     </div>
-                  </td>
+                  </Cell>
                 )
               })}
             </tr>

@@ -10,13 +10,15 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { INPUT } from '@/components/field-classes'
 import { REASON_NEEDED, SHARED_KINDS } from '@/lib/incentive-input-keys'
 import { euro, dayLabel, NOT_TRACKED } from './format'
+import { CHOICE, FIELD_LABEL as fieldLabel, TICK } from './parts'
 
 export { REASON_NEEDED }
 
-const control = 'w-full max-w-xs rounded-lg border border-un1t-subtle bg-white px-3 py-2 text-base text-un1t-text sm:text-sm'
-const fieldLabel = 'mb-1 block text-sm font-medium text-un1t-text'
+const control = `${INPUT} w-full max-w-xs`
 
 async function send(planId, body) {
   let res
@@ -172,8 +174,8 @@ export function EntryForm({ planId, kind, period, locationId = null, current = n
   })
 
   return (
-    <div className="space-y-3 rounded-lg border border-un1t-border bg-un1t-surface p-3">
-      <h5 id={headingId} ref={headingRef} tabIndex={-1} className="text-sm font-semibold text-un1t-text focus:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent">{title}</h5>
+    <div className="min-w-0 space-y-3 rounded-xl bg-un1t-surface p-4">
+      <h5 id={headingId} ref={headingRef} tabIndex={-1} className="rounded text-[15px] font-semibold text-un1t-text focus:outline-none focus-visible:ring-2 focus-visible:ring-un1t-accent">{title}</h5>
       <form
         ref={formRef}
         // A new row (after the refresh) gives fresh defaults. The heading and the status stay outside
@@ -186,13 +188,13 @@ export function EntryForm({ planId, kind, period, locationId = null, current = n
         className="space-y-3"
       >
         {current && (
-          <p className="text-xs text-un1t-subtle">
+          <p className="text-sm text-un1t-subtle">
             Now: <span className="font-medium text-un1t-text">{held ?? 'entered'}</span>
-            {by && ` · entered by ${by}`}{when && ` on ${when}`}
-            {current.reason && <> · reason: {current.reason}</>}
+            {by && `, entered by ${by}`}{when && ` on ${when}`}
+            {current.reason && <>. Reason: {current.reason}</>}
           </p>
         )}
-        {note && <p className="text-xs text-un1t-subtle">{note}</p>}
+        {note && <p className="text-sm text-un1t-subtle">{note}</p>}
         {children(fieldProps)}
         {needsReason && (
           <div>
@@ -209,13 +211,11 @@ export function EntryForm({ planId, kind, period, locationId = null, current = n
           </div>
         )}
         {error && (
-          <p id={errorId} role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700">
-            <span aria-hidden="true">⚠ </span>{error}
-          </p>
+          <div id={errorId}><NoteStrip>{error}</NoteStrip></div>
         )}
-        <Button type="submit" size="sm" loading={saving}>{current ? 'Save correction' : 'Save'}</Button>
+        <Button type="submit" size="sm" className="max-md:min-h-[44px]" loading={saving}>{current ? 'Save correction' : 'Save'}</Button>
       </form>
-      <p role="status" className="text-sm text-green-700">{saved ? '✓ Saved' : ''}</p>
+      <p role="status" className="text-sm font-semibold text-tone-mint-ink">{saved ? '✓ Saved' : ''}</p>
     </div>
   )
 }
@@ -239,7 +239,7 @@ function NumberField({ name, label, hint, defaultValue, fieldProps, min = 0, max
         className={control}
         {...fieldProps(name)}
       />
-      {hint && <p className="mt-1 text-xs text-un1t-subtle">{hint}</p>}
+      {hint && <p className="mt-1 text-sm text-un1t-subtle">{hint}</p>}
     </div>
   )
 }
@@ -257,9 +257,9 @@ function DateField({ name, label, defaultValue, fieldProps }) {
 function Check({ name, label, defaultChecked, required = false }) {
   const id = useId()
   return (
-    <div className="flex items-center gap-2">
-      <input id={id} name={name} type="checkbox" value="true" required={required} defaultChecked={defaultChecked} className="h-4 w-4 accent-un1t-accent" />
-      <label htmlFor={id} className="text-sm text-un1t-text">{label}</label>
+    <div className={CHOICE}>
+      <input id={id} name={name} type="checkbox" value="true" required={required} defaultChecked={defaultChecked} className={TICK} />
+      <label htmlFor={id} className="max-md:py-3">{label}</label>
     </div>
   )
 }
@@ -286,7 +286,7 @@ export function PassFailForm({ kind, churn, current, ...rest }) {
       {(fieldProps) => (
         <>
           {churn && churn.length > 0 && (
-            <div className="text-xs text-un1t-subtle">
+            <div className="text-sm text-un1t-subtle">
               <p>Churn that month:</p>
               <ul className="mt-0.5 flex flex-wrap gap-x-4">
                 {churn.map((c) => (
@@ -297,10 +297,10 @@ export function PassFailForm({ kind, churn, current, ...rest }) {
           )}
           <fieldset {...fieldProps('passed')}>
             <legend className={fieldLabel}>{kind === 'coaching' ? 'Coaching standards' : 'Communication standard'}</legend>
-            <div className="flex gap-4">
+            <div className="flex flex-wrap gap-x-6">
               {[['true', 'Met'], ['false', 'Not met']].map(([v, words]) => (
-                <label key={v} className="flex items-center gap-2 text-sm text-un1t-text">
-                  <input type="radio" name="passed" value={v} required defaultChecked={typeof passed === 'boolean' && String(passed) === v} className="h-4 w-4 accent-un1t-accent" />
+                <label key={v} className={CHOICE}>
+                  <input type="radio" name="passed" value={v} required defaultChecked={typeof passed === 'boolean' && String(passed) === v} className={TICK} />
                   {words}
                 </label>
               ))}
@@ -378,7 +378,7 @@ export function EventCostForm({ event, current, ...rest }) {
       {(fieldProps) => (
         <>
           <p className="text-sm text-un1t-text">
-            {event.race_date ? `${dayLabel(event.race_date)} · ` : ''}Sales {euro(event.sales) ?? NOT_TRACKED}
+            {event.race_date ? `${dayLabel(event.race_date)}. ` : ''}Sales {euro(event.sales) ?? NOT_TRACKED}
           </p>
           <NumberField name="cost" label="Cost (€)" step="0.01" defaultValue={current?.value?.cost} fieldProps={fieldProps} />
         </>

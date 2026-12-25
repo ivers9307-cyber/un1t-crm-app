@@ -4,8 +4,11 @@
 import { Button, Field } from '@/components/ui'
 import { KPI_KEY_OPTIONS, emptyKpi } from './terms-draft'
 import { kpiLabel } from './format'
+import { FULL as input } from '@/components/admin/parts'
 
-const input = 'w-full rounded-lg border border-un1t-border bg-white px-3 py-2 text-sm text-un1t-text'
+const GROUP = 'space-y-3 border-t border-un1t-border pt-4'
+const LEGEND = 'float-left mb-1 w-full text-base font-semibold text-un1t-text'
+const HINT = 'clear-both text-sm text-un1t-subtle'
 
 /**
  * @param {object} props
@@ -31,12 +34,12 @@ export default function TermsEditor({ draft, onChange, studios, idPrefix }) {
         </Field>
       </div>
 
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold text-un1t-text">Tiers</legend>
-        <p className="text-xs text-un1t-subtle">Leave a tier blank to leave it out. Every tier you use needs a member count for every studio.</p>
+      <fieldset className={GROUP}>
+        <legend className={LEGEND}>Tiers</legend>
+        <p className={HINT}>Leave a tier blank to leave it out. Every tier you use needs a member count for every studio.</p>
         {draft.tiers.map((t, i) => (
-          <div key={t.tier} className="rounded-lg border border-un1t-border p-3">
-            <p className="mb-2 text-sm font-medium text-un1t-text">Tier {t.tier}</p>
+          <div key={t.tier} className="rounded-xl bg-un1t-surface p-4">
+            <p className="mb-2 text-[15px] font-semibold text-un1t-text">Tier {t.tier}</p>
             <div className="grid gap-3 sm:grid-cols-3">
               <Field id={`${idPrefix}-t${t.tier}-sup`} label="Supplement a month (€)">
                 {(p) => <input {...p} type="number" min="0" step="0.01" className={input} value={t.supplement} onChange={(e) => setTier(i, { supplement: e.target.value })} />}
@@ -54,9 +57,9 @@ export default function TermsEditor({ draft, onChange, studios, idPrefix }) {
         ))}
       </fieldset>
 
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold text-un1t-text">Base rise (optional)</legend>
-        <p className="text-xs text-un1t-subtle">Leave both blank for no base rise.</p>
+      <fieldset className={GROUP}>
+        <legend className={LEGEND}>Base rise (optional)</legend>
+        <p className={HINT}>Leave both blank for no base rise.</p>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field id={`${idPrefix}-br-amount`} label="Rise (€ a month)">
             {(p) => <input {...p} type="number" min="0" step="0.01" className={input} value={draft.base_rise.amount} onChange={(e) => set({ base_rise: { ...draft.base_rise, amount: e.target.value } })} />}
@@ -67,9 +70,9 @@ export default function TermsEditor({ draft, onChange, studios, idPrefix }) {
         </div>
       </fieldset>
 
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold text-un1t-text">Debt milestones (optional)</legend>
-        <p className="text-xs text-un1t-subtle">Leave both blank for no debt target.</p>
+      <fieldset className={GROUP}>
+        <legend className={LEGEND}>Debt milestones (optional)</legend>
+        <p className={HINT}>Leave both blank for no debt target.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field id={`${idPrefix}-debt-per`} label="Paid per milestone (€)">
             {(p) => <input {...p} type="number" min="0" step="0.01" className={input} value={draft.debt.per_milestone} onChange={(e) => set({ debt: { ...draft.debt, per_milestone: e.target.value } })} />}
@@ -80,14 +83,14 @@ export default function TermsEditor({ draft, onChange, studios, idPrefix }) {
         </div>
       </fieldset>
 
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold text-un1t-text">KPIs</legend>
-        <p className="text-xs text-un1t-subtle">
+      <fieldset className={GROUP}>
+        <legend className={LEGEND}>KPIs</legend>
+        <p className={HINT}>
           Weights must add up to 100%. Now {Math.round(weightTotal * 10) / 10}%. Pass or fail KPIs have no bars.
         </p>
         {draft.kpis.map((k, i) => (
-          <div key={i} className="rounded-lg border border-un1t-border p-3">
-            <div className="grid gap-3 sm:grid-cols-4">
+          <div key={i} className="rounded-xl bg-un1t-surface p-4">
+            <div className="grid gap-3 sm:grid-cols-2">
               <Field id={`${idPrefix}-k${i}-key`} label="KPI">
                 {(p) => (
                   <select {...p} className={input} value={k.key} onChange={(e) => setKpi(i, { key: e.target.value })}>

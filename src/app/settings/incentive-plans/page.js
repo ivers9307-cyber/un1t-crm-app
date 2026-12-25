@@ -10,6 +10,7 @@ import { loadPlanList } from '@/lib/incentive-plan-detail'
 import { loadNeedsYou } from '@/lib/incentive-needs-you'
 import { logError } from '@/lib/log'
 import IncentivePlansAdmin from '@/components/incentives/IncentivePlansAdmin'
+import SettingsPage from '@/components/settings/SettingsPage'
 import NeedsYou from '@/components/incentives/NeedsYou'
 
 export const dynamic = 'force-dynamic'
@@ -53,13 +54,15 @@ export default async function IncentivePlansSettingsPage() {
   }
 
   return (
-    <div className="p-8 max-w-5xl">
-      <h2 className="text-2xl font-bold mb-1">Incentive plans</h2>
-      <p className="text-sm text-un1t-subtle mb-6">
-        Give a staff member an incentive plan, change its terms from a date, or end it. Pay figures here are provisional.
-      </p>
-      <div className="mb-6"><NeedsYou items={needs} error={needsFailed} /></div>
-      <IncentivePlansAdmin plans={rows} studios={studios} people={people} />
-    </div>
+    <SettingsPage
+      wide
+      title="Incentive plans"
+      context="Give a staff member an incentive plan, change its terms from a date, or end it. Pay figures here are provisional."
+    >
+      <div className="space-y-8">
+        <NeedsYou items={needs} error={needsFailed} />
+        <IncentivePlansAdmin plans={rows} studios={studios} people={people} />
+      </div>
+    </SettingsPage>
   )
 }

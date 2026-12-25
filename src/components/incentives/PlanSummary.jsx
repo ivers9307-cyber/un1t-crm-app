@@ -1,16 +1,17 @@
 // INCPLAN.1 — the summary row: pay now, KPI bonus this year, next tier.
 import { euro, NOT_KNOWN, bonusWords } from './format'
 
-function Stat({ label, children, note }) {
+/** One figure. An amount is drawn large; an answer in words is not, so a long one still fits. */
+function Figure({ label, value, note }) {
+  const amount = /^€[\d,.]+$/.test(String(value))
   return (
-    <div className="rounded-xl border border-un1t-border bg-white p-4">
-      <dt className="text-xs uppercase tracking-wide text-un1t-subtle">{label}</dt>
-      <dd className="mt-1 text-xl font-semibold text-un1t-text">{children}</dd>
-      {note && <p className="mt-1 text-xs text-un1t-subtle">{note}</p>}
+    <div className="min-w-0">
+      <dt className="text-sm text-un1t-subtle green:text-[15px]">{label}</dt>
+      <dd className={amount ? 'text-[30px] font-bold leading-tight tabular-nums text-un1t-text' : 'mt-1 text-lg font-semibold leading-snug text-un1t-text'}>{value}</dd>
+      {note && <dd className="mt-1 text-sm text-un1t-subtle">{note}</dd>}
     </div>
   )
 }
-
 
 /**
  * @param {object} props
@@ -33,23 +34,18 @@ export default function PlanSummary({ terms, paidTier, pay, bonusSoFar, nextTier
     : inputsUnreadable
       ? 'The base could not be read just now: the entered figures could not be read.'
       : undefined
+  const next = paidTier === null
+    ? NOT_KNOWN
+    : !nextTier
+      ? 'Top tier'
+      : nextTier.rise > 0
+        ? `+${euro(nextTier.rise)} a month at Tier ${nextTier.tier}`
+        : `Tier ${nextTier.tier} adds nothing: the locked part already covers it`
   return (
-    <dl className="grid gap-3 sm:grid-cols-3">
-      <Stat label="Pay now (provisional)" note={payNote}>
-        {total ?? NOT_KNOWN}
-      </Stat>
-      <Stat label="KPI bonus this year" note={bonus.note}>
-        {bonus.value}
-      </Stat>
-      <Stat label="Next tier">
-        {paidTier === null
-          ? NOT_KNOWN
-          : !nextTier
-            ? 'Top tier'
-            : nextTier.rise > 0
-              ? `+${euro(nextTier.rise)} a month at Tier ${nextTier.tier}`
-              : `Tier ${nextTier.tier} adds nothing: the locked part already covers it`}
-      </Stat>
+    <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-3">
+      <Figure label="Pay now (provisional)" value={total ?? NOT_KNOWN} note={payNote} />
+      <Figure label="KPI bonus this year" value={bonus.value} note={bonus.note} />
+      <Figure label="Next tier" value={next} />
     </dl>
   )
 }

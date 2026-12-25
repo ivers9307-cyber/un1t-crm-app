@@ -1,7 +1,7 @@
 // /dashboard/plan/[id] — INCPLAN.1. One plan with its live scoring. A plan the caller may not see is
 // the normal not-found page, the same as one that does not exist.
 import { notFound, redirect } from 'next/navigation'
-import Link from 'next/link'
+import BackLink from '@/components/BackLink'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { uuidLike } from '@/lib/schemas'
@@ -59,10 +59,8 @@ export default async function PlanPage({ params }) {
   const names = canManage ? await enteredByNames(db, detail.inputs) : {}
 
   return (
-    <div className="space-y-4">
-      {others.length > 1 && (
-        <Link href="/dashboard/plan" className="inline-block text-sm text-un1t-subtle underline">All plans</Link>
-      )}
+    <div>
+      {others.length > 1 && <BackLink href="/dashboard/plan">All plans</BackLink>}
       <PlanView detail={detail} studios={studios} canManage={canManage} names={names} zone={zone} today={today} />
     </div>
   )
