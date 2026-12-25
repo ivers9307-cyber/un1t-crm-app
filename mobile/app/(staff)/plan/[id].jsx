@@ -49,11 +49,13 @@ function Card({ title, note, children }) {
   )
 }
 
+// The label keeps its own width (up to just over half the line) and the value wraps in the rest: a long
+// value ("Worked out once the year's quarters are signed off.") must never squeeze its label.
 function Row({ label, value, strong = false }) {
   return (
     <View className="flex-row justify-between py-1">
-      <Text className="text-sm text-un1t-subtle flex-1 mr-2">{label}</Text>
-      <Text className={`text-sm ${strong ? 'font-semibold' : ''} text-un1t-text`}>{value}</Text>
+      <Text className="text-sm text-un1t-subtle max-w-[55%] mr-3">{label}</Text>
+      <Text className={`text-sm flex-1 text-right ${strong ? 'font-semibold' : ''} text-un1t-text`}>{value}</Text>
     </View>
   )
 }

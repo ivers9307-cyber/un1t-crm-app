@@ -103,6 +103,15 @@ describe('INCPLAN.3 — phone plan screens', () => {
     expect(code).not.toMatch(/paidTierWords\(m\.tier\)/)
   })
 
+  it('a long value wraps and never squeezes its label', () => {
+    const row = SCREENS['[id].jsx'].split('function Row(')[1].split('\nfunction ')[0]
+    const [label, value] = row.match(/<Text [^\n]*/g)
+    expect(label).toContain('{label}')
+    // The label takes its own width; a flex-1 label is left only what the value does not want.
+    expect(label).not.toContain('flex-1')
+    expect(value).toContain('flex-1')
+  })
+
   it('the More tile opens /plan only when the plans list is not empty, and the stack registers the folder', () => {
     const more = stripComments(readFileSync(path.join(ROOT, 'mobile/app/(staff)/(tabs)/more.jsx'), 'utf8'), 'more.jsx')
     expect(more).toMatch(/import \{ listPlans, knownToHaveNoPlans, notePlanList, planTileFor, shownPlanLabel \} from '\.\.\/\.\.\/\.\.\/lib\/incentive-plans-api'/)
