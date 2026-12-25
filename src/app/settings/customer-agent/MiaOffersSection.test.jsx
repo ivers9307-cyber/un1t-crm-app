@@ -59,10 +59,10 @@ describe('MiaOffersSection', () => {
     render(<MiaOffersSection locationId={LOC} canEdit />)
     const picker = await screen.findByTestId('offer-picker')
     const founders = within(picker).getByRole('button', { name: /Add Founders Pass/ })
-    expect(within(picker).getAllByText('Private')[0].className).toContain('bg-amber-500/10 text-amber-700')
+    expect(within(picker).getAllByText('Private')[0].className).toContain('text-tone-apricot-ink')
     fireEvent.click(founders)
     expect(rowTitles()).toEqual(['Founders Pass'])
-    expect(within(screen.getByTestId('offer-row')).getByText('Private').className).toContain('bg-amber-500/10 text-amber-700')
+    expect(within(screen.getByTestId('offer-row')).getByText('Private').className).toContain('text-tone-apricot-ink')
     // Already listed: gone from the picker.
     expect(within(screen.getByTestId('offer-picker')).queryByRole('button', { name: /Add Founders Pass/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Remove Founders Pass' }))

@@ -5,32 +5,36 @@ import GuardedLink from './GuardedLink'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
-function click(dirty, answer) {
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(answer)
-  render(<GuardedLink href="/x" dirty={dirty}>Go</GuardedLink>)
-  const notPrevented = fireEvent.click(screen.getByRole('link', { name: 'Go' }))
-  return { confirm, notPrevented }
+// The page asks: `onAsk(go)` gets the way on, to call on a yes.
+function click(dirty, init) {
+  const onAsk = vi.fn()
+  const reached = vi.fn((e) => e.preventDefault())
+  render(<GuardedLink href="/x" dirty={dirty} onAsk={onAsk} onClick={reached}>Go</GuardedLink>)
+  fireEvent.click(screen.getByRole('link', { name: 'Go' }), init)
+  return { onAsk, reached }
 }
 
 describe('GuardedLink', () => {
   it('does not ask when nothing is unsaved', () => {
-    const { confirm, notPrevented } = click(false, false)
-    expect(confirm).not.toHaveBeenCalled()
-    expect(notPrevented).toBe(true)
+    const { onAsk, reached } = click(false)
+    expect(onAsk).not.toHaveBeenCalled()
+    expect(reached).toHaveBeenCalledTimes(1)
   })
-  it('asks when dirty and stops the navigation on cancel', () => {
-    const { confirm, notPrevented } = click(true, false)
-    expect(confirm).toHaveBeenCalledWith('Discard your unsaved changes?')
-    expect(notPrevented).toBe(false)
+  it('asks when dirty and goes nowhere until answered', () => {
+    const { onAsk, reached } = click(true)
+    expect(onAsk).toHaveBeenCalledTimes(1)
+    expect(reached).not.toHaveBeenCalled()
   })
-  it('lets the navigation go on when the person agrees', () => {
-    const { notPrevented } = click(true, true)
-    expect(notPrevented).toBe(true)
+  it('goes on, without asking twice, when the person agrees; and asks again the next time', () => {
+    const { onAsk, reached } = click(true)
+    onAsk.mock.calls[0][0]()
+    expect(reached).toHaveBeenCalledTimes(1)
+    expect(onAsk).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('link', { name: 'Go' }))
+    expect(onAsk).toHaveBeenCalledTimes(2)
   })
   it('does not ask for a click that opens a new tab', () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    render(<GuardedLink href="/x" dirty>Go</GuardedLink>)
-    fireEvent.click(screen.getByRole('link', { name: 'Go' }), { ctrlKey: true })
-    expect(confirm).not.toHaveBeenCalled()
+    const { onAsk } = click(true, { ctrlKey: true })
+    expect(onAsk).not.toHaveBeenCalled()
   })
 })

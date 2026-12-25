@@ -7,13 +7,13 @@
 // settings, not above the voices (managers can edit those).
 
 import MiaVoicesCard from '@/components/settings/MiaVoicesCard'
-import { CARD } from './field-renderer'
+import { CARD, PLAIN_SET } from '../components/look'
 
 export default function PersonalitySection({ renderField, canEdit, canEditVoices, readOnlyNote = null }) {
   return (
     <>
       {readOnlyNote}
-      <fieldset disabled={!canEdit} className="m-0 min-w-0 border-0 p-0">
+      <fieldset disabled={!canEdit} className={PLAIN_SET}>
         <section className={`space-y-5 ${CARD}`}>
           {renderField('agent_name')}
           {renderField('tone')}

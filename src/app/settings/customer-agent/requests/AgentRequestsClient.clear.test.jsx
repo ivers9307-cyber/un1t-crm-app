@@ -85,10 +85,10 @@ describe('AgentRequestsClient clear', () => {
     ]
     render(<AgentRequestsClient />)
     await screen.findByText('Cleared, customer not told')
-    expect(document.getElementById('agent-req-d1').textContent).toMatch(/Cleared, customer not told\s*· by Sarah, 14 Nov 2026, \d\d:\d\d/)
-    expect(document.getElementById('agent-req-d2').textContent).toMatch(/declined\s*· by Tom, 13 Nov 2026, \d\d:\d\d/)
+    expect(document.getElementById('agent-req-d1').textContent).toMatch(/by Sarah, 14 Nov 2026, \d\d:\d\d\s*Cleared, customer not told/)
+    expect(document.getElementById('agent-req-d2').textContent).toMatch(/by Tom, 13 Nov 2026, \d\d:\d\d\s*declined/)
     const bare = document.getElementById('agent-req-d3').textContent
-    expect(bare).toMatch(/declined\s*· 12 Nov 2026, \d\d:\d\d/)
+    expect(bare).toMatch(/12 Nov 2026, \d\d:\d\d\s*declined/)
     expect(bare).not.toContain(' by ')
   })
 
@@ -96,7 +96,7 @@ describe('AgentRequestsClient clear', () => {
     render(<AgentRequestsClient />)
     await screen.findByText('Needs a retry')
     fireEvent.click(row('p1').getByRole('button', { name: 'Decline' }))
-    await waitFor(() => expect(row('p1').getByText(/· 14 Nov 2026/)).toBeTruthy())
+    await waitFor(() => expect(row('p1').getByText(/^14 Nov 2026/)).toBeTruthy())
     expect(document.getElementById('agent-req-p1').textContent).not.toContain(' by ')
   })
 })

@@ -1,7 +1,9 @@
 'use client'
 
 import { useState, useEffect, useImperativeHandle, useRef } from 'react'
-import { Button, Field } from '@/components/ui'
+import { Button, Field, Loading, Tag } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import { ON_CARD, WARN_BOX } from '@/components/staff-form/parts'
 import ReadFailedNote from '@/components/settings/ReadFailedNote'
 // MIAORG.1 Task 4 — the same override bookkeeping as the studio editor (which
 // paths a layer sets), zod-free.
@@ -15,6 +17,7 @@ import { AGENT_FIELDS, fieldsFor } from './fields'
 import { changedPaths, changedFieldCount, dirtySections } from './dirty'
 import AgentField from './components/AgentField'
 import SaveBar from './components/SaveBar'
+import { CARD, CARD_TITLE, FULL, HINT, NOT_KNOWN } from './components/look'
 
 // MIAORG.1 Task 4 — "Organisation defaults (all studios)": Mia's settings
 // set once for the organisation (org_settings.customer_agent). Every studio
@@ -41,7 +44,6 @@ import SaveBar from './components/SaveBar'
 // `ref.discard()` lets the shell drop the edits when switching scope.
 // `section` null draws every section.
 
-const inputCls = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text'
 const ORG_API = '/api/settings/customer-agent/org'
 
 // Which section each organisation field lives in (the registry's), and the
@@ -198,7 +200,7 @@ export default function OrgDefaultsClient({
         apply(j.data); setSavedAt(Date.now())
         if (onSaved) await onSaved()
       } else setError(j.error || 'Failed to save')
-    } catch { setError('Failed to save') } finally { setSaving(false) }
+    } catch { setError(NOT_KNOWN) } finally { setSaving(false) }
   }
 
   // T4-C — a preview first (what the copy sets, who starts using it), then
@@ -224,32 +226,32 @@ export default function OrgDefaultsClient({
         apply(j.data); setSavedAt(Date.now()); setCopyPreview(false)
         if (onSaved) await onSaved()
       } else setError(j.error || 'Could not copy that studio\'s settings')
-    } catch { setError('Could not copy that studio\'s settings') } finally { setSaving(false) }
+    } catch { setError('No answer came back, so it is not known whether this was copied. Reload the page to see what is saved.') } finally { setSaving(false) }
   }
 
   function tag(field) {
     if (orgSets(field)) {
       return (
-        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs underline" onClick={() => clear(field)}>
+        <Button variant="ghost" size="sm" className="px-2 underline max-md:min-h-[44px] md:h-7" onClick={() => clear(field)}>
           Use default
         </Button>
       )
     }
     return (
-      <span className="text-[11px] rounded-full border border-un1t-border px-2 py-0.5 text-un1t-muted whitespace-nowrap">Default</span>
+      <Tag className="font-medium">Default</Tag>
     )
   }
 
   // Quiet hours: the pair of times (no zone: each studio's own clock).
   function quietControl(props) {
     return (
-      <div className="flex items-center gap-2 text-sm">
-        <input {...props} type="time" aria-label="Quiet hours start" className="bg-un1t-bg border border-un1t-border rounded-md px-2 py-1 text-un1t-text"
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <input {...props} type="time" aria-label="Quiet hours start" className={INPUT}
           value={values.quiet_hours?.start || ''} onChange={e => editQuiet('start', e.target.value)} />
-        <span className="text-un1t-muted">to</span>
-        <input type="time" aria-label="Quiet hours end" className="bg-un1t-bg border border-un1t-border rounded-md px-2 py-1 text-un1t-text"
+        <span className="text-un1t-subtle">to</span>
+        <input type="time" aria-label="Quiet hours end" className={INPUT}
           value={values.quiet_hours?.end || ''} onChange={e => editQuiet('end', e.target.value)} />
-        {quietHalf && <span className="text-xs text-red-600" role="alert">Set both times</span>}
+        {quietHalf && <span className="text-sm text-un1t-danger" role="alert">Set both times</span>}
       </div>
     )
   }
@@ -270,7 +272,7 @@ export default function OrgDefaultsClient({
           <Field id={`org-${field.id}`} label={field.label} hint={field.help}>
             {(props) => quietControl(props)}
           </Field>
-          <p className="text-xs text-un1t-subtle mt-1">{line}</p>
+          <p className={`mt-1 ${HINT}`}>{line}</p>
         </div>
       )
     }
@@ -281,7 +283,7 @@ export default function OrgDefaultsClient({
         <AgentField field={entry} value={valueAt(values, path)} tag={tag(field)}
           placeholder={entry.kind === 'number' ? numberPlaceholder(entry) : undefined}
           onChange={(p, v) => edit(field, p, v)} />
-        <p className="text-xs text-un1t-subtle mt-1">{line}</p>
+        <p className={`mt-1 ${HINT}`}>{line}</p>
       </div>
     )
   }
@@ -290,13 +292,13 @@ export default function OrgDefaultsClient({
   const showCopy = section == null || section === 'overview'
 
   return (
-    <section className="border border-un1t-border rounded-lg p-5" aria-labelledby="org-defaults-heading">
-      <h3 id="org-defaults-heading" className="text-base font-semibold text-un1t-text mb-1">Organisation defaults (all studios)</h3>
-      <p className="text-sm text-un1t-muted mb-4">
+    <section className={CARD} aria-labelledby="org-defaults-heading">
+      <h3 id="org-defaults-heading" className={CARD_TITLE}>Organisation defaults (all studios)</h3>
+      <p className={`mb-4 mt-1 max-w-prose ${HINT}`}>
         Studios use these unless they set their own.{orgName ? ` These apply to every studio in ${orgName}.` : ''}
       </p>
 
-      {loading && <div className="text-sm text-un1t-muted">Loading…</div>}
+      {loading && <Loading />}
       {!loading && (loadFailed || !values) && (
         <ReadFailedNote what="the organisation defaults" onRetry={reload} />
       )}
@@ -305,24 +307,24 @@ export default function OrgDefaultsClient({
         <div className="space-y-6">
           {/* T4-C — start from a studio's settings */}
           {showCopy && studios.length > 0 && (
-            <div className="rounded-md border border-un1t-border bg-un1t-bg/40 p-3 space-y-2">
+            <div className="space-y-3 border-b border-un1t-border pb-5">
               <Field id="org-copy-from" label="Start from a studio's settings"
                 hint="Copies that studio's own values into these defaults, replacing the matching organisation values. Values the studio does not set are left as they are. The studio itself is not changed.">
                 {(props) => (
-                  <div className="flex items-center gap-2">
-                    <select {...props} className={inputCls} value={copyFrom}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select {...props} className={`${FULL} flex-[1_1_220px]`} value={copyFrom}
                       onChange={e => { setCopyFrom(e.target.value); setCopyPreview(false) }}>
                       <option value="">Choose a studio</option>
                       {studios.map(s => <option key={s.id} value={s.id}>{s.name || 'Unnamed studio'}</option>)}
                     </select>
-                    <Button variant="secondary" size="sm" disabled={!copyFrom || saving} onClick={() => setCopyPreview(true)}>
+                    <Button variant="secondary" className={ON_CARD} disabled={!copyFrom || saving} onClick={() => setCopyPreview(true)}>
                       Review copy
                     </Button>
                   </div>
                 )}
               </Field>
               {copyPreview && source && (
-                <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 space-y-1" role="status">
+                <div className={`space-y-1 ${WARN_BOX}`} role="status">
                   {copyFields.length === 0 ? (
                     <p>{source.name || 'That studio'} sets none of these values itself, so there is nothing to copy.</p>
                   ) : (
@@ -333,9 +335,9 @@ export default function OrgDefaultsClient({
                   )}
                   <div className="flex gap-2 pt-1">
                     {copyFields.length > 0 && (
-                      <Button size="sm" loading={saving} onClick={copyNow}>Copy now</Button>
+                      <Button size="sm" className="max-md:h-11" loading={saving} onClick={copyNow}>Copy now</Button>
                     )}
-                    <Button size="sm" variant="ghost" onClick={() => setCopyPreview(false)}>Cancel</Button>
+                    <Button size="sm" variant="ghost" className="max-md:h-11" onClick={() => setCopyPreview(false)}>Cancel</Button>
                   </div>
                 </div>
               )}
@@ -352,13 +354,13 @@ export default function OrgDefaultsClient({
 
           {/* T4-A — before the save: who starts using a value the organisation did not set before. */}
           {pending.length > 0 && (
-            <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 space-y-1" role="status" data-testid="org-newly-applied">
+            <div className={`space-y-1 ${WARN_BOX}`} role="status" data-testid="org-newly-applied">
               <p className="font-semibold">Saving starts these for studios that do not set their own:</p>
               {pending.map(n => <p key={n.field.id}>{describeNewlyApplied(n)}</p>)}
             </div>
           )}
 
-          <SaveBar count={dirtyCount} holds={holds} saving={saving} savedAt={savedAt} error={error}
+          <SaveBar onCard count={dirtyCount} holds={holds} saving={saving} savedAt={savedAt} error={error}
             onSave={save} onDiscard={discard} onGoTo={onOpenSection} saveLabel="Save organisation defaults" />
         </div>
       )}

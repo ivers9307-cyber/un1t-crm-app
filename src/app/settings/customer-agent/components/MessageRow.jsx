@@ -7,6 +7,7 @@
 // only the open field is disabled.
 
 import AgentField from './AgentField'
+import { PLAIN_SET, QUIET_BUTTON } from './look'
 
 const resolve = (v, ctx) => (typeof v === 'function' ? v(ctx || {}) : v)
 
@@ -15,23 +16,23 @@ export default function MessageRow({ field, ctx, value, tag, open, onToggle, onC
   const blank = value == null || String(value).trim() === ''
   const preview = blank ? resolve(field.placeholder, ctx) : String(value)
   return (
-    <div className="border-b border-un1t-border pb-3 last:border-b-0" data-testid={`message-row-${field.id}`}>
+    <div className="py-2.5" data-testid={`message-row-${field.id}`}>
       {open ? (
         <div className="space-y-2">
           <button type="button" aria-expanded="true" onClick={onToggle}
-            className="text-xs text-un1t-muted underline">
+            className={QUIET_BUTTON}>
             Fold {label}
           </button>
-          <fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0">
+          <fieldset disabled={disabled} className={PLAIN_SET}>
             <AgentField field={field} ctx={ctx} value={value} onChange={onChange} tag={tag} />
           </fieldset>
         </div>
       ) : (
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <button type="button" aria-expanded="false" onClick={onToggle}
-            className="flex min-w-0 flex-1 items-center gap-3 text-left">
-            <span className="shrink-0 text-sm font-medium text-un1t-text">{label}</span>
-            <span className={`truncate text-xs ${blank ? 'text-un1t-muted italic' : 'text-un1t-subtle'}`}
+            className="block min-h-[44px] min-w-0 flex-[1_1_240px] rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-un1t-accent">
+            <span className="block text-sm font-medium text-un1t-text green:text-[15px]">{label}</span>
+            <span className={`block truncate text-sm ${blank ? 'text-un1t-muted' : 'text-un1t-subtle'}`}
               data-testid="message-preview">
               {preview}
             </span>

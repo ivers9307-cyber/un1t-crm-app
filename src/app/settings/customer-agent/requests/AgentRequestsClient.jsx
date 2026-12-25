@@ -3,6 +3,13 @@
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { Copy, Check } from 'lucide-react'
+import NoteStrip from '@/components/NoteStrip'
+import { Button, Loading, Tag } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import { FULL, ON_CARD } from '@/components/staff-form/parts'
+import SettingsPage from '@/components/settings/SettingsPage'
+import { NOT_KNOWN } from '@/components/money/answers'
+import { ROWS, Section } from '@/components/admin/parts'
 import { formatMoneyMinor } from '@/lib/money-format'
 import { isStuckExecuting, retryOffered } from '@/lib/agent/request-recovery'
 import { whyFlagged, customerWords, accountLineFor, lookupLabel } from '@/lib/approvals/agent-request-why'
@@ -18,13 +25,11 @@ import { formatInZone, resolveZone, zonedWallClockToInstant } from '@shared/zone
 // The actual Glofox change is made by staff after approving.
 
 const KIND_LABEL = { pause: 'Pause', cancellation: 'Cancellation', class_booking: 'Class booking', consultation: 'Consultation', membership_purchase: 'Membership purchase', event_move: 'Event move' }
-const STATUS_STYLE = {
-  pending: 'bg-amber-100 text-amber-800',
-  approved: 'bg-green-100 text-green-700',
-  declined: 'bg-gray-200 text-gray-600',
-  saved: 'bg-blue-100 text-blue-700',
-  actioned: 'bg-green-100 text-green-700',
-}
+const STATUS_TONE = { pending: 'apricot', approved: 'mint', declined: 'neutral', saved: 'plum', actioned: 'mint', failed: 'rose' }
+const inboxHref = (r) => `/communications/inbox?c=${r.conversation_id}&ch=${r.channel === 'instagram' ? 'ig' : 'wa'}`
+const CONVERSATION = `inline-flex min-h-[44px] items-center text-sm md:min-h-[32px] ${TEXT_LINK}`
+// The row a link from Approvals points at.
+const FOCUSED = 'rounded-lg outline outline-2 outline-offset-4 outline-un1t-accent'
 
 // APPROVALSQ.3 — every stamp renders on the studio's clock (`zone`), never the
 // browser's. A bare calendar date ('2026-12-01', a pause start) is a day, not an
@@ -56,10 +61,13 @@ function decidedByText(r, zone) {
   return when
 }
 
+const TITLE = 'Agent requests'
+
 export default function AgentRequestsClient({ timezone = null }) {
   const zone = resolveZone(timezone)
   const [requests, setRequests] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [busyId, setBusyId] = useState(null)
   const [error, setError] = useState(null)
   const [focusId, setFocusId] = useState(null)
@@ -71,9 +79,9 @@ export default function AgentRequestsClient({ timezone = null }) {
   async function load() {
     try {
       const res = await fetch('/api/agent/membership-requests').then(r => r.json())
-      if (res.success) setRequests(res.requests || [])
-      else setError(res.error || 'Failed to load')
-    } catch { setError('Failed to load') }
+      if (res.success) { setRequests(res.requests || []); setLoadFailed(false) }
+      else { setError(res.error || 'Could not load the requests.'); setLoadFailed(true) }
+    } catch { setError('Could not load the requests. Reload the page to try again.'); setLoadFailed(true) }
     finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
@@ -98,6 +106,7 @@ export default function AgentRequestsClient({ timezone = null }) {
     if (inFlight.current) return
     inFlight.current = true
     setBusyId(id)
+    setError(null)
     try {
       const res = await fetch(`/api/agent/membership-requests/${id}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
@@ -115,7 +124,7 @@ export default function AgentRequestsClient({ timezone = null }) {
           ...(silent ? { details: j.request.details ?? r.details, decision_note: j.request.decision_note ?? null } : {}),
         } : r))
       } else setError(j.error || 'Failed to update')
-    } catch { setError('Failed to update') }
+    } catch { setError(NOT_KNOWN) }
     finally { inFlight.current = false; setBusyId(null) }
   }
 
@@ -145,7 +154,7 @@ export default function AgentRequestsClient({ timezone = null }) {
     } finally { inFlight.current = false; setBusyId(null) }
   }
 
-  if (loading) return <div className="p-6 text-sm text-un1t-muted">Loading…</div>
+  if (loading) return <SettingsPage title={TITLE}><Loading /></SettingsPage>
 
   const pending = requests.filter(r => r.status === 'pending')
   // MIA-REVIEW.3 — approvals whose execution crashed mid-flight (claimed as
@@ -160,91 +169,61 @@ export default function AgentRequestsClient({ timezone = null }) {
   const liftedIds = new Set([...stuck, ...failedRetryable].map(r => r.id))
   const decided = requests.filter(r => r.status !== 'pending' && !liftedIds.has(r.id))
 
+  const card = (r, extra) => (
+    <RequestCard zone={zone} key={r.id} r={r} busy={busyId === r.id} onDecide={decide} focused={r.id === focusId} {...extra} />
+  )
   return (
-    <div className="max-w-3xl px-4 pb-8 pt-4 md:px-8">
-      <h1 className="text-xl font-bold text-un1t-text mb-1">Agent Requests</h1>
-      <p className="text-sm text-un1t-muted mb-6">
-        Requests from the customer agent and booking flows. Review and decide — approving a
-        class booking completes it automatically; for pause/cancellation, make the change in
-        Glofox after approving.
-      </p>
+    <SettingsPage
+      title={TITLE}
+      context="From the customer agent and the booking flows. Approving a class booking completes it for you. For a pause or a cancellation, make the change in Glofox after approving."
+    >
+      {error && <NoteStrip className="mb-6">{error}</NoteStrip>}
+      <div className="space-y-10">
+        {stuck.length > 0 && (
+          <Section title="Needs a retry" hint="These were approved but the booking never completed (the request timed out or crashed part-way). The customer has not been confirmed. Approve again to re-run it.">
+            <div className={ROWS}>{stuck.map(r => card(r))}</div>
+          </Section>
+        )}
 
-      {error && <div className="text-sm text-red-600 mb-4">{error}</div>}
+        {failedRetryable.length > 0 && (
+          <Section title="Failed: fix and retry" hint="These were approved but Glofox rejected the action, so the customer has NOT been confirmed. Fix the problem in Glofox (each one says what went wrong), then retry.">
+            <div className={ROWS}>{failedRetryable.map(r => card(r, { retryMode: true, canClear: true }))}</div>
+          </Section>
+        )}
 
-      {pending.length === 0 && (
-        <div className="text-sm text-un1t-muted border border-dashed border-un1t-border rounded-md p-4 mb-6">
-          No pending requests. 🎉
-        </div>
-      )}
+        {!(loadFailed && requests.length === 0) && (
+          <Section title="Waiting for you">
+            {pending.length === 0
+              ? <p className="text-sm text-un1t-subtle">No pending requests.</p>
+              : <div className={ROWS}>{pending.map(r => card(r, { canClear: true }))}</div>}
+          </Section>
+        )}
 
-      {stuck.length > 0 && (
-        <div className="mb-6">
-          <h2 className="text-sm font-semibold text-amber-700 uppercase tracking-wider mb-2">Needs a retry</h2>
-          <p className="text-xs text-un1t-muted mb-3">
-            These were approved but the booking never completed (the request timed out or crashed
-            part-way). The customer has not been confirmed. Approve again to re-run it.
-          </p>
-          <div className="space-y-3">
-            {stuck.map(r => (
-              <RequestCard zone={zone} key={r.id} r={r} busy={busyId === r.id} onDecide={decide} focused={r.id === focusId} />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {failedRetryable.length > 0 && (
-        <div className="mb-6">
-          <h2 className="text-sm font-semibold text-red-700 uppercase tracking-wider mb-2">Failed — fix &amp; retry</h2>
-          <p className="text-xs text-un1t-muted mb-3">
-            These were approved but Glofox rejected the action, so the customer has NOT been
-            confirmed. Fix the problem in Glofox (the card says what went wrong), then retry.
-          </p>
-          <div className="space-y-3">
-            {failedRetryable.map(r => (
-              <RequestCard zone={zone} key={r.id} r={r} busy={busyId === r.id} onDecide={decide} focused={r.id === focusId} retryMode canClear />
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="space-y-3">
-        {pending.map(r => (
-          <RequestCard zone={zone} key={r.id} r={r} busy={busyId === r.id} onDecide={decide} focused={r.id === focusId} canClear />
-        ))}
-      </div>
-
-      {decided.length > 0 && (
-        <>
-          <h2 className="text-sm font-semibold text-un1t-subtle uppercase tracking-wider mt-8 mb-3">Decided</h2>
-          <div className="space-y-2">
-            {decided.map(r => (
-              <div key={r.id} id={`agent-req-${r.id}`} className={`flex items-center justify-between border rounded-md px-4 py-2 text-sm ${r.id === focusId ? 'border-un1t-text ring-2 ring-un1t-text/30' : 'border-un1t-border'}`}>
-                <span className="text-un1t-text">
-                  {KIND_LABEL[r.kind] || r.kind} · {r.contacts?.name || r.contacts?.first_name || 'Unknown'}
-                </span>
-                <div className="flex items-center gap-3">
-                  {r.conversation_id && (
-                    <Link
-                      href={`/communications/inbox?c=${r.conversation_id}&ch=${r.channel === 'instagram' ? 'ig' : 'wa'}`}
-                      className="text-xs text-un1t-muted underline hover:text-un1t-text"
-                    >
-                      Open conversation
-                    </Link>
-                  )}
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_STYLE[r.status] || ''}`}>
-                    {r.details?.cleared?.silent ? 'Cleared, customer not told' : r.status}
+        {decided.length > 0 && (
+          <Section title="Decided">
+            <ul className={ROWS}>
+              {decided.map(r => (
+                <li key={r.id} id={`agent-req-${r.id}`} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-sm ${r.id === focusId ? FOCUSED : ''}`}>
+                  <span className="min-w-0 text-un1t-text">
+                    <span className="font-medium">{r.contacts?.name || r.contacts?.first_name || 'Unknown'}</span>, {KIND_LABEL[r.kind] || r.kind}
+                    {decidedByText(r, zone) && <span className="block text-un1t-subtle">{decidedByText(r, zone)}</span>}
                   </span>
-                  {decidedByText(r, zone) && <span className="text-xs text-un1t-muted">· {decidedByText(r, zone)}</span>}
-                  {r.details?.cleared?.silent && clearedAt[r.id] != null && (
-                    <UndoClearButton startedAt={clearedAt[r.id]} disabled={busyId === r.id} onClick={() => undo(r.id)} />
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-    </div>
+                  <span className="flex flex-wrap items-center gap-3">
+                    <Tag tone={r.details?.cleared?.silent ? 'neutral' : STATUS_TONE[r.status]}>
+                      {r.details?.cleared?.silent ? 'Cleared, customer not told' : r.status}
+                    </Tag>
+                    {r.conversation_id && <Link href={inboxHref(r)} className={CONVERSATION}>Open conversation</Link>}
+                    {r.details?.cleared?.silent && clearedAt[r.id] != null && (
+                      <UndoClearButton startedAt={clearedAt[r.id]} disabled={busyId === r.id} onClick={() => undo(r.id)} />
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+      </div>
+    </SettingsPage>
   )
 }
 
@@ -263,10 +242,10 @@ function CopyValue({ value }) {
         } catch { /* clipboard unavailable — the value is still visible to select */ }
       }}
       title="Copy"
-      className="inline-flex items-center gap-1 text-xs text-un1t-text bg-un1t-bg border border-un1t-border rounded-md px-2 py-0.5 hover:bg-un1t-border/30"
+      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-un1t-control px-3 text-sm text-un1t-text hover:bg-un1t-control-hover md:min-h-[32px]"
     >
       <span className="select-all">{value}</span>
-      {copied ? <Check size={12} className="text-green-700" /> : <Copy size={12} className="text-un1t-subtle" />}
+      {copied ? <Check size={14} aria-label="Copied" className="text-tone-mint-ink" /> : <Copy size={14} aria-hidden="true" className="text-un1t-subtle" />}
     </button>
   )
 }
@@ -287,119 +266,88 @@ function RequestCard({ zone, r, busy, onDecide, focused = false, retryMode = fal
   // AGENT-FUNNEL-CREDITS.1 — what the account can book with.
   const account = accountLineFor(r, r.contacts)
   return (
-    <div id={`agent-req-${r.id}`} className={`border rounded-lg p-4 ${focused ? 'border-un1t-text ring-2 ring-un1t-text/30' : 'border-un1t-border'}`}>
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2">
-          <span className={`text-xs px-2 py-0.5 rounded-full ${isCancel ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>
-            {KIND_LABEL[r.kind] || r.kind}
-          </span>
-          <span className="text-sm font-medium text-un1t-text">{name}</span>
-          {d.paid && (
-            <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700">
-              Paid {formatMoneyMinor(d.amount_cents, d.currency)}
-            </span>
-          )}
-          {r.channel && <span className="text-xs text-un1t-muted">· via {r.channel}</span>}
-          {isCancel && r.retention_flagged && <span className="text-xs text-blue-600">· retention</span>}
-        </div>
-        <span className="text-xs text-un1t-muted">{fmtDate(r.created_at, zone)}</span>
+    <div id={`agent-req-${r.id}`} className={`py-4 ${focused ? FOCUSED : ''}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold text-un1t-text">{name}</span>
+        <Tag tone={isCancel ? 'rose' : 'neutral'}>{KIND_LABEL[r.kind] || r.kind}</Tag>
+        {d.paid && <Tag tone="mint">Paid {formatMoneyMinor(d.amount_cents, d.currency)}</Tag>}
+        {isCancel && r.retention_flagged && <Tag tone="plum">Retention</Tag>}
+        <span className="text-sm text-un1t-subtle">{fmtDate(r.created_at, zone)}{r.channel ? `, via ${r.channel}` : ''}</span>
       </div>
 
-      <div className="text-xs text-un1t-subtle space-y-0.5 mb-3">
+      <div className="mb-3 mt-1 space-y-1 text-sm text-un1t-subtle">
         {r.kind === 'pause' && (d.start_date || d.end_date) && (
           <p>{d.start_date ? `From ${fmtDate(d.start_date, zone)}` : ''}{d.end_date ? ` to ${fmtDate(d.end_date, zone)}` : ''}</p>
         )}
         {isCancel && d.desired_date && <p>Requested date: {fmtDate(d.desired_date, zone)}</p>}
         {isCancel && d.requested_end_date && <p>Ends: {fmtDate(d.requested_end_date, zone)}{d.result?.local_planned_end_date ? ` · Glofox: ${fmtDate(d.result.local_planned_end_date, zone)}` : ''}</p>}
-        {d.source === 'cancellation_form' && <p className="text-un1t-muted">Submitted through the cancellation form{d.pause_taken ? ' (chose a pause instead)' : ''}.</p>}
+        {d.source === 'cancellation_form' && <p>Submitted through the cancellation form{d.pause_taken ? ' (chose a pause instead)' : ''}.</p>}
         {/* EVENT-MOVE.7 — Mia's move request: one-line summary (web-only module). */}
         {r.kind === 'event_move' && <p>{approvalSummary(r)}</p>}
         {(r.kind === 'class_booking' || r.kind === 'consultation') && (d.class_name || d.class_time) && (
           <p>{d.class_name || (r.kind === 'consultation' ? 'Consultation' : 'Class')}{d.class_time ? ` · ${d.class_time}` : ''}</p>
         )}
         {account && (
-          <p className="text-un1t-muted">
+          <p>
             <span className="font-semibold text-un1t-text">Account:</span> {account}
           </p>
         )}
         {failWhy && (
-          <p className="text-red-700">
+          <p className="text-un1t-danger">
             <span className="font-semibold">What went wrong:</span> {failWhy}
           </p>
         )}
         {why && (
-          <p className="text-un1t-muted">
+          <p>
             <span className="font-semibold text-un1t-text">Why it needs review:</span> {why}
           </p>
         )}
         {said && (
-          <p className="text-un1t-muted border-l-2 border-un1t-border pl-2">
+          <p className="border-l-2 border-un1t-border pl-3">
             <span className="font-semibold text-un1t-text">Customer said:</span> “{said}”
           </p>
         )}
         {!why && !said && !d.start_date && !d.end_date && !d.desired_date && !d.class_name && !d.class_time && (
-          <p className="text-un1t-muted">No further detail captured.</p>
+          <p>No further detail captured.</p>
         )}
         {(r.contacts?.email || r.contacts?.phone) && (
           <div className="flex items-center gap-2 flex-wrap pt-1">
-            <span className="text-[10px] uppercase tracking-wide text-un1t-subtle">{lookupLabel(r)}</span>
+            <span className="text-un1t-subtle">{lookupLabel(r)}</span>
             <CopyValue value={r.contacts?.email} />
             <CopyValue value={r.contacts?.phone} />
           </div>
         )}
       </div>
 
-      <div className="flex items-center gap-2">
-        <button onClick={() => onDecide(r.id, 'approved')} disabled={busy}
-          className="text-sm bg-un1t-text text-un1t-bg px-3 py-1.5 rounded-md font-medium disabled:opacity-50">
-          {retryMode ? 'Fixed it — retry' : 'Approve'}
-        </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" className="max-md:h-11" onClick={() => onDecide(r.id, 'approved')} disabled={busy}>
+          {retryMode ? 'Fixed it, retry' : 'Approve'}
+        </Button>
         {!retryMode && isCancel && (
-          <button onClick={() => onDecide(r.id, 'saved')} disabled={busy}
-            className="text-sm border border-blue-300 text-blue-700 px-3 py-1.5 rounded-md disabled:opacity-50">
-            Saved (kept)
-          </button>
+          <Button type="button" variant="secondary" size="sm" className="max-md:h-11" onClick={() => onDecide(r.id, 'saved')} disabled={busy}>Saved (kept)</Button>
         )}
         {/* Decline on a failed row would 409 (the claim is pending-only) —
             retry mode offers only the retry. */}
         {!retryMode && (
-          <button onClick={() => onDecide(r.id, 'declined')} disabled={busy}
-            className="text-sm border border-un1t-border text-un1t-muted px-3 py-1.5 rounded-md disabled:opacity-50">
-            Decline
-          </button>
+          <Button type="button" variant="secondary" size="sm" className="max-md:h-11" onClick={() => onDecide(r.id, 'declined')} disabled={busy}>Decline</Button>
         )}
         {canClear && !clearOpen && (
-          <button type="button" onClick={() => setClearOpen(true)} disabled={busy}
-            className="text-sm border border-un1t-border text-un1t-muted px-3 py-1.5 rounded-md disabled:opacity-50">
-            Clear, don&apos;t notify
-          </button>
+          <Button type="button" variant="ghost" size="sm" className="max-md:h-11" onClick={() => setClearOpen(true)} disabled={busy}>Clear, don&apos;t notify</Button>
         )}
-        {r.conversation_id && (
-          <Link
-            href={`/communications/inbox?c=${r.conversation_id}&ch=${r.channel === 'instagram' ? 'ig' : 'wa'}`}
-            className="text-xs text-un1t-muted underline hover:text-un1t-text ml-1"
-          >
-            Open conversation
-          </Link>
-        )}
+        {r.conversation_id && <Link href={inboxHref(r)} className={CONVERSATION}>Open conversation</Link>}
       </div>
       {canClear && clearOpen && (
-        <div className="mt-3 space-y-2 max-w-sm">
+        <div className="mt-3 max-w-md space-y-3 rounded-xl bg-un1t-surface p-4">
           {(BOOKING_KINDS.has(r.kind) || r.kind === 'consultation') && r.status !== 'failed' && (
-            <p className="text-xs text-amber-700">Mia told this customer the team would confirm. Clearing sends them nothing.</p>
+            <p className="text-sm text-tone-apricot-ink">Mia told this customer the team would confirm. Clearing sends them nothing.</p>
           )}
-          <p className="text-xs text-un1t-muted">Closes this request. The customer is sent nothing.</p>
-          <input value={clearNote} onChange={(e) => setClearNote(e.target.value)} placeholder="Note (optional)"
-            className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-xs text-un1t-text placeholder:text-un1t-muted" />
-          <div className="flex items-center gap-2">
-            <button type="button" disabled={busy} onClick={() => onDecide(r.id, 'declined', { silent: true, note: clearNote })}
-              className="text-sm border border-red-600 text-red-700 px-3 py-1.5 rounded-md font-medium disabled:opacity-50">
+          <p className="text-sm text-un1t-subtle">Closes this request. The customer is sent nothing.</p>
+          <input value={clearNote} onChange={(e) => setClearNote(e.target.value)} aria-label="Note" placeholder="Note (optional)" className={FULL} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="danger" size="sm" className="max-md:h-11" disabled={busy} onClick={() => onDecide(r.id, 'declined', { silent: true, note: clearNote })}>
               {busy ? 'Clearing…' : "Clear, don't notify"}
-            </button>
-            <button type="button" disabled={busy} onClick={() => setClearOpen(false)}
-              className="text-sm text-un1t-muted hover:text-un1t-text">
-              Back
-            </button>
+            </Button>
+            <Button type="button" variant="secondary" size="sm" className={ON_CARD} disabled={busy} onClick={() => setClearOpen(false)}>Back</Button>
           </div>
         </div>
       )}
