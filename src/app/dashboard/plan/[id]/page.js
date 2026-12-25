@@ -8,6 +8,8 @@ import { uuidLike } from '@/lib/schemas'
 import { canSeePlan, canManagePlans, visiblePlansQuery } from '@/lib/incentive-access'
 import { loadPlanDetail } from '@/lib/incentive-plan-detail'
 import { planToday } from '@/lib/incentive-plan-view'
+import { loadPlanOutstanding } from '@/lib/incentive-needs-you'
+import { logError } from '@/lib/log'
 import PlanView from '@/components/incentives/PlanView'
 
 export const dynamic = 'force-dynamic'
@@ -57,11 +59,22 @@ export default async function PlanPage({ params }) {
   // Only an organisation admin gets the entry panel, with the names of who entered each figure.
   const canManage = canManagePlans(user, plan.organization_id)
   const names = canManage ? await enteredByNames(db, detail.inputs) : {}
+  // The figures still due for this plan alone (month-end counts, earlier periods): the entry panel gives
+  // each a form. A failed read is said on the panel (null), never read as "nothing due".
+  let outstanding = []
+  if (canManage) {
+    try {
+      outstanding = await loadPlanOutstanding(db, user, plan)
+    } catch (err) {
+      logError('incentive-needs-you', 'plan outstanding read failed', { err, plan_id: plan.id })
+      outstanding = null
+    }
+  }
 
   return (
     <div>
       {others.length > 1 && <BackLink href="/dashboard/plan">All plans</BackLink>}
-      <PlanView detail={detail} studios={studios} canManage={canManage} names={names} zone={zone} today={today} />
+      <PlanView detail={detail} studios={studios} canManage={canManage} names={names} zone={zone} today={today} outstanding={outstanding} />
     </div>
   )
 }

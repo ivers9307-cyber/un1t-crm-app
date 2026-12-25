@@ -12,6 +12,7 @@ import { addDaysISO, dayStartMsIn, getLocationZone, todayStrIn } from '@/lib/loc
 import { logError } from '@/lib/log'
 import { memberCountsOn, monthEndDay, cancellationsIn } from '@/lib/incentive-members'
 import { trialConversion } from '@/lib/incentive-trials'
+import { quarterSpan, planState } from '@/lib/incentive-periods'
 
 const SCOPE = 'incentive-measures'
 
@@ -103,16 +104,18 @@ function namedQuarter(key) {
   if (!m) throw new TypeError(`incentive measures: not a quarter: ${key}`)
   const first = (Number(m[2]) - 1) * 3
   const months = [0, 1, 2].map((i) => `${m[1]}-${String(first + i + 1).padStart(2, '0')}-01`)
-  return { from: months[0], to: monthEndDay(months[2]), months }
+  return { key: `${m[1]}-Q${m[2]}`, from: months[0], to: monthEndDay(months[2]), months }
 }
 
 /**
  * Everything a plan is scored on, per studio on the plan.
  * Quarter figures: churn and arrears are the mean of the quarter's months so far, and are null when
  * any of them could not be read; attendance is complete days of the quarter so far; trial conversion
- * is the trials whose 30 days have ended inside it.
+ * is the trials whose 30 days have ended inside it. INCPLAN.3 — only the part of the quarter inside
+ * the plan's span counts (quarterSpan): its months for churn and arrears, and its days, from
+ * max(quarter start, starts_on) through min(quarter end, ends_on), for attendance and trials.
  * @param {import('@/lib/supabase').Db} db
- * @param {{ location_ids: string[] }} plan
+ * @param {{ location_ids: string[], starts_on?: string, ends_on?: string|null }} plan
  * A pinned `quarter` ('YYYY-Qn') that has already ended at a studio is read whole there instead: its
  * three months (none provisional), attendance through its last day, trial conversion for it. A pinned
  * quarter not yet ended reads as without the pin.
@@ -142,16 +145,27 @@ export async function loadPlanMeasures(db, plan, { today, zone, quarter: pinned,
     const quarter = ended ? pin : quarterOf(day)
     const month = ended ? pin.months[2] : `${day.slice(0, 7)}-01`
     if (head === null || loc === plan.location_ids[0]) head = { month, quarter: { from: quarter.from, to: quarter.to } }
-    const monthsSoFar = quarter.months.filter((m) => m <= month)
-    const attendFrom = new Date(dayStartMsIn(quarter.from, z)).toISOString()
-    // Complete days only: up to today, or through the last day of an ended quarter.
-    const attendTo = new Date(dayStartMsIn(ended ? addDaysISO(quarter.to, 1) : day, z)).toISOString()
-    const [months, att, trials] = await Promise.all([
-      Promise.all(monthsSoFar.map((m) => attempt(`members:${loc}:${m.slice(0, 7)}`, () => monthFigures(db, loc, m, { zone: z, today: day })))),
-      attempt(`attendance:${loc}`, () => (attendTo > attendFrom ? attendance(db, loc, { fromIso: attendFrom, toIso: attendTo }) : { attended: 0, capacity: 0, pct: null })),
-      attempt(`trial_conversion:${loc}`, () => trialConversion(db, loc, { quarterFrom: quarter.from, quarterTo: quarter.to, zone: z, today: day }, { onUnknown: (n) => unknown.push(n) })),
+    // The quarter's part inside the plan's span (null when none of it is; whole without a starts_on).
+    const span = quarterSpan(plan, quarter.key)
+    const monthsSoFar = (span?.months ?? []).filter((m) => m <= month)
+    // The current month is read for its qualifying count (the tier) even when it is outside the span,
+    // unless the plan has ended: then nothing scores that month, and a failed read of it must not
+    // leave the plan's last quarter unknown.
+    const toRead = monthsSoFar.includes(month) || planState(plan, day) === 'ended' ? monthsSoFar : [...monthsSoFar, month]
+    const afterLast = span ? addDaysISO(span.to, 1) : null
+    const attendFrom = span ? new Date(dayStartMsIn(span.from, z)).toISOString() : null
+    // Complete days only: up to today, or through the last day of an ended quarter; never past the plan's last day.
+    const stopDay = !span ? null : (ended || afterLast < day ? afterLast : day)
+    const attendTo = span ? new Date(dayStartMsIn(stopDay, z)).toISOString() : null
+    const [read, att, trials] = await Promise.all([
+      Promise.all(toRead.map((m) => attempt(`members:${loc}:${m.slice(0, 7)}`, () => monthFigures(db, loc, m, { zone: z, today: day })))),
+      attempt(`attendance:${loc}`, () => (span && attendTo > attendFrom ? attendance(db, loc, { fromIso: attendFrom, toIso: attendTo }) : { attended: 0, capacity: 0, pct: null })),
+      attempt(`trial_conversion:${loc}`, () => (span
+        ? trialConversion(db, loc, { quarterFrom: span.from, quarterTo: span.to, zone: z, today: day }, { onUnknown: (n) => unknown.push(n) })
+        : { trials: 0, converted: 0, pct: null })),
     ])
-    const current = months[monthsSoFar.indexOf(month)]
+    const months = read.slice(0, monthsSoFar.length)
+    const current = read[toRead.indexOf(month)]
     // The raw counts behind each rate. Churn and arrears keep one { num, den } per month of the quarter
     // so far (null when any month, or the whole read, is unknown): a combined KPI pools each month
     // across studios, then takes the mean of those monthly rates. An unknown is never a zero.

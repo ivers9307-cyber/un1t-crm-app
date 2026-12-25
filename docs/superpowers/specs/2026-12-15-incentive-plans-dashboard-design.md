@@ -119,7 +119,7 @@ Scoring is a pure module in `shared/`, so the web page, the lock and the phone a
 
 1. **Before 1 January:** tables, the access rule, plan entry, and the page with tiers, churn, attendance, arrears and trial conversion.
 2. **January:** "Needs you", sign-offs, event costs, cost control, cleanliness, profit and debt, and the bonus total.
-3. **Before the first month is locked in February:** month lock and pay due. Then the phone screen.
+3. **Before the first month is locked in February:** month lock and pay due. Then the phone screen. **Done (INCPLAN.3, stage 3).**
 
 ## Tests
 
@@ -140,3 +140,7 @@ Answered by the owner on 2026-12-16:
 - The profit minimum is not decided yet. It is entered on the profit gate form when decided; until then the gate is "not entered" and pay that depends on it is unknown.
 - The opening debt figure is entered on the debt form once the accountant confirms the 31 December 2026 figure.
 - The six owner calls are confirmed.
+- A debt milestone is due the month after it is confirmed.
+- One lock covers a period for every plan of the organisation.
+- The year bonus appears in pay due once the plan's quarters for that year are locked; no payout month is named.
+- A part-year plan's year bonus is the mean of the quarters it covered in that year.

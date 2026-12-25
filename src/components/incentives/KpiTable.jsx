@@ -3,7 +3,7 @@
 // scrolls sideways on a narrow screen. On a phone each KPI is a block with a line per studio.
 import StatusChip from './StatusChip'
 import { PlanSection } from './parts'
-import { kpiLabel, formatKpiValue, euro, isEnteredKpi } from './format'
+import { kpiLabel, formatKpiValue, euro, kpiWaitsOnPerson } from './format'
 
 function Bar({ kpi }) {
   const lower = kpi.direction === 'lower_better'
@@ -27,7 +27,7 @@ function Cell({ kpi, value, level, unread = false }) {
     <div className="flex flex-col items-start gap-1 max-md:items-end">
       {shown !== null && <span className="font-medium text-un1t-text">{shown}</span>}
       {passFail && typeof value === 'boolean' && <span className="font-medium text-un1t-text">{value ? 'Passed' : 'Not passed'}</span>}
-      <StatusChip level={level} entered={!unread && (passFail || isEnteredKpi(kpi.key))} />
+      <StatusChip level={level} entered={!unread && kpiWaitsOnPerson(kpi)} />
     </div>
   )
 }

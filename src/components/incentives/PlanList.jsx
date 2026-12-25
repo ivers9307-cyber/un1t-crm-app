@@ -1,16 +1,14 @@
 // INCPLAN.1 — the list a person with several plans sees first. The list reads no live figures, so a
-// plan whose tier is not known says "Open the plan", never a zero.
+// plan whose tier is not known says "Open the plan", never a zero. Pay now is the API's
+// provisional_pay ({ base, supplement, total, lines }): the plan page's own figure for this month,
+// a debt milestone due this month included; the list shows its total.
 import Link from 'next/link'
 import RecordTable from '@/components/requests/RecordTable'
 import { NAME_LINK, PlanSection } from './parts'
-import { euro, dayLabel, bonusWords } from './format'
+import { euro, bonusWords, planStateLabel } from './format'
 
-/** "Ends on {date}" while the last day is still to come, "Ended" once it has passed. */
-export function planStateLabel(row) {
-  if (row.state === 'ending') return row.ends_on ? `Ends on ${dayLabel(row.ends_on)}` : null
-  if (row.state === 'ended') return 'Ended'
-  return null
-}
+// The plan's state in words: shared with the phone's list (shared/incentive-words).
+export { planStateLabel }
 
 const tierWords = (tier) => (tier === null || tier === undefined ? 'Open the plan' : tier === 0 ? 'Base' : `Tier ${tier}`)
 
@@ -30,7 +28,11 @@ const COLUMNS = [
     key: 'bonus', header: 'KPI bonus so far',
     // The detail's words (bonusWords): none closed yet, not read, or awaiting sign-off.
     render: (r) => bonusWords(
-      { amount: r.bonus_so_far ?? null, quarters: typeof r.bonus_quarters === 'number' ? r.bonus_quarters : null },
+      {
+        amount: r.bonus_so_far ?? null,
+        quarters: typeof r.bonus_quarters === 'number' ? r.bonus_quarters : null,
+        of: typeof r.bonus_of === 'number' ? r.bonus_of : null,
+      },
       { unreadable: r.bonus_unreadable === true }).value,
   },
 ]

@@ -2,13 +2,12 @@
 // From January to March the year before is listed too (the detail's previous_year), since its last
 // quarter closes only once the new year has begun. Unknown is never zero: a quarter with no total
 // waits on a sign-off; a quarter whose profit check was missed is a known nothing.
-import { CheckCircle2, Hourglass, XCircle } from 'lucide-react'
+// INCPLAN.3 — a locked quarter says so (its figures are what its lock stored).
+import { CheckCircle2, Hourglass, Lock, XCircle } from 'lucide-react'
 import RecordTable from '@/components/requests/RecordTable'
 import { Tag } from '@/components/ui'
 import { PlanSection } from './parts'
-import { euro, quarterLabel, AWAITING } from './format'
-
-const WORKED_OUT = "Worked out once the year's quarters are signed off."
+import { euro, quarterLabel, AWAITING, WORKED_OUT } from './format'
 
 const GATE_MISSED = { icon: XCircle, tone: 'rose' }
 const WAITING = { icon: Hourglass, tone: 'plum' }
@@ -35,6 +34,7 @@ const COLUMNS = [
       <span className="font-semibold">
         {quarterLabel(q.key)}
         {!q.closed && <span className="ml-1 text-sm font-normal text-un1t-subtle">(so far, provisional)</span>}
+        {q.status === 'locked' && <span className="ml-2 font-normal"><Tag icon={Lock} tone="mint">Locked</Tag></span>}
       </span>
     ),
   },

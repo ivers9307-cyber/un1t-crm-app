@@ -23,6 +23,7 @@ import { getPendingApprovals } from '../../../lib/approvals-api'
 import { approvalsBadgeCount } from '../../../lib/approvals'
 import { listInboxIssues } from '../../../lib/issues-api'
 import { listInvoices } from '../../../lib/invoices-api'
+import { listPlans, knownToHaveNoPlans, notePlanList, planTileFor, shownPlanLabel } from '../../../lib/incentive-plans-api'
 import { accountingLanding, ACCOUNTING_ROUTES } from '../../../lib/accounting'
 import { buildSummary } from '../../../lib/build-info'
 import { useBiometricLock } from '../../../lib/biometric-lock'
@@ -141,6 +142,26 @@ export default function More() {
     return () => { alive = false }
   }, [profile, activeLocation]))
 
+  // INCPLAN.3 — the plan tile shows only when the person has a plan to see (GET /api/incentive-plans
+  // decides which). Best-effort: a failed read keeps what was shown. An empty list is remembered for
+  // the app run (knownToHaveNoPlans), so a person with no plan is not read again on every focus.
+  // The label is kept with the person it was read for (planTileFor), and shown only while that person
+  // is signed in (shownPlanLabel): when the profile changes in place (View as user), the last
+  // person's tile goes at once, before any read, and stays gone for someone known to have no plan.
+  const [planTile, setPlanTile] = useState(null)
+  const planLabel = shownPlanLabel(planTile, profile?.id)
+  useFocusEffect(useCallback(() => {
+    if (!profile?.id || knownToHaveNoPlans(profile.id)) { setPlanTile(null); return }
+    const profileId = profile.id
+    setPlanTile((tile) => (tile?.profileId === profileId ? tile : null))
+    let alive = true
+    listPlans().then((rows) => {
+      notePlanList(profileId, rows)
+      if (alive) setPlanTile(planTileFor(rows, profileId))
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [profile?.id]))
+
   function pickLocation() {
     if (!locations.length) return
     if (locations.length === 1) {
@@ -184,6 +205,8 @@ export default function More() {
   // MCPAGENT.4 — the stored briefs (read). The same gate as the Briefs
   // screen: Contacts, the web key the /api/briefs routes enforce.
   if (canDashboard(profile, 'contacts', activeLocation)) tiles.push({ key: 'briefs', icon: 'newspaper-outline', label: 'Briefs', onPress: () => router.push('/briefs') })
+  // INCPLAN.3 — the staff incentive plan (read-only), when the person has one to see.
+  if (planLabel) tiles.push({ key: 'plan', icon: 'ribbon-outline', label: planLabel, onPress: () => router.push('/plan') })
   // ACCOUNTING-HUB.1 — one "Accounting" tile for the money surfaces
   // (Expenses, own Invoices, Invoices approver inbox, SPEND.P3
   // company-card receipts, and the EVENTS-HUB.2 Orders revenue ledger).

@@ -19,6 +19,7 @@
 
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, cleanup, screen } from '@testing-library/react'
+import { createRef } from 'react'
 import { Modal } from '@/components/ui'
 
 afterEach(cleanup)
@@ -83,5 +84,20 @@ describe('Modal focus behaviour', () => {
 
     document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }))
     expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+describe('Modal initialFocusRef (INCPLAN.3)', () => {
+  it('lands focus on the named control when it opens, and on the panel without one', () => {
+    const cancel = createRef()
+    render(
+      <Modal open onClose={() => {}} title="Lock January?" footer={<button type="button" ref={cancel}>Cancel</button>} initialFocusRef={cancel}>
+        <p>Body</p>
+      </Modal>,
+    )
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+    cleanup()
+    render(<Modal open onClose={() => {}} title="Plain"><p>Body</p></Modal>)
+    expect(document.activeElement).toBe(screen.getByRole('dialog'))
   })
 })

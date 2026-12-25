@@ -33,12 +33,13 @@ const measures = (over = {}) => ({
   ...over,
 })
 
-function setup(user, { plans = [planRow({ starts_on: '2026-12-01' })], results = [], versions = [versionRow()], inputs = [], errors } = {}) {
+function setup(user, { plans = [planRow({ starts_on: '2026-12-01' })], results = [], quarterResults = [], versions = [versionRow()], inputs = [], errors } = {}) {
   const db = createFakeDb({
     tables: {
       incentive_plans: plans,
       incentive_plan_versions: versions,
       incentive_month_results: results,
+      incentive_quarter_results: quarterResults,
       incentive_inputs: inputs,
       profiles: [{ id: ME, full_name: 'Test Person' }],
       locations: [{ id: LOC_1, timezone: 'UTC' }, { id: LOC_2, timezone: 'UTC' }],
@@ -131,7 +132,7 @@ describe('GET /api/incentive-plans/[id] answer', () => {
     setup(admin())
     const { data } = await (await get()).json()
     expect(data.paid_tier).toBe(0)
-    expect(data.pay).toEqual({ base: 4000, supplement: 0, total: 4000 })
+    expect(data.pay).toMatchObject({ base: 4000, supplement: 0, total: 4000 })
   })
 
   const twoMonthsAgo = () => ({ plans: [planRow({ starts_on: '2026-10-01' })] })
@@ -145,7 +146,7 @@ describe('GET /api/incentive-plans/[id] answer', () => {
     setup(admin(), twoMonthsAgo())
     const { data } = await (await get()).json()
     expect(data.paid_tier).toBe(2)
-    expect(data.pay).toEqual({ base: 4000, supplement: 400, total: 4400 })
+    expect(data.pay).toMatchObject({ base: 4000, supplement: 400, total: 4400 })
     expect(data.tier_history.map((h) => h.paidTier)).toEqual([0, 1, 2])
   })
 
@@ -156,7 +157,7 @@ describe('GET /api/incentive-plans/[id] answer', () => {
     setup(admin(), twoMonthsAgo())
     const { data } = await (await get()).json()
     expect(data.paid_tier).toBeNull()
-    expect(data.pay).toEqual({ base: 4000, supplement: null, total: null })
+    expect(data.pay).toMatchObject({ base: 4000, supplement: null, total: null })
   })
 
   it('an unknown month two months back also leaves the paid tier and the pay unknown', async () => {
@@ -168,14 +169,14 @@ describe('GET /api/incentive-plans/[id] answer', () => {
     setup(admin(), { plans: [planRow({ starts_on: '2026-09-01' })] })
     const { data } = await (await get()).json()
     expect(data.paid_tier).toBeNull()
-    expect(data.pay).toEqual({ base: 4000, supplement: null, total: null })
+    expect(data.pay).toMatchObject({ base: 4000, supplement: null, total: null })
   })
 
-  it('a stored month result is used instead of a live read', async () => {
+  it('a locked month result is used instead of a live read', async () => {
     setup(admin(), {
       ...twoMonthsAgo(),
       results: [
-        { id: '00000000-0000-4000-8000-000000000501', plan_id: PLAN_1, month: '2026-10-01', status: 'provisional', tier: 1, figures: {} },
+        { id: '00000000-0000-4000-8000-000000000501', plan_id: PLAN_1, month: '2026-10-01', status: 'locked', tier: 1, figures: {} },
         { id: '00000000-0000-4000-8000-000000000502', plan_id: PLAN_1, month: '2026-11-01', status: 'locked', tier: 2, figures: {} },
       ],
     })
@@ -213,7 +214,7 @@ describe('GET /api/incentive-plans/[id] answer', () => {
     setup(admin())
     const { data } = await (await get()).json()
     expect(data.paid_tier).toBe(0) // the live tier sets NEXT month's pay
-    expect(data.pay).toEqual({ base: 4000, supplement: 0, total: 4000 })
+    expect(data.pay).toMatchObject({ base: 4000, supplement: 0, total: 4000 })
     expect(data.tier_history).toHaveLength(1)
   })
 
@@ -268,7 +269,7 @@ describe('GET /api/incentive-plans/[id] quarters, inputs, debt and base rise', (
     expect(data.quarters.map((q) => [q.key, q.closed])).toEqual([['2026-Q1', true], ['2026-Q2', true], ['2026-Q3', true], ['2026-Q4', false]])
     // churn: 250 * 1 + 250 * 0.5; attendance mean 60 at target: 500. Each closed quarter 875.
     expect(data.quarters.slice(0, 3).map((q) => q.quarter_total)).toEqual([875, 875, 875])
-    expect(data.bonus_so_far).toEqual({ amount: 656.25, quarters: 3 })
+    expect(data.bonus_so_far).toEqual({ amount: 656.25, quarters: 3, of: 4 })
     expect(data.quarter_total).toBeNull() // Q4's gate is not entered yet
     expect(data.quarters[3].profit_gate).toEqual({ passed: null })
     // The open quarter uses the measures already read: one read per closed quarter, one live.
@@ -288,7 +289,7 @@ describe('GET /api/incentive-plans/[id] quarters, inputs, debt and base rise', (
     expect(q3.unknown).toContain('measures')
     expect(q3.kpis.every((k) => k.earned === null)).toBe(true)
     expect(q3.quarter_total).toBeNull()
-    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 3 })
+    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 3, of: 4 })
   })
 
   it('gives an admin the figures as entered and the holder no profit figures', async () => {
@@ -363,6 +364,24 @@ describe('GET /api/incentive-plans/[id] quarters, inputs, debt and base rise', (
     expect(data.inputs_unreadable).toBe(false)
   })
 
+  it('a withdrawn base rise is not delivered, and a withdrawn milestone is not confirmed', async () => {
+    const tick = { accountant_confirmed: true, no_new_borrowing: true, cash_reserve_kept: true }
+    setup(admin(), withRiseAndDebt({
+      inputs: [
+        input('base_rise', 'plan', { delivered_on: '2026-11-10' }),
+        input('base_rise', 'plan', { withdrawn: true }),
+        input('debt_opening', 'plan', { amount: 1000 }),
+        input('debt_balance', '2026-11-30', { amount: 850 }),
+        input('debt_milestone', 'm1', tick),
+        input('debt_milestone', 'm1', { withdrawn: true }),
+      ],
+    }))
+    const { data } = await (await get()).json()
+    expect(data.base_rise).toBeNull()
+    expect(data.pay.base).toBe(4000)
+    expect(data.debt).toMatchObject({ reached: [1], confirmed: [], earned: 0 })
+  })
+
   it('no base rise entered: the terms\' base; no debt in the terms: debt is null', async () => {
     setup(admin(), yearPlan)
     const { data } = await (await get()).json()
@@ -393,7 +412,7 @@ describe('GET /api/incentive-plans/[id] for a plan with no open quarter', () => 
     const { data } = await (await get()).json()
     expect(data.quarters).toEqual([])
     expect(data.kpis.map((k) => k.key)).toEqual(['churn', 'attendance'])
-    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 0 })
+    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 0, of: 0 })
   })
 
   it('a plan that ended in an earlier quarter leads with its last quarter', async () => {
@@ -417,13 +436,13 @@ describe('GET /api/incentive-plans/[id] across the turn of the year', () => {
     const { data } = await (await get()).json()
     expect(data.year).toBe(2027)
     expect(data.quarters.map((q) => [q.key, q.closed])).toEqual([['2027-Q1', false]])
-    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 0 })
+    expect(data.bonus_so_far).toEqual({ amount: null, quarters: 0, of: 4 })
     expect(data.previous_year.year).toBe(2026)
     expect(data.previous_year.quarters.map((q) => [q.key, q.closed, q.quarter_total])).toEqual([
       ['2026-Q1', true, 875], ['2026-Q2', true, 875], ['2026-Q3', true, 875], ['2026-Q4', true, 875],
     ])
     expect(data.previous_year.year_bonus).toBe(875)
-    expect(data.previous_year.bonus_so_far).toEqual({ amount: 875, quarters: 4 })
+    expect(data.previous_year.bonus_so_far).toEqual({ amount: 875, quarters: 4, of: 4 })
   })
 
   it('a plan that ended in an earlier year shows its own year and no quarter after its last day', async () => {
@@ -433,11 +452,293 @@ describe('GET /api/incentive-plans/[id] across the turn of the year', () => {
     expect(data.year).toBe(2026)
     expect(data.quarters.map((q) => q.key)).toEqual(['2026-Q1', '2026-Q2', '2026-Q3'])
     expect(data.quarters.every((q) => q.closed)).toBe(true)
-    expect(data.year_bonus).toBeNull() // three quarters are not a year
+    // INCPLAN.3 — the plan's own quarters of 2026 are Q1 to Q3: its year bonus is their mean.
+    expect(data.year_bonus).toBe(875)
     expect(data.previous_year).toBeNull()
-    expect(data.bonus_so_far).toEqual({ amount: 656.25, quarters: 3 })
+    expect(data.bonus_so_far).toEqual({ amount: 875, quarters: 3, of: 3 })
     expect(data.kpis.find((k) => k.key === 'churn').earned).toBe(375) // Q3's, never 2027-Q1's
     expect(loadPlanMeasures.mock.calls.filter(([, , o]) => o?.quarter).map(([, , o]) => o.quarter).sort())
       .toEqual(['2026-Q1', '2026-Q2', '2026-Q3'])
+  })
+})
+
+describe('GET /api/incentive-plans/[id] locked months and quarters (INCPLAN.3)', () => {
+  const rowId = (n) => `00000000-0000-4000-8000-${String(1000 + n).padStart(12, '0')}`
+  const storedPay = { lines: [{ kind: 'base', label: 'Base', amount: 4000 }, { kind: 'tier', label: 'Tier 2 supplement', amount: 400 }], total: 4400 }
+  const lockedMonth = (month, tier, pay, n) => ({
+    id: rowId(n), plan_id: PLAN_1, month, status: 'locked', tier, figures: { tierReached: tier }, pay, locked_at: '2027-02-02T10:00:00Z',
+  })
+  const lockedQuarter = (quarter, total, n, figures = {}) => ({
+    id: rowId(100 + n), plan_id: PLAN_1, quarter, status: 'locked', total, locked_at: '2027-04-02T10:00:00Z',
+    figures: {
+      key: quarter, terms_from: '2026-01-01', quarter_total: total, profit_gate: { passed: true },
+      kpis: [{ key: 'churn', scope: 'per_studio_half', weight: 0.5, values: { [LOC_1]: 3, [LOC_2]: 5 }, level: { [LOC_1]: 'target', [LOC_2]: 'threshold' }, earned: 375, left_out: false }],
+      ...figures,
+    },
+  })
+  const gate = (period, n) => ({
+    id: rowId(200 + n), plan_id: PLAN_1, kind: 'profit_gate', location_id: null, period,
+    value: { minimum: 100, result: 200 }, reason: null, entered_by: ADMIN, entered_at: '2026-12-01T10:00:00Z',
+  })
+  const quarterReads = () => loadPlanMeasures.mock.calls.map(([, , o]) => o?.quarter).filter(Boolean).sort()
+
+  it('a locked January shows its stored tier and pay though the live month end reads otherwise', async () => {
+    vi.setSystemTime(new Date('2027-02-15T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-02-01' }))
+    const plans = [planRow({ starts_on: '2027-01-01' })]
+    const versions = [versionRow({ effective_from: '2027-01-01' })]
+    // Live: nobody qualifies at January's end, so January would read tier 0 and February pay the base.
+    setup(admin(), { plans, versions })
+    const live = (await (await get()).json()).data
+    expect(live.months.map((m) => [m.month, m.status, m.tier, m.pay?.total])).toEqual([
+      ['2027-01-01', 'provisional', 0, 4000], ['2027-02-01', 'provisional', 2, 4000],
+    ])
+    vi.clearAllMocks()
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-02-01' }))
+    memberCountsOn.mockResolvedValue({ ok: true, active: 0, behind: 0, qualifying: 0 })
+    setup(admin(), { plans, versions, results: [lockedMonth('2027-01-01', 2, storedPay, 1)] })
+    const { data } = await (await get()).json()
+    expect(data.months[0]).toEqual({ month: '2027-01-01', status: 'locked', tier: 2, paid_tier: null, pay: storedPay })
+    // February is paid the tier January locked at: base 4000 + tier 2's 400.
+    expect(data.months[1]).toMatchObject({ month: '2027-02-01', status: 'provisional', pay: { total: 4400 } })
+    expect(memberCountsOn).not.toHaveBeenCalled()
+  })
+
+  it('a reopened February reads its corrected entered count, not its stale stored tier; March is paid on it', async () => {
+    vi.setSystemTime(new Date('2027-03-15T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-03-01' }))
+    // The member record cannot give February's count, so the entered month figure stands in.
+    memberCountsOn.mockResolvedValue({ ok: false })
+    const figure = (n, loc, value) => ({
+      id: rowId(400 + n), plan_id: PLAN_1, kind: 'month_figure', location_id: loc, period: '2027-02',
+      value: { measure: 'qualifying', value }, reason: 'Recounted', entered_by: ADMIN, entered_at: '2027-03-05T10:00:00Z',
+    })
+    const reopenedFeb = { ...lockedMonth('2027-02-01', 0, storedPay, 2), status: 'provisional' }
+    setup(admin(), {
+      plans: [planRow({ starts_on: '2027-01-01' })],
+      versions: [versionRow({ effective_from: '2027-01-01' })],
+      results: [lockedMonth('2027-01-01', 0, storedPay, 1), reopenedFeb],
+      inputs: [figure(1, LOC_1, 160), figure(2, LOC_2, 130)],
+    })
+    const { data } = await (await get()).json()
+    expect(data.months.find((m) => m.month === '2027-02-01')).toMatchObject({ status: 'provisional', tier: 2 })
+    expect(data.paid_tier).toBe(2)
+    expect(data.pay.total).toBe(4400)
+  })
+
+  it('each month names the tier it is paid at: a locked one its stored paidTier, a provisional one the paid tier its pay used', async () => {
+    vi.setSystemTime(new Date('2027-03-15T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-03-01' }))
+    const jan = { ...lockedMonth('2027-01-01', 2, storedPay, 1), figures: { tierReached: 2, paidTier: 0 } }
+    setup(admin(), {
+      plans: [planRow({ starts_on: '2027-01-01' })],
+      versions: [versionRow({ effective_from: '2027-01-01' })],
+      results: [jan],
+    })
+    const { data } = await (await get()).json()
+    // January reached tier 2 and was paid at tier 0 (as its lock stored it); February is paid at
+    // tier 2 (January's end) though its own end reached tier 0; March keeps tier 2 (a drop is not
+    // paid at once) while its live figures reach tier 2. The paid tier always matches the pay.
+    expect(data.months.map((m) => [m.month, m.tier, m.paid_tier, m.pay?.total])).toEqual([
+      ['2027-01-01', 2, 0, 4400], ['2027-02-01', 0, 2, 4400], ['2027-03-01', 2, 2, 4400],
+    ])
+    expect(data.paid_tier).toBe(2)
+  })
+
+  it('in January, while last year is still shown, pay due lists last year\'s months too', async () => {
+    vi.setSystemTime(new Date('2027-01-10T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-01-01' }))
+    setup(admin(), { plans: [planRow({ starts_on: '2026-10-01' })], versions: [versionRow({ effective_from: '2026-10-01' })] })
+    const { data } = await (await get()).json()
+    expect(data.previous_year?.year).toBe(2026)
+    expect(data.months.map((m) => m.month)).toEqual(['2026-10-01', '2026-11-01', '2026-12-01', '2027-01-01'])
+  })
+
+  it('a provisional month whose figures could not be read has no pay, never 0', async () => {
+    vi.setSystemTime(new Date('2027-02-15T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-02-01' }))
+    setup(admin(), {
+      plans: [planRow({ starts_on: '2027-01-01' })],
+      versions: [versionRow({ effective_from: '2027-01-01', terms: { ...TERMS, base_rise: { amount: 500, condition: 'Made-up condition' } } })],
+      errors: { incentive_inputs: { select: { message: 'boom' } } },
+    })
+    const { data } = await (await get()).json()
+    expect(data.months.map((m) => m.pay)).toEqual([null, null])
+    expect(data.pay.total).toBeNull()
+  })
+
+  it('reads a locked Q1 from its row and never re-reads its measures', async () => {
+    setup(admin(), {
+      plans: [planRow()],
+      inputs: [gate('2026-Q2', 1), gate('2026-Q3', 2)],
+      quarterResults: [lockedQuarter('2026-Q1', 900, 1)],
+    })
+    const { data } = await (await get()).json()
+    expect(data.quarters.map((q) => [q.key, q.status, q.quarter_total])).toEqual([
+      ['2026-Q1', 'locked', 900], ['2026-Q2', 'provisional', 875], ['2026-Q3', 'provisional', 875], ['2026-Q4', 'provisional', null],
+    ])
+    expect(quarterReads()).toEqual(['2026-Q2', '2026-Q3'])
+    expect(data.bonus_so_far).toEqual({ amount: 662.5, quarters: 3, of: 4 })
+    expect(data.year_bonus_due).toBeNull()
+  })
+
+  it('a locked quarter gives nobody a figure it did not store as a pass or a level', async () => {
+    const extra = { profit_gate: { passed: true, minimum: 100, result: 200 }, events: [{ sales: 500, cost: 300 }] }
+    for (const user of [admin(), person()]) {
+      setup(user, { plans: [planRow()], quarterResults: [lockedQuarter('2026-Q1', 900, 1, extra)] })
+      const { data } = await (await get()).json()
+      expect(data.quarters[0].profit_gate).toEqual({ passed: true })
+      expect(JSON.stringify(data.quarters)).not.toMatch(/"minimum"|"result"|"sales"|"cost"/)
+    }
+  })
+
+  it('quarter results that cannot be read leave the closed quarters unknown, not re-scored, and still answer 200', async () => {
+    setup(admin(), { plans: [planRow()], inputs: [gate('2026-Q1', 1)], errors: { incentive_quarter_results: { select: { message: 'boom' } } } })
+    const res = await get()
+    expect(res.status).toBe(200)
+    const { data } = await res.json()
+    expect(data.quarter_results_unreadable).toBe(true)
+    expect(data.quarters.slice(0, 3).map((q) => [q.status, q.quarter_total])).toEqual([[null, null], [null, null], [null, null]])
+    expect(data.bonus_so_far.amount).toBeNull()
+    expect(quarterReads()).toEqual([])
+  })
+
+  it('in May, shows last year\'s four locked quarters and its bonus due until this year\'s Q1 is locked', async () => {
+    vi.setSystemTime(new Date('2027-05-10T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-05-01' }))
+    const lastYear = ['2026-Q1', '2026-Q2', '2026-Q3', '2026-Q4'].map((q, i) => lockedQuarter(q, 800, i + 1))
+    setup(person(), { plans: [planRow()], quarterResults: lastYear })
+    const { data } = await (await get()).json()
+    expect(data.year).toBe(2027)
+    expect(data.previous_year.year).toBe(2026)
+    expect(data.previous_year.quarters.map((q) => [q.key, q.status, q.quarter_total])).toEqual([
+      ['2026-Q1', 'locked', 800], ['2026-Q2', 'locked', 800], ['2026-Q3', 'locked', 800], ['2026-Q4', 'locked', 800],
+    ])
+    expect(data.year_bonus_due).toEqual({ year: 2026, amount: 800 })
+    expect(quarterReads().some((q) => q.startsWith('2026'))).toBe(false)
+    // Last year is still shown, so pay due lists its months too, then this year's so far.
+    expect(data.months.map((m) => m.month)).toEqual([
+      ...['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map((mm) => `2026-${mm}-01`),
+      '2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01', '2027-05-01',
+    ])
+
+    setup(person(), { plans: [planRow()], quarterResults: [...lastYear, lockedQuarter('2027-Q1', 700, 5)] })
+    const after = (await (await get()).json()).data
+    expect(after.previous_year).toBeNull()
+    expect(after.months.map((m) => m.month)).toEqual(['2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01', '2027-05-01'])
+    expect(after.quarters[0]).toMatchObject({ key: '2027-Q1', status: 'locked', quarter_total: 700 })
+  })
+
+  it('after March, last year comes from its stored rows only: an unlocked quarter is provisional, with no total and no read', async () => {
+    vi.setSystemTime(new Date('2027-05-10T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-05-01' }))
+    setup(admin(), { plans: [planRow()], quarterResults: [lockedQuarter('2026-Q1', 800, 1)] })
+    const { data } = await (await get()).json()
+    expect(data.previous_year.quarters.map((q) => [q.key, q.status, q.quarter_total])).toEqual([
+      ['2026-Q1', 'locked', 800], ['2026-Q2', 'provisional', null], ['2026-Q3', 'provisional', null], ['2026-Q4', 'provisional', null],
+    ])
+    expect(quarterReads().some((q) => q.startsWith('2026'))).toBe(false)
+    expect(data.year_bonus_due).toBeNull()
+  })
+
+  it('a holder viewing last year\'s unscored (stored-only) quarters gets no events and no profit figures', async () => {
+    vi.setSystemTime(new Date('2027-05-10T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-05-01' }))
+    const events = { key: 'events', weight: 0.2, scope: 'per_studio_half', direction: 'higher_better', threshold: 10, target: 20, stretch: 30 }
+    const terms = { ...TERMS, kpis: [{ ...TERMS.kpis[0], weight: 0.4 }, { ...TERMS.kpis[1], weight: 0.4 }, events] }
+    setup(person(), {
+      plans: [planRow()],
+      versions: [versionRow({ terms })],
+      quarterResults: [lockedQuarter('2026-Q1', 800, 1)],
+      inputs: [gate('2026-Q2', 1), gate('2026-Q3', 2), gate('2026-Q4', 3)],
+    })
+    const { data } = await (await get()).json()
+    const unscored = data.previous_year.quarters.filter((q) => q.status === 'provisional')
+    expect(unscored.map((q) => q.key)).toEqual(['2026-Q2', '2026-Q3', '2026-Q4'])
+    for (const q of data.previous_year.quarters) expect(q).not.toHaveProperty('events')
+    expect(JSON.stringify(data.previous_year)).not.toMatch(/"minimum"|"result"|"sales"|"cost"/)
+  })
+
+  it('after March, an unlocked quarter of last year keeps its terms\' KPIs (no values) for its forms, with no measures read', async () => {
+    vi.setSystemTime(new Date('2027-05-10T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-05-01' }))
+    const clean = { key: 'cleanliness', weight: 0.2, scope: 'combined', direction: 'higher_better', threshold: 70, target: 80, stretch: 90 }
+    const terms = { ...TERMS, kpis: [{ ...TERMS.kpis[0], weight: 0.4 }, { ...TERMS.kpis[1], weight: 0.4 }, clean] }
+    setup(admin(), { plans: [planRow()], versions: [versionRow({ terms })], quarterResults: ['2026-Q1', '2026-Q2', '2026-Q3'].map((q, i) => lockedQuarter(q, 800, i + 1)) })
+    const { data } = await (await get()).json()
+    const q4 = data.previous_year.quarters.find((q) => q.key === '2026-Q4')
+    expect(q4).toMatchObject({ status: 'provisional', quarter_total: null, terms_from: '2026-01-01' })
+    expect(q4.kpis.map((k) => [k.key, k.scope, k.values, k.level])).toEqual([
+      ['churn', 'per_studio_half', null, null], ['attendance', 'combined', null, null], ['cleanliness', 'combined', null, null],
+    ])
+    expect(quarterReads().some((q) => q.startsWith('2026'))).toBe(false)
+  })
+
+  it('a locked month\'s stored pay reaches the page field by field', async () => {
+    vi.setSystemTime(new Date('2027-02-15T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-02-01' }))
+    const odd = { lines: [{ kind: 'base', label: 'Base', amount: 4000, note: 'x' }], total: 4000, extra: 'x' }
+    setup(admin(), {
+      plans: [planRow({ starts_on: '2027-01-01' })],
+      versions: [versionRow({ effective_from: '2027-01-01' })],
+      results: [lockedMonth('2027-01-01', 0, odd, 1)],
+    })
+    const { data } = await (await get()).json()
+    expect(data.months[0].pay).toEqual({ lines: [{ kind: 'base', label: 'Base', amount: 4000 }], total: 4000 })
+  })
+
+  const debtTerms = (milestones) => ({ ...TERMS, debt: { per_milestone: 100, milestones } })
+  const milestone = (n, entered_at) => ({
+    id: rowId(300 + n), plan_id: PLAN_1, kind: 'debt_milestone', location_id: null, period: `m${n}`,
+    value: { accountant_confirmed: true, no_new_borrowing: true, cash_reserve_kept: true }, reason: null, entered_by: ADMIN, entered_at,
+  })
+
+  it('a milestone due this month is in the page\'s pay and this month\'s pay due, as one figure', async () => {
+    vi.setSystemTime(new Date('2027-02-15T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-02-01' }))
+    setup(admin(), {
+      plans: [planRow({ starts_on: '2027-01-01' })],
+      versions: [versionRow({ effective_from: '2027-01-01', terms: debtTerms(3) })],
+      inputs: [milestone(1, '2027-01-20T10:00:00Z')],
+    })
+    const { data } = await (await get()).json()
+    const feb = data.months.find((m) => m.month === '2027-02-01')
+    expect(feb.pay.lines.map((l) => l.kind)).toEqual(['base', 'tier', 'milestone'])
+    expect(feb.pay.total).toBe(4100)
+    expect(data.pay).toMatchObject({ base: 4000, supplement: 0, total: 4100, lines: feb.pay.lines })
+  })
+
+  it('pays a month\'s milestone on the terms in force at that month\'s end, not today\'s', async () => {
+    vi.setSystemTime(new Date('2027-03-15T10:00:00Z'))
+    loadPlanMeasures.mockResolvedValue(measures({ month: '2027-03-01' }))
+    setup(admin(), {
+      plans: [planRow({ starts_on: '2027-01-01' })],
+      versions: [
+        versionRow({ effective_from: '2027-01-01', terms: debtTerms(3) }),
+        versionRow({ id: '00000000-0000-4000-8000-000000000302', effective_from: '2027-03-01', terms: debtTerms(1) }),
+      ],
+      inputs: [milestone(2, '2027-01-20T10:00:00Z')],
+    })
+    const { data } = await (await get()).json()
+    const feb = data.months.find((m) => m.month === '2027-02-01')
+    expect(feb.pay.lines.some((l) => l.kind === 'milestone')).toBe(true)
+    expect(feb.pay.total).toBe(4100)
+  })
+
+  it('a closed quarter whose three months are locked takes its churn from them, not live', async () => {
+    const monthFigs = (cancellations) => ({
+      tierReached: 0,
+      figures: Object.fromEntries([LOC_1, LOC_2].map((loc) => [loc, {
+        churnPct: cancellations, cancellations, startActive: 100, arrearsPct: 0, behind: 0, active: 100, entered: [], notApplicable: [],
+      }])),
+    })
+    const results = ['2026-01-01', '2026-02-01', '2026-03-01'].map((month, i) => ({
+      ...lockedMonth(month, 0, storedPay, 10 + i), figures: monthFigs(1),
+    }))
+    setup(admin(), { plans: [planRow()], results, inputs: [gate('2026-Q1', 1)] })
+    const { data } = await (await get()).json()
+    const churn = data.quarters[0].kpis.find((k) => k.key === 'churn')
+    expect(churn.values).toEqual({ [LOC_1]: 1, [LOC_2]: 1 }) // live would be 3 and 5
+    expect(data.quarters[0].status).toBe('provisional')
   })
 })
