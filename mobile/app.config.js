@@ -37,6 +37,22 @@ const withUnionedBackgroundModes = (config) =>
     return cfg
   })
 
+// IOS27.2 — points the scene manifest at our own scene delegate, which is Expo's
+// plus one rule: never start a second copy of a running app
+// (mobile/modules/scene-start). expo-build-properties writes the manifest and
+// refuses one it did not write, so this is registered BEFORE it: mods run in
+// reverse, so this one runs after and only swaps the class name.
+const withRepsetSceneDelegate = (config) =>
+  withInfoPlist(config, (cfg) => {
+    const scenes = cfg.modResults.UIApplicationSceneManifest
+      ?.UISceneConfigurations?.UIWindowSceneSessionRoleApplication
+    if (scenes?.length !== 1) {
+      throw new Error('withRepsetSceneDelegate: expected the scene manifest from expo-build-properties')
+    }
+    scenes[0] = { ...scenes[0], UISceneDelegateClassName: 'RepsetSceneDelegate' }
+    return cfg
+  })
+
 export default ({ config }) => ({
   ...config,
   // REBRAND.2 (2026-07-27) — "CF Studio" → "Repset", the platform brand
@@ -128,7 +144,13 @@ export default ({ config }) => ({
   // the bump: `version` reaches 2.4.0 binaries over the OTA, so devices
   // report 2.4.1 before the store has it (staff-devices "outdated" nudge);
   // native_build, not app_version, tells who has the sound.
-  version: '2.4.1',
+  // 2.5.0 (IOS27.2) — the app adopts Apple's UIScene life cycle, so a binary
+  // built with Xcode 27 opens on iOS 27, and Expo moves from 57.0.8 to 57.0.34
+  // with its matching native packages (React Native 0.86.0 → 0.86.3). Native →
+  // new EAS Build and store release, NEVER an OTA; runtimeVersion moves to
+  // 2.5.0 in lockstep (see the runtimeVersion log below). The two-build rule
+  // applies: build AND submit both `production` and `production-legacy`.
+  version: '2.5.0',
   // We ship iOS + Android only. Without this, Expo defaults to
   // ['ios','android','web'] and `eas update` exports for web too —
   // which crashes the publish because react-native-web isn't installed.
@@ -316,6 +338,8 @@ export default ({ config }) => ({
     // has the final say on UIBackgroundModes (unions 'remote-notification'
     // back in for push; never touches 'location', which GEO-ATT needs).
     withUnionedBackgroundModes,
+    // IOS27.2 — must stay above expo-build-properties (see the function).
+    withRepsetSceneDelegate,
     // PHASE2 — direct HealthKit (Apple Health), ported from champ-app.
     // `background: true` adds the HealthKit entitlement + background-
     // delivery entitlement + the usage strings below. NATIVE module →
@@ -379,6 +403,15 @@ export default ({ config }) => ({
     [
       'expo-build-properties',
       {
+        // IOS27.2 — adopts Apple's UIScene life cycle. iOS 27 stops an app
+        // built with Xcode 27 at launch without it. Expo rewrites its own
+        // AppDelegate template and adds the scene manifest, so never patch
+        // AppDelegate by hand: the plugin refuses a template it does not
+        // recognise. Needs expo 57.0.23 or newer; SDK 58 does this by itself,
+        // and the line can go then. NATIVE → new EAS Build, not an OTA.
+        ios: {
+          enableSceneSupport: true,
+        },
         android: {
           enableProguardInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: true,
@@ -475,7 +508,13 @@ export default ({ config }) => ({
   // receive nothing, hotfixes included, until users install the 2.4.0
   // binary. Land this only when both binaries are built and ready to
   // submit, and keep the window short.
-  runtimeVersion: '2.4.0',
+  //
+  // 2.5.0 — IOS27.2 changes how iOS starts the app (UIScene) and moves the
+  // Expo and React Native native code. Same cost as 2.4.0 above: the moment
+  // this merges, installs on the 2.4.0 lane FREEZE (they do not crash) and
+  // receive nothing until users install the 2.5.0 binary. Merge only as part
+  // of that store release (mobile/docs/store-release-one-app.md §9).
+  runtimeVersion: '2.5.0',
   extra: {
     // Supabase URL + anon key are PUBLIC by design — the anon key is
     // protected by Row-Level Security on the database, not by secrecy
