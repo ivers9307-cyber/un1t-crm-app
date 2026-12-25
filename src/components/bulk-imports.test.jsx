@@ -127,14 +127,14 @@ describe('members from Glofox', () => {
 
   it('re-sync goes through the people already linked, with no filter; nobody linked means it cannot be chosen', async () => {
     await show(<GlofoxImportClient {...PROPS} />)
-    await press(button(/Re-sync linked CRM contacts \(12\)/))
+    await press(button(/Re-sync linked CRM contacts: 12/))
     expect(document.querySelector('input[type=date]')).toBeNull()
     answer = () => reply(PAGE)
     await press(button('Preview batch'))
     expect(bodies()).toEqual([sent({ mode: 'crm_resync' })])
     cleanup()
     await show(<GlofoxImportClient {...PROPS} crmContactsLinked={0} />)
-    expect(button(/Re-sync linked CRM contacts \(0\)/).disabled).toBe(true)
+    expect(button(/Re-sync linked CRM contacts: 0/).disabled).toBe(true)
   })
 
   it('shows the last runs with what each did', async () => {
