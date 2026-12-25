@@ -133,7 +133,7 @@ export default async function BookingTypeDetailPage(props) {
                 label="Awaiting outcome"
                 value={outcomes.awaiting}
                 hint={outcomes.awaiting > 0 && outcomeTabHere
-                  ? <Link href="/bookings?filter=needs_outcome" className={TEXT_LINK}>Record outcomes</Link>
+                  ? <Link href="/bookings?filter=needs_outcome" className={`relative max-md:after:absolute max-md:after:-inset-x-2 max-md:after:-inset-y-3.5 max-md:after:content-[''] ${TEXT_LINK}`}>Record outcomes</Link>
                   : undefined}
               />
             </div>

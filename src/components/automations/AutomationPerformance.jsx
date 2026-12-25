@@ -312,7 +312,7 @@ function RunRow({ run: r, canManage, resuming, exiting, onResume, onExit }) {
     <li className="grid items-center gap-x-6 gap-y-2 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_200px]">
       <div className="min-w-0">
         {r.contact_id
-          ? <Link href={`/contacts/${r.contact_id}`} className="break-words text-[15px] font-semibold text-un1t-text underline-offset-4 hover:underline">{r.contact_name}</Link>
+          ? <Link href={`/contacts/${r.contact_id}`} className="relative max-md:after:absolute max-md:after:-inset-x-2 max-md:after:-inset-y-3 max-md:after:content-[''] break-words text-[15px] font-semibold text-un1t-text underline-offset-4 hover:underline">{r.contact_name}</Link>
           : <p className="break-words text-[15px] font-semibold text-un1t-text">{r.contact_name}</p>}
         <p className="text-sm text-un1t-subtle">{sourceLabel(r.source_type)} · enrolled {fmtWhen(r.enrolled_at)}</p>
       </div>

@@ -48,7 +48,7 @@ function BriefItem({ item, nested = false }) {
   const alerts = Array.isArray(item.alerts) ? item.alerts : []
   const chips = tags.length + alerts.length
   const name = CONTACT_ID.test(item.contact_id || '')
-    ? <a href={`/contacts/${item.contact_id}`} className="underline decoration-un1t-border underline-offset-2 hover:decoration-un1t-text">{item.title}</a>
+    ? <a href={`/contacts/${item.contact_id}`} className="relative max-md:after:absolute max-md:after:-inset-x-2 max-md:after:-inset-y-3 max-md:after:content-[''] underline decoration-un1t-border underline-offset-2 hover:decoration-un1t-text">{item.title}</a>
     : item.title
   const Heading = nested ? 'h4' : 'h3'
   return (
