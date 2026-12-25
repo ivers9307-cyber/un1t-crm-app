@@ -175,11 +175,6 @@ export default ({ config }) => ({
   // the merged one-app binary.
   scheme: ['repset', 'cfstudio', 'un1tapp'],
   userInterfaceStyle: 'automatic',
-  splash: {
-    image: './assets/splash.png',
-    resizeMode: 'contain',
-    backgroundColor: '#131316',
-  },
   assetBundlePatterns: ['**/*'],
   ios: {
     // STUDIO-IPAD.1 — universal binary. Flipped to true so the same
@@ -388,7 +383,26 @@ export default ({ config }) => ({
     // SDK 57 — these packages now ship config plugins that must be registered
     // explicitly. `expo install --fix` flagged them but can't auto-edit a
     // dynamic app.config.js, so they're declared here by hand.
-    'expo-splash-screen',
+    //
+    // IOS27.3 — the opening screen. The settings go HERE: the plugin does
+    // nothing without options, and SDK 57 does not read a top-level `splash`
+    // key, so the app opened on Expo's plain white template. imageWidth is in
+    // points; splash.png is square, with the logo where it sits on a full
+    // screen. Android 12+ shows only a 192dp circle, so it gets the tally mark
+    // alone. NATIVE → new EAS Build, not an OTA.
+    [
+      'expo-splash-screen',
+      {
+        backgroundColor: '#131316',
+        image: './assets/splash.png',
+        imageWidth: 311,
+        android: {
+          backgroundColor: '#131316',
+          image: './assets/adaptive-icon.png',
+          imageWidth: 200,
+        },
+      },
+    ],
     'expo-status-bar',
     'expo-web-browser',
     // ANDROID-R8 — Play Console flagged release 7 (2.1.0) as unoptimised:

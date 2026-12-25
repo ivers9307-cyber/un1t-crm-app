@@ -613,10 +613,14 @@ built with.
    - With the app fully closed, tap a push notification. It must open the right
      screen. Repeat with the app in the background.
    - Record a workout with Apple Health connected and the app closed. It must sync.
+   - Close the app fully and open it, on iPhone and on Android. It must go from
+     the near-black Repset screen straight to the first screen, with no white
+     flash (IOS27.3).
    - Open the app, use other apps for a while, and return. It must be where you
      left it.
    - Sign in, Face ID lock, camera scan, add a receipt photo, attach a file.
-   - On Android: sign in, a push, the QR scanner.
+   - On Android: the opening screen above (it was never run before this
+     release), sign in, a push, the QR scanner.
 5. Send both iPhone versions for review, and promote Android to Production.
 6. When both are approved and released, **merge the pull request**. Check that
    the EAS Update run it starts is green: it publishes to the 2.5.0 lane.
