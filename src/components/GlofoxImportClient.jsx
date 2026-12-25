@@ -212,7 +212,7 @@ export default function GlofoxImportClient({
             on={mode === 'crm_resync'}
             disabled={isBusy || !crmContactsLinked}
             onClick={() => { if (!isBusy) { setMode('crm_resync'); reset() } }}
-            title={`Re-sync linked CRM contacts (${crmContactsLinked ?? 'not known'})`}
+            title={`Re-sync linked CRM contacts: ${crmContactsLinked ?? 'not known'}`}
           >
             Iterate every CRM contact with a glofox_member_id and re-fetch their live Glofox state. Use this to validate sync changes immediately without waiting for the cron.
             {crmContactsLinked === 0 && ' No CRM contacts are linked to Glofox yet: pull some first.'}
