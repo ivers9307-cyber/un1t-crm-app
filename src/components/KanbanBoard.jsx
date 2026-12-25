@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { buttonClasses } from '@/components/ui/styles'
 import DealCard from './DealCard'
 import ContactDrawer from './contact/ContactDrawer'
 import { adoptServerPage } from '@/lib/pipeline-board-columns'
@@ -237,11 +238,11 @@ export default function KanbanBoard({ initialStages, initialDeals, stageCounts =
   return (
     <>
       {moveError && (
-        <div role="status" className="mb-3 text-xs px-2.5 py-1.5 rounded-md bg-red-500/10 text-red-700">
+        <div role="status" className="mb-3 rounded-lg bg-tone-rose px-3 py-2 text-sm font-medium text-tone-rose-ink">
           {moveError}
         </div>
       )}
-      <div className="flex gap-4 overflow-x-auto pb-4 min-h-[calc(100vh-8rem)]">
+      <div className="flex min-h-[calc(100vh-14rem)] gap-3 overflow-x-auto pb-4">
         {initialStages.map((stage) => {
           const loaded = sortColumn(columnDeals[stage.id] || [])
           const total = stageCounts[stage.id] ?? loaded.length
@@ -269,15 +270,18 @@ export default function KanbanBoard({ initialStages, initialDeals, stageCounts =
             <div
               key={stage.id}
               {...dropProps}
-              className={`shrink-0 w-64 bg-un1t-surface rounded-lg border transition-colors ${
-                isDropTarget ? 'border-un1t-accent ring-2 ring-un1t-accent' : 'border-un1t-border'
+              className={`w-72 max-w-[85vw] shrink-0 rounded-2xl bg-un1t-surface p-2.5 transition-shadow ${
+                isDropTarget ? 'ring-2 ring-inset ring-un1t-accent' : ''
               }`}
             >
               {/* Stage Header — badge is the server-side total, not the loaded count. */}
-              <div className="flex items-center gap-2 p-3 border-b border-un1t-border">
-                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
-                <h3 className="text-xs font-semibold uppercase tracking-wider truncate">{stage.name}</h3>
-                <span className="ml-auto text-xs text-un1t-subtle bg-un1t-border px-1.5 rounded">
+              <div
+                className="mb-2.5 flex items-center gap-2 rounded-[10px] px-3 py-2"
+                style={{ background: `color-mix(in srgb, ${color} 14%, transparent)` }}
+              >
+                <div className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                <h2 className="min-w-0 truncate text-sm font-semibold text-un1t-text" title={stage.name}>{stage.name}</h2>
+                <span className="ml-auto text-sm font-semibold tabular-nums text-un1t-text">
                   {total}
                 </span>
               </div>
@@ -286,7 +290,7 @@ export default function KanbanBoard({ initialStages, initialDeals, stageCounts =
                   the next page from /api/pipeline/deals and appends it. On a manual
                   board each card sits in a draggable host, which is where the React
                   key lives (it moved off DealCard with the wrapper). */}
-              <div className="p-2 space-y-0 min-h-[100px]">
+              <div className="min-h-[100px]">
                 {loaded.map((deal) => (
                   <div
                     key={deal.id}
@@ -305,12 +309,15 @@ export default function KanbanBoard({ initialStages, initialDeals, stageCounts =
                     <DealCard deal={deal} locationId={locationId} timezone={timezone} stageName={stage.name} stageSlug={stage.slug} onOpenContact={openContact} manual={manual} canTask={canTask} />
                   </div>
                 ))}
+                {loaded.length === 0 && !hasMore && (
+                  <p className="px-2 py-3 text-sm text-un1t-subtle">No one here.</p>
+                )}
                 {hasMore && (
                   <button
                     type="button"
                     onClick={() => loadMore(stage.id)}
                     disabled={columnLoading[stage.id]}
-                    className="w-full mt-1 py-1.5 text-[11px] text-un1t-subtle hover:text-un1t-text border border-dashed border-un1t-border rounded-md hover:border-un1t-subtle transition-colors disabled:opacity-50"
+                    className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'w-full' })}
                   >
                     {columnLoading[stage.id] ? 'Loading…' : `Load more (${loaded.length} of ${total})`}
                   </button>

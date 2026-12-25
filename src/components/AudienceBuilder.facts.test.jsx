@@ -103,7 +103,7 @@ describe('AudienceBuilder — the fact fields', () => {
     const { container } = renderRow({ field: 'contact_list', op: 'neq', value: '' }, onChange)
     const select = await screen.findByLabelText('Saved list')
     await waitFor(() => expect(select.querySelectorAll('option').length).toBe(2))
-    expect(Array.from(select.querySelectorAll('option')).map(o => o.textContent)).toEqual(['— pick a list —', 'Sale buyers (12)'])
+    expect(Array.from(select.querySelectorAll('option')).map(o => o.textContent)).toEqual(['Pick a list', 'Sale buyers (12)'])
     fireEvent.change(select, { target: { value: 'l-1' } })
     expect(onChange.mock.calls.at(-1)[0].filters[0]).toMatchObject({ field: 'contact_list', value: 'l-1' })
     expect(container.textContent).toContain('Save as list')

@@ -13,8 +13,9 @@
 
 import { useState, useMemo } from 'react'
 import Link from 'next/link'
-import { ChevronRight, Mail, X, GitMerge, Trash2, Tag, Download } from 'lucide-react'
+import { ChevronRight, Mail, X, GitMerge, Trash2, Tag as TagIcon, Download } from 'lucide-react'
 import dynamic from 'next/dynamic'
+import { Button, EmptyState, Table, Tag } from '@/components/ui'
 import { useStudioStages } from '@/lib/use-studio-stages'
 
 // PERF.3 — three modal components that only render when the operator
@@ -28,41 +29,45 @@ const ContactBulkDeleteModal = dynamic(() => import('./ContactBulkDeleteModal'),
 // CONTACTTAGS.1 — bulk Add tag / Remove tag (POST /api/contacts/bulk-tags).
 const ContactBulkTagModal = dynamic(() => import('./ContactBulkTagModal'), { ssr: false })
 
-// Badge palette keyed by the stage slug (FUNNEL.1 taxonomy). The chip reads
+// Tag tone keyed by the stage slug (FUNNEL.1 taxonomy). The tag reads
 // studio_stage_slug: the stage AT this studio (ORGCONTACTS.4, decision 3).
-// Unmapped slugs fall back to the neutral grey badge.
+// apricot: someone to follow up. plum: on a trial. mint: joined or bought.
+// neutral: everything else, unmapped slugs included.
 export const statusBadge = {
-  new_lead:     'bg-blue-500/20 text-blue-700',
-  rebook:       'bg-indigo-500/20 text-indigo-700',
-  first_class:  'bg-green-500/20 text-green-700',
-  second_class: 'bg-teal-500/20 text-teal-700',
-  trial_done:   'bg-amber-500/20 text-amber-700',
-  converted:    'bg-emerald-500/20 text-emerald-700',
-  member:       'bg-slate-500/20 text-slate-700',
-  pack_member:  'bg-cyan-500/20 text-cyan-700',
-  classpass:    'bg-purple-500/20 text-purple-700',
-  gympass:      'bg-orange-500/20 text-orange-700',
-  cold_lead:    'bg-zinc-500/20 text-zinc-700',
-  dormant:      'bg-gray-500/20 text-gray-700',
+  new_lead:     'apricot',
+  rebook:       'apricot',
+  first_class:  'plum',
+  second_class: 'plum',
+  trial_done:   'apricot',
+  converted:    'mint',
+  member:       'mint',
+  pack_member:  'mint',
+  classpass:    'neutral',
+  gympass:      'neutral',
+  cold_lead:    'neutral',
+  dormant:      'neutral',
   // PIPE3 — the €39 Trial and Programmes boards (Stillorgan).
-  paid_trial_new_lead:    'bg-blue-500/20 text-blue-700',
-  paid_trial_first_class: 'bg-green-500/20 text-green-700',
-  paid_trial_day_7:       'bg-violet-500/20 text-violet-700',
-  paid_trial_done:        'bg-amber-500/20 text-amber-700',
-  paid_trial_converted:   'bg-emerald-500/20 text-emerald-700',
-  programme_lead:         'bg-blue-500/20 text-blue-700',
-  programme_first_class:  'bg-green-500/20 text-green-700',
-  programme_converted:    'bg-emerald-500/20 text-emerald-700',
+  paid_trial_new_lead:    'apricot',
+  paid_trial_first_class: 'plum',
+  paid_trial_day_7:       'plum',
+  paid_trial_done:        'apricot',
+  paid_trial_converted:   'mint',
+  programme_lead:         'apricot',
+  programme_first_class:  'plum',
+  programme_converted:    'mint',
 }
 
-// PIPEBUILD.2d — known slugs keep today's chip; an unknown slug with a loaded
-// studio stage shows that stage's name in a neutral chip.
-const UNKNOWN_STAGE_CHIP = 'bg-slate-500/10 text-slate-700'
-function stageChip(slug, bySlug) {
-  if (statusBadge[slug]) return { cls: statusBadge[slug], text: formatStage(slug) }
+// PIPEBUILD.2d — known slugs keep their own words; an unknown slug with a
+// loaded studio stage shows that stage's name.
+function stageText(slug, bySlug) {
+  if (statusBadge[slug]) return formatStage(slug)
   const st = slug ? bySlug?.get(slug) : null
-  if (st) return { cls: UNKNOWN_STAGE_CHIP, text: st.name }
-  return { cls: 'bg-un1t-border text-un1t-subtle', text: formatStage(slug) }
+  return st ? st.name : formatStage(slug)
+}
+// inline-block, because ::first-letter does nothing on a flex box.
+function StageTag({ slug, bySlug }) {
+  if (!slug) return <span className="text-un1t-subtle">—</span>
+  return <Tag tone={statusBadge[slug]} className="!inline-block first-letter:uppercase">{stageText(slug, bySlug)}</Tag>
 }
 
 function formatStage(slug) {
@@ -77,16 +82,11 @@ function formatStage(slug) {
 function CrossoverMarker({ ctx }) {
   if (!ctx) return null
   return (
-    <span className="inline-flex flex-wrap items-center gap-1 align-middle ml-2">
-      <span
-        className="text-[10px] px-1.5 py-0.5 rounded-full bg-purple-500/15 text-purple-700"
-        title={`Primary studio: ${ctx.homeStudio}. Shown here because they have a relationship with this studio.`}
-      >
+    <span className="ml-2 inline-flex flex-wrap items-center gap-1 align-middle">
+      <Tag tone="plum" title={`Primary studio: ${ctx.homeStudio}. Shown here because they have a relationship with this studio.`}>
         {ctx.homeStudio}
-      </span>
-      {(ctx.tags || []).slice(0, 6).map((t) => (
-        <span key={t} className="text-[10px] px-1.5 py-0.5 rounded bg-un1t-border text-un1t-subtle">{t}</span>
-      ))}
+      </Tag>
+      {(ctx.tags || []).slice(0, 6).map((t) => <Tag key={t}>{t}</Tag>)}
     </span>
   )
 }
@@ -100,15 +100,11 @@ function CrossoverMarker({ ctx }) {
 function ListFlagMarker({ flags }) {
   if (!Array.isArray(flags) || flags.length === 0) return null
   return (
-    <span className="inline-flex flex-wrap items-center gap-1 align-middle ml-2">
+    <span className="ml-2 inline-flex flex-wrap items-center gap-1 align-middle">
       {flags.map((f) => (
-        <span
+        <Tag
           key={f.id}
-          className={`text-[10px] px-1.5 py-0.5 rounded-full ${
-            f.emailMarketing
-              ? 'bg-emerald-500/15 text-emerald-700'
-              : 'bg-zinc-500/15 text-zinc-700'
-          }`}
+          tone={f.emailMarketing ? 'mint' : 'neutral'}
           title={
             f.emailMarketing
               ? `Also on the ${f.name} list`
@@ -116,7 +112,7 @@ function ListFlagMarker({ flags }) {
           }
         >
           {f.name}
-        </span>
+        </Tag>
       ))}
     </span>
   )
@@ -129,12 +125,12 @@ function LinkedMarker({ contact }) {
   if (!contact?.person_group_id) return null
   const n = contact.linked_count
   return (
-    <span
-      className="inline-flex items-center align-middle ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-700"
+    <Tag
+      className="ml-2 align-middle"
       title="This profile folds in linked accounts — open it to see all the emails, numbers and Glofox records"
     >
       {n > 0 ? `Linked +${n}` : 'Linked'}
-    </span>
+    </Tag>
   )
 }
 
@@ -204,82 +200,103 @@ export default function ContactsTable({ contacts, locationId, crossoverContext =
   const selectedCount = selectedIds.size
   const selectedIdsArray = useMemo(() => Array.from(selectedIds), [selectedIds])
 
+  const columns = [
+    {
+      key: 'select',
+      className: 'w-10',
+      header: (
+        <input
+          type="checkbox"
+          checked={allSelected}
+          ref={el => { if (el) el.indeterminate = someSelected }}
+          onChange={toggleAll}
+          className="h-4 w-4 cursor-pointer align-middle accent-un1t-accent"
+          aria-label={allSelected ? 'Clear selection' : 'Select all'}
+        />
+      ),
+      render: c => (
+        <input
+          type="checkbox"
+          checked={selectedIds.has(c.id)}
+          onChange={() => toggle(c.id)}
+          className="h-4 w-4 cursor-pointer align-middle accent-un1t-accent"
+          aria-label={`Select ${c.name}`}
+        />
+      ),
+    },
+    {
+      key: 'name',
+      header: 'Name',
+      render: c => (
+        <>
+          <Link href={`/contacts/${c.id}`} className="font-semibold hover:underline">{c.name}</Link>
+          <CrossoverMarker ctx={crossoverContext[c.id]} />
+          <ListFlagMarker flags={listFlags[c.id]} />
+          <LinkedMarker contact={c} />
+        </>
+      ),
+    },
+    { key: 'email', header: 'Email', accessor: 'email', className: '!text-un1t-subtle' },
+    { key: 'phone', header: 'Phone', accessor: 'phone', className: 'whitespace-nowrap !text-un1t-subtle' },
+    { key: 'source', header: 'Source', render: c => c.lead_source || '—', className: '!text-un1t-subtle' },
+    { key: 'status', header: 'Status', render: c => <StageTag slug={c.studio_stage_slug} bySlug={stageBySlug} /> },
+    { key: 'credits', header: 'Credits', align: 'right', render: c => c.trial_credits_remaining ?? '—', className: '!text-un1t-subtle' },
+    {
+      key: 'open',
+      header: <span className="sr-only">Open</span>,
+      className: 'w-8',
+      render: c => (
+        <Link href={`/contacts/${c.id}`} aria-label={`Open ${c.name}`}>
+          <ChevronRight size={16} className="text-un1t-muted" aria-hidden="true" />
+        </Link>
+      ),
+    },
+  ]
+  const empty = (
+    <EmptyState padding="md" title="No contacts found." description="Try another search, or take a filter off." />
+  )
+
   return (
     <>
       {/* Sticky action bar — only renders when ≥1 row is selected. */}
       {selectedCount > 0 && (
-        <div className="sticky top-0 z-10 mb-3 -mx-6 px-6 py-2 bg-un1t-surface border-y border-un1t-border flex items-center gap-3">
-          <button onClick={clearSelection} className="text-un1t-subtle hover:text-un1t-text" title="Clear selection">
-            <X size={14} />
-          </button>
-          <span className="text-sm text-un1t-text">
-            {selectedCount} selected
-          </span>
-          <div className="flex-1" />
-          <button
-            onClick={() => setPickerOpen(true)}
-            className="text-xs px-3 py-1.5 rounded-md bg-un1t-text text-un1t-bg font-semibold hover:bg-un1t-accent flex items-center gap-1.5"
-          >
-            <Mail size={12} /> Add to sequence
-          </button>
+        <div className="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-un1t-border bg-un1t-bg px-3 py-2 shadow-sm">
+          <Button variant="ghost" size="icon" icon={X} onClick={clearSelection} title="Clear selection" aria-label="Clear selection" />
+          <span className="mr-auto text-sm font-semibold text-un1t-text">{selectedCount} selected</span>
+          <Button size="sm" icon={Mail} onClick={() => setPickerOpen(true)}>Add to sequence</Button>
           {/* CONTACTTAGS.1 — bulk tag: canBulkTagAt (MANAGER_ROLES + Contacts
               at the active studio), the route's own gate. */}
           {canTag && (
             <>
-              <button
-                type="button"
-                onClick={() => setTagAction('add')}
-                className="text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-muted flex items-center gap-1.5"
-                title="Add one tag to the selected contacts"
-              >
-                <Tag size={12} /> Add tag
-              </button>
-              <button
-                type="button"
-                onClick={() => setTagAction('remove')}
-                className="text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-muted flex items-center gap-1.5"
-                title="Remove one tag from the selected contacts"
-              >
-                <Tag size={12} /> Remove tag
-              </button>
+              <Button variant="secondary" size="sm" icon={TagIcon} onClick={() => setTagAction('add')} title="Add one tag to the selected contacts">Add tag</Button>
+              <Button variant="secondary" size="sm" icon={TagIcon} onClick={() => setTagAction('remove')} title="Remove one tag from the selected contacts">Remove tag</Button>
             </>
           )}
           {canExport && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={Download}
               onClick={exportSelected}
-              disabled={exporting}
-              className="text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-muted flex items-center gap-1.5 disabled:opacity-50"
+              loading={exporting}
               title="Download the selected contacts as a CSV. Each export is recorded in the audit log."
             >
-              <Download size={12} /> {exporting ? 'Exporting…' : 'Export'}
-            </button>
+              {exporting ? 'Exporting…' : 'Export'}
+            </Button>
           )}
-          {exportError && <span role="alert" className="text-xs text-red-700">{exportError}</span>}
           {/* Merge — owner-only. Visible only when exactly 2 rows
               are selected (the merge API takes survivor + loser). */}
           {canMerge && selectedCount === 2 && (
-            <button
-              onClick={() => setMergeOpen(true)}
-              className="text-xs px-3 py-1.5 rounded-md border border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-muted flex items-center gap-1.5"
-              title="Merge two contacts into one"
-            >
-              <GitMerge size={12} /> Merge
-            </button>
+            <Button variant="secondary" size="sm" icon={GitMerge} onClick={() => setMergeOpen(true)} title="Merge two contacts into one">Merge</Button>
           )}
           {/* Bulk delete — head_coach+ (= MANAGER_ROLES). Same
               cascade rules as the per-contact delete; whatsapp
               history blocks come back as per-row "blocked" entries
               in the response, NOT a hard fail of the whole batch. */}
           {canDelete && (
-            <button
-              onClick={() => setBulkDeleteOpen(true)}
-              className="text-xs px-3 py-1.5 rounded-md border border-red-500/40 text-red-700 hover:bg-red-500/10 flex items-center gap-1.5"
-              title="Delete selected contacts"
-            >
-              <Trash2 size={12} /> Delete
-            </button>
+            <Button variant="danger" size="sm" icon={Trash2} onClick={() => setBulkDeleteOpen(true)} title="Delete selected contacts">Delete</Button>
           )}
+          {exportError && <span role="alert" className="w-full text-sm font-medium text-un1t-danger">{exportError}</span>}
         </div>
       )}
 
@@ -307,154 +324,56 @@ export default function ContactsTable({ contacts, locationId, crossoverContext =
         />
       )}
 
-      {/* Desktop / tablet: original wide table. Hidden below md so
-          phones don't horizontal-scroll a 7-column grid. */}
-      <div className="hidden md:block bg-un1t-surface border border-un1t-border rounded-lg overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-un1t-border text-un1t-subtle text-xs uppercase tracking-wider">
-              <th className="w-10 p-3">
-                <input
-                  type="checkbox"
-                  checked={allSelected}
-                  ref={el => { if (el) el.indeterminate = someSelected }}
-                  onChange={toggleAll}
-                  className="cursor-pointer"
-                  aria-label={allSelected ? 'Clear selection' : 'Select all'}
-                />
-              </th>
-              <th className="text-left p-3">Name</th>
-              <th className="text-left p-3">Email</th>
-              <th className="text-left p-3">Phone</th>
-              <th className="text-left p-3">Source</th>
-              <th className="text-left p-3">Status</th>
-              <th className="text-left p-3">Credits</th>
-              <th className="w-8"></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-un1t-border">
+      {/* Desktop / tablet. Hidden below md so phones don't
+          horizontal-scroll an 8-column grid. */}
+      <Table className="hidden overflow-x-auto md:block" columns={columns} rows={contacts} empty={empty} />
+
+      {/* Phone: the same data as a thin-line list, with the checkbox
+          before the name and a generous tap target on both. */}
+      <div className="md:hidden">
+        {contacts.length === 0 ? empty : (
+          <ul className="divide-y divide-un1t-border border-y border-un1t-border">
             {contacts.map(c => {
               const isSelected = selectedIds.has(c.id)
               return (
-                <tr
-                  key={c.id}
-                  className={`transition-colors ${isSelected ? 'bg-un1t-border/30' : 'hover:bg-un1t-border/20'}`}
-                >
-                  <td className="p-3">
+                <li key={c.id} className={`flex items-stretch ${isSelected ? 'bg-un1t-selected' : ''}`}>
+                  <label className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center">
                     <input
                       type="checkbox"
                       checked={isSelected}
                       onChange={() => toggle(c.id)}
-                      className="cursor-pointer"
-                      aria-label={`Select ${c.name}`}
-                    />
-                  </td>
-                  <td className="p-3">
-                    <Link href={`/contacts/${c.id}`} className="font-medium hover:underline">{c.name}</Link>
-                    <CrossoverMarker ctx={crossoverContext[c.id]} />
-                    <ListFlagMarker flags={listFlags[c.id]} />
-                    <LinkedMarker contact={c} />
-                  </td>
-                  <td className="p-3 text-un1t-subtle">{c.email}</td>
-                  <td className="p-3 text-un1t-subtle">{c.phone}</td>
-                  <td className="p-3">
-                    <span className="text-xs px-1.5 py-0.5 bg-un1t-border rounded">{c.lead_source || '—'}</span>
-                  </td>
-                  <td className="p-3">
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${stageChip(c.studio_stage_slug, stageBySlug).cls}`}>
-                      {stageChip(c.studio_stage_slug, stageBySlug).text}
-                    </span>
-                  </td>
-                  <td className="p-3 text-un1t-subtle">{c.trial_credits_remaining ?? '—'}</td>
-                  <td className="p-3">
-                    <Link href={`/contacts/${c.id}`}>
-                      <ChevronRight size={16} className="text-un1t-muted" />
-                    </Link>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-        {contacts.length === 0 && (
-          <p className="text-center text-un1t-subtle text-sm py-12">No contacts found.</p>
-        )}
-      </div>
-
-      {/* Mobile: card list. Same data, vertically stacked with the
-          checkbox and chevron flanking each card. md:hidden so it
-          disappears once the table fits horizontally. */}
-      <div className="md:hidden space-y-2">
-        {contacts.length === 0 ? (
-          <div className="bg-un1t-surface border border-un1t-border rounded-lg p-8 text-center">
-            <p className="text-sm text-un1t-subtle">No contacts found.</p>
-          </div>
-        ) : (
-          contacts.map(c => {
-            const isSelected = selectedIds.has(c.id)
-            return (
-              <div
-                key={c.id}
-                className={`bg-un1t-surface border rounded-lg overflow-hidden transition-colors ${
-                  isSelected ? 'border-un1t-muted bg-un1t-border/30' : 'border-un1t-border'
-                }`}
-              >
-                <div className="flex items-stretch">
-                  {/* Checkbox column — generous tap target so bulk
-                      selection on a phone doesn't fight you. */}
-                  <label className="flex items-center px-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => toggle(c.id)}
-                      className="cursor-pointer w-4 h-4"
+                      className="h-5 w-5 cursor-pointer accent-un1t-accent"
                       aria-label={`Select ${c.name}`}
                     />
                   </label>
-                  {/* Body — link wraps everything except the checkbox
-                      so tapping the card navigates to detail. */}
-                  <Link
-                    href={`/contacts/${c.id}`}
-                    className="flex-1 flex items-center gap-2 py-3 pr-3 min-w-0"
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-medium text-un1t-text truncate">
-                          {c.name}
-                        </span>
-                        <span className={`text-[10px] px-1.5 py-0.5 rounded-full uppercase tracking-wider ${
-                          stageChip(c.studio_stage_slug, stageBySlug).cls
-                        }`}>
-                          {stageChip(c.studio_stage_slug, stageBySlug).text}
-                        </span>
+                  <Link href={`/contacts/${c.id}`} className="flex min-w-0 flex-1 items-center gap-2 py-3 pl-1">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="max-w-full truncate font-semibold text-un1t-text">{c.name}</span>
+                        <StageTag slug={c.studio_stage_slug} bySlug={stageBySlug} />
                         <CrossoverMarker ctx={crossoverContext[c.id]} />
                         <ListFlagMarker flags={listFlags[c.id]} />
                         <LinkedMarker contact={c} />
                       </div>
                       {(c.email || c.phone) && (
-                        <div className="text-xs text-un1t-subtle truncate mt-0.5">
+                        <div className="mt-0.5 truncate text-sm text-un1t-subtle">
                           {c.email}
                           {c.email && c.phone ? ' · ' : ''}
                           {c.phone}
                         </div>
                       )}
-                      <div className="flex items-center gap-2 mt-1 text-[11px] text-un1t-muted">
-                        {c.lead_source && (
-                          <span className="px-1.5 py-0.5 bg-un1t-border rounded">
-                            {c.lead_source}
-                          </span>
-                        )}
-                        {c.trial_credits_remaining != null && (
-                          <span>{c.trial_credits_remaining} credits</span>
-                        )}
-                      </div>
+                      {(c.lead_source || c.trial_credits_remaining != null) && (
+                        <div className="mt-0.5 text-sm text-un1t-subtle">
+                          {[c.lead_source, c.trial_credits_remaining != null && `${c.trial_credits_remaining} credits`].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
                     </div>
-                    <ChevronRight size={16} className="text-un1t-muted shrink-0" />
+                    <ChevronRight size={18} className="shrink-0 text-un1t-muted" aria-hidden="true" />
                   </Link>
-                </div>
-              </div>
-            )
-          })
+                </li>
+              )
+            })}
+          </ul>
         )}
       </div>
 

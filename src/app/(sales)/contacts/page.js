@@ -1,7 +1,7 @@
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
+import { PageHeader, Tabs } from '@/components/ui'
 import { MANAGER_ROLES } from '@/lib/schemas'
 import { hasPermission } from '@/lib/permissions'
 import { canWriteSegmentsAt } from '@/lib/segment-access'
@@ -141,10 +141,13 @@ export default async function ContactsPage(props) {
   ]
 
   return (
-    <div className="p-6">
-      <div className="flex items-center justify-between mb-5">
-        <h2 className="text-2xl font-bold">Contacts</h2>
-        {tab === 'contacts' && (
+    <div className="px-4 py-5 md:px-8">
+      {/* Tab strip — server-rendered via ?tab= search param so the page
+          stays a pure server component; data for the active tab is loaded
+          server-side. One tab draws no strip. */}
+      <PageHeader
+        title="Contacts"
+        action={tab === 'contacts' && (
           <ContactsHeaderActions
             canCreate={canCreate}
             canImport={canImport}
@@ -152,31 +155,9 @@ export default async function ContactsPage(props) {
             defaultLocationId={locationId}
           />
         )}
-      </div>
-
-      {/* Tab strip — server-rendered via ?tab= search param so the page
-          stays a pure server component. Clicking a tab does a full
-          navigation; data for the active tab is loaded server-side. */}
-      {tabs.length > 1 && (
-        <div className="flex items-center gap-1 mb-5 border-b border-un1t-border">
-          {tabs.map((t) => {
-            const active = tab === t.id
-            return (
-              <Link
-                key={t.id}
-                href={t.href}
-                className={`flex items-center gap-2 px-4 py-2.5 text-sm border-b-2 transition-colors -mb-px ${
-                  active
-                    ? 'border-un1t-text text-un1t-text font-medium'
-                    : 'border-transparent text-un1t-subtle hover:text-un1t-text'
-                }`}
-              >
-                {t.label}
-              </Link>
-            )
-          })}
-        </div>
-      )}
+      >
+        {tabs.length > 1 ? <Tabs tabs={tabs} activeId={tab} label="Contacts pages" className="max-w-xs" /> : null}
+      </PageHeader>
 
       {tab === 'contacts' && (
         <ContactsView

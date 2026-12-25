@@ -19,32 +19,23 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ScanLine, Users2, AlertCircle } from 'lucide-react'
-import { Button, Card } from '@/components/ui'
+import { Button, EmptyState, Tag } from '@/components/ui'
 import { accountStatusLabel, accountStatusTone, initials } from '@/lib/person-view'
 
 // ─── Confidence chip ───────────────────────────────────────────────────────────
 
-const CONFIDENCE_STYLES = {
-  high:   'bg-emerald-500/10 text-emerald-700',
-  medium: 'bg-amber-500/10 text-amber-700',
-  low:    'bg-slate-500/10 text-slate-700',
-}
+const CONFIDENCE_TONES = { high: 'mint', medium: 'apricot', low: 'neutral' }
 
 function ConfidenceChip({ confidence }) {
-  const cls = CONFIDENCE_STYLES[confidence] || CONFIDENCE_STYLES.low
   const label = confidence ? confidence.charAt(0).toUpperCase() + confidence.slice(1) : '—'
-  return (
-    <span className={`text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full ${cls}`}>
-      {label}
-    </span>
-  )
+  return <Tag tone={CONFIDENCE_TONES[confidence]}>{label}</Tag>
 }
 
 // ─── Contact mini-card ─────────────────────────────────────────────────────────
 
 function ContactMini({ contact }) {
   if (!contact) {
-    return <span className="text-un1t-muted text-sm italic">Unknown contact</span>
+    return <span className="text-sm text-un1t-subtle">Unknown contact</span>
   }
   const abbr = initials(contact.name)
   const label = accountStatusLabel(contact.glofox_membership_status)
@@ -54,21 +45,21 @@ function ContactMini({ contact }) {
     <div className="flex items-center gap-2.5 min-w-0">
       <div
         aria-hidden="true"
-        className="flex-none h-8 w-8 rounded-full bg-un1t-text/[0.06] flex items-center justify-center text-xs font-semibold text-un1t-text"
+        className="flex-none h-8 w-8 rounded-full bg-un1t-control flex items-center justify-center text-xs font-semibold text-un1t-text"
       >
         {abbr}
       </div>
       <div className="min-w-0">
-        <p className="text-sm font-medium text-un1t-text truncate">{contact.name || '—'}</p>
+        <p className="truncate font-semibold text-un1t-text">{contact.name || '—'}</p>
         <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
           {contact.glofox_membership_status && (
-            <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${tone}`}>{label}</span>
+            <span className={`rounded-[7px] px-1.5 py-0.5 text-xs font-medium ${tone}`}>{label}</span>
           )}
           {contact.email && (
-            <span className="text-[11px] text-un1t-muted truncate">{contact.email}</span>
+            <span className="truncate text-sm text-un1t-subtle">{contact.email}</span>
           )}
           {!contact.email && contact.phone && (
-            <span className="text-[11px] text-un1t-muted">{contact.phone}</span>
+            <span className="text-sm text-un1t-subtle">{contact.phone}</span>
           )}
         </div>
       </div>
@@ -105,7 +96,7 @@ function SuggestionRow({ suggestion, onAction }) {
   }
 
   return (
-    <div className="border-b border-un1t-border/50 last:border-b-0 py-4 px-4">
+    <div className="border-t border-un1t-border py-4">
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         {/* Contact A */}
         <div className="flex-1 min-w-0">
@@ -113,8 +104,8 @@ function SuggestionRow({ suggestion, onAction }) {
         </div>
 
         {/* Divider */}
-        <div className="flex-none flex items-center justify-center">
-          <Users2 size={16} className="text-un1t-muted" />
+        <div className="hidden flex-none items-center justify-center sm:flex">
+          <Users2 size={16} className="text-un1t-muted" aria-hidden="true" />
         </div>
 
         {/* Contact B */}
@@ -123,10 +114,10 @@ function SuggestionRow({ suggestion, onAction }) {
         </div>
 
         {/* Meta */}
-        <div className="flex-none flex flex-col items-end gap-1.5 min-w-[120px]">
+        <div className="flex flex-none flex-wrap items-center gap-1.5 sm:min-w-[120px] sm:flex-col sm:items-end">
           <ConfidenceChip confidence={suggestion.confidence} />
           {suggestion.reason && (
-            <span className="text-[11px] text-un1t-muted text-right truncate max-w-[160px]" title={suggestion.reason}>
+            <span className="truncate text-sm text-un1t-subtle sm:max-w-[160px] sm:text-right" title={suggestion.reason}>
               {suggestion.reason}
             </span>
           )}
@@ -158,8 +149,8 @@ function SuggestionRow({ suggestion, onAction }) {
       </div>
 
       {error && (
-        <p className="mt-2 text-[11px] text-red-700 flex items-center gap-1">
-          <AlertCircle size={11} className="shrink-0" />
+        <p role="alert" className="mt-2 flex items-center gap-1.5 text-sm font-medium text-un1t-danger">
+          <AlertCircle size={14} className="shrink-0" />
           {error}
         </p>
       )}
@@ -232,99 +223,70 @@ export default function ContactDuplicatesView({ suggestions, locationId }) {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-xl font-semibold text-un1t-text">Duplicate contacts</h1>
-        <p className="text-sm text-un1t-muted mt-1">
+    <div className="space-y-8">
+      <section>
+        <h2 className="text-lg font-bold text-un1t-text">Duplicate contacts</h2>
+        <p className="mt-1 text-sm text-un1t-subtle">
           Review suggested duplicate contacts and confirm or dismiss each pair.
         </p>
-      </div>
 
-      {/* Scan card */}
-      <Card>
-        <div className="p-4 flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-un1t-text">Scan for new duplicates</p>
-              <p className="text-xs text-un1t-muted mt-0.5">
-                Detects new potential duplicates by phone number and name similarity.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              icon={ScanLine}
-              loading={scanBusy}
-              onClick={handleScan}
-            >
-              Scan
-            </Button>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-un1t-surface p-4 green:rounded-[16px]">
+          <div className="min-w-0 flex-[1_1_240px]">
+            <p className="text-sm font-semibold text-un1t-text">Scan for new duplicates</p>
+            <p className="mt-0.5 text-sm text-un1t-subtle">
+              Detects new potential duplicates by phone number and name similarity.
+            </p>
           </div>
+          <Button variant="secondary" icon={ScanLine} loading={scanBusy} onClick={handleScan}>Scan</Button>
 
           {/* Dry-run results */}
           {scanResult && !applyResult && (
-            <div className="rounded-lg bg-un1t-surface border border-un1t-border px-4 py-3 space-y-2">
-              <p className="text-sm text-un1t-text font-medium">Scan results</p>
-              <ul className="text-sm text-un1t-subtle space-y-0.5">
+            <div className="w-full space-y-3 border-t border-un1t-border pt-3 text-sm">
+              <p className="font-semibold text-un1t-text">Scan results</p>
+              <ul className="space-y-0.5 text-un1t-subtle">
                 <li>
-                  <span className="text-emerald-700 font-medium">{scanResult.counts?.high ?? 0} high-confidence</span>{' '}
-                  — will auto-link on apply
+                  <strong className="text-un1t-text">{scanResult.counts?.high ?? 0} high-confidence</strong>: will auto-link on apply
                 </li>
                 <li>
-                  <span className="text-amber-700 font-medium">{scanResult.counts?.medium ?? 0} medium</span>{' '}
-                  + <span className="text-slate-700 font-medium">{scanResult.counts?.low ?? 0} low</span>{' '}
-                  — added to review queue
+                  <strong className="text-un1t-text">{scanResult.counts?.medium ?? 0} medium</strong>{' '}
+                  + <strong className="text-un1t-text">{scanResult.counts?.low ?? 0} low</strong>: added to review queue
                 </li>
               </ul>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                loading={applyBusy}
-                onClick={handleApply}
-              >
-                Apply
-              </Button>
+              <Button loading={applyBusy} onClick={handleApply}>Apply</Button>
             </div>
           )}
 
           {/* Apply result */}
           {applyResult && (
-            <p className="text-sm text-emerald-700">
-              Done — {applyResult.autoLinked ?? 0} auto-linked,{' '}
+            <p role="status" className="w-full text-sm font-medium text-tone-mint-ink">
+              Done. {applyResult.autoLinked ?? 0} auto-linked,{' '}
               {(applyResult.counts?.medium ?? 0) + (applyResult.counts?.low ?? 0)} added to review queue.
             </p>
           )}
 
           {scanError && (
-            <p className="text-sm text-red-700 flex items-center gap-1">
-              <AlertCircle size={13} className="shrink-0" />
+            <p role="alert" className="flex w-full items-center gap-1.5 text-sm font-medium text-un1t-danger">
+              <AlertCircle size={14} className="shrink-0" aria-hidden="true" />
               {scanError}
             </p>
           )}
         </div>
-      </Card>
+      </section>
 
-      {/* Pending suggestions */}
-      <Card title={`Review queue (${suggestions.length})`}>
+      <section>
+        <h2 className="mb-2 text-lg font-bold text-un1t-text">Review queue ({suggestions.length})</h2>
         {suggestions.length === 0 ? (
-          <div className="p-8 text-center">
-            <Users2 size={32} className="mx-auto text-un1t-muted mb-3" />
-            <p className="text-sm font-medium text-un1t-text">Queue is clear</p>
-            <p className="text-xs text-un1t-muted mt-1">
-              No pending duplicate suggestions. Run a scan to find new ones.
-            </p>
-          </div>
-        ) : (
-          <div>
-            {suggestions.map((s) => (
-              <SuggestionRow key={s.id} suggestion={s} onAction={handleRowAction} />
-            ))}
-          </div>
-        )}
-      </Card>
+          <EmptyState
+            padding="md"
+            className="border-t border-un1t-border"
+            icon={<Users2 size={28} aria-hidden="true" />}
+            title="Queue is clear"
+            description="No pending duplicate suggestions. Run a scan to find new ones."
+          />
+        ) : suggestions.map((s) => (
+          <SuggestionRow key={s.id} suggestion={s} onAction={handleRowAction} />
+        ))}
+      </section>
     </div>
   )
 }

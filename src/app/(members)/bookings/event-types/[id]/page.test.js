@@ -228,7 +228,7 @@ describe('/bookings/event-types/[id] page', () => {
       b('6', 'confirmed', '2999-01-01'),
     ]
     const cell = (html, label) => {
-      const m = html.match(new RegExp(`data-outcome="${label}"[^>]*>[\\s\\S]*?<p class="text-xl[^"]*">([^<]+)</p>`))
+      const m = html.match(new RegExp(`data-outcome="${label}"[^>]*>[\\s\\S]*?tabular-nums[^"]*">([^<]+)</div>`))
       return m && m[1]
     }
 

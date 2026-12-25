@@ -6,6 +6,7 @@ import { getCurrentUser, assertLocationAccess } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import EventForm from '@/components/EventForm'
 import Link from 'next/link'
+import { Button, EmptyState, PageHeader } from '@/components/ui'
 import { canManageEventType } from '@/lib/event-type-gates'
 
 export const dynamic = 'force-dynamic'
@@ -27,17 +28,18 @@ export default async function EditBookingTypePage(props) {
   // through /reminders (EVENTTYPERLS.1), and both judge exactly this.
   if (!event || assertLocationAccess(user, event.location_id) || !canManageEventType(user, event.location_id)) {
     return (
-      <div className="p-8">
-        <p className="text-un1t-subtle">Booking type not found.</p>
-        <Link href="/bookings/event-types" className="text-blue-400 text-sm mt-2 inline-block">Back to Booking types</Link>
+      <div className="px-4 py-5 md:px-8">
+        <EmptyState
+          title="Booking type not found."
+          action={<Button as={Link} variant="secondary" href="/bookings/event-types">Back to Booking types</Button>}
+        />
       </div>
     )
   }
 
   return (
-    <div className="p-8 max-w-3xl">
-      <h2 className="text-2xl font-bold mb-2">Edit booking type</h2>
-      <p className="text-sm text-un1t-subtle mb-6">Update {event.name}</p>
+    <div className="max-w-3xl px-4 py-5 md:px-8">
+      <PageHeader title="Edit booking type" context={`Update ${event.name}`} />
       <EventForm event={event} locationId={user.activeLocation?.id} />
     </div>
   )

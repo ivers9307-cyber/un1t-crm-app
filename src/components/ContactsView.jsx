@@ -19,7 +19,9 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import Link from 'next/link'
-import { Filter, X, Save, Bookmark, Trash2 } from 'lucide-react'
+import { Search, SlidersHorizontal, X, Save, Trash2 } from 'lucide-react'
+import { Button, ConfirmDialog, Loading } from '@/components/ui'
+import { INPUT, chipClasses } from './field-classes'
 import AudienceBuilder from './AudienceBuilder'
 import ContactsTable from './ContactsTable'
 import { hasMoreContacts, CONTACTS_PAGE_SIZE } from '@/lib/contacts-pagination'
@@ -129,19 +131,29 @@ export default function ContactsView({
     }
   }
 
+  // The saved segment waiting for a yes to its deletion, and how that went.
+  const [toDelete, setToDelete] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState(null)
+  function askDelete(segment) { setDeleteError(null); setToDelete(segment) }
+
   async function deleteSegment(segmentId) {
-    if (!confirm('Delete this saved segment?')) return
+    setDeleting(true)
+    setDeleteError(null)
     try {
       const res = await fetch(`/api/contacts/segments/${segmentId}`, { method: 'DELETE' })
       const json = await res.json()
       if (!json.success) {
-        alert(json.error || 'Delete failed')
+        setDeleteError(json.error || 'Delete failed')
         return
       }
       setSegments(prev => prev.filter(s => s.id !== segmentId))
       if (activeSegmentId === segmentId) setActiveSegmentId(null)
+      setToDelete(null)
     } catch (e) {
-      alert(e.message || 'Network error')
+      setDeleteError(e.message || 'Network error')
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -291,125 +303,97 @@ export default function ContactsView({
 
   return (
     <div>
+      {/* Search, then the one button that opens every other filter. */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <form className="relative min-w-0 flex-[1_1_240px] md:max-w-md" onSubmit={(e) => e.preventDefault()}>
+          <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-un1t-subtle" />
+          <input
+            type="text"
+            name="q"
+            aria-label="Search contacts"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name or email..."
+            className={`${INPUT} w-full !pl-9`}
+          />
+        </form>
+        <Button
+          variant="secondary"
+          icon={SlidersHorizontal}
+          onClick={() => setShowAdvanced(o => !o)}
+          aria-expanded={showAdvanced}
+          title="Filter by any contact field"
+        >
+          Filters{filterRowCount > 0 ? ` (${filterRowCount})` : ''}
+        </Button>
+        {filterRowCount > 0 && (
+          <Button variant="ghost" icon={X} onClick={clearAdvanced} title="Clear advanced filter">Clear</Button>
+        )}
+      </div>
+
       {/* Status chips — keep the URL-driven UX so links into a status
-          continue to work (and the back button does what you'd expect). */}
-      <div className="flex gap-2 mb-5 flex-wrap items-center">
+          continue to work (and the back button does what you'd expect).
+          One line that scrolls sideways on a phone. */}
+      <nav aria-label="Stage" className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0">
         {STATUSES.map(s => (
           <Link
             key={s}
             href={`/contacts${s ? `?status=${s}` : ''}`}
             onClick={() => setStatus(s)}
-            className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
-              status === s
-                ? 'border-un1t-text text-un1t-text bg-un1t-border'
-                : 'border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-muted'
-            }`}
+            aria-current={status === s ? 'true' : undefined}
+            className={chipClasses(status === s)}
           >
-            {s ? s.replace('_', ' ') : 'All'}
+            <span className="inline-block first-letter:uppercase">{s ? s.replace('_', ' ') : 'All'}</span>
           </Link>
         ))}
+      </nav>
 
-        <div className="flex-1" />
-
-        <button
-          onClick={() => setShowAdvanced(o => !o)}
-          className={`text-xs px-3 py-1.5 rounded-md border flex items-center gap-1.5 transition-colors ${
-            filterRowCount > 0
-              ? 'bg-un1t-text text-un1t-bg border-un1t-text'
-              : 'border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-muted'
-          }`}
-          title="Filter by any contact field"
-        >
-          <Filter size={12} />
-          Advanced filter
-          {filterRowCount > 0 && (
-            <span className="ml-1 bg-un1t-bg/10 px-1.5 py-0.5 rounded-full text-[10px]">
-              {filterRowCount}
+      {/* Saved segments — visible whenever any segments exist. Click to
+          apply; the bin deletes. */}
+      {segments.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="text-sm text-un1t-subtle">Saved</span>
+          {segments.map(s => (
+            <span key={s.id} className={`${chipClasses(activeSegmentId === s.id)} !px-0`}>
+              <button
+                type="button"
+                onClick={() => applySegment(s)}
+                className={`self-stretch rounded-full pl-3 ${canSaveSegments ? 'pr-1' : 'pr-3'}`}
+                title={s.description || 'Apply this saved segment'}
+              >
+                {s.name}
+              </button>
+              {canSaveSegments && (
+                <button
+                  type="button"
+                  onClick={() => askDelete(s)}
+                  aria-label={`Delete saved segment ${s.name}`}
+                  className="grid min-w-[36px] place-items-center self-stretch rounded-full pr-1 opacity-70 hover:text-un1t-danger hover:opacity-100 md:min-w-[28px]"
+                  title="Delete segment"
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                </button>
+              )}
             </span>
-          )}
-        </button>
-
-        {filterRowCount > 0 && (
-          <button
-            onClick={clearAdvanced}
-            className="text-xs text-un1t-subtle hover:text-red-400 flex items-center gap-1"
-            title="Clear advanced filter"
-          >
-            <X size={12} /> Clear
-          </button>
-        )}
-      </div>
-
-      {/* Search */}
-      <form className="mb-5" onSubmit={(e) => e.preventDefault()}>
-        <input
-          type="text"
-          name="q"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by name or email..."
-          className="w-full max-w-md bg-un1t-surface border border-un1t-border rounded-md px-4 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-        />
-      </form>
+          ))}
+        </div>
+      )}
 
       {/* CONTACT-DEDUP — the list shows one profile per person; this reveals
           the folded linked accounts when an operator needs them. */}
-      <label className="mb-5 -mt-3 flex items-center gap-2 text-xs text-un1t-subtle cursor-pointer select-none">
+      <label className="mb-4 flex min-h-[44px] cursor-pointer select-none items-center gap-2 text-sm text-un1t-subtle md:min-h-0">
         <input
           type="checkbox"
           checked={showDuplicates}
           onChange={(e) => setShowDuplicates(e.target.checked)}
-          className="accent-un1t-text"
+          className="h-4 w-4 shrink-0 accent-un1t-accent"
         />
-        Show linked duplicates — the list folds each person down to one profile
+        Show linked duplicates. The list folds each person down to one profile.
       </label>
-
-      {/* Saved segments chip strip — visible whenever any segments
-          exist OR the advanced panel is open (so a fresh user can
-          discover the feature). Click to apply; X to delete. */}
-      {(segments.length > 0 || showAdvanced) && (
-        <div className="mb-3 flex gap-2 flex-wrap items-center">
-          {segments.length > 0 && (
-            <span className="text-[11px] uppercase tracking-wider text-un1t-muted font-semibold flex items-center gap-1">
-              <Bookmark size={11} /> Saved
-            </span>
-          )}
-          {segments.map(s => {
-            const isActive = activeSegmentId === s.id
-            return (
-              <span
-                key={s.id}
-                className={`group inline-flex items-center gap-1 rounded-full border text-xs transition-colors ${
-                  isActive
-                    ? 'border-un1t-text bg-un1t-border text-un1t-text'
-                    : 'border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-muted'
-                }`}
-              >
-                <button
-                  onClick={() => applySegment(s)}
-                  className="px-3 py-1.5"
-                  title={s.description || 'Apply this saved segment'}
-                >
-                  {s.name}
-                </button>
-                {canSaveSegments && (
-                  <button
-                    onClick={() => deleteSegment(s.id)}
-                    className="pr-2 text-un1t-muted hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"
-                    title="Delete segment"
-                  >
-                    <Trash2 size={11} />
-                  </button>
-                )}
-              </span>
-            )
-          })}
-        </div>
-      )}
 
       {/* Advanced filter panel — only renders when toggled open. */}
       {showAdvanced && (
-        <div className="mb-5 bg-un1t-surface border border-un1t-border rounded-lg p-4 space-y-3">
+        <div className="mb-5 space-y-3 rounded-xl border border-un1t-border bg-un1t-surface p-4 green:rounded-[16px] green:border-0">
           <AudienceBuilder
             filter={filter}
             onChange={handleFilterChange}
@@ -422,76 +406,64 @@ export default function ContactsView({
               one filter row to save, and only to a caller the API lets
               save (SEGMENTROUTE.1: Contacts AND Email here). */}
           {canSaveSegments && filterRowCount > 0 && (
-            <div className="pt-3 border-t border-un1t-border flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 border-t border-un1t-border pt-3">
               {showSaveForm ? (
                 <>
                   <input
                     type="text"
                     autoFocus
+                    aria-label="Segment name"
                     value={segmentName}
                     onChange={(e) => setSegmentName(e.target.value)}
                     placeholder="Segment name (e.g. Cold leads with low credits)"
-                    className="flex-1 bg-un1t-bg border border-un1t-border rounded-md px-3 py-1.5 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
+                    className={`${INPUT} flex-[1_1_220px]`}
                     onKeyDown={(e) => { if (e.key === 'Enter') saveCurrent() }}
                   />
-                  <button
-                    onClick={saveCurrent}
-                    disabled={savingSegment}
-                    className="text-xs px-3 py-1.5 rounded-md bg-un1t-text text-un1t-bg font-semibold hover:bg-un1t-accent disabled:opacity-50"
-                  >
-                    {savingSegment ? 'Saving…' : 'Save'}
-                  </button>
-                  <button
-                    onClick={() => { setShowSaveForm(false); setSegmentName(''); setSegmentError(null) }}
-                    className="text-xs text-un1t-subtle hover:text-un1t-text"
-                  >
+                  <Button onClick={saveCurrent} loading={savingSegment}>{savingSegment ? 'Saving…' : 'Save'}</Button>
+                  <Button variant="ghost" onClick={() => { setShowSaveForm(false); setSegmentName(''); setSegmentError(null) }}>
                     Cancel
-                  </button>
+                  </Button>
                 </>
               ) : (
-                <button
-                  onClick={() => setShowSaveForm(true)}
-                  className="text-xs flex items-center gap-1.5 text-un1t-subtle hover:text-un1t-text"
-                >
-                  <Save size={12} /> Save as segment
-                </button>
+                <Button variant="secondary" size="sm" icon={Save} onClick={() => setShowSaveForm(true)}>Save as segment</Button>
               )}
             </div>
           )}
 
-          {segmentError && (
-            <p className="text-xs text-red-400">{segmentError}</p>
-          )}
+          {segmentError && <p role="alert" className="text-sm font-medium text-un1t-danger">{segmentError}</p>}
         </div>
       )}
 
       {error && (
-        <div className="mb-3 p-2 rounded bg-red-500/10 border border-red-500/30 text-xs text-red-700">
-          {error}
-        </div>
+        <div role="alert" className="mb-3 rounded-lg bg-tone-rose px-3 py-2 text-sm text-tone-rose-ink">{error}</div>
       )}
 
-      {loading && (
-        <div className="mb-3 text-xs text-un1t-subtle">Loading…</div>
-      )}
+      {loading && <div className="mb-3 text-sm"><Loading inline label="Loading…" /></div>}
 
       <ContactsTable contacts={visibleContacts} locationId={locationId} crossoverContext={activeCrossoverContext} listFlags={activeListFlags} canMerge={canMerge} canDelete={canDelete} canTag={canTag} canExport={canExport} />
 
       {hasMore && (
         <div className="mt-4 flex flex-col items-center gap-2">
-          <button
-            type="button"
-            onClick={loadMore}
-            disabled={loadingMore}
-            className="px-4 py-2 rounded-md border border-un1t-border text-sm text-un1t-text hover:bg-un1t-border/30 disabled:opacity-50"
-          >
-            {loadingMore ? 'Loading…' : 'Load more'}
-          </button>
+          <Button variant="secondary" onClick={loadMore} loading={loadingMore}>{loadingMore ? 'Loading…' : 'Load more'}</Button>
           {count !== null && (
-            <span className="text-xs text-un1t-subtle">Showing {rawLoaded.length} of {count}</span>
+            <span className="text-sm text-un1t-subtle">Showing {rawLoaded.length} of {count}</span>
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        title="Delete this saved segment?"
+        confirmLabel="Delete segment"
+        cancelLabel="Keep it"
+        danger
+        busy={deleting}
+        error={deleteError}
+        onConfirm={() => deleteSegment(toDelete.id)}
+        onClose={() => setToDelete(null)}
+      >
+        {toDelete ? `“${toDelete.name}” will no longer be offered as a saved filter.` : null}
+      </ConfirmDialog>
     </div>
   )
 }

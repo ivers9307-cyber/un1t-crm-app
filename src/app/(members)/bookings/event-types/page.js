@@ -9,7 +9,9 @@ import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { Plus, Calendar, Clock, Users } from 'lucide-react'
+import { Plus, Calendar } from 'lucide-react'
+import { Button, EmptyState, PageHeader, Tag } from '@/components/ui'
+import { chipClasses } from '@/components/field-classes'
 import EventActions from '@/components/EventActions'
 import { canManageEventType, canCreateEventType } from '@/lib/event-type-gates'
 import CalendlyTabs from '@/components/CalendlyTabs'
@@ -19,7 +21,9 @@ export const dynamic = 'force-dynamic'
 
 async function getEvents(locationId) {
   const db = createServerClient()
-  const { data: events } = await db.from('event_types').select('*').eq('location_id', locationId).order('created_at', { ascending: false })
+  const { data: events, error } = await db.from('event_types').select('*').eq('location_id', locationId).order('created_at', { ascending: false })
+
+  if (error) return null // the page says so, rather than "no booking types"
 
   // Get booking counts per event
   const eventIds = (events || []).map(e => e.id)
@@ -49,7 +53,8 @@ export default async function BookingTypesPage(props) {
   const searchParams = await props.searchParams;
   const user = await getCurrentUser()
   if (!user) redirect('/login')
-  const events = await getEvents(user.activeLocation?.id)
+  const loaded = await getEvents(user.activeLocation?.id)
+  const events = loaded || []
   // EVENTTYPERLS.1 — New shows only where POST /api/bookings/event-types
   // would create (a master, or MANAGER_ROLES at the active studio).
   const canCreate = canCreateEventType(user)
@@ -69,125 +74,77 @@ export default async function BookingTypesPage(props) {
   ]
 
   return (
-    <div className="p-8">
-      <CalendlyTabs />
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="text-2xl font-bold">Booking types</h2>
-          <p className="text-sm text-un1t-subtle mt-1">Bookable templates customers reserve from. Configure once, reuse on every booking page.</p>
-        </div>
-        {canCreate && (
-          <Link
-            href="/bookings/event-types/new"
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2.5 rounded-lg transition-colors"
-          >
-            <Plus size={16} />
-            New booking type
+    <div className="max-w-6xl px-4 py-5 md:px-8">
+      <PageHeader
+        title="Booking types"
+        context="Bookable templates customers reserve from. Configure once, reuse on every booking page."
+        action={canCreate && <Button as={Link} icon={Plus} href="/bookings/event-types/new">New booking type</Button>}
+      >
+        <CalendlyTabs />
+      </PageHeader>
+
+      {/* Active / Inactive, server-rendered via ?tab=. Inactive booking types
+          stay hidden from the public booking page (active=true filter on
+          /api/public/bookings/[slug]) but are kept for historical bookings
+          reporting context. */}
+      <nav aria-label="Which booking types to show" className="mb-4 flex gap-2">
+        {tabs.map((t) => (
+          <Link key={t.id} href={t.href} aria-current={tab === t.id ? 'page' : undefined} className={chipClasses(tab === t.id)}>
+            {t.label}
+            {loaded && <span className="font-semibold tabular-nums">{t.count}</span>}
           </Link>
-        )}
-      </div>
+        ))}
+      </nav>
 
-      {/* Active / Inactive tab strip — same pattern as the Upcoming /
-          Past tabs on /events. Server-rendered via ?tab= search param.
-          Inactive booking types stay hidden from the public booking
-          page (active=true filter on /api/public/bookings/[slug]) but
-          are kept for historical bookings reporting context. */}
-      <div className="flex items-center gap-1 mb-5 border-b border-un1t-border">
-        {tabs.map((t) => {
-          const active = tab === t.id
-          return (
-            <Link
-              key={t.id}
-              href={t.href}
-              className={`flex items-center gap-2 px-4 py-2.5 text-sm border-b-2 transition-colors -mb-px ${
-                active
-                  ? 'border-un1t-text text-un1t-text font-medium'
-                  : 'border-transparent text-un1t-subtle hover:text-un1t-text'
-              }`}
-            >
-              {t.label}
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${
-                active ? 'bg-un1t-text/15 text-un1t-text' : 'bg-un1t-border/40 text-un1t-subtle'
-              }`}>{t.count}</span>
-            </Link>
-          )
-        })}
-      </div>
-
-      {visible.length === 0 ? (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg p-12 text-center">
-          <Calendar size={40} className="mx-auto mb-4 text-un1t-subtle" />
-          <h3 className="text-lg font-semibold mb-2">
-            {tab === 'inactive' ? 'No inactive booking types' : 'No booking types yet'}
-          </h3>
-          <p className="text-sm text-un1t-subtle mb-4">
-            {tab === 'inactive'
-              ? 'Deleted or disabled types will appear here so you can re-enable them.'
-              : 'Create your first bookable template to start accepting bookings'}
-          </p>
-          {tab === 'active' && canCreate && (
-            <Link
-              href="/bookings/event-types/new"
-              className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2.5 rounded-lg transition-colors"
-            >
-              <Plus size={16} />
-              Create booking type
-            </Link>
-          )}
+      {!loaded ? (
+        <div role="alert" className="rounded-lg bg-tone-rose p-3 text-sm text-tone-rose-ink">
+          Could not load the booking types. Reload the page to try again.
         </div>
+      ) : visible.length === 0 ? (
+        <EmptyState
+          icon={<Calendar size={28} aria-hidden="true" />}
+          title={tab === 'inactive' ? 'No inactive booking types' : 'No booking types yet'}
+          description={tab === 'inactive'
+            ? 'Deleted or disabled types will appear here so you can re-enable them.'
+            : 'Create your first bookable template to start accepting bookings'}
+          action={tab === 'active' && canCreate && (
+            <Button as={Link} variant="secondary" icon={Plus} href="/bookings/event-types/new">Create booking type</Button>
+          )}
+        />
       ) : (
-        <div className="grid gap-4">
+        <ul className="divide-y divide-un1t-border border-y border-un1t-border">
           {visible.map(event => (
-            <div key={event.id} className="bg-un1t-surface border border-un1t-border rounded-lg p-5">
-              <div className="flex items-start justify-between">
-                <div className="flex items-start gap-4">
-                  <div
-                    className="w-3 h-12 rounded-full shrink-0 mt-0.5"
-                    style={{ backgroundColor: event.color }}
-                  />
-                  <div>
-                    <div className="flex items-center gap-3">
-                      <Link href={`/bookings/event-types/${event.id}`} className="text-lg font-semibold hover:text-blue-400 transition-colors">
-                        {event.name}
-                      </Link>
-                      {!event.active && (
-                        <span className="text-xs px-2 py-0.5 rounded-full bg-gray-500/20 text-gray-700">Inactive</span>
-                      )}
-                    </div>
-                    {event.description && (
-                      <p className="text-sm text-un1t-subtle mt-1">{event.description}</p>
-                    )}
-                    <div className="flex items-center gap-4 mt-3 text-xs text-un1t-subtle">
-                      <span className="flex items-center gap-1">
-                        <Clock size={12} /> {event.duration_minutes} min
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Calendar size={12} /> {getAvailableDays(event.availability)}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Users size={12} /> {event.booking_count} booking{event.booking_count !== 1 ? 's' : ''}
-                      </span>
-                      {event.custom_fields && event.custom_fields.length > 0 && (
-                        <span>{event.custom_fields.length} custom field{event.custom_fields.length !== 1 ? 's' : ''}</span>
-                      )}
-                    </div>
+            <li key={event.id} className="flex flex-col gap-3 py-4 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
+              <div className="flex min-w-0 gap-3.5">
+                <div className="w-1.5 shrink-0 self-stretch rounded-full" style={{ backgroundColor: event.color }} />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link href={`/bookings/event-types/${event.id}`} className="break-words text-base font-semibold text-un1t-text hover:underline">
+                      {event.name}
+                    </Link>
+                    {!event.active && <Tag>Inactive</Tag>}
                   </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  {/* ROLEUI.1 — Delete only where the route would act. */}
-                  <EventActions slug={event.slug} eventId={event.id} eventName={event.name} canDelete={canManageEventType(user, event.location_id)} />
-                  <Link
-                    href={`/bookings/event-types/${event.id}`}
-                    className="text-xs px-3 py-1.5 rounded border border-un1t-border text-un1t-subtle hover:text-un1t-text hover:border-un1t-text/30 transition-colors"
-                  >
-                    Manage
-                  </Link>
+                  {event.description && (
+                    <p className="mt-0.5 break-words text-sm text-un1t-subtle">{event.description}</p>
+                  )}
+                  <p className="mt-1.5 text-sm text-un1t-subtle">
+                    {[
+                      `${event.duration_minutes} min`,
+                      getAvailableDays(event.availability),
+                      `${event.booking_count} booking${event.booking_count !== 1 ? 's' : ''}`,
+                      event.custom_fields?.length > 0 && `${event.custom_fields.length} custom field${event.custom_fields.length !== 1 ? 's' : ''}`,
+                    ].filter(Boolean).join(' · ')}
+                  </p>
                 </div>
               </div>
-            </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2 pl-5 lg:pl-0">
+                <Button as={Link} variant="secondary" size="sm" href={`/bookings/event-types/${event.id}`}>Manage</Button>
+                {/* ROLEUI.1 — Delete only where the route would act. */}
+                <EventActions slug={event.slug} eventId={event.id} eventName={event.name} canDelete={canManageEventType(user, event.location_id)} />
+              </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   )

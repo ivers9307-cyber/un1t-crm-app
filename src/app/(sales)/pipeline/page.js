@@ -50,7 +50,7 @@ import { MANAGER_ROLES } from '@/lib/schemas'
 import { splitStagesByFunnel } from '@/lib/pipeline-classifier'
 import { membershipStateForPage, membershipSettingsHref, canManageMembershipSource } from '@/lib/membership/state-for-page'
 import Link from 'next/link'
-import { Button } from '@/components/ui'
+import { Button, EmptyState, PageHeader } from '@/components/ui'
 import { zoneOfLocation } from '@/lib/location-time'
 import { loadCardSignals, cardSignalsEnabledForModule } from '@/lib/pipeline-card-signals'
 import { stageShowsSignals } from '@/lib/pipeline-card-signal-slugs'
@@ -127,12 +127,9 @@ export default async function PipelinePage(props) {
 
   if (!activePipeline) {
     return (
-      <div className="p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-2xl font-bold">Pipeline</h2>
-          <BoardBuilderLinks user={user} locationId={locationId} board={null} />
-        </div>
-        <p className="text-sm text-un1t-subtle">No pipeline is configured for this location.</p>
+      <div className="px-4 py-5 md:px-8">
+        <PageHeader title="Pipeline" action={<BoardBuilderLinks user={user} locationId={locationId} board={null} />} />
+        <EmptyState title="No pipeline is configured for this location." />
       </div>
     )
   }
@@ -295,19 +292,15 @@ export default async function PipelinePage(props) {
     : 'funnel deals') + (filtering ? ' matching' : '')
 
   return (
-    <div className="p-6">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-2xl font-bold">Pipeline</h2>
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-un1t-subtle">
-            {visibleTotal.toLocaleString()} {totalLabel}
-          </span>
-          <BoardBuilderLinks user={user} locationId={locationId} board={activePipeline} />
-        </div>
-      </div>
+    <div className="px-4 py-5 md:px-8">
+      <PageHeader
+        title="Pipeline"
+        context={`${visibleTotal.toLocaleString()} ${totalLabel}`}
+        action={<BoardBuilderLinks user={user} locationId={locationId} board={activePipeline} />}
+      />
 
       {noSourceNote && (
-        <p role="note" className="text-sm bg-amber-500/10 text-amber-700 border border-amber-500/30 rounded-md px-3 py-2 mb-4">
+        <p role="note" className="mb-4 rounded-lg bg-tone-apricot px-3 py-2 text-sm text-tone-apricot-ink">
           No membership source is connected at this studio. Stages that depend on memberships and credits will not move without a membership source; leads still enter and go dormant.{' '}
           {canManageSource
             ? <>Choose one in <Link href={membershipSettingsHref(locationId)} className="underline">Settings → Integrations</Link>.</>
@@ -317,17 +310,18 @@ export default async function PipelinePage(props) {
       {showCoverage && (
         <StageFollowupCoverage locationId={locationId} pipelineId={activePipeline.id} canEditSequences={canBuildSeq} />
       )}
-      <PipelineViewSwitcher
-        pipelines={pipelines}
-        activePipelineKey={activePipeline.key}
-        isManual={manual}
-        hasDormant={hasDormant}
-        view={view}
-        activeCount={activeCount || 0}
-        dormantCount={dormantCount || 0}
-      />
-
-      <PipelineBoardFilter q={filter.q} stuck={filter.stuck} nocontact={filter.nocontact} showStuck={view !== 'dormant'} />
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+        <PipelineViewSwitcher
+          pipelines={pipelines}
+          activePipelineKey={activePipeline.key}
+          isManual={manual}
+          hasDormant={hasDormant}
+          view={view}
+          activeCount={activeCount || 0}
+          dormantCount={dormantCount || 0}
+        />
+        <PipelineBoardFilter q={filter.q} stuck={filter.stuck} nocontact={filter.nocontact} showStuck={view !== 'dormant'} />
+      </div>
 
       <KanbanBoard
         // BOARDKEY.1 — the board tabs and the Active/Dormant toggle navigate

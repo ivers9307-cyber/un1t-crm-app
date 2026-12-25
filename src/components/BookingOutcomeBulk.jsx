@@ -63,12 +63,12 @@ export default function BookingOutcomeBulk({ bookingIds }) {
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-col gap-1 md:items-end">
       <Button type="button" size="sm" variant="secondary" onClick={() => { setResult(null); setConfirming(true) }}>
         Mark all as showed
       </Button>
       {result && (
-        <p role={result.error ? 'alert' : 'status'} className={`text-xs ${result.error ? 'text-red-700' : 'text-un1t-subtle'}`}>
+        <p role={result.error ? 'alert' : 'status'} className={`text-sm ${result.error ? 'text-un1t-danger' : 'text-un1t-subtle'}`}>
           {result.updated > 0 && `Marked ${plural(result.updated, 'booking', 'bookings')} as showed. `}
           {result.skipped > 0 && `${plural(result.skipped, 'booking was', 'bookings were')} skipped (changed or not yours to edit). `}
           {result.error}
