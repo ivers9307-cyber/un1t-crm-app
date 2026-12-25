@@ -57,7 +57,6 @@ import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import MarketingHeader from '@/components/marketing/MarketingHeader'
 import { MARKETING_TABS } from '@/lib/hub-tabs'
-import CommsShell from '@/components/communications/CommsShell'
 
 export const dynamic = 'force-dynamic'
 
@@ -77,9 +76,9 @@ export default async function MarketingEraLayout({ children }) {
     .map(({ perms: _p, roles: _r, ...t }) => t)
 
   return (
-    <CommsShell>
+    <div className="max-w-7xl px-4 pb-6 pt-4 md:px-8 md:pt-6">
       <MarketingHeader tabs={tabs} />
       {children}
-    </CommsShell>
+    </div>
   )
 }

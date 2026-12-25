@@ -42,6 +42,9 @@ import { buildListHealthTrend } from '@/lib/list-health-trend'
 import { buildEmailSourceTrend } from '@/lib/email-source-trend'
 import { consentSourceRpcArgs } from '@/lib/consent-sources'
 import { countCleanupTiers } from '@/lib/cleanup-tiers'
+import { EmptyState, PageHeader, Stat } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
+import { HEAD_ROW, LEAD, NotLoaded, ReportSection, ReportTable, ROW, TD, TH, TH_LEAD } from '@/components/marketing/report'
 
 export const dynamic = 'force-dynamic'
 
@@ -55,15 +58,10 @@ const MAX_ROWS = 200
 
 const EMPTY_FILTER = { logic: 'and', filters: [] }
 
-function Stat({ label, value, hint }) {
-  return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-2xl p-5">
-      <div className="text-xs uppercase tracking-wider text-un1t-subtle mb-2">{label}</div>
-      <div className="text-2xl font-bold text-un1t-text">{value}</div>
-      {hint && <div className="text-xs text-un1t-subtle mt-1">{hint}</div>}
-    </div>
-  )
-}
+const FIGURES = 'grid grid-cols-2 gap-x-5 gap-y-6 lg:grid-cols-4'
+
+// A count that could not be read is null, and Stat says "Not known" for it.
+const shown = (count) => (count == null ? null : count.toLocaleString())
 
 // CLEANTIERS.1 — how the mailable list splits by recent activity. Counts
 // only; nothing on this page moves anyone between tiers.
@@ -76,23 +74,24 @@ const TIER_CARDS = [
 
 function CleanupTiers({ cleanup, hasGlofox }) {
   return (
-    <div className="mb-8">
-      <h3 className="text-sm font-semibold text-un1t-text mb-1">Who is still engaged</h3>
-      <p className="text-xs text-un1t-subtle mb-3 max-w-3xl">
+    <ReportSection
+      title="Who is still engaged"
+      hint={<>
         The people a marketing send would reach, split by their most recent booking, visit, payment or email
         click. Opens are not counted: many are recorded by mail apps, not people.
         {!hasGlofox && ' This studio has no membership system linked, so visits, bookings and payments are not on record here and members can show as lapsed or dormant.'}
-      </p>
+      </>}
+    >
       {!cleanup.ok ? (
-        <p className="text-sm text-un1t-subtle">These counts could not be loaded just now.</p>
+        <NotLoaded>These counts could not be loaded just now.</NotLoaded>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className={FIGURES}>
           {TIER_CARDS.map((t) => (
             <Stat key={t.key} label={t.label} value={cleanup.tiers[t.key].toLocaleString()} hint={t.hint} />
           ))}
         </div>
       )}
-    </div>
+    </ReportSection>
   )
 }
 
@@ -127,7 +126,7 @@ export default async function ListHealthPage() {
   const locationId = user.activeLocation?.id
   const zone = viewerZoneOf(user)
   if (!locationId) {
-    return <p className="text-sm text-un1t-subtle">Pick a location to see its list health.</p>
+    return <EmptyState title="Pick a location to see its list health." />
   }
 
   const db = createServerClient()
@@ -141,8 +140,9 @@ export default async function ListHealthPage() {
       .select('id', { count: 'exact', head: true })
       .eq('audience_location_id', locationId)
     if (refine) q = refine(q)
-    const { count } = await q
-    return count || 0
+    const { count, error } = await q
+    if (error) console.error('[list health] audience count failed:', error.message)
+    return error ? null : count || 0
   }
 
   const onList = await viewCount(null)
@@ -156,8 +156,9 @@ export default async function ListHealthPage() {
     columns: 'id',
     selectOpts: { count: 'exact', head: true },
   })
-  const { count: mailableCount } = await eligibleQuery
-  const mailable = mailableCount || 0
+  const { count: mailableCount, error: mailableError } = await eligibleQuery
+  if (mailableError) console.error('[list health] mailable count failed:', mailableError.message)
+  const mailable = mailableError ? null : mailableCount || 0
 
   // CLEANTIERS.1 — read-only sizes of the contact cleanup tiers.
   const membershipSource = user.activeLocation?.membership_source
@@ -168,7 +169,8 @@ export default async function ListHealthPage() {
   // Bounce events by type for this location. campaign_recipients carries no
   // location_id, so the join to campaigns happens in Postgres (mig 515) rather
   // than through a PostgREST embed, which would break the count.
-  const { data: bounceSummary } = await db.rpc('email_bounce_type_summary', { p_location_id: locationId })
+  const { data: bounceSummary, error: bounceError } = await db.rpc('email_bounce_type_summary', { p_location_id: locationId })
+  if (bounceError) console.error('[list health] email_bounce_type_summary failed:', bounceError.message)
 
   // GAPS-P7 — the monthly slope. Same shape of call and the same tenant
   // boundary: the RPC takes a bare location uuid and does no access check of
@@ -203,19 +205,20 @@ export default async function ListHealthPage() {
   const sourceTrend = buildEmailSourceTrend(sourceRows)
 
   const escalationCount = async (decision) => {
-    const { count } = await db
+    const { count, error } = await db
       .from(ESCALATION_TABLE)
       .select('id', { count: 'exact', head: true })
       .eq('location_id', locationId)
       .eq('decision', decision)
       .is('released_at', null)
-    return count || 0
+    if (error) console.error('[list health] escalation count failed:', error.message)
+    return error ? null : count || 0
   }
   const suppressedForBounces = await escalationCount('suppress')
   const awaitingReview = await escalationCount('review')
 
   const escalationRows = async (decision) => {
-    const { data } = await db
+    const { data, error } = await db
       .from(ESCALATION_TABLE)
       .select('id, decision, bounced_campaign_count, bounce_events, bounce_types, successful_deliveries, last_bounce_at, suppressed_at, created_at, contact:contacts!contact_id ( id, name, email )')
       .eq('location_id', locationId)
@@ -223,128 +226,140 @@ export default async function ListHealthPage() {
       .is('released_at', null)
       .order('created_at', { ascending: false })
       .range(0, MAX_ROWS - 1)
+    if (error) {
+      console.error('[list health] escalation rows failed:', error.message)
+      return null
+    }
     return (data || []).map((r) => toRow(r, zone))
   }
   const suppressedRows = await escalationRows('suppress')
   const reviewRows = await escalationRows('review')
 
   return (
-    <div>
-      <div className="mb-5">
-        <h2 className="text-lg font-semibold text-un1t-text">List health</h2>
-        <p className="text-sm text-un1t-subtle mt-1 max-w-3xl">
-          Who this studio can email today, how the list has moved month by month, and what happened to
-          everyone else. Sending to addresses that
-          keep failing is what damages the sending domain, so contacts are removed when nothing has ever
-          reached them.
-        </p>
-      </div>
+    <div className="space-y-8">
+      <PageHeader
+        title="List health"
+        className="!mb-0"
+        context={(
+          <p className="max-w-3xl">
+            Who this studio can email today, how the list has moved month by month, and what happened to
+            everyone else. Sending to addresses that
+            keep failing is what damages the sending domain, so contacts are removed when nothing has ever
+            reached them.
+          </p>
+        )}
+      />
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-8">
-        <Stat label="On this list" value={onList.toLocaleString()} hint="Contacts with a record at this studio" />
-        <Stat label="Can be emailed now" value={mailable.toLocaleString()} hint="What a marketing send would reach" />
-        <Stat label="Not opted in" value={notOptedIn.toLocaleString()} hint="No marketing consent here" />
-        <Stat label="Bounced or complained" value={bouncedOrComplained.toLocaleString()} hint="Hard bounce or spam report" />
-        <Stat label="Suppressed" value={suppressed.toLocaleString()} hint="Opted in, but held back for list hygiene" />
+      {[onList, mailable, notOptedIn, bouncedOrComplained, suppressed].includes(null) && (
+        <NotLoaded>Some of the counts below could not be loaded.</NotLoaded>
+      )}
+      <div className="grid grid-cols-2 gap-x-5 gap-y-6 md:grid-cols-3 lg:grid-cols-5">
+        <Stat label="On this list" value={shown(onList)} hint="Contacts with a record at this studio" />
+        <Stat label="Can be emailed now" value={shown(mailable)} hint="What a marketing send would reach" />
+        <Stat label="Not opted in" value={shown(notOptedIn)} hint="No marketing consent here" />
+        <Stat label="Bounced or complained" value={shown(bouncedOrComplained)} hint="Hard bounce or spam report" />
+        <Stat label="Suppressed" value={shown(suppressed)} hint="Opted in, but held back for list hygiene" />
       </div>
 
       <CleanupTiers cleanup={cleanup} hasGlofox={hasGlofox} />
 
-      <ListHealthTrend trend={trend} />
+      <ListHealthTrend trend={trend} failed={Boolean(trendError)} />
 
-      <div className="mb-8">
-        <OtherEmailDeliverability trend={sourceTrend} />
-      </div>
+      <OtherEmailDeliverability trend={sourceTrend} failed={Boolean(sourceError)} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-        <div className="bg-un1t-surface border border-un1t-border rounded-2xl p-5">
-          <h3 className="text-sm font-semibold text-un1t-text mb-1">Bounces by type</h3>
-          <p className="text-xs text-un1t-subtle mb-3">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-10">
+        <ReportSection
+          title="Bounces by type"
+          hint={<>
             All campaign bounces recorded at this studio. Hard bounces are permanent and are removed on the
             spot. Rejected means the provider refused the address at send time. Soft and transient bounces
             are temporary and are not acted on individually.
-          </p>
-          {(bounceSummary || []).length === 0 ? (
-            <p className="text-sm text-un1t-subtle py-4">No bounces recorded.</p>
+          </>}
+        >
+          {bounceError ? (
+            <NotLoaded>The bounces could not be loaded.</NotLoaded>
+          ) : (bounceSummary || []).length === 0 ? (
+            <p className="text-sm text-un1t-subtle">No bounces recorded.</p>
           ) : (
-            <table className="w-full border-collapse text-sm">
+            <ReportTable caption="Bounces by type">
               <thead>
-                <tr className="border-b border-un1t-border text-left text-xs uppercase tracking-wide text-un1t-muted">
-                  <th className="py-2 px-3 font-medium">Type</th>
-                  <th className="py-2 px-3 font-medium text-right">Events</th>
-                  <th className="py-2 px-3 font-medium text-right">Contacts</th>
+                <tr className={HEAD_ROW}>
+                  <th scope="col" className={TH_LEAD}>Type</th>
+                  <th scope="col" className={TH}>Events</th>
+                  <th scope="col" className={TH}>Contacts</th>
                 </tr>
               </thead>
               <tbody>
                 {(bounceSummary || []).map((r) => (
-                  <tr key={r.bounce_type} className="border-b border-un1t-border/50">
-                    <td className="py-2 px-3 text-un1t-text capitalize">{r.bounce_type}</td>
-                    <td className="py-2 px-3 text-right text-un1t-text">{Number(r.events).toLocaleString()}</td>
-                    <td className="py-2 px-3 text-right text-un1t-text">{Number(r.contacts).toLocaleString()}</td>
+                  <tr key={r.bounce_type} className={ROW}>
+                    <th scope="row" className={`${LEAD} capitalize`}>{r.bounce_type}</th>
+                    <td className={TD}>{Number(r.events).toLocaleString()}</td>
+                    <td className={TD}>{Number(r.contacts).toLocaleString()}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ReportTable>
           )}
-        </div>
+        </ReportSection>
 
-        <div className="bg-un1t-surface border border-un1t-border rounded-2xl p-5">
-          <h3 className="text-sm font-semibold text-un1t-text mb-1">Repeat bounces</h3>
-          <p className="text-xs text-un1t-subtle mb-3">
+        <ReportSection
+          title="Repeat bounces"
+          hint={<>
             A contact is suppressed only after bouncing in {BOUNCE_ESCALATION_MIN_CAMPAIGNS} or more separate
             campaigns with no successful delivery on record. Repeat bouncers that have been delivered to at
             some point are listed for review and are never acted on automatically.
-          </p>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl border border-un1t-border p-4">
-              <div className="text-xs uppercase tracking-wider text-un1t-subtle mb-1">Suppressed</div>
-              <div className="text-2xl font-bold text-un1t-text">{suppressedForBounces.toLocaleString()}</div>
-            </div>
-            <div className="rounded-xl border border-un1t-border p-4">
-              <div className="text-xs uppercase tracking-wider text-un1t-subtle mb-1">Awaiting review</div>
-              <div className="text-2xl font-bold text-un1t-text">{awaitingReview.toLocaleString()}</div>
-            </div>
+          </>}
+        >
+          <div className="grid grid-cols-2 gap-5">
+            <Stat label="Suppressed" value={shown(suppressedForBounces)} />
+            <Stat label="Awaiting review" value={shown(awaitingReview)} />
           </div>
-          <p className="text-xs text-un1t-subtle mt-3">
+          <p className="mt-4 text-sm text-un1t-subtle">
             Suppression is reversible. Restoring a contact puts them back in the audience and stops the
             nightly check from suppressing them for bounces again.
           </p>
-        </div>
+        </ReportSection>
       </div>
 
-      <div className="bg-un1t-surface border border-un1t-border rounded-2xl p-5 mb-6">
-        <h3 className="text-sm font-semibold text-un1t-text mb-1">Suppressed for repeat bounces</h3>
-        <p className="text-xs text-un1t-subtle mb-3">
+      <ReportSection
+        title="Suppressed for repeat bounces"
+        hint={<>
           Nothing has ever reached these addresses. Marketing email skips them; booking confirmations and
           other transactional mail still go out as normal.
-        </p>
-        <ListHealthEscalations rows={suppressedRows} mode="suppress" />
+        </>}
+      >
+        {suppressedRows
+          ? <ListHealthEscalations rows={suppressedRows} mode="suppress" />
+          : <NotLoaded>This list could not be loaded.</NotLoaded>}
         {suppressedForBounces > MAX_ROWS && (
-          <p className="text-xs text-un1t-subtle mt-3">
+          <p className="mt-3 text-sm text-un1t-subtle">
             Showing the {MAX_ROWS} most recent of {suppressedForBounces.toLocaleString()}.
           </p>
         )}
-      </div>
+      </ReportSection>
 
-      <div className="bg-un1t-surface border border-un1t-border rounded-2xl p-5">
-        <h3 className="text-sm font-semibold text-un1t-text mb-1">Repeat bounces to review</h3>
-        <p className="text-xs text-un1t-subtle mb-3">
+      <ReportSection
+        title="Repeat bounces to review"
+        hint={<>
           These addresses have accepted mail before, so the bounces may be a full mailbox or a temporary
           server problem. They are still being emailed, and nothing here happens automatically. Dismiss a
           row if the address looks fine, or Suppress it to stop marketing email to that address and record
           why. A suppression made here appears in the table above and can be undone from there.
-        </p>
-        <ListHealthEscalations rows={reviewRows} mode="review" />
+        </>}
+      >
+        {reviewRows
+          ? <ListHealthEscalations rows={reviewRows} mode="review" />
+          : <NotLoaded>This list could not be loaded.</NotLoaded>}
         {awaitingReview > MAX_ROWS && (
-          <p className="text-xs text-un1t-subtle mt-3">
+          <p className="mt-3 text-sm text-un1t-subtle">
             Showing the {MAX_ROWS} most recent of {awaitingReview.toLocaleString()}.
           </p>
         )}
-      </div>
+      </ReportSection>
 
-      <p className="text-xs text-un1t-subtle mt-6">
+      <p className="text-sm text-un1t-subtle">
         Consent and preferences for an individual contact live on their{' '}
-        <Link href="/contacts" className="underline hover:text-un1t-text">contact record</Link>.
+        <Link href="/contacts" className={TEXT_LINK}>contact record</Link>.
       </p>
     </div>
   )

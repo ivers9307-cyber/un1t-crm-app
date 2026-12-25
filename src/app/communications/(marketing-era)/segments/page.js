@@ -13,6 +13,7 @@ import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { MANAGER_ROLES } from '@/lib/schemas'
 import { canUseCommunicationsHere } from '@/lib/communications-access'
+import { PageHeader } from '@/components/ui'
 import SegmentsGrid from '@/components/SegmentsGrid'
 import SavedSegmentsList from '@/components/SavedSegmentsList'
 
@@ -34,21 +35,24 @@ export default async function SegmentsTabPage() {
   const locationId = user.activeLocation?.id
 
   return (
-    <div className="space-y-8">
-      <section>
-        <h2 className="text-sm font-semibold text-un1t-text mb-1">Saved segments</h2>
-        {locationId
-          ? <SavedSegmentsList locationId={locationId} />
-          : <p className="text-sm text-un1t-subtle">Pick a location to see its saved segments.</p>}
-      </section>
+    <div>
+      <PageHeader title="Segments" context="Groups of people you can send to" />
+      <div className="space-y-10">
+        <section>
+          <h2 className="mb-1 text-lg font-bold text-un1t-text">Saved segments</h2>
+          {locationId
+            ? <SavedSegmentsList locationId={locationId} />
+            : <p className="text-sm text-un1t-subtle">Pick a location to see its saved segments.</p>}
+        </section>
 
-      <section>
-        <h2 className="text-sm font-semibold text-un1t-text mb-1">Tag audiences</h2>
-        <p className="text-sm text-un1t-subtle mb-4">
-          Tag-defined audiences for retargeting. Tags update automatically as orders complete and races run.
-        </p>
-        <SegmentsGrid />
-      </section>
+        <section>
+          <h2 className="mb-1 text-lg font-bold text-un1t-text">Tag audiences</h2>
+          <p className="mb-3 max-w-3xl text-sm text-un1t-subtle">
+            Tag-defined audiences for retargeting. Tags update automatically as orders complete and races run.
+          </p>
+          <SegmentsGrid />
+        </section>
+      </div>
     </div>
   )
 }

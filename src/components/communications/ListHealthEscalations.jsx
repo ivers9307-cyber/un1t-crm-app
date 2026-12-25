@@ -21,7 +21,9 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Button, Table } from '@/components/ui'
+import { Button } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import RecordTable from '@/components/requests/RecordTable'
 
 export default function ListHealthEscalations({ rows = [], mode = 'suppress' }) {
   const router = useRouter()
@@ -52,25 +54,27 @@ export default function ListHealthEscalations({ rows = [], mode = 'suppress' }) 
     {
       key: 'contact',
       header: 'Contact',
+      lead: true,
       render: (row) => (
         <div>
-          <div className="text-un1t-text">{row.name || 'Unnamed contact'}</div>
-          <div className="text-xs text-un1t-subtle">{row.email || 'No email on file'}</div>
+          <div className="font-semibold text-un1t-text">{row.name || 'Unnamed contact'}</div>
+          <div className="break-all text-sm font-normal text-un1t-subtle">{row.email || 'No email on file'}</div>
         </div>
       ),
     },
-    { key: 'campaigns', header: 'Campaigns bounced', accessor: 'bounced_campaign_count', align: 'right' },
-    { key: 'events', header: 'Bounce events', accessor: 'bounce_events', align: 'right' },
-    { key: 'types', header: 'Types', accessor: 'bounce_types_label' },
-    { key: 'delivered', header: 'Delivered to', accessor: 'successful_deliveries', align: 'right' },
-    { key: 'last', header: 'Last bounce', accessor: 'last_bounce_label' },
-    { key: 'since', header: mode === 'suppress' ? 'Suppressed' : 'Flagged', accessor: 'since_label' },
+    { key: 'campaigns', header: 'Campaigns bounced', render: (row) => row.bounced_campaign_count, align: 'right' },
+    { key: 'events', header: 'Bounce events', render: (row) => row.bounce_events, align: 'right' },
+    { key: 'types', header: 'Types', render: (row) => row.bounce_types_label },
+    { key: 'delivered', header: 'Delivered to', render: (row) => row.successful_deliveries, align: 'right' },
+    { key: 'last', header: 'Last bounce', render: (row) => row.last_bounce_label },
+    { key: 'since', header: mode === 'suppress' ? 'Suppressed' : 'Flagged', render: (row) => row.since_label },
     {
       key: 'action',
-      header: '',
+      header: <span className="sr-only">Actions</span>,
+      bare: true,
       align: 'right',
       render: (row) => (
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center gap-2 max-md:[&>button]:min-h-[44px] max-md:[&>button]:flex-1 md:justify-end">
           {/* Suppress sits FIRST and secondary-styled, so the destructive-ish
               action is not the one a fast hand lands on by muscle memory from
               the Restore table above. */}
@@ -103,17 +107,17 @@ export default function ListHealthEscalations({ rows = [], mode = 'suppress' }) 
   ]
 
   return (
-    <div>
-      {error && (
-        <p className="mb-2 text-sm text-red-700">{error}</p>
+    <div className="space-y-3">
+      {error && <NoteStrip>{error}</NoteStrip>}
+      {rows.length === 0 ? (
+        <p className="text-sm text-un1t-subtle">
+          {mode === 'suppress'
+            ? 'No contacts are suppressed for repeat bounces.'
+            : 'No contacts are waiting to be reviewed.'}
+        </p>
+      ) : (
+        <RecordTable columns={columns} rows={rows} rowKey={(row) => row.id} />
       )}
-      <Table
-        columns={columns}
-        rows={rows}
-        empty={mode === 'suppress'
-          ? 'No contacts are suppressed for repeat bounces.'
-          : 'No contacts are waiting to be reviewed.'}
-      />
     </div>
   )
 }

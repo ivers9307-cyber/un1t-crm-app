@@ -184,3 +184,26 @@ describe('search, status filter and Show more (SENTSEARCH.1)', () => {
     expect(screen.getByText(/Nothing matches/)).toBeTruthy()
   })
 })
+
+describe('a list that could not be read', () => {
+  const only = (broken) => ({ from: (table) => {
+    const down = broken.includes(table)
+    const o = { select: () => o, eq: () => o, in: () => o, order: () => o, limit: () => o,
+      then: (done) => done(down ? { data: null, error: { message: 'down' } } : { data: [{ id: table, name: `From ${table}`, status: 'draft', created_at: '2031-01-01T10:00:00Z' }], error: null }) }
+    return o
+  } })
+
+  it('names the channel and still shows the other one', async () => {
+    createServerClient.mockReturnValue(only(['campaigns']))
+    render(await SendsHistoryPage())
+    expect(screen.getByRole('alert').textContent).toMatch(/Could not load the email sends/)
+    expect(screen.getByText('From whatsapp_broadcasts')).toBeTruthy()
+  })
+
+  it('never says nothing was sent', async () => {
+    createServerClient.mockReturnValue(only(['campaigns', 'whatsapp_broadcasts']))
+    render(await SendsHistoryPage())
+    expect(screen.getByRole('alert').textContent).toMatch(/WhatsApp and email sends/)
+    expect(screen.queryByText(/nothing sent/i)).toBeNull()
+  })
+})
