@@ -5,7 +5,7 @@
 // POST/DELETE /api/sequences/[id]/audience/seed.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, cleanup, fireEvent, waitFor, screen } from '@testing-library/react'
+import { render, cleanup, fireEvent, waitFor, screen, within } from '@testing-library/react'
 import AudienceMatchStart from './AudienceMatchStart.jsx'
 import { COOLDOWN_HINT } from './SequenceSettings.jsx'
 
@@ -16,7 +16,6 @@ let fetchMock
 beforeEach(() => {
   fetchMock = vi.fn()
   vi.stubGlobal('fetch', fetchMock)
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 afterEach(() => {
   cleanup()
@@ -25,6 +24,7 @@ afterEach(() => {
 })
 
 const startButton = () => screen.getByRole('button', { name: /start/i })
+const answer = async (name) => fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name }))
 
 describe('AudienceMatchStart', () => {
   it('waits for the count before it can start', () => {
@@ -47,6 +47,9 @@ describe('AudienceMatchStart', () => {
     render(<AudienceMatchStart sequence={SEQ} matchingCount={12} />)
     expect(startButton().textContent).toContain('Start for 12 people')
     fireEvent.click(startButton())
+    expect((await screen.findByRole('dialog')).textContent).toContain('12 people')
+    expect(fetchMock).not.toHaveBeenCalled()
+    await answer(/start for 12 people/i)
     await waitFor(() => expect(screen.getByText(/started\. enrolling 12/i)).toBeTruthy())
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/sequences/seq-1/audience/seed')
@@ -59,14 +62,16 @@ describe('AudienceMatchStart', () => {
     fetchMock.mockReturnValue(reply(409, { success: false, error: 'The audience has changed', data: { matching: 15, confirmed: 12 } }))
     render(<AudienceMatchStart sequence={SEQ} matchingCount={12} />)
     fireEvent.click(startButton())
+    await answer(/start for 12 people/i)
     await waitFor(() => expect(startButton().textContent).toContain('Start for 15 people'))
     expect(screen.getByText(/the audience has changed/i)).toBeTruthy()
   })
 
-  it('does nothing when the confirm is cancelled', () => {
-    window.confirm.mockReturnValue(false)
+  it('does nothing when the confirm is cancelled', async () => {
     render(<AudienceMatchStart sequence={SEQ} matchingCount={12} />)
     fireEvent.click(startButton())
+    await answer(/cancel|not now|keep/i)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -75,6 +80,7 @@ describe('AudienceMatchStart', () => {
     render(<AudienceMatchStart sequence={{ ...SEQ, audience_seeded_at: '2026-11-10T09:00:00Z', audience_seed_count: 40 }} matchingCount={44} />)
     expect(screen.getByText(/for 40 people/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /stop enrolling/i }))
+    await answer(/stop enrolling/i)
     await waitFor(() => expect(screen.getByText(/stopped\. nobody new/i)).toBeTruthy())
     expect(fetchMock.mock.calls[0][1].method).toBe('DELETE')
     expect(startButton()).toBeTruthy()

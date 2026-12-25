@@ -12,7 +12,7 @@
 //   (c) delete navigated to /email/campaigns, which has no page — a 404.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, cleanup, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, cleanup, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 
 const push = vi.fn()
 const refresh = vi.fn()
@@ -42,6 +42,13 @@ vi.mock('./AudienceBuilder', () => ({
 
 import CampaignEditor from './CampaignEditor.jsx'
 import { resetLocationBrandCache } from './use-location-brand'
+
+// The question on the page, answered by its confirm button (the last one) or,
+// with false, by the first one.
+const reply = async (yes = true) => {
+  const buttons = within(await screen.findByRole('dialog')).getAllByRole('button')
+  fireEvent.click(yes ? buttons.at(-1) : buttons[0])
+}
 
 const BASE = {
   id: 'camp-1',
@@ -179,9 +186,9 @@ describe('CampaignEditor — the schedule input seeds in LOCAL time', () => {
 
 describe('CampaignEditor — deleting a draft lands somewhere real', () => {
   it('navigates to the sends list, not the 404 /email/campaigns', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => true))
     renderEditor({ html_content: CODE_HTML })
     fireEvent.click(screen.getByTitle('Delete this draft'))
+    await reply()
     await waitFor(() => expect(push).toHaveBeenCalledWith('/communications/sent'))
   })
 })
@@ -465,7 +472,7 @@ describe('CampaignEditor — saved segments, presets and resend', () => {
   it('hides the resend for a utility email and never saves it switched on', async () => {
     renderEditor({ postmark_stream: 'outbound', resend_enabled: true, resend_wait_hours: 72 })
     fireEvent.click(screen.getByRole('button', { name: /settings/i }))
-    await screen.findByText('Email Settings')
+    await screen.findByText('Email type')
     expect(screen.queryByRole('checkbox', { name: /Resend to people who don/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /^save/i }))
     await waitFor(() => {

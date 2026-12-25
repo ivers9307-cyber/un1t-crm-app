@@ -20,10 +20,12 @@
 
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { ChevronLeft, Zap, Mail, MessageSquare, Clock, GitBranch, Tag, ClipboardList, Webhook } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { SEQUENCE_TEMPLATES, TEMPLATE_CATEGORIES } from '@/lib/sequence-templates'
+import { PageHeader } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
 import InstallTemplateButton from '@/components/InstallTemplateButton'
 
 export const dynamic = 'force-dynamic'
@@ -47,26 +49,27 @@ const triggerLabels = {
   anniversary: 'Yearly anniversary',
   inactivity: 'Member goes quiet',
   achievement_unlocked: 'Heart-rate achievement',
+  contact_created: 'New lead created',
+  pipeline_stage_change: 'Pipeline stage change',
+  membership_state_change: 'Membership state change',
+  un1t_account_created: 'New un1t.online account',
   // FLOW2 (mig 131) — inbound webhook trigger.
   webhook: 'External webhook POST',
 }
 
-// Map step_type → { icon, label } for the per-template steps
-// summary. Kept inline (not on the step object) so adding a new
-// step type to sequences/steps.js doesn't force a schema change
-// here; unknown types fall through to a generic chip.
-const stepMeta = {
-  email:         { icon: Mail,          label: 'Email' },
-  whatsapp:      { icon: MessageSquare, label: 'WhatsApp' },
-  wait:          { icon: Clock,         label: 'Wait' },
-  branch:        { icon: GitBranch,     label: 'Branch' },
-  apply_tag:     { icon: Tag,           label: 'Tag' },
-  update_field:  { icon: Tag,           label: 'Set field' },
-  internal_task: { icon: ClipboardList, label: 'Task' },
-  webhook:       { icon: Webhook,       label: 'Webhook' },
+// Step types in words for the one-line summary of each recipe. An unknown
+// type shows its own name.
+const stepWords = {
+  email: 'Email',
+  whatsapp: 'WhatsApp',
+  wait: 'Wait',
+  branch: 'Branch',
+  apply_tag: 'Tag',
+  update_field: 'Set field',
+  internal_task: 'Task',
+  webhook: 'Webhook',
   // move_pipeline_stage was RETIRED in FUNNEL.1 (stage is classifier-
-  // derived); no template ships it any more. Unknown/legacy types fall
-  // through to the generic chip below.
+  // derived); no template ships it any more.
 }
 
 export default async function AutomationRecipesGallery() {
@@ -95,31 +98,22 @@ export default async function AutomationRecipesGallery() {
   const visibleGroups = [...groups.entries()].filter(([, list]) => list.length > 0)
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <Link
-            href="/automations"
-            className="inline-flex items-center gap-1 text-xs text-un1t-subtle hover:text-un1t-text mb-2"
-          >
-            <ChevronLeft size={12} /> Back to automations
-          </Link>
-          <h2 className="text-lg font-semibold">Automation recipes</h2>
-          <p className="text-xs text-un1t-subtle mt-0.5">
-            Pre-built automation recipes. Install one, then edit it like any other automation — triggers, steps, copy, timing all yours to change.
-          </p>
-        </div>
-      </div>
+    <div className="max-w-7xl px-4 pb-8 md:px-8">
+      <Link href="/automations" className={`${TEXT_LINK} mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm`}>
+        <ArrowLeft size={16} aria-hidden="true" /> Back to automations
+      </Link>
+      <PageHeader
+        title="Automation recipes"
+        context="Ready-made automations to start from. Install one as a draft, then change its trigger, steps, words and timing like any other."
+      />
 
       <div className="space-y-8">
         {visibleGroups.map(([cat, items]) => (
           <section key={cat}>
-            <div className="text-[11px] uppercase tracking-wider text-un1t-subtle mb-3">{cat}</div>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-              {items.map((t) => (
-                <RecipeCard key={t.id} template={t} />
-              ))}
-            </div>
+            <h2 className="mb-2 text-lg font-bold text-un1t-text">{cat}</h2>
+            <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+              {items.map((t) => <Recipe key={t.id} template={t} />)}
+            </ul>
           </section>
         ))}
       </div>
@@ -127,55 +121,31 @@ export default async function AutomationRecipesGallery() {
   )
 }
 
-function RecipeCard({ template }) {
-  // Build a compact summary of the steps as a row of chips.
-  const stepChips = (template.steps || []).map((s, i) => {
-    const meta = stepMeta[s.step_type] || { icon: Zap, label: s.step_type }
-    const Icon = meta.icon
-    return (
-      <span
-        key={i}
-        className="inline-flex items-center gap-1 bg-un1t-bg border border-un1t-border rounded px-1.5 py-0.5 text-[10px] text-un1t-subtle"
-        title={`Step ${i + 1}: ${meta.label}${(s.delay_days || s.delay_hours) ? ` after ${formatDelay(s)}` : ''}`}
-      >
-        <Icon size={10} /> {meta.label}
-      </span>
-    )
-  })
-
+function Recipe({ template }) {
+  const steps = template.steps || []
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-xl p-4 flex flex-col">
-      <div className="flex items-start justify-between gap-2 mb-2">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-un1t-text leading-snug">{template.name}</h3>
-          <p className="text-[11px] text-un1t-muted mt-0.5">
-            Fires: {triggerLabels[template.trigger_type] || template.trigger_type.replace(/_/g, ' ')}
-          </p>
-        </div>
+    <li className="flex flex-wrap items-start gap-x-10 gap-y-3 py-4">
+      <div className="min-w-0 flex-[1_1_320px] space-y-1">
+        <h3 className="text-[15px] font-semibold text-un1t-text">{template.name}</h3>
+        <p className="max-w-prose text-sm text-un1t-subtle">{template.description}</p>
+        <p className="text-sm text-un1t-text">
+          Starts: {triggerLabels[template.trigger_type] || template.trigger_type.replace(/_/g, ' ')}
+        </p>
+        <p className="text-sm text-un1t-subtle">
+          {steps.length} step{steps.length === 1 ? '' : 's'}: {steps.map((s) => `${stepWords[s.step_type] || s.step_type}${delayWords(s)}`).join(', ')}
+        </p>
       </div>
-
-      <p className="text-xs text-un1t-subtle leading-relaxed mb-3 flex-1">
-        {template.description}
-      </p>
-
-      <div className="flex flex-wrap gap-1 mb-3">
-        {stepChips}
-      </div>
-
-      <div className="flex items-center justify-between gap-2 mt-auto pt-3 border-t border-un1t-border">
-        <span className="text-[11px] text-un1t-muted">
-          {(template.steps || []).length} step{(template.steps || []).length === 1 ? '' : 's'}
-        </span>
-        <InstallTemplateButton templateId={template.id} templateName={template.name} />
-      </div>
-    </div>
+      <InstallTemplateButton templateId={template.id} templateName={template.name} />
+    </li>
   )
 }
 
-function formatDelay(step) {
+/** " after 2d 3h", or nothing when the step follows straight on. */
+function delayWords(step) {
+  if (!step.delay_days && !step.delay_hours) return ''
   const parts = []
   if (step.delay_days) parts.push(`${step.delay_days}d`)
   if (step.delay_hours) parts.push(`${step.delay_hours}h`)
   if (step.delay_minutes) parts.push(`${step.delay_minutes}m`)
-  return parts.join(' ') || 'immediately'
+  return ` after ${parts.join(' ')}`
 }

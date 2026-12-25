@@ -4,31 +4,25 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { campaignPath, campaignRequest } from '@/lib/campaign-route-client'
 import { isoToLocalDatetime, localDatetimeToIso } from '@/lib/datetime-local'
-import { Save, Send, Users, Code, Paintbrush, Mail, Loader2, CheckCircle2, AlertCircle, Calendar, X, Trash2 } from 'lucide-react'
 import SendDetailHeader from './communications/SendDetailHeader'
-import AudienceBuilder from './AudienceBuilder'
 import SendQuietHoursNotice from './communications/SendQuietHoursNotice'
-import CopyAssist from './communications/CopyAssist'
 import { stripUnsetFilterRows } from '@/lib/audience-filter'
 import { isCampaignContentEditable, campaignLockedReason } from '@/lib/campaign-editability'
-import { MERGE_TAG_REFERENCE } from '@/lib/merge-tags'
 import { useLocationBrand } from './use-location-brand'
 import { useUnlayerEditor } from './communications/useUnlayerEditor'
-import SavedSegmentChips from './communications/SavedSegmentChips'
-import ResendSettings, { resendWaitValid } from './communications/ResendSettings'
-import { AUDIENCE_PRESETS } from '@/lib/audience-presets'
-
-// FILTER-P1.6 — what the send path ACTUALLY gates on, per
-// buildAudienceQueryAsync (src/lib/postmark.js): the campaign's location, the
-// per-location consent flag for the stream, email_status not in
-// (bounced, complained), and — marketing only — no inactivity suppression
-// (email_suppressed_at, mig 395). The old banner claimed a ClassPass
-// exclusion that exists NOWHERE in the send path, and a "valid email" check
-// that is vacuous because contacts.email is NOT NULL.
-const AUDIENCE_GATES = {
-  marketing: "this location's marketing opt-in, no hard bounce or spam complaint, and no inactivity suppression.",
-  utility: "this location's transactional opt-in, and no hard bounce or spam complaint.",
-}
+import { resendWaitValid } from './communications/ResendSettings'
+import SendTabs from './communications/SendTabs'
+import { sendTone } from './communications/SendStatusPill'
+import { useOnce } from './communications/use-once'
+import { useAsk } from './use-ask'
+import NoteStrip from './NoteStrip'
+import { Tag } from '@/components/ui'
+import { neverAnswered, notKnown, readAnswer, SAVE_NOT_KNOWN } from '@/lib/send-answer'
+import EditorActions from './campaign-editor/EditorActions'
+import { ScheduleTray, TestTray } from './campaign-editor/EditorTrays'
+import DesignTab from './campaign-editor/DesignTab'
+import AudienceTab from './campaign-editor/AudienceTab'
+import SettingsTab from './campaign-editor/SettingsTab'
 
 // One POST per pause, not one per keystroke.
 const COUNT_DEBOUNCE_MS = 400
@@ -38,6 +32,8 @@ export const AUTOSAVE_MS = 60_000
 
 export default function CampaignEditor({ campaign, locationId, locationTimeZone = null, userId: _userId, initialAudienceFilter = null }) {
   const router = useRouter()
+  const [ask, askDialog] = useAsk()
+  const [once, running] = useOnce()
 
   const [tab, setTab] = useState('design')  // design, code, audience, settings
   const [name, setName] = useState(campaign?.name || '')
@@ -329,7 +325,7 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
 
       if (!result.ok) {
         if (result.data?.status !== undefined) setCampaignStatus(result.data.status)
-        setError(result.error)
+        setError(!neverAnswered(result) ? result.error : campaignId ? SAVE_NOT_KNOWN : notKnown('the draft was saved'))
         return null
       }
 
@@ -365,6 +361,8 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
   // Refreshed after every render so the interval always sees current state.
   useEffect(() => { autosaveTick.current = async () => {
     if (campaignStatus !== 'draft' || !campaignId || saving || !contentEditable) return
+    // Not while a question is open or a send is being asked for.
+    if (running.current.size > 0) return
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
     const { html } = tab === 'design' ? await stashUnlayerToState() : { html: htmlContent }
     const fingerprint = JSON.stringify([
@@ -406,7 +404,18 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
       if (!(await handleSave())) return
     }
 
-    if (!confirm(`Send this campaign to ${audienceCount || 'all matching'} contacts? This cannot be undone.`)) return
+    // The number on screen, or a plain sentence that there is none to quote.
+    // Never a number from an earlier filter, and never a 0 nobody counted.
+    const counted = audienceState === 'ready' && audienceCount !== null
+    const ok = await ask({
+      title: 'Send this campaign?',
+      body: counted
+        ? `Send this campaign to ${audienceCount} contacts? This cannot be undone.`
+        : `Send this campaign to all matching contacts? ${audienceState === 'error' ? 'The number of people could not be counted.' : 'The number of people has not been counted yet.'} This cannot be undone.`,
+      confirmLabel: 'Send it now',
+      cancelLabel: 'Do not send',
+    })
+    if (!ok) return
 
     setSending(true)
     setError(null)
@@ -419,11 +428,9 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
         return
       }
 
-      const response = await fetch(`/api/campaigns/${savedId}/send`, {
+      const { body: result } = await readAnswer(fetch(`/api/campaigns/${savedId}/send`, {
         method: 'POST',
-      })
-
-      const result = await response.json()
+      }), notKnown('the campaign was sent'))
 
       if (!result.success) throw new Error(result.error)
 
@@ -457,7 +464,13 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
       setError('Scheduled time must be in the future.')
       return
     }
-    if (!confirm(`Schedule "${name}" to send at ${new Date(iso).toLocaleString('en-IE')}?`)) return
+    const ok = await ask({
+      title: 'Schedule this campaign?',
+      body: `Schedule "${name}" to send at ${new Date(iso).toLocaleString('en-IE')}?`,
+      confirmLabel: 'Schedule it',
+      cancelLabel: 'Do not schedule',
+    })
+    if (!ok) return
 
     setSending(true)
     setError(null)
@@ -467,7 +480,7 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
       const result = await campaignRequest(campaignPath(savedId, 'schedule'), { method: 'POST', body: { scheduled_at: iso } })
       if (!result.ok) {
         if (result.data?.status !== undefined) setCampaignStatus(result.data.status)
-        throw new Error(result.error)
+        throw new Error(neverAnswered(result) ? notKnown('the campaign was scheduled') : result.error)
       }
       setCampaignStatus('scheduled')
       setScheduleOpen(false)
@@ -488,13 +501,20 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
   // MEMBERWRITESWEEP.1e — the stop route picks the branch from the CURRENT
   // status on the server, not from this component's copy of it.
   async function handleCancel() {
-    if (!confirm('Stop this campaign? Already-sent emails cannot be unsent.')) return
+    const ok = await ask({
+      title: 'Stop this campaign?',
+      body: 'Stop this campaign? Already-sent emails cannot be unsent.',
+      confirmLabel: 'Stop it',
+      cancelLabel: 'Leave it running',
+      danger: true,
+    })
+    if (!ok) return
     setError(null)
     try {
       const result = await campaignRequest(campaignPath(campaignId, 'stop'), { method: 'POST' })
       if (!result.ok) {
         if (result.data?.status !== undefined) setCampaignStatus(result.data.status)
-        throw new Error(result.error)
+        throw new Error(neverAnswered(result) ? notKnown('the campaign was stopped') : result.error)
       }
       setCampaignStatus(result.data.status)
       if (result.data.cancel_requested_at) {
@@ -520,11 +540,18 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
   // operator-facing reason, shown here.
   async function handleDelete() {
     setError(null)
-    if (!confirm(`Delete "${name}"? This can't be undone.`)) return
+    const ok = await ask({
+      title: 'Delete this campaign?',
+      body: `Delete "${name}"? This can't be undone.`,
+      confirmLabel: 'Delete it',
+      cancelLabel: 'Keep it',
+      danger: true,
+    })
+    if (!ok) return
     const result = await campaignRequest(campaignPath(campaignId), { method: 'DELETE' })
     if (!result.ok) {
       if (result.data?.status !== undefined) setCampaignStatus(result.data.status)
-      setError(result.error)
+      setError(neverAnswered(result) ? notKnown('it was deleted') : result.error)
       return
     }
     // COMMSFIX.D.3c — deleting a draft used to land the operator on
@@ -573,12 +600,11 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
       // Save first so the test renders the latest content.
       if (!campaignId) await handleSave()
       else await handleSave()
-      const r = await fetch(`/api/campaigns/${campaignId}/send-test`, {
+      const { res: r, body: j } = await readAnswer(fetch(`/api/campaigns/${campaignId}/send-test`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(testEmail ? { to: testEmail } : {}),
-      })
-      const j = await r.json().catch(() => ({}))
+      }), notKnown('the test was sent', 'the inbox'))
       if (!r.ok || !j.success) {
         setTestStatus({ kind: 'error', msg: j.error || `HTTP ${r.status}` })
         return
@@ -653,10 +679,11 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
     return () => clearTimeout(t)
   }, [campaignId, audienceFilter, refreshAudienceCount])
 
+  // Who, how, what. The page still opens on the design.
   const tabs = [
-    { key: 'design', label: 'Design', icon: Paintbrush },
-    { key: 'audience', label: 'Audience', icon: Users },
-    { key: 'settings', label: 'Settings', icon: null },
+    { key: 'audience', label: 'Audience' },
+    { key: 'settings', label: 'Settings' },
+    { key: 'design', label: 'Design' },
   ]
 
   return (
@@ -674,147 +701,25 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
             value={name}
             onChange={e => setName(e.target.value)}
             placeholder="Campaign name..."
-            className="bg-transparent text-lg font-semibold text-un1t-text placeholder:text-un1t-muted focus:outline-none w-64 max-w-full"
+            aria-label="Campaign name"
+            className="-mx-2 w-80 max-w-full rounded-md border border-transparent bg-transparent px-2 text-xl font-bold text-un1t-text placeholder:text-un1t-muted hover:border-un1t-border focus:border-un1t-accent focus:outline-none max-md:min-h-[44px]"
           />
         }
         /* CAMPHIST.1 — was hard-coded to "Draft". A sent campaign opened via
            ?edit=1 therefore LOOKED like a draft while being edited, which is
            what made the corruption invisible to the operator doing it. */
         status={(
-          <span
-            data-testid="campaign-status-pill"
-            className="text-xs bg-un1t-border text-un1t-subtle px-2 py-0.5 rounded-full capitalize"
-          >
+          <Tag tone={sendTone(campaignStatus)} data-testid="campaign-status-pill" className="capitalize">
             {campaignStatus || 'draft'}
-          </span>
+          </Tag>
         )}
         actions={
-          <div className="flex items-center gap-2 flex-wrap justify-end">
-          {audienceCount !== null && (
-            <span className="text-xs text-un1t-subtle mr-2">
-              <Users size={12} className="inline mr-1" />
-              {audienceCount} recipients
-            </span>
-          )}
-          {contentEditable && (
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text border border-un1t-border hover:border-un1t-text/30 px-3 py-1.5 rounded-md transition-colors disabled:opacity-50"
-            >
-              <Save size={14} />
-              {saving ? 'Saving...' : 'Save'}
-            </button>
-          )}
-          {/* CAMPAIGN.2 — visible save confirmation. Without this the
-              operator hit Save and got no signal anything happened. */}
-          {savedAt && !saving && (
-            <span className="inline-flex items-center gap-1 text-xs text-emerald-700">
-              <CheckCircle2 size={12} />
-              Saved {savedAt.toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit' })}
-            </span>
-          )}
-          {/* CAMPAIGN.1 — send-test button. Click opens a small inline
-              form pre-filled with the operator's address; submit
-              actually sends. Toast-style status sits below the bar. */}
-          <button
-            type="button"
-            onClick={() => setTestOpen((v) => !v)}
-            className="flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text border border-un1t-border hover:border-un1t-text/30 px-3 py-1.5 rounded-md transition-colors"
-            title="Send a test copy to your inbox before broadcasting"
-          >
-            <Mail size={14} />
-            Send test
-          </button>
-          {/* CAMPAIGN.13 — status-aware action buttons. The exact set
-              depends on where in the lifecycle the campaign is. */}
-          {(['draft'].includes(campaignStatus)) && (
-            <>
-              <button
-                type="button"
-                onClick={() => setScheduleOpen((v) => !v)}
-                disabled={sending || !subject}
-                className="flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text border border-un1t-border hover:border-un1t-text/30 px-3 py-1.5 rounded-md transition-colors disabled:opacity-50"
-                title="Send at a later date and time"
-              >
-                <Calendar size={14} />
-                Schedule
-              </button>
-              <button
-                type="button"
-                onClick={handleSend}
-                disabled={sending || !subject}
-                className="flex items-center gap-1.5 text-sm bg-un1t-text text-un1t-bg font-medium px-4 py-1.5 rounded-md hover:bg-un1t-accent transition-colors disabled:opacity-50"
-              >
-                <Send size={14} />
-                {sending ? 'Queueing…' : 'Send Campaign'}
-              </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                data-testid="campaign-delete"
-                className="flex items-center gap-1.5 text-sm text-red-700 hover:text-red-800 border border-un1t-border hover:border-red-700/40 px-3 py-1.5 rounded-md transition-colors"
-                title="Delete this draft"
-              >
-                <Trash2 size={14} />
-              </button>
-            </>
-          )}
-          {campaignStatus === 'scheduled' && (
-            <>
-              <span className="text-xs text-emerald-700 flex items-center gap-1">
-                <Calendar size={12} />
-                Scheduled {campaign?.scheduled_at ? new Date(campaign.scheduled_at).toLocaleString('en-IE') : ''}
-              </span>
-              <button
-                type="button"
-                onClick={handleCancel}
-                className="flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text border border-un1t-border hover:border-un1t-text/30 px-3 py-1.5 rounded-md transition-colors"
-              >
-                <X size={14} />
-                Unschedule
-              </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                data-testid="campaign-delete"
-                title="Delete this campaign"
-                className="flex items-center gap-1.5 text-sm text-red-700 hover:text-red-800 border border-un1t-border hover:border-red-700/40 px-3 py-1.5 rounded-md transition-colors"
-              >
-                <Trash2 size={14} />
-              </button>
-            </>
-          )}
-          {['queued', 'sending'].includes(campaignStatus) && (
-            <>
-              <span className="text-xs text-un1t-subtle flex items-center gap-1.5">
-                <Loader2 size={12} className="animate-spin" />
-                {progress.cancel_requested_at
-                  ? 'Cancelling…'
-                  : (campaignStatus === 'queued'
-                      ? 'Queued — sending will start within 60s'
-                      : `Sending ${progress.total_sent.toLocaleString()} / ${progress.total_recipients.toLocaleString()}`)}
-              </span>
-              <button
-                type="button"
-                onClick={handleCancel}
-                disabled={!!progress.cancel_requested_at}
-                className="flex items-center gap-1.5 text-sm text-red-700 hover:text-red-800 border border-un1t-border hover:border-red-700/40 px-3 py-1.5 rounded-md transition-colors disabled:opacity-50"
-              >
-                <X size={14} />
-                Cancel
-              </button>
-            </>
-          )}
-          {['sent', 'cancelled'].includes(campaignStatus) && (
-            <span className="text-xs text-un1t-subtle">
-              {campaignStatus === 'sent'
-                ? `Sent ${progress.total_sent.toLocaleString()} / ${progress.total_recipients.toLocaleString()}`
-                : 'Cancelled'}
-            </span>
-          )}
-          </div>
+          <EditorActions
+            audienceCount={audienceCount} audienceState={audienceState} contentEditable={contentEditable} handleSave={handleSave} saving={saving}
+            savedAt={savedAt} setTestOpen={setTestOpen} campaignStatus={campaignStatus}
+            setScheduleOpen={setScheduleOpen} sending={sending} subject={subject} handleSend={() => once('handleSend', handleSend)}
+            handleDelete={() => once('handleDelete', handleDelete)} handleCancel={() => once('handleCancel', handleCancel)} campaign={campaign} progress={progress}
+          />
         }
       />
 
@@ -822,13 +727,9 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
           instead. Without this the editor just silently has no Save button,
           which reads as a bug rather than a rule. */}
       {lockedReason && (
-        <div
-          data-testid="campaign-locked-notice"
-          className="mb-4 flex items-start gap-2 rounded-md border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-sm text-amber-700"
-        >
-          <AlertCircle size={14} className="mt-0.5 shrink-0" />
-          <span>{lockedReason}</span>
-        </div>
+        <NoteStrip tone="apricot" className="mb-4">
+          <span data-testid="campaign-locked-notice">{lockedReason}</span>
+        </NoteStrip>
       )}
 
       {/* GAPS-P4 — quiet-hours advisory, sitting under the action bar so it is
@@ -852,31 +753,10 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
 
       {/* CAMPAIGN.13 — schedule tray (mirrors the test-send tray). */}
       {scheduleOpen && (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg px-3 py-3 mb-4 flex items-center gap-3 flex-wrap">
-          <Calendar size={14} className="text-un1t-subtle" />
-          <span className="text-sm text-un1t-subtle">Send at:</span>
-          <input
-            type="datetime-local"
-            value={scheduleAt}
-            onChange={(e) => setScheduleAt(e.target.value)}
-            className="bg-un1t-bg border border-un1t-border rounded-md px-3 py-1.5 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-          />
-          <button
-            type="button"
-            onClick={handleSchedule}
-            disabled={sending || !scheduleAt}
-            className="inline-flex items-center gap-1.5 text-sm bg-emerald-600 text-white font-medium px-4 py-1.5 rounded-md hover:bg-emerald-500 disabled:opacity-50"
-          >
-            {sending ? <><Loader2 size={14} className="animate-spin" /> Scheduling…</> : <><Calendar size={14} /> Schedule</>}
-          </button>
-          <button
-            type="button"
-            onClick={() => setScheduleOpen(false)}
-            className="text-sm text-un1t-subtle hover:text-un1t-text"
-          >
-            Cancel
-          </button>
-        </div>
+        <ScheduleTray
+          scheduleAt={scheduleAt} setScheduleAt={setScheduleAt} handleSchedule={() => once('handleSchedule', handleSchedule)} sending={sending}
+          setScheduleOpen={setScheduleOpen}
+        />
       )}
 
       {/* CAMPAIGN.1 — test-send tray. Sits below the top bar so the
@@ -884,385 +764,47 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
           if blank), fire it, and see the status without leaving the
           editor view. */}
       {testOpen && (
-        <div className="bg-un1t-surface border border-un1t-border rounded-lg px-3 py-3 mb-4 flex items-center gap-3 flex-wrap">
-          <Mail size={14} className="text-un1t-subtle" />
-          <span className="text-sm text-un1t-subtle">Send a test copy to:</span>
-          <input
-            type="email"
-            value={testEmail}
-            onChange={(e) => setTestEmail(e.target.value)}
-            placeholder="your@email.com (defaults to your account email)"
-            className="flex-1 max-w-md bg-un1t-bg border border-un1t-border rounded-md px-3 py-1.5 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-          />
-          <button
-            type="button"
-            onClick={handleSendTest}
-            disabled={testStatus.kind === 'sending'}
-            className="inline-flex items-center gap-1.5 text-sm bg-emerald-600 text-white font-medium px-4 py-1.5 rounded-md hover:bg-emerald-500 disabled:opacity-50"
-          >
-            {testStatus.kind === 'sending'
-              ? <><Loader2 size={14} className="animate-spin" /> Sending…</>
-              : <><Send size={14} /> Send</>}
-          </button>
-          {testStatus.kind === 'sent' && (
-            <span className="inline-flex items-center gap-1.5 text-xs text-emerald-700">
-              <CheckCircle2 size={12} /> {testStatus.msg}
-            </span>
-          )}
-          {testStatus.kind === 'error' && (
-            <span className="inline-flex items-center gap-1.5 text-xs text-rose-700">
-              <AlertCircle size={12} /> {testStatus.msg}
-            </span>
-          )}
-        </div>
+        <TestTray
+          testEmail={testEmail} setTestEmail={setTestEmail} handleSendTest={() => once('handleSendTest', handleSendTest)} testStatus={testStatus}
+        />
       )}
 
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 rounded-lg text-red-700 text-sm px-3 py-2 mb-4">
-          {error}
-        </div>
-      )}
+      {error && <NoteStrip className="mb-4">{error}</NoteStrip>}
 
-      {/* Tabs */}
-      <div className="flex border-b border-un1t-border">
-        {tabs.map(t => (
-          <button
-            type="button"
-            key={t.key}
-            onClick={() => switchTab(t.key)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
-              tab === t.key
-                ? 'text-un1t-text border-un1t-text'
-                : 'text-un1t-subtle border-transparent hover:text-un1t-text'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <SendTabs label="Parts of this email" tabs={tabs} active={tab} onChange={switchTab} />
 
       {/* Content */}
       <div>
         {tab === 'design' && (
-          <div className="h-full flex flex-col">
-            {/* Visual/Code toggle */}
-            <div className="flex items-center gap-2 px-5 py-2 bg-un1t-surface border-b border-un1t-border">
-              <button
-                type="button"
-                onClick={() => setEditorMode('visual')}
-                className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md transition-colors ${
-                  editorMode === 'visual' ? 'bg-un1t-text text-un1t-bg' : 'text-un1t-subtle hover:text-un1t-text'
-                }`}
-              >
-                <Paintbrush size={12} /> Visual Editor
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  // Export from Unlayer before switching to code
-                  if (editorMode === 'visual' && window.unlayer) {
-                    const exported = await exportFromUnlayer()
-                    setHtmlContent(exported.html)
-                    setDesignJson(exported.design)
-                  }
-                  setEditorMode('code')
-                }}
-                className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md transition-colors ${
-                  editorMode === 'code' ? 'bg-un1t-text text-un1t-bg' : 'text-un1t-subtle hover:text-un1t-text'
-                }`}
-              >
-                <Code size={12} /> HTML Code
-              </button>
-            </div>
-
-            {editorMode === 'visual' ? (
-              // UNLAYER-H.1/H.2 — the mount div MUST have a DEFINITE height,
-              // and MUST NOT be a flex item. Unlayer's embed sizes its iframe
-              // `height: 100%`; a percentage needs a definite height to resolve
-              // against or it becomes auto and the iframe falls back to the
-              // 150px HTML default — a squashed tool panel over a dead dark
-              // block. H.1 declared the height here but left `flex-1` on, and
-              // `flex: 1 1 0%` REPLACES `height` as the flex base size, so the
-              // declaration was never consulted: the height came from flex
-              // layout inside a column that is itself indefinite (`h-full` over
-              // the plain-div chain left by DESIGN-2, which dropped this
-              // editor's `h-screen` when it moved into the comms shell), and a
-              // flex item is only definite if its container is. Measured
-              // against the live embed: same 600px mount, iframe 150px with
-              // `flex-1` and 600px without. No `flex-1` here — same shape as
-              // the two mounts that never broke (UnifiedSendComposer
-              // `h-[560px]`, HostEmails `height: 620`).
-              <div id="unlayer-editor" ref={unlayerRef} style={{ height: canvasHeight ? `${canvasHeight}px` : '75vh', minHeight: '600px' }} />
-            ) : (
-              <textarea
-                value={htmlContent}
-                onChange={e => setHtmlContent(e.target.value)}
-                placeholder="Paste or write your HTML email here..."
-                className="flex-1 w-full bg-black text-green-400 font-mono text-sm p-5 resize-none focus:outline-none"
-                style={{ minHeight: '600px' }}
-              />
-            )}
-          </div>
+          <DesignTab
+            editorMode={editorMode} setEditorMode={setEditorMode} exportFromUnlayer={exportFromUnlayer}
+            setHtmlContent={setHtmlContent} setDesignJson={setDesignJson} unlayerRef={unlayerRef}
+            canvasHeight={canvasHeight} htmlContent={htmlContent}
+          />
         )}
 
         {tab === 'audience' && (
-          <div className="p-6 max-w-3xl">
-            <h3 className="text-lg font-semibold mb-1">Audience</h3>
-            <p className="text-sm text-un1t-subtle mb-4">
-              Define who receives this campaign.{' '}
-              {emailType === 'utility'
-                ? 'Utility (transactional) send — reaches contacts who have not opted out of transactional email; the marketing opt-out is ignored. Set the type in Settings.'
-                : 'Only contacts who have opted in to email marketing will be included.'}
-            </p>
-            {/* CAMPAIGN.1 — prominent recipient-count banner. Updates
-                whenever the audience filter changes. Excludes
-                ClassPass contacts (CONSENT.2), unsubscribed contacts,
-                and bounced/complained email statuses — same gates the
-                actual send applies. */}
-            {/* CAMPAIGN.5 — banner has four distinct states so the
-                operator can see what's actually happening rather than a
-                generic dash. */}
-            {(() => {
-              const isError = audienceState === 'error'
-              const isLoading = audienceState === 'loading'
-              const tone = isError
-                ? 'bg-red-500/10 border-red-500/40'
-                : 'bg-emerald-500/10 border-emerald-500/40'
-              const iconColor = isError ? 'text-red-700' : 'text-emerald-700'
-              const showCount = audienceState === 'ready' && audienceCount !== null
-              return (
-                <div className={`${tone} border rounded-lg p-4 mb-6 flex items-center gap-3`}>
-                  <Users size={20} className={`${iconColor} shrink-0`} />
-                  <div>
-                    <div data-testid="audience-count" className="text-2xl font-semibold text-un1t-text tabular-nums">
-                      {showCount
-                        ? audienceCount.toLocaleString()
-                        : isLoading ? 'Computing…' : '—'}
-                    </div>
-                    <div className="text-xs text-un1t-subtle">
-                      {showCount
-                        ? `contact${audienceCount === 1 ? '' : 's'} will receive this campaign — already filtered for ${AUDIENCE_GATES[emailType === 'utility' ? 'utility' : 'marketing']}`
-                        : isError
-                          ? `Couldn't compute recipient count: ${audienceError || 'unknown error'}`
-                          : isLoading
-                            ? 'Counting matching contacts…'
-                            : 'Save the campaign to compute the recipient count.'}
-                    </div>
-                  </div>
-                </div>
-              )
-            })()}
-            {/* EDITORRESEND.1 — saved segments and presets, as in the quick composer. */}
-            <div className="mb-4">
-              <SavedSegmentChips segments={savedSegments} appliedSegmentId={appliedSegmentId} onApply={applySegment} onClear={clearSegment} />
-            </div>
-            <AudienceBuilder
-              filter={audienceFilter}
-              // FILTER-P1.6 — setState only. The debounced effect above owns
-              // the count; calling it here too is what made it fire twice.
-              onChange={editAudienceFilter}
-              presets={AUDIENCE_PRESETS}
-              audienceCount={audienceCount}
-              locationId={locationId}
-              timeZone={locationTimeZone}
-              // FILTER-C.3 — no seeded starting row. `Stage = member` looked
-              // like a filter the operator had chosen and silently kept every
-              // lead out of the campaign; FILTER-B.3 removed it from the
-              // WhatsApp/SMS editors on the same argument.
-            />
-          </div>
+          <AudienceTab
+            emailType={emailType} audienceState={audienceState} audienceCount={audienceCount}
+            audienceError={audienceError} savedSegments={savedSegments} appliedSegmentId={appliedSegmentId}
+            applySegment={applySegment} clearSegment={clearSegment} audienceFilter={audienceFilter}
+            editAudienceFilter={editAudienceFilter} locationId={locationId} locationTimeZone={locationTimeZone}
+          />
         )}
 
         {tab === 'settings' && (
-          <div className="p-6 max-w-2xl space-y-6">
-            <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5 space-y-4">
-              <h3 className="font-semibold text-sm text-un1t-subtle uppercase tracking-wider">Email Settings</h3>
-
-              <div>
-                <label className="block text-sm mb-1.5">Subject Line *</label>
-                <input
-                  type="text"
-                  value={subject}
-                  onChange={e => setSubject(e.target.value)}
-                  placeholder="Your subject line — use {{first_name}} for personalisation"
-                  className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-                />
-                {/* GAPS-P8 — suggestions only. Nothing is applied until the
-                    operator clicks Use; body variants copy to the clipboard
-                    rather than overwrite the Unlayer design. */}
-                <CopyAssist
-                  className="mt-2"
-                  locationId={locationId}
-                  subject={subject}
-                  getBody={async () => (await stashUnlayerToState()).html || ''}
-                  onUseSubject={setSubject}
-                />
-              </div>
-
-              {/* CAMPAIGN-AB — optional subject-line A/B test. The send
-                  cron mails variant A/B to a small slice, waits, then
-                  sends everyone else the better-opening subject. */}
-              <div className="border border-un1t-border rounded-md p-4 space-y-3">
-                <label className="flex items-center gap-2 text-sm cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={abEnabled}
-                    onChange={e => setAbEnabled(e.target.checked)}
-                    className="accent-emerald-600"
-                  />
-                  <span className="font-medium">A/B test the subject line</span>
-                </label>
-                {abEnabled ? (
-                  <>
-                    <p className="text-xs text-un1t-muted">
-                      A test slice gets subject A (above) or subject B; after the wait,
-                      the rest of the audience automatically gets whichever subject was
-                      opened more. Ties go to subject A.
-                    </p>
-                    <div>
-                      <label className="block text-sm mb-1.5">Subject B *</label>
-                      <input
-                        type="text"
-                        value={abSubjectB}
-                        onChange={e => setAbSubjectB(e.target.value)}
-                        placeholder="The alternative subject line to test"
-                        className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-                      />
-                      {!abSubjectB.trim() && (
-                        <p className="mt-1 text-xs text-amber-700">
-                          Leave this empty and the campaign sends without a test.
-                        </p>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-sm mb-1.5">Test slice (% of audience)</label>
-                        <input
-                          type="number"
-                          min={5}
-                          max={50}
-                          value={abTestPct}
-                          onChange={e => setAbTestPct(e.target.value)}
-                          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-                        />
-                        <p className="mt-1 text-xs text-un1t-muted">5–50%, split half A / half B</p>
-                      </div>
-                      <div>
-                        <label className="block text-sm mb-1.5">Wait before deciding (hours)</label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={24}
-                          value={abWaitHours}
-                          onChange={e => setAbWaitHours(e.target.value)}
-                          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted"
-                        />
-                        <p className="mt-1 text-xs text-un1t-muted">1–24h after the slice finishes</p>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-xs text-un1t-muted">
-                    Send two subject lines to a small test slice and let the rest of the
-                    audience get the one that performs better.
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-sm mb-1.5">Email type</label>
-                <div className="inline-flex rounded-md border border-un1t-border overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setEmailType('marketing')}
-                    className={`px-3 py-1.5 text-sm ${emailType === 'marketing' ? 'bg-un1t-text text-un1t-bg' : 'text-un1t-subtle hover:text-un1t-text'}`}
-                  >Marketing</button>
-                  <button
-                    type="button"
-                    onClick={() => setEmailType('utility')}
-                    className={`px-3 py-1.5 text-sm border-l border-un1t-border ${emailType === 'utility' ? 'bg-un1t-text text-un1t-bg' : 'text-un1t-subtle hover:text-un1t-text'}`}
-                  >Utility</button>
-                </div>
-                {emailType === 'utility' && (
-                  <p className="mt-1 text-xs text-amber-700">
-                    Booking/transactional only — ignores marketing opt-out. Using this for marketing breaches consent.
-                  </p>
-                )}
-              </div>
-
-              {/* EDITORRESEND.1 — resend to non-openers, marketing only. */}
-              {emailType === 'marketing' && (
-                <div className="border border-un1t-border rounded-md p-4">
-                  <ResendSettings value={resend} onChange={setResend} originalSubject={subject} />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-sm mb-1.5">Preview Text</label>
-                <input
-                  type="text"
-                  value={previewText}
-                  onChange={e => setPreviewText(e.target.value)}
-                  placeholder="Short text shown in inbox preview (optional)"
-                  className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm mb-1.5">From Name</label>
-                  <input
-                    type="text"
-                    value={fromName}
-                    onChange={e => setFromName(e.target.value)}
-                    placeholder={brand || 'Sender name'}
-                    className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="campaign-from-address" className="block text-sm mb-1.5">From address</label>
-                  <input
-                    id="campaign-from-address"
-                    type="email"
-                    value={fromEmail}
-                    onChange={e => setFromEmail(e.target.value)}
-                    placeholder="e.g. hello@yourstudio.com"
-                    aria-describedby="campaign-from-address-note"
-                    className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-                  />
-                  <p id="campaign-from-address-note" className="text-xs text-un1t-muted mt-1.5" data-testid="campaign-from-address-note">
-                    Must be on your verified sending domain (Settings → Email domain); otherwise mail sends from the platform address with your From name.
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm mb-1.5">Reply-To Email</label>
-                <input
-                  type="email"
-                  value={replyTo}
-                  onChange={e => setReplyTo(e.target.value)}
-                  placeholder="The studio's own address if left empty"
-                  className="w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none focus:border-un1t-muted"
-                />
-              </div>
-            </div>
-
-            <div className="bg-un1t-surface border border-un1t-border rounded-lg p-5">
-              <h3 className="font-semibold text-sm text-un1t-subtle uppercase tracking-wider mb-3">Merge Tags</h3>
-              <p className="text-xs text-un1t-muted mb-3">Use these in your subject line or email body for personalisation:</p>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                {MERGE_TAG_REFERENCE.map(([tag, desc]) => (
-                  <div key={tag} className="flex items-center gap-2 p-2 bg-un1t-surface rounded">
-                    <code className="text-blue-700">{tag}</code>
-                    <span className="text-un1t-muted">{desc}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+          <SettingsTab
+            subject={subject} setSubject={setSubject} locationId={locationId}
+            stashUnlayerToState={stashUnlayerToState} abEnabled={abEnabled} setAbEnabled={setAbEnabled}
+            abSubjectB={abSubjectB} setAbSubjectB={setAbSubjectB} abTestPct={abTestPct} setAbTestPct={setAbTestPct}
+            abWaitHours={abWaitHours} setAbWaitHours={setAbWaitHours} emailType={emailType}
+            setEmailType={setEmailType} resend={resend} setResend={setResend} previewText={previewText}
+            setPreviewText={setPreviewText} fromName={fromName} setFromName={setFromName} brand={brand}
+            fromEmail={fromEmail} setFromEmail={setFromEmail} replyTo={replyTo} setReplyTo={setReplyTo}
+          />
         )}
       </div>
+      {askDialog}
     </div>
   )
 }

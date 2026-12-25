@@ -9,11 +9,16 @@
 // this composer had and more (SMS was retired with Twilio, TWILIO-RETIRE.1).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { MessageCircle, Mail, Send, Clock, Check, AlertTriangle, Users, Filter } from 'lucide-react'
-import { Button } from '@/components/ui'
+import { Mail, Send, Clock, Check, Users, Filter } from 'lucide-react'
+import { Button, Field, Tag, buttonClasses } from '@/components/ui'
+import FormSection from '@/components/FormSection'
+import NoteStrip from '@/components/NoteStrip'
+import { INPUT, TEXT_LINK, chipClasses } from '@/components/field-classes'
+import WhatsAppTemplatePreview from '@/components/WhatsAppTemplatePreview'
 import AudienceBuilder from '@/components/AudienceBuilder'
 import AudienceCount from './AudienceCount'
 import { stripUnsetFilterRows } from '@/lib/audience-filter'
+import { notKnown, readAnswer } from '@/lib/send-answer'
 // FILTER-A.1 — presets are a SEND-composer affordance only. Sequences and
 // /contacts render the same builder without them (a sequence audience is a
 // continuing condition, so a preset would carry a meaning it does not have).
@@ -29,8 +34,8 @@ import { dynamicUrlButtonIndex, URL_BUTTON_MAPPING_KEY } from '@/lib/whatsapp-te
 
 const EMPTY_FILTER = { logic: 'and', filters: [] }
 
-const fieldCls =
-  'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text placeholder:text-un1t-subtle/60 focus:outline-none focus:ring-1 focus:ring-un1t-text/30'
+const WIDE = `${INPUT} w-full`
+const PHONE = 'max-md:min-h-[44px]'
 
 // TZ.4 — `locationTimeZone` is the studio's IANA zone (the page passes the
 // active location's `timezone`; omitted, Europe/Dublin). A drip's window and
@@ -191,11 +196,11 @@ export default function UnifiedSendComposer({ locationId, locationTimeZone = nul
     && countReady && sendableCount > 0
 
   // ── submit ──────────────────────────────────────────────────────
-  async function postJson(url, payload) {
-    const res = await fetch(url, {
+  // `unknown` is what to say when no answer came back: never failed, never sent.
+  async function postJson(url, payload, unknown) {
+    const { res, body: data } = await readAnswer(fetch(url, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-    })
-    const data = await res.json()
+    }), unknown)
     if (!res.ok || data?.success === false) {
       const err = new Error(data?.error || `Request failed (${res.status})`)
       // WAORGNUMBER.4 (R7) — the studio's blasts need an organisation admin's sign-off.
@@ -210,7 +215,7 @@ export default function UnifiedSendComposer({ locationId, locationTimeZone = nul
   // instead of an error (a retry would only leave another draft).
   async function startOrSignoff(id, onStarted) {
     try {
-      onStarted(await postJson(`/api/whatsapp/broadcasts/${id}/send`, {}))
+      onStarted(await postJson(`/api/whatsapp/broadcasts/${id}/send`, {}, notKnown(waMode === 'drip' ? 'the drip started' : 'the message was sent')))
     } catch (e) {
       if (!e.signoffRequired) throw e
       setResult({ channel: 'whatsapp', mode: 'needs_signoff', message: e.message, id, detail: `/communications/sent/whatsapp/${id}` })
@@ -240,7 +245,7 @@ export default function UnifiedSendComposer({ locationId, locationTimeZone = nul
             send_window_start: windowStart, send_window_end: windowEnd,
           } : {}),
           ...(scheduled ? { scheduled_at: scheduledIso, status: 'scheduled' } : {}),
-        })
+        }, notKnown(scheduled ? 'the message was scheduled' : 'the message was saved'))
         if (scheduled) {
           setResult({ channel, mode: 'scheduled', when: scheduledIso, drip, id: broadcast.id, detail: `/communications/sent/whatsapp/${broadcast.id}` })
         } else if (drip) {
@@ -269,22 +274,24 @@ export default function UnifiedSendComposer({ locationId, locationTimeZone = nul
 
   // ── result screen ───────────────────────────────────────────────
   if (result) {
+    const nobody = result.mode === 'sent' && (result.sent ?? 0) === 0 && !result.remaining
+    const resultTone = nobody || result.mode === 'needs_signoff' ? 'bg-tone-apricot text-tone-apricot-ink' : 'bg-tone-mint text-tone-mint-ink'
     return (
-      <div className="max-w-xl mx-auto mt-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.05] p-6 text-center">
-        <div className="w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-700 flex items-center justify-center mx-auto mb-3">
-          {result.mode === 'scheduled' || result.mode === 'drip' ? <Clock size={22} /> : <Check size={22} />}
+      <div role="status" className="mx-auto mt-6 max-w-xl rounded-2xl border border-un1t-border bg-un1t-surface p-6 text-center green:border-0">
+        <div className={`mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full ${resultTone}`}>
+          {result.mode === 'sent' ? <Check size={22} aria-hidden="true" /> : <Clock size={22} aria-hidden="true" />}
         </div>
         {result.mode === 'needs_signoff' ? (
           <>
-            <h2 className="text-lg font-semibold text-un1t-text">Saved, waiting for sign-off</h2>
-            <p className="text-sm text-amber-700 mt-1">{result.message}</p>
+            <h2 className="text-lg font-bold text-un1t-text">Saved, waiting for sign-off</h2>
+            <p className="text-sm text-tone-apricot-ink mt-1">{result.message}</p>
             <p className="text-sm text-un1t-subtle mt-1">
               Request sign-off: ask an organisation admin to open this broadcast and press Sign off. Nothing has been sent.
             </p>
           </>
         ) : result.mode === 'drip' ? (
           <>
-            <h2 className="text-lg font-semibold text-un1t-text">Drip started</h2>
+            <h2 className="text-lg font-bold text-un1t-text">Drip started</h2>
             <p className="text-sm text-un1t-subtle mt-1">
               Up to {result.dailyCap}/day will go out between {result.windowStart} and {result.windowEnd} ({result.windowTz})
               until everyone&apos;s been messaged. Pause or track progress on the details page.
@@ -292,7 +299,7 @@ export default function UnifiedSendComposer({ locationId, locationTimeZone = nul
           </>
         ) : result.mode === 'scheduled' ? (
           <>
-            <h2 className="text-lg font-semibold text-un1t-text">Scheduled</h2>
+            <h2 className="text-lg font-bold text-un1t-text">Scheduled</h2>
             <p className="text-sm text-un1t-subtle mt-1">
               Your {result.drip ? 'WhatsApp drip' : 'WhatsApp'} will {result.drip ? 'start' : 'go out'} at{' '}
               {new Date(result.when).toLocaleString('en-IE', { dateStyle: 'medium', timeStyle: 'short' })}.
@@ -301,7 +308,7 @@ export default function UnifiedSendComposer({ locationId, locationTimeZone = nul
           </>
         ) : (
           <>
-            <h2 className="text-lg font-semibold text-un1t-text">
+            <h2 className="text-lg font-bold text-un1t-text">
               {(result.sent ?? 0) === 0 && result.remaining ? 'Sending…'
                 : (result.sent ?? 0) === 0 ? 'Nobody was reachable'
                 : (result.remaining > 0 ? 'Sending…' : 'Sent')}
@@ -332,10 +339,10 @@ export default function UnifiedSendComposer({ locationId, locationTimeZone = nul
             </p>
           </>
         )}
-        <div className="flex items-center justify-center gap-2 mt-5">
-          <Button onClick={reset} variant="primary" size="sm" icon={Send}>Send another</Button>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          <Button onClick={reset} variant="primary" size="sm" className={PHONE} icon={Send}>Send another</Button>
           {result.detail && (
-            <Link href={result.detail} className="text-sm text-un1t-subtle hover:text-un1t-text underline">View details</Link>
+            <Link href={result.detail} className={buttonClasses({ variant: 'secondary', size: 'sm', className: PHONE })}>View details</Link>
           )}
         </div>
       </div>
@@ -343,69 +350,88 @@ export default function UnifiedSendComposer({ locationId, locationTimeZone = nul
   }
 
   // ── composer ────────────────────────────────────────────────────
+  const pick = (active, onClick, Icon, text) => (
+    <button type="button" aria-pressed={active} onClick={onClick} className={chipClasses(active)}>
+      <Icon size={14} aria-hidden="true" />{text}
+    </button>
+  )
+  const variableInput = (key, text, placeholder, hint) => (
+    <Field key={key} id={`wa-value-${key}`} label={text} hint={hint}>
+      {(p) => (
+        <input {...p} className={WIDE} list="wa-fields" value={variables[key] || ''} placeholder={placeholder}
+          onChange={e => setVariables(v => ({ ...v, [key]: e.target.value }))} />
+      )}
+    </Field>
+  )
+  const lowQuality = ['YELLOW', 'RED'].includes(selectedTemplate?.quality_rating)
+
   return (
-    // MKTSHELL.1 — two columns from `lg` up: who and what on the left, how and
-    // when (and the Send button) in a sticky column on the right, so the
-    // button is on screen without scrolling past five stacked cards. One
-    // column below `lg`, in the same DOM order as before.
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-5 items-start">
-      <div className="space-y-5 min-w-0">
-      {/* QUICKEMAIL-RETIRE.1 — email moved to the full editor. */}
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex items-center gap-1.5 text-sm font-medium text-un1t-text"><MessageCircle size={15} />WhatsApp</span>
-        {canEmail && (
-          <Link href="/communications/new-email" className="flex items-center gap-1.5 text-sm text-un1t-subtle hover:text-un1t-text underline">
-            <Mail size={14} />Writing an email? Start a new email
-          </Link>
-        )}
-      </div>
-
-      {/* Audience */}
-      <Section title="Who" sub="Build a filter / pick a saved segment, or choose specific people. Consent + reachability are applied automatically when you send.">
-        <div className="flex gap-2 mb-3">
-          <ChannelPill active={audienceMode === 'filter'} onClick={() => setAudienceMode('filter')} icon={Filter} label="Filter / segment" small />
-          <ChannelPill active={audienceMode === 'people'} onClick={() => setAudienceMode('people')} icon={Users} label="Pick people" small />
-        </div>
-        {/* SEGPICK.1 — saved segments from /contacts. Filter mode only: an
-            explicit people list can't be represented as a stored filter. */}
-        {!useExplicit && (
-          <div className="mb-3">
-            <SavedSegmentChips segments={savedSegments} appliedSegmentId={appliedSegmentId} onApply={applySegment} onClear={clearSegment} />
+    // Who, how, what, when, in that order. From `lg` up the message and the
+    // Send button stay beside the form (MKTSHELL.1), so the button is on
+    // screen without scrolling; on a phone they come last.
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-10">
+      <div className="min-w-0 space-y-5">
+        <FormSection title="Who gets it?" hint="Build a filter / pick a saved segment, or choose specific people. Consent + reachability are applied automatically when you send.">
+          <div className="flex flex-wrap gap-2">
+            {pick(audienceMode === 'filter', () => setAudienceMode('filter'), Filter, 'Filter / segment')}
+            {pick(audienceMode === 'people', () => setAudienceMode('people'), Users, 'Pick people')}
           </div>
-        )}
-        {useExplicit
-          ? <ContactMultiSelect locationId={locationId} value={people} onChange={setPeople} />
-          : <AudienceBuilder filter={filter} onChange={handleFilterChange} presets={AUDIENCE_PRESETS} locationId={locationId} timeZone={zone} />}
-        {/* FILTER-B.3 — the shared count block, replacing this surface's own
-            inline count. Same component, same request and same wording as the
-            WhatsApp/sequence builders, so they can no longer drift.
-            FILTER-A's presets sit above it and write real rows; the count is
-            the only thing that states a number, which is why no preset chip
-            carries one. */}
-        <AudienceCount
-          className="mt-2"
-          locationId={locationId}
-          filter={countFilter}
-          channel={channel}
-          onResult={handleCountResult}
-        />
-      </Section>
+          {/* SEGPICK.1 — saved segments from /contacts. Filter mode only: an
+              explicit people list can't be represented as a stored filter. */}
+          {!useExplicit && (
+            <SavedSegmentChips segments={savedSegments} appliedSegmentId={appliedSegmentId} onApply={applySegment} onClear={clearSegment} />
+          )}
+          {useExplicit
+            ? <ContactMultiSelect locationId={locationId} value={people} onChange={setPeople} />
+            : <AudienceBuilder filter={filter} onChange={handleFilterChange} presets={AUDIENCE_PRESETS} locationId={locationId} timeZone={zone} />}
+          {/* FILTER-B.3 — the shared count block: same component, request and
+              wording as the other builder hosts. The count is the only thing
+              that states a number, which is why no preset chip carries one. */}
+          <AudienceCount locationId={locationId} filter={countFilter} channel={channel} onResult={handleCountResult} />
+        </FormSection>
 
-      {/* Compose */}
-      <Section title="Message">
-        <label className="block mb-3">
-          <span className="block text-xs font-medium text-un1t-subtle mb-1">Label <span className="text-un1t-subtle/60">(optional, internal only)</span></span>
-          <input className={fieldCls} value={label} onChange={e => setLabel(e.target.value)} placeholder={defaultLabel()} />
-        </label>
+        {/* Pacing (WA-DRIP) and replies (AGENT-TAKEOVER). */}
+        <FormSection title="How?" hint="Send all at once, or drip a capped number per day until everyone's been messaged — the safe way to work a large list without tripping WhatsApp's per-day limits.">
+          <div className="flex flex-wrap gap-2">
+            {pick(!isDrip, () => setWaMode('blast'), Send, 'All at once')}
+            {pick(isDrip, () => setWaMode('drip'), Clock, 'Drip')}
+          </div>
+          {isDrip && (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="wa-daily-cap" label="Daily limit (messages per 24h)">
+                  {(p) => <input {...p} type="number" min={1} max={100000} className={WIDE} value={dailyCap} onChange={e => setDailyCap(e.target.value)} />}
+                </Field>
+                <Field id="wa-batch" label="Batch size per run (optional)">
+                  {(p) => <input {...p} type="number" min={1} max={5000} className={WIDE} value={perTickCap} onChange={e => setPerTickCap(e.target.value)} placeholder="100 (default)" />}
+                </Field>
+                <Field id="wa-window-start" label="Send from">
+                  {(p) => <input {...p} type="time" className={WIDE} value={windowStart} onChange={e => setWindowStart(e.target.value)} />}
+                </Field>
+                <Field id="wa-window-end" label="Send until">
+                  {(p) => <input {...p} type="time" className={WIDE} value={windowEnd} onChange={e => setWindowEnd(e.target.value)} />}
+                </Field>
+              </div>
+              <p className="text-sm text-un1t-subtle">How many go out each 15-min run. Lower = smoother; blank uses the default (100). The daily limit still caps the 24h total.</p>
+              <p className="text-sm text-un1t-subtle">{zone} time. The drip pauses overnight and resumes each morning.</p>
+            </>
+          )}
+          <label className="flex cursor-pointer select-none items-start gap-2 border-t border-un1t-border pt-4">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-un1t-accent" checked={handleReplies} onChange={e => setHandleReplies(e.target.checked)} />
+            <span className="text-sm text-un1t-text">
+              I&apos;ll handle the replies myself
+              <span className="mt-0.5 block text-un1t-subtle">Pauses the assistant (Mia) on these threads so she doesn&apos;t reply over you. A message sent to a single person does this automatically.</span>
+            </span>
+          </label>
+        </FormSection>
 
-        <>
-            <label className="block">
-              <span className="block text-xs font-medium text-un1t-subtle mb-1">Approved template</span>
-              <select className={fieldCls} value={templateId} onChange={e => { setTemplateId(e.target.value); setVariables({}) }}>
+        <FormSection title="What does it say?">
+          <Field id="wa-template" label="Approved template" hint={templates.length === 0 ? 'No approved WhatsApp templates at this location yet.' : undefined}>
+            {(p) => (
+              <select {...p} className={WIDE} value={templateId} onChange={e => { setTemplateId(e.target.value); setVariables({}) }}>
                 <option value="">Choose a template…</option>
                 {/* WA-TPL-GROUPS — optgroups by operator-set display_group (mig
-                    450); a lone Ungrouped bucket renders flat, so nothing
-                    changes until groups are actually set. */}
+                    450); a lone Ungrouped bucket renders flat. */}
                 {groupWaTemplates(templates).map((group, _, groups) => {
                   const options = group.templates.map(t => (
                     <option key={t.id} value={t.id}>{t.name}{t.language ? ` (${t.language})` : ''}{t.category ? ` · ${t.category}` : ''}</option>
@@ -414,185 +440,91 @@ export default function UnifiedSendComposer({ locationId, locationTimeZone = nul
                   return <optgroup key={group.label} label={group.label}>{options}</optgroup>
                 })}
               </select>
-            </label>
-            {templates.length === 0 && (
-              <p className="text-[11px] text-un1t-subtle mt-1">No approved WhatsApp templates at this location yet.</p>
             )}
-            {selectedTemplate && (
-              <div className="mt-3 rounded-lg border border-un1t-border bg-un1t-bg/40 p-3">
-                <div className="flex items-center justify-between mb-1">
-                  <p className="text-[11px] uppercase tracking-wider text-un1t-subtle">Preview</p>
-                  {['YELLOW', 'RED'].includes(selectedTemplate.quality_rating) && (
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${selectedTemplate.quality_rating === 'RED' ? 'bg-red-500/15 text-red-700' : 'bg-amber-500/15 text-amber-700'}`}>
-                      Quality {selectedTemplate.quality_rating}
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm text-un1t-text whitespace-pre-wrap">{(selectedTemplate.components || []).find(c => c.type === 'BODY')?.text || '—'}</p>
-              </div>
-            )}
-            {selectedTemplate && waVars.length > 0 && (
-              <div className="mt-3 space-y-2">
-                <p className="text-[11px] text-un1t-subtle">Map each variable to a contact field or a literal value.</p>
-                {waVars.map(n => (
-                  <label key={n} className="block">
-                    <span className="block text-xs font-medium text-un1t-subtle mb-1">Variable {`{{${n}}}`}</span>
-                    <input className={fieldCls} list="wa-fields" value={variables[n] || ''}
-                      onChange={e => setVariables(v => ({ ...v, [n]: e.target.value }))} placeholder="first_name or literal text" />
-                  </label>
-                ))}
-                <datalist id="wa-fields">{WA_VARIABLE_FIELDS.map(f => <option key={f} value={f} />)}</datalist>
-              </div>
-            )}
-            {selectedTemplate && waUrlButton && (
-              <div className="mt-3">
-                <label className="block">
-                  <span className="block text-xs font-medium text-un1t-subtle mb-1">
-                    Link value for the &ldquo;{waUrlButton.text}&rdquo; button
-                  </span>
-                  <input className={fieldCls} list="wa-fields" value={variables[URL_BUTTON_MAPPING_KEY] || ''}
-                    onChange={e => setVariables(v => ({ ...v, [URL_BUTTON_MAPPING_KEY]: e.target.value }))}
-                    placeholder="summer2026, or a contact field like id" />
-                </label>
-                <p className="mt-1 text-[11px] text-un1t-muted">
-                  Goes on the end of {waUrlButton.url}. Required — the send is refused without it.
-                </p>
-              </div>
-            )}
-          </>
-      </Section>
+          </Field>
+          {selectedTemplate && waVars.length > 0 && (
+            <>
+              <p className="text-sm text-un1t-subtle">Map each variable to a contact field or a literal value.</p>
+              {waVars.map(n => variableInput(n, `Variable {{${n}}}`, 'first_name or literal text'))}
+            </>
+          )}
+          {selectedTemplate && waUrlButton && variableInput(
+            URL_BUTTON_MAPPING_KEY,
+            <>Link value for the &ldquo;{waUrlButton.text}&rdquo; button</>,
+            'summer2026, or a contact field like id',
+            `Goes on the end of ${waUrlButton.url}. Required — the send is refused without it.`,
+          )}
+          <datalist id="wa-fields">{WA_VARIABLE_FIELDS.map(f => <option key={f} value={f} />)}</datalist>
+          <Field id="wa-label" label="Label (optional, internal only)">
+            {(p) => <input {...p} className={WIDE} value={label} onChange={e => setLabel(e.target.value)} placeholder={defaultLabel()} />}
+          </Field>
+        </FormSection>
 
+        {/* When — scheduled via the broadcast cron. */}
+        <FormSection title="When?">
+          <div className="flex flex-wrap gap-2">
+            {pick(!isSchedule, () => setScheduleMode('now'), Send, isDrip ? 'Start now' : 'Send now')}
+            {pick(isSchedule, () => setScheduleMode('later'), Clock, 'Schedule')}
+          </div>
+          {isSchedule && (
+            <input type="datetime-local" aria-label="Send at" className={`${WIDE} sm:max-w-xs`} value={scheduledAtLocal} onChange={e => setScheduledAtLocal(e.target.value)} />
+          )}
+          {isSchedule && scheduledAtLocal && !scheduleValid && (
+            <p className="text-sm text-un1t-danger">Pick a time in the future.</p>
+          )}
+          {isSchedule && isDrip && (
+            <p className="text-sm text-un1t-subtle">The drip starts at this time, then paces itself inside the daily window above.</p>
+          )}
+          {/* GAPS-P4 — quiet-hours advisory, for "Send now" and a picked time
+              alike. A drip is exempt: it already paces itself inside its own
+              daily window. Pressing the suggestion flips the composer into
+              schedule mode at the next acceptable slot; it never rewrites
+              anything by itself, and Send stays enabled either way. */}
+          {!isDrip && (scheduleMode === 'now' || scheduleValid) && (
+            <SendQuietHoursNotice
+              locationId={locationId}
+              at={isSchedule ? scheduledIso : null}
+              onSuggest={(iso) => {
+                setScheduleMode('later')
+                setScheduledAtLocal(isoToLocalDatetime(iso))
+              }}
+            />
+          )}
+        </FormSection>
       </div>
 
-      <div className="space-y-5 min-w-0 lg:sticky lg:top-6">
-      {/* Pacing — WhatsApp only (WA-DRIP) */}
-      {channel === 'whatsapp' && (
-        <Section title="Pacing" sub="Send all at once, or drip a capped number per day until everyone's been messaged — the safe way to work a large list without tripping WhatsApp's per-day limits.">
-          <div className="flex gap-2 mb-3">
-            <ChannelPill active={waMode === 'blast'} onClick={() => setWaMode('blast')} icon={Send} label="All at once" small />
-            <ChannelPill active={waMode === 'drip'} onClick={() => setWaMode('drip')} icon={Clock} label="Drip" small />
-          </div>
-          {waMode === 'drip' && (
-            <div className="space-y-3">
-              <label className="block">
-                <span className="block text-xs font-medium text-un1t-subtle mb-1">Daily limit (messages per 24h)</span>
-                <input type="number" min={1} max={100000} className={fieldCls}
-                  value={dailyCap} onChange={e => setDailyCap(e.target.value)} />
-              </label>
-              <label className="block">
-                <span className="block text-xs font-medium text-un1t-subtle mb-1">Batch size per run <span className="text-un1t-subtle/60">(optional)</span></span>
-                <input type="number" min={1} max={5000} className={fieldCls}
-                  value={perTickCap} onChange={e => setPerTickCap(e.target.value)} placeholder="100 (default)" />
-                <span className="block text-[11px] text-un1t-subtle mt-1">How many go out each 15-min run. Lower = smoother; blank uses the default (100). The daily limit still caps the 24h total.</span>
-              </label>
-              <div className="flex gap-3">
-                <label className="block flex-1">
-                  <span className="block text-xs font-medium text-un1t-subtle mb-1">Send from</span>
-                  <input type="time" className={fieldCls} value={windowStart} onChange={e => setWindowStart(e.target.value)} />
-                </label>
-                <label className="block flex-1">
-                  <span className="block text-xs font-medium text-un1t-subtle mb-1">Send until</span>
-                  <input type="time" className={fieldCls} value={windowEnd} onChange={e => setWindowEnd(e.target.value)} />
-                </label>
-              </div>
-              <p className="text-[11px] text-un1t-subtle">{zone} time. The drip pauses overnight and resumes each morning.</p>
-            </div>
+      <aside aria-labelledby="wa-send-preview" className="min-w-0 space-y-4 lg:sticky lg:top-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="wa-send-preview" className="text-base font-semibold text-un1t-text green:text-lg green:font-bold">What they&apos;ll see</h2>
+          {lowQuality && (
+            <Tag tone={selectedTemplate.quality_rating === 'RED' ? 'rose' : 'apricot'}>Quality {selectedTemplate.quality_rating}</Tag>
           )}
-        </Section>
-      )}
-
-      {channel === 'whatsapp' && (
-        <Section title="Replies" sub="Who handles it when a recipient replies to this message?">
-          <label className="flex items-start gap-2 cursor-pointer select-none">
-            <input type="checkbox" className="mt-0.5 accent-un1t-text"
-              checked={handleReplies} onChange={e => setHandleReplies(e.target.checked)} />
-            <span className="text-sm text-un1t-text">
-              I&apos;ll handle the replies myself
-              <span className="block text-[11px] text-un1t-subtle mt-0.5">Pauses the assistant (Mia) on these threads so she doesn&apos;t reply over you. A message sent to a single person does this automatically.</span>
-            </span>
-          </label>
-        </Section>
-      )}
-
-      {/* When — scheduled via the broadcast cron. */}
-      <Section title="When">
-        <div className="flex gap-2 mb-2">
-          <ChannelPill active={scheduleMode === 'now'} onClick={() => setScheduleMode('now')} icon={Send} label={isDrip ? 'Start now' : 'Send now'} small />
-          <ChannelPill active={scheduleMode === 'later'} onClick={() => setScheduleMode('later')} icon={Clock} label="Schedule" small />
         </div>
-        {scheduleMode === 'later' && (
-          <input type="datetime-local" className={fieldCls} value={scheduledAtLocal} onChange={e => setScheduledAtLocal(e.target.value)} />
-        )}
-        {scheduleMode === 'later' && scheduledAtLocal && !scheduleValid && (
-          <p className="text-[11px] text-rose-700 mt-1">Pick a time in the future.</p>
-        )}
-        {scheduleMode === 'later' && isDrip && (
-          <p className="text-[11px] text-un1t-subtle mt-1">The drip starts at this time, then paces itself inside the daily window above.</p>
-        )}
-        {/* GAPS-P4 — quiet-hours advisory. Both modes: a "Send now" pressed at
-            22:44 (the 994-recipient live incident) and a picker set to 23:00
-            are the same problem. A drip is exempt: it already paces itself
-            inside its own daily window, so the start time is not the send
-            time. Pressing the suggestion flips the composer into schedule mode
-            at the next acceptable slot; it never rewrites anything by itself,
-            and Send stays enabled either way. */}
-        {!isDrip && (scheduleMode === 'now' || scheduleValid) && (
-          <SendQuietHoursNotice
-            className="mt-2"
-            locationId={locationId}
-            at={scheduleMode === 'later' ? scheduledIso : null}
-            onSuggest={(iso) => {
-              setScheduleMode('later')
-              setScheduledAtLocal(isoToLocalDatetime(iso))
-            }}
-          />
-        )}
-      </Section>
+        {selectedTemplate
+          ? <WhatsAppTemplatePreview components={selectedTemplate.components || []} />
+          : <p className="text-sm text-un1t-subtle">Choose a template to see the message.</p>}
 
-      {error && (
-        <div className="rounded-lg border border-rose-500/30 bg-rose-500/[0.05] px-3 py-2 text-sm text-rose-700 flex items-center gap-2">
-          <AlertTriangle size={14} className="shrink-0" />{error}
-        </div>
-      )}
+        {error && <NoteStrip>{error}</NoteStrip>}
 
-      <div className="flex items-center gap-3">
-        <Button onClick={send} variant="primary" icon={isSchedule ? Clock : Send}
-          loading={busy} disabled={!canSend}>
+        <Button onClick={send} variant="primary" className={`w-full ${PHONE}`} icon={isSchedule ? Clock : Send} loading={busy} disabled={!canSend}>
           {isSchedule ? 'Schedule' : isDrip ? 'Start drip' : 'Send now'}
         </Button>
-        {/* FILTER-P1.6c — this used to read "No contacts match this filter"
-            whenever count === 0, while the line above said "N match · 0 will
-            receive it". Same screen, contradictory claims. */}
+        {/* FILTER-P1.6c — "nobody matched" and "matched, none reachable" are
+            different problems with different fixes. */}
         {countReady && sendableCount === 0 && (
-          <span className="text-xs text-amber-700">
+          <p className="text-sm text-tone-apricot-ink">
             {(matchedCount ?? 0) > 0
               ? `${matchedCount.toLocaleString()} contact${matchedCount === 1 ? '' : 's'} match this filter, but none can be reached ${channelNoun} — check consent, bounces and suppression.`
               : 'No contacts match this filter.'}
-          </span>
+          </p>
         )}
-      </div>
-      </div>
-    </div>
-  )
-}
-
-function ChannelPill({ active, onClick, icon: Icon, label, small }) {
-  return (
-    <button type="button" onClick={onClick}
-      className={`flex items-center gap-1.5 rounded-lg border px-3 ${small ? 'py-1.5' : 'py-2'} text-sm transition-colors ${
-        active ? 'border-un1t-text/30 bg-un1t-text/[0.04] text-un1t-text font-medium' : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'}`}>
-      <Icon size={15} />{label}
-    </button>
-  )
-}
-
-function Section({ title, sub, children }) {
-  return (
-    <div className="rounded-2xl border border-un1t-border bg-un1t-surface p-4">
-      <h3 className="text-sm font-semibold text-un1t-text">{title}</h3>
-      {sub && <p className="text-xs text-un1t-subtle mt-0.5 mb-3">{sub}</p>}
-      {!sub && <div className="mb-3" />}
-      {children}
+        {/* QUICKEMAIL-RETIRE.1 — email moved to the full editor. */}
+        {canEmail && (
+          <Link href="/communications/new-email" className={`${TEXT_LINK} inline-flex items-center gap-1.5 text-sm max-md:min-h-[44px]`}>
+            <Mail size={14} aria-hidden="true" />Writing an email? Start a new email
+          </Link>
+        )}
+      </aside>
     </div>
   )
 }

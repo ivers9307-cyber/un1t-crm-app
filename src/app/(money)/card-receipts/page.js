@@ -23,7 +23,7 @@ export default async function CardReceiptsPage() {
   if (!hasPermission(user, 'card_receipts')) redirect('/')
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
+    <div className="max-w-4xl px-4 py-5 md:px-8">
       <CardReceiptsManager />
     </div>
   )

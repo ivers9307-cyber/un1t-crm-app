@@ -22,12 +22,10 @@
 // ambiguity the rest of this change exists to remove.
 
 import ReadingChip from './ReadingChip'
+import { HEAD_ROW, LEAD, NotLoaded, ReportSection, ReportTable, ROW, SMALL_PRINT, SUB, TD, TH, TH_LEAD } from '@/components/marketing/report'
 import { MIN_RATE_SENDS } from '@/lib/list-health-trend'
 
 const n = (v) => Number(v || 0).toLocaleString()
-
-const TH = 'py-2 px-3 font-medium text-right'
-const TD = 'py-2 px-3 text-right text-un1t-text'
 
 /**
  * The one cell that decides what this panel is.
@@ -39,7 +37,7 @@ const TD = 'py-2 px-3 text-right text-un1t-text'
 function BounceCell({ figures }) {
   const readable = figures.rates_readable && figures.bounce_rate != null
   return (
-    <td className="py-2 pl-3">
+    <td className="py-2.5 pl-3">
       <div className="text-un1t-text">
         {readable ? `${(figures.bounce_rate * 100).toFixed(2)}%` : figures.counts_label}
       </div>
@@ -55,7 +53,7 @@ function Cells({ figures }) {
       <td className={TD}>
         {n(figures.bounces)}
         {figures.hard_bounces > 0 && (
-          <span className="block text-[11px] text-un1t-subtle">{n(figures.hard_bounces)} permanent</span>
+          <span className={SUB}>{n(figures.hard_bounces)} permanent</span>
         )}
       </td>
       <td className={TD}>
@@ -64,7 +62,7 @@ function Cells({ figures }) {
             Below the floor the count is the whole answer, and a placeholder
             under it would just be noise repeated on every row. */}
         {figures.rates_readable && (
-          <span className="block text-[11px] text-un1t-subtle">{figures.open_rate_label}</span>
+          <span className={SUB}>{figures.open_rate_label}</span>
         )}
       </td>
       <td className={TD}>{n(figures.complaints)}</td>
@@ -73,20 +71,23 @@ function Cells({ figures }) {
   )
 }
 
-export default function OtherEmailDeliverability({ trend }) {
+export default function OtherEmailDeliverability({ trend, failed = false }) {
   const { sources, totals, window } = trend
 
   const heading = 'Other email: sequences, confirmations and replies'
 
+  if (failed) {
+    return <ReportSection title={heading}><NotLoaded>These figures could not be loaded.</NotLoaded></ReportSection>
+  }
+
   if (!sources.length) {
     return (
-      <div className="bg-un1t-surface border border-un1t-border rounded-2xl p-5">
-        <h3 className="text-sm font-semibold text-un1t-text mb-1">{heading}</h3>
-        <p className="text-sm text-un1t-subtle py-4">
+      <ReportSection title={heading}>
+        <p className="text-sm text-un1t-subtle">
           No sequence, confirmation or reply email has gone out from this studio in this period. Campaign
           email is counted in the table above.
         </p>
-      </div>
+      </ReportSection>
     )
   }
 
@@ -95,62 +96,57 @@ export default function OtherEmailDeliverability({ trend }) {
     : window.from || ''
 
   return (
-    <div className="bg-un1t-surface border border-un1t-border rounded-2xl p-5">
-      <h3 className="text-sm font-semibold text-un1t-text mb-1">{heading}</h3>
-      <p className="text-xs text-un1t-subtle mb-4">
+    <ReportSection
+      title={heading}
+      hint={<>
         Email sent outside a campaign{windowLabel ? `, ${windowLabel}` : ''}: automated sequence steps,
         booking and payment confirmations, and replies sent from the inbox. It leaves on the same sending
         domain as the campaigns above, so a problem here affects those too. This is what has been sent, not a
         direction of travel: the volume is far too small to read a rate from, so the counts are shown instead.
-      </p>
-
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-sm">
-          <caption className="sr-only">
-            Non-campaign email sends, bounces, opens and spam reports by type and month
-          </caption>
+      </>}
+    >
+      <ReportTable wide caption="Non-campaign email sends, bounces, opens and spam reports by type and month">
           <thead>
-            <tr className="border-b border-un1t-border text-left text-xs uppercase tracking-wide text-un1t-muted">
-              <th scope="col" className="py-2 pr-3 font-medium">Month</th>
+            <tr className={HEAD_ROW}>
+              <th scope="col" className={TH_LEAD}>Month</th>
               <th scope="col" className={TH}>Sends</th>
               <th scope="col" className={TH}>Bounces</th>
               <th scope="col" className={TH}>Opens</th>
               <th scope="col" className={TH}>Spam reports</th>
-              <th scope="col" className="py-2 pl-3 font-medium">Bounce rate</th>
+              <th scope="col" className="py-2.5 pl-3 font-medium">Bounce rate</th>
             </tr>
           </thead>
           {sources.map((s) => (
             <tbody key={s.source_type}>
-              <tr className="border-b border-un1t-border/50 bg-un1t-bg/30">
-                <th scope="colgroup" colSpan={6} className="py-2 pr-3 text-left text-un1t-text font-medium">
+              <tr className={ROW}>
+                <th scope="colgroup" colSpan={6} className="pb-2.5 pr-3 pt-5 text-left font-semibold text-un1t-text">
                   {s.label}
                   {s.unlabelled && (
-                    <span className="ml-2 text-[11px] font-normal text-amber-700">
+                    <span className="ml-2 text-xs font-normal text-tone-apricot-ink">
                       not categorised yet, shown by its raw name
                     </span>
                   )}
                 </th>
               </tr>
               {s.months.map((m) => (
-                <tr key={`${s.source_type}-${m.month}`} className="border-b border-un1t-border/50 align-top">
-                  <th scope="row" className="py-2 pr-3 font-normal text-left text-un1t-text whitespace-nowrap">
+                <tr key={`${s.source_type}-${m.month}`} className={ROW}>
+                  <th scope="row" className={LEAD}>
                     {m.label}
                   </th>
                   <Cells figures={m} />
                 </tr>
               ))}
-              <tr className="border-b border-un1t-border align-top">
-                <th scope="row" className="py-2 pr-3 text-left font-medium text-un1t-text whitespace-nowrap">
+              <tr className={ROW}>
+                <th scope="row" className={`${LEAD} !font-semibold`}>
                   Whole period
                 </th>
                 <Cells figures={s} />
               </tr>
             </tbody>
           ))}
-        </table>
-      </div>
+      </ReportTable>
 
-      <div className="mt-4 space-y-1.5 text-[11px] leading-relaxed text-un1t-subtle">
+      <div className={SMALL_PRINT}>
         <p>
           {n(totals.sends)} {totals.sends === 1 ? 'email' : 'emails'} in total, with {n(totals.bounces)}{' '}
           {totals.bounces === 1 ? 'bounce' : 'bounces'} and {n(totals.complaints)} spam{' '}
@@ -172,6 +168,6 @@ export default function OtherEmailDeliverability({ trend }) {
           number.
         </p>
       </div>
-    </div>
+    </ReportSection>
   )
 }

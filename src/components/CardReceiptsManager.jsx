@@ -15,11 +15,14 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import {
-  CheckCircle2, AlertCircle, RefreshCw, Loader2, Eye, ExternalLink, Upload,
-} from 'lucide-react'
+import { ChevronRight, ExternalLink, RefreshCw } from 'lucide-react'
 import { createBrowserClient } from '@/lib/supabase'
-import { Button, Modal, Card, Field } from '@/components/ui'
+import { Button, EmptyState, Field, Loading, Modal, PageHeader, Tag } from '@/components/ui'
+import FormSection from '@/components/FormSection'
+import { TEXT_LINK } from '@/components/field-classes'
+import { FIELD, Fact, Notice, SUBHEAD, TOUCH } from '@/components/contact/profile-ui'
+import ReadProblem from '@/components/money/ReadProblem'
+import { NOT_KNOWN, changeProblem, readProblem } from '@/components/money/answers'
 
 // The bucket name + accepted MIME list mirror the backend
 // (src/lib/card-receipts.js) so the client can validate before the
@@ -33,66 +36,53 @@ const ACCEPT_ATTR = '.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,imag
 const MAX_BYTES = 10 * 1024 * 1024 // 10 MB
 
 export default function CardReceiptsManager() {
-  const [receipts, setReceipts] = useState([])
+  const [receipts, setReceipts] = useState(null)
+  const [loadError, setLoadError] = useState(null)
   const [loading, setLoading] = useState(true)
   const [selectedId, setSelectedId] = useState(null)
 
   const fetchList = useCallback(async () => {
     setLoading(true)
-    const res = await fetch('/api/card-receipts', { cache: 'no-store' })
-    const data = await res.json()
-    setReceipts(data.success ? data.data || [] : [])
-    setLoading(false)
+    try {
+      const res = await fetch('/api/card-receipts', { cache: 'no-store' })
+      const data = await res.json()
+      if (!data.success) setLoadError(data.error || 'Could not load your receipts. Try again.')
+      else { setReceipts(data.data || []); setLoadError(null) }
+    } catch (e) {
+      setLoadError(readProblem(e, 'your receipts'))
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
   useEffect(() => { fetchList() }, [fetchList])
 
   return (
-    <div className="space-y-8">
-      <header>
-        <h1 className="text-2xl font-bold text-un1t-text">Company-card receipts</h1>
-        <p className="text-sm text-un1t-subtle mt-1">
-          Snap a receipt for anything you put on a company card. Accounts read the details
-          off the photo and file it to Xero — you don&apos;t need to type anything in.
-        </p>
-      </header>
+    <div className="space-y-6">
+      <PageHeader
+        title="Company-card receipts"
+        context="Snap a receipt for anything you put on a company card. Accounts read the details off the photo and file it to Xero, so you don't need to type anything in."
+      />
 
       <SubmitForm onSubmitted={fetchList} />
 
-      <div className="bg-un1t-surface border border-un1t-border rounded-lg overflow-hidden">
-        <div className="border-b border-un1t-border px-4 py-3 flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
-            My receipts · {receipts.length}
-          </h2>
-          <button
-            type="button"
-            onClick={fetchList}
-            className="text-xs text-un1t-subtle hover:text-un1t-text inline-flex items-center gap-1"
-          >
-            <RefreshCw size={11} /> Refresh
-          </button>
+      <section aria-labelledby="my-receipts">
+        <div className="mb-1 flex items-center justify-between gap-3">
+          <h2 id="my-receipts" className="text-lg font-bold text-un1t-text">My receipts{receipts && !loadError ? ` (${receipts.length})` : ''}</h2>
+          <Button variant="ghost" size="sm" className={TOUCH} icon={RefreshCw} loading={loading && !!receipts} onClick={fetchList}>Refresh</Button>
         </div>
-
-        {loading ? (
-          <div className="p-12 text-center text-un1t-subtle text-sm inline-flex items-center justify-center gap-2 w-full">
-            <Loader2 size={14} className="animate-spin" /> Loading…
-          </div>
-        ) : receipts.length === 0 ? (
-          <div className="p-12 text-center text-un1t-subtle text-sm">
-            No receipts yet. Snap your first one above.
-          </div>
+        {loadError ? (
+          <ReadProblem title="Your receipts could not be loaded" onRetry={fetchList} busy={loading}>{loadError}</ReadProblem>
+        ) : !receipts ? <Loading /> : receipts.length === 0 ? (
+          <EmptyState title="No receipts yet" description="Snap your first one above." />
         ) : (
-          <ul className="divide-y divide-un1t-border">
+          <ul className="divide-y divide-un1t-border border-y border-un1t-border">
             {receipts.map((rec) => (
-              <ReceiptListRow
-                key={rec.id}
-                receipt={rec}
-                onOpen={() => setSelectedId(rec.id)}
-              />
+              <ReceiptListRow key={rec.id} receipt={rec} onOpen={() => setSelectedId(rec.id)} />
             ))}
           </ul>
         )}
-      </div>
+      </section>
 
       {selectedId && (
         <ReceiptDetailModal
@@ -103,6 +93,8 @@ export default function CardReceiptsManager() {
     </div>
   )
 }
+
+const NOT_FILED = 'The upload did not start, so nothing was filed. Try again.'
 
 // ── Submit form ───────────────────────────────────────────────────
 
@@ -146,6 +138,9 @@ function SubmitForm({ onSubmitted }) {
     }
 
     setSubmitting(true)
+    // Nothing is filed until the last step, so only a lost answer there leaves
+    // it unknown.
+    let filing = false
     try {
       // Step 1 — sign. The mime sent to the server falls back to PDF
       // only if the browser gave us nothing (rare); the server
@@ -161,7 +156,7 @@ function SubmitForm({ onSubmitted }) {
       })
       const sign = await signRes.json()
       if (!signRes.ok || sign.success === false) {
-        throw new Error(sign.error || `Could not start the upload (${signRes.status}).`)
+        throw new Error(sign.error || NOT_FILED)
       }
 
       // Step 2 — direct browser upload to the private bucket.
@@ -170,10 +165,11 @@ function SubmitForm({ onSubmitted }) {
         .from(RECEIPTS_BUCKET)
         .uploadToSignedUrl(sign.path, sign.token, file, { contentType: mime || 'application/pdf' })
       if (upErr) {
-        throw new Error(`Upload failed: ${upErr.message}`)
+        throw new Error(`The photo did not upload, so nothing was filed: ${upErr.message}`)
       }
 
       // Step 3 — finalise. Auto-files into the bookkeeper queue.
+      filing = true
       const finRes = await fetch('/api/card-receipts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -186,48 +182,37 @@ function SubmitForm({ onSubmitted }) {
       })
       const fin = await finRes.json()
       if (!finRes.ok || fin.success === false) {
-        throw new Error(fin.error || `Submit failed (${finRes.status}).`)
+        throw new Error(fin.error || NOT_KNOWN)
       }
 
       setSuccess(true)
       reset()
       onSubmitted?.()
     } catch (err) {
-      setError(err.message || 'Submit failed')
+      setError(changeProblem(err, filing ? NOT_KNOWN : NOT_FILED))
     } finally {
       setSubmitting(false)
     }
   }
 
-  const inputClass = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text focus:outline-none focus:border-un1t-muted'
-
   return (
-    <Card className="space-y-4">
-      <div>
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">New receipt</h2>
-        <p className="text-xs text-un1t-subtle mt-1">
-          Just the photo — accounts handle the rest.
-        </p>
-      </div>
-
+    <FormSection title="New receipt" hint="Just the photo. Accounts handle the rest.">
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label htmlFor="card-receipt-file-input" className="mb-1 block text-sm font-medium text-un1t-text">
-            Receipt<span className="ml-0.5 text-stage-lost" aria-hidden="true">*</span>
-          </label>
-          <input
-            id="card-receipt-file-input"
-            type="file"
-            accept={ACCEPT_ATTR}
-            required
-            onChange={(e) => setFile(e.target.files?.[0] || null)}
-            className="block w-full text-xs text-un1t-subtle file:mr-3 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-un1t-border/40 file:text-un1t-text hover:file:bg-un1t-border/60"
-          />
-          <p className="mt-1 text-xs text-un1t-subtle">PDF or photo, max 10 MB.</p>
-        </div>
+        <Field id="card-receipt-file-input" label="Receipt" hint="PDF or photo, max 10 MB." required>
+          {(props) => (
+            <input
+              {...props}
+              type="file"
+              accept={ACCEPT_ATTR}
+              required
+              onChange={(e) => setFile(e.target.files?.[0] || null)}
+              className="block w-full text-sm text-un1t-subtle file:mr-3 file:min-h-[44px] file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-un1t-border file:bg-un1t-control file:px-4 file:text-sm file:font-semibold file:text-un1t-text hover:file:bg-un1t-control-hover md:file:min-h-[38px]"
+            />
+          )}
+        </Field>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Field id="card-receipt-last4" label="Card (last 4)" hint="Last four digits of the company card used — optional.">
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field id="card-receipt-last4" label="Card (last 4)" hint="Optional. The last four digits of the company card used.">
             {(props) => (
               <input
                 {...props}
@@ -237,41 +222,32 @@ function SubmitForm({ onSubmitted }) {
                 onChange={(e) => setCardLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 placeholder="1234"
                 maxLength={4}
-                className={inputClass}
+                className={FIELD}
+              />
+            )}
+          </Field>
+          <Field id="card-receipt-notes" label="Note (optional)" hint="Anything accounts should know, such as what it was for or which job.">
+            {(props) => (
+              <textarea
+                {...props}
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                maxLength={2000}
+                className={FIELD}
               />
             )}
           </Field>
         </div>
 
-        <Field id="card-receipt-notes" label="Note (optional)" hint="Anything accounts should know — what it was for, which job, etc.">
-          {(props) => (
-            <textarea
-              {...props}
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              maxLength={2000}
-              className={inputClass}
-            />
-          )}
-        </Field>
+        {error && <Notice role="alert">{error}</Notice>}
+        {success && <Notice role="status" tone="mint">Filed with accounts.</Notice>}
 
-        {error && (
-          <div className="text-xs text-red-700 bg-red-500/10 border border-red-500/30 rounded p-2 inline-flex items-start gap-1.5">
-            <AlertCircle size={12} className="mt-0.5 shrink-0 text-red-600" /> {error}
-          </div>
-        )}
-        {success && (
-          <div className="text-xs text-emerald-700 bg-emerald-500/10 border border-emerald-500/30 rounded p-2 inline-flex items-start gap-1.5">
-            <CheckCircle2 size={12} className="mt-0.5 shrink-0 text-emerald-600" /> Filed with accounts ✓
-          </div>
-        )}
-
-        <Button type="submit" loading={submitting} icon={submitting ? undefined : Upload}>
+        <Button type="submit" className={`max-md:w-full ${TOUCH}`} loading={submitting}>
           {submitting ? 'Filing…' : 'File receipt'}
         </Button>
       </form>
-    </Card>
+    </FormSection>
   )
 }
 
@@ -283,26 +259,15 @@ function ReceiptListRow({ receipt, onOpen }) {
       <button
         type="button"
         onClick={onOpen}
-        className="w-full text-left px-4 py-3 hover:bg-un1t-border/20 transition-colors flex items-center gap-4"
+        className="flex min-h-[52px] w-full items-center gap-3 py-3 text-left text-sm hover:bg-un1t-control focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-un1t-accent"
       >
-        <CheckCircle2 size={18} className="text-emerald-500 shrink-0" />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-baseline gap-3">
-            <h3 className="text-sm font-semibold text-un1t-text truncate">
-              {fmtDate(receipt.submitted_at)}
-            </h3>
-            {receipt.card_last4 && (
-              <span className="text-xs text-un1t-muted shrink-0">••{receipt.card_last4}</span>
-            )}
-          </div>
-          {receipt.notes && (
-            <p className="text-xs text-un1t-subtle mt-0.5 truncate">{receipt.notes}</p>
-          )}
-          <p className="text-xs mt-0.5">
-            <span className="text-emerald-700 font-medium">With accounts</span>
-          </p>
-        </div>
-        <Eye size={14} className="text-un1t-muted shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="font-semibold text-un1t-text">{fmtDate(receipt.submitted_at)}</span>
+          {receipt.card_last4 && <span className="text-un1t-subtle"> · card ending {receipt.card_last4}</span>}
+          {receipt.notes && <span className="block truncate text-un1t-subtle">{receipt.notes}</span>}
+        </span>
+        <Tag tone="mint">With accounts</Tag>
+        <ChevronRight size={16} className="shrink-0 text-un1t-subtle" aria-hidden="true" />
       </button>
     </li>
   )
@@ -318,9 +283,12 @@ function ReceiptDetailModal({ receiptId, onClose }) {
 
   const load = useCallback(async () => {
     setLoading(true)
+    // A read that threw counts as one that was refused: said below, never a
+    // spinner that does not stop.
+    const read = (url) => fetch(url, { cache: 'no-store' }).then((r) => r.json()).catch(() => ({}))
     const [r1, r2] = await Promise.all([
-      fetch(`/api/card-receipts/${receiptId}`, { cache: 'no-store' }).then((r) => r.json()),
-      fetch(`/api/card-receipts/${receiptId}/receipt`, { cache: 'no-store' }).then((r) => r.json()),
+      read(`/api/card-receipts/${receiptId}`),
+      read(`/api/card-receipts/${receiptId}/receipt`),
     ])
     if (r1.success) setData(r1.data)
     if (r2.success) {
@@ -336,86 +304,52 @@ function ReceiptDetailModal({ receiptId, onClose }) {
 
   return (
     <Modal open onClose={onClose} size="xl" title="Receipt">
-      {loading || !data ? (
-        <div className="p-12 text-center text-un1t-subtle text-sm inline-flex items-center justify-center gap-2 w-full">
-          <Loader2 size={14} className="animate-spin" /> Loading…
-        </div>
+      {loading ? <Loading /> : !data ? (
+        <ReadProblem title="This receipt could not be loaded" onRetry={load} />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="grid gap-5 md:grid-cols-2">
           {/* Receipt preview — image or PDF, both render fine in an iframe. */}
-          <div className="border border-un1t-border rounded-lg bg-un1t-bg/40 min-h-[360px] flex flex-col overflow-hidden">
-            <div className="p-3 border-b border-un1t-border flex items-center justify-between">
-              <span className="text-xs uppercase font-semibold text-un1t-subtle">
-                {isPdf ? 'Document' : 'Receipt'}
-              </span>
+          <div className="flex min-h-[320px] flex-col overflow-hidden rounded-lg border border-un1t-border bg-un1t-surface md:min-h-[360px]">
+            <div className="flex min-h-[44px] items-center justify-between gap-3 border-b border-un1t-border px-3 text-sm">
+              <span className="font-semibold text-un1t-text">{isPdf ? 'Document' : 'Photo'}</span>
               {receiptUrl && (
-                <a
-                  href={receiptUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs text-blue-700 hover:text-blue-800 inline-flex items-center gap-1"
-                >
-                  Open in new tab <ExternalLink size={10} />
+                <a href={receiptUrl} target="_blank" rel="noreferrer" className={`${TEXT_LINK} inline-flex min-h-[44px] items-center gap-1.5`}>
+                  Open in new tab <ExternalLink size={14} aria-hidden="true" />
                 </a>
               )}
             </div>
             {receiptUrl ? (
-              <iframe
-                src={receiptUrl}
-                title="Receipt"
-                className="flex-1 w-full bg-white min-h-[320px]"
-              />
+              <iframe src={receiptUrl} title="Receipt" className="min-h-[280px] w-full flex-1" />
             ) : (
-              <div className="flex-1 flex items-center justify-center text-un1t-subtle text-xs">
-                Preview unavailable
-              </div>
+              <div className="flex flex-1 items-center justify-center p-4 text-center text-sm text-un1t-subtle">The photo could not be loaded.</div>
             )}
           </div>
 
-          {/* Details */}
           <div className="space-y-5">
-            <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">Details</h4>
-              <div className="bg-un1t-bg/60 border border-un1t-border rounded-lg p-4 space-y-2 text-sm">
-                <Row label="Submitted" value={fmtDate(data.submitted_at)} />
-                {data.card_last4 && <Row label="Card" value={`••${data.card_last4}`} />}
-                {data.location?.name && <Row label="Location" value={data.location.name} />}
-              </div>
+            <div className="space-y-2">
+              <h3 className={SUBHEAD}>Details</h3>
+              <Fact label="Submitted" value={fmtDate(data.submitted_at)} />
+              {data.card_last4 && <Fact label="Card" value={`Ending ${data.card_last4}`} />}
+              {data.location?.name && <Fact label="Location" value={data.location.name} />}
             </div>
-
-            <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">Status</h4>
-              <div className="bg-un1t-bg/60 border border-un1t-border rounded-lg p-4 text-sm">
-                <p className="inline-flex items-center gap-2">
-                  <CheckCircle2 size={18} className="text-emerald-500 shrink-0" />
-                  <span className="text-emerald-700 font-medium">With accounts</span>
-                </p>
-                <p className="text-xs text-un1t-subtle mt-2">
-                  Filed to the bookkeeper queue — they read the amount, merchant and VAT off the
-                  photo and post it to Xero. Nothing else for you to do.
-                </p>
-              </div>
+            <div className="space-y-2 text-sm">
+              <h3 className={SUBHEAD}>Status</h3>
+              <Tag tone="mint">With accounts</Tag>
+              <p className="text-un1t-subtle">
+                Filed to the bookkeeper queue. They read the amount, merchant and VAT off the
+                photo and post it to Xero. Nothing else for you to do.
+              </p>
             </div>
-
             {data.notes && (
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">Note</h4>
-                <p className="text-sm text-un1t-text whitespace-pre-wrap">{data.notes}</p>
+              <div className="space-y-2 text-sm">
+                <h3 className={SUBHEAD}>Note</h3>
+                <p className="whitespace-pre-wrap break-words text-un1t-text">{data.notes}</p>
               </div>
             )}
           </div>
         </div>
       )}
     </Modal>
-  )
-}
-
-function Row({ label, value }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3">
-      <span className="text-un1t-subtle text-xs">{label}</span>
-      <span className="text-un1t-text">{value}</span>
-    </div>
   )
 }
 

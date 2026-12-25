@@ -22,7 +22,10 @@
 // purely on window choice.
 
 import { useEffect, useState } from 'react'
-import { Target, Users, AlertTriangle, Loader2 } from 'lucide-react'
+import { Loading, Tag } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
+import { chipClasses } from '@/components/field-classes'
+import { HEAD_ROW, ROW, ReportTable } from '@/components/marketing/report'
 
 const WINDOW_OPTIONS = [3, 7, 14, 30]
 
@@ -31,6 +34,10 @@ const METRICS = [
   { key: 'class_attendances', label: 'Classes attended', note: 'Attendance, not booking — Glofox gives us the class time, not when it was booked.' },
   { key: 'purchases', label: 'Purchases' },
 ]
+
+const READING_TONE = { good: 'mint', mild: 'apricot', none: 'neutral' }
+const HEAD = 'py-2.5 pr-4 font-medium'
+const CELL = 'py-3 pr-4'
 
 const pct = (r) => (r == null ? '—' : `${(r * 100).toFixed(1)}%`)
 
@@ -77,44 +84,19 @@ export default function CampaignOutcomeReport({ campaignId }) {
     return () => { live = false }
   }, [campaignId, windowDays])
 
-  if (state.status === 'loading') {
-    return (
-      <div className="flex items-center gap-2 text-sm text-un1t-subtle">
-        <Loader2 size={14} className="animate-spin" /> Working out what this campaign produced…
-      </div>
-    )
-  }
-  if (state.status === 'error') {
-    return (
-      <div className="flex items-start gap-2 text-sm text-rose-700">
-        <AlertTriangle size={14} className="mt-0.5 shrink-0" />{state.error}
-      </div>
-    )
-  }
+  if (state.status === 'loading') return <Loading label="Working out what this campaign produced…" />
+  if (state.status === 'error') return <NoteStrip>{state.error}</NoteStrip>
 
   const { clicked, not_opened: control } = state.data
 
   return (
-    <div className="space-y-4">
+    <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-sm text-un1t-text">
-          <Target size={15} className="text-un1t-subtle" aria-hidden="true" />
-          <span className="font-medium">What happened next</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs text-un1t-subtle" id="outcome-window-label">Counted within</span>
+        <h3 className="text-lg font-bold text-un1t-text">What happened next</h3>
+        <div role="group" aria-labelledby="outcome-window-label" className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-un1t-subtle" id="outcome-window-label">Counted within</span>
           {WINDOW_OPTIONS.map(d => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setWindowDays(d)}
-              aria-pressed={windowDays === d}
-              className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
-                windowDays === d
-                  ? 'border-un1t-text/30 bg-un1t-text/[0.06] text-un1t-text font-medium'
-                  : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
-              }`}
-            >
+            <button key={d} type="button" onClick={() => setWindowDays(d)} aria-pressed={windowDays === d} className={chipClasses(windowDays === d)}>
               {d} days
             </button>
           ))}
@@ -127,63 +109,43 @@ export default function CampaignOutcomeReport({ campaignId }) {
         </p>
       ) : (
         <>
-          <div className="flex items-center gap-4 text-xs text-un1t-subtle">
-            <span className="flex items-center gap-1.5">
-              <Users size={13} aria-hidden="true" />
-              <b className="text-un1t-text">{clicked.contacts.toLocaleString()}</b> clicked
-            </span>
-            <span>
-              compared against <b className="text-un1t-text">{control.contacts.toLocaleString()}</b> who were sent it and never opened it
-            </span>
-          </div>
+          <p className="text-sm text-un1t-subtle">
+            <b className="text-un1t-text">{clicked.contacts.toLocaleString()}</b> clicked,{' '}
+            compared against <b className="text-un1t-text">{control.contacts.toLocaleString()}</b> who were sent it and never opened it
+          </p>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <caption className="sr-only">
-                Outcomes within {windowDays} days, for people who clicked compared with people who never opened
-              </caption>
-              <thead>
-                <tr className="text-left text-xs text-un1t-subtle">
-                  <th scope="col" className="py-1.5 pr-3 font-medium">Outcome</th>
-                  <th scope="col" className="py-1.5 pr-3 font-medium">Clicked</th>
-                  <th scope="col" className="py-1.5 pr-3 font-medium">Never opened</th>
-                  <th scope="col" className="py-1.5 font-medium">Reading</th>
-                </tr>
-              </thead>
-              <tbody>
-                {METRICS.map(m => {
-                  const reading = readOutcome(clicked.rates[m.key], control.rates[m.key])
-                  const toneCls = reading.tone === 'good'
-                    ? 'bg-green-500/10 text-green-700'
-                    : reading.tone === 'mild'
-                      ? 'bg-amber-500/10 text-amber-700'
-                      : 'bg-slate-500/10 text-slate-700'
-                  return (
-                    <tr key={m.key} className="border-t border-un1t-border align-top">
-                      <th scope="row" className="py-2 pr-3 font-normal text-un1t-text">
-                        {m.label}
-                        {m.note && <span className="block text-[11px] text-un1t-subtle">{m.note}</span>}
-                      </th>
-                      <td className="py-2 pr-3 text-un1t-text">
-                        <b>{clicked[m.key].toLocaleString()}</b>
-                        <span className="text-un1t-subtle"> · {pct(clicked.rates[m.key])}</span>
-                      </td>
-                      <td className="py-2 pr-3 text-un1t-subtle">
-                        {control[m.key].toLocaleString()} · {pct(control.rates[m.key])}
-                      </td>
-                      <td className="py-2">
-                        <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] ${toneCls}`}>
-                          {reading.text}
-                        </span>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ReportTable caption={`Outcomes within ${windowDays} days, for people who clicked compared with people who never opened`}>
+            <thead>
+              <tr className={HEAD_ROW}>
+                {['Outcome', 'Clicked', 'Never opened', 'Reading'].map(h => <th key={h} scope="col" className={HEAD}>{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {METRICS.map(m => {
+                const reading = readOutcome(clicked.rates[m.key], control.rates[m.key])
+                return (
+                  <tr key={m.key} className={ROW}>
+                    <th scope="row" className={`${CELL} min-w-[150px] text-left font-normal text-un1t-text`}>
+                      {m.label}
+                      {m.note && <span className="block text-sm text-un1t-subtle">{m.note}</span>}
+                    </th>
+                    <td className={`${CELL} whitespace-nowrap text-un1t-text`}>
+                      <b>{clicked[m.key].toLocaleString()}</b>
+                      <span className="text-un1t-subtle"> · {pct(clicked.rates[m.key])}</span>
+                    </td>
+                    <td className={`${CELL} whitespace-nowrap text-un1t-subtle`}>
+                      {control[m.key].toLocaleString()} · {pct(control.rates[m.key])}
+                    </td>
+                    <td className={`${CELL} min-w-[170px]`}>
+                      <Tag tone={READING_TONE[reading.tone]} className="!whitespace-normal">{reading.text}</Tag>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </ReportTable>
 
-          <p className="text-[11px] leading-relaxed text-un1t-subtle">
+          <p className="max-w-3xl text-sm text-un1t-subtle">
             Counted for {windowDays} days from each person&apos;s first click, and for the comparison group from when the
             email was sent. These are outcomes <b>attributed</b> to the campaign, not caused by it — the comparison
             group is what tells you the difference. Monthly membership payments are not counted: they run on direct
@@ -191,6 +153,6 @@ export default function CampaignOutcomeReport({ campaignId }) {
           </p>
         </>
       )}
-    </div>
+    </section>
   )
 }

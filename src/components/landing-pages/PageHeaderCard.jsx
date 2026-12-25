@@ -12,18 +12,19 @@
 // input never submits the page. Client bundle: pure modules only.
 
 import { useState } from 'react'
-import { Button, Card } from '@/components/ui'
+import { Button, Card, Tag } from '@/components/ui'
+import { INPUT as CONTROL } from '@/components/field-classes'
+import { HINT, TOUCH } from '@/components/landing-pages/fields'
 import { slugProblem, normaliseSlug, REDIRECT_PATH_RE } from '@/lib/page-slug'
 import { DEFAULT_FUNNEL_TERMS_COPY, UN1T_FUNNEL_COPY_KEYS } from '@/lib/un1t-online-funnel-copy'
 
 // Same chips as the Pages list.
 const STATUS_CHIPS = Object.freeze({
-  live: { label: 'Live', className: 'bg-green-500/10 text-green-700' },
-  draft: { label: 'Draft', className: 'bg-gray-500/10 text-gray-700' },
-  coming_soon: { label: 'Coming soon', className: 'bg-amber-500/10 text-amber-700' },
-  retired: { label: 'Retired', className: 'bg-gray-500/10 text-gray-700' },
+  live: { label: 'Live', tone: 'mint' },
+  draft: { label: 'Draft', tone: 'neutral' },
+  coming_soon: { label: 'Coming soon', tone: 'apricot' },
+  retired: { label: 'Retired', tone: 'neutral' },
 })
-const CHIP = 'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium'
 
 // The buttons each state offers: [target state, label].
 const STATE_ACTIONS = Object.freeze({
@@ -53,7 +54,8 @@ const TERMS_LABELS = Object.freeze({
   legal_unavailable_message: 'Message when a document cannot load',
 })
 
-const INPUT = 'w-full bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-sm text-un1t-text disabled:opacity-60'
+const INPUT = `${CONTROL} w-full`
+const LABEL = 'mb-1 block text-sm font-medium text-un1t-text'
 
 function notReadyMessage(studios) {
   const list = Array.isArray(studios) ? studios : []
@@ -143,30 +145,30 @@ export default function PageHeaderCard({
   const onEnter = (fn) => (e) => { if (e.key === 'Enter') { e.preventDefault(); fn() } }
 
   return (
-    <Card className="space-y-3">
+    <Card className="space-y-4">
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] gap-3 items-end">
         <div>
-          <label htmlFor="page-title" className="block text-xs font-medium text-un1t-subtle mb-1">Title</label>
+          <label htmlFor="page-title" className={LABEL}>Title</label>
           <input
             id="page-title" className={INPUT} value={title} maxLength={120} disabled={!canEdit}
             onChange={(e) => onTitleChange?.(e.target.value)}
           />
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className={`${CHIP} ${chip.className}`}>{chip.label}</span>
+        <div className="flex flex-wrap items-center gap-2 md:min-h-[40px]">
+          <Tag tone={chip.tone}>{chip.label}</Tag>
           {canEdit && actions.map(([state, label]) => (
-            <Button key={state} type="button" size="sm" variant={state === 'live' ? 'primary' : 'secondary'} disabled={busy || dirty} onClick={() => onAction(state)}>
+            <Button key={state} type="button" size="sm" variant={state === 'live' ? 'primary' : 'secondary'} className={TOUCH} disabled={busy || dirty} onClick={() => onAction(state)}>
               {label}
             </Button>
           ))}
-          {canEdit && dirty && <span className="text-xs text-un1t-muted">Save your changes first.</span>}
+          {canEdit && dirty && <span className="text-sm text-tone-apricot-ink">Save your changes first.</span>}
         </div>
       </div>
 
       <div className="flex items-center gap-x-4 gap-y-1 flex-wrap text-sm text-un1t-subtle">
-        <span>Path <code className="text-un1t-text">/{page.slug}</code></span>
+        <span>Path <code className="break-all text-un1t-text">/{page.slug}</code></span>
         {canEdit && !isStudio && !renaming && (
-          <Button type="button" size="sm" variant="ghost" onClick={() => { setSlugDraft(page.slug); setMessage(null); setRenaming(true) }}>Rename</Button>
+          <Button type="button" size="sm" variant="ghost" className={TOUCH} onClick={() => { setSlugDraft(page.slug); setMessage(null); setRenaming(true) }}>Rename</Button>
         )}
         <span>{scopeLabel}</span>
         {page.publish_state === 'retired' && page.redirect_to && (
@@ -176,37 +178,37 @@ export default function PageHeaderCard({
 
       {renaming && (
         <div className="space-y-2">
-          <label htmlFor="page-slug" className="block text-xs font-medium text-un1t-subtle">New path</label>
-          <div className="flex items-center gap-2">
+          <label htmlFor="page-slug" className={LABEL}>New path</label>
+          <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
             <input id="page-slug" className={INPUT} value={slugDraft} maxLength={40} onChange={(e) => setSlugDraft(e.target.value)} onKeyDown={onEnter(saveSlug)} />
-            <Button type="button" size="sm" loading={busy} onClick={saveSlug}>Save path</Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => { setRenaming(false); setMessage(null) }}>Cancel</Button>
+            <Button type="button" size="sm" className={`shrink-0 ${TOUCH}`} loading={busy} onClick={saveSlug}>Save path</Button>
+            <Button type="button" size="sm" variant="ghost" className={TOUCH} onClick={() => { setRenaming(false); setMessage(null) }}>Cancel</Button>
           </div>
-          {page.publish_state === 'live' && <p className="text-xs text-un1t-muted">The old address will redirect to the new one.</p>}
+          {page.publish_state === 'live' && <p className={HINT}>The old address will redirect to the new one.</p>}
         </div>
       )}
 
       {retiring && (
         <div className="space-y-2">
-          <label htmlFor="page-redirect" className="block text-xs font-medium text-un1t-subtle">Send visitors to</label>
-          <div className="flex items-center gap-2">
+          <label htmlFor="page-redirect" className={LABEL}>Send visitors to</label>
+          <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
             <input id="page-redirect" className={INPUT} value={redirectTo} maxLength={300} onChange={(e) => setRedirectTo(e.target.value)} onKeyDown={onEnter(confirmRetire)} />
-            <Button type="button" size="sm" variant="danger" loading={busy} disabled={dirty} onClick={confirmRetire}>Retire page</Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => { setRetiring(false); setMessage(null) }}>Cancel</Button>
+            <Button type="button" size="sm" variant="danger" className={`shrink-0 ${TOUCH}`} loading={busy} disabled={dirty} onClick={confirmRetire}>Retire page</Button>
+            <Button type="button" size="sm" variant="ghost" className={TOUCH} onClick={() => { setRetiring(false); setMessage(null) }}>Cancel</Button>
           </div>
         </div>
       )}
 
-      {message && <p role="alert" className="text-sm text-red-700">{message}</p>}
+      {message && <p role="alert" className="text-sm text-tone-rose-ink">{message}</p>}
 
       {isStudio && (
-        <div className="space-y-2 border-t border-un1t-border pt-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">un1t.online terms copy</h3>
-          <p className="text-[11px] text-un1t-muted">The terms tick a un1t.online studio&apos;s booking shows. A Glofox studio never shows it. Blank uses the default.</p>
+        <div className="space-y-3 border-t border-un1t-border pt-4">
+          <h2 className="text-base font-semibold text-un1t-text">un1t.online terms copy</h2>
+          <p className={HINT}>The terms tick a un1t.online studio&apos;s booking shows. A Glofox studio never shows it. Blank uses the default.</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {UN1T_FUNNEL_COPY_KEYS.map((key) => (
               <div key={key}>
-                <label htmlFor={`page-terms-${key}`} className="block text-xs font-medium text-un1t-subtle mb-1">{TERMS_LABELS[key]}</label>
+                <label htmlFor={`page-terms-${key}`} className={LABEL}>{TERMS_LABELS[key]}</label>
                 <input
                   id={`page-terms-${key}`} className={INPUT} maxLength={400} disabled={!canEdit}
                   value={terms?.[key] || ''} placeholder={DEFAULT_FUNNEL_TERMS_COPY[key]}
@@ -219,7 +221,7 @@ export default function PageHeaderCard({
       )}
 
       {!canEdit && (
-        <p className="text-sm text-un1t-muted">
+        <p className="text-sm text-un1t-subtle">
           You can view this page but not edit it. {page.scope === 'all' ? 'An organisation admin edits all-studios pages.' : 'Ask an owner at this studio.'}
         </p>
       )}

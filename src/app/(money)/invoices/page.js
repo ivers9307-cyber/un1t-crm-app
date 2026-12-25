@@ -59,7 +59,7 @@ export default async function InvoicesInboxPage() {
   // ONESCREEN.1 — full width, no page header: the screen's own toolbar carries
   // the title, and the list, document and fields share one screen height.
   return (
-    <div className="px-4 pb-4 xl:px-6 xl:pb-0">
+    <div className="px-4 pb-4 pt-4 md:px-8 xl:pb-0">
       <InvoicesInbox
         locations={locations}
         isMaster={isMaster}

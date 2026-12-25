@@ -18,7 +18,7 @@ import BathroomClimateCard from './BathroomClimateCard.jsx'
 const LOC = '00000000-0000-4000-8000-000000000001'
 const DEVICES = [{ id: 'dev-1', label: 'Studio AC', enabled: true }]
 const UNREADABLE = /Couldn't read this studio's Glofox settings just now/
-const NOT_CONNECTED = /Glofox isn't connected — no schedule to check/
+const NOT_CONNECTED = /Glofox isn't connected, so there is no schedule to check/
 
 function stubFetch(runNowBody) {
   vi.stubGlobal('fetch', vi.fn(async (url) => {

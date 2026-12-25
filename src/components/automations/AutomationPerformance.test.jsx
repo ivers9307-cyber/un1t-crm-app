@@ -13,7 +13,7 @@
 // "someone already did this", not an error state.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, cleanup, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, cleanup, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import AutomationPerformance, { exitReasonLabel } from './AutomationPerformance.jsx'
 // SEQOUTCOME.1 — the results card fetches on its own; these tests are about the run log.
 vi.mock('./AutomationOutcomes', () => ({ default: () => null }))
@@ -90,7 +90,6 @@ beforeEach(() => {
   statsResponses = [[STATS, 200]]
   exitCalls = []
   exitStatus = 200
-  vi.stubGlobal('confirm', vi.fn(() => true))
   stubFetch()
 })
 afterEach(() => {
@@ -120,6 +119,15 @@ describe('AutomationPerformance — Resume and Exit follow the enrolment routes 
   })
 })
 
+// Press Exit on the row, then answer the dialog.
+const pressExit = async (answer) => {
+  fireEvent.click(screen.getByRole('button', { name: /^Exit$/ }))
+  const dialog = await screen.findByRole('dialog')
+  if (answer) fireEvent.click(within(dialog).getByRole('button', { name: answer }))
+  return dialog
+}
+const YES = 'Exit Aoife Byrne'
+
 describe('AutomationPerformance — Exit control', () => {
   it('offers Exit on an active row', async () => {
     await renderPanel()
@@ -144,21 +152,23 @@ describe('AutomationPerformance — Exit control', () => {
 
   it('confirms first and NAMES the contact — the exit is irreversible', async () => {
     await renderPanel()
-    fireEvent.click(screen.getByRole('button', { name: /^Exit$/ }))
-    expect(globalThis.confirm).toHaveBeenCalledTimes(1)
-    expect(globalThis.confirm.mock.calls[0][0]).toContain('Aoife Byrne')
+    const dialog = await pressExit()
+    expect(dialog.textContent).toContain('Aoife Byrne')
+    expect(dialog.textContent).toMatch(/there is no undo/i)
+    expect(dialog.textContent).toMatch(/may still arrive/i)
+    expect(exitCalls).toEqual([])
   })
 
   it('does NOT call the route when the operator cancels the confirm', async () => {
-    globalThis.confirm.mockReturnValue(false)
     await renderPanel()
-    fireEvent.click(screen.getByRole('button', { name: /^Exit$/ }))
-    await waitFor(() => expect(exitCalls).toEqual([]))
+    await pressExit('Keep them in')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(exitCalls).toEqual([])
   })
 
   it('POSTs the exit route for that enrolment once confirmed', async () => {
     await renderPanel()
-    fireEvent.click(screen.getByRole('button', { name: /^Exit$/ }))
+    await pressExit(YES)
     await waitFor(() => expect(exitCalls.length).toBe(1))
     expect(exitCalls[0].method).toBe('POST')
     expect(exitCalls[0].url).toBe('/api/sequences/seq-1/enrollments/enr-active/exit')
@@ -167,17 +177,17 @@ describe('AutomationPerformance — Exit control', () => {
   it('surfaces a 409 as a plain "already left this sequence" note, not an error state', async () => {
     exitStatus = 409
     await renderPanel()
-    fireEvent.click(screen.getByRole('button', { name: /^Exit$/ }))
+    await pressExit(YES)
     const note = await screen.findByText(/already left this sequence/i)
     expect(note).toBeTruthy()
     // Not the red error treatment reserved for real failures.
-    expect(note.className).not.toMatch(/red/)
+    expect(note.className).not.toMatch(/red|rose/)
   })
 
   it('shows an error when the route genuinely fails', async () => {
     exitStatus = 500
     await renderPanel()
-    fireEvent.click(screen.getByRole('button', { name: /^Exit$/ }))
+    await pressExit(YES)
     expect(await screen.findByText(/Exit failed/i)).toBeTruthy()
   })
 
@@ -237,5 +247,16 @@ describe('AutomationPerformance — enrolment counts unavailable (SEQCOUNTERS.1)
     await waitFor(() => expect(screen.getByRole('button', { name: /Refresh/ }).disabled).toBe(false))
     expect(screen.getByText('Enrolled (all time)')).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('AutomationPerformance: the list of people could not be read', () => {
+  it('says so, and never "No one has enrolled yet"', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => (String(url).endsWith('/runs')
+      ? jsonRes({ success: false, error: 'nope' }, 500)
+      : jsonRes(STATS))))
+    render(<AutomationPerformance sequenceId="seq-1" steps={[]} />)
+    expect(await screen.findByText(/people in this automation could not be loaded/i)).toBeTruthy()
+    expect(screen.queryByText(/No one has enrolled yet/i)).toBeNull()
   })
 })

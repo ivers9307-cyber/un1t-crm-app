@@ -13,18 +13,20 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { Plus } from 'lucide-react'
-import { Button, Card, EmptyState, Table } from '@/components/ui'
+import { Button, EmptyState, PageHeader, Table, Tag } from '@/components/ui'
+import { TEXT_LINK } from '@/components/field-classes'
 import { formatInZone, PLATFORM_TZ } from '@shared/zoned-time'
 import NewPageDialog from './NewPageDialog'
 
 const STATUS_CHIPS = Object.freeze({
-  live: { label: 'Live', className: 'bg-green-500/10 text-green-700' },
-  draft: { label: 'Draft', className: 'bg-gray-500/10 text-gray-700' },
-  coming_soon: { label: 'Coming soon', className: 'bg-amber-500/10 text-amber-700' },
-  retired: { label: 'Retired', className: 'bg-gray-500/10 text-gray-700' },
+  live: { label: 'Live', tone: 'mint' },
+  draft: { label: 'Draft', tone: 'neutral' },
+  coming_soon: { label: 'Coming soon', tone: 'apricot' },
+  retired: { label: 'Retired', tone: 'neutral' },
 })
 
-const CHIP = 'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium'
+// On a phone each row stacks: the title, its details in a line, then Edit.
+const STACKED = 'relative max-md:[&_thead]:hidden max-md:[&_tbody_tr]:flex max-md:[&_tbody_tr]:flex-wrap max-md:[&_tbody_tr]:items-center max-md:[&_tbody_tr]:gap-x-3 max-md:[&_tbody_tr]:gap-y-1 max-md:[&_tbody_tr]:py-3 max-md:[&_td]:!p-0 max-md:[&_td:first-child]:w-full max-md:[&_td:last-child]:ml-auto'
 
 /** Where a row's Edit (or View) link goes. */
 const editorHref = (page) => `/settings/landing-page/${page.id}`
@@ -34,9 +36,7 @@ function StudiosCell({ page }) {
   if (page.scope === 'all') {
     const on = studios.filter((s) => s.enabled).length
     return (
-      <span className={`${CHIP} bg-blue-500/10 text-blue-700`}>
-        All studios · {on} of {studios.length} on
-      </span>
+      <Tag tone="plum" className="whitespace-normal">All studios · {on} of {studios.length} on</Tag>
     )
   }
   const one = studios.find((s) => s.location_id === page.primary_location_id) || studios[0]
@@ -45,7 +45,7 @@ function StudiosCell({ page }) {
 
 function StatusChip({ state }) {
   const chip = STATUS_CHIPS[state] || STATUS_CHIPS.draft
-  return <span className={`${CHIP} ${chip.className}`}>{chip.label}</span>
+  return <Tag tone={chip.tone}>{chip.label}</Tag>
 }
 
 function updatedLabel(iso) {
@@ -55,10 +55,10 @@ function updatedLabel(iso) {
 }
 
 const COLUMNS = [
-  { key: 'title', header: 'Page', render: (p) => <span className="font-medium">{p.title}</span> },
-  { key: 'slug', header: 'Path', render: (p) => <code className="text-xs text-un1t-muted">/{p.slug}</code> },
+  { key: 'title', header: 'Page', render: (p) => <span className="break-words font-semibold">{p.title}</span> },
+  { key: 'slug', header: 'Path', render: (p) => <code className="break-all text-sm text-un1t-subtle">/{p.slug}</code> },
   { key: 'studios', header: 'Studios', render: (p) => <StudiosCell page={p} /> },
-  { key: 'offer', header: 'Offer', render: (p) => <span className="text-un1t-muted">{p.offer_summary}</span> },
+  { key: 'offer', header: 'Offer', render: (p) => <span className="text-un1t-subtle">{p.offer_summary}</span> },
   { key: 'status', header: 'Status', render: (p) => <StatusChip state={p.publish_state} /> },
   { key: 'updated', header: 'Updated', render: (p) => <span className="text-un1t-subtle whitespace-nowrap">{updatedLabel(p.updated_at)}</span> },
   {
@@ -66,7 +66,7 @@ const COLUMNS = [
     header: <span className="sr-only">Edit</span>,
     align: 'right',
     render: (p) => (
-      <Link href={editorHref(p)} className="text-sm font-medium text-un1t-accent hover:underline">
+      <Link href={editorHref(p)} className={`${TEXT_LINK} inline-flex min-h-[44px] items-center text-sm md:min-h-0`}>
         {p.can_edit ? 'Edit' : 'View'}
       </Link>
     ),
@@ -84,34 +84,28 @@ const COLUMNS = [
 export default function PagesList({ pages = [], canCreate = false, canCreateAll = false, studios = [], showFrontPage = false }) {
   const [creating, setCreating] = useState(false)
   const newButton = canCreate ? (
-    <Button icon={Plus} onClick={() => setCreating(true)}>New page</Button>
+    <Button className="max-md:h-11" icon={Plus} onClick={() => setCreating(true)}>New page</Button>
   ) : null
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h2 className="text-2xl font-bold text-un1t-text">Landing pages</h2>
-          <p className="text-sm text-un1t-subtle mt-1">
-            Every public page: the studio pages and the campaign pages. Open one to edit it.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {showFrontPage && (
-            <Button as={Link} href="/settings/landing-page?page=chooser" variant="secondary">Front page</Button>
-          )}
-          {pages.length > 0 && newButton}
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        title="Landing pages"
+        context="Every public page: the studio pages and the campaign pages. Open one to edit it."
+        action={(
+          <div className="flex flex-wrap items-center gap-2">
+            {showFrontPage && (
+              <Button as={Link} href="/settings/landing-page?page=chooser" variant="secondary" className="max-md:h-11">Front page</Button>
+            )}
+            {pages.length > 0 && newButton}
+          </div>
+        )}
+      />
 
       {pages.length === 0 ? (
-        <Card>
-          <EmptyState title="No pages yet." action={newButton} />
-        </Card>
+        <EmptyState title="No pages yet." action={newButton} />
       ) : (
-        <Card padding="none" className="overflow-x-auto">
-          <Table columns={COLUMNS} rows={pages} />
-        </Card>
+        <Table columns={COLUMNS} rows={pages} className={STACKED} />
       )}
 
       {creating && (

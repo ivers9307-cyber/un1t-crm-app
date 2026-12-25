@@ -29,8 +29,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AlertCircle } from 'lucide-react'
 import { fetchJson, errorText } from './shelly-fetch'
+import { ResultLine } from './device-parts'
 
 const BAR_MAX_PX = 56
 // Enough to be visibly a bar rather than a hairline, for a day that really
@@ -77,12 +77,10 @@ export default function ShellyEnergyChart({ deviceId, days = 30 }) {
     return () => { live = false }
   }, [deviceId, days])
 
-  if (loading) return <p className="text-xs text-un1t-subtle">Loading energy…</p>
+  if (loading) return <p className="text-sm text-un1t-subtle">Loading energy…</p>
   if (error) {
     return (
-      <p className="flex items-center gap-1 text-xs text-red-700" role="alert">
-        <AlertCircle size={12} aria-hidden="true" /> {error}
-      </p>
+      <ResultLine tone="error" role="alert">{error}</ResultLine>
     )
   }
 
@@ -92,7 +90,7 @@ export default function ShellyEnergyChart({ deviceId, days = 30 }) {
   // not shown a month of confident zeroes.
   const anySamples = rows.some((r) => (r.samples || 0) > 0)
   if (!rows.length || !anySamples) {
-    return <p className="text-xs text-un1t-subtle">No energy data yet — readings accrue once the plug is online.</p>
+    return <p className="text-sm text-un1t-subtle">No energy data yet — readings accrue once the plug is online.</p>
   }
 
   const total = rows.reduce((sum, r) => sum + (typeof r.kwh === 'number' ? r.kwh : 0), 0)
@@ -104,7 +102,7 @@ export default function ShellyEnergyChart({ deviceId, days = 30 }) {
 
   return (
     <div className="space-y-2">
-      <p className="text-xs text-un1t-subtle">
+      <p className="text-sm text-un1t-subtle">
         {total.toFixed(1)} kWh over {rows.length} day{rows.length === 1 ? '' : 's'}
       </p>
       <div className="flex items-end gap-[3px]" style={{ height: BAR_MAX_PX }}>
@@ -119,7 +117,7 @@ export default function ShellyEnergyChart({ deviceId, days = 30 }) {
                 <span
                   title={title}
                   aria-label={title}
-                  className="w-full rounded-sm border border-dashed border-un1t-muted text-center text-[9px] leading-none text-un1t-subtle"
+                  className="w-full rounded-sm border border-dashed border-un1t-muted overflow-hidden text-center text-xs leading-none text-un1t-subtle"
                   style={{ height: BAR_MAX_PX }}
                 >
                   ?
@@ -163,7 +161,7 @@ export default function ShellyEnergyChart({ deviceId, days = 30 }) {
           )
         })}
       </div>
-      <div className="flex justify-between text-[10px] text-un1t-subtle">
+      <div className="flex justify-between text-xs text-un1t-subtle">
         <span>{dayLabel(rows[0]?.day)}</span>
         <span>{dayLabel(rows[rows.length - 1]?.day)}</span>
       </div>

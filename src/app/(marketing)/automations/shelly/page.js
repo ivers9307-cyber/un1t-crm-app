@@ -35,6 +35,7 @@ import { hasPermission } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
 import { readGlofoxAutomationStatus } from '@/lib/automations/glofox-status'
 import { zoneOfLocation } from '@/lib/location-time'
+import { PageHeader } from '@/components/ui'
 import ShellyDevicesClient from '@/components/automations/ShellyDevicesClient'
 
 export const dynamic = 'force-dynamic'
@@ -51,15 +52,13 @@ export default async function ShellyPage() {
   const glofox = await readGlofoxAutomationStatus(createServerClient(), location.id)
 
   return (
-    <div className="px-6 pb-6 max-w-7xl space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-un1t-text">Smart plugs · {location.name || 'your studio'}</h1>
-        <p className="text-sm text-un1t-subtle mt-1">
-          Shelly plugs and relays — power schedules, live switching and energy use.
-        </p>
-      </div>
+    <div className="max-w-7xl px-4 pb-8 md:px-8">
+      <PageHeader
+        title={`Smart plugs · ${location.name || 'your studio'}`}
+        context="Shelly plugs and relays — power schedules, live switching and energy use."
+      />
       {glofox.known === false && (
-        <p role="alert" className="text-sm bg-amber-500/10 text-amber-700 border border-amber-500/30 rounded-md px-3 py-2">
+        <p role="alert" className="mb-6 rounded-lg bg-tone-apricot px-3 py-2 text-sm text-tone-apricot-ink">
           Couldn&apos;t check whether Glofox is connected, so class-linked schedules are unavailable until you reload.
         </p>
       )}

@@ -179,27 +179,27 @@ export default function AudienceCount({
   const reasons = reasonText(askChannel, excluded)
 
   return (
-    <div className={`flex flex-col gap-0.5 text-xs text-un1t-subtle ${className}`}>
+    <div className={`flex flex-col gap-1 text-sm text-un1t-subtle ${className}`}>
       <div className="flex items-center gap-1.5">
-        <Users size={13} />
+        <Users size={14} className="shrink-0" aria-hidden="true" />
         {state === 'loading'
           ? <span className="flex items-center gap-1"><Loader2 size={12} className="animate-spin" /> counting…</span>
           : state === 'error'
-            ? <span className="flex items-start gap-1.5 text-rose-700"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{error}</span>
+            ? <span className="flex items-start gap-1.5 text-un1t-danger"><AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />{error}</span>
             : count == null
               ? <span>Add a condition to see how many contacts match.</span>
               : matching
                 // SEQEXIT.1 — a match count, said out loud as a match count.
                 ? <span><b className="text-un1t-text">{count.toLocaleString()}</b> contact{count === 1 ? '' : 's'} currently match this audience</span>
                 : askChannel === 'whatsapp'
-                  ? <span><b className="text-un1t-text">{count.toLocaleString()}</b> match · <b className="text-un1t-text">{(reachable ?? 0).toLocaleString()}</b> reachable on WhatsApp</span>
+                  ? <span><b className="text-un1t-text">{count.toLocaleString()}</b> match · <b className="text-un1t-text">{reachable == null ? 'an unknown number' : reachable.toLocaleString()}</b> reachable on WhatsApp</span>
                   : matched != null
                     ? <span><b className="text-un1t-text">{matched.toLocaleString()}</b> match this filter · <b className="text-un1t-text">{count.toLocaleString()}</b> will receive it</span>
                     : <span><b className="text-un1t-text">{count.toLocaleString()}</b> contact{count === 1 ? '' : 's'} match this filter</span>}
       </div>
 
       {matching && state === 'ready' && count != null && (
-        <p className="text-un1t-subtle/80">
+        <p className="text-un1t-subtle">
           This is a continuing condition — it is re-checked before every step, so it decides
           who enrols and who stays, not who receives one send.
         </p>
@@ -207,14 +207,14 @@ export default function AudienceCount({
 
       {/* Reasons are independent counts and may overlap — never summed. */}
       {!matching && state === 'ready' && askChannel !== 'whatsapp' && excluded && gap > 0 && (
-        <div className="flex items-start gap-1.5 text-amber-700">
-          <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+        <div className="flex items-start gap-1.5 text-tone-apricot-ink">
+          <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>{gap.toLocaleString()} won&apos;t receive it{reasons ? ` — ${reasons}` : ''}</span>
         </div>
       )}
       {!matching && state === 'ready' && askChannel === 'whatsapp' && count != null && reachable != null && waGap > 0 && (
-        <div className="flex items-start gap-1.5 text-amber-700">
-          <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+        <div className="flex items-start gap-1.5 text-tone-apricot-ink">
+          <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>{waGap.toLocaleString()} excluded{reasons ? ` — ${reasons}` : ''}</span>
         </div>
       )}
@@ -239,8 +239,8 @@ export default function AudienceCount({
       )}
 
       {unsetRows > 0 && (
-        <div className="flex items-start gap-1.5 text-amber-700">
-          <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+        <div className="flex items-start gap-1.5 text-tone-apricot-ink">
+          <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>
             {unsetRows} unfinished filter row{unsetRows === 1 ? ' is' : 's are'} being ignored — pick a
             field, or remove the row{unsetRows === 1 ? '' : 's'}.

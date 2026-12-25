@@ -8,9 +8,11 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus } from 'lucide-react'
+import { Button, useToast } from '@/components/ui'
 
-export default function NewSequenceButton({ className, label = 'New automation' }) {
+export default function NewSequenceButton({ label = 'New automation' }) {
   const router = useRouter()
+  const toast = useToast()
   const [busy, setBusy] = useState(false)
 
   const create = async () => {
@@ -26,17 +28,17 @@ export default function NewSequenceButton({ className, label = 'New automation' 
         router.push(`/automations/${j.sequence.id}`)
       } else {
         setBusy(false)
-        window.alert(j.error || 'Could not create the automation.')
+        toast.error(j.error || 'Could not create the automation.')
       }
     } catch {
       setBusy(false)
-      window.alert('Network error creating the automation.')
+      toast.error('Network error creating the automation.')
     }
   }
 
   return (
-    <button type="button" onClick={create} disabled={busy} className={className}>
-      <Plus size={16} /> {busy ? 'Creating…' : label}
-    </button>
+    <Button icon={Plus} onClick={create} disabled={busy} className="max-md:h-11">
+      {busy ? 'Creating…' : label}
+    </Button>
   )
 }

@@ -3,14 +3,17 @@
 // to the re-homed editor at /automations/[id]. Server component; the
 // action buttons it renders are client components.
 import Link from 'next/link'
-import { Zap, Play, Pause, FileEdit, LayoutTemplate } from 'lucide-react'
+import { Zap } from 'lucide-react'
+import { EmptyState, buttonClasses } from '@/components/ui'
+import NoteStrip from '@/components/NoteStrip'
 import SequenceTemplatePicker from '@/components/SequenceTemplatePicker'
 import NewSequenceButton from '@/components/sequences/NewSequenceButton'
 import CloneSequenceButton from '@/components/CloneSequenceButton'
 import DeleteSequenceButton from '@/components/sequences/DeleteSequenceButton'
+import { StateTag } from './on-off'
 
 const triggerLabels = {
-  manual: 'Manual enrollment', booking_created: 'Booking created', first_booking: 'First booking',
+  manual: 'Manual enrolment', audience_match: 'Everyone who matches an audience', achievement_unlocked: 'Achievement unlocked', booking_created: 'Booking created', first_booking: 'First booking',
   status_change: 'Status change', pipeline_stage_change: 'Pipeline stage change',
   membership_state_change: 'Membership state change', contact_created: 'New lead created',
   un1t_account_created: 'New un1t.online account',
@@ -23,83 +26,68 @@ const triggerLabels = {
   order_completed: 'Order completed', order_failed: 'Order failed', order_abandoned: 'Order abandoned',
   anniversary: 'Anniversary', inactivity: 'Inactivity', webhook: 'Webhook (inbound)',
 }
-const statusConfig = {
-  draft:  { label: 'Draft',  color: 'bg-un1t-border/40 text-un1t-subtle', icon: FileEdit },
-  active: { label: 'Active', color: 'bg-emerald-500/15 text-emerald-700', icon: Play },
-  paused: { label: 'Paused', color: 'bg-amber-500/15 text-amber-700', icon: Pause },
-}
 
 // C123 GATES-4 (b) — `canClone` is the clone route's rule at the listed
 // studio (canCloneSequenceAt, computed by the page): the list opens on email
 // OR whatsapp, and /clone needs email, so a WhatsApp-only builder saw a
 // Clone button that always refused.
 export default function AutomationsFlowList({ sequences, loadFailed = false, canClone = false }) {
+  const countUnread = (sequences || []).some((s) => s.enrolled_count === null)
   return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h2 className="text-lg font-semibold text-un1t-text">Your automations</h2>
-          <p className="text-xs text-un1t-subtle mt-0.5">Custom flows triggered by events — build your own with steps + branches</p>
+    <section aria-labelledby="your-automations">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-[1_1_260px]">
+          <h2 id="your-automations" className="text-lg font-bold text-un1t-text">Your automations</h2>
+          <p className="text-sm text-un1t-subtle">Flows you build from steps and yes/no paths, started by an event.</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/automations/templates"
-            className="inline-flex items-center gap-2 border border-un1t-border text-un1t-subtle text-sm font-medium px-4 py-2 rounded-lg hover:text-un1t-text hover:border-un1t-muted transition-colors"
-          >
-            <LayoutTemplate size={16} />
+        <div className="flex flex-wrap items-center gap-2 max-md:w-full max-md:[&>*]:flex-auto">
+          <Link href="/automations/templates" className={buttonClasses({ variant: 'secondary', className: 'max-md:h-11' })}>
             Browse recipes
           </Link>
           <SequenceTemplatePicker />
-          <NewSequenceButton className="flex items-center gap-2 bg-un1t-text text-un1t-bg text-sm font-medium px-4 py-2 rounded-lg hover:bg-un1t-accent transition-colors disabled:opacity-60" />
+          <NewSequenceButton />
         </div>
       </div>
+
+      {countUnread && (
+        <NoteStrip tone="apricot" className="mb-3">The number of people enrolled couldn&apos;t be counted, so it is not shown. Reload to try again.</NoteStrip>
+      )}
 
       {loadFailed ? (
         // SEQCOUNTERS.1 — a failed read is not an empty list: no "No
         // automations yet", and no Build button over a list that may exist.
-        <p role="alert" className="text-sm bg-amber-500/10 text-amber-700 border border-amber-500/30 rounded-md px-3 py-2">
-          Couldn&apos;t load your automations. Reload to try again.
-        </p>
+        <NoteStrip>Couldn&apos;t load your automations. Reload to try again.</NoteStrip>
       ) : (!sequences || sequences.length === 0) ? (
-        <div className="bg-un1t-surface border border-un1t-border rounded-2xl p-10 text-center">
-          <Zap size={32} className="mx-auto mb-3 text-un1t-subtle" />
-          <h3 className="text-base font-semibold mb-2">No automations yet</h3>
-          <p className="text-sm text-un1t-subtle mb-4">Build a flow that triggers on bookings, new leads, stage changes, or tags.</p>
-          <NewSequenceButton label="Build an automation" className="inline-flex items-center gap-2 bg-un1t-text text-un1t-bg text-sm font-medium px-4 py-2 rounded-lg hover:bg-un1t-accent transition-colors disabled:opacity-60" />
-        </div>
+        <EmptyState
+          icon={<Zap size={24} />}
+          title="No automations yet"
+          description="Build a flow that starts on a booking, a new lead, a stage change or a tag."
+          action={<NewSequenceButton label="Build an automation" />}
+        />
       ) : (
-        <div className="bg-un1t-surface border border-un1t-border rounded-2xl divide-y divide-un1t-border">
+        <ul className="divide-y divide-un1t-border border-y border-un1t-border">
           {sequences.map(seq => {
-            const config = statusConfig[seq.status] || statusConfig.draft
-            const StatusIcon = config.icon
-            const stepsCount = seq.sequence_steps?.length || 0
+            const steps = seq.sequence_steps?.length || 0
             return (
-              <div key={seq.id} className="flex items-center justify-between px-5 py-4 hover:bg-un1t-border/20 transition-colors">
-                <Link href={`/automations/${seq.id}`} className="flex items-center gap-4 flex-1 min-w-0">
-                  <div className="w-10 h-10 rounded-lg bg-un1t-border/30 flex items-center justify-center shrink-0">
-                    <Zap size={18} className="text-un1t-subtle" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{seq.name}</p>
-                    <p className="text-xs text-un1t-subtle mt-0.5">
-                      {triggerLabels[seq.trigger_type] || seq.trigger_type} · {stepsCount} step{stepsCount !== 1 ? 's' : ''}
-                    </p>
-                  </div>
-                </Link>
-                <div className="flex items-center gap-3 shrink-0">
-                  {/* SEQCOUNTERS.1 — counted by the page from sequence_enrollments. */}
-                  {seq.enrolled_count > 0 && (<span className="text-xs text-un1t-subtle">{seq.enrolled_count} enrolled</span>)}
-                  <span className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded-full ${config.color}`}>
-                    <StatusIcon size={10} />{config.label}
+              <li key={seq.id} className="flex flex-wrap items-center gap-x-6 gap-y-1 py-2">
+                <Link href={`/automations/${seq.id}`} className="group block min-h-[44px] min-w-0 flex-[1_1_280px] rounded-lg py-1.5">
+                  <span className="block break-words text-[15px] font-semibold text-un1t-text group-hover:underline">{seq.name}</span>
+                  <span className="block text-sm text-un1t-subtle">
+                    {triggerLabels[seq.trigger_type] || seq.trigger_type} · {steps ? `${steps} step${steps !== 1 ? 's' : ''}` : 'no published steps'}
+                    {/* SEQCOUNTERS.1 — counted by the page from sequence_enrollments. */}
+                    {seq.enrolled_count > 0 && <> · <span className="tabular-nums">{`${seq.enrolled_count} enrolled`}</span></>}
                   </span>
+                </Link>
+                <div className="flex items-center gap-1 max-md:w-full">
+                  <span className="max-md:mr-auto md:mr-3"><StateTag status={seq.status} /></span>
                   {canClone && <CloneSequenceButton sequenceId={seq.id} sequenceName={seq.name} />}
                   <DeleteSequenceButton sequenceId={seq.id} sequenceName={seq.name} />
                 </div>
-              </div>
+              </li>
             )
           })}
-        </div>
+        </ul>
       )}
-    </div>
+    </section>
   )
 }

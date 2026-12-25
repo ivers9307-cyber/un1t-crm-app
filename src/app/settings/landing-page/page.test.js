@@ -91,6 +91,7 @@ const linkHrefs = (tree) => {
     if (!n || typeof n !== 'object') return
     if (Array.isArray(n)) return n.forEach(walk)
     if (n.props?.href) out.push(n.props.href)
+    walk(n.props?.action) // PageHeader's link
     walk(n.props?.children)
   }
   walk(tree)

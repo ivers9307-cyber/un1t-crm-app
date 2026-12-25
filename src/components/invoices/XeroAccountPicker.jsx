@@ -17,6 +17,7 @@
 
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { ChevronDown, Search, AlertTriangle } from 'lucide-react'
+import { FIELD } from '@/components/contact/profile-ui'
 import { hubManageHref } from '@/lib/integrations-hub-links'
 
 // Abort the cache fetch if it hangs — a never-settling request would
@@ -45,7 +46,7 @@ export default function XeroAccountPicker({ locationId, value, onChange, label =
       .then((j) => {
         if (cancelled) return
         if (!j.success) {
-          setError(j.error || 'Failed to load accounts')
+          setError(j.error || 'The accounts could not be loaded. Reopen this invoice to try again.')
           setAccounts([])
         } else {
           setAccounts(j.accounts || [])
@@ -55,8 +56,8 @@ export default function XeroAccountPicker({ locationId, value, onChange, label =
       .catch((e) => {
         if (cancelled) return
         setError(e?.name === 'AbortError'
-          ? 'Loading accounts timed out — reopen this invoice to retry.'
-          : (e?.message || 'Network error'))
+          ? 'Loading accounts timed out. Reopen this invoice to try again.'
+          : 'The accounts could not be loaded. Reopen this invoice to try again.')
       })
       .finally(() => { clearTimeout(abortTimer); if (!cancelled) setLoading(false) })
     return () => { cancelled = true; clearTimeout(abortTimer); controller.abort() }
@@ -89,45 +90,48 @@ export default function XeroAccountPicker({ locationId, value, onChange, label =
   }, [accounts, query])
 
   const buttonLabel = selected
-    ? `${selected.code ? selected.code + ' — ' : ''}${selected.name}`
-    : (loading ? 'Loading…' : (accounts.length === 0 ? 'No accounts cached' : 'Pick an account…'))
+    ? `${selected.code ? selected.code + ' · ' : ''}${selected.name}`
+    : (loading ? 'Loading…' : error ? 'Accounts not loaded' : (accounts.length === 0 ? 'No accounts cached' : 'Pick an account…'))
 
   return (
     <div className="block" ref={wrapRef}>
-      <span className="text-xs uppercase tracking-wide text-un1t-subtle">{label}</span>
+      <span className="block text-sm font-medium text-un1t-text">{label}</span>
       <div className="relative mt-1">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="w-full bg-un1t-bg border border-un1t-border rounded-md px-2 py-1.5 text-sm text-un1t-text text-left inline-flex items-center justify-between gap-2"
+          aria-expanded={open}
+          aria-label={`${label}: ${buttonLabel}`}
+          className={`${FIELD} inline-flex items-center justify-between gap-2 text-left`}
         >
-          <span className={selected ? '' : 'text-un1t-subtle'}>{buttonLabel}</span>
+          <span className={`min-w-0 truncate ${selected ? '' : 'text-un1t-subtle'}`}>{buttonLabel}</span>
           <ChevronDown size={14} className="shrink-0 text-un1t-subtle" />
         </button>
 
         {open && (
-          <div className="absolute z-20 mt-1 w-full bg-un1t-bg border border-un1t-border rounded-md shadow-xl max-h-72 overflow-hidden flex flex-col">
-            <div className="flex items-center gap-1 px-2 py-1.5 border-b border-un1t-border/50">
-              <Search size={12} className="text-un1t-subtle" />
+          <div className="absolute z-20 mt-1 flex max-h-72 w-full flex-col overflow-hidden rounded-lg border border-un1t-border bg-un1t-bg shadow-lg">
+            <div className="flex items-center gap-2 border-b border-un1t-border px-3 max-md:min-h-[44px]">
+              <Search size={14} className="shrink-0 text-un1t-subtle" aria-hidden="true" />
               <input
                 autoFocus
+                aria-label="Search accounts by code or name"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search code or name…"
-                className="flex-1 bg-transparent text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none"
+                className="min-w-0 flex-1 bg-transparent py-2 text-sm text-un1t-text placeholder:text-un1t-muted focus:outline-none"
               />
             </div>
             {error && (
-              <div className="p-2 text-xs text-red-400">{error}</div>
+              <div className="px-3 py-2 text-sm text-un1t-danger" role="alert">{error}</div>
             )}
             {!error && accounts.length === 0 && !loading && (
-              <div className="p-2 text-xs text-un1t-subtle">
+              <div className="px-3 py-2 text-sm text-un1t-subtle">
                 No accounts cached. Press <strong>Refresh</strong> on the Xero card in
                 {' '}<a className="underline" href={hubManageHref(locationId, 'xero')} target="_blank" rel="noreferrer">Settings → Integrations</a>.
               </div>
             )}
             {!error && filtered.length === 0 && query && (
-              <div className="p-2 text-xs text-un1t-subtle">No matches for &ldquo;{query}&rdquo;.</div>
+              <div className="px-3 py-2 text-sm text-un1t-subtle">No matches for &ldquo;{query}&rdquo;.</div>
             )}
             <ul className="overflow-y-auto">
               {filtered.map((a) => (
@@ -139,22 +143,22 @@ export default function XeroAccountPicker({ locationId, value, onChange, label =
                       setOpen(false)
                       setQuery('')
                     }}
-                    className={`w-full text-left px-2 py-1.5 text-sm hover:bg-un1t-border/30 ${selected?.xero_account_id === a.xero_account_id ? 'bg-un1t-border/40' : ''}`}
+                    className={`w-full px-3 py-2 text-left text-sm hover:bg-un1t-control max-md:min-h-[44px] ${selected?.xero_account_id === a.xero_account_id ? 'bg-un1t-selected' : ''}`}
                   >
                     <div className="text-un1t-text">
                       {a.code && <span className="text-un1t-subtle mr-1">{a.code}</span>}
                       {a.name}
                     </div>
                     {a.tax_type && (
-                      <div className="text-[10px] text-un1t-subtle">Tax: {a.tax_type}</div>
+                      <div className="text-un1t-subtle">Tax: {a.tax_type}</div>
                     )}
                   </button>
                 </li>
               ))}
             </ul>
             {stale && accounts.length > 0 && (
-              <div className="px-2 py-1.5 border-t border-un1t-border/50 text-[10px] text-amber-400 inline-flex items-center gap-1">
-                <AlertTriangle size={10} /> Cache older than 30 days — consider refreshing in Settings.
+              <div className="flex items-center gap-1.5 border-t border-un1t-border px-3 py-2 text-sm text-tone-apricot-ink">
+                <AlertTriangle size={14} className="shrink-0" aria-hidden="true" /> This list is over 30 days old. Refresh it in Settings.
               </div>
             )}
           </div>

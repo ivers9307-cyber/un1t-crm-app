@@ -5,6 +5,9 @@
 // whether to render it and the route checks again. An empty box means no limit.
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Button } from '@/components/ui'
+import { INPUT } from '@/components/field-classes'
+import { NOT_KNOWN, changeProblem } from '@/components/money/answers'
 
 function usageLine(o) {
   if (o.sold == null) return 'Sales could not be counted just now.'
@@ -38,27 +41,27 @@ function OfferStockRow({ offer }) {
         body: JSON.stringify({ stock_limit: limit }),
       })
       const j = await r.json().catch(() => ({}))
-      if (!r.ok || !j.success) throw new Error(j.error || 'Could not save the limit')
+      if (!r.ok || !j.success) throw new Error(j.error || NOT_KNOWN)
       setSaved(true)
       router.refresh()
     } catch (e) {
-      setError(e.message)
+      setError(changeProblem(e))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <li className="rounded-lg border border-un1t-border bg-un1t-bg p-4 flex flex-wrap items-end gap-3 justify-between">
-      <div className="min-w-0">
-        <p className="font-medium text-un1t-text">{offer.name}</p>
-        <p className="text-sm text-un1t-subtle">{usageLine(offer)}</p>
-        {error && <p className="text-sm text-red-700 mt-1" role="alert">{error}</p>}
-        {saved && !error && <p className="text-sm text-green-700 mt-1" role="status">Saved.</p>}
+    <li className="flex flex-wrap items-end justify-between gap-3 py-4">
+      <div className="min-w-0 text-sm">
+        <p className="text-base font-semibold text-un1t-text">{offer.name}</p>
+        <p className="tabular-nums text-un1t-subtle">{usageLine(offer)}</p>
+        {error && <p className="mt-1 text-un1t-danger" role="alert">{error}</p>}
+        {saved && !error && <p className="mt-1 text-tone-mint-ink" role="status">Saved.</p>}
       </div>
-      <div className="shrink-0 flex items-end gap-2">
+      <div className="flex items-end gap-2">
         <div>
-          <label htmlFor={inputId} className="block text-xs text-un1t-subtle mb-1">Limit</label>
+          <label htmlFor={inputId} className="mb-1 block text-sm text-un1t-subtle">Limit</label>
           <input
             id={inputId}
             type="number"
@@ -68,17 +71,12 @@ function OfferStockRow({ offer }) {
             placeholder="No limit"
             value={value}
             onChange={(e) => { setValue(e.target.value); setSaved(false) }}
-            className="w-28 rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text"
+            className={`w-28 tabular-nums ${INPUT}`}
           />
         </div>
-        <button
-          type="button"
-          onClick={save}
-          disabled={busy || value.trim() === current}
-          className="px-4 py-2 rounded-md bg-un1t-text text-un1t-bg text-sm font-medium disabled:opacity-50"
-        >
+        <Button variant="secondary" className="max-md:min-h-[44px]" onClick={save} disabled={busy || value.trim() === current}>
           {busy ? 'Saving…' : 'Save'}
-        </button>
+        </Button>
       </div>
     </li>
   )
@@ -87,12 +85,12 @@ function OfferStockRow({ offer }) {
 export default function OfferStockPanel({ offers }) {
   if (!offers?.length) return null
   return (
-    <section className="mb-8">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-un1t-subtle mb-1">Stock limits</h2>
-      <p className="text-sm text-un1t-subtle mb-3">
+    <section className="mt-8" aria-labelledby="offer-stock">
+      <h2 id="offer-stock" className="text-lg font-bold text-un1t-text">Stock limits</h2>
+      <p className="mb-2 max-w-prose text-sm text-un1t-subtle">
         How many of each offer can be sold. Every paid sale counts, including ones made in the app or at the desk. The page shows the number once 5 or fewer are left.
       </p>
-      <ul className="space-y-3">
+      <ul className="divide-y divide-un1t-border border-y border-un1t-border">
         {offers.map((o) => <OfferStockRow key={o.id} offer={o} />)}
       </ul>
     </section>

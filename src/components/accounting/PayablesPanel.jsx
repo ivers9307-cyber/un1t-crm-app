@@ -3,27 +3,27 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Card, Table, EmptyState, Loading, Button } from '@/components/ui'
+import { Button, EmptyState, Loading, Stat, Tag } from '@/components/ui'
+import { Notice, TOUCH } from '@/components/contact/profile-ui'
+import RecordTable from '@/components/requests/RecordTable'
+import ReadProblem from '@/components/money/ReadProblem'
+import { readProblem } from '@/components/money/answers'
 
 const eur = (n) =>
   new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' }).format(Number(n) || 0)
 
 const BUCKET_COLS = [
   { key: 'not_due', label: 'Not due' },
-  { key: 'd1_30', label: '1–30d' },
-  { key: 'd31_60', label: '31–60d' },
-  { key: 'd61_90', label: '61–90d' },
-  { key: 'd90_plus', label: '90d+' },
+  { key: 'd1_30', label: '1 to 30 days' },
+  { key: 'd31_60', label: '31 to 60 days' },
+  { key: 'd61_90', label: '61 to 90 days' },
+  { key: 'd90_plus', label: 'Over 90 days' },
 ]
 
-// Oldest-overdue chip — the "how overdue" at a glance.
-function overdueChip(days) {
-  if (days === null || days <= 0) return <span className="text-xs px-2 py-1 rounded bg-gray-500/10 text-gray-700">Not due</span>
-  const cls =
-    days > 90 ? 'bg-red-500/10 text-red-700'
-      : days > 30 ? 'bg-orange-500/10 text-orange-700'
-        : 'bg-amber-500/10 text-amber-700'
-  return <span className={`text-xs px-2 py-1 rounded ${cls}`}>{days}d overdue</span>
+// How overdue the oldest bill is.
+function OverdueTag({ days }) {
+  if (days === null || days <= 0) return <Tag tone="neutral">Not due</Tag>
+  return <Tag tone={days > 30 ? 'rose' : 'apricot'}>{days} day{days === 1 ? '' : 's'} overdue</Tag>
 }
 
 export default function PayablesPanel() {
@@ -33,10 +33,14 @@ export default function PayablesPanel() {
 
   const load = useCallback(async () => {
     setError(null)
-    const res = await fetch('/api/accounting/payables')
-    const json = await res.json().catch(() => ({}))
-    if (!json.success) { setError(json.error || 'Failed to load payables'); return }
-    setData(json.data)
+    try {
+      const res = await fetch('/api/accounting/payables')
+      const json = await res.json()
+      if (!json.success) { setError(json.error || 'Could not load the bills. Try again.'); return }
+      setData(json.data)
+    } catch (e) {
+      setError(readProblem(e, 'the bills'))
+    }
   }, [])
 
   useEffect(() => { load() }, [load])
@@ -49,69 +53,39 @@ export default function PayablesPanel() {
 
   if (!data && !error) return <Loading />
 
-  const t = data?.totals || {}
+  if (!data) return <ReadProblem title="The bills could not be loaded" onRetry={refresh} busy={busy}>{error}</ReadProblem>
+
+  const t = data.totals || {}
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card>
-          <div className="text-2xl font-semibold text-un1t-text">{eur(t.total)}</div>
-          <div className="text-xs text-un1t-subtle">Total owed</div>
-        </Card>
-        <Card>
-          <div className="text-2xl font-semibold text-red-700">{eur(t.overdue)}</div>
-          <div className="text-xs text-un1t-subtle">Overdue</div>
-        </Card>
-        <Card>
-          <div className="text-2xl font-semibold text-un1t-text">{eur(t.d90_plus)}</div>
-          <div className="text-xs text-un1t-subtle">90d+ overdue</div>
-        </Card>
-        <Card>
-          <div className="text-2xl font-semibold text-un1t-text">{data?.supplierCount ?? 0}</div>
-          <div className="text-xs text-un1t-subtle">Suppliers · {t.billCount ?? 0} bills</div>
-        </Card>
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Overdue" value={eur(t.overdue)} danger={t.overdue > 0} />
+        <Stat label="Over 90 days overdue" value={eur(t.d90_plus)} danger={t.d90_plus > 0} />
+        <Stat label="Total owed" value={eur(t.total)} />
+        <Stat label="Suppliers" value={data.supplierCount ?? 0} hint={`${t.billCount ?? 0} bill${t.billCount === 1 ? '' : 's'}`} />
       </div>
 
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs text-un1t-subtle">
-          Unpaid supplier bills in Xero for this location, as at {data?.asOf || '—'}. Most overdue first.
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-un1t-subtle">
+          Unpaid supplier bills in Xero for this location, as at {data.asOf || 'an unknown date'}. Most overdue first.
         </p>
-        <Button onClick={refresh} loading={busy}>{busy ? 'Refreshing…' : 'Refresh'}</Button>
+        <Button variant="secondary" className={TOUCH} onClick={refresh} loading={busy}>{busy ? 'Refreshing…' : 'Refresh'}</Button>
       </div>
 
-      {error ? <div className="text-sm px-3 py-2 rounded bg-red-500/10 text-red-700">{error}</div> : null}
+      {error ? <Notice role="alert">These figures were not refreshed. {error}</Notice> : null}
 
-      {(data?.suppliers || []).length === 0 ? (
+      {(data.suppliers || []).length === 0 ? (
         <EmptyState title="Nothing owed" description="No unpaid supplier bills in Xero for this location." />
       ) : (
-        <Table
+        <RecordTable
           rows={data.suppliers}
           rowKey={(r) => r.contactId || r.contactName}
           columns={[
-            {
-              key: 'contactName',
-              header: 'Supplier',
-              render: (r) => (
-                <div className="text-sm">
-                  <div className="font-medium text-un1t-text">{r.contactName}</div>
-                  <div className="mt-0.5">{overdueChip(r.oldestDays)}</div>
-                </div>
-              ),
-            },
-            ...BUCKET_COLS.map((c) => ({
-              key: c.key,
-              header: c.label,
-              render: (r) => (
-                <span className={`text-sm ${c.key !== 'not_due' && r.buckets[c.key] > 0 ? 'text-un1t-text' : 'text-un1t-subtle'}`}>
-                  {r.buckets[c.key] > 0 ? eur(r.buckets[c.key]) : '—'}
-                </span>
-              ),
-            })),
-            {
-              key: 'total',
-              header: 'Owed',
-              render: (r) => <span className="text-sm font-semibold text-un1t-text">{eur(r.total)}</span>,
-            },
+            { key: 'supplier', header: 'Supplier', lead: true, render: (r) => <span className="font-semibold">{r.contactName}</span> },
+            { key: 'overdue', header: 'Oldest bill', render: (r) => <OverdueTag days={r.oldestDays} /> },
+            ...BUCKET_COLS.map((c) => ({ key: c.key, header: c.label, align: 'right', render: (r) => (r.buckets[c.key] > 0 ? eur(r.buckets[c.key]) : null) })),
+            { key: 'total', header: 'Owed', align: 'right', render: (r) => <span className="font-semibold">{eur(r.total)}</span> },
           ]}
         />
       )}

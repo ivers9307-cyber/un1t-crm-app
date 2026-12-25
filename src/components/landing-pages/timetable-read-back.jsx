@@ -17,9 +17,9 @@ export function TimetableReadBack({ text }) {
   const byDay = DAY_NAMES.map((name, i) => ({ name, times: slots.filter((s) => s.dow === i + 1) }))
     .filter((d) => d.times.length > 0)
   return (
-    <div className="mt-2 rounded-md border border-un1t-border bg-un1t-bg px-3 py-2 text-xs text-un1t-text space-y-1">
+    <div className="mt-2 space-y-1 rounded-lg border border-un1t-border bg-un1t-bg px-3 py-2 text-sm text-un1t-text">
       {byDay.length === 0 ? (
-        <p className="text-red-700">No class times could be read yet.</p>
+        <p className="text-tone-rose-ink">No class times could be read yet.</p>
       ) : (
         <>
           <p className="text-un1t-subtle">How it reads ({slots.length} class {slots.length === 1 ? 'time' : 'times'} a week):</p>
@@ -32,7 +32,7 @@ export function TimetableReadBack({ text }) {
         </>
       )}
       {rejected.length > 0 && (
-        <div className="text-red-700 pt-1">
+        <div className="text-tone-rose-ink pt-1">
           <p>Not understood, so not shown to visitors:</p>
           {rejected.map((line, i) => <p key={`${i}-${line}`} className="font-mono">{line}</p>)}
         </div>

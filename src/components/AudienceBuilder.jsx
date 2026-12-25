@@ -687,7 +687,7 @@ export default function AudienceBuilder({ filter, onChange, audienceCount = null
             ref={addButtonRef}
             disabled={disabled}
             onClick={addFilter}
-            className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+            className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'max-md:min-h-[44px]' })}
           >
             <Plus size={14} aria-hidden="true" />
             Add filter
@@ -697,7 +697,7 @@ export default function AudienceBuilder({ filter, onChange, audienceCount = null
               type="button"
               disabled={disabled}
               onClick={addGroup}
-              className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+              className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'max-md:min-h-[44px]' })}
             >
               <Plus size={14} aria-hidden="true" />
               Add group

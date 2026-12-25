@@ -14,7 +14,7 @@
 //      finished. Email and SMS both fill the column; WhatsApp now does too.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, act, fireEvent } from '@testing-library/react'
+import { render, screen, cleanup, act, fireEvent, within } from '@testing-library/react'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), back: vi.fn() }),
@@ -50,7 +50,7 @@ const LIVE = {
 
 // The headline number on the results card with this label.
 function statCard(label) {
-  return screen.getByText(label, { selector: 'p' }).nextElementSibling.textContent
+  return screen.getByText(label, { selector: 'div' }).previousElementSibling.textContent
 }
 
 describe('WABroadcastEditor — the cards cannot contradict the failure list', () => {
@@ -446,12 +446,12 @@ describe('WABroadcastEditor — a draft prepared with Claude', () => {
 
   it('schedules for the asked-for time only on a press: saves, then PUTs scheduled with that time', async () => {
     const calls = okFetch()
-    vi.stubGlobal('confirm', vi.fn(() => true))
     mount(draft({ requested_send_at: FUTURE }))
     expect(screen.getByTestId('wa-asked-time').textContent).toMatch(/Send time asked for/)
     // Nothing is sent or scheduled by opening the page.
     expect(calls.filter((c) => c.method !== 'GET' && !String(c.url).includes('quiet'))).toEqual([])
     await act(async () => { fireEvent.click(screen.getByTestId('wa-schedule-asked-time')) })
+    await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button').at(-1)) })
     const puts = calls.filter((c) => c.method === 'PUT')
     expect(puts).toHaveLength(2)
     expect(puts[0].body).not.toHaveProperty('status')
@@ -461,9 +461,9 @@ describe('WABroadcastEditor — a draft prepared with Claude', () => {
 
   it('does nothing when the person does not confirm', async () => {
     const calls = okFetch()
-    vi.stubGlobal('confirm', vi.fn(() => false))
     mount(draft({ requested_send_at: FUTURE }))
     await act(async () => { fireEvent.click(screen.getByTestId('wa-schedule-asked-time')) })
+    await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button').at(0)) })
     expect(calls.filter((c) => c.method === 'PUT')).toEqual([])
   })
 
