@@ -7,7 +7,7 @@ import { useState, useCallback } from 'react'
 import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { euro, bonusWords, paidTierWords, planStateLabel } from 'shared/incentive-words'
+import { ENDED, euro, bonusWords, paidTierWords, planStateLabel } from 'shared/incentive-words'
 import { listPlans } from '../../../lib/incentive-plans-api'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 
@@ -90,7 +90,7 @@ export default function PlansList() {
                 <Text className="text-xs text-un1t-subtle mt-0.5" numberOfLines={1}>{[row.role_label, state].filter(Boolean).join(' · ')}</Text>
                 <View className="flex-row mt-3">
                   <Figure label="Tier" value={paidTierWords(row.paid_tier) ?? OPEN_THE_PLAN} />
-                  <Figure label="Pay now" value={euro(row.provisional_pay?.total) ?? OPEN_THE_PLAN} />
+                  <Figure label="Pay now" value={row.state === 'ended' ? ENDED : euro(row.provisional_pay?.total) ?? OPEN_THE_PLAN} />
                   <Figure label="KPI bonus" value={bonus.value} />
                 </View>
               </Pressable>

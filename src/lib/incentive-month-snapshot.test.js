@@ -317,6 +317,14 @@ describe('monthSnapshot', () => {
       expect(page.paid_tier).toBe(tier)
       expect(snap.paidTier).toBe(tier)
     })
+
+    it('the page says the plan has ended from the day after its last day, on the plan studio day', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-02-15T10:00:00Z') })
+      const stateFor = async (ends_on) => (await loadPlanDetail(dbWith(tables()), { ...pagePlan, ends_on })).state
+      expect(await stateFor(null)).toBe('active')
+      expect(await stateFor('2027-02-15')).toBe('ending')
+      expect(await stateFor('2027-02-14')).toBe('ended')
+    })
   })
 
   describe('a studio with nobody to divide by', () => {

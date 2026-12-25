@@ -13,6 +13,7 @@ import TermsEditor from './TermsEditor'
 import { termsToDraft, draftToTerms } from './terms-draft'
 import { euro, dayLabel } from './format'
 import { CHOICE, FIELD_LABEL, NAME_LINK, TICK } from './parts'
+import { ENDED } from '@shared/incentive-words'
 import { planStateLabel } from './PlanList'
 
 async function send(url, method, body) {
@@ -222,7 +223,7 @@ export default function IncentivePlansAdmin({ plans, studios, people }) {
       ),
     },
     { key: 'studios', header: 'Studios', render: (p) => p.location_ids.map((id) => nameOf.get(id) || 'Studio').join(', ') },
-    { key: 'pay', header: 'Pay now (provisional)', render: (p) => euro(p.provisional_pay?.total) ?? 'Open the plan' },
+    { key: 'pay', header: 'Pay now (provisional)', render: (p) => (p.state === 'ended' ? ENDED : euro(p.provisional_pay?.total) ?? 'Open the plan') },
     { key: 'status', header: 'Status', render: (p) => <Tag tone={p.state === 'ended' ? 'neutral' : p.state === 'ending' ? 'apricot' : 'mint'}>{planStateLabel(p) ?? 'Active'}</Tag> },
     {
       key: 'actions', header: <span className="sr-only">Actions</span>, bare: true, align: 'right',
