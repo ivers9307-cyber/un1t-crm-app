@@ -43,4 +43,14 @@ describe('QuarterList', () => {
     expect(within(rowOf('Q4 2026')).getByText('€400.00')).toBeTruthy()
     expect(screen.getByText(/2026 bonus/)).toBeTruthy()
   })
+
+  it('says a locked quarter is locked (INCPLAN.3)', () => {
+    const qs = [
+      { key: '2027-Q1', closed: true, status: 'locked', quarter_total: 300, profit_gate: { passed: true }, events: null },
+      { key: '2027-Q2', closed: false, status: 'provisional', quarter_total: null, profit_gate: { passed: null } },
+    ]
+    render(<QuarterList year={2027} quarters={qs} yearBonus={null} />)
+    expect(within(screen.getByRole('row', { name: /Q1 2027/ })).getByText('Locked')).toBeTruthy()
+    expect(within(screen.getByRole('row', { name: /Q2 2027/ })).queryByText('Locked')).toBeNull()
+  })
 })

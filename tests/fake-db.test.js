@@ -37,6 +37,22 @@ describe('schema checks', () => {
     const d = db({ rpc: { add_email_storage_bytes: (a) => a.p_delta + 1 } })
     expect(await d.rpc('add_email_storage_bytes', { p_delta: 1 })).toEqual({ data: 2, error: null })
   })
+  it('knows the tables, columns and functions of a migration written but not yet captured', async () => {
+    // Mig 918 (INCPLAN.3): a new table, two new columns on an old one, and a function. Once it is
+    // applied and captured these come from the snapshot instead, and the test still holds.
+    const d = db({
+      tables: { incentive_quarter_results: [{ plan_id: 'p1', quarter: '2027-Q1', status: 'locked', figures: {} }] },
+      rpc: { lock_incentive_period: (a) => a.p_rows.length },
+    })
+    const q = await d.from('incentive_quarter_results').select('id, plan_id, quarter, status, figures, total').eq('quarter', '2027-Q1')
+    expect(q.error).toBeNull()
+    expect(q.data).toHaveLength(1)
+    expect((await d.from('incentive_month_results').select('pay, updated_by')).error).toBeNull()
+    expect(() => d.from('incentive_quarter_results').select('no_such_column')).toThrow(/does not exist/)
+    const args = { p_kind: 'month', p_period: '2027-01-01', p_rows: [{}], p_by: 'u1', p_read_at: '2027-02-01T00:00:00Z' }
+    expect(await d.rpc('lock_incentive_period', args)).toEqual({ data: 1, error: null })
+    await expect(d.rpc('lock_incentive_period', { ...args, p_wrong: 1 })).rejects.toThrow(/no arguments named/)
+  })
   it('refuses an embed with two possible relationships until it has a hint', () => {
     expect(() => db().from('whatsapp_conversations').select('id, contacts(name)')).toThrow(/PGRST201/)
     expect(() => db().from('whatsapp_conversations').select('id, contacts!contact_id(name)')).not.toThrow()

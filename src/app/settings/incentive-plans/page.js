@@ -1,5 +1,5 @@
 // /settings/incentive-plans — INCPLAN.1. Organisation admins only: create a plan, give it new terms
-// from a date, end it. Everyone else is sent home (the routes answer 404 to them regardless).
+// from a date, end it. INCPLAN.3: lock and reopen months and quarters (the lock panel). Everyone else is sent home (the routes answer 404 to them regardless).
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
@@ -8,10 +8,12 @@ import { activeOrganizationId, isActiveOrgAdmin } from '@/lib/org-admin'
 import { visiblePlansQuery } from '@/lib/incentive-access'
 import { loadPlanList } from '@/lib/incentive-plan-detail'
 import { loadNeedsYou } from '@/lib/incentive-needs-you'
+import { loadLockPanel } from '@/lib/incentive-lock-panel'
 import { logError } from '@/lib/log'
 import IncentivePlansAdmin from '@/components/incentives/IncentivePlansAdmin'
 import SettingsPage from '@/components/settings/SettingsPage'
 import NeedsYou from '@/components/incentives/NeedsYou'
+import LockPanel from '@/components/incentives/LockPanel'
 
 export const dynamic = 'force-dynamic'
 
@@ -52,6 +54,11 @@ export default async function IncentivePlansSettingsPage() {
     logError('incentive-needs-you', 'needs you read failed', { err })
     needsFailed = true
   }
+  // INCPLAN.3 — the lock panel: the organisation's ended months and quarters and which are locked.
+  let lockPeriods = null
+  try { lockPeriods = await loadLockPanel(db, orgId) } catch (err) {
+    logError('incentive-lock-panel', 'lock panel read failed', { err })
+  }
 
   return (
     <SettingsPage
@@ -61,6 +68,14 @@ export default async function IncentivePlansSettingsPage() {
     >
       <div className="space-y-8">
         <NeedsYou items={needs} error={needsFailed} />
+        <LockPanel
+          organizationId={orgId}
+          periods={lockPeriods}
+          error={lockPeriods === null}
+          needs={needsFailed ? null : needs}
+          plans={rows.map((r) => ({ id: r.id, person_name: r.person_name }))}
+          studios={studios}
+        />
         <IncentivePlansAdmin plans={rows} studios={studios} people={people} />
       </div>
     </SettingsPage>

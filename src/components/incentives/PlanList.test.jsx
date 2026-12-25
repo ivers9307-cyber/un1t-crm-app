@@ -10,7 +10,7 @@ afterEach(cleanup)
 
 const row = (over = {}) => ({
   id: 'p1', person_name: 'Test Person', role_label: 'Head coach', status: 'active', state: 'active', ends_on: null,
-  paid_tier: 0, provisional_pay: { total: 4000 }, bonus_so_far: null, bonus_quarters: 1, bonus_unreadable: false, ...over,
+  paid_tier: 0, provisional_pay: { base: 4000, supplement: 0, total: 4000, lines: [{ kind: 'base', label: 'Base', amount: 4000 }, { kind: 'tier', label: 'Tier 0 supplement', amount: 0 }] }, bonus_so_far: null, bonus_quarters: 1, bonus_unreadable: false, ...over,
 })
 
 describe('planStateLabel', () => {

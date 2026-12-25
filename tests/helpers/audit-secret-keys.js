@@ -27,6 +27,7 @@ export const AUDITED_TABLES = Object.freeze([
   'incentive_plans', // mig 917 (INCPLAN.1): log_mutation('id', 'created_by'); no location_id column, masters-only rows; labels, dates, ids, no credential
   'incentive_plan_versions', // mig 917 (INCPLAN.1): log_mutation('id', 'created_by'); terms jsonb holds thresholds and rates, no credential
   'incentive_month_results', // mig 917 (INCPLAN.1): log_mutation('id', 'locked_by'); figures jsonb holds counts and a tier, no credential
+  'incentive_quarter_results', // mig 918 (INCPLAN.3): log_mutation('id', 'updated_by'); figures jsonb holds counts, a tier and pay amounts, no credential
   'agent_jobs', // mig 889 (MCPAGENT.2): log_mutation('id', 'updated_by'); a kind, a time, days and switches, no credential
   'agent_job_recipients', // mig 889 (MCPAGENT.2): log_mutation('job_id', 'added_by'); profile ids only
 ])

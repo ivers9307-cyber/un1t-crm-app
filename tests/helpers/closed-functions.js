@@ -29,6 +29,10 @@ import { sqlCode, ident, splitTop } from './sql-code.js'
  * and does not tell overloads apart).
  */
 export const CLOSED_FUNCTIONS = [
+  { fn: 'public.lock_incentive_period', args: '(text, text, jsonb, uuid, timestamptz)', closedBy: 918,
+    why: 'INCPLAN.3: locks an incentive plan month or quarter on the service role from the masters-only route (src/lib/incentive-plans), never called by a client' },
+  { fn: 'public.reopen_incentive_period', args: '(text, text, uuid[], text, uuid)', closedBy: 918,
+    why: 'INCPLAN.3: reopens a locked incentive plan month or quarter with a reason on the service role, never called by a client' },
   { fn: 'public.record_glofox_plan_purchases', args: '(jsonb)', closedBy: 892,
     why: 'TRIALPRODUCTS.1: upserts glofox_plan_purchases for the Glofox member sync and webhook on the service role (src/lib/glofox-plan-purchases.js), never called by a client' },
   { fn: 'private.agent_jobs_guard', args: '()', closedBy: 889,

@@ -38,12 +38,15 @@ import { useDialog } from './useDialog.js'
  *   trigger (Add-coach closes the block-detail dialog it was clicked in; the
  *   swap icon does the same), so the captured element is disconnected and
  *   focusing it is a no-op that leaves the operator on document.body.
+ * @param {React.RefObject<HTMLElement>} [props.initialFocusRef]  INCPLAN.3 — the control focus lands on
+ *   when the dialog opens, instead of the panel: the safe action (Cancel) of a confirmation. Unset, the
+ *   panel takes focus as before.
  * @param {boolean} [props.showClose]  when false, the corner close button is
  *   left out; Escape still works. Only for a dialog whose footer has its own
  *   way out (ConfirmDialog).
  */
-export default function Modal({ open, onClose, title, footer, size = 'md', dismissable = true, dismissOnBackdrop = true, restoreFocusRef, showClose = true, className, children }) {
-  const panelRef = useDialog({ open, onClose, dismissable, restoreFocusRef, yieldToNested: true })
+export default function Modal({ open, onClose, title, footer, size = 'md', dismissable = true, dismissOnBackdrop = true, restoreFocusRef, initialFocusRef, showClose = true, className, children }) {
+  const panelRef = useDialog({ open, onClose, dismissable, restoreFocusRef, initialFocusRef, yieldToNested: true })
   const titleId = useId()
 
   if (!open) return null

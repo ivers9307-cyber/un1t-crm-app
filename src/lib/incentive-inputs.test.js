@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { latestInputs, periodMonths, inputKey, INPUT_KINDS, SHARED_KINDS, redactInputsForViewer } from './incentive-inputs'
+import { latestInputs, liveMilestoneRows, periodMonths, inputKey, INPUT_KINDS, SHARED_KINDS, redactInputsForViewer } from './incentive-inputs'
 import { incentiveInputSchema } from './schemas'
 
 const LOC_1 = '00000000-0000-4000-8000-000000000011'
@@ -33,6 +33,18 @@ describe('latestInputs', () => {
     expect(map.get(inputKey('cleanliness', LOC_1, '2026-11')).value.score).toBe(80)
   })
 
+  it('holds a month_figure per measure, so a cancellations entry never replaces a qualifying one', () => {
+    const fig = (id, measure, value, at) => row({ id, kind: 'month_figure', value: { measure, value }, entered_at: at })
+    const map = latestInputs([
+      fig('00000000-0000-4000-8000-000000000711', 'qualifying', 100, '2026-12-01T10:00:00Z'),
+      fig('00000000-0000-4000-8000-000000000712', 'cancellations', 3, '2026-12-02T10:00:00Z'),
+      fig('00000000-0000-4000-8000-000000000713', 'qualifying', 120, '2026-12-03T10:00:00Z'),
+    ])
+    expect(map.size).toBe(2)
+    expect(map.get(inputKey('month_figure', LOC_1, '2026-11', 'qualifying')).value.value).toBe(120)
+    expect(map.get(inputKey('month_figure', LOC_1, '2026-11', 'cancellations')).value.value).toBe(3)
+  })
+
   it('keys a row with no studio', () => {
     const map = latestInputs([row({ kind: 'profit_gate', location_id: null, period: '2026-Q3', value: { minimum: 100, result: 200 } })])
     expect(map.get(inputKey('profit_gate', null, '2026-Q3')).value.result).toBe(200)
@@ -56,8 +68,10 @@ describe('INPUT_KINDS and SHARED_KINDS', () => {
   it('names every kind and the shared ones', () => {
     expect(Object.keys(INPUT_KINDS).sort()).toEqual([
       'base_rise', 'cleanliness', 'coaching', 'communication', 'cost_control', 'debt_balance',
-      'debt_milestone', 'debt_opening', 'event_cost', 'profit_gate',
+      'debt_milestone', 'debt_opening', 'event_cost', 'month_figure', 'profit_gate',
     ])
+    expect(INPUT_KINDS.month_figure).toEqual({ period: 'month', studio: 'required', feeds: 'month' })
+    expect(SHARED_KINDS).not.toContain('month_figure')
     expect(SHARED_KINDS).toEqual(['cleanliness', 'event_cost', 'profit_gate'])
   })
 })
@@ -72,6 +86,7 @@ describe('incentiveInputSchema', () => {
     expect(ok({ kind: 'debt_milestone', period: 'm1', value: { accountant_confirmed: true, no_new_borrowing: true, cash_reserve_kept: true } })).toBe(true)
     expect(ok({ kind: 'base_rise', period: 'plan', value: { delivered_on: '2026-06-30' } })).toBe(true)
     expect(ok({ kind: 'debt_balance', period: '2026-06-30', value: { amount: 1000 } })).toBe(true)
+    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'qualifying', value: 120 }, reason: 'Example reason' })).toBe(true)
     // A loss is a negative profit result.
     expect(ok({ kind: 'profit_gate', period: '2026-Q3', value: { minimum: 0, result: -1000 } })).toBe(true)
   })
@@ -83,7 +98,23 @@ describe('incentiveInputSchema', () => {
     expect(ok({ kind: 'debt_milestone', period: 'm1', value: { accountant_confirmed: false, no_new_borrowing: true, cash_reserve_kept: true } })).toBe(false)
     expect(ok({ kind: 'debt_balance', period: '2026-02-30', value: { amount: 1 } })).toBe(false)
     expect(ok({ kind: 'nope', period: 'plan', value: {} })).toBe(false)
+    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'members', value: 1 } })).toBe(false)
+    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'churn', value: 1 } })).toBe(false)
+    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'behind', value: -1 } })).toBe(false)
+    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure: 'active', value: 1.5 } })).toBe(false)
+    expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-Q4', value: { measure: 'start_active', value: 1 } })).toBe(false)
+    for (const measure of ['qualifying', 'active', 'behind', 'cancellations', 'start_active']) {
+      expect(ok({ kind: 'month_figure', location_id: LOC_1, period: '2026-11', value: { measure, value: 0 }, reason: 'Example reason' })).toBe(true)
+    }
     expect(ok({ kind: 'coaching', period: '2026-Q3', value: { passed: true }, reason: '' })).toBe(false)
+  })
+  it('takes a withdrawal of a base rise or a debt milestone only', () => {
+    expect(ok({ kind: 'base_rise', period: 'plan', value: { withdrawn: true }, reason: 'Entered by mistake' })).toBe(true)
+    expect(ok({ kind: 'debt_milestone', period: 'm1', value: { withdrawn: true }, reason: 'Entered by mistake' })).toBe(true)
+    expect(ok({ kind: 'base_rise', period: 'plan', value: { withdrawn: false } })).toBe(false)
+    expect(ok({ kind: 'base_rise', period: 'plan', value: { withdrawn: true, delivered_on: '2026-06-30' } })).toBe(false)
+    expect(ok({ kind: 'cleanliness', location_id: LOC_1, period: '2026-11', value: { withdrawn: true } })).toBe(false)
+    expect(ok({ kind: 'debt_balance', period: '2026-06-30', value: { withdrawn: true } })).toBe(false)
   })
 })
 
@@ -107,5 +138,22 @@ describe('redactInputsForViewer', () => {
     expect(out[0].value).toEqual({ score: 80 })
     expect(out.every((r) => !('entered_by' in r) && !('reason' in r))).toBe(true)
     expect(rows[0].reason).toBe('Recounted')
+  })
+})
+
+describe('liveMilestoneRows', () => {
+  const tick = { accountant_confirmed: true, no_new_borrowing: true, cash_reserve_kept: true }
+  const m = (n, period, value, at) => row({ id: `00000000-0000-4000-8000-0000000007${n}`, kind: 'debt_milestone', location_id: null, period, value, entered_at: at })
+  it('counts only the confirmations after a milestone\'s latest withdrawal', () => {
+    const rows = [
+      m(21, 'm1', tick, '2027-01-20T10:00:00Z'),
+      m(22, 'm1', { withdrawn: true }, '2027-01-25T10:00:00Z'),
+      m(23, 'm1', tick, '2027-03-05T10:00:00Z'),
+      m(24, 'm2', tick, '2027-01-20T10:00:00Z'),
+      m(25, 'm2', { withdrawn: true }, '2027-01-21T10:00:00Z'),
+      m(26, 'm3', tick, '2027-01-20T10:00:00Z'),
+      m(27, 'm3', tick, '2027-02-20T10:00:00Z'),
+    ]
+    expect(liveMilestoneRows(rows).map((r) => r.id.slice(-2))).toEqual(['23', '26', '27'])
   })
 })
