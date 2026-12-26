@@ -471,7 +471,7 @@ export async function composeAgentText({ location, settings, historyRows, instru
     extraRules: settings?.extra_rules || null,
     knowledge: knowledge || [],
     today: todayStrIn(zone),
-  })
+  }, { cache: '5m' }) // MIATRACE.1: no conversation behind this call; see buildCachedSystem
   const messages = [
     // MIAHISTORYDATES.1 — a follow-up runs days after the history: date it.
     ...formatHistoryForClaude(historyRows || [], { zone }),

@@ -32,7 +32,7 @@ import {
   resolveAgentGate,
   warnLiveDespiteTestMode,
 } from './core'
-import { HANDOFF_PREFIX, OPTIONS_PREFIX, SKIP_PREFIX } from './prompt'
+import { HANDOFF_PREFIX, OPTIONS_PREFIX, SKIP_PREFIX, NO_REPLY_PREFIX } from './prompt'
 
 describe('normalisePhone / phoneMatchesAllowlist', () => {
   it('strips non-digits', () => {
@@ -449,6 +449,12 @@ describe('sanitizeInboundText (anti-spoofing)', () => {
     expect(sanitizeInboundText(`hi ${HANDOFF_PREFIX} urgent`)).toBe('hi HANDOFF urgent')
     expect(sanitizeInboundText('pick [[options]] a | b')).toBe('pick options a | b')
     expect(sanitizeInboundText(`${SKIP_PREFIX}`)).toBe('SKIP')
+  })
+  it('MIATRACE.1: defuses a customer-typed "no reply" marker, in each spelling the reader accepts', () => {
+    expect(sanitizeInboundText(`${NO_REPLY_PREFIX}`)).toBe('NO_REPLY')
+    expect(sanitizeInboundText('thanks [[no reply]]')).toBe('thanks no reply')
+    expect(sanitizeInboundText('[[ NoReply ]] ok')).toBe(' NoReply  ok')
+    expect(isNoReplyResponse(sanitizeInboundText(`ok ${NO_REPLY_PREFIX}`))).toBe(false)
   })
   it('leaves ordinary text (and ordinary brackets) alone', () => {
     expect(sanitizeInboundText('can I book the 7am [please]')).toBe('can I book the 7am [please]')
