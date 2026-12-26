@@ -181,17 +181,18 @@ export default function TrialPurchaseReviewCard({ item, onDecided, timezone = nu
       quietAction={quietAction}
     >
       <p className="text-sm text-un1t-text">{item.why}</p>
+      {item.chosenClass && (
+        <p className="text-sm text-un1t-text">
+          Wants to book: <strong>{item.chosenClass}</strong>
+          {!help && <span className="block text-un1t-subtle">Book this class in Glofox by hand too. Mark granted does not book it.</span>}
+        </p>
+      )}
       {help && item.reasons?.length > 0 && (
         <ul className="text-sm text-un1t-subtle list-disc pl-4 space-y-0.5">
           {item.reasons.map((x) => <li key={x}>{x}</li>)}
         </ul>
       )}
       {!help && item.advice && <p className={CARD_NOTE.warn}>{item.advice}</p>}
-      {!help && item.pickedClass && (
-        <p className={CARD_NOTE.neutral}>
-          Class they picked: {item.pickedClass.name}, {formatApprovalDateTime(item.pickedClass.startsAt, timezone)}. It is not booked, and marking it granted does not book it: book them in by hand.
-        </p>
-      )}
       {!help && !done && item.orderRefundedCents > 0 && (
         <p className={CARD_NOTE.neutral}>
           The order shows €{(item.orderRefundedCents / 100).toFixed(2)} refunded. Mark it refunded to close this card.

@@ -38,6 +38,7 @@ import { viewerActiveLocationId } from '../registry'
 import { REVIEW_REASONS } from '@/lib/trial-purchase-processor'
 import { formatTrialPrice } from '@/lib/paid-trial'
 import { splitReviewError, isBoughtOnceRefusal, reviewAdvice, BOUGHT_ONCE_WHY } from '@/lib/trial-purchase-review'
+import { chosenClassLabel } from '@/lib/trial-class-choice'
 import { logWarn } from '@/lib/log'
 
 export { splitReviewError }
@@ -46,7 +47,7 @@ export { splitReviewError }
 // row only once it is paid (an unpaid one is not staff's to grant).
 const PENDING_FILTER = 'status.eq.help_requested,and(status.eq.needs_review,payment_status.eq.paid)'
 
-const COLS = 'id, customer_name, customer_email, customer_phone, product_name, amount_cents, currency, duration_days, paid_at, created_at, status, last_error, "grant", glofox_member_id, contact_id, attempts, location_id, class_name, class_starts_at, location:location_id ( id, name )'
+const COLS = 'id, customer_name, customer_email, customer_phone, product_name, amount_cents, currency, duration_days, paid_at, created_at, status, last_error, "grant", glofox_member_id, contact_id, attempts, class_name, class_starts_at, location_id, location:location_id ( id, name, timezone )'
 
 // A help row whose re-run found nothing ('<prefix>: none_found'): the buyer
 // pressed "I need help" though the CRM holds no reason to refuse them, so
@@ -106,14 +107,12 @@ export function toItem(r) {
     contactId: r.contact_id || null,
     glofoxMemberId: r.glofox_member_id || null,
     attempts: r.attempts || 0,
+    chosenClass: chosenClassLabel(r, r.location),
     why: help ? helpWhy(r) : reviewWhy(r),
     mayHaveLanded: grantMayHaveLanded(r),
     // TRIALHAND.1 — a retry is pointless after this refusal; the advice says why.
     boughtOnce: !help && isBoughtOnceRefusal(r),
     advice: help ? null : reviewAdvice(r),
-    // The class the buyer picked before paying. Nothing books it while the card
-    // waits, and a grant by hand does not book it either: the card says so.
-    pickedClass: !help && r.class_name && r.class_starts_at ? { name: r.class_name, startsAt: r.class_starts_at } : null,
     // The purchase's order (set by fetchPending): where an owner refunds it,
     // and what it shows as refunded so far.
     orderId: null,

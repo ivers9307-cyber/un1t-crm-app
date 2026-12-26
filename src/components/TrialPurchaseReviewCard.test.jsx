@@ -3,8 +3,8 @@
 // refunded. What it pins: Glofox's "once per person" refusal comes with its
 // advice and without a pointless Retry; every paid card can be marked refunded,
 // but only behind a second, deliberate press, and the card itself moves no
-// money; the class the buyer picked is named as not booked; and the card
-// links to the order, where an owner refunds.
+// money; and the card links to the order, where an owner refunds.
+// STUCKTRIAL.1 — the card says which class to book by hand, and says it once.
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import TrialPurchaseReviewCard from './TrialPurchaseReviewCard'
@@ -14,7 +14,7 @@ const grant = {
   kind: 'grant', id: 't1', title: 'Ava Byrne', subtitle: 'The 14 Day Reset · €39.00 · 14 days', meta: 'UN1T Stillorgan',
   submittedAt: '2026-12-26T15:52:00Z', amount: 39, currency: 'EUR', why: 'Glofox refused the plan purchase. (NO_CREDITS)',
   email: 'ava@example.test', phone: '0850000000', contactId: 'c1', glofoxMemberId: 'gm-77', attempts: 1,
-  mayHaveLanded: false, reasons: [], boughtOnce: false, advice: null, pickedClass: null, orderId: null, orderRefundedCents: null,
+  mayHaveLanded: false, reasons: [], boughtOnce: false, advice: null, chosenClass: null, orderId: null, orderRefundedCents: null,
 }
 const once = { ...grant, why: BOUGHT_ONCE_WHY, boughtOnce: true, advice: BOUGHT_ONCE_ADVICE }
 const help = { ...grant, kind: 'help', why: 'They asked for a call.', reasons: ['Past trial on record'] }
@@ -44,19 +44,17 @@ describe('TrialPurchaseReviewCard — what to do', () => {
   })
 
   it('a help request (nobody paid) cannot be marked refunded', () => {
-    render(<TrialPurchaseReviewCard item={{ ...help, advice: BOUGHT_ONCE_ADVICE, orderId: 'ord-1', orderRefundedCents: 3900, pickedClass: { name: 'HIIT', startsAt: '2026-12-27T09:00:00Z' } }} />)
+    render(<TrialPurchaseReviewCard item={{ ...help, advice: BOUGHT_ONCE_ADVICE, orderId: 'ord-1', orderRefundedCents: 3900 }} />)
     expect(buttons()).toEqual(['Mark handled'])
     expect(screen.queryByText(BOUGHT_ONCE_ADVICE)).toBeNull()
     expect(screen.queryByText('Open the order')).toBeNull()
     expect(document.body.textContent).not.toContain('refunded')
-    expect(document.body.textContent).not.toContain('Class they picked')
   })
 
-  it('names the class the buyer picked, on the studio\'s clock, and says nothing has booked it', () => {
-    render(<TrialPurchaseReviewCard item={{ ...once, pickedClass: { name: 'HIIT', startsAt: '2026-12-27T09:00:00Z' } }} timezone="Europe/Dublin" />)
-    expect(screen.getByText('Class they picked: HIIT, 27 Dec 2026, 09:00. It is not booked, and marking it granted does not book it: book them in by hand.')).toBeTruthy()
-    cleanup()
-    render(<TrialPurchaseReviewCard item={once} timezone="Europe/Dublin" />)
+  it('names the class once, as the list gives it, whatever else the item carries', () => {
+    render(<TrialPurchaseReviewCard item={{ ...once, chosenClass: 'HIIT, Sun 27 Dec, 09:00', pickedClass: { name: 'HIIT', startsAt: '2026-12-27T09:00:00Z' } }} timezone="Europe/Dublin" />)
+    expect(screen.getAllByText(/HIIT/)).toHaveLength(1)
+    expect(screen.getByText('HIIT, Sun 27 Dec, 09:00')).toBeTruthy()
     expect(document.body.textContent).not.toContain('Class they picked')
   })
 
@@ -158,5 +156,25 @@ describe('TrialPurchaseReviewCard — Mark refunded', () => {
     await waitFor(() => { for (const b of screen.getAllByRole('button')) expect(b.disabled).toBe(true) })
     release({ ok: true, status: 200, json: async () => ({ success: true, data: { status: 'refunded' } }) })
     await waitFor(() => expect(screen.getByText(REFUND_DONE)).toBeTruthy())
+  })
+})
+
+// STUCKTRIAL.1 — the card says which class to book by hand.
+const ITEM = { id: 'tp1', kind: 'grant', title: 'Ava Byrne', amount: 39, submittedAt: '2026-12-26T15:52:00Z', why: 'Glofox refused the plan purchase.', reasons: [], chosenClass: 'TETRA, Sun 27 Dec, 09:00' }
+
+describe('TrialPurchaseReviewCard class line', () => {
+  it('names the class and says marking granted does not book it', () => {
+    render(<TrialPurchaseReviewCard item={ITEM} />)
+    expect(screen.getByText('TETRA, Sun 27 Dec, 09:00')).toBeTruthy()
+    expect(screen.getByText(/Mark granted does not book it/)).toBeTruthy()
+  })
+  it('a help card names the class without the granting note', () => {
+    render(<TrialPurchaseReviewCard item={{ ...ITEM, kind: 'help' }} />)
+    expect(screen.getByText('TETRA, Sun 27 Dec, 09:00')).toBeTruthy()
+    expect(screen.queryByText(/Mark granted does not book it/)).toBeNull()
+  })
+  it('shows no class line when none was picked', () => {
+    render(<TrialPurchaseReviewCard item={{ ...ITEM, chosenClass: null }} />)
+    expect(screen.queryByText(/Wants to book/)).toBeNull()
   })
 })

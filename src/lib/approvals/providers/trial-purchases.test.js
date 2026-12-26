@@ -164,12 +164,11 @@ describe('trialPurchasesProvider — TRIALHAND.1', () => {
     expect(orderCalls).toContainEqual(['orders', 'in', 'source_id', ['tp1']])
   })
 
-  it('a paid card says which class the buyer picked (nothing books it while the card waits); a help card and a row with no class say none', () => {
-    const picked = { ...ONCE, class_name: 'HIIT', class_starts_at: '2026-12-27T09:00:00+00:00' }
-    expect(toItem(picked).pickedClass).toEqual({ name: 'HIIT', startsAt: '2026-12-27T09:00:00+00:00' })
-    expect(toItem(ONCE).pickedClass).toBeNull()
-    expect(toItem({ ...ONCE, class_name: 'HIIT', class_starts_at: null }).pickedClass).toBeNull()
-    expect(toItem({ ...HELP, class_name: 'HIIT', class_starts_at: '2026-12-27T09:00:00+00:00' }).pickedClass).toBeNull()
+  it('the class the buyer picked is on the item once, as chosenClass (STUCKTRIAL.1): no second field for the card to print', () => {
+    const picked = { ...ONCE, class_name: 'HIIT', class_starts_at: '2026-12-27T09:00:00+00:00', location: { id: 'loc1', name: 'Stillorgan', timezone: 'Europe/Dublin' } }
+    const item = toItem(picked)
+    expect(item.chosenClass).toBe('HIIT, Sun 27 Dec, 09:00')
+    expect(item).not.toHaveProperty('pickedClass')
   })
 
   it('a paid card says what its order shows as refunded, so the person can close it', async () => {
@@ -199,3 +198,19 @@ describe('trialPurchasesProvider — TRIALHAND.1', () => {
   })
 })
 
+// STUCKTRIAL.1 — the plan and the class are both put on by hand in Glofox.
+describe('the class the buyer picked', () => {
+  const picked = { ...ROW, class_name: 'TETRA', class_starts_at: '2026-07-05T08:00:00Z', location: { id: 'loc1', name: 'Stillorgan', timezone: 'Europe/Dublin' } }
+  it('is on the item with its day and time on the studio clock', () => {
+    expect(toItem(picked).chosenClass).toBe('TETRA, Sun 5 Jul, 09:00')
+  })
+  it('is null when they picked none', () => {
+    expect(toItem(ROW).chosenClass).toBeNull()
+  })
+  it('is read from the row', async () => {
+    const { db, calls } = dbReturning([picked])
+    await trialPurchasesProvider.fetchPending(db, { activeLocation: { id: 'loc1' } })
+    const cols = calls.find((c) => c[0] === 'select')[1]
+    for (const col of ['class_name', 'class_starts_at', 'timezone']) expect(cols).toContain(col)
+  })
+})
