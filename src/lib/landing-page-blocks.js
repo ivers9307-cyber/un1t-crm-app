@@ -19,7 +19,7 @@
 
 import { z } from 'zod'
 import { classFunnelCtaLabel, classFunnelShownOnLanding } from '@/lib/public-landing'
-import { PAID_TRIAL_PENDING_BODY, PAID_TRIAL_ACCOUNT_EMAIL_DEFAULT } from '@/lib/paid-trial'
+import { PAID_TRIAL_PENDING_BODY, PAID_TRIAL_REVIEW_BODY, PAID_TRIAL_REFUNDED_BODY, PAID_TRIAL_ACCOUNT_EMAIL_DEFAULT } from '@/lib/paid-trial'
 import { CAMPAIGN_FUNNEL_COPY_DEFAULTS, CAMPAIGN_FUNNEL_EXPECT_CARDS_DEFAULT, CAMPAIGN_FUNNEL_SECTIONS } from '@/lib/campaign-funnel'
 import { CORP_PROMO_COPY_DEFAULT } from '@/lib/corp-promos'
 import { CLASS_FIRST_HERO_DEFAULTS, PAID_TRIAL_CLASS_FIRST_DEFAULTS, CORP_PROMO_CLASS_FIRST_DEFAULTS } from '@/lib/class-first-copy'
@@ -255,6 +255,10 @@ const PAID_TRIAL_DEFAULT = ({ brand = '' } = {}) => ({
   done_body:      'Your 14 Day Reset is on your account. Check your email for how to book your first class.',
   // TRIALSTUDIO.10 — a un1t.online (Hatch Street) purchase not settled yet.
   pending_body:   PAID_TRIAL_PENDING_BODY,
+  // TRIALHAND.1 — paid, but a person has to finish it (review_body); and that
+  // purchase closed as refunded (refunded_body).
+  review_body:    PAID_TRIAL_REVIEW_BODY,
+  refunded_body:  PAID_TRIAL_REFUNDED_BODY,
   // TRIALSTUDIO.2 — the studio choice. studio_label '' ⇒ the page shows the
   // studio's own name. un1t_product_id names the un1t.online product a Hatch
   // Street block sells (priced from the mirrored un1t_products row, not here).

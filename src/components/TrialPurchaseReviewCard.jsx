@@ -14,18 +14,30 @@
 // button, Mark handled, once staff have rung them; no email goes out.
 // APPROVALSQ.1 — laid out on CustomerCardShell; a grant card also has a quiet
 // third button, Mark granted with no email ({ action: 'resolve', notify: false }).
+// TRIALHAND.1 — the card says what to do:
+//   - Glofox's "once per person" refusal (item.boughtOnce) shows its advice and
+//     offers no Retry grant: Glofox would refuse again. The ways out are a
+//     grant by hand or a refund;
+//   - Mark refunded ({ action: 'refunded' }) closes any paid card once a person
+//     has refunded the payment. It is asked twice (the panel in place), because
+//     the card moves no money itself and the buyer's page then says "refunded";
+//   - the class the buyer picked is STUCKTRIAL.1's line (item.chosenClass):
+//     named once, with the note that a grant by hand does not book it;
+//   - a link to the order, where an owner refunds, and a line when that order
+//     already shows a refund.
 
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui'
 import StudioLink from '@/components/approvals/StudioLink'
 import CustomerCardShell from '@/components/approvals/CustomerCardShell'
-import { CARD_NOTE } from '@/components/approvals/card-styles'
+import { CARD_NOTE, CARD_PANEL, PANEL_BUTTONS } from '@/components/approvals/card-styles'
 import { withStudio, studioChip } from '@/lib/approvals/studio-request'
 import { formatApprovalDateTime } from '@/components/approvals/format-date-time'
 
 export default function TrialPurchaseReviewCard({ item, onDecided, timezone = null, activeStudioId = null }) {
-  const [busy, setBusy] = useState(null) // 'retry' | 'resolve' | 'quiet' | 'handled'
+  const [busy, setBusy] = useState(null) // 'retry' | 'resolve' | 'quiet' | 'handled' | 'refunded'
   const [outcome, setOutcome] = useState(null) // { tone, text }
+  const [refundOpen, setRefundOpen] = useState(false) // the "are you sure" panel for Mark refunded
   const inFlight = useRef(false)
 
   // `which` names the button (for the spinner); `action` + `notify` are the body.
@@ -47,12 +59,18 @@ export default function TrialPurchaseReviewCard({ item, onDecided, timezone = nu
           ? 'The processor is already working on this one. Refresh in a minute.'
           : code === 'not_paid'
             ? 'This purchase has no settled payment, so there is nothing to grant.'
-            : `Could not ${action === 'retry' ? 'retry' : action === 'handled' ? 'mark it handled' : 'mark it granted'} (${code}).`
+            : code === 'already_refunded'
+              ? 'This purchase was already marked refunded.'
+              : code === 'already_granted'
+                ? 'This purchase is already marked granted, so it cannot be marked refunded.'
+                : `Could not ${action === 'retry' ? 'retry' : action === 'handled' ? 'mark it handled' : action === 'refunded' ? 'mark it refunded' : 'mark it granted'} (${code}).`
         setOutcome({ tone: 'bad', text })
         return
       }
       if (j.data?.already) {
-        setOutcome({ tone: 'ok', text: action === 'handled' ? 'Already handled.' : 'Already granted.' })
+        setOutcome({ tone: 'ok', text: action === 'handled' ? 'Already handled.' : action === 'refunded' ? 'Already marked refunded.' : 'Already granted.' })
+      } else if (action === 'refunded') {
+        setOutcome({ tone: 'ok', text: 'Marked refunded. Their page now says the payment was refunded. No email was sent and the CRM moved no money.' })
       } else if (action === 'handled') {
         setOutcome({ tone: 'ok', text: 'Marked handled.' })
       } else if (action === 'retry') {
@@ -68,6 +86,7 @@ export default function TrialPurchaseReviewCard({ item, onDecided, timezone = nu
     } finally {
       inFlight.current = false
       setBusy(null)
+      setRefundOpen(false)
     }
   }
 
@@ -82,22 +101,59 @@ export default function TrialPurchaseReviewCard({ item, onDecided, timezone = nu
         Mark handled
       </Button>
     )
-  } else if (!done) {
+  } else if (!done && refundOpen) {
+    // TRIALHAND.1 — asked twice: this card moves no money, and the buyer's page
+    // will say "refunded" the moment it is confirmed.
     actions = (
-      <>
-        <Button type="button" size="sm" variant="secondary" loading={busy === 'resolve'} disabled={!!busy} onClick={() => act('resolve', 'resolve')}>
-          Mark granted in Glofox
-        </Button>
-        <Button type="button" size="sm" variant="primary" loading={busy === 'retry'} disabled={!!busy} onClick={() => act('retry', 'retry')}>
-          Retry grant
-        </Button>
-      </>
+      <div className={CARD_PANEL}>
+        <p className={CARD_NOTE.warn}>
+          Only confirm once the payment has been refunded to the buyer. This closes the card and their page will say the payment was refunded. The CRM moves no money and sends no email.
+        </p>
+        <div className={PANEL_BUTTONS}>
+          <Button type="button" size="sm" variant="secondary" disabled={!!busy} onClick={() => setRefundOpen(false)}>
+            Back
+          </Button>
+          <Button type="button" size="sm" variant="danger" loading={busy === 'refunded'} disabled={!!busy} onClick={() => act('refunded', 'refunded')}>
+            Confirm refunded
+          </Button>
+        </div>
+      </div>
     )
-    quietAction = (
+  } else if (!done) {
+    const refundButton = (
+      <Button type="button" size="sm" variant="secondary" disabled={!!busy} onClick={() => { setOutcome(null); setRefundOpen(true) }}>
+        Mark refunded
+      </Button>
+    )
+    const quietGrant = (
       <Button type="button" size="sm" variant="secondary" loading={busy === 'quiet'} disabled={!!busy} onClick={() => act('quiet', 'resolve', false)}>
         Mark granted, no confirmation email
       </Button>
     )
+    if (item.boughtOnce) {
+      // Glofox allows this plan once per person: a retry would be refused again.
+      actions = (
+        <>
+          {refundButton}
+          <Button type="button" size="sm" variant="primary" loading={busy === 'resolve'} disabled={!!busy} onClick={() => act('resolve', 'resolve')}>
+            Mark granted in Glofox
+          </Button>
+        </>
+      )
+      quietAction = quietGrant
+    } else {
+      actions = (
+        <>
+          <Button type="button" size="sm" variant="secondary" loading={busy === 'resolve'} disabled={!!busy} onClick={() => act('resolve', 'resolve')}>
+            Mark granted in Glofox
+          </Button>
+          <Button type="button" size="sm" variant="primary" loading={busy === 'retry'} disabled={!!busy} onClick={() => act('retry', 'retry')}>
+            Retry grant
+          </Button>
+        </>
+      )
+      quietAction = <>{refundButton}{quietGrant}</>
+    }
   }
 
   return (
@@ -117,6 +173,7 @@ export default function TrialPurchaseReviewCard({ item, onDecided, timezone = nu
           {item.phone && <span>{item.phone}</span>}
           {!help && item.glofoxMemberId && <span>Glofox member {item.glofoxMemberId}</span>}
           {item.contactId && <StudioLink item={item} activeStudioId={activeStudioId} href={`/contacts/${item.contactId}`}>Open contact</StudioLink>}
+          {!help && item.orderId && <StudioLink item={item} activeStudioId={activeStudioId} href={`/orders/${item.orderId}`}>Open the order</StudioLink>}
         </>
       )}
       outcome={outcome}
@@ -134,6 +191,12 @@ export default function TrialPurchaseReviewCard({ item, onDecided, timezone = nu
         <ul className="text-sm text-un1t-subtle list-disc pl-4 space-y-0.5">
           {item.reasons.map((x) => <li key={x}>{x}</li>)}
         </ul>
+      )}
+      {!help && item.advice && <p className={CARD_NOTE.warn}>{item.advice}</p>}
+      {!help && !done && item.orderRefundedCents > 0 && (
+        <p className={CARD_NOTE.neutral}>
+          The order shows €{(item.orderRefundedCents / 100).toFixed(2)} refunded. Mark it refunded to close this card.
+        </p>
       )}
       {!help && item.mayHaveLanded && (
         <p className={CARD_NOTE.warn}>

@@ -38,6 +38,7 @@ import { escapeHtml } from '@/lib/html-escape'
 import { placeContactNow } from '@/lib/pipeline-place-now'
 import { queueFundedClassBooking, fundedBookingFromRow, FUNDED_BY } from '@/lib/class-first-booking'
 import { NOTE_AUTHOR } from '@/lib/note-author'
+import { reviewAdvice } from '@/lib/trial-purchase-review'
 
 /** PAIDTRIAL.4 — the body of every paid-trial plan purchase (see the call). */
 export const TRIAL_PURCHASE_BODY = Object.freeze({ payment_method: 'complimentary' })
@@ -90,6 +91,9 @@ async function pushTrialPurchaseStaff(row, title, body) {
  * interpolated into the HTML is escaped: the buyer details come from the
  * anonymous /trial page and `extra` carries Glofox's own words. A row whose
  * status is `help_requested` gets the help-request subject.
+ * TRIALHAND.1 — a paid row stopped by Glofox's "once per person" refusal also
+ * says what to do (reviewAdvice): a retry will be refused, so the ways out are
+ * a grant by hand or a refund.
  */
 export async function alertTrialPurchaseStaff(db, row, reason, extra = '') {
   try {
@@ -103,6 +107,7 @@ export async function alertTrialPurchaseStaff(db, row, reason, extra = '') {
     const productHtml = un1tRow
       ? `(${escapeHtml(row.product_name)}, un1t.online product ${escapeHtml(row.un1t_product_id)})`
       : `${escapeHtml(row.product_name)} (${escapeHtml(row.membership_id)} / ${escapeHtml(row.plan_code)})`
+    const advice = helpRequest ? null : reviewAdvice(`${reason}${extra ? `: ${extra}` : ''}`)
     // A un1t_* reason is un1t.online refusing the buyer at checkout, not the buyer asking.
     const helpOpening = typeof reason === 'string' && reason.startsWith('un1t_')
       ? 'A customer tried to buy the trial on the /trial page but un1t.online could not give them an account or a checkout; they were not charged.'
@@ -131,12 +136,15 @@ export async function alertTrialPurchaseStaff(db, row, reason, extra = '') {
           `<p>Open the Paid trials tab on the CRM's Approvals page, contact the customer, then mark the card handled.</p>`
         : `<p>A paid trial purchase was taken but the plan was not put on the account automatically.</p>` +
           `<p><strong>Reason:</strong> ${reasonHtml}</p>` +
+          (advice ? `<p><strong>What to do:</strong> ${escapeHtml(advice)}</p>` : '') +
           `<p><strong>Buyer:</strong> ${buyerHtml}<br/>` +
           `<strong>Product:</strong> ${productHtml}<br/>` +
           classHtml +
           `<strong>Paid:</strong> ${(row.amount_cents / 100).toFixed(2)} ${escapeHtml(row.currency)}<br/>` +
           `<strong>Purchase id:</strong> ${escapeHtml(row.id)}</p>` +
-          `<p>Open the Paid trials tab on the CRM's Approvals page to retry the grant or mark it done once you have put the plan on the account in Glofox.</p>`,
+          (advice
+            ? `<p>Open the Paid trials tab on the CRM's Approvals page to mark it granted or mark it refunded.</p>`
+            : `<p>Open the Paid trials tab on the CRM's Approvals page to retry the grant or mark it done once you have put the plan on the account in Glofox.</p>`),
       pushBody,
       pushFallback: false, // pushed above, always
     }, { db })

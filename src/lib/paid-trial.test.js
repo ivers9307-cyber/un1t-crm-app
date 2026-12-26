@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { paidTrialConfigFromBlocks, paidTrialCopyFromBlock, PAID_TRIAL_PENDING_BODY, PAID_TRIAL_ACCOUNT_EMAIL_DEFAULT, paidTrialAccountEmailCopy, formatTrialPrice, trialTicks, trialPurchasePublicState } from './paid-trial'
+import { paidTrialConfigFromBlocks, paidTrialCopyFromBlock, PAID_TRIAL_PENDING_BODY, PAID_TRIAL_REVIEW_BODY, PAID_TRIAL_REFUNDED_BODY, PAID_TRIAL_ACCOUNT_EMAIL_DEFAULT, paidTrialAccountEmailCopy, formatTrialPrice, trialTicks, trialPurchasePublicState } from './paid-trial'
 import { newBlockOfType } from './landing-page-blocks'
 
 const sellable = () => ({ ...newBlockOfType('paid_trial'), membership_id: 'm1', plan_code: 'p1' })
@@ -87,9 +87,12 @@ describe('paidTrialConfigFromBlocks, un1t.online shape (TRIALSTUDIO.2)', () => {
       helpSentText: 'Thanks. The team will be in touch shortly.',
       pendingBody: "Thanks, your payment is being confirmed. un1t.online will email your receipt and we'll have your trial on your account shortly.",
       scrollCueLabel: 'Learn more about the studio',
+      // TRIALHAND.1 — paid, and a person has to finish it; and a refunded purchase.
+      reviewBody: 'Thanks, your payment is in. We could not add the trial to your account automatically, so one of the team will finish it by hand and be in touch shortly. No class is booked until then.',
+      refundedBody: 'This payment was refunded, so the trial was not added to your account. If that is not what you expected, get in touch and the team will help.',
     }
     expect(paidTrialConfigFromBlocks([raw], 'stillorgan')).toMatchObject(expected)
-    const blanked = { ...raw, studio_label: '  ', trial_used_text: '', active_member_text: ' ', help_cta_label: '', help_sent_text: null, pending_body: ' ', scroll_cue_label: '  ' }
+    const blanked = { ...raw, studio_label: '  ', trial_used_text: '', active_member_text: ' ', help_cta_label: '', help_sent_text: null, pending_body: ' ', scroll_cue_label: '  ', review_body: ' ', refunded_body: '' }
     expect(paidTrialConfigFromBlocks([blanked], 'stillorgan')).toMatchObject(expected)
     // The same words for a block that is not for sale, or no block at all.
     expect(paidTrialCopyFromBlock({ type: 'paid_trial' })).toEqual(expected)
@@ -103,6 +106,16 @@ describe('paidTrialConfigFromBlocks, un1t.online shape (TRIALSTUDIO.2)', () => {
     const config = paidTrialConfigFromBlocks([{ ...sellable(), pending_body: ' Hang tight. ' }], 'stillorgan')
     expect(config.pendingBody).toBe('Hang tight.')
     expect(PAID_TRIAL_PENDING_BODY).toMatch(/un1t\.online will email your receipt/)
+  })
+  it('TRIALHAND.1: the finishing-by-hand and refunded words are the block\'s own when set, and the default block ships them', () => {
+    const copy = paidTrialCopyFromBlock({ review_body: ' We will ring you today. ', refunded_body: ' Refunded. ' })
+    expect(copy.reviewBody).toBe('We will ring you today.')
+    expect(copy.refundedBody).toBe('Refunded.')
+    expect(newBlockOfType('paid_trial').review_body).toBe(PAID_TRIAL_REVIEW_BODY)
+    expect(newBlockOfType('paid_trial').refunded_body).toBe(PAID_TRIAL_REFUNDED_BODY)
+    // Never a promise the page cannot keep.
+    expect(PAID_TRIAL_REVIEW_BODY).not.toMatch(/under a minute|confirmation email/)
+    expect(PAID_TRIAL_REVIEW_BODY).toMatch(/No class is booked/)
   })
   it('the default block ships the new fields; the active-member copy names the brand when given one', () => {
     expect(newBlockOfType('paid_trial')).toMatchObject({ studio_label: '', un1t_product_id: '', help_cta_label: 'I need help', help_sent_text: 'Thanks. The team will be in touch shortly.' })
@@ -127,11 +140,22 @@ describe('trialPurchasePublicState', () => {
   it('granted only when the plan is on the account; paid is money in, grant in flight', () => {
     expect(trialPurchasePublicState({ status: 'granted', payment_status: 'paid' })).toBe('granted')
     expect(trialPurchasePublicState({ status: 'queued', payment_status: 'paid' })).toBe('paid')
-    expect(trialPurchasePublicState({ status: 'needs_review', payment_status: 'paid' })).toBe('paid')
     expect(trialPurchasePublicState({ status: 'awaiting_payment', payment_status: 'pending' })).toBe('pending')
     expect(trialPurchasePublicState({ status: 'payment_failed', payment_status: 'failed' })).toBe('failed')
     expect(trialPurchasePublicState({ status: 'awaiting_payment', payment_status: 'expired' })).toBe('failed')
     expect(trialPurchasePublicState(null)).toBe('notfound')
+  })
+  it('TRIALHAND.1: paid but stopped for a person is review, never "being set up"; an unpaid stop is not', () => {
+    expect(trialPurchasePublicState({ status: 'needs_review', payment_status: 'paid' })).toBe('review')
+    expect(trialPurchasePublicState({ status: 'needs_review', payment_status: 'paid', payment_provider: 'un1t_online' })).toBe('review')
+    expect(trialPurchasePublicState({ status: 'needs_review', payment_status: 'pending' })).toBe('pending')
+    expect(trialPurchasePublicState({ status: 'needs_review', payment_status: 'failed' })).toBe('failed')
+    // A retry puts it back with the processor: money in, grant in flight again.
+    expect(trialPurchasePublicState({ status: 'processing', payment_status: 'paid' })).toBe('paid')
+  })
+  it('TRIALHAND.1: a purchase closed as refunded says so, and is never "paid" or "granted"', () => {
+    expect(trialPurchasePublicState({ status: 'refunded', payment_status: 'paid' })).toBe('refunded')
+    expect(trialPurchasePublicState({ status: 'refunded', payment_status: null })).toBe('refunded')
   })
   it('expired and help rows (TRIALSTUDIO.2)', () => {
     expect(trialPurchasePublicState({ status: 'expired' })).toBe('expired')

@@ -209,6 +209,36 @@ describe('revenue', () => {
     const r = await run({ deals: baseDeals(), activities: [], trial_purchases: purchases }, board(), { includeRevenue: false })
     expect(r.revenue).toBeNull()
   })
+  // TRIALHAND.1 — money that went back is not revenue (Richard, 26 Dec 2026).
+  const order = (id, purchaseId, extra = {}) => ({ id, location_id: LOC, source_type: 'trial_purchase', source_id: purchaseId, status: 'completed', amount_cents: 3900, refunded_amount_cents: null, ...extra })
+  it('a sale a person closed as refunded is neither revenue nor a purchase, though its payment still reads paid', async () => {
+    const refunded = { id: 'p7', contact_id: 'c-d3', location_id: LOC, amount_cents: 3900, status: 'refunded', payment_status: 'paid', plan_code: 'PLAN' }
+    const r = await run({ deals: baseDeals(), activities: [], trial_purchases: [...purchases, refunded] }, board(), { includeRevenue: true })
+    expect(r.revenue).toEqual({ currency: 'EUR', offerCents: 7800, purchases: 2 })
+  })
+  it('what a sale\'s order shows refunded comes off the money: part of it keeps the purchase, all of it removes it', async () => {
+    const orders = [
+      order('o1', 'p1', { refunded_amount_cents: 1000 }),
+      // Refunded in full on the Orders page; the trial itself was never touched.
+      order('o2', 'p2', { status: 'refunded' }),
+    ]
+    const r = await run({ deals: baseDeals(), activities: [], trial_purchases: purchases, orders }, board(), { includeRevenue: true })
+    expect(r.revenue).toEqual({ currency: 'EUR', offerCents: 2900, purchases: 1 })
+  })
+  it('an order with nothing refunded, at another studio or of another kind takes nothing off', async () => {
+    const orders = [
+      order('o1', 'p1'),
+      order('o2', 'p2', { location_id: 'other', status: 'refunded', refunded_amount_cents: 3900 }),
+      order('o3', 'p1', { source_type: 'offer_purchase', status: 'refunded', refunded_amount_cents: 3900 }),
+    ]
+    const r = await run({ deals: baseDeals(), activities: [], trial_purchases: purchases, orders }, board(), { includeRevenue: true })
+    expect(r.revenue).toEqual({ currency: 'EUR', offerCents: 7800, purchases: 2 })
+  })
+  it('orders that cannot be read leave the revenue unknown, never the total before refunds', async () => {
+    const r = await run({ deals: baseDeals(), activities: [], trial_purchases: purchases }, board(), { includeRevenue: true }, { errors: { orders: true } })
+    expect(r.revenue).toBeNull()
+    expect(r.funnel).not.toBeNull()
+  })
   it('omits revenue for other entry types', async () => {
     const b = board({ config: { entry: { type: 'un1t_product', values: ['x'] } } })
     const r = await run({ deals: baseDeals(), activities: [] }, b, { includeRevenue: true })

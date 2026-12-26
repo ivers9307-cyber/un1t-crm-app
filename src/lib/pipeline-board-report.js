@@ -27,6 +27,7 @@ import { purchaseMatchesEntry, loadOfferClaimsForLocation } from './pipeline-off
 import { requiredFields as OFFER_CONTACT_FIELDS } from '@shared/pipelines/offer'
 import { loadStageCoverage } from './pipeline-stage-coverage'
 import { selectAll, selectAllByKeys } from './select-all'
+import { orderRefundedCents } from './orders-summary'
 import { logError } from './log'
 import { getLocationZone, formatInZone } from './location-time'
 
@@ -219,12 +220,34 @@ async function buildRevenue(db, board, locationId, deals) {
     .in('contact_id', keys)
     .order('id', { ascending: true })
     .range(from, to), { chunkSize: CHUNK })
+  // TRIALHAND.1 — money that went back is not revenue (Richard, 26 Dec 2026).
+  // A sale a person closed as refunded is not a sale: its payment_status stays
+  // 'paid' (the refund itself is on the order), so its status is what says so.
+  const sales = rows.filter((p) => purchaseMatchesEntry(p, entry)
+    && p.status !== 'refunded'
+    && (p.status === 'granted' || p.payment_status === 'paid'))
+  // What each sale's order shows refunded comes off too, by the Orders
+  // summary's own rule. A refund on the Orders page changes nothing on the
+  // trial (19 Nov 2026), so the order is the only place it is written: a
+  // granted trial refunded later is still 'granted' here. A read that fails
+  // throws, so the block answers null: unknown, never the total before refunds.
+  const orders = await selectAllByKeys(sales.map((p) => p.id), (keys, from, to) => db
+    .from('orders')
+    .select('id, source_id, status, amount_cents, refunded_amount_cents')
+    .eq('location_id', locationId)
+    .eq('source_type', 'trial_purchase')
+    .in('source_id', keys)
+    .order('id', { ascending: true })
+    .range(from, to), { chunkSize: CHUNK })
+  const back = new Map()
+  for (const o of orders) back.set(o.source_id, (back.get(o.source_id) || 0) + orderRefundedCents(o))
   let offerCents = 0
   let purchases = 0
-  for (const p of rows) {
-    if (!purchaseMatchesEntry(p, entry)) continue
-    if (!(p.status === 'granted' || p.payment_status === 'paid')) continue
-    offerCents += Number(p.amount_cents) || 0
+  for (const p of sales) {
+    const paid = Number(p.amount_cents) || 0
+    const kept = Math.max(0, paid - (back.get(p.id) || 0))
+    if (paid > 0 && kept === 0) continue // refunded in full: not a purchase
+    offerCents += kept
     purchases += 1
   }
   return { currency: 'EUR', offerCents, purchases }

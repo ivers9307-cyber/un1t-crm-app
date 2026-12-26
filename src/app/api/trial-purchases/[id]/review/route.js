@@ -14,6 +14,18 @@
 //   { action: 'handled' } a help_requested row (nobody paid; the buyer asked
 //                         for a call): staff rang them, the row is closed.
 //                         No email.
+//   { action: 'refunded' } TRIALHAND.1 — a person refunded the payment (from
+//                         the order on the Orders page, or at the bank): the
+//                         row is closed as 'refunded'. This route moves NO
+//                         money and sends nothing; it records who closed it
+//                         and when (grant.refund) and KEEPS last_error, which
+//                         the door check reads for the buyer's next attempt
+//                         (trial-eligibility.js, glofox_bought_once).
+//
+// The buyer's IP address and user agent (attribution.client_*) leave the row
+// in the same write as either hand close, granted or refunded
+// (clientDataRemoval): they are kept only for the automatic grant's Purchase,
+// which a hand close never sends. A retry keeps them.
 //
 // Gated on approvals_offer_purchases (the same people who fulfil paid sale
 // offers), judged at the purchase's studio. Detail-route semantics: an id
@@ -27,16 +39,17 @@ import { validateBody } from '@/lib/validate'
 import { createServerClient } from '@/lib/supabase'
 import { publishQueuePush, TRIAL_PURCHASES_WORKER_PATH } from '@/lib/qstash'
 import { sendTrialPurchaseEmail } from '@/lib/trial-purchase-emails'
+import { clientDataRemoval } from '@/lib/trial-purchase-conversion'
 import { logWarn } from '@/lib/log'
 
 export const runtime = 'nodejs'
 
 const bodySchema = z
-  .object({ action: z.enum(['retry', 'resolve', 'handled']), notify: z.boolean().optional() })
+  .object({ action: z.enum(['retry', 'resolve', 'handled', 'refunded']), notify: z.boolean().optional() })
   // notify:false ("mark granted, no email") only makes sense for resolve.
   .refine((b) => b.notify !== false || b.action === 'resolve', { message: 'notify:false is only valid with resolve', path: ['notify'] })
 
-// retry/resolve act on a paid row the grant stalled on; handled acts on a help row.
+// retry/resolve/refunded act on a paid row the grant stalled on; handled acts on a help row.
 const REVIEWABLE = new Set(['needs_review', 'failed'])
 
 export async function POST(request, props) {
@@ -83,7 +96,14 @@ export async function POST(request, props) {
   if (row.payment_status !== 'paid') {
     return NextResponse.json({ success: false, error: 'not_paid' }, { status: 409 })
   }
+  // TRIALHAND.1 — a closed row says so plainly: never "already granted" for a
+  // refund, never "the processor is working on it" for a row nobody will touch.
+  if (row.status === 'refunded') {
+    if (action === 'refunded') return NextResponse.json({ success: true, data: { already: true, status: 'refunded' } })
+    return NextResponse.json({ success: false, error: 'already_refunded', status: row.status }, { status: 409 })
+  }
   if (row.status === 'granted') {
+    if (action === 'refunded') return NextResponse.json({ success: false, error: 'already_granted', status: row.status }, { status: 409 })
     return NextResponse.json({ success: true, data: { already: true, status: 'granted' } })
   }
   if (!REVIEWABLE.has(row.status)) {
@@ -106,13 +126,26 @@ export async function POST(request, props) {
     return NextResponse.json({ success: true, data: { status: 'queued' } })
   }
 
+  const priorGrant = row.grant && typeof row.grant === 'object' ? row.grant : {}
+  if (action === 'refunded') {
+    const { data: upd, error } = await db
+      .from('trial_purchases')
+      .update({ status: 'refunded', grant: { ...priorGrant, refund: { by: user.id, at: now } }, ...clientDataRemoval(row) })
+      .eq('id', id)
+      .eq('status', row.status)
+      .select('id')
+    if (error) return NextResponse.json({ success: false, error: 'write_failed' }, { status: 500 })
+    if (!upd || upd.length === 0) return NextResponse.json({ success: false, error: 'in_progress' }, { status: 409 })
+    return NextResponse.json({ success: true, data: { status: 'refunded' } })
+  }
+
   // resolve
-  const grant = { ...(row.grant && typeof row.grant === 'object' ? row.grant : {}), ok: true, manual: true, by: user.id, at: now }
+  const grant = { ...priorGrant, ok: true, manual: true, by: user.id, at: now }
   // Record that staff chose to skip the confirmation email.
   if (notify === false) grant.confirmation_email = 'skipped_by_staff'
   const { data: upd, error } = await db
     .from('trial_purchases')
-    .update({ status: 'granted', granted_at: now, grant, last_error: null })
+    .update({ status: 'granted', granted_at: now, grant, last_error: null, ...clientDataRemoval(row) })
     .eq('id', id)
     .eq('status', row.status)
     .select('id')

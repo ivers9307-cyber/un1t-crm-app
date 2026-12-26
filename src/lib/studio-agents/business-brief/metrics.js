@@ -115,9 +115,13 @@ export async function loadBusinessMetrics(db, { studio, today, zone }) {
       .select('id', { count: 'exact', head: true })
       .eq('location_id', studio.id)
       .is('cancelled_at', null), 'starts_at', week)),
+    // TRIALHAND.1 — a trial a person closed as refunded is not a trial bought:
+    // its paid_at stays (the payment did happen), so the status says so. The
+    // column is never null (mig 762), so neq drops nothing else.
     windowCounts('trials_bought', (week) => between(db.from('trial_purchases')
       .select('id', { count: 'exact', head: true })
-      .eq('location_id', studio.id), 'paid_at', week)),
+      .eq('location_id', studio.id)
+      .neq('status', 'refunded'), 'paid_at', week)),
     windowCounts('new_contacts', (week) => between(db.from('contact_studios')
       .select('contact_id', { count: 'exact', head: true })
       .eq('location_id', studio.id), 'first_seen_at', week)),

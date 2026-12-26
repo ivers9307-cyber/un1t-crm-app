@@ -27,26 +27,27 @@
 //
 // Decided on the web /approvals tab only: the phone neither renders nor
 // counts this key (noPhoneSurface, like time_off_cancellations).
+//
+// TRIALHAND.1 — the card says what to do. Glofox's "once per person" refusal
+// (src/lib/trial-purchase-review.js) is put in plain words with its advice,
+// and each paid card names its order (`orderId`), so an owner can open it and
+// refund there. A paid card also leaves the queue by Mark refunded (status
+// 'refunded'), once a person has refunded the payment.
 
 import { viewerActiveLocationId } from '../registry'
 import { REVIEW_REASONS } from '@/lib/trial-purchase-processor'
 import { formatTrialPrice } from '@/lib/paid-trial'
+import { splitReviewError, isBoughtOnceRefusal, reviewAdvice, BOUGHT_ONCE_WHY } from '@/lib/trial-purchase-review'
 import { chosenClassLabel } from '@/lib/trial-class-choice'
+import { logWarn } from '@/lib/log'
+
+export { splitReviewError }
 
 // Both kinds in one PostgREST or(): every help request, and a needs_review
 // row only once it is paid (an unpaid one is not staff's to grant).
 const PENDING_FILTER = 'status.eq.help_requested,and(status.eq.needs_review,payment_status.eq.paid)'
 
 const COLS = 'id, customer_name, customer_email, customer_phone, product_name, amount_cents, currency, duration_days, paid_at, created_at, status, last_error, "grant", glofox_member_id, contact_id, attempts, class_name, class_starts_at, location_id, location:location_id ( id, name, timezone )'
-
-/** 'grant_refused: NO_CREDITS' → { reason: 'grant_refused', detail: 'NO_CREDITS' } */
-export function splitReviewError(lastError) {
-  const s = String(lastError || '').trim()
-  if (!s) return { reason: '', detail: '' }
-  const i = s.indexOf(':')
-  if (i < 0) return { reason: s, detail: '' }
-  return { reason: s.slice(0, i).trim(), detail: s.slice(i + 1).trim() }
-}
 
 // A help row whose re-run found nothing ('<prefix>: none_found'): the buyer
 // pressed "I need help" though the CRM holds no reason to refuse them, so
@@ -59,6 +60,8 @@ const noneFoundWhy = (reason, detail) => (detail === 'none_found' ? NONE_FOUND_W
 
 /** Operator copy for a review row: the reason's sentence plus Glofox's words. */
 export function reviewWhy(row) {
+  // TRIALHAND.1 — plain words for the once-per-person refusal, not Glofox's code.
+  if (isBoughtOnceRefusal(row)) return BOUGHT_ONCE_WHY
   const { reason, detail } = splitReviewError(row?.last_error)
   const none = noneFoundWhy(reason, detail)
   if (none) return none
@@ -107,6 +110,40 @@ export function toItem(r) {
     chosenClass: chosenClassLabel(r, r.location),
     why: help ? helpWhy(r) : reviewWhy(r),
     mayHaveLanded: grantMayHaveLanded(r),
+    // TRIALHAND.1 — a retry is pointless after this refusal; the advice says why.
+    boughtOnce: !help && isBoughtOnceRefusal(r),
+    advice: help ? null : reviewAdvice(r),
+    // The purchase's order (set by fetchPending): where an owner refunds it,
+    // and what it shows as refunded so far.
+    orderId: null,
+    orderRefundedCents: null,
+  }
+}
+
+/**
+ * TRIALHAND.1 — the order each paid purchase became (mig 855 projects every
+ * paid trial into `orders`), so the card can link to it. Scoped to the active
+ * studio. A failed read costs the link, never the cards.
+ */
+async function attachOrders(db, activeId, items) {
+  const ids = items.filter((i) => i.kind === 'grant').map((i) => i.id)
+  if (!ids.length) return
+  const { data, error } = await db
+    .from('orders')
+    .select('id, source_id, refunded_amount_cents')
+    .eq('location_id', activeId)
+    .eq('source_type', 'trial_purchase')
+    .in('source_id', ids)
+  if (error) {
+    logWarn('approvals', 'trial purchase orders unreadable; cards listed without the order link', { code: error?.code ?? null })
+    return
+  }
+  const orderOf = new Map((data || []).filter((o) => o?.source_id).map((o) => [o.source_id, o]))
+  for (const item of items) {
+    if (item.kind !== 'grant') continue
+    const order = orderOf.get(item.id)
+    item.orderId = order?.id || null
+    item.orderRefundedCents = Number(order?.refunded_amount_cents) > 0 ? Number(order.refunded_amount_cents) : null
   }
 }
 
@@ -129,6 +166,7 @@ export const trialPurchasesProvider = {
       .limit(50)
     if (error) throw new Error(`trial_purchases: ${error.message}`)
     const items = (data || []).map(toItem)
+    await attachOrders(db, activeId, items)
     return { count: items.length, items }
   },
 

@@ -29,6 +29,7 @@ import { processTrialPurchase, alertTrialPurchaseStaff, REVIEW_REASONS } from '.
 import { logError } from '@/lib/log'
 import { placeContactNow } from '@/lib/pipeline-place-now'
 import { queueFundedClassBooking } from '@/lib/class-first-booking'
+import { BOUGHT_ONCE_ADVICE } from '@/lib/trial-purchase-review'
 
 const ROW = {
   id: 'tp1', location_id: 'loc1', contact_id: 'c1', status: 'processing', payment_status: 'paid',
@@ -353,6 +354,38 @@ describe('alertTrialPurchaseStaff', () => {
     expect(html).toContain('A paid trial purchase was taken but the plan was not put on the account automatically.')
     expect(html).toContain('<strong>Paid:</strong>')
     expect(html).toContain('retry the grant')
+  })
+
+  // TRIALHAND.1 — the alert email for Glofox's once-per-person refusal says what
+  // to do. The push is STUCKTRIAL.1's: one push, with its own words, for every stop.
+  it('a once-per-person refusal tells staff a retry will be refused and gives the two ways out, in the email; one push goes, as for any stop', async () => {
+    const { db } = makeDb()
+    mocks.purchase.mockResolvedValue({ ok: false, error: 'THIS_MEMBERSHIP_CAN_ONLY_BE_PURCHASES_ONCE', message_code: null, http_status: 200 })
+    await processTrialPurchase(db, ROW)
+    const alert = mocks.ops.mock.calls[0][0]
+    expect(alert.htmlBody).toContain(`<p><strong>What to do:</strong> ${BOUGHT_ONCE_ADVICE}</p>`)
+    expect(alert.htmlBody).toContain('mark it granted or mark it refunded')
+    expect(alert.htmlBody).not.toContain('to retry the grant')
+    expect(alert.htmlBody).toContain('<strong>Paid:</strong> 39.00 EUR')
+    expect(alert.subject).toBe('Paid trial needs a hand: Ava Byrne (Stillorgan)')
+    expect(alert.pushFallback).toBe(false)
+    expect(mocks.push).toHaveBeenCalledTimes(1)
+    expect(mocks.push.mock.calls[0][2].body).toBe(alert.pushBody)
+    expect(alert.pushBody).toContain('paid but has no plan yet')
+  })
+
+  it('any other stop keeps its own closing line and gains no advice', async () => {
+    const { db } = makeDb()
+    await alertTrialPurchaseStaff(db, ROW, 'grant_refused', 'NO_CREDITS')
+    const alert = mocks.ops.mock.calls[0][0]
+    expect(alert.htmlBody).not.toContain('What to do:')
+    expect(alert.htmlBody).toContain('to retry the grant or mark it done once you have put the plan on the account in Glofox')
+  })
+
+  it('a help request is never given the refund advice, whatever its reason says', async () => {
+    const { db } = makeDb()
+    await alertTrialPurchaseStaff(db, { ...ROW, status: 'help_requested' }, 'grant_refused', 'THIS_MEMBERSHIP_CAN_ONLY_BE_PURCHASES_ONCE')
+    expect(mocks.ops.mock.calls[0][0].htmlBody).not.toContain('What to do:')
   })
 
   it('has the five new review reasons', () => {

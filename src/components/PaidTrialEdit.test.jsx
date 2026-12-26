@@ -13,7 +13,7 @@ vi.mock('@/lib/supabase', () => ({ createBrowserClient: () => ({}) }))
 
 import { PaidTrialEdit } from './LandingPageSettingsForm'
 import { newBlockOfType } from '@/lib/landing-page-blocks'
-import { PAID_TRIAL_ACCOUNT_EMAIL_DEFAULT } from '@/lib/paid-trial'
+import { PAID_TRIAL_ACCOUNT_EMAIL_DEFAULT, PAID_TRIAL_REVIEW_BODY, PAID_TRIAL_REFUNDED_BODY } from '@/lib/paid-trial'
 
 beforeEach(() => {
   globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ success: true, data: { paid_products: [] }, memberships: [] }) }))
@@ -32,6 +32,25 @@ describe('PaidTrialEdit', () => {
     const body = screen.getByDisplayValue(PAID_TRIAL_ACCOUNT_EMAIL_DEFAULT.account_email_body)
     fireEvent.change(body, { target: { value: 'Hi {first_name}' } })
     expect(onUpdate).toHaveBeenCalledWith({ account_email_body: 'Hi {first_name}' })
+  })
+
+  // TRIALHAND.1 — customer wording is the operator's to edit.
+  it('every studio edits the "could not be added" and "refunded" messages, and the edits reach the block', () => {
+    const onUpdate = vi.fn()
+    render(<PaidTrialEdit block={newBlockOfType('paid_trial')} onUpdate={onUpdate} membershipSource="glofox" />)
+    expect(screen.getByText('Could not be added — message')).toBeTruthy()
+    expect(screen.getByText('Refunded — message')).toBeTruthy()
+    fireEvent.change(screen.getByDisplayValue(PAID_TRIAL_REVIEW_BODY), { target: { value: 'We will ring you today.' } })
+    expect(onUpdate).toHaveBeenCalledWith({ review_body: 'We will ring you today.' })
+    fireEvent.change(screen.getByDisplayValue(PAID_TRIAL_REFUNDED_BODY), { target: { value: 'Refunded.' } })
+    expect(onUpdate).toHaveBeenCalledWith({ refunded_body: 'Refunded.' })
+  })
+
+  it('a block saved before those messages existed shows the words in use as the placeholder', () => {
+    const { review_body: _r, refunded_body: _f, ...older } = newBlockOfType('paid_trial')
+    render(<PaidTrialEdit block={older} onUpdate={vi.fn()} membershipSource="un1t_online" />)
+    expect(screen.getByPlaceholderText(PAID_TRIAL_REVIEW_BODY).value).toBe('')
+    expect(screen.getByPlaceholderText(PAID_TRIAL_REFUNDED_BODY).value).toBe('')
   })
 
   it('a Glofox studio does not see the un1t.online account email', () => {

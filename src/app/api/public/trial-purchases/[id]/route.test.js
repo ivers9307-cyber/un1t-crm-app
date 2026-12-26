@@ -102,6 +102,32 @@ describe('GET /api/public/trial-purchases/[id]', () => {
     expect((await (await call('tp1')).json()).data).toMatchObject({ state: 'failed', payment_status: 'expired', resumable: false })
   })
 
+  // TRIALHAND.1 — what the page is told once the money is in and the plan is not.
+  it('a paid row that stopped for a person answers review, one closed as refunded answers refunded; neither re-asks the bank or offers the checkout again', async () => {
+    mocks.row = { ...OPEN_REVOLUT, status: 'needs_review', payment_status: 'paid', created_at: minutesAgo(5) }
+    expect((await (await call('tp1')).json()).data).toMatchObject({ state: 'review', paid: true, purchase_status: 'needs_review', resumable: false, retryable: false })
+    mocks.row = { ...OPEN_REVOLUT, status: 'refunded', payment_status: 'paid', created_at: minutesAgo(5) }
+    expect((await (await call('tp1')).json()).data).toMatchObject({ state: 'refunded', purchase_status: 'refunded', resumable: false, retryable: false })
+    expect(mocks.getPayment).not.toHaveBeenCalled()
+    expect(mocks.mark).not.toHaveBeenCalled()
+  })
+
+  // TRIALHAND.1 — only the automatic grant books the class the buyer picked.
+  // A trial a person marked granted by hand books nothing, so the page is not
+  // given a class to promise ("we will confirm it shortly").
+  it('names the picked class after an automatic grant, and none after a grant by hand; the grant marker itself never leaves', async () => {
+    const PICKED = { ...OPEN_REVOLUT, status: 'granted', payment_status: 'paid', created_at: minutesAgo(30), location_id: 'loc1', class_name: 'HIIT', class_starts_at: '2026-12-27T09:00:00+00:00' }
+    mocks.row = { ...PICKED, grant: { stage: 'purchasing', ok: true, at: '2026-12-26T16:00:00Z' } }
+    const auto = (await (await call('tp1')).json()).data
+    expect(auto).toMatchObject({ state: 'granted', class: { name: 'HIIT', time: '09:00' } })
+    mocks.row = { ...PICKED, grant: { stage: 'purchasing', ok: true, manual: true, by: 'staff-user-uuid-1', at: '2026-12-26T16:00:00Z', error: 'THIS_MEMBERSHIP_CAN_ONLY_BE_PURCHASES_ONCE' } }
+    const r = await call('tp1')
+    const body = await r.json()
+    expect(body.data).toMatchObject({ state: 'granted', class: null })
+    const text = JSON.stringify(body)
+    for (const v of ['staff-user-uuid-1', 'PURCHASES_ONCE', 'manual', 'grant"']) expect(text).not.toContain(v)
+  })
+
   // HATCHTRACK.1 — `retryable`: may the page send a Hatch buyer back to payment?
   const OPEN_HATCH = { ...BASE, status: 'awaiting_payment', payment_status: 'pending', payment_provider: 'un1t_online', payment_provider_ref: null, payment_checkout_token: null, payment_checkout_url: null, un1t_user_id: 'u-77', un1t_product_id: 'prod-1' }
   const hoursAgo = (h) => new Date(Date.now() - h * 3_600_000).toISOString()
