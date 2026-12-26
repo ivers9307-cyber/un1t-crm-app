@@ -10,6 +10,7 @@ vi.mock('@/lib/agent/handoff-sla', () => ({
   runHandoffSlaSweep: vi.fn(async () => ({})), runHandoffAutoResolve: vi.fn(async () => ({})),
 }))
 vi.mock('@/lib/agent/approvals-sla', () => ({ runApprovalsSlaSweep: vi.fn(async () => ({})) }))
+vi.mock('@/lib/approvals/waiting-notice', () => ({ sendApprovalWaitingNotices: vi.fn(async () => ({ alerted: 0, failed: 0, unread: [] })) }))
 vi.mock('@/lib/agent/staff-nudges', () => ({ runStaffThreadNudges: vi.fn() }))
 vi.mock('@/lib/agent/trial-done-runner', () => ({ runTrialDoneOutreach: vi.fn() }))
 vi.mock('@/lib/agent/checkin-day-rollup', async (importOriginal) => {
@@ -64,7 +65,7 @@ describe('GET /api/cron/agent-followups — checkins_day', () => {
     createServerClient.mockReturnValue(hbDb({ data: null, error: null }))
     await GET(req())
     expect(stampHeartbeat).toHaveBeenCalledWith('agent-followups', expect.any(Object))
-    expect(Object.keys(outcome()).sort()).toEqual(['approvalsSla', 'autoResolve', 'checkins', 'checkins_day', 'followups', 'handoffSla', 'staff_nudges', 'trial_done'])
+    expect(Object.keys(outcome()).sort()).toEqual(['approvalNotices', 'approvalsSla', 'autoResolve', 'checkins', 'checkins_day', 'followups', 'handoffSla', 'staff_nudges', 'trial_done'])
     expect(outcome().followups).toEqual({ nudges: 0, templates: 0, skipped: 0 })
     expect(outcome().handoffSla).toEqual({})
     expect(outcome().autoResolve).toEqual({})

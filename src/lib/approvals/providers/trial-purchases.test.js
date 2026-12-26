@@ -115,3 +115,20 @@ describe('trialPurchasesProvider (PAIDTRIAL.2)', () => {
     expect(toItem(ROW).mayHaveLanded).toBe(false)
   })
 })
+
+// STUCKTRIAL.1 — the plan and the class are both put on by hand in Glofox.
+describe('the class the buyer picked', () => {
+  const picked = { ...ROW, class_name: 'TETRA', class_starts_at: '2026-07-05T08:00:00Z', location: { id: 'loc1', name: 'Stillorgan', timezone: 'Europe/Dublin' } }
+  it('is on the item with its day and time on the studio clock', () => {
+    expect(toItem(picked).chosenClass).toBe('TETRA, Sun 5 Jul, 09:00')
+  })
+  it('is null when they picked none', () => {
+    expect(toItem(ROW).chosenClass).toBeNull()
+  })
+  it('is read from the row', async () => {
+    const { db, calls } = dbReturning([picked])
+    await trialPurchasesProvider.fetchPending(db, { activeLocation: { id: 'loc1' } })
+    const cols = calls.find((c) => c[0] === 'select')[1]
+    for (const col of ['class_name', 'class_starts_at', 'timezone']) expect(cols).toContain(col)
+  })
+})

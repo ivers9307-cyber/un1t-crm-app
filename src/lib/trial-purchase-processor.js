@@ -29,6 +29,9 @@ import { glofoxCredentialsForLocation, missingGlofoxCredentialsForLocation, purc
 import { findOrCreateGlofoxMember } from '@/lib/glofox-push'
 import { sendTrialPurchaseConversion, clientDataRemoval } from '@/lib/trial-purchase-conversion'
 import { sendOpsAlert } from '@/lib/ops-alerts'
+import { sendPushToRolesAtLocation } from '@/lib/push'
+import { ADMIN_ROLES } from '@/lib/schemas'
+import { chosenClassLabel } from '@/lib/trial-class-choice'
 import { sendTrialPurchaseEmail } from '@/lib/trial-purchase-emails'
 import { logError, logWarn } from '@/lib/log'
 import { escapeHtml } from '@/lib/html-escape'
@@ -63,15 +66,34 @@ async function stamp(db, id, fields, { expectStatus = 'processing' } = {}) {
   return (data || []).length > 0
 }
 
+// STUCKTRIAL.1 — the push that always goes, whatever the alert email does. On
+// 26 Dec 2026 a buyer paid, Glofox refused the plan, and nobody was told: the
+// one ops_alert_emails address was blocked at Postmark, and having an address
+// set is what switches sendOpsAlert's own push off. Uncategorised, so only the
+// push master switch silences it. `sale_new` is the type installed phones
+// already open on the buyer's contact.
+async function pushTrialPurchaseStaff(row, title, body) {
+  try {
+    const res = await sendPushToRolesAtLocation(row.location_id, ADMIN_ROLES, {
+      title, body, data: { type: 'sale_new', ...(row.contact_id ? { contact_id: row.contact_id } : {}) },
+    })
+    if (!(res?.sent > 0)) {
+      logError('trial-purchase', 'stuck-trial push reached no phone', { purchaseId: row.id, skipped: res?.skipped ?? 0, failed: res?.failed ?? 0 })
+    }
+  } catch (e) {
+    logError('trial-purchase', 'stuck-trial push failed', { purchaseId: row.id, err: e })
+  }
+}
+
 /**
- * Email/push the studio's ops contacts about a trial purchase row. Every value
+ * Email AND push the studio's ops contacts about a trial purchase row. Every value
  * interpolated into the HTML is escaped: the buyer details come from the
  * anonymous /trial page and `extra` carries Glofox's own words. A row whose
  * status is `help_requested` gets the help-request subject.
  */
 export async function alertTrialPurchaseStaff(db, row, reason, extra = '') {
   try {
-    const { data: loc } = await db.from('locations').select('organization_id, name').eq('id', row.location_id).maybeSingle()
+    const { data: loc } = await db.from('locations').select('organization_id, name, timezone').eq('id', row.location_id).maybeSingle()
     if (!loc?.organization_id) return
     const helpRequest = row.status === 'help_requested'
     const reasonHtml = `${escapeHtml(REVIEW_REASONS[reason] || reason)}${extra ? ` (${escapeHtml(extra)})` : ''}`
@@ -85,29 +107,38 @@ export async function alertTrialPurchaseStaff(db, row, reason, extra = '') {
     const helpOpening = typeof reason === 'string' && reason.startsWith('un1t_')
       ? 'A customer tried to buy the trial on the /trial page but un1t.online could not give them an account or a checkout; they were not charged.'
       : 'A customer asked for help on the /trial page and was not charged.'
+    const subject = helpRequest
+      ? `Trial help request: ${row.customer_name || row.customer_email} (${loc.name || 'studio'})`
+      : `Paid trial needs a hand: ${row.customer_name || row.customer_email} (${loc.name || 'studio'})`
+    const chosenClass = chosenClassLabel(row, loc)
+    const classHtml = chosenClass ? `<strong>Class to book by hand:</strong> ${escapeHtml(chosenClass)}<br/>` : ''
+    const classPush = chosenClass ? ` Class to book: ${chosenClass}.` : ''
+    const pushBody = helpRequest
+      ? `${row.customer_name || row.customer_email} asked for help with a trial. ${REVIEW_REASONS[reason] || reason}${classPush} Open Approvals, Paid trials, in the CRM on the web.`
+      : `${row.customer_name || row.customer_email} paid but has no plan yet. ${REVIEW_REASONS[reason] || reason}${classPush} Open Approvals, Paid trials, in the CRM on the web.`
+    await pushTrialPurchaseStaff(row, subject, pushBody)
     await sendOpsAlert({
       organizationId: loc.organization_id,
       locationId: row.location_id,
-      subject: helpRequest
-        ? `Trial help request: ${row.customer_name || row.customer_email} (${loc.name || 'studio'})`
-        : `Paid trial needs a hand: ${row.customer_name || row.customer_email} (${loc.name || 'studio'})`,
+      subject,
       htmlBody: helpRequest
         ? `<p>${helpOpening}</p>` +
           `<p><strong>Reason:</strong> ${reasonHtml}</p>` +
           `<p><strong>Buyer:</strong> ${buyerHtml}<br/>` +
           `<strong>Product:</strong> ${productHtml}<br/>` +
+          classHtml +
           `<strong>Purchase id:</strong> ${escapeHtml(row.id)}</p>` +
           `<p>Open the Paid trials tab on the CRM's Approvals page, contact the customer, then mark the card handled.</p>`
         : `<p>A paid trial purchase was taken but the plan was not put on the account automatically.</p>` +
           `<p><strong>Reason:</strong> ${reasonHtml}</p>` +
           `<p><strong>Buyer:</strong> ${buyerHtml}<br/>` +
           `<strong>Product:</strong> ${productHtml}<br/>` +
+          classHtml +
           `<strong>Paid:</strong> ${(row.amount_cents / 100).toFixed(2)} ${escapeHtml(row.currency)}<br/>` +
           `<strong>Purchase id:</strong> ${escapeHtml(row.id)}</p>` +
           `<p>Open the Paid trials tab on the CRM's Approvals page to retry the grant or mark it done once you have put the plan on the account in Glofox.</p>`,
-      pushBody: helpRequest
-        ? `${row.customer_name || row.customer_email} asked for help with a trial (${reason}).`
-        : `Paid trial for ${row.customer_name || row.customer_email} needs a manual grant (${reason}).`,
+      pushBody,
+      pushFallback: false, // pushed above, always
     }, { db })
   } catch (e) {
     logWarn('trial-purchase', 'ops alert failed', { purchaseId: row.id, err: e })
@@ -132,7 +163,7 @@ async function toReview(db, row, reason, { extra = '', grant } = {}) {
   const fields = { status: 'needs_review', last_error: `${reason}${extra ? `: ${extra}` : ''}` }
   if (grant) fields.grant = grant
   try { await stamp(db, row.id, fields) } catch (e) { logWarn('trial-purchase', 'review stamp failed', { purchaseId: row.id, err: e }) }
-  logError('trial-purchase', 'plan not granted; staff alerted', { purchaseId: row.id, reason })
+  logError('trial-purchase', 'plan not granted; alerting staff', { purchaseId: row.id, reason })
   await alertTrialPurchaseStaff(db, row, reason, extra)
   return { outcome: 'needs_review', reason }
 }
