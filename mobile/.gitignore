@@ -14,7 +14,9 @@ web-build/
 .env
 .env.local
 .DS_Store
-ios/
-android/
+# Only the generated projects at the top: a local module keeps its Swift in
+# modules/<name>/ios, which must be committed or EAS builds without it.
+/ios/
+/android/
 # Generated scratch script created by the EAS Update CI step.
 parse-check.mjs
