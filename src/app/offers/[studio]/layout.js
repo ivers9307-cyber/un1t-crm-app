@@ -8,7 +8,7 @@
 import { createServerClient } from '@/lib/supabase'
 import { formatSaleDeadline } from '@/lib/sale-offers'
 import { resolveOfferStudio, offersPageCopy } from '@/lib/offer-studios'
-import { storefrontShare, offersShareMetadata, footerDeadline } from '@/lib/offers-storefront'
+import { storefrontShare, storefrontOffers, offersShareMetadata, footerDeadline } from '@/lib/offers-storefront'
 import { getLocationBranding } from '@/lib/location-branding'
 import { displayZoneFor } from '@/lib/display-zone'
 import { logWarn } from '@/lib/log'
@@ -23,15 +23,17 @@ export async function generateMetadata(props) {
   const { studio, location } = resolved
   const { data, error } = await db
     .from('sale_offers')
-    .select('category')
+    .select('category, active, starts_at, ends_at')
     .eq('active', true)
     .eq('location_id', location.id)
   if (error) logWarn('offers', 'sale_offers unreadable for the tab title', { locationId: location.id, code: error.code ?? null })
   // OFFERS.8 — one rule with the page's hero (src/lib/offers-storefront.js).
-  const cats = new Set((data || []).map((o) => o.category))
+  // OFFERSTANDING.1 — over the rows the page lists, so an ended row left
+  // switched on no longer decides the title.
+  const listed = storefrontOffers(data, new Date())
   // OFFERSPOLISH.1 — the link preview carries the storefront's own title,
   // the hero blurb and the studio's logo (getLocationBranding never throws).
-  const share = storefrontShare(cats, offersPageCopy(location), studio.label)
+  const share = storefrontShare(listed, offersPageCopy(location), studio.label)
   const { logoUrl } = await getLocationBranding(db, location.id)
   return offersShareMetadata({ ...share, siteName: studio.label, image: logoUrl })
 }

@@ -72,9 +72,39 @@ const GIFT_HERO = {
 
 const DEFAULT_STUDIO_LABEL = 'UN1T Stillorgan'
 
+// OFFERSTANDING.1 — an everyday offer is not a sale. Turning on Hatch Street's
+// standing €99 first month put "Black Friday" back in the tab title and "Bonus
+// time on the house" over it. A storefront whose memberships and packs all have
+// no end date names what it sells; one with a dated row is a sale, as before.
+const CATEGORY_NAMES = { membership: 'Memberships', class_pack: 'Class Packs', gift_card: 'Gift Cards' }
+
+function allStanding(rows) {
+  return rows.length > 0 && rows.every((o) => isStandingOffer(o))
+}
+
+/** "Memberships, Class Packs & Gift Cards", in page order. */
+function categoryNames(cats) {
+  const names = CATEGORY_ORDER.filter((c) => cats.has(c)).map((c) => CATEGORY_NAMES[c])
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} & ${names.at(-1)}` : names[0]
+}
+
+const SECTION_TAGS = {
+  gift_card: 'Give the gift of training',
+  membership: 'Bonus time on the house',
+  class_pack: 'Stock up · train on your schedule',
+}
+
+/** The line beside a section's heading. `offers` is the listed set. */
+export function sectionTag(category, offers) {
+  if (category === 'membership' && allStanding((offers || []).filter((o) => o?.category === 'membership'))) {
+    return 'Unlimited coached classes'
+  }
+  return SECTION_TAGS[category]
+}
+
 // A timed sale (any membership or class_pack present, or nothing at all)
 // reads from the studio's page copy; gift-only keeps the gift wording.
-function heroForCategories(cats, copy, studioLabel) {
+function heroForCategories(cats, copy, studioLabel, standing = false) {
   const giftOnly = cats.size === 1 && cats.has('gift_card')
   if (giftOnly) return { ...GIFT_HERO, title: `Gift Cards — ${studioLabel}` }
   return {
@@ -82,13 +112,17 @@ function heroForCategories(cats, copy, studioLabel) {
     line1: copy.line1,
     line2: copy.line2,
     blurb: copy.blurb,
-    title: `Black Friday — ${studioLabel}`,
+    title: `${standing ? categoryNames(cats) : 'Black Friday'} — ${studioLabel}`,
   }
 }
 
 /** Hero + marquee for the listed offers: the open AND upcoming rows (storefrontOffers). */
 export function heroFor(offers, copy = DEFAULT_OFFERS_PAGE_COPY, studioLabel = DEFAULT_STUDIO_LABEL) {
-  return heroForCategories(new Set((offers || []).map((o) => o.category)), copy, studioLabel)
+  const list = offers || []
+  return heroForCategories(
+    new Set(list.map((o) => o.category)), copy, studioLabel,
+    allStanding(list.filter((o) => o.category !== 'gift_card')),
+  )
 }
 
 /**
@@ -115,12 +149,12 @@ export function storefrontTitle(categories, studioLabel = DEFAULT_STUDIO_LABEL) 
 }
 
 /**
- * OFFERSPOLISH.1 — the storefront's link-preview words for a Set of active
- * categories: the tab title and the hero blurb (operator copy, or the gift
+ * OFFERSPOLISH.1 — the storefront's link-preview words for its listed
+ * offers: the tab title and the hero blurb (operator copy, or the gift
  * blurb on a gift-only storefront). One rule with the hero.
  */
-export function storefrontShare(categories, copy = DEFAULT_OFFERS_PAGE_COPY, studioLabel = DEFAULT_STUDIO_LABEL) {
-  const h = heroForCategories(categories instanceof Set ? categories : new Set(categories || []), copy, studioLabel)
+export function storefrontShare(offers, copy = DEFAULT_OFFERS_PAGE_COPY, studioLabel = DEFAULT_STUDIO_LABEL) {
+  const h = heroFor(offers, copy, studioLabel)
   return { title: h.title, description: h.blurb }
 }
 

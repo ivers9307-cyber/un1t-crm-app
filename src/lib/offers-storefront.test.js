@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { offerTermLine, splitMonthStrip, heroFor, storefrontTitle, storefrontShare, offerShare, offersShareMetadata, CATEGORY_ORDER, storefrontOffers, storefrontCountdown, isCyberMondayOnly, offerFinePrint, offerIncludes, footerDeadline, pickerHero, proofLineFor, snowFalling } from './offers-storefront'
+import { offerTermLine, splitMonthStrip, heroFor, storefrontTitle, storefrontShare, offerShare, offersShareMetadata, CATEGORY_ORDER, storefrontOffers, storefrontCountdown, isCyberMondayOnly, offerFinePrint, offerIncludes, footerDeadline, pickerHero, proofLineFor, snowFalling, sectionTag } from './offers-storefront'
 import { OFFER_SALE_TAG } from './sale-offers'
 
 const gift = { category: 'gift_card' }
@@ -153,10 +153,10 @@ describe('link previews and tab titles (OFFERSPOLISH.1)', () => {
   const copy = { marquee: 'M · ', line1: 'L1', line2: 'L2', blurb: 'Studio blurb.' }
 
   it('a storefront shares its tab title and the studio blurb', () => {
-    expect(storefrontShare(new Set(['membership']), copy, 'UN1T Hatch Street'))
+    expect(storefrontShare([{ category: 'membership' }], copy, 'UN1T Hatch Street'))
       .toEqual({ title: 'Black Friday — UN1T Hatch Street', description: 'Studio blurb.' })
-    expect(storefrontShare(['gift_card'], copy, 'UN1T Stillorgan').title).toBe('Gift Cards — UN1T Stillorgan')
-    expect(storefrontShare(['gift_card'], copy).description).toMatch(/gift card/i)
+    expect(storefrontShare([{ category: 'gift_card' }], copy, 'UN1T Stillorgan').title).toBe('Gift Cards — UN1T Stillorgan')
+    expect(storefrontShare([{ category: 'gift_card' }], copy).description).toMatch(/gift card/i)
   })
 
   it('a product page is titled by the offer first, so two tabs differ', () => {
@@ -337,3 +337,39 @@ describe('dated Christmas parts of the storefront (OFFERSSNOW.1)', () => {
   })
 })
 
+// OFFERSTANDING.1 — an everyday offer (no end date) is not a sale: the €99
+// first month put "Black Friday" back on the page on 26 Dec 2026.
+describe('a storefront of standing offers', () => {
+  const at = { active: true, starts_at: '2026-12-15T00:00:00Z' }
+  const gift = { ...at, category: 'gift_card', ends_at: null }
+  const monthly = { ...at, category: 'membership', ends_at: null }
+  const pack = { ...at, category: 'class_pack', ends_at: null }
+  const saleMonth = { ...at, category: 'membership', ends_at: '2027-11-30T23:59:59Z' }
+  const salePack = { ...at, category: 'class_pack', ends_at: '2027-11-30T23:59:59Z' }
+  const copy = { marquee: 'M · ', line1: 'L1', line2: 'L2', blurb: 'B' }
+
+  it('names what is on sale in the tab title, not a sale', () => {
+    expect(heroFor([gift, monthly], copy, 'UN1T Hatch Street').title).toBe('Memberships & Gift Cards — UN1T Hatch Street')
+    expect(heroFor([monthly], copy, 'UN1T Hatch Street').title).toBe('Memberships — UN1T Hatch Street')
+    expect(heroFor([gift, pack, monthly], copy, 'UN1T Hatch Street').title).toBe('Memberships, Class Packs & Gift Cards — UN1T Hatch Street')
+    expect(pickerHero([{ copy, offers: [gift] }, { copy, offers: [gift, monthly] }]).title).toBe('Memberships & Gift Cards — UN1T')
+  })
+
+  it('keeps the page copy and shares the same title in the link preview', () => {
+    expect(heroFor([gift, monthly], copy)).toMatchObject({ line1: 'L1', line2: 'L2', blurb: 'B' })
+    expect(storefrontShare([gift, monthly], copy, 'UN1T Hatch Street'))
+      .toEqual({ title: 'Memberships & Gift Cards — UN1T Hatch Street', description: 'B' })
+  })
+
+  it('is a sale again as soon as one membership or pack has an end date', () => {
+    expect(heroFor([gift, monthly, salePack], copy, 'UN1T Hatch Street').title).toBe('Black Friday — UN1T Hatch Street')
+    expect(storefrontShare([monthly, saleMonth], copy, 'UN1T Hatch Street').title).toBe('Black Friday — UN1T Hatch Street')
+  })
+
+  it('promises bonus time on memberships only while one of them is a dated sale', () => {
+    expect(sectionTag('membership', [gift, monthly, salePack])).toBe('Unlimited coached classes')
+    expect(sectionTag('membership', [monthly, saleMonth])).toBe('Bonus time on the house')
+    expect(sectionTag('gift_card', [gift])).toBe('Give the gift of training')
+    expect(sectionTag('class_pack', [pack])).toBe('Stock up · train on your schedule')
+  })
+})
