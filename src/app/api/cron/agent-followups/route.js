@@ -3,6 +3,7 @@ import { runAgentFollowups, runFirstClassCheckins } from '@/lib/agent/followups'
 import { runStaffThreadNudges } from '@/lib/agent/staff-nudges'
 import { runHandoffSlaSweep, runHandoffAutoResolve } from '@/lib/agent/handoff-sla'
 import { runApprovalsSlaSweep } from '@/lib/agent/approvals-sla'
+import { sendApprovalWaitingNotices } from '@/lib/approvals/waiting-notice'
 import { rollupCheckinDay } from '@/lib/agent/checkin-day-rollup'
 import { runTrialDoneOutreach } from '@/lib/agent/trial-done-runner'
 import { TRIAL_DONE_HEARTBEAT, trialDoneArmHealthy } from '@/lib/cron-arm-health'
@@ -113,6 +114,16 @@ async function runLaterArms(db, { results, checkins, staffNudges, trialDone, arm
     armErrors.push('approvals_sla')
     logError('cron-agent-followups', 'approvals SLA arm failed: pending approvals are not being re-escalated', { err: e })
   }
+  // APPROVALPUSH.1 — same tick, independent failure domain: a push for the
+  // approval types nothing else announces.
+  let approvalNotices = null
+  try {
+    approvalNotices = await sendApprovalWaitingNotices(db)
+    if (approvalNotices?.unread?.length) armErrors.push('approval_notices')
+  } catch (e) {
+    armErrors.push('approval_notices')
+    logError('cron-agent-followups', 'approval notices arm failed: new approvals are not being announced', { err: e })
+  }
 
   // Persist the tick summary on the heartbeat (last_outcome jsonb) — the
   // customer-agent settings card reads it to show WHY check-ins were
@@ -145,7 +156,7 @@ async function runLaterArms(db, { results, checkins, staffNudges, trialDone, arm
     ok: armErrors.length === 0,
     stamp: true,
     status: 200,
-    outcome: { followups: results, checkins, staff_nudges: staffNudges, checkins_day: checkinsDay, trial_done: trialDone, handoffSla, autoResolve, approvalsSla, ...failures },
-    body: { results, checkins, staff_nudges: staffNudges, trial_done: trialDone, handoffSla, autoResolve, approvalsSla, ...failures },
+    outcome: { followups: results, checkins, staff_nudges: staffNudges, checkins_day: checkinsDay, trial_done: trialDone, handoffSla, autoResolve, approvalsSla, approvalNotices, ...failures },
+    body: { results, checkins, staff_nudges: staffNudges, trial_done: trialDone, handoffSla, autoResolve, approvalsSla, approvalNotices, ...failures },
   }
 }

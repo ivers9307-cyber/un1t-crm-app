@@ -31,12 +31,13 @@
 import { viewerActiveLocationId } from '../registry'
 import { REVIEW_REASONS } from '@/lib/trial-purchase-processor'
 import { formatTrialPrice } from '@/lib/paid-trial'
+import { chosenClassLabel } from '@/lib/trial-class-choice'
 
 // Both kinds in one PostgREST or(): every help request, and a needs_review
 // row only once it is paid (an unpaid one is not staff's to grant).
 const PENDING_FILTER = 'status.eq.help_requested,and(status.eq.needs_review,payment_status.eq.paid)'
 
-const COLS = 'id, customer_name, customer_email, customer_phone, product_name, amount_cents, currency, duration_days, paid_at, created_at, status, last_error, "grant", glofox_member_id, contact_id, attempts, location_id, location:location_id ( id, name )'
+const COLS = 'id, customer_name, customer_email, customer_phone, product_name, amount_cents, currency, duration_days, paid_at, created_at, status, last_error, "grant", glofox_member_id, contact_id, attempts, class_name, class_starts_at, location_id, location:location_id ( id, name, timezone )'
 
 /** 'grant_refused: NO_CREDITS' → { reason: 'grant_refused', detail: 'NO_CREDITS' } */
 export function splitReviewError(lastError) {
@@ -103,6 +104,7 @@ export function toItem(r) {
     contactId: r.contact_id || null,
     glofoxMemberId: r.glofox_member_id || null,
     attempts: r.attempts || 0,
+    chosenClass: chosenClassLabel(r, r.location),
     why: help ? helpWhy(r) : reviewWhy(r),
     mayHaveLanded: grantMayHaveLanded(r),
   }
