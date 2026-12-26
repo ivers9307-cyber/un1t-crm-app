@@ -463,10 +463,12 @@ force-uninstalls anything.
   through `babel-preset-expo`, and neither requires `@react-native/babel-preset`
   (they name it only in comments). The point is building from the same tree
   as the binary, not a bundle known to differ.
-- **The iOS image is a full Xcode 27 name** (IOS27.2): `production` in
-  `eas.json` names it and `production-legacy` inherits it. Never an alias such as
-  `latest`. The build log's "Spin up build environment" step names the image used.
-  Why, and what goes with it: `docs/rules/mobile.md`.
+- **The iOS image is pinned to Xcode 26** (IOS27.1): `production` in `eas.json`
+  names it and `production-legacy` inherits it. Do not change it to `latest` or
+  an Xcode 27 image before the app adopts the UIScene life cycle, or the build
+  closes at launch on iOS 27. The build log's "Spin up build environment" step
+  names the image used. Apple requires the iOS 27 SDK from April 2027; the way
+  there is in `docs/rules/mobile.md`.
 - **iOS submit** (Richard runs this — agent tooling is blocked from
   eas submit):
   ```
@@ -575,58 +577,6 @@ Run strictly in this order — each step gates the next.
    not in this repo). Draft the sequence in the CRM, respect the
    per-location comms model (row absent = that location may never send),
    and let the operator own the copy and the send.
-
----
-
-## 9. Releasing 2.5.0 (IOS27.2: scenes, Xcode 27)
-
-A native release: version **2.5.0**, runtime lane **2.5.0**. Build it from the
-pull request's branch, and merge that pull request only when the new version is
-out in the stores.
-
-**Why the merge waits.** `mobile/app.config.js` is a publish path, so the merge
-moves every later over-the-air update to the 2.5.0 lane. A phone still on 2.4.x
-keeps working on the code it has, but gets no more updates, hotfixes included,
-until its owner installs 2.5.0. Until the merge it is the other way round: 2.4.x
-phones keep getting updates, and a phone already on 2.5.0 runs the code it was
-built with.
-
-1. Update the branch with `main` just before building, so the binary carries the
-   newest code. From then until the merge, hold back other changes under
-   `mobile/` and `shared/` where you can.
-2. From a checkout of the branch, `cd mobile && npm ci`, then build both iPhone
-   apps and Android:
-   ```
-   npx eas-cli@18.9.1 build --platform all --profile production
-   npx eas-cli@18.9.1 build --platform ios --profile production-legacy
-   ```
-3. Submit each iPhone build with its own profile (§7 has `EXPO_APPLE_ID`):
-   ```
-   npx eas-cli@18.9.1 submit --platform ios --profile production --id <public build id>
-   npx eas-cli@18.9.1 submit --platform ios --profile production-legacy --id <legacy build id>
-   ```
-   This uploads to TestFlight only. Android is by hand (§5.3).
-4. **Test the TestFlight build on a real iPhone before asking for review.** The
-   simulator cannot do the first two:
-   - Close the app fully (swipe it away), leave the gym area and come back. The
-     arrival must appear in the CRM without opening the app.
-   - With the app fully closed, tap a push notification. It must open the right
-     screen. Repeat with the app in the background.
-   - Record a workout with Apple Health connected and the app closed. It must sync.
-   - Close the app fully and open it, on iPhone and on Android. It must go from
-     the near-black Repset screen straight to the first screen, with no white
-     flash (IOS27.3).
-   - Open the app, use other apps for a while, and return. It must be where you
-     left it.
-   - Sign in, Face ID lock, camera scan, add a receipt photo, attach a file.
-   - On Android: the opening screen above (it was never run before this
-     release), sign in, a push, the QR scanner.
-5. Send both iPhone versions for review, and promote Android to Production.
-6. When both are approved and released, **merge the pull request**. Check that
-   the EAS Update run it starts is green: it publishes to the 2.5.0 lane.
-7. Ask staff to update. `/settings/notifications/health` shows who is behind.
-
-If step 4 fails, do not merge. Nothing has changed for anyone yet.
 
 ---
 

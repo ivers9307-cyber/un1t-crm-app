@@ -84,7 +84,6 @@ const WORKFLOW = '.github/workflows/eas-update.yml'
 // publish a no-op OTA. Add to this map when you add a non-bundle entry.
 const NON_BUNDLE = {
   targets: 'WIDGET.1 — Swift sources for the iOS widget extension (@bacons/apple-targets), generated into the Xcode project at prebuild. The extension is a SEPARATE binary target from the RN app and never runs the Metro bundle, so a Swift-only change must publish no OTA — it cannot take effect without a new native build regardless.',
-  modules: 'IOS27.2 — local Expo modules (scene-start), Swift only and with no JavaScript side. Compiled into the binary, so a change needs a native build and an OTA could not carry it. A module that gains a JS side must move to the trigger.',
   docs: 'Runbooks. Never bundled. (#1455 excluded these after #1451 published from a docs-only push.)',
   'asc-screenshots': 'App Store listing images, uploaded to ASC by hand. Capturing fresh ones is a launch step — see mobile/docs/store-release-one-app.md §4.',
   certs: 'EAS Update code-signing key material. Inert (Enterprise-plan-only, see docs/eas-update-code-signing.md) and native-side regardless.',
