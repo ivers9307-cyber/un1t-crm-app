@@ -352,17 +352,23 @@ describe('the shipped allowlist files', () => {
   // left is what cannot be fixed by a bump: image-size (no patched release),
   // zod under @expo/cli (pins ^3) and decode-uri-component (needs SDK 58).
   //
+  // DEPAUDIT.12 (2026-12-25) dropped plist (its advisory was narrowed to 5.0.0,
+  // and the tree has 3.1.1) and added the two domutils ids: the fix is 4.1.0, no
+  // 3.x is patched, and react-native-svg > css-select 5 needs ^3.0.1. A
+  // source-mapped `expo export` holds no module of domutils or css-select.
+  //
   // Exact-match on sorted ids, so ANY additional accept — or a swap to a
   // different id — still fails here and forces a reviewed decision.
-  it('mobile accepts exactly the image-size, dev-server zod, expo-router decode-uri-component and prebuild plist advisories', () => {
+  it('mobile accepts exactly the image-size, dev-server zod, expo-router decode-uri-component and unbundled domutils advisories', () => {
     const ids = load('../mobile/.audit-allowlist.json')
       .accepted.map((e) => e.id)
       .sort()
     expect(ids).toEqual([
+      'GHSA-42h4-gpjh-8xhf', // domutils under react-native-svg > css-select (DEPAUDIT.12)
       'GHSA-5p2g-fcmc-qvqq', // image-size
+      'GHSA-67qx-9g9r-35qr', // domutils, the same copy (DEPAUDIT.12)
       'GHSA-mrhx-c7xc-m3w5', // zod under @expo/cli (DEPAUDIT.7)
       'GHSA-qr28-fpjm-wq7f', // decode-uri-component under expo-router@57 (DEPAUDIT.8)
-      'GHSA-rwwr-mcmf-whxp', // plist under xcode > simple-plist, prebuild only (DEPAUDIT.11)
       'GHSA-w3rx-r6r6-pgpr', // image-size
     ])
   })
