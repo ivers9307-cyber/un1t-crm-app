@@ -31,15 +31,6 @@
 // paid_trial_checkout_abandoned sequences. Run right after the settle and the
 // purchase sweep, so a payment this tick is seen before anyone is enrolled.
 // Same rule: own try/catch, stamped only when it returned ok.
-// TRIALHAND.1 — and the "paid trial needs a person" push (an ARM with its own
-// heartbeat row, 'trial-needs-hand-push', mig 931): tells a studio's owners and
-// managers, once and inside staff push hours, about a paid purchase whose plan
-// could not be put on the account. It runs first among the arms, right after
-// the queue, so a purchase refused this tick is told this tick. Same rule as
-// the other arms: own try/catch, stamped only when the sweep returned ok (a
-// tick with nothing to send is clean; a failed read is not, and sends
-// nothing). The alert email, sent at the moment of refusal, does not depend
-// on it.
 import { NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
 import { stampHeartbeat } from '@/lib/cron-heartbeat'
@@ -50,7 +41,6 @@ import { sweepAbandonedTrialCheckouts } from '@/lib/trial-checkout-abandoned'
 import { sweepStalledGlofoxCorpClaims } from '@/lib/corp-promo-stalled-sweep'
 import { sweepUn1tOfferPurchases } from '@/lib/un1t-offer-purchases'
 import { sweepStaffPaymentLinks } from '@/lib/staff-payment-link-sweep'
-import { sweepTrialNeedsHandPushes } from '@/lib/trial-needs-hand-push'
 import { locationsWithSource } from '@/lib/membership/locations-for-source'
 import { logWarn, logError } from '@/lib/log'
 
@@ -62,7 +52,6 @@ const STALE_MS = 10 * 60_000
 const FRESH_ROW_GRACE_MS = 30_000
 const CHECKOUT_SWEEP_HEARTBEAT = 'trial-checkout-purchase-sweep'
 const ABANDONED_SWEEP_HEARTBEAT = 'trial-checkout-abandoned-sweep'
-const NEEDS_HAND_HEARTBEAT = 'trial-needs-hand-push'
 const STALLED_SWEEP_HEARTBEAT = 'corp-promo-stalled-sweep'
 const OFFER_SWEEP_HEARTBEAT = 'un1t-offer-purchase-sweep'
 const PAYLINK_SWEEP_HEARTBEAT = 'staff-payment-link-sweep'
@@ -121,38 +110,14 @@ export async function GET(request) {
       logError('process-trial-purchases', 'un1t settle sweep threw', { err: e })
     }
     if (stats.reap_failed === 0 && stats.un1t_read_failed === 0) await stampHeartbeat('process-trial-purchases', stats)
-    const needsHand = await runNeedsHandPush(db)
     const sweep = await runCheckoutPurchaseSweep(db)
     const abandoned = await runAbandonedCheckoutSweep(db)
     const stalled = await runStalledClaimSweep(db)
     const offers = await runOfferPurchaseSweep(db)
     const paylinks = await runStaffPaymentLinkSweep(db)
-    return NextResponse.json({ success: true, ...stats, ...needsHand, ...sweep, ...abandoned, ...stalled, ...offers, ...paylinks })
+    return NextResponse.json({ success: true, ...stats, ...sweep, ...abandoned, ...stalled, ...offers, ...paylinks })
   } catch (e) {
     return NextResponse.json({ success: false, error: e?.message || String(e) }, { status: 500 })
-  }
-}
-
-// TRIALHAND.1 — the "needs a person" push arm. Returns its counts; never throws.
-async function runNeedsHandPush(db) {
-  const answer = (res) => ({
-    needs_hand_push_ok: Boolean(res?.ok), needs_hand_push_sent: res?.sent || 0,
-    needs_hand_push_quiet: res?.quiet || 0, needs_hand_push_failed: res?.failed || 0,
-  })
-  try {
-    const res = await sweepTrialNeedsHandPushes(db)
-    if (res?.ok) {
-      const { ok: _ok, ...counts } = res
-      try {
-        await stampHeartbeat(NEEDS_HAND_HEARTBEAT, counts)
-      } catch (e) {
-        logError('process-trial-purchases', 'needs-a-person push stamp threw', { errName: e?.name ?? null })
-      }
-    }
-    return answer(res)
-  } catch (e) {
-    logError('process-trial-purchases', 'needs-a-person push arm threw', { errName: e?.name ?? null })
-    return answer(null)
   }
 }
 

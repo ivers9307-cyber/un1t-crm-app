@@ -21,8 +21,8 @@
 //   - Mark refunded ({ action: 'refunded' }) closes any paid card once a person
 //     has refunded the payment. It is asked twice (the panel in place), because
 //     the card moves no money itself and the buyer's page then says "refunded";
-//   - the class the buyer picked is named as NOT booked: a grant by hand does
-//     not book it (only the automatic grant does);
+//   - the class the buyer picked is STUCKTRIAL.1's line (item.chosenClass):
+//     named once, with the note that a grant by hand does not book it;
 //   - a link to the order, where an owner refunds, and a line when that order
 //     already shows a refund.
 

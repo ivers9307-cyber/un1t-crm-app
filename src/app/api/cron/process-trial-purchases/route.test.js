@@ -4,7 +4,7 @@
 // thrown sweeper are counted and do not.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ stamp: vi.fn(), claim: vi.fn(), settle: vi.fn(), sweep: vi.fn(), abandoned: vi.fn(), stalled: vi.fn(), offers: vi.fn(), paylinks: vi.fn(), studios: vi.fn(), needsHand: vi.fn() }))
+const mocks = vi.hoisted(() => ({ stamp: vi.fn(), claim: vi.fn(), settle: vi.fn(), sweep: vi.fn(), abandoned: vi.fn(), stalled: vi.fn(), offers: vi.fn(), paylinks: vi.fn(), studios: vi.fn() }))
 vi.mock('@/lib/cron-heartbeat', () => ({ stampHeartbeat: mocks.stamp }))
 vi.mock('@/lib/trial-purchase-queue', () => ({ claimAndProcessTrialPurchase: mocks.claim, MAX_ATTEMPTS: 5 }))
 vi.mock('@/lib/trial-purchase-un1t-settle', () => ({ settleUn1tTrialPurchases: mocks.settle }))
@@ -13,7 +13,6 @@ vi.mock('@/lib/trial-checkout-abandoned', () => ({ sweepAbandonedTrialCheckouts:
 vi.mock('@/lib/corp-promo-stalled-sweep', () => ({ sweepStalledGlofoxCorpClaims: mocks.stalled }))
 vi.mock('@/lib/un1t-offer-purchases', () => ({ sweepUn1tOfferPurchases: mocks.offers }))
 vi.mock('@/lib/staff-payment-link-sweep', () => ({ sweepStaffPaymentLinks: mocks.paylinks }))
-vi.mock('@/lib/trial-needs-hand-push', () => ({ sweepTrialNeedsHandPushes: mocks.needsHand }))
 vi.mock('@/lib/membership/locations-for-source', () => ({ locationsWithSource: mocks.studios }))
 vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn() }))
 vi.mock('@/lib/supabase', () => ({
@@ -41,7 +40,6 @@ beforeEach(() => {
   mocks.studios.mockResolvedValue({ eligible: [], error: null })
   mocks.offers.mockResolvedValue({ ok: true, checked: 0, recorded: 0, matchedPage: 0, expired: 0, failed: 0, passwordPending: 0 })
   mocks.paylinks.mockResolvedValue({ ok: true, checked: 0, paid: 0, expired: 0, raced: 0, failed: 0, passwordPending: 0 })
-  mocks.needsHand.mockResolvedValue({ ok: true, checked: 0, sent: 0, quiet: 0, already: 0, failed: 0, undelivered: 0 })
 })
 
 describe('process-trial-purchases cron: the un1t settle sweep', () => {
@@ -150,7 +148,7 @@ describe('process-trial-purchases cron: the offer purchase sweep', () => {
     expect(mocks.offers.mock.calls.map((c) => [c[1], c.length])).toEqual([['hatch', 2], ['other', 2]])
     expect(offerStamps()).toEqual([['un1t-offer-purchase-sweep', { locations: 2, checked: 6, recorded: 4, matchedPage: 2, expired: 0, failed: 2, passwordPending: 2 }]])
     expect(body).toMatchObject({ success: true, offer_sweep_ok: true, offer_sweep_recorded: 4, offer_sweep_matched: 2 })
-    expect(otherStamps()).toEqual(['process-trial-purchases', 'trial-needs-hand-push', 'trial-checkout-purchase-sweep', 'trial-checkout-abandoned-sweep', 'corp-promo-stalled-sweep', 'staff-payment-link-sweep'])
+    expect(otherStamps()).toEqual(['process-trial-purchases', 'trial-checkout-purchase-sweep', 'trial-checkout-abandoned-sweep', 'corp-promo-stalled-sweep', 'staff-payment-link-sweep'])
   })
 
   it('no un1t.online studio is clean and stamps', async () => {
@@ -167,7 +165,7 @@ describe('process-trial-purchases cron: the offer purchase sweep', () => {
     expect(await r.json()).toMatchObject({ success: true, offer_sweep_ok: false })
     expect(mocks.offers).toHaveBeenCalledTimes(2)
     expect(offerStamps()).toEqual([])
-    expect(otherStamps()).toEqual(['process-trial-purchases', 'trial-needs-hand-push', 'trial-checkout-purchase-sweep', 'trial-checkout-abandoned-sweep', 'corp-promo-stalled-sweep', 'staff-payment-link-sweep'])
+    expect(otherStamps()).toEqual(['process-trial-purchases', 'trial-checkout-purchase-sweep', 'trial-checkout-abandoned-sweep', 'corp-promo-stalled-sweep', 'staff-payment-link-sweep'])
   })
 
   it('an unreadable studio list, or a throw in the arm, skips its stamp and never fails the run', async () => {
@@ -265,63 +263,5 @@ describe('process-trial-purchases cron: the staff payment link sweep', () => {
     expect(await (await call()).json()).toMatchObject({ success: true, paylink_sweep_ok: false })
     expect(mocks.paylinks).not.toHaveBeenCalled()
     expect(stamps()).toEqual([])
-  })
-})
-
-// TRIALHAND.1 — the "paid trial needs a person" push is an arm of this cron:
-// it runs every tick, after the purchases were processed (so one refused this
-// tick is told this tick), reports its counts, and can never fail the run or
-// hold back another heartbeat. Its own row, 'trial-needs-hand-push', is stamped
-// only by a sweep that could read what it needed: a night with nothing to send
-// is clean, a failed read or a throw is not.
-describe('process-trial-purchases cron: the "needs a person" push', () => {
-  const armStamps = () => mocks.stamp.mock.calls.filter((c) => c[0] === 'trial-needs-hand-push')
-  const parentStamps = () => mocks.stamp.mock.calls.filter((c) => c[0] === 'process-trial-purchases')
-
-  it('runs once a tick, after the queue was processed; its counts join the response and its own row is stamped with them', async () => {
-    mocks.needsHand.mockResolvedValue({ ok: true, checked: 2, sent: 1, quiet: 1, already: 0, failed: 0, undelivered: 0 })
-    const body = await (await call()).json()
-    expect(body).toMatchObject({ success: true, needs_hand_push_ok: true, needs_hand_push_sent: 1, needs_hand_push_quiet: 1, needs_hand_push_failed: 0 })
-    expect(mocks.needsHand).toHaveBeenCalledTimes(1)
-    expect(mocks.needsHand.mock.invocationCallOrder[0]).toBeGreaterThan(mocks.settle.mock.invocationCallOrder[0])
-    // The counts, without the ok flag.
-    expect(armStamps()).toEqual([['trial-needs-hand-push', { checked: 2, sent: 1, quiet: 1, already: 0, failed: 0, undelivered: 0 }]])
-    expect(parentStamps()).toHaveLength(1)
-  })
-
-  it('a tick with nothing waiting is clean and stamps', async () => {
-    await call()
-    expect(armStamps()).toHaveLength(1)
-  })
-
-  it('a sweep that was not ok, or one that throws, skips its own stamp only: the run answers 200 and every other arm still runs and stamps', async () => {
-    mocks.needsHand.mockResolvedValue({ ok: false, checked: 0, sent: 0, quiet: 0, already: 0, failed: 0, undelivered: 0 })
-    expect(await (await call()).json()).toMatchObject({ success: true, needs_hand_push_ok: false, needs_hand_push_sent: 0 })
-    mocks.needsHand.mockRejectedValue(new Error('bug'))
-    const r = await call()
-    expect(r.status).toBe(200)
-    expect(await r.json()).toMatchObject({ success: true, needs_hand_push_ok: false, needs_hand_push_sent: 0 })
-    expect(armStamps()).toEqual([])
-    expect(parentStamps()).toHaveLength(2)
-    // The arms after it still ran.
-    expect(mocks.sweep).toHaveBeenCalledTimes(2)
-    expect(mocks.stalled).toHaveBeenCalledTimes(2)
-  })
-
-  it('a stamp that throws does not fail the run', async () => {
-    mocks.stamp.mockImplementation(async (name) => { if (name === 'trial-needs-hand-push') throw new Error('db') })
-    const r = await call()
-    expect(r.status).toBe(200)
-    expect(await r.json()).toMatchObject({ success: true, needs_hand_push_ok: true })
-    expect(mocks.sweep).toHaveBeenCalledTimes(1)
-    mocks.stamp.mockReset()
-  })
-
-  it('runs even when the un1t settle sweep could not read its rows', async () => {
-    mocks.settle.mockResolvedValue({ settled: 0, expired: 0, errors: 1, readFailed: true })
-    await call()
-    expect(mocks.needsHand).toHaveBeenCalledTimes(1)
-    expect(armStamps()).toHaveLength(1)
-    expect(parentStamps()).toEqual([])
   })
 })

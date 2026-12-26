@@ -110,7 +110,6 @@ export const STAMPED_HEARTBEATS = Object.freeze([
   'trial-checkout-abandoned-sweep',
   'trial-checkout-purchase-sweep',
   'trial-done-outreach',
-  'trial-needs-hand-push',
   'un1t-offer-purchase-sweep',
   'un1t-online-sync',
   'un1t-paid-trial-purchase-sweep',

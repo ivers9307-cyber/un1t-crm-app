@@ -719,7 +719,7 @@ export const MOBILE_PERMISSIONS = Object.freeze([
   // is still waiting). Its own switch: it used to ride notify_whatsapp /
   // notify_instagram, so a role with chat pings off never heard that a
   // customer needed a person. Sent to MANAGER_ROLES only, hence onlyRoles.
-  { key: 'notify_agent_handoff', label: '… Customer needs a person', hint: 'Notify when Mia hands a chat to the team, a handed-over customer is still waiting, or a paid trial needs a person (owners, managers and head coaches)', mobileOnly: true, isNotify: true, onlyRoles: ['master', 'owner', 'manager', 'head_coach'] },
+  { key: 'notify_agent_handoff', label: '… Customer needs a person', hint: 'Notify when Mia hands a chat to the team, or a handed-over customer is still waiting (owners, managers and head coaches)', mobileOnly: true, isNotify: true, onlyRoles: ['master', 'owner', 'manager', 'head_coach'] },
   // APPROVALS-STUDIO.1 — a customer approval landed in the queue (Mia
   // booking issue, /start funnel review, pause/cancel request). Fans out
   // to owner/manager (+masters); defaults on for approver roles only.
