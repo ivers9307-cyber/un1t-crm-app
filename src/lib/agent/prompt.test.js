@@ -1314,3 +1314,104 @@ describe('when to say nothing', () => {
     expect(CUSTOMER_AGENT_BASE_PROMPT).toContain("Use the customer's first name sparingly")
   })
 })
+
+// MIAHANDOFF.1 — one handoff rule. The hard rules said "if the answer isn't
+// in KNOWLEDGE, hand off", the events section said "a missing event detail is
+// not a reason to hand off", and the list of reasons ended with "You are
+// unsure", with no word on unsure of what. The nightly reviewer counted about
+// 32 handoff problems in 60 days, in both directions.
+describe('one handoff rule (MIAHANDOFF.1)', () => {
+  const SRC = { key: 'un1t_online', label: 'un1t.online' }
+  const VARIANTS = {
+    glofox: renderCustomerAgentBasePrompt(),
+    no_booking: renderCustomerAgentBasePrompt({ key: 'none', label: 'No membership source' }, { bookings: false, bookingUrl: 'https://book.test' }),
+    un1t_read: renderCustomerAgentBasePrompt(SRC, { bookings: false, bookingUrl: 'https://book.test', un1tVariant: 'read' }),
+    un1t_read_dual: renderCustomerAgentBasePrompt(SRC, { bookings: false, bookingUrl: 'https://book.test', un1tVariant: 'read', multiStudio: true, un1tStudioName: 'Hatch Street' }),
+    un1t_full: renderCustomerAgentBasePrompt(SRC, { bookings: false, bookingUrl: 'https://book.test', un1tVariant: 'full', multiStudio: true, un1tStudioName: 'Hatch Street' }),
+  }
+  const START = '## When to hand off to a human'
+  const END = '## How to hand off'
+  const section = (prompt) => prompt.slice(prompt.indexOf(START), prompt.indexOf(END))
+  const each = (check) => { for (const [name, prompt] of Object.entries(VARIANTS)) check(prompt, name) }
+
+  it('every variant has the section once, with its three cases in order', () => {
+    each((prompt, name) => {
+      expect(prompt.split(START), name).toHaveLength(2)
+      const s = section(prompt)
+      const always = s.indexOf('1. ALWAYS hand off')
+      const fact = s.indexOf('2. A FACT YOU DO NOT HAVE')
+      const unsure = s.indexOf('3. WHEN YOU ARE UNSURE')
+      expect(always, name).toBeGreaterThan(0)
+      expect(fact, name).toBeGreaterThan(always)
+      expect(unsure, name).toBeGreaterThan(fact)
+      expect(s, name).toContain('the first one wins')
+    })
+  })
+
+  it('the reasons a person is always needed all sit in the first case', () => {
+    each((prompt, name) => {
+      const s = section(prompt)
+      const first = s.slice(s.indexOf('1. ALWAYS hand off'), s.indexOf('2. A FACT YOU DO NOT HAVE'))
+      expect(first, name).toContain('what someone is ENTITLED to')
+      expect(first, name).toContain('a complaint, mentions an injury or medical issue, a dispute, or anything legal')
+      expect(first, name).toContain('asks to speak to a human, or seems upset')
+      expect(first, name).toMatch(/billing\/payment change|membership, payments, class bookings or account/)
+    })
+  })
+
+  it('a fact she does not have is never guessed; a section that covers the gap is followed; otherwise it is a knowledge_gap handoff', () => {
+    each((prompt, name) => {
+      const s = section(prompt)
+      const fact = s.slice(s.indexOf('2. A FACT YOU DO NOT HAVE'), s.indexOf('3. WHEN YOU ARE UNSURE'))
+      expect(fact, name).toContain('it is not in KNOWLEDGE and none of your tools gives it')
+      expect(fact, name).toContain('Never guess it')
+      expect(fact, name).toContain("for an event: say you do not have it and send the event's link")
+      expect(fact, name).toContain('It is not a handoff.')
+      expect(fact, name).toContain('Otherwise hand off as knowledge_gap.')
+    })
+  })
+
+  it('unsure what they mean is one question; unsure what she may do is a handoff', () => {
+    each((prompt, name) => {
+      const s = section(prompt)
+      const unsure = s.slice(s.indexOf('3. WHEN YOU ARE UNSURE'))
+      expect(unsure, name).toContain('ask one short question. That is a reply, not a handoff.')
+      expect(unsure, name).toContain('Unsure whether you may say or do something, or a tool result looks wrong: hand off.')
+    })
+  })
+
+  it('the two bare lines that pulled against the rest are gone', () => {
+    each((prompt, name) => {
+      expect(prompt, name).not.toContain('- You are unsure.')
+      expect(prompt, name).not.toContain("- The question needs a fact you don't have in KNOWLEDGE.")
+      expect(prompt, name).not.toContain('Hand off when ANY of these are true:')
+    })
+  })
+
+  it('the hard rule points at the section and gives no second rule of its own', () => {
+    each((prompt, name) => {
+      expect(prompt, name).toContain('do NOT guess or invent it: follow "When to hand off to a human" below.')
+      expect(prompt, name).not.toContain('hand off to a human instead')
+    })
+  })
+
+  it('agrees with the events section it points at', () => {
+    expect(EVENT_FACTS_RULE).toContain('say you do not have that detail and send the event\'s link')
+    expect(EVENT_FACTS_RULE).toContain('A missing event detail is not a reason to hand off')
+  })
+
+  it('the category the second case names is one the handoff line accepts', () => {
+    each((prompt, name) => {
+      expect(prompt.slice(prompt.indexOf(END)), name).toContain('- knowledge_gap: the question needs a fact that is not in KNOWLEDGE.')
+    })
+  })
+
+  it('no new line holds a long dash', () => {
+    const NEW_LINE = /^(A handoff puts|1\. ALWAYS|2\. A FACT|3\. WHEN|- Never guess it|- When a section above|- Otherwise hand off|- Unsure )/
+    each((prompt, name) => {
+      const lines = section(prompt).split('\n').filter((l) => NEW_LINE.test(l))
+      expect(lines, name).toHaveLength(9)
+      for (const line of lines) expect(line, name).not.toMatch(/[—–]/)
+    })
+  })
+})
