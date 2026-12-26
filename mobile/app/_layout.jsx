@@ -22,7 +22,7 @@ import { Stack, SplashScreen, useRouter } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import * as Notifications from 'expo-notifications'
 import {
   useFonts,
@@ -48,7 +48,6 @@ import { shouldReloadWidgetsForPush } from '../lib/widget-push-reload'
 import { BiometricLockProvider } from '../lib/biometric-lock'
 import { StudioPinProvider } from '../lib/studio-pin'
 import LocationGate from '../components/LocationGate'
-import { splashHideDelay } from '../lib/splash-gate'
 import RootErrorBoundary from '../components/RootErrorBoundary'
 
 // Keep the splash screen up until auth bootstrap finishes — avoids a
@@ -75,22 +74,14 @@ Notifications.setNotificationHandler({
 // resolution, so the entry redirect (app/index.jsx) lands in the right
 // shell with no flash of the wrong one. Resolution is time-boxed inside
 // IdentityProvider, so this cannot hang either.
-//
-// IOS27.3: ready is not enough, the first real screen must also be up. The
-// entry route draws nothing and only then redirects, so hiding at "ready"
-// uncovered a blank white screen. The wait is bounded (lib/splash-gate.js).
-function SplashGate({ fontsReady, firstScreenUp }) {
+function SplashGate({ fontsReady }) {
   const { session, loading } = useAuth()
   const { resolving } = useIdentity()
-  const delay = splashHideDelay({
-    ready: !loading && fontsReady && !(session && resolving),
-    firstScreenUp,
-  })
   useEffect(() => {
-    if (delay === null) return
-    const t = setTimeout(() => SplashScreen.hideAsync(), delay)
-    return () => clearTimeout(t)
-  }, [delay])
+    if (loading || !fontsReady) return
+    if (session && resolving) return
+    SplashScreen.hideAsync()
+  }, [loading, fontsReady, session, resolving])
   return null
 }
 
@@ -231,16 +222,6 @@ export default function RootLayout() {
   // same settle-guarantee it already had).
   const fontsReady = fontsLoaded || !!fontError
 
-  // IOS27.3: true once a screen other than the blank entry route has appeared.
-  // Until then the Stack does not animate, or that first screen would slide in
-  // over the blank one.
-  const [firstScreenUp, setFirstScreenUp] = useState(false)
-  const screenListeners = useCallback(({ route }) => ({
-    transitionEnd: (e) => {
-      if (route.name !== 'index' && !e.data?.closing) setFirstScreenUp(true)
-    },
-  }), [])
-
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <RootErrorBoundary>
@@ -250,7 +231,7 @@ export default function RootLayout() {
           <StudioPinProvider>
           <BiometricLockProvider>
             <StatusBar style="dark" />
-            <SplashGate fontsReady={fontsReady} firstScreenUp={firstScreenUp} />
+            <SplashGate fontsReady={fontsReady} />
             <NotificationRouter />
             <WidgetReloadOnPush />
             <GeofenceSync />
@@ -261,10 +242,7 @@ export default function RootLayout() {
                 every staff path and push deep link is byte-identical), and
                 (member) carries the ported Graft member tree. Stage C: the
                 resolver (app/index.jsx + IdentityProvider) owns entry. */}
-            <Stack
-              screenOptions={{ headerShown: false, animation: firstScreenUp ? 'default' : 'none' }}
-              screenListeners={screenListeners}
-            >
+            <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="(staff)" options={{ headerShown: false }} />
               <Stack.Screen name="(member)" options={{ headerShown: false }} />
             </Stack>
