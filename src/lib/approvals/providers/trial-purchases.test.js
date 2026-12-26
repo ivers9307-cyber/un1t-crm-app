@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { trialPurchasesProvider, toItem, reviewWhy, splitReviewError, grantMayHaveLanded } from './trial-purchases'
+import { BOUGHT_ONCE_WHY, BOUGHT_ONCE_ADVICE } from '@/lib/trial-purchase-review'
 
 function dbReturning(rows, count = rows.length) {
   const calls = []
@@ -115,3 +116,86 @@ describe('trialPurchasesProvider (PAIDTRIAL.2)', () => {
     expect(toItem(ROW).mayHaveLanded).toBe(false)
   })
 })
+
+// TRIALHAND.1 — the card says what to do. Glofox's "once per person" refusal is
+// put in plain words with the two ways out, and a paid card links to its order
+// so an owner can refund it there.
+describe('trialPurchasesProvider — TRIALHAND.1', () => {
+  const ONCE = { ...ROW, last_error: 'grant_refused: THIS_MEMBERSHIP_CAN_ONLY_BE_PURCHASES_ONCE', grant: { stage: 'purchasing', ok: false, error: 'THIS_MEMBERSHIP_CAN_ONLY_BE_PURCHASES_ONCE' } }
+  const HELP = { ...ROW, id: 'tp-help', status: 'help_requested', payment_status: null, last_error: 'trial_used: membership_plan_trial', grant: null }
+
+  // One fake per table, so the order lookup is seen apart from the purchases read.
+  function dbByTable(tables, failing = []) {
+    const calls = []
+    const db = {
+      from: (table) => {
+        const chain = {}
+        for (const op of ['select', 'eq', 'in', 'or', 'order', 'limit']) chain[op] = (...a) => { calls.push([table, op, ...a]); return chain }
+        chain.then = (res) => res(failing.includes(table)
+          ? { data: null, error: { message: 'boom' } }
+          : { data: tables[table] || [], count: (tables[table] || []).length, error: null })
+        return chain
+      },
+    }
+    return { db, calls }
+  }
+
+  it('the once-per-person refusal is said in plain words, without Glofox\'s code, and comes with advice', () => {
+    expect(reviewWhy(ONCE)).toBe(BOUGHT_ONCE_WHY)
+    expect(toItem(ONCE)).toMatchObject({ kind: 'grant', why: BOUGHT_ONCE_WHY, boughtOnce: true, advice: BOUGHT_ONCE_ADVICE })
+    expect(JSON.stringify(toItem(ONCE))).not.toContain('PURCHASES_ONCE')
+  })
+
+  it('any other stop, and a help request, carries no advice', () => {
+    expect(toItem(ROW)).toMatchObject({ why: 'Glofox refused the plan purchase. (NO_CREDITS)', boughtOnce: false, advice: null })
+    expect(toItem(HELP)).toMatchObject({ kind: 'help', boughtOnce: false, advice: null })
+  })
+
+  it('a paid card names its order, read at the active studio for the listed purchases only', async () => {
+    const { db, calls } = dbByTable({ trial_purchases: [ONCE, HELP], orders: [{ id: 'ord-1', source_id: 'tp1' }] })
+    const res = await trialPurchasesProvider.fetchPending(db, { activeLocation: { id: 'loc1' } })
+    expect(res.items.find((i) => i.id === 'tp1').orderId).toBe('ord-1')
+    expect(res.items.find((i) => i.id === 'tp-help').orderId).toBeNull()
+    const orderCalls = calls.filter((c) => c[0] === 'orders')
+    expect(orderCalls).toContainEqual(['orders', 'select', 'id, source_id, refunded_amount_cents'])
+    expect(orderCalls).toContainEqual(['orders', 'eq', 'location_id', 'loc1'])
+    expect(orderCalls).toContainEqual(['orders', 'eq', 'source_type', 'trial_purchase'])
+    // Only the paid cards: nobody paid for a help request, so it has no order.
+    expect(orderCalls).toContainEqual(['orders', 'in', 'source_id', ['tp1']])
+  })
+
+  it('a paid card says which class the buyer picked (nothing books it while the card waits); a help card and a row with no class say none', () => {
+    const picked = { ...ONCE, class_name: 'HIIT', class_starts_at: '2026-12-27T09:00:00+00:00' }
+    expect(toItem(picked).pickedClass).toEqual({ name: 'HIIT', startsAt: '2026-12-27T09:00:00+00:00' })
+    expect(toItem(ONCE).pickedClass).toBeNull()
+    expect(toItem({ ...ONCE, class_name: 'HIIT', class_starts_at: null }).pickedClass).toBeNull()
+    expect(toItem({ ...HELP, class_name: 'HIIT', class_starts_at: '2026-12-27T09:00:00+00:00' }).pickedClass).toBeNull()
+  })
+
+  it('a paid card says what its order shows as refunded, so the person can close it', async () => {
+    const SECOND = { ...ROW, id: 'tp2' }
+    const { db, calls } = dbByTable({
+      trial_purchases: [ONCE, SECOND],
+      orders: [{ id: 'ord-1', source_id: 'tp1', refunded_amount_cents: 3900 }, { id: 'ord-2', source_id: 'tp2', refunded_amount_cents: null }],
+    })
+    const res = await trialPurchasesProvider.fetchPending(db, { activeLocation: { id: 'loc1' } })
+    expect(res.items.find((i) => i.id === 'tp1')).toMatchObject({ orderId: 'ord-1', orderRefundedCents: 3900 })
+    expect(res.items.find((i) => i.id === 'tp2')).toMatchObject({ orderId: 'ord-2', orderRefundedCents: null })
+    expect(calls).toContainEqual(['orders', 'select', 'id, source_id, refunded_amount_cents'])
+    expect(calls.find((c) => c[0] === 'trial_purchases' && c[1] === 'select')[2]).toContain('class_name, class_starts_at')
+  })
+
+  it('only help requests listed: the orders are never asked', async () => {
+    const { db, calls } = dbByTable({ trial_purchases: [HELP] })
+    await trialPurchasesProvider.fetchPending(db, { activeLocation: { id: 'loc1' } })
+    expect(calls.some((c) => c[0] === 'orders')).toBe(false)
+  })
+
+  it('orders that cannot be read never hide the cards: they are listed without the link', async () => {
+    const { db } = dbByTable({ trial_purchases: [ONCE] }, ['orders'])
+    const res = await trialPurchasesProvider.fetchPending(db, { activeLocation: { id: 'loc1' } })
+    expect(res.count).toBe(1)
+    expect(res.items[0]).toMatchObject({ id: 'tp1', orderId: null, orderRefundedCents: null, boughtOnce: true })
+  })
+})
+

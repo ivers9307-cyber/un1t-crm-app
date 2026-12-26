@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { clientTrialBlock, trialStudioView } from './trial-studio-view'
+import { PAID_TRIAL_REVIEW_BODY, PAID_TRIAL_REFUNDED_BODY } from './paid-trial'
 
 const block = { eyebrow: 'e', heading: 'h', cta_label: 'Go', membership_id: 'm1', plan_code: 'p1', un1t_product_id: 'u1', tag: 't', studio_label: '' }
 describe('clientTrialBlock', () => {
@@ -9,6 +10,13 @@ describe('clientTrialBlock', () => {
     for (const k of ['membership_id', 'plan_code', 'un1t_product_id', 'tag', 'studio_label']) expect(out).not.toHaveProperty(k)
     expect(typeof out.trial_used_text).toBe('string')
     expect(typeof out.help_cta_label).toBe('string')
+  })
+  it('TRIALHAND.1: hands the card the finishing-by-hand and refunded words, the block\'s own or the defaults', () => {
+    expect(clientTrialBlock(block).review_body).toBe(PAID_TRIAL_REVIEW_BODY)
+    expect(clientTrialBlock(block).refunded_body).toBe(PAID_TRIAL_REFUNDED_BODY)
+    const own = clientTrialBlock({ ...block, review_body: 'We will ring you today.', refunded_body: ' Refunded. ' })
+    expect(own.review_body).toBe('We will ring you today.')
+    expect(own.refunded_body).toBe('Refunded.')
   })
 })
 describe('trialStudioView', () => {

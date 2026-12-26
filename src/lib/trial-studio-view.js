@@ -28,6 +28,9 @@ export function clientTrialBlock(block) {
   out.help_cta_label = copy.helpCtaLabel
   out.help_sent_text = copy.helpSentText
   out.pending_body = copy.pendingBody
+  // TRIALHAND.1 — paid but a person has to finish it; and closed as refunded.
+  out.review_body = copy.reviewBody
+  out.refunded_body = copy.refundedBody
   return out
 }
 

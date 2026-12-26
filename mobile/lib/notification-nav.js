@@ -150,6 +150,12 @@ export function routeForNotification(data) {
     case 'sale_new':
       return data.contact_id ? `/contacts/${data.contact_id}` : '/contacts'
 
+    // TRIALHAND.1 — a paid trial is waiting on a person
+    // (src/lib/trial-needs-hand-push.js). The Paid trials tab is web only, so
+    // the tap opens the buyer's contact: who it is, and a number to ring.
+    case 'trial_needs_hand':
+      return data.contact_id ? `/contacts/${data.contact_id}` : '/contacts'
+
     // MCPAGENT.4 — a studio agent's brief is ready
     // (src/lib/studio-agents/brief-push.js). The brief may belong to a studio
     // that is not the phone's active one, so its studio rides along and the

@@ -30,10 +30,11 @@ beforeEach(() => { fetchMock = vi.fn(); globalThis.fetch = fetchMock })
 afterEach(cleanup)
 
 describe('customer cards', () => {
-  it('trial grant card shows the quiet button, Mark granted in Glofox, then the main one, Retry grant', () => {
+  it('trial grant card shows the quiet buttons, Mark granted in Glofox, then the main one, Retry grant', () => {
     render(<TrialPurchaseReviewCard item={grant} />)
     const labels = screen.getAllByRole('button').map((b) => b.textContent.trim())
-    expect(labels).toEqual(['Mark granted, no confirmation email', 'Mark granted in Glofox', 'Retry grant'])
+    // TRIALHAND.1 — Mark refunded joins the quiet buttons on every paid card.
+    expect(labels).toEqual(['Mark refunded', 'Mark granted, no confirmation email', 'Mark granted in Glofox', 'Retry grant'])
   })
 
   it('Mark granted, no email posts { action:"resolve", notify:false } and shows "Marked granted. No confirmation email was sent and the welcome sequence will not start."', async () => {

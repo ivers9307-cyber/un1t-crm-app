@@ -123,6 +123,19 @@
 //                       the checkout purchase sweep. Seeded by mig 836,
 //                       applied RIGHT AFTER the deploy.
 //
+// TRIALHAND.1 adds one more on the same cron:
+//
+//   'trial-needs-hand-push' — sweepTrialNeedsHandPushes
+//                       (src/lib/trial-needs-hand-push.js), the "a paid trial
+//                       is waiting on a person" push to a studio's owners and
+//                       managers. Stamped only when the sweep returned ok: a
+//                       tick with nothing to send, or one held for staff push
+//                       hours, is clean; a read that failed (the purchases,
+//                       the record of earlier sends, the studios) is not,
+//                       and nothing is sent on that tick. A push that reached
+//                       no device is a count, not a fault. Seeded by mig 931,
+//                       applied RIGHT AFTER the deploy.
+//
 // THE RULE. Stamp only when the arm RETURNED an outcome object (a throw, or a
 // resolved non-object, has not shown it ran) and that outcome carries no
 // fault in the arm's own machinery. A run with nothing to send is healthy (a

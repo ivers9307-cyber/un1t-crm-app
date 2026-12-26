@@ -31,6 +31,7 @@ const STAFF_TYPES = [
   'shift_offer', 'shift_offer_taken', // REPLACE.1b — ride category 'swap'
   'shelly_alert', // SHELLYALERTS.3 — rides category 'shelly_alert'
   'brief_ready', // MCPAGENT.4 — rides category 'brief_ready'
+  'trial_needs_hand', // TRIALHAND.1 — rides category 'agent_handoff'
 ]
 
 const CUSTOMER_TYPES = [
@@ -67,6 +68,8 @@ describe('staff push channels (shared/push-channels)', () => {
     // MCPAGENT.4 — a brief is an FYI: the default chime, no channel of its own.
     expect(androidChannelId({ category: 'brief_ready', type: 'brief_ready' })).toBe('updates')
     expect(NOTIFICATION_CATEGORIES).toContain('brief_ready')
+    // TRIALHAND.1 — a paid buyer waiting on a person is a handoff: heads-up.
+    expect(androidChannelId({ category: 'agent_handoff', type: 'trial_needs_hand' })).toBe('messages')
     expect(androidChannelId({ category: 'swap' })).toBe('approvals')
     expect(androidChannelId({ category: 'time_off' })).toBe('approvals')
     expect(androidChannelId({ category: 'expense_submitted' })).toBe('approvals')

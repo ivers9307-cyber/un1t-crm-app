@@ -21,6 +21,15 @@ const DEFAULT_SCROLL_CUE_LABEL = 'Learn more about the studio'
 // pending_body; this is its default (PAID_TRIAL_DEFAULT uses it too).
 export const PAID_TRIAL_PENDING_BODY = "Thanks, your payment is being confirmed. un1t.online will email your receipt and we'll have your trial on your account shortly."
 
+// TRIALHAND.1 — what a buyer reads when the money is in but the plan could not
+// be put on the account and a person has to finish it (the block's
+// review_body), and when that purchase was closed as refunded (refunded_body).
+// Never "under a minute" or "your confirmation email": neither is true here,
+// and the class they picked is not booked. These are the defaults
+// (PAID_TRIAL_DEFAULT uses them too).
+export const PAID_TRIAL_REVIEW_BODY = 'Thanks, your payment is in. We could not add the trial to your account automatically, so one of the team will finish it by hand and be in touch shortly. No class is booked until then.'
+export const PAID_TRIAL_REFUNDED_BODY = 'This payment was refunded, so the trial was not added to your account. If that is not what you expected, get in touch and the team will help.'
+
 const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null)
 
 // Final-review F2 — the explanation email a Hatch Street (un1t.online) buyer
@@ -52,6 +61,8 @@ export function paidTrialCopyFromBlock(b) {
     helpSentText: str(block.help_sent_text) || DEFAULT_HELP_SENT_TEXT,
     pendingBody: str(block.pending_body) || PAID_TRIAL_PENDING_BODY,
     scrollCueLabel: str(block.scroll_cue_label) || DEFAULT_SCROLL_CUE_LABEL,
+    reviewBody: str(block.review_body) || PAID_TRIAL_REVIEW_BODY,
+    refundedBody: str(block.refunded_body) || PAID_TRIAL_REFUNDED_BODY,
   }
 }
 
@@ -90,7 +101,8 @@ export function paidTrialAccountEmailCopy(blockOrBlocks) {
  *   membershipId: string|null, planCode: string|null, un1tProductId: string|null,
  *   tag: string, leadSource: string, eventSourceUrl: string,
  *   studioLabel: string, trialUsedText: string, activeMemberText: string,
- *   helpCtaLabel: string, helpSentText: string, pendingBody: string, scrollCueLabel: string, block: object }}
+ *   helpCtaLabel: string, helpSentText: string, pendingBody: string, scrollCueLabel: string,
+ *   reviewBody: string, refundedBody: string, block: object }}
  */
 export function paidTrialConfigFromBlocks(blocks, landingPath, { product = null } = {}) {
   const path = resolveLandingPath(landingPath)
@@ -165,14 +177,18 @@ export function trialTicks(block) {
  * 'expired' is a checkout that lapsed; 'help' is a buyer the team has been
  * asked to look at (or already has). An un1t.online row awaiting payment is
  * simply 'pending': its payment_status is not the buyer's to read.
+ * TRIALHAND.1 — 'review' is money in and the grant stopped for a person
+ * (needs_review): the screen says someone will finish it, never "under a
+ * minute". 'refunded' is such a purchase closed by staff after a refund.
  */
 export function trialPurchasePublicState(row) {
   if (!row) return 'notfound'
   if (row.status === 'granted') return 'granted'
+  if (row.status === 'refunded') return 'refunded'
   if (row.status === 'expired') return 'expired'
   if (row.status === 'help_requested' || row.status === 'handled') return 'help'
   if (row.payment_provider === 'un1t_online' && row.status === 'awaiting_payment') return 'pending'
   if (row.status === 'payment_failed' || row.payment_status === 'failed' || row.payment_status === 'expired') return 'failed'
-  if (row.payment_status === 'paid') return 'paid'
+  if (row.payment_status === 'paid') return row.status === 'needs_review' ? 'review' : 'paid'
   return 'pending'
 }

@@ -75,9 +75,15 @@ function seed(over = {}) {
         { id: id(801), location_id: LOC, starts_at: at(-2), cancelled_at: at(-3) },
         { id: id(802), location_id: LOC, starts_at: at(-9), cancelled_at: null },
       ],
+      // status is never null on the real table (mig 762: NOT NULL).
       trial_purchases: [
-        { id: id(900), location_id: LOC, paid_at: at(-3) },
-        { id: id(901), location_id: LOC, paid_at: null },
+        { id: id(900), location_id: LOC, status: 'granted', paid_at: at(-3) },
+        { id: id(901), location_id: LOC, status: 'awaiting_payment', paid_at: null },
+        // TRIALHAND.1 — paid this week, then closed by a person as refunded:
+        // the money went back, so it is not a trial bought (its paid_at stays).
+        { id: id(902), location_id: LOC, status: 'refunded', paid_at: at(-2) },
+        // Paid and still waiting on a person: bought, until someone says otherwise.
+        { id: id(903), location_id: LOC, status: 'needs_review', paid_at: at(-10) },
       ],
       contact_studios: [
         { contact_id: id(101), location_id: LOC, first_seen_at: at(-2) },
@@ -134,7 +140,7 @@ describe('loadBusinessMetrics', () => {
     expect(out.activity).toEqual({
       class_visits: { this_week: 2, last_week: 1 },
       classes_run: { this_week: 1, last_week: 1 },
-      trials_bought: { this_week: 1, last_week: 0 },
+      trials_bought: { this_week: 1, last_week: 1 },
       new_contacts: { this_week: 1, last_week: 1 },
     })
   })

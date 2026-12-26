@@ -11,11 +11,15 @@
 import { logWarn } from '@/lib/log'
 import { glofoxCorpPromoPlanNames } from '@/lib/corp-promo-glofox-plans'
 import { MEMBERSHIP_ACTIVE_STATUSES } from '@/lib/un1t-online-map'
+import { isBoughtOnceRefusal } from '@/lib/trial-purchase-review'
 
 const TRIAL_STATUSES = new Set(['trial', 'no_sale_trial'])
 const TRIAL_PLAN = /trial/i
 // A paid Stillorgan trial the processor has not granted yet (or stopped on).
 const PAID_PENDING_STATUSES = Object.freeze(['queued', 'processing', 'needs_review'])
+// TRIALHAND.1 — how many of one person's refunded purchases at one studio are
+// looked at. One is the norm; the bound keeps the read small.
+const REFUNDED_SCAN = 20
 
 // One existence read. Resolves { ok: true, found } or { ok: false, reason }.
 // `build` receives the table's query builder (already select()ed and scoped by
@@ -36,10 +40,29 @@ async function exists(db, table, { locationId, contactId, columns = 'id', build 
   }
 }
 
+// TRIALHAND.1 — this contact's paid trials at this studio that a person closed
+// as refunded, with why each one stopped. { ok: true, rows } or { ok: false }.
+async function refundedPurchases(db, { locationId, contactId }) {
+  try {
+    const { data, error } = await db.from('trial_purchases').select('id, last_error, "grant"')
+      .eq('location_id', locationId).eq('contact_id', contactId).eq('status', 'refunded')
+      .limit(REFUNDED_SCAN)
+    if (error) {
+      logWarn('trial-eligibility', 'trial_purchases read failed', { table: 'trial_purchases', locationId, contactId })
+      return { ok: false, reason: 'trial_purchases_unreadable' }
+    }
+    return { ok: true, rows: Array.isArray(data) ? data : [] }
+  } catch {
+    logWarn('trial-eligibility', 'trial_purchases read threw', { table: 'trial_purchases', locationId, contactId })
+    return { ok: false, reason: 'trial_purchases_unreadable' }
+  }
+}
+
 // Has this contact already had a trial at this Stillorgan location? Signals,
 // in order: the contact's own columns (no read), a live Glofox trial claim, an
 // account created with the trial attached, a granted paid trial, a paid trial
-// not granted yet (queued, processing or needs_review).
+// not granted yet (queued, processing or needs_review), and a paid trial that
+// Glofox refused as "once per person" and a person then refunded.
 export async function stillorganTrialHistory(db, { locationId, contact }) {
   const reasons = []
   const status = contact?.glofox_membership_status
@@ -102,6 +125,16 @@ export async function stillorganTrialHistory(db, { locationId, contact }) {
   })
   if (!pending.ok) return pending
   if (pending.found) reasons.push('paid_trial_pending')
+
+  // TRIALHAND.1 — a purchase closed as refunded leaves both reads above. When
+  // Glofox refused it as "once per person", what Glofox said still stands:
+  // this person has had the plan before (in a way no read above can see), and
+  // another purchase would be refused again after their money is taken. Judged
+  // by the one rule the Approvals card uses, never a pattern of its own. A
+  // refund for any other reason shuts no door.
+  const refunded = await refundedPurchases(db, { locationId, contactId })
+  if (!refunded.ok) return refunded
+  if (refunded.rows.some((row) => isBoughtOnceRefusal(row))) reasons.push('glofox_bought_once')
 
   return { ok: true, hadTrial: reasons.length > 0, reasons }
 }

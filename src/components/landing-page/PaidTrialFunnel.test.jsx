@@ -413,6 +413,106 @@ describe('TRIALSTUDIO.10 / CLASSFIRST.1 — PaidTrialFunnel', () => {
   })
 })
 
+// TRIALHAND.1 — the money is in but the plan could not be put on the account
+// (Glofox refused it, say): the screen says a person will finish it, promises
+// no class and no "under a minute", and keeps listening for the grant. A
+// purchase closed as refunded says that instead.
+describe('TRIALHAND.1 — paid, and a person has to finish it', () => {
+  const PAY = { status: 200, body: { success: true, data: { purchaseId: PURCHASE_ID, checkout: { provider: 'revolut', token: 'tok' }, amount_cents: 3900, currency: 'EUR', product_name: 'The 14 Day Reset' } } }
+  const REVIEW_DEFAULT = 'Thanks, your payment is in. We could not add the trial to your account automatically, so one of the team will finish it by hand and be in touch shortly. No class is booked until then.'
+  const withWords = (words) => ({ ...STILLORGAN, block: { ...STILLORGAN.block, ...words } })
+
+  it('a return to a purchase that needs a person says so in the page\'s own words, names no class, and still counts the sale once', async () => {
+    vi.useFakeTimers()
+    const fbq = vi.fn()
+    vi.stubGlobal('fbq', fbq)
+    pollState = 'review'
+    pollClass = { name: 'RALLY', day_label: 'Wed, 7 Jan', time: '18:00' }
+    render(<PaidTrialFunnel studios={[withWords({ review_body: 'One of us will ring you today.' })]} initialStudio="stillorgan" resumePurchaseId={PURCHASE_ID} />)
+    await advance(300)
+    expect(screen.getByText('Payment received')).toBeTruthy()
+    expect(screen.getByText('One of us will ring you today.')).toBeTruthy()
+    expect(screen.queryByText(/under a minute/)).toBeNull()
+    expect(screen.queryByText(/confirmation email/)).toBeNull()
+    expect(screen.queryByText(/Your first class/)).toBeNull()
+    await advance(9000)
+    expect(fbq).toHaveBeenCalledTimes(1)
+    expect(fbq).toHaveBeenCalledWith('track', 'Purchase', expect.objectContaining({ value: 39 }), { eventID: `trialpurchase-${PURCHASE_ID}` })
+  })
+
+  it('a block with no words of its own for it is served the default', async () => {
+    vi.useFakeTimers()
+    pollState = 'review'
+    render(<PaidTrialFunnel studios={[STILLORGAN]} initialStudio="stillorgan" resumePurchaseId={PURCHASE_ID} />)
+    await advance(300)
+    expect(screen.getByText(REVIEW_DEFAULT)).toBeTruthy()
+  })
+
+  it('it keeps listening: when the team gets the plan on, the screen says "You\'re in" and names the class', async () => {
+    vi.useFakeTimers()
+    pollState = 'review'
+    pollClass = { name: 'RALLY', day_label: 'Wed, 7 Jan', time: '18:00' }
+    render(<PaidTrialFunnel studios={[STILLORGAN]} initialStudio="stillorgan" resumePurchaseId={PURCHASE_ID} />)
+    await advance(300)
+    await advance(6000)
+    expect(pollCalls().length).toBe(3)
+    expect(screen.getByText(REVIEW_DEFAULT)).toBeTruthy()
+    pollState = 'granted'
+    await advance(3000)
+    expect(screen.getByText("You're in")).toBeTruthy()
+    expect(screen.getByText('Your first class: RALLY, Wed, 7 Jan at 18:00. We will confirm it shortly.')).toBeTruthy()
+    expect(screen.queryByText(REVIEW_DEFAULT)).toBeNull()
+  })
+
+  it('after paying on the page, "setting it up now" gives way to the truth as soon as the plan is refused', async () => {
+    answers['/api/public/trial-purchases'] = [PAY]
+    render(<PaidTrialFunnel studios={[STILLORGAN]} initialStudio="stillorgan" />)
+    await pickClass(0)
+    fillDetails()
+    fireEvent.click(submitButton())
+    await screen.findByTestId('checkout')
+    vi.useFakeTimers()
+    act(() => { checkout.props.onPaid() })
+    expect(screen.getByText(/We are setting the trial up on your account now/)).toBeTruthy()
+    expect(screen.getByText(/Your first class: S&C/)).toBeTruthy()
+    pollState = 'review'
+    await advance(3000)
+    expect(screen.getByText('Payment received')).toBeTruthy()
+    expect(screen.getByText(REVIEW_DEFAULT)).toBeTruthy()
+    expect(screen.queryByText(/setting the trial up/)).toBeNull()
+    expect(screen.queryByText(/Your first class/)).toBeNull()
+    // Still listening for the grant.
+    await advance(3000)
+    expect(pollCalls().length).toBe(2)
+  })
+
+  it('a purchase closed as refunded says so, counts no sale and stops asking', async () => {
+    vi.useFakeTimers()
+    const fbq = vi.fn()
+    vi.stubGlobal('fbq', fbq)
+    pollState = 'refunded'
+    render(<PaidTrialFunnel studios={[withWords({ refunded_body: 'We refunded this one.' })]} initialStudio="stillorgan" resumePurchaseId={PURCHASE_ID} />)
+    await advance(300)
+    expect(screen.getByRole('status').textContent).toBe('We refunded this one.')
+    expect(screen.queryByText('Payment received')).toBeNull()
+    await advance(9000)
+    expect(pollCalls()).toHaveLength(1)
+    expect(fbq).not.toHaveBeenCalled()
+  })
+
+  it('a refund that lands while the "finish it by hand" screen is open replaces it', async () => {
+    vi.useFakeTimers()
+    pollState = 'review'
+    render(<PaidTrialFunnel studios={[STILLORGAN]} initialStudio="stillorgan" resumePurchaseId={PURCHASE_ID} />)
+    await advance(300)
+    expect(screen.getByText(REVIEW_DEFAULT)).toBeTruthy()
+    pollState = 'refunded'
+    await advance(3000)
+    expect(screen.getByRole('status').textContent).toBe('This payment was refunded, so the trial was not added to your account. If that is not what you expected, get in touch and the team will help.')
+    expect(screen.queryByText(REVIEW_DEFAULT)).toBeNull()
+  })
+})
+
 describe('CLASSFIRST.1 — the class step', () => {
   it('an empty timetable offers to continue without a class; the POST then carries no event_id and the done screen no class line', async () => {
     classList = { success: true, data: { classes: [], campaign: { configured: true, timetable_unavailable: false } } }

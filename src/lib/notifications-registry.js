@@ -193,11 +193,14 @@ export const NOTIFICATION_REGISTRY = Object.freeze([
   {
     // HANDOFFALERT.1 — its own category: it rode 'whatsapp' / 'instagram', so a
     // role with chat pings off never heard that a customer needed a person.
+    // TRIALHAND.1 — a paid trial that could not be put on the buyer's account
+    // rides it too (src/lib/trial-needs-hand-push.js): once per purchase, to
+    // owners and managers, inside staff push hours.
     category: 'agent_handoff',
     label: 'Customer needs a person',
-    description: 'The AI agent (Mia) handed a WhatsApp or Instagram chat to the team, could not answer, or a handed-over customer has waited past the handoff SLA with no reply. Separate from the inbound message pings, so switching those off does not silence it.',
-    trigger: { kind: 'event', source: 'Agent orchestrator (auto-reply.js) + handoff SLA sweep (agent-followups cron)' },
-    recipients: { kind: 'roles_at_location', detail: 'owner / manager / head coach at the conversation location (masters always included)' },
+    description: 'The AI agent (Mia) handed a WhatsApp or Instagram chat to the team, could not answer, or a handed-over customer has waited past the handoff SLA with no reply. Also sent once when someone paid for a trial and it could not be put on their account, so a person has to finish it or refund it (Approvals, Paid trials). Separate from the inbound message pings, so switching those off does not silence it.',
+    trigger: { kind: 'event', source: 'Agent orchestrator (auto-reply.js) + handoff SLA sweep (agent-followups cron) + paid trial sweep (process-trial-purchases cron)' },
+    recipients: { kind: 'roles_at_location', detail: 'owner / manager / head coach at the conversation location (masters always included); a paid trial that needs a person goes to owner / manager at its studio' },
     configurable: { leadTimes: false, roles: false },
     fallbackEmail: false,
   },
