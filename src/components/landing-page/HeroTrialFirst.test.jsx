@@ -20,6 +20,12 @@ describe('HeroBlock trial-first (TRIALFIRST.1)', () => {
     expect(html).not.toContain('lp-cue')
     expect(html).not.toContain('class="lp-btn')
   })
+  it('HEROFIT.1: on a phone the copy and the card share one column that cannot grow past the screen', async () => {
+    const html = await settledMarkup(<HeroBlock block={hero} trial={trial} />)
+    // A grid with no column template sizes its one column to the widest child
+    // (the day picker's scrolling row); grid-cols-1 holds it to the screen.
+    expect(html).toMatch(/class="[^"]*\bgrid grid-cols-1 md:grid-cols-\[1\.05fr_1fr\][^"]*"/)
+  })
   it('without trial the classic hero is unchanged (marquee, cue, button)', async () => {
     const html = await settledMarkup(<HeroBlock block={hero} ctaHref="#waitlist" ctaLabel="Join" />)
     expect(html).toContain('lp-marquee-track')

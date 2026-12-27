@@ -238,7 +238,12 @@ function HeroTrialFirst({ block, onEdit, locationId, pageId, wordmark, trial }) 
       <HeroEditTools block={block} onEdit={onEdit} locationId={locationId} pageId={pageId} />
 
       <div className="relative z-10 flex-1 flex items-center px-6 pt-28 pb-16 md:pt-32">
-        <div className="w-full max-w-6xl mx-auto grid md:grid-cols-[1.05fr_1fr] gap-10 items-center">
+        {/* HEROFIT.1: `grid-cols-1` is not decoration. Without it the phone
+            layout has one automatic column, which grows to its widest child:
+            the class picker's row of day buttons (meant to scroll sideways)
+            stretched the whole hero to 512px on a 375px screen and cut the
+            headline and the card off on the right. */}
+        <div className="w-full max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-[1.05fr_1fr] gap-10 items-center">
           <div className="lp-hero-stagger">
             {(block.eyebrow || onEdit) && (
               <p className="text-[11px] md:text-xs uppercase tracking-[0.45em] text-white/60 mb-6 font-semibold">
