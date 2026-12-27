@@ -11,6 +11,10 @@
 // as an unknown path always was. Without `page`, `location_path` names a STUDIO
 // PAGE by its slug (the /start funnel's own events): its primary studio and
 // page id are the row's.
+//
+// STEPPEOPLE.1 — a step posted from a server network (Meta's own, or Amazon's
+// servers in Oregon: an ad's page being checked in a real browser) is not a
+// person's, so it is not stored. See fromServerNetwork below.
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase'
@@ -18,7 +22,8 @@ import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit
 import { parseFunnelEvent } from '@/lib/funnel-events'
 import { resolvePublicPageRequest } from '@/lib/landing-pages'
 import { resolveLandingPath } from '@/lib/public-landing'
-import { logWarn } from '@/lib/log'
+import { serverNetworkOf } from '@/lib/server-networks'
+import { logInfo, logWarn } from '@/lib/log'
 
 export const runtime = 'nodejs'
 
@@ -43,6 +48,7 @@ export async function POST(request) {
     if (!limit.allowed) return rateLimitResponse(limit, 'Too many events.')
     const event = parseFunnelEvent(body)
     if (!event || !r.ok) return ignored()
+    if (fromServerNetwork(request, ip, event)) return ignored()
     return insertEvent(db, { locationId: r.locationId, pageId: r.pageId }, event)
   }
 
@@ -65,7 +71,27 @@ export async function POST(request) {
   // miss or a failed read is ignored (the resolver logs the failure).
   const r = await resolvePublicPageRequest(db, { hostname: request.headers.get('host'), legacyPath: publicPath, requireEnabled: false })
   if (!r.ok) return ignored()
+  if (fromServerNetwork(request, ip, event)) return ignored()
   return insertEvent(db, { locationId: r.locationId, pageId: r.pageId }, event)
+}
+
+// STEPPEOPLE.1: did this step come from a server network, not from a person?
+// Asked last, of a step that is about to be stored, so the caller has spent
+// its budget like anyone and each line below is exactly one row left out. The
+// line copies the network, the funnel and step as posted and what the browser
+// called itself (the one thing the 27 Dec 2026 loads could not be asked): never
+// the address, the tab's id or an ad field. Every funnel that posts here is
+// screened, not only the trial card's.
+function fromServerNetwork(request, ip, event) {
+  const network = serverNetworkOf(ip)
+  if (!network) return false
+  logInfo('funnel-event', 'step from a server network not stored', {
+    network,
+    funnel: event.funnel,
+    step: event.step,
+    browser: request.headers.get('user-agent')?.slice(0, 200) || null,
+  })
+  return true
 }
 
 // Best-effort: a failed insert is logged (the code only) and still answers success.
