@@ -89,7 +89,7 @@ describe('sendFlowSubmissionReply', () => {
     expect(r.sent).toBe(true)
     expect(sendAgentThreadMessage).toHaveBeenCalledTimes(1)
     expect(sendAgentThreadMessage).toHaveBeenCalledWith(expect.anything(), { channel: 'whatsapp', conversationId: 'conv1', text: DEFAULT_FLOW_BOOKING_ACK_TEXT })
-    expect(DEFAULT_FLOW_BOOKING_ACK_TEXT).toBe("Got it, we're booking your spot now. You'll get a confirmation shortly.")
+    expect(DEFAULT_FLOW_BOOKING_ACK_TEXT).toBe("Got it, we're checking that class for you now. We'll let you know shortly.")
   })
 
   // FLOWACK.1 review — a re-submit of a class already asked for (23505) gets no
@@ -97,7 +97,7 @@ describe('sendFlowSubmissionReply', () => {
   it('duplicate, still in the queue: the duplicate line (default), never the ack', async () => {
     await sendFlowSubmissionReply(makeDb(), { conversationId: 'conv1', locationId: 'loc1', completion: { handled: true, kind: 'class', duplicate: true, existingStatus: 'queued' } })
     expect(sendAgentThreadMessage.mock.calls[0][1].text).toBe(DEFAULT_FLOW_BOOKING_DUPLICATE_TEXT)
-    expect(DEFAULT_FLOW_BOOKING_DUPLICATE_TEXT).toBe("You've already asked for that class. You'll get a confirmation shortly.")
+    expect(DEFAULT_FLOW_BOOKING_DUPLICATE_TEXT).toBe("You've already asked for that class. We're checking it now and we'll let you know shortly.")
   })
 
   it('duplicate, unknown status: the duplicate line; the operator\'s flow_booking_duplicate_text wins', async () => {

@@ -170,7 +170,7 @@ describe('GET /api/cron/process-class-bookings — stuck rows past the cap get a
 // FLOWACK.1 review — the sweeper never claims a row in its first moments: the
 // WhatsApp Flow webhook acknowledges the customer and only THEN wakes the
 // processor (QStash), so a sweep that claimed a just-queued row could deliver
-// a fast outcome ("the team is confirming") ahead of "we're booking your spot".
+// a fast outcome ("the team is confirming") ahead of "we're checking that class".
 describe('GET /api/cron/process-class-bookings — a just-queued row is left to its push', () => {
   it('reads only queued rows older than the grace', async () => {
     const before = Date.now()
