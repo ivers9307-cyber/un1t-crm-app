@@ -1,9 +1,7 @@
 // Mirrors the intent-based un1t-* token names in
 // /tailwind.config.js (web, renamed in UI-FOUND.1) so a component
 // referencing bg-un1t-surface renders the same on both platforms.
-// Hex values are unchanged; the names are no longer inverted
-// (previously 'un1t-black' held #FFFFFF — a class that lied about
-// its colour). MOB-UI.1.
+// MOB-UI.1.
 
 /** @type {import('tailwindcss').Config} */
 module.exports = {
@@ -12,13 +10,33 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        'un1t-bg': '#FFFFFF',       // was 'un1t-black'  — page background
-        'un1t-surface': '#F7F8FA',  // was 'un1t-dark'   — cards / raised
-        'un1t-border': '#E2E5E9',   // was 'un1t-gray'   — hairlines
-        'un1t-muted': '#94A3B8',    // was 'un1t-mid'    — secondary text
-        'un1t-subtle': '#64748B',   // was 'un1t-light'  — tertiary text
-        'un1t-text': '#111827',     // was 'un1t-white'  — primary text
-        'un1t-accent': '#1E293B',
+        // APPLOOK.1: the web's green look (globals.css, [data-look='green']).
+        // lib/colors.js is the twin; colors.test.js holds all three together.
+        'un1t-bg': '#FFFFFF',
+        'un1t-surface': '#F3F6F4',
+        'un1t-border': '#DDE4E1',
+        'un1t-muted': '#55625E',
+        'un1t-subtle': '#55625E',
+        'un1t-text': '#17221F',
+        'un1t-accent': '#0F7A5F',
+        'un1t-accent-hover': '#0B6650',
+        'un1t-menu': '#0F3D35',
+        'un1t-selected': '#E9F5EF',
+        'un1t-control': '#EEF2F0',
+        'un1t-control-hover': '#DFE6E3',
+        'un1t-danger': '#AD2417',
+        'un1t-danger-hover': '#8A1C11',
+        'un1t-disabled-text': '#6B7773',
+        'un1t-menu-text': '#BCD6CD',
+        'un1t-menu-raised': '#2B574E',
+        // Label tones: background, then the words on it. A label always has words.
+        tone: {
+          mint: { DEFAULT: '#D3ECE3', ink: '#0C4437' },
+          apricot: { DEFAULT: '#FDE3C8', ink: '#6B3606' },
+          plum: { DEFAULT: '#E6DCF5', ink: '#43256F' },
+          rose: { DEFAULT: '#FBDCD7', ink: '#8A1C11' },
+          neutral: { DEFAULT: '#EEF2F0', ink: '#3D4A46' },
+        },
         // ── PHASE2 (one-app merge) member tokens — the NAMES are the
         // historical Afterglow (Graft) vocabulary (iron/chalk/pearl,
         // spec 2026-08-01-graft-afterglow-design.md), kept because the
@@ -62,6 +80,7 @@ module.exports = {
         body: ['Figtree_400Regular'],
         'body-medium': ['Figtree_500Medium'],
         'body-semibold': ['Figtree_600SemiBold'],
+        'body-bold': ['Figtree_700Bold'],
         mono: ['IBMPlexMono_500Medium'],
       },
     },

@@ -5,8 +5,8 @@
   "main": "index.js",
   "scripts": {
     "start": "expo start",
-    "ios": "expo start --ios",
-    "android": "expo start --android",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
     "lint": "npm --prefix .. run check:mobile-lint",
     "prebuild": "expo prebuild --clean",
     "version:patch": "node scripts/bump-version.mjs patch",

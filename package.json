@@ -33,6 +33,7 @@
     "check:schema-snapshot": "node scripts/check-schema-snapshot.mjs",
     "check:types": "node scripts/check-types.mjs",
     "check:look": "node scripts/check-look-ratchet.mjs",
+    "check:mobile-look": "node scripts/check-mobile-look.mjs",
     "db:types": "node scripts/generate-db-types.mjs",
     "changelog": "node scripts/changelog.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
