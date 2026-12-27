@@ -133,8 +133,6 @@ const SWEPT = [
   'src/lib/settings-tree.js',
   'src/lib/wallet-topup.js',
   'src/lib/xero/bills-email.js',
-  'src/lib/xero/contractor-bills.js',
-  'src/lib/xero/fte-expense-claims.js',
   'src/lib/zoom/external-contacts.js',
   // ── W1.S5: mobile/ screens (Appendix B, 34 bundled rows + login) ────────
   'mobile/app/(member)/(tabs)/home.jsx',
