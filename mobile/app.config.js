@@ -132,9 +132,7 @@ export default ({ config }) => ({
   // Studio Controls and What Needs Me, plus an App Group shared with the
   // app. A whole extra Xcode target and a new entitlement → new EAS
   // Build and store release, NEVER an OTA; runtimeVersion moves to 2.4.0
-  // in lockstep (see the runtimeVersion log below). 🔴 The two-build rule
-  // applies: build AND submit both `production` and `production-legacy`,
-  // or the legacy record's installed base silently stops receiving OTAs.
+  // in lockstep (see the runtimeVersion log below).
   // 2.4.1 (SALEALERT.2) — binary that carries the bundled notification
   // sound (assets/sounds/cha_ching.wav, via the expo-notifications plugin's
   // `sounds`). Build-config only: no new native module and no JS↔native
@@ -148,8 +146,7 @@ export default ({ config }) => ({
   // built with Xcode 27 opens on iOS 27, and Expo moves from 57.0.8 to 57.0.34
   // with its matching native packages (React Native 0.86.0 → 0.86.3). Native →
   // new EAS Build and store release, NEVER an OTA; runtimeVersion moves to
-  // 2.5.0 in lockstep (see the runtimeVersion log below). The two-build rule
-  // applies: build AND submit both `production` and `production-legacy`.
+  // 2.5.0 in lockstep (see the runtimeVersion log below).
   version: '2.5.0',
   // We ship iOS + Android only. Without this, Expo defaults to
   // ['ios','android','web'] and `eas update` exports for web too —
@@ -212,23 +209,13 @@ export default ({ config }) => ({
     // Apple Developer → Identifiers and paired with a new App Store
     // Connect app record.
     //
-    // REPSET-PUB (2026-08-25) — second reset, different reason: Apple's
-    // UNLISTED distribution is one-way, so the com.un1tdublin.crm record
-    // (ascAppId 6770890839) can never become publicly listed. The public
-    // app "Repset Fitness" is a NEW record under ie.repset.app (ascAppId
-    // 6805082306). The old record's installed base keeps receiving OTAs on
-    // the shared 2.3.0 lane until sunset — but its binary can never be
-    // rebuilt from main after this change (by design; see
-    // docs/superpowers/specs/2026-08-25-repset-public-ios-design.md).
-    // The old record stays REBUILDABLE via the `production-legacy` EAS
-    // profile (env LEGACY_APP=1 flips this back to com.un1tdublin.crm;
-    // submit profile carries the old ascAppId) — unlisted apps still take
-    // binary updates through review, only their LISTING status is one-way.
-    // 🔴 The rule this creates: every future NATIVE change (runtimeVersion
-    // bump) must build + submit BOTH profiles until the old app is
-    // sunset, or its installs silently stop receiving OTAs. Two builds,
-    // same shared channel/runtimeVersion — never fork the lane.
-    bundleIdentifier: process.env.LEGACY_APP === '1' ? 'com.un1tdublin.crm' : 'ie.repset.app',
+    // ONEAPP.1 (Dec 2026) — this is the ONLY iPhone app: "Repset Studio",
+    // ascAppId 6770890839, unlisted (reached by its direct link). From Aug to
+    // Dec 2026 a second, public app ("Repset Fitness", ie.repset.app) was
+    // built from this same config behind an env switch. Its App Store record
+    // was deleted on 27 Dec 2026, and Apple does not let a deleted app's
+    // bundle id be used again, so never point this back at it.
+    bundleIdentifier: 'com.un1tdublin.crm',
     // buildNumber omitted — eas.json sets appVersionSource: 'remote',
     // so build numbers are managed by EAS, not the local config.
     infoPlist: {
@@ -248,25 +235,13 @@ export default ({ config }) => ({
     },
     // WIDGET.1 — the App Group the app and its widget extension share.
     //
-    // 🔴 The id is env-switched IN LOCKSTEP with the bundle identifier, and
-    // that is deliberate. Using ONE group for both bundle ids would be wrong:
-    // during the migration window the legacy unlisted app
-    // (com.un1tdublin.crm) and the public app (ie.repset.app) can both sit on
-    // the same staff phone — that window is precisely why an in-app migration
-    // nudge exists. Sharing one group would put both installs' widget tokens
-    // on the same key, so whichever launched last would overwrite the other,
-    // and revoking "that phone's widget" would revoke a credential the other
-    // install then silently re-minted. Two installs are two devices' worth of
-    // credentials; give them two containers.
+    // mobile/lib/widget-bridge.js and mobile/targets/widgets/WidgetAPI.swift
+    // name the same group; tests/one-iphone-app.test.js holds all three.
     //
     // The widget's own expo-target.config.js does not repeat this:
     // @bacons/apple-targets mirrors an app-level App Group onto every target.
     entitlements: {
-      'com.apple.security.application-groups': [
-        process.env.LEGACY_APP === '1'
-          ? 'group.com.un1tdublin.crm.widgets'
-          : 'group.ie.repset.widgets',
-      ],
+      'com.apple.security.application-groups': ['group.com.un1tdublin.crm.widgets'],
     },
   },
   android: {

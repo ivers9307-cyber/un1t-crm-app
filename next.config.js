@@ -1,7 +1,26 @@
 const legacyRedirects = require('./legacy-redirects')
 
 /** @type {import('next').NextConfig} */
+// LPIMG.1: the one place the image optimiser (`/_next/image`) may fetch from is
+// this project's own public `branding` bucket, where landing-page media lives
+// (src/lib/landing-image.js builds the addresses). No Supabase address at
+// build time means no pattern, and that module then leaves every picture as
+// it is.
+function brandingBucketPattern() {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL
+  if (!base) return []
+  return [new URL(`${new URL(base).origin}/storage/v1/object/public/branding/**`)]
+}
+
 const nextConfig = {
+  images: {
+    remotePatterns: brandingBucketPattern(),
+    qualities: [75],
+    // An upload gets a new file name every time, so an optimised copy never
+    // goes stale: keep it a month instead of the default four hours.
+    minimumCacheTTL: 60 * 60 * 24 * 31,
+  },
+
   // heic-convert (libheif-js WASM) decodes iPhone HEIC receipts — sharp's
   // prebuilt libvips has NO HEVC decoder. Keep it + its WASM dep external so
   // they load from node_modules at runtime on Vercel instead of being bundled

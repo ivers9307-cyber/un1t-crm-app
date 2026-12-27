@@ -20,6 +20,15 @@ describe('HeroBlock trial-first (TRIALFIRST.1)', () => {
     expect(html).not.toContain('lp-cue')
     expect(html).not.toContain('class="lp-btn')
   })
+  it('HEROFIT.1: on a phone the copy and the card share one column that cannot grow past the screen', async () => {
+    const html = await settledMarkup(<HeroBlock block={hero} trial={trial} />)
+    // A grid with no column template sizes its one column to the widest child
+    // (the day picker's scrolling row); grid-cols-1 holds it to the screen.
+    // HEROFIT.2: from md the card's column may shrink below the day row (which
+    // scrolls); the copy's column keeps its automatic minimum, so a long
+    // headline word widens it and never runs under the card.
+    expect(html).toMatch(/class="[^"]*\bgrid grid-cols-1 md:grid-cols-\[1\.05fr_minmax\(0,1fr\)\][^"]*"/)
+  })
   it('without trial the classic hero is unchanged (marquee, cue, button)', async () => {
     const html = await settledMarkup(<HeroBlock block={hero} ctaHref="#waitlist" ctaLabel="Join" />)
     expect(html).toContain('lp-marquee-track')
@@ -38,7 +47,7 @@ describe('HeroBlock trial-first (TRIALFIRST.1)', () => {
     expect(html).toContain('Stillorgan, Dublin')
     expect(html).toContain('<span class="block text-white/50 text-[clamp(1.35rem,3vw,2.4rem)] leading-[1.1] mt-2">Every class.</span>')
     expect(html).toContain('Pay once.')
-    expect(html).toContain('md:grid-cols-[1.05fr_1fr]')
+    expect(html).toContain('md:grid-cols-[1.05fr_minmax(0,1fr)]')
     expect(html).toContain('lp-kenburns')
   })
   it('the video still wins over the image in the trial-first backdrop', async () => {

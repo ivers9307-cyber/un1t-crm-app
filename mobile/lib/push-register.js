@@ -50,12 +50,10 @@ async function postDeviceState({ token, deviceKey, geofencePermission }) {
   // a dependency, so nothing native is added during the runtimeVersion
   // freeze the whole Repset-public programme depends on.
   //
-  // It is the ONE honest signal for "which iOS binary is this?": app_version
-  // above ships over the air and is identical on the old unlisted app and
-  // the new public `ie.repset.app` one, and Constants.expoConfig reflects
-  // the OTA-DELIVERED config, so an old binary would report the NEW bundle
-  // id the moment the config PR publishes. nativeBuildVersion is baked into
-  // the binary and an OTA cannot touch it.
+  // It is the ONE honest signal for "which binary is this?": app_version
+  // above ships over the air, and Constants.expoConfig reflects the
+  // OTA-DELIVERED config. nativeBuildVersion is baked into the binary and
+  // an OTA cannot touch it.
   //
   // Null-safe by design: a simulator (and any host that cannot read the
   // Info.plist) returns null. Spread only when present — the geofence idiom

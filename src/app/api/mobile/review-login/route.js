@@ -1,7 +1,7 @@
 // POST /api/mobile/review-login — the App Store reviewer login gate.
 //
 // REPSET-PUB.3A. Ported from champ-app's hardened July 2026 route
-// (REVIEW-LOGIN-HARDEN.1) for the merged "Repset Fitness" binary. The merged
+// (REVIEW-LOGIN-HARDEN.1) for the merged Repset binary. The merged
 // app's ONLY auth entry is the staff login via an 8-digit emailed OTP, which
 // an Apple reviewer cannot receive — without this route review stalls at the
 // login screen and the submission is rejected under Guideline 2.1.

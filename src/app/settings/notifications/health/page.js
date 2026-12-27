@@ -107,9 +107,7 @@ export default async function PushHealthPage() {
     // ANDROID-VIS.1b — expo_push_token is SELECTED (never rendered) purely
     // so pushHealthStatus can tell "reports but unreachable" from "healthy".
     // REPSET-PUB.1A — native_build is SELECTED so the Build column can show
-    // which BINARY each device is running (mig 567). Display only for now:
-    // the old-vs-new classification (classifyBinary) needs the old app's
-    // final build number, which is not known until Phase 2.
+    // which BINARY each device is running (mig 567). Display only.
     db.from('device_tokens').select('id, user_id, platform, device_name, app_version, created_at, last_seen_at, geofence_permission, geofence_permission_at, expo_push_token, native_build'),
     db.from('push_reminder_sends')
       .select('recipient_id, sent_at')
@@ -414,9 +412,7 @@ function VersionCell({ verdict }) {
 // REPSET-PUB.1A — the CURRENT device's binary build number (mig 567). A
 // null renders "—" and means "never reported": every row written before
 // this shipped, plus any device whose host cannot read its own Info.plist
-// (a simulator). It is NOT build zero, and nothing here infers a binary
-// from it — classifyBinary needs the old app's final build number, which
-// arrives at Phase 2.
+// (a simulator). It is NOT build zero.
 function BuildCell({ value }) {
   if (!value) return <None />
   return <span className="text-un1t-text">{value}</span>

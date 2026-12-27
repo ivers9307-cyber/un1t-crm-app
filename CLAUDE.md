@@ -95,7 +95,8 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A new `WEB_PERMISSIONS` key needs a mobile decision (`check:mobile-parity`).
 - A push to `main` touching a bundle path publishes an OTA to every phone at 100%; an un-ramped staged rollout blocks the next publish.
 - Install mobile dependencies with a plain `npm ci`, never `--legacy-peer-deps`.
-- The iOS app adopts the UIScene life cycle (Expo's `ios.enableSceneSupport`), so the store profiles in `mobile/eas.json` name a full Xcode 27 image, never an alias (`tests/eas-ios-image.test.js`). `mobile/modules/scene-start` keeps gym arrivals and Apple Health working when iOS wakes the closed app (`tests/ios-scene-start.test.js`); prove a change to app start on a real iPhone, since the simulator has no geofencing.
+- There is one iPhone app, Repset Studio (`com.un1tdublin.crm`, unlisted, reached by its direct link); the App Group its widget reads is a fixed name, never taken from the over-the-air config (`tests/one-iphone-app.test.js`).
+- The iOS app adopts the UIScene life cycle (Expo's `ios.enableSceneSupport`), so the store profile in `mobile/eas.json` names a full Xcode 27 image, never an alias (`tests/eas-ios-image.test.js`). `mobile/modules/scene-start` keeps gym arrivals and Apple Health working when iOS wakes the closed app (`tests/ios-scene-start.test.js`); prove a change to app start on a real iPhone, since the simulator has no geofencing.
 - The opening screen is set in the `expo-splash-screen` plugin entry, never a top-level `splash` key, which SDK 57 ignores (`tests/mobile-opening-screen.test.js`); `SplashGate` hides it only once a real screen is up (`mobile/lib/splash-gate.js`).
 
 **Timezones, routing and forms**: full text in [`docs/rules/time-routing-forms.md`](docs/rules/time-routing-forms.md).
@@ -175,6 +176,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A manual TV push or clear stamps today's dated image overridden; the automatic HYROX board never does.
 - Branding lives on `company_settings`, read with `getLocationBranding()`.
 - `AppShell.jsx` statically imports nothing staff-only (the signed-in shell is `StaffShell.jsx`, reached only through `next/dynamic`), and landing-page widgets and edit tools are reached only through `src/components/landing-page/lazy.jsx`; guards `tests/public-shell-weight.test.js` and `tests/landing-page-weight.test.js`.
+- A landing-page picture is drawn through `landingImageProps` / `landingImageUrl` (`src/lib/landing-image.js`), which sends only a raster file in this project's `branding` bucket to the image optimiser, at a width and quality `next.config.js` allows (`tests/landing-image-config.test.js`); nothing else in the app uses `/_next/image`.
 - A Claude model name is typed only in `src/lib/ai-models.js` (its price, retirement date and what it refuses live there too); a call site imports its job's entry from `MODEL_FOR`. Read `refuses` before moving a job to another model.
 - Background watchers never `git checkout` or `pull`.
 - This repository is public: never write a real customer's or staff member's name, email address or phone number into code, comments, tests, migrations, docs, commits or pull request text; refer to a contact by id and use `example.test` stand-ins (`tests/fixture-pii.test.js`).
