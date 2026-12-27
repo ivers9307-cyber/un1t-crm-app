@@ -19,7 +19,7 @@ import RepsetLoader, { REPSET_INK } from './RepsetLoader'
 import { colors } from '../lib/colors'
 
 const BONE = '#F2F0EB' // primary text on ink
-const BONE_SUBTLE = colors.subtle // secondary text on ink
+const BONE_SUBTLE = colors.menuText // secondary text on ink
 const VOLT = '#D6F84C' // primary action
 
 export default function LockScreen({ typeLabel, checking, onUnlock }) {

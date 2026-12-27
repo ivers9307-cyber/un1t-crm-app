@@ -49,7 +49,7 @@ export default function ImpersonateBanner() {
     // SafeAreaView pushes the banner below the iOS status bar / Dynamic
     // Island. We only consume the top edge — the navigator below us
     // claims the rest of the safe area itself.
-    <SafeAreaView edges={['top']} style={{ backgroundColor: colors.tone.apricot.ink }}>
+    <SafeAreaView edges={['top']} style={{ backgroundColor: colors.tone.apricot.bg }}>
       <View className="px-4 py-2 flex-row items-center">
         <Ionicons name="eye-outline" size={16} color="#000" />
         <View className="flex-1 ml-2">

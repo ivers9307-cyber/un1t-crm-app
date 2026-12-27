@@ -106,14 +106,14 @@ function NoticeCard({ icon, tone, children }) {
 }
 
 // Switch colours (a style, not a class: the track is a plain <View>). Green
-// on, grey off, amber mixed (some of a group on), slate for a group whose
+// on, pale grey off, amber mixed (some of a group on), pale for a group whose
 // every member is offline, and a pale track with a centred knob for a plug
 // whose relay is UNKNOWN (rule 1: neither side is claimed).
 const TRACK = Object.freeze({
   on: colors.accent,
-  off: colors.subtle,
+  off: colors.menuText,
   mixed: colors.tone.apricot.ink,
-  offline: colors.subtle,
+  offline: colors.border,
   unknown: colors.border,
 })
 

@@ -481,13 +481,13 @@ export default function ComposeEmail() {
           disabled={!canSend}
           accessibilityLabel="Send"
           className={`w-[34px] h-[34px] rounded-xl items-center justify-center ${
-            canSend ? 'bg-un1t-accent' : 'bg-un1t-border'
+            canSend ? 'bg-un1t-accent' : 'bg-un1t-control'
           }`}
         >
           {sending ? (
-            <ActivityIndicator color={colors.bg} size="small" />
+            <ActivityIndicator color={canSend ? colors.bg : colors.disabledText} size="small" />
           ) : (
-            <Ionicons name="send" size={14} color={canSend ? colors.bg : colors.subtle} />
+            <Ionicons name="send" size={14} color={canSend ? colors.bg : colors.disabledText} />
           )}
         </Pressable>
       </View>
@@ -539,8 +539,8 @@ export default function ComposeEmail() {
                 accessibilityLabel={`Remove ${p.address}`}
                 className="flex-row items-center bg-un1t-bg border border-un1t-border rounded-full pl-1 pr-2 py-0.5 mr-1.5 my-0.5"
               >
-                <View className="w-5 h-5 rounded-full bg-un1t-accent items-center justify-center mr-1.5">
-                  <Text className="text-[13px] font-extrabold text-white">
+                <View className="w-7 h-7 rounded-full bg-un1t-accent items-center justify-center mr-1.5">
+                  <Text allowFontScaling={false} className="text-[13px] font-extrabold text-white">
                     {pillInitials(p.name, p.address)}
                   </Text>
                 </View>
@@ -581,8 +581,8 @@ export default function ComposeEmail() {
                   onPress={() => pickSuggestion(c)}
                   className="flex-row items-center py-2"
                 >
-                  <View className="w-6 h-6 rounded-full bg-un1t-accent items-center justify-center mr-2.5">
-                    <Text className="text-[13px] font-extrabold text-white">
+                  <View className="w-7 h-7 rounded-full bg-un1t-accent items-center justify-center mr-2.5">
+                    <Text allowFontScaling={false} className="text-[13px] font-extrabold text-white">
                       {pillInitials(c.name, c.email)}
                     </Text>
                   </View>

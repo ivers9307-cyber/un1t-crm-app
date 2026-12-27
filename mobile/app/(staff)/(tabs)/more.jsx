@@ -42,7 +42,7 @@ function Tile({ icon, label, badge, onPress }) {
         <View>
           <Ionicons name={icon} size={26} color={colors.text} />
           {badge ? (
-            <View className="absolute -top-2 -right-3.5 bg-un1t-accent rounded-full min-w-[18px] h-[18px] px-1 items-center justify-center">
+            <View className="absolute -top-2 -right-3.5 bg-un1t-accent rounded-full min-w-[20px] min-h-[20px] px-1 items-center justify-center">
               <Text className="text-[13px] text-white font-bold">{badge}</Text>
             </View>
           ) : null}

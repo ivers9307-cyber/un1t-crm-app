@@ -12,6 +12,7 @@ import {
   View, ScrollView, Pressable, RefreshControl, ActivityIndicator,
 } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Tag from '../../../components/ui/Tag'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
@@ -22,11 +23,12 @@ import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import TabletConstrained from '../../../components/TabletConstrained'
 import { colors } from '../../../lib/colors'
 
-const PRIORITY_COLOR = {
-  urgent: colors.danger,
-  high:   colors.tone.apricot.ink,
-  medium: colors.tone.apricot.ink,
-  low:    colors.subtle,
+// The words match the priority line on the task itself.
+const PRIORITY_TAG = {
+  urgent: { tone: 'rose', label: 'Urgent priority' },
+  high:   { tone: 'apricot', label: 'High priority' },
+  medium: { tone: 'plum', label: 'Medium priority' },
+  low:    { tone: 'neutral', label: 'Low priority' },
 }
 
 function isOverdue(due_date) {
@@ -36,22 +38,18 @@ function isOverdue(due_date) {
 
 function TaskRow({ task, onPress }) {
   const overdue = isOverdue(task.due_date) && task.status !== 'done'
-  const priorityDot = PRIORITY_COLOR[task.priority]
+  const priority = PRIORITY_TAG[task.priority]
   return (
     <Pressable
       onPress={onPress}
       className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-2 active:opacity-70"
     >
       <View className="flex-row items-start">
-        <View
-          className="w-2 h-2 rounded-full mt-1.5 mr-2.5"
-          style={{ backgroundColor: priorityDot || colors.subtle }}
-        />
         <View className="flex-1">
           <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>
             {task.subject}
           </Text>
-          <View className="flex-row items-center mt-1 flex-wrap">
+          <View className="flex-row items-center mt-1 flex-wrap gap-x-2 gap-y-1">
             <View className={`px-2 py-0.5 rounded-full ${
               task.status === 'in_progress' ? 'bg-un1t-selected' :
               task.status === 'done'        ? 'bg-tone-mint' :
@@ -63,8 +61,9 @@ function TaskRow({ task, onPress }) {
                                                 'text-un1t-subtle'
               }`}>{statusLabel(task.status)}</Text>
             </View>
+            {priority ? <Tag tone={priority.tone}>{priority.label}</Tag> : null}
             {task.due_date && (
-              <View className="flex-row items-center ml-2">
+              <View className="flex-row items-center">
                 <Ionicons
                   name="calendar-outline"
                   size={12}
@@ -77,7 +76,7 @@ function TaskRow({ task, onPress }) {
               </View>
             )}
             {task.project && (
-              <Text className="text-[13px] text-un1t-muted ml-2">#{task.project}</Text>
+              <Text className="text-[13px] text-un1t-muted">#{task.project}</Text>
             )}
           </View>
           {task.contact && (

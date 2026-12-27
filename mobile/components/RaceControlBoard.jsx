@@ -525,7 +525,7 @@ function WaveChip({ label }) {
 
 const BTN_TONE = {
   green: 'bg-un1t-accent',
-  blue: 'bg-un1t-accent',
+  blue: 'bg-un1t-menu',
   slate: 'bg-tone-neutral border border-un1t-border',
 }
 const BTN_TEXT = { green: 'text-white', blue: 'text-white', slate: 'text-un1t-subtle' }

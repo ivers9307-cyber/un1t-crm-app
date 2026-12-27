@@ -528,13 +528,13 @@ export default function Conversation() {
                 onPress={send}
                 disabled={!text.trim() || !windowOpen || sending}
                 className={`w-10 h-10 rounded-full ml-2 items-center justify-center ${
-                  text.trim() && windowOpen && !sending ? 'bg-un1t-accent' : 'bg-un1t-border'
+                  text.trim() && windowOpen && !sending ? 'bg-un1t-accent' : 'bg-un1t-control'
                 }`}
               >
                 {sending ? (
-                  <ActivityIndicator color={colors.bg} />
+                  <ActivityIndicator color={colors.disabledText} />
                 ) : (
-                  <Ionicons name="arrow-up" size={20} color={colors.bg} />
+                  <Ionicons name="arrow-up" size={20} color={text.trim() && windowOpen ? colors.bg : colors.disabledText} />
                 )}
               </Pressable>
             </View>
@@ -593,11 +593,11 @@ export default function Conversation() {
                       accessibilityLabel="Send template"
                       disabled={!buildTemplateSend(chosenTemplate, templateValues).ok || sending}
                       className={`mt-2 py-3 rounded-xl items-center ${
-                        buildTemplateSend(chosenTemplate, templateValues).ok && !sending ? 'bg-un1t-accent' : 'bg-un1t-border'
+                        buildTemplateSend(chosenTemplate, templateValues).ok && !sending ? 'bg-un1t-accent' : 'bg-un1t-control'
                       }`}
                     >
                       <Text className={`font-semibold text-sm ${
-                        buildTemplateSend(chosenTemplate, templateValues).ok && !sending ? 'text-white' : 'text-un1t-subtle'
+                        buildTemplateSend(chosenTemplate, templateValues).ok && !sending ? 'text-white' : 'text-un1t-disabled-text'
                       }`}>Send template</Text>
                     </Pressable>
                   </ScrollView>

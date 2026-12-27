@@ -264,7 +264,7 @@ function DeviceCard({ device, locationId }) {
     <View
       className={`rounded-2xl p-4 ${
         isOn
-          ? 'bg-un1t-selected border-2 border-un1t-selected'
+          ? 'bg-un1t-selected border-2 border-un1t-accent'
           : 'bg-un1t-surface border border-un1t-border'
       }`}
     >

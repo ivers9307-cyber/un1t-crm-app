@@ -133,13 +133,13 @@ export default function ContactComposer({ contactId, contactName, onSent, sendLo
               accessibilityRole="button"
               accessibilityLabel="Send WhatsApp message"
               className={`mt-2 py-2.5 rounded-lg items-center ${
-                text.trim() && !sending ? 'bg-un1t-accent' : 'bg-un1t-border'
+                text.trim() && !sending ? 'bg-un1t-accent' : 'bg-un1t-control'
               }`}
             >
               {sending ? (
                 <ActivityIndicator />
               ) : (
-                <Text className="text-un1t-bg font-semibold text-sm">Send WhatsApp</Text>
+                <Text className={`font-semibold text-sm ${text.trim() ? 'text-un1t-bg' : 'text-un1t-disabled-text'}`}>Send WhatsApp</Text>
               )}
             </Pressable>
           </View>

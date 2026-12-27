@@ -295,9 +295,9 @@ function TvCard({ tv, schedule, onRemoveScheduled, onPush, onClear, onDelete, on
             onPress={onClear}
             accessibilityRole="button"
             accessibilityLabel={`Clear ${tv.label}`}
-            className="py-2 px-4 rounded-lg items-center border border-tone-rose active:opacity-70"
+            className="py-2 px-4 rounded-lg items-center border border-un1t-border bg-un1t-bg active:opacity-70"
           >
-            <Text className="text-sm font-semibold text-tone-rose-ink">Clear</Text>
+            <Text className="text-sm font-semibold text-un1t-danger">Clear</Text>
           </Pressable>
         )}
       </View>
@@ -343,9 +343,9 @@ function RegisterModal({ visible, onClose, onRegister }) {
             <Pressable
               onPress={submit}
               disabled={!label.trim() || busy}
-              className={`mt-3 py-3 rounded-xl items-center ${label.trim() && !busy ? 'bg-un1t-accent' : 'bg-un1t-border'}`}
+              className={`mt-3 py-3 rounded-xl items-center ${label.trim() && !busy ? 'bg-un1t-accent' : 'bg-un1t-control'}`}
             >
-              {busy ? <ActivityIndicator /> : <Text className="text-un1t-bg font-semibold">Register</Text>}
+              {busy ? <ActivityIndicator /> : <Text className={`font-semibold ${label.trim() ? 'text-un1t-bg' : 'text-un1t-disabled-text'}`}>Register</Text>}
             </Pressable>
             {!!error && <Text className="text-[13px] text-un1t-danger mt-2">{error}</Text>}
           </View>

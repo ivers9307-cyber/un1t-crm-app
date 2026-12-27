@@ -109,16 +109,16 @@ Way back: `eas update:republish` of the noted group first, then a revert pull re
 ### Task 4: Headers
 
 **Files:**
-- Create: `mobile/lib/nav-style.js`, `mobile/components/StaffTabHeader.jsx`
+- Create: `mobile/components/StaffStackHeader.jsx`, `mobile/components/StaffTabHeader.jsx`
 - Modify: `mobile/components/BackHeaderLeft.jsx`, `mobile/app/(staff)/_layout.jsx`, the folder `_layout.jsx` files, `mobile/app/(staff)/(tabs)/_layout.jsx`
 
 **Interfaces:**
-- Produces: `staffStackOptions` (white, no line, green back link, `headerTitle: ''` while `title` stays set for screen readers) and `<StaffTabHeader title />`, which draws the large title and `IdentitySwitcher side="staff"`.
+- Produces: `staffStackOptions` and `staffChatOptions` (compact, for conversations), spread into each staff layout, and `<StaffTabHeader title />`, which draws the large title and `IdentitySwitcher side="staff"`.
 
-iOS always centres a native stack title, so the native bar keeps only the back link and actions, and the page draws the title with `PageTitle`.
+**Changed while building (27 Dec 2026).** The plan had every page draw its own `PageTitle`. One header component does it instead: it draws the back link, the actions and the large left title from the `title` each screen already sets, so no screen can show two titles or none, and titles set while a screen runs still work.
 
 - [ ] **Step 1: Failing test** that every staff folder layout uses `staffStackOptions` and none sets its own header colour.
-- [ ] **Step 2: Build and apply. Every screen that had a native title now has exactly one `PageTitle` with the same words**, including titles set while the screen runs.
+- [ ] **Step 2: Build and apply. Every screen shows exactly one title, with the words it had before**, including titles set while the screen runs.
 - [ ] **Step 3: Check the keyboard** on the screens that use `useHeaderHeight` (WhatsApp, Instagram and email conversations, time off, availability): the message box is not covered. Commit.
 
 ### Task 5: Bottom bar, then release 1

@@ -173,7 +173,7 @@ function WhatsAppThreadRow({ conversation, studioName, onPress }) {
         </View>
       </View>
       {conversation.unread_count > 0 && (
-        <View className="bg-un1t-accent rounded-full w-5 h-5 items-center justify-center">
+        <View className="bg-un1t-accent rounded-full min-w-[20px] min-h-[20px] px-1 items-center justify-center">
           <Text className="text-[13px] font-bold text-white">{conversation.unread_count}</Text>
         </View>
       )}

@@ -126,7 +126,7 @@ function ShiftCard({ shift, onPress, onLongPress, teamMode, selfId, nowMs, arriv
       </Text>
       {/* ARRIVALSHOW.1 — own shifts only (Me grid); the Team grid never shows arrivals. */}
       {!teamMode && <ArrivalLine shift={shift} nowMs={nowMs} stale={arrivalStale} compact />}
-      <View className="flex-row gap-1 mt-1.5">
+      <View className="flex-row flex-wrap gap-1 mt-1.5">
         {adjusted && (
           <View className="px-1.5 py-0.5 rounded-full bg-tone-apricot">
             <Text className="text-[13px] text-tone-apricot-ink font-bold">Adj</Text>
@@ -276,10 +276,10 @@ function ShiftRow({ shift, onPress, onLongPress, onSwap, nowMs, arrivalStale }) 
       className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-2 active:opacity-70"
     >
       <View className="flex-row items-center justify-between mb-1">
-        <Text className="text-base font-semibold text-un1t-text">
+        <Text className="flex-1 mr-2 text-base font-semibold text-un1t-text">
           {tpl?.name || 'Shift'}
         </Text>
-        <View className="flex-row gap-1.5">
+        <View className="flex-row flex-wrap justify-end shrink gap-1.5">
           {adjusted && (
             <View className="px-2 py-0.5 rounded-full bg-tone-apricot">
               <Text className="text-[13px] text-tone-apricot-ink font-bold">Adjusted</Text>

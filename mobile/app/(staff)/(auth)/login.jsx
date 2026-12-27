@@ -161,9 +161,9 @@ export default function Login() {
               <Pressable
                 onPress={handleRequestCode}
                 disabled={submitting || !email}
-                className={`rounded-2xl py-4 items-center ${submitting || !email ? 'bg-un1t-border' : 'bg-un1t-accent'}`}
+                className={`rounded-2xl py-4 items-center ${submitting || !email ? 'bg-un1t-control' : 'bg-un1t-accent'}`}
               >
-                {submitting ? <ActivityIndicator color={colors.bg} /> : <Text className="text-un1t-bg font-semibold text-base">Email me a login code</Text>}
+                {submitting ? <ActivityIndicator color={colors.disabledText} /> : <Text className={`font-semibold text-base ${submitting || !email ? 'text-un1t-disabled-text' : 'text-un1t-bg'}`}>Email me a login code</Text>}
               </Pressable>
               <Pressable onPress={() => switchMode('password')} className="py-3 items-center mt-2 active:opacity-70">
                 <Text className="text-sm text-un1t-subtle underline">Sign in with a password instead</Text>
@@ -216,9 +216,9 @@ export default function Login() {
               <Pressable
                 onPress={handleVerifyCode}
                 disabled={submitting || !codeReady}
-                className={`rounded-2xl py-4 items-center ${submitting || !codeReady ? 'bg-un1t-border' : 'bg-un1t-accent'}`}
+                className={`rounded-2xl py-4 items-center ${submitting || !codeReady ? 'bg-un1t-control' : 'bg-un1t-accent'}`}
               >
-                {submitting ? <ActivityIndicator color={colors.bg} /> : <Text className="text-un1t-bg font-semibold text-base">Verify &amp; sign in</Text>}
+                {submitting ? <ActivityIndicator color={colors.disabledText} /> : <Text className={`font-semibold text-base ${submitting || !codeReady ? 'text-un1t-disabled-text' : 'text-un1t-bg'}`}>Verify &amp; sign in</Text>}
               </Pressable>
               <View className="flex-row justify-between mt-3">
                 <Pressable onPress={() => { setCodeStep('email'); setReviewMode(false); setError(null) }} className="py-2 active:opacity-70">
@@ -256,9 +256,9 @@ export default function Login() {
               <Pressable
                 onPress={handleSignIn}
                 disabled={submitting || !email || !password}
-                className={`rounded-2xl py-4 items-center ${submitting || !email || !password ? 'bg-un1t-border' : 'bg-un1t-accent'}`}
+                className={`rounded-2xl py-4 items-center ${submitting || !email || !password ? 'bg-un1t-control' : 'bg-un1t-accent'}`}
               >
-                {submitting ? <ActivityIndicator color={colors.bg} /> : <Text className="text-un1t-bg font-semibold text-base">Sign in</Text>}
+                {submitting ? <ActivityIndicator color={colors.disabledText} /> : <Text className={`font-semibold text-base ${submitting || !email || !password ? 'text-un1t-disabled-text' : 'text-un1t-bg'}`}>Sign in</Text>}
               </Pressable>
               <Pressable onPress={() => switchMode('code')} className="py-3 items-center mt-2 active:opacity-70">
                 <Text className="text-sm text-un1t-subtle underline">Use a login code instead</Text>
@@ -304,9 +304,9 @@ export default function Login() {
               <Pressable
                 onPress={handlePair}
                 disabled={!pairToken}
-                className={`rounded-2xl py-4 items-center ${!pairToken ? 'bg-un1t-border' : 'bg-un1t-accent'}`}
+                className={`rounded-2xl py-4 items-center ${!pairToken ? 'bg-un1t-control' : 'bg-un1t-accent'}`}
               >
-                <Text className="text-un1t-bg font-semibold text-base">Pair this device</Text>
+                <Text className={`font-semibold text-base ${!pairToken ? 'text-un1t-disabled-text' : 'text-un1t-bg'}`}>Pair this device</Text>
               </Pressable>
               <Pressable onPress={() => switchMode('code')} className="py-3 items-center mt-1 active:opacity-70">
                 <Text className="text-sm text-un1t-subtle">Back to sign in</Text>

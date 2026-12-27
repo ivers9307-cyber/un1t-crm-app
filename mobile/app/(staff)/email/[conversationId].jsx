@@ -326,7 +326,7 @@ function Attachments({ conversationId, locationId, attachments, onViewImage }) {
         ) : (
           <View
             key={att.id}
-            className={"flex-row items-center rounded-lg border border-dashed border-tone-apricot px-2 py-1.5 mt-1"}
+            className={"flex-row items-center rounded-lg border border-dashed border-tone-apricot-ink px-2 py-1.5 mt-1"}
           >
             <Ionicons
               name="alert-circle-outline"
@@ -394,11 +394,11 @@ function ImageViewer({ image, onClose }) {
 function Avatar({ meta }) {
   return (
     <View
-      className={`w-6 h-6 rounded-full items-center justify-center ${
+      className={`w-7 h-7 rounded-full items-center justify-center ${
         meta.dark ? 'bg-un1t-accent' : 'bg-un1t-border/60'
       }`}
     >
-      <Text className={`text-[13px] font-bold ${meta.dark ? 'text-white' : 'text-un1t-text'}`}>
+      <Text allowFontScaling={false} className={`text-[13px] font-bold ${meta.dark ? 'text-white' : 'text-un1t-text'}`}>
         {meta.initials}
       </Text>
     </View>
@@ -1776,13 +1776,13 @@ export default function EmailConversation() {
                   className={`w-10 h-10 rounded-xl items-center justify-center ${
                     sendState.canSend
                       ? (isNote ? 'bg-tone-apricot-ink' : 'bg-un1t-accent')
-                      : 'bg-un1t-border'
+                      : 'bg-un1t-control'
                   }`}
                 >
                   {sending ? (
-                    <ActivityIndicator color={colors.bg} />
+                    <ActivityIndicator color={sendState.canSend ? colors.bg : colors.disabledText} />
                   ) : (
-                    <Ionicons name={isNote ? 'lock-closed' : 'send'} size={16} color={colors.bg} />
+                    <Ionicons name={isNote ? 'lock-closed' : 'send'} size={16} color={sendState.canSend ? colors.bg : colors.disabledText} />
                   )}
                 </Pressable>
               </View>
@@ -1930,13 +1930,13 @@ export default function EmailConversation() {
                 disabled={mergeButton.disabled || merging}
                 accessibilityLabel={mergeButton.label}
                 className={`px-4 py-2 rounded-xl ${
-                  mergeButton.disabled || merging ? 'bg-un1t-border' : 'bg-un1t-accent'
+                  mergeButton.disabled || merging ? 'bg-un1t-control' : 'bg-un1t-accent'
                 }`}
               >
                 {merging ? (
-                  <ActivityIndicator color={colors.bg} size="small" />
+                  <ActivityIndicator color={colors.disabledText} size="small" />
                 ) : (
-                  <Text className="text-[13px] font-bold text-white">{mergeButton.label}</Text>
+                  <Text className={`text-[13px] font-bold ${mergeButton.disabled ? 'text-un1t-disabled-text' : 'text-white'}`}>{mergeButton.label}</Text>
                 )}
               </Pressable>
             </View>

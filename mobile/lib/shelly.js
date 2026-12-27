@@ -48,7 +48,7 @@ export const PLUG_TONE_DOT = Object.freeze({
   green: colors.accent,
   amber: colors.tone.apricot.ink,
   red: colors.danger,
-  grey: colors.subtle,
+  grey: colors.menuText, // pale: the dark greys read as the green dot
 })
 
 const GREY = (label, reason) => ({ tone: 'grey', label, reason })

@@ -65,12 +65,12 @@ function FunnelMini({ funnel, onOpenPipeline }) {
   const max = Math.max(1, ...funnel.stages.map(s => s.count))
   return (
     <View>
-      <View className="flex-row items-end" style={{ columnGap: 6, height: 80 }}>
+      <View className="flex-row items-end" style={{ columnGap: 6, height: 104 }}>
         {funnel.stages.map(s => (
           <View key={s.slug} className="flex-1 items-center justify-end" style={{ rowGap: 4 }}>
             <Text className="text-[13px] text-un1t-muted">{s.count}</Text>
             <View
-              className="w-full rounded-t bg-tone-plum"
+              className="w-full rounded-t bg-tone-plum-ink"
               style={{ height: Math.max(6, (s.count / max) * 60) }}
             />
             <Text className="text-[13px] text-un1t-subtle">{FUNNEL_LABELS[s.slug] || s.slug}</Text>
@@ -108,7 +108,7 @@ function AdsSummaryPanel({ ads }) {
 // keeps the monthly stacked view until mobile gets a flows chart.)
 const TREND_SERIES = [
   { key: 'monthly_recurring', label: 'Monthly recurring', color: colors.accent },
-  { key: 'class_packs', label: 'Class packs', color: colors.tone.apricot.ink },
+  { key: 'class_packs', label: 'Class packs', color: colors.menuText },
   { key: 'payg', label: 'Pay-as-you-go', color: colors.tone.plum.ink },
 ]
 

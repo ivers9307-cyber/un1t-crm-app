@@ -9,6 +9,8 @@ module.exports = {
     // Staff helpers that hold class names. A member helper is not added here:
     // its unused names would start to style member screens.
     './lib/{ui-styles,issues-api,candidates-view,expense-review,cars-api,contact-command-centre,invoice-review,mail-digest,shelly,events-api,mail-conversations}.js',
+    // The studio colours (pickLocationColor) are class names too.
+    '../shared/location-colors.js',
   ],
   presets: [require('nativewind/preset')],
   theme: {

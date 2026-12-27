@@ -311,13 +311,13 @@ export default function ForwardMessage() {
           disabled={!canSend || !!blocked || loading}
           accessibilityLabel="Send forward"
           className={`w-[34px] h-[34px] rounded-xl items-center justify-center ${
-            canSend && !blocked && !loading ? 'bg-un1t-accent' : 'bg-un1t-border'
+            canSend && !blocked && !loading ? 'bg-un1t-accent' : 'bg-un1t-control'
           }`}
         >
           {sending ? (
-            <ActivityIndicator color={colors.bg} size="small" />
+            <ActivityIndicator color={canSend && !blocked && !loading ? colors.bg : colors.disabledText} size="small" />
           ) : (
-            <Ionicons name="send" size={14} color={canSend && !blocked ? colors.bg : colors.subtle} />
+            <Ionicons name="send" size={14} color={canSend && !blocked && !loading ? colors.bg : colors.disabledText} />
           )}
         </Pressable>
       </View>
@@ -347,8 +347,8 @@ export default function ForwardMessage() {
                   accessibilityLabel={`Remove ${p.address}`}
                   className="flex-row items-center bg-un1t-bg border border-un1t-border rounded-full pl-1 pr-2 py-0.5 mr-1.5 my-0.5"
                 >
-                  <View className="w-5 h-5 rounded-full bg-un1t-accent items-center justify-center mr-1.5">
-                    <Text className="text-[13px] font-extrabold text-white">
+                  <View className="w-7 h-7 rounded-full bg-un1t-accent items-center justify-center mr-1.5">
+                    <Text allowFontScaling={false} className="text-[13px] font-extrabold text-white">
                       {pillInitials(p.name, p.address)}
                     </Text>
                   </View>
@@ -387,8 +387,8 @@ export default function ForwardMessage() {
                     onPress={() => pickSuggestion(c)}
                     className="flex-row items-center py-2"
                   >
-                    <View className="w-6 h-6 rounded-full bg-un1t-accent items-center justify-center mr-2.5">
-                      <Text className="text-[13px] font-extrabold text-white">
+                    <View className="w-7 h-7 rounded-full bg-un1t-accent items-center justify-center mr-2.5">
+                      <Text allowFontScaling={false} className="text-[13px] font-extrabold text-white">
                         {pillInitials(c.name, c.email)}
                       </Text>
                     </View>
@@ -502,7 +502,7 @@ export default function ForwardMessage() {
               {skipped.map(file => (
                 <View
                   key={file.id}
-                  className="flex-row items-center rounded-lg border border-dashed border-tone-apricot px-2.5 py-2 mt-1"
+                  className="flex-row items-center rounded-lg border border-dashed border-tone-apricot-ink px-2.5 py-2 mt-1"
                 >
                   <Ionicons name="alert-circle-outline" size={14} color={colors.tone.apricot.ink} style={{ marginRight: 6 }} />
                   <View className="flex-1">

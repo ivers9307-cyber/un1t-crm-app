@@ -192,11 +192,11 @@ export default function ThreadApprovalCard({ request, contactFirstName, onDecide
                 accessibilityRole="button"
                 accessibilityLabel="Saved the member"
                 accessibilityState={{ disabled: !!busy, busy: busy === 'saved' }}
-                className="px-3 py-1.5 rounded-lg bg-un1t-selected disabled:opacity-50 flex-row items-center"
+                className="px-3 py-1.5 rounded-lg border border-un1t-border bg-un1t-bg disabled:opacity-50 flex-row items-center"
               >
                 {busy === 'saved'
                   ? <ActivityIndicator size="small" color={colors.accent} />
-                  : <Text className="text-[13px] font-semibold text-un1t-accent-hover">Saved the member</Text>}
+                  : <Text className="text-[13px] font-semibold text-un1t-text">Saved the member</Text>}
               </Pressable>
             )}
           </View>

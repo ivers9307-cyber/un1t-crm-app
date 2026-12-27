@@ -187,9 +187,9 @@ export default function MobileEventEntries() {
                 </Pressable>
               ) : null}
               {actions?.cancel ? (
-                <Pressable onPress={() => setStep('cancel')} accessibilityRole="button" className="mt-2 min-h-[48px] rounded-xl items-center justify-center flex-row border border-tone-rose active:opacity-60">
+                <Pressable onPress={() => setStep('cancel')} accessibilityRole="button" className="mt-2 min-h-[48px] rounded-xl items-center justify-center flex-row border border-un1t-border bg-un1t-bg active:opacity-60">
                   <Ionicons name="close-circle-outline" size={18} color={colors.danger} />
-                  <Text className="text-base font-semibold text-tone-rose-ink ml-2">Cancel entry</Text>
+                  <Text className="text-base font-semibold text-un1t-danger ml-2">Cancel entry</Text>
                 </Pressable>
               ) : null}
             </View>

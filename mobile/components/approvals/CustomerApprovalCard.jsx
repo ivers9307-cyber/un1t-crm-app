@@ -36,7 +36,7 @@ export default function CustomerApprovalCard({ item, busy, onApprove, onDecline,
       : null
 
   return (
-    <View className={`bg-un1t-surface border rounded-2xl p-3.5 mb-2 ${highlight ? 'border-tone-apricot' : 'border-un1t-border'}`}>
+    <View className={`bg-un1t-surface border rounded-2xl p-3.5 mb-2 ${highlight ? 'border-tone-apricot-ink' : 'border-un1t-border'}`}>
       <View className="flex-row items-center justify-between">
         <Text className="text-sm font-semibold text-un1t-text flex-1 mr-2" numberOfLines={1}>
           {item.contactName || 'Customer'}

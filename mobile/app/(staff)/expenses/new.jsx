@@ -123,14 +123,14 @@ export default function NewExpenseClaimScreen() {
         <Pressable
           onPress={submit}
           disabled={submitting || !locationId}
-          className={`rounded-full py-3.5 items-center ${submitting || !locationId ? 'bg-un1t-border' : 'bg-un1t-accent active:opacity-80'}`}
+          className={`rounded-full py-3.5 items-center ${submitting || !locationId ? 'bg-un1t-control' : 'bg-un1t-accent active:opacity-80'}`}
         >
           {submitting ? (
-            <ActivityIndicator color={colors.bg} />
+            <ActivityIndicator color={colors.disabledText} />
           ) : (
             <View className="flex-row items-center gap-2">
-              <Ionicons name="add-circle" size={18} color={colors.bg} />
-              <Text className="text-white font-semibold">Create draft</Text>
+              <Ionicons name="add-circle" size={18} color={locationId ? colors.bg : colors.disabledText} />
+              <Text className={`font-semibold ${locationId ? 'text-white' : 'text-un1t-disabled-text'}`}>Create draft</Text>
             </View>
           )}
         </Pressable>

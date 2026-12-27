@@ -182,14 +182,14 @@ export default function NewIssueScreen() {
               onPress={pickFromCamera}
               className="flex-1 bg-un1t-surface border border-un1t-border active:opacity-80 px-4 py-3 rounded-xl flex-row items-center justify-center"
             >
-              <Ionicons name="camera-outline" size={18} color={colors.bg} />
+              <Ionicons name="camera-outline" size={18} color={colors.text} />
               <Text className="text-un1t-text font-semibold ml-2">Camera</Text>
             </Pressable>
             <Pressable
               onPress={pickFromLibrary}
               className="flex-1 bg-un1t-surface border border-un1t-border active:opacity-80 px-4 py-3 rounded-xl flex-row items-center justify-center"
             >
-              <Ionicons name="images-outline" size={18} color={colors.bg} />
+              <Ionicons name="images-outline" size={18} color={colors.text} />
               <Text className="text-un1t-text font-semibold ml-2">Photos</Text>
             </Pressable>
           </View>

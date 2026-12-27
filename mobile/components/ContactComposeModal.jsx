@@ -211,9 +211,9 @@ function EmailForm({ contactId, contactName, contactLocationId, contactEmail, se
         disabled={!ready || sending || awaitingAccounts}
         accessibilityRole="button"
         accessibilityLabel="Send email"
-        className={`mt-2 py-2.5 rounded-lg items-center ${ready && !sending && !awaitingAccounts ? 'bg-un1t-accent' : 'bg-un1t-border'}`}
+        className={`mt-2 py-2.5 rounded-lg items-center ${ready && !sending && !awaitingAccounts ? 'bg-un1t-accent' : 'bg-un1t-control'}`}
       >
-        {sending ? <ActivityIndicator /> : <Text className="text-un1t-bg font-semibold text-sm">Send email</Text>}
+        {sending ? <ActivityIndicator /> : <Text className={`font-semibold text-sm ${ready && !awaitingAccounts ? 'text-un1t-bg' : 'text-un1t-disabled-text'}`}>Send email</Text>}
       </Pressable>
       {!!flash && <Text className="text-[13px] text-tone-mint-ink mt-2">{flash}</Text>}
       {!!error && <Text className="text-[13px] text-un1t-danger mt-2">{error}</Text>}

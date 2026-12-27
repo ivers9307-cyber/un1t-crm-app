@@ -247,9 +247,9 @@ export default function InvoiceDetailScreen() {
                   className="rounded-xl border border-un1t-border bg-white px-3 py-2 text-un1t-text mb-2"
                   style={{ minHeight: 64 }}
                 />
-                <Pressable onPress={doDecline} disabled={!!busy || !reason.trim()} className={`px-4 py-3 rounded-xl items-center flex-row justify-center ${!reason.trim() ? 'bg-tone-rose' : 'bg-un1t-danger active:opacity-80'}`}>
-                  {busy === 'decline' ? <ActivityIndicator color={colors.bg} /> : <Ionicons name="close-circle" size={16} color={colors.bg} />}
-                  <Text className="text-sm font-semibold text-white ml-2">Confirm decline</Text>
+                <Pressable onPress={doDecline} disabled={!!busy || !reason.trim()} className={`px-4 py-3 rounded-xl items-center flex-row justify-center ${!reason.trim() ? 'bg-un1t-control' : 'bg-un1t-danger active:opacity-80'}`}>
+                  {busy === 'decline' ? <ActivityIndicator color={colors.bg} /> : <Ionicons name="close-circle" size={16} color={reason.trim() ? colors.bg : colors.disabledText} />}
+                  <Text className={`text-sm font-semibold ml-2 ${reason.trim() ? 'text-white' : 'text-un1t-disabled-text'}`}>Confirm decline</Text>
                 </Pressable>
                 <Pressable onPress={() => { setDeclining(false); setReason(''); setActionError(null) }} className="items-center mt-2" hitSlop={8}>
                   <Text className="text-sm text-un1t-subtle">Cancel</Text>

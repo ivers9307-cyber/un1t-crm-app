@@ -55,7 +55,7 @@ function TextChip({ info }) {
   if (!info) return null
   const tone = TONE_CLASSES[info.tone] || TONE_CLASSES.gray
   return (
-    <View className={`ml-2 px-1.5 py-0.5 rounded-full ${tone.bg}`}>
+    <View className={`px-1.5 py-0.5 rounded-full ${tone.bg}`}>
       <Text className={`text-[13px] font-medium ${tone.text}`}>{info.text}</Text>
     </View>
   )
@@ -86,6 +86,7 @@ function ConversationRow({ conv, onPress, nowMs, cfg, zone }) {
   // Wait chip, WhatsApp window chip (none for IG) and the state line that
   // replaces the preview when the thread's state matters more.
   const { wait, window: windowInfo, stateLine } = rowDecor(conv, nowMs, cfg, zone)
+  const hasTags = needsMiaHelp(conv) || hasPendingApproval(conv) || !!wait || !!windowInfo
   const glyph = CHANNEL_GLYPHS[conv.channel] || CHANNEL_GLYPHS.whatsapp
   return (
     <Pressable
@@ -117,23 +118,27 @@ function ConversationRow({ conv, onPress, nowMs, cfg, zone }) {
           >
             {stateLine || conv.last_message_preview || '—'}
           </Text>
-          {needsMiaHelp(conv) && (
-            <View className="ml-2 px-1.5 py-0.5 rounded bg-tone-apricot flex-row items-center">
-              <Ionicons name="hand-left-outline" size={10} color={colors.tone.apricot.ink} style={{ marginRight: 3 }} />
-              <Text className="text-[13px] text-tone-apricot-ink font-semibold">Needs human</Text>
-            </View>
-          )}
-          {hasPendingApproval(conv) && (
-            <View className="ml-2 px-1.5 py-0.5 rounded bg-tone-plum">
-              <Text className="text-[13px] text-tone-plum-ink font-semibold">Approval</Text>
-            </View>
-          )}
-          <TextChip info={wait} />
-          <TextChip info={windowInfo} />
         </View>
+        {hasTags ? (
+          <View className="flex-row flex-wrap items-center gap-1.5 mt-1.5">
+            {needsMiaHelp(conv) && (
+              <View className="px-1.5 py-0.5 rounded bg-tone-apricot flex-row items-center">
+                <Ionicons name="hand-left-outline" size={10} color={colors.tone.apricot.ink} style={{ marginRight: 3 }} />
+                <Text className="text-[13px] text-tone-apricot-ink font-semibold">Needs human</Text>
+              </View>
+            )}
+            {hasPendingApproval(conv) && (
+              <View className="px-1.5 py-0.5 rounded bg-tone-plum">
+                <Text className="text-[13px] text-tone-plum-ink font-semibold">Approval</Text>
+              </View>
+            )}
+            <TextChip info={wait} />
+            <TextChip info={windowInfo} />
+          </View>
+        ) : null}
       </View>
       {conv.unread_count > 0 && (
-        <View className="ml-2 min-w-[20px] h-5 px-1.5 rounded-full bg-un1t-accent items-center justify-center">
+        <View className="ml-2 min-w-[20px] min-h-[20px] px-1.5 rounded-full bg-un1t-accent items-center justify-center">
           <Text className="text-[13px] text-white font-semibold">{conv.unread_count}</Text>
         </View>
       )}
@@ -278,8 +283,8 @@ export default function WhatsApp() {
                 {q.label}
               </Text>
               {q.key !== 'all' && count > 0 && (
-                <View className={`ml-1.5 min-w-[18px] px-1 h-[18px] rounded-full items-center justify-center ${
-                  CHIP_BADGE_COLORS[q.key] || 'bg-un1t-accent'
+                <View className={`ml-1.5 min-w-[20px] px-1 min-h-[20px] rounded-full items-center justify-center ${
+                  active ? 'bg-un1t-menu' : (CHIP_BADGE_COLORS[q.key] || 'bg-un1t-accent')
                 }`}>
                   <Text className="text-[13px] text-white font-bold">{count}</Text>
                 </View>

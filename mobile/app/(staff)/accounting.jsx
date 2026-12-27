@@ -38,7 +38,7 @@ function ChoiceCard({ icon, title, subtitle, badge, onPress }) {
         <View className="flex-row items-center">
           <Text className="text-base font-semibold text-un1t-text">{title}</Text>
           {badge ? (
-            <View className="ml-2 bg-un1t-accent rounded-full min-w-[20px] h-5 px-1.5 items-center justify-center">
+            <View className="ml-2 bg-un1t-accent rounded-full min-w-[20px] min-h-[20px] px-1.5 items-center justify-center">
               <Text className="text-[13px] text-white font-bold">{badge}</Text>
             </View>
           ) : null}

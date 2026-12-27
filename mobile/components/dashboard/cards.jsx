@@ -49,7 +49,7 @@ export function SectionHeader({ title, action, count }) {
           {title}
         </Text>
         {count != null && count > 0 ? (
-          <View className="ml-2 min-w-[18px] h-4 px-1.5 rounded-full bg-un1t-accent items-center justify-center">
+          <View className="ml-2 min-w-[20px] min-h-[20px] px-1.5 rounded-full bg-un1t-accent items-center justify-center">
             <Text className="text-[13px] font-semibold text-un1t-bg">{count}</Text>
           </View>
         ) : null}

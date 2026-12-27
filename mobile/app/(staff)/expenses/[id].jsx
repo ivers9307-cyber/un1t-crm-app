@@ -311,9 +311,9 @@ export default function ExpenseClaimDetailScreen() {
           <Pressable
             onPress={doDelete}
             disabled={busy}
-            className="bg-un1t-surface border border-tone-rose rounded-full py-3.5 items-center active:opacity-80"
+            className="border border-un1t-border bg-un1t-bg rounded-full py-3.5 items-center active:opacity-80"
           >
-            <Text className="text-tone-rose-ink font-medium">Delete draft</Text>
+            <Text className="text-un1t-danger font-medium">Delete draft</Text>
           </Pressable>
         )}
       </ScrollView>
@@ -558,9 +558,9 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
         <Pressable
           onPress={submit}
           disabled={busy || !form.amount}
-          className={`flex-1 rounded-full py-3 items-center ${busy || !form.amount ? 'bg-un1t-border' : 'bg-un1t-accent active:opacity-80'}`}
+          className={`flex-1 rounded-full py-3 items-center ${busy || !form.amount ? 'bg-un1t-control' : 'bg-un1t-accent active:opacity-80'}`}
         >
-          {busy ? <ActivityIndicator color={colors.bg} /> : <Text className="text-white font-semibold">Save item</Text>}
+          {busy ? <ActivityIndicator color={colors.disabledText} /> : <Text className={`font-semibold ${form.amount ? 'text-white' : 'text-un1t-disabled-text'}`}>Save item</Text>}
         </Pressable>
       </View>
     </View>

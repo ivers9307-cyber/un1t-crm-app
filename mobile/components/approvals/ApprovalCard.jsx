@@ -19,7 +19,7 @@ function formatAmount(amount, currency) {
 export default function ApprovalCard({ item, busy, onApprove, onDecline, highlight, children }) {
   const amount = formatAmount(item.amount, item.currency)
   return (
-    <View className={`bg-un1t-surface border rounded-2xl p-3.5 mb-2 ${highlight ? 'border-tone-apricot' : 'border-un1t-border'}`}>
+    <View className={`bg-un1t-surface border rounded-2xl p-3.5 mb-2 ${highlight ? 'border-tone-apricot-ink' : 'border-un1t-border'}`}>
       <View className="flex-row items-start justify-between">
         <Text className="text-sm font-semibold text-un1t-text flex-1 mr-2" numberOfLines={1}>{item.title}</Text>
         {amount ? <Text className="text-sm font-semibold text-un1t-text">{amount}</Text> : null}

@@ -55,7 +55,7 @@ export default function PendingContractsBanner() {
   const count = pending.length
 
   return (
-    <SafeAreaView edges={['top']} style={{ backgroundColor: colors.tone.apricot.ink }}>
+    <SafeAreaView edges={['top']} style={{ backgroundColor: colors.tone.apricot.bg }}>
       <Pressable
         onPress={() => router.push(`/contracts/${top.id}`)}
         accessibilityRole="button"

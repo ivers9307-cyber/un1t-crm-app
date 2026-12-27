@@ -104,7 +104,7 @@ export default function TodayChecklistCard() {
       {/* Progress bar */}
       <View className="mt-3 h-1.5 bg-un1t-border/40 rounded-full overflow-hidden">
         <View
-          className={`h-1.5 rounded-full ${isComplete ? 'bg-un1t-accent' : isOverdue ? 'bg-tone-apricot-ink' : 'bg-un1t-accent'}`}
+          className={`h-1.5 rounded-full ${isComplete ? 'bg-tone-mint-ink' : isOverdue ? 'bg-tone-apricot-ink' : 'bg-un1t-accent'}`}
           style={{ width: total > 0 ? `${Math.round((done / total) * 100)}%` : '0%' }}
         />
       </View>

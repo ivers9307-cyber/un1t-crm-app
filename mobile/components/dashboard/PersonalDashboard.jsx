@@ -167,34 +167,36 @@ function WeekPanel({ title, startIso, endIso, shifts, showLocation, onShiftPress
                     onPress={onShiftPress ? () => onShiftPress(s, day) : undefined}
                     className={`${i > 0 ? 'mt-1' : ''} active:opacity-60`}
                   >
-                    <View className="flex-row items-center justify-between">
-                      <Text className={`text-sm font-medium ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`} numberOfLines={1}>
+                    <View className="flex-row items-center">
+                      <Text className={`flex-1 text-sm font-medium ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`} numberOfLines={1}>
                         {s.shift_templates?.name || 'Shift'}
                       </Text>
-                      <View className="flex-row items-center">
+                      {onShiftPress && !day.isPast && s.status !== 'swapped' && (
+                        <Ionicons name="ellipsis-horizontal" size={14} color={colors.subtle} style={{ marginLeft: 4 }} />
+                      )}
+                    </View>
+                    {(s.start_time_override || s.end_time_override || s.status === 'swapped' || hasOpenSwap(s)) ? (
+                      <View className="flex-row flex-wrap gap-1 my-0.5">
                         {/* ROSTER-FIX.3 (D3) — a coach can no longer adjust their own
                             hours, so they must still be able to SEE that a manager
                             adjusted them. */}
                         {(s.start_time_override || s.end_time_override) && (
-                          <View className="ml-2 px-1.5 py-0.5 rounded bg-tone-apricot">
+                          <View className="px-1.5 py-0.5 rounded bg-tone-apricot">
                             <Text className="text-[13px] text-tone-apricot-ink font-semibold">Adjusted</Text>
                           </View>
                         )}
                         {s.status === 'swapped' && (
-                          <View className="ml-2 px-1.5 py-0.5 rounded bg-un1t-selected">
+                          <View className="px-1.5 py-0.5 rounded bg-un1t-selected">
                             <Text className="text-[13px] text-un1t-accent-hover font-semibold">Swapped</Text>
                           </View>
                         )}
                         {hasOpenSwap(s) && (
-                          <View className="ml-2 px-1.5 py-0.5 rounded bg-tone-apricot">
+                          <View className="px-1.5 py-0.5 rounded bg-tone-apricot">
                             <Text className="text-[13px] text-tone-apricot-ink font-semibold">{SWAP_PENDING_LABEL}</Text>
                           </View>
                         )}
-                        {onShiftPress && !day.isPast && s.status !== 'swapped' && (
-                          <Ionicons name="ellipsis-horizontal" size={14} color={colors.subtle} style={{ marginLeft: 4 }} />
-                        )}
                       </View>
-                    </View>
+                    ) : null}
                     <View className="flex-row items-center flex-wrap">
                       <Text className={`text-[13px] ${day.isPast ? 'text-un1t-muted' : 'text-un1t-subtle'}`}>
                         {shiftTime(s)} · {shiftDurationHours(s)}h
@@ -332,32 +334,34 @@ function MonthAgenda({ matrix, showLocation, onShiftPress }) {
                         onPress={onShiftPress ? () => onShiftPress(s, day) : undefined}
                         className={`${sIdx > 0 ? 'mt-1' : ''} active:opacity-60`}
                       >
-                        <View className="flex-row items-center justify-between">
-                          <Text className={`text-sm font-medium ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`} numberOfLines={1}>
+                        <View className="flex-row items-center">
+                          <Text className={`flex-1 text-sm font-medium ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`} numberOfLines={1}>
                             {s.shift_templates?.name || 'Shift'}
                           </Text>
-                          <View className="flex-row items-center">
+                          {onShiftPress && !day.isPast && s.status !== 'swapped' && (
+                            <Ionicons name="ellipsis-horizontal" size={14} color={colors.subtle} style={{ marginLeft: 4 }} />
+                          )}
+                        </View>
+                        {(s.start_time_override || s.end_time_override || s.status === 'swapped' || hasOpenSwap(s)) ? (
+                          <View className="flex-row flex-wrap gap-1 my-0.5">
                             {/* ROSTER-FIX.3 (D3) — manager-set hours stay visible to the coach. */}
                             {(s.start_time_override || s.end_time_override) && (
-                              <View className="ml-2 px-1.5 py-0.5 rounded bg-tone-apricot">
+                              <View className="px-1.5 py-0.5 rounded bg-tone-apricot">
                                 <Text className="text-[13px] text-tone-apricot-ink font-semibold">Adjusted</Text>
                               </View>
                             )}
                             {s.status === 'swapped' && (
-                              <View className="ml-2 px-1.5 py-0.5 rounded bg-un1t-selected">
+                              <View className="px-1.5 py-0.5 rounded bg-un1t-selected">
                                 <Text className="text-[13px] text-un1t-accent-hover font-semibold">Swapped</Text>
                               </View>
                             )}
                             {hasOpenSwap(s) && (
-                              <View className="ml-2 px-1.5 py-0.5 rounded bg-tone-apricot">
+                              <View className="px-1.5 py-0.5 rounded bg-tone-apricot">
                                 <Text className="text-[13px] text-tone-apricot-ink font-semibold">{SWAP_PENDING_LABEL}</Text>
                               </View>
                             )}
-                            {onShiftPress && !day.isPast && s.status !== 'swapped' && (
-                              <Ionicons name="ellipsis-horizontal" size={14} color={colors.subtle} style={{ marginLeft: 4 }} />
-                            )}
                           </View>
-                        </View>
+                        ) : null}
                         <View className="flex-row items-center flex-wrap">
                           <Text className={`text-[13px] ${day.isPast ? 'text-un1t-muted' : 'text-un1t-subtle'}`}>
                             {shiftTime(s)} · {shiftDurationHours(s)}h
@@ -895,12 +899,14 @@ export default function PersonalDashboard({ refreshKey }) {
                     {s.reason ? (
                       <Text className="text-[13px] text-un1t-subtle italic" numberOfLines={2}>{`Reason: ${s.reason}`}</Text>
                     ) : null}
-                  </View>
-                  {awaiting ? (
-                    <View className="flex-row items-center">
-                      <View className="ml-2 px-2 py-0.5 rounded-full bg-tone-apricot mr-2">
+                    {awaiting ? (
+                      <View className="self-start mt-1 px-2 py-0.5 rounded-full bg-tone-apricot">
                         <Text className="text-[13px] font-semibold text-tone-apricot-ink">Awaiting manager</Text>
                       </View>
+                    ) : null}
+                  </View>
+                  {awaiting ? (
+                    <View className="flex-row items-center ml-2">
                       <Pressable
                         disabled={!!swapBusy}
                         onPress={() => mutateSwap(s.id, 'pending', 'withdraw')}

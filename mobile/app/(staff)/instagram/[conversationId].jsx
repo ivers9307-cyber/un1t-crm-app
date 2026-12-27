@@ -277,13 +277,13 @@ export default function InstagramConversation() {
               onPress={send}
               disabled={!text.trim() || sending}
               className={`w-10 h-10 rounded-full ml-2 items-center justify-center ${
-                text.trim() && !sending ? 'bg-un1t-accent' : 'bg-un1t-border'
+                text.trim() && !sending ? 'bg-un1t-accent' : 'bg-un1t-control'
               }`}
             >
               {sending ? (
-                <ActivityIndicator color={colors.bg} />
+                <ActivityIndicator color={colors.disabledText} />
               ) : (
-                <Ionicons name="arrow-up" size={20} color={colors.bg} />
+                <Ionicons name="arrow-up" size={20} color={text.trim() ? colors.bg : colors.disabledText} />
               )}
             </Pressable>
           </View>

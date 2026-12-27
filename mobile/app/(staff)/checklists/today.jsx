@@ -174,7 +174,7 @@ export default function TodayChecklistScreen() {
         </View>
         <View className="mt-3 h-2 bg-un1t-border/40 rounded-full overflow-hidden">
           <View
-            className={`h-2 rounded-full ${isComplete ? 'bg-un1t-accent' : isOverdue ? 'bg-tone-apricot-ink' : 'bg-un1t-accent'}`}
+            className={`h-2 rounded-full ${isComplete ? 'bg-tone-mint-ink' : isOverdue ? 'bg-tone-apricot-ink' : 'bg-un1t-accent'}`}
             style={{ width: total > 0 ? `${Math.round((done / total) * 100)}%` : '0%' }}
           />
         </View>

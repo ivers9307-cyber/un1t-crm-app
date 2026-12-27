@@ -52,7 +52,7 @@ function StagePill({ stage, count, selected, onPress }) {
       }`}
     >
       <View
-        className="w-2 h-2 rounded-full mr-2"
+        className={`rounded-full mr-2 ${selected ? 'w-3 h-3 border-2 border-un1t-bg' : 'w-2 h-2'}`}
         style={{ backgroundColor: tint }}
       />
       <Text className={`text-sm font-medium ${selected ? 'text-un1t-bg' : 'text-un1t-text'}`}>

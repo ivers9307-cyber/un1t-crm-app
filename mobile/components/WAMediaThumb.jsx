@@ -23,7 +23,11 @@ const MEDIA_ENDPOINT = {
   instagram: '/api/instagram/media',
 }
 
+// Our own messages sit on the green bubble, where only white words read.
+const quietText = (msg) => (msg?.direction === 'outbound' ? 'text-white' : 'text-un1t-muted')
+
 export default function WAMediaThumb({ msg, channel = 'whatsapp' }) {
+  const quiet = quietText(msg)
   // VOICENOTE.1 — the transcript (or a one-line note) under a voice note, the
   // same text the web inbox shows (shared/voice-note voiceNoteCaption).
   const caption = voiceNoteCaption(msg)
@@ -33,7 +37,7 @@ export default function WAMediaThumb({ msg, channel = 'whatsapp' }) {
     return (
       <View>
         <MediaBody msg={msg} channel={channel} />
-        <Text className="text-[13px] text-un1t-muted mt-1">{replyLabel}</Text>
+        <Text className={`text-[13px] ${quiet} mt-1`}>{replyLabel}</Text>
       </View>
     )
   }
@@ -42,9 +46,9 @@ export default function WAMediaThumb({ msg, channel = 'whatsapp' }) {
     <View>
       <MediaBody msg={msg} channel={channel} />
       <View className="mt-1" style={{ maxWidth: 240 }}>
-        {caption.note ? <Text className="text-[13px] text-un1t-muted">{caption.note}</Text> : null}
-        {caption.transcript ? <Text className="text-sm text-un1t-muted">{caption.transcript}</Text> : null}
-        {caption.language ? <Text className="text-[13px] text-un1t-muted mt-0.5">Transcribed from {caption.language}</Text> : null}
+        {caption.note ? <Text className={`text-[13px] ${quiet}`}>{caption.note}</Text> : null}
+        {caption.transcript ? <Text className={`text-sm ${quiet}`}>{caption.transcript}</Text> : null}
+        {caption.language ? <Text className={`text-[13px] ${quiet} mt-0.5`}>Transcribed from {caption.language}</Text> : null}
       </View>
     </View>
   )
@@ -85,12 +89,12 @@ function MediaBody({ msg, channel }) {
   if (status === 'loading') {
     return (
       <View className="py-6 items-center justify-center">
-        <ActivityIndicator color={colors.subtle} />
+        <ActivityIndicator color={msg?.direction === 'outbound' ? colors.bg : colors.subtle} />
       </View>
     )
   }
   if (status === 'error' || !url) {
-    return <Text className="text-[13px] italic text-un1t-muted">[{kind} unavailable]</Text>
+    return <Text className={`text-[13px] italic ${quietText(msg)}`}>[{kind} unavailable]</Text>
   }
 
   if (kind === 'image') {

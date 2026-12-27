@@ -231,8 +231,8 @@ export default function TaskDetail() {
           className="bg-un1t-accent active:opacity-80 disabled:opacity-50 px-4 py-3.5 rounded-xl items-center flex-row justify-center"
         >
           {busy
-            ? <ActivityIndicator color={colors.text} />
-            : <Ionicons name={task.status === 'done' ? 'refresh' : 'checkmark'} size={18} color={colors.text} />}
+            ? <ActivityIndicator color={colors.bg} />
+            : <Ionicons name={task.status === 'done' ? 'refresh' : 'checkmark'} size={18} color={colors.bg} />}
           <Text className="text-base font-semibold text-un1t-bg ml-2">
             {busy ? 'Saving…' : ctaLabel}
           </Text>

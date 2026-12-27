@@ -284,9 +284,9 @@ export default function MyAvailability() {
                 <Pressable
                   onPress={loadRules}
                   accessibilityRole="button"
-                  className="self-start mt-3 px-4 py-2 rounded-full bg-un1t-surface border border-tone-rose active:opacity-70"
+                  className="self-start mt-3 px-4 py-2 rounded-full border border-un1t-border bg-un1t-bg active:opacity-70"
                 >
-                  <Text className="text-sm font-semibold text-tone-rose-ink">{COPY.retry}</Text>
+                  <Text className="text-sm font-semibold text-un1t-text">{COPY.retry}</Text>
                 </Pressable>
               ) : null}
             </View>

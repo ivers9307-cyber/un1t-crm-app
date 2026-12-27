@@ -271,7 +271,7 @@ export default function TvPushModal({ visible, tv, locationId, userId, onClose, 
                 disabled={busy}
                 accessibilityRole="button"
                 accessibilityLabel={dated ? 'Schedule the image' : `Push to ${tv?.label || 'the TV'}`}
-                className={`${error ? 'mt-2' : 'mt-4'} py-3 rounded-xl items-center ${busy ? 'bg-un1t-border' : 'bg-un1t-accent'}`}
+                className={`${error ? 'mt-2' : 'mt-4'} py-3 rounded-xl items-center ${busy ? 'bg-un1t-control' : 'bg-un1t-accent'}`}
               >
                 {busy ? <ActivityIndicator /> : <Text className="text-un1t-bg font-semibold">{submitLabel}</Text>}
               </Pressable>

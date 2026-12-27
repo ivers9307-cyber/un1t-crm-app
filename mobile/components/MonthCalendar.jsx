@@ -108,7 +108,7 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
           <Ionicons
             name="chevron-back"
             size={22}
-            color={canGoPrev ? colors.text : colors.subtle}
+            color={canGoPrev ? colors.text : colors.border}
           />
         </Pressable>
         <Text className="text-base font-semibold text-un1t-text">
@@ -123,7 +123,7 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
           accessibilityLabel="Next month"
           accessibilityState={{ disabled: !canGoNext }}
         >
-          <Ionicons name="chevron-forward" size={22} color={canGoNext ? colors.text : colors.subtle} />
+          <Ionicons name="chevron-forward" size={22} color={canGoNext ? colors.text : colors.border} />
         </Pressable>
       </View>
 
@@ -158,7 +158,7 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
                       selected
                         ? 'bg-un1t-accent'
                         : inRange
-                        ? 'bg-un1t-selected'
+                        ? 'bg-tone-mint'
                         : ''
                     }`}
                   >
@@ -169,7 +169,7 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
                           : !day.inMonth || disabled
                           ? 'text-un1t-muted/50'
                           : inRange
-                          ? 'text-un1t-accent-hover font-medium'
+                          ? 'text-tone-mint-ink font-medium'
                           : day.isToday
                           ? 'text-un1t-accent-hover font-semibold'
                           : 'text-un1t-text'

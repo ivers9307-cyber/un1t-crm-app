@@ -55,14 +55,14 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
         >
           {isAgent && (
             <View className="flex-row items-center mb-1">
-              <Ionicons name="sparkles" size={10} color={out ? 'rgba(255,255,255,0.8)' : colors.subtle} />
-              <Text className={`text-[13px] ml-1 font-semibold ${out ? 'text-white/70' : 'text-un1t-muted'}`}>
+              <Ionicons name="sparkles" size={10} color={out ? colors.bg : colors.subtle} />
+              <Text className={`text-[13px] ml-1 font-semibold ${out ? 'text-white' : 'text-un1t-muted'}`}>
                 Mia
               </Text>
             </View>
           )}
           {msg.template_name && (
-            <Text className={`text-[13px] mb-1 ${out ? 'text-white/70' : 'text-un1t-muted'}`}>
+            <Text className={`text-[13px] mb-1 ${out ? 'text-white' : 'text-un1t-muted'}`}>
               Template · {msg.template_name}
             </Text>
           )}
@@ -73,8 +73,8 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
           )}
           {media && (
             <View className={`flex-row items-center ${bodyText ? 'mb-0.5' : ''}`}>
-              <Ionicons name={media.icon} size={14} color={out ? 'rgba(255,255,255,0.85)' : colors.subtle} />
-              <Text className={`text-sm italic ml-1.5 ${out ? 'text-white/85' : 'text-un1t-subtle'}`}>
+              <Ionicons name={media.icon} size={14} color={out ? colors.bg : colors.subtle} />
+              <Text className={`text-sm italic ml-1.5 ${out ? 'text-white' : 'text-un1t-subtle'}`}>
                 {media.label}
               </Text>
             </View>
@@ -106,7 +106,7 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
                 ))}
               </View>
             )}
-            <Text className={`text-[13px] ${out ? 'text-white/60' : 'text-un1t-subtle'}`}>
+            <Text className={`text-[13px] ${out ? 'text-white' : 'text-un1t-subtle'}`}>
               {time}
             </Text>
             {out && (
@@ -120,7 +120,7 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
                   : 'time-outline'
                 }
                 size={12}
-                color={isRead ? colors.bg : 'rgba(255,255,255,0.6)'}
+                color={isRead ? colors.bg : colors.menuText}
                 style={{ marginLeft: 4 }}
               />
             )}

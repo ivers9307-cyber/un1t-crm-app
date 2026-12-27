@@ -459,11 +459,11 @@ export default function DealDetail() {
               <Pressable
                 onPress={() => toggleCold(isCold)}
                 disabled={coldSaving}
-                className={`mt-2 py-3 rounded-xl border flex-row items-center justify-center active:opacity-70 ${
+                className={`mt-2 py-3 rounded-xl flex-row items-center justify-center active:opacity-70 ${
                   coldSaving ? 'opacity-50 ' : ''
                 }${isCold
-                  ? 'bg-un1t-surface border-un1t-border'
-                  : 'bg-un1t-selected border-un1t-selected'
+                  ? 'bg-un1t-surface border border-un1t-border'
+                  : 'border border-un1t-border bg-un1t-bg'
                 }`}
               >
                 {coldSaving ? (
@@ -473,11 +473,9 @@ export default function DealDetail() {
                     <Ionicons
                       name={isCold ? 'refresh-outline' : 'snow-outline'}
                       size={15}
-                      color={isCold ? colors.text : colors.accent}
+                      color={colors.text}
                     />
-                    <Text className={`text-sm font-semibold ml-1.5 ${
-                      isCold ? 'text-un1t-text' : 'text-un1t-accent-hover'
-                    }`}>
+                    <Text className="text-sm font-semibold ml-1.5 text-un1t-text">
                       {isCold ? 'Return to pipeline' : 'Mark as Cold'}
                     </Text>
                   </>
@@ -554,13 +552,13 @@ export default function DealDetail() {
               onPress={saveLog}
               disabled={!logText.trim() || submittingLog}
               className={`m-2 py-2.5 rounded-lg items-center ${
-                logText.trim() && !submittingLog ? 'bg-un1t-accent' : 'bg-un1t-border'
+                logText.trim() && !submittingLog ? 'bg-un1t-accent' : 'bg-un1t-control'
               }`}
             >
               {submittingLog ? (
                 <ActivityIndicator />
               ) : (
-                <Text className="text-un1t-bg font-semibold text-sm">
+                <Text className={`font-semibold text-sm ${logText.trim() ? 'text-un1t-bg' : 'text-un1t-disabled-text'}`}>
                   Save {effectiveLogKind === 'note' ? 'note' : effectiveLogKind}
                 </Text>
               )}
