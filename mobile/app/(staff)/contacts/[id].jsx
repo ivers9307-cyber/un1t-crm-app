@@ -364,7 +364,7 @@ export default function ContactDetail() {
               send through the platform's linked services (company
               sender), gated per-channel by the server's per-contact flags
               (contactActionFlags, ROLEUI.1). */}
-          <View className="flex-row gap-2 mt-4">
+          <View className="flex-row flex-wrap gap-2 mt-4">
             {contact.phone && <ActionButton icon="call-outline" label="Call" onPress={() => openUrl(`tel:${digits(contact.phone)}`)} />}
             {actions.whatsapp && <ActionButton icon="logo-whatsapp" label="WhatsApp" onPress={() => setComposeChannel('whatsapp')} />}
             {actions.email && <ActionButton icon="mail-outline" label="Email" onPress={() => setComposeChannel('email')} />}
