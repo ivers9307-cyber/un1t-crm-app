@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { staffTextClasses } from '../mobile/lib/ui-styles.js'
+import { staffInputClasses, staffTextClasses } from '../mobile/lib/ui-styles.js'
 
 describe('staffTextClasses', () => {
   it.each([
@@ -18,6 +18,16 @@ describe('staffTextClasses', () => {
     expect(staffTextClasses('text-un1t-subtle', { nested: true })).toBe('text-un1t-subtle')
     expect(staffTextClasses('font-bold', { nested: true })).toBe('font-body-bold')
   })
+})
+
+describe('staffInputClasses', () => {
+  it.each([
+    [undefined, 'text-base font-body'],
+    ['flex-1 text-un1t-text', 'text-base flex-1 text-un1t-text font-body'],
+    ['text-sm text-un1t-text', 'text-sm text-un1t-text font-body'],
+    ['text-[15px]', 'text-[15px] font-body'],
+    ['text-2xl font-bold', 'text-2xl font-body-bold'],
+  ])('%s -> %s', (given, want) => expect(staffInputClasses(given)).toBe(want))
 })
 
 // Files that keep React Native's own text, each for a reason.
