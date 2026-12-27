@@ -18,12 +18,15 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { View, Pressable, ScrollView, ActivityIndicator } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
 import { Stack, useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
 import { listTodaysRaces } from '../../../lib/races-api'
 import RaceControlBoard from '../../../components/RaceControlBoard'
+import { choiceClasses, choiceTextClasses } from '../../../lib/ui-styles'
 import { colors } from '../../../lib/colors'
 
 /**
@@ -209,7 +212,7 @@ export default function RaceTab() {
         <View className="flex-1 items-center justify-center px-8">
           <Ionicons name="flag-outline" size={30} color={colors.subtle} />
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
+          <Text className="text-[15px] text-un1t-subtle text-center mt-1">
             Race-day control is only on where races are enabled for you.
           </Text>
         </View>
@@ -221,7 +224,7 @@ export default function RaceTab() {
     return (
       <View className="flex-1 bg-un1t-bg">
         <Stack.Screen options={screenOptions} />
-        <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.subtle} /></View>
+        <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.accent} /></View>
       </View>
     )
   }
@@ -233,20 +236,13 @@ export default function RaceTab() {
         <View className="flex-1 items-center justify-center px-8">
           <Ionicons name="flag-outline" size={30} color={colors.subtle} />
           <Text className="text-base font-semibold text-un1t-text mt-3">No race today</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
+          <Text className="text-[15px] text-un1t-subtle text-center mt-1">
             This tab opens the control board on race day at {activeLocation?.name || 'this studio'}.
           </Text>
           {error ? (
-            <View className="bg-tone-rose border border-tone-rose rounded-xl px-3 py-2 mt-4">
-              <Text className="text-tone-rose-ink text-[13px] text-center">{error}</Text>
-            </View>
+            <Notice tone="rose" className="mt-4">{error}</Notice>
           ) : null}
-          <Pressable
-            onPress={() => router.push('/events')}
-            className="mt-5 bg-un1t-accent rounded-xl px-5 py-3 active:opacity-80"
-          >
-            <Text className="text-un1t-bg font-semibold text-sm">Browse events</Text>
-          </Pressable>
+          <Button label="Browse events" onPress={() => router.push('/events')} className="mt-5" />
         </View>
       </View>
     )
@@ -262,11 +258,11 @@ export default function RaceTab() {
           labels to nothing. A single race renders no chrome at all: the
           whole point is zero taps. */}
       {races.length > 1 ? (
-        <View className="border-b border-un1t-border bg-un1t-surface">
+        <View className="border-b border-un1t-border">
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerClassName="px-3 py-2 gap-2"
+            contentContainerClassName="px-4 pb-3 gap-2"
           >
             {races.map(race => {
               const selected = race.id === activeId
@@ -275,11 +271,13 @@ export default function RaceTab() {
                 <Pressable
                   key={race.id}
                   onPress={() => setPickedId(race.id)}
-                  className={`px-3 py-2 rounded-full border ${selected ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-bg border-un1t-border'}`}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected }}
+                  className={choiceClasses({ active: selected })}
                 >
                   <Text
                     numberOfLines={1}
-                    className={`text-sm ${selected ? 'text-un1t-bg font-semibold' : 'text-un1t-text'}`}
+                    className={choiceTextClasses({ active: selected })}
                   >
                     {time ? `${time} · ` : ''}{race.name || 'Race'}
                   </Text>
@@ -291,8 +289,8 @@ export default function RaceTab() {
       ) : null}
 
       {error ? (
-        <View className="bg-tone-apricot border-b border-tone-apricot px-4 py-2">
-          <Text className="text-tone-apricot-ink text-[13px]">{error} — showing the last known race list.</Text>
+        <View className="bg-tone-apricot px-4 py-3" accessibilityRole="alert">
+          <Text className="text-tone-apricot-ink text-[15px]">{error}. Showing the last known race list.</Text>
         </View>
       ) : null}
 
