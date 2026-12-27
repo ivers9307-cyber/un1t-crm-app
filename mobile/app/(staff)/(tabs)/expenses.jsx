@@ -23,6 +23,7 @@ import { listExpenseClaims, periodLabel } from '../../../lib/expenses-api'
 import TabletConstrained from '../../../components/TabletConstrained'
 // EXPENSELIFE.1 — badge from the server's honest lifecycle label.
 import { expenseStatusBadge } from '../../../lib/expense-review'
+import { colors } from '../../../lib/colors'
 
 export default function ExpensesScreen() {
   const router = useRouter()
@@ -64,7 +65,7 @@ export default function ExpensesScreen() {
       <TabletConstrained className="flex-1">
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#94A3B8" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
       >
         <Text className="text-2xl font-bold text-un1t-text mb-1">Expenses</Text>
         <Text className="text-sm text-un1t-subtle mb-5">
@@ -74,15 +75,15 @@ export default function ExpensesScreen() {
 
         {loading ? (
           <View className="py-16 items-center">
-            <ActivityIndicator color="#94A3B8" />
+            <ActivityIndicator color={colors.subtle} />
           </View>
         ) : error ? (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-4">
-            <Text className="text-sm text-red-700">{error}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-xl p-4">
+            <Text className="text-sm text-tone-rose-ink">{error}</Text>
           </View>
         ) : claims.length === 0 ? (
           <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-8 items-center">
-            <Ionicons name="wallet-outline" size={32} color="#64748B" />
+            <Ionicons name="wallet-outline" size={32} color={colors.subtle} />
             <Text className="text-sm text-un1t-subtle mt-2 text-center">
               No expense claims yet. Tap + to start a claim for the current month.
             </Text>
@@ -107,16 +108,16 @@ export default function ExpensesScreen() {
                     size={11}
                     color={badge.color}
                   />
-                  <Text className={`text-[11px] uppercase font-medium ml-1 ${badge.text}`}>
+                  <Text className={`text-[13px] font-medium ml-1 ${badge.text}`}>
                     {badge.label}
                   </Text>
                 </View>
-                <Text className="text-[11px] text-un1t-subtle">
+                <Text className="text-[13px] text-un1t-subtle">
                   {c.item_count} item{c.item_count === 1 ? '' : 's'} · €{Number(c.total_vat_amount || 0).toFixed(2)} VAT
                 </Text>
               </View>
               {c.status === 'declined' && c.decline_reason && (
-                <Text className="text-xs text-un1t-subtle italic mt-2" numberOfLines={2}>
+                <Text className="text-[13px] text-un1t-subtle italic mt-2" numberOfLines={2}>
                   &ldquo;{c.decline_reason}&rdquo;
                 </Text>
               )}
@@ -128,10 +129,10 @@ export default function ExpensesScreen() {
 
       <Pressable
         onPress={() => router.push('/expenses/new')}
-        className="absolute bottom-6 right-6 w-14 h-14 rounded-full bg-blue-600 items-center justify-center shadow-lg active:opacity-80"
-        style={{ shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}
+        className="absolute bottom-6 right-6 w-14 h-14 rounded-full bg-un1t-accent items-center justify-center shadow-lg active:opacity-80"
+        style={{ shadowColor: colors.text, shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}
       >
-        <Ionicons name="add" size={28} color="#FFFFFF" />
+        <Ionicons name="add" size={28} color={colors.bg} />
       </Pressable>
     </View>
   )

@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useState } from 'react'
 import { useRouter } from 'expo-router'
 import { useAuth } from '../lib/auth-context'
+import { colors } from '../lib/colors'
 
 export default function ImpersonateBanner() {
   const { impersonatingFrom, profile, stopImpersonation } = useAuth()
@@ -48,14 +49,14 @@ export default function ImpersonateBanner() {
     // SafeAreaView pushes the banner below the iOS status bar / Dynamic
     // Island. We only consume the top edge — the navigator below us
     // claims the rest of the safe area itself.
-    <SafeAreaView edges={['top']} style={{ backgroundColor: '#F59E0B' }}>
+    <SafeAreaView edges={['top']} style={{ backgroundColor: colors.tone.apricot.ink }}>
       <View className="px-4 py-2 flex-row items-center">
         <Ionicons name="eye-outline" size={16} color="#000" />
         <View className="flex-1 ml-2">
-          <Text className="text-xs font-semibold text-black" numberOfLines={1}>
+          <Text className="text-[13px] font-semibold text-black" numberOfLines={1}>
             Viewing as {profile?.full_name || 'user'}
           </Text>
-          <Text className="text-[10px] text-black/70" numberOfLines={1}>
+          <Text className="text-[13px] text-black/70" numberOfLines={1}>
             Logged in as {impersonatingFrom.masterName || impersonatingFrom.masterEmail || 'master'}
           </Text>
         </View>
@@ -67,9 +68,9 @@ export default function ImpersonateBanner() {
           className="bg-black/80 active:opacity-80 px-3 py-1.5 rounded-md"
         >
           {stopping ? (
-            <ActivityIndicator size="small" color="#FFF" />
+            <ActivityIndicator size="small" color={colors.bg} />
           ) : (
-            <Text className="text-xs font-semibold text-white">Stop</Text>
+            <Text className="text-[13px] font-semibold text-white">Stop</Text>
           )}
         </Pressable>
       </View>

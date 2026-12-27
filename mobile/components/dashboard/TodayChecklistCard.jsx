@@ -14,6 +14,7 @@ import { useRouter, useFocusEffect } from 'expo-router'
 import {
   getTodayChecklists, progressFor, deadlineMinutesLeft,
 } from '../../lib/checklists-api'
+import { colors } from '../../lib/colors'
 
 function fmtDeadline(mins) {
   if (mins == null) return null
@@ -64,11 +65,11 @@ export default function TodayChecklistCard() {
   // once complete, amber when overdue but not yet auto-closed.
   let tone
   if (isComplete) {
-    tone = { bg: 'bg-green-500/10', border: 'border-green-500/30', accent: 'text-green-200', icon: 'checkmark-done' }
+    tone = { bg: 'bg-tone-mint', border: 'border-tone-mint', accent: 'text-tone-mint-ink', icon: 'checkmark-done' }
   } else if (isOverdue) {
-    tone = { bg: 'bg-amber-500/10',  border: 'border-amber-500/30', accent: 'text-amber-200', icon: 'time-outline' }
+    tone = { bg: 'bg-tone-apricot',  border: 'border-tone-apricot', accent: 'text-tone-apricot-ink', icon: 'time-outline' }
   } else {
-    tone = { bg: 'bg-blue-500/10',   border: 'border-blue-500/30',  accent: 'text-blue-200',  icon: 'list-outline' }
+    tone = { bg: 'bg-un1t-selected',   border: 'border-un1t-selected',  accent: 'text-un1t-accent-hover',  icon: 'list-outline' }
   }
 
   return (
@@ -78,13 +79,13 @@ export default function TodayChecklistCard() {
     >
       <View className="flex-row items-center justify-between mb-2">
         <View className="flex-row items-center gap-2 flex-1 min-w-0">
-          <Ionicons name={tone.icon} size={16} color="#93C5FD" />
-          <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
+          <Ionicons name={tone.icon} size={16} color={colors.accentHover} />
+          <Text className="text-[13px] font-semibold text-un1t-subtle">
             Today&apos;s checklist
           </Text>
         </View>
         {deadlineLabel && !isComplete && (
-          <Text className={`text-[11px] ${tone.accent} font-semibold`}>{deadlineLabel}</Text>
+          <Text className={`text-[13px] ${tone.accent} font-semibold`}>{deadlineLabel}</Text>
         )}
       </View>
 
@@ -93,17 +94,17 @@ export default function TodayChecklistCard() {
           <Text className="text-base font-bold text-un1t-text" numberOfLines={1}>
             {done} / {total} done
           </Text>
-          <Text className="text-[11px] text-un1t-subtle mt-0.5" numberOfLines={1}>
+          <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={1}>
             {isComplete ? 'All done — nice work.' : 'Tap to tick items as you finish them.'}
           </Text>
         </View>
-        <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
       </View>
 
       {/* Progress bar */}
       <View className="mt-3 h-1.5 bg-un1t-border/40 rounded-full overflow-hidden">
         <View
-          className={`h-1.5 rounded-full ${isComplete ? 'bg-green-400' : isOverdue ? 'bg-amber-400' : 'bg-blue-400'}`}
+          className={`h-1.5 rounded-full ${isComplete ? 'bg-un1t-accent' : isOverdue ? 'bg-tone-apricot-ink' : 'bg-un1t-accent'}`}
           style={{ width: total > 0 ? `${Math.round((done / total) * 100)}%` : '0%' }}
         />
       </View>

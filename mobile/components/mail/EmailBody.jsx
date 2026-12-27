@@ -37,6 +37,7 @@ import { View, Image, Pressable, ScrollView, Linking, Alert } from 'react-native
 import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { normaliseBlocks, imageState, blockedImageCount, linkLabel } from '../../lib/mail-blocks'
+import { colors } from '../../lib/colors'
 
 const HEADING_SIZE = {
   1: 'text-[19px]', 2: 'text-[17px]', 3: 'text-[16px]',
@@ -65,7 +66,7 @@ function Run({ run }) {
     run.italic ? 'italic' : '',
     run.strike ? 'line-through' : '',
     run.mono ? 'font-mono' : '',
-    run.href ? 'text-blue-700 underline' : 'text-un1t-text',
+    run.href ? 'text-un1t-accent-hover underline' : 'text-un1t-text',
   ].filter(Boolean).join(' ')
   if (!run.href) return <Text className={classes}>{run.text}</Text>
   return (
@@ -95,8 +96,8 @@ function BlockedImage({ block, failed = false }) {
       accessibilityLabel={label}
       className="flex-row items-center rounded-lg border border-dashed border-un1t-border bg-un1t-surface px-2.5 py-2 mb-2"
     >
-      <Ionicons name="image-outline" size={13} color="#94A3B8" style={{ marginRight: 6 }} />
-      <Text className="text-[11px] text-un1t-muted flex-1" numberOfLines={1}>
+      <Ionicons name="image-outline" size={13} color={colors.subtle} style={{ marginRight: 6 }} />
+      <Text className="text-[13px] text-un1t-muted flex-1" numberOfLines={1}>
         {failed ? (block.alt ? `${block.alt} — did not load` : 'This image did not load') : (block.alt || 'Image not loaded')}
       </Text>
     </View>
@@ -186,12 +187,12 @@ function Block({ block, showImages }) {
           onLongPress={() => Alert.alert('Link', block.href)}
           accessibilityRole="link"
           accessibilityLabel={label}
-          className="flex-row items-center justify-between rounded-xl border border-un1t-text px-3 py-2.5 mb-2.5 active:opacity-70"
+          className="flex-row items-center justify-between rounded-xl border border-un1t-accent px-3 py-2.5 mb-2.5 active:opacity-70"
         >
           <Text className="text-[13px] font-bold text-un1t-text flex-1" numberOfLines={2}>
             {label}
           </Text>
-          <Ionicons name="open-outline" size={14} color="#111827" style={{ marginLeft: 8 }} />
+          <Ionicons name="open-outline" size={14} color={colors.text} style={{ marginLeft: 8 }} />
         </Pressable>
       )
     }
@@ -202,7 +203,7 @@ function Block({ block, showImages }) {
     case 'pre':
       return (
         <ScrollView horizontal className="mb-2.5" showsHorizontalScrollIndicator={false}>
-          <Text className="font-mono text-[12px] text-un1t-text">{block.text}</Text>
+          <Text className="font-mono text-[13px] text-un1t-text">{block.text}</Text>
         </ScrollView>
       )
     case 'table':
@@ -214,7 +215,7 @@ function Block({ block, showImages }) {
             {block.head ? (
               <View className="flex-row border-b border-un1t-border">
                 {block.head.map((cell, i) => (
-                  <Text key={i} className="text-[12px] font-bold text-un1t-text px-2 py-1.5 min-w-[92px]">
+                  <Text key={i} className="text-[13px] font-bold text-un1t-text px-2 py-1.5 min-w-[92px]">
                     <Runs runs={cell} />
                   </Text>
                 ))}
@@ -223,7 +224,7 @@ function Block({ block, showImages }) {
             {block.rows.map((row, r) => (
               <View key={r} className="flex-row border-b border-un1t-border">
                 {row.map((cell, c) => (
-                  <Text key={c} className="text-[12px] text-un1t-text px-2 py-1.5 min-w-[92px]">
+                  <Text key={c} className="text-[13px] text-un1t-text px-2 py-1.5 min-w-[92px]">
                     <Runs runs={cell} />
                   </Text>
                 ))}
@@ -257,15 +258,15 @@ export default function EmailBody({ blocks }) {
             accessibilityLabel={showImages ? 'Hide images' : `Show ${blockedCount} images`}
             className="self-start flex-row items-center"
           >
-            <Ionicons name="image-outline" size={12} color="#1E293B" style={{ marginRight: 5 }} />
-            <Text className="text-[11px] font-semibold text-un1t-accent underline">
+            <Ionicons name="image-outline" size={12} color={colors.accent} style={{ marginRight: 5 }} />
+            <Text className="text-[13px] font-semibold text-un1t-accent underline">
               {showImages ? 'Hide images' : `Show images (${blockedCount})`}
             </Text>
           </Pressable>
           {!showImages ? (
             // Said plainly, because it is a privacy decision made on the
             // member's behalf. Desktop's wording, verbatim.
-            <Text className="text-[10px] text-un1t-muted mt-1">
+            <Text className="text-[13px] text-un1t-muted mt-1">
               Remote images blocked — loading them tells the sender you read this
             </Text>
           ) : null}

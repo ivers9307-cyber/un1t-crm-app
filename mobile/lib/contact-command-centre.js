@@ -17,6 +17,8 @@
 
 // ── timeline ─────────────────────────────────────────────────────────
 
+import { colors } from './colors.js'
+
 const MESSAGE_TYPES = new Set(['whatsapp_sent', 'whatsapp_received', 'sms_sent', 'email'])
 
 /**
@@ -61,18 +63,18 @@ export function isGlofoxSynced(item) {
 // Ionicons name + light-theme tint per activity type. Labels mirror the
 // web ContactTimeline activityIcons map. `color` is a raw hex because
 // Ionicons' color prop can't take a NativeWind class (same rationale as
-// mobile/lib/colors.js); each is the tailwind -700 ramp matching `bg`.
+// mobile/lib/colors.js); each reads on its `bg`.
 const TIMELINE_ICON_META = Object.freeze({
-  note: { icon: 'chatbubble-ellipses-outline', label: 'Note', bg: 'bg-blue-500/10', color: '#1D4ED8' },
-  call: { icon: 'call-outline', label: 'Call', bg: 'bg-yellow-500/10', color: '#A16207' },
-  email: { icon: 'mail-outline', label: 'Email', bg: 'bg-purple-500/10', color: '#7E22CE' },
-  meeting: { icon: 'calendar-outline', label: 'Meeting', bg: 'bg-green-500/10', color: '#15803D' },
-  task: { icon: 'checkbox-outline', label: 'Task', bg: 'bg-orange-500/10', color: '#C2410C' },
-  booking: { icon: 'book-outline', label: 'Booking', bg: 'bg-indigo-500/10', color: '#4338CA' },
-  pipeline: { icon: 'arrow-forward-outline', label: 'Pipeline', bg: 'bg-emerald-500/10', color: '#047857' },
-  whatsapp_sent: { icon: 'logo-whatsapp', label: 'WhatsApp Sent', bg: 'bg-green-500/10', color: '#15803D' },
-  whatsapp_received: { icon: 'logo-whatsapp', label: 'WhatsApp Received', bg: 'bg-green-500/10', color: '#15803D' },
-  sms_sent: { icon: 'chatbubble-outline', label: 'SMS Sent', bg: 'bg-cyan-500/10', color: '#0E7490' },
+  note: { icon: 'chatbubble-ellipses-outline', label: 'Note', bg: 'bg-un1t-selected', color: colors.accent },
+  call: { icon: 'call-outline', label: 'Call', bg: 'bg-tone-apricot', color: colors.tone.apricot.ink },
+  email: { icon: 'mail-outline', label: 'Email', bg: 'bg-tone-plum', color: colors.tone.plum.ink },
+  meeting: { icon: 'calendar-outline', label: 'Meeting', bg: 'bg-tone-mint', color: colors.accent },
+  task: { icon: 'checkbox-outline', label: 'Task', bg: 'bg-tone-apricot', color: colors.tone.apricot.ink },
+  booking: { icon: 'book-outline', label: 'Booking', bg: 'bg-tone-plum', color: colors.tone.plum.ink },
+  pipeline: { icon: 'arrow-forward-outline', label: 'Pipeline', bg: 'bg-tone-mint', color: colors.accent },
+  whatsapp_sent: { icon: 'logo-whatsapp', label: 'WhatsApp Sent', bg: 'bg-tone-mint', color: colors.accent },
+  whatsapp_received: { icon: 'logo-whatsapp', label: 'WhatsApp Received', bg: 'bg-tone-mint', color: colors.accent },
+  sms_sent: { icon: 'chatbubble-outline', label: 'SMS Sent', bg: 'bg-un1t-selected', color: colors.accentHover },
 })
 
 /** Icon/label/tint for a timeline item's activityType; unknown → task. */
@@ -85,33 +87,33 @@ export function timelineIconMeta(activityType) {
 // — the mobile CRM app renders on white, same rule as web cards.
 
 const GLOFOX_STATUS_META = Object.freeze({
-  cold: { label: 'Cold', cls: 'bg-gray-500/10', text: 'text-gray-700' },
-  tour: { label: 'Tour booked', cls: 'bg-blue-500/10', text: 'text-blue-700' },
-  no_sale_tour: { label: 'No sale (tour)', cls: 'bg-amber-500/10', text: 'text-amber-700' },
-  trial: { label: 'Trial', cls: 'bg-blue-500/10', text: 'text-blue-700' },
-  no_sale_trial: { label: 'No sale (trial)', cls: 'bg-amber-500/10', text: 'text-amber-700' },
-  member: { label: 'Member', cls: 'bg-emerald-500/10', text: 'text-emerald-700' },
-  credit_member: { label: 'Credit Member', cls: 'bg-teal-500/10', text: 'text-teal-700' },
-  classpass_payg: { label: 'ClassPass PAYG', cls: 'bg-purple-500/10', text: 'text-purple-700' },
-  ex_member: { label: 'Ex-member', cls: 'bg-red-500/10', text: 'text-red-700' },
-  lead: { label: 'Lead', cls: 'bg-gray-500/10', text: 'text-gray-700' },
+  cold: { label: 'Cold', cls: 'bg-tone-neutral', text: 'text-un1t-subtle' },
+  tour: { label: 'Tour booked', cls: 'bg-un1t-selected', text: 'text-un1t-accent-hover' },
+  no_sale_tour: { label: 'No sale (tour)', cls: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
+  trial: { label: 'Trial', cls: 'bg-un1t-selected', text: 'text-un1t-accent-hover' },
+  no_sale_trial: { label: 'No sale (trial)', cls: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
+  member: { label: 'Member', cls: 'bg-tone-mint', text: 'text-tone-mint-ink' },
+  credit_member: { label: 'Credit Member', cls: 'bg-tone-mint', text: 'text-tone-mint-ink' },
+  classpass_payg: { label: 'ClassPass PAYG', cls: 'bg-tone-plum', text: 'text-tone-plum-ink' },
+  ex_member: { label: 'Ex-member', cls: 'bg-tone-rose', text: 'text-tone-rose-ink' },
+  lead: { label: 'Lead', cls: 'bg-tone-neutral', text: 'text-un1t-subtle' },
 })
 
 /** Lead-status chip; unknown-but-present statuses render as-is in gray. */
 export function glofoxStatusMeta(status) {
   if (!status) return null
   return GLOFOX_STATUS_META[status]
-    || { label: status, cls: 'bg-gray-500/10', text: 'text-gray-700' }
+    || { label: status, cls: 'bg-tone-neutral', text: 'text-un1t-subtle' }
 }
 
 // LIVE membership lifecycle state (membership.status) — distinct from
 // lead_status above. Glofox 'locked' = frozen on a failed payment, i.e.
 // the arrears signal the web card and churn radar key on.
 const GLOFOX_STATE_META = Object.freeze({
-  active: { label: 'Active', cls: 'bg-emerald-500/10', text: 'text-emerald-700' },
-  paused: { label: 'Paused', cls: 'bg-amber-500/10', text: 'text-amber-700' },
-  locked: { label: 'Overdue', cls: 'bg-red-500/10', text: 'text-red-700' },
-  future: { label: 'Upcoming', cls: 'bg-blue-500/10', text: 'text-blue-700' },
+  active: { label: 'Active', cls: 'bg-tone-mint', text: 'text-tone-mint-ink' },
+  paused: { label: 'Paused', cls: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
+  locked: { label: 'Overdue', cls: 'bg-tone-rose', text: 'text-tone-rose-ink' },
+  future: { label: 'Upcoming', cls: 'bg-un1t-selected', text: 'text-un1t-accent-hover' },
 })
 
 /** Live membership-state chip (locked → "Overdue"); unknown → null. */
@@ -231,16 +233,16 @@ export function splitCrmBookings(rows, todayStr) {
 // Mirrors web EventRegistrationsCards' bookingStatusColors, on the
 // light-theme chip ramp.
 const CRM_BOOKING_STATUS_META = Object.freeze({
-  confirmed: { label: 'Confirmed', cls: 'bg-blue-500/10', text: 'text-blue-700' },
-  completed: { label: 'Completed', cls: 'bg-green-500/10', text: 'text-green-700' },
-  cancelled: { label: 'Cancelled', cls: 'bg-red-500/10', text: 'text-red-700' },
-  no_show: { label: 'No-show', cls: 'bg-yellow-500/10', text: 'text-yellow-700' },
+  confirmed: { label: 'Confirmed', cls: 'bg-un1t-selected', text: 'text-un1t-accent-hover' },
+  completed: { label: 'Completed', cls: 'bg-tone-mint', text: 'text-tone-mint-ink' },
+  cancelled: { label: 'Cancelled', cls: 'bg-tone-rose', text: 'text-tone-rose-ink' },
+  no_show: { label: 'No-show', cls: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
 })
 
 export function crmBookingStatusMeta(status) {
   if (!status) return null
   return CRM_BOOKING_STATUS_META[status]
-    || { label: humanise(status), cls: 'bg-gray-500/10', text: 'text-gray-700' }
+    || { label: humanise(status), cls: 'bg-tone-neutral', text: 'text-un1t-subtle' }
 }
 
 /**
@@ -263,15 +265,15 @@ export function splitGlofoxBookings(bookings, nowSec) {
 export function glofoxBookingBadge(b, when) {
   const status = String(b?.status || '').toUpperCase()
   const isCancelled = status === 'CANCELED' || status === 'CANCELLED'
-  if (isCancelled) return { label: 'Cancelled', cls: 'bg-red-500/10', text: 'text-red-700' }
-  if (status === 'WAITING') return { label: 'Waitlist', cls: 'bg-purple-500/10', text: 'text-purple-700' }
+  if (isCancelled) return { label: 'Cancelled', cls: 'bg-tone-rose', text: 'text-tone-rose-ink' }
+  if (status === 'WAITING') return { label: 'Waitlist', cls: 'bg-tone-plum', text: 'text-tone-plum-ink' }
   if (when === 'past' && status === 'BOOKED') {
     return b.attended === true
-      ? { label: 'Attended', cls: 'bg-green-500/10', text: 'text-green-700' }
-      : { label: 'No-show', cls: 'bg-amber-500/10', text: 'text-amber-700' }
+      ? { label: 'Attended', cls: 'bg-tone-mint', text: 'text-tone-mint-ink' }
+      : { label: 'No-show', cls: 'bg-tone-apricot', text: 'text-tone-apricot-ink' }
   }
   if (when === 'future' && status === 'BOOKED') {
-    return { label: 'Booked', cls: 'bg-blue-500/10', text: 'text-blue-700' }
+    return { label: 'Booked', cls: 'bg-un1t-selected', text: 'text-un1t-accent-hover' }
   }
   return null
 }

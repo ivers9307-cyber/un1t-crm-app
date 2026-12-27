@@ -22,10 +22,10 @@ import { createInFlightGuard } from '../../../lib/in-flight-guard'
 // Status chips: the house recipe, bg-<c>-500/10 + text-<c>-700. Written out as
 // whole literal class names — NativeWind only compiles classes it can see.
 const TONE = {
-  amber: { bg: 'bg-amber-500/10', text: 'text-amber-700' },
-  green: { bg: 'bg-green-500/10', text: 'text-green-700' },
-  red: { bg: 'bg-red-500/10', text: 'text-red-700' },
-  slate: { bg: 'bg-slate-500/10', text: 'text-slate-700' },
+  amber: { bg: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
+  green: { bg: 'bg-tone-mint', text: 'text-tone-mint-ink' },
+  red: { bg: 'bg-tone-rose', text: 'text-tone-rose-ink' },
+  slate: { bg: 'bg-tone-neutral', text: 'text-un1t-subtle' },
 }
 
 export default function MyLeave() {
@@ -142,8 +142,8 @@ export default function MyLeave() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {error ? (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-            <Text className="text-red-700 text-sm">{error}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+            <Text className="text-tone-rose-ink text-sm">{error}</Text>
           </View>
         ) : null}
 
@@ -157,25 +157,25 @@ export default function MyLeave() {
           )
         ) : sections.map((section) => (
           <View key={section.key} className="mb-5">
-            <Text className="text-xs uppercase tracking-wider text-un1t-subtle px-2 mb-2">{section.title}</Text>
+            <Text className="text-[13px] text-un1t-subtle px-2 mb-2">{section.title}</Text>
             {section.rows.map((r) => (
               <View key={r.id} className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-2">
                 <View className="flex-row items-center justify-between">
                   <Text className="text-base font-semibold text-un1t-text">{r.title}</Text>
                   <View className={`px-2.5 py-1 rounded-full ${(TONE[r.tone] || TONE.slate).bg}`}>
-                    <Text className={`text-xs font-semibold ${(TONE[r.tone] || TONE.slate).text}`}>{r.statusLabel}</Text>
+                    <Text className={`text-[13px] font-semibold ${(TONE[r.tone] || TONE.slate).text}`}>{r.statusLabel}</Text>
                   </View>
                 </View>
                 <Text className="text-sm text-un1t-text mt-1">{r.summary}</Text>
-                {r.reason ? <Text className="text-xs text-un1t-subtle mt-1">{r.reason}</Text> : null}
+                {r.reason ? <Text className="text-[13px] text-un1t-subtle mt-1">{r.reason}</Text> : null}
                 {r.note ? (
                   <View className="mt-3 pt-3 border-t border-un1t-border">
-                    <Text className="text-xs uppercase tracking-wider text-un1t-subtle">{r.noteHeading}</Text>
+                    <Text className="text-[13px] text-un1t-subtle">{r.noteHeading}</Text>
                     <Text className="text-sm text-un1t-text mt-1">{r.note}</Text>
                   </View>
                 ) : null}
                 {r.cancelNote ? (
-                  <Text className="text-xs text-amber-700 mt-2">{r.cancelNote}</Text>
+                  <Text className="text-[13px] text-tone-apricot-ink mt-2">{r.cancelNote}</Text>
                 ) : null}
                 {r.canWithdrawCancel ? (
                   <Pressable
@@ -183,9 +183,9 @@ export default function MyLeave() {
                     hitSlop={8}
                     accessibilityRole="button"
                     accessibilityLabel={`${MY_LEAVE_WITHDRAW_CONFIRM.confirm} cancellation request: ${r.title}, ${r.range}`}
-                    className="self-start mt-3 px-3 py-1.5 rounded-full bg-un1t-surface border border-amber-500/40 active:opacity-70"
+                    className="self-start mt-3 px-3 py-1.5 rounded-full bg-un1t-surface border border-tone-apricot active:opacity-70"
                   >
-                    <Text className="text-xs font-semibold text-amber-700">{MY_LEAVE_WITHDRAW_CONFIRM.confirm}</Text>
+                    <Text className="text-[13px] font-semibold text-tone-apricot-ink">{MY_LEAVE_WITHDRAW_CONFIRM.confirm}</Text>
                   </Pressable>
                 ) : null}
                 {r.canCancel ? (
@@ -194,9 +194,9 @@ export default function MyLeave() {
                     hitSlop={8}
                     accessibilityRole="button"
                     accessibilityLabel={`${MY_LEAVE_CANCEL_CONFIRM.confirm}: ${r.title}, ${r.range}`}
-                    className="self-start mt-3 px-3 py-1.5 rounded-full bg-un1t-surface border border-amber-500/40 active:opacity-70"
+                    className="self-start mt-3 px-3 py-1.5 rounded-full bg-un1t-surface border border-tone-apricot active:opacity-70"
                   >
-                    <Text className="text-xs font-semibold text-amber-700">{MY_LEAVE_CANCEL_CONFIRM.confirm}</Text>
+                    <Text className="text-[13px] font-semibold text-tone-apricot-ink">{MY_LEAVE_CANCEL_CONFIRM.confirm}</Text>
                   </Pressable>
                 ) : null}
               </View>

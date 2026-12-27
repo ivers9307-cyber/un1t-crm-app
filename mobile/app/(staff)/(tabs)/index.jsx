@@ -37,6 +37,7 @@ import { shouldShowLocationNudge, hasOnSiteFeatures } from '../../../lib/locatio
 import EnableLocationCard from '../../../components/EnableLocationCard'
 import ChoiceCard from '../../../components/ChoiceCard'
 import LocationPill from '../../../components/LocationPill'
+import { colors } from '../../../lib/colors'
 
 const NUDGE_DISMISSED_KEY = 'home_location_nudge_dismissed_v1'
 
@@ -240,21 +241,21 @@ export default function Home() {
     if (authError) {
       return (
         <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
-          <Ionicons name="cloud-offline-outline" size={28} color="#94A3B8" />
+          <Ionicons name="cloud-offline-outline" size={28} color={colors.subtle} />
           <Text className="text-base font-semibold text-un1t-text mt-3">Couldn’t load your profile</Text>
           <Text className="text-sm text-un1t-subtle mt-1 text-center">Check your connection and try again.</Text>
           <Pressable
             onPress={() => { refreshAuth().catch(() => {}) }}
             accessibilityRole="button"
             accessibilityLabel="Try loading your profile again"
-            className="mt-4 px-4 py-2 rounded-full bg-un1t-text active:opacity-70"
+            className="mt-4 px-4 py-2 rounded-full bg-un1t-accent active:opacity-70"
           >
             <Text className="text-sm font-semibold text-white">Try again</Text>
           </Pressable>
         </View>
       )
     }
-    return <View className="flex-1 bg-un1t-bg items-center justify-center"><ActivityIndicator color="#94A3B8" /></View>
+    return <View className="flex-1 bg-un1t-bg items-center justify-center"><ActivityIndicator color={colors.subtle} /></View>
   }
   const firstName = profile.full_name?.split(' ')[0] || 'there'
 
@@ -361,7 +362,7 @@ export default function Home() {
     <ScrollView
       className="flex-1 bg-un1t-bg"
       contentContainerClassName="px-4 pt-4 pb-24"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
     >
       <Text className="text-3xl font-bold text-un1t-text">Hi {firstName}</Text>
 
@@ -404,12 +405,12 @@ export default function Home() {
             {/* Inline, not full-screen: the point is that the screen is
                 already usable while this spins. */}
             <View className="flex-row items-center justify-center py-4">
-              <ActivityIndicator color="#94A3B8" size="small" />
-              <Text className="text-xs text-un1t-subtle ml-2">Checking where you are</Text>
+              <ActivityIndicator color={colors.subtle} size="small" />
+              <Text className="text-[13px] text-un1t-subtle ml-2">Checking where you are</Text>
             </View>
           </>
         ) : (
-          <View className="py-10 items-center"><ActivityIndicator color="#94A3B8" /></View>
+          <View className="py-10 items-center"><ActivityIndicator color={colors.subtle} /></View>
         )
       ) : onSite ? (
         <>
@@ -427,14 +428,14 @@ export default function Home() {
               accessibilityLabel={`Your ${upcoming.inProgress ? 'current' : 'next'} shift, ${upcoming.dayLabel} ${upcoming.time}. Opens the day in Schedule`}
               className="flex-row items-center bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3 active:opacity-70"
             >
-              <Ionicons name="time-outline" size={18} color="#94A3B8" />
+              <Ionicons name="time-outline" size={18} color={colors.subtle} />
               <View className="flex-1 ml-3">
-                <Text className="text-xs text-un1t-subtle">{upcoming.inProgress ? 'On now' : 'Your next shift'}</Text>
+                <Text className="text-[13px] text-un1t-subtle">{upcoming.inProgress ? 'On now' : 'Your next shift'}</Text>
                 <Text className="text-sm font-medium text-un1t-text mt-0.5">
                   {upcoming.dayLabel} · {upcoming.time} · {upcoming.shift.shift_templates?.name || 'Shift'}
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+              <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
             </Pressable>
           )}
 
@@ -467,7 +468,7 @@ export default function Home() {
                     className={`flex-row items-center justify-between py-2.5 ${i > 0 ? 'border-t border-un1t-border' : ''}`}
                   >
                     <Text className="text-sm text-un1t-text flex-1 mr-2">{c.name}</Text>
-                    <Text className="text-xs text-un1t-subtle">{coachSpanLabel(c)}</Text>
+                    <Text className="text-[13px] text-un1t-subtle">{coachSpanLabel(c)}</Text>
                   </View>
                 ))}
               </View>
@@ -491,15 +492,15 @@ export default function Home() {
               stale", not "you have no shifts". Only a failure with nothing
               painted yet (myShifts === null) owns the whole space. */}
           {shiftsError ? (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-4 flex-row items-start">
-              <Ionicons name="alert-circle-outline" size={14} color="#DC2626" style={{ marginTop: 2 }} />
-              <Text className="text-xs text-red-700 ml-2 flex-1">{shiftsError}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-4 flex-row items-start">
+              <Ionicons name="alert-circle-outline" size={14} color={colors.danger} style={{ marginTop: 2 }} />
+              <Text className="text-[13px] text-tone-rose-ink ml-2 flex-1">{shiftsError}</Text>
             </View>
           ) : null}
 
           {myShifts === null ? (
             shiftsError ? null : (
-              <View className="py-6 items-center"><ActivityIndicator color="#94A3B8" /></View>
+              <View className="py-6 items-center"><ActivityIndicator color={colors.subtle} /></View>
             )
           ) : groups.length === 0 ? (
             <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-4">
@@ -508,7 +509,7 @@ export default function Home() {
           ) : (
             groups.map((g) => (
               <View key={g.iso} className="mb-4">
-                <Text className="text-xs font-semibold text-un1t-subtle uppercase mb-1.5">{g.label}</Text>
+                <Text className="text-[13px] font-semibold text-un1t-subtle mb-1.5">{g.label}</Text>
                 <View className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-1">
                   {g.shifts.map((s, i) => {
                     const name = showChips ? shiftLocationName(s, locations) : null
@@ -523,11 +524,11 @@ export default function Home() {
                       >
                         <View className="flex-1 mr-2">
                           <Text className="text-sm font-medium text-un1t-text">{s.shift_templates?.name || 'Shift'}</Text>
-                          <Text className="text-xs text-un1t-subtle mt-0.5">{shiftTimeLabel(s)}</Text>
+                          <Text className="text-[13px] text-un1t-subtle mt-0.5">{shiftTimeLabel(s)}</Text>
                         </View>
                         {c ? (
                           <View className={`rounded-full px-2 py-0.5 ${c.bg}`}>
-                            <Text className={`text-[10px] font-semibold ${c.text}`}>{name}</Text>
+                            <Text className={`text-[13px] font-semibold ${c.text}`}>{name}</Text>
                           </View>
                         ) : null}
                       </Pressable>
@@ -545,10 +546,10 @@ export default function Home() {
               accessibilityLabel="Studio controls, remote"
               className="flex-row items-center bg-un1t-surface border border-un1t-border rounded-2xl p-4 mt-2 active:opacity-70"
             >
-              <Ionicons name="options-outline" size={18} color="#94A3B8" />
+              <Ionicons name="options-outline" size={18} color={colors.subtle} />
               <Text className="text-sm text-un1t-text ml-3 flex-1">Studio controls</Text>
-              <Text className="text-xs text-un1t-subtle mr-1">remote</Text>
-              <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+              <Text className="text-[13px] text-un1t-subtle mr-1">remote</Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
             </Pressable>
           )}
         </>

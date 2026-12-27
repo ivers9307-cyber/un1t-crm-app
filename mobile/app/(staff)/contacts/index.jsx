@@ -10,6 +10,7 @@ import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
 import { searchContacts, prettyStage, contactDisplayName } from '../../../lib/contacts-api'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 export default function ContactsIndex() {
   const { profile, activeLocation } = useAuth()
@@ -44,18 +45,18 @@ export default function ContactsIndex() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">Contacts isn’t enabled for your account here.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Contacts isn’t enabled for your account here.</Text>
         </View>
       ) : (
         <>
           <View className="px-4 pt-3 pb-2">
             <View className="flex-row items-center rounded-xl border border-un1t-border bg-white px-3">
-              <Ionicons name="search" size={16} color="#94A3B8" />
+              <Ionicons name="search" size={16} color={colors.subtle} />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
                 placeholder="Search name, phone or email"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={colors.subtle}
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="search"
@@ -63,7 +64,7 @@ export default function ContactsIndex() {
               />
               {query.length > 0 && (
                 <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
-                  <Ionicons name="close-circle" size={16} color="#94A3B8" />
+                  <Ionicons name="close-circle" size={16} color={colors.subtle} />
                 </Pressable>
               )}
             </View>
@@ -71,8 +72,8 @@ export default function ContactsIndex() {
 
           <ScrollView contentContainerClassName="px-4 pb-10" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             {error && (
-              <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-                <Text className="text-red-500 text-sm">{error}</Text>
+              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+                <Text className="text-un1t-danger text-sm">{error}</Text>
               </View>
             )}
 
@@ -85,7 +86,7 @@ export default function ContactsIndex() {
             ) : (
               <>
                 {!query.trim() && (
-                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-un1t-subtle px-1 mb-2">Recent</Text>
+                  <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2">Recent</Text>
                 )}
                 {rows.map(c => (
                   <Pressable
@@ -95,7 +96,7 @@ export default function ContactsIndex() {
                   >
                     <Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>{contactDisplayName(c)}</Text>
                     {(c.phone || c.pipeline_stage_slug) && (
-                      <Text className="text-xs text-un1t-subtle mt-0.5" numberOfLines={1}>
+                      <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={1}>
                         {[c.phone, prettyStage(c.pipeline_stage_slug)].filter(Boolean).join(' · ')}
                       </Text>
                     )}

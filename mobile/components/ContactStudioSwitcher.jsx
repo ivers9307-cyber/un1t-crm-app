@@ -17,7 +17,7 @@ function Pill({ label, sub, selected, onPress }) {
       className={`rounded-xl px-3 py-2 min-h-[44px] justify-center ${selected ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'}`}
     >
       <Text className={`text-sm font-semibold ${selected ? 'text-white' : 'text-un1t-text'}`}>{label}</Text>
-      {sub ? <Text className={`text-[11px] ${selected ? 'text-white' : 'text-un1t-subtle'}`}>{sub}</Text> : null}
+      {sub ? <Text className={`text-[13px] ${selected ? 'text-white' : 'text-un1t-subtle'}`}>{sub}</Text> : null}
     </Pressable>
   )
 }
@@ -45,7 +45,7 @@ export default function ContactStudioSwitcher({ lens, onChange }) {
           <Pill label="All studios" sub="View only" selected={lens.isAll} onPress={() => onChange(ALL_STUDIOS)} />
         </ScrollView>
       )}
-      {lens.footer ? <Text className="text-xs text-un1t-subtle mt-2">{lens.footer}</Text> : null}
+      {lens.footer ? <Text className="text-[13px] text-un1t-subtle mt-2">{lens.footer}</Text> : null}
     </View>
   )
 }

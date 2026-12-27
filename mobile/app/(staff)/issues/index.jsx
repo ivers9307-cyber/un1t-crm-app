@@ -10,12 +10,13 @@ import { Text } from '../../../components/ui/Text'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { listMyIssues, ISSUE_STATUS_LABELS, ISSUE_STATUS_TONE } from '../../../lib/issues-api'
+import { colors } from '../../../lib/colors'
 
 function StatusPill({ status }) {
   const tone = ISSUE_STATUS_TONE[status] || ISSUE_STATUS_TONE.open
   return (
     <View className={`${tone.bg} ${tone.border} border rounded-full px-2.5 py-0.5`}>
-      <Text className={`${tone.fg} text-[11px] font-semibold uppercase tracking-wider`}>
+      <Text className={`${tone.fg} text-[13px] font-semibold `}>
         {ISSUE_STATUS_LABELS[status] || status}
       </Text>
     </View>
@@ -67,7 +68,7 @@ export default function IssuesListScreen() {
   if (issues === null) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator color="#94A3B8" />
+        <ActivityIndicator color={colors.subtle} />
       </View>
     )
   }
@@ -76,27 +77,27 @@ export default function IssuesListScreen() {
     <View className="flex-1 bg-un1t-bg">
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#94A3B8" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
       >
         {error && (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-md p-3 mb-3 flex-row items-start">
-            <Ionicons name="alert-circle-outline" size={14} color="#EF4444" style={{ marginTop: 2 }} />
-            <Text className="text-[12px] text-red-300 ml-2 flex-1">{error}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-md p-3 mb-3 flex-row items-start">
+            <Ionicons name="alert-circle-outline" size={14} color={colors.danger} style={{ marginTop: 2 }} />
+            <Text className="text-[13px] text-un1t-danger ml-2 flex-1">{error}</Text>
           </View>
         )}
 
         {issues.length === 0 ? (
           <View className="items-center py-16 px-6">
-            <Ionicons name="alert-circle-outline" size={42} color="#475569" />
+            <Ionicons name="alert-circle-outline" size={42} color={colors.subtle} />
             <Text className="text-lg font-bold text-un1t-text mt-3 mb-1">No reports yet</Text>
             <Text className="text-sm text-un1t-subtle text-center mb-6">
               Spotted something broken, dirty, or unsafe in the studio? Let the team know with a quick photo.
             </Text>
             <Pressable
               onPress={() => router.push('/issues/new')}
-              className="bg-blue-600 active:opacity-80 px-5 py-3 rounded-xl flex-row items-center"
+              className="bg-un1t-accent active:opacity-80 px-5 py-3 rounded-xl flex-row items-center"
             >
-              <Ionicons name="add" size={18} color="#FFFFFF" />
+              <Ionicons name="add" size={18} color={colors.bg} />
               <Text className="text-white font-bold ml-1.5">Report a problem</Text>
             </Pressable>
           </View>
@@ -110,7 +111,7 @@ export default function IssuesListScreen() {
               >
                 <View className="flex-row items-start justify-between gap-3 mb-1">
                   <StatusPill status={i.status} />
-                  <Text className="text-[11px] text-un1t-subtle">{timeAgo(i.created_at)}</Text>
+                  <Text className="text-[13px] text-un1t-subtle">{timeAgo(i.created_at)}</Text>
                 </View>
                 <Text className="text-base text-un1t-text mt-1" numberOfLines={3}>
                   {i.description}
@@ -118,14 +119,14 @@ export default function IssuesListScreen() {
                 <View className="flex-row items-center mt-2 gap-3">
                   {i.locations?.name && (
                     <View className="flex-row items-center">
-                      <Ionicons name="location-outline" size={11} color="#94A3B8" />
-                      <Text className="text-[11px] text-un1t-subtle ml-1">{i.locations.name}</Text>
+                      <Ionicons name="location-outline" size={11} color={colors.subtle} />
+                      <Text className="text-[13px] text-un1t-subtle ml-1">{i.locations.name}</Text>
                     </View>
                   )}
                   {Array.isArray(i.issue_attachments) && i.issue_attachments.length > 0 && (
                     <View className="flex-row items-center">
-                      <Ionicons name="image-outline" size={11} color="#94A3B8" />
-                      <Text className="text-[11px] text-un1t-subtle ml-1">
+                      <Ionicons name="image-outline" size={11} color={colors.subtle} />
+                      <Text className="text-[13px] text-un1t-subtle ml-1">
                         {i.issue_attachments.length} photo{i.issue_attachments.length === 1 ? '' : 's'}
                       </Text>
                     </View>
@@ -141,9 +142,9 @@ export default function IssuesListScreen() {
       {issues.length > 0 && (
         <Pressable
           onPress={() => router.push('/issues/new')}
-          className="absolute bottom-6 right-6 bg-blue-600 active:opacity-80 w-14 h-14 rounded-full items-center justify-center shadow-lg"
+          className="absolute bottom-6 right-6 bg-un1t-accent active:opacity-80 w-14 h-14 rounded-full items-center justify-center shadow-lg"
         >
-          <Ionicons name="add" size={26} color="#FFFFFF" />
+          <Ionicons name="add" size={26} color={colors.bg} />
         </Pressable>
       )}
     </View>

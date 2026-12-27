@@ -205,11 +205,11 @@ describe('locationTiles', () => {
 })
 
 describe('tileChipStyle', () => {
-  it('is the contract’s amber chip recipe on a light tile', () => {
-    expect(tileChipStyle(false)).toEqual({ cls: 'bg-amber-500/10', text: 'text-amber-700' })
+  it('is the contract’s apricot chip on a light tile', () => {
+    expect(tileChipStyle(false)).toEqual({ cls: 'bg-tone-apricot', text: 'text-tone-apricot-ink' })
   })
-  it('goes solid light amber on the selected ink tile — the /10 wash is invisible on ink', () => {
-    expect(tileChipStyle(true)).toEqual({ cls: 'bg-amber-50', text: 'text-amber-700' })
+  it('is the same solid chip on the selected tile', () => {
+    expect(tileChipStyle(true)).toEqual({ cls: 'bg-tone-apricot', text: 'text-tone-apricot-ink' })
   })
 })
 

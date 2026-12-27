@@ -64,7 +64,7 @@ function NoteComposer({ contactId, syncsToGlofox, onCreated, noteLocationId, stu
         accessibilityLabel="Note text"
       />
       <View className="flex-row items-center justify-between mt-2">
-        <Text className="text-[11px] text-un1t-muted flex-1 mr-2">
+        <Text className="text-[13px] text-un1t-muted flex-1 mr-2">
           {studioName ? `Files at ${studioName}. ` : ''}
           {syncsToGlofox ? 'Also posts to the member’s Glofox timeline.' : 'Visible to staff on web and mobile.'}
         </Text>
@@ -76,8 +76,8 @@ function NoteComposer({ contactId, syncsToGlofox, onCreated, noteLocationId, stu
           disabled={!trimmed}
         />
       </View>
-      {!!flash && !error && <Text className="text-xs text-green-700 mt-2">{flash}</Text>}
-      {!!error && <Text className="text-xs text-red-700 mt-2">{error}</Text>}
+      {!!flash && !error && <Text className="text-[13px] text-tone-mint-ink mt-2">{flash}</Text>}
+      {!!error && <Text className="text-[13px] text-tone-rose-ink mt-2">{error}</Text>}
     </View>
   )
 }
@@ -94,15 +94,15 @@ function TimelineItem({ item, isLast, studioName }) {
       <View className="flex-1 min-w-0">
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row items-center gap-2 flex-1 min-w-0">
-            <Text className="text-xs font-medium text-un1t-subtle uppercase">{meta.label}</Text>
+            <Text className="text-[13px] font-medium text-un1t-subtle ">{meta.label}</Text>
             {isGlofoxSynced(item) && (
-              <View className="rounded-full px-1.5 py-0.5 bg-slate-500/10">
-                <Text className="text-[10px] font-medium text-slate-700">Glofox</Text>
+              <View className="rounded-full px-1.5 py-0.5 bg-tone-neutral">
+                <Text className="text-[13px] font-medium text-un1t-subtle">Glofox</Text>
               </View>
             )}
             <StudioTag name={studioName} />
           </View>
-          <Text className="text-xs text-un1t-muted">{fmtItemDate(item.date)}</Text>
+          <Text className="text-[13px] text-un1t-muted">{fmtItemDate(item.date)}</Text>
         </View>
         {showSubject ? (
           <Text className="text-sm font-medium text-un1t-text mt-1">{item.subject}</Text>
@@ -112,7 +112,7 @@ function TimelineItem({ item, isLast, studioName }) {
         ) : null}
         {item.kind === 'activity' && item.done
           && item.activityType !== 'pipeline' && item.activityType !== 'booking' && (
-          <Text className="text-xs text-green-700 mt-1">Completed</Text>
+          <Text className="text-[13px] text-tone-mint-ink mt-1">Completed</Text>
         )}
       </View>
     </View>
@@ -146,7 +146,7 @@ export default function ContactTimelineSection({
 
   return (
     <View className="mt-5">
-      <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle px-1 mb-2" accessibilityRole="header">
+      <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2" accessibilityRole="header">
         Notes & activity
       </Text>
 

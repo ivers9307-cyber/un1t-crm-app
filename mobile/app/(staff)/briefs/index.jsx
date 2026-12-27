@@ -13,6 +13,7 @@ import { useAuth } from '../../../lib/auth-context'
 import { canDashboard } from '../../../lib/permissions'
 import { listBriefs, briefRowSubtitle } from '../../../lib/briefs-api'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 export default function BriefsList() {
   const { profile, activeLocation } = useAuth()
@@ -51,16 +52,16 @@ export default function BriefsList() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">Briefs aren’t enabled for you at {activeLocation?.name || 'this studio'}.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Briefs aren’t enabled for you at {activeLocation?.name || 'this studio'}.</Text>
         </View>
       ) : (
         <ScrollView
           contentContainerClassName="px-4 pt-3 pb-10"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
         >
           {error && (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-              <Text className="text-red-500 text-sm">{error}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+              <Text className="text-un1t-danger text-sm">{error}</Text>
             </View>
           )}
 
@@ -69,9 +70,9 @@ export default function BriefsList() {
           ) : briefs.length === 0 ? (
             error ? null : (
               <View className="py-16 items-center px-6">
-                <Ionicons name="newspaper-outline" size={30} color="#94A3B8" />
+                <Ionicons name="newspaper-outline" size={30} color={colors.subtle} />
                 <Text className="text-base font-semibold text-un1t-text mt-3">No briefs yet.</Text>
-                <Text className="text-xs text-un1t-subtle text-center mt-1">Briefs prepared for {activeLocation?.name || 'this studio'} show up here.</Text>
+                <Text className="text-[13px] text-un1t-subtle text-center mt-1">Briefs prepared for {activeLocation?.name || 'this studio'} show up here.</Text>
               </View>
             )
           ) : (
@@ -83,9 +84,9 @@ export default function BriefsList() {
                 accessibilityRole="button"
               >
                 <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>{brief.title}</Text>
-                <Text className="text-xs text-un1t-subtle mt-1">{briefRowSubtitle(brief)}</Text>
+                <Text className="text-[13px] text-un1t-subtle mt-1">{briefRowSubtitle(brief)}</Text>
                 {brief.agent_name ? (
-                  <Text className="text-xs text-un1t-muted mt-0.5" numberOfLines={1}>{`${BRIEF_PREPARED_BY} ${brief.agent_name}`}</Text>
+                  <Text className="text-[13px] text-un1t-muted mt-0.5" numberOfLines={1}>{`${BRIEF_PREPARED_BY} ${brief.agent_name}`}</Text>
                 ) : null}
               </Pressable>
             ))

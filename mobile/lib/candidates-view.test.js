@@ -113,8 +113,8 @@ describe('candidatePickerView', () => {
     expect(failed).toMatchObject({ waiting: false, error: 'boom', rows: [] })
   })
 
-  it('tones map to readable -700 text on the light theme', () => {
-    expect(CANDIDATE_TONE_CLASS).toEqual({ good: 'text-emerald-700', warn: 'text-amber-700', bad: 'text-red-700', muted: 'text-un1t-subtle' })
+  it('tones map to readable inks', () => {
+    expect(CANDIDATE_TONE_CLASS).toEqual({ good: 'text-tone-mint-ink', warn: 'text-tone-apricot-ink', bad: 'text-tone-rose-ink', muted: 'text-un1t-subtle' })
   })
 })
 

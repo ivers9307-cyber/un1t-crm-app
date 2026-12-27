@@ -88,23 +88,23 @@ describe('glofoxStatusMeta / glofoxStateMeta', () => {
     expect(glofoxStatusMeta('member').label).toBe('Member')
     expect(glofoxStatusMeta('classpass_payg').label).toBe('ClassPass PAYG')
     expect(glofoxStatusMeta('weird_new_status')).toMatchObject({
-      label: 'weird_new_status', text: 'text-gray-700',
+      label: 'weird_new_status', text: 'text-un1t-subtle',
     })
     expect(glofoxStatusMeta(null)).toBeNull()
   })
 
   it('maps live membership states; locked reads as the Overdue arrears signal', () => {
-    expect(glofoxStateMeta('locked')).toMatchObject({ label: 'Overdue', text: 'text-red-700' })
+    expect(glofoxStateMeta('locked')).toMatchObject({ label: 'Overdue', text: 'text-tone-rose-ink' })
     expect(glofoxStateMeta('active').label).toBe('Active')
     expect(glofoxStateMeta('future').label).toBe('Upcoming')
     expect(glofoxStateMeta('unknown')).toBeNull()
     expect(glofoxStateMeta(null)).toBeNull()
   })
 
-  it('uses the light-theme chip ramp (bg-*-500/10 + text-*-700)', () => {
+  it('uses the shared label tones', () => {
     for (const meta of [glofoxStatusMeta('member'), glofoxStateMeta('locked')]) {
-      expect(meta.cls).toMatch(/^bg-[a-z]+-500\/10$/)
-      expect(meta.text).toMatch(/^text-[a-z]+-700$/)
+      expect(meta.cls).toMatch(/^bg-(tone-[a-z]+|un1t-selected)$/)
+      expect(meta.text).toMatch(/^text-(tone-[a-z]+-ink|un1t-[a-z-]+)$/)
     }
   })
 })
@@ -195,7 +195,7 @@ describe('splitCrmBookings', () => {
 describe('crmBookingStatusMeta', () => {
   it('maps the four web statuses and humanises unknown ones', () => {
     expect(crmBookingStatusMeta('confirmed').label).toBe('Confirmed')
-    expect(crmBookingStatusMeta('no_show')).toMatchObject({ label: 'No-show', text: 'text-yellow-700' })
+    expect(crmBookingStatusMeta('no_show')).toMatchObject({ label: 'No-show', text: 'text-tone-apricot-ink' })
     expect(crmBookingStatusMeta('pending_payment').label).toBe('Pending payment')
     expect(crmBookingStatusMeta(null)).toBeNull()
   })

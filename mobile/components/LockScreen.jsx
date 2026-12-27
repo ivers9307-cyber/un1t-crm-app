@@ -16,9 +16,10 @@ import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../lib/auth-context'
 import RepsetLoader, { REPSET_INK } from './RepsetLoader'
+import { colors } from '../lib/colors'
 
 const BONE = '#F2F0EB' // primary text on ink
-const BONE_SUBTLE = '#8E8E96' // secondary text on ink
+const BONE_SUBTLE = colors.subtle // secondary text on ink
 const VOLT = '#D6F84C' // primary action
 
 export default function LockScreen({ typeLabel, checking, onUnlock }) {

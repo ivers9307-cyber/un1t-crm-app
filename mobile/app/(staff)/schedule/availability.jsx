@@ -34,14 +34,15 @@ import { useStudioZone } from '../../../lib/use-studio-zone'
 import { AVAILABILITY_LIMITS } from 'shared/availability'
 import MonthCalendar from '../../../components/MonthCalendar'
 import TabletConstrained from '../../../components/TabletConstrained'
+import { colors } from '../../../lib/colors'
 
 // Whole literal class names: NativeWind only compiles classes it can see.
 const TONE_BOX = {
-  ok: 'bg-green-500/10 border-green-500/30',
-  warn: 'bg-amber-500/10 border-amber-500/40',
-  error: 'bg-red-500/10 border-red-500/30',
+  ok: 'bg-tone-mint border-tone-mint',
+  warn: 'bg-tone-apricot border-tone-apricot',
+  error: 'bg-tone-rose border-tone-rose',
 }
-const TONE_TEXT = { ok: 'text-green-700', warn: 'text-amber-700', error: 'text-red-700' }
+const TONE_TEXT = { ok: 'text-tone-mint-ink', warn: 'text-tone-apricot-ink', error: 'text-tone-rose-ink' }
 
 export default function MyAvailability() {
   const { profile, impersonatingFrom } = useAuth()
@@ -257,11 +258,11 @@ export default function MyAvailability() {
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         >
           <Text className="text-sm text-un1t-subtle mb-1">{AVAILABILITY_INTRO}</Text>
-          <Text className="text-xs text-un1t-subtle mb-4">{AVAILABILITY_NO_OVERNIGHT}</Text>
+          <Text className="text-[13px] text-un1t-subtle mb-4">{AVAILABILITY_NO_OVERNIGHT}</Text>
 
           {viewingAs ? (
-            <View className="bg-amber-500/10 border border-amber-500/40 rounded-xl p-3 mb-4">
-              <Text className="text-sm text-amber-700">{viewingAs}</Text>
+            <View className="bg-tone-apricot border border-tone-apricot rounded-xl p-3 mb-4">
+              <Text className="text-sm text-tone-apricot-ink">{viewingAs}</Text>
             </View>
           ) : null}
 
@@ -277,15 +278,15 @@ export default function MyAvailability() {
               <Text className="text-sm text-un1t-subtle mt-2">{COPY.loading}</Text>
             </View>
           ) : !loaded ? (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-4">
-              <Text className="text-sm text-red-700">{loadState.message}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl p-4">
+              <Text className="text-sm text-tone-rose-ink">{loadState.message}</Text>
               {loadState.canRetry ? (
                 <Pressable
                   onPress={loadRules}
                   accessibilityRole="button"
-                  className="self-start mt-3 px-4 py-2 rounded-full bg-un1t-surface border border-red-500/30 active:opacity-70"
+                  className="self-start mt-3 px-4 py-2 rounded-full bg-un1t-surface border border-tone-rose active:opacity-70"
                 >
-                  <Text className="text-sm font-semibold text-red-700">{COPY.retry}</Text>
+                  <Text className="text-sm font-semibold text-tone-rose-ink">{COPY.retry}</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -326,7 +327,7 @@ function SectionHeader({ kind, canAddMore, disabled, onAdd }) {
   const label = kind === 'weekly' ? COPY.addWeekly : COPY.addDated
   return (
     <View className="flex-row flex-wrap items-center justify-between gap-2 mb-2 px-1">
-      <Text accessibilityRole="header" className="text-xs uppercase tracking-wider text-un1t-subtle">{heading}</Text>
+      <Text accessibilityRole="header" className="text-[13px] text-un1t-subtle">{heading}</Text>
       {canAddMore ? (
         <Pressable
           onPress={onAdd}
@@ -337,11 +338,11 @@ function SectionHeader({ kind, canAddMore, disabled, onAdd }) {
           accessibilityState={{ disabled: !!disabled }}
           className={`${disabled ? 'opacity-50 ' : ''}flex-row items-center px-3 py-1.5 rounded-full bg-un1t-surface border border-un1t-border active:opacity-70`}
         >
-          <Ionicons name="add" size={16} color="#111827" />
+          <Ionicons name="add" size={16} color={colors.text} />
           <Text className="text-sm font-semibold text-un1t-text ml-1">{label}</Text>
         </Pressable>
       ) : (
-        <Text className="text-xs text-un1t-subtle">{kind === 'weekly' ? COPY.weeklyFull : COPY.datedFull}</Text>
+        <Text className="text-[13px] text-un1t-subtle">{kind === 'weekly' ? COPY.weeklyFull : COPY.datedFull}</Text>
       )}
     </View>
   )
@@ -356,7 +357,7 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
     return (
       <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3 opacity-60">
         <Text className="text-sm font-semibold text-un1t-text">{summary}</Text>
-        <Text className="text-xs text-un1t-subtle mt-1">{COPY.ended}</Text>
+        <Text className="text-[13px] text-un1t-subtle mt-1">{COPY.ended}</Text>
       </View>
     )
   }
@@ -384,7 +385,7 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
           accessibilityState={{ disabled: !!frozen }}
           className="p-1 active:opacity-60"
         >
-          <Ionicons name="trash-outline" size={20} color="#DC2626" />
+          <Ionicons name="trash-outline" size={20} color={colors.danger} />
         </Pressable>
       </View>
 
@@ -400,9 +401,9 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
                 accessibilityRole="radio"
                 accessibilityLabel={d.label}
                 accessibilityState={{ checked: on, disabled: !!frozen }}
-                className={`flex-1 items-center py-2 rounded-lg border ${on ? 'bg-un1t-text border-un1t-text' : 'bg-un1t-bg border-un1t-border'}`}
+                className={`flex-1 items-center py-2 rounded-lg border ${on ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-bg border-un1t-border'}`}
               >
-                <Text numberOfLines={1} adjustsFontSizeToFit className={`text-xs font-semibold ${on ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
+                <Text numberOfLines={1} adjustsFontSizeToFit className={`text-[13px] font-semibold ${on ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
                   {d.short}
                 </Text>
               </Pressable>
@@ -421,7 +422,7 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
             className="flex-row items-center justify-between bg-un1t-bg border border-un1t-border rounded-xl px-3 py-3 active:opacity-70"
           >
             <Text className="text-base text-un1t-text flex-1 mr-2">{dates}</Text>
-            <Ionicons name={calendarOpen ? 'chevron-up' : 'chevron-down'} size={18} color="#64748B" />
+            <Ionicons name={calendarOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.subtle} />
           </Pressable>
           {calendarOpen && !frozen ? (
             <View className="mt-2">
@@ -432,10 +433,10 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
                 minDate={today}
                 onChange={(picked) => onChange(rangeFromCalendar(picked, row, { todayIso: today }))}
               />
-              <Text className="text-xs text-un1t-subtle mt-1 px-1">{locked ? COPY.calendarHintStarted : COPY.calendarHint}</Text>
+              <Text className="text-[13px] text-un1t-subtle mt-1 px-1">{locked ? COPY.calendarHintStarted : COPY.calendarHint}</Text>
             </View>
           ) : null}
-          {started ? <Text className="text-xs text-un1t-subtle mt-2">{started}</Text> : null}
+          {started ? <Text className="text-[13px] text-un1t-subtle mt-2">{started}</Text> : null}
         </View>
       )}
 
@@ -455,23 +456,23 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
           <TimeField label="To" value={row.end_time} locked={locked || frozen} onChange={(t) => onChange({ end_time: t })} />
         </View>
       ) : null}
-      {!locked && rowTimeHint(row) ? <Text className="text-xs text-amber-700 mb-3 -mt-1">{rowTimeHint(row)}</Text> : null}
+      {!locked && rowTimeHint(row) ? <Text className="text-[13px] text-tone-apricot-ink mb-3 -mt-1">{rowTimeHint(row)}</Text> : null}
 
-      <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-1.5 mt-1">Note (optional)</Text>
+      <Text className="text-[13px] font-semibold text-un1t-subtle mb-1.5 mt-1">Note (optional)</Text>
       <TextInput
         value={row.note}
         onChangeText={(t) => onChange({ note: t })}
         editable={!frozen}
         maxLength={AVAILABILITY_LIMITS.noteChars}
         placeholder="e.g. college on Tuesdays"
-        placeholderTextColor="#64748B"
+        placeholderTextColor={colors.subtle}
         returnKeyType="done"
         accessibilityLabel="Note, optional. Your managers can see it."
         className="bg-un1t-bg border border-un1t-border rounded-xl px-3 py-3 text-base text-un1t-text"
       />
 
-      {duplicate && !problem ? <Text className="text-xs text-amber-700 mt-2">{COPY.duplicate}</Text> : null}
-      {problem ? <Text accessibilityRole="alert" className="text-sm text-red-700 mt-2">{problem}</Text> : null}
+      {duplicate && !problem ? <Text className="text-[13px] text-tone-apricot-ink mt-2">{COPY.duplicate}</Text> : null}
+      {problem ? <Text accessibilityRole="alert" className="text-sm text-tone-rose-ink mt-2">{problem}</Text> : null}
     </View>
   )
 }
@@ -481,7 +482,7 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
 function TimeField({ label, value, locked, onChange }) {
   return (
     <View className="flex-1">
-      <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-1.5">{label}</Text>
+      <Text className="text-[13px] font-semibold text-un1t-subtle mb-1.5">{label}</Text>
       <TextInput
         value={value}
         onChangeText={onChange}
@@ -491,7 +492,7 @@ function TimeField({ label, value, locked, onChange }) {
           if (tidy !== value) onChange(tidy)
         }}
         placeholder="09:30"
-        placeholderTextColor="#64748B"
+        placeholderTextColor={colors.subtle}
         keyboardType="numbers-and-punctuation"
         maxLength={8}
         autoCorrect={false}

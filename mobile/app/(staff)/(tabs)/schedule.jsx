@@ -50,6 +50,7 @@ import { timeOffLeaveLabel } from 'shared/time-off'
 import { briefingOf } from 'shared/shift-briefing'
 import ArrivalLine from '../../../components/schedule/ArrivalLine'
 import { arrivalHelpFor, ARRIVAL_WORDS } from '../../../lib/shift-arrival'
+import { colors } from '../../../lib/colors'
 
 // ROSTER-FIX.3 — MANAGER_ROLES comes from lib/schedule-manage, the module that
 // already owns canAdjustShiftTimes. It was duplicated here (a HOTFIX for
@@ -69,16 +70,16 @@ function WeekStrip({ anchor, selected, onSelect, byDate }) {
           <Pressable
             key={iso}
             onPress={() => onSelect(d)}
-            className={`flex-1 mx-0.5 items-center py-2 rounded-xl ${isSel ? 'bg-un1t-text' : 'bg-un1t-surface border border-un1t-border'}`}
+            className={`flex-1 mx-0.5 items-center py-2 rounded-xl ${isSel ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'}`}
           >
-            <Text className={`text-[11px] uppercase font-medium ${isSel ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
+            <Text className={`text-[13px] font-medium ${isSel ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
               {DAY_LABELS[i]}
             </Text>
             <Text className={`text-lg font-semibold ${isSel ? 'text-un1t-bg' : 'text-un1t-text'}`}>
               {d.getDate()}
             </Text>
             {count > 0 && (
-              <View className={`mt-0.5 w-1.5 h-1.5 rounded-full ${isSel ? 'bg-un1t-bg' : 'bg-un1t-text'}`} />
+              <View className={`mt-0.5 w-1.5 h-1.5 rounded-full ${isSel ? 'bg-un1t-bg' : 'bg-un1t-accent'}`} />
             )}
           </Pressable>
         )
@@ -114,36 +115,36 @@ function ShiftCard({ shift, onPress, onLongPress, teamMode, selfId, nowMs, arriv
       )}
       <Text
         className={teamMode
-          ? 'text-[11px] text-un1t-subtle mt-0.5'
+          ? 'text-[13px] text-un1t-subtle mt-0.5'
           : 'text-sm font-semibold text-un1t-text'}
         numberOfLines={1}
       >
         {tpl?.name || 'Shift'}
       </Text>
-      <Text className="text-[11px] text-un1t-subtle mt-0.5">
+      <Text className="text-[13px] text-un1t-subtle mt-0.5">
         {timeRange(effStart, effEnd)}
       </Text>
       {/* ARRIVALSHOW.1 — own shifts only (Me grid); the Team grid never shows arrivals. */}
       {!teamMode && <ArrivalLine shift={shift} nowMs={nowMs} stale={arrivalStale} compact />}
       <View className="flex-row gap-1 mt-1.5">
         {adjusted && (
-          <View className="px-1.5 py-0.5 rounded-full bg-amber-400">
-            <Text className="text-[9px] uppercase text-amber-950 font-bold">Adj</Text>
+          <View className="px-1.5 py-0.5 rounded-full bg-tone-apricot">
+            <Text className="text-[13px] text-tone-apricot-ink font-bold">Adj</Text>
           </View>
         )}
         {shift.published === false && (
-          <View className="px-1.5 py-0.5 rounded-full bg-amber-500/20">
-            <Text className="text-[9px] uppercase text-amber-700 font-medium">Draft</Text>
+          <View className="px-1.5 py-0.5 rounded-full bg-tone-apricot">
+            <Text className="text-[13px] text-tone-apricot-ink font-medium">Draft</Text>
           </View>
         )}
         {shift.status === 'swapped' && (
-          <View className="px-1.5 py-0.5 rounded-full bg-blue-500/20">
-            <Text className="text-[9px] uppercase text-blue-700 font-medium">Swap</Text>
+          <View className="px-1.5 py-0.5 rounded-full bg-un1t-selected">
+            <Text className="text-[13px] text-un1t-accent-hover font-medium">Swap</Text>
           </View>
         )}
         {hasOpenSwap(shift) && (
-          <View className="px-1.5 py-0.5 rounded-full bg-amber-500/20">
-            <Text className="text-[9px] uppercase text-amber-700 font-medium">{SWAP_PENDING_LABEL}</Text>
+          <View className="px-1.5 py-0.5 rounded-full bg-tone-apricot">
+            <Text className="text-[13px] text-tone-apricot-ink font-medium">{SWAP_PENDING_LABEL}</Text>
           </View>
         )}
       </View>
@@ -174,8 +175,8 @@ function WeekGridView({ anchor, shiftsByDate, timeOff, todayIso, canAdjust, open
         const isToday = iso === todayIso
         return (
           <View key={iso} className="flex-1 min-w-0">
-            <View className={`items-center py-2 mb-2 rounded-xl ${isToday ? 'bg-un1t-text' : 'bg-un1t-surface border border-un1t-border'}`}>
-              <Text className={`text-[10px] uppercase font-medium ${isToday ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
+            <View className={`items-center py-2 mb-2 rounded-xl ${isToday ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'}`}>
+              <Text className={`text-[13px] font-medium ${isToday ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
                 {DAY_LABELS[i]}
               </Text>
               <Text className={`text-lg font-semibold ${isToday ? 'text-un1t-bg' : 'text-un1t-text'}`}>
@@ -183,17 +184,17 @@ function WeekGridView({ anchor, shiftsByDate, timeOff, todayIso, canAdjust, open
               </Text>
             </View>
             {dayLeave.map(t => (
-              <View key={t.id} className="bg-amber-500/10 border border-amber-500/40 rounded-xl p-2 mb-2">
-                <Text className="text-[11px] font-semibold text-amber-700" numberOfLines={1}>
+              <View key={t.id} className="bg-tone-apricot border border-tone-apricot rounded-xl p-2 mb-2">
+                <Text className="text-[13px] font-semibold text-tone-apricot-ink" numberOfLines={1}>
                   {timeOffLeaveLabel(t.type)}
                 </Text>
                 {t.status === 'pending' && (
-                  <Text className="text-[10px] text-amber-700/80 mt-0.5">{t.expired ? 'Expired' : 'Pending'}</Text>
+                  <Text className="text-[13px] text-tone-apricot-ink mt-0.5">{t.expired ? 'Expired' : 'Pending'}</Text>
                 )}
               </View>
             ))}
             {dayShifts.length === 0 && dayLeave.length === 0 ? (
-              <Text className="text-[11px] text-un1t-muted italic text-center py-3">—</Text>
+              <Text className="text-[13px] text-un1t-muted italic text-center py-3">—</Text>
             ) : null}
             {dayShifts.map(s => (
               <ShiftCard
@@ -237,13 +238,13 @@ function TeamShiftRow({ shift }) {
             {p.full_name || 'Unknown'}
           </Text>
           {shift.isSelf && (
-            <View className="ml-2 px-2 py-0.5 rounded-full bg-un1t-text">
-              <Text className="text-[10px] uppercase font-bold text-un1t-bg">You</Text>
+            <View className="ml-2 px-2 py-0.5 rounded-full bg-un1t-accent">
+              <Text className="text-[13px] font-bold text-un1t-bg">You</Text>
             </View>
           )}
         </View>
         <View className="flex-row items-center mt-0.5">
-          <Ionicons name="time-outline" size={13} color="#64748B" />
+          <Ionicons name="time-outline" size={13} color={colors.subtle} />
           <Text className="text-sm text-un1t-subtle ml-1" numberOfLines={1}>
             {tpl?.name ? `${tpl.name} · ` : ''}{timeRange(effStart, effEnd)} · {hours}h
           </Text>
@@ -251,7 +252,7 @@ function TeamShiftRow({ shift }) {
       </View>
       {role ? (
         <View className="ml-2 px-2 py-0.5 rounded-full bg-un1t-border">
-          <Text className="text-[10px] uppercase font-medium text-un1t-subtle">{role}</Text>
+          <Text className="text-[13px] font-medium capitalize text-un1t-subtle">{role}</Text>
         </View>
       ) : null}
     </View>
@@ -280,29 +281,29 @@ function ShiftRow({ shift, onPress, onLongPress, onSwap, nowMs, arrivalStale }) 
         </Text>
         <View className="flex-row gap-1.5">
           {adjusted && (
-            <View className="px-2 py-0.5 rounded-full bg-amber-400">
-              <Text className="text-[10px] uppercase text-amber-950 font-bold">Adjusted</Text>
+            <View className="px-2 py-0.5 rounded-full bg-tone-apricot">
+              <Text className="text-[13px] text-tone-apricot-ink font-bold">Adjusted</Text>
             </View>
           )}
           {shift.published === false && (
-            <View className="px-2 py-0.5 rounded-full bg-amber-500/20">
-              <Text className="text-[10px] uppercase text-amber-700 font-medium">Draft</Text>
+            <View className="px-2 py-0.5 rounded-full bg-tone-apricot">
+              <Text className="text-[13px] text-tone-apricot-ink font-medium">Draft</Text>
             </View>
           )}
           {shift.status === 'swapped' && (
-            <View className="px-2 py-0.5 rounded-full bg-blue-500/20">
-              <Text className="text-[10px] uppercase text-blue-700 font-medium">Swapped</Text>
+            <View className="px-2 py-0.5 rounded-full bg-un1t-selected">
+              <Text className="text-[13px] text-un1t-accent-hover font-medium">Swapped</Text>
             </View>
           )}
           {hasOpenSwap(shift) && (
-            <View className="px-2 py-0.5 rounded-full bg-amber-500/20">
-              <Text className="text-[10px] uppercase text-amber-700 font-medium">{SWAP_PENDING_LABEL}</Text>
+            <View className="px-2 py-0.5 rounded-full bg-tone-apricot">
+              <Text className="text-[13px] text-tone-apricot-ink font-medium">{SWAP_PENDING_LABEL}</Text>
             </View>
           )}
         </View>
       </View>
       <View className="flex-row items-center">
-        <Ionicons name="time-outline" size={14} color="#64748B" />
+        <Ionicons name="time-outline" size={14} color={colors.subtle} />
         <Text className="text-sm text-un1t-subtle ml-1 flex-1">
           {timeRange(effStart, effEnd)} · {hours}h
         </Text>
@@ -315,8 +316,8 @@ function ShiftRow({ shift, onPress, onLongPress, onSwap, nowMs, arrivalStale }) 
             accessibilityLabel={`Request a swap for ${tpl?.name || 'this shift'}`}
             className="flex-row items-center px-2.5 py-1 rounded-full border border-un1t-border active:opacity-70"
           >
-            <Ionicons name="swap-horizontal-outline" size={13} color="#111827" />
-            <Text className="text-xs font-medium text-un1t-text ml-1">Swap</Text>
+            <Ionicons name="swap-horizontal-outline" size={13} color={colors.text} />
+            <Text className="text-[13px] font-medium text-un1t-text ml-1">Swap</Text>
           </Pressable>
         ) : null}
       </View>
@@ -327,20 +328,20 @@ function ShiftRow({ shift, onPress, onLongPress, onSwap, nowMs, arrivalStale }) 
         // MOBILESCHED.2 — the /shifts row carries the block's time as
         // block_start_time (no top-level start_time), so this read the
         // template's hours and labelled them the block default.
-        <Text className="text-[11px] text-un1t-subtle mt-0.5 italic">
+        <Text className="text-[13px] text-un1t-subtle mt-0.5 italic">
           Block default {timeRange(blockDefaultStart(shift), blockDefaultEnd(shift))}
           {shift.partial_reason ? ` · ${shift.partial_reason}` : ''}
         </Text>
       )}
       {shift.notes && (
-        <Text className="text-xs text-un1t-subtle mt-1.5">{shift.notes}</Text>
+        <Text className="text-[13px] text-un1t-subtle mt-1.5">{shift.notes}</Text>
       )}
       {/* BLOCKEDIT.1 — the manager's note for the coaches on this shift
           (GET /api/schedule/shifts carries it on every row). */}
       {briefingOf(shift) ? (
         <View className="flex-row items-start mt-1.5">
-          <Ionicons name="document-text-outline" size={13} color="#64748B" />
-          <Text className="text-xs text-un1t-text ml-1 flex-1" numberOfLines={3}>{briefingOf(shift)}</Text>
+          <Ionicons name="document-text-outline" size={13} color={colors.subtle} />
+          <Text className="text-[13px] text-un1t-text ml-1 flex-1" numberOfLines={3}>{briefingOf(shift)}</Text>
         </View>
       ) : null}
     </Pressable>
@@ -634,7 +635,7 @@ export default function Schedule() {
     <View className="flex-1 bg-un1t-bg">
       <ScrollView
         contentContainerClassName="px-4 pt-4 pb-32"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
       >
         {/* Me / Team [/ Manage] segmented control */}
         <View className="flex-row bg-un1t-surface border border-un1t-border rounded-xl p-1 mb-4">
@@ -647,7 +648,7 @@ export default function Schedule() {
               <Pressable
                 key={val}
                 onPress={() => setView(val)}
-                className={`flex-1 items-center py-2 rounded-lg ${active ? 'bg-un1t-text' : ''}`}
+                className={`flex-1 items-center py-2 rounded-lg ${active ? 'bg-un1t-accent' : ''}`}
               >
                 <Text className={`text-sm font-semibold ${active ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
                   {label}
@@ -667,7 +668,7 @@ export default function Schedule() {
             accessibilityLabel="Previous week"
             className="p-2 -ml-2"
           >
-            <Ionicons name="chevron-back" size={22} color="#111827" />
+            <Ionicons name="chevron-back" size={22} color={colors.text} />
           </Pressable>
           <Pressable
             onPress={() => {
@@ -687,7 +688,7 @@ export default function Schedule() {
             accessibilityLabel="Next week"
             className="p-2 -mr-2"
           >
-            <Ionicons name="chevron-forward" size={22} color="#111827" />
+            <Ionicons name="chevron-forward" size={22} color={colors.text} />
           </Pressable>
         </View>
 
@@ -700,7 +701,7 @@ export default function Schedule() {
         )}
 
         {!isTablet && (
-          <Text className="text-xs uppercase tracking-wider text-un1t-subtle mt-6 mb-2 px-1">
+          <Text className="text-[13px] text-un1t-subtle mt-6 mb-2 px-1">
             {selected.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
           </Text>
         )}
@@ -710,9 +711,9 @@ export default function Schedule() {
             over a correct roster reads as "none of this is trustworthy". */}
         {error ? (
           <View className={error === TRANSPORT_ERROR
-            ? 'bg-amber-500/10 border border-amber-500/40 rounded-xl p-3 mb-3'
-            : 'bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3'}>
-            <Text className={error === TRANSPORT_ERROR ? 'text-amber-700 text-sm' : 'text-red-500 text-sm'}>{error}</Text>
+            ? 'bg-tone-apricot border border-tone-apricot rounded-xl p-3 mb-3'
+            : 'bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3'}>
+            <Text className={error === TRANSPORT_ERROR ? 'text-tone-apricot-ink text-sm' : 'text-un1t-danger text-sm'}>{error}</Text>
           </View>
         ) : null}
 
@@ -750,7 +751,7 @@ export default function Schedule() {
           <>
             {teamToday.length === 0 ? (
               <View className="py-10 items-center">
-                <Ionicons name="people-outline" size={28} color="#94A3B8" />
+                <Ionicons name="people-outline" size={28} color={colors.subtle} />
                 <Text className="text-sm text-un1t-subtle mt-2">
                   No one’s rostered on {selected.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric' })}.
                 </Text>
@@ -762,19 +763,19 @@ export default function Schedule() {
         ) : (
           <>
             {todaysLeave.map(t => (
-              <View key={t.id} className="bg-amber-500/10 border border-amber-500/40 rounded-2xl p-4 mb-2">
-                <Text className="text-sm font-semibold text-amber-700">
+              <View key={t.id} className="bg-tone-apricot border border-tone-apricot rounded-2xl p-4 mb-2">
+                <Text className="text-sm font-semibold text-tone-apricot-ink">
                   {timeOffLeaveLabel(t.type)}
                   {t.expired ? ' · expired' : t.status === 'pending' ? ' · pending' : ''}
                 </Text>
-                {t.reason && <Text className="text-xs text-amber-700/80 mt-1">{t.reason}</Text>}
+                {t.reason && <Text className="text-[13px] text-tone-apricot-ink mt-1">{t.reason}</Text>}
                 {canCancelTimeOff(t, profile) && (
                   <Pressable
                     onPress={() => cancelLeaveRequest(t)}
                     hitSlop={8}
-                    className="self-start mt-2.5 px-3 py-1.5 rounded-full bg-un1t-surface border border-amber-500/40 active:opacity-70"
+                    className="self-start mt-2.5 px-3 py-1.5 rounded-full bg-un1t-surface border border-tone-apricot active:opacity-70"
                   >
-                    <Text className="text-xs font-semibold text-amber-700">Cancel request</Text>
+                    <Text className="text-[13px] font-semibold text-tone-apricot-ink">Cancel request</Text>
                   </Pressable>
                 )}
               </View>
@@ -782,7 +783,7 @@ export default function Schedule() {
 
             {todays.length === 0 && todaysLeave.length === 0 && (
               <View className="py-10 items-center">
-                <Ionicons name="cafe-outline" size={28} color="#94A3B8" />
+                <Ionicons name="cafe-outline" size={28} color={colors.subtle} />
                 <Text className="text-sm text-un1t-subtle mt-2">No shifts today.</Text>
               </View>
             )}
@@ -799,7 +800,7 @@ export default function Schedule() {
               />
             ))}
             {todays.length > 0 && (
-              <Text className="text-[11px] text-un1t-muted text-center mt-1">
+              <Text className="text-[13px] text-un1t-muted text-center mt-1">
                 {isManagerRole(profile?.role)
                   ? 'Tap to adjust times. Swap posts a shift for someone else to take.'
                   : 'Swap posts a shift for someone else to take. Your hours are set by your manager — if you worked different hours, tell them.'}
@@ -810,7 +811,7 @@ export default function Schedule() {
 
         {/* ARRIVALSHOW.1 — what the arrival lines are, once, when one shows. */}
         {arrivalHelp ? (
-          <Text className="text-[11px] text-un1t-muted text-center mt-2 px-4">{ARRIVAL_WORDS.help}</Text>
+          <Text className="text-[13px] text-un1t-muted text-center mt-2 px-4">{ARRIVAL_WORDS.help}</Text>
         ) : null}
 
         {/* ICSFEED.1 — own published shifts in the coach's calendar app. Me view only, phone and iPad. */}
@@ -932,11 +933,11 @@ function AdjustSheet({ shift, onClose, onSaved, locationId }) {
           <View className="flex-row items-center justify-between mb-4">
             <Text className="text-lg font-bold text-un1t-text">Adjust shift times</Text>
             <Pressable onPress={onClose} hitSlop={10}>
-              <Ionicons name="close" size={22} color="#94A3B8" />
+              <Ionicons name="close" size={22} color={colors.subtle} />
             </Pressable>
           </View>
 
-          <Text className="text-xs text-un1t-subtle mb-4">
+          <Text className="text-[13px] text-un1t-subtle mb-4">
             {shift.shift_templates?.name || 'Shift'} · {shift.shift_date}{'\n'}
             Block default: <Text className="font-mono text-un1t-text">{blockStart}–{blockEnd}</Text>.
             {' '}Leave equal to inherit.
@@ -944,24 +945,24 @@ function AdjustSheet({ shift, onClose, onSaved, locationId }) {
 
           <View className="flex-row gap-3 mb-4">
             <View className="flex-1">
-              <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-1.5">Start (HH:MM)</Text>
+              <Text className="text-[13px] font-semibold text-un1t-subtle mb-1.5">Start (HH:MM)</Text>
               <TextInput
                 value={start}
                 onChangeText={setStart}
                 placeholder={blockStart}
-                placeholderTextColor="#64748B"
+                placeholderTextColor={colors.subtle}
                 keyboardType="numbers-and-punctuation"
                 maxLength={5}
                 className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-3 text-base text-un1t-text font-mono"
               />
             </View>
             <View className="flex-1">
-              <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-1.5">End (HH:MM)</Text>
+              <Text className="text-[13px] font-semibold text-un1t-subtle mb-1.5">End (HH:MM)</Text>
               <TextInput
                 value={end}
                 onChangeText={setEnd}
                 placeholder={blockEnd}
-                placeholderTextColor="#64748B"
+                placeholderTextColor={colors.subtle}
                 keyboardType="numbers-and-punctuation"
                 maxLength={5}
                 className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-3 text-base text-un1t-text font-mono"
@@ -969,31 +970,31 @@ function AdjustSheet({ shift, onClose, onSaved, locationId }) {
             </View>
           </View>
 
-          <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-1.5">Reason (optional)</Text>
+          <Text className="text-[13px] font-semibold text-un1t-subtle mb-1.5">Reason (optional)</Text>
           <TextInput
             value={reason}
             onChangeText={setReason}
             placeholder="e.g. left early — sick, covered until 1pm for Mike"
-            placeholderTextColor="#64748B"
+            placeholderTextColor={colors.subtle}
             maxLength={200}
             className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-3 text-base text-un1t-text mb-4"
           />
 
           {error && (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3 flex-row items-start">
-              <Ionicons name="alert-circle" size={16} color="#DC2626" />
-              <Text className="text-sm text-red-700 ml-2 flex-1">{error}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3 flex-row items-start">
+              <Ionicons name="alert-circle" size={16} color={colors.danger} />
+              <Text className="text-sm text-tone-rose-ink ml-2 flex-1">{error}</Text>
             </View>
           )}
 
           <Pressable
             onPress={save}
             disabled={saving}
-            className="bg-amber-600 active:opacity-80 disabled:opacity-50 px-4 py-3.5 rounded-xl items-center flex-row justify-center"
+            className="bg-un1t-accent active:opacity-80 disabled:opacity-50 px-4 py-3.5 rounded-xl items-center flex-row justify-center"
           >
             {saving
-              ? <ActivityIndicator color="#FFFFFF" />
-              : <Ionicons name="checkmark" size={18} color="#FFFFFF" />}
+              ? <ActivityIndicator color={colors.bg} />
+              : <Ionicons name="checkmark" size={18} color={colors.bg} />}
             <Text className="text-base font-semibold text-white ml-2">
               {saving ? 'Saving…' : 'Save adjustment'}
             </Text>

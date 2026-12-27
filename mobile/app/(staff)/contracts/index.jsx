@@ -15,13 +15,14 @@ import { useBrand } from '../../../lib/use-brand'
 import { useLocationZoneResolver } from '../../../lib/use-studio-zone'
 import { studioDateLabel } from '../../../lib/studio-zone'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 const STATUS_LABEL = {
-  issued:   { text: 'Awaiting signature', bg: 'bg-blue-500/15',    fg: 'text-blue-700' },
-  viewed:   { text: 'Awaiting signature', bg: 'bg-amber-500/15',   fg: 'text-amber-700' },
-  signed:   { text: 'Signed',             bg: 'bg-emerald-500/15', fg: 'text-emerald-700' },
-  declined: { text: 'Declined',           bg: 'bg-red-500/15',     fg: 'text-red-700' },
-  revoked:  { text: 'Withdrawn',          bg: 'bg-gray-500/15',    fg: 'text-gray-600' },
+  issued:   { text: 'Awaiting signature', bg: 'bg-un1t-selected',    fg: 'text-un1t-accent-hover' },
+  viewed:   { text: 'Awaiting signature', bg: 'bg-tone-apricot',   fg: 'text-tone-apricot-ink' },
+  signed:   { text: 'Signed',             bg: 'bg-tone-mint', fg: 'text-tone-mint-ink' },
+  declined: { text: 'Declined',           bg: 'bg-tone-rose',     fg: 'text-tone-rose-ink' },
+  revoked:  { text: 'Withdrawn',          bg: 'bg-tone-neutral',    fg: 'text-un1t-subtle' },
 }
 
 
@@ -86,14 +87,14 @@ export default function ContractsList() {
     return (
       <View className="flex-1 bg-un1t-bg p-6">
         <Stack.Screen options={{ ...headerOptions, title: 'Your contracts' }} />
-        <View className="bg-red-500/10 border border-red-500/30 rounded-2xl p-4">
-          <Text className="text-sm font-semibold text-red-700">Couldn't load contracts</Text>
-          <Text className="text-xs text-red-700 mt-1">{error}</Text>
+        <View className="bg-tone-rose border border-tone-rose rounded-2xl p-4">
+          <Text className="text-sm font-semibold text-tone-rose-ink">Couldn't load contracts</Text>
+          <Text className="text-[13px] text-tone-rose-ink mt-1">{error}</Text>
           <Pressable
             onPress={load}
-            className="mt-3 bg-red-600 active:opacity-80 px-3 py-2 rounded-md self-start"
+            className="mt-3 bg-un1t-danger active:opacity-80 px-3 py-2 rounded-md self-start"
           >
-            <Text className="text-xs font-semibold text-white">Try again</Text>
+            <Text className="text-[13px] font-semibold text-white">Try again</Text>
           </Pressable>
         </View>
       </View>
@@ -104,11 +105,11 @@ export default function ContractsList() {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center px-8">
         <Stack.Screen options={{ ...headerOptions, title: 'Your contracts' }} />
-        <Ionicons name="document-text-outline" size={32} color="#94A3B8" />
+        <Ionicons name="document-text-outline" size={32} color={colors.subtle} />
         <Text className="text-sm text-un1t-subtle mt-3 text-center">
           No contracts on file yet.
         </Text>
-        <Text className="text-xs text-un1t-muted mt-1 text-center">
+        <Text className="text-[13px] text-un1t-muted mt-1 text-center">
           When {companyName || 'your studio'} issues you a contract, you'll see it here.
         </Text>
       </View>
@@ -139,12 +140,12 @@ export default function ContractsList() {
       data={items}
       keyExtractor={i => i.key}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#94A3B8" />
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />
       }
       renderItem={({ item }) => {
         if (item.kind === 'header') {
           return (
-            <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mt-2 mb-1.5">
+            <Text className="text-[13px] font-semibold text-un1t-subtle mt-2 mb-1.5">
               {item.label}
             </Text>
           )
@@ -161,13 +162,13 @@ export default function ContractsList() {
                 <Text className="text-base font-medium text-un1t-text" numberOfLines={1}>
                   {c.template?.name || 'Contract'}
                 </Text>
-                <Text className="text-[11px] text-un1t-subtle mt-0.5">
+                <Text className="text-[13px] text-un1t-subtle mt-0.5">
                   Issued {fmtDate(c.issued_at, c.location_id)}
                   {c.signed_at && ` · Signed ${fmtDate(c.signed_at, c.location_id)}`}
                 </Text>
               </View>
               <View className={`px-2 py-0.5 rounded-full ${badge.bg}`}>
-                <Text className={`text-[10px] uppercase tracking-wider font-semibold ${badge.fg}`}>
+                <Text className={`text-[13px] font-semibold ${badge.fg}`}>
                   {badge.text}
                 </Text>
               </View>

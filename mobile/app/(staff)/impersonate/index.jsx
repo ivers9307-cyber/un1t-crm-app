@@ -19,6 +19,7 @@ import { useRouter, Stack } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { api } from '../../../lib/api'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 export default function ImpersonatePicker() {
   const router = useRouter()
@@ -102,12 +103,12 @@ export default function ImpersonatePicker() {
         {/* Search + reason field */}
         <View className="px-4 pt-3 pb-2 border-b border-un1t-border bg-un1t-surface">
           <View className="flex-row items-center bg-un1t-border rounded-lg px-3 py-2">
-            <Ionicons name="search" size={16} color="#94A3B8" />
+            <Ionicons name="search" size={16} color={colors.subtle} />
             <TextInput
               value={query}
               onChangeText={setQuery}
               placeholder="Search by name or email"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.subtle}
               autoCapitalize="none"
               autoCorrect={false}
               className="flex-1 ml-2 text-un1t-text"
@@ -115,19 +116,19 @@ export default function ImpersonatePicker() {
             />
             {query.length > 0 && (
               <Pressable onPress={() => setQuery('')} hitSlop={12}>
-                <Ionicons name="close-circle" size={16} color="#94A3B8" />
+                <Ionicons name="close-circle" size={16} color={colors.subtle} />
               </Pressable>
             )}
           </View>
 
-          <Text className="text-[10px] uppercase tracking-wider text-un1t-muted mt-3 mb-1">
+          <Text className="text-[13px] text-un1t-muted mt-3 mb-1">
             Reason (optional)
           </Text>
           <TextInput
             value={reason}
             onChangeText={setReason}
             placeholder="e.g. Debugging Sara's missing schedule"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.subtle}
             className="bg-un1t-border rounded-lg px-3 py-2 text-un1t-text text-sm"
             maxLength={500}
           />
@@ -140,7 +141,7 @@ export default function ImpersonatePicker() {
           </View>
         ) : error ? (
           <View className="px-6 py-8 items-center">
-            <Text className="text-sm text-red-400 text-center">{error}</Text>
+            <Text className="text-sm text-un1t-danger text-center">{error}</Text>
           </View>
         ) : users.length === 0 ? (
           <View className="px-6 py-8 items-center">
@@ -172,19 +173,19 @@ export default function ImpersonatePicker() {
                       {item.full_name || item.email}
                     </Text>
                     {!item.active && (
-                      <View className="ml-2 px-1.5 py-0.5 rounded bg-red-500/20">
-                        <Text className="text-[9px] uppercase text-red-400 font-semibold">
+                      <View className="ml-2 px-1.5 py-0.5 rounded bg-tone-rose">
+                        <Text className="text-[13px] text-un1t-danger font-semibold">
                           Inactive
                         </Text>
                       </View>
                     )}
                   </View>
-                  <Text className="text-xs text-un1t-subtle" numberOfLines={1}>
+                  <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>
                     {item.email} · {item.role}
                     {item.locations.length > 0 && ` · ${item.locations.join(', ')}`}
                   </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
               </Pressable>
             )}
           />
@@ -192,8 +193,8 @@ export default function ImpersonatePicker() {
 
         {starting && (
           <View className="absolute inset-0 bg-black/60 items-center justify-center">
-            <ActivityIndicator color="#FFF" />
-            <Text className="text-xs text-white mt-2">Switching view…</Text>
+            <ActivityIndicator color={colors.bg} />
+            <Text className="text-[13px] text-white mt-2">Switching view…</Text>
           </View>
         )}
       </View>

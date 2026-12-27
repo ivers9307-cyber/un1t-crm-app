@@ -11,6 +11,7 @@ import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
 import { listInboxIssues, ISSUE_STATUS_LABELS, ISSUE_STATUS_TONE } from '../../../lib/issues-api'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 const TABS = [
   { key: 'open', label: 'Open', status: undefined },        // server default = open + in_progress
@@ -22,7 +23,7 @@ function StatusPill({ status }) {
   const tone = ISSUE_STATUS_TONE[status] || ISSUE_STATUS_TONE.open
   return (
     <View className={`${tone.bg} ${tone.border} border rounded-full px-2.5 py-0.5 self-start`}>
-      <Text className={`${tone.fg} text-[10px] font-semibold uppercase tracking-wider`}>
+      <Text className={`${tone.fg} text-[13px] font-semibold `}>
         {ISSUE_STATUS_LABELS[status] || status}
       </Text>
     </View>
@@ -72,7 +73,7 @@ export default function IssueInbox() {
       {!canTriage ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
             The issue inbox is owner/master only.
           </Text>
         </View>
@@ -85,11 +86,11 @@ export default function IssueInbox() {
                 <Pressable
                   key={t.key}
                   onPress={() => { setTab(t.key); setLoading(true) }}
-                  className={`px-3 py-1.5 rounded-full border ${active ? 'bg-un1t-text border-un1t-text' : 'bg-un1t-surface border-un1t-border'}`}
+                  className={`px-3 py-1.5 rounded-full border ${active ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-surface border-un1t-border'}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                 >
-                  <Text className={`text-xs font-medium ${active ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>{t.label}</Text>
+                  <Text className={`text-[13px] font-medium ${active ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>{t.label}</Text>
                 </Pressable>
               )
             })}
@@ -97,11 +98,11 @@ export default function IssueInbox() {
 
           <ScrollView
             contentContainerClassName="px-4 pb-10"
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
           >
             {error && (
-              <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-                <Text className="text-red-500 text-sm">{error}</Text>
+              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+                <Text className="text-un1t-danger text-sm">{error}</Text>
               </View>
             )}
 
@@ -109,11 +110,11 @@ export default function IssueInbox() {
               <View className="py-12 items-center"><ActivityIndicator /></View>
             ) : issues.length === 0 ? (
               <View className="py-16 items-center px-6">
-                <Ionicons name="checkmark-done-circle-outline" size={32} color="#10B981" />
+                <Ionicons name="checkmark-done-circle-outline" size={32} color={colors.accent} />
                 <Text className="text-base font-semibold text-un1t-text mt-3">
                   {tab === 'open' ? 'Nothing to triage' : 'None here'}
                 </Text>
-                <Text className="text-xs text-un1t-subtle text-center mt-1">
+                <Text className="text-[13px] text-un1t-subtle text-center mt-1">
                   {tab === 'open' ? 'Reported issues at this studio will show up here.' : 'Pull down to refresh.'}
                 </Text>
               </View>
@@ -129,15 +130,15 @@ export default function IssueInbox() {
                     <View className="flex-row items-center">
                       {Array.isArray(it.issue_attachments) && it.issue_attachments.length > 0 && (
                         <View className="flex-row items-center mr-2">
-                          <Ionicons name="image-outline" size={12} color="#94A3B8" />
-                          <Text className="text-[11px] text-un1t-subtle ml-0.5">{it.issue_attachments.length}</Text>
+                          <Ionicons name="image-outline" size={12} color={colors.subtle} />
+                          <Text className="text-[13px] text-un1t-subtle ml-0.5">{it.issue_attachments.length}</Text>
                         </View>
                       )}
-                      <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                      <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
                     </View>
                   </View>
                   <Text className="text-base text-un1t-text" numberOfLines={2}>{it.description}</Text>
-                  <Text className="text-[11px] text-un1t-subtle mt-1.5">
+                  <Text className="text-[13px] text-un1t-subtle mt-1.5">
                     {it.submitter?.full_name ? `${it.submitter.full_name} · ` : ''}{fmtWhen(it.created_at)}
                   </Text>
                 </Pressable>

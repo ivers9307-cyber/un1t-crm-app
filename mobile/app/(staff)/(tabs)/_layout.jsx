@@ -26,7 +26,7 @@ import PendingContractsBanner from '../../../components/PendingContractsBanner'
 import IdentitySwitcher from '../../../components/IdentitySwitcher'
 import StaffTabHeader from '../../../components/StaffTabHeader'
 import { colors } from '../../../lib/colors'
-import { tabBadge, tabLabelSize } from '../../../lib/tab-bar-style'
+import { TAB_BADGE_SIZE, tabBadge, tabLabelSize } from '../../../lib/tab-bar-style'
 
 // RACE-TAB.1 — safety net only, deliberately NOT the 60s cadence of the two
 // badge polls below it. Those count work that changes minute to minute; this
@@ -259,7 +259,7 @@ export default function TabsLayout() {
           tabBarActiveTintColor: colors.accentHover,
           tabBarInactiveTintColor: colors.subtle,
           tabBarLabelStyle: { fontFamily: 'Figtree_500Medium', fontSize: tabLabelSize(tabCount) },
-          tabBarBadgeStyle: { backgroundColor: colors.accent, color: colors.bg, fontFamily: 'Figtree_600SemiBold', fontSize: 11 },
+          tabBarBadgeStyle: { backgroundColor: colors.accent, color: colors.bg, fontFamily: 'Figtree_600SemiBold', fontSize: TAB_BADGE_SIZE },
           tabBarStyle: { borderTopColor: colors.border, backgroundColor: colors.bg },
           // Stage C — the staff-side identity switcher (volt-dot avatar) on
           // every staff tab header. Renders ONLY for dual (staff+member)

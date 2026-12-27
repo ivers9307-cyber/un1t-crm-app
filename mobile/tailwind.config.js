@@ -5,7 +5,11 @@
 
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  content: ['./app/**/*.{js,jsx,ts,tsx}', './components/**/*.{js,jsx,ts,tsx}', './lib/ui-styles.js'],
+  content: ['./app/**/*.{js,jsx,ts,tsx}', './components/**/*.{js,jsx,ts,tsx}', 
+    // Staff helpers that hold class names. A member helper is not added here:
+    // its unused names would start to style member screens.
+    './lib/{ui-styles,issues-api,candidates-view,expense-review,cars-api,contact-command-centre,invoice-review,mail-digest,shelly,events-api,mail-conversations}.js',
+  ],
   presets: [require('nativewind/preset')],
   theme: {
     extend: {

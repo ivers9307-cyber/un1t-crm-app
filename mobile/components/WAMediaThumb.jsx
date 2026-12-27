@@ -16,6 +16,7 @@ import { Text } from './ui/Text'
 import { api } from '../lib/api'
 import { mediaRenderKind } from 'shared/whatsapp-media'
 import { voiceNoteCaption, voiceReplyLabel } from 'shared/voice-note'
+import { colors } from '../lib/colors'
 
 const MEDIA_ENDPOINT = {
   whatsapp: '/api/whatsapp/media',
@@ -32,7 +33,7 @@ export default function WAMediaThumb({ msg, channel = 'whatsapp' }) {
     return (
       <View>
         <MediaBody msg={msg} channel={channel} />
-        <Text className="text-xs text-un1t-muted mt-1">{replyLabel}</Text>
+        <Text className="text-[13px] text-un1t-muted mt-1">{replyLabel}</Text>
       </View>
     )
   }
@@ -41,9 +42,9 @@ export default function WAMediaThumb({ msg, channel = 'whatsapp' }) {
     <View>
       <MediaBody msg={msg} channel={channel} />
       <View className="mt-1" style={{ maxWidth: 240 }}>
-        {caption.note ? <Text className="text-xs text-un1t-muted">{caption.note}</Text> : null}
+        {caption.note ? <Text className="text-[13px] text-un1t-muted">{caption.note}</Text> : null}
         {caption.transcript ? <Text className="text-sm text-un1t-muted">{caption.transcript}</Text> : null}
-        {caption.language ? <Text className="text-xs text-un1t-muted mt-0.5">Transcribed from {caption.language}</Text> : null}
+        {caption.language ? <Text className="text-[13px] text-un1t-muted mt-0.5">Transcribed from {caption.language}</Text> : null}
       </View>
     </View>
   )
@@ -84,12 +85,12 @@ function MediaBody({ msg, channel }) {
   if (status === 'loading') {
     return (
       <View className="py-6 items-center justify-center">
-        <ActivityIndicator color="#94A3B8" />
+        <ActivityIndicator color={colors.subtle} />
       </View>
     )
   }
   if (status === 'error' || !url) {
-    return <Text className="text-xs italic text-un1t-muted">[{kind} unavailable]</Text>
+    return <Text className="text-[13px] italic text-un1t-muted">[{kind} unavailable]</Text>
   }
 
   if (kind === 'image') {
@@ -105,7 +106,7 @@ function MediaBody({ msg, channel }) {
   // video / audio / file — open in the OS handler
   return (
     <Pressable onPress={() => Linking.openURL(url)} hitSlop={6}>
-      <Text className="text-sm underline text-blue-300">
+      <Text className={`text-base underline ${msg?.direction === 'outbound' ? 'text-white' : 'text-un1t-accent'}`}>
         {kind === 'video' ? 'Play video' : kind === 'audio' ? 'Play voice note' : 'Open document'}
       </Text>
     </Pressable>

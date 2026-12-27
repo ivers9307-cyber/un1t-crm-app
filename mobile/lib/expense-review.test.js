@@ -9,7 +9,7 @@ describe('expenseStatusBadge', () => {
     })
     expect(b.label).toBe('Sent to Xero')
     expect(b.icon).toBe('paper-plane-outline')
-    expect(b.bg).toBe('bg-green-500/20')
+    expect(b.bg).toBe('bg-tone-mint')
   })
 
   it('carries the per-item breakdown', () => {
@@ -38,7 +38,7 @@ describe('expenseStatusBadge', () => {
     expect(b.icon).toBe(icon)
   })
 
-  it('an unknown tone falls back to slate', () => {
-    expect(expenseStatusBadge({ lifecycle: { key: 'x', label: 'X', tone: 'purple' } }).bg).toBe('bg-slate-500/20')
+  it('an unknown tone falls back to neutral', () => {
+    expect(expenseStatusBadge({ lifecycle: { key: 'x', label: 'X', tone: 'purple' } }).bg).toBe('bg-tone-neutral')
   })
 })

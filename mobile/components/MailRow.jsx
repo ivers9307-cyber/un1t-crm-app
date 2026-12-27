@@ -32,6 +32,7 @@ import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { requesterLabel, mailRowTime, mailRowMarks, mailRowDisplay } from '../lib/mail-conversations'
 import { splitHighlight } from '../lib/mail-search'
+import { colors } from '../lib/colors'
 
 export default function MailRow({ row, onPress, onArchiveToggle, archiving = false, highlight }) {
   const name = requesterLabel(row)
@@ -54,18 +55,18 @@ export default function MailRow({ row, onPress, onArchiveToggle, archiving = fal
         : undefined}
       // MAIL-UNREAD.1 — unread rows carry a faint blue wash (the Outlook
       // treatment) on top of the bold + dot; mirrors web's MailList tint.
-      className={`${unread ? 'bg-blue-500/5' : 'bg-un1t-bg'} border-b border-un1t-border pl-4 pr-3.5 py-3 active:opacity-70 ${archiving ? 'opacity-50' : ''}`}
+      className={`${unread ? 'bg-un1t-selected' : 'bg-un1t-bg'} border-b border-un1t-border pl-4 pr-3.5 py-3 active:opacity-70 ${archiving ? 'opacity-50' : ''}`}
     >
       {/* Needs reply — the amber rail, same inset geometry as the old ink
           rail, recoloured. The ONLY needs-reply signal on the row now. */}
       {rail ? (
-        <View className="absolute left-1.5 top-2.5 bottom-2.5 w-[3px] rounded-full bg-amber-500" />
+        <View className="absolute left-1.5 top-2.5 bottom-2.5 w-[3px] rounded-full bg-tone-apricot-ink" />
       ) : null}
 
       {/* Line 1 — who · which account · when. */}
       <View className="flex-row items-center">
         {unread ? (
-          <View className="w-[7px] h-[7px] rounded-full bg-blue-600 mr-1.5" />
+          <View className="w-[7px] h-[7px] rounded-full bg-un1t-accent mr-1.5" />
         ) : null}
         <Text
           className={`text-[15px] ${unread ? 'font-extrabold text-black' : 'font-semibold text-un1t-text'}`}
@@ -76,7 +77,7 @@ export default function MailRow({ row, onPress, onArchiveToggle, archiving = fal
         </Text>
         {accountTag ? (
           <Text
-            className="text-[10px] text-un1t-muted ml-1.5"
+            className="text-[13px] text-un1t-muted ml-1.5"
             numberOfLines={1}
             // Audit A3 — RN Text defaults flexShrink:0, and the tag falls
             // back to the FULL address when no short label exists: uncapped
@@ -91,7 +92,7 @@ export default function MailRow({ row, onPress, onArchiveToggle, archiving = fal
           <ActivityIndicator size="small" style={{ marginLeft: 8 }} />
         ) : (
           <Text
-            className={`ml-2 text-[11px] ${unread ? 'text-un1t-text font-bold' : 'text-un1t-muted'}`}
+            className={`ml-2 text-[13px] ${unread ? 'text-un1t-text font-bold' : 'text-un1t-muted'}`}
             style={{ fontVariant: ['tabular-nums'] }}
           >
             {time}
@@ -105,10 +106,10 @@ export default function MailRow({ row, onPress, onArchiveToggle, archiving = fal
           the ink mark via splitHighlight (mail-search.js, tested there). */}
       <View className="flex-row items-center mt-0.5">
         {showCheck ? (
-          <Ionicons name="checkmark" size={12} color="#94A3B8" style={{ marginRight: 4 }} />
+          <Ionicons name="checkmark" size={12} color={colors.subtle} style={{ marginRight: 4 }} />
         ) : null}
         {showClip ? (
-          <Ionicons name="attach-outline" size={12} color="#64748B" style={{ marginRight: 4 }} />
+          <Ionicons name="attach-outline" size={12} color={colors.subtle} style={{ marginRight: 4 }} />
         ) : null}
         {row?.subject ? (
           <Text
@@ -120,7 +121,7 @@ export default function MailRow({ row, onPress, onArchiveToggle, archiving = fal
               ? splitHighlight(row.subject, highlight).map((seg, i) => (
                   <Text
                     key={i}
-                    className={seg.match ? 'bg-un1t-text text-white rounded-sm px-0.5' : undefined}
+                    className={seg.match ? 'bg-un1t-accent text-white rounded-sm px-0.5' : undefined}
                   >
                     {seg.text}
                   </Text>
@@ -129,7 +130,7 @@ export default function MailRow({ row, onPress, onArchiveToggle, archiving = fal
           </Text>
         ) : null}
         <Text
-          className="text-xs text-un1t-muted flex-1"
+          className="text-[13px] text-un1t-muted flex-1"
           numberOfLines={1}
           style={row?.subject ? { marginLeft: 6 } : undefined}
         >
@@ -139,7 +140,7 @@ export default function MailRow({ row, onPress, onArchiveToggle, archiving = fal
             for archived rows only — live rows carry no chip at all). */}
         {chip ? (
           <View className={`px-1.5 py-0.5 rounded ml-2 ${chip.cls}`}>
-            <Text className={`text-[10px] font-semibold ${chip.text}`}>{chip.label}</Text>
+            <Text className={`text-[13px] font-semibold ${chip.text}`}>{chip.label}</Text>
           </View>
         ) : null}
       </View>

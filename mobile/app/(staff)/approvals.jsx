@@ -33,17 +33,18 @@ import DeclineSheet from '../../components/approvals/DeclineSheet'
 import { InvoiceRosterCheck } from '../../components/invoices/RosterComparison'
 import { approveFailureAlert } from '../../lib/approval-outcome'
 import { clearWarns, isAlreadyDecided } from '../../lib/approval-clear'
+import { colors } from '../../lib/colors'
 
 const REASON_REQUIRED = new Set(['fte_expenses', 'contractor_invoices', 'host_events'])
 
 function TabPill({ label, count, active, onPress }) {
   return (
     <Pressable onPress={onPress}
-      className={`flex-1 flex-row items-center justify-center py-2 rounded-xl ${active ? 'bg-un1t-text' : 'border border-un1t-border'}`}>
+      className={`flex-1 flex-row items-center justify-center py-2 rounded-xl ${active ? 'bg-un1t-accent' : 'border border-un1t-border'}`}>
       <Text className={`text-sm font-semibold ${active ? 'text-white' : 'text-un1t-subtle'}`}>{label}</Text>
       {count > 0 ? (
         <View className={`ml-1.5 rounded-full px-1.5 ${active ? 'bg-white/20' : 'bg-un1t-bg'}`}>
-          <Text className={`text-[11px] font-semibold ${active ? 'text-white' : 'text-un1t-subtle'}`}>{count}</Text>
+          <Text className={`text-[13px] font-semibold ${active ? 'text-white' : 'text-un1t-subtle'}`}>{count}</Text>
         </View>
       ) : null}
     </Pressable>
@@ -245,7 +246,7 @@ export default function ApprovalsInbox() {
       <Stack.Screen options={{ title: 'Approvals', headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" /> }} />
       <ScrollView
         contentContainerClassName="p-4 pb-10"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
       >
         <View className="flex-row gap-2 mb-4">
           <TabPill label="Customers" count={customerBadgeCount(providers)} active={tab === 'customers'} onPress={() => setTab('customers')} />
@@ -253,8 +254,8 @@ export default function ApprovalsInbox() {
         </View>
 
         {error ? (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-            <Text className="text-red-700 text-sm">{error}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+            <Text className="text-tone-rose-ink text-sm">{error}</Text>
           </View>
         ) : null}
 
@@ -263,7 +264,7 @@ export default function ApprovalsInbox() {
         ) : tab === 'customers' ? (
           customers.length === 0 && failed.length === 0 ? (
             <View className="py-16 items-center">
-              <Ionicons name="checkmark-done-outline" size={30} color="#94A3B8" />
+              <Ionicons name="checkmark-done-outline" size={30} color={colors.subtle} />
               <Text className="text-sm text-un1t-subtle mt-2">No customers waiting.</Text>
             </View>
           ) : (
@@ -273,7 +274,7 @@ export default function ApprovalsInbox() {
                   only retry (fix in Glofox first); onApproveCustomer already
                   surfaces a repeat failure honestly via its Alert. */}
               {failed.length > 0 ? (
-                <Text className="text-xs uppercase tracking-wider text-red-700 mb-2 px-1">Failed — fix &amp; retry</Text>
+                <Text className="text-[13px] text-tone-rose-ink mb-2 px-1">Failed — fix &amp; retry</Text>
               ) : null}
               {failed.map((item) => (
                 <CustomerApprovalCard
@@ -286,7 +287,7 @@ export default function ApprovalsInbox() {
                 />
               ))}
               {failed.length > 0 && customers.length > 0 ? (
-                <Text className="text-xs uppercase tracking-wider text-un1t-subtle mb-2 mt-2 px-1">Waiting for review</Text>
+                <Text className="text-[13px] text-un1t-subtle mb-2 mt-2 px-1">Waiting for review</Text>
               ) : null}
               {customers.map((item) => (
                 <CustomerApprovalCard
@@ -304,14 +305,14 @@ export default function ApprovalsInbox() {
         ) : (
           teamSections.length === 0 && navTiles.length === 0 ? (
             <View className="py-16 items-center">
-              <Ionicons name="checkmark-done-outline" size={30} color="#94A3B8" />
+              <Ionicons name="checkmark-done-outline" size={30} color={colors.subtle} />
               <Text className="text-sm text-un1t-subtle mt-2">No pending approvals.</Text>
             </View>
           ) : (
             <>
               {teamSections.map((sec) => (
                 <View key={sec.key} className="mb-5">
-                  <Text className="text-xs uppercase tracking-wider text-un1t-subtle mb-2 px-1">{sec.label} ({sec.count})</Text>
+                  <Text className="text-[13px] text-un1t-subtle mb-2 px-1">{sec.label} ({sec.count})</Text>
                   {sec.items.map((item) => (
                     <ApprovalCard
                       key={item.id}
@@ -333,11 +334,11 @@ export default function ApprovalsInbox() {
                   className="bg-un1t-surface border border-un1t-border rounded-2xl p-3.5 mb-2 flex-row items-center justify-between active:opacity-70">
                   <View className="flex-row items-center">
                     <Text className="text-sm font-semibold text-un1t-text">{tile.label}</Text>
-                    <View className="bg-amber-500/10 rounded-full px-2 py-0.5 ml-2">
-                      <Text className="text-[11px] font-semibold text-amber-700">{tile.count}</Text>
+                    <View className="bg-tone-apricot rounded-full px-2 py-0.5 ml-2">
+                      <Text className="text-[13px] font-semibold text-tone-apricot-ink">{tile.count}</Text>
                     </View>
                   </View>
-                  <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                  <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
                 </Pressable>
               ))}
             </>

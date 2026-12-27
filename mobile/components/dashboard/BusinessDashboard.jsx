@@ -34,6 +34,7 @@ import { fetchBusinessCommandCentre } from '../../lib/dashboard-api'
 import { businessMembershipView } from '../../lib/membership-source-copy'
 import { arrearsSublabel, arrearsCardValue } from '../../lib/arrears-estimate-label'
 import { KpiCard, KpiRow, SectionHeader, formatCurrency } from './cards'
+import { colors } from '../../lib/colors'
 
 // ---------------------------------------------------------------------------
 // Small presentational pieces (mirrors of src/components/dashboard/
@@ -42,7 +43,7 @@ import { KpiCard, KpiRow, SectionHeader, formatCurrency } from './cards'
 function BlockError({ label }) {
   return (
     <View className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-3 mb-3">
-      <Text className="text-xs text-un1t-muted">{label} couldn&apos;t load — pull to refresh.</Text>
+      <Text className="text-[13px] text-un1t-muted">{label} couldn&apos;t load — pull to refresh.</Text>
     </View>
   )
 }
@@ -67,21 +68,21 @@ function FunnelMini({ funnel, onOpenPipeline }) {
       <View className="flex-row items-end" style={{ columnGap: 6, height: 80 }}>
         {funnel.stages.map(s => (
           <View key={s.slug} className="flex-1 items-center justify-end" style={{ rowGap: 4 }}>
-            <Text className="text-[10px] text-un1t-muted">{s.count}</Text>
+            <Text className="text-[13px] text-un1t-muted">{s.count}</Text>
             <View
-              className="w-full rounded-t bg-purple-500/60"
+              className="w-full rounded-t bg-tone-plum"
               style={{ height: Math.max(6, (s.count / max) * 60) }}
             />
-            <Text className="text-[10px] text-un1t-subtle">{FUNNEL_LABELS[s.slug] || s.slug}</Text>
+            <Text className="text-[13px] text-un1t-subtle">{FUNNEL_LABELS[s.slug] || s.slug}</Text>
           </View>
         ))}
       </View>
-      <Text className="text-xs text-un1t-muted mt-2">
+      <Text className="text-[13px] text-un1t-muted mt-2">
         {funnel.entered} entered this month → {funnel.converted} converted
         {funnel.conversionPct != null ? ` · ${funnel.conversionPct}%` : ''}
       </Text>
       <Pressable onPress={onOpenPipeline} className="mt-2 active:opacity-70">
-        <Text className="text-xs text-un1t-muted underline">Open pipeline</Text>
+        <Text className="text-[13px] text-un1t-muted underline">Open pipeline</Text>
       </Pressable>
     </View>
   )
@@ -93,7 +94,7 @@ function AdsSummaryPanel({ ads }) {
       <Text className="text-lg font-semibold text-un1t-text">
         €{Math.round(ads.spend).toLocaleString('en-IE')} spend · {ads.results} results
       </Text>
-      <Text className="text-xs text-un1t-muted mt-1">
+      <Text className="text-[13px] text-un1t-muted mt-1">
         {ads.costPerResult != null ? `€${ads.costPerResult.toFixed(2)} per result` : 'no results yet'}
         {' · '}{ads.attributedContacts} contact{ads.attributedContacts === 1 ? '' : 's'} attributed (7d)
       </Text>
@@ -106,9 +107,9 @@ function AdsSummaryPanel({ ads }) {
 // weekly sales-vs-cancellations chart in TREND-FLOWS.1; this mini
 // keeps the monthly stacked view until mobile gets a flows chart.)
 const TREND_SERIES = [
-  { key: 'monthly_recurring', label: 'Monthly recurring', color: '#10b981' },
-  { key: 'class_packs', label: 'Class packs', color: '#3b82f6' },
-  { key: 'payg', label: 'Pay-as-you-go', color: '#a78bfa' },
+  { key: 'monthly_recurring', label: 'Monthly recurring', color: colors.accent },
+  { key: 'class_packs', label: 'Class packs', color: colors.tone.apricot.ink },
+  { key: 'payg', label: 'Pay-as-you-go', color: colors.tone.plum.ink },
 ]
 
 function TrendMini({ trend }) {
@@ -134,16 +135,16 @@ function TrendMini({ trend }) {
         ))}
       </View>
       <View className="flex-row justify-between mt-1">
-        <Text className="text-[10px] text-un1t-subtle">{trend[0].month}</Text>
+        <Text className="text-[13px] text-un1t-subtle">{trend[0].month}</Text>
         {trend.length > 1 ? (
-          <Text className="text-[10px] text-un1t-subtle">{trend[trend.length - 1].month}</Text>
+          <Text className="text-[13px] text-un1t-subtle">{trend[trend.length - 1].month}</Text>
         ) : null}
       </View>
       <View className="flex-row flex-wrap mt-2" style={{ columnGap: 12, rowGap: 2 }}>
         {TREND_SERIES.map(ser => (
           <View key={ser.key} className="flex-row items-center" style={{ columnGap: 4 }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: ser.color }} />
-            <Text className="text-[10px] text-un1t-subtle">{ser.label}</Text>
+            <Text className="text-[13px] text-un1t-subtle">{ser.label}</Text>
           </View>
         ))}
       </View>
@@ -159,7 +160,7 @@ function TodayStrip({ ops, locationName }) {
   ]
   return (
     <View className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-3">
-      <Text className="text-xs text-un1t-muted mb-1">
+      <Text className="text-[13px] text-un1t-muted mb-1">
         Today{locationName ? ` at ${locationName}` : ''}
       </Text>
       <View className="flex-row flex-wrap" style={{ columnGap: 16, rowGap: 4 }}>
@@ -177,10 +178,10 @@ function TodayStrip({ ops, locationName }) {
 // Rail chips — the light-theme recipe (bg-*-500/10 text-*-700), same
 // tones as the web NeedsYouRail.
 const RAIL_TONES = {
-  purple: { bg: 'bg-purple-500/10', text: 'text-purple-700' },
-  red: { bg: 'bg-red-500/10', text: 'text-red-700' },
-  amber: { bg: 'bg-amber-500/10', text: 'text-amber-700' },
-  teal: { bg: 'bg-teal-500/10', text: 'text-teal-700' },
+  purple: { bg: 'bg-tone-plum', text: 'text-tone-plum-ink' },
+  red: { bg: 'bg-tone-rose', text: 'text-tone-rose-ink' },
+  amber: { bg: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
+  teal: { bg: 'bg-tone-mint', text: 'text-tone-mint-ink' },
 }
 
 // Rail key → mobile screen (the payload's href values are web paths).
@@ -213,7 +214,7 @@ function NeedsYouRail({ rows, onNavigate }) {
               style={{ columnGap: 8 }}
             >
               <View className={`px-1.5 py-0.5 rounded-full mt-0.5 ${tone.bg}`}>
-                <Text className={`text-[10px] font-semibold ${tone.text}`}>{row.chip}</Text>
+                <Text className={`text-[13px] font-semibold ${tone.text}`}>{row.chip}</Text>
               </View>
               <Text className="text-sm text-un1t-text flex-1">{row.text}</Text>
             </Pressable>
@@ -233,7 +234,7 @@ function MembershipSourceCard({ card }) {
       accessibilityRole="summary"
     >
       <Text className="text-sm font-semibold text-un1t-text">{card.title}</Text>
-      <Text className="text-xs text-un1t-muted mt-1">{card.body}</Text>
+      <Text className="text-[13px] text-un1t-muted mt-1">{card.body}</Text>
     </View>
   )
 }
@@ -242,7 +243,7 @@ function MembershipSourceCard({ card }) {
 function PanelCard({ title, children }) {
   return (
     <View className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-3 mb-3">
-      <Text className="text-xs text-un1t-muted mb-2">{title}</Text>
+      <Text className="text-[13px] text-un1t-muted mb-2">{title}</Text>
       {children}
     </View>
   )
@@ -334,14 +335,14 @@ export default function BusinessDashboard({ refreshKey }) {
               sublabel={kpis.churnCount == null
                 ? 'radar unavailable'
                 : (kpis.churnDelta > 0 ? `+${kpis.churnDelta} this week` : 'high-risk members')}
-              accent={kpis.churnCount ? 'text-amber-700' : undefined}
+              accent={kpis.churnCount ? 'text-tone-apricot-ink' : undefined}
               onPress={() => router.push('/radar')}
             />
             <KpiCard
               label="In arrears"
               value={arrearsCardValue(kpis.arrearsData, formatCurrency)}
               sublabel={arrearsSublabel(kpis.arrearsData)}
-              accent={kpis.arrearsData?.memberCount > 0 ? 'text-red-700' : undefined}
+              accent={kpis.arrearsData?.memberCount > 0 ? 'text-tone-rose-ink' : undefined}
               onPress={() => router.push('/radar')}
             />
           </KpiRow>
@@ -357,12 +358,12 @@ export default function BusinessDashboard({ refreshKey }) {
       <PanelCard title="Acquisition funnel · this month">
         {funnel
           ? <FunnelMini funnel={funnel} onOpenPipeline={() => router.push('/(tabs)/pipeline')} />
-          : <Text className="text-xs text-un1t-muted">Funnel couldn&apos;t load — pull to refresh.</Text>}
+          : <Text className="text-[13px] text-un1t-muted">Funnel couldn&apos;t load — pull to refresh.</Text>}
       </PanelCard>
       <PanelCard title="Ads · last 7 days">
         {ads
           ? <AdsSummaryPanel ads={ads} />
-          : <Text className="text-xs text-un1t-muted">Ads couldn&apos;t load — pull to refresh.</Text>}
+          : <Text className="text-[13px] text-un1t-muted">Ads couldn&apos;t load — pull to refresh.</Text>}
       </PanelCard>
 
       {/* Membership — live breakdown + 12-month trend. Not configured: the
@@ -380,7 +381,7 @@ export default function BusinessDashboard({ refreshKey }) {
               label="Class packs"
               value={membership.live.class_packs ?? 0}
               sublabel={`${membership.live.dead_packs ?? 0} with no credits left`}
-              accent={(membership.live.dead_packs ?? 0) > 0 ? 'text-amber-700' : undefined}
+              accent={(membership.live.dead_packs ?? 0) > 0 ? 'text-tone-apricot-ink' : undefined}
             />
           </KpiRow>
           <KpiRow>

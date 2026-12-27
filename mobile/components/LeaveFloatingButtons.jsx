@@ -16,6 +16,7 @@ import { View, Pressable, useWindowDimensions } from 'react-native'
 import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { leaveFloatingButtons } from '../lib/leave-form'
+import { colors } from '../lib/colors'
 
 export default function LeaveFloatingButtons({ onMyLeave, onRequest, employmentType }) {
   const { width, fontScale } = useWindowDimensions()
@@ -33,16 +34,16 @@ export default function LeaveFloatingButtons({ onMyLeave, onRequest, employmentT
         accessibilityLabel={b.myLeaveA11y}
         className="bg-un1t-surface border border-un1t-border rounded-full px-5 py-3.5 flex-row items-center shadow-lg active:opacity-80"
       >
-        <Ionicons name="list-outline" size={18} color="#111827" />
+        <Ionicons name="list-outline" size={18} color={colors.text} />
         <Text className="text-un1t-text font-semibold ml-1.5">{b.myLeaveLabel}</Text>
       </Pressable>
       <Pressable
         onPress={() => onRequest(b.requestTarget)}
         accessibilityRole="button"
         accessibilityLabel={b.requestA11y}
-        className="ml-auto bg-un1t-text rounded-full px-5 py-3.5 flex-row items-center shadow-lg active:opacity-80"
+        className="ml-auto bg-un1t-accent rounded-full px-5 py-3.5 flex-row items-center shadow-lg active:opacity-80"
       >
-        <Ionicons name={b.requestIcon} size={20} color="#FFFFFF" />
+        <Ionicons name={b.requestIcon} size={20} color={colors.bg} />
         <Text className="text-un1t-bg font-semibold ml-1.5">{b.requestLabel}</Text>
       </Pressable>
     </View>

@@ -17,6 +17,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter, usePathname, useFocusEffect } from 'expo-router'
 import { useAuth } from '../lib/auth-context'
 import { listPendingContracts } from '../lib/contracts-api'
+import { colors } from '../lib/colors'
 
 export default function PendingContractsBanner() {
   const router = useRouter()
@@ -54,7 +55,7 @@ export default function PendingContractsBanner() {
   const count = pending.length
 
   return (
-    <SafeAreaView edges={['top']} style={{ backgroundColor: '#F59E0B' }}>
+    <SafeAreaView edges={['top']} style={{ backgroundColor: colors.tone.apricot.ink }}>
       <Pressable
         onPress={() => router.push(`/contracts/${top.id}`)}
         accessibilityRole="button"
@@ -65,17 +66,17 @@ export default function PendingContractsBanner() {
       >
         <Ionicons name="document-text-outline" size={16} color="#000" />
         <View className="flex-1 ml-2">
-          <Text className="text-xs font-semibold text-black" numberOfLines={1}>
+          <Text className="text-[13px] font-semibold text-black" numberOfLines={1}>
             {count === 1
               ? 'You have a contract awaiting your signature'
               : `${count} contracts awaiting your signature`}
           </Text>
-          <Text className="text-[10px] text-black/70" numberOfLines={1}>
+          <Text className="text-[13px] text-black/70" numberOfLines={1}>
             {top.template_name} — tap to sign
           </Text>
         </View>
         <View className="ml-2 px-2.5 py-1 rounded-md bg-black">
-          <Text className="text-[11px] font-semibold text-white">Sign</Text>
+          <Text className="text-[13px] font-semibold text-white">Sign</Text>
         </View>
       </Pressable>
     </SafeAreaView>

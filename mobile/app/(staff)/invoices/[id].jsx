@@ -17,6 +17,7 @@ import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { RosterComparison, RosterUnreadable } from '../../../components/invoices/RosterComparison'
 import { invoiceStatusBadge, reviewComparisonView, rosterUnreadableNotice } from '../../../lib/invoice-review'
 import { useLocationZoneResolver } from '../../../lib/use-studio-zone'
+import { colors } from '../../../lib/colors'
 
 export default function InvoiceDetailScreen() {
   const { id } = useLocalSearchParams()
@@ -112,16 +113,16 @@ export default function InvoiceDetailScreen() {
   if (loading) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator color="#94A3B8" />
+        <ActivityIndicator color={colors.subtle} />
       </View>
     )
   }
   if (error || !data) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
-        <Text className="text-sm text-red-700">{error || 'Not found'}</Text>
+        <Text className="text-sm text-tone-rose-ink">{error || 'Not found'}</Text>
         <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-blue-600">Back</Text>
+          <Text className="text-sm text-un1t-accent-hover">Back</Text>
         </Pressable>
       </View>
     )
@@ -148,28 +149,28 @@ export default function InvoiceDetailScreen() {
       <ScrollView
         className="flex-1 bg-un1t-bg"
         contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#94A3B8" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
       >
         {/* Header */}
         <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-5 mb-4">
-          <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-1">Period</Text>
+          <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">Period</Text>
           <Text className="text-xl font-bold text-un1t-text mb-3">{periodLabel(data.period_start)}</Text>
 
-          <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-1">Amount</Text>
+          <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">Amount</Text>
           <Text className="text-2xl font-bold text-un1t-text mb-3">
             €{Number(data.invoice_amount).toFixed(2)}
           </Text>
 
           {data.invoice_number ? (
             <>
-              <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-1">Your reference</Text>
+              <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">Your reference</Text>
               <Text className="text-sm text-un1t-text mb-3">{data.invoice_number}</Text>
             </>
           ) : null}
 
           <View className={`px-2 py-1 rounded-full flex-row items-center self-start ${status.bg}`}>
             <Ionicons name={status.icon} size={12} color={status.tint} />
-            <Text className={`text-[11px] uppercase font-medium ml-1 ${status.text}`}>
+            <Text className={`text-[13px] font-medium ml-1 ${status.text}`}>
               {status.label}
             </Text>
           </View>
@@ -177,12 +178,12 @@ export default function InvoiceDetailScreen() {
 
         {/* Decline reason banner */}
         {data.status === 'declined' && data.decline_reason && (
-          <View className="bg-amber-500/10 border-l-4 border-amber-500 p-4 mb-4 rounded-r-2xl">
-            <Text className="text-xs uppercase font-semibold text-amber-700 mb-1">Reason for decline</Text>
+          <View className="bg-tone-apricot border-l-4 border-tone-apricot-ink p-4 mb-4 rounded-r-2xl">
+            <Text className="text-[13px] font-semibold text-tone-apricot-ink mb-1">Reason for decline</Text>
             <Text className="text-sm text-un1t-text">{data.decline_reason}</Text>
             <Pressable
               onPress={() => router.push({ pathname: '/invoices/new', params: { resubmitMonth: monthKeyFromPeriod(data.period_start) } })}
-              className="mt-3 bg-blue-600 active:opacity-80 px-4 py-2.5 rounded-xl items-center"
+              className="mt-3 bg-un1t-accent active:opacity-80 px-4 py-2.5 rounded-xl items-center"
             >
               <Text className="text-sm font-semibold text-white">Resubmit a corrected invoice</Text>
             </Pressable>
@@ -195,16 +196,16 @@ export default function InvoiceDetailScreen() {
           disabled={pdfLoading}
           className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-4 flex-row items-center active:opacity-70"
         >
-          <View className="w-10 h-10 rounded-full bg-blue-500/20 items-center justify-center">
+          <View className="w-10 h-10 rounded-full bg-un1t-selected items-center justify-center">
             {pdfLoading
-              ? <ActivityIndicator color="#2563EB" />
-              : <Ionicons name="document-text" size={20} color="#2563EB" />}
+              ? <ActivityIndicator color={colors.accent} />
+              : <Ionicons name="document-text" size={20} color={colors.accent} />}
           </View>
           <View className="flex-1 ml-3">
             <Text className="text-sm font-semibold text-un1t-text">View attachment</Text>
-            <Text className="text-xs text-un1t-subtle">Opens in your browser</Text>
+            <Text className="text-[13px] text-un1t-subtle">Opens in your browser</Text>
           </View>
-          <Ionicons name="open-outline" size={18} color="#64748B" />
+          <Ionicons name="open-outline" size={18} color={colors.subtle} />
         </Pressable>
 
         {/* Roster vs invoice — reviewer only (the API sends it only to
@@ -217,22 +218,22 @@ export default function InvoiceDetailScreen() {
         {(data.viewer_role === 'owner' || data.viewer_role === 'master') && data.status === 'submitted' && (
           <View className="mb-4">
             {data.contractor?.full_name && (
-              <Text className="text-xs text-un1t-subtle mb-2 px-1">Submitted by {data.contractor.full_name}</Text>
+              <Text className="text-[13px] text-un1t-subtle mb-2 px-1">Submitted by {data.contractor.full_name}</Text>
             )}
             {actionError && (
-              <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-                <Text className="text-red-500 text-sm">{actionError}</Text>
+              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+                <Text className="text-un1t-danger text-sm">{actionError}</Text>
               </View>
             )}
             {!declining ? (
               <View className="flex-row gap-2">
-                <Pressable onPress={doApprove} disabled={!!busy} className="flex-1 bg-green-600 active:opacity-80 px-4 py-3 rounded-xl items-center flex-row justify-center">
-                  {busy === 'approve' ? <ActivityIndicator color="#FFFFFF" /> : <Ionicons name="checkmark" size={16} color="#FFFFFF" />}
+                <Pressable onPress={doApprove} disabled={!!busy} className="flex-1 bg-un1t-accent active:opacity-80 px-4 py-3 rounded-xl items-center flex-row justify-center">
+                  {busy === 'approve' ? <ActivityIndicator color={colors.bg} /> : <Ionicons name="checkmark" size={16} color={colors.bg} />}
                   <Text className="text-sm font-semibold text-white ml-2">Approve</Text>
                 </Pressable>
-                <Pressable onPress={() => { setDeclining(true); setActionError(null) }} disabled={!!busy} className="flex-1 bg-red-500/15 border border-red-500/30 active:opacity-70 px-4 py-3 rounded-xl items-center flex-row justify-center">
-                  <Ionicons name="close" size={16} color="#DC2626" />
-                  <Text className="text-sm font-semibold text-red-700 ml-2">Decline</Text>
+                <Pressable onPress={() => { setDeclining(true); setActionError(null) }} disabled={!!busy} className="flex-1 bg-tone-rose border border-tone-rose active:opacity-70 px-4 py-3 rounded-xl items-center flex-row justify-center">
+                  <Ionicons name="close" size={16} color={colors.danger} />
+                  <Text className="text-sm font-semibold text-tone-rose-ink ml-2">Decline</Text>
                 </Pressable>
               </View>
             ) : (
@@ -241,13 +242,13 @@ export default function InvoiceDetailScreen() {
                   value={reason}
                   onChangeText={setReason}
                   placeholder="Why is this declined? (sent to the contractor)"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={colors.subtle}
                   multiline
                   className="rounded-xl border border-un1t-border bg-white px-3 py-2 text-un1t-text mb-2"
                   style={{ minHeight: 64 }}
                 />
-                <Pressable onPress={doDecline} disabled={!!busy || !reason.trim()} className={`px-4 py-3 rounded-xl items-center flex-row justify-center ${!reason.trim() ? 'bg-red-500/30' : 'bg-red-600 active:opacity-80'}`}>
-                  {busy === 'decline' ? <ActivityIndicator color="#FFFFFF" /> : <Ionicons name="close-circle" size={16} color="#FFFFFF" />}
+                <Pressable onPress={doDecline} disabled={!!busy || !reason.trim()} className={`px-4 py-3 rounded-xl items-center flex-row justify-center ${!reason.trim() ? 'bg-tone-rose' : 'bg-un1t-danger active:opacity-80'}`}>
+                  {busy === 'decline' ? <ActivityIndicator color={colors.bg} /> : <Ionicons name="close-circle" size={16} color={colors.bg} />}
                   <Text className="text-sm font-semibold text-white ml-2">Confirm decline</Text>
                 </Pressable>
                 <Pressable onPress={() => { setDeclining(false); setReason(''); setActionError(null) }} className="items-center mt-2" hitSlop={8}>
@@ -260,13 +261,13 @@ export default function InvoiceDetailScreen() {
 
         {/* Audit timeline */}
         <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-4">
-          <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-3">Audit trail</Text>
+          <Text className="text-[13px] font-semibold text-un1t-subtle mb-3">Audit trail</Text>
           <Timeline data={data} />
         </View>
 
         {data.notes ? (
           <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-4">
-            <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-1">Your notes</Text>
+            <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">Your notes</Text>
             <Text className="text-sm text-un1t-text">{data.notes}</Text>
           </View>
         ) : null}
@@ -276,12 +277,12 @@ export default function InvoiceDetailScreen() {
           <Pressable
             onPress={confirmRevoke}
             disabled={busy === 'revoke'}
-            className="bg-red-500/15 border border-red-500/30 active:opacity-70 px-4 py-3 rounded-xl items-center flex-row justify-center"
+            className="bg-tone-rose border border-tone-rose active:opacity-70 px-4 py-3 rounded-xl items-center flex-row justify-center"
           >
             {busy === 'revoke'
-              ? <ActivityIndicator color="#DC2626" />
-              : <Ionicons name="arrow-undo-outline" size={16} color="#DC2626" />}
-            <Text className="text-sm font-semibold text-red-700 ml-2">Revoke this submission</Text>
+              ? <ActivityIndicator color={colors.danger} />
+              : <Ionicons name="arrow-undo-outline" size={16} color={colors.danger} />}
+            <Text className="text-sm font-semibold text-tone-rose-ink ml-2">Revoke this submission</Text>
           </Pressable>
         )}
       </ScrollView>
@@ -310,8 +311,8 @@ function Timeline({ data }) {
           <View className={`w-2 h-2 rounded-full mt-2 ${dotColor(e.tone)}`} />
           <View className="flex-1">
             <Text className="text-sm font-medium text-un1t-text">{e.label}</Text>
-            {e.sub ? <Text className="text-xs text-un1t-subtle mt-0.5">{e.sub}</Text> : null}
-            <Text className="text-[11px] text-un1t-subtle mt-0.5">{formatTs(e.ts)}</Text>
+            {e.sub ? <Text className="text-[13px] text-un1t-subtle mt-0.5">{e.sub}</Text> : null}
+            <Text className="text-[13px] text-un1t-subtle mt-0.5">{formatTs(e.ts)}</Text>
           </View>
         </View>
       ))}
@@ -320,10 +321,10 @@ function Timeline({ data }) {
 }
 
 function dotColor(tone) {
-  if (tone === 'green') return 'bg-green-500'
-  if (tone === 'red') return 'bg-red-500'
-  if (tone === 'amber') return 'bg-amber-500'
-  return 'bg-slate-400'
+  if (tone === 'green') return 'bg-un1t-accent'
+  if (tone === 'red') return 'bg-un1t-danger'
+  if (tone === 'amber') return 'bg-tone-apricot-ink'
+  return 'bg-un1t-disabled-text'
 }
 function formatTs(iso) {
   if (!iso) return ''

@@ -3,6 +3,7 @@
 // and deletes, then reloads.
 
 import { View, Pressable, Image } from 'react-native'
+import { colors } from '../lib/colors'
 import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { comingUpRow } from '../lib/tv-schedule'
@@ -16,15 +17,15 @@ export default function TvComingUp({ schedule, tvLabel, onRemove }) {
   return (
     <View className="mt-3">
       <View className="flex-row items-center">
-        <Ionicons name="calendar-outline" size={13} color="#94A3B8" />
-        <Text className="text-[10px] uppercase tracking-wider text-un1t-subtle ml-1.5">Coming up</Text>
+        <Ionicons name="calendar-outline" size={13} color={colors.subtle} />
+        <Text className="text-[13px] text-un1t-subtle ml-1.5">Coming up</Text>
       </View>
       {schedule?.error ? (
-        <Text className="text-xs text-red-700 mt-1">{schedule.error}</Text>
+        <Text className="text-[13px] text-tone-rose-ink mt-1">{schedule.error}</Text>
       ) : !schedule ? (
-        <Text className="text-xs text-un1t-muted mt-1">Loading…</Text>
+        <Text className="text-[13px] text-un1t-muted mt-1">Loading…</Text>
       ) : entries.length === 0 ? (
-        <Text className="text-xs text-un1t-muted mt-1">Nothing scheduled.</Text>
+        <Text className="text-[13px] text-un1t-muted mt-1">Nothing scheduled.</Text>
       ) : (
         <View className="mt-1.5 gap-2">
           {entries.map((e) => {
@@ -33,13 +34,13 @@ export default function TvComingUp({ schedule, tvLabel, onRemove }) {
               <View key={e.id} className="flex-row items-center">
                 <Image source={{ uri: e.image_url }} resizeMode="cover" className="w-16 h-9 rounded bg-black" />
                 <View className="flex-1 mx-3">
-                  <Text className="text-xs text-un1t-text" numberOfLines={2}>
+                  <Text className="text-[13px] text-un1t-text" numberOfLines={2}>
                     <Text className="font-medium">{row.dayLabel}</Text>
                     {e.label ? <Text className="text-un1t-subtle">{` · ${e.label}`}</Text> : null}
                   </Text>
                   {row.replaced ? (
-                    <View className="self-start bg-amber-500/10 rounded px-1.5 py-0.5 mt-0.5">
-                      <Text className="text-[10px] text-amber-700">replaced by a manual push</Text>
+                    <View className="self-start bg-tone-apricot rounded px-1.5 py-0.5 mt-0.5">
+                      <Text className="text-[13px] text-tone-apricot-ink">replaced by a manual push</Text>
                     </View>
                   ) : null}
                 </View>
@@ -50,7 +51,7 @@ export default function TvComingUp({ schedule, tvLabel, onRemove }) {
                   accessibilityLabel={`Remove the image scheduled for ${row.dayLabel} on ${tvLabel}`}
                   className="p-1.5 border border-un1t-border rounded active:opacity-70"
                 >
-                  <Ionicons name="close" size={14} color="#64748B" />
+                  <Ionicons name="close" size={14} color={colors.subtle} />
                 </Pressable>
               </View>
             )

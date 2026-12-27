@@ -13,6 +13,7 @@ import { canMobile } from '../../../lib/permissions'
 import { listEvents, eventDateLabel, eventKindBadgeClasses } from '../../../lib/events-api'
 import { eventKindLabel, isRaceKind } from 'shared/events'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 function EventRow({ event, onPress }) {
   const badge = eventKindBadgeClasses(event.kind)
@@ -24,15 +25,15 @@ function EventRow({ event, onPress }) {
       <View className="flex-row items-center justify-between mb-0.5">
         <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={1}>{event.name || 'Event'}</Text>
         <View className={`px-2 py-0.5 rounded-full ml-2 ${badge.bg}`}>
-          <Text className={`text-[10px] uppercase tracking-wider ${badge.text}`}>{eventKindLabel(event.kind)}</Text>
+          <Text className={`text-[13px] ${badge.text}`}>{eventKindLabel(event.kind)}</Text>
         </View>
       </View>
-      <Text className="text-xs text-un1t-subtle">
+      <Text className="text-[13px] text-un1t-subtle">
         {eventDateLabel(event.race_date)}
         {event.start_time ? ` · ${String(event.start_time).slice(0, 5)}` : ''}
         {event.active === false ? '  · Inactive' : ''}
       </Text>
-      <Text className="text-xs text-un1t-subtle mt-1">{event.signup_summary}</Text>
+      <Text className="text-[13px] text-un1t-subtle mt-1">{event.signup_summary}</Text>
     </Pressable>
   )
 }
@@ -78,16 +79,16 @@ export default function EventsList() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">Events are only shown where they're enabled for you.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Events are only shown where they're enabled for you.</Text>
         </View>
       ) : (
         <ScrollView
           contentContainerClassName="px-4 py-3 pb-10"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
         >
           {error && (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-              <Text className="text-red-500 text-sm">{error}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+              <Text className="text-un1t-danger text-sm">{error}</Text>
             </View>
           )}
 
@@ -95,15 +96,15 @@ export default function EventsList() {
             <View className="py-12 items-center"><ActivityIndicator /></View>
           ) : events.length === 0 ? (
             <View className="py-16 items-center px-6">
-              <Ionicons name="calendar-outline" size={30} color="#94A3B8" />
+              <Ionicons name="calendar-outline" size={30} color={colors.subtle} />
               <Text className="text-base font-semibold text-un1t-text mt-3">No events</Text>
-              <Text className="text-xs text-un1t-subtle text-center mt-1">Events at {activeLocation?.name || 'this studio'} show up here. Create them on the web.</Text>
+              <Text className="text-[13px] text-un1t-subtle text-center mt-1">Events at {activeLocation?.name || 'this studio'} show up here. Create them on the web.</Text>
             </View>
           ) : (
             events.map((ev) => (
               <View key={ev.id}>
                 {ev.id === firstPastId && (
-                  <Text className="text-[11px] uppercase tracking-wider text-un1t-subtle mt-3 mb-2">Past</Text>
+                  <Text className="text-[13px] text-un1t-subtle mt-3 mb-2">Past</Text>
                 )}
                 <EventRow event={ev} onPress={() => openEvent(ev)} />
               </View>

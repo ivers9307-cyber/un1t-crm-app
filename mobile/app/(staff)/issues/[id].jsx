@@ -13,12 +13,13 @@ import {
   getMyIssue, getIssueAttachmentUrl,
   ISSUE_STATUS_LABELS, ISSUE_STATUS_TONE,
 } from '../../../lib/issues-api'
+import { colors } from '../../../lib/colors'
 
 function StatusPill({ status }) {
   const tone = ISSUE_STATUS_TONE[status] || ISSUE_STATUS_TONE.open
   return (
     <View className={`${tone.bg} ${tone.border} border rounded-full px-2.5 py-0.5 self-start`}>
-      <Text className={`${tone.fg} text-[11px] font-semibold uppercase tracking-wider`}>
+      <Text className={`${tone.fg} text-[13px] font-semibold `}>
         {ISSUE_STATUS_LABELS[status] || status}
       </Text>
     </View>
@@ -45,15 +46,15 @@ function PhotoCard({ issueId, attachment }) {
   if (error) {
     return (
       <View className="bg-un1t-surface border border-un1t-border rounded-xl p-3 items-center justify-center" style={{ height: 200 }}>
-        <Ionicons name="warning-outline" size={20} color="#F59E0B" />
-        <Text className="text-[11px] text-amber-200 mt-1">Could not load photo</Text>
+        <Ionicons name="warning-outline" size={20} color={colors.tone.apricot.ink} />
+        <Text className="text-[13px] text-tone-apricot-ink mt-1">Could not load photo</Text>
       </View>
     )
   }
   if (!url) {
     return (
       <View className="bg-un1t-surface border border-un1t-border rounded-xl items-center justify-center" style={{ height: 200 }}>
-        <ActivityIndicator color="#94A3B8" />
+        <ActivityIndicator color={colors.subtle} />
       </View>
     )
   }
@@ -99,7 +100,7 @@ export default function IssueDetailScreen() {
   if (error) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
-        <Ionicons name="alert-circle-outline" size={42} color="#EF4444" />
+        <Ionicons name="alert-circle-outline" size={42} color={colors.danger} />
         <Text className="text-lg font-bold text-un1t-text mt-3 mb-1">Could not load</Text>
         <Text className="text-sm text-un1t-subtle text-center mb-4">{error}</Text>
         <Pressable onPress={load} className="bg-un1t-surface border border-un1t-border px-5 py-2.5 rounded-xl active:opacity-80">
@@ -111,7 +112,7 @@ export default function IssueDetailScreen() {
   if (!issue) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator color="#94A3B8" />
+        <ActivityIndicator color={colors.subtle} />
       </View>
     )
   }
@@ -127,19 +128,19 @@ export default function IssueDetailScreen() {
           <StatusPill status={issue.status} />
           {issue.locations?.name && (
             <View className="flex-row items-center">
-              <Ionicons name="location-outline" size={11} color="#94A3B8" />
-              <Text className="text-[11px] text-un1t-subtle ml-1">{issue.locations.name}</Text>
+              <Ionicons name="location-outline" size={11} color={colors.subtle} />
+              <Text className="text-[13px] text-un1t-subtle ml-1">{issue.locations.name}</Text>
             </View>
           )}
         </View>
-        <Text className="text-[11px] text-un1t-subtle">
+        <Text className="text-[13px] text-un1t-subtle">
           Submitted {fmtDateTime(issue.created_at)}
         </Text>
       </View>
 
       {/* Description */}
       <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-4">
-        <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-1">
+        <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">
           The report
         </Text>
         <Text className="text-base text-un1t-text">{issue.description}</Text>
@@ -148,7 +149,7 @@ export default function IssueDetailScreen() {
       {/* Photos */}
       {attachments.length > 0 && (
         <View className="mb-4">
-          <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2 px-1">
+          <Text className="text-[13px] font-semibold text-un1t-subtle mb-2 px-1">
             Photos
           </Text>
           <View className="gap-3">
@@ -163,10 +164,10 @@ export default function IssueDetailScreen() {
 
       {/* Resolution */}
       {isResolved && (
-        <View className="bg-green-500/10 border border-green-500/30 rounded-2xl p-4 mb-4">
+        <View className="bg-tone-mint border border-tone-mint rounded-2xl p-4 mb-4">
           <View className="flex-row items-center gap-2 mb-1">
-            <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
-            <Text className="text-xs font-semibold uppercase tracking-wider text-green-200">
+            <Ionicons name="checkmark-circle" size={16} color={colors.accent} />
+            <Text className="text-[13px] font-semibold text-tone-mint-ink">
               Resolved {issue.resolved_at ? fmtDateTime(issue.resolved_at) : ''}
             </Text>
           </View>
@@ -180,10 +181,10 @@ export default function IssueDetailScreen() {
 
       {/* Pending state — set expectation */}
       {!isResolved && (
-        <View className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4">
+        <View className="bg-tone-apricot border border-tone-apricot rounded-2xl p-4">
           <View className="flex-row items-start gap-2">
-            <Ionicons name="time-outline" size={14} color="#F59E0B" style={{ marginTop: 2 }} />
-            <Text className="text-[12px] text-amber-200 flex-1">
+            <Ionicons name="time-outline" size={14} color={colors.tone.apricot.ink} style={{ marginTop: 2 }} />
+            <Text className="text-[13px] text-tone-apricot-ink flex-1">
               The owners at this studio have been notified. You&apos;ll get an update here when they mark it resolved.
             </Text>
           </View>

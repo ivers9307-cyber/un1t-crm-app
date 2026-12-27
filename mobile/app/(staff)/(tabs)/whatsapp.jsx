@@ -41,13 +41,14 @@ import { listPendingApprovalConversationIds } from '../../../lib/inbox-approvals
 import { needsMiaHelp, hasPendingApproval, queueCounts, QUEUES, DEFAULT_FOLLOWUP_CFG } from '../../../lib/inbox'
 import { rowsForQueue, rowDecor, defaultQueue } from '../../../lib/inbox-list'
 import { zoneOfLocationRow } from '../../../lib/studio-zone'
+import { colors } from '../../../lib/colors'
 
 // Wait / window chip colours, by the tone the shared row text names.
 const TONE_CLASSES = {
-  amber: { bg: 'bg-amber-500/10', text: 'text-amber-700' },
-  slate: { bg: 'bg-slate-500/10', text: 'text-slate-700' },
-  gray: { bg: 'bg-gray-500/10', text: 'text-gray-700' },
-  emerald: { bg: 'bg-emerald-500/10', text: 'text-emerald-700' },
+  amber: { bg: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
+  slate: { bg: 'bg-tone-neutral', text: 'text-un1t-subtle' },
+  gray: { bg: 'bg-tone-neutral', text: 'text-un1t-subtle' },
+  emerald: { bg: 'bg-tone-mint', text: 'text-tone-mint-ink' },
 }
 
 function TextChip({ info }) {
@@ -55,7 +56,7 @@ function TextChip({ info }) {
   const tone = TONE_CLASSES[info.tone] || TONE_CLASSES.gray
   return (
     <View className={`ml-2 px-1.5 py-0.5 rounded-full ${tone.bg}`}>
-      <Text className={`text-[10px] font-medium ${tone.text}`}>{info.text}</Text>
+      <Text className={`text-[13px] font-medium ${tone.text}`}>{info.text}</Text>
     </View>
   )
 }
@@ -104,11 +105,11 @@ function ConversationRow({ conv, onPress, nowMs, cfg, zone }) {
           <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={1}>
             {name}
           </Text>
-          <Text className="text-xs text-un1t-subtle ml-2">{time}</Text>
+          <Text className="text-[13px] text-un1t-subtle ml-2">{time}</Text>
         </View>
         <View className="flex-row items-center mt-0.5">
           {isInbound ? null : (
-            <Ionicons name="checkmark" size={12} color="#94A3B8" style={{ marginRight: 4 }} />
+            <Ionicons name="checkmark" size={12} color={colors.subtle} style={{ marginRight: 4 }} />
           )}
           <Text
             className={`text-sm flex-1 ${stateLine ? 'text-un1t-text' : 'text-un1t-subtle'}`}
@@ -117,14 +118,14 @@ function ConversationRow({ conv, onPress, nowMs, cfg, zone }) {
             {stateLine || conv.last_message_preview || '—'}
           </Text>
           {needsMiaHelp(conv) && (
-            <View className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/20 flex-row items-center">
-              <Ionicons name="hand-left-outline" size={10} color="#B45309" style={{ marginRight: 3 }} />
-              <Text className="text-[10px] uppercase text-amber-700 font-semibold">Needs human</Text>
+            <View className="ml-2 px-1.5 py-0.5 rounded bg-tone-apricot flex-row items-center">
+              <Ionicons name="hand-left-outline" size={10} color={colors.tone.apricot.ink} style={{ marginRight: 3 }} />
+              <Text className="text-[13px] text-tone-apricot-ink font-semibold">Needs human</Text>
             </View>
           )}
           {hasPendingApproval(conv) && (
-            <View className="ml-2 px-1.5 py-0.5 rounded bg-purple-500/10">
-              <Text className="text-[10px] uppercase text-purple-700 font-semibold">Approval</Text>
+            <View className="ml-2 px-1.5 py-0.5 rounded bg-tone-plum">
+              <Text className="text-[13px] text-tone-plum-ink font-semibold">Approval</Text>
             </View>
           )}
           <TextChip info={wait} />
@@ -132,8 +133,8 @@ function ConversationRow({ conv, onPress, nowMs, cfg, zone }) {
         </View>
       </View>
       {conv.unread_count > 0 && (
-        <View className="ml-2 min-w-[20px] h-5 px-1.5 rounded-full bg-green-500 items-center justify-center">
-          <Text className="text-[11px] text-white font-semibold">{conv.unread_count}</Text>
+        <View className="ml-2 min-w-[20px] h-5 px-1.5 rounded-full bg-un1t-accent items-center justify-center">
+          <Text className="text-[13px] text-white font-semibold">{conv.unread_count}</Text>
         </View>
       )}
     </Pressable>
@@ -149,10 +150,10 @@ function isToday(iso) {
 }
 
 const CHIP_BADGE_COLORS = {
-  needs_reply: 'bg-green-500',
-  mia_help: 'bg-amber-500',
-  waiting: 'bg-slate-400',
-  pending_approval: 'bg-purple-500',
+  needs_reply: 'bg-un1t-accent',
+  mia_help: 'bg-tone-apricot-ink',
+  waiting: 'bg-un1t-disabled-text',
+  pending_approval: 'bg-tone-plum-ink',
 }
 
 function routeForConversation(c) {
@@ -241,16 +242,16 @@ export default function WhatsApp() {
     <ScrollView
       className="flex-1 bg-un1t-bg"
       contentContainerClassName="p-4 pb-24"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
     >
       {error && (
-        <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-          <Text className="text-red-500 text-sm">{error}</Text>
+        <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+          <Text className="text-un1t-danger text-sm">{error}</Text>
         </View>
       )}
       {igError && (
-        <View className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 mb-3">
-          <Text className="text-amber-700 text-sm">Instagram unavailable — showing WhatsApp only. {igError}</Text>
+        <View className="bg-tone-apricot border border-tone-apricot rounded-xl p-3 mb-3">
+          <Text className="text-tone-apricot-ink text-sm">Instagram unavailable — showing WhatsApp only. {igError}</Text>
         </View>
       )}
 
@@ -270,17 +271,17 @@ export default function WhatsApp() {
               key={q.key}
               onPress={() => setQueue(q.key)}
               className={`flex-row items-center px-3 py-1.5 rounded-full mr-2 border ${
-                active ? 'bg-un1t-text border-un1t-text' : 'bg-un1t-surface border-un1t-border'
+                active ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-surface border-un1t-border'
               }`}
             >
-              <Text className={`text-xs font-semibold ${active ? 'text-white' : 'text-un1t-text'}`}>
+              <Text className={`text-[13px] font-semibold ${active ? 'text-white' : 'text-un1t-text'}`}>
                 {q.label}
               </Text>
               {q.key !== 'all' && count > 0 && (
                 <View className={`ml-1.5 min-w-[18px] px-1 h-[18px] rounded-full items-center justify-center ${
-                  CHIP_BADGE_COLORS[q.key] || 'bg-green-500'
+                  CHIP_BADGE_COLORS[q.key] || 'bg-un1t-accent'
                 }`}>
-                  <Text className="text-[10px] text-white font-bold">{count}</Text>
+                  <Text className="text-[13px] text-white font-bold">{count}</Text>
                 </View>
               )}
             </Pressable>
@@ -293,7 +294,7 @@ export default function WhatsApp() {
           <Ionicons
             name={queue === 'all' ? 'chatbubbles-outline' : 'checkmark-done-circle-outline'}
             size={32}
-            color="#94A3B8"
+            color={colors.subtle}
           />
           <Text className="text-sm text-un1t-subtle mt-2">
             {queue === 'all' ? 'No conversations yet.'

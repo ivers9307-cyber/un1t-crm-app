@@ -40,14 +40,15 @@ import { listStages, listPipelines, listStagesForPipeline, listDealsByStage, cou
 import { splitStagesByFunnel } from 'shared/pipeline-classifier'
 import { Tabs } from '../../../components/ui'
 import TabletConstrained from '../../../components/TabletConstrained'
+import { colors } from '../../../lib/colors'
 
 function StagePill({ stage, count, selected, onPress }) {
-  const tint = stage.color || '#94A3B8'
+  const tint = stage.color || colors.subtle
   return (
     <Pressable
       onPress={onPress}
       className={`mr-2 px-4 py-2 rounded-full flex-row items-center ${
-        selected ? 'bg-un1t-text' : 'bg-un1t-surface border border-un1t-border'
+        selected ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'
       }`}
     >
       <View
@@ -58,7 +59,7 @@ function StagePill({ stage, count, selected, onPress }) {
         {stage.name}
       </Text>
       <View className={`ml-2 px-1.5 py-0.5 rounded-full ${selected ? 'bg-un1t-bg/10' : 'bg-un1t-border/40'}`}>
-        <Text className={`text-[11px] font-semibold ${selected ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
+        <Text className={`text-[13px] font-semibold ${selected ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
           {count}
         </Text>
       </View>
@@ -87,7 +88,7 @@ function DealRow({ deal, onPress }) {
       {deal.value > 0 && (
         <Text className="text-sm font-semibold text-un1t-text ml-2">€{deal.value}</Text>
       )}
-      <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+      <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
     </Pressable>
   )
 }
@@ -225,11 +226,11 @@ export default function Pipeline() {
     <TabletConstrained className="flex-1 bg-un1t-bg">
       <ScrollView
         contentContainerClassName="px-4 pt-3 pb-32"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
       >
         {error ? (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-            <Text className="text-red-500 text-sm">{error}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+            <Text className="text-un1t-danger text-sm">{error}</Text>
           </View>
         ) : null}
 
@@ -266,14 +267,14 @@ export default function Pipeline() {
 
         {viewStages.length === 0 ? (
           <View className="py-12 items-center">
-            <Ionicons name="folder-open-outline" size={28} color="#94A3B8" />
+            <Ionicons name="folder-open-outline" size={28} color={colors.subtle} />
             <Text className="text-sm text-un1t-subtle mt-2">
               No {view === 'off_funnel' ? 'off-funnel' : 'funnel'} stages for this location.
             </Text>
           </View>
         ) : deals.length === 0 ? (
           <View className="py-12 items-center">
-            <Ionicons name="folder-open-outline" size={28} color="#94A3B8" />
+            <Ionicons name="folder-open-outline" size={28} color={colors.subtle} />
             <Text className="text-sm text-un1t-subtle mt-2">
               No open deals in this {view === 'off_funnel' ? 'group' : 'stage'}.
             </Text>

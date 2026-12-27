@@ -29,6 +29,7 @@ import { accountingLanding, ACCOUNTING_ROUTES } from '../../../lib/accounting'
 import { buildSummary } from '../../../lib/build-info'
 import { useBiometricLock } from '../../../lib/biometric-lock'
 import { useStudioPin } from '../../../lib/studio-pin'
+import { colors } from '../../../lib/colors'
 
 function Tile({ icon, label, badge, onPress }) {
   return (
@@ -39,14 +40,14 @@ function Tile({ icon, label, badge, onPress }) {
         className="bg-un1t-surface border border-un1t-border rounded-2xl py-4 px-2 items-center justify-center active:bg-un1t-border/40"
       >
         <View>
-          <Ionicons name={icon} size={26} color="#111827" />
+          <Ionicons name={icon} size={26} color={colors.text} />
           {badge ? (
-            <View className="absolute -top-2 -right-3.5 bg-green-500 rounded-full min-w-[18px] h-[18px] px-1 items-center justify-center">
-              <Text className="text-[10px] text-white font-bold">{badge}</Text>
+            <View className="absolute -top-2 -right-3.5 bg-un1t-accent rounded-full min-w-[18px] h-[18px] px-1 items-center justify-center">
+              <Text className="text-[13px] text-white font-bold">{badge}</Text>
             </View>
           ) : null}
         </View>
-        <Text numberOfLines={2} className="text-xs text-un1t-text text-center mt-2 leading-tight">
+        <Text numberOfLines={2} className="text-[13px] text-un1t-text text-center mt-2 leading-tight">
           {label}
         </Text>
       </Pressable>
@@ -289,9 +290,9 @@ export default function More() {
           onPress={locations.length > 1 ? pickLocation : undefined}
           className="flex-row items-center mt-2 active:opacity-70"
         >
-          <Ionicons name="location-outline" size={15} color="#64748B" />
+          <Ionicons name="location-outline" size={15} color={colors.subtle} />
           <Text className="text-sm text-un1t-text ml-1.5">{activeLocation?.name || 'No location'}</Text>
-          {locations.length > 1 && <Text className="text-sm text-blue-600 ml-2">Change</Text>}
+          {locations.length > 1 && <Text className="text-sm text-un1t-accent-hover ml-2">Change</Text>}
         </Pressable>
       </View>
 
@@ -308,7 +309,7 @@ export default function More() {
         <View className="flex-row items-center justify-between mt-6 bg-un1t-surface border border-un1t-border rounded-2xl p-4">
           <View className="flex-1 mr-3">
             <Text className="text-base text-un1t-text">Require {biometric.typeLabel} to unlock</Text>
-            <Text className="text-xs text-un1t-subtle mt-0.5">Locks the app on open and after 5 min away.</Text>
+            <Text className="text-[13px] text-un1t-subtle mt-0.5">Locks the app on open and after 5 min away.</Text>
           </View>
           <Switch value={biometric.enabled} onValueChange={onToggleBiometric} />
         </View>
@@ -327,7 +328,7 @@ export default function More() {
             onPress={confirmUnpair}
             className="flex-row items-center justify-between bg-un1t-surface rounded-2xl border border-un1t-border px-4 py-3.5 mt-2 active:opacity-80"
           >
-            <Text className="text-base text-red-500">Forget this studio device</Text>
+            <Text className="text-base text-un1t-danger">Forget this studio device</Text>
           </Pressable>
         </View>
       )}
@@ -337,11 +338,11 @@ export default function More() {
         onPress={confirmSignOut}
         className="mt-6 flex-row items-center justify-center py-3.5 rounded-2xl border border-un1t-border active:bg-un1t-border/40"
       >
-        <Ionicons name="log-out-outline" size={18} color="#EF4444" />
-        <Text className="text-base text-red-500 ml-2 font-medium">Sign out</Text>
+        <Ionicons name="log-out-outline" size={18} color={colors.danger} />
+        <Text className="text-base text-un1t-danger ml-2 font-medium">Sign out</Text>
       </Pressable>
 
-      <Text className="text-xs text-un1t-muted text-center mt-4">
+      <Text className="text-[13px] text-un1t-muted text-center mt-4">
         Repset · {buildSummary()}
       </Text>
     </ScrollView>

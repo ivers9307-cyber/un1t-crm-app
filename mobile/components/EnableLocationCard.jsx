@@ -24,6 +24,7 @@ import { View, Pressable, AppState, Linking } from 'react-native'
 import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import * as Location from 'expo-location'
+import { colors } from '../lib/colors'
 
 export default function EnableLocationCard({ mode, onChanged, onDismiss }) {
   const settingsPendingRef = useRef(false)
@@ -56,11 +57,11 @@ export default function EnableLocationCard({ mode, onChanged, onDismiss }) {
     <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-4">
       <View className="flex-row items-start">
         <View className="w-9 h-9 rounded-full items-center justify-center mr-3" style={{ backgroundColor: '#2563EB1A' }}>
-          <Ionicons name="location-outline" size={18} color="#2563EB" />
+          <Ionicons name="location-outline" size={18} color={colors.accent} />
         </View>
         <View className="flex-1">
           <Text className="text-sm font-semibold text-un1t-text">Enable location</Text>
-          <Text className="text-xs text-un1t-subtle mt-0.5">
+          <Text className="text-[13px] text-un1t-subtle mt-0.5">
             Home becomes your studio&apos;s remote — controls and today&apos;s roster appear
             the moment you walk in. Location is only read while you&apos;re using the app.
           </Text>
@@ -70,7 +71,7 @@ export default function EnableLocationCard({ mode, onChanged, onDismiss }) {
         <Pressable
           onPress={enable}
           accessibilityRole="button"
-          className="bg-un1t-text rounded-xl px-4 py-2 active:opacity-70"
+          className="bg-un1t-accent rounded-xl px-4 py-2 active:opacity-70"
         >
           <Text className="text-sm font-semibold text-un1t-bg">
             {mode === 'settings' ? 'Open Settings' : 'Enable location'}

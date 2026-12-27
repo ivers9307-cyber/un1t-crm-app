@@ -20,12 +20,13 @@ import { tasksAccessState } from '../../../lib/tasks-access'
 import TasksUnavailable, { TasksPending } from '../../../components/TasksUnavailable'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import TabletConstrained from '../../../components/TabletConstrained'
+import { colors } from '../../../lib/colors'
 
 const PRIORITY_COLOR = {
-  urgent: '#DC2626',
-  high:   '#F97316',
-  medium: '#EAB308',
-  low:    '#94A3B8',
+  urgent: colors.danger,
+  high:   colors.tone.apricot.ink,
+  medium: colors.tone.apricot.ink,
+  low:    colors.subtle,
 }
 
 function isOverdue(due_date) {
@@ -44,7 +45,7 @@ function TaskRow({ task, onPress }) {
       <View className="flex-row items-start">
         <View
           className="w-2 h-2 rounded-full mt-1.5 mr-2.5"
-          style={{ backgroundColor: priorityDot || '#475569' }}
+          style={{ backgroundColor: priorityDot || colors.subtle }}
         />
         <View className="flex-1">
           <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>
@@ -52,13 +53,13 @@ function TaskRow({ task, onPress }) {
           </Text>
           <View className="flex-row items-center mt-1 flex-wrap">
             <View className={`px-2 py-0.5 rounded-full ${
-              task.status === 'in_progress' ? 'bg-blue-500/20' :
-              task.status === 'done'        ? 'bg-emerald-500/20' :
+              task.status === 'in_progress' ? 'bg-un1t-selected' :
+              task.status === 'done'        ? 'bg-tone-mint' :
                                               'bg-un1t-border/40'
             }`}>
-              <Text className={`text-[10px] uppercase font-medium ${
-                task.status === 'in_progress' ? 'text-blue-700' :
-                task.status === 'done'        ? 'text-emerald-700' :
+              <Text className={`text-[13px] font-medium ${
+                task.status === 'in_progress' ? 'text-un1t-accent-hover' :
+                task.status === 'done'        ? 'text-tone-mint-ink' :
                                                 'text-un1t-subtle'
               }`}>{statusLabel(task.status)}</Text>
             </View>
@@ -67,25 +68,25 @@ function TaskRow({ task, onPress }) {
                 <Ionicons
                   name="calendar-outline"
                   size={12}
-                  color={overdue ? '#DC2626' : '#94A3B8'}
+                  color={overdue ? colors.danger : colors.subtle}
                 />
-                <Text className={`text-[11px] ml-1 ${overdue ? 'text-red-500 font-semibold' : 'text-un1t-subtle'}`}>
+                <Text className={`text-[13px] ml-1 ${overdue ? 'text-un1t-danger font-semibold' : 'text-un1t-subtle'}`}>
                   {task.due_date}{task.due_time ? ` · ${String(task.due_time).slice(0,5)}` : ''}
                   {overdue ? ' · overdue' : ''}
                 </Text>
               </View>
             )}
             {task.project && (
-              <Text className="text-[11px] text-un1t-muted ml-2">#{task.project}</Text>
+              <Text className="text-[13px] text-un1t-muted ml-2">#{task.project}</Text>
             )}
           </View>
           {task.contact && (
-            <Text className="text-xs text-un1t-subtle mt-1">
+            <Text className="text-[13px] text-un1t-subtle mt-1">
               {task.contact.first_name} {task.contact.last_name}
             </Text>
           )}
         </View>
-        <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
       </View>
     </Pressable>
   )
@@ -149,7 +150,7 @@ export default function TasksIndex() {
           headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" />,
           headerRight: () => (
             <Pressable onPress={() => router.push('/tasks/new')} hitSlop={8} accessibilityRole="button" accessibilityLabel="New task">
-              <Ionicons name="add" size={26} color="#1E293B" />
+              <Ionicons name="add" size={26} color={colors.accent} />
             </Pressable>
           ),
         }}
@@ -159,11 +160,11 @@ export default function TasksIndex() {
           onPress={() => setFilter('open')}
           className={`px-3 py-1.5 rounded-full border ${
             filter === 'open'
-              ? 'bg-un1t-text border-un1t-text'
+              ? 'bg-un1t-accent border-un1t-accent'
               : 'bg-un1t-surface border-un1t-border'
           }`}
         >
-          <Text className={`text-xs font-medium ${
+          <Text className={`text-[13px] font-medium ${
             filter === 'open' ? 'text-un1t-bg' : 'text-un1t-subtle'
           }`}>Open{filter === 'open' ? ` · ${openCount}` : ''}</Text>
         </Pressable>
@@ -171,11 +172,11 @@ export default function TasksIndex() {
           onPress={() => setFilter('all')}
           className={`px-3 py-1.5 rounded-full border ${
             filter === 'all'
-              ? 'bg-un1t-text border-un1t-text'
+              ? 'bg-un1t-accent border-un1t-accent'
               : 'bg-un1t-surface border-un1t-border'
           }`}
         >
-          <Text className={`text-xs font-medium ${
+          <Text className={`text-[13px] font-medium ${
             filter === 'all' ? 'text-un1t-bg' : 'text-un1t-subtle'
           }`}>All</Text>
         </Pressable>
@@ -184,12 +185,12 @@ export default function TasksIndex() {
       <ScrollView
         contentContainerClassName="px-4 pb-10"
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />
         }
       >
         {error && (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-            <Text className="text-red-500 text-sm">{error}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+            <Text className="text-un1t-danger text-sm">{error}</Text>
           </View>
         )}
 
@@ -199,11 +200,11 @@ export default function TasksIndex() {
           </View>
         ) : tasks.length === 0 ? (
           <View className="py-16 items-center px-6">
-            <Ionicons name="checkmark-done-circle-outline" size={32} color="#10B981" />
+            <Ionicons name="checkmark-done-circle-outline" size={32} color={colors.accent} />
             <Text className="text-base font-semibold text-un1t-text mt-3">
               {filter === 'open' ? 'No open tasks' : 'No tasks'}
             </Text>
-            <Text className="text-xs text-un1t-subtle text-center mt-1">
+            <Text className="text-[13px] text-un1t-subtle text-center mt-1">
               Tap + to create a task, or pull down to refresh.
             </Text>
           </View>

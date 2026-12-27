@@ -21,16 +21,17 @@ import { useAuth } from '../../../lib/auth-context'
 import { tasksAccessState } from '../../../lib/tasks-access'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import TasksUnavailable, { TasksPending } from '../../../components/TasksUnavailable'
+import { colors } from '../../../lib/colors'
 
 function StatusPill({ status }) {
   const tone =
-    status === 'done'        ? { bg: 'bg-emerald-500/20', fg: 'text-emerald-700' } :
-    status === 'in_progress' ? { bg: 'bg-blue-500/20',    fg: 'text-blue-700' } :
+    status === 'done'        ? { bg: 'bg-tone-mint', fg: 'text-tone-mint-ink' } :
+    status === 'in_progress' ? { bg: 'bg-un1t-selected',    fg: 'text-un1t-accent-hover' } :
     status === 'cancelled'   ? { bg: 'bg-un1t-border/40',    fg: 'text-un1t-muted' } :
-                               { bg: 'bg-amber-500/20',   fg: 'text-amber-700' }
+                               { bg: 'bg-tone-apricot',   fg: 'text-tone-apricot-ink' }
   return (
     <View className={`px-2.5 py-1 rounded-full ${tone.bg} self-start`}>
-      <Text className={`text-xs uppercase font-semibold ${tone.fg}`}>
+      <Text className={`text-[13px] font-semibold ${tone.fg}`}>
         {statusLabel(status)}
       </Text>
     </View>
@@ -128,7 +129,7 @@ export default function TaskDetail() {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center px-6">
         <Stack.Screen options={{ ...headerOptions, title: 'Task' }} />
-        <Ionicons name="alert-circle-outline" size={28} color="#DC2626" />
+        <Ionicons name="alert-circle-outline" size={28} color={colors.danger} />
         <Text className="text-base text-un1t-text mt-2">{error || 'Task not found'}</Text>
         <Pressable
           onPress={() => router.back()}
@@ -151,7 +152,7 @@ export default function TaskDetail() {
       <ScrollView
         contentContainerClassName="px-4 pt-4 pb-32"
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />
         }
       >
         <StatusPill status={task.status} />
@@ -161,7 +162,7 @@ export default function TaskDetail() {
         <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mt-4">
           {task.due_date && (
             <View className="flex-row items-center mb-2">
-              <Ionicons name="calendar-outline" size={16} color="#94A3B8" />
+              <Ionicons name="calendar-outline" size={16} color={colors.subtle} />
               <Text className="text-sm text-un1t-text ml-2">
                 Due {task.due_date}{task.due_time ? ` · ${String(task.due_time).slice(0,5)}` : ''}
               </Text>
@@ -169,7 +170,7 @@ export default function TaskDetail() {
           )}
           {task.priority && (
             <View className="flex-row items-center mb-2">
-              <Ionicons name="flag-outline" size={16} color="#94A3B8" />
+              <Ionicons name="flag-outline" size={16} color={colors.subtle} />
               <Text className="text-sm text-un1t-text ml-2 capitalize">
                 {task.priority} priority
               </Text>
@@ -177,7 +178,7 @@ export default function TaskDetail() {
           )}
           {task.project && (
             <View className="flex-row items-center mb-2">
-              <Ionicons name="pricetag-outline" size={16} color="#94A3B8" />
+              <Ionicons name="pricetag-outline" size={16} color={colors.subtle} />
               <Text className="text-sm text-un1t-text ml-2">#{task.project}</Text>
             </View>
           )}
@@ -190,26 +191,26 @@ export default function TaskDetail() {
 
         {task.note && (
           <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mt-3">
-            <Text className="text-xs uppercase tracking-wider text-un1t-subtle mb-1.5">Notes</Text>
+            <Text className="text-[13px] text-un1t-subtle mb-1.5">Notes</Text>
             <Text className="text-sm text-un1t-text leading-5">{task.note}</Text>
           </View>
         )}
 
         {task.contact && (
           <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mt-3">
-            <Text className="text-xs uppercase tracking-wider text-un1t-subtle mb-1.5">Contact</Text>
+            <Text className="text-[13px] text-un1t-subtle mb-1.5">Contact</Text>
             <Text className="text-base text-un1t-text">
               {task.contact.first_name} {task.contact.last_name}
             </Text>
             <View className="flex-row gap-3 mt-2">
               {task.contact.phone && (
                 <Pressable onPress={() => Linking.openURL(`tel:${task.contact.phone}`)}>
-                  <Text className="text-sm text-blue-400">{task.contact.phone}</Text>
+                  <Text className="text-sm text-un1t-accent">{task.contact.phone}</Text>
                 </Pressable>
               )}
               {task.contact.email && (
                 <Pressable onPress={() => Linking.openURL(`mailto:${task.contact.email}`)}>
-                  <Text className="text-sm text-blue-400">{task.contact.email}</Text>
+                  <Text className="text-sm text-un1t-accent">{task.contact.email}</Text>
                 </Pressable>
               )}
             </View>
@@ -217,7 +218,7 @@ export default function TaskDetail() {
         )}
 
         {task.completed_at && (
-          <Text className="text-[11px] text-un1t-muted text-center mt-4">
+          <Text className="text-[13px] text-un1t-muted text-center mt-4">
             Completed {new Date(task.completed_at).toLocaleString()}
           </Text>
         )}
@@ -227,11 +228,11 @@ export default function TaskDetail() {
         <Pressable
           onPress={cycleStatus}
           disabled={busy}
-          className="bg-un1t-text active:opacity-80 disabled:opacity-50 px-4 py-3.5 rounded-xl items-center flex-row justify-center"
+          className="bg-un1t-accent active:opacity-80 disabled:opacity-50 px-4 py-3.5 rounded-xl items-center flex-row justify-center"
         >
           {busy
-            ? <ActivityIndicator color="#111827" />
-            : <Ionicons name={task.status === 'done' ? 'refresh' : 'checkmark'} size={18} color="#111827" />}
+            ? <ActivityIndicator color={colors.text} />
+            : <Ionicons name={task.status === 'done' ? 'refresh' : 'checkmark'} size={18} color={colors.text} />}
           <Text className="text-base font-semibold text-un1t-bg ml-2">
             {busy ? 'Saving…' : ctaLabel}
           </Text>
@@ -242,7 +243,7 @@ export default function TaskDetail() {
             disabled={busy}
             className="mt-2 active:opacity-70 px-4 py-2.5 rounded-xl items-center"
           >
-            <Text className="text-sm text-red-500">Cancel task</Text>
+            <Text className="text-sm text-un1t-danger">Cancel task</Text>
           </Pressable>
         )}
       </View>

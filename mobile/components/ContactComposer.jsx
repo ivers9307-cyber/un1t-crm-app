@@ -15,6 +15,7 @@ import { View, Pressable, ActivityIndicator } from 'react-native'
 import { Text, TextInput } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { getMessagingContext, sendContactWhatsApp } from '../lib/messaging-api'
+import { colors } from '../lib/colors'
 
 export default function ContactComposer({ contactId, contactName, onSent, sendLocationId = null }) {
   const [ctx, setCtx] = useState(null)
@@ -76,7 +77,7 @@ export default function ContactComposer({ contactId, contactName, onSent, sendLo
 
   return (
     <View className="mb-5">
-      <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2 px-1">
+      <Text className="text-[13px] font-semibold text-un1t-subtle mb-2 px-1">
         Message {contactName || 'contact'}
       </Text>
       <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4">
@@ -84,11 +85,11 @@ export default function ContactComposer({ contactId, contactName, onSent, sendLo
           <ActivityIndicator />
         ) : windowClosed ? (
           <View>
-            <Text className="text-xs text-un1t-subtle mb-2">
+            <Text className="text-[13px] text-un1t-subtle mb-2">
               The 24-hour WhatsApp window is closed. Send a utility template to reopen the conversation.
             </Text>
             {templates.length === 0 ? (
-              <Text className="text-xs text-un1t-subtle">
+              <Text className="text-[13px] text-un1t-subtle">
                 No approved utility templates yet. Add one on the web under WhatsApp → Templates.
               </Text>
             ) : (
@@ -103,10 +104,10 @@ export default function ContactComposer({ contactId, contactName, onSent, sendLo
                 >
                   <View className="flex-row items-center justify-between">
                     <Text className="text-sm font-medium text-un1t-text flex-1 mr-2">{t.name}</Text>
-                    <Ionicons name="send-outline" size={15} color="#111827" />
+                    <Ionicons name="send-outline" size={15} color={colors.text} />
                   </View>
                   {!!t.bodyText && (
-                    <Text className="text-xs text-un1t-subtle mt-1">{t.bodyText}</Text>
+                    <Text className="text-[13px] text-un1t-subtle mt-1">{t.bodyText}</Text>
                   )}
                 </Pressable>
               ))
@@ -119,11 +120,11 @@ export default function ContactComposer({ contactId, contactName, onSent, sendLo
               onChangeText={setText}
               multiline
               placeholder={`Message ${contactName || 'the customer'} on WhatsApp…`}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.subtle}
               className="text-base text-un1t-text min-h-[72px]"
               textAlignVertical="top"
             />
-            <Text className="text-[11px] text-un1t-muted mt-1">
+            <Text className="text-[13px] text-un1t-muted mt-1">
               Free-texting is open — replies keep the 24-hour window alive.
             </Text>
             <Pressable
@@ -132,7 +133,7 @@ export default function ContactComposer({ contactId, contactName, onSent, sendLo
               accessibilityRole="button"
               accessibilityLabel="Send WhatsApp message"
               className={`mt-2 py-2.5 rounded-lg items-center ${
-                text.trim() && !sending ? 'bg-un1t-text' : 'bg-un1t-border'
+                text.trim() && !sending ? 'bg-un1t-accent' : 'bg-un1t-border'
               }`}
             >
               {sending ? (
@@ -144,8 +145,8 @@ export default function ContactComposer({ contactId, contactName, onSent, sendLo
           </View>
         )}
 
-        {!!flash && <Text className="text-xs text-green-700 mt-2">{flash}</Text>}
-        {!!error && <Text className="text-xs text-red-500 mt-2">{error}</Text>}
+        {!!flash && <Text className="text-[13px] text-tone-mint-ink mt-2">{flash}</Text>}
+        {!!error && <Text className="text-[13px] text-un1t-danger mt-2">{error}</Text>}
       </View>
     </View>
   )

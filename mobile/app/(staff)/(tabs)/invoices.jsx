@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { listInvoices, periodLabel } from '../../../lib/invoices-api'
 import TabletConstrained from '../../../components/TabletConstrained'
 import { invoiceStatusBadge } from '../../../lib/invoice-review'
+import { colors } from '../../../lib/colors'
 
 // INVOICEREVIEW.2 — lifecycle label (queued / sent to Xero / paid) from
 // the server; decisions in lib/invoice-review.js.
@@ -23,7 +24,7 @@ function StatusBadge({ inv }) {
   return (
     <View className={`px-2 py-0.5 rounded-full flex-row items-center ${badge.bg}`}>
       <Ionicons name={badge.icon} size={11} color={badge.tint} />
-      <Text className={`text-[11px] uppercase font-medium ml-1 ${badge.text}`}>
+      <Text className={`text-[13px] font-medium ml-1 ${badge.text}`}>
         {badge.label}
       </Text>
     </View>
@@ -72,7 +73,7 @@ export default function InvoicesScreen() {
       <TabletConstrained className="flex-1">
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#94A3B8" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
       >
         <Text className="text-2xl font-bold text-un1t-text mb-1">Invoices</Text>
         <Text className="text-sm text-un1t-subtle mb-5">
@@ -82,15 +83,15 @@ export default function InvoicesScreen() {
 
         {loading ? (
           <View className="py-16 items-center">
-            <ActivityIndicator color="#94A3B8" />
+            <ActivityIndicator color={colors.subtle} />
           </View>
         ) : error ? (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-4">
-            <Text className="text-sm text-red-700">{error}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-xl p-4">
+            <Text className="text-sm text-tone-rose-ink">{error}</Text>
           </View>
         ) : invoices.length === 0 ? (
           <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-8 items-center">
-            <Ionicons name="document-text-outline" size={32} color="#64748B" />
+            <Ionicons name="document-text-outline" size={32} color={colors.subtle} />
             <Text className="text-sm text-un1t-subtle mt-2 text-center">
               No invoices yet. Tap the + button to submit your first.
             </Text>
@@ -114,7 +115,7 @@ export default function InvoicesScreen() {
                 <StatusBadge inv={inv} />
               </View>
               {inv.status === 'declined' && inv.decline_reason && (
-                <Text className="text-xs text-un1t-subtle italic mt-2" numberOfLines={2}>
+                <Text className="text-[13px] text-un1t-subtle italic mt-2" numberOfLines={2}>
                   &ldquo;{inv.decline_reason}&rdquo;
                 </Text>
               )}
@@ -127,10 +128,10 @@ export default function InvoicesScreen() {
       {/* Floating "new invoice" button */}
       <Pressable
         onPress={() => router.push('/invoices/new')}
-        className="absolute bottom-6 right-6 w-14 h-14 rounded-full bg-blue-600 items-center justify-center shadow-lg active:opacity-80"
-        style={{ shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}
+        className="absolute bottom-6 right-6 w-14 h-14 rounded-full bg-un1t-accent items-center justify-center shadow-lg active:opacity-80"
+        style={{ shadowColor: colors.text, shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}
       >
-        <Ionicons name="add" size={28} color="#FFFFFF" />
+        <Ionicons name="add" size={28} color={colors.bg} />
       </Pressable>
     </View>
   )

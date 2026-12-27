@@ -7,6 +7,7 @@ import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { initials } from '../../lib/schedule-team'
 import { candidatePickerView, CANDIDATE_TONE_CLASS } from '../../lib/candidates-view'
+import { colors } from '../../lib/colors'
 
 const EMPTY_VIEW = { ranked: false, note: null, waiting: false, error: null, rows: [] }
 
@@ -36,13 +37,13 @@ export default function CoachPickerSheet({
         <View className="bg-un1t-bg border-t border-un1t-border rounded-t-3xl p-5" style={{ maxHeight: '70%' }}>
           <View className="flex-row items-center justify-between mb-3">
             <Text className="text-lg font-bold text-un1t-text">{title}{block?.shift_templates?.name ? ` · ${block.shift_templates.name}` : ''}</Text>
-            <Pressable onPress={onClose} hitSlop={10}><Ionicons name="close" size={22} color="#94A3B8" /></Pressable>
+            <Pressable onPress={onClose} hitSlop={10}><Ionicons name="close" size={22} color={colors.subtle} /></Pressable>
           </View>
           {view.waiting ? (
             <View className="py-8 items-center"><ActivityIndicator /></View>
           ) : view.error ? (
             <View className="py-6 items-center">
-              <Text className="text-sm text-red-500 text-center">{view.error}</Text>
+              <Text className="text-sm text-un1t-danger text-center">{view.error}</Text>
               {onRetry ? (
                 <Pressable onPress={onRetry} hitSlop={8} className="mt-3 active:opacity-60">
                   <Text className="text-sm font-semibold text-un1t-text">Try again</Text>
@@ -53,7 +54,7 @@ export default function CoachPickerSheet({
             <Text className="text-sm text-un1t-subtle py-6 text-center">{emptyText}</Text>
           ) : (
             <>
-              {view.note ? <Text className="text-[11px] text-un1t-subtle mb-2">{view.note}</Text> : null}
+              {view.note ? <Text className="text-[13px] text-un1t-subtle mb-2">{view.note}</Text> : null}
               <ScrollView>
                 {view.rows.map((c) => (
                   <Pressable key={c.id} onPress={() => onPick(c)}
@@ -64,10 +65,10 @@ export default function CoachPickerSheet({
                     <View className="flex-1 mr-2">
                       <Text className="text-base text-un1t-text" numberOfLines={1}>{c.full_name}</Text>
                       {c.reason ? (
-                        <Text className={`text-xs mt-0.5 ${CANDIDATE_TONE_CLASS[c.tone] || CANDIDATE_TONE_CLASS.muted}`} numberOfLines={2}>{c.reason}</Text>
+                        <Text className={`text-[13px] mt-0.5 ${CANDIDATE_TONE_CLASS[c.tone] || CANDIDATE_TONE_CLASS.muted}`} numberOfLines={2}>{c.reason}</Text>
                       ) : null}
                     </View>
-                    {c.role ? <Text className="text-[11px] uppercase text-un1t-subtle">{String(c.role).replace(/_/g, ' ')}</Text> : null}
+                    {c.role ? <Text className="text-[13px] capitalize text-un1t-subtle">{String(c.role).replace(/_/g, ' ')}</Text> : null}
                   </Pressable>
                 ))}
               </ScrollView>

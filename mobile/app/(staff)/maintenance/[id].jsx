@@ -27,6 +27,7 @@ import {
   openInspection, tickInspectionItem, submitInspection,
   orderedItems, hasAnyFail,
 } from '../../../lib/maintenance-api'
+import { colors } from '../../../lib/colors'
 
 const MAX_PHOTOS = 3
 
@@ -36,7 +37,7 @@ function ItemRow({ item, result, busy, editing, noteDraft, error, missing, onPas
   return (
     <View
       className={`bg-un1t-surface border rounded-2xl p-4 mb-2.5 ${
-        missing ? 'border-amber-500/50' : 'border-un1t-border'
+        missing ? 'border-tone-apricot' : 'border-un1t-border'
       }`}
     >
       <View className="flex-row items-center justify-between gap-3">
@@ -46,11 +47,11 @@ function ItemRow({ item, result, busy, editing, noteDraft, error, missing, onPas
             onPress={onPass}
             disabled={busy}
             className={`px-3.5 py-2 rounded-xl border ${
-              isPass ? 'bg-green-600 border-green-600' : 'bg-un1t-bg/60 border-un1t-border'
+              isPass ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-bg/60 border-un1t-border'
             }`}
           >
             {busy && !editing ? (
-              <ActivityIndicator size="small" color={isPass ? '#FFFFFF' : '#94A3B8'} />
+              <ActivityIndicator size="small" color={isPass ? colors.bg : colors.subtle} />
             ) : (
               <Text className={`text-sm font-semibold ${isPass ? 'text-white' : 'text-un1t-text'}`}>Pass</Text>
             )}
@@ -58,7 +59,7 @@ function ItemRow({ item, result, busy, editing, noteDraft, error, missing, onPas
           <Pressable
             onPress={onStartFail}
             className={`px-3.5 py-2 rounded-xl border ${
-              isFail ? 'bg-red-600 border-red-600' : 'bg-un1t-bg/60 border-un1t-border'
+              isFail ? 'bg-un1t-danger border-un1t-danger' : 'bg-un1t-bg/60 border-un1t-border'
             }`}
           >
             <Text className={`text-sm font-semibold ${isFail ? 'text-white' : 'text-un1t-text'}`}>Fail</Text>
@@ -67,10 +68,10 @@ function ItemRow({ item, result, busy, editing, noteDraft, error, missing, onPas
       </View>
 
       {missing && (
-        <Text className="text-[11px] text-amber-300 mt-1.5">Mark this check before submitting.</Text>
+        <Text className="text-[13px] text-tone-apricot-ink mt-1.5">Mark this check before submitting.</Text>
       )}
       {error && (
-        <Text className="text-[11px] text-red-300 mt-1.5">{error}</Text>
+        <Text className="text-[13px] text-un1t-danger mt-1.5">{error}</Text>
       )}
 
       {editing && (
@@ -81,7 +82,7 @@ function ItemRow({ item, result, busy, editing, noteDraft, error, missing, onPas
             value={noteDraft}
             onChangeText={onNoteChange}
             placeholder="What's wrong? (required)"
-            placeholderTextColor="#475569"
+            placeholderTextColor={colors.subtle}
             className="bg-un1t-bg/60 border border-un1t-border rounded-lg px-3 py-2 text-sm text-un1t-text"
             style={{ minHeight: 60, textAlignVertical: 'top' }}
           />
@@ -92,9 +93,9 @@ function ItemRow({ item, result, busy, editing, noteDraft, error, missing, onPas
             <Pressable
               onPress={onSaveFail}
               disabled={!noteDraft?.trim() || busy}
-              className="bg-red-600 disabled:opacity-50 px-3.5 py-1.5 rounded-lg"
+              className="bg-un1t-danger disabled:opacity-50 px-3.5 py-1.5 rounded-lg"
             >
-              {busy ? <ActivityIndicator size="small" color="#FFFFFF" /> : (
+              {busy ? <ActivityIndicator size="small" color={colors.bg} /> : (
                 <Text className="text-sm font-semibold text-white">Save fault</Text>
               )}
             </Pressable>
@@ -103,7 +104,7 @@ function ItemRow({ item, result, busy, editing, noteDraft, error, missing, onPas
       )}
 
       {isFail && !editing && result?.note ? (
-        <Text className="text-[12px] text-un1t-subtle mt-1.5">{result.note}</Text>
+        <Text className="text-[13px] text-un1t-subtle mt-1.5">{result.note}</Text>
       ) : null}
     </View>
   )
@@ -282,7 +283,7 @@ export default function InspectionRunScreen() {
       <View className="flex-1 bg-un1t-bg items-center justify-center px-6">
         <Stack.Screen options={{ title: 'Inspection' }} />
         <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-        <Text className="text-xs text-un1t-subtle text-center mt-1">
+        <Text className="text-[13px] text-un1t-subtle text-center mt-1">
           Equipment inspections aren&apos;t enabled for your account.
         </Text>
       </View>
@@ -297,21 +298,21 @@ export default function InspectionRunScreen() {
       <Stack.Screen options={{ title }} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
         {type ? (
-          <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-4">
+          <Text className="text-[13px] font-semibold text-un1t-subtle mb-4">
             {type}
           </Text>
         ) : null}
 
         {opening && (
           <View className="py-16 items-center">
-            <ActivityIndicator color="#94A3B8" />
+            <ActivityIndicator color={colors.subtle} />
           </View>
         )}
 
         {openError && (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-md p-3 mb-3 flex-row items-start">
-            <Ionicons name="alert-circle-outline" size={14} color="#EF4444" style={{ marginTop: 2 }} />
-            <Text className="text-[12px] text-red-300 ml-2 flex-1">{openError}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-md p-3 mb-3 flex-row items-start">
+            <Ionicons name="alert-circle-outline" size={14} color={colors.danger} style={{ marginTop: 2 }} />
+            <Text className="text-[13px] text-un1t-danger ml-2 flex-1">{openError}</Text>
           </View>
         )}
 
@@ -336,10 +337,10 @@ export default function InspectionRunScreen() {
             ))}
 
             <View className="mt-4 pt-4 border-t border-un1t-border">
-              <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">
+              <Text className="text-[13px] font-semibold text-un1t-subtle mb-2">
                 Photos {anyFail ? `(${photos.length} / ${MAX_PHOTOS})` : '(optional)'}
               </Text>
-              <Text className="text-[11px] text-un1t-subtle mb-2">
+              <Text className="text-[13px] text-un1t-subtle mb-2">
                 {anyFail ? `Up to ${MAX_PHOTOS} photos of the fault.` : 'Only used when a check fails above.'}
               </Text>
 
@@ -350,9 +351,9 @@ export default function InspectionRunScreen() {
                       <Image source={{ uri: p.uri }} style={{ width: 88, height: 88, borderRadius: 12 }} />
                       <Pressable
                         onPress={() => removePhoto(i)}
-                        className="absolute -top-1.5 -right-1.5 bg-red-600 w-6 h-6 rounded-full items-center justify-center"
+                        className="absolute -top-1.5 -right-1.5 bg-un1t-danger w-6 h-6 rounded-full items-center justify-center"
                       >
-                        <Ionicons name="close" size={14} color="#FFFFFF" />
+                        <Ionicons name="close" size={14} color={colors.bg} />
                       </Pressable>
                     </View>
                   ))}
@@ -365,27 +366,27 @@ export default function InspectionRunScreen() {
                     onPress={pickFromCamera}
                     className="flex-1 bg-un1t-surface border border-un1t-border active:opacity-80 px-4 py-3 rounded-xl flex-row items-center justify-center"
                   >
-                    <Ionicons name="camera-outline" size={18} color="#FFFFFF" />
+                    <Ionicons name="camera-outline" size={18} color={colors.bg} />
                     <Text className="text-un1t-text font-semibold ml-2">Camera</Text>
                   </Pressable>
                   <Pressable
                     onPress={pickFromLibrary}
                     className="flex-1 bg-un1t-surface border border-un1t-border active:opacity-80 px-4 py-3 rounded-xl flex-row items-center justify-center"
                   >
-                    <Ionicons name="images-outline" size={18} color="#FFFFFF" />
+                    <Ionicons name="images-outline" size={18} color={colors.bg} />
                     <Text className="text-un1t-text font-semibold ml-2">Photos</Text>
                   </Pressable>
                 </View>
               )}
 
-              <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">
+              <Text className="text-[13px] font-semibold text-un1t-subtle mb-2">
                 Overall note (optional)
               </Text>
               <TextInput
                 value={overallNote}
                 onChangeText={setOverallNote}
                 placeholder="Included on the fault report, if any."
-                placeholderTextColor="#475569"
+                placeholderTextColor={colors.subtle}
                 multiline
                 maxLength={1000}
                 className="bg-un1t-surface border border-un1t-border rounded-xl px-4 py-3 text-sm text-un1t-text mb-4"
@@ -399,33 +400,33 @@ export default function InspectionRunScreen() {
               >
                 <View
                   className={`w-6 h-6 rounded-md mr-2.5 items-center justify-center border-2 ${
-                    takeOutOfService ? 'bg-red-600 border-red-600' : 'border-un1t-border bg-un1t-bg/60'
+                    takeOutOfService ? 'bg-un1t-danger border-un1t-danger' : 'border-un1t-border bg-un1t-bg/60'
                   }`}
                 >
-                  {takeOutOfService && <Ionicons name="checkmark" size={16} color="#FFFFFF" />}
+                  {takeOutOfService && <Ionicons name="checkmark" size={16} color={colors.bg} />}
                 </View>
                 <Text className="text-sm text-un1t-text flex-1">
                   Take out of service
-                  {!anyFail ? <Text className="text-[11px] text-un1t-subtle"> (only available once a check has failed)</Text> : null}
+                  {!anyFail ? <Text className="text-[13px] text-un1t-subtle"> (only available once a check has failed)</Text> : null}
                 </Text>
               </Pressable>
 
               {submitError && (
-                <View className="bg-red-500/10 border border-red-500/30 rounded-md p-3 mb-4 flex-row items-start">
-                  <Ionicons name="alert-circle-outline" size={14} color="#EF4444" style={{ marginTop: 2 }} />
-                  <Text className="text-[12px] text-red-300 ml-2 flex-1">{submitError}</Text>
+                <View className="bg-tone-rose border border-tone-rose rounded-md p-3 mb-4 flex-row items-start">
+                  <Ionicons name="alert-circle-outline" size={14} color={colors.danger} style={{ marginTop: 2 }} />
+                  <Text className="text-[13px] text-un1t-danger ml-2 flex-1">{submitError}</Text>
                 </View>
               )}
 
               <Pressable
                 onPress={onSubmit}
                 disabled={submitting}
-                className="bg-blue-600 active:opacity-80 disabled:opacity-50 px-4 py-3.5 rounded-xl flex-row items-center justify-center"
+                className="bg-un1t-accent active:opacity-80 disabled:opacity-50 px-4 py-3.5 rounded-xl flex-row items-center justify-center"
               >
                 {submitting ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={colors.bg} />
                 ) : (
-                  <Ionicons name="checkmark-done-outline" size={18} color="#FFFFFF" />
+                  <Ionicons name="checkmark-done-outline" size={18} color={colors.bg} />
                 )}
                 <Text className="text-base font-bold text-white ml-2">
                   {submitting ? 'Submitting…' : 'Submit inspection'}

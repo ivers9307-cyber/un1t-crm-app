@@ -21,6 +21,7 @@ import { resolveLandingPreference } from 'shared/permissions'
 import PersonalDashboard from '../../../components/dashboard/PersonalDashboard'
 import StudioDashboard from '../../../components/dashboard/StudioDashboard'
 import BusinessDashboard from '../../../components/dashboard/BusinessDashboard'
+import { colors } from '../../../lib/colors'
 
 // Dashboard segments. The `perm` keys live at the TOP LEVEL of
 // profile.permissions (not under .mobile) so a single admin toggle
@@ -41,7 +42,7 @@ function SegmentedControl({ segments, selected, onSelect }) {
           <Pressable
             key={seg.id}
             onPress={() => onSelect(seg.id)}
-            className={`flex-1 py-2 rounded-lg ${sel ? 'bg-un1t-text' : ''}`}
+            className={`flex-1 py-2 rounded-lg ${sel ? 'bg-un1t-accent' : ''}`}
           >
             <Text className={`text-center text-sm ${sel ? 'text-un1t-bg font-semibold' : 'text-un1t-subtle'}`}>
               {seg.label}
@@ -125,7 +126,7 @@ export default function Dashboard() {
     <ScrollView
       className="flex-1 bg-un1t-bg"
       contentContainerClassName="px-4 pt-4 pb-24"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
     >
       {/* Greeting */}
       <Text className="text-3xl font-bold text-un1t-text">Hi {firstName}</Text>

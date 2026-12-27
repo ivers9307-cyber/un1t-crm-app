@@ -19,6 +19,7 @@ import { usePhysicalLocation } from '../../../lib/use-physical-location'
 import { resolveControlLocation, pickerLocations } from '../../../lib/control-location'
 import { listDoors, unlockDoor } from '../../../lib/studio-mgmt-api'
 import LocationPill from '../../../components/LocationPill'
+import { colors } from '../../../lib/colors'
 
 export default function DoorsScreen() {
   const { profile, activeLocation, locations } = useAuth()
@@ -73,7 +74,7 @@ export default function DoorsScreen() {
           Studio Management isn&apos;t enabled for your role at this location.
         </Text>
         <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-blue-600">Back</Text>
+          <Text className="text-sm text-un1t-accent-hover">Back</Text>
         </Pressable>
       </View>
     )
@@ -83,7 +84,7 @@ export default function DoorsScreen() {
     <ScrollView
       className="flex-1 bg-un1t-bg"
       contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#94A3B8" />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
     >
       <LocationPill
         location={controlLocation}
@@ -128,14 +129,14 @@ function DoorsCard({ locationId }) {
   return (
     <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-5">
       <View className="flex-row items-center mb-3">
-        <Ionicons name="key-outline" size={18} color="#A855F7" />
-        <Text className="text-xs font-bold text-un1t-text uppercase tracking-wider ml-2">Door unlock</Text>
+        <Ionicons name="key-outline" size={18} color={colors.tone.plum.ink} />
+        <Text className="text-[13px] font-bold text-un1t-text ml-2">Door unlock</Text>
       </View>
       {loading ? (
-        <ActivityIndicator color="#94A3B8" />
+        <ActivityIndicator color={colors.subtle} />
       ) : error ? (
-        <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3">
-          <Text className="text-sm text-red-700">{error}</Text>
+        <View className="bg-tone-rose border border-tone-rose rounded-xl p-3">
+          <Text className="text-sm text-tone-rose-ink">{error}</Text>
         </View>
       ) : doors.length === 0 ? (
         <Text className="text-sm text-un1t-subtle">No doors configured at this studio.</Text>
@@ -193,24 +194,24 @@ function DoorRow({ door, locationId, isLast }) {
       <Ionicons
         name={armed ? 'lock-open' : 'lock-closed-outline'}
         size={20}
-        color={armed ? '#A855F7' : '#94A3B8'}
+        color={armed ? colors.tone.plum.ink : colors.subtle}
       />
       <View className="flex-1 ml-3">
         <Text className="text-base font-semibold text-un1t-text">{door.name}</Text>
         {unlockedAt && !armed && !busy && (
-          <Text className="text-xs text-green-600 mt-0.5">Unlocked just now</Text>
+          <Text className="text-[13px] text-un1t-accent mt-0.5">Unlocked just now</Text>
         )}
         {armed && (
-          <Text className="text-xs text-purple-700 font-medium mt-0.5">
+          <Text className="text-[13px] text-tone-plum-ink font-medium mt-0.5">
             Tap again within 3s to unlock
           </Text>
         )}
       </View>
       {busy
-        ? <ActivityIndicator color="#94A3B8" />
+        ? <ActivityIndicator color={colors.subtle} />
         : armed
-          ? <Ionicons name="arrow-forward-circle" size={22} color="#A855F7" />
-          : <Ionicons name="chevron-forward" size={16} color="#94A3B8" />}
+          ? <Ionicons name="arrow-forward-circle" size={22} color={colors.tone.plum.ink} />
+          : <Ionicons name="chevron-forward" size={16} color={colors.subtle} />}
     </Pressable>
   )
 }

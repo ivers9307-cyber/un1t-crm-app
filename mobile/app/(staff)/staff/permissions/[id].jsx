@@ -19,6 +19,7 @@ import { buildStaffAssignmentsPatch, hydratePermissions } from '../../../../lib/
 import { Button } from '../../../../components/ui'
 import BackHeaderLeft from '../../../../components/BackHeaderLeft'
 import { WEB_PERMISSIONS, MOBILE_PERMISSIONS, permissionOfferedToRole } from 'shared/permissions'
+import { colors } from '../../../../lib/colors'
 
 // Categories derived from the shared model — never hardcode the keys, so a
 // new permission flows here automatically. Web keys live top-level on the
@@ -191,7 +192,7 @@ export default function StaffPermissions() {
       {!canEdit ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
             Editing permissions requires owner or master access.
           </Text>
         </View>
@@ -206,8 +207,8 @@ export default function StaffPermissions() {
       ) : (
         <ScrollView contentContainerClassName="px-4 pt-4 pb-10">
           {error && (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-              <Text className="text-red-500 text-sm">{error}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+              <Text className="text-un1t-danger text-sm">{error}</Text>
             </View>
           )}
 
@@ -257,13 +258,13 @@ export default function StaffPermissions() {
 
           {/* Bulk row + on-count. */}
           <View className="flex-row items-center justify-between px-1 mb-2">
-            <Text className="text-xs text-un1t-subtle">{onCount} of {category.items.length} on</Text>
+            <Text className="text-[13px] text-un1t-subtle">{onCount} of {category.items.length} on</Text>
             <View className="flex-row gap-3">
               <Pressable onPress={() => setAll(true)} accessibilityRole="button">
-                <Text className="text-xs font-semibold text-un1t-accent">All on</Text>
+                <Text className="text-[13px] font-semibold text-un1t-accent">All on</Text>
               </Pressable>
               <Pressable onPress={() => setAll(false)} accessibilityRole="button">
-                <Text className="text-xs font-semibold text-un1t-subtle">All off</Text>
+                <Text className="text-[13px] font-semibold text-un1t-subtle">All off</Text>
               </Pressable>
             </View>
           </View>
@@ -281,9 +282,9 @@ export default function StaffPermissions() {
                   <Switch
                     value={on}
                     onValueChange={() => toggleKey(category.scope, it.key)}
-                    trackColor={{ false: '#E2E5E9', true: '#111827' }}
-                    thumbColor="#FFFFFF"
-                    ios_backgroundColor="#E2E5E9"
+                    trackColor={{ false: colors.border, true: colors.text }}
+                    thumbColor={colors.bg}
+                    ios_backgroundColor={colors.border}
                   />
                 </View>
               )
@@ -291,7 +292,7 @@ export default function StaffPermissions() {
           </View>
 
           {!isMaster && (
-            <Text className="text-xs text-un1t-subtle px-1 mt-3">
+            <Text className="text-[13px] text-un1t-subtle px-1 mt-3">
               Other studios are managed by their owners.
             </Text>
           )}

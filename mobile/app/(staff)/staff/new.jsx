@@ -97,20 +97,20 @@ export default function StaffNew() {
       {!canCreate ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
             Creating staff requires owner or master access.
           </Text>
         </View>
       ) : (
         <ScrollView contentContainerClassName="px-4 pt-4 pb-10">
           {error && (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-              <Text className="text-red-500 text-sm">{error}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+              <Text className="text-un1t-danger text-sm">{error}</Text>
             </View>
           )}
 
           <View className="bg-un1t-surface border border-un1t-border rounded-xl p-3 mb-4">
-            <Text className="text-xs text-un1t-subtle">
+            <Text className="text-[13px] text-un1t-subtle">
               New staff at <Text className="text-un1t-text font-semibold">{activeLocation?.name || 'your studio'}</Text>. They’ll get an email invite to set their own password.
             </Text>
           </View>

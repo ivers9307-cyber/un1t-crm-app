@@ -18,12 +18,12 @@ export function listEvents({ locationId } = {}) {
 // Returned as separate bg/text so a <View> gets the bg and its <Text> the text
 // class (RN <View> can't render a text colour) — no fragile string-splitting.
 const KIND_BADGE_CLS = {
-  emerald: { bg: 'bg-emerald-500/15', text: 'text-emerald-700' },
-  sky:     { bg: 'bg-sky-500/15',     text: 'text-sky-700' },
-  indigo:  { bg: 'bg-indigo-500/15',  text: 'text-indigo-700' },
-  amber:   { bg: 'bg-amber-500/15',   text: 'text-amber-700' },
-  pink:    { bg: 'bg-pink-500/15',    text: 'text-pink-700' },
-  teal:    { bg: 'bg-teal-500/15',    text: 'text-teal-700' },
+  emerald: { bg: 'bg-tone-mint', text: 'text-tone-mint-ink' },
+  sky:     { bg: 'bg-un1t-selected',     text: 'text-un1t-accent-hover' },
+  indigo:  { bg: 'bg-tone-plum',  text: 'text-tone-plum-ink' },
+  amber:   { bg: 'bg-tone-apricot',   text: 'text-tone-apricot-ink' },
+  pink:    { bg: 'bg-tone-plum',    text: 'text-tone-plum-ink' },
+  teal:    { bg: 'bg-tone-mint',    text: 'text-tone-mint-ink' },
 }
 
 /** { bg, text } NativeWind classes for an event kind's badge pill. */

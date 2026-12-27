@@ -19,6 +19,7 @@ import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { monthBounds, buildMonthMatrix } from 'shared/roster-month'
 import { calendarTap } from '../lib/month-calendar'
+import { colors } from '../lib/colors'
 
 const WEEKDAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 
@@ -107,7 +108,7 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
           <Ionicons
             name="chevron-back"
             size={22}
-            color={canGoPrev ? '#111827' : '#CBD5E1'}
+            color={canGoPrev ? colors.text : colors.subtle}
           />
         </Pressable>
         <Text className="text-base font-semibold text-un1t-text">
@@ -122,7 +123,7 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
           accessibilityLabel="Next month"
           accessibilityState={{ disabled: !canGoNext }}
         >
-          <Ionicons name="chevron-forward" size={22} color={canGoNext ? '#111827' : '#CBD5E1'} />
+          <Ionicons name="chevron-forward" size={22} color={canGoNext ? colors.text : colors.subtle} />
         </Pressable>
       </View>
 
@@ -130,7 +131,7 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
       <View className="flex-row px-2 pt-2">
         {WEEKDAY_LABELS.map((d, i) => (
           <View key={i} className="flex-1 items-center py-1">
-            <Text className="text-xs font-medium text-un1t-muted">{d}</Text>
+            <Text className="text-[13px] font-medium text-un1t-muted">{d}</Text>
           </View>
         ))}
       </View>
@@ -155,9 +156,9 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
                   <View
                     className={`w-9 h-9 items-center justify-center rounded-full ${
                       selected
-                        ? 'bg-blue-500'
+                        ? 'bg-un1t-accent'
                         : inRange
-                        ? 'bg-blue-500/15'
+                        ? 'bg-un1t-selected'
                         : ''
                     }`}
                   >
@@ -168,9 +169,9 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
                           : !day.inMonth || disabled
                           ? 'text-un1t-muted/50'
                           : inRange
-                          ? 'text-blue-700 font-medium'
+                          ? 'text-un1t-accent-hover font-medium'
                           : day.isToday
-                          ? 'text-blue-600 font-semibold'
+                          ? 'text-un1t-accent-hover font-semibold'
                           : 'text-un1t-text'
                       }`}
                     >

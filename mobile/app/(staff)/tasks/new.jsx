@@ -23,6 +23,7 @@ import TasksUnavailable, { TasksPending } from '../../../components/TasksUnavail
 import { isoDate, addDays } from '../../../lib/dates'
 import { Button } from '../../../components/ui'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 const PRIORITIES = [
   { key: 'low', label: 'Low' },
@@ -130,8 +131,8 @@ export default function TaskNew() {
 
       <ScrollView contentContainerClassName="px-4 pt-4 pb-10" keyboardShouldPersistTaps="handled">
         {error && (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-            <Text className="text-red-500 text-sm">{error}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+            <Text className="text-un1t-danger text-sm">{error}</Text>
           </View>
         )}
 
@@ -140,30 +141,30 @@ export default function TaskNew() {
             {`For ${contactName || 'this contact'}${studioName ? `, filed at ${studioName}` : ''}.`}
           </Text>
         )}
-        <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle px-1 mb-2">Task</Text>
+        <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2">Task</Text>
         <TextInput
           value={subject}
           onChangeText={setSubject}
           placeholder="What needs doing?"
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={colors.subtle}
           multiline
           className="rounded-xl border border-un1t-border bg-white px-3 py-2 text-un1t-text mb-5"
         />
 
-        <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle px-1 mb-2">Assign to</Text>
+        <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2">Assign to</Text>
         <View className="mb-5">
           <Pills options={assigneeOptions} value={assigneeId} onChange={setAssigneeId} />
         </View>
 
-        <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle px-1 mb-2">Priority</Text>
+        <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2">Priority</Text>
         <View className="mb-5">
           <Pills options={PRIORITIES} value={priority} onChange={setPriority} />
         </View>
 
         <View className="flex-row items-center justify-between px-1 mb-2">
-          <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">Due date</Text>
+          <Text className="text-[13px] font-semibold text-un1t-subtle">Due date</Text>
           <Pressable onPress={() => setHasDue(v => !v)} accessibilityRole="button">
-            <Text className="text-xs font-semibold text-un1t-accent">{hasDue ? 'Clear' : 'Add'}</Text>
+            <Text className="text-[13px] font-semibold text-un1t-accent">{hasDue ? 'Clear' : 'Add'}</Text>
           </Pressable>
         </View>
         {hasDue && (

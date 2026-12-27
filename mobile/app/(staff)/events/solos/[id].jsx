@@ -21,6 +21,7 @@ import BackHeaderLeft from '../../../../components/BackHeaderLeft'
 import { Notice, Chip, ConfirmBlock } from '../../../../components/EventToolBits'
 import { getEventEntries, placeSolo } from '../../../../lib/event-tools-api'
 import { canManageEntries, listLoadError, buildSolosView, teamsForSolo, solosHeading, placeConfirm, placeOutcome } from '../../../../lib/event-entries'
+import { colors } from '../../../../lib/colors'
 
 function TeamRow({ team, showTime, onPress }) {
   return (
@@ -113,13 +114,13 @@ export default function MobileEventSolos() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">This is only shown where events are enabled for you.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">This is only shown where events are enabled for you.</Text>
         </View>
       ) : solo && canManage ? (
         <ScrollView contentContainerClassName="px-4 py-4 pb-12">
           <Pressable onPress={close} disabled={busy} accessibilityRole="button" className="flex-row items-center min-h-[44px] mb-2 active:opacity-60">
-            <Ionicons name="chevron-back" size={18} color="#2563EB" />
-            <Text className="text-sm text-blue-600 ml-1">Everyone waiting</Text>
+            <Ionicons name="chevron-back" size={18} color={colors.accent} />
+            <Text className="text-sm text-un1t-accent-hover ml-1">Everyone waiting</Text>
           </Pressable>
 
           {team ? (
@@ -134,13 +135,13 @@ export default function MobileEventSolos() {
               ) : null}
               {offered.sameTime.length > 0 ? (
                 <View className="mt-3">
-                  <Text className="text-xs uppercase tracking-wider text-un1t-subtle">Same time</Text>
+                  <Text className="text-[13px] text-un1t-subtle">Same time</Text>
                   {offered.sameTime.map((t) => <TeamRow key={t.id} team={t} showTime={false} onPress={() => setTeamId(t.id)} />)}
                 </View>
               ) : null}
               {offered.otherTimes.length > 0 ? (
                 <View className="mt-3">
-                  <Text className="text-xs uppercase tracking-wider text-un1t-subtle">Other times</Text>
+                  <Text className="text-[13px] text-un1t-subtle">Other times</Text>
                   {offered.otherTimes.map((t) => <TeamRow key={t.id} team={t} showTime onPress={() => setTeamId(t.id)} />)}
                 </View>
               ) : null}
@@ -152,12 +153,12 @@ export default function MobileEventSolos() {
           <Notice notice={notice} onDismiss={() => setNotice(null)} />
           <ScrollView
             contentContainerClassName="px-4 py-3 pb-10"
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
           >
             {error ? (
-              <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-                <Text className="text-red-700 text-sm">{error}</Text>
-                {entries ? <Text className="text-red-700 text-xs mt-1">This list may be out of date. Pull down to try again.</Text> : null}
+              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+                <Text className="text-tone-rose-ink text-sm">{error}</Text>
+                {entries ? <Text className="text-tone-rose-ink text-[13px] mt-1">This list may be out of date. Pull down to try again.</Text> : null}
               </View>
             ) : null}
 
@@ -165,14 +166,14 @@ export default function MobileEventSolos() {
               <View className="py-12 items-center"><ActivityIndicator /></View>
             ) : !entries ? null : view.solos.length === 0 ? (
               <View className="items-center px-6 py-16">
-                <Ionicons name="people-outline" size={28} color="#94A3B8" />
+                <Ionicons name="people-outline" size={28} color={colors.subtle} />
                 <Text className="text-sm text-un1t-subtle text-center mt-2">Nobody is waiting for a team.</Text>
-                {view.capNote ? <Text className="text-xs text-un1t-text text-center mt-2">{view.capNote}</Text> : null}
+                {view.capNote ? <Text className="text-[13px] text-un1t-text text-center mt-2">{view.capNote}</Text> : null}
               </View>
             ) : (
               <View>
                 <Text className="text-sm font-semibold text-un1t-text mb-2" accessibilityRole="header">{solosHeading(view.solos.length)}</Text>
-                {view.capNote ? <Text className="text-xs text-un1t-text mb-2">{view.capNote}</Text> : null}
+                {view.capNote ? <Text className="text-[13px] text-un1t-text mb-2">{view.capNote}</Text> : null}
                 {view.solos.map((s) => (
                   <Pressable
                     key={s.id}
@@ -184,13 +185,13 @@ export default function MobileEventSolos() {
                   >
                     <View className="flex-1 min-w-0">
                       <Text className="text-sm font-semibold text-un1t-text" numberOfLines={1}>{s.name}</Text>
-                      <Text className="text-xs text-un1t-subtle" numberOfLines={1}>{s.time || 'No time'}</Text>
+                      <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{s.time || 'No time'}</Text>
                     </View>
                     <Chip label={s.paid} tone={s.paidOk ? 'ok' : 'warn'} />
-                    {canManage ? <Ionicons name="chevron-forward" size={16} color="#94A3B8" /> : null}
+                    {canManage ? <Ionicons name="chevron-forward" size={16} color={colors.subtle} /> : null}
                   </Pressable>
                 ))}
-                <Text className="text-xs text-un1t-subtle mt-2">
+                <Text className="text-[13px] text-un1t-subtle mt-2">
                   {canManage
                     ? 'Tap someone to place them in a team. To pair solo entrants into a new team, use Teams on the web.'
                     : 'A manager places solo entrants in teams.'}

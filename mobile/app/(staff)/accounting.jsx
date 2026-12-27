@@ -23,6 +23,7 @@ import { canMobile } from '../../lib/permissions'
 import { accountingLanding, ACCOUNTING_ROUTES } from '../../lib/accounting'
 import { listInvoices } from '../../lib/invoices-api'
 import BackHeaderLeft from '../../components/BackHeaderLeft'
+import { colors } from '../../lib/colors'
 
 function ChoiceCard({ icon, title, subtitle, badge, onPress }) {
   return (
@@ -31,20 +32,20 @@ function ChoiceCard({ icon, title, subtitle, badge, onPress }) {
       className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 flex-row items-center active:opacity-70"
     >
       <View className="w-12 h-12 rounded-full bg-un1t-border/40 items-center justify-center mr-4">
-        <Ionicons name={icon} size={24} color="#111827" />
+        <Ionicons name={icon} size={24} color={colors.text} />
       </View>
       <View className="flex-1">
         <View className="flex-row items-center">
           <Text className="text-base font-semibold text-un1t-text">{title}</Text>
           {badge ? (
-            <View className="ml-2 bg-amber-500 rounded-full min-w-[20px] h-5 px-1.5 items-center justify-center">
-              <Text className="text-[11px] text-white font-bold">{badge}</Text>
+            <View className="ml-2 bg-un1t-accent rounded-full min-w-[20px] h-5 px-1.5 items-center justify-center">
+              <Text className="text-[13px] text-white font-bold">{badge}</Text>
             </View>
           ) : null}
         </View>
         <Text className="text-sm text-un1t-subtle mt-0.5">{subtitle}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+      <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
     </Pressable>
   )
 }

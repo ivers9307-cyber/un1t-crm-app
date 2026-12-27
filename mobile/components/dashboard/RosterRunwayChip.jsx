@@ -11,8 +11,8 @@ import { rosterRunwayChip } from '../../lib/roster-runway-chip'
 
 // Same recipe as the web chip: bg-<c>-500/10 with text-<c>-700.
 const TONE = {
-  red: { box: 'bg-red-500/10 border-red-500/30', title: 'text-red-700' },
-  amber: { box: 'bg-amber-500/10 border-amber-500/30', title: 'text-amber-700' },
+  red: { box: 'bg-tone-rose border-tone-rose', title: 'text-tone-rose-ink' },
+  amber: { box: 'bg-tone-apricot border-tone-apricot', title: 'text-tone-apricot-ink' },
 }
 
 export default function RosterRunwayChip({ runway }) {
@@ -27,7 +27,7 @@ export default function RosterRunwayChip({ runway }) {
       className={`border rounded-2xl p-4 mb-3 active:opacity-80 ${tone.box}`}
     >
       <Text className={`text-sm font-semibold ${tone.title}`}>{chip.title}</Text>
-      <Text className="text-xs text-un1t-subtle mt-1">{chip.detail}</Text>
+      <Text className="text-[13px] text-un1t-subtle mt-1">{chip.detail}</Text>
     </Pressable>
   )
 }

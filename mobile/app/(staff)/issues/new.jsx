@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons'
 import * as ImagePicker from 'expo-image-picker'
 import { useAuth } from '../../../lib/auth-context'
 import { submitIssue } from '../../../lib/issues-api'
+import { colors } from '../../../lib/colors'
 
 const MAX_PHOTOS = 3
 const DESCRIPTION_HINT_AT = 1500   // hint, not a hard cap (cap is 4000 server-side)
@@ -126,30 +127,30 @@ export default function NewIssueScreen() {
           The owners at {activeLocation?.name || 'this studio'} will be notified. You&apos;ll get an update when it&apos;s resolved.
         </Text>
 
-        <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">
+        <Text className="text-[13px] font-semibold text-un1t-subtle mb-2">
           What&apos;s the issue?
         </Text>
         <TextInput
           value={description}
           onChangeText={setDescription}
           placeholder="What's broken / dirty / unsafe? Where in the studio?"
-          placeholderTextColor="#475569"
+          placeholderTextColor={colors.subtle}
           multiline
           textAlignVertical="top"
           className="bg-un1t-surface border border-un1t-border rounded-xl px-4 py-3 text-base text-un1t-text"
           style={{ minHeight: 140 }}
         />
         {description.length > DESCRIPTION_HINT_AT && (
-          <Text className="text-[11px] text-amber-300 mt-1">
+          <Text className="text-[13px] text-tone-apricot-ink mt-1">
             {description.length} / 4000 — keep it punchy where possible.
           </Text>
         )}
 
         <View className="mt-6 mb-2 flex-row items-center justify-between">
-          <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
+          <Text className="text-[13px] font-semibold text-un1t-subtle">
             Photos (optional)
           </Text>
-          <Text className="text-[11px] text-un1t-subtle">
+          <Text className="text-[13px] text-un1t-subtle">
             {photos.length} / {MAX_PHOTOS}
           </Text>
         </View>
@@ -165,9 +166,9 @@ export default function NewIssueScreen() {
                 />
                 <Pressable
                   onPress={() => removePhoto(i)}
-                  className="absolute -top-1.5 -right-1.5 bg-red-600 w-6 h-6 rounded-full items-center justify-center"
+                  className="absolute -top-1.5 -right-1.5 bg-un1t-danger w-6 h-6 rounded-full items-center justify-center"
                 >
-                  <Ionicons name="close" size={14} color="#FFFFFF" />
+                  <Ionicons name="close" size={14} color={colors.bg} />
                 </Pressable>
               </View>
             ))}
@@ -181,35 +182,35 @@ export default function NewIssueScreen() {
               onPress={pickFromCamera}
               className="flex-1 bg-un1t-surface border border-un1t-border active:opacity-80 px-4 py-3 rounded-xl flex-row items-center justify-center"
             >
-              <Ionicons name="camera-outline" size={18} color="#FFFFFF" />
+              <Ionicons name="camera-outline" size={18} color={colors.bg} />
               <Text className="text-un1t-text font-semibold ml-2">Camera</Text>
             </Pressable>
             <Pressable
               onPress={pickFromLibrary}
               className="flex-1 bg-un1t-surface border border-un1t-border active:opacity-80 px-4 py-3 rounded-xl flex-row items-center justify-center"
             >
-              <Ionicons name="images-outline" size={18} color="#FFFFFF" />
+              <Ionicons name="images-outline" size={18} color={colors.bg} />
               <Text className="text-un1t-text font-semibold ml-2">Photos</Text>
             </Pressable>
           </View>
         )}
 
         {error && (
-          <View className="mt-4 bg-red-500/10 border border-red-500/30 rounded-md p-3 flex-row items-start">
-            <Ionicons name="alert-circle-outline" size={14} color="#EF4444" style={{ marginTop: 2 }} />
-            <Text className="text-[12px] text-red-300 ml-2 flex-1">{error}</Text>
+          <View className="mt-4 bg-tone-rose border border-tone-rose rounded-md p-3 flex-row items-start">
+            <Ionicons name="alert-circle-outline" size={14} color={colors.danger} style={{ marginTop: 2 }} />
+            <Text className="text-[13px] text-un1t-danger ml-2 flex-1">{error}</Text>
           </View>
         )}
 
         <Pressable
           onPress={onSubmit}
           disabled={submitting || description.trim().length === 0}
-          className="mt-6 bg-blue-600 active:opacity-80 disabled:opacity-50 px-4 py-3.5 rounded-xl flex-row items-center justify-center"
+          className="mt-6 bg-un1t-accent active:opacity-80 disabled:opacity-50 px-4 py-3.5 rounded-xl flex-row items-center justify-center"
         >
           {submitting ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={colors.bg} />
           ) : (
-            <Ionicons name="paper-plane-outline" size={18} color="#FFFFFF" />
+            <Ionicons name="paper-plane-outline" size={18} color={colors.bg} />
           )}
           <Text className="text-base font-bold text-white ml-2">
             {submitting ? 'Sending…' : 'Send report'}

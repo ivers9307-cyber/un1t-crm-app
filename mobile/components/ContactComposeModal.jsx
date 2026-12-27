@@ -29,6 +29,7 @@ import { sendContactEmail } from '../lib/messaging-api'
 import { listMail, composeEmail } from '../lib/email-api'
 import { defaultMailboxId, mailboxDisplay } from '../lib/mail-compose'
 import { resolveContactEmailSend, contactEmailFooter, mailboxesFromListResult, MAILBOXES_UNAVAILABLE } from '../lib/mail-sender'
+import { colors } from '../lib/colors'
 
 const TITLES = { whatsapp: 'WhatsApp', email: 'Email' }
 
@@ -57,7 +58,7 @@ export default function ContactComposeModal({
                 {TITLES[channel] || 'Message'} {contactName || ''}
               </Text>
               <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
-                <Ionicons name="close" size={24} color="#111827" />
+                <Ionicons name="close" size={24} color={colors.text} />
               </Pressable>
             </View>
             {/* MOBILE-MAILPARITY.1 — the email form states its own sender
@@ -65,11 +66,11 @@ export default function ContactComposeModal({
                 button, off the same inputs as the send itself. A blanket
                 "company" line above it would contradict a From row. */}
             {channel !== 'email' ? (
-              <Text className="text-[11px] text-un1t-muted px-4 pb-2">
+              <Text className="text-[13px] text-un1t-muted px-4 pb-2">
                 {studioName ? `Sends from the ${studioName} WhatsApp number, not your phone.` : 'Sends from the company — not your phone.'}
               </Text>
             ) : (
-              <Text className="text-[11px] text-un1t-muted px-4 pb-2">Not sent from your phone — the From line below says which address.</Text>
+              <Text className="text-[13px] text-un1t-muted px-4 pb-2">Not sent from your phone — the From line below says which address.</Text>
             )}
             <ScrollView
               style={{ flexShrink: 1 }}
@@ -178,7 +179,7 @@ function EmailForm({ contactId, contactName, contactLocationId, contactEmail, se
         value={subject}
         onChangeText={setSubject}
         placeholder="Subject"
-        placeholderTextColor="#94A3B8"
+        placeholderTextColor={colors.subtle}
         className="text-base text-un1t-text border-b border-un1t-border pb-2"
       />
       <TextInput
@@ -186,7 +187,7 @@ function EmailForm({ contactId, contactName, contactLocationId, contactEmail, se
         onChangeText={setText}
         multiline
         placeholder={`Email ${contactName || 'the contact'}…`}
-        placeholderTextColor="#94A3B8"
+        placeholderTextColor={colors.subtle}
         className="text-base text-un1t-text min-h-[120px] mt-3"
         textAlignVertical="top"
       />
@@ -200,28 +201,28 @@ function EmailForm({ contactId, contactName, contactLocationId, contactEmail, se
         className="flex-row items-center mt-3"
       >
         {route.path === 'mail' ? (
-          <Text className="text-[11px] text-un1t-muted mr-1">From</Text>
+          <Text className="text-[13px] text-un1t-muted mr-1">From</Text>
         ) : null}
-        <Text className="text-[11px] text-un1t-muted flex-1" numberOfLines={1}>{footer}</Text>
-        {canPick ? <Ionicons name="chevron-down" size={12} color="#64748B" /> : null}
+        <Text className="text-[13px] text-un1t-muted flex-1" numberOfLines={1}>{footer}</Text>
+        {canPick ? <Ionicons name="chevron-down" size={12} color={colors.subtle} /> : null}
       </Pressable>
       <Pressable
         onPress={send}
         disabled={!ready || sending || awaitingAccounts}
         accessibilityRole="button"
         accessibilityLabel="Send email"
-        className={`mt-2 py-2.5 rounded-lg items-center ${ready && !sending && !awaitingAccounts ? 'bg-un1t-text' : 'bg-un1t-border'}`}
+        className={`mt-2 py-2.5 rounded-lg items-center ${ready && !sending && !awaitingAccounts ? 'bg-un1t-accent' : 'bg-un1t-border'}`}
       >
         {sending ? <ActivityIndicator /> : <Text className="text-un1t-bg font-semibold text-sm">Send email</Text>}
       </Pressable>
-      {!!flash && <Text className="text-xs text-green-700 mt-2">{flash}</Text>}
-      {!!error && <Text className="text-xs text-red-500 mt-2">{error}</Text>}
+      {!!flash && <Text className="text-[13px] text-tone-mint-ink mt-2">{flash}</Text>}
+      {!!error && <Text className="text-[13px] text-un1t-danger mt-2">{error}</Text>}
 
       {/* From picker — the compose sheet's, flat (one studio's accounts). */}
       <Modal visible={pickerOpen} transparent animationType="fade" onRequestClose={() => setPickerOpen(false)}>
         <Pressable className="flex-1 bg-black/40 justify-end" onPress={() => setPickerOpen(false)}>
           <View className="bg-un1t-surface rounded-t-2xl px-4 pt-4 pb-6">
-            <Text className="text-xs font-extrabold uppercase text-un1t-subtle mb-2">Send from</Text>
+            <Text className="text-[13px] font-extrabold text-un1t-subtle mb-2">Send from</Text>
             {(Array.isArray(mailboxes) ? mailboxes : []).filter(Boolean).map(m => (
               <Pressable
                 key={m.id}
@@ -235,13 +236,13 @@ function EmailForm({ contactId, contactName, contactLocationId, contactEmail, se
                     {mailboxDisplay(m)}
                   </Text>
                   {m.label && m.address ? (
-                    <Text className="text-[11px] text-un1t-subtle">{m.label}</Text>
+                    <Text className="text-[13px] text-un1t-subtle">{m.label}</Text>
                   ) : null}
                 </View>
-                {m.id === mailboxId ? <Ionicons name="checkmark" size={16} color="#111827" /> : null}
+                {m.id === mailboxId ? <Ionicons name="checkmark" size={16} color={colors.text} /> : null}
               </Pressable>
             ))}
-            <Text className="text-[11px] text-un1t-subtle mt-2.5">
+            <Text className="text-[13px] text-un1t-subtle mt-2.5">
               The reply comes back to this account, and the conversation is filed under it.
             </Text>
           </View>

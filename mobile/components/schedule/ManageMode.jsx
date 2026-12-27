@@ -31,6 +31,7 @@ import { studioTodayIso } from '../../lib/dates'
 import { zoneOfLocationRow } from '../../lib/studio-zone'
 import BlockCard from './BlockCard'
 import CoachPickerSheet from './CoachPickerSheet'
+import { colors } from '../../lib/colors'
 
 export default function ManageMode({ activeLocation, weekStart, weekEnd, selectedIso, selectedLabel, refreshKey, onAdjust }) {
   const locationId = activeLocation?.id
@@ -337,9 +338,9 @@ export default function ManageMode({ activeLocation, weekStart, weekEnd, selecte
   return (
     <View>
       {error ? (
-        <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-          <Text className="text-red-500 text-sm">{error}</Text>
-          {stale ? <Text className="text-un1t-subtle text-xs mt-1">Showing the last roster that loaded.</Text> : null}
+        <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+          <Text className="text-un1t-danger text-sm">{error}</Text>
+          {stale ? <Text className="text-un1t-subtle text-[13px] mt-1">Showing the last roster that loaded.</Text> : null}
           {canRetry ? (
             <Pressable onPress={retry} hitSlop={8} className="mt-2 self-start active:opacity-60">
               <Text className="text-sm font-semibold text-un1t-text">Retry</Text>
@@ -348,10 +349,10 @@ export default function ManageMode({ activeLocation, weekStart, weekEnd, selecte
         </View>
       ) : null}
 
-      <Text className="text-xs uppercase tracking-wider text-un1t-subtle mb-2 px-1">{selectedLabel}</Text>
+      <Text className="text-[13px] text-un1t-subtle mb-2 px-1">{selectedLabel}</Text>
       {dayBlocks.length === 0 ? (
         <View className="py-10 items-center">
-          <Ionicons name="calendar-clear-outline" size={28} color="#94A3B8" />
+          <Ionicons name="calendar-clear-outline" size={28} color={colors.subtle} />
           <Text className="text-sm text-un1t-subtle mt-2">No shifts scheduled for this day.</Text>
         </View>
       ) : dayBlocks.map((b) => (

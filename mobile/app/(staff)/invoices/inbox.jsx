@@ -11,6 +11,7 @@ import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
 import { listInvoices, periodLabel } from '../../../lib/invoices-api'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 const TABS = [
   { key: 'submitted', label: 'Awaiting' },
@@ -27,11 +28,11 @@ const STATUS_FOR_TAB = {
   declined: ['declined'],
 }
 const STATUS_STYLE = {
-  submitted: { label: 'Awaiting review', color: '#D97706', bg: 'bg-amber-500/20', text: 'text-amber-700', icon: 'time-outline' },
-  awaiting_accountant_review: { label: 'Approved', color: '#059669', bg: 'bg-green-500/20', text: 'text-green-700', icon: 'checkmark-circle-outline' },
-  approved:  { label: 'Approved',        color: '#059669', bg: 'bg-green-500/20', text: 'text-green-700', icon: 'checkmark-circle-outline' },
-  declined:  { label: 'Declined',        color: '#DC2626', bg: 'bg-red-500/20',   text: 'text-red-700',   icon: 'close-circle-outline' },
-  revoked:   { label: 'Revoked',         color: '#64748B', bg: 'bg-slate-500/20', text: 'text-slate-700', icon: 'arrow-undo-outline' },
+  submitted: { label: 'Awaiting review', color: colors.tone.apricot.ink, bg: 'bg-tone-apricot', text: 'text-tone-apricot-ink', icon: 'time-outline' },
+  awaiting_accountant_review: { label: 'Approved', color: colors.accent, bg: 'bg-tone-mint', text: 'text-tone-mint-ink', icon: 'checkmark-circle-outline' },
+  approved:  { label: 'Approved',        color: colors.accent, bg: 'bg-tone-mint', text: 'text-tone-mint-ink', icon: 'checkmark-circle-outline' },
+  declined:  { label: 'Declined',        color: colors.danger, bg: 'bg-tone-rose',   text: 'text-tone-rose-ink',   icon: 'close-circle-outline' },
+  revoked:   { label: 'Revoked',         color: colors.subtle, bg: 'bg-tone-neutral', text: 'text-un1t-subtle', icon: 'arrow-undo-outline' },
 }
 
 export default function InvoicesInbox() {
@@ -69,7 +70,7 @@ export default function InvoicesInbox() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">The invoices inbox is owner/master only.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">The invoices inbox is owner/master only.</Text>
         </View>
       ) : (
         <>
@@ -81,11 +82,11 @@ export default function InvoicesInbox() {
                 <Pressable
                   key={t.key}
                   onPress={() => { setTab(t.key); setLoading(true) }}
-                  className={`px-3 py-1.5 rounded-full border ${active ? 'bg-un1t-text border-un1t-text' : 'bg-un1t-surface border-un1t-border'}`}
+                  className={`px-3 py-1.5 rounded-full border ${active ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-surface border-un1t-border'}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                 >
-                  <Text className={`text-xs font-medium ${active ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>{t.label}{badge}</Text>
+                  <Text className={`text-[13px] font-medium ${active ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>{t.label}{badge}</Text>
                 </Pressable>
               )
             })}
@@ -93,11 +94,11 @@ export default function InvoicesInbox() {
 
           <ScrollView
             contentContainerClassName="px-4 pb-10"
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
           >
             {error && (
-              <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-                <Text className="text-red-500 text-sm">{error}</Text>
+              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+                <Text className="text-un1t-danger text-sm">{error}</Text>
               </View>
             )}
 
@@ -105,9 +106,9 @@ export default function InvoicesInbox() {
               <View className="py-12 items-center"><ActivityIndicator /></View>
             ) : rows.length === 0 ? (
               <View className="py-16 items-center px-6">
-                <Ionicons name="receipt-outline" size={30} color="#94A3B8" />
+                <Ionicons name="receipt-outline" size={30} color={colors.subtle} />
                 <Text className="text-base font-semibold text-un1t-text mt-3">{tab === 'submitted' ? 'Nothing to review' : 'None here'}</Text>
-                <Text className="text-xs text-un1t-subtle text-center mt-1">Invoices at {activeLocation?.name || 'this studio'} show up here.</Text>
+                <Text className="text-[13px] text-un1t-subtle text-center mt-1">Invoices at {activeLocation?.name || 'this studio'} show up here.</Text>
               </View>
             ) : (
               rows.map(inv => {
@@ -125,10 +126,10 @@ export default function InvoicesInbox() {
                       <Text className="text-base font-semibold text-un1t-text ml-2">€{Number(inv.invoice_amount).toFixed(2)}</Text>
                     </View>
                     <View className="flex-row items-center justify-between">
-                      <Text className="text-xs text-un1t-subtle">{periodLabel(inv.period_start)}</Text>
+                      <Text className="text-[13px] text-un1t-subtle">{periodLabel(inv.period_start)}</Text>
                       <View className={`px-2 py-0.5 rounded-full flex-row items-center ${s.bg}`}>
                         <Ionicons name={s.icon} size={11} color={s.color} />
-                        <Text className={`text-[11px] uppercase font-medium ml-1 ${s.text}`}>{s.label}</Text>
+                        <Text className={`text-[13px] font-medium ml-1 ${s.text}`}>{s.label}</Text>
                       </View>
                     </View>
                   </Pressable>

@@ -11,6 +11,7 @@ import { canMobile } from '../../../lib/permissions'
 import { classifyBookingState } from 'shared/race-control'
 import { listRaces, raceDateLabel } from '../../../lib/races-api'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 function summarise(registrations) {
   let teams = 0, onCourse = 0, completed = 0
@@ -56,16 +57,16 @@ export default function RacesList() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">Race-day control is manager+ and only where races are enabled.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Race-day control is manager+ and only where races are enabled.</Text>
         </View>
       ) : (
         <ScrollView
           contentContainerClassName="px-4 py-3 pb-10"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
         >
           {error && (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-              <Text className="text-red-500 text-sm">{error}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+              <Text className="text-un1t-danger text-sm">{error}</Text>
             </View>
           )}
 
@@ -73,9 +74,9 @@ export default function RacesList() {
             <View className="py-12 items-center"><ActivityIndicator /></View>
           ) : races.length === 0 ? (
             <View className="py-16 items-center px-6">
-              <Ionicons name="flag-outline" size={30} color="#94A3B8" />
+              <Ionicons name="flag-outline" size={30} color={colors.subtle} />
               <Text className="text-base font-semibold text-un1t-text mt-3">No races</Text>
-              <Text className="text-xs text-un1t-subtle text-center mt-1">Races at {activeLocation?.name || 'this studio'} show up here. Create them on the web.</Text>
+              <Text className="text-[13px] text-un1t-subtle text-center mt-1">Races at {activeLocation?.name || 'this studio'} show up here. Create them on the web.</Text>
             </View>
           ) : (
             races.map(race => {
@@ -89,14 +90,14 @@ export default function RacesList() {
                   <View className="flex-row items-center justify-between mb-0.5">
                     <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={1}>{race.name || 'Race'}</Text>
                     {onCourse > 0 ? (
-                      <View className="px-2 py-0.5 rounded-full bg-blue-500/20 flex-row items-center ml-2">
-                        <View className="w-1.5 h-1.5 rounded-full bg-blue-600 mr-1" />
-                        <Text className="text-[11px] uppercase font-medium text-blue-700">{onCourse} on course</Text>
+                      <View className="px-2 py-0.5 rounded-full bg-un1t-selected flex-row items-center ml-2">
+                        <View className="w-1.5 h-1.5 rounded-full bg-un1t-accent mr-1" />
+                        <Text className="text-[13px] font-medium text-un1t-accent-hover">{onCourse} on course</Text>
                       </View>
                     ) : null}
                   </View>
-                  <Text className="text-xs text-un1t-subtle">{raceDateLabel(race.race_date)}</Text>
-                  <Text className="text-xs text-un1t-subtle mt-1">{teams} team{teams === 1 ? '' : 's'} · {completed} finished</Text>
+                  <Text className="text-[13px] text-un1t-subtle">{raceDateLabel(race.race_date)}</Text>
+                  <Text className="text-[13px] text-un1t-subtle mt-1">{teams} team{teams === 1 ? '' : 's'} · {completed} finished</Text>
                 </Pressable>
               )
             })

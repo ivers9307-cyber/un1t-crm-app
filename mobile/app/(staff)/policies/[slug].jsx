@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams, useFocusEffect, Stack, useRouter } from 'expo-router'
 import { listPolicies, startPolicyView, endPolicyView } from '../../../lib/policies-api'
 import { dateOnlyLabel } from '../../../lib/studio-zone'
+import { colors } from '../../../lib/colors'
 
 // TZ.14 — effective_date is a Postgres `date`, not an instant: formatted in
 // UTC (dateOnlyLabel), never a studio zone, which would show the previous day
@@ -189,21 +190,21 @@ export default function PolicyViewer() {
     return (
       <View className="flex-1 bg-un1t-bg p-6">
         <Stack.Screen options={{ title: 'Policy' }} />
-        <View className="bg-red-500/10 border border-red-500/30 rounded-2xl p-4">
-          <Text className="text-sm font-semibold text-red-700">Couldn't load this policy</Text>
-          <Text className="text-xs text-red-700 mt-1">{error}</Text>
+        <View className="bg-tone-rose border border-tone-rose rounded-2xl p-4">
+          <Text className="text-sm font-semibold text-tone-rose-ink">Couldn't load this policy</Text>
+          <Text className="text-[13px] text-tone-rose-ink mt-1">{error}</Text>
           <View className="flex-row gap-2 mt-3">
             <Pressable
               onPress={load}
-              className="bg-red-600 active:opacity-80 px-3 py-2 rounded-md"
+              className="bg-un1t-danger active:opacity-80 px-3 py-2 rounded-md"
             >
-              <Text className="text-xs font-semibold text-white">Try again</Text>
+              <Text className="text-[13px] font-semibold text-white">Try again</Text>
             </Pressable>
             <Pressable
               onPress={() => router.back()}
               className="bg-un1t-border active:opacity-80 px-3 py-2 rounded-md"
             >
-              <Text className="text-xs font-semibold text-un1t-text">Go back</Text>
+              <Text className="text-[13px] font-semibold text-un1t-text">Go back</Text>
             </Pressable>
           </View>
         </View>
@@ -226,7 +227,7 @@ export default function PolicyViewer() {
         <View className="mb-4">
           <Text className="text-2xl font-bold text-un1t-text">{policy.title}</Text>
           {ver && (
-            <Text className="text-xs text-un1t-subtle mt-1">
+            <Text className="text-[13px] text-un1t-subtle mt-1">
               v{ver.version_number} · effective {fmtDate(ver.effective_date)}
             </Text>
           )}
@@ -234,21 +235,21 @@ export default function PolicyViewer() {
             <Text className="text-sm text-un1t-subtle mt-2">{policy.description}</Text>
           )}
           {ver?.change_summary && ver.version_number > 1 && (
-            <View className="bg-blue-500/10 border border-blue-500/30 rounded-xl p-3 mt-3 flex-row gap-2">
-              <Ionicons name="sparkles-outline" size={14} color="#1D4ED8" />
+            <View className="bg-un1t-selected border border-un1t-selected rounded-xl p-3 mt-3 flex-row gap-2">
+              <Ionicons name="sparkles-outline" size={14} color={colors.accent} />
               <View className="flex-1">
-                <Text className="text-xs font-semibold text-blue-700">
+                <Text className="text-[13px] font-semibold text-un1t-accent-hover">
                   What changed in v{ver.version_number}
                 </Text>
-                <Text className="text-xs text-blue-700 mt-0.5">{ver.change_summary}</Text>
+                <Text className="text-[13px] text-un1t-accent-hover mt-0.5">{ver.change_summary}</Text>
               </View>
             </View>
           )}
         </View>
 
         {!ver && (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-4">
-            <Text className="text-sm text-red-700">
+          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-4">
+            <Text className="text-sm text-tone-rose-ink">
               This policy has no published version yet.
             </Text>
           </View>
@@ -273,7 +274,7 @@ export default function PolicyViewer() {
                     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
                     fontSize: 15,
                     lineHeight: 22,
-                    color: '#111827',
+                    color: colors.text,
                   }}
                 >
                   {s.content}

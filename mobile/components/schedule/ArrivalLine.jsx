@@ -9,12 +9,13 @@ import { View } from 'react-native'
 import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { arrivalLine } from '../../lib/shift-arrival'
+import { colors } from '../../lib/colors'
 
 const TONE = {
-  arrived: { icon: 'checkmark-circle-outline', color: '#15803D', text: 'text-green-700' },
-  on_site: { icon: 'checkmark-circle-outline', color: '#15803D', text: 'text-green-700' },
-  not_yet: { icon: 'time-outline', color: '#64748B', text: 'text-un1t-subtle' },
-  not_recorded: { icon: 'remove-circle-outline', color: '#64748B', text: 'text-un1t-subtle' },
+  arrived: { icon: 'checkmark-circle-outline', color: colors.accent, text: 'text-tone-mint-ink' },
+  on_site: { icon: 'checkmark-circle-outline', color: colors.accent, text: 'text-tone-mint-ink' },
+  not_yet: { icon: 'time-outline', color: colors.subtle, text: 'text-un1t-subtle' },
+  not_recorded: { icon: 'remove-circle-outline', color: colors.subtle, text: 'text-un1t-subtle' },
 }
 
 export default function ArrivalLine({ shift, nowMs, stale = false, compact = false }) {
@@ -25,7 +26,7 @@ export default function ArrivalLine({ shift, nowMs, stale = false, compact = fal
     <View className="flex-row items-center mt-1" accessible accessibilityLabel={line.text}>
       <Ionicons name={tone.icon} size={compact ? 11 : 13} color={tone.color} />
       <Text
-        className={compact ? `text-[10px] ml-1 flex-1 ${tone.text}` : `text-xs ml-1 flex-1 ${tone.text}`}
+        className={compact ? `text-[13px] ml-1 flex-1 ${tone.text}` : `text-[13px] ml-1 flex-1 ${tone.text}`}
         numberOfLines={compact ? 2 : 1}
       >
         {line.text}
