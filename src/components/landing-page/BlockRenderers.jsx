@@ -35,6 +35,7 @@ import { parseEmbed } from '@/lib/landing-page-embed'
 import { E } from './EditableField'
 import OfferPanel from './OfferPanel'
 import { offerOf } from '@/lib/landing-page-blocks'
+import { landingImageProps, landingImageUrl } from '@/lib/landing-image'
 
 // Shared section header: hairline + uppercase tracked label. The label
 // is presentational chrome (not operator data) so it stays consistent
@@ -181,7 +182,7 @@ function HeroBackdrop({ block, wordmark = '', scrim = HERO_SCRIM }) {
         <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
           <div
             className="absolute inset-0 bg-cover bg-center lp-kenburns"
-            style={{ backgroundImage: `url(${block.image_url})` }}
+            style={{ backgroundImage: `url("${landingImageUrl(block.image_url, 1920)}")` }}
           />
         </div>
         {scrims}
@@ -685,7 +686,7 @@ export function GalleryBlock({ block, onEdit, locationId, pageId }) {
               ) : (
 
                 <img
-                  src={g.url}
+                  {...landingImageProps(g.url, { sizes: '(min-width: 768px) 25vw, 50vw', minWidth: 256, maxWidth: 1080 })}
                   alt={g.alt || ''}
                   className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
                   loading="lazy"
@@ -939,7 +940,7 @@ function ReviewCard({ review }) {
       <figcaption className="mt-5 flex items-center gap-2.5 text-xs text-black/55">
         {review.author_photo_url ? (
 
-          <img src={review.author_photo_url} alt="" className="w-7 h-7 rounded-full object-cover" loading="lazy" decoding="async" />
+          <img src={landingImageUrl(review.author_photo_url, 96)} alt="" className="w-7 h-7 rounded-full object-cover" loading="lazy" decoding="async" />
         ) : null}
         <span className="text-black font-medium">{review.author_name || 'Google user'}</span>
         <span className="ml-auto inline-flex items-center gap-1 text-black/60">
@@ -973,7 +974,7 @@ function Pillar({ number, title, body, photoUrl, onEdit, locationId, pageId, ite
           ) : (
 
             <img
-              src={photoUrl}
+              {...landingImageProps(photoUrl, { sizes: '(min-width: 1280px) 380px, (min-width: 768px) 33vw, 72px', minWidth: 128, maxWidth: 828 })}
               alt=""
               className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.05]"
               loading="lazy"
