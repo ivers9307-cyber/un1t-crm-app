@@ -59,16 +59,18 @@ import {
 import {
   formatAttachmentSize, conversationAttachmentSkippedLabel, conversationAttachmentIcon,
 } from '../../../lib/mail-conversations'
+import Notice from '../../../components/ui/Notice'
+import Tag from '../../../components/ui/Tag'
 import { colors } from '../../../lib/colors'
 
 // Same cadence as the compose sheet's autocomplete.
 const SUGGEST_DEBOUNCE_MS = 250
 
-/** MEMBER/LEAD tag — the compose sheet's recipe, verbatim (chip rule per CLAUDE.md). */
+/** The Member/Lead tag, as on the compose sheet. */
 function tagChip(contact) {
   return contactTag(contact) === 'member'
-    ? { label: 'MEMBER', cls: 'bg-tone-mint', text: 'text-tone-mint-ink' }
-    : { label: 'LEAD', cls: 'bg-un1t-selected', text: 'text-un1t-accent-hover' }
+    ? { label: 'Member', tone: 'mint' }
+    : { label: 'Lead', tone: 'plum' }
 }
 
 export default function ForwardMessage() {
@@ -294,65 +296,79 @@ export default function ForwardMessage() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       className="flex-1 bg-un1t-bg"
     >
-      {/* Compose-sheet chrome (§05) — the native header is off. */}
-      <Stack.Screen options={{ headerShown: false, presentation: 'modal' }} />
-
-      {/* ── Header: Cancel · Forward · Send ─────────────────────────── */}
-      <View
-        className="flex-row items-center justify-between px-4 pb-3 border-b border-un1t-border bg-un1t-surface"
-        style={{ paddingTop: Math.max(insets.top, 12) }}
-      >
-        <Pressable onPress={requestClose} disabled={sending} hitSlop={8}>
-          <Text className="text-sm font-semibold text-un1t-subtle">Cancel</Text>
-        </Pressable>
-        <Text className="text-[15px] font-extrabold text-un1t-text">Forward</Text>
-        <Pressable
-          onPress={send}
-          disabled={!canSend || !!blocked || loading}
-          accessibilityLabel="Send forward"
-          className={`w-[34px] h-[34px] rounded-xl items-center justify-center ${
-            canSend && !blocked && !loading ? 'bg-un1t-accent' : 'bg-un1t-control'
-          }`}
-        >
-          {sending ? (
-            <ActivityIndicator color={canSend && !blocked && !loading ? colors.bg : colors.disabledText} size="small" />
-          ) : (
-            <Ionicons name="send" size={14} color={canSend && !blocked && !loading ? colors.bg : colors.disabledText} />
-          )}
-        </Pressable>
-      </View>
+      {/* The sheet's header (§05), as on the compose sheet: Cancel, the title, Send. */}
+      <Stack.Screen
+        options={{
+          title: 'Forward',
+          presentation: 'modal',
+          // Off while the "sent" message shows: that already goes back by
+          // itself, and a tap here too would go back twice.
+          headerLeft: () => (
+            <Pressable
+              onPress={requestClose}
+              disabled={sending || (sent && !error)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: sending || (sent && !error) }}
+              className="min-h-[44px] justify-center"
+            >
+              <Text className="text-base font-medium text-un1t-accent">Cancel</Text>
+            </Pressable>
+          ),
+          headerRight: () => (
+            <Pressable
+              onPress={send}
+              disabled={!canSend || !!blocked || loading}
+              accessibilityRole="button"
+              accessibilityLabel="Send forward"
+              accessibilityState={{ disabled: !canSend || !!blocked || loading, busy: sending }}
+              className={`w-[44px] h-[44px] rounded-full items-center justify-center ${
+                canSend && !blocked && !loading ? 'bg-un1t-accent active:bg-un1t-accent-hover' : 'bg-un1t-control'
+              }`}
+            >
+              {sending ? (
+                <ActivityIndicator color={colors.disabledText} size="small" />
+              ) : (
+                <Ionicons name="send" size={18} color={canSend && !blocked && !loading ? colors.bg : colors.disabledText} />
+              )}
+            </Pressable>
+          ),
+        }}
+      />
 
       {loading && !blocked ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator />
+          <ActivityIndicator color={colors.accent} />
         </View>
       ) : blocked ? (
         <View className="flex-1 items-center justify-center px-8">
           <Ionicons name="mail-outline" size={32} color={colors.subtle} />
-          <Text className="text-sm text-un1t-subtle mt-2 text-center">{blocked}</Text>
+          <Text className="text-[15px] text-un1t-subtle mt-2 text-center">{blocked}</Text>
         </View>
       ) : (
         <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
           {/* ── To: pills + free typing (compose's machinery) ─────────── */}
           <Pressable
             onPress={() => toInputRef.current?.focus()}
-            className="flex-row items-start px-4 py-2.5 border-b border-un1t-border bg-un1t-surface"
+            className="min-h-[52px] flex-row items-start px-4 py-1 border-b border-un1t-border"
           >
-            <Text className="text-[13px] text-un1t-muted font-semibold w-14 mt-1.5">To</Text>
+            <Text className="text-[15px] text-un1t-subtle min-w-[64px] mt-3">To</Text>
             <View className="flex-1 flex-row flex-wrap items-center">
               {pills.map(p => (
                 <Pressable
                   key={p.address}
                   onPress={() => setPills(prev => removePill(prev, p.address))}
                   accessibilityLabel={`Remove ${p.address}`}
-                  className="flex-row items-center bg-un1t-bg border border-un1t-border rounded-full pl-1 pr-2 py-0.5 mr-1.5 my-0.5"
+                  hitSlop={{ top: 4, bottom: 4 }}
+                  accessibilityRole="button"
+                  className="max-w-full min-h-[36px] flex-row items-center bg-un1t-control rounded-full pl-1 pr-3 py-1 mr-1.5 my-1 active:bg-un1t-control-hover"
                 >
-                  <View className="w-7 h-7 rounded-full bg-un1t-accent items-center justify-center mr-1.5">
-                    <Text allowFontScaling={false} className="text-[13px] font-extrabold text-white">
+                  <View className="w-7 h-7 rounded-full bg-tone-mint items-center justify-center mr-1.5">
+                    <Text allowFontScaling={false} className="text-[13px] font-semibold text-tone-mint-ink">
                       {pillInitials(p.name, p.address)}
                     </Text>
                   </View>
-                  <Text className="text-[13px] font-bold text-un1t-text" numberOfLines={1}>
+                  <Text className="text-[15px] font-medium text-un1t-text" style={{ flexShrink: 1 }} numberOfLines={1}>
                     {p.name || p.address}
                   </Text>
                 </Pressable>
@@ -369,38 +385,38 @@ export default function ForwardMessage() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="email-address"
-                className="flex-1 min-w-[120px] text-[13px] text-un1t-text py-1"
+                accessibilityLabel="To"
+                className="flex-1 min-w-[120px] min-h-[44px] text-base text-un1t-text py-1"
               />
             </View>
           </Pressable>
           {inputError ? (
-            <Text className="px-4 py-1.5 text-[13px] text-tone-rose-ink bg-tone-rose">{inputError}</Text>
+            <Text className="px-4 py-2 text-[15px] text-tone-rose-ink bg-tone-rose">{inputError}</Text>
           ) : null}
 
           {visibleSuggestions.length > 0 ? (
-            <View className="border-b border-un1t-border bg-un1t-bg px-4 py-1">
+            <View className="border-b border-un1t-border px-4 py-1">
               {visibleSuggestions.map(c => {
                 const tag = tagChip(c)
                 return (
                   <Pressable
                     key={c.id}
                     onPress={() => pickSuggestion(c)}
-                    className="flex-row items-center py-2"
+                    accessibilityRole="button"
+                    className="min-h-[56px] flex-row items-center py-2 active:bg-un1t-surface"
                   >
-                    <View className="w-7 h-7 rounded-full bg-un1t-accent items-center justify-center mr-2.5">
-                      <Text allowFontScaling={false} className="text-[13px] font-extrabold text-white">
+                    <View className="w-9 h-9 rounded-full bg-tone-mint items-center justify-center mr-3">
+                      <Text allowFontScaling={false} className="text-[13px] font-semibold text-tone-mint-ink">
                         {pillInitials(c.name, c.email)}
                       </Text>
                     </View>
                     <View className="flex-1">
-                      <Text className="text-[13px] font-bold text-un1t-text" numberOfLines={1}>
+                      <Text className="text-base font-medium text-un1t-text" numberOfLines={1}>
                         {contactDisplayName(c)}
                       </Text>
-                      <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{c.email}</Text>
+                      <Text className="text-[15px] text-un1t-subtle" numberOfLines={1}>{c.email}</Text>
                     </View>
-                    <View className={`px-1.5 py-0.5 rounded ${tag.cls}`}>
-                      <Text className={`text-[13px] font-extrabold ${tag.text}`}>{tag.label}</Text>
-                    </View>
+                    <Tag tone={tag.tone} className="ml-2 self-center">{tag.label}</Tag>
                   </Pressable>
                 )
               })}
@@ -412,39 +428,40 @@ export default function ForwardMessage() {
             value={note}
             onChangeText={setNote}
             multiline
-            placeholder="Add a note (optional) — it goes above the forwarded message…"
+            placeholder="Add a note (optional). It goes above the message."
             placeholderTextColor={colors.subtle}
             maxLength={10000}
             textAlignVertical="top"
-            className="px-4 py-3 text-[14px] text-un1t-text min-h-[88px] bg-un1t-surface border-b border-un1t-border"
+            accessibilityLabel="Note"
+            className="px-4 py-3 text-base text-un1t-text min-h-[88px] border-b border-un1t-border"
           />
 
           {/* ── WHAT they will be able to read — shown as plain text,
               because plain text is exactly what goes out. ──────────────── */}
           <View className="px-4 pt-3 pb-1">
-            <Text className="text-[13px] font-extrabold text-un1t-muted mb-1">
+            <Text className="text-lg font-semibold text-un1t-text mb-2" accessibilityRole="header">
               Forwarded message
             </Text>
-            <View className="rounded-xl border border-un1t-border bg-un1t-surface px-3 py-2.5">
+            <View className="rounded-2xl bg-un1t-surface p-4">
               <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>
                 From {meta.from}{meta.when ? ` · ${meta.when}` : ''}
               </Text>
-              <Text className="text-[13px] font-bold text-un1t-text mt-0.5" numberOfLines={1}>
+              <Text className="text-base font-semibold text-un1t-text mt-0.5" numberOfLines={1}>
                 {meta.subject}
               </Text>
-              <Text className="text-[13px] text-un1t-text mt-1.5">
+              <Text className="text-[15px] text-un1t-text mt-1.5">
                 {meta.excerpt}{meta.excerptTruncated ? '…' : ''}
               </Text>
               {meta.excerptTruncated ? (
-                <Text className="text-[13px] text-un1t-muted mt-1">
-                  Shortened here — the recipient gets the full message.
+                <Text className="text-[13px] text-un1t-subtle mt-1">
+                  Shortened here. The recipient gets the full message.
                 </Text>
               ) : null}
             </View>
             {message?.html_body || message?.html_document ? (
-              <Text className="text-[13px] text-un1t-muted mt-1.5">
-                This message was formatted. It is forwarded as plain text — the layout and any
-                images are not included.
+              <Text className="text-[13px] text-un1t-subtle mt-1.5">
+                This message was formatted. It is forwarded as plain text, without the layout or
+                any images.
               </Text>
             ) : null}
           </View>
@@ -453,19 +470,17 @@ export default function ForwardMessage() {
               files"'s clothes. Loud, amber, and it says what to do; the
               text-only forward stays possible on purpose. */}
           {attachmentsUnavailable && (
-            <View className="mx-4 mt-2 rounded-lg border border-tone-apricot bg-tone-apricot px-3 py-2">
-              <Text className="text-[13px] text-tone-apricot-ink">
-                Couldn’t check this message’s files — any attachments it carried can’t be
-                forwarded right now. The text still can; try again later for the files.
-              </Text>
-            </View>
+            <Notice tone="apricot" className="mx-4 mt-3">
+              Couldn’t check this message’s files. Any attachments it carried can’t be forwarded
+              right now. The text still can. Try again later for the files.
+            </Notice>
           )}
 
           {/* ── WHICH files go — checkboxes + running total; skipped ones
               listed disabled with the reason, never hidden. ────────────── */}
           {(files.length > 0 || skipped.length > 0) && (
-            <View className="px-4 pt-2 pb-1">
-              <Text className="text-[13px] font-extrabold text-un1t-muted mb-1">
+            <View className="px-4 pt-4 pb-1">
+              <Text className="text-lg font-semibold text-un1t-text mb-2" accessibilityRole="header">
                 Files
               </Text>
               {files.map(file => {
@@ -476,21 +491,22 @@ export default function ForwardMessage() {
                     onPress={() => setSelected(prev => toggleForwardSelection(prev, file.id))}
                     disabled={sending}
                     accessibilityLabel={`${ticked ? 'Untick' : 'Tick'} ${file.filename}`}
-                    className="flex-row items-center rounded-lg border border-un1t-border bg-un1t-surface px-2.5 py-2 mt-1"
+                    accessibilityRole="button"
+                    className="min-h-[48px] flex-row items-center border-b border-un1t-border py-2 active:bg-un1t-surface"
                   >
                     <Ionicons
                       name={ticked ? 'checkbox' : 'square-outline'}
-                      size={17}
-                      color={ticked ? colors.text : colors.subtle}
-                      style={{ marginRight: 7 }}
+                      size={24}
+                      color={ticked ? colors.accent : colors.subtle}
+                      style={{ marginRight: 10 }}
                     />
                     <Ionicons
                       name={conversationAttachmentIcon(file.mime_type, file.filename)}
-                      size={13}
+                      size={18}
                       color={colors.subtle}
-                      style={{ marginRight: 5 }}
+                      style={{ marginRight: 6 }}
                     />
-                    <Text className="text-[13px] text-un1t-text flex-1" numberOfLines={1}>
+                    <Text className="text-[15px] text-un1t-text flex-1" numberOfLines={1}>
                       {file.filename}
                     </Text>
                     <Text className="text-[13px] text-un1t-subtle ml-2">
@@ -502,20 +518,20 @@ export default function ForwardMessage() {
               {skipped.map(file => (
                 <View
                   key={file.id}
-                  className="flex-row items-center rounded-lg border border-dashed border-tone-apricot-ink px-2.5 py-2 mt-1"
+                  className="min-h-[48px] flex-row items-center rounded-[10px] border border-dashed border-tone-apricot-ink px-3 py-2 mt-2"
                 >
-                  <Ionicons name="alert-circle-outline" size={14} color={colors.tone.apricot.ink} style={{ marginRight: 6 }} />
+                  <Ionicons name="alert-circle-outline" size={18} color={colors.tone.apricot.ink} style={{ marginRight: 8 }} />
                   <View className="flex-1">
-                    <Text className="text-[13px] text-un1t-text" numberOfLines={1}>{file.filename}</Text>
+                    <Text className="text-[15px] text-un1t-text" numberOfLines={1}>{file.filename}</Text>
                     <Text className="text-[13px] text-tone-apricot-ink">
-                      {conversationAttachmentSkippedLabel(file.skipped_reason)} — can’t be forwarded
+                      {conversationAttachmentSkippedLabel(file.skipped_reason)}. Can’t be forwarded.
                     </Text>
                   </View>
                 </View>
               ))}
               {files.length > 0 ? (
-                <Text className={`text-[13px] mt-1.5 ${budget.over ? 'text-tone-rose-ink' : 'text-un1t-muted'}`}>
-                  {formatAttachmentSize(budget.used)} of {formatAttachmentSize(budget.limit)} — the most
+                <Text className={`text-[13px] mt-1.5 ${budget.over ? 'text-tone-rose-ink' : 'text-un1t-subtle'}`}>
+                  {formatAttachmentSize(budget.used)} of {formatAttachmentSize(budget.limit)}, the most
                   one email can carry.
                 </Text>
               ) : null}
@@ -524,7 +540,7 @@ export default function ForwardMessage() {
 
           {/* Said once, plainly, at the point of decision (the web modal's
               sentence): this leaves the conversation the member started. */}
-          <Text className="px-4 pt-2 pb-6 text-[13px] text-un1t-muted">
+          <Text className="px-4 pt-3 pb-6 text-[13px] text-un1t-subtle">
             This sends the message to someone outside the conversation, from the studio’s own
             address. It is recorded on the conversation under your name.
           </Text>
@@ -533,15 +549,15 @@ export default function ForwardMessage() {
 
       {/* ── Inline refusal — everything typed stays exactly as it was ── */}
       {error ? (
-        <View className="mx-3 mb-2 rounded-xl bg-tone-rose px-3.5 py-2.5 flex-row items-start">
-          <Ionicons name="alert-circle-outline" size={14} color={colors.danger} style={{ marginRight: 6, marginTop: 1 }} />
-          <Text className="text-[13px] text-tone-rose-ink flex-1">{error}</Text>
+        <View className="mx-4 my-2 rounded-2xl bg-tone-rose p-4 flex-row items-start">
+          <Ionicons name="alert-circle-outline" size={20} color={colors.tone.rose.ink} style={{ marginRight: 8 }} />
+          <Text className="text-[15px] text-tone-rose-ink flex-1" accessibilityRole="alert">{error}</Text>
         </View>
       ) : null}
       {/* Why Send is grey, in words, once something has been touched. */}
       {!blocked && !loading && !state.canSend && (pills.length || pending.trim() || note.trim()) ? (
         <Text
-          className="mx-3 text-[13px] text-un1t-subtle"
+          className="mx-4 mt-2 text-[13px] text-un1t-subtle"
           style={{ marginBottom: Math.max(insets.bottom, 10) }}
         >
           {state.reason}
@@ -551,9 +567,9 @@ export default function ForwardMessage() {
       {/* ── Sent toast — confirms, then the sheet dismisses itself ───── */}
       {sent ? (
         <View className="absolute left-0 right-0 top-0 bottom-0 items-center justify-center bg-black/20">
-          <View className="flex-row items-center bg-un1t-accent rounded-2xl px-5 py-3">
-            <Ionicons name="checkmark-circle" size={18} color={colors.bg} style={{ marginRight: 7 }} />
-            <Text className="text-sm font-bold text-white">Forwarded</Text>
+          <View className="flex-row items-center bg-un1t-menu rounded-2xl px-5 py-4">
+            <Ionicons name="checkmark-circle" size={22} color={colors.bg} style={{ marginRight: 8 }} />
+            <Text className="text-base font-semibold text-white">Forwarded</Text>
           </View>
         </View>
       ) : null}

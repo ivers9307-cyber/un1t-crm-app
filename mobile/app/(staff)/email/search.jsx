@@ -34,12 +34,13 @@ import {
 } from 'react-native'
 import { Text, TextInput } from '../../../components/ui/Text'
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router'
-import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
 import { listMail } from '../../../lib/email-api'
 import MailRow from '../../../components/MailRow'
+import Notice from '../../../components/ui/Notice'
+import { useTopInset } from '../../../components/TopInset'
 import {
   initialSearchState, createMailSearchController,
   searchScopeLine, noMatchesCopy, SEARCH_ERROR_COPY,
@@ -51,6 +52,7 @@ import { colors } from '../../../lib/colors'
 export default function MailSearch() {
   const { profile, activeLocation } = useAuth()
   const router = useRouter()
+  const top = useTopInset()
   const params = useLocalSearchParams()
   // The raw text is the input's own; the controller trims/debounces its copy.
   const [text, setText] = useState('')
@@ -116,15 +118,15 @@ export default function MailSearch() {
   const empty = showEmpty ? noMatchesCopy(state.query) : null
 
   return (
-    <SafeAreaView className="flex-1 bg-un1t-bg" edges={['top']}>
+    <View className="flex-1 bg-un1t-bg" style={{ paddingTop: top }}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* The query bar — active field + Cancel, over a hairline. */}
-      <View className="flex-row items-center px-4 pb-2.5 pt-1 border-b border-un1t-border bg-un1t-surface">
-        <View className="flex-1 h-9 flex-row items-center rounded-lg border-[1.5px] border-un1t-accent bg-un1t-surface px-2.5">
-          <Ionicons name="search" size={14} color={colors.text} style={{ marginRight: 6 }} />
+      <View className="flex-row items-center px-4 pb-2 pt-1 border-b border-un1t-border">
+        <View className="flex-1 min-h-[46px] flex-row items-center rounded-[10px] bg-un1t-control px-3">
+          <Ionicons name="search" size={18} color={colors.subtle} style={{ marginRight: 8 }} />
           <TextInput
-            className="flex-1 text-[15px] font-semibold text-un1t-text py-0"
+            className="flex-1 min-h-[44px] text-base text-un1t-text py-0"
             value={text}
             onChangeText={onChangeText}
             onSubmitEditing={onSubmit}
@@ -138,15 +140,15 @@ export default function MailSearch() {
             accessibilityLabel="Search mail"
           />
         </View>
-        <Pressable onPress={() => router.back()} hitSlop={8} className="ml-3 active:opacity-60">
-          <Text className="text-[13px] font-bold text-un1t-subtle">Cancel</Text>
+        <Pressable onPress={() => router.back()} hitSlop={8} accessibilityRole="button" className="ml-3 min-h-[44px] justify-center active:opacity-60">
+          <Text className="text-base font-medium text-un1t-accent">Cancel</Text>
         </Pressable>
       </View>
 
       {!canEmail ? (
         <View className="flex-1 items-center justify-center px-8">
           <Ionicons name="mail-outline" size={32} color={colors.subtle} />
-          <Text className="text-sm text-un1t-subtle mt-2 text-center">
+          <Text className="text-[15px] text-un1t-subtle mt-2 text-center">
             Mail isn’t enabled for you at this location.
           </Text>
         </View>
@@ -155,10 +157,7 @@ export default function MailSearch() {
           {/* The scope, stated — "4 conversations · all views", and the
               truncation admission when the scan was partial. */}
           {scopeLine ? (
-            <Text
-              className="px-4 pt-2.5 pb-1 text-[13px] font-bold text-un1t-subtle "
-              style={{ letterSpacing: 1 }}
-            >
+            <Text className="px-4 py-2 text-[13px] text-un1t-subtle">
               {scopeLine}
             </Text>
           ) : null}
@@ -166,39 +165,35 @@ export default function MailSearch() {
           {/* A failure is a failure — never an empty state. Results already
               on screen stay listed underneath the banner. */}
           {state.phase === 'error' ? (
-            <View className="mx-4 mt-3 rounded-xl bg-tone-rose border border-tone-rose p-3">
-              <Text className="text-sm font-semibold text-tone-rose-ink">{SEARCH_ERROR_COPY.title}</Text>
-              <Text className="text-[13px] text-tone-rose-ink mt-0.5">{SEARCH_ERROR_COPY.body}</Text>
-              <Pressable
-                onPress={() => controllerRef.current?.retry()}
-                hitSlop={6}
-                className="mt-2 self-start active:opacity-60"
-              >
-                <Text className="text-[13px] font-bold text-tone-rose-ink underline">
-                  {SEARCH_ERROR_COPY.retry}
-                </Text>
-              </Pressable>
-            </View>
+            <Notice
+              tone="rose"
+              className="mx-4 my-3"
+              title={SEARCH_ERROR_COPY.title}
+              onAction={() => controllerRef.current?.retry()}
+              actionLabel={SEARCH_ERROR_COPY.retry}
+            >
+              {SEARCH_ERROR_COPY.body}
+            </Notice>
           ) : null}
 
           {state.phase === 'idle' ? (
             <View className="items-center px-10 pt-16">
-              <Ionicons name="search-outline" size={28} color={colors.subtle} />
-              <Text className="text-sm text-un1t-subtle mt-2 text-center">
-                Names, subjects, anything said — across every view, archived included.
+              <Ionicons name="search-outline" size={32} color={colors.subtle} />
+              <Text className="text-[15px] text-un1t-subtle mt-2 text-center">
+                Search names, subjects or any words. Archived mail is included.
               </Text>
             </View>
           ) : state.phase === 'searching' && state.rows.length === 0 ? (
             <View className="items-center pt-16">
-              <ActivityIndicator />
+              <ActivityIndicator color={colors.accent} />
             </View>
           ) : showEmpty ? (
             <View className="items-center px-10 pt-16">
-              <Ionicons name="mail-open-outline" size={28} color={colors.subtle} />
+              <Ionicons name="mail-open-outline" size={32} color={colors.subtle} />
               <Text className="text-base font-semibold text-un1t-text mt-2 text-center">
                 {empty.title}
               </Text>
-              <Text className="text-sm text-un1t-subtle mt-1 text-center">
+              <Text className="text-[15px] text-un1t-subtle mt-1 text-center">
                 {empty.body}
               </Text>
             </View>
@@ -219,16 +214,12 @@ export default function MailSearch() {
               renderSectionHeader={({ section }) => {
                 const header = searchSectionHeader(section)
                 return (
-                  <View className="bg-un1t-surface border-b border-un1t-border px-4 py-1.5 flex-row items-center justify-between">
-                    <Text
-                      className="text-[13px] font-extrabold text-un1t-subtle "
-                      style={{ letterSpacing: 1 }}
-                      numberOfLines={1}
-                    >
+                  <View className="bg-un1t-surface border-b border-un1t-border px-4 py-2 flex-row items-center justify-between gap-3">
+                    <Text className="flex-1 text-[15px] font-semibold text-un1t-text" numberOfLines={1} accessibilityRole="header">
                       {header.title}
                     </Text>
                     {header.detail ? (
-                      <Text className="text-[13px] font-extrabold text-un1t-subtle">{header.detail}</Text>
+                      <Text className="text-[13px] text-un1t-subtle">{header.detail}</Text>
                     ) : null}
                   </View>
                 )
@@ -237,14 +228,15 @@ export default function MailSearch() {
                 if (!section.failed) return null
                 const copy = sectionUnavailableCopy(section.name)
                 return (
-                  <View className="px-4 py-3 border-b border-un1t-border bg-tone-rose flex-row items-center">
-                    <Text className="text-[13px] text-tone-rose-ink flex-1">{copy.text}</Text>
+                  <View className="px-4 py-2 border-b border-un1t-border bg-tone-rose flex-row items-center">
+                    <Text className="text-[15px] text-tone-rose-ink flex-1">{copy.text}</Text>
                     <Pressable
                       onPress={() => controllerRef.current?.retry()}
                       hitSlop={8}
                       accessibilityRole="button"
+                      className="min-h-[44px] justify-center ml-3"
                     >
-                      <Text className="text-[13px] font-extrabold text-tone-rose-ink underline ml-3">{copy.retry}</Text>
+                      <Text className="text-[15px] font-semibold text-tone-rose-ink underline">{copy.retry}</Text>
                     </Pressable>
                   </View>
                 )
@@ -279,6 +271,6 @@ export default function MailSearch() {
           )}
         </>
       )}
-    </SafeAreaView>
+    </View>
   )
 }

@@ -67,6 +67,7 @@ import {
 } from '../../../lib/mail-compose'
 import { ALL_SCOPE, parseLocationsParam } from '../../../lib/mail-digest'
 import { formatAttachmentSize } from '../../../lib/mail-conversations'
+import Tag from '../../../components/ui/Tag'
 import { colors } from '../../../lib/colors'
 
 // How long a keystroke rests before the directory is asked. Matches the feel
@@ -74,12 +75,11 @@ import { colors } from '../../../lib/colors'
 // field autocompletes, it does not search mail.
 const SUGGEST_DEBOUNCE_MS = 250
 
-/** The MEMBER/LEAD tag on a suggestion row — chip recipe per CLAUDE.md
- * (bg-<c>-500/10 + text-<c>-700, split for RN's non-inheriting Text). */
+/** The Member/Lead tag on a suggestion row. */
 function tagChip(contact) {
   return contactTag(contact) === 'member'
-    ? { label: 'MEMBER', cls: 'bg-tone-mint', text: 'text-tone-mint-ink' }
-    : { label: 'LEAD', cls: 'bg-un1t-selected', text: 'text-un1t-accent-hover' }
+    ? { label: 'Member', tone: 'mint' }
+    : { label: 'Lead', tone: 'plum' }
 }
 
 export default function ComposeEmail() {
@@ -301,12 +301,12 @@ export default function ComposeEmail() {
       // body carries. This screen never reshapes it (see readyAttachmentRefs).
       const up = await uploadSignedAttachment(signed, entry.uri)
       if (!up.success) {
-        patchFile(entry.key, { status: 'failed', error: up.error || 'Upload failed — check your connection.' })
+        patchFile(entry.key, { status: 'failed', error: up.error || 'Upload failed. Check your connection.' })
         return
       }
       patchFile(entry.key, { status: 'ready', ref: up.draft, error: null })
     } catch {
-      patchFile(entry.key, { status: 'failed', error: 'Upload failed — check your connection.' })
+      patchFile(entry.key, { status: 'failed', error: 'Upload failed. Check your connection.' })
     }
   }, [locationId, mailboxes, patchFile])
 
@@ -450,8 +450,9 @@ export default function ComposeEmail() {
   if (!canEmail) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center px-8">
+        <Stack.Screen options={{ title: 'New message' }} />
         <Ionicons name="mail-outline" size={32} color={colors.subtle} />
-        <Text className="text-sm text-un1t-subtle mt-2 text-center">
+        <Text className="text-[15px] text-un1t-subtle mt-2 text-center">
           Mail isn’t enabled for you at this location.
         </Text>
       </View>
@@ -463,64 +464,77 @@ export default function ComposeEmail() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       className="flex-1 bg-un1t-bg"
     >
-      {/* Custom sheet chrome (mockup §05) — the native header is off. */}
-      <Stack.Screen options={{ headerShown: false, presentation: 'modal' }} />
-
-      {/* ── Header: Cancel · New message · Send ─────────────────────── */}
-      <View
-        className="flex-row items-center justify-between px-4 pb-3 border-b border-un1t-border bg-un1t-surface"
-        style={{ paddingTop: Math.max(insets.top, 12) }}
-      >
-        <Pressable onPress={requestClose} disabled={sending} hitSlop={8}>
-          <Text className="text-sm font-semibold text-un1t-subtle">Cancel</Text>
-        </Pressable>
-        <Text className="text-[15px] font-extrabold text-un1t-text">New message</Text>
-        {/* One ink square — disabled-grey until there is something to send. */}
-        <Pressable
-          onPress={send}
-          disabled={!canSend}
-          accessibilityLabel="Send"
-          className={`w-[34px] h-[34px] rounded-xl items-center justify-center ${
-            canSend ? 'bg-un1t-accent' : 'bg-un1t-control'
-          }`}
-        >
-          {sending ? (
-            <ActivityIndicator color={canSend ? colors.bg : colors.disabledText} size="small" />
-          ) : (
-            <Ionicons name="send" size={14} color={canSend ? colors.bg : colors.disabledText} />
-          )}
-        </Pressable>
-      </View>
+      {/* The sheet's header (mockup §05): Cancel, the title, Send. */}
+      <Stack.Screen
+        options={{
+          title: 'New message',
+          presentation: 'modal',
+          // Off while the "sent" message shows: that already goes back by
+          // itself, and a tap here too would go back twice.
+          headerLeft: () => (
+            <Pressable
+              onPress={requestClose}
+              disabled={sending || (sent && !error)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: sending || (sent && !error) }}
+              className="min-h-[44px] justify-center"
+            >
+              <Text className="text-base font-medium text-un1t-accent">Cancel</Text>
+            </Pressable>
+          ),
+          // Grey until there is something to send.
+          headerRight: () => (
+            <Pressable
+              onPress={send}
+              disabled={!canSend}
+              accessibilityRole="button"
+              accessibilityLabel="Send"
+              accessibilityState={{ disabled: !canSend, busy: sending }}
+              className={`w-[44px] h-[44px] rounded-full items-center justify-center ${
+                canSend ? 'bg-un1t-accent active:bg-un1t-accent-hover' : 'bg-un1t-control'
+              }`}
+            >
+              {sending ? (
+                <ActivityIndicator color={colors.disabledText} size="small" />
+              ) : (
+                <Ionicons name="send" size={18} color={canSend ? colors.bg : colors.disabledText} />
+              )}
+            </Pressable>
+          ),
+        }}
+      />
 
       <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
         {/* ── From ──────────────────────────────────────────────────── */}
         <Pressable
           onPress={() => mailboxes.length > 1 && setPickerOpen(true)}
-          className="flex-row items-center px-4 py-3 border-b border-un1t-border bg-un1t-surface"
+          accessibilityRole={mailboxes.length > 1 ? 'button' : undefined}
+          className="min-h-[52px] flex-row items-center px-4 py-2 border-b border-un1t-border active:bg-un1t-surface"
         >
-          <Text className="text-[13px] text-un1t-muted font-semibold w-14">From</Text>
+          <Text className="text-[15px] text-un1t-subtle min-w-[64px]">From</Text>
           {mailboxesLoading ? (
-            <ActivityIndicator size="small" />
+            <ActivityIndicator size="small" color={colors.accent} />
           ) : (
             <>
-              <Text className="text-[13px] font-semibold text-un1t-text flex-1" numberOfLines={1}>
+              <Text className="text-base text-un1t-text flex-1" numberOfLines={1}>
                 {mailbox ? mailboxDisplay(mailbox) : 'No email account'}
               </Text>
               {mailboxes.length > 1 ? (
-                <Ionicons name="chevron-down" size={14} color={colors.subtle} />
+                <Ionicons name="chevron-down" size={18} color={colors.subtle} />
               ) : null}
             </>
           )}
         </Pressable>
         {mailboxesError ? (
-          <Text className="px-4 py-2 text-[13px] text-tone-rose-ink bg-tone-rose">{mailboxesError}</Text>
+          <Text className="px-4 py-2 text-[15px] text-tone-rose-ink bg-tone-rose">{mailboxesError}</Text>
         ) : null}
         {!mailboxesError && mailboxesNotice ? (
-          <Text className="px-4 py-2 text-[13px] text-tone-apricot-ink bg-tone-apricot">{mailboxesNotice}</Text>
+          <Text className="px-4 py-2 text-[15px] text-tone-apricot-ink bg-tone-apricot">{mailboxesNotice}</Text>
         ) : null}
         {!mailboxesLoading && !mailboxesError && mailboxes.length === 0 ? (
-          <Text className="px-4 py-2 text-[13px] text-un1t-subtle">
-            This studio has no email account you can send from — an owner can add one or grant
+          <Text className="px-4 py-3 text-[15px] text-un1t-subtle">
+            This studio has no email account you can send from. An owner can add one or grant
             you access to an existing one.
           </Text>
         ) : null}
@@ -528,23 +542,25 @@ export default function ComposeEmail() {
         {/* ── To: pills + free typing ───────────────────────────────── */}
         <Pressable
           onPress={() => toInputRef.current?.focus()}
-          className="flex-row items-start px-4 py-2.5 border-b border-un1t-border bg-un1t-surface"
+          className="min-h-[52px] flex-row items-start px-4 py-1 border-b border-un1t-border"
         >
-          <Text className="text-[13px] text-un1t-muted font-semibold w-14 mt-1.5">To</Text>
+          <Text className="text-[15px] text-un1t-subtle min-w-[64px] mt-3">To</Text>
           <View className="flex-1 flex-row flex-wrap items-center">
             {pills.map(p => (
               <Pressable
                 key={p.address}
                 onPress={() => setPills(prev => removePill(prev, p.address))}
                 accessibilityLabel={`Remove ${p.address}`}
-                className="flex-row items-center bg-un1t-bg border border-un1t-border rounded-full pl-1 pr-2 py-0.5 mr-1.5 my-0.5"
+                hitSlop={{ top: 4, bottom: 4 }}
+                accessibilityRole="button"
+                className="max-w-full min-h-[36px] flex-row items-center bg-un1t-control rounded-full pl-1 pr-3 py-1 mr-1.5 my-1 active:bg-un1t-control-hover"
               >
-                <View className="w-7 h-7 rounded-full bg-un1t-accent items-center justify-center mr-1.5">
-                  <Text allowFontScaling={false} className="text-[13px] font-extrabold text-white">
+                <View className="w-7 h-7 rounded-full bg-tone-mint items-center justify-center mr-1.5">
+                  <Text allowFontScaling={false} className="text-[13px] font-semibold text-tone-mint-ink">
                     {pillInitials(p.name, p.address)}
                   </Text>
                 </View>
-                <Text className="text-[13px] font-bold text-un1t-text" numberOfLines={1}>
+                <Text className="text-[15px] font-medium text-un1t-text" style={{ flexShrink: 1 }} numberOfLines={1}>
                   {p.name || p.address}
                 </Text>
               </Pressable>
@@ -561,40 +577,40 @@ export default function ComposeEmail() {
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"
-              className="flex-1 min-w-[120px] text-[13px] text-un1t-text py-1"
+              accessibilityLabel="To"
+              className="flex-1 min-w-[120px] min-h-[44px] text-base text-un1t-text py-1"
             />
           </View>
         </Pressable>
         {inputError ? (
-          <Text className="px-4 py-1.5 text-[13px] text-tone-rose-ink bg-tone-rose">{inputError}</Text>
+          <Text className="px-4 py-2 text-[15px] text-tone-rose-ink bg-tone-rose">{inputError}</Text>
         ) : null}
 
-        {/* Suggestions — the CRM's contacts answer, tagged MEMBER or LEAD,
+        {/* Suggestions — the CRM's contacts answer, tagged Member or Lead,
             because knowing which you are writing to changes what you say. */}
         {visibleSuggestions.length > 0 ? (
-          <View className="border-b border-un1t-border bg-un1t-bg px-4 py-1">
+          <View className="border-b border-un1t-border px-4 py-1">
             {visibleSuggestions.map(c => {
               const tag = tagChip(c)
               return (
                 <Pressable
                   key={c.id}
                   onPress={() => pickSuggestion(c)}
-                  className="flex-row items-center py-2"
+                  accessibilityRole="button"
+                  className="min-h-[56px] flex-row items-center py-2 active:bg-un1t-surface"
                 >
-                  <View className="w-7 h-7 rounded-full bg-un1t-accent items-center justify-center mr-2.5">
-                    <Text allowFontScaling={false} className="text-[13px] font-extrabold text-white">
+                  <View className="w-9 h-9 rounded-full bg-tone-mint items-center justify-center mr-3">
+                    <Text allowFontScaling={false} className="text-[13px] font-semibold text-tone-mint-ink">
                       {pillInitials(c.name, c.email)}
                     </Text>
                   </View>
                   <View className="flex-1">
-                    <Text className="text-[13px] font-bold text-un1t-text" numberOfLines={1}>
+                    <Text className="text-base font-medium text-un1t-text" numberOfLines={1}>
                       {contactDisplayName(c)}
                     </Text>
-                    <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{c.email}</Text>
+                    <Text className="text-[15px] text-un1t-subtle" numberOfLines={1}>{c.email}</Text>
                   </View>
-                  <View className={`px-1.5 py-0.5 rounded ${tag.cls}`}>
-                    <Text className={`text-[13px] font-extrabold ${tag.text}`}>{tag.label}</Text>
-                  </View>
+                  <Tag tone={tag.tone} className="ml-2 self-center">{tag.label}</Tag>
                 </Pressable>
               )
             })}
@@ -602,15 +618,16 @@ export default function ComposeEmail() {
         ) : null}
 
         {/* ── Subject ───────────────────────────────────────────────── */}
-        <View className="flex-row items-center px-4 py-2 border-b border-un1t-border bg-un1t-surface">
-          <Text className="text-[13px] text-un1t-muted font-semibold w-14">Subject</Text>
+        <View className="min-h-[52px] flex-row items-center px-4 py-1 border-b border-un1t-border">
+          <Text className="text-[15px] text-un1t-subtle min-w-[64px]">Subject</Text>
           <TextInput
             value={subject}
             onChangeText={setSubject}
             placeholder="What this is about"
             placeholderTextColor={colors.subtle}
             maxLength={200}
-            className="flex-1 text-[13px] font-bold text-un1t-text py-1"
+            accessibilityLabel="Subject"
+            className="flex-1 min-h-[44px] text-base font-medium text-un1t-text py-1"
           />
         </View>
 
@@ -623,50 +640,51 @@ export default function ComposeEmail() {
           placeholderTextColor={colors.subtle}
           maxLength={10000}
           textAlignVertical="top"
-          className="px-4 py-3 text-[14px] text-un1t-text min-h-[160px] bg-un1t-surface"
+          accessibilityLabel="Message"
+          className="px-4 py-3 text-base text-un1t-text min-h-[160px]"
         />
       </ScrollView>
 
       {/* ── Inline refusal — the draft stays exactly as it was ───────── */}
       {error ? (
-        <View className="mx-3 mb-2 rounded-xl bg-tone-rose px-3.5 py-2.5 flex-row items-start">
-          <Ionicons name="alert-circle-outline" size={14} color={colors.danger} style={{ marginRight: 6, marginTop: 1 }} />
-          <Text className="text-[13px] text-tone-rose-ink flex-1">{error}</Text>
+        <View className="mx-4 my-2 rounded-2xl bg-tone-rose p-4 flex-row items-start">
+          <Ionicons name="alert-circle-outline" size={20} color={colors.tone.rose.ink} style={{ marginRight: 8 }} />
+          <Text className="text-[15px] text-tone-rose-ink flex-1" accessibilityRole="alert">{error}</Text>
         </View>
       ) : null}
       {pickError ? (
-        <Text className="mx-3 mb-2 text-[13px] text-tone-rose-ink">{pickError}</Text>
+        <Text className="mx-4 mb-2 text-[15px] text-tone-rose-ink">{pickError}</Text>
       ) : null}
 
       {/* ── Attachment strip ─────────────────────────────────────────── */}
       <View
-        className="border-t border-un1t-border bg-un1t-surface px-3 pt-2"
+        className="border-t border-un1t-border bg-un1t-bg px-4 pt-2"
         style={{ paddingBottom: Math.max(insets.bottom, 10) }}
       >
-        <View className="flex-row flex-wrap items-center">
+        <View className="flex-row flex-wrap items-center gap-x-2">
           {files.map(f => {
             const bad = f.status === 'failed' || f.status === 'oversize'
             return (
               <View
                 key={f.key}
-                className={`flex-row items-center rounded-lg border pl-2 pr-1 py-1 mr-1.5 mb-1.5 max-w-[240px] ${
+                className={`flex-row items-center rounded-[10px] border pl-3 mb-1.5 max-w-full ${
                   bad ? 'border-tone-rose bg-tone-rose' : 'border-un1t-border bg-un1t-bg'
                 }`}
               >
                 {f.status === 'uploading' ? (
-                  <ActivityIndicator size="small" style={{ transform: [{ scale: 0.7 }], marginRight: 4 }} />
+                  <ActivityIndicator size="small" color={colors.accent} style={{ transform: [{ scale: 0.7 }], marginRight: 4 }} />
                 ) : (
                   <Ionicons
                     name={bad ? 'alert-circle-outline' : 'document-outline'}
-                    size={12}
+                    size={18}
                     color={bad ? colors.danger : colors.subtle}
-                    style={{ marginRight: 4 }}
+                    style={{ marginRight: 6 }}
                   />
                 )}
                 <Text
-                  className={`text-[13px] font-bold ${bad ? 'text-tone-rose-ink' : 'text-un1t-text'}`}
+                  className={`text-[15px] font-medium ${bad ? 'text-tone-rose-ink' : 'text-un1t-text'}`}
                   numberOfLines={1}
-                  style={{ maxWidth: 130 }}
+                  style={{ flexShrink: 1, maxWidth: 160 }}
                 >
                   {f.filename}
                 </Text>
@@ -676,10 +694,10 @@ export default function ComposeEmail() {
                 <Pressable
                   onPress={() => removeFile(f)}
                   accessibilityLabel={`Remove ${f.filename}`}
-                  hitSlop={6}
-                  className="p-1"
+                  accessibilityRole="button"
+                  className="w-[44px] h-[44px] items-center justify-center"
                 >
-                  <Ionicons name="close" size={12} color={bad ? colors.danger : colors.subtle} />
+                  <Ionicons name="close" size={18} color={bad ? colors.danger : colors.subtle} />
                 </Pressable>
               </View>
             )
@@ -690,15 +708,15 @@ export default function ComposeEmail() {
           <Pressable
             onPress={addFile}
             disabled={!mailboxId}
-            className={`flex-row items-center rounded-lg border border-dashed border-un1t-border px-2.5 py-1.5 mb-1.5 ${
-              mailboxId ? '' : 'opacity-50'
-            }`}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !mailboxId }}
+            className="min-h-[44px] flex-row items-center rounded-[10px] bg-un1t-control px-3 py-2 mb-1.5 active:bg-un1t-control-hover"
           >
-            <Ionicons name="add" size={12} color={colors.subtle} style={{ marginRight: 3 }} />
-            <Text className="text-[13px] font-bold text-un1t-subtle">Add file</Text>
+            <Ionicons name="add" size={20} color={mailboxId ? colors.accent : colors.disabledText} style={{ marginRight: 4 }} />
+            <Text className={`text-[15px] font-semibold ${mailboxId ? 'text-un1t-text' : 'text-un1t-disabled-text'}`}>Add file</Text>
           </Pressable>
           {files.length > 0 ? (
-            <Text className="text-[13px] text-un1t-muted ml-1.5 mb-1.5">
+            <Text className="text-[13px] text-un1t-subtle mb-1.5">
               {formatAttachmentSize(budget.used)} of {formatAttachmentSize(budget.limit)}
             </Text>
           ) : null}
@@ -715,9 +733,9 @@ export default function ComposeEmail() {
 
       {/* ── From picker ──────────────────────────────────────────────── */}
       <Modal visible={pickerOpen} transparent animationType="fade" onRequestClose={() => setPickerOpen(false)}>
-        <Pressable className="flex-1 bg-black/40 justify-end" onPress={() => setPickerOpen(false)}>
-          <View className="bg-un1t-surface rounded-t-2xl px-4 pt-4" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
-            <Text className="text-[13px] font-extrabold text-un1t-subtle mb-2">
+        <Pressable className="flex-1 bg-black/50 justify-end" accessible={false} onPress={() => setPickerOpen(false)}>
+          <View className="bg-un1t-bg rounded-t-[22px] px-4 pt-5" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
+            <Text className="text-lg font-semibold text-un1t-text mb-1" accessibilityRole="header">
               Send from
             </Text>
             {/* MAIL-ALLLOC.1 — grouped by studio when 2+ studios brought a
@@ -725,10 +743,7 @@ export default function ComposeEmail() {
             {(mailboxGroups || [{ locationId: null, name: null, mailboxes }]).map(group => (
               <View key={group.locationId ?? 'flat'}>
                 {group.name ? (
-                  <Text
-                    className="text-[13px] font-extrabold text-un1t-subtle mt-2 mb-0.5"
-                    style={{ letterSpacing: 1 }}
-                  >
+                  <Text className="text-[15px] font-semibold text-un1t-text mt-3 mb-0.5">
                     {group.name}
                   </Text>
                 ) : null}
@@ -736,18 +751,20 @@ export default function ComposeEmail() {
                   <Pressable
                     key={m.id}
                     onPress={() => { setMailboxId(m.id); setPickerOpen(false) }}
-                    className="flex-row items-center py-3 border-b border-un1t-border"
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: m.id === mailboxId }}
+                    className="min-h-[56px] flex-row items-center py-3 border-b border-un1t-border active:bg-un1t-surface"
                   >
                     <View className="flex-1">
-                      <Text className={`text-sm ${m.id === mailboxId ? 'font-extrabold text-un1t-text' : 'text-un1t-text'}`}>
+                      <Text className={`text-base text-un1t-text ${m.id === mailboxId ? 'font-semibold' : 'font-medium'}`}>
                         {mailboxDisplay(m)}
                       </Text>
                       {m.label && m.address ? (
-                        <Text className="text-[13px] text-un1t-subtle">{m.label}</Text>
+                        <Text className="text-[15px] text-un1t-subtle">{m.label}</Text>
                       ) : null}
                     </View>
                     {m.id === mailboxId ? (
-                      <Ionicons name="checkmark" size={16} color={colors.text} />
+                      <Ionicons name="checkmark" size={22} color={colors.accent} />
                     ) : null}
                   </Pressable>
                 ))}
@@ -766,9 +783,9 @@ export default function ComposeEmail() {
           top of the one sentence that path exists to make the operator read. */}
       {sent && !error ? (
         <View className="absolute left-0 right-0 top-0 bottom-0 items-center justify-center bg-black/20">
-          <View className="flex-row items-center bg-un1t-accent rounded-2xl px-5 py-3">
-            <Ionicons name="checkmark-circle" size={18} color={colors.bg} style={{ marginRight: 7 }} />
-            <Text className="text-sm font-bold text-white">Email sent</Text>
+          <View className="flex-row items-center bg-un1t-menu rounded-2xl px-5 py-4">
+            <Ionicons name="checkmark-circle" size={22} color={colors.bg} style={{ marginRight: 8 }} />
+            <Text className="text-base font-semibold text-white">Email sent</Text>
           </View>
         </View>
       ) : null}
