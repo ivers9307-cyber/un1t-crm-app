@@ -4,8 +4,9 @@
 // set for your first visit" 4 seconds after the booking had failed (19 Oct
 // 2026; the same blind reply had run at Stillorgan since July).
 //
-//   on submit (webhook)   a class request: ONE acknowledgement ("we're booking
-//                         your spot now"); a consultation is booked on submit,
+//   on submit (webhook)   a class request: ONE acknowledgement ("we're checking
+//                         that class", FLOWCHECK.1: nobody has looked for
+//                         credits yet, so it promises no spot); a consultation is booked on submit,
 //                         so it gets its booking confirmation instead
 //   booked (processors)   the booking confirmation on the thread, unless the
 //                         class_confirmed template already went (Glofox path)

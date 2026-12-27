@@ -25,12 +25,17 @@ describe('default-copy', () => {
 
   // FLOWACK.1 — the Flow booking texts never claim a booking and carry no em dash.
   it('the Flow acknowledgement and holding line', () => {
-    expect(DEFAULT_FLOW_BOOKING_ACK_TEXT).toBe("Got it, we're booking your spot now. You'll get a confirmation shortly.")
+    expect(DEFAULT_FLOW_BOOKING_ACK_TEXT).toBe("Got it, we're checking that class for you now. We'll let you know shortly.")
     expect(DEFAULT_FLOW_BOOKING_HOLDING_TEXT).toBe('Thanks, the team is confirming your class and will be in touch shortly.')
-    expect(DEFAULT_FLOW_BOOKING_DUPLICATE_TEXT).toBe("You've already asked for that class. You'll get a confirmation shortly.")
+    expect(DEFAULT_FLOW_BOOKING_DUPLICATE_TEXT).toBe("You've already asked for that class. We're checking it now and we'll let you know shortly.")
     for (const t of [DEFAULT_FLOW_BOOKING_ACK_TEXT, DEFAULT_FLOW_BOOKING_HOLDING_TEXT, DEFAULT_FLOW_BOOKING_DUPLICATE_TEXT]) {
       expect(t).not.toMatch(/[—–]/)
       expect(t).not.toMatch(/all set|you're booked|you are booked/i)
+    }
+    // FLOWCHECK.1 — both go out before credits are checked, so neither may
+    // promise a spot or a confirmation: a new person gets the trial link next.
+    for (const t of [DEFAULT_FLOW_BOOKING_ACK_TEXT, DEFAULT_FLOW_BOOKING_DUPLICATE_TEXT]) {
+      expect(t).not.toMatch(/booking your|your spot|confirmation|confirmed/i)
     }
   })
 })

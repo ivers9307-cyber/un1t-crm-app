@@ -781,7 +781,7 @@ async function handleIncomingMessage(db, message, contacts, defaultLocationId, r
   }
 
   // FLOWACK.1 — a handled Flow submission gets ONE reply instead of a Mia
-  // turn: a class request is acknowledged ("we're booking your spot"), a
+  // turn: a class request is acknowledged ("we're checking that class"), a
   // duplicate told it already asked (or that it is booked), a consultation
   // (booked on submit) confirmed. Sent NOW, with the marker stored and BEFORE
   // the processor is woken (publishFlowClassBooking right after; the cron

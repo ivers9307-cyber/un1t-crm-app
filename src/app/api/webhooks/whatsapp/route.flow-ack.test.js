@@ -5,7 +5,7 @@
 // "[Booking submitted via WhatsApp Flow]" and handed it to Mia, who told the
 // customer "you're all set for your first visit" 4 seconds after the booking
 // had FAILED. Now a handled submission gets ONE honest acknowledgement (class:
-// "we're booking your spot now"; consult, booked on submit: the confirmation)
+// "we're checking that class for you now"; consult, booked on submit: the confirmation)
 // and no Mia turn; the processors send the real outcome later. A submission
 // that was NOT handled still reaches Mia (and staff), as before.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -144,7 +144,7 @@ describe('FLOWACK.1 — a handled Flow class submission', () => {
     expect(handleFlowCompletion).toHaveBeenCalledTimes(1)
     expect(handleFlowCompletion).toHaveBeenCalledWith(db, expect.objectContaining({ locationId: 'loc-still', contact: expect.objectContaining({ id: 'ct1' }) }))
     // The ack goes before the processor can run, so a fast outcome ("the team is
-    // confirming") can never arrive ahead of "we're booking your spot".
+    // confirming") can never arrive ahead of "we're checking that class".
     expect(order).toEqual(['queued', 'ack(marker stored)', 'publish'])
     expect(publishFlowClassBooking).toHaveBeenCalledWith('cbr1')
     expect(insertedInbound().ops.find(([m]) => m === 'insert')[1]).toMatchObject({ message_type: 'interactive', body: '[Booking submitted via WhatsApp Flow]' })

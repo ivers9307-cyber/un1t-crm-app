@@ -170,7 +170,7 @@ const FIELDS = [
     'Shown on the booking form Mia sends in WhatsApp, above its button.',
     { when: isHatch, org: { label: 'Booking form message (studios with the WhatsApp booking Flow)' } }),
   message('flow_booking_ack_text', 'booking-form', 'Booking form received message (WhatsApp)', DEFAULT_FLOW_BOOKING_ACK_TEXT,
-    'Sent once when a customer books a class through the WhatsApp booking form, while the booking is made. When it is booked they get the booking confirmation (the confirmation template, or the booking confirmation message).'),
+    'Sent once when a customer picks a class in the WhatsApp booking form, before we have checked whether they have credits or a membership, so do not say the class is booked or being booked. When it is booked they get the booking confirmation (the confirmation template, or the booking confirmation message).'),
   message('flow_booking_holding_text', 'booking-form', 'Booking form needs the team message (WhatsApp)', DEFAULT_FLOW_BOOKING_HOLDING_TEXT,
     'Sent when a class booked through the WhatsApp booking form could not be booked automatically and goes to the team in Approvals. Approving or declining the request there then tells the customer in the chat.'),
   message('flow_booking_duplicate_text', 'booking-form', 'Booking form sent twice message (WhatsApp)', DEFAULT_FLOW_BOOKING_DUPLICATE_TEXT,

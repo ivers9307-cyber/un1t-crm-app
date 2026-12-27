@@ -57,7 +57,7 @@ describe('handleFlowCompletion', () => {
 
   // FLOWACK.1 review — the push is NOT sent from here any more: the webhook
   // publishes it after the acknowledgement, so a fast outcome ("the team is
-  // confirming") can never reach the customer before "we're booking your spot".
+  // confirming") can never reach the customer before "we're checking that class".
   it('class path → no QStash push from the completion itself (the webhook publishes after the ack)', async () => {
     const interactive = { type: 'nfm_reply', nfm_reply: { response_json: JSON.stringify({
       path: 'class', slot: 'c1|2026-07-03T18:00:00Z|HIIT', name: 'Ann', email: 'ann@x.ie', marketing_opt_in: false }) } }

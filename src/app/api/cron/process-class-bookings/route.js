@@ -20,7 +20,7 @@ const STALE_MS = 10 * 60_000 // a row 'processing' longer than this lost its run
 // FLOWACK.1 review — a row this young belongs to its push. The WhatsApp Flow
 // webhook acknowledges the customer and only then publishes the row to QStash;
 // a sweep that claimed it in between could send a fast outcome ("the team is
-// confirming") ahead of "we're booking your spot". A row whose push never came
+// confirming") ahead of "we're checking that class". A row whose push never came
 // is swept on a later tick (one minute late at worst, never lost).
 const FRESH_ROW_GRACE_MS = 30_000
 
