@@ -16,12 +16,12 @@ export default function MyAvailabilityRow({ onPress }) {
       accessibilityRole="button"
       accessibilityLabel={AVAILABILITY_ROW.title}
       accessibilityHint={AVAILABILITY_ROW.subtitle}
-      className="mt-3 flex-row items-center bg-un1t-surface border border-un1t-border rounded-2xl p-4 active:opacity-70"
+      className="flex-row items-center gap-3 min-h-[56px] border-t border-un1t-border py-3 active:bg-un1t-surface"
     >
-      <Ionicons name="time-outline" size={20} color={colors.text} />
-      <View className="flex-1 ml-3">
-        <Text className="text-sm font-semibold text-un1t-text">{AVAILABILITY_ROW.title}</Text>
-        <Text className="text-[13px] text-un1t-subtle mt-0.5">{AVAILABILITY_ROW.subtitle}</Text>
+      <Ionicons name="time-outline" size={22} color={colors.accent} />
+      <View className="flex-1">
+        <Text className="text-base font-medium text-un1t-text">{AVAILABILITY_ROW.title}</Text>
+        <Text className="text-[15px] text-un1t-subtle mt-0.5">{AVAILABILITY_ROW.subtitle}</Text>
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
     </Pressable>

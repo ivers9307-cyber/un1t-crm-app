@@ -12,6 +12,11 @@ export default function EmailLayout() {
         ...staffChatOptions,
         headerBackTitle: 'Email',
       }}
-    />
+    >
+      {/* Sheets, said here and never by the page itself: a page that turns
+          itself into a sheet is drawn again, loses the setting, and loops. */}
+      <Stack.Screen name="compose" options={{ title: 'New message', presentation: 'modal' }} />
+      <Stack.Screen name="forward" options={{ title: 'Forward', presentation: 'modal' }} />
+    </Stack>
   )
 }

@@ -6,6 +6,7 @@
 import { useState, useCallback } from 'react'
 import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Notice from '../../../components/ui/Notice'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { ENDED, euro, bonusWords, paidTierWords, planStateLabel } from 'shared/incentive-words'
@@ -17,9 +18,9 @@ const OPEN_THE_PLAN = 'Open the plan'
 
 function Figure({ label, value }) {
   return (
-    <View className="flex-1 mr-2">
+    <View className="grow min-w-[92px] shrink basis-0">
       <Text className="text-[13px] text-un1t-subtle">{label}</Text>
-      <Text className="text-sm font-semibold text-un1t-text mt-0.5">{value}</Text>
+      <Text className="text-[15px] font-semibold text-un1t-text mt-0.5">{value}</Text>
     </View>
   )
 }
@@ -53,17 +54,15 @@ export default function PlansList() {
     <View className="flex-1 bg-un1t-bg">
       <Stack.Screen options={{ title: 'Plans', headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" /> }} />
       <ScrollView
-        contentContainerClassName="px-4 pt-3 pb-10"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+        contentContainerClassName="px-4 pb-10"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       >
         {error && (
-          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-            <Text className="text-un1t-danger text-sm">{error}</Text>
-          </View>
+          <Notice tone="rose" className="mb-3">{error}</Notice>
         )}
 
         {loading ? (
-          <View className="py-12 items-center"><ActivityIndicator /></View>
+          <View className="py-12 items-center"><ActivityIndicator color={colors.accent} accessibilityLabel="Loading" /></View>
         ) : plans.length === 0 ? (
           error ? null : (
             <View className="py-16 items-center px-6">
@@ -72,7 +71,7 @@ export default function PlansList() {
             </View>
           )
         ) : (
-          plans.map((row) => {
+          plans.map((row, index) => {
             const bonus = bonusWords(
               {
                 amount: row.bonus_so_far ?? null,
@@ -85,12 +84,12 @@ export default function PlansList() {
               <Pressable
                 key={row.id}
                 onPress={() => router.push(`/plan/${row.id}`)}
-                className="bg-white border border-un1t-border rounded-2xl p-4 mb-2 active:opacity-70"
+                className={`py-4 ${index === 0 ? '' : 'border-t border-un1t-border'} active:bg-un1t-surface`}
                 accessibilityRole="button"
               >
-                <Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>{row.person_name || 'Unnamed'}</Text>
-                <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={1}>{[row.role_label, state].filter(Boolean).join(' · ')}</Text>
-                <View className="flex-row mt-3">
+                <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>{row.person_name || 'Unnamed'}</Text>
+                <Text className="text-[15px] text-un1t-subtle mt-0.5" numberOfLines={2}>{[row.role_label, state].filter(Boolean).join(' · ')}</Text>
+                <View className="flex-row flex-wrap gap-3 mt-3">
                   <Figure label="Tier" value={paidTierWords(row.paid_tier) ?? OPEN_THE_PLAN} />
                   <Figure label="Pay now" value={row.state === 'ended' ? ENDED : euro(row.provisional_pay?.total) ?? OPEN_THE_PLAN} />
                   <Figure label="KPI bonus" value={bonus.value} />

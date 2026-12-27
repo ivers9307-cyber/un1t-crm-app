@@ -27,6 +27,9 @@
 
 import { View, Pressable, ActivityIndicator } from 'react-native'
 import { Text } from '../ui/Text'
+import Button from '../ui/Button'
+import Tag from '../ui/Tag'
+import { Ionicons } from '@expo/vector-icons'
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useAuth } from '../../lib/auth-context'
@@ -42,16 +45,16 @@ import { colors } from '../../lib/colors'
 
 function BlockError({ label }) {
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-3 mb-3">
-      <Text className="text-[13px] text-un1t-muted">{label} couldn&apos;t load — pull to refresh.</Text>
+    <View className="bg-un1t-surface rounded-2xl px-4 py-3 mb-3">
+      <Text className="text-[15px] text-un1t-subtle">{label} couldn&apos;t load. Pull down to refresh.</Text>
     </View>
   )
 }
 
 function BriefingLine({ text }) {
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-3 mb-3">
-      <Text className="text-sm text-un1t-text">{text}</Text>
+    <View className="bg-un1t-surface rounded-2xl px-4 py-3 mb-3">
+      <Text className="text-[15px] leading-[21px] text-un1t-text">{text}</Text>
     </View>
   )
 }
@@ -65,25 +68,23 @@ function FunnelMini({ funnel, onOpenPipeline }) {
   const max = Math.max(1, ...funnel.stages.map(s => s.count))
   return (
     <View>
-      <View className="flex-row items-end" style={{ columnGap: 6, height: 104 }}>
+      <View className="flex-row items-end" style={{ columnGap: 6 }}>
         {funnel.stages.map(s => (
           <View key={s.slug} className="flex-1 items-center justify-end" style={{ rowGap: 4 }}>
-            <Text className="text-[13px] text-un1t-muted">{s.count}</Text>
+            <Text className="text-[13px] font-semibold text-un1t-text">{s.count}</Text>
             <View
-              className="w-full rounded-t bg-tone-plum-ink"
+              className="w-full rounded-t bg-un1t-accent"
               style={{ height: Math.max(6, (s.count / max) * 60) }}
             />
-            <Text className="text-[13px] text-un1t-subtle">{FUNNEL_LABELS[s.slug] || s.slug}</Text>
+            <Text className="text-[13px] text-un1t-subtle text-center">{FUNNEL_LABELS[s.slug] || s.slug}</Text>
           </View>
         ))}
       </View>
-      <Text className="text-[13px] text-un1t-muted mt-2">
+      <Text className="text-[15px] text-un1t-subtle mt-2">
         {funnel.entered} entered this month → {funnel.converted} converted
         {funnel.conversionPct != null ? ` · ${funnel.conversionPct}%` : ''}
       </Text>
-      <Pressable onPress={onOpenPipeline} className="mt-2 active:opacity-70">
-        <Text className="text-[13px] text-un1t-muted underline">Open pipeline</Text>
-      </Pressable>
+      <Button variant="ghost" size="sm" label="Open pipeline" onPress={onOpenPipeline} className="self-start -ml-3 -mb-2" />
     </View>
   )
 }
@@ -94,7 +95,7 @@ function AdsSummaryPanel({ ads }) {
       <Text className="text-lg font-semibold text-un1t-text">
         €{Math.round(ads.spend).toLocaleString('en-IE')} spend · {ads.results} results
       </Text>
-      <Text className="text-[13px] text-un1t-muted mt-1">
+      <Text className="text-[15px] text-un1t-subtle mt-1">
         {ads.costPerResult != null ? `€${ads.costPerResult.toFixed(2)} per result` : 'no results yet'}
         {' · '}{ads.attributedContacts} contact{ads.attributedContacts === 1 ? '' : 's'} attributed (7d)
       </Text>
@@ -159,13 +160,13 @@ function TodayStrip({ ops, locationName }) {
     [`€${Math.round(ops.labourWeekCents / 100).toLocaleString('en-IE')}`, `labour this week · ${ops.hoursWeek}h`],
   ]
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-3">
-      <Text className="text-[13px] text-un1t-muted mb-1">
+    <View className="bg-un1t-surface rounded-2xl px-4 py-3">
+      <Text className="text-[15px] text-un1t-subtle mb-1">
         Today{locationName ? ` at ${locationName}` : ''}
       </Text>
       <View className="flex-row flex-wrap" style={{ columnGap: 16, rowGap: 4 }}>
         {items.map(([v, label]) => (
-          <Text key={label} className="text-sm text-un1t-text">
+          <Text key={label} className="text-[15px] text-un1t-text">
             <Text className="font-semibold">{v}</Text>
             <Text className="text-un1t-subtle"> {label}</Text>
           </Text>
@@ -175,13 +176,12 @@ function TodayStrip({ ops, locationName }) {
   )
 }
 
-// Rail chips — the light-theme recipe (bg-*-500/10 text-*-700), same
-// tones as the web NeedsYouRail.
+// Rail tags: the payload's tone names, as the look draws them.
 const RAIL_TONES = {
-  purple: { bg: 'bg-tone-plum', text: 'text-tone-plum-ink' },
-  red: { bg: 'bg-tone-rose', text: 'text-tone-rose-ink' },
-  amber: { bg: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
-  teal: { bg: 'bg-tone-mint', text: 'text-tone-mint-ink' },
+  purple: 'plum',
+  red: 'rose',
+  amber: 'apricot',
+  teal: 'mint',
 }
 
 // Rail key → mobile screen (the payload's href values are web paths).
@@ -199,9 +199,9 @@ function NeedsYouRail({ rows, onNavigate }) {
   return (
     <View className="mb-3">
       <SectionHeader title="Needs you" count={rows.length} />
-      <View className="bg-un1t-surface border border-un1t-border rounded-2xl px-3 py-1">
+      <View>
         {rows.length === 0 ? (
-          <Text className="text-sm text-un1t-subtle py-2">Nothing waiting on you.</Text>
+          <Text className="text-[15px] text-un1t-subtle py-2">Nothing waiting on you.</Text>
         ) : null}
         {rows.map((row, i) => {
           const tone = RAIL_TONES[row.tone] || RAIL_TONES.purple
@@ -210,13 +210,14 @@ function NeedsYouRail({ rows, onNavigate }) {
             <Pressable
               key={row.key}
               onPress={route ? () => onNavigate(route) : undefined}
-              className={`flex-row items-start py-2.5 ${i > 0 ? 'border-t border-un1t-border/50' : ''} ${route ? 'active:opacity-70' : ''}`}
-              style={{ columnGap: 8 }}
+              accessibilityRole={route ? 'button' : undefined}
+              className={`flex-row items-center gap-3 min-h-[56px] py-3 ${i > 0 ? 'border-t border-un1t-border' : ''} ${route ? 'active:bg-un1t-surface' : ''}`}
             >
-              <View className={`px-1.5 py-0.5 rounded-full mt-0.5 ${tone.bg}`}>
-                <Text className={`text-[13px] font-semibold ${tone.text}`}>{row.chip}</Text>
+              <View className="flex-1">
+                <Text className="text-base text-un1t-text">{row.text}</Text>
+                <Tag tone={tone} className="mt-1.5">{row.chip}</Tag>
               </View>
-              <Text className="text-sm text-un1t-text flex-1">{row.text}</Text>
+              {route ? <Ionicons name="chevron-forward" size={18} color={colors.subtle} /> : null}
             </Pressable>
           )
         })}
@@ -230,11 +231,11 @@ function NeedsYouRail({ rows, onNavigate }) {
 function MembershipSourceCard({ card }) {
   return (
     <View
-      className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-3 mb-3"
+      className="bg-un1t-surface rounded-2xl px-4 py-3 mb-3"
       accessibilityRole="summary"
     >
-      <Text className="text-sm font-semibold text-un1t-text">{card.title}</Text>
-      <Text className="text-[13px] text-un1t-muted mt-1">{card.body}</Text>
+      <Text className="text-base font-semibold text-un1t-text">{card.title}</Text>
+      <Text className="text-[15px] text-un1t-subtle mt-1">{card.body}</Text>
     </View>
   )
 }
@@ -242,8 +243,8 @@ function MembershipSourceCard({ card }) {
 // A titled panel card (funnel / ads containers on web).
 function PanelCard({ title, children }) {
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-3 mb-3">
-      <Text className="text-[13px] text-un1t-muted mb-2">{title}</Text>
+    <View className="bg-un1t-surface rounded-2xl px-4 py-3 mb-3">
+      <Text className="text-base font-semibold text-un1t-text mb-2" accessibilityRole="header">{title}</Text>
       {children}
     </View>
   )
@@ -282,16 +283,16 @@ export default function BusinessDashboard({ refreshKey }) {
   if (loading && !data) {
     return (
       <View className="py-8 items-center">
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
       </View>
     )
   }
 
   if (!data) {
     return (
-      <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4">
-        <Text className="text-sm text-un1t-subtle">
-          Business dashboard couldn&apos;t load{error ? ` (${error})` : ''} — pull to refresh.
+      <View className="bg-un1t-surface rounded-2xl p-4">
+        <Text className="text-[15px] text-un1t-subtle">
+          Business dashboard couldn&apos;t load{error ? ` (${error})` : ''}. Pull down to refresh.
         </Text>
       </View>
     )
@@ -358,12 +359,12 @@ export default function BusinessDashboard({ refreshKey }) {
       <PanelCard title="Acquisition funnel · this month">
         {funnel
           ? <FunnelMini funnel={funnel} onOpenPipeline={() => router.push('/(tabs)/pipeline')} />
-          : <Text className="text-[13px] text-un1t-muted">Funnel couldn&apos;t load — pull to refresh.</Text>}
+          : <Text className="text-[15px] text-un1t-subtle">Funnel couldn&apos;t load. Pull down to refresh.</Text>}
       </PanelCard>
       <PanelCard title="Ads · last 7 days">
         {ads
           ? <AdsSummaryPanel ads={ads} />
-          : <Text className="text-[13px] text-un1t-muted">Ads couldn&apos;t load — pull to refresh.</Text>}
+          : <Text className="text-[15px] text-un1t-subtle">Ads couldn&apos;t load. Pull down to refresh.</Text>}
       </PanelCard>
 
       {/* Membership — live breakdown + 12-month trend. Not configured: the
@@ -400,7 +401,7 @@ export default function BusinessDashboard({ refreshKey }) {
             {Array.isArray(membership.trend) && membership.trend.length > 0 ? (
               <TrendMini trend={membership.trend} />
             ) : (
-              <Text className="text-sm text-un1t-muted py-4 text-center">
+              <Text className="text-[15px] text-un1t-subtle py-2">
                 Trend starts building from the first monthly snapshot.
               </Text>
             )}

@@ -22,6 +22,8 @@ import { tasksAccessState } from '../../../lib/tasks-access'
 import TasksUnavailable, { TasksPending } from '../../../components/TasksUnavailable'
 import { isoDate, addDays } from '../../../lib/dates'
 import { Button } from '../../../components/ui'
+import Notice from '../../../components/ui/Notice'
+import { choiceClasses, choiceTextClasses } from '../../../lib/ui-styles'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
 
@@ -41,11 +43,11 @@ function Pills({ options, value, onChange }) {
           <Pressable
             key={opt.key}
             onPress={() => onChange(opt.key)}
-            className={`rounded-xl px-3 py-2 ${active ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'}`}
+            className={choiceClasses({ active })}
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
           >
-            <Text className={`text-sm font-medium ${active ? 'text-white' : 'text-un1t-subtle'}`}>{opt.label}</Text>
+            <Text className={choiceTextClasses({ active })}>{opt.label}</Text>
           </Pressable>
         )
       })}
@@ -129,51 +131,50 @@ export default function TaskNew() {
           : <BackHeaderLeft label="Tasks" fallbackHref="/tasks" />),
       }} />
 
-      <ScrollView contentContainerClassName="px-4 pt-4 pb-10" keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerClassName="px-4 pb-10" keyboardShouldPersistTaps="handled">
         {error && (
-          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-            <Text className="text-un1t-danger text-sm">{error}</Text>
-          </View>
+          <Notice tone="rose" className="mb-3">{error}</Notice>
         )}
 
         {contactId && (
-          <Text className="text-sm text-un1t-subtle px-1 mb-3">
+          <Text className="text-[15px] text-un1t-subtle mb-3">
             {`For ${contactName || 'this contact'}${studioName ? `, filed at ${studioName}` : ''}.`}
           </Text>
         )}
-        <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2">Task</Text>
+        <Text className="text-[15px] font-medium text-un1t-text mb-1.5">Task</Text>
         <TextInput
           value={subject}
           onChangeText={setSubject}
+          accessibilityLabel="Task"
           placeholder="What needs doing?"
           placeholderTextColor={colors.subtle}
           multiline
-          className="rounded-xl border border-un1t-border bg-white px-3 py-2 text-un1t-text mb-5"
+          className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text mb-5"
         />
 
-        <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2">Assign to</Text>
+        <Text className="text-[15px] font-medium text-un1t-text mb-1.5">Assign to</Text>
         <View className="mb-5">
           <Pills options={assigneeOptions} value={assigneeId} onChange={setAssigneeId} />
         </View>
 
-        <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2">Priority</Text>
+        <Text className="text-[15px] font-medium text-un1t-text mb-1.5">Priority</Text>
         <View className="mb-5">
           <Pills options={PRIORITIES} value={priority} onChange={setPriority} />
         </View>
 
-        <View className="flex-row items-center justify-between px-1 mb-2">
-          <Text className="text-[13px] font-semibold text-un1t-subtle">Due date</Text>
-          <Pressable onPress={() => setHasDue(v => !v)} accessibilityRole="button">
-            <Text className="text-[13px] font-semibold text-un1t-accent">{hasDue ? 'Clear' : 'Add'}</Text>
+        <View className="flex-row items-center justify-between mb-1">
+          <Text className="text-[15px] font-medium text-un1t-text">Due date</Text>
+          <Pressable onPress={() => setHasDue(v => !v)} accessibilityRole="button" accessibilityLabel={hasDue ? 'Clear the due date' : 'Add a due date'} className="min-h-[44px] min-w-[44px] items-end justify-center">
+            <Text className="text-base font-medium text-un1t-accent">{hasDue ? 'Clear' : 'Add'}</Text>
           </Pressable>
         </View>
         {hasDue && (
-          <View className="flex-row items-center justify-between rounded-xl border border-un1t-border bg-white px-3 py-2 mb-5">
-            <Pressable onPress={() => stepDue(-1)} disabled={dueDate <= today} hitSlop={8} className="px-3">
-              <Text className={`text-xl ${dueDate <= today ? 'text-un1t-muted' : 'text-un1t-accent'}`}>−</Text>
+          <View className="flex-row items-center justify-between rounded-[10px] border border-un1t-border bg-white mb-5">
+            <Pressable onPress={() => stepDue(-1)} disabled={dueDate <= today} accessibilityRole="button" accessibilityLabel="One day earlier" accessibilityState={{ disabled: dueDate <= today }} className="w-[52px] min-h-[46px] items-center justify-center">
+              <Text className={`text-xl ${dueDate <= today ? 'text-un1t-disabled-text' : 'text-un1t-accent'}`}>−</Text>
             </Pressable>
-            <Text className="text-sm font-medium text-un1t-text">{prettyDue}</Text>
-            <Pressable onPress={() => stepDue(1)} hitSlop={8} className="px-3">
+            <Text className="flex-1 text-base font-medium text-un1t-text text-center">{prettyDue}</Text>
+            <Pressable onPress={() => stepDue(1)} accessibilityRole="button" accessibilityLabel="One day later" className="w-[52px] min-h-[46px] items-center justify-center">
               <Text className="text-xl text-un1t-accent">+</Text>
             </Pressable>
           </View>

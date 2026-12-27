@@ -18,6 +18,7 @@ import { swapShiftWhen } from '../../lib/swap-cards'
 import {
   KpiCard, KpiRow, SectionHeader, PendingRow, ListCard,
 } from './cards'
+import { colors } from '../../lib/colors'
 import RosterRunwayChip from './RosterRunwayChip'
 import { studioFunnelNote } from '../../lib/membership-source-copy'
 
@@ -68,7 +69,7 @@ export default function StudioDashboard({ refreshKey }) {
   if (loading || !data) {
     return (
       <View className="py-8 items-center">
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
       </View>
     )
   }
@@ -120,7 +121,7 @@ export default function StudioDashboard({ refreshKey }) {
 
       {/* Funnel */}
       <SectionHeader title="Funnel" />
-      <View style={{ rowGap: 12 }}>
+      <View className="mt-1">
         <KpiRow>
           <KpiCard label={pretty(headline[0].key)} value={headline[0].count} />
           <KpiCard label={pretty(headline[1].key)} value={headline[1].count} />
@@ -130,17 +131,17 @@ export default function StudioDashboard({ refreshKey }) {
           <KpiCard label={pretty(headline[3].key)} value={headline[3].count} />
         </KpiRow>
       </View>
-      <Text className="text-[13px] text-un1t-muted mt-1 px-1">
+      <Text className="text-[13px] text-un1t-subtle">
         {contactNumbers.failed
           ? "Couldn't load the contact numbers. Pull down to retry."
           : `${contactNumbers.total} total contacts at ${activeLocation?.name || 'this location'}`}
       </Text>
       {funnelNote ? (
         <View
-          className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-3 mt-2"
+          className="bg-un1t-surface rounded-2xl px-4 py-3 mt-3"
           accessibilityRole="summary"
         >
-          <Text className="text-[13px] text-un1t-muted">{funnelNote.text}</Text>
+          <Text className="text-[15px] text-un1t-subtle">{funnelNote.text}</Text>
         </View>
       ) : null}
 

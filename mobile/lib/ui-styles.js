@@ -155,6 +155,15 @@ export function tabTextClasses({ active = false } = {}) {
   return ['text-[15px]', active ? 'font-semibold text-un1t-accent-hover' : 'font-medium text-un1t-subtle'].join(' ')
 }
 
+// ── Choices in a form ──────────────────────────────────────────────
+// One of a few options. The chosen one is filled, so it cannot be missed.
+export function choiceClasses({ active = false } = {}) {
+  return `min-h-[44px] items-center justify-center rounded-[10px] px-4 py-2 ${active ? 'bg-un1t-accent' : 'bg-un1t-control'}`
+}
+export function choiceTextClasses({ active = false } = {}) {
+  return `text-[15px] ${active ? 'font-semibold text-white' : 'font-medium text-un1t-text'}`
+}
+
 // ── Modal ──────────────────────────────────────────────────────────
 // Responsive: bottom-sheet on phone, centered dialog on tablet. The
 // shell (components/ui/Modal.jsx) reads useIsTablet() and passes the

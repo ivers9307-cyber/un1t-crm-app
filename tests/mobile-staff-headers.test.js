@@ -48,3 +48,14 @@ describe('staff headers', () => {
     expect(files.filter((f) => /useHeaderHeight|keyboardVerticalOffset/.test(fs.readFileSync(f, 'utf8')))).toEqual([])
   })
 })
+
+describe('sheets', () => {
+  // A page that sets its own `presentation` while it has a header is drawn
+  // again, loses the setting, and loops until it crashes (seen on Compose).
+  it('only a _layout says that a page is a sheet', () => {
+    const wrong = fs.readdirSync('mobile/app/(staff)', { recursive: true })
+      .filter((f) => f.endsWith('.jsx') && !f.endsWith('_layout.jsx'))
+      .filter((f) => /\bpresentation:/.test(fs.readFileSync(path.join('mobile/app/(staff)', f), 'utf8')))
+    expect(wrong).toEqual([])
+  })
+})
