@@ -22,6 +22,10 @@ import {
   Alert, Linking, RefreshControl,
 } from 'react-native'
 import { Text, TextInput } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
+import SectionTitle from '../../../components/ui/SectionTitle'
+import Tag from '../../../components/ui/Tag'
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as ImagePicker from 'expo-image-picker'
@@ -36,6 +40,8 @@ import {
 // status map had no 'awaiting_accountant_review' entry, so opening an
 // approved claim read `.bg` off undefined.
 import { expenseStatusBadge } from '../../../lib/expense-review'
+import AttachButton from '../../../components/invoices/AttachButton'
+import { choiceClasses, choiceTextClasses } from '../../../lib/ui-styles'
 import { colors } from '../../../lib/colors'
 
 export default function ExpenseClaimDetailScreen() {
@@ -142,7 +148,7 @@ export default function ExpenseClaimDetailScreen() {
   if (loading) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator color={colors.subtle} />
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }
@@ -150,7 +156,7 @@ export default function ExpenseClaimDetailScreen() {
     return (
       <View className="flex-1 bg-un1t-bg p-6 items-center justify-center">
         <Ionicons name="alert-circle" size={32} color={colors.danger} />
-        <Text className="text-sm text-tone-rose-ink mt-2 text-center">{error || 'Claim not found'}</Text>
+        <Text className="text-[15px] text-tone-rose-ink mt-2 text-center">{error || 'Claim not found'}</Text>
       </View>
     )
   }
@@ -163,93 +169,84 @@ export default function ExpenseClaimDetailScreen() {
   return (
     <View className="flex-1 bg-un1t-bg">
       <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       >
         {/* Header card */}
-        <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3">
-          <View className="flex-row items-center justify-between mb-2">
-            <Text className="text-xl font-bold text-un1t-text">{periodLabel(claim.period_start)}</Text>
-            <View className={`px-2 py-1 rounded-full ${statusStyle.bg}`}>
-              <Text className={`text-[13px] font-medium ${statusStyle.text}`}>
-                {statusStyle.label}
-              </Text>
-            </View>
-          </View>
-          <Text className="text-[13px] text-un1t-subtle mb-3">
+        <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
+          <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">{periodLabel(claim.period_start)}</Text>
+          <Tag tone={statusStyle.tag} className="mt-1.5 mb-2">{statusStyle.label}</Tag>
+          <Text className="text-[15px] text-un1t-subtle mb-3">
             {claim.profile?.full_name} · {claim.location?.name}
           </Text>
-          <View className="flex-row items-end justify-between">
+          <View className="flex-row flex-wrap items-end justify-between gap-2">
             <View>
               <Text className="text-[13px] text-un1t-subtle">Total</Text>
-              <Text className="text-2xl font-bold text-un1t-text">€{Number(claim.total_amount).toFixed(2)}</Text>
+              <Text className="text-[28px] leading-[34px] font-semibold text-un1t-text">€{Number(claim.total_amount).toFixed(2)}</Text>
             </View>
             <View className="items-end">
-              <Text className="text-[13px] text-un1t-subtle">
+              <Text className="text-[15px] text-un1t-subtle">
                 {claim.item_count} item{claim.item_count === 1 ? '' : 's'}
               </Text>
-              <Text className="text-[13px] text-un1t-subtle">
+              <Text className="text-[15px] text-un1t-subtle">
                 incl. €{Number(claim.total_vat_amount).toFixed(2)} VAT
               </Text>
             </View>
           </View>
           {claim.notes && (
-            <Text className="text-[13px] text-un1t-subtle mt-3 italic">{claim.notes}</Text>
+            <Text className="text-[15px] text-un1t-text mt-3">{claim.notes}</Text>
           )}
           {statusStyle.detail && (
-            <Text className="text-[13px] text-un1t-subtle mt-2">Items: {statusStyle.detail}</Text>
+            <Text className="text-[15px] text-un1t-subtle mt-2">Items: {statusStyle.detail}</Text>
           )}
         </View>
 
         {/* Decline reason callout */}
         {claim.status === 'declined' && claim.decline_reason && (
-          <View className="bg-tone-rose border border-tone-rose rounded-xl p-4 mb-3">
-            <Text className="text-[13px] text-tone-rose-ink font-semibold mb-1">Decline reason</Text>
-            <Text className="text-sm text-tone-rose-ink">{claim.decline_reason}</Text>
-            <Text className="text-[13px] text-un1t-subtle mt-2">
+          <View className="bg-tone-rose rounded-2xl p-4 mb-3">
+            <Text className="text-base text-tone-rose-ink font-semibold mb-1" accessibilityRole="header">Decline reason</Text>
+            <Text className="text-[15px] leading-[21px] text-tone-rose-ink">{claim.decline_reason}</Text>
+            <Text className="text-[15px] text-tone-rose-ink mt-2">
               You can start a new claim for the same month from the Expenses tab.
             </Text>
           </View>
         )}
 
         {/* Items list */}
-        <View className="bg-un1t-surface border border-un1t-border rounded-2xl mb-3">
-          <View className="px-4 py-3 border-b border-un1t-border flex-row items-center justify-between">
-            <Text className="text-sm font-semibold text-un1t-text">Items</Text>
-            <Text className="text-[13px] text-un1t-subtle">{claim.items?.length || 0}</Text>
-          </View>
+        <View className="mb-4">
+          <SectionTitle className="mt-3 mb-1" right={<Text className="text-[15px] text-un1t-subtle">{claim.items?.length || 0}</Text>}>Items</SectionTitle>
           {(!claim.items || claim.items.length === 0) ? (
-            <View className="p-4 items-center">
-              <Text className="text-sm text-un1t-subtle text-center">
+            <View className="py-4">
+              <Text className="text-[15px] text-un1t-subtle">
                 {isDraft && isMine
                   ? 'No items yet. Tap "Add item" below to capture your first receipt.'
                   : 'No items.'}
               </Text>
             </View>
           ) : (
-            claim.items.map((it) => (
-              <View key={it.id} className="px-4 py-3 border-b border-un1t-border/40 flex-row items-center">
+            claim.items.map((it, i) => (
+              <View key={it.id} className={`min-h-[56px] py-3 flex-row items-center ${i > 0 ? 'border-t border-un1t-border' : ''}`}>
                 <View className="flex-1 mr-3">
-                  <View className="flex-row items-center gap-2 mb-0.5">
-                    <Text className="text-sm text-un1t-text font-medium">€{Number(it.amount).toFixed(2)}</Text>
-                    <Text className="text-[13px] text-un1t-subtle">{EXPENSE_CATEGORY_LABELS[it.category]}</Text>
+                  <View className="flex-row flex-wrap items-baseline gap-x-2 mb-0.5">
+                    <Text className="text-base text-un1t-text font-semibold">€{Number(it.amount).toFixed(2)}</Text>
+                    <Text className="text-[15px] text-un1t-text">{EXPENSE_CATEGORY_LABELS[it.category]}</Text>
                   </View>
-                  <Text className="text-[13px] text-un1t-subtle">
+                  <Text className="text-[15px] text-un1t-subtle">
                     {it.expense_date}{it.vendor ? ` · ${it.vendor}` : ''}
                   </Text>
                   {it.description && (
-                    <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={2}>{it.description}</Text>
+                    <Text className="text-[15px] text-un1t-subtle mt-0.5" numberOfLines={2}>{it.description}</Text>
                   )}
                 </View>
-                <View className="flex-row items-center gap-2">
+                <View className="flex-row items-center -mr-2">
                   {it.receipt_path && (
-                    <Pressable onPress={() => openReceipt(it.id)} className="p-1.5 active:opacity-60">
-                      <Ionicons name="document-text-outline" size={20} color={colors.subtle} />
+                    <Pressable onPress={() => openReceipt(it.id)} accessibilityRole="button" accessibilityLabel="Open the receipt" className="w-[44px] h-[44px] items-center justify-center active:opacity-60">
+                      <Ionicons name="document-text-outline" size={22} color={colors.accent} />
                     </Pressable>
                   )}
                   {isDraft && isMine && (
-                    <Pressable onPress={() => deleteItem(it.id)} className="p-1.5 active:opacity-60">
-                      <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                    <Pressable onPress={() => deleteItem(it.id)} accessibilityRole="button" accessibilityLabel="Remove this item" className="w-[44px] h-[44px] items-center justify-center active:opacity-60">
+                      <Ionicons name="trash-outline" size={20} color={colors.danger} />
                     </Pressable>
                   )}
                 </View>
@@ -269,52 +266,27 @@ export default function ExpenseClaimDetailScreen() {
               onSaved={() => { setAddingItem(false); fetchDetail() }}
             />
           ) : (
-            <Pressable
+            <Button
+              label="Add item"
+              variant={claim.item_count > 0 ? 'secondary' : 'primary'}
               onPress={() => setAddingItem(true)}
-              className="bg-un1t-accent rounded-full py-3.5 mb-3 items-center active:opacity-80"
-            >
-              <View className="flex-row items-center gap-2">
-                <Ionicons name="add-circle" size={18} color={colors.bg} />
-                <Text className="text-white font-semibold">Add item</Text>
-              </View>
-            </Pressable>
+              icon={<Ionicons name="add" size={20} color={claim.item_count > 0 ? colors.text : colors.bg} />}
+              className="mb-2"
+            />
           )
         )}
 
         {/* Action buttons */}
         {isDraft && isMine && claim.item_count > 0 && !addingItem && (
-          <Pressable
-            onPress={doSubmit}
-            disabled={busy}
-            className="bg-un1t-accent rounded-full py-3.5 mb-2 items-center active:opacity-80"
-          >
-            {busy ? <ActivityIndicator color={colors.bg} /> : (
-              <View className="flex-row items-center gap-2">
-                <Ionicons name="paper-plane" size={18} color={colors.bg} />
-                <Text className="text-white font-semibold">Submit for approval</Text>
-              </View>
-            )}
-          </Pressable>
+          <Button label="Submit for approval" onPress={doSubmit} disabled={busy} loading={busy} className="mb-2" />
         )}
 
         {isSubmitted && isMine && (
-          <Pressable
-            onPress={doRevoke}
-            disabled={busy}
-            className="bg-un1t-surface border border-un1t-border rounded-full py-3.5 mb-2 items-center active:opacity-80"
-          >
-            <Text className="text-un1t-subtle font-medium">Revoke claim</Text>
-          </Pressable>
+          <Button label="Revoke claim" variant="quietDanger" onPress={doRevoke} disabled={busy} className="mb-2" />
         )}
 
         {isDraft && isMine && !addingItem && (
-          <Pressable
-            onPress={doDelete}
-            disabled={busy}
-            className="border border-un1t-border bg-un1t-bg rounded-full py-3.5 items-center active:opacity-80"
-          >
-            <Text className="text-un1t-danger font-medium">Delete draft</Text>
-          </Pressable>
+          <Button label="Delete draft" variant="quietDanger" onPress={doDelete} disabled={busy} />
         )}
       </ScrollView>
     </View>
@@ -427,23 +399,25 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
   }
 
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3">
-      <Text className="text-sm font-semibold text-un1t-text mb-3">Add expense item</Text>
+    <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
+      <Text className="text-lg font-semibold text-un1t-text mb-3" accessibilityRole="header">Add expense item</Text>
 
       {/* Receipt capture */}
-      <Text className="text-[13px] text-un1t-subtle mb-2">Receipt</Text>
+      <Text className="text-[15px] font-medium text-un1t-text mb-1">Receipt</Text>
       {form.receipt ? (
         <>
-          <View className="flex-row items-center justify-between bg-un1t-bg border border-un1t-border rounded-xl p-3 mb-2">
+          <View className="flex-row items-center justify-between bg-un1t-bg border border-un1t-border rounded-[10px] pl-3 mb-3">
             <View className="flex-row items-center gap-2 flex-1 min-w-0">
               <Ionicons name="document-attach" size={18} color={colors.accent} />
-              <Text className="text-[13px] text-un1t-subtle flex-1" numberOfLines={1}>{form.receipt.name}</Text>
+              <Text className="text-[15px] text-un1t-text flex-1" numberOfLines={1}>{form.receipt.name}</Text>
             </View>
             <Pressable
               onPress={() => {
                 setForm({ ...form, receipt: null })
               }}
-              className="p-1"
+              accessibilityRole="button"
+              accessibilityLabel="Remove the receipt"
+              className="w-[44px] min-h-[46px] items-center justify-center active:opacity-60"
             >
               <Ionicons name="close" size={18} color={colors.danger} />
             </Pressable>
@@ -454,31 +428,24 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
         </>
       ) : (
         <View className="flex-row gap-2 mb-3">
-          <Pressable onPress={captureFromCamera} className="flex-1 bg-un1t-bg border border-un1t-border rounded-xl py-3 items-center active:opacity-70">
-            <Ionicons name="camera-outline" size={20} color={colors.subtle} />
-            <Text className="text-[13px] text-un1t-subtle mt-1">Camera</Text>
-          </Pressable>
-          <Pressable onPress={pickFromLibrary} className="flex-1 bg-un1t-bg border border-un1t-border rounded-xl py-3 items-center active:opacity-70">
-            <Ionicons name="images-outline" size={20} color={colors.subtle} />
-            <Text className="text-[13px] text-un1t-subtle mt-1">Photos</Text>
-          </Pressable>
-          <Pressable onPress={pickPdf} className="flex-1 bg-un1t-bg border border-un1t-border rounded-xl py-3 items-center active:opacity-70">
-            <Ionicons name="document-outline" size={20} color={colors.subtle} />
-            <Text className="text-[13px] text-un1t-subtle mt-1">File</Text>
-          </Pressable>
+          <AttachButton icon="camera-outline" label="Camera" onPress={captureFromCamera} />
+          <AttachButton icon="images-outline" label="Photos" onPress={pickFromLibrary} />
+          <AttachButton icon="document-outline" label="File" onPress={pickPdf} />
         </View>
       )}
 
       {/* Category */}
-      <Text className="text-[13px] text-un1t-subtle mb-2">Category</Text>
-      <View className="flex-row flex-wrap gap-1.5 mb-3">
+      <Text className="text-[15px] font-medium text-un1t-text mb-1">Category</Text>
+      <View className="flex-row flex-wrap gap-2 mb-3">
         {EXPENSE_CATEGORIES.map((c) => (
           <Pressable
             key={c}
             onPress={() => setForm({ ...form, category: c })}
-            className={`px-3 py-1.5 rounded-full border ${form.category === c ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-bg border-un1t-border'}`}
+            accessibilityRole="button"
+            accessibilityState={{ selected: form.category === c }}
+            className={choiceClasses({ active: form.category === c })}
           >
-            <Text className={`text-[13px] ${form.category === c ? 'text-un1t-bg font-semibold' : 'text-un1t-subtle'}`}>
+            <Text className={choiceTextClasses({ active: form.category === c })}>
               {EXPENSE_CATEGORY_LABELS[c]}
             </Text>
           </Pressable>
@@ -488,80 +455,70 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
       {/* Amount + VAT */}
       <View className="flex-row gap-2 mb-3">
         <View className="flex-1">
-          <Text className="text-[13px] text-un1t-subtle mb-1">Amount (€)</Text>
+          <Text className="text-[15px] font-medium text-un1t-text mb-1">Amount (€)</Text>
           <TextInput
             value={form.amount}
+            accessibilityLabel="Amount in euro"
             onChangeText={(v) => setForm({ ...form, amount: v })}
             keyboardType="decimal-pad"
             placeholder="0.00"
             placeholderTextColor={colors.subtle}
-            className="bg-un1t-bg border border-un1t-border rounded-xl px-3 py-2.5 text-sm text-un1t-text"
+            className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
           />
         </View>
         <View className="flex-1">
-          <Text className="text-[13px] text-un1t-subtle mb-1">VAT (€)</Text>
+          <Text className="text-[15px] font-medium text-un1t-text mb-1">VAT (€)</Text>
           <TextInput
             value={form.vat_amount}
+            accessibilityLabel="VAT in euro"
             onChangeText={(v) => setForm({ ...form, vat_amount: v })}
             keyboardType="decimal-pad"
             placeholder="0.00"
             placeholderTextColor={colors.subtle}
-            className="bg-un1t-bg border border-un1t-border rounded-xl px-3 py-2.5 text-sm text-un1t-text"
+            className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
           />
         </View>
       </View>
 
       {/* Date */}
-      <Text className="text-[13px] text-un1t-subtle mb-1">Date</Text>
+      <Text className="text-[15px] font-medium text-un1t-text mb-1">Date</Text>
       <TextInput
         value={form.expense_date}
+        accessibilityLabel="Date, year month day"
         onChangeText={(v) => setForm({ ...form, expense_date: v })}
         placeholder="YYYY-MM-DD"
         placeholderTextColor={colors.subtle}
-        className="bg-un1t-bg border border-un1t-border rounded-xl px-3 py-2.5 text-sm text-un1t-text mb-3"
+        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text mb-3"
       />
 
       {/* Vendor + description (optional) */}
-      <Text className="text-[13px] text-un1t-subtle mb-1">Vendor (optional)</Text>
+      <Text className="text-[15px] font-medium text-un1t-text mb-1">Vendor (optional)</Text>
       <TextInput
         value={form.vendor}
+        accessibilityLabel="Vendor, optional"
         onChangeText={(v) => setForm({ ...form, vendor: v })}
         placeholder="e.g. Irish Rail"
         placeholderTextColor={colors.subtle}
         maxLength={200}
-        className="bg-un1t-bg border border-un1t-border rounded-xl px-3 py-2.5 text-sm text-un1t-text mb-3"
+        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text mb-3"
       />
 
-      <Text className="text-[13px] text-un1t-subtle mb-1">Description (optional)</Text>
+      <Text className="text-[15px] font-medium text-un1t-text mb-1">Description (optional)</Text>
       <TextInput
         value={form.description}
+        accessibilityLabel="Description, optional"
         onChangeText={(v) => setForm({ ...form, description: v })}
         placeholder="What was this for?"
         placeholderTextColor={colors.subtle}
         maxLength={500}
-        className="bg-un1t-bg border border-un1t-border rounded-xl px-3 py-2.5 text-sm text-un1t-text mb-3"
+        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text mb-3"
       />
 
-      {error && (
-        <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-          <Text className="text-sm text-tone-rose-ink">{error}</Text>
-        </View>
-      )}
+      {error && <Notice tone="rose" className="mb-3">{error}</Notice>}
 
       <View className="flex-row gap-2">
-        <Pressable
-          onPress={onCancel}
-          className="flex-1 bg-un1t-bg border border-un1t-border rounded-full py-3 items-center active:opacity-70"
-        >
-          <Text className="text-un1t-subtle font-medium">Cancel</Text>
-        </Pressable>
-        <Pressable
-          onPress={submit}
-          disabled={busy || !form.amount}
-          className={`flex-1 rounded-full py-3 items-center ${busy || !form.amount ? 'bg-un1t-control' : 'bg-un1t-accent active:opacity-80'}`}
-        >
-          {busy ? <ActivityIndicator color={colors.disabledText} /> : <Text className={`font-semibold ${form.amount ? 'text-white' : 'text-un1t-disabled-text'}`}>Save item</Text>}
-        </Pressable>
+        <Button label="Cancel" variant="secondary" onPress={onCancel} className="flex-1" />
+        <Button label="Save item" onPress={submit} disabled={busy || !form.amount} loading={busy} className="flex-1" />
       </View>
     </View>
   )

@@ -13,11 +13,12 @@
 import { expenseClaimLifecycle } from 'shared/accountant-queue-lifecycle'
 import { colors } from './colors.js'
 
+// `tag` is the tone for the Tag part (components/ui/Tag).
 const TONE_STYLE = {
-  green: { color: colors.accent, bg: 'bg-tone-mint', text: 'text-tone-mint-ink' },
-  amber: { color: colors.tone.apricot.ink, bg: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
-  red:   { color: colors.danger, bg: 'bg-tone-rose',   text: 'text-tone-rose-ink' },
-  slate: { color: colors.subtle, bg: 'bg-tone-neutral', text: 'text-un1t-subtle' },
+  green: { color: colors.accent, bg: 'bg-tone-mint', tag: 'mint', text: 'text-tone-mint-ink' },
+  amber: { color: colors.tone.apricot.ink, bg: 'bg-tone-apricot', tag: 'apricot', text: 'text-tone-apricot-ink' },
+  red:   { color: colors.danger, bg: 'bg-tone-rose', tag: 'rose',   text: 'text-tone-rose-ink' },
+  slate: { color: colors.subtle, bg: 'bg-tone-neutral', tag: 'neutral', text: 'text-un1t-subtle' },
 }
 
 const KEY_ICON = {

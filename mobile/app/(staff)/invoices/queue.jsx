@@ -15,6 +15,9 @@
 import { useState, useCallback, useMemo, useEffect } from 'react'
 import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
+import Tag from '../../../components/ui/Tag'
 import { Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
@@ -30,14 +33,8 @@ import {
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
 
-// Literal class strings per tone — NativeWind needs them statically
-// analysable. Light-theme chip recipe: bg-<c>-500/20 + text-<c>-700.
-const TONE_STYLE = {
-  amber:  { bg: 'bg-tone-apricot',  text: 'text-tone-apricot-ink',  color: colors.tone.apricot.ink },
-  blue:   { bg: 'bg-un1t-selected',   text: 'text-un1t-accent-hover',   color: colors.accent },
-  purple: { bg: 'bg-tone-plum', text: 'text-tone-plum-ink', color: colors.tone.plum.ink },
-  slate:  { bg: 'bg-tone-neutral',  text: 'text-un1t-subtle',  color: colors.subtle },
-}
+// The queue's tone names, as the look's tag tones. The words say the stage.
+const TONES = { amber: 'apricot', blue: 'apricot', purple: 'plum', slate: 'neutral' }
 
 const SUMMARY_LABEL = { extracted: 'extracted', failed: 'failed', skipped: 'skipped', queued: 'queued' }
 
@@ -141,19 +138,19 @@ export default function BookkeeperQueue() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
-            The bookkeeper queue needs the bookkeeper permission — ask a master to grant it.
+          <Text className="text-[15px] text-un1t-subtle text-center mt-1">
+            The bookkeeper queue needs the bookkeeper permission. Ask a master to grant it.
           </Text>
         </View>
       ) : (
         <>
-          <View className="flex-row items-center justify-between px-4 pt-3 pb-2">
-            <Text className="text-[13px] text-un1t-subtle">
+          <View className="flex-row items-center justify-between px-4 pb-1">
+            <Text className="flex-1 text-[15px] text-un1t-subtle">
               {loading ? 'Loading…' : `${rows.length} awaiting action`}
             </Text>
             {extractableRows.length > 0 && (
-              <Pressable onPress={toggleAll} accessibilityRole="button" hitSlop={8}>
-                <Text className="text-[13px] text-un1t-subtle underline">
+              <Pressable onPress={toggleAll} accessibilityRole="button" className="min-h-[44px] justify-center pl-3 active:opacity-60">
+                <Text className="text-base font-medium text-un1t-accent">
                   {allSelected ? 'Clear selection' : `Select all (${extractableRows.length})`}
                 </Text>
               </Pressable>
@@ -162,37 +159,32 @@ export default function BookkeeperQueue() {
 
           <ScrollView
             contentContainerClassName={`px-4 ${selected.size > 0 ? 'pb-28' : 'pb-10'}`}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
           >
-            {error && (
-              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-                <Text className="text-un1t-danger text-sm">{error}</Text>
-              </View>
-            )}
+            {error && <Notice tone="rose" className="mb-3">{error}</Notice>}
             {summary && (
-              <View className="bg-un1t-surface border border-un1t-border rounded-xl p-3 mb-3">
-                <Text className="text-[13px] text-un1t-text">
+              <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
+                <Text className="text-[15px] text-un1t-text">
                   Extract result: {Object.entries(summary).map(([k, v]) => `${v} ${SUMMARY_LABEL[k] || k}`).join(' · ') || 'nothing to do'}
                 </Text>
               </View>
             )}
 
             {loading ? (
-              <View className="py-12 items-center"><ActivityIndicator /></View>
+              <View className="py-12 items-center"><ActivityIndicator color={colors.accent} /></View>
             ) : rows.length === 0 ? (
               <View className="py-16 items-center px-6">
                 <Ionicons name="file-tray-outline" size={30} color={colors.subtle} />
                 <Text className="text-base font-semibold text-un1t-text mt-3">Queue is clear</Text>
-                <Text className="text-[13px] text-un1t-subtle text-center mt-1">
+                <Text className="text-[15px] text-un1t-subtle text-center mt-1">
                   Supplier invoices awaiting bookkeeper action at {activeLocation?.name || 'this studio'} show up here.
                 </Text>
               </View>
             ) : (
               <>
-                {rows.map((inv) => {
+                {rows.map((inv, i) => {
                   const f = inv.extracted_fields || {}
                   const meta = queueStatusMeta(inv)
-                  const tone = TONE_STYLE[meta.tone] || TONE_STYLE.slate
                   const extractable = isExtractable(inv)
                   const checked = selected.has(inv.id)
                   const unresolved = xeroSupplierUnresolved(inv)
@@ -204,45 +196,38 @@ export default function BookkeeperQueue() {
                       disabled={!extractable}
                       accessibilityRole={extractable ? 'checkbox' : undefined}
                       accessibilityState={extractable ? { checked } : undefined}
-                      className={`bg-white border rounded-2xl p-4 mb-2 flex-row items-center ${checked ? 'border-un1t-accent' : 'border-un1t-border'} ${extractable ? 'active:opacity-70' : ''}`}
+                      className={`-mx-4 min-h-[56px] px-4 py-3 flex-row items-center ${i > 0 ? 'border-t border-un1t-border' : ''} ${checked ? 'bg-un1t-selected' : ''} ${extractable ? 'active:bg-un1t-surface' : ''}`}
                     >
                       {extractable && (
                         <Ionicons
                           name={checked ? 'checkmark-circle' : 'ellipse-outline'}
-                          size={22}
-                          color={checked ? colors.text : colors.subtle}
+                          size={24}
+                          color={checked ? colors.accent : colors.subtle}
                           style={{ marginRight: 10 }}
                         />
                       )}
                       <View className="flex-1">
-                        <View className="flex-row items-center justify-between mb-1">
-                          <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={1}>
+                        <View className="flex-row items-start justify-between mb-0.5">
+                          <Text className="text-base font-medium text-un1t-text flex-1" numberOfLines={2}>
                             {f.supplier_name || inv.sender_email || inv.attachment_filename || '(no sender)'}
                           </Text>
                           {amount && <Text className="text-base font-semibold text-un1t-text ml-2">{amount}</Text>}
                         </View>
-                        <Text className="text-[13px] text-un1t-subtle mb-1.5" numberOfLines={1}>
+                        <Text className="text-[15px] text-un1t-subtle mb-1.5" numberOfLines={2}>
                           {SOURCE_LABEL[inv.source_type] || 'Invoice'} · {formatReceivedAt(inv.received_at)}
                           {inv.subject ? ` · ${inv.subject}` : ''}
                         </Text>
                         <View className="flex-row items-center gap-1.5 flex-wrap">
-                          <View className={`px-2 py-0.5 rounded-full ${tone.bg}`}>
-                            <Text className={`text-[13px] font-medium ${tone.text}`}>{meta.label}</Text>
-                          </View>
-                          {unresolved && (
-                            <View className="px-2 py-0.5 rounded-full bg-tone-rose flex-row items-center">
-                              <Ionicons name="alert-circle-outline" size={11} color={colors.danger} />
-                              <Text className="text-[13px] font-medium ml-1 text-tone-rose-ink">Not in Xero</Text>
-                            </View>
-                          )}
+                          <Tag tone={TONES[meta.tone] || 'neutral'}>{meta.label}</Tag>
+                          {unresolved && <Tag tone="rose">Not in Xero</Tag>}
                         </View>
                       </View>
                     </Pressable>
                   )
                 })}
                 {anyUnresolved && (
-                  <Text className="text-[13px] text-un1t-subtle px-1 mt-1">
-                    “Not in Xero” — the supplier isn’t matched to an existing Xero contact. Match or create it in the web invoices inbox before sending.
+                  <Text className="text-[15px] text-un1t-subtle border-t border-un1t-border pt-3">
+                    “Not in Xero” means the supplier isn’t matched to an existing Xero contact. Match or create it in the web invoices inbox before sending.
                   </Text>
                 )}
               </>
@@ -251,25 +236,14 @@ export default function BookkeeperQueue() {
 
           {selected.size > 0 && (
             <View className="absolute inset-x-0 bottom-0 bg-white border-t border-un1t-border px-4 pt-3 pb-8 flex-row items-center">
-              <Text className="text-sm text-un1t-text font-medium flex-1">{selectedExtractableIds.length} selected</Text>
-              <Pressable
-                onPress={() => setSelected(new Set())}
-                disabled={busy}
-                accessibilityRole="button"
-                className="px-3 py-2 mr-2"
-              >
-                <Text className="text-sm text-un1t-subtle">Clear</Text>
-              </Pressable>
-              <Pressable
+              <Text className="text-base text-un1t-text font-medium flex-1">{selectedExtractableIds.length} selected</Text>
+              <Button label="Clear" variant="ghost" onPress={() => setSelected(new Set())} disabled={busy} className="mr-1" />
+              <Button
+                label={busy ? 'Extracting…' : `Extract selected (${selectedExtractableIds.length})`}
                 onPress={extractSelected}
                 disabled={busy || selectedExtractableIds.length === 0}
-                accessibilityRole="button"
-                className={`px-4 py-2 rounded-full bg-un1t-accent ${busy ? 'opacity-60' : 'active:opacity-80'}`}
-              >
-                <Text className="text-sm font-medium text-un1t-bg">
-                  {busy ? 'Extracting…' : `Extract selected (${selectedExtractableIds.length})`}
-                </Text>
-              </Pressable>
+                className="shrink"
+              />
             </View>
           )}
         </>
