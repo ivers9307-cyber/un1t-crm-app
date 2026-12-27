@@ -242,8 +242,13 @@ function HeroTrialFirst({ block, onEdit, locationId, pageId, wordmark, trial }) 
             layout has one automatic column, which grows to its widest child:
             the class picker's row of day buttons (meant to scroll sideways)
             stretched the whole hero to 512px on a 375px screen and cut the
-            headline and the card off on the right. */}
-        <div className="w-full max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-[1.05fr_1fr] gap-10 items-center">
+            headline and the card off on the right.
+            HEROFIT.2: from `md` the card's column is `minmax(0,1fr)` for the
+            same reason (at tablet widths the day row held it at 512px, which
+            squeezed the copy or pushed the card off the screen). The copy's
+            column keeps its automatic minimum on purpose: a long headline
+            word must widen it, not run under the card. */}
+        <div className="w-full max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-[1.05fr_minmax(0,1fr)] gap-10 items-center">
           <div className="lp-hero-stagger">
             {(block.eyebrow || onEdit) && (
               <p className="text-[11px] md:text-xs uppercase tracking-[0.45em] text-white/60 mb-6 font-semibold">
