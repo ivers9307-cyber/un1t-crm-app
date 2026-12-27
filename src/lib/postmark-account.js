@@ -373,3 +373,80 @@ export async function ensureTenantServerWebhooks(serverToken) {
   }
   return { created }
 }
+
+const WEBHOOK_PATH = '/api/webhooks/postmark'
+
+/**
+ * PMUNSUB.2 — are the notices this CRM relies on really switched on and
+ * arriving, and if not, turn them back on.
+ *
+ * ensureTenantServerWebhooks above asks only whether a hook EXISTS. Postmark
+ * pauses ONE event type when every delivery of it fails for 48 hours, leaves
+ * the others running, and never sends what happened meanwhile. UN1T Group's
+ * marketing stream carried 50,000 delivery notices and not one unsubscribe
+ * between October and December 2026, and nothing here could see it.
+ *
+ * For each stream's hook:
+ *   - an event type that is switched off is switched on (PUT, that trigger
+ *     only; Postmark tests the endpoint first and leaves the hook as it was if
+ *     the test fails);
+ *   - an event type Postmark calls `unverified` is verified again (POST
+ *     /verify, the documented way to resume it). Only new events then arrive.
+ *
+ * It never creates or deletes a hook and never touches its address or headers.
+ * A hook on this deployment's own address wins; with none, one on another
+ * address of the CRM (it answers on more than one) is judged instead.
+ *
+ * @param {string} serverToken - the server's token (SECRET; never logged)
+ * @returns {Promise<{ repaired: string[], problems: string[] }>} entries read
+ *   `broadcast: SubscriptionChange`. Throws when the hooks could not be read.
+ */
+export async function checkServerWebhooks(serverToken) {
+  const ownUrl = `${getAppUrl()}${WEBHOOK_PATH}`
+  const list = await serverRequest(serverToken, 'GET', '/webhooks')
+  const hooks = (Array.isArray(list.Webhooks) ? list.Webhooks : [])
+    .filter((w) => typeof w?.Url === 'string' && w.Url.endsWith(WEBHOOK_PATH))
+  const repaired = []
+  const problems = []
+
+  for (const stream of WEBHOOK_STREAMS) {
+    const onStream = hooks.filter((w) => w.MessageStream === stream)
+    const own = onStream.filter((w) => w.Url === ownUrl)
+    const judged = own.length > 0 ? own : onStream
+    if (judged.length === 0) {
+      problems.push(`${stream}: no webhook`)
+      continue
+    }
+    for (const hook of judged) {
+      const stats = await serverRequest(serverToken, 'GET', `/webhooks/${hook.ID}/statistics`)
+      const names = Object.keys(WEBHOOK_TRIGGERS)
+      const off = names.filter((t) => hook.Triggers?.[t]?.Enabled !== true)
+      const paused = names.filter((t) => !off.includes(t) && String(stats.Statuses?.[t] || '').toLowerCase() === 'unverified')
+      if (off.length > 0) {
+        const fixed = await attemptWebhookRepair(stream, () => serverRequest(serverToken, 'PUT', `/webhooks/${hook.ID}`, {
+          Triggers: Object.fromEntries(off.map((t) => [t, WEBHOOK_TRIGGERS[t]])),
+        }))
+        ;(fixed ? repaired : problems).push(...off.map((t) => `${stream}: ${t}`))
+      }
+      if (paused.length > 0) {
+        // A 200 means the check RAN; `Success` says whether it passed.
+        const fixed = await attemptWebhookRepair(stream, async () => {
+          const out = await serverRequest(serverToken, 'POST', `/webhooks/${hook.ID}/verify`)
+          if (out.Success !== true) throw new Error(out.Message || 'Postmark could not verify the webhook')
+        })
+        ;(fixed ? repaired : problems).push(...paused.map((t) => `${stream}: ${t}`))
+      }
+    }
+  }
+  return { repaired, problems }
+}
+
+async function attemptWebhookRepair(stream, repair) {
+  try {
+    await repair()
+    return true
+  } catch (err) {
+    console.error(`[postmark-account] ${stream} webhook could not be repaired: ${err?.message || err}`)
+    return false
+  }
+}
