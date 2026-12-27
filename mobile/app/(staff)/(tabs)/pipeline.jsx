@@ -54,7 +54,7 @@ function StageTile({ stage, count, tone, selected, fills, onPress }) {
       accessibilityRole="tab"
       accessibilityLabel={`${stage.name}, ${count.toLocaleString()} open`}
       accessibilityState={{ selected }}
-      className={`min-h-[60px] items-center justify-center rounded-xl py-2 active:opacity-70 ${fills ? 'px-1' : 'min-w-[92px] px-3'} ${look.box}`}
+      className={`min-h-[60px] items-center justify-center rounded-xl py-2 active:opacity-70 ${fills ? 'px-1' : 'min-w-[102px] px-3'} ${look.box}`}
       style={{
         borderWidth: 2,
         borderColor: selected ? colors.tone[tone].ink : colors.tone[tone].bg,
