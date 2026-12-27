@@ -17,14 +17,19 @@
 // nothing without a session, so login is never covered.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { View, Pressable, AppState, Linking } from 'react-native'
+import { View, ScrollView, AppState, Linking } from 'react-native'
+import { StatusBar } from 'expo-status-bar'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Ionicons } from '@expo/vector-icons'
 import { Text } from './ui/Text'
+import Button from './ui/Button'
 import * as Location from 'expo-location'
 import { useAuth } from '../lib/auth-context'
 import { api } from '../lib/api'
 import { syncGeofences } from '../lib/geofence'
 import { resolveGeofencePermission } from '../lib/geofence-permission'
 import { reportDeviceState } from '../lib/push-register'
+import { colors } from '../lib/colors'
 
 // STAFF-DEV.7's mapPermission moved to mobile/lib/geofence-permission.js
 // (GEO-ATT.21) so this component and syncGeofences resolve the permission the
@@ -33,6 +38,7 @@ import { reportDeviceState } from '../lib/push-register'
 
 export default function LocationGate() {
   const { session, impersonatingFrom } = useAuth()
+  const insets = useSafeAreaInsets()
   // null = unknown (render nothing — never block on a fetch failure);
   // {required, gate_copy} once the config has loaded.
   const [config, setConfig] = useState(null)
@@ -166,29 +172,35 @@ export default function LocationGate() {
   return (
     <View
       style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 }}
-      className="items-center justify-center bg-un1t-bg px-8"
+      className="bg-un1t-bg"
     >
+      <StatusBar style="dark" />
+      {/* It scrolls, so at large text sizes the button is never out of reach. */}
+      <ScrollView
+        contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }}
+      >
       {/* GEO-ATT.19 — headline names the FEATURE, not the requirement. Google
           Play grades this screen as the prominent disclosure for background
           location; "Location required to utilise app features" told a reviewer
           (and a staffer) nothing about what the data is for. The body below is
           server-supplied (DEFAULT_GATE_COPY) and carries the "even when the app
           is closed or not in use" clause Play looks for. */}
-      <Text className="text-2xl font-bold text-un1t-text text-center mb-4">
+      <View className="mb-5 h-16 w-16 items-center justify-center rounded-full bg-tone-mint">
+        <Ionicons name="location-outline" size={30} color={colors.tone.mint.ink} />
+      </View>
+      <Text className="mb-3 text-center text-[28px] leading-[34px] font-semibold text-un1t-text" accessibilityRole="header">
         Automatic shift attendance needs your location
       </Text>
-      <Text className="text-base text-un1t-subtle text-center mb-8">{config.gate_copy}</Text>
-      <Pressable
+      <Text className="mb-8 text-center text-base text-un1t-subtle">{config.gate_copy}</Text>
+      <Button
+        size="lg"
+        label={denied ? 'Open Settings' : 'Allow location access'}
         onPress={denied ? () => Linking.openSettings() : request}
-        className="bg-un1t-accent rounded-2xl px-8 py-4 items-center active:opacity-70"
-      >
-        <Text className="text-un1t-bg font-semibold text-base">
-          {denied ? 'Open Settings' : 'Allow location access'}
-        </Text>
-      </Pressable>
-      <Text className="text-[13px] text-un1t-muted text-center mt-6">
+      />
+      <Text className="mt-6 text-center text-[15px] text-un1t-subtle">
         Set location to “Always” so arrival is detected with the app closed.
       </Text>
+      </ScrollView>
     </View>
   )
 }

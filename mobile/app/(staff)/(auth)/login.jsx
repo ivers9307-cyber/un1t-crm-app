@@ -1,4 +1,5 @@
-// Login screen. iOS-style large-title header, soft inputs, primary action.
+// Login screen: a dark green top with the name, then labelled boxes and one
+// main button (APPLOOK.2).
 // MAGIC-LINK.1 — passwordless-first: request an emailed login code, then verify
 // it (mirrors champ-app/mobile; no deep-link / native release). Password
 // sign-in is retained as break-glass. Studio-device pairing is unchanged.
@@ -19,21 +20,30 @@
 // code lives ONLY in the server's environment and is 404 while unset.
 
 import { useState } from 'react'
-import { useRouter } from 'expo-router'
+import { useIsFocused, useRouter } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { savePairing } from '../../../lib/studio-device'
 import { useStudioPin } from '../../../lib/studio-pin'
 import {
-  View, Pressable, KeyboardAvoidingView,
-  Platform, ActivityIndicator,
+  View, ScrollView, KeyboardAvoidingView, Platform, useWindowDimensions,
 } from 'react-native'
 import { Text, TextInput } from '../../../components/ui/Text'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import Button from '../../../components/ui/Button'
+import Field from '../../../components/ui/Field'
+import Notice from '../../../components/ui/Notice'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAuth } from '../../../lib/auth-context'
 import { EMAIL_OTP_LENGTH, OTP_PLACEHOLDER, normalizeOtpInput, isCompleteOtp } from '../../../lib/otp'
 import { normalizeGateCode, isCompleteGateCode } from '../../../lib/review-login'
 import { colors } from '../../../lib/colors'
 
+const INPUT = 'min-h-[50px] rounded-[10px] border border-un1t-disabled-text bg-white px-3.5 py-2 text-base text-un1t-text'
+
 export default function Login() {
+  const insets = useSafeAreaInsets()
+  const focused = useIsFocused()
+  // A short phone keeps room for the box and the button above the keyboard.
+  const roomy = useWindowDimensions().height >= 740
   const { signIn, requestCode, verifyCode } = useAuth()
   const router = useRouter()
   const { refreshPairing } = useStudioPin()
@@ -124,9 +134,8 @@ export default function Login() {
     }
   }
 
-  const emailRow = (
-    <View className="px-4 py-3 border-b border-un1t-border">
-      <Text className="text-[13px] text-un1t-subtle mb-1">Email</Text>
+  const emailField = (
+    <Field label="Email" className="mb-4">
       <TextInput
         value={email}
         onChangeText={setEmail}
@@ -136,100 +145,87 @@ export default function Login() {
         autoCorrect={false}
         keyboardType="email-address"
         textContentType="username"
-        className="text-base text-un1t-text"
+        accessibilityLabel="Email"
+        className={INPUT}
       />
-    </View>
+    </Field>
   )
 
   return (
-    <SafeAreaView className="flex-1 bg-un1t-bg">
+    <View className="flex-1 bg-un1t-bg">
+      {focused ? <StatusBar style="light" /> : null}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
-        <View className="flex-1 px-6 justify-center">
-          <Text className="text-3xl font-bold text-un1t-text mb-1">Repset</Text>
-          <Text className="text-base text-un1t-subtle mb-10">Sign in to continue</Text>
-
-          {error ? (
-            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-4">
-              <Text className="text-un1t-danger text-sm">{error}</Text>
-            </View>
-          ) : null}
+        <View
+          className="rounded-b-[28px] bg-un1t-menu px-6 pb-7"
+          style={{ paddingTop: insets.top + (roomy ? 96 : 24) }}
+        >
+          <Text className="text-[40px] leading-[46px] font-bold text-white" accessibilityRole="header">Repset</Text>
+          <Text className="text-lg text-un1t-menu-text">Sign in to continue</Text>
+        </View>
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{ width: '100%', maxWidth: 512, alignSelf: 'center', paddingHorizontal: 24, paddingTop: 28, paddingBottom: insets.bottom + 16 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          {error ? <Notice tone="rose" className="mb-4">{error}</Notice> : null}
 
           {/* ── Magic code (default) ───────────────────────────────── */}
           {mode === 'code' && codeStep === 'email' && (
             <>
-              <View className="bg-un1t-surface rounded-2xl border border-un1t-border overflow-hidden mb-4">{emailRow}</View>
-              <Pressable
-                onPress={handleRequestCode}
-                disabled={submitting || !email}
-                className={`rounded-2xl py-4 items-center ${submitting || !email ? 'bg-un1t-control' : 'bg-un1t-accent'}`}
-              >
-                {submitting ? <ActivityIndicator color={colors.disabledText} /> : <Text className={`font-semibold text-base ${submitting || !email ? 'text-un1t-disabled-text' : 'text-un1t-bg'}`}>Email me a login code</Text>}
-              </Pressable>
-              <Pressable onPress={() => switchMode('password')} className="py-3 items-center mt-2 active:opacity-70">
-                <Text className="text-sm text-un1t-subtle underline">Sign in with a password instead</Text>
-              </Pressable>
+              {emailField}
+              <Button label="Email me a login code" size="lg" onPress={handleRequestCode} loading={submitting} disabled={!email} />
+              <Button label="Sign in with a password instead" variant="ghost" onPress={() => switchMode('password')} className="mt-2" />
             </>
           )}
 
           {mode === 'code' && codeStep === 'code' && (
             <>
-              <Text className="text-sm text-un1t-subtle mb-4">
+              <Text className="mb-4 text-[15px] text-un1t-subtle">
                 {reviewMode
                   ? 'Enter the access code supplied with this review submission.'
                   : `Enter the ${EMAIL_OTP_LENGTH}-digit code we emailed to ${email}.`}
               </Text>
-              <View className="bg-un1t-surface rounded-2xl border border-un1t-border overflow-hidden mb-4">
-                <View className="px-4 py-3">
-                  <Text className="text-[13px] text-un1t-subtle mb-1">{reviewMode ? 'Access code' : 'Login code'}</Text>
-                  {/* REPSET-PUB.3A — the gate code is FREE TEXT, deliberately
-                      not the digits-only OTP input. Routing it through
-                      normalizeOtpInput (as champ does) would strip every
-                      non-digit and leave the submit button dead on an
-                      alphanumeric code — at submission time, with a code
-                      nobody had typed before. */}
-                  {reviewMode ? (
-                    <TextInput
-                      value={otp}
-                      onChangeText={(v) => setOtp(normalizeGateCode(v))}
-                      placeholder="Access code"
-                      placeholderTextColor={colors.subtle}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      autoComplete="off"
-                      className="text-base text-un1t-text"
-                    />
-                  ) : (
-                    <TextInput
-                      value={otp}
-                      onChangeText={(v) => setOtp(normalizeOtpInput(v))}
-                      placeholder={OTP_PLACEHOLDER}
-                      placeholderTextColor={colors.subtle}
-                      keyboardType="number-pad"
-                      autoComplete="one-time-code"
-                      textContentType="oneTimeCode"
-                      maxLength={EMAIL_OTP_LENGTH}
-                      className="text-base text-un1t-text "
-                    />
-                  )}
-                </View>
-              </View>
-              <Pressable
-                onPress={handleVerifyCode}
-                disabled={submitting || !codeReady}
-                className={`rounded-2xl py-4 items-center ${submitting || !codeReady ? 'bg-un1t-control' : 'bg-un1t-accent'}`}
-              >
-                {submitting ? <ActivityIndicator color={colors.disabledText} /> : <Text className={`font-semibold text-base ${submitting || !codeReady ? 'text-un1t-disabled-text' : 'text-un1t-bg'}`}>Verify &amp; sign in</Text>}
-              </Pressable>
-              <View className="flex-row justify-between mt-3">
-                <Pressable onPress={() => { setCodeStep('email'); setReviewMode(false); setError(null) }} className="py-2 active:opacity-70">
-                  <Text className="text-sm text-un1t-subtle">Change email</Text>
-                </Pressable>
+              <Field label={reviewMode ? 'Access code' : 'Login code'} className="mb-4">
+                {/* REPSET-PUB.3A — the gate code is FREE TEXT, deliberately
+                    not the digits-only OTP input. Routing it through
+                    normalizeOtpInput (as champ does) would strip every
+                    non-digit and leave the submit button dead on an
+                    alphanumeric code — at submission time, with a code
+                    nobody had typed before. */}
+                {reviewMode ? (
+                  <TextInput
+                    value={otp}
+                    onChangeText={(v) => setOtp(normalizeGateCode(v))}
+                    placeholder="Access code"
+                    placeholderTextColor={colors.subtle}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete="off"
+                    accessibilityLabel="Access code"
+                    className={INPUT}
+                  />
+                ) : (
+                  <TextInput
+                    value={otp}
+                    onChangeText={(v) => setOtp(normalizeOtpInput(v))}
+                    placeholder={OTP_PLACEHOLDER}
+                    placeholderTextColor={colors.subtle}
+                    keyboardType="number-pad"
+                    autoComplete="one-time-code"
+                    textContentType="oneTimeCode"
+                    maxLength={EMAIL_OTP_LENGTH}
+                    accessibilityLabel="Login code"
+                    className={INPUT}
+                  />
+                )}
+              </Field>
+              <Button label="Verify & sign in" size="lg" onPress={handleVerifyCode} loading={submitting} disabled={!codeReady} />
+              <View className="mt-2 flex-row flex-wrap justify-between gap-2">
+                <Button label="Change email" variant="ghost" size="sm" onPress={() => { setCodeStep('email'); setReviewMode(false); setError(null) }} />
                 {/* Nothing was emailed in review mode — a "Resend code" that
                     resends nothing is worse than no button at all. */}
                 {!reviewMode && (
-                  <Pressable onPress={handleRequestCode} disabled={submitting} className="py-2 active:opacity-70">
-                    <Text className="text-sm text-un1t-subtle">Resend code</Text>
-                  </Pressable>
+                  <Button label="Resend code" variant="ghost" size="sm" onPress={handleRequestCode} disabled={submitting} />
                 )}
               </View>
             </>
@@ -238,32 +234,22 @@ export default function Login() {
           {/* ── Password break-glass ───────────────────────────────── */}
           {mode === 'password' && (
             <>
-              <View className="bg-un1t-surface rounded-2xl border border-un1t-border overflow-hidden mb-4">
-                {emailRow}
-                <View className="px-4 py-3">
-                  <Text className="text-[13px] text-un1t-subtle mb-1">Password</Text>
-                  <TextInput
-                    value={password}
-                    onChangeText={setPassword}
-                    placeholder="••••••••"
-                    placeholderTextColor={colors.subtle}
-                    secureTextEntry
-                    textContentType="password"
-                    className="text-base text-un1t-text"
-                  />
-                </View>
-              </View>
-              <Pressable
-                onPress={handleSignIn}
-                disabled={submitting || !email || !password}
-                className={`rounded-2xl py-4 items-center ${submitting || !email || !password ? 'bg-un1t-control' : 'bg-un1t-accent'}`}
-              >
-                {submitting ? <ActivityIndicator color={colors.disabledText} /> : <Text className={`font-semibold text-base ${submitting || !email || !password ? 'text-un1t-disabled-text' : 'text-un1t-bg'}`}>Sign in</Text>}
-              </Pressable>
-              <Pressable onPress={() => switchMode('code')} className="py-3 items-center mt-2 active:opacity-70">
-                <Text className="text-sm text-un1t-subtle underline">Use a login code instead</Text>
-              </Pressable>
-              <Text className="text-[13px] text-un1t-subtle text-center mt-3">
+              {emailField}
+              <Field label="Password" className="mb-4">
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="••••••••"
+                  placeholderTextColor={colors.subtle}
+                  secureTextEntry
+                  textContentType="password"
+                  accessibilityLabel="Password"
+                  className={INPUT}
+                />
+              </Field>
+              <Button label="Sign in" size="lg" onPress={handleSignIn} loading={submitting} disabled={!email || !password} />
+              <Button label="Use a login code instead" variant="ghost" onPress={() => switchMode('code')} className="mt-2" />
+              <Text className="mt-3 text-center text-[15px] text-un1t-subtle">
                 Forgot your password? Use the web app at{'\n'}crm.repset.ie to reset it.
               </Text>
             </>
@@ -271,57 +257,41 @@ export default function Login() {
 
           {/* ── Studio-device pairing ──────────────────────────────── */}
           {mode === 'pair' && (
-            <View>
-              {pairError ? (
-                <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-                  <Text className="text-un1t-danger text-sm">{pairError}</Text>
-                </View>
-              ) : null}
-              <View className="bg-un1t-surface rounded-2xl border border-un1t-border overflow-hidden mb-3">
-                <View className="px-4 py-3 border-b border-un1t-border">
-                  <Text className="text-[13px] text-un1t-subtle mb-1">Pairing token</Text>
-                  <TextInput
-                    value={pairToken}
-                    onChangeText={setPairToken}
-                    placeholder="Paste the token from /admin/studio-devices"
-                    placeholderTextColor={colors.subtle}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    className="text-base text-un1t-text"
-                  />
-                </View>
-                <View className="px-4 py-3">
-                  <Text className="text-[13px] text-un1t-subtle mb-1">Device label (optional)</Text>
-                  <TextInput
-                    value={pairLabel}
-                    onChangeText={setPairLabel}
-                    placeholder="e.g. Reception iPad"
-                    placeholderTextColor={colors.subtle}
-                    className="text-base text-un1t-text"
-                  />
-                </View>
-              </View>
-              <Pressable
-                onPress={handlePair}
-                disabled={!pairToken}
-                className={`rounded-2xl py-4 items-center ${!pairToken ? 'bg-un1t-control' : 'bg-un1t-accent'}`}
-              >
-                <Text className={`font-semibold text-base ${!pairToken ? 'text-un1t-disabled-text' : 'text-un1t-bg'}`}>Pair this device</Text>
-              </Pressable>
-              <Pressable onPress={() => switchMode('code')} className="py-3 items-center mt-1 active:opacity-70">
-                <Text className="text-sm text-un1t-subtle">Back to sign in</Text>
-              </Pressable>
-            </View>
+            <>
+              {pairError ? <Notice tone="rose" className="mb-4">{pairError}</Notice> : null}
+              <Field label="Pairing token" className="mb-4">
+                <TextInput
+                  value={pairToken}
+                  onChangeText={setPairToken}
+                  placeholder="Paste the token from /admin/studio-devices"
+                  placeholderTextColor={colors.subtle}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  accessibilityLabel="Pairing token"
+                  className={INPUT}
+                />
+              </Field>
+              <Field label="Device label (optional)" className="mb-4">
+                <TextInput
+                  value={pairLabel}
+                  onChangeText={setPairLabel}
+                  placeholder="e.g. Reception iPad"
+                  placeholderTextColor={colors.subtle}
+                  accessibilityLabel="Device label, optional"
+                  className={INPUT}
+                />
+              </Field>
+              <Button label="Pair this device" size="lg" onPress={handlePair} disabled={!pairToken} />
+              <Button label="Back to sign in" variant="ghost" onPress={() => switchMode('code')} className="mt-2" />
+            </>
           )}
 
           {/* Studio-device entry point (hidden while pairing) */}
           {mode !== 'pair' && (
-            <Pressable onPress={() => switchMode('pair')} className="py-3 items-center mt-4 active:opacity-70">
-              <Text className="text-sm text-un1t-subtle underline">Set up as studio device</Text>
-            </Pressable>
+            <Button label="Set up as studio device" variant="ghost" onPress={() => switchMode('pair')} className="mt-2" />
           )}
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   )
 }

@@ -21,11 +21,16 @@
 
 import { useState, useCallback, useEffect } from 'react'
 import {
-  View, Pressable, ScrollView, ActivityIndicator, RefreshControl, Alert,
+  View, ScrollView, ActivityIndicator, RefreshControl, Alert,
 } from 'react-native'
 import { Text, TextInput } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Card from '../../../components/ui/Card'
+import Field from '../../../components/ui/Field'
+import ListRow from '../../../components/ui/ListRow'
+import Notice from '../../../components/ui/Notice'
+import SectionTitle from '../../../components/ui/SectionTitle'
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
 import * as Device from 'expo-device'
 import { useAuth } from '../../../lib/auth-context'
 import { usePhysicalLocation } from '../../../lib/use-physical-location'
@@ -152,7 +157,7 @@ export default function WidgetsScreen() {
       })
       Alert.alert(
         'Could not save this credential',
-        'The widget credential was created but this device could not store it. It cannot be recovered — try minting again.',
+        'The widget credential was created but this device could not store it. It cannot be recovered. Try minting again.',
       )
       return
     }
@@ -209,13 +214,11 @@ export default function WidgetsScreen() {
           detecting={detecting}
           className="self-center mb-4"
         />
-        <Text className="text-sm text-un1t-subtle text-center">
-          Widgets aren&apos;t available for your role at this location — they mirror the doors, AC, music and
+        <Text className="text-[15px] text-un1t-subtle text-center">
+          Widgets aren&apos;t available for your role at this location. They mirror the doors, AC, music and
           smart-plug controls, so this needs Studio Management or Device Control there.
         </Text>
-        <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-un1t-accent-hover">Back</Text>
-        </Pressable>
+        <Button label="Back" variant="secondary" onPress={() => router.back()} className="mt-4" />
       </View>
     )
   }
@@ -223,8 +226,8 @@ export default function WidgetsScreen() {
   return (
     <ScrollView
       className="flex-1 bg-un1t-bg"
-      contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
+      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
     >
       <LocationPill
         location={controlLocation}
@@ -233,102 +236,67 @@ export default function WidgetsScreen() {
         onPick={(id) => router.setParams({ loc: id })}
         detecting={detecting}
       />
-      <Text className="text-sm text-un1t-subtle mb-4">
+      <Text className="text-[15px] text-un1t-subtle mb-4">
         Mint a credential for the home-screen widget at {controlLocation?.name || 'this studio'}. Add one widget per
-        studio you work — pick the studio above, then mint.
+        studio you work at: pick the studio above, then mint.
       </Text>
 
       {/* ── Mint ─────────────────────────────────────────────────────── */}
-      <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-5 mb-4">
-        <View className="flex-row items-center mb-3">
-          <Ionicons name="apps-outline" size={18} color={colors.tone.apricot.ink} />
-          <Text className="text-[13px] font-bold text-un1t-text ml-2">
-            {existing ? 'Re-mint for this studio' : 'Mint for this studio'}
-          </Text>
-        </View>
+      <Card title={existing ? 'Re-mint for this studio' : 'Mint for this studio'}>
         {existing && (
-          <Text className="text-[13px] text-un1t-subtle mb-3">
-            Already set up{existing.deviceLabel ? ` as "${existing.deviceLabel}"` : ''}. Minting again replaces it —
+          <Text className="mb-3 text-[15px] text-un1t-subtle">
+            Already set up{existing.deviceLabel ? ` as "${existing.deviceLabel}"` : ''}. Minting again replaces it, and
             the old credential is revoked.
           </Text>
         )}
-        <Text className="text-[13px] font-semibold text-un1t-subtle mb-2">
-          Device label (optional)
-        </Text>
-        <TextInput
-          value={deviceLabel}
-          onChangeText={setDeviceLabel}
-          placeholder="e.g. Richard's iPhone"
-          placeholderTextColor={colors.subtle}
-          maxLength={60}
-          className="bg-un1t-bg border border-un1t-border rounded-xl px-4 py-3 text-base text-un1t-text mb-3"
-        />
-        {mintError && (
-          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-            <Text className="text-sm text-tone-rose-ink">{mintError}</Text>
-          </View>
-        )}
-        <Pressable
+        <Field label="Device label (optional)" className="mb-3">
+          <TextInput
+            value={deviceLabel}
+            onChangeText={setDeviceLabel}
+            placeholder="e.g. Front desk iPhone"
+            placeholderTextColor={colors.subtle}
+            maxLength={60}
+            accessibilityLabel="Device label, optional"
+            className="min-h-[46px] rounded-[10px] border border-un1t-disabled-text bg-white px-3 py-2 text-base text-un1t-text"
+          />
+        </Field>
+        {mintError && <Notice tone="rose" className="mb-3">{mintError}</Notice>}
+        <Button
+          label={existing ? 'Re-mint credential' : 'Mint credential'}
           onPress={handleMint}
-          disabled={minting || !locationId}
-          className="flex-row items-center justify-center bg-un1t-accent rounded-xl py-3.5 active:opacity-80"
-          style={minting || !locationId ? { opacity: 0.6 } : undefined}
-        >
-          {minting
-            ? <ActivityIndicator color={colors.bg} />
-            : <Text className="text-base font-semibold text-un1t-bg">{existing ? 'Re-mint credential' : 'Mint credential'}</Text>}
-        </Pressable>
-      </View>
+          loading={minting}
+          disabled={!locationId}
+        />
+      </Card>
 
       {/* ── Currently stored ─────────────────────────────────────────── */}
-      <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-5">
-        <View className="flex-row items-center mb-3">
-          <Ionicons name="key-outline" size={18} color={colors.subtle} />
-          <Text className="text-[13px] font-bold text-un1t-text ml-2">On this device</Text>
-        </View>
-        {loading ? (
-          <ActivityIndicator color={colors.subtle} />
-        ) : loadError ? (
-          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3">
-            <Text className="text-sm text-tone-rose-ink">{loadError}</Text>
-          </View>
-        ) : storedStudios.length === 0 ? (
-          <Text className="text-sm text-un1t-subtle">No widget credentials stored on this device yet.</Text>
-        ) : (
-          storedStudios.map((cred, i) => (
-            <StoredCredentialRow
-              key={cred.tokenId}
-              cred={cred}
-              isLast={i === storedStudios.length - 1}
-              busy={revokingId === cred.tokenId}
-              onRevoke={() => confirmRevoke(cred)}
-            />
-          ))
-        )}
-        {revokeError && (
-          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mt-3">
-            <Text className="text-sm text-tone-rose-ink">{revokeError}</Text>
-          </View>
-        )}
-      </View>
-    </ScrollView>
-  )
-}
-
-function StoredCredentialRow({ cred, isLast, busy, onRevoke }) {
-  return (
-    <View className={`flex-row items-center py-3.5 ${!isLast ? 'border-b border-un1t-border' : ''}`}>
-      <View className="flex-1 mr-3">
-        <Text className="text-base font-semibold text-un1t-text">{cred.locationName || 'Studio'}</Text>
-        {cred.deviceLabel && <Text className="text-[13px] text-un1t-subtle mt-0.5">{cred.deviceLabel}</Text>}
-      </View>
-      {busy ? (
-        <ActivityIndicator color={colors.subtle} />
+      <SectionTitle className="mt-6 mb-1">On this device</SectionTitle>
+      {loading ? (
+        <View className="items-start py-3"><ActivityIndicator color={colors.accent} accessibilityLabel="Loading" /></View>
+      ) : loadError ? (
+        <Notice tone="rose">{loadError}</Notice>
+      ) : storedStudios.length === 0 ? (
+        <Text className="py-3 text-[15px] text-un1t-subtle">No widget credentials stored on this device yet.</Text>
       ) : (
-        <Pressable onPress={onRevoke} hitSlop={8} className="active:opacity-70">
-          <Text className="text-sm text-un1t-danger font-medium">Remove</Text>
-        </Pressable>
+        storedStudios.map((cred, i) => (
+          <ListRow
+            key={cred.tokenId}
+            first={i === 0}
+            title={cred.locationName || 'Studio'}
+            detail={cred.deviceLabel || null}
+            right={revokingId === cred.tokenId ? <ActivityIndicator color={colors.accent} accessibilityLabel="Removing" /> : (
+              <Button
+                label="Remove"
+                variant="quietDanger"
+                size="sm"
+                onPress={() => confirmRevoke(cred)}
+                accessibilityLabel={`Remove the credential for ${cred.locationName || 'this studio'}`}
+              />
+            )}
+          />
+        ))
       )}
-    </View>
+      {revokeError && <Notice tone="rose" className="mt-3">{revokeError}</Notice>}
+    </ScrollView>
   )
 }
