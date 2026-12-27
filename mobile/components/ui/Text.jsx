@@ -5,7 +5,7 @@
 // font-body font-body-medium font-body-semibold font-body-bold
 import { createContext, useContext } from 'react'
 import { StyleSheet, Text as RNText, TextInput as RNTextInput } from 'react-native'
-import { staffTextClasses } from '../../lib/ui-styles'
+import { staffInputClasses, staffTextClasses } from '../../lib/ui-styles'
 
 const InsideText = createContext(false)
 
@@ -20,7 +20,7 @@ export function Text({ className, style, ...rest }) {
 }
 
 export function TextInput({ className, style, ...rest }) {
-  return <RNTextInput className={hasOwnFont(style) ? className : staffTextClasses(className)} style={style} {...rest} />
+  return <RNTextInput className={hasOwnFont(style) ? className : staffInputClasses(className)} style={style} {...rest} />
 }
 
 export default Text

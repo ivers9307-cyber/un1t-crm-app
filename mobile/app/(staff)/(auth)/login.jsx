@@ -250,7 +250,7 @@ export default function Login() {
               <Button label="Sign in" size="lg" onPress={handleSignIn} loading={submitting} disabled={!email || !password} />
               <Button label="Use a login code instead" variant="ghost" onPress={() => switchMode('code')} className="mt-2" />
               <Text className="mt-3 text-center text-[15px] text-un1t-subtle">
-                Forgot your password? Use the web app at{'\n'}crm.repset.ie to reset it.
+                Forgot your password? Use the web app at crm.repset.ie to reset it.
               </Text>
             </>
           )}
