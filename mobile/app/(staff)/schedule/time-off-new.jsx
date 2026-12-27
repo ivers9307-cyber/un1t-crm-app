@@ -27,7 +27,6 @@ import {
   Alert, KeyboardAvoidingView, Platform,
 } from 'react-native'
 import { Text, TextInput } from '../../../components/ui/Text'
-import { useHeaderHeight } from 'expo-router/react-navigation'
 import { useAuth } from '../../../lib/auth-context'
 import { createTimeOffRequest, getMyAllowance, getMyTimeOff, getLeavePreview } from '../../../lib/schedule-api'
 import {
@@ -61,7 +60,7 @@ function UseAvailabilityInstead({ gate }) {
           title: 'Time off',
           headerLeft: () => (
             <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
-              <Text className="text-base text-un1t-text">Close</Text>
+              <Text className="text-base text-un1t-accent">Close</Text>
             </Pressable>
           ),
         }}
@@ -85,7 +84,6 @@ function UseAvailabilityInstead({ gate }) {
 function TimeOffForm() {
   const { activeLocation, profile } = useAuth()
   const router = useRouter()
-  const headerHeight = useHeaderHeight()
   // ROSTER-FIX.7 — the studio's day, not the phone's. This is both the
   // calendar's minDate and the default range, so a device an hour behind
   // Dublin used to refuse to book leave for a day that had not started yet.
@@ -226,7 +224,6 @@ function TimeOffForm() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}
       className="flex-1 bg-un1t-bg"
     >
       <Stack.Screen
@@ -234,7 +231,7 @@ function TimeOffForm() {
           title: 'Request time off',
           headerLeft: () => (
             <Pressable onPress={leave} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel, close without sending">
-              <Text className="text-base text-un1t-text">Cancel</Text>
+              <Text className="text-base text-un1t-accent">Cancel</Text>
             </Pressable>
           ),
           headerRight: () => (
@@ -249,7 +246,7 @@ function TimeOffForm() {
               {submitting ? (
                 <ActivityIndicator />
               ) : (
-                <Text className="text-base font-semibold text-un1t-text">Submit</Text>
+                <Text className="text-base font-semibold text-un1t-accent">Submit</Text>
               )}
             </Pressable>
           ),

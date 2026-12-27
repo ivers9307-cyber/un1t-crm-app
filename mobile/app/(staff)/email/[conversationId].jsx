@@ -93,7 +93,6 @@ import {
 import { Text, TextInput } from '../../../components/ui/Text'
 import { router, useLocalSearchParams, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { useHeaderHeight } from 'expo-router/react-navigation'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as DocumentPicker from 'expo-document-picker'
 import * as ImagePicker from 'expo-image-picker'
@@ -721,7 +720,6 @@ function FlatMessage({ msg, conversationId, locationId, fallbackName, onViewImag
 export default function EmailConversation() {
   const { conversationId } = useLocalSearchParams()
   const { profile, activeLocation } = useAuth()
-  const headerHeight = useHeaderHeight()
   const insets = useSafeAreaInsets()
   const [conversation, setConversation] = useState(null)
   const [messages, setMessages] = useState([])
@@ -1336,7 +1334,6 @@ export default function EmailConversation() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}
       className="flex-1 bg-un1t-bg"
     >
       {/* 🔴 THE COMPOSER'S CAP IS MEASURED HERE, NOT ON THE

@@ -311,7 +311,7 @@ export default function More() {
             <Text className="text-base text-un1t-text">Require {biometric.typeLabel} to unlock</Text>
             <Text className="text-[13px] text-un1t-subtle mt-0.5">Locks the app on open and after 5 min away.</Text>
           </View>
-          <Switch value={biometric.enabled} onValueChange={onToggleBiometric} />
+          <Switch trackColor={{ false: colors.menuText, true: colors.accent }} value={biometric.enabled} onValueChange={onToggleBiometric} />
         </View>
       )}
 

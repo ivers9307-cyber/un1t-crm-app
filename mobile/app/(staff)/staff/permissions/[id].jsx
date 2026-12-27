@@ -282,7 +282,7 @@ export default function StaffPermissions() {
                   <Switch
                     value={on}
                     onValueChange={() => toggleKey(category.scope, it.key)}
-                    trackColor={{ false: colors.border, true: colors.text }}
+                    trackColor={{ false: colors.menuText, true: colors.accent }}
                     thumbColor={colors.bg}
                     ios_backgroundColor={colors.border}
                   />

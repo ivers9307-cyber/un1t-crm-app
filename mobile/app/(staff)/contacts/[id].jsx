@@ -341,8 +341,7 @@ export default function ContactDetail() {
         <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.subtle} /></View>
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
-          <Text className="text-2xl font-bold text-un1t-text">{contactDisplayName(contact)}</Text>
-          <View className="flex-row items-center flex-wrap gap-2 mt-2">
+          <View className="flex-row items-center flex-wrap gap-2">
             {contact.pipeline_stage_slug && (
               <View className="rounded-full bg-un1t-surface border border-un1t-border px-3 py-1">
                 <Text className="text-[13px] font-medium text-un1t-subtle">{prettyStage(contact.pipeline_stage_slug)}</Text>

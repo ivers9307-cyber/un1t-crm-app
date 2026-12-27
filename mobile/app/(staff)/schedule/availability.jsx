@@ -13,7 +13,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter, useNavigation, Stack } from 'expo-router'
-import { useHeaderHeight, usePreventRemove } from 'expo-router/react-navigation'
+import { usePreventRemove } from 'expo-router/react-navigation'
 import {
   View, Pressable, ScrollView, Switch, ActivityIndicator,
   Alert, KeyboardAvoidingView, Platform, AccessibilityInfo,
@@ -51,7 +51,6 @@ export default function MyAvailability() {
   const tz = useStudioZone()
   const router = useRouter()
   const navigation = useNavigation()
-  const headerHeight = useHeaderHeight()
   const scrollRef = useRef(null)
   const nextKey = useRef(null)
   if (nextKey.current === null) nextKey.current = createRowKeys()
@@ -219,7 +218,6 @@ export default function MyAvailability() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}
       className="flex-1 bg-un1t-bg"
     >
       <Stack.Screen
@@ -228,7 +226,7 @@ export default function MyAvailability() {
           gestureEnabled: !dirty && !saving,
           headerLeft: () => (
             <Pressable onPress={leave} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel, close without saving">
-              <Text className="text-base text-un1t-text">Cancel</Text>
+              <Text className="text-base text-un1t-accent">Cancel</Text>
             </Pressable>
           ),
           headerRight: () => (
@@ -243,7 +241,7 @@ export default function MyAvailability() {
               {button.busy ? (
                 <ActivityIndicator />
               ) : (
-                <Text className={`text-base font-semibold ${button.disabled ? 'text-un1t-muted' : 'text-un1t-text'}`}>Save</Text>
+                <Text className={`text-base font-semibold ${button.disabled ? 'text-un1t-muted' : 'text-un1t-accent'}`}>Save</Text>
               )}
             </Pressable>
           ),
@@ -443,6 +441,7 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
       <View className="flex-row items-center justify-between mb-2">
         <Text className={`text-base ${locked ? 'text-un1t-subtle' : 'text-un1t-text'}`}>All day</Text>
         <Switch
+          trackColor={{ false: colors.menuText, true: colors.accent }}
           value={row.all_day}
           onValueChange={(v) => onChange({ all_day: v })}
           disabled={locked || frozen}

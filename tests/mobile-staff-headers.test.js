@@ -20,4 +20,9 @@ describe('staff headers', () => {
     const wrong = files.filter((f) => /header(Style|TintColor|TitleStyle)\s*:|<BackHeaderLeft[^>]*\btint=/.test(fs.readFileSync(f, 'utf8')))
     expect(wrong).toEqual([])
   })
+  // The shared header takes up space, so a page starts below it. Adding its
+  // height again lifts the message box off the keyboard by the same amount.
+  it('no screen adds the header height to its keyboard offset', () => {
+    expect(files.filter((f) => /useHeaderHeight|keyboardVerticalOffset/.test(fs.readFileSync(f, 'utf8')))).toEqual([])
+  })
 })

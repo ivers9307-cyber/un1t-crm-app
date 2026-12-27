@@ -16,7 +16,6 @@ import {
 import { Text, TextInput } from '../../../components/ui/Text'
 import { useLocalSearchParams, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { useHeaderHeight } from 'expo-router/react-navigation'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAuth } from '../../../lib/auth-context'
 import {
@@ -36,7 +35,6 @@ import { colors } from '../../../lib/colors'
 export default function InstagramConversation() {
   const { conversationId } = useLocalSearchParams()
   const { activeLocation } = useAuth()
-  const headerHeight = useHeaderHeight()
   const insets = useSafeAreaInsets()
   const [conv, setConv] = useState(null)
   const [messages, setMessages] = useState([])
@@ -152,7 +150,6 @@ export default function InstagramConversation() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}
       className="flex-1 bg-un1t-bg"
     >
       <Stack.Screen

@@ -46,8 +46,8 @@ function BackHeaderLeft({ router, label = 'Back' }) {
       hitSlop={12}
       className="flex-row items-center -ml-1"
     >
-      <Ionicons name="chevron-back" size={26} color={colors.text} />
-      <Text className="text-base text-un1t-text">{label}</Text>
+      <Ionicons name="chevron-back" size={26} color={colors.accent} />
+      <Text className="text-base text-un1t-accent">{label}</Text>
     </Pressable>
   )
 }

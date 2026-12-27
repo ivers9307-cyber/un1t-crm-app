@@ -132,7 +132,7 @@ export default function MyLeave() {
               accessibilityRole="button"
               accessibilityLabel="Close My leave"
             >
-              <Text className="text-base text-un1t-text">Close</Text>
+              <Text className="text-base text-un1t-accent">Close</Text>
             </Pressable>
           ),
         }}

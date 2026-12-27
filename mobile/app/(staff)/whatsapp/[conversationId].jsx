@@ -18,7 +18,6 @@ import {
 import { Text, TextInput } from '../../../components/ui/Text'
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { useHeaderHeight } from 'expo-router/react-navigation'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 // Explicit headerLeft so the back chevron is always visible — see the
@@ -30,8 +29,8 @@ function BackHeaderLeft({ router, label = 'Inbox' }) {
       hitSlop={12}
       className="flex-row items-center -ml-1"
     >
-      <Ionicons name="chevron-back" size={26} color={colors.text} />
-      <Text className="text-base text-un1t-text">{label}</Text>
+      <Ionicons name="chevron-back" size={26} color={colors.accent} />
+      <Text className="text-base text-un1t-accent">{label}</Text>
     </Pressable>
   )
 }
@@ -62,7 +61,6 @@ export default function Conversation() {
   const router = useRouter()
   const { activeLocation } = useAuth()
   const { locations } = useAuth()
-  const headerHeight = useHeaderHeight()
   const insets = useSafeAreaInsets()
   const [conv, setConv] = useState(null)
   const [messages, setMessages] = useState([])
@@ -342,11 +340,9 @@ export default function Conversation() {
   return (
     <KeyboardAvoidingView
       // 'padding' on iOS reflows the layout so the composer stays
-      // pinned just above the keyboard. We feed it the actual header
-      // height so the offset accounts for the navigation bar — without
-      // this the composer ends up underneath the keyboard.
+      // pinned just above the keyboard. No offset: the page starts below
+      // the shared header (StaffStackHeader), so its height is already counted.
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}
       className="flex-1 bg-un1t-bg"
     >
       <Stack.Screen

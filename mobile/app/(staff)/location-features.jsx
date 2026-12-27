@@ -36,7 +36,7 @@ function Section({ title, items, features, onToggle, busyKey }) {
               <Switch
                 value={isOn(features, p.key)}
                 onValueChange={() => onToggle(p.key)}
-                trackColor={{ false: colors.border, true: colors.text }}
+                trackColor={{ false: colors.menuText, true: colors.accent }}
                 thumbColor={colors.bg}
                 ios_backgroundColor={colors.border}
               />
