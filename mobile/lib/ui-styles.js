@@ -186,3 +186,16 @@ export function staffTextClasses(className = '', { nested = false } = {}) {
   if (weight) return [...rest, WEIGHT_FAMILY[weight]].join(' ')
   return (nested ? rest : [...rest, 'font-body']).join(' ')
 }
+
+const TEXT_SIZE = /^text-(xs|sm|base|lg|\d?xl|\[\d.*\])$/
+
+/**
+ * The className for a staff text box. One with no size of its own gets the
+ * standard one: without it iOS measures the box for a smaller size than it
+ * draws, and cuts the tails off the letters.
+ * @param {string} [className]
+ */
+export function staffInputClasses(className = '') {
+  const sized = String(className || '').split(/\s+/).some((c) => TEXT_SIZE.test(c))
+  return staffTextClasses(sized ? className : `text-base ${className || ''}`)
+}
