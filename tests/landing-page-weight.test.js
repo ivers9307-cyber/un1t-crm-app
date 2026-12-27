@@ -8,11 +8,16 @@ import { staticImportsOf } from './_static-imports.js'
 const BLOCK_RENDERERS = 'src/components/landing-page/BlockRenderers.jsx'
 const PUBLIC_PAGE = 'src/app/(public)/[slug]/[[...rest]]/page.js'
 const LAZY = 'src/components/landing-page/lazy.jsx'
+// The other server-rendered landing files that could import a widget.
+const PAGE_LAYOUT = 'src/components/landing-page/PageLayout.jsx'
+const EVENTS_PAGE = 'src/components/landing-page/StudioEventsPage.jsx'
+const STUDIO_SHELL = 'src/components/landing-page/StudioShell.jsx'
 
+// Both spellings of each: from a sibling file and through the alias.
 const LAZY_ONLY = ['@/components/BookingWidget', '@/components/RaceSignupWidget', '@/components/WaitlistWidget',
-  '@/components/ClassFunnel', './PaidTrialFunnel', './EditableImage', './HeroMediaTools', './LogoSwapper',
-  '@/components/landing-page/PaidTrialFunnel', '@/components/landing-page/CampaignFunnel',
-  '@/components/landing-page/CorpPromoFunnel', '@/components/landing-page/EditModeOverlay']
+  '@/components/ClassFunnel',
+  ...['PaidTrialFunnel', 'CampaignFunnel', 'CorpPromoFunnel', 'EditModeOverlay', 'EditableImage', 'HeroMediaTools',
+    'LogoSwapper'].flatMap((name) => [`./${name}`, `@/components/landing-page/${name}`])]
 
 const VISITOR_WIDGETS = ['BookingWidget', 'RaceSignupWidget', 'WaitlistWidget', 'ClassFunnel', 'PaidTrialFunnel',
   'CampaignFunnel', 'CorpPromoFunnel']
@@ -31,7 +36,7 @@ function declarationOf(source, name) {
 }
 
 describe('landing page weight', () => {
-  it.each([BLOCK_RENDERERS, PUBLIC_PAGE])('%s imports widgets and edit tools only through lazy.jsx', (file) => {
+  it.each([BLOCK_RENDERERS, PUBLIC_PAGE, PAGE_LAYOUT, EVENTS_PAGE, STUDIO_SHELL])('%s imports widgets and edit tools only through lazy.jsx', (file) => {
     const imports = staticImportsOf(readFileSync(file, 'utf8'))
     for (const spec of LAZY_ONLY) expect(imports).not.toContain(spec)
   })

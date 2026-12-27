@@ -8,7 +8,7 @@ import { resolveDefaultFaviconUrl } from '@/lib/default-favicon'
 import { resolveDefaultSiteName } from '@/lib/default-site-name'
 
 // PERF.3 — Vercel SpeedInsights + Analytics are now mounted inside
-// AppShell's authenticated branch (not at the root layout). Pre-auth
+// StaffShell, the signed-in half of AppShell (not at the root layout). Pre-auth
 // pages (/login, /welcome, /book/*, /event/*, /deposit/*, etc.) no
 // longer pay the cost of loading those two scripts. /login P75 FCP
 // drops measurably because the analytics bundles aren't on the

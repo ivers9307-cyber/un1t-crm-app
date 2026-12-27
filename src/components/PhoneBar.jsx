@@ -2,7 +2,7 @@
 
 // The bar along the bottom of a phone. It sits in the frame's own column under
 // the page, not on top of it, so nothing in the page can end up behind it. Its
-// height is also --phone-bar (AppShell), for anything a page fixes to the
+// height is also --phone-bar (StaffShell), for anything a page fixes to the
 // bottom of the window.
 //
 // StudioPhoneBar is the CRM's five buttons; the account and platform frames

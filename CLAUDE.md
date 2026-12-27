@@ -173,6 +173,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - An event's share card (`event-share-image.js`) draws only text `cardText` keeps (the bundled font's own glyphs, proved by its test) and fetches only a logo in this project's own Storage (`ownStorageUrl`); nothing else is requested while it draws.
 - A manual TV push or clear stamps today's dated image overridden; the automatic HYROX board never does.
 - Branding lives on `company_settings`, read with `getLocationBranding()`.
+- `AppShell.jsx` statically imports nothing staff-only (the signed-in shell is `StaffShell.jsx`, reached only through `next/dynamic`), and landing-page widgets and edit tools are reached only through `src/components/landing-page/lazy.jsx`; guards `tests/public-shell-weight.test.js` and `tests/landing-page-weight.test.js`.
 - A Claude model name is typed only in `src/lib/ai-models.js` (its price, retirement date and what it refuses live there too); a call site imports its job's entry from `MODEL_FOR`. Read `refuses` before moving a job to another model.
 - Background watchers never `git checkout` or `pull`.
 - This repository is public: never write a real customer's or staff member's name, email address or phone number into code, comments, tests, migrations, docs, commits or pull request text; refer to a contact by id and use `example.test` stand-ins (`tests/fixture-pii.test.js`).
@@ -262,7 +263,7 @@ gh pr create --base main --fill
 
 Full list in [`docs/rules/conventions.md`](docs/rules/conventions.md).
 - UI primitives come from `@/components/ui`, coloured with the light-theme `un1t-*` tokens; status chips are `Tag` (a chip not yet moved over is `bg-<c>-500/10 text-<c>-700`).
-- The staff CRM has two looks: colours are CSS variables (`globals.css`), `resolveLook()` picks classic or green, and only `LookScope` writes `data-look` (AppShell, and `HostLook` on the staff sign-in pages), never a customer, host or TV page; check a changed screen in both.
+- The staff CRM has two looks: colours are CSS variables (`globals.css`), `resolveLook()` picks classic or green, and only `LookScope` writes `data-look` (StaffShell, and `HostLook` on the staff sign-in pages), never a customer, host or TV page; check a changed screen in both.
 - The menu and the phone bar show an entry only through `canSeeNavItem` (`src/lib/nav-visibility.js`); anything a page fixes to the bottom of the window sits above the bar with `var(--phone-bar,0px)`.
 - No new `console.log` in production paths; fire-and-forget side effects never fail the main response.
 - Deprecated columns stay on disk until a later migration drops them.

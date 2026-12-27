@@ -9,6 +9,12 @@
 //
 // The size is every file the route's client-reference manifest lists in
 // entryJSFiles (layouts included, each file counted once).
+//
+// It is NOT everything a browser downloads. The root runtime and polyfill files
+// are left out, and so is every chunk behind next/dynamic, so a route that
+// renders a lazily loaded component downloads more than the figure. A drop that
+// comes from moving code behind next/dynamic is therefore no saving for a page
+// that renders it: there the new figure is only a floor.
 import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'

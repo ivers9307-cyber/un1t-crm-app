@@ -16,8 +16,8 @@ import PendingContractsAlert from './PendingContractsAlert'
 import CommandPalette from './CommandPalette'
 import { isAccountTierPath } from '@/lib/account-nav'
 import { isPlatformTierPath } from '@/lib/platform-nav'
-// PERF.3 — Vercel SpeedInsights + Analytics mount in the authenticated
-// branch below (NOT the root layout) so /login and the public booking/
+// PERF.3 — Vercel SpeedInsights + Analytics mount in this signed-in
+// shell (NOT the root layout) so /login and the public booking/
 // payment surfaces don't pay for the two analytics bundles pre-auth.
 // The root layout's PERF.3 comment points here — keep them in sync.
 import { SpeedInsights } from '@vercel/speed-insights/next'
@@ -145,7 +145,7 @@ export default function StaffShell({ user, isLinkedHost, pathname, look, childre
           : <StudioPhoneBar user={user} {...phoneBar} />}
 
       {/* PERF.3 — Speed Insights + Analytics only on authenticated
-          pages. Public surfaces return before this branch. */}
+          pages. AppShell never loads this shell for a public surface. */}
       <SpeedInsights />
       <Analytics />
     </div>

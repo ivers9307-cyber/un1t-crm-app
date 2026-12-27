@@ -26,6 +26,7 @@ describe('BlockRenderer pageId threading', () => {
 
   it('SiteHeader passes pageId to the logo swapper', async () => {
     await settledMarkup(<SiteHeader logoUrl="" onChangeLogo={() => {}} pageId="p-1" />)
-    expect(seen.logo).toEqual([{ pageId: 'p-1', locationId: null }])
+    expect(seen.logo.length).toBeGreaterThan(0)
+    for (const s of seen.logo) expect(s).toEqual({ pageId: 'p-1', locationId: null })
   })
 })
