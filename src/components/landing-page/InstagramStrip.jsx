@@ -29,7 +29,7 @@ export default function InstagramStrip({ posts, username, profileUrl }) {
             data-reel={p.is_reel ? 'true' : 'false'}
             className="relative shrink-0 snap-start w-40 h-40 sm:w-48 sm:h-48 rounded-xl overflow-hidden bg-white/5 border border-white/10 group"
           >
-            <img src={p.thumb_url} alt={p.caption || 'Instagram post'} loading="lazy" className="w-full h-full object-cover transition duration-300 group-hover:scale-105" />
+            <img src={p.thumb_url} alt={p.caption || 'Instagram post'} loading="lazy" decoding="async" className="w-full h-full object-cover transition duration-300 group-hover:scale-105" />
             {p.is_reel && (
               <span className="absolute top-2 right-2 grid place-items-center w-6 h-6 rounded-full bg-black/50 backdrop-blur">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="white" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>

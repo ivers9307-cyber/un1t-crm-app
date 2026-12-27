@@ -55,6 +55,7 @@ function VideoTile({ clip }) {
               alt=""
               className="absolute inset-0 w-full h-full object-cover"
               loading="lazy"
+              decoding="async"
               draggable={false}
             />
           ) : (
