@@ -25,6 +25,7 @@ import ImpersonateBanner from '../../../components/ImpersonateBanner'
 import PendingContractsBanner from '../../../components/PendingContractsBanner'
 import IdentitySwitcher from '../../../components/IdentitySwitcher'
 import StaffTabHeader from '../../../components/StaffTabHeader'
+import { TopInsetProvider } from '../../../components/TopInset'
 import { colors } from '../../../lib/colors'
 import { TAB_BADGE_SIZE, tabBadge, tabLabelSize } from '../../../lib/tab-bar-style'
 
@@ -245,6 +246,7 @@ export default function TabsLayout() {
     // Wrap the navigator so the impersonation banner can pin above
     // the system header on every tab. ImpersonateBanner returns null
     // when not active, so this wrapper is a no-op for the common case.
+    <TopInsetProvider>
     <View style={{ flex: 1 }}>
       <ImpersonateBanner />
       {/* Contracts banner: stacks below the impersonation banner
@@ -272,6 +274,7 @@ export default function TabsLayout() {
           name="index"
           options={{
             title: 'Home',
+            headerShown: false, // the screen draws its own top (StaffTopBlock)
             tabBarIcon: tabIcon('home-outline'),
           }}
         />
@@ -359,5 +362,6 @@ export default function TabsLayout() {
         ) : null}
       </Tabs>
     </View>
+    </TopInsetProvider>
   )
 }

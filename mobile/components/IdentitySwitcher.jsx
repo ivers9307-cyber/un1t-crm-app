@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../lib/auth-context'
 import { useIdentity } from '../lib/identity-context'
 import { routeForSide } from '../lib/last-side'
+import { colors } from '../lib/colors'
 import { VOLT, IRON_SURFACE, IRON_HAIRLINE, CHALK, CHALK_2 } from '../lib/member/brand'
 
 const VOLT_DOT = 9
@@ -33,10 +34,11 @@ function roleLabel(role) {
 }
 
 /**
- * @param {{ side: 'staff'|'member' }} props Which shell's header hosts this
+ * @param {{ side: 'staff'|'member', onDark?: boolean }} props Which shell's header hosts this
  *   instance — themes the avatar + sheet and marks the current card.
+ *   `onDark` (staff only): the avatar sits on the dark green top block.
  */
-export default function IdentitySwitcher({ side }) {
+export default function IdentitySwitcher({ side, onDark = false }) {
   const { profile, activeLocation } = useAuth()
   const identity = useIdentity()
   const router = useRouter()
@@ -46,6 +48,9 @@ export default function IdentitySwitcher({ side }) {
   if (identity.paired || identity.impersonating || !identity.dual) return null
 
   const dark = side === 'member'
+  // Staff text is Figtree (each weight is its own font); the member side keeps its own.
+  const semibold = dark ? { fontWeight: '600' } : { fontFamily: 'Figtree_600SemiBold' }
+  const small = dark ? { fontSize: 12 } : { fontSize: 13, fontFamily: 'Figtree_400Regular' }
   const staffName = profile?.full_name || profile?.email
   const memberName = identity.contact?.name
   const avatarName = side === 'staff' ? (staffName || memberName) : (memberName || staffName)
@@ -74,22 +79,22 @@ export default function IdentitySwitcher({ side }) {
     return (
       <TouchableOpacity
         accessibilityRole="button"
-        accessibilityLabel={current ? `${title} — current` : `Switch to ${title}`}
+        accessibilityLabel={current ? (dark ? `${title} — current` : `${title}, current`) : `Switch to ${title}`}
         onPress={() => switchTo(target)}
         style={{
           ...cardBase,
-          backgroundColor: dark ? (current ? '#24242A' : IRON_SURFACE) : (current ? '#F1F5F9' : '#FFFFFF'),
-          borderColor: current ? VOLT : (dark ? IRON_HAIRLINE : '#E2E5E9'),
+          backgroundColor: dark ? (current ? '#24242A' : IRON_SURFACE) : (current ? colors.selected : colors.bg),
+          borderColor: dark ? (current ? VOLT : IRON_HAIRLINE) : (current ? colors.accent : colors.border),
         }}
       >
-        <Ionicons name={icon} size={20} color={dark ? CHALK_2 : '#64748B'} style={{ marginRight: 12 }} />
+        <Ionicons name={icon} size={20} color={dark ? CHALK_2 : colors.accent} style={{ marginRight: 12 }} />
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 15, fontWeight: '600', color: dark ? CHALK : '#111827' }}>{title}</Text>
+          <Text style={{ fontSize: 15, ...semibold, color: dark ? CHALK : colors.text }}>{title}</Text>
           {!!subtitle && (
-            <Text style={{ fontSize: 12, marginTop: 2, color: dark ? CHALK_2 : '#64748B' }}>{subtitle}</Text>
+            <Text style={{ ...small, marginTop: 2, color: dark ? CHALK_2 : colors.subtle }}>{subtitle}</Text>
           )}
         </View>
-        {current && <Ionicons name="checkmark-circle" size={20} color={VOLT} />}
+        {current && <Ionicons name="checkmark-circle" size={20} color={dark ? VOLT : colors.accent} />}
       </TouchableOpacity>
     )
   }
@@ -100,7 +105,7 @@ export default function IdentitySwitcher({ side }) {
         accessibilityRole="button"
         accessibilityLabel="Switch identity"
         onPress={() => setOpen(true)}
-        style={{ marginRight: 12 }}
+        style={{ marginRight: dark ? 12 : 0 }}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       >
         <View
@@ -110,12 +115,15 @@ export default function IdentitySwitcher({ side }) {
             borderRadius: 15,
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: dark ? IRON_SURFACE : '#E2E8F0',
+            backgroundColor: dark ? IRON_SURFACE : colors.tone.mint.bg,
             borderWidth: 1,
-            borderColor: dark ? IRON_HAIRLINE : '#CBD5E1',
+            borderColor: dark ? IRON_HAIRLINE : colors.tone.mint.bg,
           }}
         >
-          <Text style={{ fontSize: 12, fontWeight: '700', color: dark ? CHALK : '#334155' }}>
+          <Text
+            allowFontScaling={dark}
+            style={dark ? { fontSize: 12, fontWeight: '700', color: CHALK } : { fontSize: 13, ...semibold, color: colors.tone.mint.ink }}
+          >
             {initialsOf(avatarName)}
           </Text>
           {/* Volt dot — the dual-identity badge. Ring matches the header
@@ -130,7 +138,7 @@ export default function IdentitySwitcher({ side }) {
               borderRadius: (VOLT_DOT + 4) / 2,
               alignItems: 'center',
               justifyContent: 'center',
-              backgroundColor: dark ? '#131316' : '#FFFFFF',
+              backgroundColor: dark ? '#131316' : (onDark ? colors.menu : colors.bg),
             }}
           >
             <View style={{ width: VOLT_DOT, height: VOLT_DOT, borderRadius: VOLT_DOT / 2, backgroundColor: VOLT }} />
@@ -144,9 +152,9 @@ export default function IdentitySwitcher({ side }) {
           <Pressable
             onPress={() => {}}
             style={{
-              backgroundColor: dark ? '#131316' : '#FFFFFF',
-              borderTopLeftRadius: 20,
-              borderTopRightRadius: 20,
+              backgroundColor: dark ? '#131316' : colors.bg,
+              borderTopLeftRadius: dark ? 20 : 22,
+              borderTopRightRadius: dark ? 20 : 22,
               paddingHorizontal: 20,
               paddingTop: 16,
               paddingBottom: 36,
@@ -159,17 +167,15 @@ export default function IdentitySwitcher({ side }) {
                 height: 4,
                 borderRadius: 2,
                 marginBottom: 14,
-                backgroundColor: dark ? IRON_HAIRLINE : '#E2E8F0',
+                backgroundColor: dark ? IRON_HAIRLINE : colors.border,
               }}
             />
             <Text
               style={{
-                fontSize: 13,
-                fontWeight: '600',
-                letterSpacing: 0.6,
-                textTransform: 'uppercase',
+                ...(dark
+                  ? { fontSize: 13, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase', color: CHALK_2 }
+                  : { fontSize: 18, ...semibold, color: colors.text }),
                 marginBottom: 12,
-                color: dark ? CHALK_2 : '#64748B',
               }}
             >
               Your identities
@@ -182,12 +188,12 @@ export default function IdentitySwitcher({ side }) {
             />
             <IdentityCard
               target="member"
-              title="Personal — Member"
+              title={dark ? 'Personal — Member' : 'Personal, as a member'}
               subtitle={memberName || undefined}
               icon="pulse-outline"
             />
-            <Text style={{ fontSize: 12, textAlign: 'center', marginTop: 6, color: dark ? CHALK_2 : '#94A3B8' }}>
-              Switching is instant — you stay signed in.
+            <Text style={{ ...small, textAlign: 'center', marginTop: 6, color: dark ? CHALK_2 : colors.subtle }}>
+              {dark ? 'Switching is instant — you stay signed in.' : 'You stay signed in when you switch.'}
             </Text>
           </Pressable>
         </Pressable>
