@@ -1,6 +1,6 @@
 // IOS27.1: an app linked against the iOS 27 SDK (Xcode 27) that has not adopted
 // the UIScene life cycle is stopped by iOS 27 at launch. Until this app adopts
-// it, both store profiles must name an EAS image with Xcode 26, so that a change
+// it, the store profile must name an EAS image with Xcode 26, so that a change
 // in what EAS picks by itself cannot produce a store build that never opens.
 // The full rule and the way out are in docs/rules/mobile.md.
 import { describe, expect, it } from 'vitest'
@@ -38,10 +38,10 @@ describe('the EAS image the iOS store builds use', () => {
   const lock = JSON.parse(read('mobile/package-lock.json'))
   const adopted = adoptsScenes(lock.packages['node_modules/expo'].version, read('mobile/app.config.js'))
 
-  it.each(['production', 'production-legacy'])('%s names an image whose Xcode this app can open with', (profile) => {
-    const { image } = iosSettings(build, profile)
+  it('production names an image whose Xcode this app can open with', () => {
+    const { image } = iosSettings(build, 'production')
     const major = xcodeMajor(image)
-    expect(major, `${profile} must name a full image, not "${image}"`).not.toBeNull()
+    expect(major, `production must name a full image, not "${image}"`).not.toBeNull()
     if (!adopted) expect(major).toBeLessThanOrEqual(LAST_XCODE_WITHOUT_SCENES)
   })
 

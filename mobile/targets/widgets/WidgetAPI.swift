@@ -22,66 +22,9 @@ import Foundation
 
 // WIDGET.1 — the App Group the app and its widget extension share.
 //
-// 🔴 KNOWN GAP, not silently accepted: mobile/app.config.js's
-// `ios.entitlements` comment is explicit that this id is env-switched IN
-// LOCKSTEP with the bundle identifier — LEGACY_APP=1 builds
-// (com.un1tdublin.crm) declare `group.com.un1tdublin.crm.widgets`, the
-// public build (ie.repset.app) declares `group.ie.repset.widgets` — and
-// mobile/lib/widget-bridge.js resolves it at RUNTIME from
-// Constants.expoConfig for exactly that reason ("a hard-coded id would
-// make the bridge open a group the legacy app does not hold"). This
-// extension has no JS runtime and no Constants to read, and
-// @bacons/apple-targets only mirrors the App Group into the GENERATED
-// entitlements plist per build flavour — it does not template this Swift
-// source, which is the same file on disk for both builds. So the literal
-// below is correct for the public ie.repset.app build only; a
-// LEGACY_APP=1 widget would carry an entitlements file for
-// `group.com.un1tdublin.crm.widgets` while this code asks
-// UserDefaults(suiteName:) for a DIFFERENT group it is not entitled to —
-// which reads back empty, not an error, so storedStudios() would silently
-// return [] on that build. Confirmed there is no public iOS API to read a
-// process's own entitlements back (SecTaskCopyValueForEntitlement exists
-// in the Security framework binary but ships with no iOS header — using
-// it undeclared is private-API territory, not a fix worth making for
-// this). The real fix is a companion change to
-// mobile/targets/widgets/expo-target.config.js (inject the resolved
-// App Group into this target's Info.plist from `_config`, then read it
-// here via Bundle.main) — out of scope for this file; flagged for
-// whoever wires the legacy build's widget rather than fixed here.
-/// The App Group this build is actually entitled to.
-///
-/// The Swift source is byte-identical across both builds, but the App Group is
-/// NOT: the plugin mirrors an env-switched id into each flavour's generated
-/// entitlements (`group.ie.repset.widgets` for ie.repset.app,
-/// `group.com.un1tdublin.crm.widgets` for com.un1tdublin.crm). A hard-coded
-/// literal is therefore correct for exactly one of the two, and the legacy
-/// widget would silently read an empty container — the same defect the JS side
-/// avoids by resolving from the manifest.
-///
-/// `containerURL(forSecurityApplicationGroupIdentifier:)` returns nil for a
-/// group the process is not entitled to, so asking the filesystem which one we
-/// hold is a public-API way to get the right answer in both builds. (The
-/// entitlement can also be read directly via SecTaskCopyValueForEntitlement,
-/// but that symbol ships with no public iOS header — declaring it by hand is
-/// private-API use and an App Store rejection risk. Not worth it for this.)
-///
-/// Ordered most-likely-first; the list is short and both entries are real.
-let APP_GROUP: String = {
-    let candidates = [
-        "group.ie.repset.widgets",
-        "group.com.un1tdublin.crm.widgets",
-    ]
-    let fm = FileManager.default
-    for id in candidates
-    where fm.containerURL(forSecurityApplicationGroupIdentifier: id) != nil {
-        return id
-    }
-    // Nothing resolved: the entitlement is missing or misconfigured. Return the
-    // public id so behaviour is defined — UserDefaults(suiteName:) will hand
-    // back nil and the widget renders its "not set up" state, which is the
-    // right failure for a container we cannot open.
-    return candidates[0]
-}()
+// The same name as mobile/app.config.js's `ios.entitlements` and
+// mobile/lib/widget-bridge.js; tests/one-iphone-app.test.js holds all three.
+let APP_GROUP = "group.com.un1tdublin.crm.widgets"
 
 // REPSET-P6.S2 mirror — mobile/app.config.js's `extra.apiBaseUrl` resolves
 // EXPO_PUBLIC_API_BASE_URL first and falls back to this same literal. The
@@ -89,10 +32,7 @@ let APP_GROUP: String = {
 // is a JS-runtime API), so a staging override never reaches the widget —
 // acceptable per Task 7's own note: this repo's mobile app only ever
 // points at production or an ad-hoc Vercel preview, never a long-lived
-// staging widget deployment. One base URL is correct for BOTH iOS builds:
-// the legacy (com.un1tdublin.crm) and public (ie.repset.app) bundles talk
-// to the same crm.repset.ie API — only the App Group above splits by
-// build, never the API host.
+// staging widget deployment.
 let API_BASE = "https://crm.repset.ie"
 
 let STUDIOS_KEY = "repset_widget_studios"

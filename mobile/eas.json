@@ -31,29 +31,17 @@
         "image": "macos-tahoe-26.6-xcode-27.1",
         "resourceClass": "m-medium"
       }
-    },
-    "production-legacy": {
-      "extends": "production",
-      "env": {
-        "LEGACY_APP": "1"
-      }
     }
   },
   "submit": {
     "production": {
       "ios": {
         "appleTeamId": "535XMCT5PY",
-        "ascAppId": "6805082306"
+        "ascAppId": "6770890839"
       },
       "android": {
         "track": "internal",
         "changesNotSentForReview": false
-      }
-    },
-    "production-legacy": {
-      "ios": {
-        "appleTeamId": "535XMCT5PY",
-        "ascAppId": "6770890839"
       }
     }
   }

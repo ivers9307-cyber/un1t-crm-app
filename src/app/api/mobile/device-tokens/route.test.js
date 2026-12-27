@@ -185,9 +185,8 @@ describe('POST /api/mobile/device-tokens', () => {
 
 // --- REPSET-PUB.1A (mig 567) — native_build ------------------------------
 //
-// The binary's Info.plist build number, which is what tells the OLD unlisted
-// iOS app apart from the NEW public one for the migration report. It is
-// client-reported and rendered on an operator surface, so it is shape-pinned
+// The binary's Info.plist build number, the one OTA-immune sign of which
+// binary a phone runs. It is client-reported and rendered on an operator surface, so it is shape-pinned
 // like device_key and app_version rather than merely length-capped.
 
 describe('POST /api/mobile/device-tokens — native_build', () => {

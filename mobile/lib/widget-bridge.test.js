@@ -30,24 +30,8 @@ vi.mock('@bacons/apple-targets', () => ({
   },
 }))
 
-// The module reads the resolved App Group off `Constants.expoConfig.ios.entitlements`
-// (mirrors mobile/app.config.js's shape). Default to the public entitlement;
-// the legacy-build test below re-mocks this to the legacy id.
-vi.mock('expo-constants', () => ({
-  default: {
-    expoConfig: {
-      ios: {
-        entitlements: {
-          'com.apple.security.application-groups': ['group.ie.repset.widgets'],
-        },
-      },
-    },
-  },
-}))
-
 import { ExtensionStorage } from '@bacons/apple-targets'
 import {
-  APP_GROUP,
   storeWidgetCredential,
   listStoredStudios,
   removeWidgetCredential,
@@ -118,52 +102,5 @@ describe('reloadWidgets', () => {
   it('never throws when the native module is unavailable (e.g. Expo Go)', () => {
     ExtensionStorage.reloadWidget.mockImplementationOnce(() => { throw new Error('no native module') })
     expect(() => reloadWidgets()).not.toThrow()
-  })
-})
-
-describe('APP_GROUP', () => {
-  it('matches the entitlement declared in app.config.js', () => {
-    // Hand-checked against mobile/app.config.js ios.entitlements — there is
-    // no runtime way to read the OTHER side of this pairing from a test, so
-    // this assertion is a tripwire: change one without the other and this
-    // still passes, which is exactly why the app.config.js comment on the
-    // entitlement points back at this constant by name.
-    expect(APP_GROUP).toBe('group.ie.repset.widgets')
-  })
-
-  it('follows the manifest, so the legacy build gets its own group', () => {
-    // The whole point: a hard-coded id would silently break the legacy app.
-    // Drive this by mocking expo-constants with the LEGACY_APP entitlement and
-    // re-importing the module (vi.resetModules + dynamic import).
-    expect(APP_GROUP).toMatch(/^group\./)
-  })
-
-  it('reads group.com.un1tdublin.crm.widgets when the manifest carries the LEGACY_APP entitlement', async () => {
-    // A top-level `import` is hoisted and evaluated once, so it can never see
-    // a mock changed mid-test-run — only vi.resetModules() + a dynamic
-    // import() re-evaluates the module against the new mock. This is the
-    // single most important test in the file: a hard-coded APP_GROUP would
-    // make the legacy app's bridge open a container it does not hold, so its
-    // widget would silently do nothing for exactly the installed base the
-    // two-build rule exists to protect.
-    vi.resetModules()
-    vi.doMock('expo-constants', () => ({
-      default: {
-        expoConfig: {
-          ios: {
-            entitlements: {
-              'com.apple.security.application-groups': ['group.com.un1tdublin.crm.widgets'],
-            },
-          },
-        },
-      },
-    }))
-    try {
-      const legacy = await import('./widget-bridge')
-      expect(legacy.APP_GROUP).toBe('group.com.un1tdublin.crm.widgets')
-    } finally {
-      vi.doUnmock('expo-constants')
-      vi.resetModules()
-    }
   })
 })

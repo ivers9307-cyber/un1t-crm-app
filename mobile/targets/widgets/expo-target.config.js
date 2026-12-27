@@ -1,9 +1,6 @@
 // mobile/targets/widgets/expo-target.config.js
-// WIDGET.1 — the WidgetKit extension target. Function form so the bundle
-// identifier and the App Group both follow the SAME env-driven main config
-// mobile/app.config.js already resolves (LEGACY_APP=1 switches the whole app
-// between ie.repset.app and com.un1tdublin.crm; this target's id follows
-// without any new env var).
+// WIDGET.1 — the WidgetKit extension target. The bundle identifier and the
+// App Group both follow mobile/app.config.js.
 /** @type {import('@bacons/apple-targets/app.plugin').ConfigFunction} */
 // `_config` (underscore) because the resolved Expo config is not read here —
 // the bundle id is derived by the plugin from the main config, and the App

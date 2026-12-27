@@ -18,24 +18,12 @@
 // (see the Task 15 spike notes). If you ever rename this, rename the
 // entitlement in app.config.js in the SAME commit.
 
-import Constants from 'expo-constants'
 import { ExtensionStorage } from '@bacons/apple-targets'
 
-// 🔴 Resolved at RUNTIME from the manifest, never hard-coded. The legacy
-// build (LEGACY_APP=1) carries `group.com.un1tdublin.crm.widgets`, and
-// process.env.LEGACY_APP is a BUILD-time variable that does not exist in the
-// RN runtime — only EXPO_PUBLIC_* is inlined. A hard-coded id would make the
-// bridge open a group the legacy app does not hold, so the widget would
-// silently do nothing for exactly the installed base the two-build rule
-// exists to protect. expo-constants carries the resolved ios.entitlements
-// through into the manifest, which is why this reads from there.
-const GROUPS_KEY = 'com.apple.security.application-groups'
-export const APP_GROUP =
-  Constants?.expoConfig?.ios?.entitlements?.[GROUPS_KEY]?.[0]
-  // Fall back to the public id rather than throwing: a missing manifest entry
-  // is a build-config bug, and a widget that quietly does nothing is a better
-  // failure than an app that will not start.
-  || 'group.ie.repset.widgets'
+// A fixed name, never read from Constants.expoConfig: that config arrives with
+// an over-the-air update, so it says what the update was published with, not
+// what the installed app is allowed to open (ONEAPP.1).
+export const APP_GROUP = 'group.com.un1tdublin.crm.widgets'
 const STUDIOS_KEY = 'repset_widget_studios'
 
 const storage = new ExtensionStorage(APP_GROUP)

@@ -95,7 +95,8 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A new `WEB_PERMISSIONS` key needs a mobile decision (`check:mobile-parity`).
 - A push to `main` touching a bundle path publishes an OTA to every phone at 100%; an un-ramped staged rollout blocks the next publish.
 - Install mobile dependencies with a plain `npm ci`, never `--legacy-peer-deps`.
-- The iOS app adopts the UIScene life cycle (Expo's `ios.enableSceneSupport`), so the store profiles in `mobile/eas.json` name a full Xcode 27 image, never an alias (`tests/eas-ios-image.test.js`). `mobile/modules/scene-start` keeps gym arrivals and Apple Health working when iOS wakes the closed app (`tests/ios-scene-start.test.js`); prove a change to app start on a real iPhone, since the simulator has no geofencing.
+- There is one iPhone app, Repset Studio (`com.un1tdublin.crm`, unlisted, reached by its direct link); the App Group its widget reads is a fixed name, never taken from the over-the-air config (`tests/one-iphone-app.test.js`).
+- The iOS app adopts the UIScene life cycle (Expo's `ios.enableSceneSupport`), so the store profile in `mobile/eas.json` names a full Xcode 27 image, never an alias (`tests/eas-ios-image.test.js`). `mobile/modules/scene-start` keeps gym arrivals and Apple Health working when iOS wakes the closed app (`tests/ios-scene-start.test.js`); prove a change to app start on a real iPhone, since the simulator has no geofencing.
 - The opening screen is set in the `expo-splash-screen` plugin entry, never a top-level `splash` key, which SDK 57 ignores (`tests/mobile-opening-screen.test.js`); `SplashGate` hides it only once a real screen is up (`mobile/lib/splash-gate.js`).
 
 **Timezones, routing and forms**: full text in [`docs/rules/time-routing-forms.md`](docs/rules/time-routing-forms.md).

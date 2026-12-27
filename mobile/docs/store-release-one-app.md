@@ -464,8 +464,7 @@ force-uninstalls anything.
   (they name it only in comments). The point is building from the same tree
   as the binary, not a bundle known to differ.
 - **The iOS image is a full Xcode 27 name** (IOS27.2): `production` in
-  `eas.json` names it and `production-legacy` inherits it. Never an alias such as
-  `latest`. The build log's "Spin up build environment" step names the image used.
+  `eas.json` names it. Never an alias such as `latest`. The build log's "Spin up build environment" step names the image used.
   Why, and what goes with it: `docs/rules/mobile.md`.
 - **iOS submit** (Richard runs this — agent tooling is blocked from
   eas submit):
@@ -492,6 +491,10 @@ force-uninstalls anything.
 ---
 
 ## 8. Launch-day order
+
+> **Update, 27 Dec 2026 (ONEAPP.1):** GATE 0 below did not happen. Apple does
+> not turn an unlisted app public, and the separate public app made instead
+> (Repset Fitness) has been deleted. Repset Studio stays unlisted.
 
 > **⚠️ GATE 0 — UNLISTED → PUBLIC CONVERSION (discovered 18 Aug 2026):** the ASC
 > record is currently distributed as an **Unlisted App** (link-only, invisible
@@ -580,6 +583,10 @@ Run strictly in this order — each step gates the next.
 
 ## 9. Releasing 2.5.0 (IOS27.2: scenes, Xcode 27)
 
+> Released 27 Dec 2026. Repset Studio is the only iPhone app since then
+> (ONEAPP.1), so the steps below name one iPhone build. Use them for the next
+> native release too.
+
 A native release: version **2.5.0**, runtime lane **2.5.0**. Build it from the
 pull request's branch, and merge that pull request only when the new version is
 out in the stores.
@@ -594,16 +601,14 @@ built with.
 1. Update the branch with `main` just before building, so the binary carries the
    newest code. From then until the merge, hold back other changes under
    `mobile/` and `shared/` where you can.
-2. From a checkout of the branch, `cd mobile && npm ci`, then build both iPhone
-   apps and Android:
+2. From a checkout of the branch, `cd mobile && npm ci`, then build the iPhone
+   app and Android:
    ```
    npx eas-cli@18.9.1 build --platform all --profile production
-   npx eas-cli@18.9.1 build --platform ios --profile production-legacy
    ```
-3. Submit each iPhone build with its own profile (§7 has `EXPO_APPLE_ID`):
+3. Submit the iPhone build (§7 has `EXPO_APPLE_ID`):
    ```
-   npx eas-cli@18.9.1 submit --platform ios --profile production --id <public build id>
-   npx eas-cli@18.9.1 submit --platform ios --profile production-legacy --id <legacy build id>
+   npx eas-cli@18.9.1 submit --platform ios --profile production --id <build id>
    ```
    This uploads to TestFlight only. Android is by hand (§5.3).
 4. **Test the TestFlight build on a real iPhone before asking for review.** The
@@ -621,8 +626,8 @@ built with.
    - Sign in, Face ID lock, camera scan, add a receipt photo, attach a file.
    - On Android: the opening screen above (it was never run before this
      release), sign in, a push, the QR scanner.
-5. Send both iPhone versions for review, and promote Android to Production.
-6. When both are approved and released, **merge the pull request**. Check that
+5. Send the iPhone version for review, and promote Android to Production.
+6. When both stores have released it, **merge the pull request**. Check that
    the EAS Update run it starts is green: it publishes to the 2.5.0 lane.
 7. Ask staff to update. `/settings/notifications/health` shows who is behind.
 
