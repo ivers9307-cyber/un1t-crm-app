@@ -1,9 +1,10 @@
+// @vitest-environment jsdom
 // PAGES.1 — the one public page route: a landing_pages row (+ its studio rows)
 // renders through the layout its offer type picks; the browser only ever gets
 // client-safe props; a draft, a coming-soon page, a studio page (PR1) and an
 // unreadable read are 404s; a retired page redirects with the query kept.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { settledMarkup } from '../../../../../tests/_settled-markup.js'
 
 const h = vi.hoisted(() => ({
   host: 'www.un1tdublin.com',
@@ -115,7 +116,7 @@ function propsOf(html, id) {
   const m = html.match(new RegExp(`data-testid="${id}">(.*?)</div>`))
   return m ? JSON.parse(unescape(m[1])) : null
 }
-const render = async ({ slug, rest, sp = {} }) => renderToStaticMarkup(await Page({ params: Promise.resolve({ slug, rest }), searchParams: Promise.resolve(sp) }))
+const render = async ({ slug, rest, sp = {} }) => settledMarkup(await Page({ params: Promise.resolve({ slug, rest }), searchParams: Promise.resolve(sp) }))
 const outcome = async (args) => {
   try { await render(args); return 'rendered' } catch (e) { return e.message === 'NEXT_REDIRECT' ? `redirect ${e.url}` : e.message }
 }

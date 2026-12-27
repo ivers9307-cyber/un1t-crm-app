@@ -23,21 +23,17 @@
 import { Fragment } from 'react'
 import Link from 'next/link'
 import { filterVisibleReviews, marqueeDurationSeconds } from '@/lib/google-business/reviews'
-import BookingWidget from '@/components/BookingWidget'
-import RaceSignupWidget from '@/components/RaceSignupWidget'
-import WaitlistWidget from '@/components/WaitlistWidget'
-import ClassFunnel from '@/components/ClassFunnel'
+import {
+  BookingWidget, RaceSignupWidget, WaitlistWidget, ClassFunnel, PaidTrialFunnel,
+  EditableImage, HeroMediaTools, LogoSwapper,
+} from './lazy'
 import { classFunnelShownOnLanding } from '@/lib/public-landing'
 import VideoTestimonials from './VideoTestimonials'
 import HeaderAutoHide from './HeaderAutoHide'
 import CountUp from './CountUp'
 import { parseEmbed } from '@/lib/landing-page-embed'
 import { E } from './EditableField'
-import EditableImage from './EditableImage'
-import HeroMediaTools from './HeroMediaTools'
-import LogoSwapper from './LogoSwapper'
 import OfferPanel from './OfferPanel'
-import PaidTrialFunnel from './PaidTrialFunnel'
 import { offerOf } from '@/lib/landing-page-blocks'
 
 // Shared section header: hairline + uppercase tracked label. The label
