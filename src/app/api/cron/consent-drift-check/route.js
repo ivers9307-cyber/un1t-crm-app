@@ -26,9 +26,14 @@
 // PMSUPP.1 — this cron now also reconciles our database against POSTMARK's
 // own suppression list for the marketing stream, in BOTH directions. Read
 // reconcilePostmarkSuppressions below for why the two directions are handled
-// differently; the short version is that one of them only ever adds a refusal
-// and the other would infer a consent change, which is the class of silent
-// write that caused the incident above.
+// differently.
+//
+// PMUNSUB.2 — it now also (a) switches off a person whose own unsubscribe is on
+// Postmark's list and never reached us, and (b) checks that each organisation's
+// server is still sending its notices, and turns them back on
+// (checkServerWebhooks). (b) is the cause and (a) is the net under it: Postmark
+// had stopped sending unsubscribe notices from UN1T Group's marketing stream,
+// and for two months the only trace was this job's log line.
 //
 // W1.E4 — PER POSTMARK SERVER. A suppression list is per (server, stream). An
 // org with a LIVE tenant_email_domains row sends from its OWN server, so the
@@ -44,7 +49,9 @@ import { defineCron } from '@/lib/define-cron'
 import { MARKETING_STREAM } from '@/lib/postmark'
 import { listPostmarkSuppressions, suppressAtPostmark } from '@/lib/postmark-suppressions'
 import { listLiveTenantServers } from '@/lib/postmark-server-for-location'
-import { CONSENT_ACTIONS, LEGACY_CONSENT_ACTIONS, isConsentOptOut } from '@/lib/consent-actions'
+import { CONSENT_ACTIONS, LEGACY_CONSENT_ACTIONS, isConsentOptIn, isConsentOptOut } from '@/lib/consent-actions'
+import { applyStudioPreferenceChange } from '@/lib/studio-consent'
+import { checkServerWebhooks } from '@/lib/postmark-account'
 import { CONSENT_SOURCE_CATEGORIES, sourcesInCategory } from '@/lib/consent-sources'
 
 export const runtime = 'nodejs'
@@ -65,6 +72,14 @@ export const PAGE_SIZE = 1000
 // W1.E4 — the cap is PER SERVER PASS (global + each live tenant server), not
 // per run: each server's backlog converges on its own clock.
 export const MAX_SUPPRESSIONS_PER_RUN = 500
+
+// PMUNSUB.2 — how many PEOPLE one server pass may switch off. A handful a week
+// is normal, so more than this in one morning is worth spreading over several
+// runs; the job is daily and reports what is left.
+export const MAX_SWITCH_OFFS_PER_RUN = 100
+
+/** consent_log.source of an unsubscribe this job took from Postmark's list. */
+export const UNSUBSCRIBE_SOURCE = 'postmark_unsubscribe_sync'
 
 // PMSUPP.1 — WHICH opt-outs the auto-heal is allowed to push, by
 // consent_log.source. Derived from the GAPS-P7 taxonomy in
@@ -98,6 +113,10 @@ export const AUTO_HEAL_SOURCES = Object.freeze(
 const OPT_OUT_ACTIONS = Object.freeze([
   CONSENT_ACTIONS.OPT_OUT,
   ...Object.keys(LEGACY_CONSENT_ACTIONS).filter(isConsentOptOut),
+])
+const OPT_IN_ACTIONS = Object.freeze([
+  CONSENT_ACTIONS.OPT_IN,
+  ...Object.keys(LEGACY_CONSENT_ACTIONS).filter(isConsentOptIn),
 ])
 
 /**
@@ -292,6 +311,38 @@ export async function loadVoluntaryOptOutContactIds(db) {
   return { ids: new Set(rows.map(r => r.contact_id)), error: null }
 }
 
+/**
+ * PMUNSUB.2 — when each of these contacts last opted IN to marketing email, as
+ * epoch ms. Read in blocks of 100 ids: the list travels in the request's URL.
+ */
+export async function loadLatestOptIns(db, contactIds) {
+  const latest = new Map()
+  const ids = [...new Set(contactIds)]
+  for (let i = 0; i < ids.length; i += 100) {
+    const block = ids.slice(i, i + 100)
+    const { rows, error } = await pageAll(
+      (from, to) => db
+        .from('consent_log')
+        .select('id, contact_id, created_at')
+        .eq('channel', 'email_marketing')
+        .in('action', OPT_IN_ACTIONS)
+        .in('contact_id', block)
+        .order('id', { ascending: true })
+        .range(from, to),
+      'consent_log',
+    )
+    if (error) return { latest: null, error }
+    for (const r of rows) {
+      const at = Date.parse(r.created_at)
+      if (at > (latest.get(r.contact_id) ?? -Infinity)) latest.set(r.contact_id, at)
+    }
+  }
+  return { latest, error: null }
+}
+
+/** The person pressed Unsubscribe: not a bounce, a complaint, or an address the account added. */
+const isOwnUnsubscribe = (s) => s?.SuppressionReason === 'ManualSuppression' && s?.Origin === 'Recipient'
+
 const lower = (e) => String(e || '').trim().toLowerCase()
 
 /**
@@ -307,13 +358,17 @@ const lower = (e) => String(e || '').trim().toLowerCase()
  * │   Postmark, so our database was the single gate — and mig 544 is what a  │
  * │   single gate failing looks like.                                        │
  * │                                                                          │
- * │ POSTMARK IS SUPPRESSED, WE SAY MAILABLE → REPORT ONLY. NEVER WRITE.      │
- * │   It usually means we missed an opt-out. But "usually" is not "always",  │
- * │   and inferring a consent change from a suppression and writing it       │
- * │   unattended is exactly the silent write that produced the incident this │
- * │   cron was built for. It also has an equally wrong repair in the other   │
- * │   direction (lifting Postmark's suppression), which would reactivate a   │
- * │   hard bounce. A human decides; the job reports.                         │
+ * │ POSTMARK IS SUPPRESSED, WE SAY MAILABLE → SWITCH OFF ONLY THE PERSON'S   │
+ * │ OWN UNSUBSCRIBE; REPORT THE REST (PMUNSUB.2, the owner's decision,       │
+ * │ 27 Dec 2026).                                                            │
+ * │   ManualSuppression + Origin Recipient is not an inference: Postmark     │
+ * │   recorded that person pressing Unsubscribe. They are switched off at    │
+ * │   this server's own studios (its list stops all of them), through the    │
+ * │   shared studio write, with a consent_log row. Left on and reported: a   │
+ * │   bounce, a complaint, an address the account added, one with no         │
+ * │   readable date, and anyone who opted in AFTER the unsubscribe.          │
+ * │   A suppression is never lifted here: that would reactivate a hard       │
+ * │   bounce.                                                                │
  * └──────────────────────────────────────────────────────────────────────────┘
  *
  * Never throws. Returns `{ error }` set when it could not complete, which the
@@ -324,6 +379,7 @@ export async function reconcilePostmarkSuppressions(db, { stream = MARKETING_STR
   const empty = {
     missingSuppression: 0, suppressed: 0, suppressFailed: 0, remaining: 0,
     suppressedButMailable: 0, byReason: {}, suppressedButMailableSample: [],
+    switchedOff: 0, switchOffFailed: 0, switchOffRemaining: 0, optedInSince: 0,
   }
 
   // Read Postmark FIRST. An empty list from a failed dump would read as
@@ -403,27 +459,82 @@ export async function reconcilePostmarkSuppressions(db, { stream = MARKETING_STR
     )
   }
 
-  // ── Direction 2: report only ──────────────────────────────────────
-  const suppressedButMailable = mailableRows
-    .filter(r => suppressedReason.has(lower(r.email)))
-    .reduce((acc, r) => {
-      const key = lower(r.email)
-      if (!acc.seen.has(key)) {
-        acc.seen.add(key)
-        acc.rows.push({ email: r.email, reason: suppressedReason.get(key) })
-      }
-      return acc
-    }, { seen: new Set(), rows: [] }).rows
+  // ── Direction 2: Postmark refuses them, we still list them ────────
+  const suppressionFor = new Map(suppressions.filter(s => s?.EmailAddress).map(s => [lower(s.EmailAddress), s]))
+  // One entry per ADDRESS: two contact records can share a mailbox, and the
+  // person behind it made one decision.
+  const mismatched = new Map()
+  for (const r of mailableRows) {
+    const key = lower(r.email)
+    if (!suppressionFor.has(key)) continue
+    if (!mismatched.has(key)) mismatched.set(key, { email: r.email, suppression: suppressionFor.get(key), rows: [] })
+    mismatched.get(key).rows.push(r)
+  }
 
   const byReason = {}
-  for (const r of suppressedButMailable) byReason[r.reason] = (byReason[r.reason] || 0) + 1
+  for (const { suppression } of mismatched.values()) {
+    const reason = suppression.SuppressionReason || 'Unknown'
+    byReason[reason] = (byReason[reason] || 0) + 1
+  }
 
-  if (suppressedButMailable.length > 0) {
+  const own = [...mismatched.values()].filter(m => isOwnUnsubscribe(m.suppression))
+  const { latest: latestOptIns, error: optInError } = await loadLatestOptIns(db, own.flatMap(m => m.rows.map(r => r.id)))
+  if (optInError) {
+    return { ...empty, missingSuppression: missing.length, suppressed, suppressFailed, error: optInError }
+  }
+
+  const leftOn = [...mismatched.values()].filter(m => !isOwnUnsubscribe(m.suppression))
+  const toSwitchOff = []
+  let optedInSince = 0
+  for (const m of own) {
+    const unsubscribedAt = Date.parse(m.suppression.CreatedAt)
+    if (Number.isNaN(unsubscribedAt)) { leftOn.push(m); continue }
+    // Their later choice stands. Postmark still refuses them, so a person has
+    // to lift that; the report below is how anyone finds out.
+    if (m.rows.some(r => (latestOptIns.get(r.id) ?? -Infinity) > unsubscribedAt)) {
+      optedInSince += 1
+      leftOn.push(m)
+      continue
+    }
+    toSwitchOff.push(m)
+  }
+
+  let switchedOff = 0
+  let switchOffFailed = 0
+  for (const m of toSwitchOff.slice(0, MAX_SWITCH_OFFS_PER_RUN)) {
+    let ok = true
+    for (const r of m.rows) {
+      try {
+        const out = await applyStudioPreferenceChange(db, {
+          contact: { id: r.id, email: r.email },
+          locationId: r.audience_location_id,
+          changes: { email_marketing: false },
+          source: UNSUBSCRIBE_SOURCE,
+          note: `Unsubscribed on ${m.suppression.CreatedAt}, as recorded by Postmark; found by the daily check.`,
+        })
+        if (!out?.ok) ok = false
+      } catch (err) {
+        ok = false
+        console.error(`[consent-drift-check] switching off contact ${r.id} threw: ${err?.message || err}`)
+      }
+    }
+    if (ok) switchedOff += 1
+    else switchOffFailed += 1
+  }
+  const switchOffRemaining = Math.max(toSwitchOff.length - MAX_SWITCH_OFFS_PER_RUN, 0)
+  if (toSwitchOff.length > 0) {
     console.error(
-      `[consent-drift-check] ${suppressedButMailable.length} address(es) are SUPPRESSED AT POSTMARK but still mailable in the CRM ` +
-      `(${JSON.stringify(byReason)}) — most likely an opt-out we missed. NOT auto-repaired: inferring a consent change ` +
-      `unattended is the silent write this check exists to catch. Sample: ` +
-      suppressedButMailable.slice(0, 20).map(r => `${r.email} (${r.reason})`).join(', '),
+      `[consent-drift-check] ${toSwitchOff.length} person(s) had unsubscribed at Postmark and were still on a list here — ` +
+      `switched off ${switchedOff}, failed ${switchOffFailed}, ${switchOffRemaining} left for the next run`,
+    )
+  }
+
+  const sample = leftOn.map(m => ({ email: m.email, reason: m.suppression.SuppressionReason || 'Unknown' }))
+  if (sample.length > 0) {
+    console.error(
+      `[consent-drift-check] ${sample.length} address(es) are SUPPRESSED AT POSTMARK but still mailable in the CRM, and were ` +
+      `left as they are (${optedInSince} opted in after unsubscribing). Sample: ` +
+      sample.slice(0, 20).map(r => `${r.email} (${r.reason})`).join(', '),
     )
   }
 
@@ -433,16 +544,41 @@ export async function reconcilePostmarkSuppressions(db, { stream = MARKETING_STR
     suppressed,
     suppressFailed,
     remaining: Math.max(missing.length - toPush.length, 0),
-    suppressedButMailable: suppressedButMailable.length,
+    // Everyone found, by Postmark's reason; the four counts after say what was done.
+    suppressedButMailable: mismatched.size,
     byReason,
-    // Capped so the JSON response stays readable; the console line above
-    // carries the operator-facing sample.
-    suppressedButMailableSample: suppressedButMailable.slice(0, 50),
+    switchedOff,
+    switchOffFailed,
+    switchOffRemaining,
+    optedInSince,
+    // Only those LEFT ON. Capped so the JSON response stays readable.
+    suppressedButMailableSample: sample.slice(0, 50),
   }
 }
 
 /** The fixed line a failed server pass carries out of the route; the detail is logged. */
 export const RECONCILE_FAILED = 'Postmark reconciliation failed'
+export const NOTICES_FAILED = 'Postmark notices are not arriving'
+export const NOTICES_UNREADABLE = 'could not be checked'
+
+/** PMUNSUB.2 — one organisation's server: are its notices on? Never throws. */
+async function checkNotices(server, failures) {
+  try {
+    const out = await checkServerWebhooks(server.serverToken)
+    if (out.repaired.length > 0) {
+      console.error(`[consent-drift-check] ${server.label}: Postmark had stopped sending ${out.repaired.join(', ')}; turned back on`)
+    }
+    if (out.problems.length > 0) {
+      console.error(`[consent-drift-check] ${server.label}: Postmark is not sending ${out.problems.join(', ')} and it could not be turned back on`)
+      failures.push(server.label)
+    }
+    return out
+  } catch (err) {
+    console.error(`[consent-drift-check] ${server.label}: the Postmark notices could not be checked: ${err?.message || err}`)
+    failures.push(server.label)
+    return { repaired: [], problems: [NOTICES_UNREADABLE] }
+  }
+}
 
 export const GET = defineCron({ heartbeat: 'consent-drift-check' }, async ({ db }) => {
   const { rows, error } = await findConsentDrift(db)
@@ -478,6 +614,7 @@ export const GET = defineCron({ heartbeat: 'consent-drift-check' }, async ({ db 
   }
 
   const results = []
+  const noticeFailures = []
   for (const server of servers) {
     const result = await reconcilePostmarkSuppressions(db, { serverToken: server.serverToken, locationIds: server.locationIds })
     if (result.error) {
@@ -490,6 +627,7 @@ export const GET = defineCron({ heartbeat: 'consent-drift-check' }, async ({ db 
       organization_id: server.organizationId,
       ...result,
       error: result.error ? RECONCILE_FAILED : result.error,
+      ...(server.serverToken ? { webhooks: await checkNotices(server, noticeFailures) } : {}),
     })
   }
   const postmark = results[0]
@@ -500,6 +638,18 @@ export const GET = defineCron({ heartbeat: 'consent-drift-check' }, async ({ db 
       ok: false,
       body: {
         error: `${RECONCILE_FAILED}: ${failed.map(r => r.server).join(', ')}`,
+        data: { drift: rows.length, contacts: rows, postmark, tenants },
+      },
+    }
+  }
+
+  // Everything above has been done; only the health stamp is withheld. A log
+  // line alone went unread for two months, and a stale heartbeat is raised.
+  if (noticeFailures.length > 0) {
+    return {
+      ok: false,
+      body: {
+        error: `${NOTICES_FAILED}: ${noticeFailures.join(', ')}`,
         data: { drift: rows.length, contacts: rows, postmark, tenants },
       },
     }

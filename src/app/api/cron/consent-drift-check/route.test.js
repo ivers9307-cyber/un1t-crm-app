@@ -16,8 +16,15 @@ vi.mock('@/lib/postmark-suppressions', () => ({
   listPostmarkSuppressions: vi.fn(async () => ({ suppressions: [], error: null })),
 }))
 
+// The shared per-studio consent write and the Postmark notice check have their
+// own suites; here only what this job asks of them matters.
+vi.mock('@/lib/studio-consent', () => ({ applyStudioPreferenceChange: vi.fn(async () => ({ ok: true, changed: ['email_marketing'] })) }))
+vi.mock('@/lib/postmark-account', () => ({ checkServerWebhooks: vi.fn(async () => ({ repaired: [], problems: [] })) }))
+
+const { applyStudioPreferenceChange } = await import('@/lib/studio-consent')
+const { checkServerWebhooks } = await import('@/lib/postmark-account')
 const { suppressAtPostmark, unsuppressAtPostmark, listPostmarkSuppressions } = await import('@/lib/postmark-suppressions')
-const { GET, findConsentDrift, reconcilePostmarkSuppressions, planPostmarkServers, PAGE_SIZE, MAX_SUPPRESSIONS_PER_RUN } = await import('./route.js')
+const { GET, findConsentDrift, reconcilePostmarkSuppressions, planPostmarkServers, PAGE_SIZE, MAX_SUPPRESSIONS_PER_RUN, MAX_SWITCH_OFFS_PER_RUN, UNSUBSCRIBE_SOURCE } = await import('./route.js')
 
 const req = (auth) => ({ headers: { get: (k) => (k === 'authorization' ? auth : null) } })
 
@@ -84,6 +91,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   listPostmarkSuppressions.mockResolvedValue({ suppressions: [], error: null })
   suppressAtPostmark.mockImplementation(async (emails) => ({ ok: (Array.isArray(emails) ? emails : [emails]).length, failed: [] }))
+  applyStudioPreferenceChange.mockResolvedValue({ ok: true, changed: ['email_marketing'] })
+  checkServerWebhooks.mockResolvedValue({ repaired: [], problems: [] })
   process.env.CRON_SECRET = 'test-secret'
 })
 afterEach(() => {
@@ -230,21 +239,104 @@ describe('reconcilePostmarkSuppressions', () => {
     expect(out.missingSuppression).toBe(0)
   })
 
-  it('REPORTS a Postmark suppression on someone we still consider mailable, and writes NOTHING', async () => {
-    listPostmarkSuppressions.mockResolvedValue({
-      suppressions: [{ EmailAddress: 'left@x.com', SuppressionReason: 'ManualSuppression', Origin: 'Recipient' }],
-      error: null,
-    })
-    const db = makeDb({ mailable: [row('Left@x.com')] })
+  // PMUNSUB.2 — the one case that is a person's own act: they pressed
+  // Unsubscribe and Postmark recorded it, but its notice never reached us.
+  const unsubscribed = (email, extra = {}) => ({
+    EmailAddress: email, SuppressionReason: 'ManualSuppression', Origin: 'Recipient', CreatedAt: '2026-11-22T10:00:00-05:00', ...extra,
+  })
+  const onList = (email, loc = 'loc-1', extra = {}) => row(email, { audience_location_id: loc, ...extra })
+  const optIn = (contactId, createdAt, extra = {}) => ({
+    id: `in-${contactId}`, contact_id: contactId, channel: 'email_marketing', action: 'opt_in', source: 'waitlist_form', created_at: createdAt, ...extra,
+  })
+
+  it('switches off someone who pressed Unsubscribe, at every studio list on this server they are still on', async () => {
+    listPostmarkSuppressions.mockResolvedValue({ suppressions: [unsubscribed('left@example.test')], error: null })
+    const db = makeDb({ mailable: [onList('Left@example.test', 'loc-1'), onList('Left@example.test', 'loc-2'), onList('stays@example.test')] })
     const out = await reconcilePostmarkSuppressions(db)
 
-    expect(out.suppressedButMailable).toBe(1)
-    expect(out.suppressedButMailableSample).toEqual([{ email: 'Left@x.com', reason: 'ManualSuppression' }])
-    // The whole point: no consent write, no un-suppression, nothing.
+    expect(applyStudioPreferenceChange.mock.calls.map(([, a]) => [a.contact.id, a.locationId])).toEqual([
+      ['c-Left@example.test', 'loc-1'], ['c-Left@example.test', 'loc-2'],
+    ])
+    expect(applyStudioPreferenceChange.mock.calls[0][1]).toMatchObject({
+      changes: { email_marketing: false }, source: UNSUBSCRIBE_SOURCE,
+    })
+    expect(out).toMatchObject({ error: null, suppressedButMailable: 1, switchedOff: 1, switchOffFailed: 0, switchOffRemaining: 0 })
+    expect(out.suppressedButMailableSample).toEqual([])
+    expect(unsuppressAtPostmark).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a hard bounce', { SuppressionReason: 'HardBounce' }],
+    ['a spam complaint', { SuppressionReason: 'SpamComplaint' }],
+    ['an address our own system added', { Origin: 'Customer' }],
+    ['an address Postmark staff added', { Origin: 'Admin' }],
+    ['an entry with no origin', { Origin: undefined }],
+  ])('only REPORTS %s, and writes nothing', async (_label, extra) => {
+    listPostmarkSuppressions.mockResolvedValue({ suppressions: [unsubscribed('left@example.test', extra)], error: null })
+    const db = makeDb({ mailable: [onList('Left@example.test')] })
+    const out = await reconcilePostmarkSuppressions(db)
+    expect(applyStudioPreferenceChange).not.toHaveBeenCalled()
     expect(db.statements.every(s => s.op === 'select')).toBe(true)
     expect(unsuppressAtPostmark).not.toHaveBeenCalled()
-    expect(suppressAtPostmark).not.toHaveBeenCalled()
-    expect(out.byReason).toEqual({ ManualSuppression: 1 })
+    expect(out).toMatchObject({ suppressedButMailable: 1, switchedOff: 0 })
+    expect(out.suppressedButMailableSample).toHaveLength(1)
+    expect(out.suppressedButMailableSample[0].email).toBe('Left@example.test')
+  })
+
+  it('leaves someone on who opted back in AFTER they unsubscribed, and reports them', async () => {
+    listPostmarkSuppressions.mockResolvedValue({ suppressions: [unsubscribed('back@example.test')], error: null })
+    const db = makeDb({
+      mailable: [onList('back@example.test')],
+      // 10:00-05:00 is 15:00Z.
+      consentLog: [optIn('c-back@example.test', '2026-11-22T16:00:00Z')],
+    })
+    const out = await reconcilePostmarkSuppressions(db)
+    expect(applyStudioPreferenceChange).not.toHaveBeenCalled()
+    expect(out).toMatchObject({ switchedOff: 0, optedInSince: 1 })
+  })
+
+  it('an opt-in from BEFORE the unsubscribe does not keep them on, across time zones', async () => {
+    listPostmarkSuppressions.mockResolvedValue({ suppressions: [unsubscribed('left@example.test')], error: null })
+    const db = makeDb({ mailable: [onList('left@example.test')], consentLog: [optIn('c-left@example.test', '2026-11-22T15:30:00+01:00')] })
+    expect((await reconcilePostmarkSuppressions(db)).switchedOff).toBe(1)
+  })
+
+  it('two records with one address: a later opt-in on either keeps both on', async () => {
+    listPostmarkSuppressions.mockResolvedValue({ suppressions: [unsubscribed('two@example.test')], error: null })
+    const db = makeDb({
+      mailable: [{ ...onList('two@example.test'), id: 'c-a' }, { ...onList('two@example.test'), id: 'c-b' }],
+      consentLog: [optIn('c-b', '2026-12-01T09:00:00Z')],
+    })
+    await reconcilePostmarkSuppressions(db)
+    expect(applyStudioPreferenceChange).not.toHaveBeenCalled()
+  })
+
+  it('leaves someone on when Postmark gives no readable date, and reports them', async () => {
+    listPostmarkSuppressions.mockResolvedValue({ suppressions: [unsubscribed('left@example.test', { CreatedAt: null })], error: null })
+    const out = await reconcilePostmarkSuppressions(makeDb({ mailable: [onList('left@example.test')] }))
+    expect(applyStudioPreferenceChange).not.toHaveBeenCalled()
+    expect(out.suppressedButMailableSample).toHaveLength(1)
+  })
+
+  it('switches nobody off when the consent history could not be read', async () => {
+    listPostmarkSuppressions.mockResolvedValue({ suppressions: [unsubscribed('left@example.test')], error: null })
+    const out = await reconcilePostmarkSuppressions(makeDb({ mailable: [onList('left@example.test')], failTable: 'consent_log' }))
+    expect(out.error).toContain('consent_log')
+    expect(applyStudioPreferenceChange).not.toHaveBeenCalled()
+  })
+
+  it('counts a write that failed as failed, never as switched off', async () => {
+    listPostmarkSuppressions.mockResolvedValue({ suppressions: [unsubscribed('a@example.test'), unsubscribed('b@example.test')], error: null })
+    applyStudioPreferenceChange.mockResolvedValueOnce({ ok: false, status: 500, error: 'x' }).mockRejectedValueOnce(new Error('boom'))
+    const out = await reconcilePostmarkSuppressions(makeDb({ mailable: [onList('a@example.test'), onList('b@example.test')] }))
+    expect(out).toMatchObject({ switchedOff: 0, switchOffFailed: 2 })
+  })
+
+  it('caps how many people one run switches off and reports the rest', async () => {
+    const emails = Array.from({ length: MAX_SWITCH_OFFS_PER_RUN + 3 }, (_, i) => `u${i}@example.test`)
+    listPostmarkSuppressions.mockResolvedValue({ suppressions: emails.map(e => unsubscribed(e)), error: null })
+    const out = await reconcilePostmarkSuppressions(makeDb({ mailable: emails.map(e => onList(e)) }))
+    expect(out).toMatchObject({ switchedOff: MAX_SWITCH_OFFS_PER_RUN, switchOffRemaining: 3 })
   })
 
   it('paginates past the 1,000-row select cap', async () => {
@@ -458,6 +550,44 @@ describe('GET /api/cron/consent-drift-check — per server (W1.E4)', () => {
     expect(body.data.tenants[0].error).toBe('Postmark reconciliation failed')
     expect(JSON.stringify(body)).not.toContain('tenant server 401')
     expect(JSON.stringify(body)).not.toContain('tok-t')
+    expect(stampHeartbeat).not.toHaveBeenCalled()
+  })
+
+  it("switches people off at that server's own studios only", async () => {
+    listPostmarkSuppressions.mockImplementation(async ({ serverToken }) => ({
+      suppressions: serverToken === 'tok-t'
+        ? [{ EmailAddress: 'left@example.test', SuppressionReason: 'ManualSuppression', Origin: 'Recipient', CreatedAt: '2026-11-22T10:00:00Z' }] : [],
+      error: null,
+    }))
+    createServerClient.mockReturnValue(tenantDb({
+      mailable: [row('left@example.test', { audience_location_id: 'loc-u1' }), row('left@example.test', { audience_location_id: 'loc-t1' })],
+    }))
+    await GET(req('Bearer test-secret'))
+    expect(applyStudioPreferenceChange.mock.calls.map(([, a]) => a.locationId)).toEqual(['loc-t1'])
+  })
+
+  // PMUNSUB.2 — the notices themselves, on each organisation's own server.
+  it("checks each tenant server's notices, reports a repair and stays healthy", async () => {
+    checkServerWebhooks.mockResolvedValue({ repaired: ['broadcast: SubscriptionChange'], problems: [] })
+    createServerClient.mockReturnValue(tenantDb())
+    const res = await GET(req('Bearer test-secret'))
+    const body = await res.json()
+    expect(checkServerWebhooks.mock.calls).toEqual([['tok-t']])
+    expect(body.data.tenants[0].webhooks).toEqual({ repaired: ['broadcast: SubscriptionChange'], problems: [] })
+    expect(stampHeartbeat).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['are still not arriving', () => checkServerWebhooks.mockResolvedValue({ repaired: [], problems: ['broadcast: SubscriptionChange'] })],
+    ['could not be checked', () => checkServerWebhooks.mockRejectedValue(new Error('raw detail'))],
+  ])('does NOT stamp the heartbeat when notices %s, but still reconciles', async (_l, arrange) => {
+    arrange()
+    createServerClient.mockReturnValue(tenantDb())
+    const res = await GET(req('Bearer test-secret'))
+    const body = await res.json()
+    expect(res.status).toBe(500)
+    expect(body.data.tenants[0]).toMatchObject({ error: null, suppressed: 1 })
+    expect(JSON.stringify(body)).not.toMatch(/raw detail|tok-t/)
     expect(stampHeartbeat).not.toHaveBeenCalled()
   })
 

@@ -20,6 +20,7 @@ import {
   findTenantDomainByName,
   ensureTenantServerStreams,
   ensureTenantServerWebhooks,
+  checkServerWebhooks,
   WEBHOOK_TRIGGERS,
   WEBHOOK_STREAMS,
 } from './postmark-account.js'
@@ -240,6 +241,7 @@ function routeFetch() {
   const gets = new Map()
   const posts = []
   const failures = new Map()
+  const answers = new Map()
   fetchMock.mockImplementation(async (url, opts = {}) => {
     const path = new URL(url).pathname
     const method = (opts.method || 'GET').toUpperCase()
@@ -247,8 +249,9 @@ function routeFetch() {
       if (!gets.has(path)) return jsonResponse({ Message: `no stub for GET ${path}` }, 500)
       return jsonResponse(gets.get(path))
     }
-    posts.push({ method, path, body: JSON.parse(opts.body), headers: opts.headers })
+    posts.push({ method, path, body: opts.body ? JSON.parse(opts.body) : undefined, headers: opts.headers })
     if (failures.has(`${method} ${path}`)) return failures.get(`${method} ${path}`)
+    if (answers.has(`${method} ${path}`)) return jsonResponse(answers.get(`${method} ${path}`))
     return jsonResponse({ ID: 1 })
   })
   return {
@@ -256,6 +259,8 @@ function routeFetch() {
     posted: (path) => posts.find((p) => p.path === path)?.body,
     postedAll: (path) => posts.filter((p) => p.path === path).map((p) => p.body),
     patched: (path) => posts.filter((p) => p.method === 'PATCH' && p.path === path).map((p) => p.body),
+    answer: (method, path, body) => answers.set(`${method} ${path}`, body),
+    writes: () => posts.map(({ method, path, body }) => ({ method, path, body })),
     fail: (method, path, status, body) => failures.set(`${method} ${path}`, jsonResponse(body, status)),
   }
 }
@@ -385,6 +390,78 @@ describe('W1.E3 tenant server streams + webhooks', () => {
     const err = await ensureTenantServerStreams('srv-tok').catch((e) => e)
     expect(err).toBeInstanceOf(Error)
     expect(err.message).toContain('Stream limit reached.')
+    expect(err.message).not.toContain('srv-tok')
+  })
+})
+
+// PMUNSUB.2 — "a hook exists" was never "its notices arrive". Postmark turns
+// off ONE event type when every delivery of it fails for 48 hours, keeps the
+// others running, and drops what happens meanwhile: UN1T Group's marketing
+// stream sent 50,000 delivery notices and not one unsubscribe.
+describe('checkServerWebhooks', () => {
+  const URL_ = 'https://crm.repset.ie/api/webhooks/postmark'
+  const hook = (ID, MessageStream, extra = {}) => ({ ID, Url: URL_, MessageStream, Triggers: WEBHOOK_TRIGGERS, ...extra })
+  const allOn = { Statuses: Object.fromEntries(Object.keys(WEBHOOK_TRIGGERS).map((k) => [k, 'verified'])) }
+  const setUp = (hooks, stats = {}) => {
+    const r = routeFetch()
+    r.get('/webhooks', { Webhooks: hooks })
+    for (const h of hooks) r.get(`/webhooks/${h.ID}/statistics`, stats[h.ID] || allOn)
+    return r
+  }
+
+  beforeEach(() => vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://crm.repset.ie'))
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('changes nothing when every notice is on and working', async () => {
+    const r = setUp([hook(1, 'outbound'), hook(2, 'broadcast')])
+    expect(await checkServerWebhooks('srv-tok')).toEqual({ repaired: [], problems: [] })
+    expect(r.writes()).toEqual([])
+  })
+
+  it('asks Postmark to verify again when it has paused one event type', async () => {
+    const r = setUp([hook(1, 'outbound'), hook(2, 'broadcast')], { 2: { Statuses: { ...allOn.Statuses, SubscriptionChange: 'unverified' } } })
+    r.answer('POST', '/webhooks/2/verify', { Success: true, Results: [] })
+    expect(await checkServerWebhooks('srv-tok')).toEqual({ repaired: ['broadcast: SubscriptionChange'], problems: [] })
+    expect(r.writes()).toEqual([{ method: 'POST', path: '/webhooks/2/verify', body: undefined }])
+  })
+
+  it('switches a missing event type on, sending only that trigger', async () => {
+    const r = setUp([hook(1, 'outbound'), hook(2, 'broadcast', { Triggers: { ...WEBHOOK_TRIGGERS, SubscriptionChange: { Enabled: false } } })])
+    expect(await checkServerWebhooks('srv-tok')).toEqual({ repaired: ['broadcast: SubscriptionChange'], problems: [] })
+    expect(r.writes()).toEqual([{ method: 'PUT', path: '/webhooks/2', body: { Triggers: { SubscriptionChange: { Enabled: true } } } }])
+  })
+
+  it('a check that ran but did not pass is a problem, not a repair', async () => {
+    const r = setUp([hook(1, 'outbound'), hook(2, 'broadcast')], { 2: { Statuses: { SubscriptionChange: 'unverified' } } })
+    r.answer('POST', '/webhooks/2/verify', { Success: false, Results: [{ TriggerType: 'SubscriptionChange', Success: false, StatusCode: 403 }] })
+    expect(await checkServerWebhooks('srv-tok')).toEqual({ repaired: [], problems: ['broadcast: SubscriptionChange'] })
+  })
+
+  it('a refused change is a problem, and the other stream is still checked', async () => {
+    const off = { Triggers: { ...WEBHOOK_TRIGGERS, Bounce: { Enabled: false } } }
+    const r = setUp([hook(1, 'outbound', off), hook(2, 'broadcast', off)])
+    r.fail('PUT', '/webhooks/1', 422, { Message: 'Verification failed.' })
+    expect(await checkServerWebhooks('srv-tok')).toEqual({ repaired: ['broadcast: Bounce'], problems: ['outbound: Bounce'] })
+  })
+
+  it('a stream with no hook at all is a problem; none is created', async () => {
+    const r = setUp([hook(1, 'outbound')])
+    expect(await checkServerWebhooks('srv-tok')).toEqual({ repaired: [], problems: ['broadcast: no webhook'] })
+    expect(r.writes()).toEqual([])
+  })
+
+  it("finds a hook registered under the CRM's other address, but prefers this one", async () => {
+    const other = 'https://crm.other.example/api/webhooks/postmark'
+    const paused = { Statuses: { SubscriptionChange: 'unverified' } }
+    const r = setUp([hook(1, 'outbound', { Url: other }), hook(2, 'broadcast'), hook(3, 'broadcast', { Url: other })], { 3: paused })
+    expect(await checkServerWebhooks('srv-tok')).toEqual({ repaired: [], problems: [] })
+    expect(r.writes()).toEqual([])
+  })
+
+  it('throws when the hooks cannot be read, never naming the token', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ Message: 'Bad token' }, 401))
+    const err = await checkServerWebhooks('srv-tok').catch((e) => e)
+    expect(err).toBeInstanceOf(Error)
     expect(err.message).not.toContain('srv-tok')
   })
 })

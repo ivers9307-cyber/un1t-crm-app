@@ -79,6 +79,9 @@ export const CONSENT_SOURCE_CATEGORY = Object.freeze({
   preference_centre:              VOLUNTARY,
   one_click_unsubscribe:          VOLUNTARY,
   postmark_one_click_unsubscribe: VOLUNTARY,
+  // PMUNSUB.2 — the same act, found on Postmark's list by the daily check
+  // because the notice above never arrived.
+  postmark_unsubscribe_sync:      VOLUNTARY,
   event_form:                     VOLUNTARY,
   booking_form:                   VOLUNTARY,
   waitlist_form:                  VOLUNTARY,
@@ -175,6 +178,7 @@ export const PROTECTED_OPT_OUT_SOURCE = Object.freeze({
   one_click_unsubscribe:          true,
   // Written for a suppression the mail provider reports on mail we sent.
   postmark_one_click_unsubscribe: true,
+  postmark_unsubscribe_sync:      true,
   whatsapp_keyword:               true, // STOP from their own WhatsApp number
   meta_user_preferences:          true, // Meta's in-app control, same number
   whatsapp_flow:                  true, // writes opt-ins only today

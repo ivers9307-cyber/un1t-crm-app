@@ -45,6 +45,7 @@ const SOURCE_LABELS = {
   whatsapp_flow:            { label: 'WhatsApp Flow',             tone: 'mint' },
   // Postmark-side signals: the recipient told the ESP, not us.
   postmark_one_click_unsubscribe: { label: 'One-click unsubscribe (Postmark)', tone: 'neutral' },
+  postmark_unsubscribe_sync: { label: 'Unsubscribed (found by daily check)', tone: 'neutral' },
   postmark_hard_bounce:     { label: 'Hard bounce (Postmark)',    tone: 'neutral' },
   postmark_spam_complaint:  { label: 'Spam complaint (Postmark)', tone: 'neutral' },
   postmark_suppression_backfill: { label: 'Postmark suppression backfill', tone: 'neutral' },
