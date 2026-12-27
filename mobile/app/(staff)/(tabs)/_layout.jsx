@@ -12,7 +12,7 @@
 
 import { Tabs, Redirect, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { View, AppState } from 'react-native'
+import { View, AppState, useWindowDimensions } from 'react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile, canDashboard, CROSS_PLATFORM_DASHBOARD_KEYS } from '../../../lib/permissions'
@@ -48,6 +48,7 @@ const tabIcon = (name) => function TabIcon({ color, focused }) {
 }
 
 export default function TabsLayout() {
+  const { width } = useWindowDimensions()
   const { session, profile, activeLocation, loading } = useAuth()
   const pushRegistered = useRef(false)
   // Messages tab badge. Same endpoint as the web sidebar badge
@@ -260,7 +261,10 @@ export default function TabsLayout() {
           sceneStyle: { backgroundColor: colors.bg },
           tabBarActiveTintColor: colors.accentHover,
           tabBarInactiveTintColor: colors.subtle,
-          tabBarLabelStyle: { fontFamily: 'Figtree_500Medium', fontSize: tabLabelSize(tabCount) },
+          tabBarLabelStyle: { fontFamily: 'Figtree_500Medium', fontSize: tabLabelSize(tabCount, width) },
+          // Phones do not enlarge a bottom bar; enlarged labels would be cut.
+          tabBarAllowFontScaling: false,
+          tabBarItemStyle: { paddingHorizontal: 0 },
           tabBarBadgeStyle: { backgroundColor: colors.accent, color: colors.bg, fontFamily: 'Figtree_600SemiBold', fontSize: TAB_BADGE_SIZE },
           tabBarStyle: { borderTopColor: colors.border, backgroundColor: colors.bg },
           // Stage C — the staff-side identity switcher (volt-dot avatar) on
