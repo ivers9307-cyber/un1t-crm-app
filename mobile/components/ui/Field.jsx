@@ -23,13 +23,13 @@ export default function Field({ label, hint, error, required = false, className 
   return (
     <View className={className}>
       {label != null && (
-        <Text className="mb-1 text-sm font-medium text-un1t-text">
-          {label}{required ? <Text className="text-red-500"> *</Text> : null}
+        <Text className="mb-1 text-[15px] font-medium text-un1t-text">
+          {label}{required ? <Text className="text-un1t-danger"> *</Text> : null}
         </Text>
       )}
       {typeof children === 'function' ? children(controlProps) : children}
-      {hint != null && !hasError && <Text className="mt-1 text-xs text-un1t-subtle">{hint}</Text>}
-      {hasError && <Text className="mt-1 text-xs text-red-500" accessibilityRole="alert">{error}</Text>}
+      {hint != null && !hasError && <Text className="mt-1 text-[13px] text-un1t-subtle">{hint}</Text>}
+      {hasError && <Text className="mt-1 text-[13px] text-un1t-danger" accessibilityRole="alert">{error}</Text>}
     </View>
   )
 }

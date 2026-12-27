@@ -17,7 +17,7 @@ export default function Card({ title, padding = 'md', right = null, className = 
       {hasHeader && (
         <View className="flex-row items-center justify-between mb-3">
           {title != null ? (
-            <Text className="text-sm font-semibold text-un1t-text" accessibilityRole="header">{title}</Text>
+            <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">{title}</Text>
           ) : <View />}
           {right}
         </View>

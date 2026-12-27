@@ -3,13 +3,13 @@
 // breadcrumb header (same shell as whatsapp/_layout).
 
 import { Stack } from 'expo-router'
+import { staffChatOptions } from '../../../components/StaffStackHeader'
 
 export default function EmailLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTitleStyle: { fontWeight: '600' },
+        ...staffChatOptions,
         headerBackTitle: 'Email',
       }}
     />

@@ -11,19 +11,18 @@
 
 import { Stack } from 'expo-router'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { staffStackOptions } from '../../../components/StaffStackHeader'
 
 export default function MaintenanceLayout() {
   return (
     <Stack screenOptions={{
-      headerStyle: { backgroundColor: '#0B0F19' },
-      headerTintColor: '#FFFFFF',
-      headerTitleStyle: { fontWeight: 'bold' },
+      ...staffStackOptions,
     }}>
       <Stack.Screen
         name="index"
         options={{
           title: 'Equipment due',
-          headerLeft: () => <BackHeaderLeft label="Home" fallbackHref="/(tabs)" tint="#FFFFFF" />,
+          headerLeft: () => <BackHeaderLeft label="Home" fallbackHref="/(tabs)" />,
         }}
       />
       <Stack.Screen name="[id]" options={{ title: 'Inspection' }} />

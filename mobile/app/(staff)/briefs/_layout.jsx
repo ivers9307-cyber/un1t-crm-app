@@ -5,14 +5,13 @@
 // a push opens the detail with nothing behind it, so iOS won't auto-render a
 // chevron).
 import { Stack } from 'expo-router'
+import { staffStackOptions } from '../../../components/StaffStackHeader'
 
 export default function BriefsLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTintColor: '#111827',
-        headerTitleStyle: { fontWeight: '600' },
+        ...staffStackOptions,
         headerBackTitle: 'Back',
       }}
     >

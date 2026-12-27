@@ -10,15 +10,14 @@
 
 import { Stack } from 'expo-router'
 import { useReducedMotion, motionAwareStackOptions } from '../../../lib/use-reduced-motion'
+import { staffStackOptions } from '../../../components/StaffStackHeader'
 
 export default function CardReceiptsLayout() {
   const reduceMotion = useReducedMotion()
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTintColor: '#111827',
-        headerTitleStyle: { fontWeight: '600' },
+        ...staffStackOptions,
         headerBackTitle: 'Back',
       }}
     >

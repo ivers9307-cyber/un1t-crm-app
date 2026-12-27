@@ -128,7 +128,7 @@ export default function IssueInboxDetail() {
 
   return (
     <View className="flex-1 bg-un1t-bg">
-      <Stack.Screen options={{ title: 'Issue', headerLeft: () => <BackHeaderLeft label="Inbox" fallbackHref="/issues/inbox" tint="#FFFFFF" /> }} />
+      <Stack.Screen options={{ title: 'Issue', headerLeft: () => <BackHeaderLeft label="Inbox" fallbackHref="/issues/inbox" /> }} />
 
       {!canTriage ? (
         <View className="py-16 items-center px-6">

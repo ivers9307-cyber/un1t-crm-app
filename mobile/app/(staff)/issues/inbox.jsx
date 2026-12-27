@@ -65,7 +65,7 @@ export default function IssueInbox() {
       <Stack.Screen
         options={{
           title: 'Issue inbox',
-          headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" tint="#FFFFFF" />,
+          headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" />,
         }}
       />
 

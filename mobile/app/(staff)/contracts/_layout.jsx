@@ -4,14 +4,13 @@
 // pending contracts.
 
 import { Stack } from 'expo-router'
+import { staffStackOptions } from '../../../components/StaffStackHeader'
 
 export default function ContractsLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTintColor: '#111827',
-        headerTitleStyle: { fontWeight: '600' },
+        ...staffStackOptions,
         headerBackTitle: 'Back',
       }}
     >

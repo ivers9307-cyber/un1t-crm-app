@@ -2,14 +2,13 @@
 // (/plan) when the person has a plan to see. Read-only. Light header; each screen supplies its own
 // BackHeaderLeft (the list crosses the tab→stack navigator boundary, so iOS won't auto-render a chevron).
 import { Stack } from 'expo-router'
+import { staffStackOptions } from '../../../components/StaffStackHeader'
 
 export default function PlanLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTintColor: '#111827',
-        headerTitleStyle: { fontWeight: '600' },
+        ...staffStackOptions,
         headerBackTitle: 'Back',
       }}
     >

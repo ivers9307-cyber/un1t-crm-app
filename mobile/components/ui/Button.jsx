@@ -8,6 +8,7 @@
 import { Pressable, ActivityIndicator } from 'react-native'
 import { Text } from './Text'
 import { buttonClasses, buttonTextClasses } from '../../lib/ui-styles'
+import { colors } from '../../lib/colors'
 
 /**
  * @param {object} props
@@ -33,7 +34,7 @@ export default function Button({
   ...rest
 }) {
   const isDisabled = disabled || loading
-  const spinnerColor = variant === 'secondary' || variant === 'ghost' ? '#111827' : '#FFFFFF'
+  const spinnerColor = colors.disabledText // a loading button is a disabled one
   return (
     <Pressable
       onPress={isDisabled ? undefined : onPress}
@@ -45,7 +46,7 @@ export default function Button({
       {...rest}
     >
       {loading ? <ActivityIndicator size="small" color={spinnerColor} /> : icon}
-      {label ? <Text className={buttonTextClasses({ variant, size })}>{label}</Text> : null}
+      {label ? <Text className={buttonTextClasses({ variant, size, disabled: isDisabled })}>{label}</Text> : null}
     </Pressable>
   )
 }

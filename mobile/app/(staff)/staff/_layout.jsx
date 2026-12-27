@@ -9,14 +9,13 @@
 // inherited the headerless root stack and rendered edge-to-edge under
 // the notch. Mirrors app/radar/_layout.jsx.
 import { Stack } from 'expo-router'
+import { staffStackOptions } from '../../../components/StaffStackHeader'
 
 export default function StaffLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTitleStyle: { fontWeight: '600' },
-        headerTintColor: '#111827',
+        ...staffStackOptions,
       }}
     />
   )

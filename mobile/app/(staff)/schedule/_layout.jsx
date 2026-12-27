@@ -12,6 +12,7 @@
 
 import { Stack } from 'expo-router'
 import { useReducedMotion, motionAwareStackOptions } from '../../../lib/use-reduced-motion'
+import { staffStackOptions } from '../../../components/StaffStackHeader'
 
 export default function ScheduleLayout() {
   const reduceMotion = useReducedMotion()
@@ -19,8 +20,7 @@ export default function ScheduleLayout() {
     <Stack
       screenOptions={motionAwareStackOptions({
         presentation: 'modal',
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTitleStyle: { fontWeight: '600' },
+        ...staffStackOptions,
       }, reduceMotion)}
     />
   )

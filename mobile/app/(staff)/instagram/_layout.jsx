@@ -10,13 +10,13 @@
 // returned 0, which put the keyboard offset out by a header's height.
 
 import { Stack } from 'expo-router'
+import { staffChatOptions } from '../../../components/StaffStackHeader'
 
 export default function InstagramLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTitleStyle: { fontWeight: '600' },
+        ...staffChatOptions,
         headerBackTitle: 'Inbox',
       }}
     />

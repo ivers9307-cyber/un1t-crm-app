@@ -1,14 +1,13 @@
 // Stack layout for the Hyrox subtree — list at /hyrox is the root; a session
 // pushes /hyrox/[id]. Same pattern as contracts/_layout.jsx.
 import { Stack } from 'expo-router'
+import { staffStackOptions } from '../../../components/StaffStackHeader'
 
 export default function HyroxLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTintColor: '#111827',
-        headerTitleStyle: { fontWeight: '600' },
+        ...staffStackOptions,
         headerBackTitle: 'Back',
       }}
     >
