@@ -1,14 +1,13 @@
-// MAIL-REFINE.1 §01 — one conversation row of the Mail surface, the approved
-// 31 Aug mockup's two-line subject-first row (was MOBILE-MAIL-REDESIGN.B's
-// sender+preview row):
+// MAIL-REFINE.1 §01 — one conversation row of the Mail surface, subject first.
+// APPLOOK.4 gave each part its own line, so all of it still reads at a large
+// text size on a narrow phone, and the initials the Messages rows have:
 //
-//   line 1 — sender (semibold) · small muted account tag · time (right).
-//   line 2 — SUBJECT in semibold, truncating, then the snippet in subtle
-//            grey; the ✓ (our word was last) and 📎 (real stored files) ride
-//            in front of it.
+//   line 1 — sender (semibold) · small account tag · time (right).
+//   line 2 — the SUBJECT, truncating.
+//   line 3 — the snippet in grey; the ✓ (our word was last) and 📎 (real
+//            stored files) ride in front of it.
 //
-// Unread = darker ink + the blue dot (a real mail client's signal — the
-// weight-only monochrome rule made way for the mockup). Needs reply = the
+// Unread = heavier words, a pale green wash and the green dot. Needs reply = the
 // AMBER left rail ONLY; its chip is REMOVED (the rail already said it), and
 // the mailbox chip row is gone too — the account shrinks to the line-1 tag,
 // which ticketToInboxRow already nulls unless the caller can see 2+
@@ -29,6 +28,7 @@
 
 import { View, Pressable, ActivityIndicator } from 'react-native'
 import { Text } from './ui/Text'
+import Avatar from './ui/Avatar'
 import { Ionicons } from '@expo/vector-icons'
 import { requesterLabel, mailRowTime, mailRowMarks, mailRowDisplay } from '../lib/mail-conversations'
 import { splitHighlight } from '../lib/mail-search'
@@ -53,96 +53,96 @@ export default function MailRow({ row, onPress, onArchiveToggle, archiving = fal
       onAccessibilityAction={onArchiveToggle
         ? (e) => { if (e.nativeEvent.actionName === 'archive') onArchiveToggle() }
         : undefined}
-      // MAIL-UNREAD.1 — unread rows carry a faint blue wash (the Outlook
-      // treatment) on top of the bold + dot; mirrors web's MailList tint.
-      className={`${unread ? 'bg-un1t-selected' : 'bg-un1t-bg'} border-b border-un1t-border pl-4 pr-3.5 py-3 active:opacity-70 ${archiving ? 'opacity-50' : ''}`}
+      // MAIL-UNREAD.1 — unread rows carry a pale wash on top of the weight and
+      // the dot; mirrors web's MailList tint.
+      className={`flex-row items-start gap-3 ${unread ? 'bg-un1t-selected' : 'bg-un1t-bg'} border-b border-un1t-border px-4 py-3 active:bg-un1t-surface ${archiving ? 'opacity-50' : ''}`}
     >
-      {/* Needs reply — the amber rail, same inset geometry as the old ink
-          rail, recoloured. The ONLY needs-reply signal on the row now. */}
+      {/* Needs reply — the amber rail. The ONLY needs-reply signal on the row,
+          so it is said to a screen reader too. */}
       {rail ? (
-        <View className="absolute left-1.5 top-2.5 bottom-2.5 w-[3px] rounded-full bg-tone-apricot-ink" />
+        <View accessibilityLabel="Needs reply" className="absolute left-1.5 top-3 bottom-3 w-[3px] rounded-full bg-tone-apricot-ink" />
       ) : null}
-
-      {/* Line 1 — who · which account · when. */}
-      <View className="flex-row items-center">
-        {unread ? (
-          <View className="w-[7px] h-[7px] rounded-full bg-un1t-accent mr-1.5" />
-        ) : null}
-        <Text
-          className={`text-[15px] ${unread ? 'font-extrabold text-black' : 'font-semibold text-un1t-text'}`}
-          numberOfLines={1}
-          style={{ flexShrink: 1 }}
-        >
-          {name}
-        </Text>
-        {accountTag ? (
+      <Avatar name={name} />
+      <View className="flex-1">
+        {/* Line 1 — who · which account · when. */}
+        <View className="flex-row items-center">
+          {unread ? (
+            <View accessibilityLabel="Unread" className="w-2 h-2 rounded-full bg-un1t-accent mr-1.5" />
+          ) : null}
           <Text
-            className="text-[13px] text-un1t-muted ml-1.5"
+            className={`text-base text-un1t-text ${unread ? 'font-bold' : 'font-semibold'}`}
             numberOfLines={1}
-            // Audit A3 — RN Text defaults flexShrink:0, and the tag falls
-            // back to the FULL address when no short label exists: uncapped
-            // it collapses the spacer and clips the time on narrow phones.
-            style={{ flexShrink: 1, maxWidth: '35%' }}
+            style={{ flexShrink: 1 }}
           >
-            {accountTag}
+            {name}
           </Text>
-        ) : null}
-        <View className="flex-1" />
-        {archiving ? (
-          <ActivityIndicator size="small" style={{ marginLeft: 8 }} />
-        ) : (
-          <Text
-            className={`ml-2 text-[13px] ${unread ? 'text-un1t-text font-bold' : 'text-un1t-muted'}`}
-            style={{ fontVariant: ['tabular-nums'] }}
-          >
-            {time}
-          </Text>
-        )}
-      </View>
+          {accountTag ? (
+            <Text
+              className="text-[13px] text-un1t-subtle ml-1.5"
+              numberOfLines={1}
+              // Audit A3 — RN Text defaults flexShrink:0, and the tag falls
+              // back to the FULL address when no short label exists: uncapped
+              // it collapses the spacer and clips the time on narrow phones.
+              style={{ flexShrink: 1, maxWidth: '35%' }}
+            >
+              {accountTag}
+            </Text>
+          ) : null}
+          <View className="flex-1" />
+          {archiving ? (
+            <ActivityIndicator size="small" color={colors.accent} style={{ marginLeft: 8 }} />
+          ) : (
+            <Text
+              className={`ml-2 text-[13px] ${unread ? 'text-un1t-text font-semibold' : 'text-un1t-subtle'}`}
+              style={{ fontVariant: ['tabular-nums'] }}
+            >
+              {time}
+            </Text>
+          )}
+        </View>
 
-      {/* Line 2 — the SUBJECT leads in bold (the line email has and chat does
-          not), the snippet trails in grey. ✓ = our word was last; 📎 = a real
-          stored file rode along. On the search screen the matched terms wear
-          the ink mark via splitHighlight (mail-search.js, tested there). */}
-      <View className="flex-row items-center mt-0.5">
-        {showCheck ? (
-          <Ionicons name="checkmark" size={12} color={colors.subtle} style={{ marginRight: 4 }} />
-        ) : null}
-        {showClip ? (
-          <Ionicons name="attach-outline" size={12} color={colors.subtle} style={{ marginRight: 4 }} />
-        ) : null}
-        {row?.subject ? (
-          <Text
-            className={`text-[13px] font-semibold ${unread ? 'text-black' : 'text-un1t-text'}`}
-            numberOfLines={1}
-            style={{ flexShrink: 1, maxWidth: '62%' }}
-          >
-            {hasHighlight
-              ? splitHighlight(row.subject, highlight).map((seg, i) => (
-                  <Text
-                    key={i}
-                    className={seg.match ? 'bg-un1t-accent text-white rounded-sm px-0.5' : undefined}
-                  >
-                    {seg.text}
-                  </Text>
-                ))
-              : row.subject}
-          </Text>
-        ) : null}
-        <Text
-          className="text-[13px] text-un1t-muted flex-1"
-          numberOfLines={1}
-          style={row?.subject ? { marginLeft: 6 } : undefined}
-        >
-          {row?.last_message_preview || '—'}
-        </Text>
-        {/* The one chip left standing: Archived (mailRowDisplay returns it
-            for archived rows only — live rows carry no chip at all). */}
-        {chip ? (
-          <View className={`px-1.5 py-0.5 rounded ml-2 ${chip.cls}`}>
-            <Text className={`text-[13px] font-semibold ${chip.text}`}>{chip.label}</Text>
+        {/* Line 2 — the SUBJECT (the line email has and chat does not). On the
+            search screen the matched terms wear a mark via splitHighlight
+            (mail-search.js, tested there). The one chip left standing is
+            Archived (mailRowDisplay returns it for archived rows only). */}
+        {row?.subject || chip ? (
+          <View className="flex-row items-center mt-0.5">
+            <Text
+              className={`flex-1 text-[15px] text-un1t-text ${unread ? 'font-semibold' : 'font-medium'}`}
+              numberOfLines={1}
+            >
+              {hasHighlight && row?.subject
+                ? splitHighlight(row.subject, highlight).map((seg, i) => (
+                    <Text
+                      key={i}
+                      className={seg.match ? 'bg-tone-mint text-tone-mint-ink' : undefined}
+                    >
+                      {seg.text}
+                    </Text>
+                  ))
+                : row?.subject}
+            </Text>
+            {chip ? (
+              <View className={`ml-2 rounded-[7px] px-2 py-0.5 ${chip.cls}`}>
+                <Text className={`text-[13px] font-medium ${chip.text}`}>{chip.label}</Text>
+              </View>
+            ) : null}
           </View>
         ) : null}
+
+        {/* Line 3 — the snippet. ✓ = our word was last; 📎 = a real stored
+            file rode along. */}
+        <View className="flex-row items-center mt-0.5">
+          {showCheck ? (
+            <Ionicons name="checkmark" accessibilityLabel="Sent" size={14} color={colors.subtle} style={{ marginRight: 4 }} />
+          ) : null}
+          {showClip ? (
+            <Ionicons name="attach-outline" accessibilityLabel="Has a file" size={16} color={colors.subtle} style={{ marginRight: 4 }} />
+          ) : null}
+          <Text className="flex-1 text-[15px] text-un1t-subtle" numberOfLines={1}>
+            {row?.last_message_preview || '—'}
+          </Text>
+        </View>
       </View>
     </Pressable>
   )

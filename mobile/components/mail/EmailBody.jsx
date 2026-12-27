@@ -94,11 +94,11 @@ function BlockedImage({ block, failed = false }) {
       accessible
       accessibilityRole="image"
       accessibilityLabel={label}
-      className="flex-row items-center rounded-lg border border-dashed border-un1t-border bg-un1t-surface px-2.5 py-2 mb-2"
+      className="min-h-[44px] flex-row items-center rounded-[10px] border border-dashed border-un1t-border bg-un1t-surface px-3 py-2 mb-2"
     >
-      <Ionicons name="image-outline" size={13} color={colors.subtle} style={{ marginRight: 6 }} />
-      <Text className="text-[13px] text-un1t-muted flex-1" numberOfLines={1}>
-        {failed ? (block.alt ? `${block.alt} — did not load` : 'This image did not load') : (block.alt || 'Image not loaded')}
+      <Ionicons name="image-outline" size={18} color={colors.subtle} style={{ marginRight: 8 }} />
+      <Text className="text-[13px] text-un1t-subtle flex-1" numberOfLines={1}>
+        {failed ? (block.alt ? `${block.alt} did not load` : 'This image did not load') : (block.alt || 'Image not loaded')}
       </Text>
     </View>
   )
@@ -140,7 +140,7 @@ function EmailImage({ block, showImages }) {
       onPress={() => openHref(block.href)}
       onLongPress={() => Alert.alert('Link', block.href)}
       accessibilityRole="link"
-      accessibilityLabel={block.alt ? `${block.alt} — opens a link` : 'Image link'}
+      accessibilityLabel={block.alt ? `${block.alt}, opens a link` : 'Image link'}
       className="active:opacity-70"
     >
       {art}
@@ -187,12 +187,12 @@ function Block({ block, showImages }) {
           onLongPress={() => Alert.alert('Link', block.href)}
           accessibilityRole="link"
           accessibilityLabel={label}
-          className="flex-row items-center justify-between rounded-xl border border-un1t-accent px-3 py-2.5 mb-2.5 active:opacity-70"
+          className="min-h-[44px] flex-row items-center justify-between rounded-[10px] border border-un1t-accent px-3 py-2.5 mb-2.5 active:bg-un1t-surface"
         >
-          <Text className="text-[13px] font-bold text-un1t-text flex-1" numberOfLines={2}>
+          <Text className="text-[15px] font-semibold text-un1t-accent-hover flex-1" numberOfLines={2}>
             {label}
           </Text>
-          <Ionicons name="open-outline" size={14} color={colors.text} style={{ marginLeft: 8 }} />
+          <Ionicons name="open-outline" size={18} color={colors.accent} style={{ marginLeft: 8 }} />
         </Pressable>
       )
     }
@@ -256,18 +256,18 @@ export default function EmailBody({ blocks }) {
             onPress={() => setShowImages(v => !v)}
             accessibilityRole="button"
             accessibilityLabel={showImages ? 'Hide images' : `Show ${blockedCount} images`}
-            className="self-start flex-row items-center"
+            className="min-h-[44px] self-start flex-row items-center"
           >
-            <Ionicons name="image-outline" size={12} color={colors.accent} style={{ marginRight: 5 }} />
-            <Text className="text-[13px] font-semibold text-un1t-accent underline">
+            <Ionicons name="image-outline" size={18} color={colors.accent} style={{ marginRight: 6 }} />
+            <Text className="text-[15px] font-semibold text-un1t-accent">
               {showImages ? 'Hide images' : `Show images (${blockedCount})`}
             </Text>
           </Pressable>
           {!showImages ? (
             // Said plainly, because it is a privacy decision made on the
-            // member's behalf. Desktop's wording, verbatim.
-            <Text className="text-[13px] text-un1t-muted mt-1">
-              Remote images blocked — loading them tells the sender you read this
+            // member's behalf.
+            <Text className="text-[13px] text-un1t-subtle">
+              Images are not loaded. Loading them tells the sender you read this.
             </Text>
           ) : null}
         </View>
