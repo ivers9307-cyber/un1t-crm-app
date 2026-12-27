@@ -6,6 +6,9 @@
 //     trial's pay button), and neither button is ever pressed;
 //   - as a second lock, every non-GET request is refused in the browser and
 //     fails the test, so a click that starts to write cannot reach the server;
+//   - the step recorder (STEP_RECORDER) is refused like any other write, so a
+//     run is never counted as a visitor, but it does not fail the test: /trial
+//     posts a step as a visitor moves through it, with nothing pressed;
 //   - requests to other hosts and to Vercel's analytics are refused, so a test
 //     run never counts as a visitor or fires the Meta pixel.
 //
@@ -20,6 +23,8 @@ const BASE_URL = process.env.E2E_BASE_URL
 const BOOKING_SLUGS = ['free-un1t-consultation', 'on-boarding-consultation']
 const MONTHS_TO_TRY = 3
 const DAYS_PER_MONTH_TO_TRY = 8
+// The one write the pages make by themselves. Matched on method and exact path.
+const STEP_RECORDER = 'POST /api/public/funnel-event'
 const SLOT_TIME = /^\d{1,2}:\d{2}(am|pm)$/
 
 test.skip(!BASE_URL, 'Set E2E_BASE_URL to run the public journeys')
@@ -34,7 +39,8 @@ test.beforeEach(async ({ page }) => {
     const request = route.request()
     const url = new URL(request.url())
     if (!['GET', 'HEAD'].includes(request.method())) {
-      problems.writes.push(`${request.method()} ${url.pathname}`)
+      const write = `${request.method()} ${url.pathname}`
+      if (url.origin !== origin || write !== STEP_RECORDER) problems.writes.push(write)
       return route.abort()
     }
     if (url.origin !== origin || url.pathname.startsWith('/_vercel/')) return route.abort()
