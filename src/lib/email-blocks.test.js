@@ -820,18 +820,31 @@ describe('htmlToBlocks — an href is payload and costs budget', () => {
 
 describe('emailBlocks', () => {
   it('reports truncated and blocked images even when nothing renderable survives', () => {
-    // The verdict is not the same thing as the content. 5,000 nested empty
-    // <div>s blow maxDepth and a remote <img> parks one blocked image, yet the
+    // The verdict is not the same thing as the content. 500 nested empty
+    // <div>s blow maxDepth (200) and a remote <img> parks one blocked image, yet the
     // walk yields no renderable block — and this used to answer the literal
     // `empty`, so a phone rendered an adversarial message as ordinary,
     // complete and image-free. Zero blocks means "render the text instead".
+    const deep = '<div>'.repeat(500)
+      + '<img src="https://cdn.test/pixel.gif">'
+      + '</div>'.repeat(500)
+    const result = emailBlocks(deep)
+    expect(result.blocks).toBe(null)
+    expect(result.truncated).toBe(true)
+    expect(result.blockedImages).toBe(1)
+    expect(result.failed).toBe(false)
+  })
+
+  it('still reports a message as cut short when the sanitiser itself stops reading', () => {
+    // sanitize-html 2.19 stops at 1,000 open elements and discards the rest
+    // (GHSA-c66r-83j7-mw2j), so the image below is never seen or counted. The
+    // reader must still be told the message is not complete.
     const deep = '<div>'.repeat(5_000)
       + '<img src="https://cdn.test/pixel.gif">'
       + '</div>'.repeat(5_000)
     const result = emailBlocks(deep)
     expect(result.blocks).toBe(null)
     expect(result.truncated).toBe(true)
-    expect(result.blockedImages).toBe(1)
     expect(result.failed).toBe(false)
   })
 
