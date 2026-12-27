@@ -430,3 +430,21 @@ export function getLegacyBrandRows() {
   }
   return rows
 }
+
+/**
+ * OFFERHOST.1 — the address of an organisation's own public marketing site
+ * (the `un1t-marketing` brand above), the www form when it has one because the
+ * apex only redirects there. Null for an organisation without one: the caller
+ * then uses resolveCustomerBaseUrl. Pure.
+ *
+ * For links to landing pages and /offers, which that site serves. Not for
+ * event, payment or email links: those state resolveCustomerBaseUrl's address.
+ * @returns {string|null} `https://<host>` with no trailing slash
+ */
+export function marketingOriginForOrg(organizationId) {
+  if (!organizationId) return null
+  const brand = BRANDS.find((b) => b.id === 'un1t-marketing' && b.organizationId === organizationId)
+  const hosts = brand?.hostnames || []
+  const host = hosts.find((h) => h.startsWith('www.')) || hosts[0]
+  return host ? `https://${host}` : null
+}

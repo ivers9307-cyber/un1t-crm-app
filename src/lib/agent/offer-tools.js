@@ -10,6 +10,7 @@
 // (ctx.locationId), never from anything the customer or the model supplies.
 //
 // The executor never throws. A failed read is "unreadable", never "no offers".
+import { marketingOriginForOrg } from '@/lib/brands'
 import { logWarn } from '@/lib/log'
 import { readCurrentOffers } from './offer-read'
 
@@ -52,8 +53,13 @@ export async function executeOfferTool(toolName, _input, ctx) {
       logWarn('mia-offers', 'thread studio unreadable for its offers', { locationId, code: error?.code ?? null })
       return { ...UNREADABLE }
     }
-    const { resolveCustomerBaseUrl } = await import('@/lib/tenant-host')
-    const baseUrl = await resolveCustomerBaseUrl(db, locationId)
+    // OFFERHOST.1 — an organisation's own marketing site first: it serves every
+    // page listed here, and it is the address its saved replies and ads use.
+    let baseUrl = marketingOriginForOrg(loc.organization_id)
+    if (!baseUrl) {
+      const { resolveCustomerBaseUrl } = await import('@/lib/tenant-host')
+      baseUrl = await resolveCustomerBaseUrl(db, locationId)
+    }
     const res = await readCurrentOffers(db, { organizationId: loc.organization_id, threadLocationId: locationId, baseUrl })
     if (!res?.ok) return { ...UNREADABLE }
     if (res.studios.length === 0) return { studios: [], message: NOTHING_MESSAGE }
