@@ -613,7 +613,7 @@ export default function Email() {
           door and the view tabs. The title above it is the tab header's. ── */}
       <View className="bg-un1t-bg pb-2 border-b border-un1t-border">
         {activeLocation?.name ? (
-          <Text className="px-4 -mt-2 mb-3 text-[15px] text-un1t-subtle" numberOfLines={1}>
+          <Text className="px-4 mb-3 text-[15px] text-un1t-subtle" numberOfLines={1}>
             {activeLocation.name}
           </Text>
         ) : null}
