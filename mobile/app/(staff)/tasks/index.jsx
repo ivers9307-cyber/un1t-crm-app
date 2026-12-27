@@ -12,6 +12,8 @@ import {
   View, ScrollView, Pressable, RefreshControl, ActivityIndicator,
 } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Notice from '../../../components/ui/Notice'
+import Tabs from '../../../components/ui/Tabs'
 import Tag from '../../../components/ui/Tag'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
@@ -36,56 +38,47 @@ function isOverdue(due_date) {
   return due_date < new Date().toISOString().slice(0, 10)
 }
 
-function TaskRow({ task, onPress }) {
+function TaskRow({ task, first, onPress }) {
   const overdue = isOverdue(task.due_date) && task.status !== 'done'
   const priority = PRIORITY_TAG[task.priority]
   return (
     <Pressable
       onPress={onPress}
-      className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-2 active:opacity-70"
+      accessibilityRole="button"
+      className={`min-h-[56px] py-3 ${first ? '' : 'border-t border-un1t-border'} active:bg-un1t-surface`}
     >
-      <View className="flex-row items-start">
+      <View className="flex-row items-center gap-3">
         <View className="flex-1">
           <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>
             {task.subject}
           </Text>
           <View className="flex-row items-center mt-1 flex-wrap gap-x-2 gap-y-1">
-            <View className={`px-2 py-0.5 rounded-full ${
-              task.status === 'in_progress' ? 'bg-un1t-selected' :
-              task.status === 'done'        ? 'bg-tone-mint' :
-                                              'bg-un1t-border/40'
-            }`}>
-              <Text className={`text-[13px] font-medium ${
-                task.status === 'in_progress' ? 'text-un1t-accent-hover' :
-                task.status === 'done'        ? 'text-tone-mint-ink' :
-                                                'text-un1t-subtle'
-              }`}>{statusLabel(task.status)}</Text>
-            </View>
+            <Tag tone={task.status === 'in_progress' ? 'mint' : 'neutral'}>{statusLabel(task.status)}</Tag>
             {priority ? <Tag tone={priority.tone}>{priority.label}</Tag> : null}
             {task.due_date && (
               <View className="flex-row items-center">
                 <Ionicons
                   name="calendar-outline"
-                  size={12}
+                  size={15}
                   color={overdue ? colors.danger : colors.subtle}
                 />
-                <Text className={`text-[13px] ml-1 ${overdue ? 'text-un1t-danger font-semibold' : 'text-un1t-subtle'}`}>
+                <Text className={`text-[15px] ml-1 ${overdue ? 'text-un1t-danger font-semibold' : 'text-un1t-subtle'}`}>
                   {task.due_date}{task.due_time ? ` · ${String(task.due_time).slice(0,5)}` : ''}
                   {overdue ? ' · overdue' : ''}
                 </Text>
               </View>
             )}
             {task.project && (
-              <Text className="text-[13px] text-un1t-muted">#{task.project}</Text>
+              <Text className="text-[13px] text-un1t-subtle">#{task.project}</Text>
             )}
           </View>
           {task.contact && (
-            <Text className="text-[13px] text-un1t-subtle mt-1">
+            <Text className="text-[15px] text-un1t-subtle mt-1">
               {task.contact.first_name} {task.contact.last_name}
             </Text>
           )}
         </View>
-        <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
+        <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
       </View>
     </Pressable>
   )
@@ -148,54 +141,37 @@ export default function TasksIndex() {
           title: 'Your tasks',
           headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" />,
           headerRight: () => (
-            <Pressable onPress={() => router.push('/tasks/new')} hitSlop={8} accessibilityRole="button" accessibilityLabel="New task">
+            <Pressable onPress={() => router.push('/tasks/new')} accessibilityRole="button" accessibilityLabel="New task" className="w-[44px] h-[44px] -mr-2 items-center justify-center">
               <Ionicons name="add" size={26} color={colors.accent} />
             </Pressable>
           ),
         }}
       />
-      <View className="flex-row gap-2 px-4 pt-3 pb-2">
-        <Pressable
-          onPress={() => setFilter('open')}
-          className={`px-3 py-1.5 rounded-full border ${
-            filter === 'open'
-              ? 'bg-un1t-accent border-un1t-accent'
-              : 'bg-un1t-surface border-un1t-border'
-          }`}
-        >
-          <Text className={`text-[13px] font-medium ${
-            filter === 'open' ? 'text-un1t-bg' : 'text-un1t-subtle'
-          }`}>Open{filter === 'open' ? ` · ${openCount}` : ''}</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setFilter('all')}
-          className={`px-3 py-1.5 rounded-full border ${
-            filter === 'all'
-              ? 'bg-un1t-accent border-un1t-accent'
-              : 'bg-un1t-surface border-un1t-border'
-          }`}
-        >
-          <Text className={`text-[13px] font-medium ${
-            filter === 'all' ? 'text-un1t-bg' : 'text-un1t-subtle'
-          }`}>All</Text>
-        </Pressable>
+      <View className="px-2 pb-2">
+        <Tabs
+          tabs={[
+            { key: 'open', label: `Open${filter === 'open' ? ` · ${openCount}` : ''}` },
+            { key: 'all', label: 'All' },
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
       </View>
 
       <ScrollView
+        className="flex-1"
         contentContainerClassName="px-4 pb-10"
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />
         }
       >
         {error && (
-          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-            <Text className="text-un1t-danger text-sm">{error}</Text>
-          </View>
+          <Notice tone="rose" className="mb-3">{error}</Notice>
         )}
 
         {loading ? (
           <View className="py-12 items-center">
-            <ActivityIndicator />
+            <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
           </View>
         ) : tasks.length === 0 ? (
           <View className="py-16 items-center px-6">
@@ -203,15 +179,16 @@ export default function TasksIndex() {
             <Text className="text-base font-semibold text-un1t-text mt-3">
               {filter === 'open' ? 'No open tasks' : 'No tasks'}
             </Text>
-            <Text className="text-[13px] text-un1t-subtle text-center mt-1">
+            <Text className="text-[15px] text-un1t-subtle text-center mt-1">
               Tap + to create a task, or pull down to refresh.
             </Text>
           </View>
         ) : (
-          tasks.map(t => (
+          tasks.map((t, i) => (
             <TaskRow
               key={t.id}
               task={t}
+              first={i === 0}
               onPress={() => router.push(`/tasks/${t.id}`)}
             />
           ))

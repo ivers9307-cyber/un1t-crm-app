@@ -1,4 +1,4 @@
-// Dashboard tab — segmented control hosting up to three dashboards (was the Home tab until HOME-LOC.7):
+// Dashboard tab — a row of tabs hosting up to three dashboards (was the Home tab until HOME-LOC.7):
 //   - "Today"     → personal view (everyone w/ dashboard_personal)
 //   - "Studio"    → operational view (head_coach+ w/ dashboard_studio)
 //   - "Business"  → owner view (owner w/ dashboard_business)
@@ -12,9 +12,10 @@
 
 import { useState, useMemo, useCallback } from 'react'
 import {
-  View, ScrollView, Pressable, RefreshControl,
+  View, ScrollView, RefreshControl,
 } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Tabs from '../../../components/ui/Tabs'
 import { useAuth } from '../../../lib/auth-context'
 import { canDashboard } from '../../../lib/permissions'
 import { resolveLandingPreference } from 'shared/permissions'
@@ -33,23 +34,16 @@ const SEGMENTS = [
   { id: 'business', label: 'Business', perm: 'dashboard_business', Component: BusinessDashboard },
 ]
 
-function SegmentedControl({ segments, selected, onSelect }) {
+// Who is looking, and where. Small: the tab header already draws the title.
+function Greeting({ firstName, profile, activeLocation }) {
   return (
-    <View className="flex-row bg-un1t-surface border border-un1t-border rounded-xl p-1 mb-4">
-      {segments.map(seg => {
-        const sel = seg.id === selected
-        return (
-          <Pressable
-            key={seg.id}
-            onPress={() => onSelect(seg.id)}
-            className={`flex-1 py-2 rounded-lg ${sel ? 'bg-un1t-accent' : ''}`}
-          >
-            <Text className={`text-center text-sm ${sel ? 'text-un1t-bg font-semibold' : 'text-un1t-subtle'}`}>
-              {seg.label}
-            </Text>
-          </Pressable>
-        )
-      })}
+    <View className="mb-3">
+      <Text className="text-base font-semibold text-un1t-text">Hi {firstName}</Text>
+      <Text className="text-[15px] text-un1t-subtle">
+        {activeLocation
+          ? `${activeLocation.name} · ${roleLabel(profile.role)}`
+          : roleLabel(profile.role)}
+      </Text>
     </View>
   )
 }
@@ -105,14 +99,9 @@ export default function Dashboard() {
   // pointing them at the bottom-tab features they can use.
   if (available.length === 0) {
     return (
-      <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="p-6">
-        <Text className="text-3xl font-bold text-un1t-text mb-1">Hi {firstName}</Text>
-        <Text className="text-base text-un1t-subtle">
-          {activeLocation
-            ? `${activeLocation.name} · ${roleLabel(profile.role)}`
-            : roleLabel(profile.role)}
-        </Text>
-        <Text className="text-sm text-un1t-subtle mt-6">
+      <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="px-4 pb-6">
+        <Greeting firstName={firstName} profile={profile} activeLocation={activeLocation} />
+        <Text className="text-[15px] text-un1t-subtle mt-3">
           Use the tabs below to navigate.
         </Text>
       </ScrollView>
@@ -125,25 +114,21 @@ export default function Dashboard() {
   return (
     <ScrollView
       className="flex-1 bg-un1t-bg"
-      contentContainerClassName="px-4 pt-4 pb-24"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+      contentContainerClassName="px-4 pb-10"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
     >
-      {/* Greeting */}
-      <Text className="text-3xl font-bold text-un1t-text">Hi {firstName}</Text>
-      <Text className="text-sm text-un1t-subtle mb-4">
-        {activeLocation
-          ? `${activeLocation.name} · ${roleLabel(profile.role)}`
-          : roleLabel(profile.role)}
-      </Text>
+      <Greeting firstName={firstName} profile={profile} activeLocation={activeLocation} />
 
-      {/* Segmented control — only render if user has more than one
+      {/* The dashboards' tabs — only render if user has more than one
           dashboard. With a single segment, the title above is enough. */}
       {available.length > 1 ? (
-        <SegmentedControl
-          segments={available}
-          selected={currentSegment.id}
-          onSelect={setSelected}
-        />
+        <View className="-mx-2 mb-3">
+          <Tabs
+            tabs={available.map((s) => ({ key: s.id, label: s.label }))}
+            value={currentSegment.id}
+            onChange={setSelected}
+          />
+        </View>
       ) : null}
 
       <Body refreshKey={refreshKey} />

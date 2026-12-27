@@ -19,6 +19,9 @@ import {
   Alert, KeyboardAvoidingView, Platform, AccessibilityInfo,
 } from 'react-native'
 import { Text, TextInput } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
+import SectionTitle from '../../../components/ui/SectionTitle'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
 import { getMyAvailability, saveMyAvailability } from '../../../lib/availability-api'
@@ -36,13 +39,7 @@ import MonthCalendar from '../../../components/MonthCalendar'
 import TabletConstrained from '../../../components/TabletConstrained'
 import { colors } from '../../../lib/colors'
 
-// Whole literal class names: NativeWind only compiles classes it can see.
-const TONE_BOX = {
-  ok: 'bg-tone-mint border-tone-mint',
-  warn: 'bg-tone-apricot border-tone-apricot',
-  error: 'bg-tone-rose border-tone-rose',
-}
-const TONE_TEXT = { ok: 'text-tone-mint-ink', warn: 'text-tone-apricot-ink', error: 'text-tone-rose-ink' }
+const NOTICE_TONE = { ok: 'mint', warn: 'apricot', error: 'rose' }
 
 export default function MyAvailability() {
   const { profile, impersonatingFrom } = useAuth()
@@ -225,8 +222,8 @@ export default function MyAvailability() {
           title: AVAILABILITY_TITLE,
           gestureEnabled: !dirty && !saving,
           headerLeft: () => (
-            <Pressable onPress={leave} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel, close without saving">
-              <Text className="text-base text-un1t-accent">Cancel</Text>
+            <Pressable onPress={leave} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel, close without saving" className="min-h-[44px] justify-center">
+              <Text className="text-base font-medium text-un1t-accent">Cancel</Text>
             </Pressable>
           ),
           headerRight: () => (
@@ -237,11 +234,12 @@ export default function MyAvailability() {
               accessibilityRole="button"
               accessibilityLabel="Save availability"
               accessibilityState={{ disabled: button.disabled, busy: button.busy }}
+              className="min-h-[44px] min-w-[44px] items-center justify-center"
             >
               {button.busy ? (
-                <ActivityIndicator />
+                <ActivityIndicator color={colors.accent} />
               ) : (
-                <Text className={`text-base font-semibold ${button.disabled ? 'text-un1t-muted' : 'text-un1t-accent'}`}>Save</Text>
+                <Text className={`text-base font-semibold ${button.disabled ? 'text-un1t-disabled-text' : 'text-un1t-accent'}`}>Save</Text>
               )}
             </Pressable>
           ),
@@ -251,43 +249,30 @@ export default function MyAvailability() {
       <TabletConstrained className="flex-1">
         <ScrollView
           ref={scrollRef}
-          contentContainerClassName="p-4 pb-16"
+          contentContainerClassName="px-4 pt-1 pb-16"
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         >
-          <Text className="text-sm text-un1t-subtle mb-1">{AVAILABILITY_INTRO}</Text>
+          <Text className="text-[15px] text-un1t-subtle mb-1">{AVAILABILITY_INTRO}</Text>
           <Text className="text-[13px] text-un1t-subtle mb-4">{AVAILABILITY_NO_OVERNIGHT}</Text>
 
           {viewingAs ? (
-            <View className="bg-tone-apricot border border-tone-apricot rounded-xl p-3 mb-4">
-              <Text className="text-sm text-tone-apricot-ink">{viewingAs}</Text>
-            </View>
+            <Notice tone="apricot" className="mb-4">{viewingAs}</Notice>
           ) : null}
 
           {message ? (
-            <View accessibilityLiveRegion="polite" className={`border rounded-xl p-3 mb-4 ${TONE_BOX[message.tone]}`}>
-              <Text className={`text-sm ${TONE_TEXT[message.tone]}`}>{message.text}</Text>
+            <View accessibilityLiveRegion="polite" className="mb-4">
+              <Notice tone={NOTICE_TONE[message.tone]}>{message.text}</Notice>
             </View>
           ) : null}
 
           {loadState.loading ? (
             <View className="py-12 items-center">
-              <ActivityIndicator />
-              <Text className="text-sm text-un1t-subtle mt-2">{COPY.loading}</Text>
+              <ActivityIndicator color={colors.accent} />
+              <Text className="text-[15px] text-un1t-subtle mt-2">{COPY.loading}</Text>
             </View>
           ) : !loaded ? (
-            <View className="bg-tone-rose border border-tone-rose rounded-xl p-4">
-              <Text className="text-sm text-tone-rose-ink">{loadState.message}</Text>
-              {loadState.canRetry ? (
-                <Pressable
-                  onPress={loadRules}
-                  accessibilityRole="button"
-                  className="self-start mt-3 px-4 py-2 rounded-full border border-un1t-border bg-un1t-bg active:opacity-70"
-                >
-                  <Text className="text-sm font-semibold text-un1t-text">{COPY.retry}</Text>
-                </Pressable>
-              ) : null}
-            </View>
+            <Notice tone="rose" onAction={loadState.canRetry ? loadRules : undefined} actionLabel={COPY.retry}>{loadState.message}</Notice>
           ) : (
             ['weekly', 'dated'].map((kind) => {
               const cards = rows.filter((r) => r.kind === kind)
@@ -295,7 +280,7 @@ export default function MyAvailability() {
                 <View key={kind} className="mb-6">
                   <SectionHeader kind={kind} canAddMore={canAdd(rows, kind, { todayIso: today })} disabled={!editable} onAdd={() => add(kind)} />
                   {cards.length === 0 ? (
-                    <Text className="text-sm text-un1t-subtle px-1">{kind === 'weekly' ? COPY.weeklyEmpty : COPY.datedEmpty}</Text>
+                    <Text className="text-[15px] text-un1t-subtle">{kind === 'weekly' ? COPY.weeklyEmpty : COPY.datedEmpty}</Text>
                   ) : cards.map((row) => (
                     <RuleCard
                       key={row.key}
@@ -324,23 +309,20 @@ function SectionHeader({ kind, canAddMore, disabled, onAdd }) {
   const heading = kind === 'weekly' ? COPY.weeklyHeading : COPY.datedHeading
   const label = kind === 'weekly' ? COPY.addWeekly : COPY.addDated
   return (
-    <View className="flex-row flex-wrap items-center justify-between gap-2 mb-2 px-1">
-      <Text accessibilityRole="header" className="text-[13px] text-un1t-subtle">{heading}</Text>
+    <View className="mb-3 gap-1">
+      <SectionTitle className="">{heading}</SectionTitle>
       {canAddMore ? (
-        <Pressable
+        <Button
+          variant="secondary"
+          size="sm"
+          label={label}
           onPress={onAdd}
-          disabled={disabled}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          accessibilityState={{ disabled: !!disabled }}
-          className={`${disabled ? 'opacity-50 ' : ''}flex-row items-center px-3 py-1.5 rounded-full bg-un1t-surface border border-un1t-border active:opacity-70`}
-        >
-          <Ionicons name="add" size={16} color={colors.text} />
-          <Text className="text-sm font-semibold text-un1t-text ml-1">{label}</Text>
-        </Pressable>
+          disabled={!!disabled}
+          icon={<Ionicons name="add" size={18} color={colors.accent} />}
+          className="self-start mt-1"
+        />
       ) : (
-        <Text className="text-[13px] text-un1t-subtle">{kind === 'weekly' ? COPY.weeklyFull : COPY.datedFull}</Text>
+        <Text className="text-[15px] text-un1t-subtle">{kind === 'weekly' ? COPY.weeklyFull : COPY.datedFull}</Text>
       )}
     </View>
   )
@@ -353,9 +335,9 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
   // Ended while the screen was open: history, shown but not editable, not sent.
   if (hasEnded(row, today)) {
     return (
-      <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3 opacity-60">
-        <Text className="text-sm font-semibold text-un1t-text">{summary}</Text>
-        <Text className="text-[13px] text-un1t-subtle mt-1">{COPY.ended}</Text>
+      <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
+        <Text className="text-base font-semibold text-un1t-subtle">{summary}</Text>
+        <Text className="text-[15px] text-un1t-subtle mt-1">{COPY.ended}</Text>
       </View>
     )
   }
@@ -371,9 +353,9 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
   const dates = datesLabel(row)
 
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3">
-      <View className="flex-row items-start justify-between mb-3">
-        <Text className="text-sm font-semibold text-un1t-text flex-1 mr-3">{summary}</Text>
+    <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
+      <View className="flex-row items-center justify-between mb-2">
+        <Text className="text-base font-semibold text-un1t-text flex-1 mr-3">{summary}</Text>
         <Pressable
           onPress={onRemove}
           disabled={frozen}
@@ -381,14 +363,14 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
           accessibilityRole="button"
           accessibilityLabel={`Remove ${summary}`}
           accessibilityState={{ disabled: !!frozen }}
-          className="p-1 active:opacity-60"
+          className="w-[44px] h-[44px] -mr-2 items-center justify-center active:opacity-60"
         >
           <Ionicons name="trash-outline" size={20} color={colors.danger} />
         </Pressable>
       </View>
 
       {row.kind === 'weekly' ? (
-        <View accessibilityRole="radiogroup" accessibilityLabel="Day of the week" className="flex-row gap-1 mb-3">
+        <View accessibilityRole="radiogroup" accessibilityLabel="Day of the week" className="flex-row -mx-2 mb-3">
           {WEEKDAY_CHIPS.map((d) => {
             const on = row.weekday === d.code
             return (
@@ -399,11 +381,14 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
                 accessibilityRole="radio"
                 accessibilityLabel={d.label}
                 accessibilityState={{ checked: on, disabled: !!frozen }}
-                className={`flex-1 items-center py-2 rounded-lg border ${on ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-bg border-un1t-border'}`}
+                className="flex-1 px-0.5"
               >
-                <Text numberOfLines={1} adjustsFontSizeToFit className={`text-[13px] font-semibold ${on ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
-                  {d.short}
-                </Text>
+                {/* The gap is inside the target, so a 360-wide phone keeps 44. */}
+                <View className={`min-h-[44px] items-center justify-center rounded-[10px] ${on ? 'bg-un1t-accent' : 'bg-un1t-bg'}`}>
+                  <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4} className={`text-[13px] font-semibold ${on ? 'text-white' : 'text-un1t-text'}`}>
+                    {d.short}
+                  </Text>
+                </View>
               </Pressable>
             )
           })}
@@ -417,13 +402,13 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
             accessibilityLabel={`Dates, ${dates}`}
             accessibilityHint={calendarOpen ? 'Closes the calendar' : locked ? 'Opens a calendar to choose a new last day' : 'Opens a calendar to choose the first and last day'}
             accessibilityState={{ expanded: calendarOpen, disabled: !!frozen }}
-            className="flex-row items-center justify-between bg-un1t-bg border border-un1t-border rounded-xl px-3 py-3 active:opacity-70"
+            className="flex-row items-center justify-between min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 active:opacity-70"
           >
             <Text className="text-base text-un1t-text flex-1 mr-2">{dates}</Text>
             <Ionicons name={calendarOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.subtle} />
           </Pressable>
           {calendarOpen && !frozen ? (
-            <View className="mt-2">
+            <View className="mt-2 -mx-3">
               <MonthCalendar
                 startDate={range.startDate}
                 endDate={range.endDate}
@@ -431,14 +416,14 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
                 minDate={today}
                 onChange={(picked) => onChange(rangeFromCalendar(picked, row, { todayIso: today }))}
               />
-              <Text className="text-[13px] text-un1t-subtle mt-1 px-1">{locked ? COPY.calendarHintStarted : COPY.calendarHint}</Text>
+              <Text className="text-[13px] text-un1t-subtle mt-1 px-3">{locked ? COPY.calendarHintStarted : COPY.calendarHint}</Text>
             </View>
           ) : null}
           {started ? <Text className="text-[13px] text-un1t-subtle mt-2">{started}</Text> : null}
         </View>
       )}
 
-      <View className="flex-row items-center justify-between mb-2">
+      <View className="flex-row items-center justify-between mb-2 min-h-[44px]">
         <Text className={`text-base ${locked ? 'text-un1t-subtle' : 'text-un1t-text'}`}>All day</Text>
         <Switch
           trackColor={{ false: colors.menuText, true: colors.accent }}
@@ -457,7 +442,7 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
       ) : null}
       {!locked && rowTimeHint(row) ? <Text className="text-[13px] text-tone-apricot-ink mb-3 -mt-1">{rowTimeHint(row)}</Text> : null}
 
-      <Text className="text-[13px] font-semibold text-un1t-subtle mb-1.5 mt-1">Note (optional)</Text>
+      <Text className="text-[15px] font-medium text-un1t-text mb-1 mt-1">Note (optional)</Text>
       <TextInput
         value={row.note}
         onChangeText={(t) => onChange({ note: t })}
@@ -467,11 +452,11 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
         placeholderTextColor={colors.subtle}
         returnKeyType="done"
         accessibilityLabel="Note, optional. Your managers can see it."
-        className="bg-un1t-bg border border-un1t-border rounded-xl px-3 py-3 text-base text-un1t-text"
+        className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
       />
 
-      {duplicate && !problem ? <Text className="text-[13px] text-tone-apricot-ink mt-2">{COPY.duplicate}</Text> : null}
-      {problem ? <Text accessibilityRole="alert" className="text-sm text-tone-rose-ink mt-2">{problem}</Text> : null}
+      {duplicate && !problem ? <Text className="text-[15px] text-tone-apricot-ink mt-2">{COPY.duplicate}</Text> : null}
+      {problem ? <Text accessibilityRole="alert" className="text-[15px] text-tone-rose-ink mt-2">{problem}</Text> : null}
     </View>
   )
 }
@@ -481,7 +466,7 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
 function TimeField({ label, value, locked, onChange }) {
   return (
     <View className="flex-1">
-      <Text className="text-[13px] font-semibold text-un1t-subtle mb-1.5">{label}</Text>
+      <Text className="text-[15px] font-medium text-un1t-text mb-1">{label}</Text>
       <TextInput
         value={value}
         onChangeText={onChange}
@@ -498,7 +483,7 @@ function TimeField({ label, value, locked, onChange }) {
         autoCapitalize="none"
         returnKeyType="done"
         accessibilityLabel={`${label}, a time like 09:30 or 5:30pm`}
-        className={`bg-un1t-bg border border-un1t-border rounded-xl px-3 py-3 text-base font-mono ${locked ? 'text-un1t-subtle' : 'text-un1t-text'}`}
+        className={`min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base ${locked ? 'text-un1t-subtle' : 'text-un1t-text'}`}
       />
     </View>
   )

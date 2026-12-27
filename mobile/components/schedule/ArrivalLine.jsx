@@ -24,10 +24,10 @@ export default function ArrivalLine({ shift, nowMs, stale = false, compact = fal
   const tone = TONE[line.kind]
   return (
     <View className="flex-row items-center mt-1" accessible accessibilityLabel={line.text}>
-      <Ionicons name={tone.icon} size={compact ? 11 : 13} color={tone.color} />
+      <Ionicons name={tone.icon} size={compact ? 13 : 17} color={tone.color} />
       <Text
-        className={compact ? `text-[13px] ml-1 flex-1 ${tone.text}` : `text-[13px] ml-1 flex-1 ${tone.text}`}
-        numberOfLines={compact ? 2 : 1}
+        className={`${compact ? 'text-[13px]' : 'text-[15px]'} ml-1.5 flex-1 ${tone.text}`}
+        numberOfLines={2}
       >
         {line.text}
       </Text>

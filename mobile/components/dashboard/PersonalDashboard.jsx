@@ -3,13 +3,20 @@
 //
 // Hero is a roster view of YOUR shifts:
 //   Month mode (default) — agenda grouped by week, days-off hidden,
-//     today highlighted, with a Week|Month segmented toggle at the top.
+//     today highlighted, with Week and Upcoming tabs at the top.
 //   Week mode — the original two-week (This week / Next week) panels.
 
 import {
   View, ActivityIndicator, Pressable, Alert, Platform,
 } from 'react-native'
 import { Text } from '../ui/Text'
+import Avatar from '../ui/Avatar'
+import Button from '../ui/Button'
+import ListRow from '../ui/ListRow'
+import Notice from '../ui/Notice'
+import SectionTitle from '../ui/SectionTitle'
+import Tabs from '../ui/Tabs'
+import Tag from '../ui/Tag'
 import { Ionicons } from '@expo/vector-icons'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'
@@ -22,7 +29,7 @@ import { pickLocationColor } from 'shared/location-colors'
 import { buildMonthMatrix, shiftDurationHours, effectiveShiftStart, effectiveShiftEnd } from 'shared/roster-month'
 import { groupTeamShiftsByCoach, coachSpanLabel } from 'shared/team-today'
 import {
-  KpiCard, KpiRow, SectionHeader, ListCard,
+  KpiCard, KpiRow, SectionHeader, ListCard, RequestRow,
 } from './cards'
 import {
   createSwapRequest,
@@ -97,7 +104,7 @@ function buildWeek(weekStartIso, shifts, tz) {
     days.push({
       date: d,
       iso,
-      label: d.toLocaleDateString(undefined, { weekday: 'short' }).toUpperCase(),
+      label: d.toLocaleDateString(undefined, { weekday: 'short' }),
       dayNum: d.getDate(),
       monthLabel: d.toLocaleDateString(undefined, { month: 'short' }),
       isToday: iso === todayIso,
@@ -115,113 +122,98 @@ function rangeLabelFor(startIso, endIso) {
   return `${fmt(s)} – ${fmt(e)}`
 }
 
+// One day of the roster: the weekday and date on the left, what is on beside
+// it. Today sits on a pale green ground.
+function DayRow({ weekday, day, isLast, children }) {
+  return (
+    <View
+      className={`flex-row py-2.5 ${
+        day.isToday ? 'bg-un1t-selected rounded-xl -mx-2 px-2' : !isLast ? 'border-b border-un1t-border' : ''
+      }`}
+    >
+      <View className="w-14">
+        <Text className={`text-[13px] font-medium ${day.isToday ? 'text-un1t-accent-hover' : 'text-un1t-subtle'}`}>
+          {weekday}
+        </Text>
+        <Text className={`text-lg font-semibold ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`}>
+          {day.dayNum}
+        </Text>
+      </View>
+      <View className="flex-1 justify-center">{children}</View>
+    </View>
+  )
+}
+
+// One shift inside a day, tappable for its actions.
+function ShiftLine({ shift: s, day, first, showLocation, onShiftPress }) {
+  // Per-location accent — same palette as web (shared/location-colors.js) so
+  // the tag looks consistent across devices.
+  const locationTag = showLocation && s.locations?.name ? pickLocationColor(s.locations.id || s.location_id) : null
+  const adjusted = s.start_time_override || s.end_time_override
+  return (
+    <Pressable
+      onPress={onShiftPress ? () => onShiftPress(s, day) : undefined}
+      accessibilityRole="button"
+      className={`min-h-[44px] flex-row items-center gap-3 ${first ? '' : 'mt-2'} active:opacity-60`}
+    >
+      <View className="flex-1">
+        <Text className={`text-base font-medium ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`} numberOfLines={2}>
+          {s.shift_templates?.name || 'Shift'}
+        </Text>
+        <Text className="text-[15px] text-un1t-subtle">
+          {shiftTime(s)} · {shiftDurationHours(s)}h
+        </Text>
+        {adjusted || s.status === 'swapped' || hasOpenSwap(s) || locationTag ? (
+          <View className="flex-row flex-wrap gap-1.5 mt-1">
+            {/* ROSTER-FIX.3 (D3) — a coach can no longer adjust their own
+                hours, so they must still be able to SEE that a manager
+                adjusted them. */}
+            {adjusted ? <Tag tone="plum">Adjusted</Tag> : null}
+            {s.status === 'swapped' ? <Tag>Swapped</Tag> : null}
+            {hasOpenSwap(s) ? <Tag tone="apricot">{SWAP_PENDING_LABEL}</Tag> : null}
+            {locationTag ? (
+              <View className={`self-start rounded-[7px] px-2 py-0.5 ${locationTag.bg}`}>
+                <Text className="text-[13px] font-medium text-un1t-text">{s.locations.name}</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
+      {onShiftPress && !day.isPast && s.status !== 'swapped' ? (
+        <Ionicons name="ellipsis-horizontal" size={18} color={colors.subtle} />
+      ) : null}
+    </Pressable>
+  )
+}
+
 // Reusable week-panel renderer. Same shape used for "This week" and
 // "Next week"; they stack vertically on mobile because the screen is
 // too narrow for side-by-side, and visually segment by the title row.
 // `showLocation` controls whether each shift row renders a small
-// location chip; only shown for staff assigned to 2+ locations so
+// location tag; only shown for staff assigned to 2+ locations so
 // single-location users don't see redundant chrome.
 function WeekPanel({ title, startIso, endIso, shifts, showLocation, onShiftPress }) {
   const tz = useStudioZone()
   const days = buildWeek(startIso, shifts || [], tz)
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl mb-3 overflow-hidden">
-      <View className="px-4 pt-3 pb-2 flex-row items-baseline justify-between">
-        <Text className="text-[13px] font-semibold text-un1t-subtle">
-          {title}
-        </Text>
-        <Text className="text-[13px] text-un1t-muted">{rangeLabelFor(startIso, endIso)}</Text>
-      </View>
-      {days.map((day, idx) => {
-        const isLast = idx === days.length - 1
-        return (
-          <View
-            key={day.iso}
-            className={`flex-row px-4 py-2.5 ${!isLast ? 'border-b border-un1t-border' : ''} ${
-              day.isToday ? 'bg-un1t-border/30' : ''
-            }`}
-          >
-            <View className="w-14">
-              <Text className={`text-[13px] font-semibold ${
-                day.isToday ? 'text-un1t-text'
-                : day.isPast ? 'text-un1t-muted'
-                : 'text-un1t-subtle'
-              }`}>
-                {day.label}
-              </Text>
-              <Text className={`text-base font-semibold ${
-                day.isPast ? 'text-un1t-muted' : 'text-un1t-text'
-              }`}>
-                {day.dayNum}
-              </Text>
-            </View>
-            <View className="flex-1">
-              {day.shifts.length === 0 ? (
-                <Text className={`text-sm ${day.isPast ? 'text-un1t-muted' : 'text-un1t-subtle'} pt-1`}>
-                  Off
-                </Text>
-              ) : (
-                day.shifts.map((s, i) => (
-                  <Pressable
-                    key={s.id}
-                    onPress={onShiftPress ? () => onShiftPress(s, day) : undefined}
-                    className={`${i > 0 ? 'mt-1' : ''} active:opacity-60`}
-                  >
-                    <View className="flex-row items-center">
-                      <Text className={`flex-1 text-sm font-medium ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`} numberOfLines={1}>
-                        {s.shift_templates?.name || 'Shift'}
-                      </Text>
-                      {onShiftPress && !day.isPast && s.status !== 'swapped' && (
-                        <Ionicons name="ellipsis-horizontal" size={14} color={colors.subtle} style={{ marginLeft: 4 }} />
-                      )}
-                    </View>
-                    {(s.start_time_override || s.end_time_override || s.status === 'swapped' || hasOpenSwap(s)) ? (
-                      <View className="flex-row flex-wrap gap-1 my-0.5">
-                        {/* ROSTER-FIX.3 (D3) — a coach can no longer adjust their own
-                            hours, so they must still be able to SEE that a manager
-                            adjusted them. */}
-                        {(s.start_time_override || s.end_time_override) && (
-                          <View className="px-1.5 py-0.5 rounded bg-tone-apricot">
-                            <Text className="text-[13px] text-tone-apricot-ink font-semibold">Adjusted</Text>
-                          </View>
-                        )}
-                        {s.status === 'swapped' && (
-                          <View className="px-1.5 py-0.5 rounded bg-un1t-selected">
-                            <Text className="text-[13px] text-un1t-accent-hover font-semibold">Swapped</Text>
-                          </View>
-                        )}
-                        {hasOpenSwap(s) && (
-                          <View className="px-1.5 py-0.5 rounded bg-tone-apricot">
-                            <Text className="text-[13px] text-tone-apricot-ink font-semibold">{SWAP_PENDING_LABEL}</Text>
-                          </View>
-                        )}
-                      </View>
-                    ) : null}
-                    <View className="flex-row items-center flex-wrap">
-                      <Text className={`text-[13px] ${day.isPast ? 'text-un1t-muted' : 'text-un1t-subtle'}`}>
-                        {shiftTime(s)} · {shiftDurationHours(s)}h
-                      </Text>
-                      {showLocation && s.locations?.name && (() => {
-                        // Per-location accent — same palette as web
-                        // (shared/location-colors.js) so the chip looks
-                        // consistent across devices.
-                        const c = pickLocationColor(s.locations.id || s.location_id)
-                        return (
-                          <View className={`ml-1.5 px-1.5 py-0.5 rounded ${c.bg} ${day.isPast ? 'opacity-60' : ''}`}>
-                            <Text className={`text-[13px] ${c.text}`}>
-                              {s.locations.name}
-                            </Text>
-                          </View>
-                        )
-                      })()}
-                    </View>
-                  </Pressable>
-                ))
-              )}
-            </View>
-          </View>
-        )
-      })}
+    <View className="mb-5">
+      <SectionTitle
+        className="mb-1"
+        right={<Text className="text-[15px] text-un1t-subtle">{rangeLabelFor(startIso, endIso)}</Text>}
+      >
+        {title}
+      </SectionTitle>
+      {days.map((day, idx) => (
+        <DayRow key={day.iso} weekday={day.label} day={day} isLast={idx === days.length - 1}>
+          {day.shifts.length === 0 ? (
+            <Text className="text-[15px] text-un1t-subtle">Off</Text>
+          ) : (
+            day.shifts.map((s, i) => (
+              <ShiftLine key={s.id} shift={s} day={day} first={i === 0} showLocation={showLocation} onShiftPress={onShiftPress} />
+            ))
+          )}
+        </DayRow>
+      ))}
     </View>
   )
 }
@@ -269,9 +261,7 @@ function MonthAgenda({ matrix, showLocation, onShiftPress }) {
 
   if (weekGroups.length === 0) {
     return (
-      <View className="bg-un1t-surface border border-un1t-border rounded-2xl mb-3 px-4 py-5">
-        <Text className="text-sm text-un1t-subtle text-center">No shifts in the next 7 weeks</Text>
-      </View>
+      <Text className="text-[15px] text-un1t-subtle py-2 mb-3">No shifts in the next 7 weeks</Text>
     )
   }
 
@@ -286,103 +276,26 @@ function MonthAgenda({ matrix, showLocation, onShiftPress }) {
         const shiftCount = shiftDays.reduce((t, d) => t + d.shifts.length, 0)
 
         return (
-          <View key={wIdx} className="bg-un1t-surface border border-un1t-border rounded-2xl mb-3 overflow-hidden">
-            {/* Week header */}
-            <View className="px-4 pt-3 pb-2 flex-row items-baseline justify-between">
-              <Text className="text-[13px] font-semibold text-un1t-subtle">
-                {weekHeader}
-              </Text>
-              {!isThisWeek && (
-                <Text className="text-[13px] text-un1t-muted">
+          <View key={wIdx} className="mb-5">
+            <SectionTitle
+              className="mb-1"
+              right={!isThisWeek ? (
+                <Text className="text-[15px] text-un1t-subtle">
                   {shiftCount} shift{shiftCount === 1 ? '' : 's'}
                 </Text>
-              )}
-            </View>
+              ) : null}
+            >
+              {weekHeader}
+            </SectionTitle>
 
             {/* Day rows — only days that have shifts */}
-            {shiftDays.map((day, dIdx) => {
-              const isLast = dIdx === shiftDays.length - 1
-              const weekdayLabel = WEEKDAY_SHORT[day.weekday].toUpperCase()
-              return (
-                <View
-                  key={day.iso}
-                  className={`flex-row px-4 py-2.5 ${!isLast ? 'border-b border-un1t-border' : ''} ${
-                    day.isToday ? 'bg-un1t-border/30' : ''
-                  }`}
-                >
-                  {/* Left: weekday short + date number */}
-                  <View className="w-14">
-                    <Text className={`text-[13px] font-semibold ${
-                      day.isToday ? 'text-un1t-text'
-                      : day.isPast ? 'text-un1t-muted'
-                      : 'text-un1t-subtle'
-                    }`}>
-                      {weekdayLabel}
-                    </Text>
-                    <Text className={`text-base font-semibold ${
-                      day.isPast ? 'text-un1t-muted' : 'text-un1t-text'
-                    }`}>
-                      {day.dayNum}
-                    </Text>
-                  </View>
-
-                  {/* Right: shifts — each tappable for actions */}
-                  <View className="flex-1">
-                    {day.shifts.map((s, sIdx) => (
-                      <Pressable
-                        key={s.id || sIdx}
-                        onPress={onShiftPress ? () => onShiftPress(s, day) : undefined}
-                        className={`${sIdx > 0 ? 'mt-1' : ''} active:opacity-60`}
-                      >
-                        <View className="flex-row items-center">
-                          <Text className={`flex-1 text-sm font-medium ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`} numberOfLines={1}>
-                            {s.shift_templates?.name || 'Shift'}
-                          </Text>
-                          {onShiftPress && !day.isPast && s.status !== 'swapped' && (
-                            <Ionicons name="ellipsis-horizontal" size={14} color={colors.subtle} style={{ marginLeft: 4 }} />
-                          )}
-                        </View>
-                        {(s.start_time_override || s.end_time_override || s.status === 'swapped' || hasOpenSwap(s)) ? (
-                          <View className="flex-row flex-wrap gap-1 my-0.5">
-                            {/* ROSTER-FIX.3 (D3) — manager-set hours stay visible to the coach. */}
-                            {(s.start_time_override || s.end_time_override) && (
-                              <View className="px-1.5 py-0.5 rounded bg-tone-apricot">
-                                <Text className="text-[13px] text-tone-apricot-ink font-semibold">Adjusted</Text>
-                              </View>
-                            )}
-                            {s.status === 'swapped' && (
-                              <View className="px-1.5 py-0.5 rounded bg-un1t-selected">
-                                <Text className="text-[13px] text-un1t-accent-hover font-semibold">Swapped</Text>
-                              </View>
-                            )}
-                            {hasOpenSwap(s) && (
-                              <View className="px-1.5 py-0.5 rounded bg-tone-apricot">
-                                <Text className="text-[13px] text-tone-apricot-ink font-semibold">{SWAP_PENDING_LABEL}</Text>
-                              </View>
-                            )}
-                          </View>
-                        ) : null}
-                        <View className="flex-row items-center flex-wrap">
-                          <Text className={`text-[13px] ${day.isPast ? 'text-un1t-muted' : 'text-un1t-subtle'}`}>
-                            {shiftTime(s)} · {shiftDurationHours(s)}h
-                          </Text>
-                          {showLocation && s.locations?.name && (() => {
-                            const c = pickLocationColor(s.locations.id || s.location_id)
-                            return (
-                              <View className={`ml-1.5 px-1.5 py-0.5 rounded ${c.bg} ${day.isPast ? 'opacity-60' : ''}`}>
-                                <Text className={`text-[13px] ${c.text}`}>
-                                  {s.locations.name}
-                                </Text>
-                              </View>
-                            )
-                          })()}
-                        </View>
-                      </Pressable>
-                    ))}
-                  </View>
-                </View>
-              )
-            })}
+            {shiftDays.map((day, dIdx) => (
+              <DayRow key={day.iso} weekday={WEEKDAY_SHORT[day.weekday]} day={day} isLast={dIdx === shiftDays.length - 1}>
+                {day.shifts.map((s, sIdx) => (
+                  <ShiftLine key={s.id || sIdx} shift={s} day={day} first={sIdx === 0} showLocation={showLocation} onShiftPress={onShiftPress} />
+                ))}
+              </DayRow>
+            ))}
           </View>
         )
       })}
@@ -390,28 +303,15 @@ function MonthAgenda({ matrix, showLocation, onShiftPress }) {
   )
 }
 
-// Week | Upcoming segmented toggle. Internal value stays 'week'/'month'; the
+// Week and Upcoming tabs. Internal value stays 'week'/'month'; the
 // 'month' label reads "Upcoming" because that view now shows a rolling 7-week
 // window (this week + next 6), not a calendar month.
-const ROSTER_OPTS = [{ value: 'week', label: 'Week' }, { value: 'month', label: 'Upcoming' }]
+const ROSTER_OPTS = [{ key: 'week', label: 'Week' }, { key: 'month', label: 'Upcoming' }]
 
 function RosterToggle({ value, onChange }) {
   return (
-    <View className="flex-row bg-un1t-surface border border-un1t-border rounded-lg p-0.5 self-start mb-3">
-      {ROSTER_OPTS.map(opt => {
-        const active = value === opt.value
-        return (
-          <Pressable
-            key={opt.value}
-            onPress={() => onChange(opt.value)}
-            className={`px-3 py-1 rounded-md ${active ? 'bg-un1t-surface shadow-sm' : ''}`}
-          >
-            <Text className={`text-[13px] font-semibold ${active ? 'text-un1t-text' : 'text-un1t-subtle'}`}>
-              {opt.label}
-            </Text>
-          </Pressable>
-        )
-      })}
+    <View className="-mx-2 mt-3 mb-4">
+      <Tabs tabs={ROSTER_OPTS} value={value} onChange={onChange} />
     </View>
   )
 }
@@ -553,34 +453,27 @@ export default function PersonalDashboard({ refreshKey }) {
   if (loading) {
     return (
       <View className="py-8 items-center">
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
       </View>
     )
   }
   if (error) {
     return (
-      <View className="bg-tone-rose border border-tone-rose rounded-2xl p-5">
-        <View className="flex-row items-start">
-          <Ionicons name="alert-circle" size={18} color={colors.danger} />
-          <View className="flex-1 ml-2">
-            <Text className="text-sm font-semibold text-tone-rose-ink">Couldn't load Today</Text>
-            <Text className="text-[13px] text-tone-rose-ink mt-1">{error}</Text>
-          </View>
-        </View>
-        <Pressable
-          onPress={() => { setLoading(true); load().finally(() => setLoading(false)) }}
-          className="mt-3 bg-un1t-danger active:opacity-80 px-3 py-2 rounded-md self-start"
-        >
-          <Text className="text-[13px] font-semibold text-white">Try again</Text>
-        </Pressable>
-      </View>
+      <Notice
+        tone="rose"
+        title="Couldn't load Today"
+        onAction={() => { setLoading(true); load().finally(() => setLoading(false)) }}
+        actionLabel="Try again"
+      >
+        {error}
+      </Notice>
     )
   }
   if (!data) {
     // Loaded with no error but no data — defensive empty state.
     return (
       <View className="py-8 items-center">
-        <Text className="text-sm text-un1t-subtle">No data</Text>
+        <Text className="text-[15px] text-un1t-subtle">No data</Text>
       </View>
     )
   }
@@ -832,12 +725,11 @@ export default function PersonalDashboard({ refreshKey }) {
         onPress={() => router.push(requestEntry.target)}
         accessibilityRole="button"
         accessibilityLabel={requestEntry.a11y}
-        className="flex-row items-center bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-3.5 mb-3 active:opacity-70"
+        className="min-h-[56px] flex-row items-center gap-3 rounded-2xl bg-un1t-surface px-4 py-3 mt-4 active:bg-un1t-control-hover"
       >
-        <Ionicons name={requestEntry.rowIcon} size={18} color={colors.subtle} />
-        <Text className="text-sm font-medium text-un1t-text ml-2.5">{requestEntry.label}</Text>
-        <View className="flex-1" />
-        <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
+        <Ionicons name={requestEntry.rowIcon} size={22} color={colors.accent} />
+        <Text className="flex-1 text-base font-semibold text-un1t-text">{requestEntry.label}</Text>
+        <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
       </Pressable>
 
       {/* Roster — Week|Month toggle (Month default).
@@ -874,7 +766,7 @@ export default function PersonalDashboard({ refreshKey }) {
       {offered.length > 0 && (
         <>
           <SectionHeader title="Swaps offered to you" count={offered.length} />
-          <View className="bg-un1t-surface border border-un1t-border rounded-2xl overflow-hidden mb-3">
+          <View className="mb-3">
             {offered.map((s, i) => {
               const isLast = i === offered.length - 1
               const name = s.requester?.full_name || 'A colleague'
@@ -882,64 +774,42 @@ export default function PersonalDashboard({ refreshKey }) {
               const when = swapShiftWhen(s.requester_shift)
               const awaiting = s.status === 'awaiting_approval'
               return (
-                <View
+                <RequestRow
                   key={s.id}
-                  className={`flex-row items-center px-4 py-3 ${!isLast ? 'border-b border-un1t-border' : ''}`}
-                >
-                  <View className="w-8 h-8 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-                    <Ionicons name="swap-horizontal" size={16} color={colors.text} />
-                  </View>
-                  <View className="flex-1">
-                    <Text className="text-sm font-medium text-un1t-text" numberOfLines={1}>
-                      {`${name} wants you to take ${tpl}`}
-                    </Text>
-                    {when ? (
-                      <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{when}</Text>
-                    ) : null}
-                    {s.reason ? (
-                      <Text className="text-[13px] text-un1t-subtle italic" numberOfLines={2}>{`Reason: ${s.reason}`}</Text>
-                    ) : null}
-                    {awaiting ? (
-                      <View className="self-start mt-1 px-2 py-0.5 rounded-full bg-tone-apricot">
-                        <Text className="text-[13px] font-semibold text-tone-apricot-ink">Awaiting manager</Text>
-                      </View>
-                    ) : null}
-                  </View>
-                  {awaiting ? (
-                    <View className="flex-row items-center ml-2">
-                      <Pressable
-                        disabled={!!swapBusy}
-                        onPress={() => mutateSwap(s.id, 'pending', 'withdraw')}
-                        className="px-2.5 py-1 rounded-lg bg-un1t-border/60 active:opacity-70"
-                      >
-                        <Text className="text-[13px] font-semibold text-un1t-text">
-                          {swapBusy === `${s.id}:withdraw` ? '…' : 'Withdraw'}
-                        </Text>
-                      </Pressable>
-                    </View>
+                  icon="swap-horizontal"
+                  title={`${name} wants you to take ${tpl}`}
+                  details={[when, s.reason ? `Reason: ${s.reason}` : null]}
+                  isLast={isLast}
+                  tags={awaiting ? <Tag tone="apricot">Awaiting manager</Tag> : null}
+                  actions={awaiting ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      label="Withdraw"
+                      onPress={() => mutateSwap(s.id, 'pending', 'withdraw')}
+                      disabled={!!swapBusy}
+                      loading={swapBusy === `${s.id}:withdraw`}
+                    />
                   ) : (
-                    <View className="flex-row items-center">
-                      <Pressable
-                        disabled={!!swapBusy}
+                    <>
+                      <Button
+                        size="sm"
+                        label="Accept"
                         onPress={() => mutateSwap(s.id, 'awaiting_approval', 'accept')}
-                        className="px-2.5 py-1 rounded-lg bg-un1t-accent active:opacity-70 mr-2"
-                      >
-                        <Text className="text-[13px] font-semibold text-un1t-bg">
-                          {swapBusy === `${s.id}:accept` ? '…' : 'Accept'}
-                        </Text>
-                      </Pressable>
-                      <Pressable
                         disabled={!!swapBusy}
+                        loading={swapBusy === `${s.id}:accept`}
+                      />
+                      <Button
+                        variant="quietDanger"
+                        size="sm"
+                        label="Decline"
                         onPress={() => mutateSwap(s.id, 'rejected', 'decline')}
-                        className="px-2.5 py-1 rounded-lg bg-tone-rose active:opacity-70"
-                      >
-                        <Text className="text-[13px] font-semibold text-tone-rose-ink">
-                          {swapBusy === `${s.id}:decline` ? '…' : 'Decline'}
-                        </Text>
-                      </Pressable>
-                    </View>
+                        disabled={!!swapBusy}
+                        loading={swapBusy === `${s.id}:decline`}
+                      />
+                    </>
                   )}
-                </View>
+                />
               )
             })}
           </View>
@@ -951,28 +821,27 @@ export default function PersonalDashboard({ refreshKey }) {
       {upForGrabs.length > 0 && (
         <>
           <SectionHeader title="Shifts up for grabs" count={upForGrabs.length} />
-          <View className="bg-un1t-surface border border-un1t-border rounded-2xl overflow-hidden mb-3">
+          <View className="mb-3">
             {upForGrabs.map((o, i) => {
               const { title, when } = offerCardLines(o)
               return (
-                <View key={o.id} className={`flex-row items-center px-4 py-3 ${i < upForGrabs.length - 1 ? 'border-b border-un1t-border' : ''}`}>
-                  <View className="w-8 h-8 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-                    <Ionicons name="megaphone-outline" size={16} color={colors.text} />
-                  </View>
-                  <View className="flex-1">
-                    <Text className="text-sm font-medium text-un1t-text" numberOfLines={1}>{title}</Text>
-                    {when ? <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{when}</Text> : null}
-                  </View>
-                  <Pressable
-                    disabled={!!swapBusy}
-                    onPress={() => claimOfferPress(o)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Claim ${title}, ${when}`}
-                    className="px-2.5 py-1 rounded-lg bg-un1t-accent active:opacity-70"
-                  >
-                    <Text className="text-[13px] font-semibold text-un1t-bg">{swapBusy === `${o.id}:claim-offer` ? '…' : 'Claim'}</Text>
-                  </Pressable>
-                </View>
+                <RequestRow
+                  key={o.id}
+                  icon="megaphone-outline"
+                  title={title}
+                  details={[when]}
+                  isLast={i === upForGrabs.length - 1}
+                  actions={(
+                    <Button
+                      size="sm"
+                      label="Claim"
+                      accessibilityLabel={`Claim ${title}, ${when}`}
+                      onPress={() => claimOfferPress(o)}
+                      disabled={!!swapBusy}
+                      loading={swapBusy === `${o.id}:claim-offer`}
+                    />
+                  )}
+                />
               )
             })}
           </View>
@@ -984,38 +853,29 @@ export default function PersonalDashboard({ refreshKey }) {
       {openPool.length > 0 && (
         <>
           <SectionHeader title="Open swaps you can take" count={openPool.length} />
-          <View className="bg-un1t-surface border border-un1t-border rounded-2xl overflow-hidden mb-3">
+          <View className="mb-3">
             {openPool.map((s, i) => {
               const isLast = i === openPool.length - 1
               const name = s.requester?.full_name || 'A colleague'
               const tpl = s.requester_shift?.shift_templates?.name || 'Shift'
               const when = swapShiftWhen(s.requester_shift)
               return (
-                <View
+                <RequestRow
                   key={s.id}
-                  className={`flex-row items-center px-4 py-3 ${!isLast ? 'border-b border-un1t-border' : ''}`}
-                >
-                  <View className="w-8 h-8 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-                    <Ionicons name="file-tray-outline" size={16} color={colors.text} />
-                  </View>
-                  <View className="flex-1">
-                    <Text className="text-sm font-medium text-un1t-text" numberOfLines={1}>
-                      {`${name} · ${tpl}`}
-                    </Text>
-                    {when ? (
-                      <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{when}</Text>
-                    ) : null}
-                  </View>
-                  <Pressable
-                    disabled={!!swapBusy}
-                    onPress={() => mutateSwap(s.id, 'awaiting_approval', 'claim')}
-                    className="px-2.5 py-1 rounded-lg bg-un1t-accent active:opacity-70"
-                  >
-                    <Text className="text-[13px] font-semibold text-un1t-bg">
-                      {swapBusy === `${s.id}:claim` ? '…' : 'Claim'}
-                    </Text>
-                  </Pressable>
-                </View>
+                  icon="swap-horizontal"
+                  title={`${name} · ${tpl}`}
+                  details={[when]}
+                  isLast={isLast}
+                  actions={(
+                    <Button
+                      size="sm"
+                      label="Claim"
+                      onPress={() => mutateSwap(s.id, 'awaiting_approval', 'claim')}
+                      disabled={!!swapBusy}
+                      loading={swapBusy === `${s.id}:claim`}
+                    />
+                  )}
+                />
               )
             })}
           </View>
@@ -1029,30 +889,17 @@ export default function PersonalDashboard({ refreshKey }) {
       {onTodayCoaches.length > 0 && (
         <>
           <SectionHeader title="On with you today" count={onTodayCoaches.length} />
-          <View className="bg-un1t-surface border border-un1t-border rounded-2xl overflow-hidden mb-3">
+          <View className="mb-3">
             {onTodayCoaches.map((c, i) => {
-              const isLast = i === onTodayCoaches.length - 1
               const span = coachSpanLabel(c)
               return (
-                <View
+                <ListRow
                   key={c.profileId}
-                  className={`flex-row items-center px-4 py-3 ${!isLast ? 'border-b border-un1t-border' : ''}`}
-                >
-                  <View className="w-8 h-8 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-                    <Ionicons name="people-outline" size={16} color={colors.text} />
-                  </View>
-                  <View className="flex-1">
-                    <Text className="text-sm font-medium text-un1t-text" numberOfLines={1}>{c.name}</Text>
-                    {span ? (
-                      <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{span}</Text>
-                    ) : null}
-                  </View>
-                  <View className="ml-2 px-2 py-0.5 rounded-full bg-un1t-border/60">
-                    <Text className="text-[13px] font-semibold text-un1t-subtle">
-                      {c.count} shift{c.count === 1 ? '' : 's'}
-                    </Text>
-                  </View>
-                </View>
+                  first={i === 0}
+                  left={<Avatar name={c.name} size={40} />}
+                  title={c.name}
+                  detail={`${span ? `${span} · ` : ''}${c.count} shift${c.count === 1 ? '' : 's'}`}
+                />
               )
             })}
           </View>
@@ -1066,7 +913,7 @@ export default function PersonalDashboard({ refreshKey }) {
           label="Inbox"
           value={unreadInbox}
           sublabel={unreadInbox === 1 ? 'unread message' : 'unread messages'}
-          accent={unreadInbox > 0 ? 'text-un1t-text' : 'text-un1t-muted'}
+          accent={unreadInbox > 0 ? 'text-un1t-text' : 'text-un1t-subtle'}
           onPress={unreadInbox > 0 ? () => router.push('/(tabs)/whatsapp') : undefined}
         />
       </KpiRow>
@@ -1090,54 +937,48 @@ export default function PersonalDashboard({ refreshKey }) {
 
       {/* Swaps I posted — each row has a Cancel button */}
       {(myPostedSwaps || []).length > 0 && (
-        <View className="bg-un1t-surface border border-un1t-border rounded-2xl overflow-hidden mb-3">
+        <View>
           {(myPostedSwaps || []).map((s, i) => {
             const shiftName = s.requester_shift?.shift_blocks?.shift_templates?.name
             const when = swapShiftWhen(postedSwapShift(s))
             const subtitle = shiftName && when
               ? `${shiftName} · ${when}`
               : `Posted ${new Date(s.created_at).toLocaleDateString()}`
-            const isLast = i === (myPostedSwaps || []).length - 1
+            const isLast = i === (myPostedSwaps || []).length - 1 && !(myPendingTimeOff || []).length
             // CT-P3b — reflect the real status. awaiting_approval = a coach has
             // taken it and it's with a manager; pending = still open.
             const awaiting = s.status === 'awaiting_approval'
             return (
-              <View
+              <RequestRow
                 key={s.id}
-                className={`flex-row items-center px-4 py-3 ${!isLast ? 'border-b border-un1t-border' : ''}`}
-              >
-                <View className="w-8 h-8 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-                  <Ionicons name="swap-horizontal" size={16} color={colors.text} />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-sm font-medium text-un1t-text" numberOfLines={1}>Swap posted</Text>
-                  <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{subtitle}</Text>
-                </View>
-                <View className={`ml-2 px-2 py-0.5 rounded-full mr-2 ${awaiting ? 'bg-tone-apricot' : 'bg-un1t-border/60'}`}>
-                  <Text className={`text-[13px] font-semibold ${awaiting ? 'text-tone-apricot-ink' : 'text-un1t-subtle'}`}>
-                    {awaiting ? 'Awaiting manager' : 'Pending'}
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={() => {
-                    Alert.alert('Cancel swap?', 'This will remove the swap request.', [
-                      { text: 'Back', style: 'cancel' },
-                      {
-                        text: 'Cancel swap',
-                        style: 'destructive',
-                        onPress: async () => {
-                          const res = await cancelSwapRequest(s.id, activeLocation?.id)
-                          if (res.success) { load(); loadSwaps() }
-                          else Alert.alert("Couldn't cancel", res.error || 'Unknown error')
+                icon="swap-horizontal"
+                title="Swap posted"
+                details={[subtitle]}
+                isLast={isLast}
+                tags={<Tag tone="apricot">{awaiting ? 'Awaiting manager' : 'Pending'}</Tag>}
+                actions={(
+                  <Button
+                    variant="quietDanger"
+                    size="sm"
+                    label="Cancel"
+                    accessibilityLabel={`Cancel swap, ${subtitle}`}
+                    onPress={() => {
+                      Alert.alert('Cancel swap?', 'This will remove the swap request.', [
+                        { text: 'Back', style: 'cancel' },
+                        {
+                          text: 'Cancel swap',
+                          style: 'destructive',
+                          onPress: async () => {
+                            const res = await cancelSwapRequest(s.id, activeLocation?.id)
+                            if (res.success) { load(); loadSwaps() }
+                            else Alert.alert("Couldn't cancel", res.error || 'Unknown error')
+                          },
                         },
-                      },
-                    ])
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-tone-rose active:opacity-70"
-                >
-                  <Text className="text-[13px] font-semibold text-tone-rose-ink">Cancel</Text>
-                </Pressable>
-              </View>
+                      ])
+                    }}
+                  />
+                )}
+              />
             )
           })}
         </View>
@@ -1145,54 +986,46 @@ export default function PersonalDashboard({ refreshKey }) {
 
       {/* My pending time-off — each row has a Cancel button */}
       {(myPendingTimeOff || []).length > 0 && (
-        <View className="bg-un1t-surface border border-un1t-border rounded-2xl overflow-hidden mb-3">
+        <View>
           {(myPendingTimeOff || []).map((t, i) => {
             const isLast = i === (myPendingTimeOff || []).length - 1
             return (
-              <View
+              <RequestRow
                 key={t.id}
-                className={`flex-row items-center px-4 py-3 ${!isLast ? 'border-b border-un1t-border' : ''}`}
-              >
-                <View className="w-8 h-8 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-                  <Ionicons name="calendar-outline" size={16} color={colors.text} />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-sm font-medium text-un1t-text" numberOfLines={1}>
-                    {t.type} · awaiting decision
-                  </Text>
-                  <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>
-                    {t.start_date === t.end_date ? t.start_date : `${t.start_date} – ${t.end_date}`}
-                  </Text>
-                </View>
-                <View className="ml-2 px-2 py-0.5 rounded-full bg-un1t-border/60 mr-2">
-                  <Text className="text-[13px] font-semibold text-un1t-subtle">Pending</Text>
-                </View>
-                <Pressable
-                  onPress={() => {
-                    Alert.alert('Cancel time off?', 'This will withdraw your time-off request.', [
-                      { text: 'Back', style: 'cancel' },
-                      {
-                        text: 'Cancel request',
-                        style: 'destructive',
-                        onPress: async () => {
-                          const res = await cancelTimeOffRequest(t.id, activeLocation?.id)
-                          // LEAVECANCEL.1 — a success is not always a cancel: a
-                          // manager's cancel landing on just-approved leave only
-                          // ASKS an owner, and the row then leaves this pending
-                          // list, which would read as "cancelled". Same words as
-                          // My leave and the Schedule tab.
-                          const outcome = myLeaveCancelOutcome(res)
-                          if (outcome) Alert.alert(outcome.title, outcome.message)
-                          if (res.success) load()
+                icon="calendar-outline"
+                title={`${t.type} · awaiting decision`}
+                details={[t.start_date === t.end_date ? t.start_date : `${t.start_date} – ${t.end_date}`]}
+                isLast={isLast}
+                tags={<Tag tone="apricot">Pending</Tag>}
+                actions={(
+                  <Button
+                    variant="quietDanger"
+                    size="sm"
+                    label="Cancel"
+                    accessibilityLabel={`Cancel ${t.type} request`}
+                    onPress={() => {
+                      Alert.alert('Cancel time off?', 'This will withdraw your time-off request.', [
+                        { text: 'Back', style: 'cancel' },
+                        {
+                          text: 'Cancel request',
+                          style: 'destructive',
+                          onPress: async () => {
+                            const res = await cancelTimeOffRequest(t.id, activeLocation?.id)
+                            // LEAVECANCEL.1 — a success is not always a cancel: a
+                            // manager's cancel landing on just-approved leave only
+                            // ASKS an owner, and the row then leaves this pending
+                            // list, which would read as "cancelled". Same words as
+                            // My leave and the Schedule tab.
+                            const outcome = myLeaveCancelOutcome(res)
+                            if (outcome) Alert.alert(outcome.title, outcome.message)
+                            if (res.success) load()
+                          },
                         },
-                      },
-                    ])
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-tone-rose active:opacity-70"
-                >
-                  <Text className="text-[13px] font-semibold text-tone-rose-ink">Cancel</Text>
-                </Pressable>
-              </View>
+                      ])
+                    }}
+                  />
+                )}
+              />
             )
           })}
         </View>

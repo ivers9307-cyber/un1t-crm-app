@@ -8,8 +8,10 @@
 // (time-off, swaps) live on the Approvals tab. Corrected rather than built,
 // because the approvals surface is not this screen's job.
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { View, ActivityIndicator, Alert, Pressable } from 'react-native'
+import { View, ActivityIndicator, Alert } from 'react-native'
 import { Text } from '../ui/Text'
+import Notice from '../ui/Notice'
+import SectionTitle from '../ui/SectionTitle'
 import { useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import {
@@ -333,27 +335,21 @@ export default function ManageMode({ activeLocation, weekStart, weekEnd, selecte
     ])
   }
 
-  if (loading) return <View className="py-12 items-center"><ActivityIndicator /></View>
+  if (loading) return <View className="py-12 items-center"><ActivityIndicator color={colors.accent} accessibilityLabel="Loading" /></View>
 
   return (
     <View>
       {error ? (
-        <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-          <Text className="text-un1t-danger text-sm">{error}</Text>
-          {stale ? <Text className="text-un1t-subtle text-[13px] mt-1">Showing the last roster that loaded.</Text> : null}
-          {canRetry ? (
-            <Pressable onPress={retry} hitSlop={8} className="mt-2 self-start active:opacity-60">
-              <Text className="text-sm font-semibold text-un1t-text">Retry</Text>
-            </Pressable>
-          ) : null}
-        </View>
+        <Notice tone="rose" className="mt-3" onAction={canRetry ? retry : undefined} actionLabel="Retry">
+          {`${error}${stale ? '\nShowing the last roster that loaded.' : ''}`}
+        </Notice>
       ) : null}
 
-      <Text className="text-[13px] text-un1t-subtle mb-2 px-1">{selectedLabel}</Text>
+      <SectionTitle className="mt-5 mb-2">{selectedLabel}</SectionTitle>
       {dayBlocks.length === 0 ? (
         <View className="py-10 items-center">
           <Ionicons name="calendar-clear-outline" size={28} color={colors.subtle} />
-          <Text className="text-sm text-un1t-subtle mt-2">No shifts scheduled for this day.</Text>
+          <Text className="text-[15px] text-un1t-subtle mt-2">No shifts scheduled for this day.</Text>
         </View>
       ) : dayBlocks.map((b) => (
         <BlockCard key={b.id} block={b} busy={busyId === b.id}

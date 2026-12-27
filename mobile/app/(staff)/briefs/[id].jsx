@@ -13,8 +13,11 @@
 // that studio's id; GET /api/briefs/[id] judges Contacts there and answers
 // 404 for anything the person may not read.
 import { useState, useEffect, useCallback } from 'react'
-import { View, ScrollView, ActivityIndicator, RefreshControl, Pressable, Share } from 'react-native'
+import { View, ScrollView, ActivityIndicator, RefreshControl, Share } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import SectionTitle from '../../../components/ui/SectionTitle'
+import Tag from '../../../components/ui/Tag'
 import { useLocalSearchParams, Stack } from 'expo-router'
 import {
   BRIEF_SUMMARY_LABEL, BRIEF_ADVICE_LABEL, BRIEF_PREPARED_BY, formatBriefDate, briefSections,
@@ -29,13 +32,11 @@ import { colors } from '../../../lib/colors'
 const NOT_AVAILABLE = 'This brief is not available.'
 const text = (value) => (typeof value === 'string' ? value : '')
 
-// The grey panel with a thin left rule and a small label: only for
-// the words the agent wrote. Slate, not the page grey: the summary sits
-// straight on the page, where the page's own grey would not show.
-function AgentWords({ label, children, size = 'text-sm' }) {
+// The grey panel with a small label: only for the words the agent wrote.
+function AgentWords({ label, children, size = 'text-[15px]' }) {
   return (
-    <View className="border-l-2 border-un1t-border bg-tone-neutral px-3 py-2">
-      <Text className="text-[13px] font-bold text-un1t-muted">{label}</Text>
+    <View className="rounded-2xl bg-tone-neutral px-4 py-3">
+      <Text className="text-[13px] font-semibold text-un1t-subtle">{label}</Text>
       <Text className={`${size} text-un1t-text pt-0.5`}>{children}</Text>
     </View>
   )
@@ -45,26 +46,22 @@ function BriefItem({ item }) {
   const { tags, meta, advice } = item
   const alerts = Array.isArray(item.alerts) ? item.alerts : []
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3">
+    <View className="border-t border-un1t-border py-3">
       <Text className="text-base font-semibold text-un1t-text">{item.title}</Text>
       {tags.length + alerts.length > 0 && (
-        <View className="flex-row flex-wrap mt-2">
+        <View className="flex-row flex-wrap gap-1.5 mt-1.5">
           {tags.map((tag, index) => (
-            <View key={`t${index}`} className="rounded-full bg-tone-neutral px-2 py-0.5 mr-1.5 mb-1.5">
-              <Text className="text-[13px] font-medium text-un1t-subtle">{tag}</Text>
-            </View>
+            <Tag key={`t${index}`}>{tag}</Tag>
           ))}
           {alerts.map((tag, index) => (
-            <View key={`a${index}`} className="rounded-full bg-tone-apricot px-2 py-0.5 mr-1.5 mb-1.5">
-              <Text className="text-[13px] font-medium text-tone-apricot-ink">{tag}</Text>
-            </View>
+            <Tag key={`a${index}`} tone="apricot">{tag}</Tag>
           ))}
         </View>
       )}
       {meta.length > 0 && (
         <View className="mt-1">
           {meta.map((line, index) => (
-            <Text key={index} className="text-sm text-un1t-subtle mt-0.5">{line}</Text>
+            <Text key={index} className="text-[15px] text-un1t-subtle mt-0.5">{line}</Text>
           ))}
         </View>
       )}
@@ -81,10 +78,10 @@ function BriefItem({ item }) {
 function BriefStats({ stats, small = false }) {
   if (stats.length === 0) return null
   return (
-    <View className="flex-row flex-wrap mb-3">
+    <View className="flex-row flex-wrap gap-2 mb-3">
       {stats.map((stat, index) => (
-        <View key={index} className="flex-1 bg-un1t-surface border border-un1t-border rounded-xl px-3 py-2 mr-2 mb-2" style={{ minWidth: 96 }}>
-          <Text className={`${small ? 'text-lg' : 'text-2xl'} font-extrabold text-un1t-text`}>{stat.value}</Text>
+        <View key={index} className="flex-1 bg-un1t-surface rounded-2xl px-4 py-3" style={{ minWidth: 96 }}>
+          <Text className={`${small ? 'text-lg' : 'text-2xl'} font-semibold text-un1t-text`}>{stat.value}</Text>
           <Text className="text-[13px] text-un1t-subtle">{stat.label}</Text>
         </View>
       ))}
@@ -97,16 +94,16 @@ function BriefStats({ stats, small = false }) {
 function BriefGroup({ group }) {
   return (
     <View className="border-t border-un1t-border pt-3 mb-3" accessibilityLabel={group.title || undefined}>
-      {group.title ? <Text className="text-[15px] font-bold text-un1t-text mb-2" accessibilityRole="header">{group.title}</Text> : null}
+      {group.title ? <Text className="text-base font-semibold text-un1t-text mb-2" accessibilityRole="header">{group.title}</Text> : null}
       <BriefStats stats={group.stats} small />
-      {group.emptyLine ? <Text className="text-sm text-un1t-muted">{group.emptyLine}</Text> : null}
+      {group.emptyLine ? <Text className="text-[15px] text-un1t-subtle">{group.emptyLine}</Text> : null}
       {group.items.map((item, index) => (
         <BriefItem key={item.id ?? index} item={item} />
       ))}
       {group.lines.map((line, index) => (
-        <Text key={index} className="text-sm text-un1t-subtle mt-0.5">{line}</Text>
+        <Text key={index} className="text-[15px] text-un1t-subtle mt-0.5">{line}</Text>
       ))}
-      {group.note ? <Text className="text-[13px] text-un1t-muted mt-1">{group.note}</Text> : null}
+      {group.note ? <Text className="text-[13px] text-un1t-subtle mt-1">{group.note}</Text> : null}
     </View>
   )
 }
@@ -117,15 +114,15 @@ function BriefSection({ section }) {
   return (
     <View>
       {section.title ? (
-        <View className="border-t-2 border-un1t-accent pt-3 mb-2">
-          <Text className="text-[13px] font-extrabold text-un1t-text" accessibilityRole="header">{section.title}</Text>
-          {section.sub ? <Text className="text-sm text-un1t-muted">{section.sub}</Text> : null}
+        <View className="mt-4 mb-3">
+          <SectionTitle className="">{section.title}</SectionTitle>
+          {section.sub ? <Text className="text-[15px] text-un1t-subtle">{section.sub}</Text> : null}
         </View>
       ) : null}
       {section.groups.map((group) => (
         <BriefGroup key={group.id} group={group} />
       ))}
-      {section.quietLine ? <Text className="text-sm text-un1t-muted mb-3">{section.quietLine}</Text> : null}
+      {section.quietLine ? <Text className="text-[15px] text-un1t-subtle mb-3">{section.quietLine}</Text> : null}
     </View>
   )
 }
@@ -143,15 +140,8 @@ async function shareBrief(message) {
 function BriefShare({ message }) {
   return (
     <View className="border-t border-un1t-border pt-4 mt-2">
-      <Pressable
-        onPress={() => shareBrief(message)}
-        accessibilityRole="button"
-        accessibilityLabel={BRIEF_SHARE_LABEL}
-        className="bg-un1t-surface border border-un1t-border active:opacity-80 px-4 py-3 rounded-xl items-center justify-center"
-      >
-        <Text className="text-sm font-semibold text-un1t-text">{BRIEF_SHARE_LABEL}</Text>
-      </Pressable>
-      <Text className="text-[13px] text-un1t-muted mt-2">{BRIEF_SHARE_HINT}</Text>
+      <Button variant="secondary" label={BRIEF_SHARE_LABEL} onPress={() => shareBrief(message)} />
+      <Text className="text-[13px] text-un1t-subtle mt-2">{BRIEF_SHARE_HINT}</Text>
     </View>
   )
 }
@@ -187,7 +177,9 @@ export default function BriefDetailScreen() {
   }, [canView, load])
   async function onRefresh() { setRefreshing(true); await load(); setRefreshing(false) }
 
-  const header = <Stack.Screen options={{ title: 'Brief', headerLeft: () => <BackHeaderLeft label="Briefs" fallbackHref="/briefs" /> }} />
+  // The header draws the one title: the brief's own once it is on screen.
+  const title = (canView && !loading && !error && text(brief?.title)) || 'Brief'
+  const header = <Stack.Screen options={{ title, headerLeft: () => <BackHeaderLeft label="Briefs" fallbackHref="/briefs" /> }} />
 
   if (!canView) {
     return (
@@ -195,7 +187,7 @@ export default function BriefDetailScreen() {
         {header}
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Briefs aren’t enabled for you at {studio?.name || 'this studio'}.</Text>
+          <Text className="text-[15px] text-un1t-subtle text-center mt-1">Briefs aren’t enabled for you at {studio?.name || 'this studio'}.</Text>
         </View>
       </View>
     )
@@ -204,7 +196,7 @@ export default function BriefDetailScreen() {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
         {header}
-        <ActivityIndicator color={colors.subtle} />
+        <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
       </View>
     )
   }
@@ -213,12 +205,12 @@ export default function BriefDetailScreen() {
       <ScrollView
         className="flex-1 bg-un1t-bg"
         contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       >
         {header}
         {error
-          ? <Text className="text-sm text-tone-rose-ink text-center">{error}</Text>
-          : <Text className="text-sm text-un1t-subtle text-center">{NOT_AVAILABLE}</Text>}
+          ? <Text className="text-[15px] text-tone-rose-ink text-center">{error}</Text>
+          : <Text className="text-[15px] text-un1t-subtle text-center">{NOT_AVAILABLE}</Text>}
       </ScrollView>
     )
   }
@@ -234,20 +226,19 @@ export default function BriefDetailScreen() {
       {header}
       <ScrollView
         className="flex-1 bg-un1t-bg"
-        contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       >
         <View className="mb-4">
-          <Text className="text-2xl font-bold text-un1t-text" accessibilityRole="header">{text(brief.title)}</Text>
-          <Text className="text-sm text-un1t-subtle mt-1">{dateLine}</Text>
-          {agentName ? <Text className="text-[13px] text-un1t-muted mt-1">{`${BRIEF_PREPARED_BY} ${agentName}`}</Text> : null}
+          <Text className="text-[15px] text-un1t-subtle">{dateLine}</Text>
+          {agentName ? <Text className="text-[13px] text-un1t-subtle mt-0.5">{`${BRIEF_PREPARED_BY} ${agentName}`}</Text> : null}
         </View>
 
         {emptyBody ? <Text className="text-base font-semibold text-un1t-text mb-3">{emptyBody}</Text> : null}
         <BriefStats stats={stats} />
         {notice ? (
-          <View className="rounded-md border border-un1t-border px-3 py-2 mb-3">
-            <Text className="text-sm text-un1t-subtle">{notice}</Text>
+          <View className="rounded-2xl border border-un1t-border px-4 py-3 mb-3">
+            <Text className="text-[15px] text-un1t-subtle">{notice}</Text>
           </View>
         ) : null}
         {summary ? (

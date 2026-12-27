@@ -93,14 +93,13 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
   }
 
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-xl overflow-hidden">
+    <View className="bg-un1t-bg border border-un1t-border rounded-2xl overflow-hidden">
       {/* Month header — ‹  Month YYYY  › */}
-      <View className="flex-row items-center justify-between px-3 py-3 border-b border-un1t-border">
+      <View className="flex-row items-center justify-between px-1 py-1">
         <Pressable
           onPress={goPrev}
           disabled={!canGoPrev}
-          hitSlop={10}
-          className="p-1"
+          className="w-[44px] h-[44px] items-center justify-center"
           accessibilityRole="button"
           accessibilityLabel="Previous month"
           accessibilityState={{ disabled: !canGoPrev }}
@@ -111,14 +110,13 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
             color={canGoPrev ? colors.text : colors.border}
           />
         </Pressable>
-        <Text className="text-base font-semibold text-un1t-text">
+        <Text className="flex-1 text-base font-semibold text-un1t-text text-center">
           {monthLabel(monthStartIso)}
         </Text>
         <Pressable
           onPress={goNext}
           disabled={!canGoNext}
-          hitSlop={10}
-          className="p-1"
+          className="w-[44px] h-[44px] items-center justify-center"
           accessibilityRole="button"
           accessibilityLabel="Next month"
           accessibilityState={{ disabled: !canGoNext }}
@@ -128,16 +126,16 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
       </View>
 
       {/* Weekday header (Mon-start) */}
-      <View className="flex-row px-2 pt-2">
+      <View className="flex-row px-0.5">
         {WEEKDAY_LABELS.map((d, i) => (
           <View key={i} className="flex-1 items-center py-1">
-            <Text className="text-[13px] font-medium text-un1t-muted">{d}</Text>
+            <Text className="text-[13px] font-medium text-un1t-subtle">{d}</Text>
           </View>
         ))}
       </View>
 
       {/* Day grid */}
-      <View className="px-2 pb-2">
+      <View className="px-0.5 pb-2">
         {weeks.map((week, wIdx) => (
           <View key={wIdx} className="flex-row">
             {week.map(day => {
@@ -148,13 +146,13 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
                   key={day.iso}
                   onPress={() => tap(day.iso)}
                   disabled={disabled}
-                  className="flex-1 items-center py-1"
+                  className="flex-1 min-h-[44px] items-center justify-center"
                   accessibilityRole="button"
                   accessibilityLabel={pretty(day.iso)}
                   accessibilityState={{ disabled: !!disabled, selected: !!(selected || inRange) }}
                 >
                   <View
-                    className={`w-9 h-9 items-center justify-center rounded-full ${
+                    className={`w-10 h-10 items-center justify-center rounded-full ${
                       selected
                         ? 'bg-un1t-accent'
                         : inRange
@@ -163,16 +161,17 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
                     }`}
                   >
                     <Text
-                      className={`text-sm ${
+                      maxFontSizeMultiplier={1.6}
+                      className={`text-[15px] ${
                         selected
                           ? 'text-white font-semibold'
                           : !day.inMonth || disabled
-                          ? 'text-un1t-muted/50'
+                          ? 'text-un1t-disabled-text'
                           : inRange
                           ? 'text-tone-mint-ink font-medium'
                           : day.isToday
                           ? 'text-un1t-accent-hover font-semibold'
-                          : 'text-un1t-text'
+                          : 'text-un1t-text font-medium'
                       }`}
                     >
                       {day.dayNum}
@@ -189,9 +188,9 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
       <View className="px-4 py-3 border-t border-un1t-border">
         {single ? (
           // One date is being chosen (no range): just the chosen day, if any.
-          <Text className="text-sm text-un1t-text font-medium">{startDate ? pretty(startDate) : 'Tap a day'}</Text>
+          <Text className="text-[15px] text-un1t-text font-medium">{startDate ? pretty(startDate) : 'Tap a day'}</Text>
         ) : (
-          <Text className="text-sm text-un1t-subtle">
+          <Text className="text-[15px] text-un1t-subtle">
             From <Text className="text-un1t-text font-medium">{pretty(startDate)}</Text>
             {'  ·  '}
             To <Text className="text-un1t-text font-medium">{pretty(endDate || startDate)}</Text>
