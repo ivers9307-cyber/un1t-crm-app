@@ -4,11 +4,12 @@
 // focus so an open from the viewer reflects on bounce-back.
 
 import { useState, useEffect, useCallback } from 'react'
-import { View, FlatList, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, FlatList, RefreshControl, ActivityIndicator } from 'react-native'
 import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect, Stack } from 'expo-router'
 import { listPolicies } from '../../../lib/policies-api'
+import { ListRow, Notice, Tag } from '../../../components/ui'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import TabletConstrained from '../../../components/TabletConstrained'
 import { dateOnlyLabel } from '../../../lib/studio-zone'
@@ -53,25 +54,16 @@ export default function PoliciesList() {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
         <Stack.Screen options={{ ...headerOptions, title: 'Policies' }} />
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }
 
   if (error) {
     return (
-      <View className="flex-1 bg-un1t-bg p-6">
+      <View className="flex-1 bg-un1t-bg px-4">
         <Stack.Screen options={{ ...headerOptions, title: 'Policies' }} />
-        <View className="bg-tone-rose border border-tone-rose rounded-2xl p-4">
-          <Text className="text-sm font-semibold text-tone-rose-ink">Couldn't load policies</Text>
-          <Text className="text-[13px] text-tone-rose-ink mt-1">{error}</Text>
-          <Pressable
-            onPress={load}
-            className="mt-3 bg-un1t-danger active:opacity-80 px-3 py-2 rounded-md self-start"
-          >
-            <Text className="text-[13px] font-semibold text-white">Try again</Text>
-          </Pressable>
-        </View>
+        <Notice tone="rose" title="Couldn't load policies" onAction={load} actionLabel="Try again">{error}</Notice>
       </View>
     )
   }
@@ -81,7 +73,7 @@ export default function PoliciesList() {
       <View className="flex-1 bg-un1t-bg items-center justify-center px-8">
         <Stack.Screen options={{ ...headerOptions, title: 'Policies' }} />
         <Ionicons name="book-outline" size={32} color={colors.subtle} />
-        <Text className="text-sm text-un1t-subtle mt-3 text-center">
+        <Text className="mt-3 text-center text-[15px] text-un1t-subtle">
           No policies published yet.
         </Text>
       </View>
@@ -96,68 +88,43 @@ export default function PoliciesList() {
       <TabletConstrained className="flex-1 bg-un1t-bg">
       <FlatList
         className="flex-1"
-        contentContainerClassName="p-4"
+        contentContainerClassName="pb-10"
         data={rows}
         keyExtractor={(p) => p.id}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />
         }
         ListHeaderComponent={
           outstanding > 0 ? (
-            <View className="bg-un1t-selected border border-un1t-selected rounded-xl p-3 mb-3 flex-row items-center gap-2">
-              <Ionicons name="alert-circle-outline" size={14} color={colors.accent} />
-              <Text className="text-[13px] text-un1t-accent-hover flex-1">
-                You have {outstanding} {outstanding === 1 ? 'policy' : 'policies'} you haven't opened yet.
-              </Text>
-            </View>
+            <Notice tone="apricot" className="mx-4 mb-3">
+              {`You have ${outstanding} ${outstanding === 1 ? 'policy' : 'policies'} you haven't opened yet.`}
+            </Notice>
           ) : null
         }
         renderItem={({ item: p }) => {
           const opened = !!p.viewed_at
           const ver = p.current_version
           return (
-            <Pressable
+            <ListRow
               onPress={() => router.push(`/policies/${p.slug}`)}
-              className="bg-un1t-surface border border-un1t-border rounded-xl p-3.5 mb-2 active:bg-un1t-border/40"
-            >
-              <View className="flex-row items-start justify-between gap-2">
-                <View className="flex-1 min-w-0">
-                  <View className="flex-row items-center gap-2">
-                    <Text className="text-base font-medium text-un1t-text flex-shrink" numberOfLines={1}>
-                      {p.title}
-                    </Text>
-                    {ver && (
-                      <Text className="text-[13px] text-un1t-muted">
-                        v{ver.version_number}
-                      </Text>
-                    )}
-                  </View>
+              className="px-4"
+              title={p.title}
+              detail={(
+                <>
                   {p.description && (
-                    <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={2}>
+                    <Text className="mt-0.5 text-[15px] text-un1t-subtle" numberOfLines={2}>
                       {p.description}
                     </Text>
                   )}
                   {ver && (
-                    <Text className="text-[13px] text-un1t-muted mt-1">
-                      Effective {fmtDate(ver.effective_date)}
+                    <Text className="mt-0.5 text-[13px] text-un1t-subtle">
+                      v{ver.version_number} · Effective {fmtDate(ver.effective_date)}
                     </Text>
                   )}
-                </View>
-                <View
-                  className={`px-2 py-0.5 rounded-full ${
-                    opened ? 'bg-tone-mint' : 'bg-tone-apricot'
-                  }`}
-                >
-                  <Text
-                    className={`text-[13px] font-semibold ${
-                      opened ? 'text-tone-mint-ink' : 'text-tone-apricot-ink'
-                    }`}
-                  >
-                    {opened ? 'Opened' : 'New'}
-                  </Text>
-                </View>
-              </View>
-            </Pressable>
+                </>
+              )}
+              tags={<Tag tone={opened ? 'mint' : 'apricot'}>{opened ? 'Opened' : 'New'}</Tag>}
+            />
           )
         }}
       />

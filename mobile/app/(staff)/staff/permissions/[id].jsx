@@ -10,13 +10,14 @@
 // locations carry a full edited blob, so untouched assignments are
 // neither wiped nor frozen.
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { View, ScrollView, ActivityIndicator, Pressable, Switch } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Switch } from 'react-native'
 import { Text } from '../../../../components/ui/Text'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useAuth } from '../../../../lib/auth-context'
 import { sdk } from '../../../../lib/sdk'
 import { buildStaffAssignmentsPatch, hydratePermissions } from '../../../../lib/staff-edit'
-import { Button } from '../../../../components/ui'
+import { Button, Notice, Tabs } from '../../../../components/ui'
+import ChoiceChips from '../../../../components/ChoiceChips'
 import BackHeaderLeft from '../../../../components/BackHeaderLeft'
 import { WEB_PERMISSIONS, MOBILE_PERMISSIONS, permissionOfferedToRole } from 'shared/permissions'
 import { colors } from '../../../../lib/colors'
@@ -170,7 +171,7 @@ export default function StaffPermissions() {
     setSaving(false)
     if (!res.success) {
       setError(res.unifi_failed
-        ? `${res.error || 'Save failed'} (Permissions saved; door access sync failed — retry from the web admin.)`
+        ? `${res.error || 'Save failed'} (Permissions saved, but door access did not update. Retry from the web admin.)`
         : (res.error || 'Save failed'))
       return
     }
@@ -190,98 +191,69 @@ export default function StaffPermissions() {
       />
 
       {!canEdit ? (
-        <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
+        <View className="items-center px-6 py-16">
+          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="mt-1 text-center text-[15px] text-un1t-subtle">
             Editing permissions requires owner or master access.
           </Text>
         </View>
       ) : loading ? (
-        <View className="py-16 items-center"><ActivityIndicator /></View>
+        <View className="py-16 items-center"><ActivityIndicator color={colors.accent} /></View>
       ) : editable.length === 0 ? (
         <View className="py-12 items-center px-6">
-          <Text className="text-sm text-un1t-subtle text-center">
+          <Text className="text-center text-[15px] text-un1t-subtle">
             No editable studio assignments.
           </Text>
         </View>
       ) : (
-        <ScrollView contentContainerClassName="px-4 pt-4 pb-10">
+        <ScrollView contentContainerClassName="px-4 pb-10">
           {error && (
-            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-              <Text className="text-un1t-danger text-sm">{error}</Text>
-            </View>
+            <Notice tone="rose" className="mb-3">{error}</Notice>
           )}
 
           {/* Location selector — only when the caller can edit more than one. */}
           {editable.length > 1 && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-3 -mx-1">
-              <View className="flex-row gap-2 px-1">
-                {editable.map((pl) => {
-                  const active = pl.location_id === selectedLocationId
-                  return (
-                    <Pressable
-                      key={pl.location_id}
-                      onPress={() => setSelectedLocationId(pl.location_id)}
-                      className={`rounded-xl px-3 py-2 ${active ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'}`}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Text className={`text-sm font-medium ${active ? 'text-white' : 'text-un1t-subtle'}`}>
-                        {pl.locations?.name || pl.location_id}
-                      </Text>
-                    </Pressable>
-                  )
-                })}
-              </View>
-            </ScrollView>
+            <View className="mb-3">
+              <ChoiceChips
+                options={editable.map((pl) => ({ key: pl.location_id, label: pl.locations?.name || pl.location_id }))}
+                value={selectedLocationId}
+                onChange={setSelectedLocationId}
+              />
+            </View>
           )}
 
-          {/* Category tabs — Mobile / Web / Alerts. */}
-          <View className="flex-row gap-2 mb-3">
-            {CATEGORIES.map((c) => {
-              const active = c.id === selectedCategory
-              return (
-                <Pressable
-                  key={c.id}
-                  onPress={() => setSelectedCategory(c.id)}
-                  className={`flex-1 rounded-xl px-3 py-2 items-center ${active ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Text className={`text-sm font-medium ${active ? 'text-white' : 'text-un1t-subtle'}`}>
-                    {c.label}
-                  </Text>
-                </Pressable>
-              )
-            })}
+          {/* Category tabs: Mobile / Web / Alerts. */}
+          <View className="-mx-2 mb-2">
+            <Tabs
+              tabs={CATEGORIES.map((c) => ({ key: c.id, label: c.label }))}
+              value={selectedCategory}
+              onChange={setSelectedCategory}
+            />
           </View>
 
           {/* Bulk row + on-count. */}
-          <View className="flex-row items-center justify-between px-1 mb-2">
-            <Text className="text-[13px] text-un1t-subtle">{onCount} of {category.items.length} on</Text>
-            <View className="flex-row gap-3">
-              <Pressable onPress={() => setAll(true)} accessibilityRole="button">
-                <Text className="text-[13px] font-semibold text-un1t-accent">All on</Text>
-              </Pressable>
-              <Pressable onPress={() => setAll(false)} accessibilityRole="button">
-                <Text className="text-[13px] font-semibold text-un1t-subtle">All off</Text>
-              </Pressable>
+          <View className="mb-1 flex-row flex-wrap items-center justify-between gap-2">
+            <Text className="text-[15px] text-un1t-subtle">{onCount} of {category.items.length} on</Text>
+            <View className="flex-row gap-2">
+              <Button size="sm" variant="secondary" label="All on" onPress={() => setAll(true)} />
+              <Button size="sm" variant="secondary" label="All off" onPress={() => setAll(false)} />
             </View>
           </View>
 
           {/* Toggle rows for the selected category. */}
-          <View className="rounded-2xl border border-un1t-border bg-white overflow-hidden">
+          <View>
             {category.items.map((it, i) => {
               const on = valueOf(category.scope, it.key)
               return (
                 <View
                   key={it.key}
-                  className={`flex-row items-center justify-between px-4 py-3 ${i < category.items.length - 1 ? 'border-b border-un1t-border' : ''}`}
+                  className={`min-h-[52px] flex-row items-center justify-between gap-3 py-2 ${i > 0 ? 'border-t border-un1t-border' : ''}`}
                 >
-                  <Text className="text-sm text-un1t-text flex-1 pr-3" numberOfLines={1}>{it.label}</Text>
+                  <Text className="flex-1 text-base text-un1t-text">{it.label}</Text>
                   <Switch
                     value={on}
                     onValueChange={() => toggleKey(category.scope, it.key)}
+                    accessibilityLabel={it.label}
                     trackColor={{ false: colors.menuText, true: colors.accent }}
                     thumbColor={colors.bg}
                     ios_backgroundColor={colors.border}
@@ -292,7 +264,7 @@ export default function StaffPermissions() {
           </View>
 
           {!isMaster && (
-            <Text className="text-[13px] text-un1t-subtle px-1 mt-3">
+            <Text className="mt-3 text-[13px] text-un1t-subtle">
               Other studios are managed by their owners.
             </Text>
           )}

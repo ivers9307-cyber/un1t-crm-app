@@ -1,6 +1,13 @@
 {
+<<<<<<< HEAD
   "colours": 36,
   "palette": 35,
   "tinyText": 29,
   "caps": 8
+=======
+  "colours": 26,
+  "palette": 7,
+  "tinyText": 16,
+  "caps": 6
+>>>>>>> app-green-look-6
 }

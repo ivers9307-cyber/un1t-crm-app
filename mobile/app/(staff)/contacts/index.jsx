@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
 import { searchContacts, prettyStage, contactDisplayName } from '../../../lib/contacts-api'
+import { Avatar, ListRow, Notice, SectionTitle } from '../../../components/ui'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
 
@@ -43,15 +44,15 @@ export default function ContactsIndex() {
       <Stack.Screen options={{ title: 'Contacts', headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" /> }} />
 
       {!canView ? (
-        <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Contacts isn’t enabled for your account here.</Text>
+        <View className="items-center px-6 py-16">
+          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="mt-1 text-center text-[15px] text-un1t-subtle">Contacts isn’t enabled for your account here.</Text>
         </View>
       ) : (
         <>
-          <View className="px-4 pt-3 pb-2">
-            <View className="flex-row items-center rounded-xl border border-un1t-border bg-white px-3">
-              <Ionicons name="search" size={16} color={colors.subtle} />
+          <View className="px-4 pb-3">
+            <View className="min-h-[46px] flex-row items-center rounded-[10px] bg-un1t-control pl-3">
+              <Ionicons name="search" size={18} color={colors.subtle} />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
@@ -60,47 +61,46 @@ export default function ContactsIndex() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="search"
-                className="flex-1 py-2.5 px-2 text-un1t-text"
+                accessibilityLabel="Search contacts"
+                className="min-h-[44px] flex-1 px-2 py-0 text-base text-un1t-text"
               />
               {query.length > 0 && (
-                <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
-                  <Ionicons name="close-circle" size={16} color={colors.subtle} />
+                <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" className="h-[44px] w-[44px] items-center justify-center">
+                  <Ionicons name="close-circle" size={20} color={colors.subtle} />
                 </Pressable>
               )}
             </View>
           </View>
 
-          <ScrollView contentContainerClassName="px-4 pb-10" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+          <ScrollView contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             {error && (
-              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-                <Text className="text-un1t-danger text-sm">{error}</Text>
-              </View>
+              <Notice tone="rose" className="mx-4 mb-3">{error}</Notice>
             )}
 
             {loading ? (
-              <View className="py-10 items-center"><ActivityIndicator /></View>
+              <View className="py-10 items-center"><ActivityIndicator color={colors.accent} /></View>
             ) : rows.length === 0 ? (
-              <Text className="text-center text-un1t-subtle py-10 px-6 text-sm">
+              <Text className="px-6 py-10 text-center text-[15px] text-un1t-subtle">
                 {query.trim() ? 'No matching contacts.' : 'No contacts at this studio yet.'}
               </Text>
             ) : (
               <>
                 {!query.trim() && (
-                  <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2">Recent</Text>
+                  <SectionTitle className="mt-1 mb-2 px-4">Recent</SectionTitle>
                 )}
                 {rows.map(c => (
-                  <Pressable
+                  <ListRow
                     key={c.id}
                     onPress={() => router.push(`/contacts/${c.id}`)}
-                    className="rounded-2xl border border-un1t-border bg-white px-4 py-3 mb-2 active:bg-un1t-surface"
-                  >
-                    <Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>{contactDisplayName(c)}</Text>
-                    {(c.phone || c.pipeline_stage_slug) && (
-                      <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={1}>
+                    className="px-4"
+                    left={<Avatar name={contactDisplayName(c)} />}
+                    title={<Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>{contactDisplayName(c)}</Text>}
+                    detail={(c.phone || c.pipeline_stage_slug) ? (
+                      <Text className="mt-0.5 text-[15px] text-un1t-subtle" numberOfLines={1}>
                         {[c.phone, prettyStage(c.pipeline_stage_slug)].filter(Boolean).join(' · ')}
                       </Text>
-                    )}
-                  </Pressable>
+                    ) : null}
+                  />
                 ))}
               </>
             )}

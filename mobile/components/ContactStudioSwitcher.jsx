@@ -4,7 +4,9 @@
 // mobile/lib/contact-studio-lens.js; this only renders. Nothing for a viewer
 // with one option; the footer line still says where sends and notes go.
 import { View, Pressable, ScrollView } from 'react-native'
+import { Ionicons } from '@expo/vector-icons'
 import { Text } from './ui/Text'
+import { colors } from '../lib/colors'
 import { ALL_STUDIOS, platformWord } from '../lib/contact-studio-lens'
 
 function Pill({ label, sub, selected, onPress }) {
@@ -14,10 +16,13 @@ function Pill({ label, sub, selected, onPress }) {
       accessibilityRole="tab"
       accessibilityState={{ selected }}
       accessibilityLabel={sub ? `${label}, ${sub}` : label}
-      className={`rounded-xl px-3 py-2 min-h-[44px] justify-center ${selected ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'}`}
+      className={`min-h-[44px] flex-row items-center gap-2 rounded-[10px] border px-3 py-2 ${selected ? 'border-un1t-accent bg-un1t-selected' : 'border-un1t-border bg-un1t-bg active:bg-un1t-surface'}`}
     >
-      <Text className={`text-sm font-semibold ${selected ? 'text-white' : 'text-un1t-text'}`}>{label}</Text>
-      {sub ? <Text className={`text-[13px] ${selected ? 'text-white' : 'text-un1t-subtle'}`}>{sub}</Text> : null}
+      {selected ? <Ionicons name="checkmark" size={16} color={colors.accentHover} /> : null}
+      <View>
+        <Text className={`text-[15px] ${selected ? 'font-semibold text-un1t-accent-hover' : 'font-medium text-un1t-text'}`}>{label}</Text>
+        {sub ? <Text className="text-[13px] text-un1t-subtle">{sub}</Text> : null}
+      </View>
     </Pressable>
   )
 }
@@ -45,7 +50,7 @@ export default function ContactStudioSwitcher({ lens, onChange }) {
           <Pill label="All studios" sub="View only" selected={lens.isAll} onPress={() => onChange(ALL_STUDIOS)} />
         </ScrollView>
       )}
-      {lens.footer ? <Text className="text-[13px] text-un1t-subtle mt-2">{lens.footer}</Text> : null}
+      {lens.footer ? <Text className="mt-2 text-[13px] text-un1t-subtle">{lens.footer}</Text> : null}
     </View>
   )
 }

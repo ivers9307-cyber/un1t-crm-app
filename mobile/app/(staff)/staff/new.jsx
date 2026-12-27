@@ -6,13 +6,14 @@
 // editor / web). The server invites them by email (Supabase magic link →
 // /reset-password); the admin never handles a password.
 import { useState } from 'react'
-import { View, ScrollView, Pressable } from 'react-native'
+import { View, ScrollView } from 'react-native'
 import { Text } from '../../../components/ui/Text'
 import { Stack, useRouter } from 'expo-router'
 import { z } from 'zod'
 import { useAuth } from '../../../lib/auth-context'
 import { sdk } from '../../../lib/sdk'
-import { Form, FormField, Button } from '../../../components/ui'
+import { Form, FormField, Button, Notice } from '../../../components/ui'
+import ChoiceChips from '../../../components/ChoiceChips'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 
 const EMPLOYMENT = [{ key: 'fte', label: 'Full-time' }, { key: 'contractor', label: 'Contractor' }]
@@ -34,27 +35,6 @@ const CreateSchema = z.object({
   role: z.enum(['owner', 'manager', 'head_coach', 'staff']),
 })
 
-function Segmented({ options, value, onChange }) {
-  return (
-    <View className="flex-row flex-wrap gap-2">
-      {options.map(opt => {
-        const active = value === opt.key
-        return (
-          <Pressable
-            key={opt.key}
-            onPress={() => onChange(opt.key)}
-            className={`rounded-xl px-3 py-2 items-center ${active ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'}`}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-          >
-            <Text className={`text-sm font-medium ${active ? 'text-white' : 'text-un1t-subtle'}`}>{opt.label}</Text>
-          </Pressable>
-        )
-      })}
-    </View>
-  )
-}
-
 export default function StaffNew() {
   const { profile, activeLocation } = useAuth()
   const router = useRouter()
@@ -67,7 +47,7 @@ export default function StaffNew() {
 
   async function save(values) {
     if (!activeLocation?.id) {
-      setError('No active studio selected — switch to a studio first.')
+      setError('No studio selected. Switch to a studio first.')
       return
     }
     setSaving(true)
@@ -95,25 +75,21 @@ export default function StaffNew() {
       <Stack.Screen options={{ title: 'New staff', headerLeft: () => <BackHeaderLeft label="Staff" fallbackHref="/staff" /> }} />
 
       {!canCreate ? (
-        <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
+        <View className="items-center px-6 py-16">
+          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="mt-1 text-center text-[15px] text-un1t-subtle">
             Creating staff requires owner or master access.
           </Text>
         </View>
       ) : (
-        <ScrollView contentContainerClassName="px-4 pt-4 pb-10">
+        <ScrollView contentContainerClassName="px-4 pb-10">
           {error && (
-            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-              <Text className="text-un1t-danger text-sm">{error}</Text>
-            </View>
+            <Notice tone="rose" className="mb-3">{error}</Notice>
           )}
 
-          <View className="bg-un1t-surface border border-un1t-border rounded-xl p-3 mb-4">
-            <Text className="text-[13px] text-un1t-subtle">
-              New staff at <Text className="text-un1t-text font-semibold">{activeLocation?.name || 'your studio'}</Text>. They’ll get an email invite to set their own password.
-            </Text>
-          </View>
+          <Text className="mb-4 text-[15px] leading-[21px] text-un1t-subtle">
+            New staff at <Text className="font-semibold text-un1t-text">{activeLocation?.name || 'your studio'}</Text>. They’ll get an email invite to set their own password.
+          </Text>
 
           <Form
             initialValues={{ full_name: '', email: '', employment_type: 'fte', role: 'staff' }}
@@ -133,19 +109,19 @@ export default function StaffNew() {
 
                 <FormField name="employment_type" label="Employment">
                   {({ value, onChange }) => (
-                    <Segmented options={EMPLOYMENT} value={value} onChange={onChange} />
+                    <ChoiceChips options={EMPLOYMENT} value={value} onChange={onChange} />
                   )}
                 </FormField>
 
                 <FormField name="role" label={`Role at ${activeLocation?.name || 'this studio'}`}>
                   {({ value, onChange }) => (
-                    <Segmented options={ROLES} value={value} onChange={onChange} />
+                    <ChoiceChips options={ROLES} value={value} onChange={onChange} />
                   )}
                 </FormField>
 
                 <View className="mt-6">
                   <Button
-                    label={saving ? 'Creating…' : 'Create & send invite'}
+                    label={saving ? 'Creating…' : 'Create and send invite'}
                     onPress={submit}
                     disabled={saving || !activeLocation?.id}
                     loading={saving}
