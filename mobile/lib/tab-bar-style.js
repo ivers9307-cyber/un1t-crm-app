@@ -1,8 +1,16 @@
 // APPLOOK.1: the staff bottom bar. No react-native import, so it is tested in Node.
 
-/** Six labels fit at 12px on a 360-wide phone; race day adds a seventh. */
-export function tabLabelSize(count) {
-  return count > 6 ? 11 : 12
+// "Dashboard", the longest label, is 4.86 times the text size in Figtree Medium.
+const LONGEST_LABEL = 4.86
+
+/**
+ * 12px, or the largest half size at which the longest label still fits one
+ * tab: 11 or 11.5 with seven tabs on most phones, 10 on the narrowest. The bar
+ * draws its items with no side padding, or six labels would not fit at 12.
+ */
+export function tabLabelSize(count, width) {
+  const fits = (width / count - 1) / LONGEST_LABEL
+  return Math.max(10, Math.min(12, Math.floor(fits * 2) / 2))
 }
 
 /** The count is a two-digit number in a small circle, not reading text. */
