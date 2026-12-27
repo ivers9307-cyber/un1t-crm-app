@@ -40,7 +40,7 @@ const ROW = {
 
 // A db whose updates are recorded (with the status guard) and whose reads
 // answer the contact and the location.
-function makeDb({ contact = { id: 'c1', email: 'ava@example.com', first_name: 'Ava', last_name: 'Byrne', glofox_member_id: null }, updateFails = false } = {}) {
+function makeDb({ contact = { id: 'c1', email: 'ava@example.com', first_name: 'Ava', last_name: 'Byrne', glofox_member_id: null }, updateFails = false, location = { data: { organization_id: 'org1', name: 'Stillorgan' }, error: null } } = {}) {
   const updates = []
   const inserts = []
   const db = {
@@ -50,7 +50,7 @@ function makeDb({ contact = { id: 'c1', email: 'ava@example.com', first_name: 'A
         eq: () => ({
           maybeSingle: async () => {
             if (table === 'contacts') return { data: contact, error: null }
-            if (table === 'locations') return { data: { organization_id: 'org1', name: 'Stillorgan' }, error: null }
+            if (table === 'locations') return location
             return { data: null, error: null }
           },
         }),
@@ -296,8 +296,9 @@ describe('alertTrialPurchaseStaff', () => {
     expect(call.htmlBody).not.toContain('<b>glofox')
     expect(call.htmlBody).toContain('A &amp; B')
     expect(call.htmlBody).toContain('&lt;b&gt;glofox&lt;/b&gt;')
-    expect(call.pushBody).toContain('A & B')
-    expect(call.pushBody).not.toContain('&amp;')
+    // PUSHTEXT.1 — the push is plain text, and takes one word of the name: 'A & B' is the email's
+    expect(call.pushBody).toMatch(/^Ava paid but has no plan yet\./)
+    expect(call.pushBody).not.toContain('&')
   })
 
   it('a help_requested row gets the help-request subject; any other row keeps the paid-trial subject', async () => {
@@ -319,7 +320,7 @@ describe('alertTrialPurchaseStaff', () => {
     expect(html).not.toContain('was taken')
     expect(html).not.toContain('retry the grant')
     expect(html).not.toContain('Paid:')
-    expect(mocks.ops.mock.calls[0][0].pushBody).not.toContain('manual grant')
+    expect(mocks.ops.mock.calls[0][0].pushBody).toBeUndefined()
   })
 
   it('a Hatch un1t.online refusal says un1t.online could not serve the buyer, not that they asked for help', async () => {
@@ -431,8 +432,8 @@ describe('the stuck-trial push', () => {
     const [locationId, roles, payload] = mocks.push.mock.calls[0]
     expect(locationId).toBe('loc1')
     expect(roles).toEqual(['master', 'owner', 'manager'])
-    expect(payload.title).toBe('Paid trial needs a hand: Ava Byrne (Stillorgan)')
-    expect(payload.body).toBe('Ava Byrne paid but has no plan yet. Glofox refused the plan purchase. Open Approvals, Paid trials, in the CRM on the web.')
+    expect(payload.title).toBe('Paid trial needs a hand (Stillorgan)')
+    expect(payload.body).toBe('Ava paid but has no plan yet. Glofox refused the plan purchase. Open Approvals, Paid trials, in the CRM on the web.')
     expect(payload.data).toEqual({ type: 'sale_new', contact_id: 'c1' })
     // uncategorised: no notify_* switch may silence it, only the push master switch
     expect(payload.category).toBeUndefined()
@@ -451,11 +452,86 @@ describe('the stuck-trial push', () => {
     expect(mocks.push).toHaveBeenCalledTimes(1)
   })
 
-  it('a help request pushes too', async () => {
+  // PUSHTEXT.1 — a push shows on a lock screen and nothing escapes it, and the
+  // buyer's details are whatever was typed on the public page. A help request
+  // costs nothing and anyone can send one: its push is the Approvals sweep's
+  // (approvals/waiting-notice.js), in fixed words, inside staff push hours.
+  it('a help request sends no push from here, and the email\'s own push stays off', async () => {
     const { db } = makeDb()
     await alertTrialPurchaseStaff(db, { ...ROW, status: 'help_requested' }, 'trial_used')
-    expect(mocks.push.mock.calls[0][2].title).toBe('Trial help request: Ava Byrne (Stillorgan)')
-    expect(mocks.push.mock.calls[0][2].body).not.toContain('paid but')
+    expect(mocks.push).not.toHaveBeenCalled()
+    const alert = mocks.ops.mock.calls[0][0]
+    // the email still goes at once, to the alerts address, with the name
+    expect(alert.subject).toBe('Trial help request: Ava Byrne (Stillorgan)')
+    // sendOpsAlert's fallback push would carry that subject as its title
+    expect(alert.pushFallback).toBe(false)
+    expect(alert.pushBody).toBeUndefined()
+  })
+
+  // PUSHTEXT.1 — the push takes only a name and a class time from the studio's
+  // row. A paid buyer is never left untold because that one read failed.
+  it('a paid trial that stopped still pushes when the studio\'s own row cannot be read', async () => {
+    const { db } = makeDb({ location: { data: null, error: { code: '57014', message: 'canceling statement' } } })
+    await alertTrialPurchaseStaff(db, { ...ROW, status: 'needs_review', class_name: 'HIIT', class_starts_at: '2026-10-25T09:00:00Z' }, 'grant_refused')
+    expect(mocks.push).toHaveBeenCalledTimes(1)
+    const [locationId, roles, payload] = mocks.push.mock.calls[0]
+    expect(locationId).toBe('loc1')
+    expect(roles).toEqual(['master', 'owner', 'manager'])
+    expect(payload.title).toBe('Paid trial needs a hand')
+    // no class line: its time needs the studio's clock
+    expect(payload.body).toBe('Ava paid but has no plan yet. Glofox refused the plan purchase. Open Approvals, Paid trials, in the CRM on the web.')
+    // no organisation was read, so there is no alerts list to email
+    expect(mocks.ops).not.toHaveBeenCalled()
+    expect(logError).toHaveBeenCalledWith('trial-purchase', 'studio unreadable; alert email not sent', { purchaseId: 'tp1', locationId: 'loc1', pushed: true, code: '57014' })
+  })
+
+  it('an unpaid help request with an unreadable studio sends nothing from here: its card is still the sweep\'s to ring for', async () => {
+    const { db } = makeDb({ location: { data: null, error: { code: '57014', message: 'canceling statement' } } })
+    await alertTrialPurchaseStaff(db, { ...ROW, status: 'help_requested' }, 'customer_asked')
+    expect(mocks.push).not.toHaveBeenCalled()
+    expect(mocks.ops).not.toHaveBeenCalled()
+    expect(logError).toHaveBeenCalledWith('trial-purchase', 'studio unreadable; alert email not sent', { purchaseId: 'tp1', locationId: 'loc1', pushed: false, code: '57014' })
+  })
+
+  it('a help request whose card could not be saved pushes at once, in fixed words: the sweep has no row to ring from', async () => {
+    const { db } = makeDb()
+    const typed = 'URGENT call 0850000001'
+    await alertTrialPurchaseStaff(db, { ...ROW, status: 'help_requested', first_name: typed, customer_name: `${typed} Byrne` }, 'un1t_checkout_refused', 'UN1T_ALREADY_PURCHASED', { cardMissing: true })
+    expect(mocks.push).toHaveBeenCalledTimes(1)
+    const [locationId, roles, payload] = mocks.push.mock.calls[0]
+    expect(locationId).toBe('loc1')
+    expect(roles).toEqual(['master', 'owner', 'manager'])
+    expect(payload).toEqual({
+      title: 'Trial help request',
+      body: 'Someone could not buy a trial on the website, and the request could not be saved to Approvals. Nobody was charged. Open their contact to follow up.',
+      data: { type: 'sale_new', contact_id: 'c1' },
+    })
+    expect(mocks.ops.mock.calls[0][0].pushFallback).toBe(false)
+    expect(mocks.ops.mock.calls[0][0].pushBody).toBeUndefined()
+  })
+
+  it('names a paying buyer by one word of the first name they typed: nothing else they typed reaches a phone', async () => {
+    const { db } = makeDb()
+    const typed = 'URGENT call 0850000001 now\nhttp://evil.example'
+    await alertTrialPurchaseStaff(db, { ...ROW, first_name: typed, customer_name: `${typed} Byrne`, customer_email: 'attacker@example.test' }, 'grant_refused')
+    const { title, body } = mocks.push.mock.calls[0][2]
+    expect(title).toBe('Paid trial needs a hand (Stillorgan)')
+    expect(body).toBe('URGENT paid but has no plan yet. Glofox refused the plan purchase. Open Approvals, Paid trials, in the CRM on the web.')
+  })
+
+  it('takes the first word of the full name when the row has no first name', async () => {
+    const { db } = makeDb()
+    await alertTrialPurchaseStaff(db, { ...ROW, first_name: null }, 'grant_refused')
+    expect(mocks.push.mock.calls[0][2].body).toMatch(/^Ava paid but has no plan yet\./)
+  })
+
+  it('says "A buyer" when no name can be taken, never the email address', async () => {
+    const { db } = makeDb()
+    await alertTrialPurchaseStaff(db, { ...ROW, first_name: '0850000001', customer_name: '', customer_email: 'attacker@example.test' }, 'grant_refused')
+    const { title, body } = mocks.push.mock.calls[0][2]
+    expect(body).toMatch(/^A buyer paid but has no plan yet\./)
+    expect(`${title} ${body}`).not.toContain('attacker')
+    expect(`${title} ${body}`).not.toContain('085')
   })
 
   it('a granted trial sends no stuck push', async () => {
