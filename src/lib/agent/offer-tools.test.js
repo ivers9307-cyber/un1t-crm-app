@@ -7,6 +7,7 @@ vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.f
 
 import { readCurrentOffers } from './offer-read'
 import { OFFER_TOOLS, OFFER_TOOL_NAMES, executeOfferTool } from './offer-tools'
+import { UN1T_GROUP_ORG_ID } from '@/lib/brands'
 
 const ORG = '00000000-0000-4000-8000-0000000000a1'
 const LOC = '00000000-0000-4000-8000-0000000000b1'
@@ -29,6 +30,15 @@ describe('list_current_offers', () => {
     const d = db()
     expect(await executeOfferTool('list_current_offers', {}, { db: d, locationId: LOC })).toEqual({ studios })
     expect(readCurrentOffers).toHaveBeenCalledWith(d, { organizationId: ORG, threadLocationId: LOC, baseUrl: 'https://studio.test' })
+  })
+
+  // OFFERHOST.1 — one trial, one address: the studio's saved replies name its
+  // marketing site, so the links Mia looks up are on it too.
+  it("an organisation with its own marketing site gets its offer links on that site", async () => {
+    vi.mocked(readCurrentOffers).mockResolvedValue({ ok: true, studios: [] })
+    const d = createFakeDb({ tables: { locations: [{ id: LOC, organization_id: UN1T_GROUP_ORG_ID }] } })
+    await executeOfferTool('list_current_offers', {}, { db: d, locationId: LOC })
+    expect(readCurrentOffers).toHaveBeenCalledWith(d, { organizationId: UN1T_GROUP_ORG_ID, threadLocationId: LOC, baseUrl: 'https://www.un1tdublin.com' })
   })
 
   it('an empty list says so and tells Mia not to invent an offer', async () => {
