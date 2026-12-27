@@ -468,7 +468,6 @@ export default function ComposeEmail() {
       <Stack.Screen
         options={{
           title: 'New message',
-          presentation: 'modal',
           // Off while the "sent" message shows: that already goes back by
           // itself, and a tap here too would go back twice.
           headerLeft: () => (

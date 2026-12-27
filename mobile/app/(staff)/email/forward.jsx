@@ -300,7 +300,6 @@ export default function ForwardMessage() {
       <Stack.Screen
         options={{
           title: 'Forward',
-          presentation: 'modal',
           // Off while the "sent" message shows: that already goes back by
           // itself, and a tap here too would go back twice.
           headerLeft: () => (
