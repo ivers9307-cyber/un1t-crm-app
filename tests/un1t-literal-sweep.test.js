@@ -95,6 +95,7 @@ const SWEPT = [
   'src/components/AchievementsAdminTable.jsx',
   'src/components/AddOrganizationButton.jsx',
   'src/components/AppShell.jsx',
+  'src/components/StaffShell.jsx',
   'src/components/BrandingSettings.jsx',
   'src/components/CampaignDetail.jsx',
   'src/components/CampaignEditor.jsx',

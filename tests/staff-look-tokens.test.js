@@ -63,7 +63,7 @@ describe('staff look tokens', () => {
     const hits = fs.readdirSync('src', { recursive: true })
       .filter((f) => /\.jsx?$/.test(f) && !/\.test\./.test(f))
       .filter((f) => /data-look|LookScope/.test(fs.readFileSync(path.join('src', f), 'utf8').replace(/^\s*(\/\/|\*).*$/gm, '')))
-    expect(hits.sort()).toEqual(['components/AppShell.jsx', 'components/LookScope.jsx', 'components/signin/HostLook.jsx'])
+    expect(hits.sort()).toEqual(['components/LookScope.jsx', 'components/StaffShell.jsx', 'components/signin/HostLook.jsx'])
   })
 
   it('HostLook is used by the staff sign-in pages alone, never by a page customers or hosts reach', () => {
