@@ -26,7 +26,7 @@ import PendingContractsBanner from '../../../components/PendingContractsBanner'
 import IdentitySwitcher from '../../../components/IdentitySwitcher'
 import StaffTabHeader from '../../../components/StaffTabHeader'
 import { colors } from '../../../lib/colors'
-import { TAB_BADGE_SIZE, tabBadge, tabLabelSize } from '../../../lib/tab-bar-style'
+import { TAB_BADGE_SIZE, TAB_LABEL_MARGIN, tabBadge, tabLabelSize } from '../../../lib/tab-bar-style'
 
 // RACE-TAB.1 — safety net only, deliberately NOT the 60s cadence of the two
 // badge polls below it. Those count work that changes minute to minute; this
@@ -259,7 +259,7 @@ export default function TabsLayout() {
           sceneStyle: { backgroundColor: colors.bg },
           tabBarActiveTintColor: colors.accentHover,
           tabBarInactiveTintColor: colors.subtle,
-          tabBarLabelStyle: { fontFamily: 'Figtree_500Medium', fontSize: tabLabelSize(tabCount, width) },
+          tabBarLabelStyle: { fontFamily: 'Figtree_500Medium', fontSize: tabLabelSize(tabCount, width), marginHorizontal: TAB_LABEL_MARGIN },
           // Phones do not enlarge a bottom bar; enlarged labels would be cut.
           tabBarAllowFontScaling: false,
           tabBarItemStyle: { paddingHorizontal: 0 },
