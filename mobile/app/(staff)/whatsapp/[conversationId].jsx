@@ -1,7 +1,7 @@
 // WhatsApp conversation thread — message list + composer.
 //
-// iOS Messages-style bubbles: inbound on the left in grey, outbound
-// on the right in white-on-blue. Sticky composer at the bottom; sends
+// iOS Messages-style bubbles: the customer on the left in grey; on the
+// right Mia in mint and the team in green (bubbleLook). Sticky composer at the bottom; sends
 // either a text (when within the 24h window) or a template (anytime,
 // chosen from a sheet).
 //
@@ -27,10 +27,12 @@ function BackHeaderLeft({ router, label = 'Inbox' }) {
     <Pressable
       onPress={() => router.back()}
       hitSlop={12}
-      className="flex-row items-center -ml-1"
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      className="min-h-[44px] flex-row items-center -ml-1"
     >
       <Ionicons name="chevron-back" size={26} color={colors.accent} />
-      <Text className="text-base text-un1t-accent">{label}</Text>
+      <Text className="text-base font-medium text-un1t-accent">{label}</Text>
     </Pressable>
   )
 }
@@ -54,6 +56,8 @@ import {
 import MessageBubble from '../../../components/MessageBubble'
 import ThreadApprovalCard from '../../../components/ThreadApprovalCard'
 import ThreadFollowupBar from '../../../components/ThreadFollowupBar'
+import Button from '../../../components/ui/Button'
+import ListRow from '../../../components/ui/ListRow'
 import { colors } from '../../../lib/colors'
 
 export default function Conversation() {
@@ -353,9 +357,16 @@ export default function Conversation() {
             ? () => (
                 <View className="flex-row items-center">
                   {/* WA-BLOCK — red when blocked (tap to unblock) */}
-                  <Pressable onPress={toggleBlocked} disabled={blocking} hitSlop={10} className="mr-3">
+                  <Pressable
+                    onPress={toggleBlocked}
+                    disabled={blocking}
+                    accessibilityRole="button"
+                    accessibilityLabel={conv.is_blocked ? 'Unblock this sender' : 'Block this sender'}
+                    accessibilityState={{ disabled: blocking, busy: blocking }}
+                    className="w-[44px] h-[44px] items-center justify-center"
+                  >
                     {blocking
-                      ? <ActivityIndicator size="small" />
+                      ? <ActivityIndicator size="small" color={colors.accent} />
                       : (
                         <Ionicons
                           name={conv.is_blocked ? 'ban' : 'ban-outline'}
@@ -365,9 +376,16 @@ export default function Conversation() {
                       )}
                   </Pressable>
                   {!conv.resolved_at && (needsReply(conv) || needsMiaHelp(conv)) && (
-                    <Pressable onPress={resolve} disabled={resolving} hitSlop={10}>
+                    <Pressable
+                      onPress={resolve}
+                      disabled={resolving}
+                      accessibilityRole="button"
+                      accessibilityLabel="Mark handled"
+                      accessibilityState={{ disabled: resolving, busy: resolving }}
+                      className="w-[44px] h-[44px] items-center justify-center"
+                    >
                       {resolving
-                        ? <ActivityIndicator size="small" />
+                        ? <ActivityIndicator size="small" color={colors.accent} />
                         : <Ionicons name="checkmark-circle-outline" size={26} color={colors.accent} />}
                     </Pressable>
                   )}
@@ -379,7 +397,7 @@ export default function Conversation() {
 
       {loading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator />
+          <ActivityIndicator color={colors.accent} />
         </View>
       ) : (
         <>
@@ -397,37 +415,29 @@ export default function Conversation() {
           {/* Agent handoff banner — Mia escalated this thread and is
               muted until a human resolves it. */}
           {needsMiaHelp(conv) && (
-            <View className="bg-tone-apricot border-b border-tone-apricot px-4 py-2.5 flex-row items-center">
-              <Ionicons name="hand-left-outline" size={16} color={colors.tone.apricot.ink} />
-              <Text className="text-[13px] text-tone-apricot-ink flex-1 ml-2">
+            <View className="bg-tone-apricot px-4 py-2 flex-row items-center">
+              <Ionicons name="hand-left-outline" size={18} color={colors.tone.apricot.ink} />
+              <Text className="text-[13px] text-tone-apricot-ink flex-1 mx-2">
                 Mia handed this to the team. Reply below, then mark it handled to put her back on duty.
               </Text>
-              <Pressable
-                onPress={resolve}
-                disabled={resolving}
-                className="bg-un1t-accent rounded-lg px-2.5 py-1.5 ml-2 active:opacity-80"
-              >
-                {resolving
-                  ? <ActivityIndicator size="small" color={colors.bg} />
-                  : <Text className="text-[13px] text-white font-semibold">Mark handled</Text>}
-              </Pressable>
+              <Button size="sm" label="Mark handled" loading={resolving} onPress={resolve} />
             </View>
           )}
 
           {/* WA-BLOCK state chip — the sender is blocked at Meta; no
               messages can be exchanged until unblocked (header ban icon). */}
           {conv?.is_blocked && (
-            <View className="bg-tone-rose border-b border-tone-rose px-4 py-2 flex-row items-center">
-              <Ionicons name="ban" size={14} color={colors.danger} />
-              <Text className="text-[13px] text-tone-rose-ink ml-2">
-                Sender blocked — messages can’t be exchanged with this number.
+            <View className="bg-tone-rose px-4 py-2.5 flex-row items-center">
+              <Ionicons name="ban" size={18} color={colors.tone.rose.ink} />
+              <Text className="flex-1 text-[13px] text-tone-rose-ink ml-2">
+                Sender blocked. Messages can’t be exchanged with this number.
               </Text>
             </View>
           )}
 
           {/* Window status banner */}
           {!windowOpen && (
-            <View className="bg-tone-apricot border-b border-tone-apricot px-4 py-2">
+            <View className="bg-tone-apricot px-4 py-2.5">
               <Text className="text-[13px] text-tone-apricot-ink">
                 24-hour window closed. Send an approved template to re-open.
               </Text>
@@ -476,39 +486,37 @@ export default function Conversation() {
                 when it's configured AND the sender is a linked contact
                 (FLOW-SEND). Both are in-session sends → window-open only. */}
             {windowOpen && ((Array.isArray(cardSets) && cardSets.length > 0) || (flowAvailable && conv?.contact_id)) && (
-              <View className="flex-row items-center mb-2">
+              <View className="flex-row flex-wrap items-center gap-2 mb-2">
                 {Array.isArray(cardSets) && cardSets.length > 0 && (
-                  <Pressable
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    label={sendingCardSet ? 'Sending cards…' : 'Send cards'}
+                    icon={<Ionicons name="images-outline" size={18} color={sendingCardSet ? colors.disabledText : colors.accent} />}
                     onPress={() => setShowCardSets(true)}
                     disabled={sendingCardSet}
-                    className="flex-row items-center bg-un1t-surface border border-un1t-border rounded-full px-3 py-1.5 mr-2 active:opacity-70"
-                  >
-                    <Ionicons name="images-outline" size={14} color={colors.text} />
-                    <Text className="text-[13px] text-un1t-text ml-1.5">
-                      {sendingCardSet ? 'Sending cards…' : 'Send cards'}
-                    </Text>
-                  </Pressable>
+                  />
                 )}
                 {flowAvailable && conv?.contact_id && (
-                  <Pressable
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    label={sendingFlow ? 'Sending…' : 'Send booking Flow'}
+                    icon={<Ionicons name="calendar-outline" size={18} color={sendingFlow ? colors.disabledText : colors.accent} />}
                     onPress={sendFlow}
                     disabled={sendingFlow}
-                    className="flex-row items-center bg-un1t-surface border border-un1t-border rounded-full px-3 py-1.5 active:opacity-70"
-                  >
-                    <Ionicons name="calendar-outline" size={14} color={colors.text} />
-                    <Text className="text-[13px] text-un1t-text ml-1.5">
-                      {sendingFlow ? 'Sending…' : 'Send booking Flow'}
-                    </Text>
-                  </Pressable>
+                  />
                 )}
               </View>
             )}
             <View className="flex-row items-end">
               <Pressable
                 onPress={pickTemplate}
-                className="w-10 h-10 rounded-full bg-un1t-surface border border-un1t-border items-center justify-center mr-2 active:opacity-70"
+                accessibilityRole="button"
+                accessibilityLabel="Choose a template"
+                className="w-[44px] h-[44px] rounded-full bg-un1t-control items-center justify-center mr-2 active:bg-un1t-control-hover"
               >
-                <Ionicons name="document-text-outline" size={18} color={colors.text} />
+                <Ionicons name="document-text-outline" size={20} color={colors.accent} />
               </Pressable>
               <TextInput
                 value={text}
@@ -517,13 +525,17 @@ export default function Conversation() {
                 placeholder={windowOpen ? 'Message…' : 'Send a template instead'}
                 placeholderTextColor={colors.subtle}
                 editable={windowOpen}
-                className="flex-1 bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-2.5 text-base text-un1t-text max-h-32"
+                accessibilityLabel="Message"
+                className="flex-1 min-h-[44px] bg-un1t-bg border border-un1t-border rounded-[22px] px-4 py-2.5 text-base text-un1t-text max-h-32"
                 textAlignVertical="top"
               />
               <Pressable
                 onPress={send}
                 disabled={!text.trim() || !windowOpen || sending}
-                className={`w-10 h-10 rounded-full ml-2 items-center justify-center ${
+                accessibilityRole="button"
+                accessibilityLabel="Send message"
+                accessibilityState={{ disabled: !text.trim() || !windowOpen || sending, busy: sending }}
+                className={`w-[44px] h-[44px] rounded-full ml-2 items-center justify-center ${
                   text.trim() && windowOpen && !sending ? 'bg-un1t-accent' : 'bg-un1t-control'
                 }`}
               >
@@ -539,68 +551,70 @@ export default function Conversation() {
           {/* Templates picker (modal-ish overlay) */}
           {showTemplates && (
             <Pressable
-              className="absolute inset-0 bg-black/40 items-end"
+              accessible={false}
+              className="absolute inset-0 bg-black/50 items-end"
               onPress={closeTemplates}
             >
               <Pressable
-                className="bg-un1t-bg border-t border-un1t-border rounded-t-3xl mt-auto w-full max-h-[60%] p-4"
+                accessible={false}
+                className="bg-un1t-bg rounded-t-[22px] mt-auto w-full max-h-[60%] px-4 pt-3"
+                style={{ paddingBottom: Math.max(insets.bottom, 16) }}
                 onPress={() => {}}
               >
-                <View className="flex-row items-center justify-between mb-3">
+                <View className="min-h-[44px] flex-row items-center justify-between mb-1">
                   {chosenTemplate ? (
-                    <Pressable onPress={() => setChosenTemplate(null)} hitSlop={10} className="flex-row items-center">
-                      <Ionicons name="chevron-back" size={20} color={colors.text} />
-                      <Text className="text-base font-semibold text-un1t-text">Templates</Text>
+                    <Pressable
+                      onPress={() => setChosenTemplate(null)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Templates"
+                      className="min-h-[44px] flex-row items-center -ml-1"
+                    >
+                      <Ionicons name="chevron-back" size={24} color={colors.accent} />
+                      <Text className="text-base font-medium text-un1t-accent">Templates</Text>
                     </Pressable>
                   ) : (
-                    <Text className="text-base font-semibold text-un1t-text">Send template</Text>
+                    <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">Send template</Text>
                   )}
-                  <Pressable onPress={closeTemplates} hitSlop={10}>
-                    <Ionicons name="close" size={22} color={colors.text} />
+                  <Pressable onPress={closeTemplates} accessibilityRole="button" accessibilityLabel="Close" className="w-[44px] h-[44px] -mr-2 items-center justify-center">
+                    <Ionicons name="close" size={24} color={colors.subtle} />
                   </Pressable>
                 </View>
                 {chosenTemplate ? (
                   <ScrollView keyboardShouldPersistTaps="handled">
-                    <Text className="text-sm font-semibold text-un1t-text mb-2">{chosenTemplate.name}</Text>
+                    <Text className="text-base font-semibold text-un1t-text mb-2">{chosenTemplate.name}</Text>
                     {/* The body the customer will read; a blank {{n}} stays visible. */}
                     {templateHeaderMedia(chosenTemplate) && (
                       <Text className="text-[13px] text-un1t-subtle mb-1">{`Includes a ${templateHeaderMedia(chosenTemplate)}`}</Text>
                     )}
-                    <View className="bg-un1t-surface border border-un1t-border rounded-xl p-3 mb-3">
-                      <Text className="text-sm text-un1t-text">
+                    <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
+                      <Text className="text-base text-un1t-text">
                         {renderTemplatePreview(chosenTemplate, templateValues)}
                       </Text>
                     </View>
                     {bodyVariableSlots(chosenTemplate).map(n => (
                       <View key={n} className="flex-row items-center mb-2">
-                        <Text className="text-[13px] text-un1t-subtle w-10">{`{{${n}}}`}</Text>
+                        <Text className="text-[13px] text-un1t-subtle min-w-[40px] mr-1">{`{{${n}}}`}</Text>
                         <TextInput
                           value={templateValues[n] || ''}
                           onChangeText={v => setTemplateValues(prev => ({ ...prev, [n]: v }))}
                           placeholder={n === 1 ? 'First name' : `Value ${n}`}
                           placeholderTextColor={colors.subtle}
-                          className="flex-1 bg-un1t-surface border border-un1t-border rounded-lg px-3 py-2 text-sm text-un1t-text"
+                          accessibilityLabel={n === 1 ? 'First name' : `Value ${n}`}
+                          className="flex-1 min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
                         />
                       </View>
                     ))}
-                    <Pressable
+                    <Button
+                      label="Send template"
                       onPress={sendChosenTemplate}
-                      accessibilityRole="button"
-                      accessibilityLabel="Send template"
                       disabled={!buildTemplateSend(chosenTemplate, templateValues).ok || sending}
-                      className={`mt-2 py-3 rounded-xl items-center ${
-                        buildTemplateSend(chosenTemplate, templateValues).ok && !sending ? 'bg-un1t-accent' : 'bg-un1t-control'
-                      }`}
-                    >
-                      <Text className={`font-semibold text-sm ${
-                        buildTemplateSend(chosenTemplate, templateValues).ok && !sending ? 'text-white' : 'text-un1t-disabled-text'
-                      }`}>Send template</Text>
-                    </Pressable>
+                      className="mt-2"
+                    />
                   </ScrollView>
                 ) : (
                 <ScrollView>
                   {templates.length === 0 && (
-                    <Text className="text-sm text-un1t-subtle text-center py-6">
+                    <Text className="text-[15px] text-un1t-subtle text-center py-6">
                       No approved templates available.
                     </Text>
                   )}
@@ -610,35 +624,39 @@ export default function Conversation() {
                   {groupWaTemplates(templates).map((group, _, groups) => (
                     <View key={group.label}>
                       {!(groups.length === 1 && group.label === UNGROUPED_LABEL) && (
-                        <Text className="text-[13px] font-semibold text-un1t-subtle mb-1.5 mt-1">
+                        <Text className="text-[15px] font-semibold text-un1t-text mb-1 mt-3">
                           {group.label}
                         </Text>
                       )}
-                      {group.templates.map(t => {
+                      {group.templates.map((t, i) => {
                         // WATPLPICKER.1 — a template the send route cannot
                         // complete (a Flow or per-message button, a media
                         // header with no file) is shown, greyed, with why.
                         const block = templateSendBlock(t)
                         const preview = templateBodyText(t)
                         return (
-                          <Pressable
+                          <ListRow
                             key={t.id}
+                            first={i === 0}
                             onPress={() => chooseTemplate(t)}
                             disabled={!!block}
-                            className={`bg-un1t-surface border border-un1t-border rounded-xl p-3 mb-2 ${
-                              block ? 'opacity-50' : 'active:opacity-70'
-                            }`}
-                          >
-                            <Text className="text-sm font-semibold text-un1t-text">{t.name}</Text>
-                            {!!preview && (
-                              <Text className="text-[13px] text-un1t-subtle mt-1" numberOfLines={2}>
-                                {preview}
-                              </Text>
+                            right={block ? null : undefined}
+                            title={(
+                              <Text className={`text-base font-medium ${block ? 'text-un1t-disabled-text' : 'text-un1t-text'}`}>{t.name}</Text>
                             )}
-                            {!!block && (
-                              <Text className="text-[13px] text-tone-apricot-ink mt-1">{SEND_BLOCK_TEXT[block]}</Text>
+                            detail={(
+                              <>
+                                {!!preview && (
+                                  <Text className={`mt-0.5 text-[15px] ${block ? 'text-un1t-disabled-text' : 'text-un1t-subtle'}`} numberOfLines={2}>
+                                    {preview}
+                                  </Text>
+                                )}
+                                {!!block && (
+                                  <Text className="text-[13px] text-tone-apricot-ink mt-1">{SEND_BLOCK_TEXT[block]}</Text>
+                                )}
+                              </>
                             )}
-                          </Pressable>
+                          />
                         )
                       })}
                     </View>
@@ -653,31 +671,35 @@ export default function Conversation() {
               tapping a set sends it as an in-session media carousel. */}
           {showCardSets && (
             <Pressable
-              className="absolute inset-0 bg-black/40 items-end"
+              accessible={false}
+              className="absolute inset-0 bg-black/50 items-end"
               onPress={() => setShowCardSets(false)}
             >
               <Pressable
-                className="bg-un1t-bg border-t border-un1t-border rounded-t-3xl mt-auto w-full max-h-[60%] p-4"
+                accessible={false}
+                className="bg-un1t-bg rounded-t-[22px] mt-auto w-full max-h-[60%] px-4 pt-3"
+                style={{ paddingBottom: Math.max(insets.bottom, 16) }}
                 onPress={() => {}}
               >
-                <View className="flex-row items-center justify-between mb-3">
-                  <Text className="text-base font-semibold text-un1t-text">Send card set</Text>
-                  <Pressable onPress={() => setShowCardSets(false)} hitSlop={10}>
-                    <Ionicons name="close" size={22} color={colors.text} />
+                <View className="min-h-[44px] flex-row items-center justify-between mb-1">
+                  <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">Send card set</Text>
+                  <Pressable onPress={() => setShowCardSets(false)} accessibilityRole="button" accessibilityLabel="Close" className="w-[44px] h-[44px] -mr-2 items-center justify-center">
+                    <Ionicons name="close" size={24} color={colors.subtle} />
                   </Pressable>
                 </View>
                 <ScrollView>
-                  {(cardSets || []).map(s => (
-                    <Pressable
+                  {(cardSets || []).map((s, i) => (
+                    <ListRow
                       key={s.id}
+                      first={i === 0}
                       onPress={() => sendChosenCardSet(s)}
-                      className="bg-un1t-surface border border-un1t-border rounded-xl p-3 mb-2 active:opacity-70"
-                    >
-                      <Text className="text-sm font-semibold text-un1t-text">{s.name}</Text>
-                      <Text className="text-[13px] text-un1t-subtle mt-1" numberOfLines={2}>
-                        {s.cards?.length || 0} cards{s.body_text ? ` · ${s.body_text}` : ''}
-                      </Text>
-                    </Pressable>
+                      title={s.name}
+                      detail={(
+                        <Text className="mt-0.5 text-[15px] text-un1t-subtle" numberOfLines={2}>
+                          {s.cards?.length || 0} cards{s.body_text ? ` · ${s.body_text}` : ''}
+                        </Text>
+                      )}
+                    />
                   ))}
                 </ScrollView>
               </Pressable>

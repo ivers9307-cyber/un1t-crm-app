@@ -14,8 +14,10 @@
 // steps (mobile has no Command Centre rail or sequence surface) — next
 // steps are filtered to type === 'composer' only.
 import { useRef, useState } from 'react'
-import { View, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable } from 'react-native'
 import { Text, TextInput } from './ui/Text'
+import Button from './ui/Button'
+import Tag from './ui/Tag'
 import { getNextSteps, buildDeclineDraft, DECLINE_REASONS, BOOKING_KINDS } from 'shared/approvals-next-steps'
 import { approvalCardSummary, APPROVAL_KIND_LABELS } from 'shared/approval-cards'
 import { decideApproval } from '../lib/inbox-approvals-api'
@@ -24,15 +26,8 @@ import { isCleared, clearWarns, CLEARED_LABEL } from '../lib/approval-clear'
 import DeclineSheet from './approvals/DeclineSheet'
 import { colors } from '../lib/colors'
 
-// House tone-object idiom (see ISSUE_STATUS_TONE in mobile/lib/issues-api.js):
-// bg on the chip View, fg on the Text.
 const STATUS_TONE = {
-  pending:  { bg: 'bg-tone-apricot', fg: 'text-tone-apricot-ink' },
-  approved: { bg: 'bg-tone-mint', fg: 'text-tone-mint-ink' },
-  actioned: { bg: 'bg-tone-mint', fg: 'text-tone-mint-ink' },
-  saved:    { bg: 'bg-un1t-selected',  fg: 'text-un1t-accent-hover' },
-  declined: { bg: 'bg-tone-rose',   fg: 'text-tone-rose-ink' },
-  failed:   { bg: 'bg-tone-rose',   fg: 'text-tone-rose-ink' },
+  pending: 'apricot', approved: 'mint', actioned: 'mint', saved: 'mint', declined: 'rose', failed: 'rose',
 }
 const STATUS_LABELS = {
   pending: 'Needs approval', approved: 'Approved', actioned: 'Done',
@@ -131,80 +126,66 @@ export default function ThreadApprovalCard({ request, contactFirstName, onDecide
   const reasonOptions = BOOKING_KINDS.has(request.kind)
     ? DECLINE_REASONS
     : DECLINE_REASONS.filter(([k]) => k === 'not_eligible' || k === 'other')
-  const tone = cleared ? { bg: 'bg-un1t-bg', fg: 'text-un1t-subtle' } : (STATUS_TONE[status] || STATUS_TONE.pending)
+  const tone = cleared ? 'neutral' : (STATUS_TONE[status] || STATUS_TONE.pending)
 
   return (
     <View className="items-center my-2">
-      <View className="w-full max-w-md bg-un1t-surface border border-un1t-border rounded-2xl px-3 py-2.5">
-        <View className="flex-row items-center justify-between gap-2">
-          <Text className="text-sm font-medium text-un1t-text">{kindLabel}</Text>
-          <View className={`${tone.bg} rounded-full px-1.5 py-0.5`}>
-            <Text className={`${tone.fg} text-[13px] font-semibold`}>
-              {cleared ? CLEARED_LABEL : (STATUS_LABELS[status] || status)}
-            </Text>
-          </View>
+      <View className="w-full max-w-md bg-un1t-bg border border-un1t-border rounded-2xl p-4">
+        <View className="flex-row flex-wrap items-center justify-between gap-2">
+          <Text className="text-base font-semibold text-un1t-text">{kindLabel}</Text>
+          <Tag tone={tone}>{cleared ? CLEARED_LABEL : (STATUS_LABELS[status] || status)}</Tag>
         </View>
-        <Text className="text-sm text-un1t-text mt-1">{approvalCardSummary(request)}</Text>
+        <Text className="text-[15px] text-un1t-text mt-1">{approvalCardSummary(request)}</Text>
         {request.customer_note ? (
-          <Text className="text-[13px] text-un1t-subtle mt-1 border-l-2 border-un1t-border pl-2">
+          <Text className="text-[15px] text-un1t-subtle mt-1 border-l-2 border-un1t-border pl-2">
             "{request.customer_note}"
           </Text>
         ) : null}
 
+        {/* The buttons grow to fill a line and wrap when large text needs it. */}
         {!decided && !declineOpen && (
-          <View className="flex-row items-center gap-2 mt-2.5">
-            <Pressable
+          <View className="flex-row flex-wrap items-center gap-2 mt-3">
+            <Button
+              size="sm"
+              label="Approve"
+              loading={busy === 'approved'}
               disabled={!!busy}
               onPress={() => decide('approved')}
-              accessibilityRole="button"
-              accessibilityLabel="Approve"
-              accessibilityState={{ disabled: !!busy, busy: busy === 'approved' }}
-              className="px-3 py-1.5 rounded-lg bg-un1t-accent disabled:opacity-50 flex-row items-center"
-            >
-              {busy === 'approved'
-                ? <ActivityIndicator size="small" color={colors.bg} />
-                : <Text className="text-[13px] font-semibold text-white">Approve</Text>}
-            </Pressable>
-            <Pressable
+              className="grow"
+            />
+            <Button
+              size="sm"
+              variant="quietDanger"
+              label="Decline"
               disabled={!!busy}
               onPress={() => { setDeclineOpen(true); setError(null) }}
-              accessibilityRole="button"
-              accessibilityLabel="Decline"
-              accessibilityState={{ disabled: !!busy }}
-              className="px-3 py-1.5 rounded-lg border border-un1t-border disabled:opacity-50"
-            >
-              <Text className="text-[13px] font-semibold text-un1t-text">Decline</Text>
-            </Pressable>
-            <Pressable
+              className="grow"
+            />
+            <Button
+              size="sm"
+              variant="secondary"
+              label="Clear"
               disabled={!!busy}
               onPress={() => { setClearOpen(true); setError(null) }}
-              accessibilityRole="button"
-              accessibilityLabel="Clear"
-              accessibilityState={{ disabled: !!busy }}
-              className="px-3 py-1.5 rounded-lg bg-un1t-bg border border-un1t-border disabled:opacity-50"
-            >
-              <Text className="text-[13px] font-semibold text-un1t-subtle">Clear</Text>
-            </Pressable>
+              className="grow"
+            />
             {request.retention_flagged && request.kind === 'cancellation' && (
-              <Pressable
+              <Button
+                size="sm"
+                variant="secondary"
+                label="Saved the member"
+                loading={busy === 'saved'}
                 disabled={!!busy}
                 onPress={() => decide('saved')}
-                accessibilityRole="button"
-                accessibilityLabel="Saved the member"
-                accessibilityState={{ disabled: !!busy, busy: busy === 'saved' }}
-                className="px-3 py-1.5 rounded-lg border border-un1t-border bg-un1t-bg disabled:opacity-50 flex-row items-center"
-              >
-                {busy === 'saved'
-                  ? <ActivityIndicator size="small" color={colors.accent} />
-                  : <Text className="text-[13px] font-semibold text-un1t-text">Saved the member</Text>}
-              </Pressable>
+                className="grow"
+              />
             )}
           </View>
         )}
 
         {!decided && declineOpen && (
-          <View className="mt-2.5 gap-2">
-            <View className="flex-row flex-wrap gap-1.5">
+          <View className="mt-3 gap-3">
+            <View className="flex-row flex-wrap gap-2">
               {reasonOptions.map(([key, label]) => {
                 const active = reason === key
                 return (
@@ -213,9 +194,9 @@ export default function ThreadApprovalCard({ request, contactFirstName, onDecide
                     onPress={() => setReason(key)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
-                    className={`px-2.5 py-1 rounded-full border ${active ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-bg border-un1t-border'}`}
+                    className={`min-h-[44px] justify-center rounded-[10px] px-3 py-2 ${active ? 'bg-un1t-accent' : 'bg-un1t-control'}`}
                   >
-                    <Text className={`text-[13px] font-medium ${active ? 'text-un1t-bg' : 'text-un1t-text'}`}>{label}</Text>
+                    <Text className={`text-[15px] font-medium ${active ? 'text-white' : 'text-un1t-text'}`}>{label}</Text>
                   </Pressable>
                 )
               })}
@@ -223,30 +204,21 @@ export default function ThreadApprovalCard({ request, contactFirstName, onDecide
             <TextInput
               value={note}
               onChangeText={setNote}
+              accessibilityLabel="Note (optional)"
               placeholder="Note (optional)"
               placeholderTextColor={colors.subtle}
-              className="w-full bg-un1t-bg border border-un1t-border rounded-lg px-2 py-1.5 text-[13px] text-un1t-text"
+              className="w-full min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
             />
-            <View className="flex-row items-center gap-2">
-              <Pressable
+            <View className="flex-row flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="danger"
+                label="Confirm decline"
+                loading={busy === 'declined'}
                 disabled={!!busy}
                 onPress={() => decide('declined')}
-                accessibilityRole="button"
-                accessibilityLabel="Confirm decline"
-                accessibilityState={{ disabled: !!busy, busy: busy === 'declined' }}
-                className="px-3 py-1.5 rounded-lg bg-un1t-danger disabled:opacity-50 flex-row items-center"
-              >
-                {busy === 'declined'
-                  ? <ActivityIndicator size="small" color={colors.bg} />
-                  : <Text className="text-[13px] font-semibold text-white">Confirm decline</Text>}
-              </Pressable>
-              <Pressable
-                onPress={() => { setDeclineOpen(false); setError(null) }}
-                accessibilityRole="button"
-                accessibilityLabel="Back"
-              >
-                <Text className="text-[13px] text-un1t-subtle">Back</Text>
-              </Pressable>
+              />
+              <Button size="sm" variant="ghost" label="Back" onPress={() => { setDeclineOpen(false); setError(null) }} />
             </View>
           </View>
         )}
@@ -271,18 +243,10 @@ export default function ThreadApprovalCard({ request, contactFirstName, onDecide
         ) : null}
 
         {steps.length > 0 && (
-          <View className="flex-row flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-un1t-border/50">
+          <View className="flex-row flex-wrap items-center gap-2 mt-3 pt-3 border-t border-un1t-border">
             <Text className="text-[13px] text-un1t-subtle w-full">Next steps</Text>
             {steps.map(step => (
-              <Pressable
-                key={step.id}
-                onPress={() => onPrefillComposer?.(step.draft)}
-                accessibilityRole="button"
-                accessibilityLabel={step.label}
-                className="px-2.5 py-1 rounded-full bg-un1t-bg border border-un1t-border"
-              >
-                <Text className="text-[13px] font-medium text-un1t-text">{step.label}</Text>
-              </Pressable>
+              <Button key={step.id} size="sm" variant="secondary" label={step.label} onPress={() => onPrefillComposer?.(step.draft)} />
             ))}
           </View>
         )}

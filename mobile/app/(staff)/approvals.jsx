@@ -10,8 +10,13 @@
 // Reached from the More tab. No client-side role logic — the aggregator
 // role-scopes server-side.
 import { useState, useCallback, useRef } from 'react'
-import { View, ScrollView, RefreshControl, ActivityIndicator, Alert, Pressable } from 'react-native'
+import { View, ScrollView, RefreshControl, ActivityIndicator, Alert } from 'react-native'
 import { Text } from '../../components/ui/Text'
+import ListRow from '../../components/ui/ListRow'
+import Notice from '../../components/ui/Notice'
+import SectionTitle from '../../components/ui/SectionTitle'
+import Tabs from '../../components/ui/Tabs'
+import Tag from '../../components/ui/Tag'
 import { Stack, useFocusEffect, useLocalSearchParams, router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../lib/auth-context'
@@ -37,19 +42,7 @@ import { colors } from '../../lib/colors'
 
 const REASON_REQUIRED = new Set(['fte_expenses', 'contractor_invoices', 'host_events'])
 
-function TabPill({ label, count, active, onPress }) {
-  return (
-    <Pressable onPress={onPress}
-      className={`flex-1 flex-row items-center justify-center py-2 rounded-xl ${active ? 'bg-un1t-accent' : 'border border-un1t-border'}`}>
-      <Text className={`text-sm font-semibold ${active ? 'text-white' : 'text-un1t-subtle'}`}>{label}</Text>
-      {count > 0 ? (
-        <View className={`ml-1.5 rounded-full px-1.5 ${active ? 'bg-white/20' : 'bg-un1t-bg'}`}>
-          <Text className={`text-[13px] font-semibold ${active ? 'text-white' : 'text-un1t-subtle'}`}>{count}</Text>
-        </View>
-      ) : null}
-    </Pressable>
-  )
-}
+const withCount = (label, count) => (count > 0 ? `${label} ${count}` : label)
 
 export default function ApprovalsInbox() {
   const { activeLocation } = useAuth()
@@ -245,27 +238,29 @@ export default function ApprovalsInbox() {
     <View className="flex-1 bg-un1t-bg">
       <Stack.Screen options={{ title: 'Approvals', headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" /> }} />
       <ScrollView
-        contentContainerClassName="p-4 pb-10"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+        contentContainerClassName="pb-10"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       >
-        <View className="flex-row gap-2 mb-4">
-          <TabPill label="Customers" count={customerBadgeCount(providers)} active={tab === 'customers'} onPress={() => setTab('customers')} />
-          <TabPill label="Everything else" count={teamBadgeCount(providers)} active={tab === 'team'} onPress={() => setTab('team')} />
+        <View className="px-2 mb-3">
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { key: 'customers', label: withCount('Customers', customerBadgeCount(providers)) },
+              { key: 'team', label: withCount('Everything else', teamBadgeCount(providers)) },
+            ]}
+          />
         </View>
 
-        {error ? (
-          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-            <Text className="text-tone-rose-ink text-sm">{error}</Text>
-          </View>
-        ) : null}
+        {error ? <Notice tone="rose" className="mx-4 mb-3">{error}</Notice> : null}
 
         {loading ? (
-          <View className="py-12 items-center"><ActivityIndicator /></View>
+          <View className="py-12 items-center"><ActivityIndicator color={colors.accent} /></View>
         ) : tab === 'customers' ? (
           customers.length === 0 && failed.length === 0 ? (
             <View className="py-16 items-center">
               <Ionicons name="checkmark-done-outline" size={30} color={colors.subtle} />
-              <Text className="text-sm text-un1t-subtle mt-2">No customers waiting.</Text>
+              <Text className="text-[15px] text-un1t-subtle mt-2">No customers waiting.</Text>
             </View>
           ) : (
             <>
@@ -274,7 +269,7 @@ export default function ApprovalsInbox() {
                   only retry (fix in Glofox first); onApproveCustomer already
                   surfaces a repeat failure honestly via its Alert. */}
               {failed.length > 0 ? (
-                <Text className="text-[13px] text-tone-rose-ink mb-2 px-1">Failed — fix &amp; retry</Text>
+                <SectionTitle className="px-4 mt-2 mb-2">Failed, fix and retry</SectionTitle>
               ) : null}
               {failed.map((item) => (
                 <CustomerApprovalCard
@@ -287,7 +282,7 @@ export default function ApprovalsInbox() {
                 />
               ))}
               {failed.length > 0 && customers.length > 0 ? (
-                <Text className="text-[13px] text-un1t-subtle mb-2 mt-2 px-1">Waiting for review</Text>
+                <SectionTitle className="border-t border-un1t-border px-4 pt-5 mb-2">Waiting for review</SectionTitle>
               ) : null}
               {customers.map((item) => (
                 <CustomerApprovalCard
@@ -306,13 +301,13 @@ export default function ApprovalsInbox() {
           teamSections.length === 0 && navTiles.length === 0 ? (
             <View className="py-16 items-center">
               <Ionicons name="checkmark-done-outline" size={30} color={colors.subtle} />
-              <Text className="text-sm text-un1t-subtle mt-2">No pending approvals.</Text>
+              <Text className="text-[15px] text-un1t-subtle mt-2">No pending approvals.</Text>
             </View>
           ) : (
             <>
               {teamSections.map((sec) => (
                 <View key={sec.key} className="mb-5">
-                  <Text className="text-[13px] text-un1t-subtle mb-2 px-1">{sec.label} ({sec.count})</Text>
+                  <SectionTitle className="px-4 mt-2 mb-2">{sec.label} ({sec.count})</SectionTitle>
                   {sec.items.map((item) => (
                     <ApprovalCard
                       key={item.id}
@@ -330,16 +325,18 @@ export default function ApprovalsInbox() {
                 </View>
               ))}
               {navTiles.map((tile) => (
-                <Pressable key={tile.key} onPress={() => router.push(tile.route)}
-                  className="bg-un1t-surface border border-un1t-border rounded-2xl p-3.5 mb-2 flex-row items-center justify-between active:opacity-70">
-                  <View className="flex-row items-center">
-                    <Text className="text-sm font-semibold text-un1t-text">{tile.label}</Text>
-                    <View className="bg-tone-apricot rounded-full px-2 py-0.5 ml-2">
-                      <Text className="text-[13px] font-semibold text-tone-apricot-ink">{tile.count}</Text>
+                <ListRow
+                  key={tile.key}
+                  title={tile.label}
+                  right={(
+                    <View className="flex-row items-center gap-2">
+                      <Tag tone="apricot">{tile.count}</Tag>
+                      <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
                     </View>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
-                </Pressable>
+                  )}
+                  onPress={() => router.push(tile.route)}
+                  className="px-4"
+                />
               ))}
             </>
           )

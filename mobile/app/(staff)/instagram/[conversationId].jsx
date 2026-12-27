@@ -30,6 +30,7 @@ import MessageBubble from '../../../components/MessageBubble'
 import ThreadApprovalCard from '../../../components/ThreadApprovalCard'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import ThreadFollowupBar from '../../../components/ThreadFollowupBar'
+import Button from '../../../components/ui/Button'
 import { colors } from '../../../lib/colors'
 
 export default function InstagramConversation() {
@@ -158,9 +159,16 @@ export default function InstagramConversation() {
           headerLeft: () => <BackHeaderLeft label="Messages" fallbackHref="/(tabs)/whatsapp" />,
           headerRight: conv && !conv.resolved_at && (needsReply(conv) || needsMiaHelp(conv))
             ? () => (
-                <Pressable onPress={resolve} disabled={resolving} hitSlop={10}>
+                <Pressable
+                  onPress={resolve}
+                  disabled={resolving}
+                  accessibilityRole="button"
+                  accessibilityLabel="Mark handled"
+                  accessibilityState={{ disabled: resolving, busy: resolving }}
+                  className="w-[44px] h-[44px] items-center justify-center"
+                >
                   {resolving
-                    ? <ActivityIndicator size="small" />
+                    ? <ActivityIndicator size="small" color={colors.accent} />
                     : <Ionicons name="checkmark-circle-outline" size={26} color={colors.accent} />}
                 </Pressable>
               )
@@ -170,12 +178,12 @@ export default function InstagramConversation() {
 
       {loading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator />
+          <ActivityIndicator color={colors.accent} />
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-8">
           <Ionicons name="alert-circle-outline" size={32} color={colors.danger} />
-          <Text className="text-sm text-un1t-danger mt-2 text-center">{error}</Text>
+          <Text className="text-[15px] text-un1t-danger mt-2 text-center">{error}</Text>
         </View>
       ) : (
         <>
@@ -184,25 +192,25 @@ export default function InstagramConversation() {
               replies; staff can take over (or a manual send does it),
               and hand back re-arms her. */}
           {conv && (
-            <View className="bg-un1t-bg border-b border-un1t-border px-4 py-2 flex-row items-center">
+            <View className="min-h-[44px] bg-un1t-bg border-b border-un1t-border px-4 flex-row items-center">
               {conv.agent_active !== false ? (
                 <>
-                  <Ionicons name="sparkles" size={13} color={colors.subtle} />
-                  <Text className="text-[13px] text-un1t-subtle flex-1 ml-1.5">Agent active</Text>
-                  <Pressable onPress={() => toggleAgent(false)} disabled={togglingAgent} hitSlop={8}>
+                  <Ionicons name="sparkles" size={16} color={colors.subtle} />
+                  <Text className="text-[13px] text-un1t-subtle flex-1 ml-1.5 mr-3">Agent active</Text>
+                  <Pressable onPress={() => toggleAgent(false)} disabled={togglingAgent} accessibilityRole="button" accessibilityLabel="Take over" className="min-h-[44px] justify-center">
                     {togglingAgent
-                      ? <ActivityIndicator size="small" />
-                      : <Text className="text-[13px] text-tone-apricot-ink font-semibold">Take over</Text>}
+                      ? <ActivityIndicator size="small" color={colors.accent} />
+                      : <Text className="text-[15px] text-un1t-accent-hover font-semibold">Take over</Text>}
                   </Pressable>
                 </>
               ) : (
                 <>
-                  <Ionicons name="person-outline" size={13} color={colors.tone.apricot.ink} />
-                  <Text className="text-[13px] text-tone-apricot-ink flex-1 ml-1.5">You’re handling this</Text>
-                  <Pressable onPress={() => toggleAgent(true)} disabled={togglingAgent} hitSlop={8}>
+                  <Ionicons name="person-outline" size={16} color={colors.tone.apricot.ink} />
+                  <Text className="text-[13px] text-tone-apricot-ink flex-1 ml-1.5 mr-3">You’re handling this</Text>
+                  <Pressable onPress={() => toggleAgent(true)} disabled={togglingAgent} accessibilityRole="button" accessibilityLabel="Hand back to agent" className="min-h-[44px] justify-center">
                     {togglingAgent
-                      ? <ActivityIndicator size="small" />
-                      : <Text className="text-[13px] text-un1t-accent-hover font-semibold">Hand back to agent</Text>}
+                      ? <ActivityIndicator size="small" color={colors.accent} />
+                      : <Text className="text-[15px] text-un1t-accent-hover font-semibold">Hand back to agent</Text>}
                   </Pressable>
                 </>
               )}
@@ -219,20 +227,12 @@ export default function InstagramConversation() {
           />
 
           {needsMiaHelp(conv) && (
-            <View className="bg-tone-apricot border-b border-tone-apricot px-4 py-2.5 flex-row items-center">
-              <Ionicons name="hand-left-outline" size={16} color={colors.tone.apricot.ink} />
-              <Text className="text-[13px] text-tone-apricot-ink flex-1 ml-2">
+            <View className="bg-tone-apricot px-4 py-2 flex-row items-center">
+              <Ionicons name="hand-left-outline" size={18} color={colors.tone.apricot.ink} />
+              <Text className="text-[13px] text-tone-apricot-ink flex-1 mx-2">
                 Mia handed this to the team. Reply below, then mark it handled to put her back on duty.
               </Text>
-              <Pressable
-                onPress={resolve}
-                disabled={resolving}
-                className="bg-un1t-accent rounded-lg px-2.5 py-1.5 ml-2 active:opacity-80"
-              >
-                {resolving
-                  ? <ActivityIndicator size="small" color={colors.bg} />
-                  : <Text className="text-[13px] text-white font-semibold">Mark handled</Text>}
-              </Pressable>
+              <Button size="sm" label="Mark handled" loading={resolving} onPress={resolve} />
             </View>
           )}
 
@@ -267,13 +267,17 @@ export default function InstagramConversation() {
               multiline
               placeholder="Message…"
               placeholderTextColor={colors.subtle}
-              className="flex-1 bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-2.5 text-base text-un1t-text max-h-32"
+              accessibilityLabel="Message"
+              className="flex-1 min-h-[44px] bg-un1t-bg border border-un1t-border rounded-[22px] px-4 py-2.5 text-base text-un1t-text max-h-32"
               textAlignVertical="top"
             />
             <Pressable
               onPress={send}
               disabled={!text.trim() || sending}
-              className={`w-10 h-10 rounded-full ml-2 items-center justify-center ${
+              accessibilityRole="button"
+              accessibilityLabel="Send message"
+              accessibilityState={{ disabled: !text.trim() || sending, busy: sending }}
+              className={`w-[44px] h-[44px] rounded-full ml-2 items-center justify-center ${
                 text.trim() && !sending ? 'bg-un1t-accent' : 'bg-un1t-control'
               }`}
             >

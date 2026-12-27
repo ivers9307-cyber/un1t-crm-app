@@ -11,14 +11,25 @@ import { Ionicons } from '@expo/vector-icons'
 import { mediaLabel } from '../lib/inbox'
 import { isServableMedia, isServableInstagramMedia } from 'shared/whatsapp-media'
 import WAMediaThumb from './WAMediaThumb'
+import { bubbleLook } from '../lib/ui-styles'
 import { colors } from '../lib/colors'
 
 // C6 — same three emoji the web inbox offers.
 const REACTION_EMOJI = ['👍', '❤️', '🔥']
+const REACTION_NAMES = { '👍': 'thumbs up', '❤️': 'heart', '🔥': 'fire' }
+
+const MARKS = {
+  read: { icon: 'checkmark-done', label: 'Read' },
+  delivered: { icon: 'checkmark-done', label: 'Delivered' },
+  sent: { icon: 'checkmark', label: 'Sent' },
+  failed: { icon: 'alert-circle', label: 'Failed' },
+  sending: { icon: 'time-outline', label: 'Sending' },
+}
 
 export default function MessageBubble({ msg, myRating, onRate, onReact, reactingId, channel }) {
   const out = msg.direction === 'outbound'
   const isAgent = msg.source === 'agent'
+  const look = bubbleLook({ direction: msg.direction, byMia: isAgent })
   // IG-MEDIA.3 — both channels re-host through their own media route and render
   // inline. The servable test differs per channel and is NOT interchangeable:
   // WhatsApp fetches from Meta by media id, Instagram by a CDN url, so the
@@ -40,6 +51,12 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
   // is — the webhook stamps read_at for it, but honour the status too so
   // the ticks read correctly even before/without that stamp.
   const isRead = Boolean(msg.read_at) || msg.status === 'read' || msg.status === 'played'
+  const mark = isRead ? 'read'
+    : msg.delivered_at ? 'delivered'
+    : msg.status === 'sent' ? 'sent'
+    : msg.status === 'failed' ? 'failed'
+    : msg.status === 'delivered' ? 'delivered'
+    : 'sending'
   // C6 — react to a customer message (WhatsApp only; needs the Meta id).
   const canReact = channel === 'whatsapp' && !out && !!msg.wa_message_id && !!onReact
   const time = msg.created_at
@@ -47,22 +64,16 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
     : ''
   return (
     <>
-      <View className={`flex-row mb-1.5 ${out ? 'justify-end' : 'justify-start'}`}>
-        <View
-          className={`max-w-[80%] px-3.5 py-2 rounded-2xl ${
-            out ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'
-          }`}
-        >
+      <View className={`flex-row mb-2 ${out ? 'justify-end' : 'justify-start'}`}>
+        <View className={`max-w-[82%] px-3.5 py-2.5 rounded-2xl ${look.box}`}>
           {isAgent && (
             <View className="flex-row items-center mb-1">
-              <Ionicons name="sparkles" size={10} color={out ? colors.bg : colors.subtle} />
-              <Text className={`text-[13px] ml-1 font-semibold ${out ? 'text-white' : 'text-un1t-muted'}`}>
-                Mia
-              </Text>
+              <Ionicons name="sparkles" size={13} color={look.icon} />
+              <Text className={`text-[13px] ml-1 font-semibold ${look.quiet}`}>Mia</Text>
             </View>
           )}
           {msg.template_name && (
-            <Text className={`text-[13px] mb-1 ${out ? 'text-white' : 'text-un1t-muted'}`}>
+            <Text className={`text-[13px] mb-1 ${look.quiet}`}>
               Template · {msg.template_name}
             </Text>
           )}
@@ -73,54 +84,44 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
           )}
           {media && (
             <View className={`flex-row items-center ${bodyText ? 'mb-0.5' : ''}`}>
-              <Ionicons name={media.icon} size={14} color={out ? colors.bg : colors.subtle} />
-              <Text className={`text-sm italic ml-1.5 ${out ? 'text-white' : 'text-un1t-subtle'}`}>
-                {media.label}
-              </Text>
+              <Ionicons name={media.icon} size={16} color={look.icon} />
+              <Text className={`shrink text-[15px] ml-1.5 ${look.quiet}`}>{media.label}</Text>
             </View>
           )}
           {bodyText ? (
-            <Text className={`text-base ${out ? 'text-white' : 'text-un1t-text'}`}>
-              {bodyText}
-            </Text>
+            <Text className={`text-base ${look.text}`}>{bodyText}</Text>
           ) : (!media && !showMedia) ? (
-            <Text className={`text-base ${out ? 'text-white' : 'text-un1t-text'}`}>—</Text>
+            <Text className={`text-base ${look.text}`}>—</Text>
           ) : null}
           <View className="flex-row items-center justify-end mt-1">
             {/* C6 — react to a customer message (👍 ❤️ 🔥); the route logs
                 a thread row that shows on the next refresh, like web. */}
             {canReact && (
-              <View className="flex-row items-center flex-1">
+              <View className="flex-row items-center mr-auto -ml-3">
                 {REACTION_EMOJI.map(emoji => (
                   <Pressable
                     key={emoji}
                     onPress={() => onReact(msg, emoji)}
                     disabled={reactingId === msg.id}
-                    hitSlop={6}
-                    className="mr-3"
+                    accessibilityRole="button"
+                    accessibilityLabel={`React with ${REACTION_NAMES[emoji]}`}
+                    hitSlop={{ top: 6, bottom: 6 }}
+                    className="h-8 w-[44px] items-center justify-center"
                   >
-                    <Text className={`text-[13px] ${reactingId === msg.id ? 'opacity-20' : 'opacity-40'}`}>
+                    <Text className={`text-[15px] ${reactingId === msg.id ? 'opacity-20' : 'opacity-60'}`} allowFontScaling={false}>
                       {emoji}
                     </Text>
                   </Pressable>
                 ))}
               </View>
             )}
-            <Text className={`text-[13px] ${out ? 'text-white' : 'text-un1t-subtle'}`}>
-              {time}
-            </Text>
+            <Text className={`text-[13px] ${look.quiet}`}>{time}</Text>
             {out && (
               <Ionicons
-                name={
-                  isRead ? 'checkmark-done'
-                  : msg.delivered_at ? 'checkmark-done'
-                  : msg.status === 'sent' ? 'checkmark'
-                  : msg.status === 'failed' ? 'alert-circle'
-                  : msg.status === 'delivered' ? 'checkmark-done'
-                  : 'time-outline'
-                }
-                size={12}
-                color={isRead ? colors.bg : colors.menuText}
+                name={MARKS[mark].icon}
+                accessibilityLabel={MARKS[mark].label}
+                size={15}
+                color={mark === 'read' ? look.tickRead : mark === 'failed' ? look.tickFailed : look.tick}
                 style={{ marginLeft: 4 }}
               />
             )}
@@ -130,18 +131,32 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
       {/* Thumbs on agent replies — ratings land on the agent analytics
           quality list, same loop as the web inbox. */}
       {isAgent && onRate && (
-        <View className="flex-row justify-end items-center mb-2 mr-1 -mt-0.5">
-          <Pressable onPress={() => onRate(msg, 'up')} hitSlop={8} className="mr-4">
+        <View className="flex-row justify-end items-center mb-2 -mt-1">
+          <Pressable
+            onPress={() => onRate(msg, 'up')}
+            accessibilityRole="button"
+            accessibilityLabel="Good reply"
+            accessibilityState={{ selected: myRating === 'up' }}
+            hitSlop={{ top: 6, bottom: 6 }}
+            className="h-8 w-[44px] items-center justify-center"
+          >
             <Ionicons
               name={myRating === 'up' ? 'thumbs-up' : 'thumbs-up-outline'}
-              size={14}
+              size={17}
               color={myRating === 'up' ? colors.accent : colors.subtle}
             />
           </Pressable>
-          <Pressable onPress={() => onRate(msg, 'down')} hitSlop={8}>
+          <Pressable
+            onPress={() => onRate(msg, 'down')}
+            accessibilityRole="button"
+            accessibilityLabel="Bad reply"
+            accessibilityState={{ selected: myRating === 'down' }}
+            hitSlop={{ top: 6, bottom: 6 }}
+            className="h-8 w-[44px] items-center justify-center"
+          >
             <Ionicons
               name={myRating === 'down' ? 'thumbs-down' : 'thumbs-down-outline'}
-              size={14}
+              size={17}
               color={myRating === 'down' ? colors.danger : colors.subtle}
             />
           </Pressable>
