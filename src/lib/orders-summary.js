@@ -9,6 +9,20 @@ export const SUMMARY_MAX_ROWS = 20_000
 export const RECENT_REFUNDS = 25
 
 /**
+ * How much of one order has gone back: the refunded amount it carries, or all
+ * of it when the order is marked refunded and carries none; never more than
+ * the order took. The one rule for "refunded" on an order: the totals below
+ * and the pipeline board's offer revenue (pipeline-board-report.js) both read
+ * it, so the two can never disagree.
+ * @param {{ amount_cents?: number|null, refunded_amount_cents?: number|null, status?: string|null }|null|undefined} order
+ * @returns {number} cents
+ */
+export function orderRefundedCents(order) {
+  const amount = Number(order?.amount_cents) || 0
+  return Math.min(amount, Number(order?.refunded_amount_cents) || (order?.status === 'refunded' ? amount : 0))
+}
+
+/**
  * Totals per studio and kind. Only completed and refunded orders count as
  * money taken; `refunded_cents` is what has gone back, `net_cents` what is
  * kept. Currencies are kept apart, never added together.
@@ -26,7 +40,7 @@ export function summariseOrders(rows) {
       groups.set(key, g)
     }
     const amount = Number(r.amount_cents) || 0
-    const refunded = Math.min(amount, Number(r.refunded_amount_cents) || (r.status === 'refunded' ? amount : 0))
+    const refunded = orderRefundedCents(r)
     g.orders += 1
     g.gross_cents += amount
     g.refunded_cents += refunded

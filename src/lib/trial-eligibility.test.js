@@ -192,9 +192,73 @@ describe('stillorganTrialHistory', () => {
   it('sibling-studio history does not count (every read filters on the Stillorgan location id)', async () => {
     const { db, calls } = makeDb()
     await stillorganTrialHistory(db, { locationId: LOC, contact: CONTACT })
-    expect(calls.map((c) => c.table).sort()).toEqual(['glofox_push_events', 'glofox_trial_claims', 'trial_purchases', 'trial_purchases'])
+    // TRIALHAND.1 — a third trial_purchases read: the refunded purchases.
+    expect(calls.map((c) => c.table).sort()).toEqual(['glofox_push_events', 'glofox_trial_claims', 'trial_purchases', 'trial_purchases', 'trial_purchases'])
     for (const c of calls) expect(c.ops, c.table).toContainEqual(['eq', 'location_id', LOC])
-    for (const c of calls) expect(c.ops, c.table).toContainEqual(['limit', 1])
+    // Every existence read stops at one row; the refunded read is a short, bounded scan.
+    const isRefundedRead = (c) => c.ops.some((o) => o[0] === 'eq' && o[1] === 'status' && o[2] === 'refunded')
+    for (const c of calls.filter((x) => !isRefundedRead(x))) expect(c.ops, c.table).toContainEqual(['limit', 1])
+    expect(calls.filter(isRefundedRead)).toHaveLength(1)
+    expect(calls.find(isRefundedRead).ops).toContainEqual(['limit', 20])
+  })
+
+  // TRIALHAND.1 — a paid trial that Glofox refused as "once per person" and a
+  // person then refunded: the row is closed, but what Glofox said stands. The
+  // door stays shut, so the next attempt is stopped BEFORE money is taken.
+  describe('a refunded purchase (TRIALHAND.1)', () => {
+    // Only the refunded read (status = refunded) finds rows.
+    function dbWithRefunded(rows, { fail = false } = {}) {
+      const calls = []
+      const db = {
+        from: (table) => {
+          const log = { table, ops: [] }
+          calls.push(log)
+          const chain = {}
+          for (const op of ['select', 'eq', 'is', 'in', 'limit']) chain[op] = (...a) => { log.ops.push([op, ...a]); return chain }
+          chain.then = (resolve, reject) => {
+            const refundedRead = table === 'trial_purchases' && log.ops.some((o) => o[0] === 'eq' && o[1] === 'status' && o[2] === 'refunded')
+            const result = !refundedRead ? { data: [], error: null } : fail ? { data: null, error: { message: 'boom' } } : { data: rows, error: null }
+            return Promise.resolve(result).then(resolve, reject)
+          }
+          return chain
+        },
+      }
+      return { db, calls }
+    }
+    const ONCE = { id: 'tp-r1', last_error: 'grant_refused: THIS_MEMBERSHIP_CAN_ONLY_BE_PURCHASES_ONCE', grant: { stage: 'purchasing', ok: false, error: 'THIS_MEMBERSHIP_CAN_ONLY_BE_PURCHASES_ONCE', refund: { by: 'u1', at: '2026-12-27T10:00:00Z' } } }
+
+    it('refused by Glofox as once per person, then refunded: still a past trial (glofox_bought_once), read for this contact at this studio', async () => {
+      const { db, calls } = dbWithRefunded([ONCE])
+      const r = await stillorganTrialHistory(db, { locationId: LOC, contact: CONTACT })
+      expect(r).toEqual({ ok: true, hadTrial: true, reasons: ['glofox_bought_once'] })
+      const read = calls.find((c) => c.table === 'trial_purchases' && c.ops.some((o) => o[1] === 'status' && o[2] === 'refunded'))
+      expect(read.ops).toContainEqual(['select', 'id, last_error, "grant"'])
+      expect(read.ops).toContainEqual(['eq', 'location_id', LOC])
+      expect(read.ops).toContainEqual(['eq', 'contact_id', 'c1'])
+      expect(read.ops).toContainEqual(['limit', 20])
+    })
+
+    it('it is found among other refunded purchases, whatever order they come in', async () => {
+      const other = { id: 'tp-r0', last_error: 'grant_unverified', grant: { stage: 'purchasing', ok: null } }
+      for (const rows of [[other, ONCE], [ONCE, other]]) {
+        const { db } = dbWithRefunded(rows)
+        expect((await stillorganTrialHistory(db, { locationId: LOC, contact: CONTACT })).reasons).toEqual(['glofox_bought_once'])
+      }
+    })
+
+    it.each([
+      ['another Glofox refusal', { id: 'x', last_error: 'grant_refused: NO_CREDITS', grant: { ok: false, error: 'NO_CREDITS' } }],
+      ['no clear answer from Glofox', { id: 'x', last_error: 'grant_unverified', grant: { ok: null } }],
+      ['no reason on the row', { id: 'x', last_error: null, grant: null }],
+    ])('a refund after %s does not shut the door: they may buy again', async (_label, row) => {
+      const { db } = dbWithRefunded([row])
+      expect(await stillorganTrialHistory(db, { locationId: LOC, contact: CONTACT })).toEqual({ ok: true, hadTrial: false, reasons: [] })
+    })
+
+    it('a refunded read that fails is ok:false, never a verdict', async () => {
+      const { db } = dbWithRefunded([ONCE], { fail: true })
+      expect(await stillorganTrialHistory(db, { locationId: LOC, contact: CONTACT })).toEqual({ ok: false, reason: 'trial_purchases_unreadable' })
+    })
   })
 
   it('a contact with no Glofox member id skips the claim read', async () => {

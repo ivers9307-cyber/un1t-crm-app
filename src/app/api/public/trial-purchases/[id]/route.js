@@ -34,7 +34,10 @@ export const runtime = 'nodejs'
 // which holds their IP address and user agent until the Purchase is sent).
 // CLASSFIRST.1 — class_name / class_starts_at / location_id: the class the
 // buyer picked, labelled below on the studio's clock for the done screen.
-const COLS = 'id, status, payment_status, payment_provider, payment_provider_ref, payment_checkout_token, payment_checkout_url, amount_cents, currency, product_name, duration_days, connected_account_id, location_id, class_name, class_starts_at, created_at, un1t_user_id, un1t_product_id'
+// TRIALHAND.1 — `grant` is read for one thing, whether a person marked the
+// trial granted by hand (grant.manual), and is never returned: only the
+// automatic grant books the picked class, so a hand grant names none.
+const COLS = 'id, status, payment_status, payment_provider, payment_provider_ref, payment_checkout_token, payment_checkout_url, amount_cents, currency, product_name, duration_days, connected_account_id, location_id, class_name, class_starts_at, created_at, un1t_user_id, un1t_product_id, "grant"'
 
 // The public class shape's labels (public-classes.js shapeAt), so the done
 // screen's class line reads exactly as the tile did. Display only: an
@@ -43,6 +46,8 @@ const DAY_LABEL_OPTS = Object.freeze({ weekday: 'short', day: 'numeric', month: 
 const TIME_OPTS = Object.freeze({ hour: '2-digit', minute: '2-digit', hour12: false })
 async function chosenClassOf(db, row) {
   if (!row?.class_name || !row?.class_starts_at) return null
+  // A grant by hand queued no booking: the page must not promise the class.
+  if (row.grant && typeof row.grant === 'object' && row.grant.manual === true) return null
   const d = new Date(row.class_starts_at)
   if (isNaN(d.getTime())) return null
   const zone = await getLocationZone(db, row.location_id).catch(() => DEFAULT_TZ)

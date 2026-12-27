@@ -19,7 +19,7 @@ import { createServerClient } from '@/lib/supabase'
 import { offerIsOpen, offerIsUpcoming, formatEuro, formatSaleDeadline } from '@/lib/sale-offers'
 import { readOfferStock, offerStockLine } from '@/lib/offer-stock'
 import { resolveOfferStudio, studioForKey, offersPageCopy } from '@/lib/offer-studios'
-import { heroFor, CATEGORY_ORDER, storefrontOffers, storefrontCountdown, isCyberMondayOnly, termForSlug, flagForSlug, offerFinePrint, offerTermLine, splitMonthStrip, proofLineFor, snowFalling } from '@/lib/offers-storefront'
+import { heroFor, CATEGORY_ORDER, storefrontOffers, storefrontCountdown, isCyberMondayOnly, termForSlug, flagForSlug, offerFinePrint, offerTermLine, splitMonthStrip, proofLineFor, snowFalling, sectionTag } from '@/lib/offers-storefront'
 import { legacyOfferRedirect } from '@/lib/offers-legacy-redirect'
 import { displayZoneFor } from '@/lib/display-zone'
 import SaleCountdown from '@/components/offers/SaleCountdown'
@@ -30,9 +30,9 @@ export const dynamic = 'force-dynamic'
 
 // `anchor` is the section id an audience link jumps to (AUDIENCE_TARGETS).
 const CATEGORY_META = {
-  gift_card:  { title: 'Gift Cards',  tag: 'Give the gift of training', anchor: 'gifts' },
-  membership: { title: 'Memberships', tag: 'Bonus time on the house', anchor: 'memberships' },
-  class_pack: { title: 'Class Packs', tag: 'Stock up · train on your schedule', anchor: 'packs' },
+  gift_card:  { title: 'Gift Cards', anchor: 'gifts' },
+  membership: { title: 'Memberships', anchor: 'memberships' },
+  class_pack: { title: 'Class Packs', anchor: 'packs' },
 }
 // Display order + hero copy: src/lib/offers-storefront.js (OFFERS.8).
 
@@ -315,7 +315,7 @@ export default async function OfferStudioPage(props) {
           const { grid, strip } = splitMonthStrip(s.items)
           return (
             <div key={s.key}>
-              <SectionHead id={s.meta.anchor} idx={String(i + 1).padStart(2, '0')} title={s.meta.title} tag={s.meta.tag} />
+              <SectionHead id={s.meta.anchor} idx={String(i + 1).padStart(2, '0')} title={s.meta.title} tag={sectionTag(s.key, offers)} />
               {grid.length > 0 && (
                 <div className="ofr-grid" style={{ '--ofr-cols': Math.min(3, grid.length) }}>
                   {grid.map((o) => (

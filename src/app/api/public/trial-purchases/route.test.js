@@ -695,7 +695,8 @@ describe('POST /api/public/trial-purchases', () => {
     expect(mocks.alert).toHaveBeenCalledTimes(1)
     expect(mocks.alert).toHaveBeenCalledWith(expect.anything(),
       expect.objectContaining({ id: 'tp1', status: 'help_requested', last_error: 'un1t_checkout_refused: purchase_limit_reached' }),
-      'un1t_checkout_refused', 'purchase_limit_reached')
+      // PUSHTEXT.1 — the card was filed, so the push is the Approvals sweep's
+      'un1t_checkout_refused', 'purchase_limit_reached', { cardMissing: false })
     expect(mocks.capi).toHaveBeenCalledTimes(1)
     expect(mocks.capi).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ eventName: 'Lead', eventId: 'lead-abcdefgh', locationId: 'loc2', externalId: 'c1' }))
     expect(mocks.capi).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ eventName: 'InitiateCheckout' }))

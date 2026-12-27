@@ -9,7 +9,7 @@
 // edge cases so future-me notices breakage before staging does.
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { BRANDS, UN1T_GROUP_ORG_ID, normalizeHost, resolveBrand, isFrameworkAsset, getLegacyBrandRows, getCrmHostnames, CANONICAL_CRM_HOSTNAME, LEGACY_CRM_HOSTNAME, CRM_DEFAULT_HOSTNAME } from './brands.js'
+import { BRANDS, UN1T_GROUP_ORG_ID, normalizeHost, resolveBrand, isFrameworkAsset, getLegacyBrandRows, getCrmHostnames, marketingOriginForOrg, CANONICAL_CRM_HOSTNAME, LEGACY_CRM_HOSTNAME, CRM_DEFAULT_HOSTNAME } from './brands.js'
 import { CANONICAL_CRM_ORIGIN, LEGACY_CRM_HOST } from './legacy-host-redirect.js'
 
 afterEach(() => {
@@ -319,5 +319,16 @@ describe('giversautos-web brand', () => {
 
   it('allows ONLY the landing page + its enquiry API', () => {
     expect(brand.allowedPaths).toEqual(['/givers', '/api/public/givers-enquiry'])
+  })
+})
+
+describe('marketingOriginForOrg (OFFERHOST.1)', () => {
+  it("is the www address of the organisation's marketing site", () => {
+    expect(marketingOriginForOrg(UN1T_GROUP_ORG_ID)).toBe('https://www.un1tdublin.com')
+  })
+  it('is null for any other organisation, or none', () => {
+    expect(marketingOriginForOrg('00000000-0000-4000-8000-0000000000a1')).toBe(null)
+    expect(marketingOriginForOrg(null)).toBe(null)
+    expect(marketingOriginForOrg(undefined)).toBe(null)
   })
 })

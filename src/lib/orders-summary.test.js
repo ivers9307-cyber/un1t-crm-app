@@ -1,8 +1,27 @@
 // ORDERSVIEW.1 — totals by kind and studio, and the read behind them.
 // On the shared fake database, checked against the schema snapshot.
 import { describe, it, expect } from 'vitest'
-import { summariseOrders, loadOrdersSummary, SUMMARY_PAGE } from './orders-summary.js'
+import { summariseOrders, loadOrdersSummary, orderRefundedCents, SUMMARY_PAGE } from './orders-summary.js'
 import { createFakeDb } from '../../tests/helpers/fake-db.js'
+
+// One rule for how much of an order has gone back, shared by the Orders summary
+// and the pipeline board's offer revenue (TRIALHAND.1).
+describe('orderRefundedCents', () => {
+  const o = (extra) => ({ amount_cents: 3900, refunded_amount_cents: null, status: 'completed', ...extra })
+  it('is the refunded amount the order carries', () => {
+    expect(orderRefundedCents(o({ refunded_amount_cents: 1000 }))).toBe(1000)
+    expect(orderRefundedCents(o({}))).toBe(0)
+    expect(orderRefundedCents(o({ refunded_amount_cents: 0 }))).toBe(0)
+  })
+  it('is all of it when the order is marked refunded and carries no amount', () => {
+    expect(orderRefundedCents(o({ status: 'refunded' }))).toBe(3900)
+  })
+  it('is never more than the order took, and nothing for a missing order', () => {
+    expect(orderRefundedCents(o({ refunded_amount_cents: 9999 }))).toBe(3900)
+    expect(orderRefundedCents(null)).toBe(0)
+    expect(orderRefundedCents(undefined)).toBe(0)
+  })
+})
 
 describe('summariseOrders', () => {
   const row = (o) => ({ location_id: 'L1', source_type: 'donation', status: 'completed', amount_cents: 1000, refunded_amount_cents: 0, currency: 'EUR', ...o })

@@ -2,7 +2,9 @@
 // button on the /trial page. A Stillorgan buyer with a trial history, or a
 // Hatch buyer with an active membership, is refused before paying and offered
 // this instead. It files ONE trial_purchases row with status `help_requested`
-// (a "Needs a call" card on the Approvals page) and alerts staff. No money is
+// (a "Needs a call" card on the Approvals page) and alerts staff: the email
+// at once, the push from the Approvals sweep (PUSHTEXT.1: fixed words, inside
+// staff push hours, never a word this form was given). No money is
 // taken. A second press while a help row is open reuses it: no second card,
 // no second alert. Two presses that interleave (both read "no open row") are
 // settled by uniq_trial_purchases_open_help (mig 764): the second insert fails

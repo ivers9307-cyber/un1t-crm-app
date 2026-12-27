@@ -177,3 +177,112 @@ describe('POST /api/trial-purchases/[id]/review (PAIDTRIAL.2)', () => {
     expect((await r.json()).data.emailed).toBe(false)
   })
 })
+
+// TRIALHAND.1 — the "refunded" close. A person refunded the payment (from the
+// order on the Orders page, or at the bank): the row leaves the queue as
+// 'refunded', keeps why it stopped, and the CRM moves no money and sends
+// nothing. And every hand close drops the buyer's IP address and user agent.
+describe('POST /api/trial-purchases/[id]/review — refunded (TRIALHAND.1)', () => {
+  const ONCE = {
+    last_error: 'grant_refused: THIS_MEMBERSHIP_CAN_ONLY_BE_PURCHASES_ONCE',
+    grant: { stage: 'purchasing', ok: false, error: 'THIS_MEMBERSHIP_CAN_ONLY_BE_PURCHASES_ONCE' },
+    attribution: { fbc: 'fb.1.x', utm_source: 'meta', client_ip: '203.0.113.9', client_user_agent: 'Mozilla/5.0' },
+  }
+
+  it('closes a paid row as refunded: why it stopped is kept, who and when are recorded, nothing is sent or re-queued', async () => {
+    mocks.row = { ...mocks.row, ...ONCE }
+    const r = await POST(req({ action: 'refunded' }), props)
+    expect(r.status).toBe(200)
+    expect(await r.json()).toEqual({ success: true, data: { status: 'refunded' } })
+    expect(mocks.updates).toHaveLength(1)
+    const w = mocks.updates[0]
+    expect(w.status).toBe('refunded')
+    // The reason stays on the row: the door check reads it for the next attempt.
+    expect(w).not.toHaveProperty('last_error')
+    expect(w).not.toHaveProperty('granted_at')
+    expect(w.grant).toEqual({ ...ONCE.grant, refund: { by: 'u1', at: expect.any(String) } })
+    expect(Number.isNaN(Date.parse(w.grant.refund.at))).toBe(false)
+    expect(mocks.email).not.toHaveBeenCalled()
+    expect(mocks.publish).not.toHaveBeenCalled()
+  })
+
+  it('the buyer\'s IP address and user agent leave the row in that same write, and nothing else of the attribution does', async () => {
+    mocks.row = { ...mocks.row, ...ONCE }
+    await POST(req({ action: 'refunded' }), props)
+    expect(mocks.updates[0].attribution).toEqual({ fbc: 'fb.1.x', utm_source: 'meta' })
+    // A row that holds none writes no attribution at all.
+    mocks.updates.length = 0
+    mocks.row = { ...mocks.row, attribution: { fbc: 'fb.1.x' } }
+    await POST(req({ action: 'refunded' }), props)
+    expect(mocks.updates[0]).not.toHaveProperty('attribution')
+  })
+
+  it('a failed (Hatch Street) paid row can be closed as refunded too', async () => {
+    mocks.row.status = 'failed'
+    const r = await POST(req({ action: 'refunded' }), props)
+    expect(r.status).toBe(200)
+    expect(mocks.updates[0].status).toBe('refunded')
+  })
+
+  it('already refunded is a no-op 200; a retry or a grant on a refunded row is refused in plain words, with no write', async () => {
+    mocks.row.status = 'refunded'
+    const again = await POST(req({ action: 'refunded' }), props)
+    expect(again.status).toBe(200)
+    expect(await again.json()).toEqual({ success: true, data: { already: true, status: 'refunded' } })
+    for (const action of ['retry', 'resolve']) {
+      const r = await POST(req({ action }), props)
+      expect(r.status).toBe(409)
+      expect(await r.json()).toMatchObject({ success: false, error: 'already_refunded' })
+    }
+    expect(mocks.updates).toHaveLength(0)
+    expect(mocks.publish).not.toHaveBeenCalled()
+    expect(mocks.email).not.toHaveBeenCalled()
+  })
+
+  it('a granted purchase is never marked refunded here: 409, no write', async () => {
+    mocks.row.status = 'granted'
+    const r = await POST(req({ action: 'refunded' }), props)
+    expect(r.status).toBe(409)
+    expect(await r.json()).toMatchObject({ success: false, error: 'already_granted' })
+    expect(mocks.updates).toHaveLength(0)
+  })
+
+  it('409 when nobody paid, when the processor holds it, or when the row moved on first', async () => {
+    mocks.row.payment_status = 'pending'
+    expect(await (await POST(req({ action: 'refunded' }), props)).json()).toMatchObject({ success: false, error: 'not_paid' })
+    mocks.row = { ...mocks.row, status: 'help_requested', payment_status: null }
+    expect((await POST(req({ action: 'refunded' }), props)).status).toBe(409)
+    mocks.row = { ...mocks.row, status: 'queued', payment_status: 'paid' }
+    expect(await (await POST(req({ action: 'refunded' }), props)).json()).toMatchObject({ success: false, error: 'in_progress' })
+    expect(mocks.updates).toHaveLength(0)
+    mocks.row.status = 'needs_review'
+    mocks.updateResult = { data: [], error: null }
+    const raced = await POST(req({ action: 'refunded' }), props)
+    expect(raced.status).toBe(409)
+    expect(await raced.json()).toMatchObject({ success: false, error: 'in_progress' })
+  })
+
+  it('a write that fails answers 500, and notify:false is refused with refunded', async () => {
+    mocks.updateResult = { data: null, error: { message: 'boom' } }
+    expect((await POST(req({ action: 'refunded' }), props)).status).toBe(500)
+    expect((await POST(req({ action: 'refunded', notify: false }), props)).status).toBe(400)
+  })
+
+  it('marking it granted by hand drops the buyer\'s IP address and user agent in its write too', async () => {
+    mocks.row = { ...mocks.row, ...ONCE }
+    const r = await POST(req({ action: 'resolve' }), props)
+    expect(r.status).toBe(200)
+    expect(mocks.updates[0]).toMatchObject({ status: 'granted', attribution: { fbc: 'fb.1.x', utm_source: 'meta' } })
+    expect(mocks.updates[0].attribution).not.toHaveProperty('client_ip')
+    expect(mocks.updates[0].attribution).not.toHaveProperty('client_user_agent')
+    // The confirmation email is still sent from the row as it was read.
+    expect(mocks.email).toHaveBeenCalledTimes(1)
+  })
+
+  it('a retry keeps the browser details: the automatic grant still needs them for the Purchase', async () => {
+    mocks.row = { ...mocks.row, ...ONCE }
+    await POST(req({ action: 'retry' }), props)
+    expect(mocks.updates[0]).not.toHaveProperty('attribution')
+  })
+})
+

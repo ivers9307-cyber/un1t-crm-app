@@ -29,12 +29,17 @@ import { glofoxCredentialsForLocation, missingGlofoxCredentialsForLocation, purc
 import { findOrCreateGlofoxMember } from '@/lib/glofox-push'
 import { sendTrialPurchaseConversion, clientDataRemoval } from '@/lib/trial-purchase-conversion'
 import { sendOpsAlert } from '@/lib/ops-alerts'
+import { sendPushToRolesAtLocation } from '@/lib/push'
+import { ADMIN_ROLES } from '@/lib/schemas'
+import { chosenClassLabel } from '@/lib/trial-class-choice'
 import { sendTrialPurchaseEmail } from '@/lib/trial-purchase-emails'
 import { logError, logWarn } from '@/lib/log'
 import { escapeHtml } from '@/lib/html-escape'
 import { placeContactNow } from '@/lib/pipeline-place-now'
 import { queueFundedClassBooking, fundedBookingFromRow, FUNDED_BY } from '@/lib/class-first-booking'
 import { NOTE_AUTHOR } from '@/lib/note-author'
+import { reviewAdvice } from '@/lib/trial-purchase-review'
+import { typedFirstNameForPush } from '@/lib/push-typed-name'
 
 /** PAIDTRIAL.4 — the body of every paid-trial plan purchase (see the call). */
 export const TRIAL_PURCHASE_BODY = Object.freeze({ payment_method: 'complimentary' })
@@ -63,17 +68,89 @@ async function stamp(db, id, fields, { expectStatus = 'processing' } = {}) {
   return (data || []).length > 0
 }
 
+/** PUSHTEXT.1 — the push for a help request that has no card (see alertTrialPurchaseStaff). */
+const UNFILED_HELP_PUSH = Object.freeze({
+  title: 'Trial help request',
+  body: 'Someone could not buy a trial on the website, and the request could not be saved to Approvals. Nobody was charged. Open their contact to follow up.',
+})
+
+// STUCKTRIAL.1 — the push that always goes for a PAID trial that stopped,
+// whatever the alert email does and whatever the hour. On 26 Dec 2026 a buyer
+// paid, Glofox refused the plan, and nobody was told: the one ops_alert_emails
+// address was blocked at Postmark, and having an address set is what switches
+// sendOpsAlert's own push off. Uncategorised, so only the push master switch
+// silences it. `sale_new` is the type installed phones already open on the
+// buyer's contact.
+// PUSHTEXT.1 — its words are the caller's, and the caller takes one word from
+// what the buyer typed (typedFirstNameForPush). An unpaid help request is never
+// pushed from here: see alertTrialPurchaseStaff.
+async function pushTrialPurchaseStaff(row, title, body) {
+  try {
+    const res = await sendPushToRolesAtLocation(row.location_id, ADMIN_ROLES, {
+      title, body, data: { type: 'sale_new', ...(row.contact_id ? { contact_id: row.contact_id } : {}) },
+    })
+    if (!(res?.sent > 0)) {
+      logError('trial-purchase', 'stuck-trial push reached no phone', { purchaseId: row.id, skipped: res?.skipped ?? 0, failed: res?.failed ?? 0 })
+    }
+  } catch (e) {
+    logError('trial-purchase', 'stuck-trial push failed', { purchaseId: row.id, err: e })
+  }
+}
+
 /**
- * Email/push the studio's ops contacts about a trial purchase row. Every value
+ * Tell the studio's ops contacts about a trial purchase row. Every value
  * interpolated into the HTML is escaped: the buyer details come from the
  * anonymous /trial page and `extra` carries Glofox's own words. A row whose
  * status is `help_requested` gets the help-request subject.
+ * TRIALHAND.1 — a paid row stopped by Glofox's "once per person" refusal also
+ * says what to do (reviewAdvice): a retry will be refused, so the ways out are
+ * a grant by hand or a refund.
+ * PUSHTEXT.1 — who is pushed, and with what words:
+ *   - a PAID row that stopped: the email AND a push, at once and at any hour.
+ *     The push names the buyer by one word of the first name they typed
+ *     (typedFirstNameForPush), or "A buyer"; never the rest of the name, never
+ *     the email address. Its title is fixed words and the studio's name;
+ *   - a `help_requested` row (nobody was charged; the public form takes any
+ *     text from anyone): the email only. Its push is the Approvals sweep's
+ *     (approvals/waiting-notice.js): fixed words, inside staff push hours, once
+ *     per request. Never push a help request's own words from here, and never
+ *     let sendOpsAlert push for one (its push's title is the email's subject);
+ *   - `cardMissing` (the caller could not file the row as `help_requested`):
+ *     the sweep rings from the row and has none to read, so UNFILED_HELP_PUSH
+ *     goes from here, at once. Fixed words, and no visitor can cause it: it
+ *     takes a database write that failed;
+ *   - the push goes before the studio's row is needed. When that row cannot be
+ *     read the push drops the studio's name and the class line, and only the
+ *     email (which needs the organisation's alerts list) is not sent.
+ * @param {{ cardMissing?: boolean }} [opts]
  */
-export async function alertTrialPurchaseStaff(db, row, reason, extra = '') {
+export async function alertTrialPurchaseStaff(db, row, reason, extra = '', { cardMissing = false } = {}) {
   try {
-    const { data: loc } = await db.from('locations').select('organization_id, name').eq('id', row.location_id).maybeSingle()
-    if (!loc?.organization_id) return
+    const { data: loc, error: locErr } = await db.from('locations').select('organization_id, name, timezone').eq('id', row.location_id).maybeSingle()
     const helpRequest = row.status === 'help_requested'
+    // The class name is the timetable's own (resolveChosenClass), never the
+    // buyer's words. Its time needs the studio's clock, so an unread studio
+    // names no class.
+    const chosenClass = loc ? chosenClassLabel(row, loc) : null
+    const classPush = chosenClass ? ` Class to book: ${chosenClass}.` : ''
+    // The push goes FIRST. It takes only a name and a class time from the
+    // studio's row, and a PAID buyer is never left untold because that one
+    // read failed (it used to return here, with no push and no log).
+    let pushBody
+    if (!helpRequest) {
+      const who = typedFirstNameForPush(row.first_name) || typedFirstNameForPush(row.customer_name) || 'A buyer'
+      pushBody = `${who} paid but has no plan yet. ${REVIEW_REASONS[reason] || reason}${classPush} Open Approvals, Paid trials, in the CRM on the web.`
+      await pushTrialPurchaseStaff(row, `Paid trial needs a hand${loc?.name ? ` (${loc.name})` : ''}`, pushBody)
+    } else if (cardMissing) {
+      await pushTrialPurchaseStaff(row, UNFILED_HELP_PUSH.title, UNFILED_HELP_PUSH.body)
+    }
+    if (!loc?.organization_id) {
+      // No organisation, so no alerts list to email.
+      logError('trial-purchase', 'studio unreadable; alert email not sent', {
+        purchaseId: row.id, locationId: row.location_id, pushed: !helpRequest || cardMissing, code: locErr?.code ?? null,
+      })
+      return
+    }
     const reasonHtml = `${escapeHtml(REVIEW_REASONS[reason] || reason)}${extra ? ` (${escapeHtml(extra)})` : ''}`
     const buyerHtml = `${escapeHtml(row.customer_name || '')} &lt;${escapeHtml(row.customer_email)}&gt; ${escapeHtml(row.customer_phone || '')}`
     // A un1t.online (Hatch) row has no Glofox ids: name its un1t.online product instead.
@@ -81,33 +158,42 @@ export async function alertTrialPurchaseStaff(db, row, reason, extra = '') {
     const productHtml = un1tRow
       ? `(${escapeHtml(row.product_name)}, un1t.online product ${escapeHtml(row.un1t_product_id)})`
       : `${escapeHtml(row.product_name)} (${escapeHtml(row.membership_id)} / ${escapeHtml(row.plan_code)})`
+    const advice = helpRequest ? null : reviewAdvice(`${reason}${extra ? `: ${extra}` : ''}`)
     // A un1t_* reason is un1t.online refusing the buyer at checkout, not the buyer asking.
     const helpOpening = typeof reason === 'string' && reason.startsWith('un1t_')
       ? 'A customer tried to buy the trial on the /trial page but un1t.online could not give them an account or a checkout; they were not charged.'
       : 'A customer asked for help on the /trial page and was not charged.'
+    const subject = helpRequest
+      ? `Trial help request: ${row.customer_name || row.customer_email} (${loc.name || 'studio'})`
+      : `Paid trial needs a hand: ${row.customer_name || row.customer_email} (${loc.name || 'studio'})`
+    const classHtml = chosenClass ? `<strong>Class to book by hand:</strong> ${escapeHtml(chosenClass)}<br/>` : ''
     await sendOpsAlert({
       organizationId: loc.organization_id,
       locationId: row.location_id,
-      subject: helpRequest
-        ? `Trial help request: ${row.customer_name || row.customer_email} (${loc.name || 'studio'})`
-        : `Paid trial needs a hand: ${row.customer_name || row.customer_email} (${loc.name || 'studio'})`,
+      subject,
       htmlBody: helpRequest
         ? `<p>${helpOpening}</p>` +
           `<p><strong>Reason:</strong> ${reasonHtml}</p>` +
           `<p><strong>Buyer:</strong> ${buyerHtml}<br/>` +
           `<strong>Product:</strong> ${productHtml}<br/>` +
+          classHtml +
           `<strong>Purchase id:</strong> ${escapeHtml(row.id)}</p>` +
           `<p>Open the Paid trials tab on the CRM's Approvals page, contact the customer, then mark the card handled.</p>`
         : `<p>A paid trial purchase was taken but the plan was not put on the account automatically.</p>` +
           `<p><strong>Reason:</strong> ${reasonHtml}</p>` +
+          (advice ? `<p><strong>What to do:</strong> ${escapeHtml(advice)}</p>` : '') +
           `<p><strong>Buyer:</strong> ${buyerHtml}<br/>` +
           `<strong>Product:</strong> ${productHtml}<br/>` +
+          classHtml +
           `<strong>Paid:</strong> ${(row.amount_cents / 100).toFixed(2)} ${escapeHtml(row.currency)}<br/>` +
           `<strong>Purchase id:</strong> ${escapeHtml(row.id)}</p>` +
-          `<p>Open the Paid trials tab on the CRM's Approvals page to retry the grant or mark it done once you have put the plan on the account in Glofox.</p>`,
-      pushBody: helpRequest
-        ? `${row.customer_name || row.customer_email} asked for help with a trial (${reason}).`
-        : `Paid trial for ${row.customer_name || row.customer_email} needs a manual grant (${reason}).`,
+          (advice
+            ? `<p>Open the Paid trials tab on the CRM's Approvals page to mark it granted or mark it refunded.</p>`
+            : `<p>Open the Paid trials tab on the CRM's Approvals page to retry the grant or mark it done once you have put the plan on the account in Glofox.</p>`),
+      pushBody,
+      // Never the email's own push: a paid row was pushed above, a help request
+      // is the sweep's, and this push's title would be the subject, typed name and all.
+      pushFallback: false,
     }, { db })
   } catch (e) {
     logWarn('trial-purchase', 'ops alert failed', { purchaseId: row.id, err: e })
@@ -132,7 +218,7 @@ async function toReview(db, row, reason, { extra = '', grant } = {}) {
   const fields = { status: 'needs_review', last_error: `${reason}${extra ? `: ${extra}` : ''}` }
   if (grant) fields.grant = grant
   try { await stamp(db, row.id, fields) } catch (e) { logWarn('trial-purchase', 'review stamp failed', { purchaseId: row.id, err: e }) }
-  logError('trial-purchase', 'plan not granted; staff alerted', { purchaseId: row.id, reason })
+  logError('trial-purchase', 'plan not granted; alerting staff', { purchaseId: row.id, reason })
   await alertTrialPurchaseStaff(db, row, reason, extra)
   return { outcome: 'needs_review', reason }
 }

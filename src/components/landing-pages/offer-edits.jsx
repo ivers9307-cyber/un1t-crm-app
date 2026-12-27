@@ -8,7 +8,7 @@ import { captureVideoPoster } from '@/lib/landing-media-upload'
 import { DEFAULT_TIMETABLE_UNAVAILABLE_MESSAGE, DEFAULT_CLASS_FUNNEL_CTA_LABEL } from '@/lib/public-landing'
 import { DEFAULT_MANUAL_CONFIRM_EMAIL } from '@/lib/manual-booking-confirm-copy'
 import { DEFAULT_FUNNEL_EMAIL_COPY } from '@/lib/un1t-online-funnel-copy'
-import { PAID_TRIAL_ACCOUNT_EMAIL_DEFAULT } from '@/lib/paid-trial'
+import { PAID_TRIAL_ACCOUNT_EMAIL_DEFAULT, PAID_TRIAL_REVIEW_BODY, PAID_TRIAL_REFUNDED_BODY } from '@/lib/paid-trial'
 import { CAMPAIGN_FUNNEL_COPY_DEFAULTS, CAMPAIGN_FUNNEL_EXPECT_CARDS_DEFAULT } from '@/lib/campaign-funnel'
 import { classFirstDefaultsFor } from '@/lib/class-first-copy'
 import { Field, FieldGroup, HINT, Input, Select, Textarea, TICK } from '@/components/landing-pages/fields'
@@ -215,6 +215,13 @@ export function PaidTrialEdit({ block, onUpdate, membershipSource, uploadMedia, 
           <Textarea value={block.pending_body || ''} onChange={(v) => onUpdate({ pending_body: v })} maxLength={400} rows={2} />
         </Field>
       )}
+      {/* TRIALHAND.1 — paid, but the plan could not be put on the account. */}
+      <Field label="Could not be added — message" hint="Shown when the payment is in but the trial could not be added to their account automatically. A person finishes it, and no class is booked until then.">
+        <Textarea value={block.review_body || ''} onChange={(v) => onUpdate({ review_body: v })} maxLength={400} rows={3} placeholder={PAID_TRIAL_REVIEW_BODY} />
+      </Field>
+      <Field label="Refunded — message" hint="Shown when the team refunded that purchase instead of adding the trial.">
+        <Textarea value={block.refunded_body || ''} onChange={(v) => onUpdate({ refunded_body: v })} maxLength={400} rows={2} placeholder={PAID_TRIAL_REFUNDED_BODY} />
+      </Field>
       <Field label="Already had a trial — message" hint="Shown when the buyer's email has had a trial at this studio.">
         <Textarea value={block.trial_used_text || ''} onChange={(v) => onUpdate({ trial_used_text: v })} maxLength={500} rows={3} />
       </Field>

@@ -103,7 +103,7 @@ import { readVisitOrigin, firstTouchAttribution } from '@/lib/visit-origin'
 import { newLeadEventId, pixelUserData, fireBrowserLead, fireBrowserInitiateCheckout, checkoutEventIdFor } from '@/lib/meta-pixel-lead'
 import { metaPixelIdsForPath, pageLocationIdFromDocument } from '@/lib/meta-pixel-paths'
 import { isValidMobileNumber } from '@/lib/phone-validate'
-import { formatTrialPrice, trialTicks, PAID_TRIAL_PENDING_BODY } from '@/lib/paid-trial'
+import { formatTrialPrice, trialTicks, PAID_TRIAL_PENDING_BODY, PAID_TRIAL_REVIEW_BODY, PAID_TRIAL_REFUNDED_BODY } from '@/lib/paid-trial'
 import ClassFunnelCheckout from './ClassFunnelCheckout'
 import TrialStudioPicker from './TrialStudioPicker'
 import TrialTermsTick from './TrialTermsTick'
@@ -223,7 +223,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
   const [doneClass, setDoneClass] = useState(null) // the class the status route reports (a resumed checkout)
   const [form, setForm] = useState({ first_name: '', last_name: '', email: '', phone: '', consent: true })
   const [payment, setPayment] = useState(null) // { purchaseId, checkout, amount_cents, currency, product_name }
-  const [done, setDone] = useState(null) // { state: 'paid'|'granted'|'pending' }
+  const [done, setDone] = useState(null) // { state: 'paid'|'granted'|'pending'|'review' }
   const [refusal, setRefusal] = useState(null) // { message, ctaLabel }
   const [helpMessage, setHelpMessage] = useState('')
   const [termsOverride, setTermsOverride] = useState(null)
@@ -650,9 +650,11 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
 
   // Confirming (a return from a checkout) and done: poll until the trial is
   // on the account so the screen can say so honestly. Stops on granted,
-  // failed, expired or help. A Hatch row stays pending until the cron
+  // refunded, failed, expired or help. A Hatch row stays pending until the cron
   // settles it off the mirror: after the budget the screen says it is being
   // confirmed, and the done screen keeps listening for the grant.
+  // TRIALHAND.1 — a paid row that stopped for a person (`review`) is said
+  // plainly and listened to like any other: staff may still get the plan on.
   useEffect(() => {
     if (step !== 'confirming' && step !== 'done') return
     const id = purchaseIdRef.current
@@ -677,6 +679,8 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
           clearDraft()
           setDone({ state: 'granted' }); setStep('done'); return
         }
+        // TRIALHAND.1 — closed by staff after a refund: say so and stop. Not a sale.
+        if (d.state === 'refunded') { setHelpMessage(block.refunded_body || PAID_TRIAL_REFUNDED_BODY); setStep('help_sent'); return }
         if (d.state === 'failed') { restart(failureText(d)); return }
         if (d.state === 'expired') { restart(EXPIRED_TEXT); return }
         // HATCHTRACK.1 — a Hatch row still awaiting payment, on a load that did
@@ -702,6 +706,14 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
         if (d.state === 'paid' && step === 'confirming') {
           firePurchaseOnce({ purchaseId: id, amountCents: d.amount_cents, currency: d.currency, contentName: d.product_name })
           setDone({ state: 'paid' }); setStep('done'); return
+        }
+        // TRIALHAND.1 — the money is in (the sale counts, as on the paid screen)
+        // but the plan could not be put on the account: the screen says a person
+        // will finish it. From the done screen the polling simply carries on.
+        if (d.state === 'review') {
+          firePurchaseOnce({ purchaseId: id, amountCents: d.amount_cents, currency: d.currency, contentName: d.product_name })
+          setDone((cur) => (cur?.state === 'review' ? cur : { state: 'review' }))
+          if (step === 'confirming') { setStep('done'); return }
         }
       } catch { /* keep polling */ }
       if (stopped) return
@@ -823,10 +835,13 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
       ? (block.done_body || 'Your trial is on your account. Check your email for how to book your first class.')
       : state === 'pending'
         ? (block.pending_body || PAID_TRIAL_PENDING_BODY)
-        : 'Thanks, your payment is in. We are setting the trial up on your account now; this usually takes under a minute. Your confirmation email has the details.'
+        : state === 'review'
+          ? (block.review_body || PAID_TRIAL_REVIEW_BODY)
+          : 'Thanks, your payment is in. We are setting the trial up on your account now; this usually takes under a minute. Your confirmation email has the details.'
     // CLASSFIRST.1 — the class they picked (this session's, or the one the
     // status route reports after a checkout return), once the trial is theirs.
-    const line = state === 'pending' ? '' : classLine(stepCopy.done_class_body, chosen || doneClass)
+    // TRIALHAND.1 — never while a person still has to finish it: no class is booked.
+    const line = state === 'pending' || state === 'review' ? '' : classLine(stepCopy.done_class_body, chosen || doneClass)
     return (
       <div className={`${TRIAL_CARD} text-center`}>
         <p className="font-display font-extrabold text-3xl text-black mb-3">{title}</p>
