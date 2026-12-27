@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { settledMarkup } from '../../../tests/_settled-markup.js'
 import BlockRenderer from './BlockRenderers.jsx'
 import { defaultsFor } from '../ClassFunnel.jsx'
 
@@ -11,19 +11,19 @@ import { defaultsFor } from '../ClassFunnel.jsx'
 const block = { id: 'cf', type: 'class_funnel', heading: 'Your first class is free', subhead: 'Pick a time.' }
 
 describe('BlockRenderer — class_funnel visibility on the main landing page', () => {
-  it('renders the funnel, anchored at #start, by default', () => {
-    const html = renderToStaticMarkup(<BlockRenderer block={block} publicPath="hatch-street" />)
+  it('renders the funnel, anchored at #start, by default', async () => {
+    const html = await settledMarkup(<BlockRenderer block={block} publicPath="hatch-street" />)
     expect(html).toContain('id="start"')
     expect(html).toContain('Your first class is free')
   })
 
-  it('renders nothing on the public page when switched off', () => {
-    const html = renderToStaticMarkup(<BlockRenderer block={{ ...block, show_on_landing: false }} publicPath="hatch-street" />)
+  it('renders nothing on the public page when switched off', async () => {
+    const html = await settledMarkup(<BlockRenderer block={{ ...block, show_on_landing: false }} publicPath="hatch-street" />)
     expect(html).toBe('')
   })
 
-  it('still renders its placeholder in the editor when switched off, and says where it shows', () => {
-    const html = renderToStaticMarkup(<BlockRenderer block={{ ...block, show_on_landing: false }} publicPath="hatch-street" onEdit={() => {}} />)
+  it('still renders its placeholder in the editor when switched off, and says where it shows', async () => {
+    const html = await settledMarkup(<BlockRenderer block={{ ...block, show_on_landing: false }} publicPath="hatch-street" onEdit={() => {}} />)
     expect(html).toContain('Your first class is free')
     expect(html).toContain('hidden on this page')
   })

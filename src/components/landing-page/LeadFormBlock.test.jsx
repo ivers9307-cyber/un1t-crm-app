@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { settledMarkup } from '../../../tests/_settled-markup.js'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -34,20 +34,20 @@ const offer = {
 }
 
 describe('LeadFormBlock offer branch (HATCH-OFFER.1)', () => {
-  it('renders the offer panel and keeps the capture form when the offer is on', () => {
-    const html = renderToStaticMarkup(<LeadFormBlock block={{ ...base, offer }} publicPath="hatch-street" />)
+  it('renders the offer panel and keeps the capture form when the offer is on', async () => {
+    const html = await settledMarkup(<LeadFormBlock block={{ ...base, offer }} publicPath="hatch-street" />)
     expect(html).toContain('€189')
     expect(html).toContain('lp-was-strike')
     expect(html).toContain('https://hatchstreet.un1t.online/#join')
     expect(html).toContain('Keep me posted')
   })
-  it('keeps the section anchored at #waitlist so the secondary CTA still resolves', () => {
-    const html = renderToStaticMarkup(<LeadFormBlock block={{ ...base, offer }} publicPath="hatch-street" />)
+  it('keeps the section anchored at #waitlist so the secondary CTA still resolves', async () => {
+    const html = await settledMarkup(<LeadFormBlock block={{ ...base, offer }} publicPath="hatch-street" />)
     expect(html).toContain('id="waitlist"')
   })
   // HATCH-OPEN.1
-  it('swaps the capture form for a funnel button when asked and pageCtas resolved #start', () => {
-    const html = renderToStaticMarkup(
+  it('swaps the capture form for a funnel button when asked and pageCtas resolved #start', async () => {
+    const html = await settledMarkup(
       <LeadFormBlock block={{ ...base, offer, heading: 'Try us first', second_path: 'class_funnel' }} publicPath="hatch-street" ctaSecondaryHref="#start" ctaSecondaryLabel="Book free class" />
     )
     expect(html).toContain('€189')
@@ -56,22 +56,22 @@ describe('LeadFormBlock offer branch (HATCH-OFFER.1)', () => {
     expect(html).toContain('Book free class')
     expect(html).not.toContain('<form')
   })
-  it('keeps the form when second_path asks for the funnel but pageCtas did not resolve it', () => {
-    const html = renderToStaticMarkup(
+  it('keeps the form when second_path asks for the funnel but pageCtas did not resolve it', async () => {
+    const html = await settledMarkup(
       <LeadFormBlock block={{ ...base, offer, second_path: 'class_funnel' }} publicPath="hatch-street" ctaSecondaryHref="#waitlist" ctaSecondaryLabel="Keep me posted" />
     )
     expect(html).toContain('<form')
     expect(html).not.toContain('href="#start"')
   })
-  it('renders no offer markup at all when the offer is off', () => {
-    const html = renderToStaticMarkup(<LeadFormBlock block={{ ...base, offer: { ...offer, enabled: false } }} publicPath="hatch-street" />)
+  it('renders no offer markup at all when the offer is off', async () => {
+    const html = await settledMarkup(<LeadFormBlock block={{ ...base, offer: { ...offer, enabled: false } }} publicPath="hatch-street" />)
     expect(html).not.toContain('€189')
     expect(html).not.toContain('lp-was-strike')
     expect(html).toContain('Keep me posted')
   })
-  it('renders the disabled-offer section identically to a block with no offer group', () => {
-    const withOut = renderToStaticMarkup(<LeadFormBlock block={base} publicPath="hatch-street" />)
-    const disabled = renderToStaticMarkup(<LeadFormBlock block={{ ...base, offer: { ...offer, enabled: false } }} publicPath="hatch-street" />)
+  it('renders the disabled-offer section identically to a block with no offer group', async () => {
+    const withOut = await settledMarkup(<LeadFormBlock block={base} publicPath="hatch-street" />)
+    const disabled = await settledMarkup(<LeadFormBlock block={{ ...base, offer: { ...offer, enabled: false } }} publicPath="hatch-street" />)
     expect(withOut).toBe(disabled)
   })
 
@@ -84,10 +84,10 @@ describe('LeadFormBlock offer branch (HATCH-OFFER.1)', () => {
   //
   // Regenerate deliberately, never reflexively:  UPDATE_GOLDEN=1 npx vitest run src/components/landing-page/LeadFormBlock.test.jsx
   // A diff here means the public marketing page changed for every studio.
-  it('matches the committed golden HTML for the no-offer render', () => {
+  it('matches the committed golden HTML for the no-offer render', async () => {
     // W1.S1b — UN1T's wordmark arrives as a prop (org_settings.short_name)
     // now; with it the render is byte-identical to before the sweep.
-    const html = renderToStaticMarkup(<LeadFormBlock block={base} publicPath="hatch-street" wordmark="UN1T" />)
+    const html = await settledMarkup(<LeadFormBlock block={base} publicPath="hatch-street" wordmark="UN1T" />)
     const goldenPath = new URL('./__fixtures__/lead-form-no-offer.html', import.meta.url)
     if (process.env.UPDATE_GOLDEN) {
       mkdirSync(dirname(fileURLToPath(goldenPath)), { recursive: true })
@@ -95,8 +95,8 @@ describe('LeadFormBlock offer branch (HATCH-OFFER.1)', () => {
     }
     expect(html).toBe(readFileSync(goldenPath, 'utf8'))
   })
-  it('does not throw on a corrupted offer group', () => {
-    const html = renderToStaticMarkup(<LeadFormBlock block={{ ...base, offer: 'broken' }} publicPath="hatch-street" />)
+  it('does not throw on a corrupted offer group', async () => {
+    const html = await settledMarkup(<LeadFormBlock block={{ ...base, offer: 'broken' }} publicPath="hatch-street" />)
     expect(html).toContain('Keep me posted')
   })
 })
@@ -104,44 +104,44 @@ describe('LeadFormBlock offer branch (HATCH-OFFER.1)', () => {
 describe('HeroBlock second CTA (HATCH-OFFER.1)', () => {
   const hero = { id: 'h', type: 'hero', headline: 'UN1T OPENS 2ND STUDIO' }
 
-  it('renders both buttons when a secondary is supplied', () => {
-    const html = renderToStaticMarkup(
+  it('renders both buttons when a secondary is supplied', async () => {
+    const html = await settledMarkup(
       <HeroBlock block={hero} ctaHref="https://hatchstreet.un1t.online/#join" ctaLabel="Claim your rate" ctaSecondaryHref="#waitlist" ctaSecondaryLabel="Keep me posted" />
     )
     expect(html).toContain('Claim your rate')
     expect(html).toContain('Keep me posted')
     expect(html).toContain('lp-btn-ghost')
   })
-  it('marks an off-site primary rel=noopener', () => {
-    const html = renderToStaticMarkup(<HeroBlock block={hero} ctaHref="https://hatchstreet.un1t.online/#join" ctaLabel="Claim your rate" />)
+  it('marks an off-site primary rel=noopener', async () => {
+    const html = await settledMarkup(<HeroBlock block={hero} ctaHref="https://hatchstreet.un1t.online/#join" ctaLabel="Claim your rate" />)
     expect(html).toContain('rel="noopener"')
   })
-  it('leaves an on-page anchor without rel', () => {
-    const html = renderToStaticMarkup(<HeroBlock block={hero} ctaHref="#waitlist" ctaLabel="Join the waitlist" />)
+  it('leaves an on-page anchor without rel', async () => {
+    const html = await settledMarkup(<HeroBlock block={hero} ctaHref="#waitlist" ctaLabel="Join the waitlist" />)
     expect(html).not.toContain('rel="noopener"')
   })
-  it('renders one button when there is no secondary', () => {
-    const html = renderToStaticMarkup(<HeroBlock block={hero} ctaHref="#waitlist" ctaLabel="Join the waitlist" />)
+  it('renders one button when there is no secondary', async () => {
+    const html = await settledMarkup(<HeroBlock block={hero} ctaHref="#waitlist" ctaLabel="Join the waitlist" />)
     expect(html).not.toContain('lp-btn-ghost')
   })
 })
 
 describe('SiteHeader short label (HATCH-OFFER.3)', () => {
-  it('prefers the short label so a long CTA is not clipped on phones', () => {
-    const html = renderToStaticMarkup(
+  it('prefers the short label so a long CTA is not clipped on phones', async () => {
+    const html = await settledMarkup(
       <SiteHeader sticky ctaHref="https://x.test/#join" ctaLabel="Secure your Foundation Rate" ctaLabelShort="Foundation Offer" />
     )
     expect(html).toContain('Foundation Offer')
     expect(html).not.toContain('Secure your Foundation Rate')
   })
-  it('falls back to the full label when no short one is given', () => {
-    const html = renderToStaticMarkup(
+  it('falls back to the full label when no short one is given', async () => {
+    const html = await settledMarkup(
       <SiteHeader sticky ctaHref="https://x.test/#join" ctaLabel="Secure your Foundation Rate" />
     )
     expect(html).toContain('Secure your Foundation Rate')
   })
-  it('ignores a blank short label rather than rendering an empty button', () => {
-    const html = renderToStaticMarkup(
+  it('ignores a blank short label rather than rendering an empty button', async () => {
+    const html = await settledMarkup(
       <SiteHeader sticky ctaHref="#waitlist" ctaLabel="Join the waitlist" ctaLabelShort="   " />
     )
     expect(html).toContain('Join the waitlist')
@@ -154,25 +154,25 @@ describe('SiteHeader mobile fit (HEADER-FIT.1)', () => {
   // with no jsdom — nothing here can measure a box. Classes are the
   // only part of that contract a unit test can hold; the widths
   // themselves were measured in a real browser.
-  const header = (extra = {}) => renderToStaticMarkup(
+  const header = async (extra = {}) => await settledMarkup(
     <SiteHeader sticky ctaHref="#waitlist" ctaLabel="Claim 3 free classes" eventsHref="/stillorgan/events" {...extra} />
   )
 
-  it('steps Events aside below 420px so the CTA has room', () => {
-    expect(header()).toContain('hidden min-[420px]:inline-block')
+  it('steps Events aside below 420px so the CTA has room', async () => {
+    expect(await header()).toContain('hidden min-[420px]:inline-block')
   })
-  it('slims the button padding below 420px and restores it above', () => {
-    expect(header()).toContain('!px-3.5 min-[420px]:!px-5')
+  it('slims the button padding below 420px and restores it above', async () => {
+    expect(await header()).toContain('!px-3.5 min-[420px]:!px-5')
   })
-  it('lets the button shrink and ellipsize instead of running off-screen', () => {
-    const html = header()
+  it('lets the button shrink and ellipsize instead of running off-screen', async () => {
+    const html = await header()
     expect(html).toContain('min-w-0')
     expect(html).toContain('truncate')
     // shrink-0 would pin the width and re-create the clip.
     expect(html).not.toContain('!text-sm shrink-0')
   })
-  it('still renders the label and the events link', () => {
-    const html = header()
+  it('still renders the label and the events link', async () => {
+    const html = await header()
     expect(html).toContain('Claim 3 free classes')
     expect(html).toContain('/stillorgan/events')
   })
@@ -180,8 +180,8 @@ describe('SiteHeader mobile fit (HEADER-FIT.1)', () => {
 
 // W1.S1b — the landing chrome names the page's own brand, never a literal.
 describe('landing chrome carries the tenant brand (W1.S1b)', () => {
-  it('SiteFooter names the org, lists ITS studios and its legal holder', () => {
-    const html = renderToStaticMarkup(
+  it('SiteFooter names the org, lists ITS studios and its legal holder', async () => {
+    const html = await settledMarkup(
       <SiteFooter
         brand="Gym A"
         legalName="Gym A Trading Ltd"
@@ -195,15 +195,15 @@ describe('landing chrome carries the tenant brand (W1.S1b)', () => {
     expect(html).not.toMatch(/UN1T|Stillorgan|Hatch|\/welcome\/stillorgan|\/welcome\/hatch-street/)
   })
 
-  it('SiteFooter with no chrome names nobody (no studios column, no holder)', () => {
-    const html = renderToStaticMarkup(<SiteFooter />)
+  it('SiteFooter with no chrome names nobody (no studios column, no holder)', async () => {
+    const html = await settledMarkup(<SiteFooter />)
     expect(html).not.toMatch(/UN1T|Stillorgan|Hatch/)
     expect(html).not.toContain('Studios')
     expect(html).toMatch(/© \d{4}\. All rights reserved\./)
   })
 
-  it('UN1T Group\'s chrome renders the footer UN1T always had', () => {
-    const html = renderToStaticMarkup(
+  it('UN1T Group\'s chrome renders the footer UN1T always had', async () => {
+    const html = await settledMarkup(
       <SiteFooter
         brand="UN1T Dublin"
         legalName="UN1T Dublin"
@@ -216,27 +216,27 @@ describe('landing chrome carries the tenant brand (W1.S1b)', () => {
     expect(html).toContain('UN1T Dublin. All rights reserved.')
   })
 
-  it('the watermark, the header fallback and "Why …" follow the wordmark prop', () => {
-    expect(renderToStaticMarkup(<LeadFormBlock block={base} publicPath="x" wordmark="GA" />)).toContain('text-[13rem]">GA</span>')
-    expect(renderToStaticMarkup(<LeadFormBlock block={base} publicPath="x" />)).not.toMatch(/UN1T/)
-    expect(renderToStaticMarkup(<SiteHeader wordmark="GA" />)).toContain('tracking-widest text-white">GA</div>')
-    expect(renderToStaticMarkup(<SiteHeader />)).not.toMatch(/UN1T/)
+  it('the watermark, the header fallback and "Why …" follow the wordmark prop', async () => {
+    expect(await settledMarkup(<LeadFormBlock block={base} publicPath="x" wordmark="GA" />)).toContain('text-[13rem]">GA</span>')
+    expect(await settledMarkup(<LeadFormBlock block={base} publicPath="x" />)).not.toMatch(/UN1T/)
+    expect(await settledMarkup(<SiteHeader wordmark="GA" />)).toContain('tracking-widest text-white">GA</div>')
+    expect(await settledMarkup(<SiteHeader />)).not.toMatch(/UN1T/)
     const pillars = { id: 'p', type: 'pillars', items: [{ title: 'Coaching', body: 'b' }] }
-    expect(renderToStaticMarkup(<PillarsBlock block={pillars} wordmark="GA" />)).toContain('Why GA')
-    expect(renderToStaticMarkup(<PillarsBlock block={pillars} />)).toContain('Why us')
+    expect(await settledMarkup(<PillarsBlock block={pillars} wordmark="GA" />)).toContain('Why GA')
+    expect(await settledMarkup(<PillarsBlock block={pillars} />)).toContain('Why us')
   })
 
-  it('a lead form with no consent label names the page\'s studio', () => {
+  it('a lead form with no consent label names the page\'s studio', async () => {
     const { consent_label: _c, ...noConsent } = base
-    const html = renderToStaticMarkup(<LeadFormBlock block={noConsent} publicPath="x" locationName="Gym A North" />)
+    const html = await settledMarkup(<LeadFormBlock block={noConsent} publicPath="x" locationName="Gym A North" />)
     expect(html).toContain('hear from Gym A North about the launch')
     expect(html).not.toMatch(/UN1T|Hatch Street/)
   })
 })
 
 describe('LeadFormBlock compact soft path (TRIALFIRST.1)', () => {
-  it('ignores a live offer and a funnel second path; renders the pale capture strip', () => {
-    const html = renderToStaticMarkup(<LeadFormBlock block={{ ...base, offer, second_path: 'class_funnel' }} publicPath="hatch-street" compact ctaSecondaryHref="#start" ctaSecondaryLabel="Book" />)
+  it('ignores a live offer and a funnel second path; renders the pale capture strip', async () => {
+    const html = await settledMarkup(<LeadFormBlock block={{ ...base, offer, second_path: 'class_funnel' }} publicPath="hatch-street" compact ctaSecondaryHref="#start" ctaSecondaryLabel="Book" />)
     expect(html).toContain('id="waitlist"')
     expect(html).toContain('bg-lp-pale')
     expect(html).not.toContain('€189')
@@ -245,8 +245,8 @@ describe('LeadFormBlock compact soft path (TRIALFIRST.1)', () => {
     expect(html).toContain('placeholder="Email"')
     expect(html).not.toContain('lp-outline')
   })
-  it('keeps the heading and subtext, mixed case, with the form in the light tone', () => {
-    const html = renderToStaticMarkup(<LeadFormBlock block={base} publicPath="hatch-street" compact wordmark="UN1T" />)
+  it('keeps the heading and subtext, mixed case, with the form in the light tone', async () => {
+    const html = await settledMarkup(<LeadFormBlock block={base} publicPath="hatch-street" compact wordmark="UN1T" />)
     expect(html).toContain('Not ready to join yet?')
     expect(html).toContain('md:grid-cols-[1fr_1.2fr]')
     expect(html).toContain('border border-black/15 rounded-xl') // the trial card's input (trial-card.js, the /50plus recipe since CLASSFIRST.1)

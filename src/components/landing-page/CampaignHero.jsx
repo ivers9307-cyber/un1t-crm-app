@@ -176,7 +176,7 @@ export default function CampaignHero({
             />
           ) : posterUrl ? (
 
-            <img src={posterUrl} alt="" className={`absolute inset-0 w-full h-full object-cover ${focusClass}`} />
+            <img src={posterUrl} alt="" fetchPriority="high" decoding="async" className={`absolute inset-0 w-full h-full object-cover ${focusClass}`} />
           ) : null}
           {videoUrl && (
             <button

@@ -247,7 +247,7 @@ export default function Sidebar({ user, isLinkedHost = false, mobileOpen = false
         />
       }
     >
-      {/* FEAT-LAUNCH.1 — the ⌘K palette is mounted in AppShell and listens for
+      {/* FEAT-LAUNCH.1 — the ⌘K palette is mounted in StaffShell and listens for
           this event, so people who don't know the shortcut can still open it.
           On a phone, Search is on the bar. */}
       <button

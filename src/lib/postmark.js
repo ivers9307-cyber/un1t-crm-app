@@ -137,8 +137,7 @@ async function resolveTenantOverride({ locationId, sender }) {
 //
 // The off-values match the house precedent already used by the direct
 // -fetch transactional senders (contractor-invoice-email.js,
-// xero/bills-email.js, xero/contractor-bills.js,
-// xero/fte-expense-claims.js): explicit false/'None' rather than
+// xero/bills-email.js): explicit false/'None' rather than
 // omitted keys, so the send never inherits a server- or stream-level
 // tracking default from the Postmark dashboard.
 export const MARKETING_STREAM = 'broadcast'

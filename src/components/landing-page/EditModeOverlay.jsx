@@ -46,7 +46,7 @@
 // outside the widget's interactive surface still selects the
 // block.
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, Suspense } from 'react'
 import { ArrowUp, ArrowDown, Copy, Trash2, Plus } from 'lucide-react'
 import BlockRenderer, { SiteHeader, SiteFooter } from './BlockRenderers'
 import EditOfferLayout, { INTERACTIVE } from './EditOfferLayout'
@@ -268,7 +268,11 @@ export default function EditModeOverlay({
                   : 'hover:outline hover:outline-2 hover:outline-blue-300/60 hover:outline-offset-[-2px]'
               }`}
             >
-              <BlockRenderer block={block} onEdit={emitFieldEdit} locationId={locationId} pageId={pageId} wordmark={wordmark} locationName={locationName} trial={trialHere} trialShown={Boolean(trialPreview)} {...cta} />
+              {/* A widget block still loading (./lazy) waits here alone, so the
+                  rest of the preview stays on screen. */}
+              <Suspense fallback={null}>
+                <BlockRenderer block={block} onEdit={emitFieldEdit} locationId={locationId} pageId={pageId} wordmark={wordmark} locationName={locationName} trial={trialHere} trialShown={Boolean(trialPreview)} {...cta} />
+              </Suspense>
               {/* Type badge — top-left, hover-revealed. */}
               <div
                 className={`absolute top-2 left-2 z-30 px-2 py-1 rounded text-[10px] uppercase tracking-wider font-semibold pointer-events-none transition-opacity ${

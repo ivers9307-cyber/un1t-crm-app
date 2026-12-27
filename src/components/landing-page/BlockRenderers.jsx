@@ -23,21 +23,17 @@
 import { Fragment } from 'react'
 import Link from 'next/link'
 import { filterVisibleReviews, marqueeDurationSeconds } from '@/lib/google-business/reviews'
-import BookingWidget from '@/components/BookingWidget'
-import RaceSignupWidget from '@/components/RaceSignupWidget'
-import WaitlistWidget from '@/components/WaitlistWidget'
-import ClassFunnel from '@/components/ClassFunnel'
+import {
+  BookingWidget, RaceSignupWidget, WaitlistWidget, ClassFunnel, PaidTrialFunnel,
+  EditableImage, HeroMediaTools, LogoSwapper,
+} from './lazy'
 import { classFunnelShownOnLanding } from '@/lib/public-landing'
 import VideoTestimonials from './VideoTestimonials'
 import HeaderAutoHide from './HeaderAutoHide'
 import CountUp from './CountUp'
 import { parseEmbed } from '@/lib/landing-page-embed'
 import { E } from './EditableField'
-import EditableImage from './EditableImage'
-import HeroMediaTools from './HeroMediaTools'
-import LogoSwapper from './LogoSwapper'
 import OfferPanel from './OfferPanel'
-import PaidTrialFunnel from './PaidTrialFunnel'
 import { offerOf } from '@/lib/landing-page-blocks'
 
 // Shared section header: hairline + uppercase tracked label. The label
@@ -693,6 +689,7 @@ export function GalleryBlock({ block, onEdit, locationId, pageId }) {
                   alt={g.alt || ''}
                   className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
                   loading="lazy"
+                  decoding="async"
                 />
               )}
               {g.caption && (
@@ -942,7 +939,7 @@ function ReviewCard({ review }) {
       <figcaption className="mt-5 flex items-center gap-2.5 text-xs text-black/55">
         {review.author_photo_url ? (
 
-          <img src={review.author_photo_url} alt="" className="w-7 h-7 rounded-full object-cover" loading="lazy" />
+          <img src={review.author_photo_url} alt="" className="w-7 h-7 rounded-full object-cover" loading="lazy" decoding="async" />
         ) : null}
         <span className="text-black font-medium">{review.author_name || 'Google user'}</span>
         <span className="ml-auto inline-flex items-center gap-1 text-black/60">
@@ -980,6 +977,7 @@ function Pillar({ number, title, body, photoUrl, onEdit, locationId, pageId, ite
               alt=""
               className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.05]"
               loading="lazy"
+              decoding="async"
             />
           )}
         </div>
@@ -1085,6 +1083,7 @@ export function SiteHeader({
             alt={logoAlt}
             style={{ maxWidth: `${Math.min(logoWidthPx, 170)}px`, maxHeight: '48px', width: 'auto', height: 'auto' }}
             className="object-contain max-lg:!max-h-9"
+            decoding="async"
           />
         ) : (
           <div className="font-display font-extrabold text-2xl tracking-widest text-white">{wordmark}</div>
