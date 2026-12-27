@@ -329,6 +329,7 @@ export default function TabsLayout() {
           name="more"
           options={{
             title: 'More',
+            headerShown: false, // the screen draws its own top (StaffTopBlock)
             tabBarIcon: tabIcon('ellipsis-horizontal'),
           }}
         />

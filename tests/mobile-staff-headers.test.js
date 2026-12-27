@@ -24,6 +24,10 @@ describe('staff headers', () => {
     expect(fs.readFileSync(`${ROOT}/(tabs)/index.jsx`, 'utf8').match(/<StaffTopBlock/g)).toHaveLength(4)
     expect(fs.readFileSync('mobile/components/StaffTopBlock.jsx', 'utf8')).toMatch(/<IdentitySwitcher side="staff" onDark \/>/)
   })
+  it('More draws the top block too, also while the profile loads', () => {
+    expect(fs.readFileSync(`${ROOT}/(tabs)/_layout.jsx`, 'utf8')).toMatch(/name="more"\s+options=\{\{\s+title: 'More',\s+headerShown: false/)
+    expect(fs.readFileSync(`${ROOT}/(tabs)/more.jsx`, 'utf8').match(/<StaffTopBlock/g)).toHaveLength(2)
+  })
   // A banner above the tabs has already left the space under the status bar.
   it.each(['StaffTabHeader', 'StaffStackHeader', 'StaffTopBlock'])('%s asks useTopInset for its top space', (name) => {
     const code = fs.readFileSync(`mobile/components/${name}.jsx`, 'utf8')

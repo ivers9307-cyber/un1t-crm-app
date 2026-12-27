@@ -2,8 +2,8 @@
 // bottom tab bar hides; same shape as doors/ and sonos/ (reached by a push
 // from the More tab, a different navigator, so no auto back chevron).
 //
-// One screen today (widgets); a folder rather than a single-file route
-// because "Settings" reads as a section that will grow, not a one-off.
+// Two screens: `app` (App settings, reached from More) and `widgets`
+// (reached from App settings).
 
 import { Stack } from 'expo-router'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
@@ -17,8 +17,12 @@ export default function SettingsLayout() {
       }}
     >
       <Stack.Screen
+        name="app"
+        options={{ title: 'App settings', headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" /> }}
+      />
+      <Stack.Screen
         name="widgets"
-        options={{ title: 'Home screen widgets', headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" /> }}
+        options={{ title: 'Home screen widgets', headerLeft: () => <BackHeaderLeft label="App settings" fallbackHref="/settings/app" /> }}
       />
     </Stack>
   )
