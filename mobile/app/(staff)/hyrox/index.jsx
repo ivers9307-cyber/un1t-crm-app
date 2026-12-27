@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect, Stack } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
+import { dateOnlyLabel } from '../../../lib/studio-zone'
 import { loadHyrox } from '../../../lib/hyrox-api'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
@@ -106,7 +107,7 @@ export default function HyroxList() {
         ListHeaderComponent={
           <View className="mb-1">
             <Text className="text-base font-semibold text-un1t-text">{block.title || 'Active block'}</Text>
-            <Text className="text-[15px] text-un1t-subtle mt-0.5">{block.weeks} weeks · {block.sessions_per_week}/week · starts {block.starts_on}</Text>
+            <Text className="text-[15px] text-un1t-subtle mt-0.5">{block.weeks} weeks · {block.sessions_per_week}/week · starts {dateOnlyLabel(block.starts_on)}</Text>
           </View>
         }
         renderItem={({ item }) => {
