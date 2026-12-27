@@ -72,7 +72,7 @@ export default function PendingContractsBanner() {
       >
         <Ionicons name="document-text-outline" size={20} color={colors.tone.apricot.ink} />
         <View className="flex-1">
-          <Text className="text-[15px] font-semibold text-tone-apricot-ink" numberOfLines={1}>
+          <Text className="text-[15px] font-semibold text-tone-apricot-ink" numberOfLines={2}>
             {count === 1
               ? 'You have a contract awaiting your signature'
               : `${count} contracts awaiting your signature`}
