@@ -322,12 +322,9 @@ describe('unregisterPushNotifications (existing behavior pin)', () => {
 })
 
 describe('native_build reporting — REPSET-PUB.1A', () => {
-  // The binary's Info.plist build number is the ONLY OTA-immune signal that
-  // separates the OLD unlisted iOS app from the NEW public `ie.repset.app`
-  // one: app_version ships over the air and is identical on both, and
-  // Constants.expoConfig reflects the OTA-delivered config, so an old binary
-  // would report the NEW bundle id once the config PR publishes. Both entry
-  // points must send it or the migration report cannot be built.
+  // The binary's Info.plist build number is the only OTA-immune signal of
+  // which binary a phone runs: app_version and Constants.expoConfig both ship
+  // over the air. Both entry points must send it.
 
   it('registerForPushNotifications sends the native build', async () => {
     await registerForPushNotifications()

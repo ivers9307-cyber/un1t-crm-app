@@ -101,10 +101,8 @@ const RegisterSchema = z.object({
   geofence_permission: z.enum(GEOFENCE_PERMISSION_VALUES).optional(),
   // REPSET-PUB.1A (mig 567) — the BINARY's Info.plist build number
   // (Constants.nativeBuildVersion; CFBundleVersion on iOS, versionCode on
-  // Android). OTA-immune, which is the whole point: it is what tells the
-  // OLD unlisted iOS app apart from the NEW public `ie.repset.app` one for
-  // the migration report, where app_version (OTA-delivered) and the bundle
-  // id (read from the OTA-delivered config) both lie.
+  // Android). OTA-immune, which is the whole point: app_version and the
+  // config an app can read about itself both arrive over the air.
   //
   // Optional: every client below this change omits it, and a simulator or
   // an unreadable host returns null. Trimmed and shape-pinned rather than

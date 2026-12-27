@@ -1,5 +1,9 @@
 # App Review notes — Repset Fitness (ie.repset.app)
 
+> **Retired, 27 Dec 2026 (ONEAPP.1).** Repset Fitness was deleted from App Store
+> Connect. The review sign-in below still works the same way for Repset Studio;
+> do not paste the app name or "Prior history" for it.
+
 **Purpose:** the draft pasted into App Store Connect → App Review Information
 → Notes, plus the demo-credential fields, when submitting the public app.
 Update the placeholders at submission time. The reviewer-login mechanics live
