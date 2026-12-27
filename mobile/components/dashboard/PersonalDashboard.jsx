@@ -527,7 +527,7 @@ export default function PersonalDashboard({ refreshKey }) {
     // coach-facing surfaces agree on who owns the paid window.
     Alert.alert(
       shiftLabel,
-      `${shiftTime(shift)} · ${shiftDurationHours(shift)}h\n\nYour hours are set by your manager — if you worked different hours, tell them.`,
+      `${shiftTime(shift)} · ${shiftDurationHours(shift)}h\n\nYour hours are set by your manager. If you worked different hours, tell them.`,
       options,
     )
   }

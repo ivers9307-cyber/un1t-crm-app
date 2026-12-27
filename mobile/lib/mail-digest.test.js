@@ -392,7 +392,7 @@ describe('patchConversation', () => {
 describe('digestCountsNotice', () => {
   it('says so when ANY section’s read-state scan failed — the C2 rule, summed', () => {
     expect(digestCountsNotice([loc('loc-a', 'A'), loc('loc-b', 'B', { counts_unavailable: true })]))
-      .toBe('Couldn’t check read state — unread marks may be missing.')
+      .toBe('Couldn’t check read state. Unread marks may be missing.')
   })
   it('reports a partial scan', () => {
     expect(digestCountsNotice([loc('loc-a', 'A', { counts_partial: true })]))
@@ -402,7 +402,7 @@ describe('digestCountsNotice', () => {
     expect(digestCountsNotice([
       loc('loc-a', 'A', { counts_partial: true }),
       loc('loc-b', 'B', { counts_unavailable: true }),
-    ])).toBe('Couldn’t check read state — unread marks may be missing.')
+    ])).toBe('Couldn’t check read state. Unread marks may be missing.')
     expect(digestCountsNotice([loc('loc-a', 'A')])).toBe(null)
   })
 })

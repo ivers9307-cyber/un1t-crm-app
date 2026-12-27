@@ -111,7 +111,7 @@ describe('resolveSignatureHint — the photo-only rich block', () => {
     const hint = resolveSignatureHint([photoOnly], STILL)
     expect(hint.text).toBe('')
     expect(hint.body).toBeNull()
-    expect(hint.suffix).toBe('The email carries the rich layout — photo included.')
+    expect(hint.suffix).toBe('The email carries the rich layout, with photo.')
   })
 
   it("'' with NO rich block hides — an empty labelled box would be its own lie", () => {
@@ -124,7 +124,7 @@ describe('resolveSignatureHint — the photo-only rich block', () => {
       STILL,
     )
     expect(hint.body).toBe('-- \nSarah Byrne\nUN1T Stillorgan')
-    expect(hint.suffix).toBe('The email carries the rich layout — photo and links included.')
+    expect(hint.suffix).toBe('The email carries the rich layout, with photo and links.')
   })
 })
 
@@ -133,15 +133,15 @@ describe('resolveSignatureHint — the suffix names what THIS studio sends', () 
 
   it('photo + links', () => {
     expect(rich({ has_photo: true, has_links: true }).suffix)
-      .toBe('The email carries the rich layout — photo and links included.')
+      .toBe('The email carries the rich layout, with photo and links.')
   })
   it('photo only — never promises links', () => {
     expect(rich({ has_photo: true, has_links: false }).suffix)
-      .toBe('The email carries the rich layout — photo included.')
+      .toBe('The email carries the rich layout, with photo.')
   })
   it('links only — never promises a photo', () => {
     expect(rich({ has_photo: false, has_links: true }).suffix)
-      .toBe('The email carries the rich layout — links included.')
+      .toBe('The email carries the rich layout, with links.')
   })
   it('neither', () => {
     expect(rich({ has_photo: false, has_links: false }).suffix)

@@ -88,7 +88,7 @@ export default function TvScreen() {
   function confirmDelete(tv) {
     Alert.alert(
       'Delete TV',
-      `Delete "${tv.label}"? Its address stops working — you'll need to update UC Cast Pro if it's using it.`,
+      `Delete "${tv.label}"? Its address stops working. You'll need to update UC Cast Pro if it's using it.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: async () => {

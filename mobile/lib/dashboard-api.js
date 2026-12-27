@@ -58,7 +58,7 @@ export function swapRowTitle(swap) {
   const requester = swap?.requester?.full_name || 'Coach'
   const target = swap?.target?.full_name
   const base = target ? `${requester} ↔ ${target}` : `${requester} (drop)`
-  return swap?.status === 'awaiting_approval' ? `${base} — claimed` : base
+  return swap?.status === 'awaiting_approval' ? `${base}, claimed` : base
 }
 
 // RUNWAY.1 — the roster runway for this studio (shared/roster-runway.js shape)

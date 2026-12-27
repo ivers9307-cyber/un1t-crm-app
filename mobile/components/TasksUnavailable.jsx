@@ -43,7 +43,7 @@ export function TasksPending({ title = 'Tasks', backLabel = 'Back', fallbackHref
           headerRight: () => null,
         }}
       />
-      <ActivityIndicator />
+      <ActivityIndicator color={colors.accent} />
     </View>
   )
 }

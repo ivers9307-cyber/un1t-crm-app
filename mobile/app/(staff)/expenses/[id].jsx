@@ -95,7 +95,7 @@ export default function ExpenseClaimDetailScreen() {
   async function doRevoke() {
     Alert.alert(
       'Revoke this claim?',
-      'You can edit and resubmit afterwards — this just pulls it back before the approver looks.',
+      'You can edit and resubmit afterwards. This just pulls it back before the approver looks.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Revoke', style: 'destructive', onPress: async () => {
@@ -322,7 +322,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
   async function captureFromCamera() {
     setError(null)
     const perm = await ImagePicker.requestCameraPermissionsAsync()
-    if (perm.status !== 'granted') { setError('Camera permission denied — grant in Settings.'); return }
+    if (perm.status !== 'granted') { setError('Camera permission denied. Grant it in Settings.'); return }
     const r = await ImagePicker.launchCameraAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.85,
@@ -340,7 +340,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
   async function pickFromLibrary() {
     setError(null)
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync()
-    if (perm.status !== 'granted') { setError('Photo library permission denied — grant in Settings.'); return }
+    if (perm.status !== 'granted') { setError('Photo library permission denied. Grant it in Settings.'); return }
     const r = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.85,

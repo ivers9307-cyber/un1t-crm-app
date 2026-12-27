@@ -118,7 +118,7 @@ export function plugTone(device, connected, nowMs) {
   if (uncertain) {
     return { tone: 'amber', label: `Last seen ${mins} min ago`, reason: 'lagging_unverified' }
   }
-  return { tone: 'red', label: 'Stale — check the Shelly connection', reason: 'stale' }
+  return { tone: 'red', label: 'Stale. Check the Shelly connection', reason: 'stale' }
 }
 
 /**
@@ -156,10 +156,10 @@ export function plugStateLabel(device) {
 // is written against the exact failure it saw); these are the fallback, and
 // they point at the web CRM because that is where the fixes live on mobile.
 const QUEUED_COPY = Object.freeze({
-  pending: 'Queued — the plug will follow when it is back online.',
-  key_rejected: 'Queued — re-paste the Shelly key on the web CRM and the plug will follow.',
-  rate_limited: 'Queued — Shelly is busy right now; the plug will follow within a minute.',
-  bad_host: 'Queued — fix the Shelly server on the web CRM and the plug will follow.',
+  pending: 'Queued. The plug will follow when it is back online.',
+  key_rejected: 'Queued. Re-paste the Shelly key on the web CRM and the plug will follow.',
+  rate_limited: 'Queued. Shelly is busy right now, and the plug will follow within a minute.',
+  bad_host: 'Queued. Fix the Shelly server on the web CRM and the plug will follow.',
 })
 
 // An unmanaged device (`enabled:false` or `schedule_mode:'none'`) answers
@@ -168,7 +168,7 @@ const QUEUED_COPY = Object.freeze({
 // as set. That is the approved v1 behaviour, and a countdown rendered beside one
 // would be a promise the engine never intended to keep — so the sentence says
 // what actually happens instead of naming a time.
-export const HOLDS_TEXT = 'Stays as set — no schedule runs this plug'
+export const HOLDS_TEXT = 'Stays as set. No schedule runs this plug'
 
 /**
  * Has the relay NOT moved yet?
@@ -535,7 +535,7 @@ export function groupStateView(view, members) {
 
 // The group twin of HOLDS_TEXT, for a toggle answer that says
 // `holds_until_changed` without the route's own `notice`.
-export const GROUP_HOLDS_TEXT = 'No schedule runs this group — it stays as set until you change it.'
+export const GROUP_HOLDS_TEXT = 'No schedule runs this group. It stays as set until you change it.'
 
 /**
  * What a group press says, and what (if anything) to paint before the next
@@ -562,7 +562,7 @@ export const GROUP_HOLDS_TEXT = 'No schedule runs this group — it stays as set
  * @returns {{ tone: 'ok'|'warn'|'error', text: string, partial: {on:number, count:number}|null }}
  */
 export function groupToggleOutcome(json, state, memberCount, nameOf) {
-  if (!json) return { tone: 'error', text: 'That did not work — try again', partial: null }
+  if (!json) return { tone: 'error', text: 'That did not work. Try again', partial: null }
   // The route's GROUP_HOLDS_NOTICE carries no full stop (the web shows it on
   // its own); composed after "Switched on." it is a sentence and needs one.
   const rawHolds = json.holds_until_changed ? String(json.notice || GROUP_HOLDS_TEXT).trim() : ''
@@ -570,7 +570,7 @@ export function groupToggleOutcome(json, state, memberCount, nameOf) {
   const withHolds = (text) => (holds ? `${text} ${holds}` : text)
   if (json.pending === true || json.applied === 'partial') {
     const perMember = isMixedPendingAnswer(json) ? toggleOutcomeText(json.pending_members, memberCount, state, nameOf) : null
-    const text = withHolds(perMember || json.message || 'Saved — the group will follow as soon as Shelly answers.')
+    const text = withHolds(perMember || json.message || 'Saved. The group will follow as soon as Shelly answers.')
     let partial = null
     if (json.applied === 'partial') {
       const count = Number(memberCount) || 0
@@ -592,14 +592,14 @@ export function groupToggleOutcome(json, state, memberCount, nameOf) {
 // `applied: null` + `reason` when the group has nothing to go back to.
 
 const AUTO_REASON_COPY = Object.freeze({
-  disabled: 'This group has no schedule — pick fixed hours or follow classes on the web CRM first.',
-  no_schedule: 'This group has no schedule — pick fixed hours or follow classes on the web CRM first.',
+  disabled: 'This group has no schedule. Pick fixed hours or follow classes on the web CRM first.',
+  no_schedule: 'This group has no schedule. Pick fixed hours or follow classes on the web CRM first.',
 })
 
 const AUTO_CODE_COPY = Object.freeze({
-  auth: 'Shelly rejected the stored key — re-paste it on the web CRM.',
-  rate_limited: 'Shelly is busy right now — the group will follow within a minute.',
-  config: 'The Shelly server on file is invalid — fix it on the web CRM.',
+  auth: 'Shelly rejected the stored key. Re-paste it on the web CRM.',
+  rate_limited: 'Shelly is busy right now. The group will follow within a minute.',
+  config: 'The Shelly server on file is invalid. Fix it on the web CRM.',
 })
 
 // Up to MAX_NAMED names, then "and N others", so a 20-light group's answer
@@ -642,7 +642,7 @@ export function autoOutcomeText(results, nameOf) {
   const missed = list.filter((r) => r && r.applied == null)
   if (!missed.length) return null
   if (missed.some((r) => r.code === 'occurrences')) {
-    return "Couldn't read today's classes — nothing was switched. Try again in a minute."
+    return "Couldn't read today's classes. Nothing was switched. Try again in a minute."
   }
   const total = list.length
   const moved = total - missed.length
@@ -660,7 +660,7 @@ function missedMemberParts(missed, nameOf) {
 
   const refused = missed.filter((r) => r.permanent === true)
   if (refused.length) {
-    parts.push(`Shelly refused ${names(refused)} — check ${refused.length === 1 ? 'it' : 'them'} in the Shelly app.`)
+    parts.push(`Shelly refused ${names(refused)}. Check ${refused.length === 1 ? 'it' : 'them'} in the Shelly app.`)
   }
   const accountWide = new Set()
   for (const r of missed) if (!r.permanent && AUTO_CODE_COPY[r.code]) accountWide.add(AUTO_CODE_COPY[r.code])
@@ -675,7 +675,7 @@ function missedMemberParts(missed, nameOf) {
   const silent = missed.filter((r) => !r.permanent && !handled.has(r.code))
   if (silent.length) {
     const one = silent.length === 1
-    parts.push(`${names(silent)} did not answer — ${one ? 'it' : 'they'} will follow when ${one ? 'it is' : 'they are'} back online.`)
+    parts.push(`${names(silent)} did not answer. ${one ? 'It' : 'They'} will follow when ${one ? 'it is' : 'they are'} back online.`)
   }
   return parts
 }
@@ -710,13 +710,13 @@ export function toggleOutcomeText(pendingMembers, total, state, nameOf) {
  * @returns {{ tone: 'ok'|'warn'|'error', text: string }}
  */
 export function groupAutoOutcome(json, nameOf) {
-  if (!json) return { tone: 'error', text: 'That did not work — try again' }
+  if (!json) return { tone: 'error', text: 'That did not work. Try again' }
   if (json.success === false) return { tone: 'error', text: errorText(json, 'That did not work') }
   if (json.pending === true || json.applied === 'partial' || json.applied === 'none') {
     return {
       tone: 'warn',
       text: json.message || autoOutcomeText(json.results, nameOf)
-        || 'Saved. Some devices have not moved yet — they will follow as soon as they are back online.',
+        || 'Saved. Some devices have not moved yet. They will follow as soon as they are back online.',
     }
   }
   if (json.success !== true) return { tone: 'error', text: errorText(json, 'That did not work') }
@@ -792,8 +792,8 @@ export function totalWattsText(devices) {
 export function unadoptedBannerText(n) {
   if (!Number.isFinite(n) || n <= 0) return null
   return n === 1
-    ? '1 device on your Shelly account isn’t set up here — set it up on the web CRM.'
-    : `${n} devices on your Shelly account aren’t set up here — set them up on the web CRM.`
+    ? '1 device on your Shelly account isn’t set up here. Set it up on the web CRM.'
+    : `${n} devices on your Shelly account aren’t set up here. Set them up on the web CRM.`
 }
 
 /**

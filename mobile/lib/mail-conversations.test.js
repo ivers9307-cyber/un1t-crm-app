@@ -637,7 +637,7 @@ describe('conversationReplyAudienceMeta (EMAIL-PARTICIPANTS.9)', () => {
     const m = conversationReplyAudienceMeta(conversation(), audience(wide, { mode: 'reply_all', over_cap: true }))
     expect(m).toEqual({
       disabled: true,
-      text: 'This thread has 30 recipients — too many for one reply. Remove some on the web before replying.',
+      text: 'This thread has 30 recipients, too many for one reply. Remove some on the web before replying.',
     })
   })
 
@@ -709,7 +709,7 @@ describe('conversationReplyPlaceholder (EMAIL-PARTICIPANTS.12)', () => {
 
   it('says a conversation with no requester address cannot be replied to at all', () => {
     expect(conversationReplyPlaceholder(conversation({ requester_email: null }), audience(['a@x.com'])))
-      .toBe('No requester address — add an internal note instead')
+      .toBe('No requester address. Add an internal note instead')
   })
 })
 
@@ -744,7 +744,7 @@ describe('conversationThreadAudienceLines (EMAIL-PARTICIPANTS.12)', () => {
 
   it('never names the removed requester once the audience is empty', () => {
     const lines = conversationThreadAudienceLines(conversation(), audience([], { empty: true }))
-    expect(lines.primary).toBe('Nobody is left on this thread — every recipient was removed.')
+    expect(lines.primary).toBe('Nobody is left on this thread. Every recipient was removed.')
     expect(lines.primary).not.toContain('rates@council.ie')
     expect(lines.opener).toBeNull()
   })
@@ -1587,7 +1587,7 @@ describe('audienceSummary', () => {
     expect(summary.disabled).toBe(true)
     expect(summary.short).toBe(summary.full)
     expect(summary.full).toBe(
-      'This thread has 30 recipients — too many for one reply. Remove some on the web before replying.',
+      'This thread has 30 recipients, too many for one reply. Remove some on the web before replying.',
     )
   })
 

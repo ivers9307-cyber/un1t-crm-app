@@ -83,7 +83,7 @@ export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChang
             {`Snoozed until ${snoozeUntilLabel(conv.snoozed_until, zone)}${noteText}`}
           </Text>
           <Pressable onPress={() => send(null)} disabled={busy} accessibilityRole="button" accessibilityLabel="Unsnooze" className="min-h-[44px] justify-center">
-            {busy ? <ActivityIndicator size="small" /> : <Text className="text-[15px] text-un1t-accent-hover font-semibold">Unsnooze</Text>}
+            {busy ? <ActivityIndicator size="small" color={colors.accent} /> : <Text className="text-[15px] text-un1t-accent-hover font-semibold">Unsnooze</Text>}
           </Pressable>
         </View>
       )}
@@ -93,7 +93,7 @@ export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChang
           <Ionicons name="alarm-outline" size={16} color={colors.tone.apricot.ink} />
           <Text className="text-[13px] text-tone-apricot-ink flex-1 ml-1.5 mr-3">{`Snooze ended${noteText}`}</Text>
           <Pressable onPress={() => send(null)} disabled={busy} accessibilityRole="button" accessibilityLabel="Dismiss" className="min-h-[44px] justify-center">
-            {busy ? <ActivityIndicator size="small" /> : <Text className="text-[15px] text-un1t-accent-hover font-semibold">Dismiss</Text>}
+            {busy ? <ActivityIndicator size="small" color={colors.accent} /> : <Text className="text-[15px] text-un1t-accent-hover font-semibold">Dismiss</Text>}
           </Pressable>
         </View>
       )}

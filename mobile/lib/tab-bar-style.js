@@ -25,3 +25,18 @@ export function tabBadge(count) {
   if (!(count > 0)) return undefined
   return count > 99 ? '99+' : count
 }
+
+/**
+ * What a screen reader says for a tab: its name, the count beside it, and its
+ * place among the tabs on the bar. The library also counts the hidden ones.
+ * @param {string} title
+ * @param {string} name     the tab's route name
+ * @param {string[]} visible the route names on the bar, in order
+ * @param {number} [count]
+ */
+export function tabSpokenLabel(title, name, visible, count) {
+  const place = visible.indexOf(name)
+  if (place < 0) return undefined
+  const badge = tabBadge(count)
+  return `${title}${badge ? `, ${badge} waiting` : ''}, tab, ${place + 1} of ${visible.length}`
+}

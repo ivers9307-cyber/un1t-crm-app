@@ -175,7 +175,7 @@ export default function ComposeEmail() {
         // Audit M5 — one studio's mailbox fetch failing must not silently
         // shorten the From list; the picker says a studio is missing.
         setMailboxesNotice(groupedBoxes.anyFailed
-          ? 'Some studios\u2019 accounts couldn\u2019t be loaded \u2014 their addresses are missing from this list.'
+          ? 'Some studios\u2019 accounts couldn\u2019t be loaded. Their addresses are missing from this list.'
           : null)
         setMailboxes(groupedBoxes.flat)
         setMailboxGroups(groupedBoxes.multi ? groupedBoxes.groups : null)

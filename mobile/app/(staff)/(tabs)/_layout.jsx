@@ -12,7 +12,7 @@
 
 import { Tabs, Redirect, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { View, AppState, useWindowDimensions } from 'react-native'
+import { View, AppState, Platform, useWindowDimensions } from 'react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile, canDashboard, CROSS_PLATFORM_DASHBOARD_KEYS } from '../../../lib/permissions'
@@ -27,7 +27,7 @@ import IdentitySwitcher from '../../../components/IdentitySwitcher'
 import StaffTabHeader from '../../../components/StaffTabHeader'
 import { TopInsetProvider } from '../../../components/TopInset'
 import { colors } from '../../../lib/colors'
-import { TAB_BADGE_SIZE, TAB_LABEL_MARGIN, tabBadge, tabLabelSize } from '../../../lib/tab-bar-style'
+import { TAB_BADGE_SIZE, TAB_LABEL_MARGIN, tabBadge, tabLabelSize, tabSpokenLabel } from '../../../lib/tab-bar-style'
 
 // RACE-TAB.1 — safety net only, deliberately NOT the 60s cadence of the two
 // badge polls below it. Those count work that changes minute to minute; this
@@ -236,7 +236,17 @@ export default function TabsLayout() {
     : (racesToday.length > 0 ? 'contextual' : 'hidden')
 
   // Home and More are always there.
-  const tabCount = 2 + bar.length + (hasDashboard ? 1 : 0) + (raceTabMode === 'contextual' ? 1 : 0)
+  const visibleTabs = [
+    'index',
+    ...(raceTabMode === 'contextual' ? ['race'] : []),
+    ...(hasDashboard ? ['dashboard'] : []),
+    ...bar,
+    'more',
+  ]
+  const tabCount = visibleTabs.length
+  // iPhone only: Android says "tab" and the badge by itself.
+  const spoken = (title, name, count) =>
+    (Platform.OS === 'ios' ? tabSpokenLabel(title, name, visibleTabs, count) : undefined)
 
   function featureHref(key) {
     if (barSet.has(key) || moreEligible.has(key)) return `/(tabs)/${key}`
@@ -279,6 +289,7 @@ export default function TabsLayout() {
           options={{
             title: 'Home',
             headerShown: false, // the screen draws its own top (StaffTopBlock)
+            tabBarAccessibilityLabel: spoken('Home', 'index'),
             tabBarIcon: tabIcon('home-outline'),
           }}
         />
@@ -292,6 +303,7 @@ export default function TabsLayout() {
             name="race"
             options={{
               title: TAB_META.race.title,
+              tabBarAccessibilityLabel: spoken(TAB_META.race.title, 'race'),
               href: '/(tabs)/race',
               tabBarIcon: tabIcon(TAB_META.race.icon),
             }}
@@ -301,6 +313,7 @@ export default function TabsLayout() {
           name="dashboard"
           options={{
             title: 'Dashboard',
+            tabBarAccessibilityLabel: spoken('Dashboard', 'dashboard'),
             // href:null hides the bar slot (expo-router auto-applies
             // display:'none') but is a UI toggle, NOT an access gate — a
             // router.push('/(tabs)/dashboard') (e.g. a notification tap)
@@ -318,6 +331,7 @@ export default function TabsLayout() {
             name={key}
             options={{
               title: TAB_META[key].title,
+              tabBarAccessibilityLabel: spoken(TAB_META[key].title, key, { whatsapp: needsActionCount, email: emailNeedsReplyCount }[key]),
               href: `/(tabs)/${key}`,
               // Needs-action count (SIDEBAR-BADGES.2 semantics) on the
               // Messages tab; display caps at 99+ like the web badge.
@@ -334,6 +348,7 @@ export default function TabsLayout() {
           options={{
             title: 'More',
             headerShown: false, // the screen draws its own top (StaffTopBlock)
+            tabBarAccessibilityLabel: spoken('More', 'more'),
             tabBarIcon: tabIcon('ellipsis-horizontal'),
           }}
         />

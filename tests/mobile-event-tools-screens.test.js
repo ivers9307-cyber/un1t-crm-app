@@ -457,7 +457,7 @@ describe('W19b — phone door tools (wiring)', () => {
       "'The place is not held for them: it goes to whoever books first.'",
       "'It does not charge anyone: take the money first.'",
       "'The sale may or may not have been recorded. Check Raffle on the web before selling again.'",
-      "R('paid', 'ok', 'Paid — they are on the list')",
+      "R('paid', 'ok', 'Paid. They are on the list')",
       "R('unpaid', 'warn', 'Not paid yet')",
     ]) expect(DOOR_LIB, words).toContain(words)
   })

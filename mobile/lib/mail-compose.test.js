@@ -277,7 +277,7 @@ describe('classifyPickedFiles', () => {
       { uri: 'u', name: 'empty.txt', size: 0, mimeType: 'text/plain' },
     ], 0)
     expect(entries[0].status).toBe('failed')
-    expect(entries[0].error).toBe('That file appears to be empty — pick it again.')
+    expect(entries[0].error).toBe('That file appears to be empty. Pick it again.')
   })
 
   it('a NON-FINITE negative size is an unknown-size oversize chip, not a false "empty"', () => {

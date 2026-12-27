@@ -196,7 +196,7 @@ describe('swapRowTitle — same wording as the web approvals queue', () => {
   })
   it('marks a claimed swap — the one waiting on the manager', () => {
     expect(swapRowTitle({ status: 'awaiting_approval', requester: { full_name: 'Ann' }, target: { full_name: 'Bo' } }))
-      .toBe('Ann ↔ Bo — claimed')
+      .toBe('Ann ↔ Bo, claimed')
   })
   it('falls back to "Coach" without a name', () => {
     expect(swapRowTitle({ status: 'pending' })).toBe('Coach (drop)')

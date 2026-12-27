@@ -137,7 +137,7 @@ export default function NewCardReceiptScreen() {
       return
     }
     if (!activeLocation?.id) {
-      setError('No active location — pick a studio in the side menu before submitting.')
+      setError('No active location. Pick a studio in the side menu before submitting.')
       return
     }
     setSubmitting(true)

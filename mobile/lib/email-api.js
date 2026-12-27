@@ -634,7 +634,7 @@ export async function signOutboundAttachment({
 
   const res = await api('/api/email/attachments/upload-sign', { method: 'POST', body, locationId })
   if (!res.success || !res.data?.token || !res.data?.path) {
-    return { success: false, error: res.error || 'Could not start that upload — try again.' }
+    return { success: false, error: res.error || 'Could not start that upload. Try again.' }
   }
   return { success: true, path: res.data.path, token: res.data.token, draft }
 }
@@ -656,7 +656,7 @@ export async function signOutboundAttachment({
  */
 export async function uploadSignedAttachment(signed, fileUri) {
   if (!signed?.path || !signed?.token || !signed?.draft) {
-    return { success: false, error: 'That upload was not authorised — attach the file again.' }
+    return { success: false, error: 'That upload was not authorised. Attach the file again.' }
   }
 
   let bytes
@@ -666,7 +666,7 @@ export async function uploadSignedAttachment(signed, fileUri) {
     return { success: false, error: `Could not read the selected file: ${err?.message || err}` }
   }
   if (!bytes || bytes.byteLength === 0) {
-    return { success: false, error: 'The selected file appears to be empty — try picking it again.' }
+    return { success: false, error: 'The selected file appears to be empty. Try picking it again.' }
   }
 
   try {

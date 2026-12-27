@@ -80,7 +80,6 @@ export default function StaffDetail() {
           {staff && (
             <>
               <View>
-                <Row label="Name" value={staff.full_name} />
                 <Row label="Email" value={staff.email} />
                 <Row label="Role" value={formatRole(staff.role)} />
                 <Row label="Status" value={staff.active ? 'Active' : 'Inactive'} />

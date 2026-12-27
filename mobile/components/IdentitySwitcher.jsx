@@ -148,8 +148,10 @@ export default function IdentitySwitcher({ side, onDark = false }) {
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         {/* Scrim — tap anywhere outside the sheet to dismiss. */}
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }} onPress={() => setOpen(false)}>
+        {/* Not accessible itself, or VoiceOver cannot reach the choices inside. */}
+        <Pressable accessible={false} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }} onPress={() => setOpen(false)}>
           <Pressable
+            accessible={false}
             onPress={() => {}}
             style={{
               backgroundColor: dark ? '#131316' : colors.bg,

@@ -196,7 +196,7 @@ describe('walk-up — check if paid', () => {
   const list = (reg) => ({ success: true, data: [{ id: 'other', status: 'confirmed' }, ...(reg ? [reg] : [])] })
 
   it('reads the entry\'s own state from the entries list', () => {
-    expect(walkUpPaidCheck(list({ id: 'r1', status: 'confirmed' }), 'r1')).toEqual({ kind: 'paid', tone: 'ok', title: 'Paid — they are on the list', detail: null })
+    expect(walkUpPaidCheck(list({ id: 'r1', status: 'confirmed' }), 'r1')).toEqual({ kind: 'paid', tone: 'ok', title: 'Paid. They are on the list', detail: null })
     expect(walkUpPaidCheck(list({ id: 'r1', status: 'pending_payment', lapsed: false }), 'r1')).toEqual({ kind: 'unpaid', tone: 'warn', title: 'Not paid yet', detail: null })
     expect(walkUpPaidCheck(list({ id: 'r1', status: 'pending_payment', lapsed: true }), 'r1').kind).toBe('lapsed')
     expect(walkUpPaidCheck(list({ id: 'r1', status: 'cancelled' }), 'r1').kind).toBe('cancelled')

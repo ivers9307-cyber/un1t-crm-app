@@ -146,7 +146,7 @@ describe('plugTone — freshness windows', () => {
 
   it('past the stale window with a known-good connection is red', () => {
     expect(plugTone(online(PLUG_STALE_MS + 1), true, NOW)).toEqual({
-      tone: 'red', label: 'Stale — check the Shelly connection', reason: 'stale',
+      tone: 'red', label: 'Stale. Check the Shelly connection', reason: 'stale',
     })
     expect(plugTone(online(60 * 60_000), true, NOW).tone).toBe('red')
   })
@@ -221,9 +221,9 @@ describe('toggleResultText', () => {
   })
 
   it('falls back to our copy per code', () => {
-    expect(toggleResultText({ pending: true, code: 'key_rejected' })).toMatch(/re-paste the Shelly key on the web CRM/)
+    expect(toggleResultText({ pending: true, code: 'key_rejected' })).toMatch(/Re-paste the Shelly key on the web CRM/)
     expect(toggleResultText({ pending: true, code: 'rate_limited' })).toMatch(/Shelly is busy right now/)
-    expect(toggleResultText({ pending: true, code: 'bad_host' })).toMatch(/fix the Shelly server on the web CRM/)
+    expect(toggleResultText({ pending: true, code: 'bad_host' })).toMatch(/Fix the Shelly server on the web CRM/)
     expect(toggleResultText({ pending: true, code: 'pending' })).toMatch(/back online/)
   })
 

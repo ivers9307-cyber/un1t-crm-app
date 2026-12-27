@@ -258,7 +258,7 @@ export function classifyPickedFiles(existing, picked, nextIndex) {
       error: fits
         ? null
         : emptyFile
-          ? 'That file appears to be empty — pick it again.'
+          ? 'That file appears to be empty. Pick it again.'
           : oversizeChipError(filename, size),
       ref: null,
     }
@@ -275,7 +275,7 @@ export function classifyPickedFiles(existing, picked, nextIndex) {
  * restated). */
 function oversizeChipError(filename, size) {
   const shown = Number.isFinite(size) && size > 0 ? formatAttachmentSize(size) : 'of unknown size'
-  return `${filename} is ${shown} — one email can carry `
+  return `${filename} is ${shown}. One email can carry `
     + `${formatAttachmentSize(MAX_ATTACHMENT_TOTAL_BYTES)} of attachments in total. `
     + 'Remove it, or send it in a second email.'
 }
@@ -357,7 +357,7 @@ export function sendFailureMessage(res) {
   const issues = Array.isArray(res?.issues) ? res.issues.map(i => i?.message).filter(Boolean) : []
   if (issues.length) return issues.join('; ')
   if (res?.error) return res.error
-  return 'Could not send that — check your connection and try again.'
+  return 'Could not send that. Check your connection and try again.'
 }
 
 // ── Mailbox picker ───────────────────────────────────────────────────

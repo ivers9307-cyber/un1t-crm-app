@@ -1017,7 +1017,7 @@ export default function EmailConversation() {
       }
       patchFile(entry.key, { status: 'ready', ref: up.draft, error: null })
     } catch {
-      patchFile(entry.key, { status: 'failed', error: 'Upload failed — check your connection.' })
+      patchFile(entry.key, { status: 'failed', error: 'Upload failed. Check your connection.' })
     }
   }
 

@@ -133,7 +133,7 @@ export default function InstagramConversation() {
     if (rating === 'down' && Platform.OS === 'ios') {
       Alert.prompt(
         'What was wrong?',
-        'Optional — helps tune Mia.',
+        'Optional. It helps tune Mia.',
         [
           { text: 'Skip', onPress: () => submit(null) },
           { text: 'Send', onPress: (note) => submit(note || null) },

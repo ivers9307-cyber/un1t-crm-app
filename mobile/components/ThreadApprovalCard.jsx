@@ -105,7 +105,7 @@ export default function ThreadApprovalCard({ request, contactFirstName, onDecide
         if (draft) onPrefillComposer?.(draft)
       }
     } catch {
-      setError('Network error — try again')
+      setError('Network error. Try again')
     } finally {
       setBusy(null)
     }

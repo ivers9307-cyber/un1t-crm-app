@@ -55,16 +55,16 @@ export const SIGNATURE_SEPARATOR = '-- '
  * The suffix naming exactly what THIS studio's rich send carries — picked
  * from the (hasPhoto, hasLinks) pair, so a photo-only signature never
  * promises links and a links-only one never promises a photo. Wording
- * matches src/components/tickets/SignatureHint.jsx word for word: two
+ * matches src/components/tickets/SignatureHint.jsx in what it says: two
  * surfaces describing the same email must not describe it differently.
  *
  * @param {{hasPhoto?: boolean, hasLinks?: boolean}} hint
  * @returns {string}
  */
 export function richSuffix({ hasPhoto, hasLinks } = {}) {
-  if (hasPhoto && hasLinks) return 'The email carries the rich layout — photo and links included.'
-  if (hasPhoto) return 'The email carries the rich layout — photo included.'
-  if (hasLinks) return 'The email carries the rich layout — links included.'
+  if (hasPhoto && hasLinks) return 'The email carries the rich layout, with photo and links.'
+  if (hasPhoto) return 'The email carries the rich layout, with photo.'
+  if (hasLinks) return 'The email carries the rich layout, with links.'
   return 'The email carries the rich layout.'
 }
 

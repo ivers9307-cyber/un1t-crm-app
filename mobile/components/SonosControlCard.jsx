@@ -39,11 +39,11 @@ const DEBOUNCE_MS = 250
 const REASON_COPY = {
   not_configured: "Sonos isn't configured on this deploy.",
   not_connected: 'Sonos is not connected.',
-  refresh_failed: "Sonos didn't accept the stored connection — reconnect on the web app.",
+  refresh_failed: "Sonos didn't accept the stored connection. Reconnect on the web app.",
   db_error: 'Something went wrong reading the connection.',
   unreachable: 'Sonos is not answering right now.',
   no_group: "None of this schedule's speakers are online.",
-  regrouped: 'The speakers regrouped — refreshing the groups…',
+  regrouped: 'The speakers regrouped. Refreshing the groups…',
 }
 
 // Polls now-playing every POLL_MS while the screen is focused; stops on
