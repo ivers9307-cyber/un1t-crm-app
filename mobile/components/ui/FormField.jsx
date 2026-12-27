@@ -2,7 +2,7 @@
 // Form context by `name`: renders the label/error from context and a
 // TextInput wired to values[name]. For non-text controls, pass a
 // render-prop child receiving { value, onChange, controlProps }.
-import { TextInput } from 'react-native'
+import { TextInput } from './Text'
 import Field from './Field.jsx'
 import { useForm } from './Form.jsx'
 

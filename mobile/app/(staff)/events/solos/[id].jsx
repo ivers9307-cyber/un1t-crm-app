@@ -11,7 +11,8 @@
 // Not here: pairing solos into a NEW team (a name to type, a wave to choose, a
 // full wave to override). That stays on the web's Teams page.
 import { useState, useCallback, useMemo, useRef } from 'react'
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text } from '../../../../components/ui/Text'
 import { useLocalSearchParams, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../../lib/auth-context'

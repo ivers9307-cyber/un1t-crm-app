@@ -5,7 +5,8 @@
 // Green for a recorded arrival, grey for none. Never red or amber: late and
 // no-show alerts are held (00-INDEX).
 
-import { View, Text } from 'react-native'
+import { View } from 'react-native'
+import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { arrivalLine } from '../../lib/shift-arrival'
 

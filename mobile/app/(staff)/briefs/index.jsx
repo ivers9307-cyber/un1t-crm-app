@@ -4,7 +4,8 @@
 // and phone); GET /api/briefs re-checks it on the server and lists only the
 // briefs whose list the person is on, unless they are an admin there.
 import { useState, useCallback } from 'react'
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { BRIEF_PREPARED_BY } from 'shared/brief-view'

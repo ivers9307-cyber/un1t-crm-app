@@ -8,7 +8,8 @@
 // the web timeline shows, so staff can tell a front-desk Glofox note
 // from a CRM one at a glance.
 import { useState } from 'react'
-import { View, Text, TextInput, ActivityIndicator } from 'react-native'
+import { View, ActivityIndicator } from 'react-native'
+import { Text, TextInput } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { Button, Tabs } from './ui'
 import { colors } from '../lib/colors'

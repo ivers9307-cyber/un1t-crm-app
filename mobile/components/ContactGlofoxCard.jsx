@@ -8,7 +8,8 @@
 // CARDLENS-M.2 — `view` (glofoxCardView) decides whether the card shows at
 // all, names its studio, and words the unlinked hint; a person with no Glofox
 // account at a un1t.online studio gets no card.
-import { View, Text } from 'react-native'
+import { View } from 'react-native'
+import { Text } from './ui/Text'
 import {
   glofoxStatusMeta, glofoxStateMeta, glofoxPauseResumeLabel, formatTenure, relativeTime,
   formatMoney, formatShortDate, billingLine,

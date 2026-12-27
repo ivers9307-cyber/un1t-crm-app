@@ -8,7 +8,8 @@
 // this just renders what /devices returns. Each card polls its own /devices/[id].
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { View, Text, Pressable, ActivityIndicator, Alert, AppState } from 'react-native'
+import { View, Pressable, ActivityIndicator, Alert, AppState } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useFocusEffect } from 'expo-router'
 import {

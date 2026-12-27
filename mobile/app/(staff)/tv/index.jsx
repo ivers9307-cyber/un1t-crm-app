@@ -13,9 +13,10 @@
 
 import { useState, useCallback } from 'react'
 import {
-  View, Text, ScrollView, Pressable, ActivityIndicator, RefreshControl, Alert,
-  Modal, TextInput, KeyboardAvoidingView, Platform, Image,
+  View, ScrollView, Pressable, ActivityIndicator, RefreshControl, Alert,
+  Modal, KeyboardAvoidingView, Platform, Image,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'

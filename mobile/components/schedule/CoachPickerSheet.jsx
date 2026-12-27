@@ -2,7 +2,8 @@
 // receives the already-fetched staff array and, CANDIDATES.1, the ranked
 // answer for the block; every decision is candidatePickerView's
 // (mobile/lib/candidates-view.js, tested). Every row stays pickable.
-import { View, Text, Pressable, Modal, ScrollView, ActivityIndicator } from 'react-native'
+import { View, Pressable, Modal, ScrollView, ActivityIndicator } from 'react-native'
+import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { initials } from '../../lib/schedule-team'
 import { candidatePickerView, CANDIDATE_TONE_CLASS } from '../../lib/candidates-view'

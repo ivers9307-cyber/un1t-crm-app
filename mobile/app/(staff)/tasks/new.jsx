@@ -12,7 +12,8 @@
 // offers it where the bundle's `task` flag (that route's rule) is true, so the
 // active-studio Tasks gate below is not asked again here.
 import { useState, useEffect, useCallback } from 'react'
-import { View, Text, ScrollView, Pressable, TextInput } from 'react-native'
+import { View, ScrollView, Pressable } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { sdk } from '../../../lib/sdk'

@@ -5,7 +5,8 @@
 // music and air con (mobile/lib/studio-routine.js); doors are never part of
 // it. Each press asks first, because it acts on the whole studio.
 import { useState } from 'react'
-import { View, Text, Pressable, ActivityIndicator, Alert } from 'react-native'
+import { View, Pressable, ActivityIndicator, Alert } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { listShellyGroups, toggleShellyGroup } from '../lib/api'
 import { getSonosHousehold, sendSonosAction } from '../lib/sonos-api'

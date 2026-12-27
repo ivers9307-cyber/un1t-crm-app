@@ -12,8 +12,9 @@
 
 import { useState, useMemo, useCallback } from 'react'
 import {
-  View, Text, ScrollView, Pressable, RefreshControl,
+  View, ScrollView, Pressable, RefreshControl,
 } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useAuth } from '../../../lib/auth-context'
 import { canDashboard } from '../../../lib/permissions'
 import { resolveLandingPreference } from 'shared/permissions'

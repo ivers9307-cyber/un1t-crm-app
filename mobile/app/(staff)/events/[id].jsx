@@ -20,7 +20,8 @@
 // and a failure hides the raffle link, never the screen. Only the one fact
 // (open or not) is kept in state.
 import { useState, useCallback } from 'react'
-import { View, Text, ScrollView, Pressable, ActivityIndicator, Linking, RefreshControl } from 'react-native'
+import { View, ScrollView, Pressable, ActivityIndicator, Linking, RefreshControl } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import Constants from 'expo-constants'
 import { useLocalSearchParams, useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'

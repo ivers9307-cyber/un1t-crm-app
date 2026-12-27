@@ -2,7 +2,8 @@
 // TV, today first. Display and a remove button only; the card's owner confirms
 // and deletes, then reloads.
 
-import { View, Text, Pressable, Image } from 'react-native'
+import { View, Pressable, Image } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { comingUpRow } from '../lib/tv-schedule'
 

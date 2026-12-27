@@ -25,7 +25,8 @@
 // failed state read shows the retry copy, never "No membership source".
 // Stillorgan (configured) renders exactly as before.
 
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from '../ui/Text'
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useAuth } from '../../lib/auth-context'

@@ -3,7 +3,8 @@
 // at the active studio; tap to claim / resolve / close. Open work shows
 // first; Resolved / Closed are history tabs.
 import { useState, useCallback } from 'react'
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'

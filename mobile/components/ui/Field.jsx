@@ -1,7 +1,8 @@
 // MOB-UI.2 — Field primitive (RN). Label + control + optional error/hint.
 // Passes an accessibilityLabel + invalid state down to the control via a
 // render-prop so inputs are announced correctly.
-import { View, Text } from 'react-native'
+import { View } from 'react-native'
+import { Text } from './Text'
 
 /**
  * @param {object} props

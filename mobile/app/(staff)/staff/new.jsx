@@ -6,7 +6,8 @@
 // editor / web). The server invites them by email (Supabase magic link →
 // /reset-password); the admin never handles a password.
 import { useState } from 'react'
-import { View, Text, ScrollView, Pressable } from 'react-native'
+import { View, ScrollView, Pressable } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Stack, useRouter } from 'expo-router'
 import { z } from 'zod'
 import { useAuth } from '../../../lib/auth-context'

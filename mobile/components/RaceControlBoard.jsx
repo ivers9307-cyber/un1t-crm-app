@@ -14,7 +14,8 @@
 // live. WRITE surface: the action routes re-check the races permission and
 // location access server-side.
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
-import { View, Text, ScrollView, Pressable, ActivityIndicator, Alert, AppState } from 'react-native'
+import { View, ScrollView, Pressable, ActivityIndicator, Alert, AppState } from 'react-native'
+import { Text } from './ui/Text'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../lib/auth-context'

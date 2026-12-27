@@ -17,7 +17,8 @@
 // nothing without a session, so login is never covered.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { View, Text, Pressable, AppState, Linking } from 'react-native'
+import { View, Pressable, AppState, Linking } from 'react-native'
+import { Text } from './ui/Text'
 import * as Location from 'expo-location'
 import { useAuth } from '../lib/auth-context'
 import { api } from '../lib/api'

@@ -29,7 +29,8 @@
 //
 // The Alert itself is promptLocationPick (HOME-LOC.8b) — shared with Home's
 // remote "Studio controls" row, which carries the Android 3-button caveat.
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { canPickLocation } from '../lib/control-location'
 import { promptLocationPick } from '../lib/pick-location-alert'

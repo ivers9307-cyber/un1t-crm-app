@@ -5,7 +5,8 @@
 // approval. Deliberately no financial data — that lives on the
 // Business dashboard which is owner-only.
 
-import { View, Text, ActivityIndicator } from 'react-native'
+import { View, ActivityIndicator } from 'react-native'
+import { Text } from '../ui/Text'
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useAuth } from '../../lib/auth-context'

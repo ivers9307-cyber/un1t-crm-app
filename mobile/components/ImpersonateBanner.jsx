@@ -7,7 +7,8 @@
 // Renders nothing when not impersonating, so it's safe to mount
 // unconditionally inside the tabs layout.
 
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from './ui/Text'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useState } from 'react'

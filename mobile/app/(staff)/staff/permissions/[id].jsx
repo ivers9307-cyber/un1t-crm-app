@@ -10,7 +10,8 @@
 // locations carry a full edited blob, so untouched assignments are
 // neither wiped nor frozen.
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { View, Text, ScrollView, ActivityIndicator, Pressable, Switch } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Pressable, Switch } from 'react-native'
+import { Text } from '../../../../components/ui/Text'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useAuth } from '../../../../lib/auth-context'
 import { sdk } from '../../../../lib/sdk'

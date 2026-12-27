@@ -9,9 +9,10 @@
 
 import { useState } from 'react'
 import {
-  View, Text, TextInput, Pressable, ScrollView, ActivityIndicator,
+  View, Pressable, ScrollView, ActivityIndicator,
   KeyboardAvoidingView, Platform, Alert, Image,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as ImagePicker from 'expo-image-picker'

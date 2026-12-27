@@ -1,7 +1,8 @@
 // One pending approval, rendered from the uniform ApprovalItem shape returned
 // by /api/approvals/pending — works for every category. Approve = one tap;
 // Decline defers to the parent (which opens a reason sheet).
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 
 function formatAmount(amount, currency) {

@@ -8,9 +8,10 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import {
-  View, Text, ScrollView, Pressable, ActivityIndicator, Linking,
+  View, ScrollView, Pressable, ActivityIndicator, Linking,
   RefreshControl,
 } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { getBooking, formatBookingTime } from '../../../lib/bookings-api'

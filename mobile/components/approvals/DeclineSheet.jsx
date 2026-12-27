@@ -4,7 +4,8 @@
 // customer. Same sheet, its own title, helper, optional booking warning
 // (`warn`) and confirm label. Default mode renders exactly as before.
 import { useState, useEffect } from 'react'
-import { View, Text, Pressable, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native'
+import { View, Pressable, Modal, KeyboardAvoidingView, Platform } from 'react-native'
+import { Text, TextInput } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { CLEAR_WARNING } from '../../lib/approval-clear'
 

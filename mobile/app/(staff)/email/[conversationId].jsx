@@ -87,9 +87,10 @@
 
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import {
-  View, Text, ScrollView, Pressable, TextInput, ActivityIndicator,
+  View, ScrollView, Pressable, ActivityIndicator,
   Alert, KeyboardAvoidingView, Platform, Modal, Image, Linking, StyleSheet,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { router, useLocalSearchParams, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useHeaderHeight } from 'expo-router/react-navigation'

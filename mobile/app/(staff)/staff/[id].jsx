@@ -2,7 +2,8 @@
 // via the SDK and shows their profile + per-studio assignments. No edit
 // controls (C2). Admin-gated like the list.
 import { useState, useEffect, useCallback } from 'react'
-import { View, Text, ScrollView, RefreshControl, ActivityIndicator, Pressable } from 'react-native'
+import { View, ScrollView, RefreshControl, ActivityIndicator, Pressable } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { sdk } from '../../../lib/sdk'

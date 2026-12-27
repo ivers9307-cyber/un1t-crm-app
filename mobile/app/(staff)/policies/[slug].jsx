@@ -10,8 +10,9 @@
 
 import { useState, useCallback, useRef, useMemo } from 'react'
 import {
-  View, Text, ScrollView, Pressable, ActivityIndicator, Platform, AppState,
+  View, ScrollView, Pressable, ActivityIndicator, Platform, AppState,
 } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams, useFocusEffect, Stack, useRouter } from 'expo-router'
 import { listPolicies, startPolicyView, endPolicyView } from '../../../lib/policies-api'

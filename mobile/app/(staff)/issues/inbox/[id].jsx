@@ -6,7 +6,8 @@
 //   closed       → read-only
 // Resolve notes are mandatory (the submitter gets pushed them).
 import { useState, useEffect, useCallback } from 'react'
-import { View, Text, ScrollView, ActivityIndicator, Image, Pressable, TextInput } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Image, Pressable } from 'react-native'
+import { Text, TextInput } from '../../../../components/ui/Text'
 import { useLocalSearchParams, useRouter, useFocusEffect, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../../lib/auth-context'

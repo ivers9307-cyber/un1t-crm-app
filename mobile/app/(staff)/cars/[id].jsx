@@ -4,8 +4,9 @@
 // upload, status changes, delete) stay on the web Cars page.
 import { useState, useEffect, useCallback } from 'react'
 import {
-  View, Text, ScrollView, Pressable, ActivityIndicator, RefreshControl, Linking,
+  View, ScrollView, Pressable, ActivityIndicator, RefreshControl, Linking,
 } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as WebBrowser from 'expo-web-browser'

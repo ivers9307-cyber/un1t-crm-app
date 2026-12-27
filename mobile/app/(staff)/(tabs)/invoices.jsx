@@ -6,9 +6,10 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import {
-  View, Text, ScrollView, Pressable, RefreshControl,
+  View, ScrollView, Pressable, RefreshControl,
   ActivityIndicator,
 } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { listInvoices, periodLabel } from '../../../lib/invoices-api'

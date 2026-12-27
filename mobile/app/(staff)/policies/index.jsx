@@ -4,7 +4,8 @@
 // focus so an open from the viewer reflects on bounce-back.
 
 import { useState, useEffect, useCallback } from 'react'
-import { View, Text, FlatList, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, FlatList, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect, Stack } from 'expo-router'
 import { listPolicies } from '../../../lib/policies-api'

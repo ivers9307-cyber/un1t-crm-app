@@ -3,7 +3,8 @@
 // currently re-implement. Renders a centered spinner while `loading`, an
 // error message for `error`, an empty-state for `empty`, else the
 // children (optionally scrollable with pull-to-refresh).
-import { View, Text, ActivityIndicator, ScrollView, RefreshControl } from 'react-native'
+import { View, ActivityIndicator, ScrollView, RefreshControl } from 'react-native'
+import { Text } from './Text'
 
 /**
  * @param {object} props

@@ -5,9 +5,10 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import {
-  View, Text, ScrollView, Pressable, ActivityIndicator,
-  Alert, RefreshControl, TextInput,
+  View, ScrollView, Pressable, ActivityIndicator,
+  Alert, RefreshControl, 
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as WebBrowser from 'expo-web-browser'

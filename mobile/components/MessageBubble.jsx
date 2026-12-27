@@ -5,7 +5,8 @@
 // 👍❤️🔥 react row on inbound WhatsApp messages (C6 — pass onReact),
 // and the 👍👎 quality row on agent replies (AGENT-QA.1).
 
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { mediaLabel } from '../lib/inbox'
 import { isServableMedia, isServableInstagramMedia } from 'shared/whatsapp-media'

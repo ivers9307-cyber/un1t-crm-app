@@ -4,7 +4,8 @@
 // pay that is not known says "Open the plan", never a zero. The words are shared/incentive-words', the
 // same as the web list's.
 import { useState, useCallback } from 'react'
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { ENDED, euro, bonusWords, paidTierWords, planStateLabel } from 'shared/incentive-words'

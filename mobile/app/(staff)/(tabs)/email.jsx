@@ -47,9 +47,10 @@
 
 import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react'
 import {
-  View, Text, FlatList, SectionList, ScrollView, Pressable, RefreshControl,
+  View, FlatList, SectionList, ScrollView, Pressable, RefreshControl,
   ActivityIndicator,
 } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter, useNavigation, useFocusEffect } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'

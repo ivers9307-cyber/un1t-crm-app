@@ -5,7 +5,8 @@
 // revert-on-failure. After a save it refreshes the auth context so the
 // gate change takes effect across the app (tiles/tabs re-derive).
 import { useState } from 'react'
-import { View, Text, ScrollView, Switch, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Switch, ActivityIndicator } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import { Stack } from 'expo-router'
 import { useAuth } from '../../lib/auth-context'
 import { api } from '../../lib/api'

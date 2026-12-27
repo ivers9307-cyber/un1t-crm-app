@@ -10,7 +10,8 @@
 // route) and `onChanged()` (refetch the thread).
 
 import { useRef, useState } from 'react'
-import { View, Text, TextInput, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text, TextInput } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { Button, Modal } from './ui'
 import { snoozePresets, SNOOZE_NOTE_MAX } from 'shared/inbox-snooze'

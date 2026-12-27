@@ -21,7 +21,8 @@
 // re-occurred on Tasks + Bookings (NOTIF.2). Centralising so the
 // next single-screen sub-stack inherits the convention.
 
-import { Pressable, Text } from 'react-native'
+import { Pressable } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter } from 'expo-router'
 

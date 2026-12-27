@@ -2,7 +2,8 @@
 // Type to search the member directory (name / phone / email); an empty
 // query shows the most-recent contacts. Tap a row to open the detail.
 import { useState, useCallback, useEffect } from 'react'
-import { View, Text, ScrollView, Pressable, TextInput, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Pressable, ActivityIndicator } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { Stack, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'

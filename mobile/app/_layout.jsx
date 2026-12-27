@@ -32,7 +32,7 @@ import {
   Poppins_800ExtraBold,
 } from '@expo-google-fonts/poppins'
 // PHASE2 — Graft (member-tree) faces; see the useFonts call below.
-import { Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold } from '@expo-google-fonts/figtree'
+import { Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold } from '@expo-google-fonts/figtree'
 import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono'
 import { AuthProvider, useAuth } from '../lib/auth-context'
 import { IdentityProvider, useIdentity } from '../lib/identity-context'
@@ -223,6 +223,7 @@ export default function RootLayout() {
     Figtree_400Regular,
     Figtree_500Medium,
     Figtree_600SemiBold,
+    Figtree_700Bold,
     IBMPlexMono_500Medium,
   })
   // Settled = loaded OR errored — EITHER counts, so a font-load failure can

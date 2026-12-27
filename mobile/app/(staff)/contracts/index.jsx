@@ -6,7 +6,8 @@
 // filtered to recipient-self for this caller.
 
 import { useState, useEffect, useCallback } from 'react'
-import { View, Text, FlatList, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, FlatList, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect, Stack } from 'expo-router'
 import { listContracts } from '../../../lib/contracts-api'

@@ -20,7 +20,8 @@
 // sees this card anyway (they granted more than it needs to get in).
 
 import { useEffect, useRef } from 'react'
-import { View, Text, Pressable, AppState, Linking } from 'react-native'
+import { View, Pressable, AppState, Linking } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import * as Location from 'expo-location'
 

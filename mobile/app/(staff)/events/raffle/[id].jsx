@@ -18,7 +18,8 @@
 //
 // No void, draw, totals or buyer list here: those are Raffle on the web.
 import { useState, useCallback, useRef } from 'react'
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator, TextInput } from 'react-native'
+import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text, TextInput } from '../../../../components/ui/Text'
 import { useLocalSearchParams, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../../lib/auth-context'

@@ -5,7 +5,8 @@
 // Distinct from ThreadApprovalCard (the in-conversation render) — this one
 // works from the /api/approvals/pending item shape and adds the urgency chip
 // and an Open chat jump.
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { router } from 'expo-router'
 import { APPROVAL_KIND_LABELS } from 'shared/approval-cards'

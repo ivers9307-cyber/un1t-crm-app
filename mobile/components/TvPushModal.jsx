@@ -13,9 +13,10 @@
 
 import { useState, useEffect } from 'react'
 import {
-  Modal, View, Text, TextInput, Pressable, ActivityIndicator, ScrollView,
+  Modal, View, Pressable, ActivityIndicator, ScrollView,
   KeyboardAvoidingView, Platform, Image, Alert,
 } from 'react-native'
+import { Text, TextInput } from './ui/Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import * as ImagePicker from 'expo-image-picker'

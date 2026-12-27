@@ -11,7 +11,8 @@
 // placeholder, that showed as an empty bubble.
 
 import { useEffect, useState } from 'react'
-import { View, Text, Image, Pressable, Linking, ActivityIndicator } from 'react-native'
+import { View, Image, Pressable, Linking, ActivityIndicator } from 'react-native'
+import { Text } from './ui/Text'
 import { api } from '../lib/api'
 import { mediaRenderKind } from 'shared/whatsapp-media'
 import { voiceNoteCaption, voiceReplyLabel } from 'shared/voice-note'

@@ -7,7 +7,8 @@
 // (and revokes door access); an added studio is appended at role
 // defaults. The owner boundary holds in the builder AND the server.
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { View, Text, ScrollView, ActivityIndicator, Pressable, Alert } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Pressable, Alert } from 'react-native'
+import { Text } from '../../../../components/ui/Text'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useAuth } from '../../../../lib/auth-context'
 import { sdk } from '../../../../lib/sdk'

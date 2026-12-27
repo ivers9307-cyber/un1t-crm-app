@@ -21,7 +21,8 @@
 // adding one is a native module (new binary through the stores, not an OTA).
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useFocusEffect } from 'expo-router'
 import { isPlaying, playbackLabel } from 'shared/sonos-playback'

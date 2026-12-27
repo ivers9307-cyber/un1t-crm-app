@@ -9,9 +9,10 @@
 
 import { useState, useMemo, useEffect } from 'react'
 import {
-  View, Text, TextInput, Pressable, ScrollView,
+  View, Pressable, ScrollView,
   ActivityIndicator, Alert, KeyboardAvoidingView, Platform,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as DocumentPicker from 'expo-document-picker'

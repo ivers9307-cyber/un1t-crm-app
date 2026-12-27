@@ -9,7 +9,8 @@
 //
 // Unknown is never zero: a figure that is null says so in words.
 import { useState, useEffect, useCallback } from 'react'
-import { View, Text, ScrollView, ActivityIndicator, RefreshControl } from 'react-native'
+import { View, ScrollView, ActivityIndicator, RefreshControl } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useLocalSearchParams, Stack } from 'expo-router'
 import {
   NOT_KNOWN, NOT_TRACKED, WORKED_OUT, euro, formatKpiValue, kpiLabel, kpiWaitsOnPerson, kpiStatusWords,

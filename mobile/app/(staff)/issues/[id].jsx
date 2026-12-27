@@ -5,7 +5,8 @@
 // the-loop ack in PR 2.
 
 import { useState, useEffect, useCallback } from 'react'
-import { View, Text, ScrollView, ActivityIndicator, Image, Pressable } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Image, Pressable } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useLocalSearchParams, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import {

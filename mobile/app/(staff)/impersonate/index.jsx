@@ -10,9 +10,10 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import {
-  View, Text, TextInput, FlatList, Pressable, ActivityIndicator,
+  View, FlatList, Pressable, ActivityIndicator,
   KeyboardAvoidingView, Platform, Alert,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, Stack } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'

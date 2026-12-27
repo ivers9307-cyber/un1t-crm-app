@@ -4,7 +4,8 @@
 // there. WHO sees it is the route's call (GET /api/schedule/runway is
 // manager-only at that studio; anyone else gets null and no chip).
 
-import { Pressable, Text } from 'react-native'
+import { Pressable } from 'react-native'
+import { Text } from '../ui/Text'
 import { useRouter } from 'expo-router'
 import { rosterRunwayChip } from '../../lib/roster-runway-chip'
 

@@ -21,8 +21,9 @@
 
 import { useState, useCallback, useEffect } from 'react'
 import {
-  View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, RefreshControl, Alert,
+  View, Pressable, ScrollView, ActivityIndicator, RefreshControl, Alert,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as Device from 'expo-device'

@@ -12,7 +12,8 @@
 // decision lives in lib/calendar-feed.js.
 
 import { useCallback, useState } from 'react'
-import { View, Text, Pressable, Alert, Linking, Platform, Share, ActivityIndicator } from 'react-native'
+import { View, Pressable, Alert, Linking, Platform, Share, ActivityIndicator } from 'react-native'
+import { Text } from '../ui/Text'
 import { useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { getMyCalendarFeed, createMyCalendarFeed, turnOffMyCalendarFeed } from '../../lib/calendar-feed-api'

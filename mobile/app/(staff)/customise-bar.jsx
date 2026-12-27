@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { View, Text, ScrollView, Pressable, ActivityIndicator, Alert } from 'react-native'
+import { View, ScrollView, Pressable, ActivityIndicator, Alert } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import { Stack, useRouter } from 'expo-router'
 import { useAuth } from '../../lib/auth-context'
 import { resolveLayoutForUser } from '../../lib/mobile-layout'

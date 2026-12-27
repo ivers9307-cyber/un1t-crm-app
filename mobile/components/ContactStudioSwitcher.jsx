@@ -3,7 +3,8 @@
 // phone twin of the web ActingStudioBar. Decisions live in
 // mobile/lib/contact-studio-lens.js; this only renders. Nothing for a viewer
 // with one option; the footer line still says where sends and notes go.
-import { View, Text, Pressable, ScrollView } from 'react-native'
+import { View, Pressable, ScrollView } from 'react-native'
+import { Text } from './ui/Text'
 import { ALL_STUDIOS, platformWord } from '../lib/contact-studio-lens'
 
 function Pill({ label, sub, selected, onPress }) {

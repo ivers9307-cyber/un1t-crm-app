@@ -5,7 +5,8 @@
 // for disabled/busy — so icon-only buttons are no longer invisible to
 // VoiceOver / TalkBack. Variant/size classes come from the tested pure
 // helper in lib/ui-styles.js.
-import { Pressable, Text, ActivityIndicator } from 'react-native'
+import { Pressable, ActivityIndicator } from 'react-native'
+import { Text } from './Text'
 import { buttonClasses, buttonTextClasses } from '../../lib/ui-styles'
 
 /**

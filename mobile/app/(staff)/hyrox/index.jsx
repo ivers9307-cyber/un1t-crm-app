@@ -2,7 +2,8 @@
 // review, approve, regenerate, or push it to the studio TV. Mirrors the web
 // /admin/hyrox grid; reads direct from Supabase (RLS-scoped) via loadHyrox.
 import { useState, useCallback } from 'react'
-import { View, Text, FlatList, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, FlatList, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect, Stack } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'

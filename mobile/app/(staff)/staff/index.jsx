@@ -3,7 +3,8 @@
 // a row opens the detail (view + edit role/details). Compact two-line
 // rows: name + role on the first line, studios muted below.
 import { useState, useCallback } from 'react'
-import { View, Text, ScrollView, RefreshControl, ActivityIndicator, Pressable } from 'react-native'
+import { View, ScrollView, RefreshControl, ActivityIndicator, Pressable } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Stack, useRouter, useFocusEffect } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { sdk } from '../../../lib/sdk'

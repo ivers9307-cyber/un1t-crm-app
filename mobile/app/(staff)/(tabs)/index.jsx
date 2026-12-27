@@ -17,7 +17,8 @@
 // Dashboards live on the Dashboard tab since HOME-LOC.7.
 
 import { useState, useCallback, useRef, useEffect } from 'react'
-import { View, Text, ScrollView, ActivityIndicator, Pressable, RefreshControl } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Pressable, RefreshControl } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'

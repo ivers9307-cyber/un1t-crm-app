@@ -13,7 +13,8 @@
 // that studio's id; GET /api/briefs/[id] judges Contacts there and answers
 // 404 for anything the person may not read.
 import { useState, useEffect, useCallback } from 'react'
-import { View, Text, ScrollView, ActivityIndicator, RefreshControl, Pressable, Share } from 'react-native'
+import { View, ScrollView, ActivityIndicator, RefreshControl, Pressable, Share } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useLocalSearchParams, Stack } from 'expo-router'
 import {
   BRIEF_SUMMARY_LABEL, BRIEF_ADVICE_LABEL, BRIEF_PREPARED_BY, formatBriefDate, briefSections,

@@ -13,10 +13,11 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
-  View, Text, ScrollView, Pressable, RefreshControl,
-  ActivityIndicator, Alert, Modal, TextInput, KeyboardAvoidingView,
+  View, ScrollView, Pressable, RefreshControl,
+  ActivityIndicator, Alert, Modal, KeyboardAvoidingView,
   Platform, Image,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'

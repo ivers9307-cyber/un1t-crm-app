@@ -1,7 +1,8 @@
 // mobile/components/ChoiceCard.jsx
 // Extracted from the Studio hub (HOME-LOC.6) — now shared by the hub, the
 // new Home tiles, and the manual controls launcher.
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 
 export default function ChoiceCard({ icon, tint, title, subtitle, onPress }) {

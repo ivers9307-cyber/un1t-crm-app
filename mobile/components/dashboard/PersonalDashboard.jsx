@@ -7,8 +7,9 @@
 //   Week mode — the original two-week (This week / Next week) panels.
 
 import {
-  View, Text, ActivityIndicator, Pressable, Alert, Platform,
+  View, ActivityIndicator, Pressable, Alert, Platform,
 } from 'react-native'
+import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'

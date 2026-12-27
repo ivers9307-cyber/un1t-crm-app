@@ -11,7 +11,8 @@
 // The QR picture is drawn by the server and shown as an image: the app has no
 // QR library.
 import { useState, useCallback, useRef } from 'react'
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator, TextInput, Image, Share } from 'react-native'
+import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator, Image, Share } from 'react-native'
+import { Text, TextInput } from '../../../../components/ui/Text'
 import { useLocalSearchParams, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../../lib/auth-context'

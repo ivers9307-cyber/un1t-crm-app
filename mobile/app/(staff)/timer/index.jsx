@@ -11,7 +11,8 @@
 // independently enforces the same permission on start/control as defence in depth.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { View, Text, Pressable, ScrollView, ActivityIndicator, Alert } from 'react-native'
+import { View, Pressable, ScrollView, ActivityIndicator, Alert } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'

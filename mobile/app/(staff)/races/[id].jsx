@@ -7,7 +7,8 @@
 // "Check in" action. Everything else — polling, the live clock, bucketing,
 // start/finish/reset and the offsite read-only gate — is the component's.
 import { useState, useCallback } from 'react'
-import { Text, Pressable } from 'react-native'
+import { Pressable } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'

@@ -15,7 +15,8 @@
 // expo-camera is a NATIVE module → this screen ships only in a native build,
 // NOT over OTA. The manual roster (races/checkin/[id]) is always the fallback.
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useRouter, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'

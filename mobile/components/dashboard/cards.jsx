@@ -6,7 +6,8 @@
 // PendingRow: a row in a "needs action" list with a leading icon, body
 //             text, optional time, and a chevron.
 
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 
 export function KpiCard({ label, value, sublabel, onPress, accent }) {

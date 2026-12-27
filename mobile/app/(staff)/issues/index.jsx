@@ -4,8 +4,9 @@
 
 import { useState, useCallback } from 'react'
 import {
-  View, Text, ScrollView, Pressable, ActivityIndicator, RefreshControl,
+  View, ScrollView, Pressable, ActivityIndicator, RefreshControl,
 } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { listMyIssues, ISSUE_STATUS_LABELS, ISSUE_STATUS_TONE } from '../../../lib/issues-api'

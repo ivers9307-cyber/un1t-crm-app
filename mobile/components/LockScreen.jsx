@@ -11,7 +11,8 @@
 // COLOURS ARE EXPLICIT HEX ON PURPOSE: the mobile Tailwind palette is a LIGHT
 // theme (`un1t-bg` is #FFFFFF, `un1t-text` is near-black), so those tokens are
 // exactly wrong on an ink surface — using them here would render white-on-white.
-import { View, Text, Pressable, StyleSheet } from 'react-native'
+import { View, Pressable, StyleSheet } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../lib/auth-context'
 import RepsetLoader, { REPSET_INK } from './RepsetLoader'

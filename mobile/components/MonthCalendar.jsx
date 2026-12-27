@@ -14,7 +14,8 @@
 // jsconfig) — it consumes the same file via the `shared` package import.
 
 import { useState } from 'react'
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { monthBounds, buildMonthMatrix } from 'shared/roster-month'
 import { calendarTap } from '../lib/month-calendar'

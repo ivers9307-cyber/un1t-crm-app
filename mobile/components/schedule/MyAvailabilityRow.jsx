@@ -3,7 +3,8 @@
 // where a coach says when they can't work. Every role; no gate of its own
 // (the Schedule tab is the gate). Words from lib/availability-form.js.
 
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { AVAILABILITY_ROW } from '../../lib/availability-form'
 

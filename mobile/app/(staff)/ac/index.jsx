@@ -5,7 +5,8 @@
 // route is kept for deep-links / back-compat + the permission gate; the list
 // itself is the shared component.
 
-import { View, Text, Pressable, ScrollView } from 'react-native'
+import { View, Pressable, ScrollView } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'

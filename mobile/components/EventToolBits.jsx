@@ -5,7 +5,8 @@
 //
 // A tone is a colour AND an icon, and the words say it too: never colour alone.
 // Every control is at least 44pt tall.
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 
 const NOTICE = {

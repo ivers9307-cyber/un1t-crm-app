@@ -3,7 +3,8 @@
 // (the contractor Invoices tab shows their own). Tabs by status; tap a
 // row to review the PDF and approve / decline on the detail screen.
 import { useState, useCallback, useMemo } from 'react'
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'

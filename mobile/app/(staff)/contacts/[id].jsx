@@ -36,7 +36,8 @@
 // Editing contact fields stays on the web — this screen adds read
 // surfaces plus the note + kudos writes only.
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
-import { View, Text, ScrollView, ActivityIndicator, Pressable, Linking, Alert } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Pressable, Linking, Alert } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useLocalSearchParams, useFocusEffect, useRouter, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import {

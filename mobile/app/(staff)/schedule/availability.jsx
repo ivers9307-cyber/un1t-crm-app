@@ -15,9 +15,10 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter, useNavigation, Stack } from 'expo-router'
 import { useHeaderHeight, usePreventRemove } from 'expo-router/react-navigation'
 import {
-  View, Text, Pressable, ScrollView, TextInput, Switch, ActivityIndicator,
+  View, Pressable, ScrollView, Switch, ActivityIndicator,
   Alert, KeyboardAvoidingView, Platform, AccessibilityInfo,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
 import { getMyAvailability, saveMyAvailability } from '../../../lib/availability-api'

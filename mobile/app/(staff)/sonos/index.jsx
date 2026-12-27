@@ -12,7 +12,8 @@
 // cards call enforce that same key, so the gate and the server agree.
 
 import { useState, useCallback, useRef, useEffect } from 'react'
-import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native'
+import { View, Pressable, ScrollView, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'

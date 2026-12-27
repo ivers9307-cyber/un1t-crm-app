@@ -11,7 +11,8 @@
 // Omitted, as on the deal screen, the contact's primary studio.
 
 import { useState, useEffect, useCallback } from 'react'
-import { View, Text, TextInput, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text, TextInput } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { getMessagingContext, sendContactWhatsApp } from '../lib/messaging-api'
 

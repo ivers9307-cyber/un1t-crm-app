@@ -61,7 +61,8 @@
 // web CRM, like every other schedule.
 
 import { useState, useCallback, useRef, useEffect } from 'react'
-import { View, Text, Pressable, ScrollView, ActivityIndicator, RefreshControl } from 'react-native'
+import { View, Pressable, ScrollView, ActivityIndicator, RefreshControl } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'

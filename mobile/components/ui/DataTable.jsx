@@ -2,7 +2,8 @@
 // tablet, stacked label/value cards on phone. Same `columns` + `data`
 // API both ways; the phone card lists each column as label: value.
 // Mode + classes are unit-tested in ../../lib/ui-styles.js.
-import { View, Text, Pressable, FlatList } from 'react-native'
+import { View, Pressable, FlatList } from 'react-native'
+import { Text } from './Text'
 import { useIsTablet } from '../../lib/use-is-tablet'
 import {
   dataTableMode, tableHeaderClasses, tableRowClasses,

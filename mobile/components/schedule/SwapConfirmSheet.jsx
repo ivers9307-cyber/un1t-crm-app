@@ -9,8 +9,9 @@
 // normalises the reason with swapReasonForPost before POSTing it.
 import { useState, useEffect } from 'react'
 import {
-  View, Text, Pressable, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform,
+  View, Pressable, Modal, ActivityIndicator, KeyboardAvoidingView, Platform,
 } from 'react-native'
+import { Text, TextInput } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { SWAP_REASON_MAX } from '../../lib/swap-cards'
 

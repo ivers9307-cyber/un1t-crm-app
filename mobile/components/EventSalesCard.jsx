@@ -5,7 +5,8 @@
 // `res` is what api() returned, or null while the first read is out. A failed
 // read says "unavailable"; it never draws zeros. The days are plain rows (a
 // label, the count in words, and a bar drawn with two Views): no chart library.
-import { View, Text, ActivityIndicator } from 'react-native'
+import { View, ActivityIndicator } from 'react-native'
+import { Text } from './ui/Text'
 import { salesView, SALES_TITLE, SERIES_TITLE } from '../lib/event-sales'
 
 export default function EventSalesCard({ res, isRace = true }) {

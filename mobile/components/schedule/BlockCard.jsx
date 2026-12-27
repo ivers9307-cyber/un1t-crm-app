@@ -1,6 +1,7 @@
 // One shift block in Manage mode: header (name + capacity chip), the assigned
 // coaches (tap a coach → parent opens an action sheet), and "+ Add coach".
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { timeRange, studioTodayIso } from '../../lib/dates'
 import { useStudioZone } from '../../lib/use-studio-zone'

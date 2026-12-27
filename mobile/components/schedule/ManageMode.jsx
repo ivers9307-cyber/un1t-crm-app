@@ -8,7 +8,8 @@
 // (time-off, swaps) live on the Approvals tab. Corrected rather than built,
 // because the approvals surface is not this screen's job.
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { View, Text, ActivityIndicator, Alert, Pressable } from 'react-native'
+import { View, ActivityIndicator, Alert, Pressable } from 'react-native'
+import { Text } from '../ui/Text'
 import { useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import {

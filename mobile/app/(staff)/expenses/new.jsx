@@ -11,9 +11,10 @@
 
 import { useState, useMemo } from 'react'
 import {
-  View, Text, TextInput, Pressable, ScrollView,
+  View, Pressable, ScrollView,
   ActivityIndicator, KeyboardAvoidingView, Platform,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'

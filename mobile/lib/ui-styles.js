@@ -127,3 +127,36 @@ export function splitPhonePane(hasSelection) {
 export function masterPaneClasses() {
   return 'border-r border-un1t-border'
 }
+
+// ── Text ───────────────────────────────────────────────────────────
+// Each Figtree weight is its own font file, and a weight class on a named
+// font is ignored or faked by the phone. So a weight class is swapped for the
+// family that holds that weight.
+const WEIGHT_FAMILY = Object.freeze({
+  'font-normal': 'font-body',
+  'font-medium': 'font-body-medium',
+  'font-semibold': 'font-body-semibold',
+  'font-bold': 'font-body-bold',
+  'font-extrabold': 'font-body-bold',
+  'font-black': 'font-body-bold',
+})
+const OTHER_FAMILY = /^font-(mono|body(-medium|-semibold|-bold)?|display(-bold|-black)?)$/
+
+/**
+ * The className for staff text. `nested` text with no weight of its own keeps
+ * its parent's, as React Native does. The last weight given wins.
+ * @param {string} [className]
+ * @param {{ nested?: boolean }} [opts]
+ */
+export function staffTextClasses(className = '', { nested = false } = {}) {
+  let weight = null
+  let family = false
+  const rest = String(className || '').split(/\s+/).filter((c) => {
+    if (WEIGHT_FAMILY[c]) { weight = c; return false }
+    if (OTHER_FAMILY.test(c)) family = true
+    return Boolean(c)
+  })
+  if (family) return [...rest, ...(weight ? [weight] : [])].join(' ')
+  if (weight) return [...rest, WEIGHT_FAMILY[weight]].join(' ')
+  return (nested ? rest : [...rest, 'font-body']).join(' ')
+}

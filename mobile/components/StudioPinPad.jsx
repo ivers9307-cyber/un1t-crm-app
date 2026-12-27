@@ -5,7 +5,8 @@
 // tokens back to the provider. Uses a plain fetch (pin-login is a public
 // route — it authenticates by device token + PIN, not a Bearer).
 import { useState, useCallback } from 'react'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from './ui/Text'
 import Constants from 'expo-constants'
 
 const API_BASE = Constants.expoConfig?.extra?.apiBaseUrl

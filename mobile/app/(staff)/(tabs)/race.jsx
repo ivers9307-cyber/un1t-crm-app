@@ -16,7 +16,8 @@
 //
 // This screen owns its header; RaceControlBoard renders none of its own.
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
-import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native'
+import { View, Pressable, ScrollView, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Stack, useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'

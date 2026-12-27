@@ -3,7 +3,8 @@
 // gone there; this covers the ways in that skip it (a task-reminder push,
 // a deep link, a screen left open across a studio switch). Nothing is
 // loaded and nothing can be written.
-import { View, Text, ActivityIndicator } from 'react-native'
+import { View, ActivityIndicator } from 'react-native'
+import { Text } from './ui/Text'
 import { Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import BackHeaderLeft from './BackHeaderLeft'

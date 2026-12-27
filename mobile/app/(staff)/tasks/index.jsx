@@ -9,8 +9,9 @@
 
 import { useState, useCallback, useMemo } from 'react'
 import {
-  View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator,
+  View, ScrollView, Pressable, RefreshControl, ActivityIndicator,
 } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'

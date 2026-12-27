@@ -1,7 +1,8 @@
 // Hyrox session detail — the leaner coach card + the native board preview, with
 // full control: approve / send back, regenerate, and push to the studio TV.
 import { useState, useCallback } from 'react'
-import { View, Text, ScrollView, Pressable, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams, useFocusEffect, Stack } from 'expo-router'
 import { getSession, setSessionStatus, regenerateSession, pushSessionToTv } from '../../../lib/hyrox-api'

@@ -23,9 +23,10 @@
 import { useState, useEffect, useRef } from 'react'
 import { useRouter, Stack } from 'expo-router'
 import {
-  View, Text, Pressable, ScrollView, TextInput, ActivityIndicator,
+  View, Pressable, ScrollView, ActivityIndicator,
   Alert, KeyboardAvoidingView, Platform,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useHeaderHeight } from 'expo-router/react-navigation'
 import { useAuth } from '../../../lib/auth-context'
 import { createTimeOffRequest, getMyAllowance, getMyTimeOff, getLeavePreview } from '../../../lib/schedule-api'

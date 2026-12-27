@@ -11,7 +11,8 @@
 // many-tiles case; for typical users the grid fits without scrolling.
 
 import { useState, useCallback } from 'react'
-import { View, Text, ScrollView, Pressable, Alert, Switch } from 'react-native'
+import { View, ScrollView, Pressable, Alert, Switch } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'

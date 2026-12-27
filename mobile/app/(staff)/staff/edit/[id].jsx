@@ -4,7 +4,8 @@
 // server's UniFi/door/assignment branch is never reached. Role /
 // permission / studio / door editing stays on web (C2b/C3).
 import { useState, useEffect, useCallback } from 'react'
-import { View, Text, ScrollView, ActivityIndicator, Pressable } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Pressable } from 'react-native'
+import { Text } from '../../../../components/ui/Text'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { z } from 'zod'
 import { useAuth } from '../../../../lib/auth-context'

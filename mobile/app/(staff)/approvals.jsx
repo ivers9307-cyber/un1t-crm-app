@@ -10,7 +10,8 @@
 // Reached from the More tab. No client-side role logic — the aggregator
 // role-scopes server-side.
 import { useState, useCallback, useRef } from 'react'
-import { View, Text, ScrollView, RefreshControl, ActivityIndicator, Alert, Pressable } from 'react-native'
+import { View, ScrollView, RefreshControl, ActivityIndicator, Alert, Pressable } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import { Stack, useFocusEffect, useLocalSearchParams, router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../lib/auth-context'

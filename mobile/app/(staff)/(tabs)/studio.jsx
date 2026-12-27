@@ -19,7 +19,8 @@
 // device surfaces and neither offers what its routes would refuse. Reached
 // from the Studio tile in More (or the bottom bar if pinned there).
 
-import { View, Text, ScrollView } from 'react-native'
+import { View, ScrollView } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'

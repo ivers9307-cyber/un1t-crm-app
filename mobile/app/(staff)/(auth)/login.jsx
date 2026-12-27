@@ -23,9 +23,10 @@ import { useRouter } from 'expo-router'
 import { savePairing } from '../../../lib/studio-device'
 import { useStudioPin } from '../../../lib/studio-pin'
 import {
-  View, Text, TextInput, Pressable, KeyboardAvoidingView,
+  View, Pressable, KeyboardAvoidingView,
   Platform, ActivityIndicator,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useAuth } from '../../../lib/auth-context'
 import { EMAIL_OTP_LENGTH, OTP_PLACEHOLDER, normalizeOtpInput, isCompleteOtp } from '../../../lib/otp'

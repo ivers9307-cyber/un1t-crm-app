@@ -13,7 +13,8 @@
 // the web inbox by design. Gated by the cross-platform `bookkeeper`
 // permission — the same key the bulk routes enforce server-side.
 import { useState, useCallback, useMemo, useEffect } from 'react'
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'

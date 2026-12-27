@@ -18,9 +18,10 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import {
-  View, Text, ScrollView, Pressable, ActivityIndicator,
-  TextInput, Alert, Linking, RefreshControl,
+  View, ScrollView, Pressable, ActivityIndicator,
+  Alert, Linking, RefreshControl,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as ImagePicker from 'expo-image-picker'

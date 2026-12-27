@@ -8,7 +8,8 @@
 // contact screen shows this card only when the drawer bundle's per-contact
 // `permissions.kudos` flag is true (ROLEUI.1b), the same decision.
 import { useState } from 'react'
-import { View, Text, TextInput, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text, TextInput } from './ui/Text'
 import { Button } from './ui'
 import { colors } from '../lib/colors'
 import { sendContactKudos } from '../lib/contacts-api'

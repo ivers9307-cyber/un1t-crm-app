@@ -27,7 +27,8 @@
 // action ("gestures are an accelerator, never the only door"), and
 // `archiving` dims the row while the write is in flight.
 
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { requesterLabel, mailRowTime, mailRowMarks, mailRowDisplay } from '../lib/mail-conversations'
 import { splitHighlight } from '../lib/mail-search'

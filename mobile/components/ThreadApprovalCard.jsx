@@ -14,7 +14,8 @@
 // steps (mobile has no Command Centre rail or sequence surface) — next
 // steps are filtered to type === 'composer' only.
 import { useRef, useState } from 'react'
-import { View, Text, Pressable, TextInput, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text, TextInput } from './ui/Text'
 import { getNextSteps, buildDeclineDraft, DECLINE_REASONS, BOOKING_KINDS } from 'shared/approvals-next-steps'
 import { approvalCardSummary, APPROVAL_KIND_LABELS } from 'shared/approval-cards'
 import { decideApproval } from '../lib/inbox-approvals-api'

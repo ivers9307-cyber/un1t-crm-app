@@ -30,8 +30,9 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import {
-  View, Text, TextInput, FlatList, SectionList, Pressable, ActivityIndicator,
+  View, FlatList, SectionList, Pressable, ActivityIndicator,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'

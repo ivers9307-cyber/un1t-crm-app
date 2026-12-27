@@ -33,7 +33,8 @@
 // regardless of which branch — blocks or text — actually drew the body.
 
 import React, { useState } from 'react'
-import { View, Text, Image, Pressable, ScrollView, Linking, Alert } from 'react-native'
+import { View, Image, Pressable, ScrollView, Linking, Alert } from 'react-native'
+import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { normaliseBlocks, imageState, blockedImageCount, linkLabel } from '../../lib/mail-blocks'
 

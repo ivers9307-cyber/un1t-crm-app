@@ -9,7 +9,8 @@
 
 import { useState, useCallback, useRef } from 'react'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
-import { View, Text, Pressable, ScrollView, ActivityIndicator, Alert, RefreshControl } from 'react-native'
+import { View, Pressable, ScrollView, ActivityIndicator, Alert, RefreshControl } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useAuth } from '../../../lib/auth-context'
 import { getMyTimeOff, cancelTimeOffRequest, withdrawLeaveCancelRequest } from '../../../lib/schedule-api'
 import {

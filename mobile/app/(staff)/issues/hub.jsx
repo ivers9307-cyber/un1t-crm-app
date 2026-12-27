@@ -9,7 +9,8 @@
 // Redirect is instant).
 
 import { useState, useCallback } from 'react'
-import { View, Text, Pressable, ScrollView } from 'react-native'
+import { View, Pressable, ScrollView } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter, Redirect, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'

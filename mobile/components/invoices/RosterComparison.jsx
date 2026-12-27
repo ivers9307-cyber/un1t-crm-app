@@ -8,7 +8,8 @@
 //                           on the Approvals inbox card so an approver sees
 //                           the comparison BEFORE tapping Approve.
 import { useEffect, useState } from 'react'
-import { View, Text, ActivityIndicator } from 'react-native'
+import { View, ActivityIndicator } from 'react-native'
+import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { getInvoice } from '../../lib/invoices-api'
 import { reviewComparisonView, rosterUnreadableNotice } from '../../lib/invoice-review'

@@ -13,7 +13,8 @@
 // EVENTS-HUB.2: Orders lives here (it's revenue → money), not under Events.
 
 import { useState, useCallback } from 'react'
-import { View, Text, Pressable, ScrollView } from 'react-native'
+import { View, Pressable, ScrollView } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import { useRouter, Redirect, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../lib/auth-context'

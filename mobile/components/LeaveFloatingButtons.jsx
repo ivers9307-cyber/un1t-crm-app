@@ -12,7 +12,8 @@
 // owns the router); this only draws the pair.
 // AVAIL.3 — for a contractor the request button opens My availability.
 
-import { View, Text, Pressable, useWindowDimensions } from 'react-native'
+import { View, Pressable, useWindowDimensions } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { leaveFloatingButtons } from '../lib/leave-form'
 

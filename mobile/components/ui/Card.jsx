@@ -1,6 +1,7 @@
 // MOB-UI.2 — Card primitive (RN/NativeWind). Surface container with an
 // optional title row. Padding/classes from the tested pure helper.
-import { View, Text } from 'react-native'
+import { View } from 'react-native'
+import { Text } from './Text'
 import { cardClasses } from '../../lib/ui-styles'
 
 /**
