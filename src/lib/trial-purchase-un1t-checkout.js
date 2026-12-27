@@ -103,9 +103,11 @@ export async function startUn1tTrialCheckout(db, { row, location, contact, retur
       return { kind: 'help_filed' }
     }
     // The alert still goes: staff hear about the buyer even if the card is missing.
+    // PUSHTEXT.1 — and the alert is told so: a help request's push is the
+    // Approvals sweep's, which rings from the row and has none to read here.
     if (err) logError(LOG, 'un1t trial row not filed for help', { purchaseId, locationId, lastError: last_error, code: err.code ?? null })
     try {
-      await alertTrialPurchaseStaff(db, { ...row, ...extra, status: 'help_requested', last_error }, reason, detail)
+      await alertTrialPurchaseStaff(db, { ...row, ...extra, status: 'help_requested', last_error }, reason, detail, { cardMissing: Boolean(err) })
     } catch (e) {
       logWarn(LOG, 'staff alert failed', { purchaseId, locationId, code: e?.code ?? null, errClass: e?.name })
     }

@@ -51,7 +51,7 @@ describe('startUn1tTrialCheckout', () => {
     mocks.ensureAccount.mockRejectedValueOnce(new Un1tWriteRefused('UN1T_WRITES_OFF', 'off', { retryable: false }))
     expect(await startUn1tTrialCheckout(db, ARGS)).toEqual({ kind: 'help_filed' })
     expect(patches()).toEqual([{ status: 'help_requested', last_error: 'un1t_account_refused: UN1T_WRITES_OFF' }])
-    expect(mocks.alert).toHaveBeenCalledWith(db, expect.objectContaining({ id: 'tp1', status: 'help_requested' }), 'un1t_account_refused', 'UN1T_WRITES_OFF')
+    expect(mocks.alert).toHaveBeenCalledWith(db, expect.objectContaining({ id: 'tp1', status: 'help_requested' }), 'un1t_account_refused', 'UN1T_WRITES_OFF', { cardMissing: false })
 
     vi.clearAllMocks()
     mocks.updated.mockResolvedValue({ error: null })
@@ -72,7 +72,7 @@ describe('startUn1tTrialCheckout', () => {
     mocks.checkout.mockRejectedValue(err)
     expect(await startUn1tTrialCheckout(db, ARGS)).toEqual({ kind: 'help_filed' })
     expect(patches()).toEqual([{ un1t_user_id: 'u-1' }, { status: 'help_requested', last_error: 'un1t_outcome_unknown: outcome_unknown', un1t_ledger_id: 'led-9' }])
-    expect(mocks.alert).toHaveBeenCalledWith(db, expect.objectContaining({ un1t_ledger_id: 'led-9' }), 'un1t_outcome_unknown', 'outcome_unknown')
+    expect(mocks.alert).toHaveBeenCalledWith(db, expect.objectContaining({ un1t_ledger_id: 'led-9' }), 'un1t_outcome_unknown', 'outcome_unknown', { cardMissing: false })
   })
   it('a settings read error from the checkout is a retry; a "free" answer goes to staff, never a redirect', async () => {
     mocks.checkout.mockRejectedValueOnce(new Un1tSettingsReadError('host', { code: 'customer_url_unreadable' }))
@@ -122,6 +122,18 @@ describe('startUn1tTrialCheckout', () => {
     ])
     for (const [, , filters] of mocks.updated.mock.calls) expect(filters).toEqual([['id', 'tp1'], ['location_id', 'loc2']])
     expect(mocks.alert).not.toHaveBeenCalled()
+  })
+  // PUSHTEXT.1 — a help request's push is the Approvals sweep's, and the sweep
+  // rings from the row. A row that could not be filed leaves it nothing to ring
+  // from, so the alert is told the card is missing.
+  it('a help stamp that failed for any other reason still alerts, and says the card is missing', async () => {
+    mocks.checkout.mockRejectedValue(new Un1tWriteRefused('UN1T_ALREADY_PURCHASED', 'limit', { retryable: false }))
+    mocks.updated
+      .mockResolvedValueOnce({ error: null }) // un1t_user_id
+      .mockResolvedValueOnce({ error: { code: '57014', message: 'canceling statement' } })
+    expect(await startUn1tTrialCheckout(db, ARGS)).toEqual({ kind: 'help_filed' })
+    expect(mocks.alert).toHaveBeenCalledTimes(1)
+    expect(mocks.alert).toHaveBeenCalledWith(db, expect.objectContaining({ id: 'tp1', status: 'help_requested' }), 'un1t_checkout_refused', 'UN1T_ALREADY_PURCHASED', { cardMissing: true })
   })
   it('logs ids and codes only, never the raw error', async () => {
     const pgErr = { code: '57014', message: 'canceling statement', details: 'Failing row contains (ava@example.com, 0851234567)' }
