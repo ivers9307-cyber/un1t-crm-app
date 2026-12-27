@@ -187,7 +187,7 @@ export default function AdsTrialStepsPanel({ locationId, initial }) {
           )}
 
           <p className="text-xs text-un1t-subtle mt-4">
-            A visit is one browser tab, staff visits included. Bought is paid trials from this page&apos;s purchase records, not a step the browser reported, so it can be higher than the step before it.
+            A visit is one browser tab, staff visits included. Meta&apos;s own checks of an ad&apos;s page are not counted (a browser on Meta&apos;s network or on Amazon&apos;s Oregon servers). This panel&apos;s first days did count them, so an ad that started then shows more visits than people who saw it. Bought is paid trials from this page&apos;s purchase records, not a step the browser reported, so it can be higher than the step before it.
           </p>
         </>
       )}

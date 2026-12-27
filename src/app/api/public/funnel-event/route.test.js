@@ -5,9 +5,9 @@
 // legacy branch) and the row records that page.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const m = vi.hoisted(() => ({ rateLimit: vi.fn(), resolve: vi.fn(), inserted: vi.fn(), insertError: null }))
-vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: m.rateLimit, getClientIp: () => '1.2.3.4', rateLimitResponse: () => new Response('rate', { status: 429 }) }))
-vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn() }))
+const m = vi.hoisted(() => ({ rateLimit: vi.fn(), resolve: vi.fn(), inserted: vi.fn(), insertError: null, ip: '1.2.3.4', logInfo: vi.fn() }))
+vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: m.rateLimit, getClientIp: () => m.ip, rateLimitResponse: () => new Response('rate', { status: 429 }) }))
+vi.mock('@/lib/log', () => ({ logInfo: m.logInfo, logWarn: vi.fn(), logError: vi.fn() }))
 vi.mock('@/lib/landing-pages', async (orig) => ({ ...(await orig()), resolvePublicPageRequest: m.resolve }))
 vi.mock('@/lib/supabase', () => ({
   createServerClient: () => ({
@@ -25,12 +25,13 @@ vi.mock('@/lib/supabase', () => ({
 import { POST } from './route'
 
 const EVENT = { funnel: 'campaign_50plus', step: 'view', session_id: 'sess-12345678', utm_campaign: 'c1' }
-const req = (body) => new Request('http://x/api/public/funnel-event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const req = (body, headers = {}) => new Request('http://x/api/public/funnel-event', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) })
 const pageOk = () => ({ ok: true, pageId: 'page-50', page: { id: 'page-50', slug: '50plus' }, studioRow: {}, locationId: 'loc-s', publicPath: 'stillorgan', blocks: [], attribution: {} })
 
 beforeEach(() => {
   vi.clearAllMocks()
   m.insertError = null
+  m.ip = '1.2.3.4'
   m.rateLimit.mockResolvedValue({ allowed: true })
 })
 
@@ -120,5 +121,79 @@ describe('POST /api/public/funnel-event — page (PAGES.1)', () => {
       expect(await r.json()).toEqual({ success: true, data: { ignored: true } })
     }
     expect(m.inserted).not.toHaveBeenCalled()
+  })
+})
+
+// STEPPEOPLE.1: an ad's page is checked by opening it in a real browser, from
+// Meta's own network and from servers at Amazon in Oregon. Those loads post
+// their steps like anyone's, and each was being counted as a visit. A step
+// from either network is not stored. The addresses below are any address
+// inside a listed block, never one that was seen.
+describe("POST /api/public/funnel-event: a step from a server network is not a person's (STEPPEOPLE.1)", () => {
+  const TRIAL_VIEW = {
+    page: 'trial', studio: 'stillorgan', funnel: 'trial', step: 'view', session_id: 'sess-12345678',
+    ad_provider: 'meta', ad_external_id: '120000000000000001', utm_content: 'new-ad',
+  }
+  const trialPage = () => ({ ...pageOk(), pageId: 'page-trial', page: { id: 'page-trial', slug: 'trial' } })
+
+  it("a trial page view from Meta's own network is not stored, and the browser is answered as for any other ignored step", async () => {
+    m.ip = '173.252.64.1'
+    m.resolve.mockResolvedValueOnce(trialPage())
+    const r = await POST(req(TRIAL_VIEW))
+    expect(r.status).toBe(200)
+    expect(await r.json()).toEqual({ success: true, data: { ignored: true } })
+    expect(m.inserted).not.toHaveBeenCalled()
+  })
+
+  it("a step from Amazon's Oregon servers is not stored either, on the path the older funnels post by", async () => {
+    m.ip = '44.244.0.1'
+    m.resolve.mockResolvedValueOnce(pageOk())
+    const r = await POST(req({ ...EVENT, location_path: 'stillorgan' }))
+    expect(r.status).toBe(200)
+    expect(await r.json()).toEqual({ success: true, data: { ignored: true } })
+    expect(m.inserted).not.toHaveBeenCalled()
+  })
+
+  it("the step is left out after the caller's budget is counted, not instead of it", async () => {
+    m.ip = '173.252.64.1'
+    m.resolve.mockResolvedValueOnce(trialPage())
+    await POST(req(TRIAL_VIEW))
+    expect(m.rateLimit).toHaveBeenCalledWith(expect.anything(), 'funnelevt:stillorgan:173.252.64.1', { max: 60, windowMs: 600_000 })
+    m.resolve.mockResolvedValueOnce(trialPage())
+    m.rateLimit.mockResolvedValueOnce({ allowed: false })
+    expect((await POST(req(TRIAL_VIEW))).status).toBe(429)
+    expect(m.inserted).not.toHaveBeenCalled()
+  })
+
+  it('writes one line for each row it leaves out: the network, the funnel, the step and what the browser called itself, never its address', async () => {
+    m.ip = '173.252.64.1'
+    m.resolve.mockResolvedValueOnce(trialPage())
+    await POST(req(TRIAL_VIEW, { 'User-Agent': 'ExampleReviewBrowser/1.0' }))
+    // A post that would not have been stored anyway is not a row left out: an
+    // unknown step, and a page that does not resolve on either path.
+    m.resolve.mockResolvedValueOnce(trialPage())
+    await POST(req({ ...TRIAL_VIEW, step: 'not-a-step' }))
+    m.resolve.mockResolvedValueOnce({ ok: false, reason: 'not_found' })
+    await POST(req(TRIAL_VIEW))
+    m.resolve.mockResolvedValueOnce({ ok: false, reason: 'not_found' })
+    await POST(req({ ...EVENT, location_path: 'galway' }))
+
+    expect(m.logInfo).toHaveBeenCalledTimes(1)
+    expect(m.logInfo.mock.calls[0][0]).toBe('funnel-event')
+    // The rules tell staff to search the log for these words after new ads go live.
+    expect(m.logInfo.mock.calls[0][1]).toBe('step from a server network not stored')
+    expect(m.logInfo.mock.calls[0][2]).toEqual({ network: 'meta', funnel: 'trial', step: 'view', browser: 'ExampleReviewBrowser/1.0' })
+    expect(JSON.stringify(m.logInfo.mock.calls)).not.toContain('173.252.64.1')
+  })
+
+  it('cuts a very long browser string to 200 characters, and says null when the browser named none', async () => {
+    m.ip = '44.244.0.1'
+    m.resolve.mockResolvedValueOnce(trialPage())
+    await POST(req(TRIAL_VIEW, { 'User-Agent': 'A'.repeat(5000) }))
+    m.resolve.mockResolvedValueOnce(trialPage())
+    await POST(req(TRIAL_VIEW))
+    expect(m.logInfo).toHaveBeenCalledTimes(2)
+    expect(m.logInfo.mock.calls[0][2]).toEqual({ network: 'amazon-oregon', funnel: 'trial', step: 'view', browser: 'A'.repeat(200) })
+    expect(m.logInfo.mock.calls[1][2]).toEqual({ network: 'amazon-oregon', funnel: 'trial', step: 'view', browser: null })
   })
 })
