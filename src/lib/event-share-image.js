@@ -23,6 +23,9 @@
 // No JSX: this stays a plain .js module a test can import.
 
 import { createElement as h } from 'react'
+import { ownStorageUrl } from './own-storage-url'
+
+export { ownStorageUrl }
 import { formatEventTime } from './public-events'
 import { pickAudienceVenueName } from './event-comms-location'
 import { SHARE_IMAGE_SIZE } from './event-share'
@@ -117,17 +120,6 @@ export function shareCardElement({ event, brand, logoDataUri = null }) {
       h('div', { style: { display: 'flex', flexDirection: 'column' } },
         m.when ? h('div', { style: { fontSize: 40, color: m.accent } }, m.when) : null,
         m.venue ? h('div', { style: { fontSize: 32, color: '#D4D4D4', marginTop: 12 } }, m.venue) : null)))
-}
-
-/** Is this address a public object in this project's own Storage? */
-export function ownStorageUrl(url) {
-  try {
-    const own = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '')
-    const u = new URL(String(url || ''))
-    return u.protocol === 'https:' && u.origin === own.origin && u.pathname.startsWith('/storage/v1/object/public/')
-  } catch {
-    return false
-  }
 }
 
 /**

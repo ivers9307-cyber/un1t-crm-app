@@ -65,6 +65,7 @@
 // the element whose text is white, which is the rule no-low-contrast-accent-
 // text asks for.
 import { useEffect, useRef, useState } from 'react'
+import { landingImageProps } from '@/lib/landing-image'
 
 /** How long an unmuted start gets to prove it is advancing before the muted fallback. */
 export const PLAYBACK_CHECK_MS = 1200
@@ -176,7 +177,7 @@ export default function CampaignHero({
             />
           ) : posterUrl ? (
 
-            <img src={posterUrl} alt="" fetchPriority="high" decoding="async" className={`absolute inset-0 w-full h-full object-cover ${focusClass}`} />
+            <img {...landingImageProps(posterUrl, { sizes: '100vw', minWidth: 640 })} alt="" fetchPriority="high" decoding="async" className={`absolute inset-0 w-full h-full object-cover ${focusClass}`} />
           ) : null}
           {videoUrl && (
             <button

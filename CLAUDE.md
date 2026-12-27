@@ -175,6 +175,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A manual TV push or clear stamps today's dated image overridden; the automatic HYROX board never does.
 - Branding lives on `company_settings`, read with `getLocationBranding()`.
 - `AppShell.jsx` statically imports nothing staff-only (the signed-in shell is `StaffShell.jsx`, reached only through `next/dynamic`), and landing-page widgets and edit tools are reached only through `src/components/landing-page/lazy.jsx`; guards `tests/public-shell-weight.test.js` and `tests/landing-page-weight.test.js`.
+- A landing-page picture is drawn through `landingImageProps` / `landingImageUrl` (`src/lib/landing-image.js`), which sends only a raster file in this project's `branding` bucket to the image optimiser, at a width and quality `next.config.js` allows (`tests/landing-image-config.test.js`); nothing else in the app uses `/_next/image`.
 - A Claude model name is typed only in `src/lib/ai-models.js` (its price, retirement date and what it refuses live there too); a call site imports its job's entry from `MODEL_FOR`. Read `refuses` before moving a job to another model.
 - Background watchers never `git checkout` or `pull`.
 - This repository is public: never write a real customer's or staff member's name, email address or phone number into code, comments, tests, migrations, docs, commits or pull request text; refer to a contact by id and use `example.test` stand-ins (`tests/fixture-pii.test.js`).

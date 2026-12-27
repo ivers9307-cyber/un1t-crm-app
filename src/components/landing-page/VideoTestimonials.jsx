@@ -15,6 +15,7 @@
 
 import { useState } from 'react'
 import { Play } from 'lucide-react'
+import { landingImageProps } from '@/lib/landing-image'
 
 export default function VideoTestimonials({ items = [] }) {
   const clips = (Array.isArray(items) ? items : []).filter((it) => it && it.video_url).slice(0, 3)
@@ -51,7 +52,7 @@ function VideoTile({ clip }) {
           {clip.poster_url ? (
 
             <img
-              src={clip.poster_url}
+              {...landingImageProps(clip.poster_url, { sizes: '300px', minWidth: 256, maxWidth: 828 })}
               alt=""
               className="absolute inset-0 w-full h-full object-cover"
               loading="lazy"
