@@ -11,6 +11,8 @@ import {
   View, ScrollView, Pressable, ActivityIndicator, RefreshControl, Alert,
 } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
@@ -70,12 +72,10 @@ export default function DoorsScreen() {
           detecting={detecting}
           className="self-center mb-4"
         />
-        <Text className="text-sm text-un1t-subtle text-center">
+        <Text className="text-base text-un1t-subtle text-center">
           Studio Management isn&apos;t enabled for your role at this location.
         </Text>
-        <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-un1t-accent-hover">Back</Text>
-        </Pressable>
+        <Button variant="secondary" label="Back" onPress={() => router.back()} className="mt-4" />
       </View>
     )
   }
@@ -83,8 +83,8 @@ export default function DoorsScreen() {
   return (
     <ScrollView
       className="flex-1 bg-un1t-bg"
-      contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
+      contentContainerClassName="px-4 pb-8"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
     >
       <LocationPill
         location={controlLocation}
@@ -93,7 +93,7 @@ export default function DoorsScreen() {
         onPick={(id) => router.setParams({ loc: id })}
         detecting={detecting}
       />
-      <Text className="text-sm text-un1t-subtle mb-4">
+      <Text className="text-[15px] text-un1t-subtle mb-4">
         Unlock doors at {controlLocation?.name || 'your studio'}.
       </Text>
       <DoorsCard key={`doors-${scopeKey}`} locationId={locationId} />
@@ -127,23 +127,19 @@ function DoorsCard({ locationId }) {
   useFocusEffect(useCallback(() => { load() }, [load]))
 
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-5">
-      <View className="flex-row items-center mb-3">
-        <Ionicons name="key-outline" size={18} color={colors.tone.plum.ink} />
-        <Text className="text-[13px] font-bold text-un1t-text ml-2">Door unlock</Text>
-      </View>
+    <View>
       {loading ? (
-        <ActivityIndicator color={colors.subtle} />
+        <View className="py-8 items-center"><ActivityIndicator color={colors.accent} accessibilityLabel="Loading doors" /></View>
       ) : error ? (
-        <View className="bg-tone-rose border border-tone-rose rounded-xl p-3">
-          <Text className="text-sm text-tone-rose-ink">{error}</Text>
-        </View>
+        <Notice tone="rose">{error}</Notice>
       ) : doors.length === 0 ? (
-        <Text className="text-sm text-un1t-subtle">No doors configured at this studio.</Text>
+        <Text className="text-base text-un1t-subtle">No doors configured at this studio.</Text>
       ) : (
-        doors.map((door, i) => (
-          <DoorRow key={door.id} door={door} locationId={locationId} isLast={i === doors.length - 1} />
-        ))
+        <View className="gap-3">
+          {doors.map((door) => (
+            <DoorRow key={door.id} door={door} locationId={locationId} />
+          ))}
+        </View>
       )}
     </View>
   )
@@ -151,7 +147,7 @@ function DoorsCard({ locationId }) {
 
 // Two-stage unlock: first tap "arms" the button (3-second window),
 // second tap fires.
-function DoorRow({ door, locationId, isLast }) {
+function DoorRow({ door, locationId }) {
   const [armed, setArmed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [unlockedAt, setUnlockedAt] = useState(null)
@@ -185,33 +181,42 @@ function DoorRow({ door, locationId, isLast }) {
     clearTimeout(fadeTimer.current)
   }, [])
 
+  // The words under the name always take a line, so arming a door does not move
+  // the row from under the second tap.
+  const status = busy ? 'Unlocking…'
+    : armed ? 'Tap again within 3s to unlock'
+      : unlockedAt ? 'Unlocked just now' : 'Tap twice to unlock'
+
   return (
     <Pressable
       onPress={armed ? fire : arm}
       disabled={busy}
-      className={`flex-row items-center px-1 py-3.5 active:opacity-70 ${!isLast ? 'border-b border-un1t-border' : ''}`}
+      accessibilityRole="button"
+      accessibilityLabel={`Unlock ${door.name}`}
+      accessibilityValue={{ text: status }}
+      accessibilityState={{ disabled: busy, busy }}
+      className={`min-h-[72px] flex-row items-center gap-3 rounded-2xl border-2 px-4 py-3 ${
+        armed ? 'border-tone-apricot-ink bg-tone-apricot' : 'border-un1t-surface bg-un1t-surface active:border-un1t-control-hover active:bg-un1t-control-hover'
+      }`}
     >
       <Ionicons
-        name={armed ? 'lock-open' : 'lock-closed-outline'}
-        size={20}
-        color={armed ? colors.tone.plum.ink : colors.subtle}
+        name={armed ? 'lock-open' : 'key-outline'}
+        size={22}
+        color={armed ? colors.tone.apricot.ink : colors.accent}
       />
-      <View className="flex-1 ml-3">
+      <View className="flex-1">
         <Text className="text-base font-semibold text-un1t-text">{door.name}</Text>
-        {unlockedAt && !armed && !busy && (
-          <Text className="text-[13px] text-un1t-accent mt-0.5">Unlocked just now</Text>
-        )}
-        {armed && (
-          <Text className="text-[13px] text-tone-plum-ink font-medium mt-0.5">
-            Tap again within 3s to unlock
-          </Text>
-        )}
+        <Text className={`mt-0.5 text-[15px] ${
+          armed ? 'font-semibold text-tone-apricot-ink' : unlockedAt && !busy ? 'font-medium text-un1t-accent-hover' : 'text-un1t-subtle'
+        }`}>
+          {status}
+        </Text>
       </View>
       {busy
-        ? <ActivityIndicator color={colors.subtle} />
+        ? <ActivityIndicator color={colors.accent} />
         : armed
-          ? <Ionicons name="arrow-forward-circle" size={22} color={colors.tone.plum.ink} />
-          : <Ionicons name="chevron-forward" size={16} color={colors.subtle} />}
+          ? <Ionicons name="arrow-forward-circle" size={26} color={colors.tone.apricot.ink} />
+          : unlockedAt ? <Ionicons name="checkmark-circle" size={22} color={colors.accent} /> : null}
     </Pressable>
   )
 }

@@ -5,8 +5,12 @@
 // the-loop ack in PR 2.
 
 import { useState, useEffect, useCallback } from 'react'
-import { View, ScrollView, ActivityIndicator, Image, Pressable } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Image } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
+import SectionTitle from '../../../components/ui/SectionTitle'
+import Tag from '../../../components/ui/Tag'
 import { useLocalSearchParams, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import {
@@ -14,17 +18,6 @@ import {
   ISSUE_STATUS_LABELS, ISSUE_STATUS_TONE,
 } from '../../../lib/issues-api'
 import { colors } from '../../../lib/colors'
-
-function StatusPill({ status }) {
-  const tone = ISSUE_STATUS_TONE[status] || ISSUE_STATUS_TONE.open
-  return (
-    <View className={`${tone.bg} ${tone.border} border rounded-full px-2.5 py-0.5 self-start`}>
-      <Text className={`${tone.fg} text-[13px] font-semibold `}>
-        {ISSUE_STATUS_LABELS[status] || status}
-      </Text>
-    </View>
-  )
-}
 
 function PhotoCard({ issueId, attachment }) {
   const [url, setUrl] = useState(null)
@@ -45,16 +38,16 @@ function PhotoCard({ issueId, attachment }) {
 
   if (error) {
     return (
-      <View className="bg-un1t-surface border border-un1t-border rounded-xl p-3 items-center justify-center" style={{ height: 200 }}>
-        <Ionicons name="warning-outline" size={20} color={colors.tone.apricot.ink} />
-        <Text className="text-[13px] text-tone-apricot-ink mt-1">Could not load photo</Text>
+      <View className="bg-un1t-surface rounded-xl p-3 items-center justify-center" style={{ height: 200 }}>
+        <Ionicons name="warning-outline" size={24} color={colors.tone.apricot.ink} />
+        <Text className="text-[15px] text-tone-apricot-ink mt-1">Could not load photo</Text>
       </View>
     )
   }
   if (!url) {
     return (
-      <View className="bg-un1t-surface border border-un1t-border rounded-xl items-center justify-center" style={{ height: 200 }}>
-        <ActivityIndicator color={colors.subtle} />
+      <View className="bg-un1t-surface rounded-xl items-center justify-center" style={{ height: 200 }}>
+        <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
       </View>
     )
   }
@@ -63,6 +56,7 @@ function PhotoCard({ issueId, attachment }) {
       source={{ uri: url }}
       resizeMode="cover"
       style={{ width: '100%', height: 240, borderRadius: 12 }}
+      accessibilityLabel="Photo of the problem"
     />
   )
 }
@@ -101,18 +95,16 @@ export default function IssueDetailScreen() {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
         <Ionicons name="alert-circle-outline" size={42} color={colors.danger} />
-        <Text className="text-lg font-bold text-un1t-text mt-3 mb-1">Could not load</Text>
-        <Text className="text-sm text-un1t-subtle text-center mb-4">{error}</Text>
-        <Pressable onPress={load} className="bg-un1t-surface border border-un1t-border px-5 py-2.5 rounded-xl active:opacity-80">
-          <Text className="text-un1t-text font-semibold">Try again</Text>
-        </Pressable>
+        <Text className="text-base font-semibold text-un1t-text mt-3 mb-1">Could not load</Text>
+        <Text className="text-[15px] text-un1t-subtle text-center mb-4">{error}</Text>
+        <Button variant="secondary" label="Try again" onPress={load} />
       </View>
     )
   }
   if (!issue) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator color={colors.subtle} />
+        <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
       </View>
     )
   }
@@ -121,37 +113,33 @@ export default function IssueDetailScreen() {
   const isResolved = issue.status === 'resolved' || issue.status === 'closed'
 
   return (
-    <ScrollView className="flex-1 bg-un1t-bg" contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
+    <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="px-4 pb-12">
       {/* Header */}
       <View className="mb-4">
-        <View className="flex-row items-center gap-2 mb-2">
-          <StatusPill status={issue.status} />
+        <View className="flex-row flex-wrap items-center gap-2 mb-2">
+          <Tag tone={ISSUE_STATUS_TONE[issue.status] || ISSUE_STATUS_TONE.open}>{ISSUE_STATUS_LABELS[issue.status] || issue.status}</Tag>
           {issue.locations?.name && (
             <View className="flex-row items-center">
-              <Ionicons name="location-outline" size={11} color={colors.subtle} />
+              <Ionicons name="location-outline" size={16} color={colors.subtle} />
               <Text className="text-[13px] text-un1t-subtle ml-1">{issue.locations.name}</Text>
             </View>
           )}
         </View>
-        <Text className="text-[13px] text-un1t-subtle">
+        <Text className="text-[15px] text-un1t-subtle">
           Submitted {fmtDateTime(issue.created_at)}
         </Text>
       </View>
 
       {/* Description */}
-      <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-4">
-        <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">
-          The report
-        </Text>
+      <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
+        <SectionTitle className="mb-1">The report</SectionTitle>
         <Text className="text-base text-un1t-text">{issue.description}</Text>
       </View>
 
       {/* Photos */}
       {attachments.length > 0 && (
         <View className="mb-4">
-          <Text className="text-[13px] font-semibold text-un1t-subtle mb-2 px-1">
-            Photos
-          </Text>
+          <SectionTitle className="mb-2">Photos</SectionTitle>
           <View className="gap-3">
             {attachments
               .sort((a, b) => (a.position || 0) - (b.position || 0))
@@ -164,31 +152,16 @@ export default function IssueDetailScreen() {
 
       {/* Resolution */}
       {isResolved && (
-        <View className="bg-tone-mint border border-tone-mint rounded-2xl p-4 mb-4">
-          <View className="flex-row items-center gap-2 mb-1">
-            <Ionicons name="checkmark-circle" size={16} color={colors.accent} />
-            <Text className="text-[13px] font-semibold text-tone-mint-ink">
-              Resolved {issue.resolved_at ? fmtDateTime(issue.resolved_at) : ''}
-            </Text>
-          </View>
-          {issue.resolution_notes ? (
-            <Text className="text-base text-un1t-text mt-1">{issue.resolution_notes}</Text>
-          ) : (
-            <Text className="text-sm text-un1t-subtle mt-1">No notes added.</Text>
-          )}
-        </View>
+        <Notice tone="mint" className="mb-4" title={`Resolved ${issue.resolved_at ? fmtDateTime(issue.resolved_at) : ''}`.trim()}>
+          {issue.resolution_notes || 'No notes added.'}
+        </Notice>
       )}
 
       {/* Pending state — set expectation */}
       {!isResolved && (
-        <View className="bg-tone-apricot border border-tone-apricot rounded-2xl p-4">
-          <View className="flex-row items-start gap-2">
-            <Ionicons name="time-outline" size={14} color={colors.tone.apricot.ink} style={{ marginTop: 2 }} />
-            <Text className="text-[13px] text-tone-apricot-ink flex-1">
-              The owners at this studio have been notified. You&apos;ll get an update here when they mark it resolved.
-            </Text>
-          </View>
-        </View>
+        <Notice tone="apricot">
+          The owners at this studio have been notified. You&apos;ll get an update here when they mark it resolved.
+        </Notice>
       )}
     </ScrollView>
   )

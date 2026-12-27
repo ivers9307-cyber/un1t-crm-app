@@ -7,21 +7,13 @@ import {
   View, ScrollView, Pressable, ActivityIndicator, RefreshControl,
 } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
+import Tag from '../../../components/ui/Tag'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { listMyIssues, ISSUE_STATUS_LABELS, ISSUE_STATUS_TONE } from '../../../lib/issues-api'
 import { colors } from '../../../lib/colors'
-
-function StatusPill({ status }) {
-  const tone = ISSUE_STATUS_TONE[status] || ISSUE_STATUS_TONE.open
-  return (
-    <View className={`${tone.bg} ${tone.border} border rounded-full px-2.5 py-0.5`}>
-      <Text className={`${tone.fg} text-[13px] font-semibold `}>
-        {ISSUE_STATUS_LABELS[status] || status}
-      </Text>
-    </View>
-  )
-}
 
 function timeAgo(iso) {
   if (!iso) return ''
@@ -68,7 +60,7 @@ export default function IssuesListScreen() {
   if (issues === null) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator color={colors.subtle} />
+        <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
       </View>
     )
   }
@@ -76,30 +68,19 @@ export default function IssuesListScreen() {
   return (
     <View className="flex-1 bg-un1t-bg">
       <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
+        contentContainerClassName="px-4 pb-28"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       >
-        {error && (
-          <View className="bg-tone-rose border border-tone-rose rounded-md p-3 mb-3 flex-row items-start">
-            <Ionicons name="alert-circle-outline" size={14} color={colors.danger} style={{ marginTop: 2 }} />
-            <Text className="text-[13px] text-un1t-danger ml-2 flex-1">{error}</Text>
-          </View>
-        )}
+        {error && <Notice tone="rose" className="mb-3">{error}</Notice>}
 
         {issues.length === 0 ? (
           <View className="items-center py-16 px-6">
             <Ionicons name="alert-circle-outline" size={42} color={colors.subtle} />
-            <Text className="text-lg font-bold text-un1t-text mt-3 mb-1">No reports yet</Text>
-            <Text className="text-sm text-un1t-subtle text-center mb-6">
+            <Text className="text-base font-semibold text-un1t-text mt-3 mb-1">No reports yet</Text>
+            <Text className="text-[15px] text-un1t-subtle text-center mb-6">
               Spotted something broken, dirty, or unsafe in the studio? Let the team know with a quick photo.
             </Text>
-            <Pressable
-              onPress={() => router.push('/issues/new')}
-              className="bg-un1t-accent active:opacity-80 px-5 py-3 rounded-xl flex-row items-center"
-            >
-              <Ionicons name="add" size={18} color={colors.bg} />
-              <Text className="text-white font-bold ml-1.5">Report a problem</Text>
-            </Pressable>
+            <Button label="Report a problem" onPress={() => router.push('/issues/new')} icon={<Ionicons name="add" size={20} color={colors.bg} />} />
           </View>
         ) : (
           <View className="gap-3">
@@ -107,25 +88,26 @@ export default function IssuesListScreen() {
               <Pressable
                 key={i.id}
                 onPress={() => router.push(`/issues/${i.id}`)}
-                className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 active:opacity-80"
+                accessibilityRole="button"
+                className="bg-un1t-surface rounded-2xl p-4 active:bg-un1t-control"
               >
                 <View className="flex-row items-start justify-between gap-3 mb-1">
-                  <StatusPill status={i.status} />
+                  <Tag tone={ISSUE_STATUS_TONE[i.status] || ISSUE_STATUS_TONE.open}>{ISSUE_STATUS_LABELS[i.status] || i.status}</Tag>
                   <Text className="text-[13px] text-un1t-subtle">{timeAgo(i.created_at)}</Text>
                 </View>
                 <Text className="text-base text-un1t-text mt-1" numberOfLines={3}>
                   {i.description}
                 </Text>
-                <View className="flex-row items-center mt-2 gap-3">
+                <View className="flex-row flex-wrap items-center mt-2 gap-x-3 gap-y-1">
                   {i.locations?.name && (
-                    <View className="flex-row items-center">
-                      <Ionicons name="location-outline" size={11} color={colors.subtle} />
-                      <Text className="text-[13px] text-un1t-subtle ml-1">{i.locations.name}</Text>
+                    <View className="shrink flex-row items-center">
+                      <Ionicons name="location-outline" size={16} color={colors.subtle} />
+                      <Text className="shrink text-[13px] text-un1t-subtle ml-1">{i.locations.name}</Text>
                     </View>
                   )}
                   {Array.isArray(i.issue_attachments) && i.issue_attachments.length > 0 && (
                     <View className="flex-row items-center">
-                      <Ionicons name="image-outline" size={11} color={colors.subtle} />
+                      <Ionicons name="image-outline" size={16} color={colors.subtle} />
                       <Text className="text-[13px] text-un1t-subtle ml-1">
                         {i.issue_attachments.length} photo{i.issue_attachments.length === 1 ? '' : 's'}
                       </Text>
@@ -142,6 +124,8 @@ export default function IssuesListScreen() {
       {issues.length > 0 && (
         <Pressable
           onPress={() => router.push('/issues/new')}
+          accessibilityRole="button"
+          accessibilityLabel="Report a problem"
           className="absolute bottom-6 right-6 bg-un1t-accent active:opacity-80 w-14 h-14 rounded-full items-center justify-center shadow-lg"
         >
           <Ionicons name="add" size={26} color={colors.bg} />

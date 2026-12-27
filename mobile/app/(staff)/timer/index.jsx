@@ -13,6 +13,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Pressable, ScrollView, ActivityIndicator, Alert } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
+import SectionTitle from '../../../components/ui/SectionTitle'
+import Tag from '../../../components/ui/Tag'
 import { Ionicons } from '@expo/vector-icons'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
@@ -130,12 +134,10 @@ export default function TimerScreen() {
   if (!allowed) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
-        <Text className="text-sm text-un1t-subtle text-center">
+        <Text className="text-base text-un1t-subtle text-center">
           Studio Management isn&apos;t enabled for your role at this location.
         </Text>
-        <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-un1t-accent-hover">Back</Text>
-        </Pressable>
+        <Button variant="secondary" label="Back" onPress={() => router.back()} className="mt-4" />
       </View>
     )
   }
@@ -168,85 +170,83 @@ export default function TimerScreen() {
   const existingNames = new Set(templates.map((t) => t.name))
 
   return (
-    <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="p-4 gap-4">
+    <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="px-4 pb-8 gap-4">
       {error && (
-        <View className="bg-tone-rose border border-tone-rose rounded-xl p-3">
-          <Text className="text-[13px] text-tone-rose-ink">{error}</Text>
-        </View>
+        <Notice tone="rose">{error}</Notice>
       )}
 
       {loading ? (
-        <View className="py-10 items-center"><ActivityIndicator color={colors.subtle} /></View>
+        <View className="py-10 items-center"><ActivityIndicator color={colors.accent} accessibilityLabel="Loading" /></View>
       ) : run ? (
         <RunControl run={run} busy={busy} onControl={onControl} />
       ) : (
         <>
           {suggestion && (
-            <Pressable
-              onPress={() => start(suggestion.template.id)} disabled={busy}
-              className="border-2 border-tone-mint bg-tone-mint rounded-2xl p-4 flex-row items-center justify-between active:opacity-80 disabled:opacity-50"
-            >
-              <View className="flex-1 min-w-0 pr-3">
-                <Text className="text-sm font-semibold text-tone-mint-ink" numberOfLines={1}>
-                  {suggestion.className} is on now
-                </Text>
-                <Text className="text-[13px] text-tone-mint-ink mt-0.5" numberOfLines={1}>
-                  Load “{suggestion.template?.name}”?
-                </Text>
-              </View>
-              <View className="flex-row items-center bg-un1t-accent rounded-xl px-3 py-2">
-                <Ionicons name="play" size={14} color={colors.bg} />
-                <Text className="text-sm font-semibold text-white ml-1.5">Load</Text>
-              </View>
-            </Pressable>
+            <View className="bg-tone-mint rounded-2xl p-4">
+              <Text className="text-base font-semibold text-tone-mint-ink">
+                {suggestion.className} is on now
+              </Text>
+              <Text className="text-[15px] text-tone-mint-ink mt-0.5">
+                Load “{suggestion.template?.name}”?
+              </Text>
+              <Button
+                label="Load"
+                accessibilityLabel={`Load ${suggestion.template?.name}`}
+                onPress={() => start(suggestion.template.id)}
+                disabled={busy}
+                icon={<Ionicons name="play" size={18} color={busy ? colors.disabledText : colors.bg} />}
+                className="mt-3"
+              />
+            </View>
           )}
-          <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4">
-            <Text className="text-sm font-semibold text-un1t-text mb-1">Start a timer</Text>
+          <View>
+            <SectionTitle className="mb-1">Start a timer</SectionTitle>
             {templates.length === 0 ? (
-              <Text className="text-sm text-un1t-subtle">
-                No timers yet — quick-add a preset below, or build a custom one on the web app
+              <Text className="text-[15px] text-un1t-subtle">
+                No timers yet. Quick-add a preset below, or build a custom one on the web app
                 under Studio Management → Class timer.
               </Text>
             ) : (
-              <View className="gap-1 mt-2">
-                {templates.map((t) => (
-                  <View key={t.id} className="flex-row items-center justify-between gap-3 py-2">
-                    <View className="min-w-0 flex-1">
-                      <Text className="text-sm font-medium text-un1t-text" numberOfLines={1}>{t.name}</Text>
-                      <Text className="text-[13px] text-un1t-subtle">{fmtClock((t.total_seconds || 0) * 1000)} total</Text>
-                    </View>
-                    <Pressable
-                      onPress={() => start(t.id)} disabled={busy}
-                      className="bg-un1t-accent active:opacity-80 disabled:opacity-50 px-4 py-2 rounded-xl flex-row items-center"
-                    >
-                      <Ionicons name="play" size={14} color={colors.bg} />
-                      <Text className="text-sm font-semibold text-white ml-1.5">Start</Text>
-                    </Pressable>
+              templates.map((t, i) => (
+                <View key={t.id} className={`flex-row items-center gap-3 py-3 ${i > 0 ? 'border-t border-un1t-border' : ''}`}>
+                  <View className="flex-1">
+                    <Text className="text-base font-medium text-un1t-text">{t.name}</Text>
+                    <Text className="text-[15px] text-un1t-subtle mt-0.5">{fmtClock((t.total_seconds || 0) * 1000)} total</Text>
                   </View>
-                ))}
-              </View>
+                  <Button
+                    size="sm"
+                    label="Start"
+                    accessibilityLabel={`Start ${t.name}`}
+                    onPress={() => start(t.id)}
+                    disabled={busy}
+                    icon={<Ionicons name="play" size={16} color={busy ? colors.disabledText : colors.bg} />}
+                  />
+                </View>
+              ))
             )}
           </View>
 
-          <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4">
-            <Text className="text-sm font-semibold text-un1t-text">Quick add a preset</Text>
-            <Text className="text-[13px] text-un1t-subtle mt-0.5 mb-2">
-              Seed a common format, then tweak it on the web editor.
+          <View>
+            <SectionTitle className="mt-2 mb-1">Quick add a preset</SectionTitle>
+            <Text className="text-[15px] text-un1t-subtle mb-1">
+              Add a common format, then change it on the web editor.
             </Text>
-            <View className="gap-2">
-              {PRESETS.map((p) => {
-                const exists = existingNames.has(p.name)
-                return (
-                  <Pressable
-                    key={p.name} onPress={() => quickAddPreset(p)} disabled={busy || exists}
-                    className="border border-un1t-border rounded-xl px-3 py-2.5 flex-row items-center active:opacity-70 disabled:opacity-40"
-                  >
-                    <Ionicons name={exists ? 'checkmark-circle' : 'add-circle-outline'} size={16} color={colors.subtle} />
-                    <Text className="text-sm font-medium text-un1t-text ml-2">{p.name}{exists ? '  ✓' : ''}</Text>
-                  </Pressable>
-                )
-              })}
-            </View>
+            {PRESETS.map((p, i) => {
+              const exists = existingNames.has(p.name)
+              return (
+                <Pressable
+                  key={p.name} onPress={() => quickAddPreset(p)} disabled={busy || exists}
+                  accessibilityRole="button"
+                  accessibilityLabel={exists ? `${p.name}, added` : `Add ${p.name}`}
+                  accessibilityState={{ disabled: busy || exists }}
+                  className={`min-h-[52px] flex-row items-center gap-3 py-3 active:bg-un1t-surface ${i > 0 ? 'border-t border-un1t-border' : ''}`}
+                >
+                  <Ionicons name={exists ? 'checkmark-circle' : 'add-circle-outline'} size={22} color={busy || exists ? colors.subtle : colors.accent} />
+                  <Text className={`flex-1 text-base ${busy || exists ? 'text-un1t-subtle' : 'text-un1t-text'}`}>{p.name}</Text>
+                  {exists ? <Tag>Added</Tag> : null}
+                </Pressable>
+              )
+            })}
           </View>
         </>
       )}
@@ -277,11 +277,9 @@ function RunControl({ run, busy, onControl }) {
         className="rounded-2xl p-5 border-2"
         style={{ borderColor: `${tint}66`, backgroundColor: `${tint}14` }}
       >
-        <View className="flex-row items-center justify-between">
-          <Text className="text-sm font-semibold text-un1t-text flex-1" numberOfLines={1}>{run.name || 'Class timer'}</Text>
-          {paused && (
-            <Text className="text-[13px] font-semibold text-tone-apricot-ink bg-tone-apricot px-2 py-0.5 rounded-full">Paused</Text>
-          )}
+        <View className="flex-row items-center justify-between gap-3">
+          <Text className="text-base font-semibold text-un1t-text flex-1">{run.name || 'Class timer'}</Text>
+          {paused ? <Tag tone="apricot">Paused</Tag> : st.finished ? null : <Tag tone="mint">Running</Tag>}
         </View>
 
         <Text
@@ -293,44 +291,29 @@ function RunControl({ run, busy, onControl }) {
         {!st.finished && (
           <Text className="text-lg font-medium text-un1t-text mt-1">{st.currentStep?.label}</Text>
         )}
-        <Text className="text-[13px] text-un1t-subtle mt-1.5">
+        <Text className="text-[15px] text-un1t-subtle mt-1.5">
           {st.roundCount ? `Round ${st.roundIndex}/${st.roundCount}  ·  ` : ''}
           {st.nextStep && !st.finished ? `next: ${st.nextStep.label} ${fmtClock(st.nextStep.seconds * 1000)}  ·  ` : ''}
           {fmtClock(st.totalElapsedMs)} / {fmtClock(st.totalRemainingMs)} total
         </Text>
       </View>
 
-      <View className="flex-row items-center gap-2">
-        <Pressable onPress={() => onControl('skip', 'prev')} disabled={busy}
-          className="flex-1 border border-un1t-border rounded-xl px-3 py-3 flex-row items-center justify-center active:opacity-70 disabled:opacity-50">
-          <Ionicons name="play-skip-back" size={16} color={colors.subtle} />
-          <Text className="text-sm font-semibold text-un1t-text ml-1.5">Prev</Text>
-        </Pressable>
+      <View className="flex-row flex-wrap gap-2">
+        <Button variant="secondary" size="lg" label="Prev" accessibilityLabel="Previous step" onPress={() => onControl('skip', 'prev')} disabled={busy} className="grow"
+          icon={<Ionicons name="play-skip-back" size={18} color={busy ? colors.disabledText : colors.text} />} />
         {paused ? (
-          <Pressable onPress={() => onControl('resume')} disabled={busy}
-            className="flex-1 bg-un1t-accent rounded-xl px-3 py-3 flex-row items-center justify-center active:opacity-80 disabled:opacity-50">
-            <Ionicons name="play" size={16} color={colors.bg} />
-            <Text className="text-sm font-semibold text-white ml-1.5">Resume</Text>
-          </Pressable>
+          <Button size="lg" label="Resume" onPress={() => onControl('resume')} disabled={busy} className="grow"
+            icon={<Ionicons name="play" size={18} color={busy ? colors.disabledText : colors.bg} />} />
         ) : (
-          <Pressable onPress={() => onControl('pause')} disabled={busy}
-            className="flex-1 bg-un1t-accent rounded-xl px-3 py-3 flex-row items-center justify-center active:opacity-90 disabled:opacity-50">
-            <Ionicons name="pause" size={16} color={colors.bg} />
-            <Text className="text-sm font-semibold text-white ml-1.5">Pause</Text>
-          </Pressable>
+          <Button size="lg" label="Pause" onPress={() => onControl('pause')} disabled={busy} className="grow"
+            icon={<Ionicons name="pause" size={18} color={busy ? colors.disabledText : colors.bg} />} />
         )}
-        <Pressable onPress={() => onControl('skip', 'next')} disabled={busy}
-          className="flex-1 border border-un1t-border rounded-xl px-3 py-3 flex-row items-center justify-center active:opacity-70 disabled:opacity-50">
-          <Text className="text-sm font-semibold text-un1t-text mr-1.5">Next</Text>
-          <Ionicons name="play-skip-forward" size={16} color={colors.subtle} />
-        </Pressable>
+        <Button variant="secondary" size="lg" label="Next" accessibilityLabel="Next step" onPress={() => onControl('skip', 'next')} disabled={busy} className="grow"
+          icon={<Ionicons name="play-skip-forward" size={18} color={busy ? colors.disabledText : colors.text} />} />
       </View>
 
-      <Pressable onPress={() => confirmStop(onControl)} disabled={busy}
-        className="bg-tone-rose border border-tone-rose rounded-xl px-3 py-3 flex-row items-center justify-center active:opacity-70 disabled:opacity-50">
-        <Ionicons name="stop" size={16} color={colors.danger} />
-        <Text className="text-sm font-semibold text-tone-rose-ink ml-1.5">Stop timer</Text>
-      </Pressable>
+      <Button variant="quietDanger" size="lg" label="Stop timer" onPress={() => confirmStop(onControl)} disabled={busy}
+        icon={<Ionicons name="stop" size={18} color={busy ? colors.disabledText : colors.tone.rose.ink} />} />
     </View>
   )
 }

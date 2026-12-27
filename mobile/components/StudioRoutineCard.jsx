@@ -5,8 +5,9 @@
 // music and air con (mobile/lib/studio-routine.js); doors are never part of
 // it. Each press asks first, because it acts on the whole studio.
 import { useState } from 'react'
-import { View, Pressable, ActivityIndicator, Alert } from 'react-native'
+import { View, Alert } from 'react-native'
 import { Text } from './ui/Text'
+import Button from './ui/Button'
 import { Ionicons } from '@expo/vector-icons'
 import { listShellyGroups, toggleShellyGroup } from '../lib/api'
 import { getSonosHousehold, sendSonosAction } from '../lib/sonos-api'
@@ -20,8 +21,8 @@ const API = {
 }
 
 const COPY = {
-  open: { title: 'Open studio', confirm: 'Turn on the lights, music and air con', icon: 'sunny-outline', tint: colors.accent },
-  close: { title: 'Close studio', confirm: 'Turn off the lights, music and air con', icon: 'moon-outline', tint: colors.subtle },
+  open: { title: 'Open studio', confirm: 'Turn on the lights, music and air con', icon: 'sunny-outline', variant: 'primary', tint: colors.bg },
+  close: { title: 'Close studio', confirm: 'Turn off the lights, music and air con', icon: 'moon-outline', variant: 'secondary', tint: colors.text },
 }
 
 export default function StudioRoutineCard({ location, can }) {
@@ -51,29 +52,26 @@ export default function StudioRoutineCard({ location, can }) {
   }
 
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3">
-      <View className="flex-row gap-3">
+    <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
+      <View className="flex-row flex-wrap gap-3">
         {['open', 'close'].map((mode) => (
-          <Pressable
+          <Button
             key={mode}
+            size="sm"
+            variant={COPY[mode].variant}
+            label={COPY[mode].title}
             onPress={() => ask(mode)}
+            loading={running === mode}
             disabled={running != null}
-            accessibilityRole="button"
-            accessibilityLabel={COPY[mode].title}
-            className="flex-1 flex-row items-center justify-center rounded-xl py-3 active:opacity-70"
-            style={{ backgroundColor: `${COPY[mode].tint}1A`, opacity: running && running !== mode ? 0.5 : 1 }}
-          >
-            {running === mode
-              ? <ActivityIndicator color={COPY[mode].tint} />
-              : <Ionicons name={COPY[mode].icon} size={18} color={COPY[mode].tint} />}
-            <Text className="ml-2 text-sm font-semibold" style={{ color: COPY[mode].tint }}>{COPY[mode].title}</Text>
-          </Pressable>
+            icon={<Ionicons name={COPY[mode].icon} size={18} color={running != null ? colors.disabledText : COPY[mode].tint} />}
+            className="grow"
+          />
         ))}
       </View>
-      <Text className="text-[13px] text-un1t-subtle mt-2">Lights, music and air con. Doors are never touched.</Text>
+      <Text className="text-[15px] text-un1t-subtle mt-3">Lights, music and air con. Doors are never touched.</Text>
       {lines && (
         <View className="mt-3" accessibilityLiveRegion="polite">
-          {lines.text.map((t) => <Text key={t} className="text-[13px] text-un1t-text">{t}</Text>)}
+          {lines.text.map((t) => <Text key={t} className="text-[15px] text-un1t-text">{t}</Text>)}
         </View>
       )}
     </View>

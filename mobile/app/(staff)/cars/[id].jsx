@@ -7,6 +7,9 @@ import {
   View, ScrollView, Pressable, ActivityIndicator, RefreshControl, Linking,
 } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import SectionTitle from '../../../components/ui/SectionTitle'
+import Tag from '../../../components/ui/Tag'
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as WebBrowser from 'expo-web-browser'
@@ -19,16 +22,16 @@ function Row({ label, value }) {
   if (value == null || value === '') return null
   return (
     <View className="mb-2.5">
-      <Text className="text-[13px] font-semibold text-un1t-subtle mb-0.5">{label}</Text>
-      <Text className="text-sm text-un1t-text">{value}</Text>
+      <Text className="text-[13px] text-un1t-subtle mb-0.5">{label}</Text>
+      <Text className="text-base text-un1t-text">{value}</Text>
     </View>
   )
 }
 
 function Section({ title, children }) {
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3">
-      <Text className="text-[13px] font-semibold text-un1t-subtle mb-3">{title}</Text>
+    <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
+      <SectionTitle className="mb-3">{title}</SectionTitle>
       {children}
     </View>
   )
@@ -37,15 +40,13 @@ function Section({ title, children }) {
 function ContactAction({ icon, label, value, onPress }) {
   if (!value) return null
   return (
-    <Pressable onPress={onPress} className="flex-row items-center py-2 active:opacity-60">
-      <View className="w-9 h-9 rounded-full bg-un1t-selected items-center justify-center">
-        <Ionicons name={icon} size={17} color={colors.accent} />
-      </View>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} className="min-h-[48px] flex-row items-center mb-2 active:opacity-60">
+      <Ionicons name={icon} size={22} color={colors.accent} />
       <View className="ml-3 flex-1">
-        <Text className="text-[13px] font-semibold text-un1t-subtle">{label}</Text>
-        <Text className="text-sm text-un1t-text">{value}</Text>
+        <Text className="text-[13px] text-un1t-subtle">{label}</Text>
+        <Text className="text-base text-un1t-text">{value}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
+      <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
     </Pressable>
   )
 }
@@ -71,14 +72,14 @@ export default function CarDetailScreen() {
   async function onRefresh() { setRefreshing(true); await load(); setRefreshing(false) }
 
   if (loading) {
-    return <View className="flex-1 bg-un1t-bg items-center justify-center"><ActivityIndicator color={colors.subtle} /></View>
+    return <View className="flex-1 bg-un1t-bg items-center justify-center"><ActivityIndicator color={colors.accent} accessibilityLabel="Loading" /></View>
   }
   if (error || !car) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
         <Stack.Screen options={{ title: 'Car', headerLeft: () => <BackHeaderLeft label="Cars" fallbackHref="/cars" /> }} />
-        <Text className="text-sm text-tone-rose-ink">{error || 'Not found'}</Text>
-        <Pressable onPress={() => router.back()} className="mt-4"><Text className="text-sm text-un1t-accent-hover">Back</Text></Pressable>
+        <Text className="text-base text-center text-tone-rose-ink">{error || 'Not found'}</Text>
+        <Button variant="secondary" label="Back" onPress={() => router.back()} className="mt-4" />
       </View>
     )
   }
@@ -93,16 +94,13 @@ export default function CarDetailScreen() {
       <Stack.Screen options={{ title: carTitle(car), headerLeft: () => <BackHeaderLeft label="Cars" fallbackHref="/cars" /> }} />
       <ScrollView
         className="flex-1 bg-un1t-bg"
-        contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
+        contentContainerClassName="px-4 pb-8"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       >
-        {/* Header */}
-        <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-5 mb-3">
-          <Text className="text-xl font-bold text-un1t-text">{carTitle(car)}</Text>
-          <Text className="text-sm text-un1t-subtle mt-0.5">{carReg(car)}</Text>
-          <View className={`px-2 py-1 rounded-full self-start mt-3 ${st.bg}`}>
-            <Text className={`text-[13px] font-medium ${st.text}`}>{st.label}</Text>
-          </View>
+        {/* The car's name is the header's title. */}
+        <View className="mb-4 flex-row flex-wrap items-center gap-3">
+          <Text className="text-base font-semibold text-un1t-text">{carReg(car)}</Text>
+          <Tag tone={st.tone}>{st.label}</Tag>
         </View>
 
         {/* Vehicle */}
@@ -152,10 +150,11 @@ export default function CarDetailScreen() {
             {car.xero_invoice_url ? (
               <Pressable
                 onPress={() => WebBrowser.openBrowserAsync(car.xero_invoice_url)}
-                className="flex-row items-center mt-1 active:opacity-60"
+                accessibilityRole="link"
+                className="min-h-[44px] flex-row items-center active:opacity-60"
               >
-                <Ionicons name="open-outline" size={16} color={colors.accent} />
-                <Text className="text-sm font-medium text-un1t-accent-hover ml-1.5">View invoice</Text>
+                <Ionicons name="open-outline" size={18} color={colors.accent} />
+                <Text className="text-[15px] font-medium text-un1t-accent-hover ml-1.5">View invoice</Text>
               </Pressable>
             ) : null}
           </Section>
@@ -173,25 +172,25 @@ export default function CarDetailScreen() {
           <Section title={`Documents · ${docs.length}`}>
             {docs.map(d => (
               <View key={d.id} className="flex-row items-center py-1.5">
-                <Ionicons name="document-text-outline" size={16} color={colors.subtle} />
+                <Ionicons name="document-text-outline" size={20} color={colors.subtle} />
                 <View className="ml-2 flex-1">
-                  <Text className="text-sm text-un1t-text" numberOfLines={1}>{d.filename || d.doc_type || 'Document'}</Text>
+                  <Text className="text-[15px] text-un1t-text" numberOfLines={2}>{d.filename || d.doc_type || 'Document'}</Text>
                   {d.doc_type && d.filename ? <Text className="text-[13px] text-un1t-subtle">{d.doc_type}</Text> : null}
                 </View>
               </View>
             ))}
-            <Text className="text-[13px] text-un1t-muted mt-2">Upload and forwarding happen on the web Cars page.</Text>
+            <Text className="text-[13px] text-un1t-subtle mt-2">Upload and forwarding happen on the web Cars page.</Text>
           </Section>
         )}
 
         {/* Notes */}
         {car.notes ? (
           <Section title="Notes">
-            <Text className="text-sm text-un1t-text">{car.notes}</Text>
+            <Text className="text-base text-un1t-text">{car.notes}</Text>
           </Section>
         ) : null}
 
-        <Text className="text-[13px] text-un1t-muted text-center mt-1">
+        <Text className="text-[13px] text-un1t-subtle text-center mt-1">
           Added {carDateLabel(car.created_at)}{car.completed_at ? ` · Completed ${carDateLabel(car.completed_at)}` : ''}
         </Text>
       </ScrollView>

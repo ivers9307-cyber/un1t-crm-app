@@ -5,6 +5,9 @@
 import { useState, useCallback } from 'react'
 import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Notice from '../../../components/ui/Notice'
+import Tabs from '../../../components/ui/Tabs'
+import Tag from '../../../components/ui/Tag'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
@@ -18,17 +21,6 @@ const TABS = [
   { key: 'resolved', label: 'Resolved', status: 'resolved' },
   { key: 'closed', label: 'Closed', status: 'closed' },
 ]
-
-function StatusPill({ status }) {
-  const tone = ISSUE_STATUS_TONE[status] || ISSUE_STATUS_TONE.open
-  return (
-    <View className={`${tone.bg} ${tone.border} border rounded-full px-2.5 py-0.5 self-start`}>
-      <Text className={`${tone.fg} text-[13px] font-semibold `}>
-        {ISSUE_STATUS_LABELS[status] || status}
-      </Text>
-    </View>
-  )
-}
 
 function fmtWhen(iso) {
   if (!iso) return ''
@@ -72,49 +64,32 @@ export default function IssueInbox() {
 
       {!canTriage ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
+          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="text-[15px] text-un1t-subtle text-center mt-1">
             The issue inbox is owner/master only.
           </Text>
         </View>
       ) : (
         <>
-          <View className="flex-row gap-2 px-4 pt-3 pb-2">
-            {TABS.map(t => {
-              const active = tab === t.key
-              return (
-                <Pressable
-                  key={t.key}
-                  onPress={() => { setTab(t.key); setLoading(true) }}
-                  className={`px-3 py-1.5 rounded-full border ${active ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-surface border-un1t-border'}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Text className={`text-[13px] font-medium ${active ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>{t.label}</Text>
-                </Pressable>
-              )
-            })}
+          <View className="px-4 pb-3">
+            <Tabs tabs={TABS} value={tab} onChange={(key) => { setTab(key); setLoading(true) }} />
           </View>
 
           <ScrollView
             contentContainerClassName="px-4 pb-10"
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
           >
-            {error && (
-              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-                <Text className="text-un1t-danger text-sm">{error}</Text>
-              </View>
-            )}
+            {error && <Notice tone="rose" className="mb-3">{error}</Notice>}
 
             {loading ? (
-              <View className="py-12 items-center"><ActivityIndicator /></View>
+              <View className="py-12 items-center"><ActivityIndicator color={colors.accent} accessibilityLabel="Loading" /></View>
             ) : issues.length === 0 ? (
               <View className="py-16 items-center px-6">
-                <Ionicons name="checkmark-done-circle-outline" size={32} color={colors.accent} />
+                <Ionicons name="checkmark-done-circle-outline" size={42} color={colors.accent} />
                 <Text className="text-base font-semibold text-un1t-text mt-3">
                   {tab === 'open' ? 'Nothing to triage' : 'None here'}
                 </Text>
-                <Text className="text-[13px] text-un1t-subtle text-center mt-1">
+                <Text className="text-[15px] text-un1t-subtle text-center mt-1">
                   {tab === 'open' ? 'Reported issues at this studio will show up here.' : 'Pull down to refresh.'}
                 </Text>
               </View>
@@ -123,18 +98,19 @@ export default function IssueInbox() {
                 <Pressable
                   key={it.id}
                   onPress={() => router.push(`/issues/inbox/${it.id}`)}
-                  className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-2 active:opacity-70"
+                  accessibilityRole="button"
+                  className="bg-un1t-surface rounded-2xl p-4 mb-3 active:bg-un1t-control"
                 >
                   <View className="flex-row items-center justify-between mb-1.5">
-                    <StatusPill status={it.status} />
+                    <Tag tone={ISSUE_STATUS_TONE[it.status] || ISSUE_STATUS_TONE.open}>{ISSUE_STATUS_LABELS[it.status] || it.status}</Tag>
                     <View className="flex-row items-center">
                       {Array.isArray(it.issue_attachments) && it.issue_attachments.length > 0 && (
-                        <View className="flex-row items-center mr-2">
-                          <Ionicons name="image-outline" size={12} color={colors.subtle} />
-                          <Text className="text-[13px] text-un1t-subtle ml-0.5">{it.issue_attachments.length}</Text>
+                        <View className="flex-row items-center mr-2" accessible accessibilityLabel={`${it.issue_attachments.length} photo${it.issue_attachments.length === 1 ? '' : 's'}`}>
+                          <Ionicons name="image-outline" size={16} color={colors.subtle} />
+                          <Text className="text-[13px] text-un1t-subtle ml-1">{it.issue_attachments.length}</Text>
                         </View>
                       )}
-                      <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
+                      <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
                     </View>
                   </View>
                   <Text className="text-base text-un1t-text" numberOfLines={2}>{it.description}</Text>

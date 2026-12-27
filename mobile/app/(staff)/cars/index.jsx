@@ -5,6 +5,9 @@
 import { useState, useCallback } from 'react'
 import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Notice from '../../../components/ui/Notice'
+import Tabs from '../../../components/ui/Tabs'
+import Tag from '../../../components/ui/Tag'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
@@ -14,7 +17,7 @@ import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
 
 const TABS = [
-  { key: null, label: 'All' },
+  { key: 'all', label: 'All' },
   { key: 'pending', label: 'Pending' },
   { key: 'completed', label: 'Completed' },
 ]
@@ -52,45 +55,35 @@ export default function CarsList() {
 
       {!canView ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Car processing isn’t enabled for you at {activeLocation?.name || 'this studio'}.</Text>
+          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="text-[15px] text-un1t-subtle text-center mt-1">Car processing isn’t enabled for you at {activeLocation?.name || 'this studio'}.</Text>
         </View>
       ) : (
         <>
-          <View className="flex-row gap-2 px-4 pt-3 pb-2">
-            {TABS.map(t => {
-              const active = status === t.key
-              return (
-                <Pressable
-                  key={t.key || 'all'}
-                  onPress={() => { if (status !== t.key) { setStatus(t.key); setLoading(true) } }}
-                  className={`px-3 py-1.5 rounded-full border ${active ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-surface border-un1t-border'}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Text className={`text-[13px] font-medium ${active ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>{t.label}</Text>
-                </Pressable>
-              )
-            })}
+          <View className="px-4 pb-3">
+            <Tabs
+              tabs={TABS}
+              value={status || 'all'}
+              onChange={(key) => {
+                const next = key === 'all' ? null : key // no filter
+                if (status !== next) { setStatus(next); setLoading(true) }
+              }}
+            />
           </View>
 
           <ScrollView
             contentContainerClassName="px-4 pb-10"
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
           >
-            {error && (
-              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-                <Text className="text-un1t-danger text-sm">{error}</Text>
-              </View>
-            )}
+            {error && <Notice tone="rose" className="mb-3">{error}</Notice>}
 
             {loading ? (
-              <View className="py-12 items-center"><ActivityIndicator /></View>
+              <View className="py-12 items-center"><ActivityIndicator color={colors.accent} accessibilityLabel="Loading" /></View>
             ) : cars.length === 0 ? (
               <View className="py-16 items-center px-6">
-                <Ionicons name="car-sport-outline" size={30} color={colors.subtle} />
+                <Ionicons name="car-sport-outline" size={42} color={colors.subtle} />
                 <Text className="text-base font-semibold text-un1t-text mt-3">No cars</Text>
-                <Text className="text-[13px] text-un1t-subtle text-center mt-1">Imports at {activeLocation?.name || 'this studio'} show up here.</Text>
+                <Text className="text-[15px] text-un1t-subtle text-center mt-1">Imports at {activeLocation?.name || 'this studio'} show up here.</Text>
               </View>
             ) : (
               cars.map(car => {
@@ -100,17 +93,16 @@ export default function CarsList() {
                   <Pressable
                     key={car.id}
                     onPress={() => router.push(`/cars/${car.id}`)}
-                    className="bg-white border border-un1t-border rounded-2xl p-4 mb-2 active:opacity-70"
+                    accessibilityRole="button"
+                    className="bg-un1t-surface rounded-2xl p-4 mb-3 active:bg-un1t-control"
                   >
-                    <View className="flex-row items-center justify-between mb-1">
-                      <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={1}>{carTitle(car)}</Text>
+                    <View className="flex-row items-start justify-between mb-1.5">
+                      <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={2}>{carTitle(car)}</Text>
                       {price ? <Text className="text-base font-semibold text-un1t-text ml-2">{price}</Text> : null}
                     </View>
-                    <View className="flex-row items-center justify-between">
-                      <Text className="text-[13px] text-un1t-subtle">{carReg(car)}</Text>
-                      <View className={`px-2 py-0.5 rounded-full ${st.bg}`}>
-                        <Text className={`text-[13px] font-medium ${st.text}`}>{st.label}</Text>
-                      </View>
+                    <View className="flex-row items-center justify-between gap-3">
+                      <Text className="shrink text-[15px] text-un1t-subtle">{carReg(car)}</Text>
+                      <Tag tone={st.tone}>{st.label}</Tag>
                     </View>
                   </Pressable>
                 )

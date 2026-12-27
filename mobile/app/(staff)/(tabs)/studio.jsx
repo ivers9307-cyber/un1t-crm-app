@@ -42,7 +42,7 @@ export default function StudioHub() {
   if (!canStudio && !canTimer && !canTv && !canDevices) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
-        <Text className="text-sm text-un1t-subtle text-center">
+        <Text className="text-base text-un1t-subtle text-center">
           Studio features aren&apos;t enabled for your role at this location.
         </Text>
       </View>
@@ -50,8 +50,8 @@ export default function StudioHub() {
   }
 
   return (
-    <ScrollView className="flex-1 bg-un1t-bg" contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-      <Text className="text-sm text-un1t-subtle mb-4">
+    <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="px-4 pb-8">
+      <Text className="text-[15px] text-un1t-subtle mb-4">
         On-site controls for {activeLocation?.name || 'your active location'}.
       </Text>
       <View className="gap-3">

@@ -55,7 +55,7 @@ export function carDateLabel(iso) {
 }
 
 export const CAR_STATUS_STYLE = {
-  new:       { label: 'New',       bg: 'bg-un1t-selected',  text: 'text-un1t-accent-hover' },
-  pending:   { label: 'Pending',   bg: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
-  completed: { label: 'Completed', bg: 'bg-tone-mint', text: 'text-tone-mint-ink' },
+  new:       { label: 'New',       tone: 'plum' },
+  pending:   { label: 'Pending',   tone: 'apricot' },
+  completed: { label: 'Completed', tone: 'mint' },
 }

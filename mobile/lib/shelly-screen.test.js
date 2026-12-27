@@ -17,7 +17,7 @@ import {
   arrangeShellyCards, groupSwitchView, groupToggleOutcome, deviceSwitchView, memberMeta,
   totalWattsText, unadoptedBannerText, nextClassWindow, nextClassLabel, screenHeaderLine,
   groupIconName, memberToggleLabel, GROUP_HOLDS_TEXT, GROUP_ICON_NAMES, groupReasonLine,
-  showBackToSchedule, autoOutcomeText, groupAutoOutcome,
+  showBackToSchedule, autoOutcomeText, groupAutoOutcome, groupStateView,
 } from './shelly'
 
 const DUBLIN = 'Europe/Dublin'
@@ -138,6 +138,28 @@ describe('groupSwitchView', () => {
     const v = groupSwitchView(grp('Gym floor lights', ['a', 'b']), [], { partial: { on: 1, count: 2 } })
     expect(v).toMatchObject({ tone: 'mixed', checked: 'mixed', countText: '1 of 2 on', nextState: 'on' })
     expect(v.accessibilityValue).toBe('1 of 2 on')
+  })
+})
+
+// ── the switch's state in words (APPLOOK.8) ────────────────────────────────
+describe('groupStateView', () => {
+  const view = (g, members) => groupStateView(groupSwitchView(g, members), members)
+  const known = (id, output) => dev(id, { last_state: { online: true, output } })
+
+  it('says On, Off and the mixed count', () => {
+    expect(view(grp('G', ['a'], { on_count: 1 }), [known('a', true)])).toEqual({ text: 'On', tag: 'mint' })
+    expect(view(grp('G', ['a']), [known('a', false)])).toEqual({ text: 'Off', tag: 'neutral' })
+    expect(view(grp('G', ['a', 'b'], { on_count: 1 }), [known('a', true), known('b', false)])).toEqual({ text: '1 of 2 on', tag: 'apricot' })
+  })
+
+  it('a relay that reported nothing is unknown, never off', () => {
+    expect(view(grp('G', ['a']), [known('a', null)]).text).toBe('Unknown')
+    expect(view(grp('G', ['a', 'b']), [known('a', null), known('b', false)]).text).toBe('Off · 1 unknown')
+  })
+
+  it('says offline and no devices', () => {
+    expect(view(grp('G', ['a']), [dev('a', { last_state: { online: false, output: null } })]).text).toBe('Offline')
+    expect(view(grp('G', []), []).text).toBe('No devices')
   })
 })
 
