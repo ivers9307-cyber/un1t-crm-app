@@ -21,6 +21,7 @@ import { useAuth } from '../../../lib/auth-context'
 import {
   listUpcomingBookings, groupByDate, formatBookingTime,
 } from '../../../lib/bookings-api'
+import { Notice, SectionTitle } from '../../../components/ui'
 import TabletConstrained from '../../../components/TabletConstrained'
 import { colors } from '../../../lib/colors'
 
@@ -46,56 +47,53 @@ function BookingRow({ booking, onPress }) {
   const customer = booking.customer_name
     || (booking.contact ? `${booking.contact.first_name || ''} ${booking.contact.last_name || ''}`.trim() : '')
     || 'Guest'
-  const dot = evt?.color || colors.subtle
   return (
     <Pressable
       onPress={onPress}
-      className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-2 active:opacity-70"
+      accessibilityRole="button"
+      className="border-t border-un1t-border px-4 py-3 active:bg-un1t-surface"
     >
-      <View className="flex-row items-center mb-1.5">
-        <View
-          className="w-2 h-2 rounded-full mr-2"
-          style={{ backgroundColor: dot }}
-        />
-        <Text className="text-sm font-medium text-un1t-subtle">
-          {evt?.name || 'Booking'}
-        </Text>
-      </View>
-      <View className="flex-row items-center justify-between">
-        <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={1}>
-          {customer}
-        </Text>
-        <Text className="text-base font-mono text-un1t-text ml-2">
+      <View className="flex-row items-start gap-3">
+        <View className="flex-1">
+          <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>
+            {customer}
+          </Text>
+          <View className="mt-0.5 flex-row items-center gap-2">
+            {/* The colour the studio gave this kind of booking. */}
+            <View className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: evt?.color || colors.subtle }} />
+            <Text className="flex-1 text-[15px] text-un1t-subtle">
+              {evt?.name || 'Booking'}
+            </Text>
+          </View>
+        </View>
+        <Text className="text-base font-semibold text-un1t-text" style={{ fontVariant: ['tabular-nums'] }}>
           {formatBookingTime(booking.start_time)}
         </Text>
       </View>
-      {(booking.customer_phone || booking.customer_email) && (
-        <View className="flex-row gap-3 mt-2">
-          {booking.customer_phone && (
-            <Pressable
-              onPress={(e) => {
-                e.stopPropagation?.()
-                Linking.openURL(`tel:${booking.customer_phone}`)
-              }}
-              hitSlop={6}
-              className="flex-row items-center"
-            >
-              <Ionicons name="call-outline" size={13} color={colors.subtle} />
-              <Text className="text-[13px] text-un1t-subtle ml-1">{booking.customer_phone}</Text>
-            </Pressable>
-          )}
-          {booking.customer_email && (
-            <View className="flex-row items-center flex-1">
-              <Ionicons name="mail-outline" size={13} color={colors.subtle} />
-              <Text className="text-[13px] text-un1t-subtle ml-1" numberOfLines={1}>
-                {booking.customer_email}
-              </Text>
-            </View>
-          )}
+      {booking.customer_phone && (
+        <Pressable
+          onPress={(e) => {
+            e.stopPropagation?.()
+            Linking.openURL(`tel:${booking.customer_phone}`)
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`Call ${customer}`}
+          className="min-h-[44px] flex-row items-center gap-1.5 self-start pr-3 active:opacity-70"
+        >
+          <Ionicons name="call-outline" size={18} color={colors.accent} />
+          <Text className="text-[15px] font-medium text-un1t-accent">{booking.customer_phone}</Text>
+        </Pressable>
+      )}
+      {booking.customer_email && (
+        <View className={`flex-row items-center gap-1.5 ${booking.customer_phone ? '' : 'mt-1.5'}`}>
+          <Ionicons name="mail-outline" size={18} color={colors.subtle} />
+          <Text className="flex-1 text-[15px] text-un1t-subtle" numberOfLines={1}>
+            {booking.customer_email}
+          </Text>
         </View>
       )}
       {booking.notes && (
-        <Text className="text-[13px] text-un1t-subtle mt-1.5 italic" numberOfLines={2}>
+        <Text className="mt-1.5 text-[15px] text-un1t-subtle" numberOfLines={2}>
           {booking.notes}
         </Text>
       )}
@@ -105,12 +103,16 @@ function BookingRow({ booking, onPress }) {
 
 function DayHeader({ label, count }) {
   return (
-    <View className="flex-row items-center justify-between mt-4 mb-2 px-1">
-      <Text className="text-[13px] text-un1t-subtle">{label}</Text>
-      <Text className="text-[13px] text-un1t-muted">
-        {count} {count === 1 ? 'booking' : 'bookings'}
-      </Text>
-    </View>
+    <SectionTitle
+      className="mt-4 mb-2 px-4"
+      right={(
+        <Text className="text-[13px] text-un1t-subtle">
+          {count} {count === 1 ? 'booking' : 'bookings'}
+        </Text>
+      )}
+    >
+      {label}
+    </SectionTitle>
   )
 }
 
@@ -160,28 +162,26 @@ export default function Bookings() {
   return (
     <TabletConstrained className="flex-1 bg-un1t-bg">
       <ScrollView
-        contentContainerClassName="px-4 pt-2 pb-10"
+        contentContainerClassName="pb-24"
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />
         }
       >
         {error && (
-          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mt-3 mb-2">
-            <Text className="text-un1t-danger text-sm">{error}</Text>
-          </View>
+          <Notice tone="rose" className="mx-4 mb-3">{error}</Notice>
         )}
 
         {loading ? (
           <View className="py-12 items-center">
-            <ActivityIndicator />
+            <ActivityIndicator color={colors.accent} />
           </View>
         ) : bookings.length === 0 ? (
           <View className="py-16 items-center px-6">
             <Ionicons name="calendar-clear-outline" size={32} color={colors.subtle} />
-            <Text className="text-base font-semibold text-un1t-text mt-3">
+            <Text className="mt-3 text-center text-base font-semibold text-un1t-text">
               No bookings in the next 24 hours
             </Text>
-            <Text className="text-[13px] text-un1t-subtle text-center mt-1">
+            <Text className="mt-1 text-center text-[15px] text-un1t-subtle">
               Pull down to refresh.
             </Text>
           </View>
@@ -189,7 +189,7 @@ export default function Bookings() {
           <>
             <DayHeader label="Today" count={todays.length} />
             {todays.length === 0 ? (
-              <Text className="text-[13px] text-un1t-muted px-1 mb-2">Nothing else today.</Text>
+              <Text className="mb-2 px-4 text-[15px] text-un1t-subtle">Nothing else today.</Text>
             ) : (
               todays.map(b => (
                 <BookingRow
@@ -202,7 +202,7 @@ export default function Bookings() {
 
             <DayHeader label="Tomorrow" count={tomorrows.length} />
             {tomorrows.length === 0 ? (
-              <Text className="text-[13px] text-un1t-muted px-1">Nothing tomorrow.</Text>
+              <Text className="px-4 text-[15px] text-un1t-subtle">Nothing tomorrow.</Text>
             ) : (
               tomorrows.map(b => (
                 <BookingRow

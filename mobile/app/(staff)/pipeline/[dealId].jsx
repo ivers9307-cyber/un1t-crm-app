@@ -44,10 +44,12 @@ function BackHeaderLeft({ router, label = 'Back' }) {
     <Pressable
       onPress={() => router.back()}
       hitSlop={12}
-      className="flex-row items-center -ml-1"
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      className="min-h-[44px] flex-row items-center -ml-1"
     >
       <Ionicons name="chevron-back" size={26} color={colors.accent} />
-      <Text className="text-base text-un1t-accent">{label}</Text>
+      <Text className="text-base font-medium text-un1t-accent">{label}</Text>
     </Pressable>
   )
 }
@@ -60,7 +62,10 @@ import {
 } from '../../../lib/pipeline-api'
 import { canMobile } from '../../../lib/permissions'
 import { canLogActivityHere } from '../../../lib/tasks-access'
+import { prettyStage } from '../../../lib/contacts-api'
 import ContactComposer from '../../../components/ContactComposer'
+import ChoiceChips from '../../../components/ChoiceChips'
+import { Avatar, Button, SectionTitle } from '../../../components/ui'
 import { colors } from '../../../lib/colors'
 
 function ContactActions({ contact }) {
@@ -70,15 +75,17 @@ function ContactActions({ contact }) {
   if (contact?.email) items.push({ icon: 'mail-outline', label: 'Email', url: `mailto:${contact.email}` })
   if (!items.length) return null
   return (
-    <View className="flex-row mt-3">
+    <View className="mt-4 flex-row flex-wrap gap-2">
       {items.map(it => (
         <Pressable
           key={it.label}
           onPress={() => Linking.openURL(it.url).catch(() => {})}
-          className="flex-1 mr-2 py-2.5 rounded-xl bg-un1t-border/40 flex-row items-center justify-center active:opacity-70"
+          accessibilityRole="button"
+          accessibilityLabel={it.label}
+          className="min-h-[44px] grow flex-row items-center justify-center gap-1.5 rounded-[10px] bg-un1t-bg px-2 py-2 active:opacity-70"
         >
-          <Ionicons name={it.icon} size={16} color={colors.text} />
-          <Text className="text-sm font-medium text-un1t-text ml-1.5">{it.label}</Text>
+          <Ionicons name={it.icon} size={18} color={colors.accent} />
+          <Text className="text-[15px] font-semibold text-un1t-text">{it.label}</Text>
         </Pressable>
       ))}
     </View>
@@ -87,13 +94,8 @@ function ContactActions({ contact }) {
 
 function Section({ title, children, action }) {
   return (
-    <View className="mb-5">
-      <View className="flex-row items-center justify-between mb-2 px-1">
-        <Text className="text-[13px] font-semibold text-un1t-subtle">
-          {title}
-        </Text>
-        {action}
-      </View>
+    <View className="mb-6">
+      <SectionTitle right={action} className="mb-2">{title}</SectionTitle>
       {children}
     </View>
   )
@@ -300,7 +302,7 @@ export default function DealDetail() {
             headerLeft: () => <BackHeaderLeft router={router} label="Pipeline" />,
           }}
         />
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }
@@ -338,31 +340,25 @@ export default function DealDetail() {
       />
 
       <ScrollView
-        contentContainerClassName="p-4"
+        contentContainerClassName="px-4 pt-1 pb-10"
         keyboardShouldPersistTaps="handled"
       >
         {/* Contact */}
-        <Section title="Contact">
-          <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4">
-            <View className="flex-row items-center">
-              <View className="w-12 h-12 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-                <Text className="text-lg font-semibold text-un1t-text">
-                  {(name[0] || '?').toUpperCase()}
+        <View className="mb-6 rounded-2xl bg-un1t-surface p-4">
+          <View className="flex-row items-center gap-3">
+            <Avatar name={name} size={48} />
+            <View className="flex-1">
+              <Text className="text-lg font-semibold text-un1t-text">{name}</Text>
+              {contact?.pipeline_stage_slug && (
+                <Text className="mt-0.5 text-[15px] text-un1t-subtle">
+                  {prettyStage(contact.pipeline_stage_slug)}
+                  {contact.lead_source ? ` · ${contact.lead_source}` : ''}
                 </Text>
-              </View>
-              <View className="flex-1">
-                <Text className="text-base font-semibold text-un1t-text">{name}</Text>
-                {contact?.pipeline_stage_slug && (
-                  <Text className="text-[13px] text-un1t-subtle capitalize">
-                    {contact.pipeline_stage_slug.replace(/_/g, ' ')}
-                    {contact.lead_source ? ` · ${contact.lead_source}` : ''}
-                  </Text>
-                )}
-              </View>
+              )}
             </View>
-            <ContactActions contact={contact} />
           </View>
-        </Section>
+          <ContactActions contact={contact} />
+        </View>
 
         {/* CONTACT-COMPOSER.1 — in-CRM WhatsApp composer (free text
             while the 24h window is open, utility template once it's
@@ -391,7 +387,7 @@ export default function DealDetail() {
         >
           {manualBoard ? (
             <>
-              <View className="bg-un1t-surface border border-un1t-border rounded-2xl overflow-hidden">
+              <View>
                 {boardStages.map((s, i) => {
                   const current = s.id === deal.stage_id
                   const busy = movingStageId === s.id
@@ -400,33 +396,30 @@ export default function DealDetail() {
                       key={s.id}
                       onPress={() => moveToStage(s)}
                       disabled={current || !!movingStageId}
-                      className={`px-4 py-3 flex-row items-center active:opacity-70 ${
-                        i > 0 ? 'border-t border-un1t-border ' : ''
-                      }${current ? 'bg-un1t-border/30 ' : ''}${
-                        movingStageId && !busy ? 'opacity-50' : ''
-                      }`}
+                      accessibilityRole="button"
+                      accessibilityLabel={current ? `${s.name}, where this card is now` : `Move to ${s.name}`}
+                      accessibilityState={{ selected: current, disabled: current || !!movingStageId, busy }}
+                      className={`min-h-[52px] flex-row items-center gap-2 px-3 py-3 active:bg-un1t-surface ${
+                        current ? 'rounded-[10px] bg-un1t-selected ' : i > 0 ? 'border-t border-un1t-border ' : ''
+                      }${movingStageId && !busy ? 'opacity-50' : ''}`}
                     >
-                      <View
-                        className="w-2 h-2 rounded-full mr-2.5"
-                        style={{ backgroundColor: s.color || colors.subtle }}
-                      />
-                      <Text className={`text-sm flex-1 ${
-                        current ? 'font-semibold text-un1t-text' : 'text-un1t-text'
+                      <Text className={`flex-1 text-base ${
+                        current ? 'font-semibold text-un1t-accent-hover' : 'font-medium text-un1t-text'
                       }`}>
                         {s.name}
                       </Text>
                       {busy ? (
-                        <ActivityIndicator size="small" />
+                        <ActivityIndicator size="small" color={colors.accent} />
                       ) : current ? (
-                        <Ionicons name="checkmark-circle" size={18} color={colors.text} />
+                        <Ionicons name="checkmark" size={20} color={colors.accentHover} />
                       ) : (
-                        <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
+                        <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
                       )}
                     </Pressable>
                   )
                 })}
               </View>
-              <Text className="text-[13px] text-un1t-subtle mt-2 px-1">
+              <Text className="mt-2 text-[13px] text-un1t-subtle">
                 Tap a column to move this card. Staff move these by hand.
               </Text>
             </>
@@ -443,139 +436,85 @@ export default function DealDetail() {
                really does move the card. */
             <>
               {deal.pipeline_stages && (
-                <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 flex-row items-center">
-                  <View
-                    className="w-2 h-2 rounded-full mr-2"
-                    style={{ backgroundColor: deal.pipeline_stages.color || colors.subtle }}
-                  />
-                  <Text className="text-sm font-semibold text-un1t-text">
+                <View className="mb-3">
+                  <Text className="text-base font-semibold text-un1t-text">
                     {deal.pipeline_stages.name}
                   </Text>
-                  <Text className="text-[13px] text-un1t-subtle ml-auto">
+                  <Text className="mt-0.5 text-[15px] text-un1t-subtle">
                     Set automatically from activity
                   </Text>
                 </View>
               )}
-              <Pressable
+              <Button
+                variant="secondary"
+                label={isCold ? 'Return to pipeline' : 'Mark as Cold'}
+                icon={<Ionicons name={isCold ? 'refresh-outline' : 'snow-outline'} size={18} color={colors.accent} />}
                 onPress={() => toggleCold(isCold)}
-                disabled={coldSaving}
-                className={`mt-2 py-3 rounded-xl flex-row items-center justify-center active:opacity-70 ${
-                  coldSaving ? 'opacity-50 ' : ''
-                }${isCold
-                  ? 'bg-un1t-surface border border-un1t-border'
-                  : 'border border-un1t-border bg-un1t-bg'
-                }`}
-              >
-                {coldSaving ? (
-                  <ActivityIndicator size="small" />
-                ) : (
-                  <>
-                    <Ionicons
-                      name={isCold ? 'refresh-outline' : 'snow-outline'}
-                      size={15}
-                      color={colors.text}
-                    />
-                    <Text className="text-sm font-semibold ml-1.5 text-un1t-text">
-                      {isCold ? 'Return to pipeline' : 'Mark as Cold'}
-                    </Text>
-                  </>
-                )}
-              </Pressable>
+                loading={coldSaving}
+              />
             </>
           )}
         </Section>
 
         {/* Close actions */}
         <Section title="Close">
-          <View className="flex-row">
-            <Pressable
-              onPress={() => markStatus('won')}
-              className="flex-1 mr-2 py-3 rounded-xl bg-tone-mint border border-tone-mint items-center active:opacity-70"
-            >
-              <Text className="text-sm font-semibold text-tone-mint-ink">Mark won</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => markStatus('lost')}
-              className="flex-1 py-3 rounded-xl bg-tone-rose border border-tone-rose items-center active:opacity-70"
-            >
-              <Text className="text-sm font-semibold text-un1t-danger">Mark lost</Text>
-            </Pressable>
+          <View className="flex-row gap-2">
+            <Button variant="secondary" label="Mark won" onPress={() => markStatus('won')} className="flex-1" />
+            <Button variant="quietDanger" label="Mark lost" onPress={() => markStatus('lost')} className="flex-1" />
           </View>
         </Section>
 
-        {/* Log activity — type picker + composer. The 4 buttons act
-            as a segmented control: tapping one selects that kind, but
-            nothing saves until the user taps the Save button below.
+        {/* Log activity: type picker + composer. Tapping a kind only
+            selects it; nothing saves until the Save button below.
             The placeholder text + save-button label both reflect the
             current selection so it's obvious what's about to happen. */}
         <Section title="Log activity">
-          <View className="flex-row mb-2">
-            {[
-              { kind: 'note',    icon: 'document-text-outline', label: 'Note' },
-              { kind: 'call',    icon: 'call-outline',          label: 'Call' },
-              { kind: 'email',   icon: 'mail-outline',          label: 'Email' },
-              { kind: 'meeting', icon: 'people-outline',        label: 'Meeting' },
-            ].filter(t => canLogActivity || t.kind === 'note').map(t => {
-              const sel = effectiveLogKind === t.kind
-              return (
-                <Pressable
-                  key={t.kind}
-                  onPress={() => setLogKind(t.kind)}
-                  className={`flex-1 mr-2 py-2.5 rounded-xl flex-row items-center justify-center border active:opacity-70 ${
-                    sel ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-surface border-un1t-border'
-                  }`}
-                >
-                  <Ionicons name={t.icon} size={14} color={sel ? colors.bg : colors.text} />
-                  <Text className={`text-[13px] font-medium ml-1 ${sel ? 'text-un1t-bg' : 'text-un1t-text'}`}>
-                    {t.label}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </View>
-          <View className="bg-un1t-surface border border-un1t-border rounded-xl">
-            <TextInput
-              value={logText}
-              onChangeText={setLogText}
-              multiline
-              placeholder={
-                effectiveLogKind === 'note'    ? 'Add a note…' :
-                effectiveLogKind === 'call'    ? 'What was discussed on the call?' :
-                effectiveLogKind === 'email'   ? 'Summary of the email…' :
-                                        'Summary of the meeting…'
-              }
-              placeholderTextColor={colors.subtle}
-              className="px-4 py-3 text-base text-un1t-text min-h-[80px]"
-              textAlignVertical="top"
+          <View className="mb-3">
+            <ChoiceChips
+              options={[
+                { key: 'note',    icon: 'document-text-outline', label: 'Note' },
+                { key: 'call',    icon: 'call-outline',          label: 'Call' },
+                { key: 'email',   icon: 'mail-outline',          label: 'Email' },
+                { key: 'meeting', icon: 'people-outline',        label: 'Meeting' },
+              ].filter(t => canLogActivity || t.key === 'note')}
+              value={effectiveLogKind}
+              onChange={setLogKind}
             />
-            <Pressable
-              onPress={saveLog}
-              disabled={!logText.trim() || submittingLog}
-              className={`m-2 py-2.5 rounded-lg items-center ${
-                logText.trim() && !submittingLog ? 'bg-un1t-accent' : 'bg-un1t-control'
-              }`}
-            >
-              {submittingLog ? (
-                <ActivityIndicator />
-              ) : (
-                <Text className={`font-semibold text-sm ${logText.trim() ? 'text-un1t-bg' : 'text-un1t-disabled-text'}`}>
-                  Save {effectiveLogKind === 'note' ? 'note' : effectiveLogKind}
-                </Text>
-              )}
-            </Pressable>
           </View>
+          <TextInput
+            value={logText}
+            onChangeText={setLogText}
+            multiline
+            accessibilityLabel={effectiveLogKind === 'note' ? 'Note' : `Notes on the ${effectiveLogKind}`}
+            placeholder={
+              effectiveLogKind === 'note'    ? 'Add a note…' :
+              effectiveLogKind === 'call'    ? 'What was discussed on the call?' :
+              effectiveLogKind === 'email'   ? 'Summary of the email…' :
+                                      'Summary of the meeting…'
+            }
+            placeholderTextColor={colors.subtle}
+            className="min-h-[96px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-base text-un1t-text"
+            textAlignVertical="top"
+          />
+          <Button
+            label={`Save ${effectiveLogKind === 'note' ? 'note' : effectiveLogKind}`}
+            onPress={saveLog}
+            disabled={!logText.trim()}
+            loading={submittingLog}
+            className="mt-2"
+          />
         </Section>
 
         {/* Timeline */}
         <Section title="History">
           {timeline.length === 0 && (
-            <Text className="text-sm text-un1t-subtle text-center py-4">
+            <Text className="py-2 text-[15px] text-un1t-subtle">
               No activity yet.
             </Text>
           )}
-          {timeline.map(t => (
-            <View key={`${t.kind}-${t.id}`} className="bg-un1t-surface border border-un1t-border rounded-xl p-3 mb-2">
-              <View className="flex-row items-center mb-1">
+          {timeline.map((t, i) => (
+            <View key={`${t.kind}-${t.id}`} className={`py-3 ${i > 0 ? 'border-t border-un1t-border' : ''}`}>
+              <View className="mb-1 flex-row items-center gap-1.5">
                 <Ionicons
                   name={
                     t.kind === 'note' ? 'document-text-outline'
@@ -584,21 +523,21 @@ export default function DealDetail() {
                     : t.type === 'meeting' ? 'people-outline'
                     : 'ellipse-outline'
                   }
-                  size={14}
+                  size={16}
                   color={colors.subtle}
                 />
-                <Text className="text-[13px] text-un1t-subtle ml-1.5 capitalize">
-                  {t.kind === 'note' ? 'Note' : t.type || 'activity'}
+                <Text className="flex-1 text-[13px] font-medium text-un1t-subtle">
+                  {t.kind === 'note' ? 'Note' : prettyStage(t.type) || 'Activity'}
                 </Text>
-                <Text className="text-[13px] text-un1t-muted ml-auto">
+                <Text className="text-[13px] text-un1t-subtle">
                   {t.created_at ? new Date(t.created_at).toLocaleDateString() : ''}
                 </Text>
               </View>
-              <Text className="text-sm text-un1t-text">
+              <Text className="text-[15px] leading-[21px] text-un1t-text">
                 {t.subject || t.note || ''}
               </Text>
               {t.note && t.subject !== t.note && (
-                <Text className="text-sm text-un1t-subtle mt-1">{t.note}</Text>
+                <Text className="mt-1 text-[15px] leading-[21px] text-un1t-subtle">{t.note}</Text>
               )}
             </View>
           ))}

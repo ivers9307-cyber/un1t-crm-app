@@ -11,7 +11,7 @@ import { useState } from 'react'
 import { View, ActivityIndicator } from 'react-native'
 import { Text, TextInput } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
-import { Button, Tabs } from './ui'
+import { Button, SectionTitle, Tabs, Tag } from './ui'
 import { colors } from '../lib/colors'
 import { createContactNote } from '../lib/contacts-api'
 import StudioTag from './StudioTag'
@@ -52,19 +52,19 @@ function NoteComposer({ contactId, syncsToGlofox, onCreated, noteLocationId, stu
   }
 
   return (
-    <View className="bg-white border border-un1t-border rounded-2xl p-4">
+    <View>
       <TextInput
         value={text}
         onChangeText={(v) => { setText(v); setFlash(null) }}
         multiline
         placeholder="Add a note…"
         placeholderTextColor={colors.muted}
-        className="text-base text-un1t-text min-h-[64px]"
+        className="min-h-[80px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-base text-un1t-text"
         textAlignVertical="top"
         accessibilityLabel="Note text"
       />
-      <View className="flex-row items-center justify-between mt-2">
-        <Text className="text-[13px] text-un1t-muted flex-1 mr-2">
+      <View className="mt-2 flex-row items-center justify-between gap-3">
+        <Text className="flex-1 text-[13px] text-un1t-subtle">
           {studioName ? `Files at ${studioName}. ` : ''}
           {syncsToGlofox ? 'Also posts to the member’s Glofox timeline.' : 'Visible to staff on web and mobile.'}
         </Text>
@@ -76,43 +76,41 @@ function NoteComposer({ contactId, syncsToGlofox, onCreated, noteLocationId, stu
           disabled={!trimmed}
         />
       </View>
-      {!!flash && !error && <Text className="text-[13px] text-tone-mint-ink mt-2">{flash}</Text>}
-      {!!error && <Text className="text-[13px] text-tone-rose-ink mt-2">{error}</Text>}
+      {!!flash && !error && <Text className="mt-2 text-[15px] text-tone-mint-ink">{flash}</Text>}
+      {!!error && <Text className="mt-2 text-[15px] text-tone-rose-ink">{error}</Text>}
     </View>
   )
 }
 
-function TimelineItem({ item, isLast, studioName }) {
+function TimelineItem({ item, isFirst, studioName }) {
   const meta = timelineIconMeta(item.activityType)
   const body = item.content || item.note || item.description || ''
   const showSubject = item.kind === 'activity' && item.activityType !== 'note' && item.subject
   return (
-    <View className={`flex-row gap-3 px-4 py-3 ${isLast ? '' : 'border-b border-un1t-border'}`}>
-      <View className={`mt-0.5 w-7 h-7 rounded-full items-center justify-center ${meta.bg}`}>
-        <Ionicons name={meta.icon} size={14} color={meta.color} />
+    <View className={`flex-row gap-3 py-3 ${isFirst ? '' : 'border-t border-un1t-border'}`}>
+      <View className={`h-9 w-9 rounded-full items-center justify-center ${meta.bg}`}>
+        <Ionicons name={meta.icon} size={18} color={meta.color} />
       </View>
       <View className="flex-1 min-w-0">
-        <View className="flex-row items-center justify-between gap-2">
-          <View className="flex-row items-center gap-2 flex-1 min-w-0">
-            <Text className="text-[13px] font-medium text-un1t-subtle ">{meta.label}</Text>
+        <View className="flex-row items-start justify-between gap-2">
+          <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
+            <Text className="text-[13px] font-medium text-un1t-subtle">{meta.label}</Text>
             {isGlofoxSynced(item) && (
-              <View className="rounded-full px-1.5 py-0.5 bg-tone-neutral">
-                <Text className="text-[13px] font-medium text-un1t-subtle">Glofox</Text>
-              </View>
+              <Tag>Glofox</Tag>
             )}
             <StudioTag name={studioName} />
           </View>
-          <Text className="text-[13px] text-un1t-muted">{fmtItemDate(item.date)}</Text>
+          <Text className="text-[13px] text-un1t-subtle">{fmtItemDate(item.date)}</Text>
         </View>
         {showSubject ? (
-          <Text className="text-sm font-medium text-un1t-text mt-1">{item.subject}</Text>
+          <Text className="mt-1 text-[15px] font-medium text-un1t-text">{item.subject}</Text>
         ) : null}
         {body ? (
-          <Text className="text-sm text-un1t-subtle mt-1">{body}</Text>
+          <Text className="mt-1 text-[15px] leading-[21px] text-un1t-subtle">{body}</Text>
         ) : null}
         {item.kind === 'activity' && item.done
           && item.activityType !== 'pipeline' && item.activityType !== 'booking' && (
-          <Text className="text-[13px] text-tone-mint-ink mt-1">Completed</Text>
+          <Text className="mt-1 text-[13px] font-medium text-tone-mint-ink">Completed</Text>
         )}
       </View>
     </View>
@@ -145,10 +143,8 @@ export default function ContactTimelineSection({
     : timeline.filter((i) => timelineFilterGroup(i) === filter)
 
   return (
-    <View className="mt-5">
-      <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2" accessibilityRole="header">
-        Notes & activity
-      </Text>
+    <View>
+      <SectionTitle>Notes and activity</SectionTitle>
 
       {canNote && (
         <NoteComposer
@@ -160,23 +156,23 @@ export default function ContactTimelineSection({
         />
       )}
 
-      <View className="mt-3 mb-2">
+      <View className="-mx-2 mt-3 mb-1">
         <Tabs tabs={TIMELINE_FILTERS} value={filter} onChange={setFilter} />
       </View>
 
-      <View className="bg-white border border-un1t-border rounded-2xl overflow-hidden">
+      <View>
         {loading ? (
-          <View className="py-8 items-center"><ActivityIndicator color={colors.muted} /></View>
+          <View className="py-8 items-center"><ActivityIndicator color={colors.accent} /></View>
         ) : loadError ? (
-          <Text className="text-sm text-un1t-muted text-center py-8 px-4">{loadError}</Text>
+          <Text className="px-4 py-8 text-center text-[15px] text-un1t-subtle">{loadError}</Text>
         ) : items.length === 0 ? (
-          <Text className="text-sm text-un1t-muted text-center py-8">No activity yet</Text>
+          <Text className="py-8 text-center text-[15px] text-un1t-subtle">No activity yet</Text>
         ) : (
           items.map((item, i) => (
             <TimelineItem
               key={`${item.kind}-${item.id ?? i}`}
               item={item}
-              isLast={i === items.length - 1}
+              isFirst={i === 0}
               studioName={studioNameFor(item.location_id)}
             />
           ))

@@ -6,7 +6,7 @@
 // filtered to recipient-self for this caller.
 
 import { useState, useEffect, useCallback } from 'react'
-import { View, FlatList, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, FlatList, RefreshControl, ActivityIndicator } from 'react-native'
 import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect, Stack } from 'expo-router'
@@ -14,15 +14,16 @@ import { listContracts } from '../../../lib/contracts-api'
 import { useBrand } from '../../../lib/use-brand'
 import { useLocationZoneResolver } from '../../../lib/use-studio-zone'
 import { studioDateLabel } from '../../../lib/studio-zone'
+import { ListRow, Notice, SectionTitle, Tag } from '../../../components/ui'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
 
 const STATUS_LABEL = {
-  issued:   { text: 'Awaiting signature', bg: 'bg-un1t-selected',    fg: 'text-un1t-accent-hover' },
-  viewed:   { text: 'Awaiting signature', bg: 'bg-tone-apricot',   fg: 'text-tone-apricot-ink' },
-  signed:   { text: 'Signed',             bg: 'bg-tone-mint', fg: 'text-tone-mint-ink' },
-  declined: { text: 'Declined',           bg: 'bg-tone-rose',     fg: 'text-tone-rose-ink' },
-  revoked:  { text: 'Withdrawn',          bg: 'bg-tone-neutral',    fg: 'text-un1t-subtle' },
+  issued:   { text: 'Awaiting signature', tone: 'apricot' },
+  viewed:   { text: 'Awaiting signature', tone: 'apricot' },
+  signed:   { text: 'Signed',             tone: 'mint' },
+  declined: { text: 'Declined',           tone: 'rose' },
+  revoked:  { text: 'Withdrawn',          tone: 'neutral' },
 }
 
 
@@ -78,25 +79,16 @@ export default function ContractsList() {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
         <Stack.Screen options={{ ...headerOptions, title: 'Your contracts' }} />
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }
 
   if (error) {
     return (
-      <View className="flex-1 bg-un1t-bg p-6">
+      <View className="flex-1 bg-un1t-bg px-4">
         <Stack.Screen options={{ ...headerOptions, title: 'Your contracts' }} />
-        <View className="bg-tone-rose border border-tone-rose rounded-2xl p-4">
-          <Text className="text-sm font-semibold text-tone-rose-ink">Couldn't load contracts</Text>
-          <Text className="text-[13px] text-tone-rose-ink mt-1">{error}</Text>
-          <Pressable
-            onPress={load}
-            className="mt-3 bg-un1t-danger active:opacity-80 px-3 py-2 rounded-md self-start"
-          >
-            <Text className="text-[13px] font-semibold text-white">Try again</Text>
-          </Pressable>
-        </View>
+        <Notice tone="rose" title="Couldn't load contracts" onAction={load} actionLabel="Try again">{error}</Notice>
       </View>
     )
   }
@@ -106,10 +98,10 @@ export default function ContractsList() {
       <View className="flex-1 bg-un1t-bg items-center justify-center px-8">
         <Stack.Screen options={{ ...headerOptions, title: 'Your contracts' }} />
         <Ionicons name="document-text-outline" size={32} color={colors.subtle} />
-        <Text className="text-sm text-un1t-subtle mt-3 text-center">
+        <Text className="mt-3 text-center text-base font-semibold text-un1t-text">
           No contracts on file yet.
         </Text>
-        <Text className="text-[13px] text-un1t-muted mt-1 text-center">
+        <Text className="mt-1 text-center text-[15px] text-un1t-subtle">
           When {companyName || 'your studio'} issues you a contract, you'll see it here.
         </Text>
       </View>
@@ -136,44 +128,28 @@ export default function ContractsList() {
       <Stack.Screen options={{ ...headerOptions, title: 'Your contracts' }} />
       <FlatList
       className="flex-1 bg-un1t-bg"
-      contentContainerClassName="p-4"
+      contentContainerClassName="pb-10"
       data={items}
       keyExtractor={i => i.key}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />
       }
       renderItem={({ item }) => {
         if (item.kind === 'header') {
           return (
-            <Text className="text-[13px] font-semibold text-un1t-subtle mt-2 mb-1.5">
-              {item.label}
-            </Text>
+            <SectionTitle className="mt-4 mb-2 px-4">{item.label}</SectionTitle>
           )
         }
         const c = item.row
-        const badge = STATUS_LABEL[c.status] || { text: c.status, bg: 'bg-un1t-border', fg: 'text-un1t-subtle' }
+        const badge = STATUS_LABEL[c.status] || { text: c.status, tone: 'neutral' }
         return (
-          <Pressable
+          <ListRow
             onPress={() => router.push(`/contracts/${c.id}`)}
-            className="bg-un1t-surface border border-un1t-border rounded-xl p-3.5 mb-2 active:bg-un1t-border/40"
-          >
-            <View className="flex-row items-start justify-between gap-2">
-              <View className="flex-1 min-w-0">
-                <Text className="text-base font-medium text-un1t-text" numberOfLines={1}>
-                  {c.template?.name || 'Contract'}
-                </Text>
-                <Text className="text-[13px] text-un1t-subtle mt-0.5">
-                  Issued {fmtDate(c.issued_at, c.location_id)}
-                  {c.signed_at && ` · Signed ${fmtDate(c.signed_at, c.location_id)}`}
-                </Text>
-              </View>
-              <View className={`px-2 py-0.5 rounded-full ${badge.bg}`}>
-                <Text className={`text-[13px] font-semibold ${badge.fg}`}>
-                  {badge.text}
-                </Text>
-              </View>
-            </View>
-          </Pressable>
+            className="px-4"
+            title={c.template?.name || 'Contract'}
+            detail={`Issued ${fmtDate(c.issued_at, c.location_id)}${c.signed_at ? ` · Signed ${fmtDate(c.signed_at, c.location_id)}` : ''}`}
+            tags={<Tag tone={badge.tone}>{badge.text}</Tag>}
+          />
         )
       }}
     />

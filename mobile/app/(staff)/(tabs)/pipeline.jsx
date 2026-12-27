@@ -30,7 +30,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import {
   View, ScrollView, Pressable, RefreshControl,
-  ActivityIndicator,
+  ActivityIndicator, useWindowDimensions,
 } from 'react-native'
 import { Text } from '../../../components/ui/Text'
 import { useRouter, useFocusEffect } from 'expo-router'
@@ -38,57 +38,78 @@ import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
 import { listStages, listPipelines, listStagesForPipeline, listDealsByStage, countOpenDealsForStage } from '../../../lib/pipeline-api'
 import { splitStagesByFunnel } from 'shared/pipeline-classifier'
-import { Tabs } from '../../../components/ui'
+import { prettyStage } from '../../../lib/contacts-api'
+import { stageTone } from '../../../lib/stage-tone'
+import { Avatar, Notice, Tabs, TAG_TONES } from '../../../components/ui'
 import TabletConstrained from '../../../components/TabletConstrained'
 import { colors } from '../../../lib/colors'
 
-function StagePill({ stage, count, selected, onPress }) {
-  const tint = stage.color || colors.subtle
+// One stage of the board: its open cards and its name. The chosen one has a
+// ring, and says so to a screen reader.
+function StageTile({ stage, count, tone, selected, fills, onPress }) {
+  const look = TAG_TONES[tone]
   return (
     <Pressable
       onPress={onPress}
-      className={`mr-2 px-4 py-2 rounded-full flex-row items-center ${
-        selected ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'
-      }`}
+      accessibilityRole="tab"
+      accessibilityLabel={`${stage.name}, ${count.toLocaleString()} open`}
+      accessibilityState={{ selected }}
+      className={`min-h-[60px] items-center justify-center rounded-xl py-2 active:opacity-70 ${fills ? 'px-1' : 'min-w-[92px] px-3'} ${look.box}`}
+      style={{
+        borderWidth: 2,
+        borderColor: selected ? colors.tone[tone].ink : colors.tone[tone].bg,
+        ...(fills ? { flexGrow: 1, flexShrink: 1 } : null),
+      }}
     >
-      <View
-        className={`rounded-full mr-2 ${selected ? 'w-3 h-3 border-2 border-un1t-bg' : 'w-2 h-2'}`}
-        style={{ backgroundColor: tint }}
-      />
-      <Text className={`text-sm font-medium ${selected ? 'text-un1t-bg' : 'text-un1t-text'}`}>
-        {stage.name}
-      </Text>
-      <View className={`ml-2 px-1.5 py-0.5 rounded-full ${selected ? 'bg-un1t-bg/10' : 'bg-un1t-border/40'}`}>
-        <Text className={`text-[13px] font-semibold ${selected ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
-          {count}
-        </Text>
-      </View>
+      <Text className={`text-xl font-bold ${look.text}`} style={{ fontVariant: ['tabular-nums'] }}>{count.toLocaleString()}</Text>
+      <Text className={`text-center text-[13px] font-semibold ${look.text}`}>{stage.name}</Text>
     </Pressable>
+  )
+}
+
+function ViewSwitch({ tabs, value, onChange }) {
+  return (
+    <View className="mx-4 mb-3 flex-row gap-[3px] rounded-xl bg-un1t-control p-[3px]" accessibilityRole="tablist">
+      {tabs.map((t) => {
+        const active = t.key === value
+        return (
+          <Pressable
+            key={t.key}
+            onPress={() => onChange(t.key)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            className={`min-h-[44px] flex-1 items-center justify-center rounded-[9px] px-2 py-1 ${active ? 'bg-un1t-bg' : ''}`}
+          >
+            <Text className={`text-center text-[15px] ${active ? 'font-semibold text-un1t-text' : 'font-medium text-un1t-subtle'}`}>{t.label}</Text>
+          </Pressable>
+        )
+      })}
+    </View>
   )
 }
 
 function DealRow({ deal, onPress }) {
   const c = deal.contacts
   const name = c?.name || [c?.first_name, c?.last_name].filter(Boolean).join(' ') || 'Unknown'
-  const sub = c?.pipeline_stage_slug ? c.pipeline_stage_slug.replace(/_/g, ' ') : (c?.email || c?.phone || '')
+  const sub = prettyStage(c?.pipeline_stage_slug) || c?.email || c?.phone || ''
   return (
     <Pressable
       onPress={onPress}
-      className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-2 flex-row items-center active:opacity-70"
+      accessibilityRole="button"
+      className="min-h-[64px] flex-row items-center gap-3 border-t border-un1t-border px-4 py-3 active:bg-un1t-surface"
     >
-      <View className="w-10 h-10 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-        <Text className="text-base font-semibold text-un1t-text">
-          {(name[0] || '?').toUpperCase()}
+      <Avatar name={name} />
+      <View className="flex-1">
+        <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>{deal.title}</Text>
+        {/* A card is usually titled with the person's name: say it once. */}
+        <Text className="mt-0.5 text-[15px] text-un1t-subtle" numberOfLines={1}>
+          {[name === deal.title ? null : name, sub].filter(Boolean).join(' · ')}
         </Text>
       </View>
-      <View className="flex-1">
-        <Text className="text-base font-semibold text-un1t-text">{deal.title}</Text>
-        <Text className="text-sm text-un1t-subtle capitalize">{name} · {sub}</Text>
-      </View>
       {deal.value > 0 && (
-        <Text className="text-sm font-semibold text-un1t-text ml-2">€{deal.value}</Text>
+        <Text className="text-base font-semibold text-un1t-text" style={{ fontVariant: ['tabular-nums'] }}>€{deal.value}</Text>
       )}
-      <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
+      <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
     </Pressable>
   )
 }
@@ -96,6 +117,7 @@ function DealRow({ deal, onPress }) {
 export default function Pipeline() {
   const { activeLocation } = useAuth()
   const router = useRouter()
+  const { width, fontScale } = useWindowDimensions()
   const [boards, setBoards] = useState([])
   const [boardId, setBoardId] = useState(null)
   const [stages, setStages] = useState([])
@@ -214,10 +236,23 @@ export default function Pipeline() {
     { key: 'off_funnel', label: `Off funnel (${sumCounts(offFunnel).toLocaleString()})` },
   ]
 
+  const fills = viewStages.length <= 4 && width / fontScale >= 340
+  const stageTiles = viewStages.map((s, i) => (
+    <StageTile
+      key={s.id}
+      stage={s}
+      count={counts[s.id] || 0}
+      tone={stageTone(i, viewStages.length)}
+      selected={selectedId === s.id}
+      fills={fills}
+      onPress={() => setSelectedId(s.id)}
+    />
+  ))
+
   if (loading) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }
@@ -225,57 +260,50 @@ export default function Pipeline() {
   return (
     <TabletConstrained className="flex-1 bg-un1t-bg">
       <ScrollView
-        contentContainerClassName="px-4 pt-3 pb-32"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+        contentContainerClassName="pb-24"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       >
         {error ? (
-          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-            <Text className="text-un1t-danger text-sm">{error}</Text>
-          </View>
+          <Notice tone="rose" className="mx-4 mb-3">{error}</Notice>
         ) : null}
 
         {/* PIPE3.10 — board row (web PipelineViewSwitcher parity): only when the studio runs more than one board */}
         {boards.length > 1 ? (
-          <View className="mb-3">
+          <View className="mb-3 px-2">
             <Tabs tabs={boards.map((p) => ({ key: p.id, label: p.name }))} value={boardId} onChange={pickBoard} />
           </View>
         ) : null}
 
         {/* Funnel | Off funnel switcher (web PipelineViewSwitcher parity); a board with no off-funnel pile has one view */}
         {offFunnel.length > 0 ? (
-          <View className="mb-3">
-            <Tabs tabs={viewTabs} value={view} onChange={setView} />
-          </View>
+          <ViewSwitch tabs={viewTabs} value={view} onChange={setView} />
         ) : null}
 
-        {/* Stage strip — only the active view's stages */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerClassName="pb-3 pr-4"
-        >
-          {viewStages.map(s => (
-            <StagePill
-              key={s.id}
-              stage={s}
-              count={counts[s.id] || 0}
-              selected={selectedId === s.id}
-              onPress={() => setSelectedId(s.id)}
-            />
-          ))}
-        </ScrollView>
+        {/* Stage strip: only the active view's stages. Up to four fill the
+            width; more, or large text on a small phone, scroll sideways. */}
+        {fills ? (
+          <View className="flex-row gap-1.5 px-4 pb-3">{stageTiles}</View>
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerClassName="flex-row gap-1.5 px-4 pb-3"
+          >
+            {stageTiles}
+          </ScrollView>
+        )}
 
         {viewStages.length === 0 ? (
-          <View className="py-12 items-center">
-            <Ionicons name="folder-open-outline" size={28} color={colors.subtle} />
-            <Text className="text-sm text-un1t-subtle mt-2">
+          <View className="items-center px-6 py-16">
+            <Ionicons name="folder-open-outline" size={32} color={colors.subtle} />
+            <Text className="mt-2 text-center text-[15px] text-un1t-subtle">
               No {view === 'off_funnel' ? 'off-funnel' : 'funnel'} stages for this location.
             </Text>
           </View>
         ) : deals.length === 0 ? (
-          <View className="py-12 items-center">
-            <Ionicons name="folder-open-outline" size={28} color={colors.subtle} />
-            <Text className="text-sm text-un1t-subtle mt-2">
+          <View className="items-center px-6 py-16">
+            <Ionicons name="folder-open-outline" size={32} color={colors.subtle} />
+            <Text className="mt-2 text-center text-[15px] text-un1t-subtle">
               No open deals in this {view === 'off_funnel' ? 'group' : 'stage'}.
             </Text>
           </View>

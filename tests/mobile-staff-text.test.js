@@ -38,7 +38,6 @@ const OWN_TEXT = new Set([
   'mobile/components/IdentitySwitcher.jsx', // shared with the member side
   'mobile/components/TvTemplateCanvas.jsx', // draws the TV's own fonts
   'mobile/components/HyroxBoardRN.jsx', // draws the TV board
-  'mobile/app/(staff)/contracts/[id].jsx', // a legal document in its own typeface
 ])
 
 describe('staff screens draw text through components/ui/Text', () => {

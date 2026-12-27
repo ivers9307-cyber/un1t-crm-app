@@ -4,14 +4,16 @@
 // server's UniFi/door/assignment branch is never reached. Role /
 // permission / studio / door editing stays on web (C2b/C3).
 import { useState, useEffect, useCallback } from 'react'
-import { View, ScrollView, ActivityIndicator, Pressable } from 'react-native'
+import { View, ScrollView, ActivityIndicator } from 'react-native'
 import { Text } from '../../../../components/ui/Text'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { z } from 'zod'
 import { useAuth } from '../../../../lib/auth-context'
 import { sdk } from '../../../../lib/sdk'
-import { Form, FormField, Button } from '../../../../components/ui'
+import { Form, FormField, Button, Notice } from '../../../../components/ui'
+import ChoiceChips from '../../../../components/ChoiceChips'
 import BackHeaderLeft from '../../../../components/BackHeaderLeft'
+import { colors } from '../../../../lib/colors'
 
 const OWNER_ROLES = ['master', 'owner']
 const EMPLOYMENT = [{ key: 'fte', label: 'Full-time' }, { key: 'contractor', label: 'Contractor' }]
@@ -66,18 +68,16 @@ export default function StaffEdit() {
       <Stack.Screen options={{ title: 'Edit staff', headerLeft: () => <BackHeaderLeft label="Back" fallbackHref={`/staff/${id}`} /> }} />
 
       {!canEdit ? (
-        <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Editing staff is owner-only.</Text>
+        <View className="items-center px-6 py-16">
+          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="mt-1 text-center text-[15px] text-un1t-subtle">Editing staff is owner-only.</Text>
         </View>
       ) : loading || !initial ? (
-        <View className="py-16 items-center"><ActivityIndicator /></View>
+        <View className="py-16 items-center"><ActivityIndicator color={colors.accent} /></View>
       ) : (
-        <ScrollView contentContainerClassName="px-4 pt-4 pb-10">
+        <ScrollView contentContainerClassName="px-4 pb-10">
           {error && (
-            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-              <Text className="text-un1t-danger text-sm">{error}</Text>
-            </View>
+            <Notice tone="rose" className="mb-3">{error}</Notice>
           )}
           <Form initialValues={initial} schema={EditSchema} onSubmit={save}>
             {({ submit }) => (
@@ -86,22 +86,7 @@ export default function StaffEdit() {
 
                 <FormField name="employment_type" label="Employment">
                   {({ value, onChange }) => (
-                    <View className="flex-row gap-2">
-                      {EMPLOYMENT.map(opt => {
-                        const active = value === opt.key
-                        return (
-                          <Pressable
-                            key={opt.key}
-                            onPress={() => onChange(opt.key)}
-                            className={`flex-1 rounded-xl px-3 py-2 items-center ${active ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'}`}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: active }}
-                          >
-                            <Text className={`text-sm font-medium ${active ? 'text-white' : 'text-un1t-subtle'}`}>{opt.label}</Text>
-                          </Pressable>
-                        )
-                      })}
-                    </View>
+                    <ChoiceChips options={EMPLOYMENT} value={value} onChange={onChange} />
                   )}
                 </FormField>
 
