@@ -17,6 +17,8 @@ import {
   Alert, RefreshControl,
 } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
 import { useLocalSearchParams, useRouter, useFocusEffect, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as WebBrowser from 'expo-web-browser'
@@ -74,17 +76,15 @@ export default function CardReceiptDetailScreen() {
   if (loading) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator color={colors.subtle} />
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }
   if (error || !data) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
-        <Text className="text-sm text-tone-rose-ink">{error || 'Not found'}</Text>
-        <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-un1t-accent-hover">Back</Text>
-        </Pressable>
+        <Text className="text-[15px] text-tone-rose-ink">{error || 'Not found'}</Text>
+        <Button label="Back" variant="ghost" onPress={() => router.back()} className="mt-2" />
       </View>
     )
   }
@@ -99,49 +99,46 @@ export default function CardReceiptDetailScreen() {
       />
       <ScrollView
         className="flex-1 bg-un1t-bg"
-        contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       >
         {/* Details */}
-        <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-5 mb-4">
-          <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">Submitted</Text>
-          <Text className="text-sm text-un1t-text mb-3">{formatSubmittedAt(data.submitted_at)}</Text>
+        <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
+          <Text className="text-[13px] text-un1t-subtle mb-0.5">Submitted</Text>
+          <Text className="text-base text-un1t-text mb-3">{formatSubmittedAt(data.submitted_at)}</Text>
 
           {data.card_last4 ? (
             <>
-              <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">Card</Text>
-              <Text className="text-sm text-un1t-text mb-3">•••• {data.card_last4}</Text>
+              <Text className="text-[13px] text-un1t-subtle mb-0.5">Card</Text>
+              <Text className="text-base text-un1t-text mb-3">•••• {data.card_last4}</Text>
             </>
           ) : null}
 
           {data.notes ? (
             <>
-              <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">Note</Text>
-              <Text className="text-sm text-un1t-text mb-3">{data.notes}</Text>
+              <Text className="text-[13px] text-un1t-subtle mb-0.5">Note</Text>
+              <Text className="text-base text-un1t-text mb-3">{data.notes}</Text>
             </>
           ) : null}
 
           {data.location?.name ? (
             <>
-              <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">Studio</Text>
-              <Text className="text-sm text-un1t-text">{data.location.name}</Text>
+              <Text className="text-[13px] text-un1t-subtle mb-0.5">Studio</Text>
+              <Text className="text-base text-un1t-text">{data.location.name}</Text>
             </>
           ) : null}
         </View>
 
         {/* Status line */}
-        <View className="bg-tone-apricot border-l-4 border-tone-apricot-ink p-4 mb-4 rounded-r-2xl flex-row items-start">
-          <Ionicons name="time-outline" size={16} color={colors.tone.apricot.ink} />
-          <Text className="text-sm text-un1t-text ml-2 flex-1">
-            With accounts — the bookkeeper will file it to Xero.
-          </Text>
-        </View>
+        <Notice tone="apricot" title="With accounts" className="mb-4">The bookkeeper will file it to Xero.</Notice>
 
         {/* Receipt view */}
         <Pressable
           onPress={handleViewReceipt}
           disabled={receiptLoading}
-          className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 flex-row items-center active:opacity-70"
+          accessibilityRole="button"
+          accessibilityState={{ disabled: receiptLoading, busy: receiptLoading }}
+          className="min-h-[56px] bg-un1t-surface rounded-2xl p-4 flex-row items-center active:bg-un1t-control-hover"
         >
           <View className="w-10 h-10 rounded-full bg-un1t-selected items-center justify-center">
             {receiptLoading
@@ -149,8 +146,8 @@ export default function CardReceiptDetailScreen() {
               : <Ionicons name="document-text" size={20} color={colors.accent} />}
           </View>
           <View className="flex-1 ml-3">
-            <Text className="text-sm font-semibold text-un1t-text">View receipt</Text>
-            <Text className="text-[13px] text-un1t-subtle">Opens in your browser</Text>
+            <Text className="text-base font-semibold text-un1t-text">View receipt</Text>
+            <Text className="text-[15px] text-un1t-subtle">Opens in your browser</Text>
           </View>
           <Ionicons name="open-outline" size={18} color={colors.subtle} />
         </Pressable>

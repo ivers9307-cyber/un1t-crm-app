@@ -11,9 +11,9 @@ import { colors } from '../lib/colors'
  * @param {object} props
  * @param {boolean} [props.compact]  the icon and the name only, two to a line;
  *   the description is then read out as the hint
- * @param {string} [props.badge]  what is waiting inside, in words ("3 open")
+ * @param {string} [props.badge]  a short count in words, e.g. '3 waiting'
  */
-export default function ChoiceCard({ icon, title, subtitle, onPress, compact = false, badge = null }) {
+export default function ChoiceCard({ icon, title, subtitle, onPress, badge = null, compact = false }) {
   return (
     <Pressable
       onPress={onPress}

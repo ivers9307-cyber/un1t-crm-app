@@ -10,9 +10,12 @@
 import { useState, useMemo, useEffect } from 'react'
 import {
   View, Pressable, ScrollView,
-  ActivityIndicator, Alert, KeyboardAvoidingView, Platform,
+  Alert, KeyboardAvoidingView, Platform,
 } from 'react-native'
 import { Text, TextInput } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Field from '../../../components/ui/Field'
+import Notice from '../../../components/ui/Notice'
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as DocumentPicker from 'expo-document-picker'
@@ -21,6 +24,8 @@ import { useAuth } from '../../../lib/auth-context'
 import {
   submitInvoice, recentMonthOptions, defaultMonthKey,
 } from '../../../lib/invoices-api'
+import AttachButton from '../../../components/invoices/AttachButton'
+import { choiceClasses, choiceTextClasses } from '../../../lib/ui-styles'
 import { colors } from '../../../lib/colors'
 
 const MAX_BYTES = 10 * 1024 * 1024 // 10 MB — matches the server cap
@@ -180,16 +185,16 @@ export default function NewInvoiceScreen() {
         className="flex-1 bg-un1t-bg"
       >
         <ScrollView
-          contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
           keyboardShouldPersistTaps="handled"
         >
-          <Text className="text-sm text-un1t-subtle mb-5">
+          <Text className="text-[15px] text-un1t-subtle mb-5">
             One invoice per calendar month. PDF or photo, max 10 MB.
-            {activeLocation?.name ? ` Submitting for ${activeLocation.name} — switch studios in the side menu to change.` : ''}
+            {activeLocation?.name ? ` Submitting for ${activeLocation.name}. To change it, switch studio first.` : ''}
           </Text>
 
           {/* Period chips */}
-          <Field label="Period">
+          <Field className="mb-4" label="Period">
             <View className="flex-row flex-wrap gap-2">
               {months.map((m) => {
                 const selected = m.key === month
@@ -197,13 +202,11 @@ export default function NewInvoiceScreen() {
                   <Pressable
                     key={m.key}
                     onPress={() => setMonth(m.key)}
-                    className={`px-3 py-2 rounded-full border ${
-                      selected
-                        ? 'bg-un1t-accent border-un1t-accent'
-                        : 'bg-un1t-surface border-un1t-border'
-                    }`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    className={choiceClasses({ active: selected })}
                   >
-                    <Text className={`text-[13px] font-medium ${selected ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
+                    <Text className={choiceTextClasses({ active: selected })}>
                       {m.label}
                     </Text>
                   </Pressable>
@@ -212,59 +215,62 @@ export default function NewInvoiceScreen() {
             </View>
           </Field>
 
-          <Field label="Amount (€)">
+          <Field className="mb-4" label="Amount (€)">
             <TextInput
               keyboardType="decimal-pad"
+              accessibilityLabel="Amount in euro"
               value={amount}
               onChangeText={setAmount}
               placeholder="e.g. 1250.00"
               placeholderTextColor={colors.subtle}
-              className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-3 text-base text-un1t-text"
+              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
             />
           </Field>
 
-          <Field label="Your invoice reference (optional)">
+          <Field className="mb-4" label="Your invoice reference (optional)">
             <TextInput
               value={invoiceNumber}
+              accessibilityLabel="Your invoice reference, optional"
               onChangeText={setInvoiceNumber}
               placeholder="e.g. INV-2026-04"
               placeholderTextColor={colors.subtle}
               maxLength={50}
-              className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-3 text-base text-un1t-text"
+              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
             />
           </Field>
 
-          <Field label="Notes (optional)">
+          <Field className="mb-4" label="Notes (optional)">
             <TextInput
               value={notes}
+              accessibilityLabel="Notes, optional"
               onChangeText={setNotes}
               multiline
               numberOfLines={3}
               maxLength={500}
               placeholder="Anything the approver should know"
               placeholderTextColor={colors.subtle}
-              className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-3 text-base text-un1t-text"
+              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
               style={{ minHeight: 80, textAlignVertical: 'top' }}
             />
           </Field>
 
-          <Field label="Receipt or invoice">
+          <Field className="mb-4" label="Receipt or invoice">
             {file ? (
-              <View className="bg-un1t-surface border border-un1t-border rounded-xl p-4 mb-3 flex-row items-center">
+              <View className="bg-un1t-surface rounded-2xl pl-4 mb-3 flex-row items-center">
                 <Ionicons
                   name={file.mimeType === 'application/pdf' ? 'document-text' : 'image'}
                   size={20}
                   color={colors.accent}
                 />
-                <View className="flex-1 ml-3">
-                  <Text className="text-sm font-semibold text-un1t-text" numberOfLines={1}>
+                <View className="flex-1 ml-3 py-3">
+                  <Text className="text-base font-medium text-un1t-text" numberOfLines={1}>
                     {file.name}
                   </Text>
                   <Text className="text-[13px] text-un1t-subtle mt-0.5">
                     {file.size ? `${(file.size / 1024 / 1024).toFixed(2)} MB · ` : ''}Attached
                   </Text>
                 </View>
-                <Pressable onPress={() => setFile(null)} hitSlop={8} className="ml-2 active:opacity-60">
+                <Pressable onPress={() => setFile(null)} accessibilityRole="button" accessibilityLabel="Remove the attachment" className="w-[48px] min-h-[48px] items-center justify-center active:opacity-60">
                   <Ionicons name="close-circle" size={22} color={colors.subtle} />
                 </Pressable>
               </View>
@@ -279,48 +285,18 @@ export default function NewInvoiceScreen() {
             </Text>
           </Field>
 
-          {error && (
-            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-4 flex-row items-start">
-              <Ionicons name="alert-circle" size={16} color={colors.danger} />
-              <Text className="text-sm text-tone-rose-ink ml-2 flex-1">{error}</Text>
-            </View>
-          )}
+          {error && <Notice tone="rose" className="mb-4">{error}</Notice>}
 
-          <Pressable
+          <Button
+            label={submitting ? 'Submitting…' : 'Submit invoice'}
             onPress={handleSubmit}
             disabled={submitting}
-            className="bg-un1t-accent active:opacity-80 disabled:opacity-50 px-4 py-4 rounded-xl items-center flex-row justify-center mt-2"
-          >
-            {submitting
-              ? <ActivityIndicator color={colors.bg} />
-              : <Ionicons name="cloud-upload-outline" size={18} color={colors.bg} />}
-            <Text className="text-base font-semibold text-white ml-2">
-              {submitting ? 'Submitting…' : 'Submit invoice'}
-            </Text>
-          </Pressable>
+            loading={submitting}
+            icon={<Ionicons name="cloud-upload-outline" size={18} color={colors.bg} />}
+            className="mt-2"
+          />
         </ScrollView>
       </KeyboardAvoidingView>
     </>
-  )
-}
-
-function Field({ label, children }) {
-  return (
-    <View className="mb-4">
-      <Text className="text-[13px] font-semibold text-un1t-subtle mb-2">{label}</Text>
-      {children}
-    </View>
-  )
-}
-
-function AttachButton({ icon, label, onPress }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      className="flex-1 bg-un1t-surface border border-dashed border-un1t-border rounded-xl py-4 items-center active:opacity-70"
-    >
-      <Ionicons name={icon} size={22} color={colors.accent} />
-      <Text className="text-[13px] font-semibold text-un1t-text mt-1.5">{label}</Text>
-    </Pressable>
   )
 }

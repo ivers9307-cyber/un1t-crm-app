@@ -20,6 +20,7 @@
 import { useState, useCallback, useRef } from 'react'
 import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
 import { Text, TextInput } from '../../../../components/ui/Text'
+import Button from '../../../../components/ui/Button'
 import { useLocalSearchParams, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../../lib/auth-context'
@@ -34,7 +35,7 @@ import {
 } from '../../../../lib/event-door-tools'
 import { colors } from '../../../../lib/colors'
 
-const FIELD = 'bg-white border border-un1t-border rounded-xl px-3 min-h-[48px] text-base text-un1t-text'
+const FIELD = 'bg-white border border-un1t-border rounded-[10px] px-3 py-2 min-h-[48px] text-base text-un1t-text'
 
 function Choice({ label, selected, onPress }) {
   return (
@@ -42,10 +43,10 @@ function Choice({ label, selected, onPress }) {
       onPress={onPress}
       accessibilityRole="radio"
       accessibilityState={{ selected }}
-      className={`min-h-[48px] px-4 mr-2 mb-2 rounded-xl border flex-row items-center justify-center active:opacity-60 ${selected ? 'border-un1t-accent bg-un1t-accent' : 'border-un1t-border bg-white'}`}
+      className={`min-h-[48px] px-4 py-2 mr-2 mb-2 rounded-[10px] flex-row items-center justify-center active:opacity-60 ${selected ? 'bg-un1t-accent' : 'bg-un1t-control'}`}
     >
       {selected ? <Ionicons name="checkmark" size={16} color={colors.bg} /> : null}
-      <Text className={`text-base ${selected ? 'text-white font-semibold ml-1' : 'text-un1t-text'}`}>{label}</Text>
+      <Text className={`shrink text-base ${selected ? 'text-white font-semibold ml-1' : 'text-un1t-text'}`}>{label}</Text>
     </Pressable>
   )
 }
@@ -159,32 +160,30 @@ export default function MobileEventRaffleSale() {
       {!canSell ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Raffle sales are only shown where events are enabled for you.</Text>
+          <Text className="text-[15px] text-un1t-subtle text-center mt-1">Raffle sales are only shown where events are enabled for you.</Text>
         </View>
       ) : !form ? (
-        <View className="py-12 items-center"><ActivityIndicator color={colors.subtle} /></View>
+        <View className="py-12 items-center"><ActivityIndicator color={colors.accent} /></View>
       ) : step === 'result' && sale ? (
-        <ScrollView contentContainerClassName="px-4 py-4 pb-12">
-          <View className="bg-white border border-un1t-border rounded-2xl p-4 items-center">
+        <ScrollView contentContainerClassName="px-4 pb-12">
+          <View className="bg-un1t-surface rounded-2xl p-4 items-center">
             <View className="flex-row items-center">
               <Ionicons name="checkmark-circle" size={22} color={colors.accent} />
               <Text className="text-base font-semibold text-tone-mint-ink ml-2" accessibilityRole="header">Sale recorded</Text>
             </View>
-            <Text className="text-[13px] text-un1t-subtle mt-4">Ticket numbers</Text>
-            <Text className="text-3xl font-bold text-un1t-text text-center mt-1" selectable>{sale.numbers}</Text>
+            <Text className="text-[15px] text-un1t-subtle mt-4">Ticket numbers</Text>
+            <Text className="text-3xl font-semibold text-un1t-text text-center mt-1" selectable>{sale.numbers}</Text>
             {sale.buyer ? <Text className="text-base text-un1t-text text-center mt-3">{sale.buyer}</Text> : null}
             {sale.tickets || sale.total ? (
               <Text className="text-base text-un1t-text text-center mt-1">{[sale.tickets, sale.total].filter(Boolean).join(' · ')}</Text>
             ) : null}
-            {sale.deal ? <Text className="text-sm text-un1t-subtle text-center mt-1">{sale.deal}</Text> : null}
+            {sale.deal ? <Text className="text-[15px] text-un1t-subtle text-center mt-1">{sale.deal}</Text> : null}
             <View className="flex-row items-center mt-3">
               <Ionicons name={sale.emailed ? 'mail-outline' : 'alert-circle'} size={16} color={sale.emailed ? colors.subtle : colors.tone.apricot.ink} />
-              <Text className={`text-sm ml-2 flex-1 ${sale.emailed ? 'text-un1t-subtle' : 'text-tone-apricot-ink'}`}>{sale.email}</Text>
+              <Text className={`text-[15px] ml-2 flex-1 ${sale.emailed ? 'text-un1t-subtle' : 'text-tone-apricot-ink'}`}>{sale.email}</Text>
             </View>
           </View>
-          <Pressable onPress={sellMore} accessibilityRole="button" className="mt-4 min-h-[48px] rounded-xl items-center justify-center bg-un1t-accent active:opacity-80">
-            <Text className="text-base font-semibold text-white">Sell more</Text>
-          </Pressable>
+          <Button label="Sell more" size="lg" onPress={sellMore} className="mt-4" />
         </ScrollView>
       ) : step === 'confirm' && input ? (
         <ScrollView contentContainerClassName="py-4 pb-12">
@@ -200,38 +199,38 @@ export default function MobileEventRaffleSale() {
         </ScrollView>
       ) : form.state !== 'ok' ? (
         <ScrollView
-          contentContainerClassName="px-4 py-4 pb-12"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+          contentContainerClassName="px-4 pb-12"
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         >
           <Notice notice={notice} onDismiss={() => setNotice(null)} />
-          <View className="bg-tone-apricot border border-tone-apricot rounded-xl p-3 flex-row items-center mt-3">
+          <View className="bg-tone-apricot rounded-2xl p-4 flex-row items-center mt-3">
             <Ionicons name="alert-circle" size={20} color={colors.tone.apricot.ink} />
-            <Text className="text-sm text-tone-apricot-ink ml-2 flex-1">{form.note}</Text>
+            <Text className="text-[15px] text-tone-apricot-ink ml-2 flex-1">{form.note}</Text>
           </View>
         </ScrollView>
       ) : (
         <ScrollView
-          contentContainerClassName="px-4 py-4 pb-12"
+          contentContainerClassName="px-4 pb-12"
           keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         >
-          <Text className="text-xl font-bold text-un1t-text" numberOfLines={2}>{form.name}</Text>
-          <View className="bg-white border border-un1t-border rounded-2xl p-4 mt-3 mb-4">
-            <Text className="text-[13px] text-un1t-subtle mb-1">Prices</Text>
+          <Text className="text-lg font-semibold text-un1t-text" numberOfLines={2} accessibilityRole="header">{form.name}</Text>
+          <View className="bg-un1t-surface rounded-2xl p-4 mt-2 mb-4">
+            <Text className="text-[15px] font-medium text-un1t-text">Prices</Text>
             {form.priceLines.map((line) => (
-              <Text key={line} className="text-sm text-un1t-text mt-1">{line}</Text>
+              <Text key={line} className="text-[15px] text-un1t-text mt-1">{line}</Text>
             ))}
-            <Text className="text-[13px] text-un1t-subtle mt-2">The total for the number you choose is worked out when the sale is recorded.</Text>
+            <Text className="text-[15px] text-un1t-subtle mt-2">The total for the number you choose is worked out when the sale is recorded.</Text>
           </View>
 
-          <Text className="text-sm font-semibold text-un1t-text mb-2">How many tickets</Text>
+          <Text className="text-[15px] font-medium text-un1t-text mb-1.5">How many tickets</Text>
           <View className="flex-row flex-wrap" accessibilityRole="radiogroup">
             {form.presets.map((n) => (
               <Choice key={`qty-${n}`} label={String(n)} selected={quantityOf(quantity) === n} onPress={() => setQuantity(String(n))} />
             ))}
           </View>
           <View className="flex-row items-center mb-2">
-            <Pressable onPress={() => setQuantity((q) => quantityStep(q, -1))} accessibilityRole="button" accessibilityLabel="One fewer" className="w-12 min-h-[48px] rounded-xl border border-un1t-border bg-white items-center justify-center active:opacity-60">
+            <Pressable onPress={() => setQuantity((q) => quantityStep(q, -1))} accessibilityRole="button" accessibilityLabel="One fewer" className="w-[52px] min-h-[48px] rounded-[10px] bg-un1t-control items-center justify-center active:bg-un1t-control-hover">
               <Ionicons name="remove" size={20} color={colors.text} />
             </Pressable>
             <TextInput
@@ -242,14 +241,14 @@ export default function MobileEventRaffleSale() {
               placeholderTextColor={colors.subtle}
               keyboardType="number-pad"
               accessibilityLabel={`Number of tickets, 1 to ${RAFFLE_MAX_QUANTITY}`}
-              className="bg-white border border-un1t-border rounded-xl mx-2 w-24 min-h-[48px] text-center text-xl font-semibold text-un1t-text"
+              className="bg-white border border-un1t-border rounded-[10px] mx-2 w-24 min-h-[48px] text-center text-xl font-semibold text-un1t-text"
             />
-            <Pressable onPress={() => setQuantity((q) => quantityStep(q, 1))} accessibilityRole="button" accessibilityLabel="One more" className="w-12 min-h-[48px] rounded-xl border border-un1t-border bg-white items-center justify-center active:opacity-60">
+            <Pressable onPress={() => setQuantity((q) => quantityStep(q, 1))} accessibilityRole="button" accessibilityLabel="One more" className="w-[52px] min-h-[48px] rounded-[10px] bg-un1t-control items-center justify-center active:bg-un1t-control-hover">
               <Ionicons name="add" size={20} color={colors.text} />
             </Pressable>
           </View>
 
-          <Text className="text-sm font-semibold text-un1t-text mt-2 mb-2">Buyer's name</Text>
+          <Text className="text-[15px] font-medium text-un1t-text mt-2 mb-1.5">Buyer's name</Text>
           <TextInput
             value={name}
             onChangeText={setName}
@@ -261,7 +260,7 @@ export default function MobileEventRaffleSale() {
             className={FIELD}
           />
 
-          <Text className="text-sm font-semibold text-un1t-text mt-3 mb-2">Buyer's email</Text>
+          <Text className="text-[15px] font-medium text-un1t-text mt-3 mb-1.5">Buyer's email</Text>
           <TextInput
             value={email}
             onChangeText={setEmail}
@@ -274,7 +273,7 @@ export default function MobileEventRaffleSale() {
             className={FIELD}
           />
 
-          <Text className="text-sm font-semibold text-un1t-text mt-3 mb-2">Paid by</Text>
+          <Text className="text-[15px] font-medium text-un1t-text mt-3 mb-1.5">Paid by</Text>
           <View className="flex-row flex-wrap" accessibilityRole="radiogroup">
             {RAFFLE_METHODS.map((m) => (
               <Choice key={m.id} label={m.label} selected={method === m.id} onPress={() => setMethod(m.id)} />
@@ -282,15 +281,13 @@ export default function MobileEventRaffleSale() {
           </View>
 
           {formError ? (
-            <View accessibilityRole="alert" className="bg-tone-rose border border-tone-rose rounded-xl p-3 mt-2 flex-row items-center">
-              <Ionicons name="close-circle" size={18} color={colors.danger} />
-              <Text className="text-tone-rose-ink text-sm ml-2 flex-1">{formError}</Text>
+            <View accessibilityRole="alert" className="bg-tone-rose rounded-2xl p-4 mt-2 flex-row items-center">
+              <Ionicons name="close-circle" size={20} color={colors.danger} />
+              <Text className="text-tone-rose-ink text-[15px] ml-2 flex-1">{formError}</Text>
             </View>
           ) : null}
 
-          <Pressable onPress={review} accessibilityRole="button" className="mt-4 min-h-[48px] rounded-xl items-center justify-center bg-un1t-accent active:opacity-80">
-            <Text className="text-base font-semibold text-white">Next</Text>
-          </Pressable>
+          <Button label="Next" size="lg" onPress={review} className="mt-5" />
         </ScrollView>
       )}
     </View>

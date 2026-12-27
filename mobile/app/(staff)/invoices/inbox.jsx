@@ -3,8 +3,12 @@
 // (the contractor Invoices tab shows their own). Tabs by status; tap a
 // row to review the PDF and approve / decline on the detail screen.
 import { useState, useCallback, useMemo } from 'react'
-import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, ScrollView, RefreshControl, ActivityIndicator } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import ListRow from '../../../components/ui/ListRow'
+import Notice from '../../../components/ui/Notice'
+import Tabs from '../../../components/ui/Tabs'
+import Tag from '../../../components/ui/Tag'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
@@ -27,12 +31,12 @@ const STATUS_FOR_TAB = {
   approved: ['approved', 'awaiting_accountant_review'],
   declined: ['declined'],
 }
-const STATUS_STYLE = {
-  submitted: { label: 'Awaiting review', color: colors.tone.apricot.ink, bg: 'bg-tone-apricot', text: 'text-tone-apricot-ink', icon: 'time-outline' },
-  awaiting_accountant_review: { label: 'Approved', color: colors.accent, bg: 'bg-tone-mint', text: 'text-tone-mint-ink', icon: 'checkmark-circle-outline' },
-  approved:  { label: 'Approved',        color: colors.accent, bg: 'bg-tone-mint', text: 'text-tone-mint-ink', icon: 'checkmark-circle-outline' },
-  declined:  { label: 'Declined',        color: colors.danger, bg: 'bg-tone-rose',   text: 'text-tone-rose-ink',   icon: 'close-circle-outline' },
-  revoked:   { label: 'Revoked',         color: colors.subtle, bg: 'bg-tone-neutral', text: 'text-un1t-subtle', icon: 'arrow-undo-outline' },
+const STATUS = {
+  submitted: { label: 'Awaiting review', tone: 'apricot' },
+  awaiting_accountant_review: { label: 'Approved', tone: 'mint' },
+  approved:  { label: 'Approved', tone: 'mint' },
+  declined:  { label: 'Declined', tone: 'rose' },
+  revoked:   { label: 'Revoked', tone: 'neutral' },
 }
 
 export default function InvoicesInbox() {
@@ -70,69 +74,45 @@ export default function InvoicesInbox() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">The invoices inbox is owner/master only.</Text>
+          <Text className="text-[15px] text-un1t-subtle text-center mt-1">The invoices inbox is owner/master only.</Text>
         </View>
       ) : (
         <>
-          <View className="flex-row gap-2 px-4 pt-3 pb-2">
-            {TABS.map(t => {
-              const active = tab === t.key
-              const badge = t.key === 'submitted' && awaiting > 0 ? ` · ${awaiting}` : ''
-              return (
-                <Pressable
-                  key={t.key}
-                  onPress={() => { setTab(t.key); setLoading(true) }}
-                  className={`px-3 py-1.5 rounded-full border ${active ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-surface border-un1t-border'}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Text className={`text-[13px] font-medium ${active ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>{t.label}{badge}</Text>
-                </Pressable>
-              )
-            })}
+          <View className="px-2 pb-2">
+            <Tabs
+              value={tab}
+              onChange={(key) => { setTab(key); setLoading(true) }}
+              tabs={TABS.map(t => ({ key: t.key, label: t.key === 'submitted' && awaiting > 0 ? `${t.label} ${awaiting}` : t.label }))}
+            />
           </View>
 
           <ScrollView
             contentContainerClassName="px-4 pb-10"
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
           >
-            {error && (
-              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-                <Text className="text-un1t-danger text-sm">{error}</Text>
-              </View>
-            )}
+            {error && <Notice tone="rose" className="mb-3">{error}</Notice>}
 
             {loading ? (
-              <View className="py-12 items-center"><ActivityIndicator /></View>
+              <View className="py-12 items-center"><ActivityIndicator color={colors.accent} /></View>
             ) : rows.length === 0 ? (
               <View className="py-16 items-center px-6">
                 <Ionicons name="receipt-outline" size={30} color={colors.subtle} />
                 <Text className="text-base font-semibold text-un1t-text mt-3">{tab === 'submitted' ? 'Nothing to review' : 'None here'}</Text>
-                <Text className="text-[13px] text-un1t-subtle text-center mt-1">Invoices at {activeLocation?.name || 'this studio'} show up here.</Text>
+                <Text className="text-[15px] text-un1t-subtle text-center mt-1">Invoices at {activeLocation?.name || 'this studio'} show up here.</Text>
               </View>
             ) : (
-              rows.map(inv => {
-                const s = STATUS_STYLE[inv.status] || STATUS_STYLE.submitted
+              rows.map((inv, i) => {
+                const s = STATUS[inv.status] || STATUS.submitted
                 return (
-                  <Pressable
+                  <ListRow
                     key={inv.id}
+                    first={i === 0}
                     onPress={() => router.push(`/invoices/${inv.id}`)}
-                    className="bg-white border border-un1t-border rounded-2xl p-4 mb-2 active:opacity-70"
-                  >
-                    <View className="flex-row items-center justify-between mb-1">
-                      <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={1}>
-                        {inv.contractor?.full_name || 'Contractor'}
-                      </Text>
-                      <Text className="text-base font-semibold text-un1t-text ml-2">€{Number(inv.invoice_amount).toFixed(2)}</Text>
-                    </View>
-                    <View className="flex-row items-center justify-between">
-                      <Text className="text-[13px] text-un1t-subtle">{periodLabel(inv.period_start)}</Text>
-                      <View className={`px-2 py-0.5 rounded-full flex-row items-center ${s.bg}`}>
-                        <Ionicons name={s.icon} size={11} color={s.color} />
-                        <Text className={`text-[13px] font-medium ml-1 ${s.text}`}>{s.label}</Text>
-                      </View>
-                    </View>
-                  </Pressable>
+                    title={inv.contractor?.full_name || 'Contractor'}
+                    detail={periodLabel(inv.period_start)}
+                    tags={<Tag tone={s.tone}>{s.label}</Tag>}
+                    right={<Text className="text-base font-semibold text-un1t-text">€{Number(inv.invoice_amount).toFixed(2)}</Text>}
+                  />
                 )
               })
             )}

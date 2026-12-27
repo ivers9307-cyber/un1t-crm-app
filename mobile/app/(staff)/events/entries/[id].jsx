@@ -13,6 +13,7 @@
 import { useState, useCallback, useMemo, useRef } from 'react'
 import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
 import { Text, TextInput } from '../../../../components/ui/Text'
+import Button from '../../../../components/ui/Button'
 import { useLocalSearchParams, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../../lib/auth-context'
@@ -161,35 +162,35 @@ export default function MobileEventEntries() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Entries are only shown where events are enabled for you.</Text>
+          <Text className="text-[15px] text-un1t-subtle text-center mt-1">Entries are only shown where events are enabled for you.</Text>
         </View>
       ) : selected ? (
-        <ScrollView contentContainerClassName="px-4 py-4 pb-12" keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerClassName="px-4 pb-12" keyboardShouldPersistTaps="handled">
           <Pressable onPress={close} disabled={busy} accessibilityRole="button" className="flex-row items-center min-h-[44px] mb-2 active:opacity-60">
             <Ionicons name="chevron-back" size={18} color={colors.accent} />
-            <Text className="text-sm text-un1t-accent-hover ml-1">All entries</Text>
+            <Text className="text-base font-medium text-un1t-accent ml-1">All entries</Text>
           </Pressable>
 
           {step === 'actions' ? (
-            <View className="bg-white border border-un1t-border rounded-2xl p-4">
-              <View className="flex-row items-center">
-                <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={2}>{selected.name}</Text>
+            <View className="bg-un1t-surface rounded-2xl p-4">
+              <View className="flex-row items-center gap-2">
+                <Text className="text-lg font-semibold text-un1t-text flex-1" numberOfLines={3} accessibilityRole="header">{selected.name}</Text>
                 <Chip label={selected.chip.label} tone={selected.chip.tone} />
               </View>
-              {selected.email ? <Text className="text-sm text-un1t-subtle mt-1" selectable>{selected.email}</Text> : null}
-              <Text className="text-sm text-un1t-subtle mt-1">{selected.sub}</Text>
-              {selected.placedInto ? <Text className="text-sm text-un1t-subtle mt-1">Placed in team {selected.placedInto}</Text> : null}
-              {actions?.why ? <Text className="text-sm text-un1t-text mt-3">{actions.why}</Text> : null}
+              {selected.email ? <Text className="text-[15px] text-un1t-subtle mt-1" selectable>{selected.email}</Text> : null}
+              <Text className="text-[15px] text-un1t-subtle mt-1">{selected.sub}</Text>
+              {selected.placedInto ? <Text className="text-[15px] text-un1t-subtle mt-1">Placed in team {selected.placedInto}</Text> : null}
+              {actions?.why ? <Text className="text-[15px] text-un1t-text mt-3">{actions.why}</Text> : null}
               {actions?.move ? (
-                <Pressable onPress={startMove} accessibilityRole="button" className="mt-4 min-h-[48px] rounded-xl items-center justify-center flex-row border border-un1t-border active:opacity-60">
+                <Pressable onPress={startMove} accessibilityRole="button" className="mt-4 min-h-[48px] rounded-[10px] px-4 py-2 items-center justify-center flex-row bg-white active:bg-un1t-control-hover">
                   <Ionicons name="swap-horizontal-outline" size={18} color={colors.text} />
                   <Text className="text-base font-semibold text-un1t-text ml-2">Move to another time</Text>
                 </Pressable>
               ) : null}
               {actions?.cancel ? (
-                <Pressable onPress={() => setStep('cancel')} accessibilityRole="button" className="mt-2 min-h-[48px] rounded-xl items-center justify-center flex-row border border-un1t-border bg-un1t-bg active:opacity-60">
+                <Pressable onPress={() => setStep('cancel')} accessibilityRole="button" className="mt-2 min-h-[48px] rounded-[10px] px-4 py-2 items-center justify-center flex-row bg-white active:bg-un1t-control-hover">
                   <Ionicons name="close-circle-outline" size={18} color={colors.danger} />
-                  <Text className="text-base font-semibold text-un1t-danger ml-2">Cancel entry</Text>
+                  <Text className="text-base font-semibold text-tone-rose-ink ml-2">Cancel entry</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -200,12 +201,12 @@ export default function MobileEventEntries() {
           ) : null}
 
           {step === 'times' ? (
-            <View className="bg-white border border-un1t-border rounded-2xl p-4">
-              <Text className="text-base font-semibold text-un1t-text" accessibilityRole="header">Move {selected.name} to which time?</Text>
+            <View className="bg-un1t-surface rounded-2xl p-4">
+              <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">Move {selected.name} to which time?</Text>
               {!choices ? (
-                <View className="py-6 items-center"><ActivityIndicator color={colors.subtle} /></View>
+                <View className="py-6 items-center"><ActivityIndicator color={colors.accent} /></View>
               ) : choices.state !== 'ok' ? (
-                <Text className="text-sm text-un1t-text mt-3">{choices.note}</Text>
+                <Text className="text-[15px] text-un1t-text mt-3">{choices.note}</Text>
               ) : (
                 <View className="mt-2">
                   {choices.times.map((t) => (
@@ -216,18 +217,16 @@ export default function MobileEventEntries() {
                       accessibilityRole="button"
                       accessibilityState={{ disabled: t.current }}
                       accessibilityLabel={`${t.text}, ${t.hint}`}
-                      className={`flex-row items-center justify-between px-3 min-h-[48px] rounded-xl border border-un1t-border mt-2 ${t.current ? 'opacity-50' : 'active:opacity-60'}`}
+                      className={`flex-row items-center justify-between px-3 py-2 min-h-[48px] rounded-[10px] mt-2 ${t.current ? 'bg-un1t-control' : 'bg-white active:bg-un1t-control-hover'}`}
                     >
-                      <Text className="text-base text-un1t-text flex-1" numberOfLines={1}>{t.text}</Text>
-                      <Text className="text-sm text-un1t-subtle ml-2">{t.hint}</Text>
+                      <Text className={`text-base flex-1 ${t.current ? 'text-un1t-subtle' : 'font-medium text-un1t-text'}`} numberOfLines={2}>{t.text}</Text>
+                      <Text className="text-[15px] text-un1t-subtle ml-2">{t.hint}</Text>
                     </Pressable>
                   ))}
-                  <Text className="text-[13px] text-un1t-subtle mt-3">{OTHER_DATES_NOTE}</Text>
+                  <Text className="text-[15px] text-un1t-subtle mt-3">{OTHER_DATES_NOTE}</Text>
                 </View>
               )}
-              <Pressable onPress={() => setStep('actions')} accessibilityRole="button" className="mt-3 min-h-[48px] rounded-xl items-center justify-center border border-un1t-border active:opacity-60">
-                <Text className="text-base text-un1t-text">Back</Text>
-              </Pressable>
+              <Button label="Back" variant="secondary" onPress={() => setStep('actions')} className="mt-3" style={{ backgroundColor: colors.bg }} />
             </View>
           ) : null}
 
@@ -245,17 +244,17 @@ export default function MobileEventEntries() {
                 accessibilityState={{ checked: notify, disabled: busy }}
                 className="flex-row items-center min-h-[48px] mt-3 active:opacity-60"
               >
-                <View className={`w-6 h-6 rounded-md items-center justify-center ${notify ? 'bg-un1t-accent' : 'border border-un1t-border'}`}>
+                <View className={`w-6 h-6 rounded-md items-center justify-center ${notify ? 'bg-un1t-accent' : 'border-2 border-un1t-subtle bg-white'}`}>
                   {notify ? <Ionicons name="checkmark" size={16} color={colors.bg} /> : null}
                 </View>
-                <Text className="text-sm text-un1t-text ml-3 flex-1">{moveNotifyLabel(choices?.leadFirstName)}</Text>
+                <Text className="text-base text-un1t-text ml-3 flex-1">{moveNotifyLabel(choices?.leadFirstName)}</Text>
               </Pressable>
             </ConfirmBlock>
           ) : null}
         </ScrollView>
       ) : (
         <>
-          <View className="px-4 pt-3">
+          <View className="px-4 pb-1">
             <TextInput
               value={query}
               onChangeText={setQuery}
@@ -264,7 +263,7 @@ export default function MobileEventEntries() {
               accessibilityLabel="Find an entry"
               autoCapitalize="none"
               autoCorrect={false}
-              className="bg-white border border-un1t-border rounded-xl px-3 py-2 text-sm text-un1t-text"
+              className="min-h-[46px] bg-white border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
             />
           </View>
 
@@ -273,42 +272,42 @@ export default function MobileEventEntries() {
           <ScrollView
             contentContainerClassName="px-4 py-3 pb-10"
             keyboardShouldPersistTaps="handled"
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
           >
             {error ? (
-              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-                <Text className="text-tone-rose-ink text-sm">{error}</Text>
-                {entries ? <Text className="text-tone-rose-ink text-[13px] mt-1">This list may be out of date. Pull down to try again.</Text> : null}
+              <View className="bg-tone-rose rounded-2xl p-4 mb-3" accessibilityRole="alert">
+                <Text className="text-tone-rose-ink text-[15px]">{error}</Text>
+                {entries ? <Text className="text-tone-rose-ink text-[15px] mt-1">This list may be out of date. Pull down to try again.</Text> : null}
               </View>
             ) : null}
 
             {loading && !entries ? (
-              <View className="py-12 items-center"><ActivityIndicator /></View>
+              <View className="py-12 items-center"><ActivityIndicator color={colors.accent} /></View>
             ) : !entries ? null : view.rows.length === 0 ? (
               <View className="items-center px-6 py-16">
                 <Ionicons name="people-outline" size={28} color={colors.subtle} />
-                <Text className="text-sm text-un1t-subtle text-center mt-2">{searching ? 'No entry on this event matches.' : 'No entries yet.'}</Text>
+                <Text className="text-[15px] text-un1t-subtle text-center mt-2">{searching ? 'No entry on this event matches.' : 'No entries yet.'}</Text>
               </View>
             ) : (
               <View>
-                <Text className="text-[13px] text-un1t-subtle mb-2">
+                <Text className="text-[15px] text-un1t-subtle mb-1">
                   {searching ? `${view.rows.length} of ${view.total} entries` : `${view.total} ${view.total === 1 ? 'entry' : 'entries'}`}
                 </Text>
-                {view.capNote ? <Text className="text-[13px] text-un1t-text mb-2">{view.capNote}</Text> : null}
-                {view.rows.map((row) => (
+                {view.capNote ? <Text className="text-[15px] text-un1t-text mb-2">{view.capNote}</Text> : null}
+                {view.rows.map((row, i) => (
                   <Pressable
                     key={row.id}
                     onPress={() => open(row.id)}
                     accessibilityRole="button"
                     accessibilityLabel={`${row.name}, ${row.sub}, ${row.chip.label}`}
-                    className="bg-white border border-un1t-border rounded-2xl px-3 py-2 min-h-[56px] mb-2 flex-row items-center active:opacity-70"
+                    className={`py-3 min-h-[56px] flex-row items-center gap-2 active:bg-un1t-surface ${i > 0 ? 'border-t border-un1t-border' : ''}`}
                   >
                     <View className="flex-1 min-w-0">
-                      <Text className="text-sm font-semibold text-un1t-text" numberOfLines={1}>{row.name}</Text>
-                      <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{row.sub}</Text>
+                      <Text className="text-base font-medium text-un1t-text" numberOfLines={2}>{row.name}</Text>
+                      <Text className="mt-0.5 text-[15px] text-un1t-subtle" numberOfLines={2}>{row.sub}</Text>
                     </View>
                     <Chip label={row.chip.label} tone={row.chip.tone} />
-                    <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
+                    <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
                   </Pressable>
                 ))}
               </View>
