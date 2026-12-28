@@ -36,8 +36,8 @@ export default function RaceControlScreen() {
           title: raceName || 'Race control',
           headerLeft: () => <BackHeaderLeft label="Races" fallbackHref="/races" />,
           headerRight: () => (canView ? (
-            <Pressable onPress={() => router.push(`/races/checkin/${id}`)} className="px-2 py-1 active:opacity-60">
-              <Text className="text-un1t-accent-hover text-sm font-medium">Check in</Text>
+            <Pressable onPress={() => router.push(`/races/checkin/${id}`)} accessibilityRole="button" className="min-h-[44px] min-w-[44px] items-center justify-center active:opacity-60">
+              <Text className="text-un1t-accent text-base font-medium">Check in</Text>
             </Pressable>
           ) : null),
         }}

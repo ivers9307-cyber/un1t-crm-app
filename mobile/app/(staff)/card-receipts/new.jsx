@@ -15,15 +15,19 @@
 import { useState } from 'react'
 import {
   View, Pressable, ScrollView,
-  ActivityIndicator, Alert, KeyboardAvoidingView, Platform,
+  Alert, KeyboardAvoidingView, Platform,
 } from 'react-native'
 import { Text, TextInput } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Field from '../../../components/ui/Field'
+import Notice from '../../../components/ui/Notice'
 import { useRouter, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as DocumentPicker from 'expo-document-picker'
 import * as ImagePicker from 'expo-image-picker'
 import { useAuth } from '../../../lib/auth-context'
 import { submitCardReceipt } from '../../../lib/card-receipts-api'
+import AttachButton from '../../../components/invoices/AttachButton'
 import { colors } from '../../../lib/colors'
 
 const MAX_BYTES = 10 * 1024 * 1024 // 10 MB — matches the server cap
@@ -165,32 +169,32 @@ export default function NewCardReceiptScreen() {
         className="flex-1 bg-un1t-bg"
       >
         <ScrollView
-          contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
           keyboardShouldPersistTaps="handled"
         >
-          <Text className="text-sm text-un1t-subtle mb-5">
-            Snap the receipt — accounts read the details off it and file it to Xero.
+          <Text className="text-[15px] text-un1t-subtle mb-5">
+            Snap the receipt. Accounts read the details off it and file it to Xero.
             You don&rsquo;t need to type anything else.
-            {activeLocation?.name ? ` Submitting for ${activeLocation.name} — switch studios in the side menu to change.` : ''}
+            {activeLocation?.name ? ` Submitting for ${activeLocation.name}. To change it, switch studio first.` : ''}
           </Text>
 
-          <Field label="Receipt">
+          <Field className="mb-4" label="Receipt">
             {file ? (
-              <View className="bg-un1t-surface border border-un1t-border rounded-xl p-4 mb-3 flex-row items-center">
+              <View className="bg-un1t-surface rounded-2xl pl-4 mb-3 flex-row items-center">
                 <Ionicons
                   name={file.mimeType === 'application/pdf' ? 'document-text' : 'image'}
                   size={20}
                   color={colors.accent}
                 />
-                <View className="flex-1 ml-3">
-                  <Text className="text-sm font-semibold text-un1t-text" numberOfLines={1}>
+                <View className="flex-1 ml-3 py-3">
+                  <Text className="text-base font-medium text-un1t-text" numberOfLines={1}>
                     {file.name}
                   </Text>
                   <Text className="text-[13px] text-un1t-subtle mt-0.5">
                     {file.size ? `${(file.size / 1024 / 1024).toFixed(2)} MB · ` : ''}Attached
                   </Text>
                 </View>
-                <Pressable onPress={() => setFile(null)} hitSlop={8} className="ml-2 active:opacity-60">
+                <Pressable onPress={() => setFile(null)} accessibilityRole="button" accessibilityLabel="Remove the attachment" className="w-[48px] min-h-[48px] items-center justify-center active:opacity-60">
                   <Ionicons name="close-circle" size={22} color={colors.subtle} />
                 </Pressable>
               </View>
@@ -205,74 +209,46 @@ export default function NewCardReceiptScreen() {
             </Text>
           </Field>
 
-          <Field label="Card last 4 (optional)">
+          <Field className="mb-4" label="Card last 4 (optional)">
             <TextInput
               keyboardType="number-pad"
               value={cardLast4}
+              accessibilityLabel="Last 4 digits of the card, optional"
               onChangeText={(v) => setCardLast4(v.replace(/[^0-9]/g, ''))}
               placeholder="e.g. 4321"
               placeholderTextColor={colors.subtle}
               maxLength={4}
-              className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-3 text-base text-un1t-text"
+              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
             />
           </Field>
 
-          <Field label="Note (optional)">
+          <Field className="mb-4" label="Note (optional)">
             <TextInput
               value={notes}
+              accessibilityLabel="Note, optional"
               onChangeText={setNotes}
               multiline
               numberOfLines={3}
               maxLength={500}
               placeholder="Anything accounts should know"
               placeholderTextColor={colors.subtle}
-              className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-3 text-base text-un1t-text"
+              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
               style={{ minHeight: 80, textAlignVertical: 'top' }}
             />
           </Field>
 
-          {error && (
-            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-4 flex-row items-start">
-              <Ionicons name="alert-circle" size={16} color={colors.danger} />
-              <Text className="text-sm text-tone-rose-ink ml-2 flex-1">{error}</Text>
-            </View>
-          )}
+          {error && <Notice tone="rose" className="mb-4">{error}</Notice>}
 
-          <Pressable
+          <Button
+            label={submitting ? 'Submitting…' : 'Submit receipt'}
             onPress={handleSubmit}
             disabled={submitting}
-            className="bg-un1t-accent active:opacity-80 disabled:opacity-50 px-4 py-4 rounded-xl items-center flex-row justify-center mt-2"
-          >
-            {submitting
-              ? <ActivityIndicator color={colors.bg} />
-              : <Ionicons name="cloud-upload-outline" size={18} color={colors.bg} />}
-            <Text className="text-base font-semibold text-white ml-2">
-              {submitting ? 'Submitting…' : 'Submit receipt'}
-            </Text>
-          </Pressable>
+            loading={submitting}
+            icon={<Ionicons name="cloud-upload-outline" size={18} color={colors.bg} />}
+            className="mt-2"
+          />
         </ScrollView>
       </KeyboardAvoidingView>
     </>
-  )
-}
-
-function Field({ label, children }) {
-  return (
-    <View className="mb-4">
-      <Text className="text-[13px] font-semibold text-un1t-subtle mb-2">{label}</Text>
-      {children}
-    </View>
-  )
-}
-
-function AttachButton({ icon, label, onPress }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      className="flex-1 bg-un1t-surface border border-dashed border-un1t-border rounded-xl py-4 items-center active:opacity-70"
-    >
-      <Ionicons name={icon} size={22} color={colors.accent} />
-      <Text className="text-[13px] font-semibold text-un1t-text mt-1.5">{label}</Text>
-    </Pressable>
   )
 }

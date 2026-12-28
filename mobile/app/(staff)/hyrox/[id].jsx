@@ -1,8 +1,12 @@
 // Hyrox session detail — the leaner coach card + the native board preview, with
 // full control: approve / send back, regenerate, and push to the studio TV.
 import { useState, useCallback } from 'react'
-import { View, ScrollView, Pressable, ActivityIndicator } from 'react-native'
+import { View, ScrollView, ActivityIndicator } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
+import SectionTitle from '../../../components/ui/SectionTitle'
+import Tag from '../../../components/ui/Tag'
 import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams, useFocusEffect, Stack } from 'expo-router'
 import { getSession, setSessionStatus, regenerateSession, pushSessionToTv } from '../../../lib/hyrox-api'
@@ -10,17 +14,17 @@ import HyroxBoardRN from '../../../components/HyroxBoardRN'
 import { colors } from '../../../lib/colors'
 
 const STATUS = {
-  draft: { text: 'Draft', bg: 'bg-tone-apricot', fg: 'text-tone-apricot-ink' },
-  approved: { text: 'Approved', bg: 'bg-tone-mint', fg: 'text-tone-mint-ink' },
-  published: { text: 'Published', bg: 'bg-un1t-selected', fg: 'text-un1t-accent-hover' },
+  draft: { text: 'Draft', tone: 'apricot' },
+  approved: { text: 'Approved', tone: 'mint' },
+  published: { text: 'Published', tone: 'mint' },
 }
 
 function Field({ label, value }) {
   if (!value) return null
   return (
     <View className="mb-2.5">
-      <Text className="text-[13px] text-un1t-muted mb-0.5">{label}</Text>
-      <Text className="text-sm text-un1t-text leading-5">{value}</Text>
+      <Text className="text-[13px] font-medium text-un1t-subtle mb-0.5">{label}</Text>
+      <Text className="text-base text-un1t-text">{value}</Text>
     </View>
   )
 }
@@ -58,60 +62,53 @@ export default function HyroxSessionDetail() {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
         <Stack.Screen options={{ title: 'Session' }} />
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }
   if (!session) {
     return (
-      <View className="flex-1 bg-un1t-bg p-6">
+      <View className="flex-1 bg-un1t-bg px-4">
         <Stack.Screen options={{ title: 'Session' }} />
-        <Text className="text-sm text-tone-rose-ink">{error || 'Session not found.'}</Text>
+        <Text className="text-[15px] text-tone-rose-ink">{error || 'Session not found.'}</Text>
       </View>
     )
   }
 
   const fs = session.full_session || {}
-  const badge = STATUS[session.status] || { text: session.status, bg: 'bg-un1t-border', fg: 'text-un1t-subtle' }
+  const badge = STATUS[session.status] || { text: session.status, tone: 'neutral' }
   const isPublished = session.status === 'published'
   const isApproved = session.status === 'approved'
   const canPush = session.board && (isApproved || isPublished)
   const title = `Week ${session.week_no} · Session ${session.slot}`
 
   const ActionBtn = ({ label, icon, on, disabled, primary }) => (
-    <Pressable
+    <Button
+      label={label}
+      variant={primary ? 'primary' : 'secondary'}
       onPress={on}
       disabled={disabled || busy != null}
-      className={`flex-row items-center justify-center gap-2 rounded-xl px-4 py-3 mb-2 ${primary ? 'bg-un1t-accent active:opacity-80' : 'bg-un1t-surface border border-un1t-border active:bg-un1t-border/40'} ${disabled ? 'opacity-40' : ''}`}
-    >
-      <Ionicons name={icon} size={16} color={primary ? colors.bg : colors.text} />
-      <Text className={`text-sm font-semibold ${primary ? 'text-white' : 'text-un1t-text'}`}>{label}</Text>
-    </Pressable>
+      icon={<Ionicons name={icon} size={18} color={disabled || busy != null ? colors.disabledText : primary ? colors.bg : colors.text} />}
+      className="mb-2"
+    />
   )
 
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="p-4 pb-10">
+      <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="px-4 pb-10">
         <View className="flex-row items-center gap-2 mb-3">
-          <View className={`px-2 py-0.5 rounded-full ${badge.bg}`}>
-            <Text className={`text-[13px] font-semibold ${badge.fg}`}>{badge.text}</Text>
-          </View>
-          <Text className="text-[13px] text-un1t-muted capitalize">{session.phase} phase</Text>
+          <Tag tone={badge.tone}>{badge.text}</Tag>
+          <Text className="text-[15px] text-un1t-subtle capitalize">{session.phase} phase</Text>
         </View>
 
         {session.focus ? <Text className="text-lg font-semibold text-un1t-text mb-3">{session.focus}</Text> : null}
 
         {note ? (
-          <View className="bg-tone-mint border border-tone-mint rounded-xl px-3 py-2 mb-3 flex-row items-center gap-2">
-            <Ionicons name="checkmark-circle" size={14} color={colors.accent} />
-            <Text className="text-[13px] text-tone-mint-ink">{note}</Text>
-          </View>
+          <Notice tone="mint" className="mb-3">{note}</Notice>
         ) : null}
         {error ? (
-          <View className="bg-tone-rose border border-tone-rose rounded-xl px-3 py-2 mb-3">
-            <Text className="text-[13px] text-tone-rose-ink">{error}</Text>
-          </View>
+          <Notice tone="rose" className="mb-3">{error}</Notice>
         ) : null}
 
         {/* Actions */}
@@ -133,22 +130,22 @@ export default function HyroxSessionDetail() {
         {/* TV board preview */}
         {session.board ? (
           <View className="mb-4">
-            <Text className="text-[13px] font-semibold text-un1t-subtle mb-2">TV board</Text>
+            <SectionTitle className="mt-2 mb-2">TV board</SectionTitle>
             <HyroxBoardRN board={session.board} />
           </View>
         ) : null}
 
         {/* Coach session (leaner — no warmup, single level) */}
-        <Text className="text-[13px] font-semibold text-un1t-subtle mb-2">Coach session</Text>
-        <View className="bg-un1t-surface border border-un1t-border rounded-xl p-4">
+        <SectionTitle className="mt-2 mb-2">Coach session</SectionTitle>
+        <View className="bg-un1t-surface rounded-2xl p-4">
           <Field label="Strength" value={fs.strength} />
           <Field label="Main" value={fs.main} />
           <Field label="Finisher" value={fs.finisher} />
           {Array.isArray(fs.cues) && fs.cues.length > 0 ? (
             <View className="mb-2.5">
-              <Text className="text-[13px] text-un1t-muted mb-0.5">Cues</Text>
+              <Text className="text-[13px] font-medium text-un1t-subtle mb-0.5">Cues</Text>
               {fs.cues.map((c, i) => (
-                <Text key={i} className="text-sm text-un1t-text leading-5">• {c}</Text>
+                <Text key={i} className="text-base text-un1t-text">• {c}</Text>
               ))}
             </View>
           ) : null}

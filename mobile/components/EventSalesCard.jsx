@@ -13,9 +13,9 @@ import { colors } from '../lib/colors'
 export default function EventSalesCard({ res, isRace = true }) {
   if (!res) {
     return (
-      <View className="bg-white border border-un1t-border rounded-2xl p-4 mb-4">
-        <Text className="text-[13px] text-un1t-subtle mb-2">{SALES_TITLE}</Text>
-        <ActivityIndicator color={colors.subtle} />
+      <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
+        <Text className="text-lg font-semibold text-un1t-text mb-2" accessibilityRole="header">{SALES_TITLE}</Text>
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }
@@ -24,45 +24,45 @@ export default function EventSalesCard({ res, isRace = true }) {
   if (view.state === 'hidden') return null
   if (view.state !== 'ok') {
     return (
-      <View className="bg-white border border-un1t-border rounded-2xl p-4 mb-4">
-        <Text className="text-[13px] text-un1t-subtle mb-1">{SALES_TITLE}</Text>
-        <Text className="text-sm text-un1t-subtle">{view.note}</Text>
+      <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
+        <Text className="text-lg font-semibold text-un1t-text mb-1" accessibilityRole="header">{SALES_TITLE}</Text>
+        <Text className="text-[15px] text-un1t-subtle">{view.note}</Text>
       </View>
     )
   }
   const series = view.series
   return (
-    <View className="bg-white border border-un1t-border rounded-2xl p-4 mb-4">
-      <Text className="text-[13px] text-un1t-subtle mb-1">{SALES_TITLE}</Text>
-      <Text className="text-[13px] text-un1t-subtle">{view.peopleLabel}</Text>
-      <Text className="text-2xl font-bold text-un1t-text">{view.people}</Text>
-      <Text className="text-[13px] text-un1t-subtle">{view.bookings}</Text>
+    <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
+      <Text className="text-lg font-semibold text-un1t-text mb-1" accessibilityRole="header">{SALES_TITLE}</Text>
+      <Text className="text-[15px] text-un1t-subtle">{view.peopleLabel}</Text>
+      <Text className="text-[28px] leading-[34px] font-semibold text-un1t-text">{view.people}</Text>
+      <Text className="text-[15px] text-un1t-subtle">{view.bookings}</Text>
       {view.places ? (
-        <Text className={`text-sm mt-2 ${view.places.full ? 'font-semibold text-un1t-text' : 'text-un1t-text'}`}>
+        <Text className={`text-[15px] mt-2 ${view.places.full ? 'font-semibold text-un1t-text' : 'text-un1t-text'}`}>
           {view.places.full ? `Full: ${view.places.text}` : view.places.text}
         </Text>
       ) : null}
-      {view.capped ? <Text className="text-[13px] text-un1t-subtle mt-2">{view.capped}</Text> : null}
+      {view.capped ? <Text className="text-[15px] text-un1t-subtle mt-2">{view.capped}</Text> : null}
 
       <View className="border-t border-un1t-border mt-3 pt-3">
-        <Text className="text-[13px] text-un1t-subtle mb-1">{SERIES_TITLE}</Text>
+        <Text className="text-base font-semibold text-un1t-text mb-0.5">{SERIES_TITLE}</Text>
         {series.state !== 'ok' ? (
-          <Text className="text-sm text-un1t-subtle">{series.note}</Text>
+          <Text className="text-[15px] text-un1t-subtle">{series.note}</Text>
         ) : (
           <View>
-            <Text className="text-sm text-un1t-text mb-2">{series.summary}</Text>
+            <Text className="text-[15px] text-un1t-text mb-2">{series.summary}</Text>
             {series.rows.map((row) => (
               <View key={row.day} className="mb-2" accessible accessibilityLabel={`${row.label}${row.isEventDay ? ', event day' : ''}: ${row.text}`}>
                 <View className="flex-row items-center justify-between">
-                  <Text className="text-[13px] text-un1t-text">{row.isEventDay ? `${row.label} · event day` : row.label}</Text>
-                  <Text className="text-[13px] text-un1t-subtle ml-2">{row.text}</Text>
+                  <Text className="text-[15px] text-un1t-text shrink">{row.isEventDay ? `${row.label} · event day` : row.label}</Text>
+                  <Text className="text-[15px] text-un1t-subtle ml-2">{row.text}</Text>
                 </View>
-                <View className="h-2 rounded-full bg-un1t-border/50 mt-1 overflow-hidden">
+                <View className="h-2 rounded-full bg-un1t-border mt-1 overflow-hidden">
                   {row.pct > 0 ? <View className="h-2 rounded-full bg-un1t-accent" style={{ width: `${row.pct}%` }} /> : null}
                 </View>
               </View>
             ))}
-            {series.earlier ? <Text className="text-[13px] text-un1t-subtle">{series.earlier}</Text> : null}
+            {series.earlier ? <Text className="text-[15px] text-un1t-subtle">{series.earlier}</Text> : null}
           </View>
         )}
       </View>

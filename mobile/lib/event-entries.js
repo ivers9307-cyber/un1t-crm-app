@@ -101,6 +101,7 @@ const STATUS = {
   cancelled: ['Cancelled', 'plain'],
   placed: ['Placed in a team', 'plain'],
   no_show: ['No show', 'bad'],
+  expired: ['Expired', 'plain'],
 }
 
 /** The entry's state in words. */

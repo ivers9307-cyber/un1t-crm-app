@@ -22,6 +22,8 @@
 import { useState, useCallback } from 'react'
 import { View, ScrollView, Pressable, ActivityIndicator, Linking, RefreshControl } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Tag from '../../../components/ui/Tag'
 import Constants from 'expo-constants'
 import { useLocalSearchParams, useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
@@ -33,7 +35,7 @@ import { canManageEntries, solosHeading } from '../../../lib/event-entries'
 import { solosWaiting } from '../../../lib/event-sales'
 import { canWalkUp, raffleOpen, WALK_UP_LINK_LABEL, WAITLIST_LINK_LABEL, RAFFLE_LINK_LABEL } from '../../../lib/event-door-tools'
 import EventSalesCard from '../../../components/EventSalesCard'
-import { eventDateLabel, eventKindBadgeClasses } from '../../../lib/events-api'
+import { eventDateLabel } from '../../../lib/events-api'
 import { eventKindLabel, isRaceKind } from 'shared/events'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
@@ -42,8 +44,8 @@ function MetaRow({ icon, children }) {
   if (!children) return null
   return (
     <View className="flex-row items-center mb-2">
-      <Ionicons name={icon} size={15} color={colors.subtle} />
-      <Text className="text-sm text-un1t-text ml-2">{children}</Text>
+      <Ionicons name={icon} size={18} color={colors.subtle} />
+      <Text className="text-base text-un1t-text ml-2 flex-1">{children}</Text>
     </View>
   )
 }
@@ -111,7 +113,6 @@ export default function EventDetail() {
 
   const event = data?.event
   const counts = data?.counts
-  const badge = eventKindBadgeClasses(event?.kind ?? 'race')
 
   function openPublicPage() {
     const base = Constants.expoConfig?.extra?.apiBaseUrl
@@ -125,30 +126,25 @@ export default function EventDetail() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Events are only shown where they're enabled for you.</Text>
+          <Text className="text-[15px] text-un1t-subtle text-center mt-1">Events are only shown where they're enabled for you.</Text>
         </View>
       ) : loading && !data ? (
-        <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.subtle} /></View>
+        <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.accent} /></View>
       ) : error && !data ? (
         <View className="flex-1 items-center justify-center p-6">
-          <Text className="text-sm text-tone-rose-ink text-center">{error}</Text>
-          <Pressable onPress={() => router.back()} className="mt-4"><Text className="text-sm text-un1t-accent-hover">Back</Text></Pressable>
+          <Text className="text-[15px] text-tone-rose-ink text-center">{error}</Text>
+          <Button label="Back" variant="ghost" onPress={() => router.back()} className="mt-2" />
         </View>
       ) : event ? (
         <ScrollView
-          contentContainerClassName="px-4 py-4 pb-12"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+          contentContainerClassName="px-4 pb-12"
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         >
-          {/* Header: name + kind badge */}
-          <View className="flex-row items-center mb-4">
-            <Text className="text-xl font-bold text-un1t-text flex-1" numberOfLines={2}>{event.name}</Text>
-            <View className={`px-2.5 py-1 rounded-full ml-2 ${badge.bg}`}>
-              <Text className={`text-[13px] ${badge.text}`}>{eventKindLabel(event.kind)}</Text>
-            </View>
-          </View>
+          {/* The header has the name. */}
+          <Tag tone="plum" className="mb-3">{eventKindLabel(event.kind)}</Tag>
 
           {/* Metadata */}
-          <View className="bg-white border border-un1t-border rounded-2xl p-4 mb-4">
+          <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
             <MetaRow icon="calendar-outline">
               {eventDateLabel(event.race_date)}{event.start_time ? ` · ${String(event.start_time).slice(0, 5)}` : ''}
             </MetaRow>
@@ -161,20 +157,20 @@ export default function EventDetail() {
               {event.active === false ? 'Inactive' : 'Active'}
             </MetaRow>
             {event.slug ? (
-              <Pressable onPress={openPublicPage} className="flex-row items-center mt-1 active:opacity-60">
-                <Ionicons name="open-outline" size={15} color={colors.accent} />
-                <Text className="text-sm text-un1t-accent-hover ml-2">Public signup page</Text>
+              <Pressable onPress={openPublicPage} accessibilityRole="link" className="min-h-[44px] flex-row items-center active:opacity-60">
+                <Ionicons name="open-outline" size={18} color={colors.accent} />
+                <Text className="text-base font-medium text-un1t-accent ml-2">Public signup page</Text>
               </Pressable>
             ) : null}
           </View>
 
           {/* Live attendance */}
-          <View className="bg-white border border-un1t-border rounded-2xl p-4 mb-4">
-            <Text className="text-[13px] text-un1t-subtle mb-1">Checked in</Text>
+          <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
+            <Text className="text-[15px] text-un1t-subtle mb-0.5">Checked in</Text>
             {counts && counts.expected > 0 ? (
-              <Text className="text-2xl font-bold text-un1t-text">{counts.present} <Text className="text-base font-normal text-un1t-subtle">/ {counts.expected} people</Text></Text>
+              <Text className="text-[28px] leading-[34px] font-semibold text-un1t-text">{counts.present} <Text className="text-base font-normal text-un1t-subtle">/ {counts.expected} people</Text></Text>
             ) : (
-              <Text className="text-sm text-un1t-subtle">No one registered yet.</Text>
+              <Text className="text-[15px] text-un1t-subtle">No one registered yet.</Text>
             )}
           </View>
 
@@ -183,19 +179,20 @@ export default function EventDetail() {
           {/* Actions */}
           <Pressable
             onPress={() => router.push(`/races/checkin/${id}`)}
-            className="bg-un1t-accent rounded-2xl py-3.5 items-center flex-row justify-center mb-2 active:opacity-80"
+            accessibilityRole="button"
+            className="min-h-[52px] rounded-[10px] bg-un1t-accent px-4 py-2 items-center flex-row justify-center mb-2 active:bg-un1t-accent-hover"
           >
             <Ionicons name="checkmark-done-outline" size={18} color={colors.bg} />
-            <Text className="text-base font-semibold text-white ml-2">Attendees & check in</Text>
+            <Text className="shrink text-base font-semibold text-white ml-2">Attendees & check in</Text>
           </Pressable>
 
           <Pressable
             onPress={() => router.push(`/events/entries/${id}`)}
             accessibilityRole="button"
-            className="border border-un1t-border rounded-2xl py-3.5 items-center flex-row justify-center mb-2 active:bg-un1t-border/40"
+            className="min-h-[48px] rounded-[10px] bg-un1t-control px-4 py-2 items-center flex-row justify-center mb-2 active:bg-un1t-control-hover"
           >
             <Ionicons name="list-outline" size={18} color={colors.text} />
-            <Text className="text-base font-semibold text-un1t-text ml-2">{canManage ? 'Entries: move or cancel' : 'Entries'}</Text>
+            <Text className="shrink text-base font-semibold text-un1t-text ml-2">{canManage ? 'Entries: move or cancel' : 'Entries'}</Text>
           </Pressable>
 
           {/* A manager sees this only when someone is waiting, with the count.
@@ -205,10 +202,10 @@ export default function EventDetail() {
             <Pressable
               onPress={() => router.push(`/events/solos/${id}`)}
               accessibilityRole="button"
-              className="border border-un1t-border rounded-2xl py-3.5 items-center flex-row justify-center mb-2 active:bg-un1t-border/40"
+              className="min-h-[48px] rounded-[10px] bg-un1t-control px-4 py-2 items-center flex-row justify-center mb-2 active:bg-un1t-control-hover"
             >
               <Ionicons name="person-add-outline" size={18} color={colors.text} />
-              <Text className="text-base font-semibold text-un1t-text ml-2">{typeof solos === 'number' ? solosHeading(solos) : 'Solo entrants looking for a team'}</Text>
+              <Text className="shrink text-base font-semibold text-un1t-text ml-2">{typeof solos === 'number' ? solosHeading(solos) : 'Solo entrants looking for a team'}</Text>
             </Pressable>
           ) : null}
 
@@ -216,10 +213,10 @@ export default function EventDetail() {
             <Pressable
               onPress={() => router.push(`/events/walk-up/${id}`)}
               accessibilityRole="button"
-              className="border border-un1t-border rounded-2xl py-3.5 min-h-[48px] items-center flex-row justify-center mb-2 active:bg-un1t-border/40"
+              className="min-h-[48px] rounded-[10px] bg-un1t-control px-4 py-2 items-center flex-row justify-center mb-2 active:bg-un1t-control-hover"
             >
               <Ionicons name="qr-code-outline" size={18} color={colors.text} />
-              <Text className="text-base font-semibold text-un1t-text ml-2">{WALK_UP_LINK_LABEL}</Text>
+              <Text className="shrink text-base font-semibold text-un1t-text ml-2">{WALK_UP_LINK_LABEL}</Text>
             </Pressable>
           ) : null}
 
@@ -229,10 +226,10 @@ export default function EventDetail() {
             <Pressable
               onPress={() => router.push(`/events/waitlist/${id}`)}
               accessibilityRole="button"
-              className="border border-un1t-border rounded-2xl py-3.5 min-h-[48px] items-center flex-row justify-center mb-2 active:bg-un1t-border/40"
+              className="min-h-[48px] rounded-[10px] bg-un1t-control px-4 py-2 items-center flex-row justify-center mb-2 active:bg-un1t-control-hover"
             >
               <Ionicons name="hourglass-outline" size={18} color={colors.text} />
-              <Text className="text-base font-semibold text-un1t-text ml-2">{WAITLIST_LINK_LABEL}</Text>
+              <Text className="shrink text-base font-semibold text-un1t-text ml-2">{WAITLIST_LINK_LABEL}</Text>
             </Pressable>
           ) : null}
 
@@ -241,20 +238,21 @@ export default function EventDetail() {
             <Pressable
               onPress={() => router.push(`/events/raffle/${id}`)}
               accessibilityRole="button"
-              className="border border-un1t-border rounded-2xl py-3.5 min-h-[48px] items-center flex-row justify-center mb-2 active:bg-un1t-border/40"
+              className="min-h-[48px] rounded-[10px] bg-un1t-control px-4 py-2 items-center flex-row justify-center mb-2 active:bg-un1t-control-hover"
             >
               <Ionicons name="ticket-outline" size={18} color={colors.text} />
-              <Text className="text-base font-semibold text-un1t-text ml-2">{RAFFLE_LINK_LABEL}</Text>
+              <Text className="shrink text-base font-semibold text-un1t-text ml-2">{RAFFLE_LINK_LABEL}</Text>
             </Pressable>
           ) : null}
 
           {isRaceKind(event.kind) && (
             <Pressable
               onPress={() => router.push(`/races/${id}`)}
-              className="border border-un1t-border rounded-2xl py-3.5 items-center flex-row justify-center active:bg-un1t-border/40"
+              accessibilityRole="button"
+              className="min-h-[48px] rounded-[10px] bg-un1t-control px-4 py-2 items-center flex-row justify-center mb-2 active:bg-un1t-control-hover"
             >
               <Ionicons name="flag-outline" size={18} color={colors.text} />
-              <Text className="text-base font-semibold text-un1t-text ml-2">Race-day control</Text>
+              <Text className="shrink text-base font-semibold text-un1t-text ml-2">Race-day control</Text>
             </Pressable>
           )}
         </ScrollView>

@@ -12,15 +12,18 @@
 import { useState, useMemo } from 'react'
 import {
   View, Pressable, ScrollView,
-  ActivityIndicator, KeyboardAvoidingView, Platform,
+  KeyboardAvoidingView, Platform,
 } from 'react-native'
 import { Text, TextInput } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Field from '../../../components/ui/Field'
+import Notice from '../../../components/ui/Notice'
 import { useRouter } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
 import {
   createExpenseClaim, recentMonthOptions, defaultMonthKey,
 } from '../../../lib/expenses-api'
+import { choiceClasses, choiceTextClasses } from '../../../lib/ui-styles'
 import { colors } from '../../../lib/colors'
 
 export default function NewExpenseClaimScreen() {
@@ -58,50 +61,50 @@ export default function NewExpenseClaimScreen() {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-un1t-bg">
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
-        <Text className="text-2xl font-bold text-un1t-text mb-1">New expense claim</Text>
-        <Text className="text-sm text-un1t-subtle mb-5">
-          One claim per month per location. Add receipts as you capture them, then submit at month-end.
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}>
+        <Text className="text-[15px] text-un1t-subtle mb-5">
+          One claim per month per studio. Add receipts as you capture them, then submit at month-end.
         </Text>
 
-        <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3">
-          <Text className="text-[13px] text-un1t-subtle mb-2">Month</Text>
+        <Field label="Month" className="mb-5">
           <View className="flex-row flex-wrap gap-2">
             {months.map((m) => (
               <Pressable
                 key={m.key}
                 onPress={() => setMonthKey(m.key)}
-                className={`px-3 py-2 rounded-full border ${monthKey === m.key ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-bg border-un1t-border'}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected: monthKey === m.key }}
+                className={choiceClasses({ active: monthKey === m.key })}
               >
-                <Text className={`text-[13px] font-medium ${monthKey === m.key ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
+                <Text className={choiceTextClasses({ active: monthKey === m.key })}>
                   {m.label}
                 </Text>
               </Pressable>
             ))}
           </View>
-        </View>
+        </Field>
 
         {availableLocations.length > 1 && (
-          <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3">
-            <Text className="text-[13px] text-un1t-subtle mb-2">Location</Text>
+          <Field label="Studio" className="mb-5">
             <View className="flex-row flex-wrap gap-2">
               {availableLocations.map((l) => (
                 <Pressable
                   key={l.id}
                   onPress={() => setLocationId(l.id)}
-                  className={`px-3 py-2 rounded-full border ${locationId === l.id ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-bg border-un1t-border'}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: locationId === l.id }}
+                  className={choiceClasses({ active: locationId === l.id })}
                 >
-                  <Text className={`text-[13px] font-medium ${locationId === l.id ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
+                  <Text className={choiceTextClasses({ active: locationId === l.id })}>
                     {l.name}
                   </Text>
                 </Pressable>
               ))}
             </View>
-          </View>
+          </Field>
         )}
 
-        <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3">
-          <Text className="text-[13px] text-un1t-subtle mb-2">Notes (optional)</Text>
+        <Field label="Notes (optional)" className="mb-5">
           <TextInput
             value={notes}
             onChangeText={setNotes}
@@ -110,30 +113,20 @@ export default function NewExpenseClaimScreen() {
             multiline
             numberOfLines={3}
             maxLength={2000}
-            className="text-sm text-un1t-text"
+            accessibilityLabel="Notes, optional"
+            className="rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
+            style={{ minHeight: 80, textAlignVertical: 'top' }}
           />
-        </View>
+        </Field>
 
-        {error && (
-          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-            <Text className="text-sm text-tone-rose-ink">{error}</Text>
-          </View>
-        )}
+        {error && <Notice tone="rose" className="mb-4">{error}</Notice>}
 
-        <Pressable
+        <Button
+          label="Create draft"
           onPress={submit}
           disabled={submitting || !locationId}
-          className={`rounded-full py-3.5 items-center ${submitting || !locationId ? 'bg-un1t-control' : 'bg-un1t-accent active:opacity-80'}`}
-        >
-          {submitting ? (
-            <ActivityIndicator color={colors.disabledText} />
-          ) : (
-            <View className="flex-row items-center gap-2">
-              <Ionicons name="add-circle" size={18} color={locationId ? colors.bg : colors.disabledText} />
-              <Text className={`font-semibold ${locationId ? 'text-white' : 'text-un1t-disabled-text'}`}>Create draft</Text>
-            </View>
-          )}
-        </Pressable>
+          loading={submitting}
+        />
       </ScrollView>
     </KeyboardAvoidingView>
   )

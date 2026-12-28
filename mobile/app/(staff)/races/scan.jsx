@@ -17,6 +17,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { View, Pressable, ActivityIndicator } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useRouter, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
@@ -27,12 +28,13 @@ import { parseCheckinQr } from '../../../lib/event-checkin-qr'
 import { scanCheckin } from '../../../lib/event-checkin-api'
 import { useStudioZone } from '../../../lib/use-studio-zone'
 import { doorOutcome, checkedInAtLabel, createScanGate, holdsTicket } from '../../../lib/event-door'
+import { colors } from '../../../lib/colors'
 
 // A tone is a colour AND an icon, and the title says it in words.
 const LOOK = {
-  ok: { bg: 'bg-green-600', icon: 'checkmark' },
-  warn: { bg: 'bg-amber-500', icon: 'warning-outline' },
-  bad: { bg: 'bg-red-600', icon: 'close' },
+  ok: { bg: 'bg-un1t-accent', icon: 'checkmark', ink: colors.semantic.white },
+  warn: { bg: 'bg-tone-apricot', icon: 'warning-outline', ink: colors.tone.apricot.ink },
+  bad: { bg: 'bg-un1t-danger', icon: 'close', ink: colors.semantic.white },
 }
 
 export default function MobileCheckinScanner() {
@@ -93,25 +95,23 @@ export default function MobileCheckinScanner() {
 
       {!canView ? (
         <View className="flex-1 items-center justify-center px-6 bg-un1t-bg">
-          <Ionicons name="lock-closed-outline" size={28} color="#94A3B8" />
+          <Ionicons name="lock-closed-outline" size={28} color={colors.subtle} />
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">Check-in is only available where events are enabled for you.</Text>
+          <Text className="text-[15px] text-un1t-subtle text-center mt-1">Check-in is only available where events are enabled for you.</Text>
         </View>
       ) : !permission ? (
-        <View className="flex-1 items-center justify-center"><ActivityIndicator color="#FFFFFF" /></View>
+        <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.semantic.white} /></View>
       ) : !permission.granted ? (
         <View className="flex-1 items-center justify-center px-6 bg-un1t-bg">
-          <Ionicons name="camera-outline" size={32} color="#94A3B8" />
+          <Ionicons name="camera-outline" size={32} color={colors.subtle} />
           <Text className="text-base font-semibold text-un1t-text mt-3">Camera access needed</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1 mb-5">
+          <Text className="text-[15px] text-un1t-subtle text-center mt-1 mb-5">
             {permission.canAskAgain
               ? 'Allow camera access to scan attendee check-in codes.'
               : 'Enable camera access for Repset in Settings to scan check-in codes.'}
           </Text>
           {permission.canAskAgain && (
-            <Pressable onPress={requestPermission} accessibilityRole="button" className="bg-blue-600 rounded-xl px-5 py-2.5 min-h-[44px] justify-center active:opacity-80">
-              <Text className="text-white text-sm font-semibold">Allow camera</Text>
-            </Pressable>
+            <Button label="Allow camera" onPress={requestPermission} />
           )}
         </View>
       ) : (
@@ -126,31 +126,33 @@ export default function MobileCheckinScanner() {
           {/* Aiming guide */}
           {!result && (
             <View className="absolute inset-0 items-center justify-center" pointerEvents="none">
-              <View className="w-60 h-60 rounded-3xl border-2 border-white/80" />
-              <Text className="text-white text-sm mt-5 px-8 text-center">Point at an attendee’s check-in QR</Text>
+              <View className="w-60 h-60 rounded-3xl border-4 border-white" />
+              <View className="mt-5 mx-8 rounded-[10px] bg-black/80 px-4 py-2">
+                <Text className="text-white text-base text-center">Point at an attendee’s check-in QR</Text>
+              </View>
             </View>
           )}
 
           {/* Result / busy overlay */}
           {(result || busy) && (
-            <View className="absolute inset-0 items-center justify-center bg-black/70 px-8">
+            <View className="absolute inset-0 items-center justify-center bg-black/80 px-8">
               {busy ? (
                 <>
-                  <ActivityIndicator color="#FFFFFF" />
-                  <Text className="text-white text-base mt-3">Checking in…</Text>
+                  <ActivityIndicator color={colors.semantic.white} />
+                  <Text className="text-white text-lg font-semibold mt-3">Checking in…</Text>
                 </>
               ) : (
                 <View className="items-center" accessibilityRole="alert" accessibilityLiveRegion="assertive">
-                  <View className={`w-16 h-16 rounded-full items-center justify-center ${look.bg}`}>
-                    <Ionicons name={look.icon} size={36} color="#FFFFFF" />
+                  <View className={`w-24 h-24 rounded-full items-center justify-center ${look.bg}`}>
+                    <Ionicons name={look.icon} size={56} color={look.ink} />
                   </View>
-                  <Text className="text-white text-xl font-bold mt-4 text-center">{result.title}</Text>
-                  {result.detail ? <Text className="text-white/80 text-sm mt-1 text-center">{result.detail}</Text> : null}
-                  <Pressable onPress={scanNext} accessibilityRole="button" className="bg-white rounded-xl px-6 py-3 mt-6 active:opacity-80">
-                    <Text className="text-black text-base font-semibold">Scan a ticket</Text>
+                  <Text className="text-white text-[28px] leading-[34px] font-semibold mt-4 text-center">{result.title}</Text>
+                  {result.detail ? <Text className="text-white text-lg mt-1 text-center">{result.detail}</Text> : null}
+                  <Pressable onPress={scanNext} accessibilityRole="button" className="bg-white rounded-[10px] px-6 py-3 mt-6 min-h-[52px] justify-center active:opacity-80">
+                    <Text className="text-un1t-text text-lg font-semibold">Scan a ticket</Text>
                   </Pressable>
                   <Pressable onPress={() => router.back()} accessibilityRole="button" className="px-6 py-3 mt-1 min-h-[44px] justify-center active:opacity-60">
-                    <Text className="text-white/70 text-sm">Done</Text>
+                    <Text className="text-white text-base font-medium">Done</Text>
                   </Pressable>
                 </View>
               )}
