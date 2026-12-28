@@ -37,24 +37,52 @@ function eventParams({ value, currency, contentName }) {
   return params
 }
 
-/** The checkout opened. Returns true when the Pixel took the event. */
-export function fireTikTokInitiateCheckout({ eventId, value, currency, contentName, ttq } = {}) {
+function trackOne(name, { eventId, value, currency, contentName, ttq } = {}) {
   const t = ttqOf(ttq)
   if (!t || !eventId) return false
   try {
-    t.track('InitiateCheckout', eventParams({ value, currency, contentName }), { event_id: eventId })
+    t.track(name, eventParams({ value, currency, contentName }), { event_id: eventId })
     return true
   } catch { return false }
 }
 
+// TIKTOKFUNNEL.1 — the two earlier steps. A €39 trial at a small daily budget
+// gives TikTok very few checkouts to learn from; these happen far more often.
+/** The trial page was opened. Returns true when the Pixel took the event. */
+export function fireTikTokViewContent(args) { return trackOne('ViewContent', args) }
+
+/** A class was picked: the nearest thing a trial has to choosing a product. */
+export function fireTikTokAddToCart(args) { return trackOne('AddToCart', args) }
+
+/** The checkout opened. Returns true when the Pixel took the event. */
+export function fireTikTokInitiateCheckout(args) { return trackOne('InitiateCheckout', args) }
+
 /** The payment landed. Returns true when the Pixel took the event. */
-export function fireTikTokPurchase({ eventId, value, currency, contentName, ttq } = {}) {
-  const t = ttqOf(ttq)
-  if (!t || !eventId) return false
-  try {
-    t.track('Purchase', eventParams({ value, currency, contentName }), { event_id: eventId })
-    return true
-  } catch { return false }
+export function fireTikTokPurchase(args) { return trackOne('Purchase', args) }
+
+// TIKTOKFUNNEL.1 — the cookie banner loads the Pixel after the page's own
+// first effects have run, or minutes later when a new visitor presses Accept.
+// It announces the Pixel with this event, so a step that has already happened
+// (the page was opened) can still be told once.
+export const TIKTOK_READY_EVENT = 'un1t:tiktok-ready'
+
+/**
+ * Run `fn` once: now when the Pixel is on the page, else when the banner
+ * announces it. Returns a function that stops waiting. Never throws.
+ */
+export function onTikTokReady(fn, { win } = {}) {
+  const w = win || (typeof window !== 'undefined' ? window : undefined)
+  if (!w || typeof fn !== 'function') return () => {}
+  let done = false
+  const run = () => {
+    if (done) return
+    done = true
+    try { w.removeEventListener(TIKTOK_READY_EVENT, run) } catch { /* nothing to remove */ }
+    try { fn() } catch { /* a blocked pixel never breaks the page */ }
+  }
+  if (ttqOf(w.ttq)) { run(); return () => {} }
+  try { w.addEventListener(TIKTOK_READY_EVENT, run) } catch { return () => {} }
+  return () => { done = true; try { w.removeEventListener(TIKTOK_READY_EVENT, run) } catch { /* gone already */ } }
 }
 
 async function sha256Hex(text, subtle) {

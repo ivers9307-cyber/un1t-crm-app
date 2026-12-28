@@ -25,6 +25,7 @@ import { useEffect, useRef, useState } from 'react'
 import { SITE_META_PIXEL_ID, metaPixelIdsForPath, pageLocationIdFromDocument } from '@/lib/meta-pixel-paths'
 import { reportConsent } from '@/lib/consent-telemetry'
 import { tiktokPixelMayLoad } from '@/lib/pixel-private-paths'
+import { TIKTOK_READY_EVENT } from '@/lib/tiktok-pixel'
 
 const STORAGE_KEY = 'un1t_cookie_consent_v1'
 const EXPIRY_DAYS = 180
@@ -141,6 +142,9 @@ function loadMarketing() {
       ttq.load(TIKTOK_PIXEL_ID)
       ttq.page()
     })(window, document, 'ttq')
+    // TIKTOKFUNNEL.1 — tell the page the Pixel is here, so a step that has
+    // already happened (the trial page was opened) can still be reported.
+    try { window.dispatchEvent(new Event(TIKTOK_READY_EVENT)) } catch { /* never block the banner */ }
   }
 
   // Google Ads (uses gtag, loaded by analytics or standalone)
