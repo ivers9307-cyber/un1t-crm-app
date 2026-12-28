@@ -30,7 +30,7 @@ import { Button, Loading, Stat, Tag } from '@/components/ui'
 import { TEXT_LINK } from '@/components/field-classes'
 import NoteStrip from '@/components/NoteStrip'
 
-// How an automation usually starts, in a word or two.
+// How a sequence usually starts, in a word or two.
 const TRIGGER_WORDS = {
   manual: 'Manual',
   booking_created: 'Booking',
@@ -49,9 +49,9 @@ const triggerWord = (t) => {
 
 // SEQPAGEGATE.1: the enrol route answers a missing sequence and another
 // studio's with the same 404 'Not found'. To the operator that means the
-// automation was deleted (or moved) since the list loaded; say so, in plain
+// sequence was deleted (or moved) since the list loaded; say so, in plain
 // words (no em-dash). Checked before parsing, so a non-JSON 404 reads the same.
-export const SEQUENCE_GONE_MESSAGE = 'This automation no longer exists.'
+export const SEQUENCE_GONE_MESSAGE = 'This sequence no longer exists.'
 
 export default function SequencePicker({ contactIds, locationId, variant = 'popover', onClose, onSuccess }) {
   const [sequences, setSequences] = useState(null)
