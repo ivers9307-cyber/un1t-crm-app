@@ -52,7 +52,7 @@ function PlatformMemberPrivacyPolicy() {
       <div className="mx-auto max-w-3xl px-6 py-12">
         <header className="mb-10">
           <h1 className="text-3xl font-bold tracking-tight">Privacy policy</h1>
-          <p className="mt-2 text-sm text-gray-500">Last updated 4 November 2026</p>
+          <p className="mt-2 text-sm text-gray-500">Last updated 28 December 2026</p>
         </header>
 
         <section className="prose prose-gray max-w-none">
@@ -188,6 +188,13 @@ function PlatformMemberPrivacyPolicy() {
             you relevant ads. These tools may set cookies and share limited data
             with the relevant platforms. You can manage them through our cookie
             banner and your browser or ad settings.
+          </p>
+          <p>
+            When you submit a form on our website after accepting marketing
+            cookies, we share a scrambled (hashed) version of your email address
+            and phone number with these platforms, so they can match your
+            enquiry to an ad you saw. They cannot read the original values from
+            it.
           </p>
 
           <h2 className="text-xl font-semibold mt-8 mb-3">7. Website, cookies &amp; analytics</h2>

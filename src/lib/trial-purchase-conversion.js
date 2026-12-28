@@ -68,7 +68,8 @@ export function heldClientData(attribution) {
 // The first-touch values a later attempt takes from the buyer's earlier row
 // when it arrived without them (a retry after a cancelled checkout has no
 // fbclid in its URL). Never the browser details: those are the request's own.
-const INHERITED_KEYS = Object.freeze(['fbc', 'fbp', 'utm_campaign', 'utm_content', 'utm_term', 'utm_source', 'utm_medium', 'ad_provider', 'ad_external_id'])
+// HEARDFROM.1 — and the buyer's own answer to "How did you hear about us?".
+const INHERITED_KEYS = Object.freeze(['fbc', 'fbp', 'utm_campaign', 'utm_content', 'utm_term', 'utm_source', 'utm_medium', 'ad_provider', 'ad_external_id', 'heard_from'])
 
 /** `current` with each missing first-touch value filled from `prior`. Pure. */
 export function inheritAttribution(current, prior) {

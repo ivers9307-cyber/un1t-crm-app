@@ -42,6 +42,7 @@ import { stillorganTrialHistory, hatchActiveMembership } from '@/lib/trial-eligi
 import { createTrialPurchasePayment, findReusableTrialCheckout } from '@/lib/trial-purchase-payments'
 import { inAppBrowserFromUserAgent } from '@/lib/trial-checkout-window'
 import { cleanAttribution } from '@/lib/campaign-funnel-attribution'
+import { normalizeHeardFrom } from '@/lib/heard-from'
 import { stampFirstTouchSource } from '@/lib/contact-first-touch-source'
 import { startUn1tTrialCheckout } from '@/lib/trial-purchase-un1t-checkout'
 import { normalizeTrialReturnPath } from '@/lib/trial-return-path'
@@ -88,6 +89,9 @@ const Schema = z.object({
     fbclid: z.string().max(500).optional(),
     fbp: z.string().max(100).optional(),
   }).optional(),
+  // HEARDFROM.1 — the buyer's own answer to "How did you hear about us?".
+  // Optional, and never a 400: an answer off the list is dropped below.
+  heard_from: z.string().max(40).optional(),
   lead_event_id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional(),
   visit: z.object({
     referrer: z.string().max(2000).optional(),
@@ -347,8 +351,12 @@ export async function POST(request) {
   }
 
   // ── The purchase row, then the provider payment (Stillorgan) or un1t.online's checkout (Hatch) ──
+  // HEARDFROM.1 — kept with the measurement record: a second read of where
+  // the sale came from, in the buyer's words, beside the ad platform's own.
+  const heardFrom = normalizeHeardFrom(b.heard_from)
   let attribution = {
     ...(b.attribution || {}),
+    ...(heardFrom ? { heard_from: heardFrom } : {}),
     fbc,
     event_source_url: product.eventSourceUrl,
     // TRIALLEAK.1 — Facebook's or Instagram's in-app browser (where an ad
