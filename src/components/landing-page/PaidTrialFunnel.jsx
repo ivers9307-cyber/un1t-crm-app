@@ -101,6 +101,7 @@ import { useEffect, useRef, useState } from 'react'
 import { trackFunnelStep } from '@/lib/funnel-track'
 import { readVisitOrigin, firstTouchAttribution } from '@/lib/visit-origin'
 import { newLeadEventId, pixelUserData, fireBrowserLead, fireBrowserInitiateCheckout, checkoutEventIdFor } from '@/lib/meta-pixel-lead'
+import { fireTikTokInitiateCheckout, fireTikTokPurchase, identifyTikTokVisitor } from '@/lib/tiktok-pixel'
 import { metaPixelIdsForPath, pageLocationIdFromDocument } from '@/lib/meta-pixel-paths'
 import { isValidMobileNumber } from '@/lib/phone-validate'
 import { formatTrialPrice, trialTicks, PAID_TRIAL_PENDING_BODY, PAID_TRIAL_REVIEW_BODY, PAID_TRIAL_REFUNDED_BODY } from '@/lib/paid-trial'
@@ -184,6 +185,15 @@ function fireBrowserPurchase({ purchaseId, amountCents, currency, contentName })
     if (typeof window === 'undefined' || typeof window.fbq !== 'function') return
     window.fbq('track', 'Purchase', { value: (amountCents || 0) / 100, currency: currency || 'EUR', content_name: contentName }, { eventID: `trialpurchase-${purchaseId}` })
   } catch { /* pixel not loaded / blocked */ }
+}
+
+// TIKTOKPIXEL.1 — the same purchase for the TikTok Pixel. Separate from the
+// Meta call above so one pixel being blocked never stops the other. The event
+// id is a fresh one, not the purchase id: TikTok has no server copy to pair
+// it with, and the purchase id opens the purchase's status.
+function fireTikTokTrialPurchase({ purchaseId, amountCents, currency, contentName }) {
+  if (!purchaseId) return
+  fireTikTokPurchase({ eventId: `ttpurchase-${newLeadEventId()}`, value: (amountCents || 0) / 100, currency: currency || 'EUR', contentName })
 }
 
 /**
@@ -442,6 +452,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
     if (purchaseFiredRef.current) return
     purchaseFiredRef.current = true
     fireBrowserPurchase({ purchaseId, amountCents, currency, contentName })
+    fireTikTokTrialPurchase({ purchaseId, amountCents, currency, contentName })
     fireStep('paid', { studio: studioKey })
   }
 
@@ -520,6 +531,15 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
       }
       fireLead(j.data.product_name)
       fireBrowserInitiateCheckout({
+        eventId: checkoutEventIdFor(leadEventId),
+        value: (j.data.amount_cents ?? studio?.priceCents ?? 0) / 100,
+        currency: j.data.currency || studio?.currency,
+        contentName: j.data.product_name,
+      })
+      // TIKTOKPIXEL.1 — the hashed email and phone first, so the checkout
+      // event that follows is matched to them. Waits at most a moment.
+      await identifyTikTokVisitor({ email: form.email, phone: form.phone })
+      fireTikTokInitiateCheckout({
         eventId: checkoutEventIdFor(leadEventId),
         value: (j.data.amount_cents ?? studio?.priceCents ?? 0) / 100,
         currency: j.data.currency || studio?.currency,

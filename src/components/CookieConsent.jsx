@@ -24,6 +24,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { SITE_META_PIXEL_ID, metaPixelIdsForPath, pageLocationIdFromDocument } from '@/lib/meta-pixel-paths'
 import { reportConsent } from '@/lib/consent-telemetry'
+import { tiktokPixelMayLoad } from '@/lib/pixel-private-paths'
 
 const STORAGE_KEY = 'un1t_cookie_consent_v1'
 const EXPIRY_DAYS = 180
@@ -31,7 +32,7 @@ const EXPIRY_DAYS = 180
 // ---- Replace these with your real tag IDs ----
 const GA_MEASUREMENT_ID = 'G-XXXXXXXXXX'
 const META_PIXEL_ID = SITE_META_PIXEL_ID // UN1T Web dataset (Meta Pixel)
-const TIKTOK_PIXEL_ID = 'XXXXXXXXXXXXXXXXXXXX'
+const TIKTOK_PIXEL_ID = 'DCP4PEBC77U9NOF4KHK0' // un1tdublin.com pixel (TikTok Ads, TIKTOKPIXEL.1)
 const GOOGLE_ADS_ID = 'AW-XXXXXXXXX'
 
 function readConsent() {
@@ -103,8 +104,10 @@ function loadMarketing() {
     window.fbq('track', 'PageView')
   }
 
-  // TikTok Pixel
-  if (!TIKTOK_PIXEL_ID.includes('XXXX')) {
+  // TikTok Pixel. TIKTOKPIXEL.1 — the Pixel reports the page's address, so it
+  // loads only where the address holds nothing private: the home page or a
+  // one-part page, with ad parameters only (tiktokPixelMayLoad).
+  if (!TIKTOK_PIXEL_ID.includes('XXXX') && tiktokPixelMayLoad(window.location.pathname, window.location.search, { referrer: document.referrer, origin: window.location.origin })) {
     !(function (w, d, t) {
       w.TiktokAnalyticsObject = t
       var ttq = (w[t] = w[t] || [])
