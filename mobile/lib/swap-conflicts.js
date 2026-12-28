@@ -18,6 +18,8 @@
 // Pure — no React Native — so it is Vitest-testable (there is no RN component
 // test runner). mobile/app/(staff)/approvals.jsx is the caller.
 
+import { dateOnlyLabel } from './studio-zone'
+
 // Must equal SWAP_CONFLICTS_CODE in src/lib/swap-lifecycle.js, which mobile
 // cannot import. swap-conflicts.test.js pins the two by reading that file.
 export const SWAP_CONFLICTS_CODE = 'swap_conflicts'
@@ -41,7 +43,7 @@ export function isSwapConflictRefusal(res) {
 }
 
 function fallbackLine(c) {
-  const date = c?.date ? ` on ${c.date}` : ''
+  const date = c?.date ? ` on ${dateOnlyLabel(c.date)}` : ''
   if (c?.kind === 'leave') return `A coach in this swap has approved leave${date}.`
   if (c?.kind === 'overlap') {
     const window = c.startTime && c.endTime ? ` ${c.startTime} to ${c.endTime}` : ''

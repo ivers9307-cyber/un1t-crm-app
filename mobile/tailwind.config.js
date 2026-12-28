@@ -8,7 +8,8 @@ module.exports = {
   content: ['./app/**/*.{js,jsx,ts,tsx}', './components/**/*.{js,jsx,ts,tsx}', 
     // Staff helpers that hold class names. A member helper is not added here:
     // its unused names would start to style member screens.
-    './lib/{ui-styles,issues-api,candidates-view,expense-review,cars-api,contact-command-centre,invoice-review,mail-digest,shelly,events-api,mail-conversations}.js',
+    './lib/{ui-styles,issues-api,candidates-view,expense-review,cars-api,contact-command-centre,invoice-review,mail-digest,shelly,events-api,mail-conversations,dashboard-api}.js',
+    './lib/biometric-lock.jsx',
     // The studio colours (pickLocationColor) are class names too.
     '../shared/location-colors.js',
   ],

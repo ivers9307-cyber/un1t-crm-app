@@ -42,6 +42,7 @@ import {
 import { expenseStatusBadge } from '../../../lib/expense-review'
 import AttachButton from '../../../components/invoices/AttachButton'
 import { choiceClasses, choiceTextClasses } from '../../../lib/ui-styles'
+import { dateOnlyLabel } from '../../../lib/studio-zone'
 import { colors } from '../../../lib/colors'
 
 export default function ExpenseClaimDetailScreen() {
@@ -232,7 +233,7 @@ export default function ExpenseClaimDetailScreen() {
                     <Text className="text-[15px] text-un1t-text">{EXPENSE_CATEGORY_LABELS[it.category]}</Text>
                   </View>
                   <Text className="text-[15px] text-un1t-subtle">
-                    {it.expense_date}{it.vendor ? ` · ${it.vendor}` : ''}
+                    {dateOnlyLabel(it.expense_date)}{it.vendor ? ` · ${it.vendor}` : ''}
                   </Text>
                   {it.description && (
                     <Text className="text-[15px] text-un1t-subtle mt-0.5" numberOfLines={2}>{it.description}</Text>

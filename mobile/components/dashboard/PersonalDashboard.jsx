@@ -70,6 +70,7 @@ import DueInspectionsCard from './DueInspectionsCard'
 // the web Today feed). Self-contained: renders nothing when the
 // viewer has no queue permissions or nothing is pending.
 import NeedsAttentionCard from './NeedsAttentionCard'
+import { dateOnlyLabel } from '../../lib/studio-zone'
 import { colors } from '../../lib/colors'
 
 // MOBILESCHED.2 — override → the block's own time → template, the same
@@ -994,7 +995,7 @@ export default function PersonalDashboard({ refreshKey }) {
                 key={t.id}
                 icon="calendar-outline"
                 title={`${t.type} · awaiting decision`}
-                details={[t.start_date === t.end_date ? t.start_date : `${t.start_date} – ${t.end_date}`]}
+                details={[t.start_date === t.end_date ? dateOnlyLabel(t.start_date) : `${dateOnlyLabel(t.start_date)} – ${dateOnlyLabel(t.end_date)}`]}
                 isLast={isLast}
                 tags={<Tag tone="apricot">Pending</Tag>}
                 actions={(

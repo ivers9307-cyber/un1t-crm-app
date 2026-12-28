@@ -18,6 +18,7 @@ import { swapShiftWhen } from '../../lib/swap-cards'
 import {
   KpiCard, KpiRow, SectionHeader, PendingRow, ListCard,
 } from './cards'
+import { dateOnlyLabel } from '../../lib/studio-zone'
 import { colors } from '../../lib/colors'
 import RosterRunwayChip from './RosterRunwayChip'
 import { studioFunnelNote } from '../../lib/membership-source-copy'
@@ -153,7 +154,7 @@ export default function StudioDashboard({ refreshKey }) {
             key={t.id}
             icon="calendar-outline"
             title={`${t.profiles?.full_name || 'Someone'} · ${t.type}`}
-            subtitle={t.start_date === t.end_date ? t.start_date : `${t.start_date} – ${t.end_date} (${t.total_days}d)`}
+            subtitle={t.start_date === t.end_date ? dateOnlyLabel(t.start_date) : `${dateOnlyLabel(t.start_date)} – ${dateOnlyLabel(t.end_date)} (${t.total_days}d)`}
             onPress={() => router.push(teamApprovalRoute(t.id))}
             isLast={i === Math.min(arr.length, 5) - 1}
           />

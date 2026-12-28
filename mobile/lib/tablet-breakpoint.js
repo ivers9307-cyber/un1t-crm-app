@@ -24,13 +24,6 @@
 export const TABLET_BREAKPOINT_PT = 700
 
 /**
- * Suggested master-pane width for master-detail layouts on tablet.
- * Tuned for a readable contact / approvals list; per-screen layouts
- * can override.
- */
-export const MASTER_PANE_WIDTH_PT = 360
-
-/**
  * Pure decision: is this viewport width in tablet territory?
  * Exported so callers that have width from a different source (e.g.
  * a Dimensions.get('window') snapshot at mount time) can reuse the

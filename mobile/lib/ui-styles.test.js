@@ -3,10 +3,8 @@ import {
   buttonClasses, buttonTextClasses, cardClasses,
   BUTTON_VARIANTS, BUTTON_SIZES, CARD_PADDING,
   modalOverlayClasses, modalContainerClasses, modalPanelClasses,
-  dataTableMode, tableHeaderClasses, tableRowClasses, tableHeaderTextClasses, tableCellTextClasses, dataCardClasses, dataCardLabelClasses, dataCardValueClasses,
   tabItemClasses, tabTextClasses,
   tagClasses, TAG_TONES, initialsOf, bubbleLook,
-  splitShowsBothPanes, splitPhonePane, masterPaneClasses,
 } from './ui-styles.js'
 import { colors } from './colors.js'
 
@@ -64,6 +62,10 @@ describe('tagClasses', () => {
     expect(tagClasses('sparkly')).toEqual(tagClasses('neutral'))
     expect(tagClasses()).toEqual(tagClasses('neutral'))
   })
+  it('only the neutral tone has an outline, so it shows on a grey card too', () => {
+    for (const tone of Object.keys(TAG_TONES)) expect(tagClasses(tone).box.includes('border border-un1t-border'), tone).toBe(tone === 'neutral')
+    expect(tagClasses('neutral').box.split(' ').pop()).toBe('bg-tone-neutral') // Notice reads the last class
+  })
 })
 
 describe('initialsOf', () => {
@@ -78,8 +80,7 @@ describe('initialsOf', () => {
 describe('the green look rules hold for every builder', () => {
   const all = [
     ...Object.keys(BUTTON_VARIANTS).flatMap((variant) => Object.keys(BUTTON_SIZES).flatMap((size) => [true, false].flatMap((disabled) => [buttonClasses({ variant, size, disabled }), buttonTextClasses({ variant, size, disabled })]))),
-    cardClasses(), tableHeaderClasses(), tableRowClasses({ pressable: true }), tableHeaderTextClasses(), tableCellTextClasses(),
-    dataCardClasses(), dataCardLabelClasses(), dataCardValueClasses(),
+    cardClasses(),
     tabItemClasses({ active: true }), tabItemClasses(), tabTextClasses({ active: true }), tabTextClasses(),
     ...Object.keys(TAG_TONES).flatMap((t) => Object.values(tagClasses(t))),
   ]
@@ -100,32 +101,6 @@ describe('cardClasses', () => {
   })
 })
 
-describe('data table classes', () => {
-  it('mode is table on tablet, cards on phone', () => {
-    expect(dataTableMode(true)).toBe('table')
-    expect(dataTableMode(false)).toBe('cards')
-  })
-  it('header + rows use un1t tokens and a bottom border', () => {
-    expect(tableHeaderClasses()).toContain('border-b')
-    expect(tableHeaderClasses()).toContain('border-un1t-border')
-    expect(tableRowClasses()).toContain('border-un1t-border')
-  })
-  it('pressable rows get an active background; non-pressable do not', () => {
-    expect(tableRowClasses({ pressable: true })).toContain('active:bg-un1t-surface')
-    expect(tableRowClasses({ pressable: false })).not.toContain('active:bg-un1t-surface')
-  })
-  it('header text is muted; cell text is normal', () => {
-    expect(tableHeaderTextClasses()).toContain('un1t-subtle')
-    expect(tableCellTextClasses()).toContain('un1t-text')
-  })
-  it('phone card has label + value styles and no undefined', () => {
-    expect(dataCardClasses()).toContain('rounded-2xl')
-    expect(dataCardLabelClasses()).toContain('un1t-subtle')
-    expect(dataCardValueClasses()).toContain('un1t-text')
-    expect(tableRowClasses({ pressable: true })).not.toContain('undefined')
-  })
-})
-
 describe('tabs classes', () => {
   it('active tab is pale green; inactive has no fill', () => {
     expect(tabItemClasses({ active: true })).toContain('bg-un1t-selected')
@@ -138,21 +113,6 @@ describe('tabs classes', () => {
   it('never emits undefined for default args', () => {
     expect(tabItemClasses()).not.toContain('undefined')
     expect(tabTextClasses()).not.toContain('undefined')
-  })
-})
-
-describe('split view layout', () => {
-  it('shows both panes only on tablet', () => {
-    expect(splitShowsBothPanes(true)).toBe(true)
-    expect(splitShowsBothPanes(false)).toBe(false)
-  })
-  it('phone shows detail when a row is selected, else master', () => {
-    expect(splitPhonePane(true)).toBe('detail')
-    expect(splitPhonePane(false)).toBe('master')
-  })
-  it('master pane has a right divider', () => {
-    expect(masterPaneClasses()).toContain('border-r')
-    expect(masterPaneClasses()).toContain('border-un1t-border')
   })
 })
 

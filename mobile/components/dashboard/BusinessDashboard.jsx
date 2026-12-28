@@ -32,6 +32,7 @@ import Tag from '../ui/Tag'
 import { Ionicons } from '@expo/vector-icons'
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'
+import { monthLabel } from 'shared/incentive-words'
 import { useAuth } from '../../lib/auth-context'
 import { fetchBusinessCommandCentre } from '../../lib/dashboard-api'
 import { businessMembershipView } from '../../lib/membership-source-copy'
@@ -136,9 +137,9 @@ function TrendMini({ trend }) {
         ))}
       </View>
       <View className="flex-row justify-between mt-1">
-        <Text className="text-[13px] text-un1t-subtle">{trend[0].month}</Text>
+        <Text className="text-[13px] text-un1t-subtle">{monthLabel(trend[0].month)}</Text>
         {trend.length > 1 ? (
-          <Text className="text-[13px] text-un1t-subtle">{trend[trend.length - 1].month}</Text>
+          <Text className="text-[13px] text-un1t-subtle">{monthLabel(trend[trend.length - 1].month)}</Text>
         ) : null}
       </View>
       <View className="flex-row flex-wrap mt-2" style={{ columnGap: 12, rowGap: 2 }}>

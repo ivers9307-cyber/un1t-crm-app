@@ -9,7 +9,7 @@ describe('expenseStatusBadge', () => {
     })
     expect(b.label).toBe('Sent to Xero')
     expect(b.icon).toBe('paper-plane-outline')
-    expect(b.bg).toBe('bg-tone-mint')
+    expect(b.tag).toBe('mint')
   })
 
   it('carries the per-item breakdown', () => {
@@ -23,8 +23,7 @@ describe('expenseStatusBadge', () => {
   it('an approved claim without a lifecycle still gets a style (was a crash)', () => {
     const b = expenseStatusBadge({ status: 'awaiting_accountant_review' })
     expect(b.label).toBe('Approved')
-    expect(b.bg).toBeTruthy()
-    expect(b.text).toBeTruthy()
+    expect(b.tag).toBe('mint')
   })
 
   it.each([
@@ -39,6 +38,6 @@ describe('expenseStatusBadge', () => {
   })
 
   it('an unknown tone falls back to neutral', () => {
-    expect(expenseStatusBadge({ lifecycle: { key: 'x', label: 'X', tone: 'purple' } }).bg).toBe('bg-tone-neutral')
+    expect(expenseStatusBadge({ lifecycle: { key: 'x', label: 'X', tone: 'purple' } }).tag).toBe('neutral')
   })
 })

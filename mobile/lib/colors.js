@@ -2,14 +2,11 @@
 // Native props that can't take a NativeWind class: Ionicons `color=`,
 // `ActivityIndicator color=`, `placeholderTextColor=`, and inline
 // `style={{ ... }}` objects. For className styling keep using the
-// un1t-* / stage-* Tailwind tokens; this module is the hex mirror for
-// the prop contexts, so the ~265 scattered hex literals can resolve to
-// one place instead of drifting.
+// un1t-* / tone-* Tailwind tokens; this module is the hex mirror for
+// the prop contexts.
 //
 // `un1t` MUST match mobile/tailwind.config.js — guarded by colors.test.js
 // so the JS palette can't silently diverge from the Tailwind tokens.
-// `stage` mirrors the web pipeline palette (un1t-crm/tailwind.config.js
-// → stage.*) for deal/lead status chips rendered on mobile.
 //
 // Usage:
 //   import { colors } from '../../lib/colors'
@@ -46,31 +43,11 @@ export const tone = Object.freeze({
   neutral: Object.freeze({ bg: '#EEF2F0', ink: '#3D4A46' }),
 })
 
-// Pipeline / lead status palette (mirrors web tailwind stage.*).
-export const stage = Object.freeze({
-  new: '#3B82F6',
-  social: '#8B5CF6',
-  trial: '#10B981',
-  conversion: '#F59E0B',
-  followup: '#EF4444',
-  member: '#059669',
-  cold: '#9CA3AF',
-  lost: '#DC2626',
-  returning: '#6366F1',
-})
-
-// A few cross-cutting semantic values that recur in props but aren't
-// part of either token set (kept here so they're named, not magic hex).
-export const semantic = Object.freeze({
-  white: '#FFFFFF',
-  black: '#000000',
-  danger: '#AD2417',
-  warning: '#6B3606',
-  success: '#0F7A5F',
-})
+// White as itself, not as the page background.
+export const semantic = Object.freeze({ white: '#FFFFFF' })
 
 // Flat convenience export: the un1t tokens at top level + the grouped
 // palettes. Most call sites only need `colors.text` / `colors.muted`.
-export const colors = Object.freeze({ ...un1t, tone, stage, semantic })
+export const colors = Object.freeze({ ...un1t, tone, semantic })
 
 export default colors

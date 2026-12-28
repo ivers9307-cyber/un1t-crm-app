@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { un1t, tone, stage, semantic } from './colors.js'
+import { un1t, tone, semantic } from './colors.js'
 
 // Drift guard. The web's green look, mobile/tailwind.config.js and colors.js
 // must hold the same values. Both files are read as TEXT: importing the
@@ -63,6 +63,6 @@ describe('words can be read (4.5:1)', () => {
 
 describe('shape', () => {
   it('all values are 6-digit hex', () => {
-    for (const v of [...Object.values(un1t), ...Object.values(stage), ...Object.values(semantic)]) expect(v).toMatch(/^#[0-9A-Fa-f]{6}$/)
+    for (const v of [...Object.values(un1t), ...Object.values(semantic)]) expect(v).toMatch(/^#[0-9A-Fa-f]{6}$/)
   })
 })

@@ -13,7 +13,6 @@
 import { describe, it, expect } from 'vitest'
 import {
   TABLET_BREAKPOINT_PT,
-  MASTER_PANE_WIDTH_PT,
   isTabletWidth,
 } from './tablet-breakpoint.js'
 
@@ -61,12 +60,5 @@ describe('isTabletWidth', () => {
     expect(isTabletWidth(TABLET_BREAKPOINT_PT - 1)).toBe(false)
     expect(isTabletWidth(TABLET_BREAKPOINT_PT)).toBe(true)
     expect(isTabletWidth(TABLET_BREAKPOINT_PT + 1)).toBe(true)
-  })
-})
-
-describe('MASTER_PANE_WIDTH_PT', () => {
-  it('is a reasonable list-pane size', () => {
-    expect(MASTER_PANE_WIDTH_PT).toBeGreaterThan(280)
-    expect(MASTER_PANE_WIDTH_PT).toBeLessThan(500)
   })
 })

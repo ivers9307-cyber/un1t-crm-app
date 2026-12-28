@@ -23,6 +23,7 @@ import { tasksAccessState } from '../../../lib/tasks-access'
 import TasksUnavailable, { TasksPending } from '../../../components/TasksUnavailable'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import TabletConstrained from '../../../components/TabletConstrained'
+import { dateOnlyLabel } from '../../../lib/studio-zone'
 import { colors } from '../../../lib/colors'
 
 // The words match the priority line on the task itself.
@@ -63,7 +64,7 @@ function TaskRow({ task, first, onPress }) {
                   color={overdue ? colors.danger : colors.subtle}
                 />
                 <Text className={`text-[15px] ml-1 ${overdue ? 'text-un1t-danger font-semibold' : 'text-un1t-subtle'}`}>
-                  {task.due_date}{task.due_time ? ` · ${String(task.due_time).slice(0,5)}` : ''}
+                  {dateOnlyLabel(task.due_date)}{task.due_time ? ` · ${String(task.due_time).slice(0,5)}` : ''}
                   {overdue ? ' · overdue' : ''}
                 </Text>
               </View>

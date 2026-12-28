@@ -544,9 +544,9 @@ jobs:
       - name: Look ratchet (staff screens)
         run: npm run check:look
 
-      # APPLOOK.1: the same idea for the staff side of the phone app. Its
-      # totals live in .mobile-look.json and may only fall.
-      - name: Look counter (staff app)
+      # APPLOOK: the same idea for the staff side of the phone app, where the
+      # number is zero. The exceptions are in scripts/lib/mobile-look.mjs.
+      - name: Look check (staff app)
         run: npm run check:mobile-look
 
       # Phase 0b of the Repset merge — the staff + member mobile apps are

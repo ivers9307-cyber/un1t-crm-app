@@ -17,7 +17,7 @@ import { describe, it, expect } from 'vitest'
 import {
   plugStateLabel, plugTone, isQueued, toggleResultText, errorText, plugDisplayName,
   groupTone, groupReasonLine, lightStateLabel, memberPowerText, overrideUntilLabel,
-  PLUG_FRESH_MS, PLUG_STALE_MS, PLUG_TONE_TEXT, PLUG_TONE_DOT, HOLDS_TEXT,
+  PLUG_FRESH_MS, PLUG_STALE_MS, PLUG_TONE_TEXT, HOLDS_TEXT,
 } from './shelly'
 
 const NOW = Date.parse('2026-08-23T12:00:00.000Z')
@@ -172,10 +172,9 @@ describe('plugTone — freshness windows', () => {
     expect(plugTone(justNow, true).tone).toBe('green')
   })
 
-  it('every tone a verdict can carry has a text class and a dot colour', () => {
+  it('every tone a verdict can carry has a text class', () => {
     for (const tone of ['grey', 'green', 'amber', 'red']) {
       expect(PLUG_TONE_TEXT[tone]).toBeTruthy()
-      expect(PLUG_TONE_DOT[tone]).toBeTruthy()
     }
   })
 })

@@ -14,7 +14,6 @@
 import {
   addDaysISO, formatInZone, instantToZonedParts, nextLocalMidnightMs, resolveZone, strictDayStrIn, timeLabelIn,
 } from 'shared/zoned-time'
-import { colors } from './colors.js'
 
 // ── Freshness thresholds ────────────────────────────────────────────────────
 // Re-typed from src/lib/shelly/device-health.js (HEALTH_FRESH_MS /
@@ -33,22 +32,13 @@ import { colors } from './colors.js'
 export const PLUG_FRESH_MS = 5 * 60_000 + 60_000
 export const PLUG_STALE_MS = 15 * 60_000
 
-// The light-theme recipe from CLAUDE.md (text on a light card needs the -700
-// ramp). Kept beside the grader for the same reason the web keeps
-// HEALTH_TONE_CLASSES there: a new tone cannot be returned without something to
-// render it in. The dot is a hex because it is a `style` backgroundColor on a
-// plain <View>, not a class.
+// Beside the grader for the same reason the web keeps HEALTH_TONE_CLASSES
+// there: a new tone cannot be returned without something to render it in.
 export const PLUG_TONE_TEXT = Object.freeze({
   green: 'text-tone-mint-ink',
   amber: 'text-tone-apricot-ink',
   red: 'text-tone-rose-ink',
   grey: 'text-un1t-subtle',
-})
-export const PLUG_TONE_DOT = Object.freeze({
-  green: colors.accent,
-  amber: colors.tone.apricot.ink,
-  red: colors.danger,
-  grey: colors.menuText, // pale: the dark greys read as the green dot
 })
 
 const GREY = (label, reason) => ({ tone: 'grey', label, reason })

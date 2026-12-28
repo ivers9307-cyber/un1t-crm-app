@@ -67,7 +67,10 @@ export const TAG_TONES = Object.freeze({
 
 export function tagClasses(tone = 'neutral') {
   const t = Object.hasOwn(TAG_TONES, tone) ? TAG_TONES[tone] : TAG_TONES.neutral
-  return { box: `self-start rounded-[7px] px-2 py-0.5 ${t.box}`, text: `text-[13px] font-medium ${t.text}` }
+  // Neutral is nearly the colour of a grey card, so it has a thin outline. The
+  // padding gives that pixel back, and every tag stays the same size.
+  const edge = t === TAG_TONES.neutral ? 'border border-un1t-border px-[7px] py-px' : 'px-2 py-0.5'
+  return { box: `self-start rounded-[7px] ${edge} ${t.box}`, text: `text-[13px] font-medium ${t.text}` }
 }
 
 /** 'Ada Quill Byrne' -> 'AB'. */
@@ -113,36 +116,6 @@ export function cardClasses({ padding = 'md', className = '' } = {}) {
     .filter(Boolean).join(' ')
 }
 
-// ── DataTable ──────────────────────────────────────────────────────
-// Responsive: columnar table on tablet, stacked label/value cards on
-// phone. dataTableMode() is the decision; the rest are className
-// builders. The shell renders a FlatList either way.
-export function dataTableMode(isTablet) {
-  return isTablet ? 'table' : 'cards'
-}
-export function tableHeaderClasses() {
-  return 'flex-row border-b border-un1t-border bg-un1t-surface px-3 py-2'
-}
-export function tableRowClasses({ pressable = false } = {}) {
-  return ['flex-row items-center border-b border-un1t-border px-3 py-3', pressable ? 'active:bg-un1t-surface' : '']
-    .filter(Boolean).join(' ')
-}
-export function tableHeaderTextClasses() {
-  return 'text-[13px] font-semibold text-un1t-subtle'
-}
-export function tableCellTextClasses() {
-  return 'text-[15px] text-un1t-text'
-}
-export function dataCardClasses() {
-  return 'mb-2 rounded-2xl border border-un1t-border bg-white p-4'
-}
-export function dataCardLabelClasses() {
-  return 'text-[13px] text-un1t-subtle'
-}
-export function dataCardValueClasses() {
-  return 'text-[15px] text-un1t-text'
-}
-
 // ── Tabs ───────────────────────────────────────────────────────────
 // Active = pale green with green words; inactive = plain. The
 // shell wraps the row in a horizontal ScrollView on phone (overflow)
@@ -178,20 +151,6 @@ export function modalPanelClasses({ isTablet = false } = {}) {
   return isTablet
     ? 'w-full max-w-lg rounded-2xl bg-white p-5'
     : 'w-full rounded-t-[22px] bg-white p-5 pb-8'
-}
-
-// ── SplitView (master-detail) ──────────────────────────────────────
-// Tablet shows both panes side-by-side (master fixed-width via
-// MASTER_PANE_WIDTH_PT in the shell, detail flexes). Phone shows one
-// pane: detail when a row is selected, otherwise the master list.
-export function splitShowsBothPanes(isTablet) {
-  return Boolean(isTablet)
-}
-export function splitPhonePane(hasSelection) {
-  return hasSelection ? 'detail' : 'master'
-}
-export function masterPaneClasses() {
-  return 'border-r border-un1t-border'
 }
 
 // ── Text ───────────────────────────────────────────────────────────

@@ -6,7 +6,7 @@ describe('invoiceStatusBadge', () => {
   it('renders the server lifecycle label and tone', () => {
     const lifecycle = contractorInvoiceLifecycle({ status: 'awaiting_accountant_review' }, { status: 'forwarded', xero_bill_status: 'PAID' })
     const b = invoiceStatusBadge({ status: 'awaiting_accountant_review', lifecycle })
-    expect(b).toMatchObject({ label: 'Paid', icon: 'cash-outline', text: 'text-tone-mint-ink' })
+    expect(b).toMatchObject({ label: 'Paid', icon: 'cash-outline', tag: 'mint' })
   })
 
   it('queued state reads honestly', () => {
@@ -16,8 +16,8 @@ describe('invoiceStatusBadge', () => {
 
   it('falls back without a lifecycle (older server) and never over-claims', () => {
     expect(invoiceStatusBadge({ status: 'awaiting_accountant_review' }).label).toBe('Approved')
-    expect(invoiceStatusBadge({ status: 'submitted' })).toMatchObject({ label: 'Awaiting review', icon: 'time-outline', text: 'text-tone-apricot-ink' })
-    expect(invoiceStatusBadge({ status: 'declined' }).text).toBe('text-tone-rose-ink')
+    expect(invoiceStatusBadge({ status: 'submitted' })).toMatchObject({ label: 'Awaiting review', icon: 'time-outline', tag: 'apricot' })
+    expect(invoiceStatusBadge({ status: 'declined' }).tag).toBe('rose')
     expect(invoiceStatusBadge({ status: 'approved', xero_synced_at: 't' }).label).toBe('Sent to Xero')
   })
 })
@@ -37,7 +37,7 @@ describe('reviewComparisonView', () => {
     expect(v.rows.map((r) => r.value)).toEqual(['40 h', '€19.98/h', '€799.20'])
     expect(v.rows[0].sub).toBe('10 shifts')
     expect(v.invoiced).toBe('€800.00')
-    expect(v.verdict).toMatchObject({ summary: 'Matches roster', tone: 'green', text: 'text-tone-mint-ink' })
+    expect(v.verdict).toMatchObject({ summary: 'Matches roster', tone: 'green', tag: 'mint' })
     expect(v.current).toBeNull()
   })
 

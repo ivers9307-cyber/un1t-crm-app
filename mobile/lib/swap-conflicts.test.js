@@ -98,9 +98,9 @@ describe('swapConflictLines', () => {
   it('falls back per kind when a row has no message', () => {
     const strip = ({ message: _m, ...c }) => c
     expect(swapConflictLines({ ...refusal([]), conflicts: [strip(LEAVE), strip(OVERLAP), strip(UNCHECKED), { kind: 'mystery' }] })).toEqual([
-      'A coach in this swap has approved leave on 2026-09-20.',
-      'A coach in this swap is already on another shift 09:00 to 10:30 on 2026-09-20.',
-      "Couldn't check a coach's leave and other shifts on 2026-09-20.",
+      'A coach in this swap has approved leave on 20 Sept 2026.',
+      'A coach in this swap is already on another shift 09:00 to 10:30 on 20 Sept 2026.',
+      "Couldn't check a coach's leave and other shifts on 20 Sept 2026.",
       'This swap has a conflict.',
     ])
   })
