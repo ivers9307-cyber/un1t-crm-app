@@ -31,7 +31,7 @@ const EXPIRY_DAYS = 180
 // ---- Replace these with your real tag IDs ----
 const GA_MEASUREMENT_ID = 'G-XXXXXXXXXX'
 const META_PIXEL_ID = SITE_META_PIXEL_ID // UN1T Web dataset (Meta Pixel)
-const TIKTOK_PIXEL_ID = 'XXXXXXXXXXXXXXXXXXXX'
+const TIKTOK_PIXEL_ID = 'DCP4PEBC77U9NOF4KHK0' // un1tdublin.com pixel (TikTok Ads, TIKTOKPIXEL.1)
 const GOOGLE_ADS_ID = 'AW-XXXXXXXXX'
 
 function readConsent() {
