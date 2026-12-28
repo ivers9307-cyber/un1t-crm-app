@@ -280,7 +280,8 @@ describe('/login — after asking for a link', () => {
   it('says where the link went, moves focus there, and goes back with the email kept', async () => {
     render(<LoginPage />)
     const heading = await ask()
-    expect(document.activeElement).toBe(heading)
+    // Focus moves in an effect, which React may run after the text is already on screen.
+    await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(screen.getByText('If coach@example.test is a staff account, a login link is on its way.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Use a different email' }))
     expect(screen.getByLabelText('Email').value).toBe('coach@example.test')

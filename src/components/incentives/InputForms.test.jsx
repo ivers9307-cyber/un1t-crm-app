@@ -35,7 +35,7 @@ describe('InputForms', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/api/incentive-plans/plan-1/inputs')
     expect(sentBody()).toEqual({ kind: 'cleanliness', period: '2027-01', location_id: null, value: { score: 85 } })
     await waitFor(() => expect(refresh).toHaveBeenCalled())
-    expect(screen.getByRole('status').textContent).toMatch(/saved/i)
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/saved/i))
   })
 
   it('a second entry shows the figure held, who entered it and when, and asks for a reason before it submits', async () => {
@@ -64,7 +64,8 @@ describe('InputForms', () => {
     const why = await screen.findByLabelText(/why/i)
     expect(screen.getByRole('alert').textContent).toMatch(/already/i)
     expect(refresh).not.toHaveBeenCalled()
-    expect(document.activeElement).toBe(why)
+    // Focus moves in an effect, which React may run after the text is already on screen.
+    await waitFor(() => expect(document.activeElement).toBe(why))
 
     fireEvent.change(why, { target: { value: 'Made-up reason' } })
     fireEvent.click(screen.getByRole('button', { name: /save/i }))
