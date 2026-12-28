@@ -1,8 +1,9 @@
 // One pending approval, rendered from the uniform ApprovalItem shape returned
 // by /api/approvals/pending — works for every category. Approve = one tap;
 // Decline defers to the parent (which opens a reason sheet).
-import { View, Pressable, ActivityIndicator } from 'react-native'
+import { View } from 'react-native'
 import { Text } from '../ui/Text'
+import Button from '../ui/Button'
 import { Ionicons } from '@expo/vector-icons'
 import { colors } from '../../lib/colors'
 
@@ -19,38 +20,36 @@ function formatAmount(amount, currency) {
 export default function ApprovalCard({ item, busy, onApprove, onDecline, highlight, children }) {
   const amount = formatAmount(item.amount, item.currency)
   return (
-    <View className={`bg-un1t-surface border rounded-2xl p-3.5 mb-2 ${highlight ? 'border-tone-apricot-ink' : 'border-un1t-border'}`}>
+    <View className={highlight ? 'mx-1 my-2 rounded-2xl border-2 border-tone-apricot-ink px-3 py-4' : 'border-t border-un1t-border px-4 py-4'}>
       <View className="flex-row items-start justify-between">
-        <Text className="text-sm font-semibold text-un1t-text flex-1 mr-2" numberOfLines={1}>{item.title}</Text>
-        {amount ? <Text className="text-sm font-semibold text-un1t-text">{amount}</Text> : null}
+        <Text className="text-lg leading-6 font-semibold text-un1t-text flex-1 mr-2" numberOfLines={2}>{item.title}</Text>
+        {amount ? <Text className="text-lg leading-6 font-semibold text-un1t-text">{amount}</Text> : null}
       </View>
-      {item.subtitle ? <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={2}>{item.subtitle}</Text> : null}
+      {item.subtitle ? <Text className="text-[15px] text-un1t-subtle mt-0.5" numberOfLines={3}>{item.subtitle}</Text> : null}
       {/* LEAVE.1 — server-provided advisory, e.g. "Clashes with 2 rostered shifts". */}
       {item.warning ? (
         <View className="flex-row items-center mt-1">
-          <Ionicons name="warning-outline" size={11} color={colors.tone.apricot.ink} />
-          <Text className="text-[13px] text-tone-apricot-ink ml-1" numberOfLines={1}>{item.warning}</Text>
+          <Ionicons name="warning-outline" size={16} color={colors.tone.apricot.ink} />
+          <Text className="flex-1 text-[15px] text-tone-apricot-ink ml-1.5" numberOfLines={2}>{item.warning}</Text>
         </View>
       ) : null}
       {item.meta ? (
         <View className="flex-row items-center mt-1">
-          <Ionicons name="location-outline" size={11} color={colors.subtle} />
-          <Text className="text-[13px] text-un1t-subtle ml-1" numberOfLines={1}>{item.meta}</Text>
+          <Ionicons name="location-outline" size={16} color={colors.subtle} />
+          <Text className="flex-1 text-[15px] text-un1t-subtle ml-1.5" numberOfLines={1}>{item.meta}</Text>
         </View>
       ) : null}
       {children}
-      <View className="flex-row gap-2 mt-2.5">
-        <Pressable onPress={onApprove} disabled={busy}
-          className="flex-1 flex-row items-center justify-center py-2 rounded-xl bg-un1t-accent active:opacity-80 disabled:opacity-50">
-          {busy
-            ? <ActivityIndicator color={colors.bg} />
-            : <><Ionicons name="checkmark" size={15} color={colors.bg} /><Text className="text-sm font-semibold text-white ml-1">Approve</Text></>}
-        </Pressable>
-        <Pressable onPress={onDecline} disabled={busy}
-          className="flex-1 flex-row items-center justify-center py-2 rounded-xl border border-un1t-border active:opacity-60 disabled:opacity-50">
-          <Ionicons name="close" size={15} color={colors.danger} />
-          <Text className="text-sm font-semibold text-un1t-danger ml-1">Decline</Text>
-        </Pressable>
+      {/* The buttons grow to fill the line and wrap when large text needs it. */}
+      <View className="flex-row flex-wrap gap-2 mt-3">
+        <Button
+          label="Approve"
+          icon={<Ionicons name="checkmark" size={18} color={colors.bg} />}
+          loading={busy}
+          onPress={onApprove}
+          className="grow"
+        />
+        <Button variant="quietDanger" label="Decline" disabled={busy} onPress={onDecline} className="grow" />
       </View>
     </View>
   )

@@ -60,56 +60,56 @@ export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChang
   const noteText = conv.snooze_note ? ` · ${conv.snooze_note}` : ''
 
   return (
-    <View className="bg-un1t-bg border-b border-un1t-border px-4 py-2">
-      <View className="flex-row items-center">
+    <View className="bg-un1t-bg border-b border-un1t-border px-4">
+      <View className="min-h-[44px] flex-row items-center gap-3">
         <Text className="text-[13px] text-un1t-subtle flex-1" testID="handled-by-line">{handledByLine(conv, channel)}</Text>
         {mode !== 'snoozed' && !conv.resolved_at && (
           <Pressable
             onPress={() => { setError(null); setOpen(true) }}
             accessibilityRole="button"
             accessibilityLabel="Snooze"
-            hitSlop={8}
-            className="flex-row items-center"
+            className="min-h-[44px] flex-row items-center"
           >
-            <Ionicons name="time-outline" size={14} color={colors.accent} />
-            <Text className="text-[13px] text-un1t-accent-hover font-semibold ml-1">Snooze</Text>
+            <Ionicons name="time-outline" size={16} color={colors.accent} />
+            <Text className="text-[15px] text-un1t-accent-hover font-semibold ml-1">Snooze</Text>
           </Pressable>
         )}
       </View>
 
       {mode === 'snoozed' && (
-        <View className="flex-row items-center mt-1">
-          <Ionicons name="time-outline" size={13} color={colors.subtle} />
-          <Text className="text-[13px] text-un1t-subtle flex-1 ml-1.5">
+        <View className="min-h-[44px] flex-row items-center">
+          <Ionicons name="time-outline" size={16} color={colors.subtle} />
+          <Text className="text-[13px] text-un1t-subtle flex-1 ml-1.5 mr-3">
             {`Snoozed until ${snoozeUntilLabel(conv.snoozed_until, zone)}${noteText}`}
           </Text>
-          <Pressable onPress={() => send(null)} disabled={busy} accessibilityRole="button" accessibilityLabel="Unsnooze" hitSlop={8}>
-            {busy ? <ActivityIndicator size="small" /> : <Text className="text-[13px] text-un1t-accent-hover font-semibold">Unsnooze</Text>}
+          <Pressable onPress={() => send(null)} disabled={busy} accessibilityRole="button" accessibilityLabel="Unsnooze" className="min-h-[44px] justify-center">
+            {busy ? <ActivityIndicator size="small" /> : <Text className="text-[15px] text-un1t-accent-hover font-semibold">Unsnooze</Text>}
           </Pressable>
         </View>
       )}
 
       {mode === 'ended' && (
-        <View className="flex-row items-center mt-1">
-          <Ionicons name="alarm-outline" size={13} color={colors.tone.apricot.ink} />
-          <Text className="text-[13px] text-tone-apricot-ink flex-1 ml-1.5">{`Snooze ended${noteText}`}</Text>
-          <Pressable onPress={() => send(null)} disabled={busy} accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={8}>
-            {busy ? <ActivityIndicator size="small" /> : <Text className="text-[13px] text-un1t-accent-hover font-semibold">Dismiss</Text>}
+        <View className="min-h-[44px] flex-row items-center">
+          <Ionicons name="alarm-outline" size={16} color={colors.tone.apricot.ink} />
+          <Text className="text-[13px] text-tone-apricot-ink flex-1 ml-1.5 mr-3">{`Snooze ended${noteText}`}</Text>
+          <Pressable onPress={() => send(null)} disabled={busy} accessibilityRole="button" accessibilityLabel="Dismiss" className="min-h-[44px] justify-center">
+            {busy ? <ActivityIndicator size="small" /> : <Text className="text-[15px] text-un1t-accent-hover font-semibold">Dismiss</Text>}
           </Pressable>
         </View>
       )}
 
-      {!open && error && <Text className="text-[13px] text-un1t-danger mt-1">{error}</Text>}
+      {!open && error && <Text className="text-[13px] text-un1t-danger pb-2">{error}</Text>}
 
       <Modal open={open} onClose={() => setOpen(false)} title="Snooze this conversation">
-        <Text className="text-[13px] text-un1t-subtle mb-1">Note (optional)</Text>
+        <Text className="mb-1 text-[15px] font-medium text-un1t-text">Note (optional)</Text>
         <TextInput
           value={note}
           onChangeText={setNote}
           maxLength={SNOOZE_NOTE_MAX}
+          accessibilityLabel="Note (optional)"
           placeholder="e.g. waiting on the quote"
           placeholderTextColor={colors.subtle}
-          className="bg-un1t-surface border border-un1t-border rounded-lg px-3 py-2 text-sm text-un1t-text mb-3"
+          className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text mb-3"
         />
         {presets.map(p => (
           <Button

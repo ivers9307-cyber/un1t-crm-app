@@ -1,8 +1,7 @@
 // Messages tab — unified WhatsApp + Instagram inbox (MOBILE-MSG.M2/M3).
 //
 // Merges both chat channels into one list (client-side, like the web
-// unified inbox) with unread-count badges and a channel glyph on each
-// avatar. The five queue chips (Needs reply / Mia needs help / Waiting /
+// unified inbox) with unread counts; an Instagram row carries a tag. The five queue chips (Needs reply / Mia needs help / Waiting /
 // Approvals / All) are the web's, from the same shared rules
 // (shared/inbox-queues) and the same words (shared/inbox-row-text): Needs
 // reply is longest-waiting first, each row carries its wait chip, WhatsApp
@@ -32,6 +31,9 @@ import {
   ActivityIndicator,
 } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Avatar from '../../../components/ui/Avatar'
+import Notice from '../../../components/ui/Notice'
+import Tag from '../../../components/ui/Tag'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
@@ -41,29 +43,15 @@ import { listPendingApprovalConversationIds } from '../../../lib/inbox-approvals
 import { needsMiaHelp, hasPendingApproval, queueCounts, QUEUES, DEFAULT_FOLLOWUP_CFG } from '../../../lib/inbox'
 import { rowsForQueue, rowDecor, defaultQueue } from '../../../lib/inbox-list'
 import { zoneOfLocationRow } from '../../../lib/studio-zone'
+import { tabItemClasses, tabTextClasses } from '../../../lib/ui-styles'
 import { colors } from '../../../lib/colors'
 
-// Wait / window chip colours, by the tone the shared row text names.
-const TONE_CLASSES = {
-  amber: { bg: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
-  slate: { bg: 'bg-tone-neutral', text: 'text-un1t-subtle' },
-  gray: { bg: 'bg-tone-neutral', text: 'text-un1t-subtle' },
-  emerald: { bg: 'bg-tone-mint', text: 'text-tone-mint-ink' },
-}
+// Wait / window tags, by the tone the shared row text names.
+const TAG_TONE = { amber: 'apricot', slate: 'neutral', gray: 'neutral', emerald: 'mint' }
 
 function TextChip({ info }) {
   if (!info) return null
-  const tone = TONE_CLASSES[info.tone] || TONE_CLASSES.gray
-  return (
-    <View className={`px-1.5 py-0.5 rounded-full ${tone.bg}`}>
-      <Text className={`text-[13px] font-medium ${tone.text}`}>{info.text}</Text>
-    </View>
-  )
-}
-
-const CHANNEL_GLYPHS = {
-  whatsapp: { icon: 'logo-whatsapp', color: '#25D366' },
-  instagram: { icon: 'logo-instagram', color: '#E1306C' },
+  return <Tag tone={TAG_TONE[info.tone] || 'neutral'}>{info.text}</Tag>
 }
 
 function ConversationRow({ conv, onPress, nowMs, cfg, zone }) {
@@ -86,21 +74,15 @@ function ConversationRow({ conv, onPress, nowMs, cfg, zone }) {
   // Wait chip, WhatsApp window chip (none for IG) and the state line that
   // replaces the preview when the thread's state matters more.
   const { wait, window: windowInfo, stateLine } = rowDecor(conv, nowMs, cfg, zone)
-  const hasTags = needsMiaHelp(conv) || hasPendingApproval(conv) || !!wait || !!windowInfo
-  const glyph = CHANNEL_GLYPHS[conv.channel] || CHANNEL_GLYPHS.whatsapp
+  const hasTags = ig || needsMiaHelp(conv) || hasPendingApproval(conv) || !!wait || !!windowInfo
+  const unread = conv.unread_count > 0
   return (
     <Pressable
       onPress={onPress}
-      className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-2 flex-row items-center active:opacity-70"
+      accessibilityRole="button"
+      className="flex-row items-start gap-3 border-t border-un1t-border px-4 py-3 active:bg-un1t-surface"
     >
-      <View className="w-11 h-11 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-        <Text className="text-base font-semibold text-un1t-text">
-          {(name?.[0] || '?').toUpperCase()}
-        </Text>
-        <View className="absolute -bottom-0.5 -right-0.5 w-[18px] h-[18px] rounded-full bg-un1t-bg items-center justify-center">
-          <Ionicons name={glyph.icon} size={12} color={glyph.color} />
-        </View>
-      </View>
+      <Avatar name={name} />
       <View className="flex-1">
         <View className="flex-row items-center">
           <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={1}>
@@ -110,38 +92,30 @@ function ConversationRow({ conv, onPress, nowMs, cfg, zone }) {
         </View>
         <View className="flex-row items-center mt-0.5">
           {isInbound ? null : (
-            <Ionicons name="checkmark" size={12} color={colors.subtle} style={{ marginRight: 4 }} />
+            <Ionicons name="checkmark" accessibilityLabel="Sent" size={14} color={colors.subtle} style={{ marginRight: 4 }} />
           )}
           <Text
-            className={`text-sm flex-1 ${stateLine ? 'text-un1t-text' : 'text-un1t-subtle'}`}
+            className={`text-[15px] flex-1 ${stateLine || unread ? 'text-un1t-text' : 'text-un1t-subtle'}`}
             numberOfLines={1}
           >
             {stateLine || conv.last_message_preview || '—'}
           </Text>
+          {unread && (
+            <View className="ml-2 min-w-[22px] min-h-[22px] px-1.5 rounded-full bg-un1t-accent items-center justify-center">
+              <Text className="text-[13px] text-white font-semibold" accessibilityLabel={`${conv.unread_count} unread`}>{conv.unread_count}</Text>
+            </View>
+          )}
         </View>
         {hasTags ? (
           <View className="flex-row flex-wrap items-center gap-1.5 mt-1.5">
-            {needsMiaHelp(conv) && (
-              <View className="px-1.5 py-0.5 rounded bg-tone-apricot flex-row items-center">
-                <Ionicons name="hand-left-outline" size={10} color={colors.tone.apricot.ink} style={{ marginRight: 3 }} />
-                <Text className="text-[13px] text-tone-apricot-ink font-semibold">Needs human</Text>
-              </View>
-            )}
-            {hasPendingApproval(conv) && (
-              <View className="px-1.5 py-0.5 rounded bg-tone-plum">
-                <Text className="text-[13px] text-tone-plum-ink font-semibold">Approval</Text>
-              </View>
-            )}
+            {needsMiaHelp(conv) && <Tag tone="rose">Needs human</Tag>}
+            {hasPendingApproval(conv) && <Tag tone="plum">Approval</Tag>}
             <TextChip info={wait} />
             <TextChip info={windowInfo} />
+            {ig && <Tag tone="plum">Instagram</Tag>}
           </View>
         ) : null}
       </View>
-      {conv.unread_count > 0 && (
-        <View className="ml-2 min-w-[20px] min-h-[20px] px-1.5 rounded-full bg-un1t-accent items-center justify-center">
-          <Text className="text-[13px] text-white font-semibold">{conv.unread_count}</Text>
-        </View>
-      )}
     </Pressable>
   )
 }
@@ -152,13 +126,6 @@ function isToday(iso) {
   return d.getFullYear() === now.getFullYear()
     && d.getMonth() === now.getMonth()
     && d.getDate() === now.getDate()
-}
-
-const CHIP_BADGE_COLORS = {
-  needs_reply: 'bg-un1t-accent',
-  mia_help: 'bg-tone-apricot-ink',
-  waiting: 'bg-un1t-disabled-text',
-  pending_approval: 'bg-tone-plum-ink',
 }
 
 function routeForConversation(c) {
@@ -238,7 +205,7 @@ export default function WhatsApp() {
   if (loading) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }
@@ -246,27 +213,21 @@ export default function WhatsApp() {
   return (
     <ScrollView
       className="flex-1 bg-un1t-bg"
-      contentContainerClassName="p-4 pb-24"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+      contentContainerClassName="pb-24"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
     >
-      {error && (
-        <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-          <Text className="text-un1t-danger text-sm">{error}</Text>
-        </View>
-      )}
+      {error && <Notice tone="rose" className="mx-4 mb-3">{error}</Notice>}
       {igError && (
-        <View className="bg-tone-apricot border border-tone-apricot rounded-xl p-3 mb-3">
-          <Text className="text-tone-apricot-ink text-sm">Instagram unavailable — showing WhatsApp only. {igError}</Text>
-        </View>
+        <Notice tone="apricot" className="mx-4 mb-3">{`Instagram is unavailable. Showing WhatsApp only. ${igError}`}</Notice>
       )}
 
       {/* Queue chips — same triage queues as the web unified inbox.
-          Horizontal scroll: four chips + counts overflow narrow phones. */}
+          Horizontal scroll: the chips and their counts overflow narrow phones. */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        className="mb-3 -mx-4"
-        contentContainerClassName="flex-row px-4"
+        className="mb-3"
+        contentContainerClassName="flex-row px-2"
       >
         {QUEUES.map(q => {
           const count = counts[q.key]
@@ -275,38 +236,31 @@ export default function WhatsApp() {
             <Pressable
               key={q.key}
               onPress={() => setQueue(q.key)}
-              className={`flex-row items-center px-3 py-1.5 rounded-full mr-2 border ${
-                active ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-surface border-un1t-border'
-              }`}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              className={tabItemClasses({ active })}
             >
-              <Text className={`text-[13px] font-semibold ${active ? 'text-white' : 'text-un1t-text'}`}>
-                {q.label}
+              <Text className={tabTextClasses({ active })}>
+                {q.key !== 'all' && count > 0 ? `${q.label} ${count}` : q.label}
               </Text>
-              {q.key !== 'all' && count > 0 && (
-                <View className={`ml-1.5 min-w-[20px] px-1 min-h-[20px] rounded-full items-center justify-center ${
-                  active ? 'bg-un1t-menu' : (CHIP_BADGE_COLORS[q.key] || 'bg-un1t-accent')
-                }`}>
-                  <Text className="text-[13px] text-white font-bold">{count}</Text>
-                </View>
-              )}
             </Pressable>
           )
         })}
       </ScrollView>
 
       {visible.length === 0 ? (
-        <View className="py-16 items-center">
+        <View className="px-4 py-16 items-center">
           <Ionicons
             name={queue === 'all' ? 'chatbubbles-outline' : 'checkmark-done-circle-outline'}
             size={32}
             color={colors.subtle}
           />
-          <Text className="text-sm text-un1t-subtle mt-2">
+          <Text className="text-[15px] text-center text-un1t-subtle mt-2">
             {queue === 'all' ? 'No conversations yet.'
               : queue === 'mia_help' ? 'Nothing Mia needs help with.'
               : queue === 'waiting' ? 'Nothing waiting on a customer.'
               : queue === 'pending_approval' ? 'No requests waiting for approval.'
-              : 'Queue clear — nothing needs a reply.'}
+              : 'Nothing needs a reply.'}
           </Text>
         </View>
       ) : (

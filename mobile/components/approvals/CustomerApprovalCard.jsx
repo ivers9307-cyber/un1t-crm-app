@@ -5,23 +5,20 @@
 // Distinct from ThreadApprovalCard (the in-conversation render) — this one
 // works from the /api/approvals/pending item shape and adds the urgency chip
 // and an Open chat jump.
-import { View, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable } from 'react-native'
 import { Text } from '../ui/Text'
+import Button from '../ui/Button'
+import Tag from '../ui/Tag'
 import { Ionicons } from '@expo/vector-icons'
 import { router } from 'expo-router'
 import { APPROVAL_KIND_LABELS } from 'shared/approval-cards'
 import { urgencyChip } from '../../lib/approvals'
 import { colors } from '../../lib/colors'
 
-const CHIP_TONES = {
-  danger: { box: 'bg-tone-rose', text: 'text-tone-rose-ink' },
-  warn: { box: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
-  muted: { box: 'bg-un1t-bg', text: 'text-un1t-subtle' },
-}
+const CHIP_TONES = { danger: 'rose', warn: 'apricot', muted: 'neutral' }
 
 export default function CustomerApprovalCard({ item, busy, onApprove, onDecline, onClear, highlight }) {
   const chip = urgencyChip(item)
-  const tone = CHIP_TONES[chip.tone] || CHIP_TONES.muted
   const kindLabel = APPROVAL_KIND_LABELS[item.kind] || 'Customer request'
   // AGENT-RETRY.2 — a failed execution renders in fix-&-retry mode: the
   // operator fixes the problem in Glofox first, then the button re-runs the
@@ -36,74 +33,58 @@ export default function CustomerApprovalCard({ item, busy, onApprove, onDecline,
       : null
 
   return (
-    <View className={`bg-un1t-surface border rounded-2xl p-3.5 mb-2 ${highlight ? 'border-tone-apricot-ink' : 'border-un1t-border'}`}>
-      <View className="flex-row items-center justify-between">
-        <Text className="text-sm font-semibold text-un1t-text flex-1 mr-2" numberOfLines={1}>
-          {item.contactName || 'Customer'}
-        </Text>
-        {chip.label ? (
-          <View className={`${tone.box} rounded-full px-2 py-0.5`}>
-            <Text className={`text-[13px] font-semibold ${tone.text}`}>{chip.label}</Text>
-          </View>
-        ) : null}
+    <View className={highlight ? 'mx-1 my-2 rounded-2xl border-2 border-tone-apricot-ink px-3 py-4' : 'border-t border-un1t-border px-4 py-4'}>
+      <View className="flex-row flex-wrap items-center gap-1.5 mb-2">
+        <Tag tone={item.kind === 'cancellation' ? 'rose' : 'plum'}>{kindLabel}</Tag>
+        {isFailed ? <Tag tone="rose">Failed</Tag> : null}
+        {chip.label ? <Tag tone={CHIP_TONES[chip.tone] || 'neutral'} className="ml-auto">{chip.label}</Tag> : null}
       </View>
-      {summary ? <Text className="text-[13px] text-un1t-subtle mt-1" numberOfLines={3}>{summary}</Text> : null}
+      <Text className="text-lg font-semibold text-un1t-text" numberOfLines={2}>{item.contactName || 'Customer'}</Text>
+      {summary ? <Text className="text-[15px] text-un1t-text mt-0.5" numberOfLines={3}>{summary}</Text> : null}
       {isFailed && item.failedWhy ? (
-        <Text className="text-[13px] text-tone-rose-ink mt-1" numberOfLines={4}>{item.failedWhy}</Text>
+        <Text className="text-[15px] text-tone-rose-ink mt-0.5" numberOfLines={4}>{item.failedWhy}</Text>
       ) : null}
       {/* AGENT-FUNNEL-CREDITS.1 — why it was flagged + what the account can
           book with, so the decision needs no Glofox lookup. */}
       {!isFailed && item.why ? (
-        <Text className="text-[13px] text-un1t-subtle mt-1" numberOfLines={4}>{item.why}</Text>
+        <Text className="text-[15px] text-un1t-subtle mt-0.5" numberOfLines={4}>{item.why}</Text>
       ) : null}
       {item.accountLine ? (
-        <Text className="text-[13px] font-medium text-un1t-text mt-1" numberOfLines={2}>{item.accountLine}</Text>
+        <Text className="text-[15px] font-semibold text-un1t-text mt-0.5" numberOfLines={2}>{item.accountLine}</Text>
       ) : null}
       {item.customerNote ? (
-        <Text className="text-[13px] italic text-un1t-subtle mt-1" numberOfLines={2}>“{item.customerNote}”</Text>
+        <Text className="text-[15px] text-un1t-subtle mt-0.5" numberOfLines={2}>“{item.customerNote}”</Text>
       ) : null}
-      <View className="flex-row items-center mt-1.5 gap-2">
-        <View className="bg-un1t-selected rounded-full px-2 py-0.5">
-          <Text className="text-[13px] font-semibold text-un1t-accent-hover">{kindLabel}</Text>
-        </View>
-        {isFailed ? (
-          <View className="bg-tone-rose rounded-full px-2 py-0.5">
-            <Text className="text-[13px] font-semibold text-tone-rose-ink">Failed</Text>
-          </View>
-        ) : null}
-        {threadHref ? (
-          <Pressable onPress={() => router.push(threadHref)} className="flex-row items-center active:opacity-60">
-            <Ionicons name="chatbubble-outline" size={11} color={colors.subtle} />
-            <Text className="text-[13px] text-un1t-subtle ml-1">Open chat</Text>
-          </Pressable>
-        ) : null}
-      </View>
-      <View className="flex-row gap-2 mt-2.5">
-        <Pressable onPress={onApprove} disabled={busy}
-          className="flex-1 flex-row items-center justify-center py-2 rounded-xl bg-un1t-accent active:opacity-80 disabled:opacity-50">
-          {busy
-            ? <ActivityIndicator color={colors.bg} />
-            : <><Ionicons name={isFailed ? 'refresh' : 'checkmark'} size={15} color={colors.bg} /><Text className="text-sm font-semibold text-white ml-1">{isFailed ? 'Fixed it, retry' : 'Approve'}</Text></>}
-        </Pressable>
+      {/* The buttons grow to fill the line and wrap when large text needs it. */}
+      <View className="flex-row flex-wrap gap-2 mt-3">
+        <Button
+          label={isFailed ? 'Fixed it, retry' : 'Approve'}
+          icon={<Ionicons name={isFailed ? 'refresh' : 'checkmark'} size={18} color={colors.bg} />}
+          loading={busy}
+          onPress={onApprove}
+          className="grow"
+        />
         {!isFailed ? (
-          <Pressable onPress={onDecline} disabled={busy}
-            className="flex-1 flex-row items-center justify-center py-2 rounded-xl border border-un1t-border active:opacity-60 disabled:opacity-50">
-            <Ionicons name="close" size={15} color={colors.danger} />
-            <Text className="text-sm font-semibold text-un1t-danger ml-1">Decline</Text>
-          </Pressable>
+          <Button variant="quietDanger" label="Decline" disabled={busy} onPress={onDecline} className="grow" />
         ) : null}
         {/* APPROVALSQ.2 — quiet clear: closes the request, tells the customer
             nothing. Quiet styling on purpose (not red, not green); the
             parent's sheet confirms. */}
         {onClear ? (
-          <Pressable onPress={onClear} disabled={busy}
-            accessibilityRole="button" accessibilityLabel="Clear"
-            className="flex-1 flex-row items-center justify-center py-2 rounded-xl bg-un1t-bg border border-un1t-border active:opacity-60 disabled:opacity-50">
-            <Ionicons name="remove-circle-outline" size={15} color={colors.subtle} />
-            <Text className="text-sm font-semibold text-un1t-subtle ml-1">Clear</Text>
-          </Pressable>
+          <Button variant="secondary" label="Clear" disabled={busy} onPress={onClear} className="grow" />
         ) : null}
       </View>
+      {threadHref ? (
+        <Pressable
+          onPress={() => router.push(threadHref)}
+          accessibilityRole="button"
+          accessibilityLabel="Open chat"
+          className="mt-1 min-h-[44px] flex-row items-center self-start active:opacity-60"
+        >
+          <Ionicons name="chatbubble-outline" size={18} color={colors.accent} />
+          <Text className="text-[15px] font-semibold text-un1t-accent ml-2">Open chat</Text>
+        </Pressable>
+      ) : null}
     </View>
   )
 }

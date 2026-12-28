@@ -16,18 +16,18 @@ import { Text } from './ui/Text'
 import { api } from '../lib/api'
 import { mediaRenderKind } from 'shared/whatsapp-media'
 import { voiceNoteCaption, voiceReplyLabel } from 'shared/voice-note'
-import { colors } from '../lib/colors'
+import { bubbleLook } from '../lib/ui-styles'
 
 const MEDIA_ENDPOINT = {
   whatsapp: '/api/whatsapp/media',
   instagram: '/api/instagram/media',
 }
 
-// Our own messages sit on the green bubble, where only white words read.
-const quietText = (msg) => (msg?.direction === 'outbound' ? 'text-white' : 'text-un1t-muted')
+// The colours that read on the bubble this message sits in.
+const lookOf = (msg) => bubbleLook({ direction: msg?.direction, byMia: msg?.source === 'agent' })
 
 export default function WAMediaThumb({ msg, channel = 'whatsapp' }) {
-  const quiet = quietText(msg)
+  const { quiet } = lookOf(msg)
   // VOICENOTE.1 — the transcript (or a one-line note) under a voice note, the
   // same text the web inbox shows (shared/voice-note voiceNoteCaption).
   const caption = voiceNoteCaption(msg)
@@ -47,7 +47,7 @@ export default function WAMediaThumb({ msg, channel = 'whatsapp' }) {
       <MediaBody msg={msg} channel={channel} />
       <View className="mt-1" style={{ maxWidth: 240 }}>
         {caption.note ? <Text className={`text-[13px] ${quiet}`}>{caption.note}</Text> : null}
-        {caption.transcript ? <Text className={`text-sm ${quiet}`}>{caption.transcript}</Text> : null}
+        {caption.transcript ? <Text className={`text-[15px] ${quiet}`}>{caption.transcript}</Text> : null}
         {caption.language ? <Text className={`text-[13px] ${quiet} mt-0.5`}>Transcribed from {caption.language}</Text> : null}
       </View>
     </View>
@@ -62,6 +62,7 @@ function MediaBody({ msg, channel }) {
   // fetched it, then 'image'/'video'. Preferring the response avoids rendering
   // a download link for a picture we've just stored.
   const [servedKind, setServedKind] = useState(null)
+  const look = lookOf(msg)
   const kind = servedKind || mediaRenderKind(msg.message_type, msg.media_mime_type)
 
   useEffect(() => {
@@ -89,12 +90,12 @@ function MediaBody({ msg, channel }) {
   if (status === 'loading') {
     return (
       <View className="py-6 items-center justify-center">
-        <ActivityIndicator color={msg?.direction === 'outbound' ? colors.bg : colors.subtle} />
+        <ActivityIndicator color={look.icon} />
       </View>
     )
   }
   if (status === 'error' || !url) {
-    return <Text className={`text-[13px] italic ${quietText(msg)}`}>[{kind} unavailable]</Text>
+    return <Text className={`text-[13px] ${look.quiet}`}>[{kind} unavailable]</Text>
   }
 
   if (kind === 'image') {
@@ -109,8 +110,8 @@ function MediaBody({ msg, channel }) {
   }
   // video / audio / file — open in the OS handler
   return (
-    <Pressable onPress={() => Linking.openURL(url)} hitSlop={6}>
-      <Text className={`text-base underline ${msg?.direction === 'outbound' ? 'text-white' : 'text-un1t-accent'}`}>
+    <Pressable onPress={() => Linking.openURL(url)} accessibilityRole="button" className="min-h-[44px] justify-center">
+      <Text className={`text-base font-medium underline ${look.link}`}>
         {kind === 'video' ? 'Play video' : kind === 'audio' ? 'Play voice note' : 'Open document'}
       </Text>
     </Pressable>

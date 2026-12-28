@@ -6,6 +6,7 @@
 // these for their NativeWind className strings. Mirrors the web
 // src/components/ui/styles.js pattern. Tokens are the intent-based
 // un1t-* names (MOB-UI.1).
+import { colors } from './colors.js'
 
 export const BUTTON_VARIANTS = Object.freeze({
   primary: 'bg-un1t-accent active:bg-un1t-accent-hover',
@@ -76,6 +77,33 @@ export function initialsOf(name) {
   const first = [...words[0]][0]
   const last = words.length > 1 ? [...words[words.length - 1]][0] : ''
   return (first + last).toUpperCase()
+}
+
+// ── Chat bubbles ───────────────────────────────────────────────────
+// Grey: the customer. Mint: Mia. Green with white words: a person on the team.
+// `icon` and the ticks are colour values, for Ionicons.
+const BUBBLES = Object.freeze({
+  customer: Object.freeze({
+    box: 'bg-un1t-control', text: 'text-un1t-text', quiet: 'text-un1t-subtle', link: 'text-un1t-accent-hover',
+    icon: colors.subtle, tick: colors.subtle, tickRead: colors.accent, tickFailed: colors.danger,
+  }),
+  mia: Object.freeze({
+    box: 'bg-tone-mint', text: 'text-un1t-text', quiet: 'text-tone-mint-ink', link: 'text-tone-mint-ink',
+    icon: colors.tone.mint.ink, tick: colors.subtle, tickRead: colors.accent, tickFailed: colors.danger,
+  }),
+  staff: Object.freeze({
+    box: 'bg-un1t-accent', text: 'text-white', quiet: 'text-white', link: 'text-white',
+    icon: colors.semantic.white, tick: colors.menuText, tickRead: colors.semantic.white, tickFailed: colors.semantic.white,
+  }),
+})
+
+/**
+ * How a chat bubble looks.
+ * @param {{ direction?: string, byMia?: boolean }} msg
+ */
+export function bubbleLook({ direction, byMia = false } = {}) {
+  if (direction !== 'outbound') return BUBBLES.customer
+  return byMia ? BUBBLES.mia : BUBBLES.staff
 }
 
 export const CARD_PADDING = Object.freeze({ none: '', sm: 'p-3', md: 'p-4', lg: 'p-5' })

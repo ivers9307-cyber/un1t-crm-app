@@ -5,9 +5,10 @@ import {
   modalOverlayClasses, modalContainerClasses, modalPanelClasses,
   dataTableMode, tableHeaderClasses, tableRowClasses, tableHeaderTextClasses, tableCellTextClasses, dataCardClasses, dataCardLabelClasses, dataCardValueClasses,
   tabItemClasses, tabTextClasses,
-  tagClasses, TAG_TONES, initialsOf,
+  tagClasses, TAG_TONES, initialsOf, bubbleLook,
   splitShowsBothPanes, splitPhonePane, masterPaneClasses,
 } from './ui-styles.js'
+import { colors } from './colors.js'
 
 describe('buttonClasses', () => {
   it('defaults to primary + md', () => {
@@ -175,5 +176,43 @@ describe('modal classes', () => {
   it('uses un1t tokens and never emits undefined', () => {
     expect(modalPanelClasses({ isTablet: false })).not.toContain('undefined')
     expect(modalPanelClasses()).toContain('bg-white')
+  })
+})
+
+// APPLOOK.3: whose words a chat bubble holds is said by its colour.
+describe('bubbleLook', () => {
+  const lum = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contrast = (a, b) => {
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+  }
+  const customer = bubbleLook({ direction: 'inbound', byMia: false })
+  const mia = bubbleLook({ direction: 'outbound', byMia: true })
+  const staff = bubbleLook({ direction: 'outbound', byMia: false })
+
+  it('is grey for the customer, mint for Mia, green with white words for staff', () => {
+    expect(customer.box).toBe('bg-un1t-control')
+    expect(mia.box).toBe('bg-tone-mint')
+    expect(staff.box).toBe('bg-un1t-accent')
+    expect(staff.text).toBe('text-white')
+  })
+  it('an inbound message is the customer’s, whatever else is said about it', () => {
+    expect(bubbleLook({ direction: 'inbound', byMia: true })).toBe(customer)
+  })
+  it('every word and mark reads on its bubble', () => {
+    const { tone, semantic } = colors
+    const hex = {
+      'bg-un1t-control': colors.control, 'bg-tone-mint': tone.mint.bg, 'bg-un1t-accent': colors.accent,
+      'text-white': semantic.white, 'text-un1t-text': colors.text, 'text-un1t-subtle': colors.subtle,
+      'text-tone-mint-ink': tone.mint.ink, 'text-un1t-accent-hover': colors.accentHover,
+    }
+    for (const look of [customer, mia, staff]) {
+      for (const cls of [look.text, look.quiet, look.link]) expect(contrast(hex[cls], hex[look.box])).toBeGreaterThanOrEqual(4.5)
+      for (const c of [look.icon, look.tick, look.tickRead, look.tickFailed]) expect(contrast(c, hex[look.box])).toBeGreaterThanOrEqual(3)
+    }
   })
 })
