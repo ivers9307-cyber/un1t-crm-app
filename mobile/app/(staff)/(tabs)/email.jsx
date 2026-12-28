@@ -6,15 +6,14 @@
 // mirror is deleted; Mail won the mig-575 A/B). The unified Messages tab
 // stays WhatsApp + Instagram.
 //
-// THE REDESIGN (approved mockup §01/§02/§06): flat edge-to-edge rows with a
-// 3px ink rail for unread (MailRow — shared with the search screen, bare),
-// a sticky header the screen owns (big "Mail" + location, the search front
-// door, underline view segs with a live Needs-reply count), account filter
-// chips when there is more than one mailbox, swipe right = archive with a
-// five-second UNDO snackbar, swipe left = read toggle, keyset paging on the
-// list route's cursor, and a brand-black compose FAB. The native tab header
-// is hidden for this screen only — its IdentitySwitcher moves into the
-// custom header so dual-identity users lose nothing.
+// THE REDESIGN (approved mockup §01/§02/§06, in the green look since
+// APPLOOK.4): flat edge-to-edge rows (MailRow — shared with the search screen,
+// bare), a block that stays above the list (location, the search front door,
+// the view tabs with a live Needs-reply count), account filter chips when
+// there is more than one mailbox, swipe right = archive with a five-second
+// Undo snackbar, swipe left = read toggle, keyset paging on the list route's
+// cursor, and a green compose button. The title and the staff/member switcher
+// are the shared tab header's (StaffTabHeader).
 //
 // GATED ON `email_inbox`, the TOP-LEVEL key (cross-platform — see
 // CROSS_PLATFORM_KEYS in shared/permissions.js). That is the same key every
@@ -45,14 +44,13 @@
 // whole multi-location layer via mobile/lib/mail-digest.js) lives in a lib
 // under test — this file wires verdicts to gestures and pixels.
 
-import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   View, FlatList, SectionList, ScrollView, Pressable, RefreshControl,
   ActivityIndicator,
 } from 'react-native'
 import { Text } from '../../../components/ui/Text'
-import { useRouter, useNavigation, useFocusEffect } from 'expo-router'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 // The maintained Swipeable (gesture-handler 2.32 + reanimated 4.5, both
 // already in the app — OTA rule: no new native modules).
@@ -63,7 +61,7 @@ import {
   listMail, fetchMailDigest, archiveConversation, setConversationSeen,
 } from '../../../lib/email-api'
 import MailRow from '../../../components/MailRow'
-import IdentitySwitcher from '../../../components/IdentitySwitcher'
+import Notice from '../../../components/ui/Notice'
 import {
   TICKET_VIEW_TABS, DEFAULT_TICKET_VIEW, NO_MAILBOX_EMPTY,
   MAIL_ERROR_STATE, ARCHIVED_FOOTNOTE, ARCHIVE_UNDO_MS,
@@ -81,13 +79,14 @@ import {
   removeConversation, insertConversation, patchConversation,
   digestCountsNotice, allModeListState, buildScopeParams,
 } from '../../../lib/mail-digest'
+import { tabItemClasses, tabTextClasses } from '../../../lib/ui-styles'
 import { colors } from '../../../lib/colors'
 
 // ── One swiped row ───────────────────────────────────────────────────
 //
 // The gesture wraps MailRow HERE, not inside it — the search screen renders
 // the same row bare (cross-agent contract). Swiping RIGHT reveals the left
-// underlay (archive, in brand ink, the panel following the finger like the
+// underlay (archive, in green, the panel following the finger like the
 // mockup); swiping LEFT reveals the read toggle. onSwipeableOpen fires once
 // the row settles open: the handler closes it and acts, so the row never
 // sits half-open while the write runs — the action is optimistic anyway.
@@ -104,20 +103,20 @@ function SwipeableMailRow({ row, registerRef, onOpen, onArchive, onToggleRead })
       overshootRight={false}
       renderLeftActions={() => (
         <View className="flex-1 bg-un1t-accent flex-row items-center pl-5">
-          <Ionicons name="archive-outline" size={15} color={colors.bg} />
-          <Text className="text-white text-[13px] font-extrabold ml-2">
-            {aMeta.underlay}
+          <Ionicons name="archive-outline" size={22} color={colors.bg} />
+          <Text className="text-white text-[15px] font-semibold ml-2">
+            {aMeta.next ? 'Archive' : 'Move to inbox'}
           </Text>
         </View>
       )}
       renderRightActions={() => (
         <View className="flex-1 bg-un1t-accent flex-row items-center justify-end pr-5">
-          <Text className="text-white text-[13px] font-extrabold mr-2">
-            {rMeta.label}
+          <Text className="text-white text-[15px] font-semibold mr-2">
+            {rMeta.seen ? 'Mark as read' : 'Mark as unread'}
           </Text>
           <Ionicons
             name={rMeta.seen ? 'mail-open-outline' : 'mail-unread-outline'}
-            size={15}
+            size={22}
             color={colors.bg}
           />
         </View>
@@ -133,48 +132,17 @@ function SwipeableMailRow({ row, registerRef, onOpen, onArchive, onToggleRead })
 // Which one renders — and crucially in which ORDER — is mailListState's
 // verdict, under test. A failure never wears an empty state's clothes.
 function MailEmptyState({ state, viewId }) {
-  if (state === 'error') {
-    return (
-      <View className="flex-1 items-center justify-center px-9 py-14">
-        <View className="w-12 h-12 rounded-2xl bg-tone-rose items-center justify-center">
-          <Ionicons name="alert-circle-outline" size={22} color={colors.danger} />
-        </View>
-        <Text className="text-[15px] font-extrabold text-un1t-text mt-3 text-center">
-          {MAIL_ERROR_STATE.title}
-        </Text>
-        <Text className="text-[13px] text-un1t-subtle mt-1.5 text-center">
-          {MAIL_ERROR_STATE.body}
-        </Text>
-      </View>
-    )
-  }
-  if (state === 'no_mailboxes') {
-    return (
-      <View className="flex-1 items-center justify-center px-9 py-14">
-        <View className="w-12 h-12 rounded-2xl bg-un1t-surface items-center justify-center">
-          <Ionicons name="mail-outline" size={22} color={colors.subtle} />
-        </View>
-        <Text className="text-[15px] font-extrabold text-un1t-text mt-3 text-center">
-          {NO_MAILBOX_EMPTY.title}
-        </Text>
-        <Text className="text-[13px] text-un1t-subtle mt-1.5 text-center">
-          {NO_MAILBOX_EMPTY.body}
-        </Text>
-      </View>
-    )
-  }
   const view = ticketViewTab(viewId)
+  const { icon, color, title, body } = state === 'error'
+    ? { icon: 'alert-circle-outline', color: colors.danger, ...MAIL_ERROR_STATE }
+    : state === 'no_mailboxes'
+      ? { icon: 'mail-outline', color: colors.subtle, ...NO_MAILBOX_EMPTY }
+      : { icon: 'checkmark-done-circle-outline', color: colors.subtle, title: view.emptyTitle, body: view.emptyBody }
   return (
-    <View className="flex-1 items-center justify-center px-9 py-14">
-      <View className="w-12 h-12 rounded-2xl bg-un1t-surface items-center justify-center">
-        <Ionicons name="checkmark" size={22} color={colors.text} />
-      </View>
-      <Text className="text-[15px] font-extrabold text-un1t-text mt-3 text-center">
-        {view.emptyTitle}
-      </Text>
-      <Text className="text-[13px] text-un1t-subtle mt-1.5 text-center">
-        {view.emptyBody}
-      </Text>
+    <View className="flex-1 items-center justify-center px-8 py-14">
+      <Ionicons name={icon} size={32} color={color} />
+      <Text className="text-base font-semibold text-un1t-text mt-2 text-center">{title}</Text>
+      <Text className="text-[15px] text-un1t-subtle mt-1 text-center">{body}</Text>
     </View>
   )
 }
@@ -182,8 +150,6 @@ function MailEmptyState({ state, viewId }) {
 export default function Email() {
   const { profile, activeLocation } = useAuth()
   const router = useRouter()
-  const navigation = useNavigation()
-  const insets = useSafeAreaInsets()
 
   const [viewId, setViewId] = useState(DEFAULT_TICKET_VIEW)
   // null = All accounts (send no mailbox_id param).
@@ -273,13 +239,6 @@ export default function Email() {
   // All mode each ROW carries its own location_id and outranks this.
   const scopedLocationId = multi && scope !== ALL_SCOPE ? scope : activeLocation?.id
 
-  // The screen owns its header (mockup §01): big Mail + location + search +
-  // segs. The native one would double the title, so it hides for this tab
-  // only; the IdentitySwitcher it carried renders in ours instead.
-  useLayoutEffect(() => {
-    navigation.setOptions({ headerShown: false })
-  }, [navigation])
-
   // A mailbox filter belongs to the location whose mailboxes it names.
   useEffect(() => { setMailboxId(null) }, [activeLocation?.id])
 
@@ -345,7 +304,7 @@ export default function Email() {
     // read"; a failed scan makes every row claim unread:false, so the screen
     // says so instead of looking fully triaged.
     setCountsNotice(res.countsUnavailable
-      ? 'Couldn\u2019t check read state \u2014 unread marks may be missing.'
+      ? 'Couldn\u2019t check read state. Unread marks may be missing.'
       : res.countsPartial
         ? 'Read state is incomplete on this page.'
         : null)
@@ -606,12 +565,9 @@ export default function Email() {
 
   if (!canEmail) {
     return (
-      <View
-        className="flex-1 bg-un1t-bg items-center justify-center px-8"
-        style={{ paddingTop: insets.top }}
-      >
+      <View className="flex-1 bg-un1t-bg items-center justify-center px-8">
         <Ionicons name="mail-outline" size={32} color={colors.subtle} />
-        <Text className="text-sm text-un1t-subtle mt-2 text-center">
+        <Text className="text-[15px] text-un1t-subtle mt-2 text-center">
           Mail isn’t enabled for you at this location.
         </Text>
       </View>
@@ -644,7 +600,7 @@ export default function Email() {
   const bannerText = allMode
     ? (allModeVerdict === 'sections' ? (error || digestError) : error)
     : ((rows.length > 0 ? error : null)
-      || (digestNeverAnswered ? 'Couldn\u2019t check mail at your other studios \u2014 pull down to retry.' : null))
+      || (digestNeverAnswered ? 'Couldn\u2019t check mail at your other studios. Pull down to retry.' : null))
   const countsNoticeText = allMode ? digestCountsNotice(digestLocations) : countsNotice
   // Search + compose inherit the scope/studio set through route params
   // (mail-digest.js buildScopeParams; both screens fall back to today's
@@ -653,23 +609,14 @@ export default function Email() {
 
   return (
     <View className="flex-1 bg-un1t-bg">
-      {/* ── Sticky header (mockup §01): title + location, the search front
-          door, and the view segs as an underline strip. ── */}
-      <View
-        className="bg-un1t-bg px-4 border-b border-un1t-border"
-        style={{ paddingTop: insets.top + 6 }}
-      >
-        <View className="flex-row items-center justify-between">
-          <Text className="text-[26px] font-extrabold tracking-tight text-un1t-text">Mail</Text>
-          <View className="flex-row items-center">
-            {activeLocation?.name ? (
-              <Text className="text-[13px] font-semibold text-un1t-subtle mr-2" numberOfLines={1}>
-                {activeLocation.name}
-              </Text>
-            ) : null}
-            <IdentitySwitcher side="staff" />
-          </View>
-        </View>
+      {/* ── What stays above the list (mockup §01): location, the search front
+          door and the view tabs. The title above it is the tab header's. ── */}
+      <View className="bg-un1t-bg pb-2 border-b border-un1t-border">
+        {activeLocation?.name ? (
+          <Text className="px-4 mb-3 text-[15px] text-un1t-subtle" numberOfLines={1}>
+            {activeLocation.name}
+          </Text>
+        ) : null}
 
         {/* Search is the front door — the field is a doorway to the search
             screen, not an input (the whole screen becomes the query there).
@@ -681,11 +628,11 @@ export default function Email() {
             : router.push('/email/search'))}
           accessibilityRole="button"
           accessibilityLabel="Search mail"
-          className="mt-2.5 h-9 rounded-lg bg-un1t-surface border border-un1t-border flex-row items-center px-3 active:opacity-70"
+          className="mx-4 min-h-[46px] rounded-[10px] bg-un1t-control flex-row items-center px-3 active:bg-un1t-control-hover"
         >
-          <Ionicons name="search-outline" size={14} color={colors.subtle} />
-          <Text className="text-[13px] text-un1t-muted ml-2" numberOfLines={1}>
-            Search mail — names, subjects, anything said
+          <Ionicons name="search-outline" size={18} color={colors.subtle} />
+          <Text className="flex-1 text-base text-un1t-subtle ml-2" numberOfLines={1}>
+            Search names, subjects or words
           </Text>
         </Pressable>
 
@@ -698,8 +645,8 @@ export default function Email() {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            className="mt-2.5"
-            contentContainerClassName="flex-row"
+            className="mt-2"
+            contentContainerClassName="flex-row gap-2 px-4"
           >
             {locationTiles(digestLocations, digestTotal).map(t => {
               const active = t.id === scope
@@ -710,16 +657,17 @@ export default function Email() {
                   onPress={() => setScopeTo(t.id)}
                   accessibilityRole="button"
                   accessibilityLabel={t.id === ALL_SCOPE ? 'All locations' : t.label}
-                  className={`flex-row items-center rounded-lg border px-2.5 py-1.5 mr-1.5 ${
-                    active ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-bg border-un1t-border'
+                  accessibilityState={{ selected: active }}
+                  className={`min-h-[44px] flex-row items-center rounded-[10px] border px-3 py-2 ${
+                    active ? 'bg-un1t-selected border-un1t-accent' : 'bg-un1t-bg border-un1t-border'
                   }`}
                 >
-                  <Text className={`text-[13px] font-extrabold ${active ? 'text-white' : 'text-un1t-text'}`}>
+                  <Text className={`text-[15px] font-semibold ${active ? 'text-un1t-accent-hover' : 'text-un1t-text'}`}>
                     {t.label}
                   </Text>
                   {t.count ? (
-                    <View className={`ml-1.5 px-1.5 py-px rounded-full ${chip.cls}`}>
-                      <Text className={`text-[13px] font-extrabold ${chip.text}`}>{t.count}</Text>
+                    <View className={`ml-2 px-2 py-0.5 rounded-[7px] ${chip.cls}`}>
+                      <Text className={`text-[13px] font-semibold ${chip.text}`}>{t.count}</Text>
                     </View>
                   ) : null}
                 </Pressable>
@@ -728,11 +676,16 @@ export default function Email() {
           </ScrollView>
         ) : null}
 
-        {/* Views as an underline strip: chips-in-a-row read as filters, an
-            underline reads as places. Needs reply carries the live count —
-            the number staff are paid to drive to zero (the estate sum,
-            last-good, in All mode). */}
-        <View className="flex-row mt-3">
+        {/* The views, as the Messages tab shows its queues. Needs reply carries
+            the live count — the number staff are paid to drive to zero (the
+            estate sum, last-good, in All mode). They scroll sideways when a
+            narrow phone or large text leaves no room. */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          className="mt-2"
+          contentContainerClassName="flex-row px-2"
+        >
           {TICKET_VIEW_TABS.map(v => {
             const active = viewId === v.id
             const count = v.id === 'needs_reply' ? segCountLabel(segNeedsReply) : null
@@ -740,22 +693,17 @@ export default function Email() {
               <Pressable
                 key={v.id}
                 onPress={() => setViewId(v.id)}
-                className={`mr-5 pb-2 flex-row items-center border-b-2 ${
-                  active ? 'border-un1t-accent' : 'border-transparent'
-                }`}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                className={tabItemClasses({ active })}
               >
-                <Text className={`text-[13px] font-bold ${active ? 'text-un1t-text' : 'text-un1t-subtle'}`}>
-                  {v.label}
+                <Text className={tabTextClasses({ active })}>
+                  {count ? `${v.label} ${count}` : v.label}
                 </Text>
-                {count ? (
-                  <View className="ml-1.5 px-1.5 py-px rounded-full bg-un1t-accent">
-                    <Text className="text-[13px] font-extrabold text-white">{count}</Text>
-                  </View>
-                ) : null}
               </Pressable>
             )
           })}
-        </View>
+        </ScrollView>
       </View>
 
       {/* ── Account filter — only once there is a choice to make, and ONLY
@@ -768,7 +716,7 @@ export default function Email() {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerClassName="flex-row px-4 py-2"
+            contentContainerClassName="flex-row gap-2 px-4 py-2"
           >
             {chips.map(c => {
               const active = mailboxId === c.id
@@ -776,11 +724,13 @@ export default function Email() {
                 <Pressable
                   key={c.id ?? 'all'}
                   onPress={() => setMailboxId(c.id)}
-                  className={`px-2.5 py-1 rounded-full mr-1.5 border ${
-                    active ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-bg border-un1t-border'
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  className={`min-h-[44px] justify-center px-3 py-2 rounded-[10px] border ${
+                    active ? 'bg-un1t-selected border-un1t-accent' : 'bg-un1t-bg border-un1t-border'
                   }`}
                 >
-                  <Text className={`text-[13px] font-bold ${active ? 'text-white' : 'text-un1t-subtle'}`}>
+                  <Text className={`text-[15px] font-medium ${active ? 'text-un1t-accent-hover' : 'text-un1t-subtle'}`}>
                     {c.label}
                   </Text>
                 </Pressable>
@@ -793,9 +743,7 @@ export default function Email() {
       {/* A failure with content still on screen is a banner, not an empty
           state — the loaded list (or the standing sections) keeps standing. */}
       {bannerText && (
-        <View className="bg-tone-rose border-b border-tone-rose px-4 py-2">
-          <Text className="text-tone-rose-ink text-[13px]">{bannerText}</Text>
-        </View>
+        <Notice tone="rose" className="mx-4 my-3">{bannerText}</Notice>
       )}
 
       {/* Audit C2 — a failed/truncated read-state scan must never render as
@@ -803,19 +751,17 @@ export default function Email() {
           weight and the inbox looks fully triaged. In All mode the rule sums
           across sections (digestCountsNotice). */}
       {countsNoticeText && !bannerText && (
-        <View className="bg-tone-apricot border-b border-tone-apricot px-4 py-1.5">
-          <Text className="text-tone-apricot-ink text-[13px]">{countsNoticeText}</Text>
-        </View>
+        <Notice tone="apricot" className="mx-4 my-3">{countsNoticeText}</Notice>
       )}
 
       {!ready ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator />
+          <ActivityIndicator color={colors.accent} />
         </View>
       ) : loading && !refreshing ? (
         // A view/filter change, not a cold start — the header stays put.
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator />
+          <ActivityIndicator color={colors.accent} />
         </View>
       ) : allMode ? (
         /* ── All mode (MAIL-ALLLOC.1): grouped sticky studio sections, ONE
@@ -839,16 +785,12 @@ export default function Email() {
             />
           )}
           renderSectionHeader={({ section }) => (
-            <View className="bg-un1t-surface border-b border-un1t-border px-4 py-1.5 flex-row items-center justify-between">
-              <Text
-                className="text-[13px] font-extrabold text-un1t-subtle "
-                style={{ letterSpacing: 1 }}
-                numberOfLines={1}
-              >
+            <View className="bg-un1t-surface border-b border-un1t-border px-4 py-2 flex-row items-center justify-between gap-3">
+              <Text className="flex-1 text-[15px] font-semibold text-un1t-text" numberOfLines={1} accessibilityRole="header">
                 {section.name || 'Studio'}
               </Text>
               {section.headerDetail ? (
-                <Text className="text-[13px] font-extrabold text-tone-apricot-ink">{section.headerDetail}</Text>
+                <Text className="text-[13px] font-medium text-tone-apricot-ink">{section.headerDetail}</Text>
               ) : null}
             </View>
           )}
@@ -856,17 +798,17 @@ export default function Email() {
             if (section.state === 'error') {
               const copy = sectionUnavailableCopy(section.name)
               return (
-                <View className="px-4 py-3 border-b border-un1t-border bg-tone-rose flex-row items-center">
-                  <Text className="text-[13px] text-tone-rose-ink flex-1">{copy.text}</Text>
-                  <Pressable onPress={() => loadDigest()} hitSlop={8} accessibilityRole="button">
-                    <Text className="text-[13px] font-extrabold text-tone-rose-ink underline ml-3">{copy.retry}</Text>
+                <View className="px-4 py-2 border-b border-un1t-border bg-tone-rose flex-row items-center">
+                  <Text className="text-[15px] text-tone-rose-ink flex-1">{copy.text}</Text>
+                  <Pressable onPress={() => loadDigest()} hitSlop={8} accessibilityRole="button" className="min-h-[44px] justify-center ml-3">
+                    <Text className="text-[15px] font-semibold text-tone-rose-ink underline">{copy.retry}</Text>
                   </Pressable>
                 </View>
               )
             }
             if (section.state === 'empty') {
               return (
-                <Text className="px-4 py-3 text-[13px] text-un1t-muted border-b border-un1t-border">
+                <Text className="px-4 py-3 text-[15px] text-un1t-subtle border-b border-un1t-border">
                   {SECTION_EMPTY_TEXT}
                 </Text>
               )
@@ -876,16 +818,16 @@ export default function Email() {
                 <Pressable
                   onPress={() => setScopeTo(section.location_id)}
                   accessibilityRole="button"
-                  className="px-4 py-2.5 border-b border-un1t-border bg-un1t-surface items-center active:opacity-70"
+                  className="min-h-[44px] justify-center px-4 py-2 border-b border-un1t-border items-center active:bg-un1t-surface"
                 >
-                  <Text className="text-[13px] font-bold text-un1t-text">{section.viewAllLabel}</Text>
+                  <Text className="text-[15px] font-semibold text-un1t-accent text-center">{section.viewAllLabel}</Text>
                 </Pressable>
               )
             }
             return null
           }}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />
           }
           contentContainerStyle={{ paddingBottom: 96, flexGrow: 1 }}
           ListEmptyComponent={<MailEmptyState state="error" viewId={viewId} />}
@@ -905,7 +847,7 @@ export default function Email() {
             />
           )}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />
           }
           onEndReached={loadMore}
           onEndReachedThreshold={0.4}
@@ -914,14 +856,14 @@ export default function Email() {
           ListFooterComponent={
             loadingMore ? (
               <View className="py-3 flex-row items-center justify-center">
-                <ActivityIndicator size="small" />
-                <Text className="text-[13px] font-bold text-un1t-subtle ml-2">
+                <ActivityIndicator size="small" color={colors.accent} />
+                <Text className="text-[13px] text-un1t-subtle ml-2">
                   Loading older conversations…
                 </Text>
               </View>
             ) : viewId === 'archived' && rows.length > 0 && !hasMore ? (
               // §06 — why archiving is safe to do freely.
-              <Text className="text-[13px] text-un1t-muted text-center px-6 py-3">
+              <Text className="text-[13px] text-un1t-subtle text-center px-6 py-3">
                 {ARCHIVED_FOOTNOTE}
               </Text>
             ) : null
@@ -929,7 +871,7 @@ export default function Email() {
         />
       )}
 
-      {/* Compose — the one floating object on the screen, in brand black.
+      {/* Compose — the one floating object on the screen, in green.
           Hidden with no mailbox: there is no account to send from. In All
           mode the digest's presence IS that fact (the route omits locations
           with no visible mailboxes). Multi callers hand compose the studio
@@ -942,21 +884,21 @@ export default function Email() {
             : router.push('/email/compose'))}
           accessibilityRole="button"
           accessibilityLabel="New message"
-          className={`absolute right-4 ${snack ? 'bottom-24' : 'bottom-6'} w-[52px] h-[52px] rounded-2xl bg-un1t-accent items-center justify-center shadow-lg active:opacity-80`}
+          className={`absolute right-4 ${snack ? 'bottom-24' : 'bottom-6'} w-14 h-14 rounded-2xl bg-un1t-accent items-center justify-center shadow-lg active:bg-un1t-accent-hover`}
         >
-          <Ionicons name="create-outline" size={20} color={colors.bg} />
+          <Ionicons name="create-outline" size={24} color={colors.bg} />
         </Pressable>
       )}
 
       {/* UNDO replaces "are you sure" (mockup §02): the archive already
           fired; this brings it back within five seconds. */}
       {snack && (
-        <View className="absolute left-3.5 right-3.5 bottom-6 bg-un1t-accent rounded-xl px-4 py-3 flex-row items-center justify-between shadow-lg">
-          <Text className="text-[13px] font-semibold text-white" numberOfLines={1}>
+        <View className="absolute left-4 right-4 bottom-6 bg-un1t-menu rounded-2xl px-4 py-1.5 flex-row items-center justify-between shadow-lg">
+          <Text className="flex-1 text-[15px] font-medium text-white" numberOfLines={1}>
             {snack.meta.snack}
           </Text>
-          <Pressable onPress={undoArchive} hitSlop={10} accessibilityRole="button">
-            <Text className="text-[13px] font-extrabold text-white ">UNDO</Text>
+          <Pressable onPress={undoArchive} hitSlop={10} accessibilityRole="button" className="min-h-[44px] justify-center ml-3">
+            <Text className="text-[15px] font-semibold text-white underline">Undo</Text>
           </Pressable>
         </View>
       )}

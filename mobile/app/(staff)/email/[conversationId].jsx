@@ -129,6 +129,8 @@ import {
 } from '../../../lib/mail-relate'
 import { canForwardMessage, newestForwardableMessage } from '../../../lib/mail-forward'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
 import EmailBody, { openHref } from '../../../components/mail/EmailBody'
 import { splitTextLinks, linkLabel } from '../../../lib/mail-blocks'
 import { readableText } from 'shared/mail-entities'
@@ -176,15 +178,15 @@ function RecipientLines({ msg, toShownInHeader = false }) {
           {line.staffOnly ? (
             <Ionicons
               name="lock-closed"
-              size={9}
+              size={13}
               color={colors.subtle}
-              style={{ marginRight: 3, marginTop: 3 }}
+              style={{ marginRight: 4, marginTop: 2 }}
             />
           ) : null}
           <Text className="text-[13px] text-un1t-subtle">{line.label} </Text>
           <Text className="text-[13px] flex-1 text-un1t-text">
             {line.addresses.join(', ')}
-            {line.staffOnly ? ' — staff only; no recipient of the email can see this' : ''}
+            {line.staffOnly ? ' (staff only: no recipient of the email can see this)' : ''}
           </Text>
         </View>
       ))}
@@ -304,45 +306,46 @@ function Attachments({ conversationId, locationId, attachments, onViewImage }) {
             key={att.id}
             onPress={() => open(att)}
             disabled={busy === att.id}
-            className={`flex-row items-center rounded-lg border border-un1t-border bg-un1t-bg px-2 py-1.5 mt-1 ${busy === att.id ? 'opacity-60' : ''}`}
+            accessibilityRole="button"
+            className={`min-h-[44px] flex-row items-center rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-2 mt-1.5 active:bg-un1t-surface ${busy === att.id ? 'opacity-60' : ''}`}
           >
             <Ionicons
               name={conversationAttachmentIcon(att.mime_type, att.filename)}
-              size={14}
+              size={18}
               color={colors.subtle}
-              style={{ marginRight: 6 }}
+              style={{ marginRight: 8 }}
             />
             <Text
-              className={"text-[13px] flex-1 text-un1t-text"}
+              className="text-[15px] flex-1 text-un1t-text"
               numberOfLines={1}
             >
               {att.filename}
             </Text>
-            <Text className={"text-[13px] ml-2 text-un1t-subtle"}>
+            <Text className="text-[13px] ml-2 text-un1t-subtle">
               {formatAttachmentSize(att.size_bytes)}
             </Text>
           </Pressable>
         ) : (
           <View
             key={att.id}
-            className={"flex-row items-center rounded-lg border border-dashed border-tone-apricot-ink px-2 py-1.5 mt-1"}
+            className="min-h-[44px] flex-row items-center rounded-[10px] border border-dashed border-tone-apricot-ink px-3 py-2 mt-1.5"
           >
             <Ionicons
               name="alert-circle-outline"
-              size={14}
+              size={18}
               color={colors.tone.apricot.ink}
-              style={{ marginRight: 6 }}
+              style={{ marginRight: 8 }}
             />
             <View className="flex-1">
               <Text
-                className={"text-[13px] text-un1t-text"}
+                className="text-[15px] text-un1t-text"
                 numberOfLines={1}
               >
                 {att.filename}
               </Text>
               {/* Kept in words, on the chip. Staff ACT on this text — it is the
                   difference between "ask them to resend" and "we lost it". */}
-              <Text className={"text-[13px] text-tone-apricot-ink"}>
+              <Text className="text-[13px] text-tone-apricot-ink">
                 {conversationAttachmentSkippedLabel(att.skipped_reason)} · {formatAttachmentSize(att.size_bytes)}
               </Text>
             </View>
@@ -364,11 +367,12 @@ function ImageViewer({ image, onClose }) {
       <View className="flex-1 bg-black/90">
         <Pressable
           onPress={onClose}
+          accessibilityRole="button"
           accessibilityLabel="Close image"
-          className="flex-row items-center px-4 pt-14 pb-2"
+          className="min-h-[44px] flex-row items-center px-4 pt-14 pb-2"
         >
-          <Ionicons name="close" size={22} color={colors.bg} />
-          <Text className="text-white text-sm ml-2 flex-1" numberOfLines={1}>
+          <Ionicons name="close" size={24} color={colors.bg} />
+          <Text className="text-white text-[15px] ml-2 flex-1" numberOfLines={1}>
             {image?.filename}
           </Text>
         </Pressable>
@@ -387,17 +391,17 @@ function ImageViewer({ image, onClose }) {
   )
 }
 
-/** The initial avatar every flat message row leads with — dark for "us"
- * (outbound), light for the correspondent. Lib maths (flatMessageMeta)
+/** The initial avatar every flat message row leads with — green for "us"
+ * (outbound), pale green for the correspondent. Lib maths (flatMessageMeta)
  * decides both the letters and the shade. */
 function Avatar({ meta }) {
   return (
     <View
-      className={`w-7 h-7 rounded-full items-center justify-center ${
-        meta.dark ? 'bg-un1t-accent' : 'bg-un1t-border/60'
+      className={`w-9 h-9 rounded-full items-center justify-center ${
+        meta.dark ? 'bg-un1t-accent' : 'bg-tone-mint'
       }`}
     >
-      <Text allowFontScaling={false} className={`text-[13px] font-bold ${meta.dark ? 'text-white' : 'text-un1t-text'}`}>
+      <Text allowFontScaling={false} className={`text-[13px] font-semibold ${meta.dark ? 'text-white' : 'text-tone-mint-ink'}`}>
         {meta.initials}
       </Text>
     </View>
@@ -416,27 +420,28 @@ function FlatCollapsedRow({ msg, fallbackName, onExpand }) {
   return (
     <Pressable
       onPress={onExpand}
+      accessibilityRole="button"
       accessibilityLabel={`Expand message from ${meta.who}`}
-      className={`flex-row items-center border-b px-4 py-2.5 ${
+      className={`min-h-[52px] flex-row items-center border-b px-4 py-2 ${
         isNoteRow ? 'border-tone-apricot bg-tone-apricot' : 'border-un1t-border bg-un1t-bg'
       }`}
     >
       {isNoteRow ? (
-        <Ionicons name="lock-closed" size={12} color={colors.tone.apricot.ink} style={{ marginRight: 6 }} />
+        <Ionicons name="lock-closed" size={16} color={colors.tone.apricot.ink} style={{ marginRight: 2 }} />
       ) : (
         <Avatar meta={meta} />
       )}
       <Text
-        className={`text-[13px] font-bold ml-2 ${isNoteRow ? 'text-tone-apricot-ink' : 'text-un1t-text'}`}
+        className={`text-[15px] font-semibold ml-2 ${isNoteRow ? 'text-tone-apricot-ink' : 'text-un1t-text'}`}
         numberOfLines={1}
-        style={{ flexShrink: 1 }}
+        style={{ flexShrink: 1, maxWidth: '45%' }}
       >
         {meta.who}
       </Text>
-      <Text className="text-[13px] text-un1t-subtle flex-1 ml-1.5" numberOfLines={1}>
-        {isNoteRow ? `Internal note — ${meta.snippet}` : meta.snippet}
+      <Text className="text-[13px] text-un1t-subtle flex-1 ml-2" numberOfLines={1}>
+        {isNoteRow ? `Internal note: ${meta.snippet}` : meta.snippet}
       </Text>
-      <Text className="text-[13px] text-un1t-muted ml-2">{meta.when}</Text>
+      <Text className="text-[13px] text-un1t-subtle ml-2">{meta.when}</Text>
     </Pressable>
   )
 }
@@ -448,20 +453,16 @@ function FlatCollapsedRow({ msg, fallbackName, onExpand }) {
  * canForwardMessage gates at the call sites, and a note has no envelope to
  * pass on.
  */
-function ForwardIcon({ onForward, onAccent = false, label }) {
+function ForwardIcon({ onForward, label }) {
   if (!onForward) return null
   return (
     <Pressable
       onPress={onForward}
-      hitSlop={8}
+      accessibilityRole="button"
       accessibilityLabel={label}
-      className="ml-2"
+      className="w-[44px] h-[44px] -mr-3 items-center justify-center"
     >
-      <Ionicons
-        name="arrow-redo-outline"
-        size={13}
-        color={onAccent ? 'rgba(255,255,255,0.6)' : colors.subtle}
-      />
+      <Ionicons name="arrow-redo-outline" size={20} color={colors.accent} />
     </Pressable>
   )
 }
@@ -506,16 +507,17 @@ function FlatMessage({ msg, conversationId, locationId, fallbackName, onViewImag
       <View className="border-b border-tone-apricot bg-tone-apricot px-4 py-3">
         <Pressable
           onPress={onCollapse}
+          accessibilityRole="button"
           accessibilityLabel="Collapse this note"
-          className="flex-row items-center mb-1.5"
+          className="min-h-[44px] flex-row items-center"
         >
-          <Ionicons name="lock-closed" size={12} color={colors.tone.apricot.ink} style={{ marginRight: 5 }} />
-          <Text className="text-[13px] font-bold text-tone-apricot-ink flex-1">
-            Internal note — not sent to the member
+          <Ionicons name="lock-closed" size={16} color={colors.tone.apricot.ink} style={{ marginRight: 6 }} />
+          <Text className="text-[15px] font-semibold text-tone-apricot-ink flex-1">
+            Internal note, not sent to the member
           </Text>
-          <Text className="text-[13px] text-un1t-muted ml-2">{stamp}</Text>
+          <Text className="text-[13px] text-un1t-subtle ml-2">{stamp}</Text>
         </Pressable>
-        <Text className="text-sm text-un1t-text">{body}</Text>
+        <Text className="text-base text-un1t-text">{body}</Text>
         <Text className="text-[13px] text-un1t-subtle mt-1.5">
           {/* Who left it. On a shared queue an anonymous note is a note you
               cannot ask anyone about. author_name is NULL for anything
@@ -538,30 +540,27 @@ function FlatMessage({ msg, conversationId, locationId, fallbackName, onViewImag
       {/* The one header row. Tap folds the message again. */}
       <Pressable
         onPress={onCollapse}
+        accessibilityRole="button"
         accessibilityLabel={`Collapse message from ${meta.who}`}
-        className="flex-row items-center"
+        className="min-h-[44px] flex-row items-center"
       >
         <Avatar meta={meta} />
-        <Text
-          className="text-[13px] font-semibold text-un1t-text ml-2"
-          numberOfLines={1}
-          style={{ flexShrink: 1 }}
-        >
-          {meta.who}
-        </Text>
-        {meta.address ? (
-          <Text className="text-[13px] text-un1t-muted flex-1 ml-1.5" numberOfLines={1}>
-            {meta.address}
+        <View className="flex-1 ml-3">
+          <Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>
+            {meta.who}
           </Text>
-        ) : (
-          <View className="flex-1" />
-        )}
-        <Text className="text-[13px] text-un1t-muted ml-2">{stamp}</Text>
+          {meta.address ? (
+            <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>
+              {meta.address}
+            </Text>
+          ) : null}
+        </View>
+        <Text className="text-[13px] text-un1t-subtle ml-2">{stamp}</Text>
       </Pressable>
 
       {kind === 'outbound' ? (
         <View className="flex-row items-center mt-1.5">
-          <Ionicons name="mail-open-outline" size={11} color={colors.subtle} style={{ marginRight: 4 }} />
+          <Ionicons name="mail-open-outline" size={14} color={colors.subtle} style={{ marginRight: 5 }} />
           <Text className="text-[13px] text-un1t-subtle flex-1" numberOfLines={1}>
             Sent to {sentToLabel(msg)}
           </Text>
@@ -572,7 +571,7 @@ function FlatMessage({ msg, conversationId, locationId, fallbackName, onViewImag
           to ask and no delivery to chase. */}
       {origin ? (
         <View className="flex-row items-center mt-1">
-          <Ionicons name={origin.icon} size={11} color={colors.subtle} style={{ marginRight: 4 }} />
+          <Ionicons name={origin.icon} size={14} color={colors.subtle} style={{ marginRight: 5 }} />
           <Text className="text-[13px] text-un1t-subtle flex-1" numberOfLines={1}>
             {origin.label}
           </Text>
@@ -624,18 +623,18 @@ function FlatMessage({ msg, conversationId, locationId, fallbackName, onViewImag
           case. Reading the flag here, off `msg` directly, means the notice
           shows regardless of which branch above actually drew the body. */}
       {msg.html_truncated ? (
-        <Text className="text-[13px] text-un1t-muted mt-1.5">
-          This email is very long — the rest of it is not shown here.
+        <Text className="text-[13px] text-un1t-subtle mt-1.5">
+          This email is very long. The rest of it is not shown here.
         </Text>
       ) : null}
       {msg.html_unsafe ? (
         <Text className="text-[13px] text-tone-apricot-ink mt-1.5">
-          HTML could not be displayed safely — showing the plain-text version.
+          The formatted version could not be shown safely. This is the plain text.
         </Text>
       ) : null}
       {msg.html_omitted ? (
-        <Text className="text-[13px] text-un1t-muted mt-1.5">
-          Formatted version not loaded — this thread is unusually long.
+        <Text className="text-[13px] text-un1t-subtle mt-1.5">
+          Formatted version not loaded, because this thread is very long.
         </Text>
       ) : null}
 
@@ -650,9 +649,10 @@ function FlatMessage({ msg, conversationId, locationId, fallbackName, onViewImag
             onPress={() => setQuoteOpen(v => !v)}
             accessibilityRole="button"
             accessibilityLabel={quoteOpen ? 'Hide quoted text' : 'Show quoted text'}
-            className="self-start rounded-full border border-un1t-border bg-un1t-surface px-2 py-0.5"
+            hitSlop={{ top: 6, bottom: 6 }}
+            className="self-start min-h-[32px] justify-center rounded-[10px] bg-un1t-control px-3 py-1 active:bg-un1t-control-hover"
           >
-            <Text className="text-[13px] text-un1t-subtle">
+            <Text className="text-[13px] font-medium text-un1t-text">
               {quoteOpen ? 'Hide quoted text' : '··· Show quoted text'}
             </Text>
           </Pressable>
@@ -662,7 +662,7 @@ function FlatMessage({ msg, conversationId, locationId, fallbackName, onViewImag
                 <EmailBody blocks={quotedBlocks} />
               </View>
             ) : (
-              <Text className="mt-2 border-l-2 border-un1t-border pl-3 text-sm text-un1t-subtle">{split.quoted}</Text>
+              <Text className="mt-2 border-l-2 border-un1t-border pl-3 text-[15px] text-un1t-subtle">{split.quoted}</Text>
             )
           ) : null}
         </View>
@@ -681,7 +681,7 @@ function FlatMessage({ msg, conversationId, locationId, fallbackName, onViewImag
             it made the rows that can NEVER be confirmed the ones asserting
             confirmation hardest. Read the label. */}
         {delivery?.tone === 'quiet' ? (
-          <Text className="text-[13px] text-un1t-muted">{delivery.label}</Text>
+          <Text className="text-[13px] text-un1t-subtle">{delivery.label}</Text>
         ) : null}
         <ForwardIcon
           onForward={onForward}
@@ -693,14 +693,14 @@ function FlatMessage({ msg, conversationId, locationId, fallbackName, onViewImag
           answered them" — and that belief is exactly what is wrong when a
           reply bounced. */}
       {delivery && delivery.tone !== 'quiet' && (
-        <View className={`mt-1.5 rounded-xl border px-3.5 py-3 ${delivery.cls}`}>
+        <View className={`mt-1.5 rounded-2xl border p-4 ${delivery.cls}`}>
           <View className="flex-row items-center mb-1">
-            <Ionicons name={delivery.icon} size={12} color={delivery.iconColor} style={{ marginRight: 5 }} />
-            <Text className={`text-[13px] font-bold flex-1 ${delivery.text}`}>
+            <Ionicons name={delivery.icon} size={18} color={delivery.iconColor} style={{ marginRight: 6 }} />
+            <Text className={`text-base font-semibold flex-1 ${delivery.text}`}>
               {delivery.headline}
             </Text>
           </View>
-          <Text className={`text-[13px] ${delivery.text}`}>{delivery.advice}</Text>
+          <Text className={`text-[15px] ${delivery.text}`}>{delivery.advice}</Text>
           {/* The provider's exact words — this is where "mailbox full" and
               "no such address" actually differ. */}
           {delivery.detail ? (
@@ -1367,33 +1367,36 @@ export default function EmailConversation() {
           // THE VERBS RIDE THE HEADER (mockup §04 note 1): mark-unread,
           // archive, and the ⋮ overflow whose one action is Forward.
           headerRight: () => (
-            <View className="flex-row items-center">
+            <View className="flex-row items-center -mr-2">
               <Pressable
                 onPress={markUnread}
                 disabled={savingAction || !conversation || tombstone}
-                hitSlop={6}
+                accessibilityRole="button"
                 accessibilityLabel="Mark as unread"
-                className={`px-2 py-1 ${savingAction ? 'opacity-50' : ''}`}
+                accessibilityState={{ disabled: savingAction || !conversation || tombstone }}
+                className={`w-[44px] h-[44px] items-center justify-center ${savingAction ? 'opacity-50' : ''}`}
               >
-                <Ionicons name="mail-unread-outline" size={19} color={colors.text} />
+                <Ionicons name="mail-unread-outline" size={22} color={colors.accent} />
               </Pressable>
               <Pressable
                 onPress={toggleArchive}
                 disabled={savingAction || !conversation || tombstone}
-                hitSlop={6}
+                accessibilityRole="button"
                 accessibilityLabel={archived ? 'Bring back to inbox' : 'Archive'}
-                className={`px-2 py-1 ${savingAction ? 'opacity-50' : ''}`}
+                accessibilityState={{ disabled: savingAction || !conversation || tombstone }}
+                className={`w-[44px] h-[44px] items-center justify-center ${savingAction ? 'opacity-50' : ''}`}
               >
-                <Ionicons name={archived ? 'arrow-undo-outline' : 'archive-outline'} size={19} color={colors.text} />
+                <Ionicons name={archived ? 'arrow-undo-outline' : 'archive-outline'} size={22} color={colors.accent} />
               </Pressable>
               <Pressable
                 onPress={openOverflow}
                 disabled={savingAction || !conversation || tombstone}
-                hitSlop={6}
+                accessibilityRole="button"
                 accessibilityLabel="More actions"
-                className={`pl-2 py-1 ${savingAction ? 'opacity-50' : ''}`}
+                accessibilityState={{ disabled: savingAction || !conversation || tombstone }}
+                className={`w-[44px] h-[44px] items-center justify-center ${savingAction ? 'opacity-50' : ''}`}
               >
-                <Ionicons name="ellipsis-vertical" size={17} color={colors.text} />
+                <Ionicons name="ellipsis-vertical" size={20} color={colors.accent} />
               </Pressable>
             </View>
           ),
@@ -1402,12 +1405,12 @@ export default function EmailConversation() {
 
       {loading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator />
+          <ActivityIndicator color={colors.accent} />
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-8">
           <Ionicons name="alert-circle-outline" size={32} color={colors.danger} />
-          <Text className="text-sm text-un1t-danger mt-2 text-center">{error}</Text>
+          <Text className="text-[15px] text-un1t-danger mt-2 text-center">{error}</Text>
         </View>
       ) : (
         <>
@@ -1415,27 +1418,27 @@ export default function EmailConversation() {
               then Details on demand. It was four bands — subject, chips, the
               audience line and the opener — which with the nudge banner below
               spent 21% of an 844pt screen before a word of email. */}
-          <View className="border-b border-un1t-border bg-un1t-surface px-4 pt-2.5 pb-2.5">
+          <View className="border-b border-un1t-border bg-un1t-bg px-4 pt-2.5 pb-1">
             {conversation?.subject ? (
-              <Text className="text-[16px] font-extrabold text-un1t-text leading-snug" numberOfLines={2}>
+              <Text className="text-lg font-semibold text-un1t-text" numberOfLines={2}>
                 {conversation.subject}
               </Text>
             ) : (
-              <Text className="text-[16px] font-extrabold text-un1t-subtle leading-snug">
+              <Text className="text-lg font-semibold text-un1t-subtle">
                 (no subject)
               </Text>
             )}
-            <View className="flex-row items-center flex-wrap mt-1.5">
+            <View className="flex-row items-center flex-wrap gap-x-1.5">
               {chip ? (
-                <View className={`px-1.5 py-0.5 rounded mr-1.5 ${chip.cls}`}>
-                  <Text className={`text-[13px] font-semibold ${chip.text}`}>{chip.label}</Text>
+                <View className={`px-2 py-0.5 rounded-[7px] ${chip.cls}`}>
+                  <Text className={`text-[13px] font-medium ${chip.text}`}>{chip.label}</Text>
                 </View>
               ) : null}
               {/* 🔴 The no-mailbox case is said in WORDS, never shortened to a
                   chip: mailbox_id is ON DELETE SET NULL, so a deleted address
                   orphans its correspondence rather than hiding it. */}
-              <View className="px-1.5 py-0.5 rounded bg-tone-neutral mr-1.5">
-                <Text className="text-[13px] font-semibold text-un1t-subtle" numberOfLines={1}>
+              <View className="px-2 py-0.5 rounded-[7px] bg-tone-neutral" style={{ flexShrink: 1 }}>
+                <Text className="text-[13px] font-medium text-tone-neutral-ink" numberOfLines={1}>
                   {accountChipLabel(conversation?.mailbox)}
                 </Text>
               </View>
@@ -1444,13 +1447,13 @@ export default function EmailConversation() {
               {nudge && !conversation?.merged_into_id ? (
                 <Pressable
                   onPress={() => setNudgeSheetOpen(true)}
-                  hitSlop={6}
+                  hitSlop={{ top: 6, bottom: 6 }}
                   accessibilityRole="button"
                   accessibilityLabel={nudge.text}
-                  className="flex-row items-center px-1.5 py-0.5 rounded bg-un1t-selected mr-1.5"
+                  className="min-h-[32px] flex-row items-center px-2 py-0.5 rounded-[7px] bg-un1t-selected"
                 >
-                  <Ionicons name="link-outline" size={10} color={colors.accent} style={{ marginRight: 3 }} />
-                  <Text className="text-[13px] font-semibold text-un1t-accent-hover">{nudge.chip}</Text>
+                  <Ionicons name="link-outline" size={14} color={colors.accent} style={{ marginRight: 4 }} />
+                  <Text className="text-[13px] font-medium text-un1t-accent-hover">{nudge.chip}</Text>
                 </Pressable>
               ) : null}
               <View className="flex-1" />
@@ -1460,17 +1463,17 @@ export default function EmailConversation() {
                 accessibilityRole="button"
                 accessibilityState={{ expanded: detailsOpen }}
                 accessibilityLabel={detailsOpen ? 'Hide conversation details' : 'Show conversation details'}
-                className="flex-row items-center"
+                className="min-h-[44px] flex-row items-center"
               >
-                <Text className="text-[13px] text-un1t-subtle mr-1">Details</Text>
-                <Ionicons name={detailsOpen ? 'chevron-up' : 'chevron-down'} size={12} color={colors.subtle} />
+                <Text className="text-[13px] font-medium text-un1t-accent mr-1">Details</Text>
+                <Ionicons name={detailsOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.accent} />
               </Pressable>
             </View>
             {detailsOpen ? (
-              <View className="mt-2 pt-2 border-t border-un1t-border">
+              <View className="py-2 border-t border-un1t-border">
                 {headerDetailLines(conversation, threadLines).map(line => (
-                  <Text key={line.key} className="text-[13px] text-un1t-subtle mb-0.5">
-                    {line.label ? <Text className="text-un1t-muted">{line.label}: </Text> : null}
+                  <Text key={line.key} className="text-[13px] text-un1t-text mb-0.5">
+                    {line.label ? <Text className="text-un1t-subtle">{line.label}: </Text> : null}
                     {line.value}
                   </Text>
                 ))}
@@ -1485,13 +1488,13 @@ export default function EmailConversation() {
               onPress={() => router.push(`/email/${conversation.merged_into_id}`)}
               accessibilityRole="button"
               accessibilityLabel="Open the conversation this one was merged into"
-              className="flex-row items-center border-b border-un1t-border bg-un1t-surface px-4 py-2.5 active:opacity-70"
+              className="min-h-[52px] flex-row items-center border-b border-un1t-border bg-un1t-surface px-4 py-2.5 active:bg-un1t-control"
             >
-              <Ionicons name="link-outline" size={14} color={colors.subtle} style={{ marginRight: 6 }} />
-              <Text className="text-[13px] text-un1t-subtle flex-1">
-                This conversation was merged into another — its messages live there now.
+              <Ionicons name="link-outline" size={18} color={colors.subtle} style={{ marginRight: 8 }} />
+              <Text className="text-[15px] text-un1t-subtle flex-1">
+                This conversation was merged into another. Its messages are there now.
               </Text>
-              <Text className="text-[13px] font-bold text-un1t-text ml-2">Open</Text>
+              <Text className="text-[15px] font-semibold text-un1t-accent ml-2">Open</Text>
             </Pressable>
           ) : null}
 
@@ -1508,15 +1511,13 @@ export default function EmailConversation() {
             }}
           >
             {attachmentsUnavailable && (
-              <View className="mx-4 mt-3 mb-1 rounded-xl border border-tone-apricot bg-tone-apricot px-3.5 py-2.5">
-                <Text className="text-[13px] text-tone-apricot-ink">
-                  Attachments could not be loaded for this conversation. Messages sent with files may
-                  look as though they had none.
-                </Text>
-              </View>
+              <Notice tone="apricot" className="mx-4 my-3">
+                Attachments could not be loaded for this conversation. Messages sent with files may
+                look as though they had none.
+              </Notice>
             )}
             {plan.length === 0 ? (
-              <Text className="text-[13px] text-un1t-subtle text-center py-6">
+              <Text className="text-[15px] text-un1t-subtle text-center px-4 py-10">
                 No messages in this conversation yet.
               </Text>
             ) : (
@@ -1524,7 +1525,7 @@ export default function EmailConversation() {
                 <React.Fragment key={m.id}>
                 {mergedDividers.has(m.id) ? (
                   <View className="flex-row items-center border-b border-un1t-border bg-un1t-surface px-4 py-2">
-                    <Ionicons name="git-merge-outline" size={12} color={colors.subtle} style={{ marginRight: 6 }} />
+                    <Ionicons name="git-merge-outline" size={16} color={colors.subtle} style={{ marginRight: 8 }} />
                     <Text className="text-[13px] text-un1t-subtle flex-1" numberOfLines={1}>
                       {mergedDividers.get(m.id).subject
                         ? <>Merged in: <Text className="font-semibold text-un1t-text">“{mergedDividers.get(m.id).subject}”</Text></>
@@ -1571,7 +1572,7 @@ export default function EmailConversation() {
               signature box (now gone, decision 2) were 43% of an 844pt screen. */}
           {tombstone ? null : composerOpen ? (
           <View
-            className="border-t border-un1t-border bg-un1t-bg px-3 pt-2.5"
+            className="border-t border-un1t-border bg-un1t-bg px-3 pt-2"
             style={{ paddingBottom: Math.max(insets.bottom, 8) }}
           >
             {/* Everything below scrolls INSIDE the cap. Before this task only
@@ -1592,29 +1593,37 @@ export default function EmailConversation() {
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-            {/* Reply / Internal note — a full-width segmented toggle. */}
-            <View className="flex-row rounded-xl border border-un1t-border bg-un1t-bg p-0.5 mb-2">
+            {/* Reply / Internal note — a full-width segmented toggle. Everything
+                in here is kept low: on a small phone the cap is 168 points, and
+                Send is the last thing inside it. */}
+            <View className="flex-row rounded-[10px] bg-un1t-control p-0.5 mb-1.5">
               <Pressable
                 onPress={() => setIsNote(false)}
+                hitSlop={{ top: 2, bottom: 2 }}
+                accessibilityRole="button"
                 accessibilityLabel="Reply mode"
-                className={`flex-1 flex-row items-center justify-center py-1.5 rounded-[10px] ${
+                accessibilityState={{ selected: !isNote }}
+                className={`flex-1 min-h-[40px] flex-row items-center justify-center rounded-lg ${
                   !isNote ? 'bg-un1t-accent' : ''
                 }`}
               >
-                <Ionicons name="send" size={11} color={!isNote ? colors.bg : colors.subtle} style={{ marginRight: 5 }} />
-                <Text className={`text-[13px] ${!isNote ? 'text-white font-bold' : 'text-un1t-subtle font-semibold'}`}>
+                <Ionicons name="send" size={14} color={!isNote ? colors.bg : colors.subtle} style={{ marginRight: 5 }} />
+                <Text className={`text-[15px] ${!isNote ? 'text-white font-semibold' : 'text-un1t-subtle font-medium'}`}>
                   Reply
                 </Text>
               </Pressable>
               <Pressable
                 onPress={() => setIsNote(true)}
+                hitSlop={{ top: 2, bottom: 2 }}
+                accessibilityRole="button"
                 accessibilityLabel="Internal note mode"
-                className={`flex-1 flex-row items-center justify-center py-1.5 rounded-[10px] ${
+                accessibilityState={{ selected: isNote }}
+                className={`flex-1 min-h-[40px] flex-row items-center justify-center rounded-lg ${
                   isNote ? 'bg-tone-apricot' : ''
                 }`}
               >
-                <Ionicons name="lock-closed" size={11} color={isNote ? colors.tone.apricot.ink : colors.subtle} style={{ marginRight: 5 }} />
-                <Text className={`text-[13px] ${isNote ? 'text-tone-apricot-ink font-bold' : 'text-un1t-subtle font-semibold'}`}>
+                <Ionicons name="lock-closed" size={14} color={isNote ? colors.tone.apricot.ink : colors.subtle} style={{ marginRight: 5 }} />
+                <Text className={`text-[15px] ${isNote ? 'text-tone-apricot-ink font-semibold' : 'text-un1t-subtle font-medium'}`}>
                   Internal note
                 </Text>
               </Pressable>
@@ -1623,8 +1632,8 @@ export default function EmailConversation() {
             {/* The card. Note mode re-skins the WHOLE thing amber — the mode
                 is something you can see, never something you must remember. */}
             <View
-              className={`rounded-2xl border-[1.5px] px-3 pt-2 pb-2.5 ${
-                isNote ? 'border-tone-apricot-ink bg-tone-apricot' : 'border-un1t-accent bg-un1t-surface'
+              className={`rounded-2xl border-[1.5px] px-3 pt-1.5 pb-1 ${
+                isNote ? 'border-tone-apricot-ink bg-tone-apricot' : 'border-un1t-accent bg-un1t-bg'
               }`}
             >
               {/* 🔴 NOTE MODE KEEPS ITS SENTENCE, IN FULL, ALWAYS. The composer
@@ -1635,17 +1644,17 @@ export default function EmailConversation() {
                   to move it to, so it goes behind an ⓘ that expands in place.
                   A DISABLED reply audience does not compact either: a refusal
                   the operator has to read must not hide behind a tap. */}
-              <View className="flex-row items-center mb-1">
+              <View className="flex-row items-center mb-0.5">
                 {isNote ? (
                   <Text className="text-[13px] text-tone-apricot-ink flex-1" numberOfLines={2}>
-                    Staff only — written to the conversation and NOT sent to{' '}
+                    Staff only. Saved on the conversation and NOT sent to{' '}
                     {conversation?.requester_email || 'the member'}.
                   </Text>
                 ) : (
                   <Pressable
                     onPress={() => setAudienceOpen(v => !v)}
                     disabled={audienceSummaryValue.disabled}
-                    hitSlop={6}
+                    hitSlop={{ top: 6, bottom: 13 }}
                     accessibilityRole="button"
                     accessibilityLabel={audienceSummaryValue.full}
                     className="flex-1 flex-row items-center"
@@ -1658,7 +1667,7 @@ export default function EmailConversation() {
                     {!audienceSummaryValue.disabled ? (
                       <Ionicons
                         name="information-circle-outline"
-                        size={13}
+                        size={18}
                         color={colors.subtle}
                         style={{ marginLeft: 4 }}
                       />
@@ -1666,7 +1675,7 @@ export default function EmailConversation() {
                   </Pressable>
                 )}
                 {draftSaved && text.trim() ? (
-                  <Text className="text-[13px] text-un1t-muted ml-2">Draft saved</Text>
+                  <Text className="text-[13px] text-un1t-subtle ml-2">Draft saved</Text>
                 ) : null}
               </View>
 
@@ -1678,8 +1687,9 @@ export default function EmailConversation() {
                 placeholder={isNote ? 'Staff-only note. Nothing is sent.' : replyPlaceholder}
                 placeholderTextColor={colors.subtle}
                 maxLength={10000}
+                accessibilityLabel={isNote ? 'Internal note' : 'Reply'}
                 className="text-base text-un1t-text max-h-32 p-0"
-                style={{ minHeight: 56 }}
+                style={{ minHeight: 48 }}
                 textAlignVertical="top"
               />
 
@@ -1692,20 +1702,20 @@ export default function EmailConversation() {
                   {files.map(f => (
                     <View
                       key={f.key}
-                      className={`flex-row items-center rounded-lg border px-2 py-1.5 mt-1 ${
+                      className={`flex-row items-center rounded-[10px] border pl-3 mt-1 ${
                         f.status === 'failed'
                           ? 'border-tone-rose bg-tone-rose'
                           : 'border-un1t-border bg-un1t-bg'
                       }`}
                     >
                       {f.status === 'uploading' ? (
-                        <ActivityIndicator size="small" style={{ marginRight: 6, transform: [{ scale: 0.7 }] }} />
+                        <ActivityIndicator size="small" color={colors.accent} style={{ marginRight: 6, transform: [{ scale: 0.7 }] }} />
                       ) : (
                         <Ionicons
                           name={f.status === 'failed' ? 'alert-circle-outline' : conversationAttachmentIcon(f.mime, f.filename)}
-                          size={14}
+                          size={18}
                           color={f.status === 'failed' ? colors.danger : colors.subtle}
-                          style={{ marginRight: 6 }}
+                          style={{ marginRight: 8 }}
                         />
                       )}
                       <Text
@@ -1723,45 +1733,45 @@ export default function EmailConversation() {
                       </Text>
                       <Pressable
                         onPress={() => removeFile(f)}
-                        hitSlop={8}
+                        accessibilityRole="button"
                         accessibilityLabel={`Remove ${f.filename}`}
-                        className="ml-2"
+                        className="w-[44px] h-[44px] items-center justify-center"
                       >
-                        <Ionicons name="close" size={14} color={colors.subtle} />
+                        <Ionicons name="close" size={18} color={f.status === 'failed' ? colors.danger : colors.subtle} />
                       </Pressable>
                     </View>
                   ))}
-                  <Text className={`text-[13px] mt-1 ${budget.over ? 'text-tone-rose-ink' : 'text-un1t-muted'}`}>
+                  <Text className={`text-[13px] mt-1 ${budget.over ? 'text-tone-rose-ink' : 'text-un1t-subtle'}`}>
                     {formatAttachmentSize(budget.used)} of {formatAttachmentSize(budget.limit)}
-                    {budget.over ? ' — over the limit, remove a file' : ''}
+                    {budget.over ? '. Over the limit, remove a file' : ''}
                   </Text>
                 </View>
               )}
 
               {/* Tools: the pickers (reply mode only — a note is sent to
                   nobody, so there is nothing for a file to ride on) and the
-                  one ink square that sends. */}
-              <View className="flex-row items-center justify-between mt-2">
-                <View className="flex-row items-center">
+                  one round button that sends. */}
+              <View className="flex-row items-center justify-between mt-1">
+                <View className="flex-row items-center -ml-3">
                   {!isNote && (
                     <>
                       <Pressable
                         onPress={pickDocuments}
                         disabled={sending}
-                        hitSlop={6}
+                        accessibilityRole="button"
                         accessibilityLabel="Attach a file"
-                        className={`mr-4 ${sending ? 'opacity-50' : ''}`}
+                        className={`w-[44px] h-[44px] items-center justify-center ${sending ? 'opacity-50' : ''}`}
                       >
-                        <Ionicons name="attach-outline" size={20} color={colors.subtle} />
+                        <Ionicons name="attach-outline" size={24} color={colors.accent} />
                       </Pressable>
                       <Pressable
                         onPress={pickImages}
                         disabled={sending}
-                        hitSlop={6}
+                        accessibilityRole="button"
                         accessibilityLabel="Attach a photo"
-                        className={sending ? 'opacity-50' : ''}
+                        className={`w-[44px] h-[44px] items-center justify-center ${sending ? 'opacity-50' : ''}`}
                       >
-                        <Ionicons name="image-outline" size={19} color={colors.subtle} />
+                        <Ionicons name="image-outline" size={22} color={colors.accent} />
                       </Pressable>
                     </>
                   )}
@@ -1769,8 +1779,10 @@ export default function EmailConversation() {
                 <Pressable
                   onPress={send}
                   disabled={!sendState.canSend}
+                  accessibilityRole="button"
                   accessibilityLabel={isNote ? 'Add internal note' : 'Send reply'}
-                  className={`w-10 h-10 rounded-xl items-center justify-center ${
+                  accessibilityState={{ disabled: !sendState.canSend, busy: sending }}
+                  className={`w-[44px] h-[44px] rounded-full items-center justify-center ${
                     sendState.canSend
                       ? (isNote ? 'bg-tone-apricot-ink' : 'bg-un1t-accent')
                       : 'bg-un1t-control'
@@ -1779,7 +1791,7 @@ export default function EmailConversation() {
                   {sending ? (
                     <ActivityIndicator color={sendState.canSend ? colors.bg : colors.disabledText} />
                   ) : (
-                    <Ionicons name={isNote ? 'lock-closed' : 'send'} size={16} color={sendState.canSend ? colors.bg : colors.disabledText} />
+                    <Ionicons name={isNote ? 'lock-closed' : 'send'} size={18} color={sendState.canSend ? colors.bg : colors.disabledText} />
                   )}
                 </Pressable>
               </View>
@@ -1813,7 +1825,7 @@ export default function EmailConversation() {
             )}
             {!isNote && archived && (
               <Text className="text-[13px] text-un1t-subtle mt-1.5">
-                This conversation is archived — replying brings it back to the inbox.
+                This conversation is archived. Replying brings it back to the inbox.
               </Text>
             )}
             </ScrollView>
@@ -1831,11 +1843,11 @@ export default function EmailConversation() {
             onPress={() => setComposerOpen(true)}
             accessibilityRole="button"
             accessibilityLabel={replyPlaceholder}
-            className="flex-row items-center border-t border-un1t-border bg-un1t-bg px-4 py-2.5"
-            style={{ paddingBottom: Math.max(insets.bottom, 10) }}
+            className="flex-row items-center border-t border-un1t-border bg-un1t-bg px-3 pt-2"
+            style={{ paddingBottom: Math.max(insets.bottom, 8) }}
           >
-            <View className="flex-1 flex-row items-center rounded-full border-[1.5px] border-un1t-border px-3.5 py-2">
-              <Text className="flex-1 text-[14px] text-un1t-muted" numberOfLines={1}>
+            <View className="flex-1 min-h-[44px] flex-row items-center rounded-[22px] border border-un1t-border px-4 py-2">
+              <Text className="flex-1 text-base text-un1t-subtle" numberOfLines={1}>
                 {replyPlaceholder}
               </Text>
             </View>
@@ -1844,12 +1856,11 @@ export default function EmailConversation() {
                 only to then tap the segmented toggle. */}
             <Pressable
               onPress={() => { setIsNote(true); setComposerOpen(true) }}
-              hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="Add an internal note"
-              className="ml-3"
+              className="w-[44px] h-[44px] ml-2 rounded-full bg-un1t-control items-center justify-center active:bg-un1t-control-hover"
             >
-              <Ionicons name="lock-closed-outline" size={18} color={colors.subtle} />
+              <Ionicons name="lock-closed-outline" size={20} color={colors.accent} />
             </Pressable>
           </Pressable>
           )}
@@ -1866,20 +1877,21 @@ export default function EmailConversation() {
         animationType="slide"
         onRequestClose={() => { if (!merging) setMergeOpen(false) }}
       >
-        <View className="flex-1 justify-end bg-black/40">
+        <View className="flex-1 justify-end bg-black/50">
           <Pressable
             className="flex-1"
+            accessibilityRole="button"
             accessibilityLabel="Close merge picker"
             onPress={() => { if (!merging) setMergeOpen(false) }}
           />
           <View
-            className="bg-un1t-bg rounded-t-2xl px-4 pt-4"
+            className="bg-un1t-bg rounded-t-[22px] px-4 pt-5"
             style={{ paddingBottom: Math.max(insets.bottom, 16) }}
           >
-            <Text className="text-[15px] font-bold text-un1t-text">Merge conversations</Text>
-            <Text className="text-[13px] text-un1t-subtle mt-1 mb-2">
+            <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">Merge conversations</Text>
+            <Text className="text-[15px] text-un1t-subtle mt-1 mb-2">
               Their messages move into “{conversation?.subject || 'this conversation'}”. Each merged
-              conversation keeps a pointer here — nothing is deleted.
+              conversation keeps a pointer here. Nothing is deleted.
             </Text>
             <ScrollView style={{ maxHeight: 320 }}>
               {mergeRows.map(row => (
@@ -1889,53 +1901,44 @@ export default function EmailConversation() {
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: mergeSelected.has(row.id) }}
                   accessibilityLabel={`Merge ${row.subject}`}
-                  className="flex-row items-center border-b border-un1t-border py-2.5"
+                  className="min-h-[56px] flex-row items-center border-b border-un1t-border py-3 active:bg-un1t-surface"
                 >
                   <Ionicons
                     name={mergeSelected.has(row.id) ? 'checkbox' : 'square-outline'}
-                    size={20}
-                    color={mergeSelected.has(row.id) ? colors.text : colors.subtle}
-                    style={{ marginRight: 10 }}
+                    size={24}
+                    color={mergeSelected.has(row.id) ? colors.accent : colors.subtle}
+                    style={{ marginRight: 12 }}
                   />
                   <View className="flex-1">
-                    <Text className="text-[13px] font-semibold text-un1t-text" numberOfLines={1}>
+                    <Text className="text-base font-medium text-un1t-text" numberOfLines={1}>
                       {row.subject}
                     </Text>
-                    <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={1}>
+                    <Text className="text-[15px] text-un1t-subtle mt-0.5" numberOfLines={1}>
                       {row.detail}
                     </Text>
                   </View>
                 </Pressable>
               ))}
               {mergeRows.length === 0 ? (
-                <Text className="text-[13px] text-un1t-subtle text-center py-5">
+                <Text className="text-[15px] text-un1t-subtle text-center py-5">
                   Nothing related to merge.
                 </Text>
               ) : null}
             </ScrollView>
-            <View className="flex-row items-center justify-end mt-3">
-              <Pressable
+            <View className="flex-row flex-wrap items-center justify-end gap-2 mt-3">
+              <Button
+                variant="secondary"
+                label="Cancel"
+                accessibilityLabel="Cancel merge"
                 onPress={() => { if (!merging) setMergeOpen(false) }}
                 disabled={merging}
-                accessibilityLabel="Cancel merge"
-                className={`px-4 py-2 rounded-xl border border-un1t-border mr-2 ${merging ? 'opacity-50' : ''}`}
-              >
-                <Text className="text-[13px] font-semibold text-un1t-text">Cancel</Text>
-              </Pressable>
-              <Pressable
+              />
+              <Button
+                label={mergeButton.label}
                 onPress={confirmMerge}
-                disabled={mergeButton.disabled || merging}
-                accessibilityLabel={mergeButton.label}
-                className={`px-4 py-2 rounded-xl ${
-                  mergeButton.disabled || merging ? 'bg-un1t-control' : 'bg-un1t-accent'
-                }`}
-              >
-                {merging ? (
-                  <ActivityIndicator color={colors.disabledText} size="small" />
-                ) : (
-                  <Text className={`text-[13px] font-bold ${mergeButton.disabled ? 'text-un1t-disabled-text' : 'text-white'}`}>{mergeButton.label}</Text>
-                )}
-              </Pressable>
+                disabled={mergeButton.disabled}
+                loading={merging}
+              />
             </View>
           </View>
         </View>
@@ -1951,34 +1954,35 @@ export default function EmailConversation() {
         animationType="slide"
         onRequestClose={() => setNudgeSheetOpen(false)}
       >
-        <View className="flex-1 justify-end bg-black/40">
+        <View className="flex-1 justify-end bg-black/50">
           <Pressable
             className="flex-1"
+            accessibilityRole="button"
             accessibilityLabel="Close related conversations"
             onPress={() => setNudgeSheetOpen(false)}
           />
           <View
-            className="bg-un1t-bg rounded-t-2xl px-4 pt-4"
+            className="bg-un1t-bg rounded-t-[22px] px-4 pt-5"
             style={{ paddingBottom: Math.max(insets.bottom, 16) }}
           >
-            <Text className="text-[13px] text-un1t-subtle mb-3">{nudge?.text}</Text>
+            <Text className="text-lg font-semibold text-un1t-text mb-2">{nudge?.text}</Text>
             {nudge?.viewId ? (
               <Pressable
                 onPress={() => { setNudgeSheetOpen(false); router.push(`/email/${nudge.viewId}`) }}
                 accessibilityRole="button"
-                className="flex-row items-center border-t border-un1t-border py-3"
+                className="min-h-[56px] flex-row items-center border-t border-un1t-border py-3 active:bg-un1t-surface"
               >
-                <Ionicons name="open-outline" size={16} color={colors.text} style={{ marginRight: 10 }} />
-                <Text className="text-[14px] text-un1t-text">Open the newest related conversation</Text>
+                <Ionicons name="open-outline" size={22} color={colors.accent} style={{ marginRight: 12 }} />
+                <Text className="flex-1 text-base font-medium text-un1t-text">Open the newest related conversation</Text>
               </Pressable>
             ) : null}
             <Pressable
               onPress={() => { setNudgeSheetOpen(false); setMergeOpen(true) }}
               accessibilityRole="button"
-              className="flex-row items-center border-t border-un1t-border py-3"
+              className="min-h-[56px] flex-row items-center border-t border-un1t-border py-3 active:bg-un1t-surface"
             >
-              <Ionicons name="git-merge-outline" size={16} color={colors.text} style={{ marginRight: 10 }} />
-              <Text className="text-[14px] text-un1t-text">Merge related conversations…</Text>
+              <Ionicons name="git-merge-outline" size={22} color={colors.accent} style={{ marginRight: 12 }} />
+              <Text className="flex-1 text-base font-medium text-un1t-text">Merge related conversations…</Text>
             </Pressable>
           </View>
         </View>
