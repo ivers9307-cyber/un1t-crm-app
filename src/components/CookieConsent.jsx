@@ -26,6 +26,7 @@ import { SITE_META_PIXEL_ID, metaPixelIdsForPath, pageLocationIdFromDocument } f
 import { reportConsent } from '@/lib/consent-telemetry'
 import { tiktokPixelMayLoad } from '@/lib/pixel-private-paths'
 import { TIKTOK_READY_EVENT } from '@/lib/tiktok-pixel'
+import { rememberFirstLink, forgetFirstLink } from '@/lib/visit-origin'
 
 const STORAGE_KEY = 'un1t_cookie_consent_v1'
 const EXPIRY_DAYS = 180
@@ -156,6 +157,10 @@ function loadMarketing() {
 function applyConsent(c) {
   if (c.analytics) loadAnalytics()
   if (c.marketing) loadMarketing()
+  // FIRSTLINK.1 — the 30-day first-link cookie follows the marketing choice:
+  // kept once it is accepted, deleted when it is not.
+  if (c.marketing) rememberFirstLink()
+  else forgetFirstLink()
 }
 
 export default function CookieConsent() {
@@ -249,6 +254,7 @@ export default function CookieConsent() {
   function rejectAll() {
     const c = { essential: true, analytics: false, marketing: false }
     saveConsent(c)
+    forgetFirstLink() // FIRSTLINK.1
     reportConsent('consent_reject', c)
     setVisible(false)
     setPrefsOpen(false)
