@@ -6,7 +6,7 @@
 // activeAssignment.permissions overrides, the same fixture shape used
 // by src/lib/dashboard-redirect.test.js's `user()` factory (role +
 // activeLocation + activeAssignment.permissions). Every fixture below
-// sets all seven gate keys EXPLICITLY — role defaults for staff grant
+// sets all nine gate keys EXPLICITLY — role defaults for staff grant
 // many of them, so an omitted key would pass for the wrong reason.
 //
 // Chain order (maintenance first — the daily surface — then the
@@ -51,13 +51,15 @@ import { getCurrentUser } from '@/lib/auth'
 
 // Stable user fixture — explicit per-user permission overrides
 // (tier 2 of the resolver) so each test controls exactly which of the
-// seven gate keys the fixture holds, regardless of role defaults.
-// ALL seven keys are always passed explicitly.
+// nine gate keys the fixture holds, regardless of role defaults.
+// ALL nine keys are always passed explicitly.
 function user({ role = 'staff', perms = {}, features = {} } = {}) {
   const allDenied = {
     equipment_admin: false,
     equipment_inspect: false,
     studio_management: false,
+    automations: false,
+    device_control: false,
     tv_displays: false,
     presentations: false,
     fleet_restart: false,
@@ -100,6 +102,11 @@ describe('/operations index page', () => {
     await expect(OperationsIndexPage()).rejects.toThrow(/^NEXT_REDIRECT:\/studio-management$/)
   })
 
+  it.each(['automations', 'device_control'])('redirects to /automations when only %s is held (OPSAUTO.1)', async (key) => {
+    getCurrentUser.mockResolvedValue(user({ perms: { [key]: true } }))
+    await expect(OperationsIndexPage()).rejects.toThrow(/^NEXT_REDIRECT:\/automations$/)
+  })
+
   it('redirects to /tv-displays when only tv_displays is held', async () => {
     getCurrentUser.mockResolvedValue(
       user({ perms: { tv_displays: true } })
@@ -137,7 +144,7 @@ describe('/operations index page', () => {
 
   // Anchored: 'NEXT_REDIRECT:/' as a bare string is a substring of every
   // other target, which is how the fleet gap hid here for a whole PR.
-  it('redirects to / when none of the seven keys are held', async () => {
+  it('redirects to / when none of the nine keys are held', async () => {
     getCurrentUser.mockResolvedValue(user())
     await expect(OperationsIndexPage()).rejects.toThrow(/NEXT_REDIRECT:\/$/)
   })

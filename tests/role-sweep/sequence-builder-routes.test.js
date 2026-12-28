@@ -1,5 +1,5 @@
 // SEQROUTEGATE.1 — every /api/sequences builder route checks the builder's
-// permission (email OR whatsapp, the /automations/[id] page's own gate) AT the
+// permission (email OR whatsapp, the /sequences/[id] page's own gate) AT the
 // sequence's location, after membership. Before this, the routes checked
 // membership only: any member of a studio, plain staff included, could create,
 // rewrite, publish, activate or delete its sequences, and the two GETs returned
@@ -240,7 +240,7 @@ describe('GET /api/sequences/from-template (the template list)', () => {
 
 // ── the two GETs name their columns; webhook secrets stay out ─────────────
 // The builder's settings panel (SequenceSettings.jsx) gets webhook_token /
-// webhook_secret from the /automations/[id] server page's own read and from
+// webhook_secret from the /sequences/[id] server page's own read and from
 // the PUT response, never from these GETs.
 describe('GET /api/sequences and GET /api/sequences/[id] leave out webhook secrets', () => {
   const selectOf = (chain) => chain.find((c) => c[0] === 'select')?.[1]

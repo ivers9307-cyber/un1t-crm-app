@@ -1,10 +1,10 @@
-// SEC-AUTOMATION-BUILDER-GATE.1 — /automations/[id] (the sequence flow
+// SEC-AUTOMATION-BUILDER-GATE.1 — /sequences/[id] (the sequence flow
 // builder) had auth + tenant checks (login, then assertLocationAccess on
 // the sequence's location) but NO permission gate — any logged-in staffer
 // at the sequence's own location could open and edit the flow, regardless
 // of whether they hold any automations-related permission.
 //
-// The /automations index only ever links here from AutomationsFlowList,
+// The /sequences index only ever links here from AutomationsFlowList,
 // which the index renders behind `canFlows = hasPermission('email') ||
 // hasPermission('whatsapp')` — the curated-cards section (`automations`
 // perm) and the Devices link (`device_control` perm) are unrelated
@@ -106,7 +106,7 @@ beforeEach(() => {
   seen.performance = null
 })
 
-describe('/automations/[id] builder page', () => {
+describe('/sequences/[id] builder page', () => {
   it('redirects to /login without a session', async () => {
     getCurrentUser.mockResolvedValue(null)
     createServerClient.mockReturnValue(mockDb({ sequence: mySequence }))
@@ -185,7 +185,7 @@ describe('/automations/[id] builder page', () => {
 
 // SEQPAGEGATE.1 — SequenceFlowBuilder and AutomationPerformance are client
 // components; whatever the page passes them is in the browser.
-describe('/automations/[id] — what crosses into the browser (SEQPAGEGATE.1)', () => {
+describe('/sequences/[id] — what crosses into the browser (SEQPAGEGATE.1)', () => {
   const FULL = {
     ...mySequence, description: null, status: 'draft', trigger_type: 'webhook', trigger_config: {},
     audience_filter: null, goal_config: null, send_window: null, re_enrolment_cooldown_days: 0,
@@ -234,7 +234,7 @@ describe('/automations/[id] — what crosses into the browser (SEQPAGEGATE.1)', 
 // C116 GATES-2 — Resume and Exit call the enrolment routes, which require
 // `email` at the sequence's studio. The page opens on email OR whatsapp, so a
 // whatsapp-only builder was shown two buttons that always 403'd.
-describe('/automations/[id] — Resume/Exit only with email at the sequence\'s studio', () => {
+describe('/sequences/[id] — Resume/Exit only with email at the sequence\'s studio', () => {
   it('whatsapp only: the panel gets canManageEnrolments=false (main: the buttons showed)', async () => {
     getCurrentUser.mockResolvedValue(user({ perms: { whatsapp: true } }))
     createServerClient.mockReturnValue(mockDb({ sequence: mySequence }))

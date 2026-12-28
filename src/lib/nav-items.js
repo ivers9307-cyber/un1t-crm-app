@@ -382,9 +382,13 @@ export const ALL_NAV = [
   // has no tab strip to conflict with, and narrowing extraActivePaths to
   // exclude the editor sub-paths would just make the *list* page light
   // up while its own editor doesn't — worse, not better.
+  //
+  // OPSAUTO.1 — supersedes the Automations notes above: /automations, with
+  // `automations` and `device_control`, moved to the Operations hub. What
+  // stays here is /sequences, the email and WhatsApp flows.
   { href: '/marketing', label: 'Marketing', icon: Megaphone,
-    anyPermission: ['automations', 'email', 'whatsapp', 'device_control', 'landing_page'],
-    extraActivePaths: ['/automations', '/communications/send', '/communications/sent', '/communications/templates', '/communications/segments', '/communications/list-health'],
+    anyPermission: ['email', 'whatsapp', 'landing_page'],
+    extraActivePaths: ['/sequences', '/communications/send', '/communications/sent', '/communications/templates', '/communications/segments', '/communications/list-health'],
     section: 'marketing' },
 
   // ── Team hub ───────────────────────────────────────────────────
@@ -507,9 +511,12 @@ export const ALL_NAV = [
   // not the longest-match race that kept Money out of /schedule/*; there is
   // simply no other candidate, and without the claim the sidebar goes dark
   // on a page the Operations hub deliberately links to.
+  //
+  // OPSAUTO.1 — `automations` and `device_control` joined with the
+  // Automations page (climate, screens, renewal price, music, smart plugs).
   { href: '/operations', label: 'Operations', icon: Wrench,
-    anyPermission: ['equipment_admin', 'equipment_inspect', 'studio_management', 'tv_displays', 'presentations', 'fleet_restart', 'fleet_admin'],
-    extraActivePaths: ['/maintenance', '/studio-management', '/tv-displays', '/presentations', '/checklists', '/admin/fleet'],
+    anyPermission: ['equipment_admin', 'equipment_inspect', 'studio_management', 'automations', 'device_control', 'tv_displays', 'presentations', 'fleet_restart', 'fleet_admin'],
+    extraActivePaths: ['/maintenance', '/studio-management', '/automations', '/tv-displays', '/presentations', '/checklists', '/admin/fleet'],
     section: 'operations' },
 
   // ── modules — vertical modules zone (header-less) ────────────────

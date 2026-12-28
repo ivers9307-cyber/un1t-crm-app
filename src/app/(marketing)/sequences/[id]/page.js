@@ -22,12 +22,8 @@ export default async function SequenceBuilderPage(props) {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
   // SEC-AUTOMATION-BUILDER-GATE.1 — this page had auth + tenant checks but
-  // no permission gate at all. The /automations index only ever links here
-  // from AutomationsFlowList, which it renders behind `canFlows =
-  // hasPermission('email') || hasPermission('whatsapp')` — the curated
-  // toggle cards (`automations`) and the Devices link (`device_control`)
-  // are unrelated surfaces that never route to a sequence id, so they're
-  // deliberately excluded from this gate.
+  // no permission gate at all. It takes /sequences' own rule; `automations`
+  // and `device_control` open the studio's /automations page, never a sequence.
   // SEQROUTEGATE.1 — the same `email || whatsapp` rule every /api/sequences
   // route applies (src/lib/sequence-access.js): coarse here (at SOME studio),
   // then at the sequence's own studio below.

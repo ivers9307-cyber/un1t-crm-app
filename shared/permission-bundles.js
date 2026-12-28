@@ -201,6 +201,7 @@ export const KEY_BUNDLES = Object.freeze({
   email_inbox: ['bundle_messaging'],
 
   // ---- bundle_marketing only — src/lib/nav-items.js '/marketing' anyPermission ----
+  // OPSAUTO.1 — the page is in the Operations hub; which bundle sells it did not change.
   automations: ['bundle_marketing'],
   landing_page: ['bundle_marketing'],
 
@@ -229,12 +230,8 @@ export const KEY_BUNDLES = Object.freeze({
   // toggle, which is an independent AND clause — see
   // isFeatureEnabledAtLocation in shared/permissions.js).
   //
-  // NAV UNIONS ARE UNCHANGED: `device_control` already sits in
-  // src/lib/nav-items.js's '/marketing' anyPermission union (and the
-  // Automations page's own gate), and this file does not touch nav. So
-  // an Operations-only tenant sees the MARKETING sidebar entry purely as
-  // the door to /automations — accepted rather than fixed here, because
-  // splitting the nav entry is a hub-IA change, not a bundle change.
+  // OPSAUTO.1 — /automations is in the Operations hub now, so its nav union
+  // is the one that lists `device_control`. Ownership here is unchanged.
   device_control: ['bundle_marketing', 'bundle_operations'],
 
   // ---- bundle_team — src/lib/nav-items.js '/team' extraActivePaths ----

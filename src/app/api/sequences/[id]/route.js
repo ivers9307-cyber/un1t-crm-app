@@ -54,7 +54,7 @@ const SequenceUpdateSchema = z.object({
 })
 
 // SEQROUTEGATE.1 — every column but webhook_token / webhook_secret (the
-// builder's settings panel gets those from the /automations/[id] page's own
+// builder's settings panel gets those from the /sequences/[id] page's own
 // read, and the token from the PUT response below) and the dead `active`,
 // and (SEQCOUNTERS.1) the never-maintained total_* counters; the Performance
 // panel counts from /stats.

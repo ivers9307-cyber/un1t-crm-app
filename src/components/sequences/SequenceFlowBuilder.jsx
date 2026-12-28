@@ -129,11 +129,11 @@ export default function SequenceFlowBuilder({ graph, sequence, isDraft, isPublis
 
   return (
     <div className="max-w-7xl px-4 md:px-8">
-      <Link href="/automations" className={`${TEXT_LINK} mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm`}>
-        <ArrowLeft size={16} aria-hidden="true" /> All automations
+      <Link href="/sequences" className={`${TEXT_LINK} mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm`}>
+        <ArrowLeft size={16} aria-hidden="true" /> All sequences
       </Link>
       <PageHeader
-        title={<span className="break-words">{sequence?.name || 'Automation'}</span>}
+        title={<span className="break-words">{sequence?.name || 'Sequence'}</span>}
         context={(
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <StateTag status={status} />

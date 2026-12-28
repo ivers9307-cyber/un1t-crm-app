@@ -58,7 +58,7 @@ describe('StageFollowupCoverage', () => {
     ok()
     const { unmount } = render(<StageFollowupCoverage locationId={LOC} pipelineId="p1" canEditSequences />)
     const link = await screen.findByText('Build one')
-    expect(link.closest('a').getAttribute('href')).toBe('/automations')
+    expect(link.closest('a').getAttribute('href')).toBe('/sequences')
     unmount()
     render(<StageFollowupCoverage locationId={LOC} pipelineId="p1" canEditSequences={false} />)
     await screen.findByText('First class: no follow-up')

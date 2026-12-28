@@ -1,6 +1,6 @@
 'use client'
 
-// Performance / run-history section on the automation editor (/automations/[id]).
+// Performance / run-history section on the automation editor (/sequences/[id]).
 // Fetches /stats (funnel + per-step results) + /runs (the per-contact roster).
 // Manager+ only — both endpoints 403 otherwise, in which case this section
 // quietly hides. Isolated from the builder.
@@ -168,7 +168,7 @@ export default function AutomationPerformance({ sequenceId, steps = [], canManag
   // got there first, which is a fact to state plainly, not an error.
   const exitRun = useCallback(async (run) => {
     const confirmed = await ask({
-      title: `Exit ${run.contact_name} from this automation?`,
+      title: `Exit ${run.contact_name} from this sequence?`,
       body: 'They stop receiving its steps and there is no undo: putting them back means enrolling them again. '
         + 'A step already handed to the email or WhatsApp provider may still arrive.',
       confirmLabel: `Exit ${run.contact_name}`,
@@ -216,7 +216,7 @@ export default function AutomationPerformance({ sequenceId, steps = [], canManag
         <div className={`${SECTION} flex flex-wrap items-center justify-between gap-x-6 gap-y-3`}>
           <div className="min-w-0 flex-[1_1_240px]">
             <h2 id="flow-performance" className={SECTION_TITLE}>Performance</h2>
-            <p className="text-sm text-un1t-subtle">Who&apos;s in this automation and where they are. Refreshes by itself every 30 seconds.</p>
+            <p className="text-sm text-un1t-subtle">Who&apos;s in this sequence and where they are. Refreshes by itself every 30 seconds.</p>
           </div>
           <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => load(true)} disabled={refreshing} className="max-md:h-11">Refresh</Button>
         </div>
@@ -224,7 +224,7 @@ export default function AutomationPerformance({ sequenceId, steps = [], canManag
         {loading ? <div className={SECTION}><Loading /></div> : (
           <div className={`${SECTION} space-y-8`}>
             {/* SEQCOUNTERS.1 — an unknown number is said, never shown as 0. */}
-            {!stats && statsFailed && <NoteStrip>Couldn&apos;t load this automation&apos;s results. Reload to try again.</NoteStrip>}
+            {!stats && statsFailed && <NoteStrip>Couldn&apos;t load this sequence&apos;s results. Reload to try again.</NoteStrip>}
             {stats && stats.enrolments == null && <NoteStrip>Enrolment counts couldn&apos;t load. Reload to try again.</NoteStrip>}
 
             {en && (
@@ -257,7 +257,7 @@ export default function AutomationPerformance({ sequenceId, steps = [], canManag
               {runsFailed && (
                 // Only one alert when the results failed as a whole.
                 <p className="text-sm text-tone-rose-ink">
-                  {runs ? 'The list could not be refreshed, so it may be out of date.' : 'The people in this automation could not be loaded.'} Press Refresh to try again.
+                  {runs ? 'The list could not be refreshed, so it may be out of date.' : 'The people in this sequence could not be loaded.'} Press Refresh to try again.
                 </p>
               )}
               {runs?.length === 0 && (
