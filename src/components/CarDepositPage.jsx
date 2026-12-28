@@ -22,6 +22,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Lock, CheckCircle2, AlertCircle, ExternalLink } from 'lucide-react'
+import { REVOLUT_FIT_CLS } from '@/lib/revolut-fit'
 
 const SDK_URLS = {
   sandbox: 'https://sandbox-merchant.revolut.com/embed.js',
@@ -309,7 +310,7 @@ export default function CarDepositPage({ token }) {
               layout jank while the iframe negotiates its size. */}
           <div
             ref={widgetTargetRef}
-            className="mt-2"
+            className={`mt-2 ${REVOLUT_FIT_CLS}`}
             style={{ minHeight: accepted ? 320 : 0, display: accepted ? 'block' : 'none' }}
           />
 
