@@ -77,7 +77,7 @@ export default function AppSettings() {
 
   return (
     <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="px-4 pb-8">
-      <Text className="text-base font-semibold text-un1t-text">{profile.full_name || 'Account'}</Text>
+      <Text className="text-row font-semibold text-un1t-text">{profile.full_name || 'Account'}</Text>
       {profile.email ? <Text className="mt-0.5 text-[15px] text-un1t-subtle">{profile.email}</Text> : null}
 
       {(biometric.available || rows.length > 0) && (

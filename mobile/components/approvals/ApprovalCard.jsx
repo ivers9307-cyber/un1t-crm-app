@@ -22,8 +22,8 @@ export default function ApprovalCard({ item, busy, onApprove, onDecline, highlig
   return (
     <View className={highlight ? 'mx-1 my-2 rounded-2xl border-2 border-tone-apricot-ink px-3 py-4' : 'border-t border-un1t-border px-4 py-4'}>
       <View className="flex-row items-start justify-between">
-        <Text className="text-lg leading-6 font-semibold text-un1t-text flex-1 mr-2" numberOfLines={2}>{item.title}</Text>
-        {amount ? <Text className="text-lg leading-6 font-semibold text-un1t-text">{amount}</Text> : null}
+        <Text className="text-section leading-6 font-semibold text-un1t-text flex-1 mr-2" numberOfLines={2}>{item.title}</Text>
+        {amount ? <Text className="text-section leading-6 font-semibold text-un1t-text">{amount}</Text> : null}
       </View>
       {item.subtitle ? <Text className="text-[15px] text-un1t-subtle mt-0.5" numberOfLines={3}>{item.subtitle}</Text> : null}
       {/* LEAVE.1 — server-provided advisory, e.g. "Clashes with 2 rostered shifts". */}

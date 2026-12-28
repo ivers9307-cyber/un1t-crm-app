@@ -58,7 +58,7 @@ export default function ControlsLauncher() {
             className="self-center mb-4"
           />
         )}
-        <Text className="text-base text-un1t-subtle text-center">
+        <Text className="text-row text-un1t-subtle text-center">
           {!location && pickable.length > 0
             ? 'Pick a studio to see its controls.'
             : `Studio controls aren't available${location ? ` for you at ${location.name}` : ' here'}.`}

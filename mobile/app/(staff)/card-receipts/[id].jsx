@@ -105,26 +105,26 @@ export default function CardReceiptDetailScreen() {
         {/* Details */}
         <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
           <Text className="text-[13px] text-un1t-subtle mb-0.5">Submitted</Text>
-          <Text className="text-base text-un1t-text mb-3">{formatSubmittedAt(data.submitted_at)}</Text>
+          <Text className="text-row text-un1t-text mb-3">{formatSubmittedAt(data.submitted_at)}</Text>
 
           {data.card_last4 ? (
             <>
               <Text className="text-[13px] text-un1t-subtle mb-0.5">Card</Text>
-              <Text className="text-base text-un1t-text mb-3">•••• {data.card_last4}</Text>
+              <Text className="text-row text-un1t-text mb-3">•••• {data.card_last4}</Text>
             </>
           ) : null}
 
           {data.notes ? (
             <>
               <Text className="text-[13px] text-un1t-subtle mb-0.5">Note</Text>
-              <Text className="text-base text-un1t-text mb-3">{data.notes}</Text>
+              <Text className="text-row text-un1t-text mb-3">{data.notes}</Text>
             </>
           ) : null}
 
           {data.location?.name ? (
             <>
               <Text className="text-[13px] text-un1t-subtle mb-0.5">Studio</Text>
-              <Text className="text-base text-un1t-text">{data.location.name}</Text>
+              <Text className="text-row text-un1t-text">{data.location.name}</Text>
             </>
           ) : null}
         </View>
@@ -146,7 +146,7 @@ export default function CardReceiptDetailScreen() {
               : <Ionicons name="document-text" size={20} color={colors.accent} />}
           </View>
           <View className="flex-1 ml-3">
-            <Text className="text-base font-semibold text-un1t-text">View receipt</Text>
+            <Text className="text-row font-semibold text-un1t-text">View receipt</Text>
             <Text className="text-[15px] text-un1t-subtle">Opens in your browser</Text>
           </View>
           <Ionicons name="open-outline" size={18} color={colors.subtle} />

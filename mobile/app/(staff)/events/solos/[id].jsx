@@ -31,7 +31,7 @@ function TeamRow({ team, showTime, onPress }) {
       accessibilityLabel={[team.name, `${team.people} people`, showTime ? team.time : null].filter(Boolean).join(', ')}
       className="flex-row items-center justify-between px-3 py-2 min-h-[48px] rounded-[10px] bg-white mt-2 active:bg-un1t-control-hover"
     >
-      <Text className="text-base font-medium text-un1t-text flex-1" numberOfLines={2}>{team.name}</Text>
+      <Text className="text-row font-medium text-un1t-text flex-1" numberOfLines={2}>{team.name}</Text>
       <Text className="text-[15px] text-un1t-subtle ml-2">{[showTime ? team.time : null, `${team.people} on it`].filter(Boolean).join(' · ')}</Text>
     </Pressable>
   )
@@ -113,21 +113,21 @@ export default function MobileEventSolos() {
 
       {!canView ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">This is only shown where events are enabled for you.</Text>
         </View>
       ) : solo && canManage ? (
         <ScrollView contentContainerClassName="px-4 pb-12">
           <Pressable onPress={close} disabled={busy} accessibilityRole="button" className="flex-row items-center min-h-[44px] mb-2 active:opacity-60">
             <Ionicons name="chevron-back" size={18} color={colors.accent} />
-            <Text className="text-base font-medium text-un1t-accent ml-1">Everyone waiting</Text>
+            <Text className="text-row font-medium text-un1t-accent ml-1">Everyone waiting</Text>
           </Pressable>
 
           {team ? (
             <ConfirmBlock confirm={placeConfirm(solo.reg, team.reg)} busy={busy} onConfirm={confirmPlace} onBack={() => setTeamId(null)} />
           ) : (
             <View className="bg-un1t-surface rounded-2xl p-4">
-              <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">Place {solo.name} in which team?</Text>
+              <Text className="text-section font-semibold text-un1t-text" accessibilityRole="header">Place {solo.name} in which team?</Text>
               {solo.email ? <Text className="text-[15px] text-un1t-subtle mt-1" selectable>{solo.email}</Text> : null}
               <Text className="text-[15px] text-un1t-subtle mt-1">{[solo.time || 'No time', solo.paid].join(' · ')}</Text>
               {offered.sameTime.length === 0 && offered.otherTimes.length === 0 ? (
@@ -172,7 +172,7 @@ export default function MobileEventSolos() {
               </View>
             ) : (
               <View>
-                <Text className="text-lg font-semibold text-un1t-text mb-1" accessibilityRole="header">{solosHeading(view.solos.length)}</Text>
+                <Text className="text-section font-semibold text-un1t-text mb-1" accessibilityRole="header">{solosHeading(view.solos.length)}</Text>
                 {view.capNote ? <Text className="text-[15px] text-un1t-text mb-2">{view.capNote}</Text> : null}
                 {view.solos.map((s, i) => (
                   <Pressable
@@ -184,7 +184,7 @@ export default function MobileEventSolos() {
                     className={`py-3 min-h-[56px] flex-row items-center gap-2 ${i > 0 ? 'border-t border-un1t-border' : ''} ${canManage ? 'active:bg-un1t-surface' : ''}`}
                   >
                     <View className="flex-1 min-w-0">
-                      <Text className="text-base font-medium text-un1t-text" numberOfLines={2}>{s.name}</Text>
+                      <Text className="text-row font-medium text-un1t-text" numberOfLines={2}>{s.name}</Text>
                       <Text className="mt-0.5 text-[15px] text-un1t-subtle" numberOfLines={1}>{s.time || 'No time'}</Text>
                     </View>
                     <Chip label={s.paid} tone={s.paidOk ? 'ok' : 'warn'} />

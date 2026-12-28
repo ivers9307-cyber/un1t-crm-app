@@ -68,7 +68,7 @@ export default function DueInspectionsCard() {
 
       <View className="flex-row items-center justify-between">
         <View className="min-w-0 flex-1">
-          <Text className="text-base font-semibold text-tone-apricot-ink">
+          <Text className="text-row font-semibold text-tone-apricot-ink">
             {dueCount} due for inspection
           </Text>
           <Text className="text-[15px] text-tone-apricot-ink mt-0.5">

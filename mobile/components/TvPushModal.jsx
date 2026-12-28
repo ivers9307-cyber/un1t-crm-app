@@ -141,7 +141,7 @@ export default function TvPushModal({ visible, tv, locationId, userId, onClose, 
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 justify-end">
           <View className="bg-un1t-bg rounded-t-[22px] max-h-[88%] shrink">
             <View className="flex-row items-center justify-between gap-2 pl-4 pr-2 pt-3">
-              <Text className="flex-1 text-lg font-semibold text-un1t-text" numberOfLines={2}>Push to {tv?.label || 'TV'}</Text>
+              <Text className="flex-1 text-section font-semibold text-un1t-text" numberOfLines={2}>Push to {tv?.label || 'TV'}</Text>
               <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" className="h-11 w-11 items-center justify-center"><Ionicons name="close" size={24} color={colors.text} /></Pressable>
             </View>
 
@@ -240,7 +240,7 @@ export default function TvPushModal({ visible, tv, locationId, userId, onClose, 
                     keyboardType="url"
                     placeholder="https://…image.jpg"
                     placeholderTextColor={colors.subtle}
-                    className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text"
+                    className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[16px] text-un1t-text"
                   />
                   <Text className="text-[13px] text-un1t-subtle mt-1.5">The cast loads this URL directly, so it has to be public. It goes on the TV now.</Text>
                 </View>
@@ -255,7 +255,7 @@ export default function TvPushModal({ visible, tv, locationId, userId, onClose, 
                   onChangeText={setLabel}
                   placeholder="e.g. Christmas opening hours"
                   placeholderTextColor={colors.subtle}
-                  className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text"
+                  className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[16px] text-un1t-text"
                 />
               </View>
 

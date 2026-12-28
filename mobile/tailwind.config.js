@@ -74,6 +74,13 @@ module.exports = {
         // THE earned accent of the member surface (lit states only). ──
         volt: '#D6FF3D',
       },
+      // APPLOOK.10: the design's row and section titles. The standard text-base
+      // and text-lg are 14 and 15.75 here (a rem is 14), and the member screens
+      // use them, so the staff app has its own two names.
+      fontSize: {
+        row: ['16px', { lineHeight: '22px' }],
+        section: ['18px', { lineHeight: '24px' }],
+      },
       fontFamily: {
         sans: ['System'],
         // ── PHASE2 — Graft (Afterglow) type system, ported from champ.

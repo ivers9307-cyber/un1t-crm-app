@@ -62,13 +62,13 @@ function UseAvailabilityInstead({ gate }) {
           title: 'Time off',
           headerLeft: () => (
             <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close" className="min-h-[44px] justify-center">
-              <Text className="text-base font-medium text-un1t-accent">Close</Text>
+              <Text className="text-row font-medium text-un1t-accent">Close</Text>
             </Pressable>
           ),
         }}
       />
       <View className="bg-un1t-surface rounded-2xl p-4">
-        <Text accessibilityRole="header" className="text-base font-semibold text-un1t-text">{gate.title}</Text>
+        <Text accessibilityRole="header" className="text-row font-semibold text-un1t-text">{gate.title}</Text>
         <Text className="text-[15px] text-un1t-subtle mt-1">{gate.message}</Text>
         <Button label={gate.action} onPress={() => router.replace(gate.target)} className="mt-4" />
       </View>
@@ -226,7 +226,7 @@ function TimeOffForm() {
           title: 'Request time off',
           headerLeft: () => (
             <Pressable onPress={leave} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel, close without sending" className="min-h-[44px] justify-center">
-              <Text className="text-base font-medium text-un1t-accent">Cancel</Text>
+              <Text className="text-row font-medium text-un1t-accent">Cancel</Text>
             </Pressable>
           ),
           headerRight: () => (
@@ -242,7 +242,7 @@ function TimeOffForm() {
               {submitting ? (
                 <ActivityIndicator color={colors.accent} />
               ) : (
-                <Text className="text-base font-semibold text-un1t-accent">Submit</Text>
+                <Text className="text-row font-semibold text-un1t-accent">Submit</Text>
               )}
             </Pressable>
           ),
@@ -260,7 +260,7 @@ function TimeOffForm() {
           </View>
         ) : (
           <View className="bg-un1t-surface rounded-2xl px-4 py-3 mb-5">
-            <Text className="text-base text-un1t-text">
+            <Text className="text-row text-un1t-text">
               {types[0]?.label}
             </Text>
           </View>
@@ -283,7 +283,7 @@ function TimeOffForm() {
             SERVER (preview=1). Never computed here: bank holidays and studio
             closures are free and only the server knows them. */}
         <View className="bg-un1t-surface rounded-2xl px-4 py-3 mb-3">
-          <Text className="text-base text-un1t-text">{leaveDaysLabel({ loading: previewLoading, preview })}</Text>
+          <Text className="text-row text-un1t-text">{leaveDaysLabel({ loading: previewLoading, preview })}</Text>
           {daysHint ? <Text className="text-[15px] text-un1t-subtle mt-1">{daysHint}</Text> : null}
         </View>
 
@@ -291,7 +291,7 @@ function TimeOffForm() {
         {balance && (
           <View className={`rounded-2xl px-4 py-3 mb-3 ${balance.short ? 'bg-tone-rose' : 'bg-un1t-surface'}`}>
             <Text className={`text-[15px] mb-1 ${balance.short ? 'text-tone-rose-ink' : 'text-un1t-subtle'}`}>{balance.heading}</Text>
-            <Text className={`text-base font-semibold ${balance.short ? 'text-tone-rose-ink' : 'text-un1t-text'}`}>{balance.available}</Text>
+            <Text className={`text-row font-semibold ${balance.short ? 'text-tone-rose-ink' : 'text-un1t-text'}`}>{balance.available}</Text>
             <Text className={`text-[15px] mt-1 ${balance.short ? 'text-tone-rose-ink' : 'text-un1t-subtle'}`}>{balance.breakdown}</Text>
             {balance.lieu ? (
               <Text className={`text-[15px] mt-1 ${balance.short ? 'text-tone-rose-ink' : 'text-un1t-subtle'}`}>{balance.lieu}</Text>
@@ -310,7 +310,7 @@ function TimeOffForm() {
             as "none". */}
         {clashes && (
           <View className="bg-tone-apricot rounded-2xl px-4 py-3 mb-3">
-            <Text className="text-base font-semibold text-tone-apricot-ink">{clashes.heading}</Text>
+            <Text className="text-row font-semibold text-tone-apricot-ink">{clashes.heading}</Text>
             {clashes.lines.map((c) => (
               <Text key={c.id} className="text-[15px] text-tone-apricot-ink mt-1">{c.text}</Text>
             ))}
@@ -329,7 +329,7 @@ function TimeOffForm() {
             accessibilityLabel="Reason, optional"
             placeholder="A short note for your manager…"
             placeholderTextColor={colors.subtle}
-            className="px-4 py-3 text-base text-un1t-text min-h-[100px]"
+            className="px-4 py-3 text-row text-un1t-text min-h-[100px]"
             textAlignVertical="top"
           />
         </View>

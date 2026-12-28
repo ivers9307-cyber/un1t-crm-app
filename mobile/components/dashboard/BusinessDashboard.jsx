@@ -93,7 +93,7 @@ function FunnelMini({ funnel, onOpenPipeline }) {
 function AdsSummaryPanel({ ads }) {
   return (
     <View>
-      <Text className="text-lg font-semibold text-un1t-text">
+      <Text className="text-section font-semibold text-un1t-text">
         €{Math.round(ads.spend).toLocaleString('en-IE')} spend · {ads.results} results
       </Text>
       <Text className="text-[15px] text-un1t-subtle mt-1">
@@ -215,7 +215,7 @@ function NeedsYouRail({ rows, onNavigate }) {
               className={`flex-row items-center gap-3 min-h-[56px] py-3 ${i > 0 ? 'border-t border-un1t-border' : ''} ${route ? 'active:bg-un1t-surface' : ''}`}
             >
               <View className="flex-1">
-                <Text className="text-base text-un1t-text">{row.text}</Text>
+                <Text className="text-row text-un1t-text">{row.text}</Text>
                 <Tag tone={tone} className="mt-1.5">{row.chip}</Tag>
               </View>
               {route ? <Ionicons name="chevron-forward" size={18} color={colors.subtle} /> : null}
@@ -235,7 +235,7 @@ function MembershipSourceCard({ card }) {
       className="bg-un1t-surface rounded-2xl px-4 py-3 mb-3"
       accessibilityRole="summary"
     >
-      <Text className="text-base font-semibold text-un1t-text">{card.title}</Text>
+      <Text className="text-row font-semibold text-un1t-text">{card.title}</Text>
       <Text className="text-[15px] text-un1t-subtle mt-1">{card.body}</Text>
     </View>
   )
@@ -245,7 +245,7 @@ function MembershipSourceCard({ card }) {
 function PanelCard({ title, children }) {
   return (
     <View className="bg-un1t-surface rounded-2xl px-4 py-3 mb-3">
-      <Text className="text-base font-semibold text-un1t-text mb-2" accessibilityRole="header">{title}</Text>
+      <Text className="text-row font-semibold text-un1t-text mb-2" accessibilityRole="header">{title}</Text>
       {children}
     </View>
   )

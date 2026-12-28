@@ -171,7 +171,7 @@ function DeviceRow({ device, connected, busy, locked, note, onToggle, first }) {
     <View className={`py-3 ${first ? '' : 'border-t border-un1t-border'}`}>
       <View className="flex-row items-center gap-3">
         <View className="flex-1">
-          <Text className="text-base font-medium text-un1t-text">{plugDisplayName(device)}</Text>
+          <Text className="text-row font-medium text-un1t-text">{plugDisplayName(device)}</Text>
           <Text className="text-[15px] text-un1t-subtle mt-0.5">
             {/* Offline: what it said before it dropped off, not what it is doing. */}
             {meta.offline ? `Last reading: ${meta.state.toLowerCase()}` : meta.state}
@@ -224,7 +224,7 @@ function GroupCard({ group, members, devices, connected, zone, busy, note, parti
       <View className="flex-row items-center gap-3">
         <Ionicons name={groupIconName(group.icon)} size={22} color={colors.accent} />
         <View className="flex-1">
-          <Text className="text-base font-semibold text-un1t-text">{group.name}</Text>
+          <Text className="text-row font-semibold text-un1t-text">{group.name}</Text>
           <Text className="text-[15px] text-un1t-subtle mt-0.5">{reason}</Text>
           <Tag tone={stateView.tag} className="mt-1.5">{stateView.text}</Tag>
         </View>
@@ -620,7 +620,7 @@ export default function ShellyScreen() {
           detecting={detecting}
           className="self-center mb-4"
         />
-        <Text className="text-base text-un1t-subtle text-center">
+        <Text className="text-row text-un1t-subtle text-center">
           Device control isn&apos;t enabled for your role at this location.
         </Text>
         <Button variant="secondary" label="Back" onPress={() => router.back()} className="mt-4" />

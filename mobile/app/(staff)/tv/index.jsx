@@ -135,7 +135,7 @@ export default function TvScreen() {
   if (!allowed) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
-        <Text className="text-base text-un1t-subtle text-center">
+        <Text className="text-row text-un1t-subtle text-center">
           TV displays aren&apos;t enabled for your role at this location.
         </Text>
         <Button variant="secondary" label="Back" onPress={() => router.back()} className="mt-4" />
@@ -167,7 +167,7 @@ export default function TvScreen() {
       ) : error ? (
         <Notice tone="rose">{error}</Notice>
       ) : tvs.length === 0 ? (
-        <Text className="text-base text-un1t-subtle">No TVs registered yet. Tap Register to add one and get an address for UC Cast Pro.</Text>
+        <Text className="text-row text-un1t-subtle">No TVs registered yet. Tap Register to add one and get an address for UC Cast Pro.</Text>
       ) : (
         <View className="gap-3">
           {tvs.map((tv) => (
@@ -237,7 +237,7 @@ function TvCard({ tv, schedule, onRemoveScheduled, onPush, onClear, onDelete, on
       <View className="flex-row items-center gap-3">
         <Ionicons name="tv-outline" size={22} color={colors.accent} />
         <View className="flex-1">
-          <Text className="text-base font-semibold text-un1t-text">{tv.label}</Text>
+          <Text className="text-row font-semibold text-un1t-text">{tv.label}</Text>
           {!tv.active && <Tag className="mt-1">Inactive</Tag>}
         </View>
         <Pressable onPress={onDelete} accessibilityRole="button" accessibilityLabel={`Delete ${tv.label}`} className="h-11 w-11 items-center justify-center rounded-[10px] active:bg-un1t-control">
@@ -266,7 +266,7 @@ function TvCard({ tv, schedule, onRemoveScheduled, onPush, onClear, onDelete, on
             {shortUrl ? 'TV address (long-press to copy)' : 'Cast URL (long-press to copy)'}
           </Text>
           {shortUrl ? (
-            <Text selectable className="text-lg font-semibold text-un1t-text">{shortUrl}</Text>
+            <Text selectable className="text-section font-semibold text-un1t-text">{shortUrl}</Text>
           ) : (
             <Text selectable className="text-[13px] text-un1t-subtle" numberOfLines={1}>{castUrl}</Text>
           )}
@@ -314,7 +314,7 @@ function RegisterModal({ visible, onClose, onRegister }) {
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View className="bg-un1t-bg rounded-t-[22px] p-5" style={{ paddingBottom: insets.bottom + 20 }}>
             <View className="flex-row items-center justify-between mb-3">
-              <Text className="text-lg font-semibold text-un1t-text">Register a TV</Text>
+              <Text className="text-section font-semibold text-un1t-text">Register a TV</Text>
               <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" className="-mr-2 h-11 w-11 items-center justify-center"><Ionicons name="close" size={24} color={colors.text} /></Pressable>
             </View>
             <Text className="text-[15px] font-medium text-un1t-text mb-1.5">Label</Text>
@@ -325,7 +325,7 @@ function RegisterModal({ visible, onClose, onRegister }) {
               accessibilityLabel="Label"
               placeholder="e.g. Lobby TV"
               placeholderTextColor={colors.subtle}
-              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text"
+              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[16px] text-un1t-text"
             />
             <Text className="text-[13px] text-un1t-subtle mt-2">You get a short address. Type it into UC Cast Pro on the device.</Text>
             {!!error && <Notice tone="rose" className="mt-3">{error}</Notice>}

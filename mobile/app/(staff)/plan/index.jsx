@@ -67,7 +67,7 @@ export default function PlansList() {
           error ? null : (
             <View className="py-16 items-center px-6">
               <Ionicons name="ribbon-outline" size={30} color={colors.subtle} />
-              <Text className="text-base font-semibold text-un1t-text mt-3">No plans to show.</Text>
+              <Text className="text-row font-semibold text-un1t-text mt-3">No plans to show.</Text>
             </View>
           )
         ) : (
@@ -87,7 +87,7 @@ export default function PlansList() {
                 className={`py-4 ${index === 0 ? '' : 'border-t border-un1t-border'} active:bg-un1t-surface`}
                 accessibilityRole="button"
               >
-                <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>{row.person_name || 'Unnamed'}</Text>
+                <Text className="text-row font-semibold text-un1t-text" numberOfLines={2}>{row.person_name || 'Unnamed'}</Text>
                 <Text className="text-[15px] text-un1t-subtle mt-0.5" numberOfLines={2}>{[row.role_label, state].filter(Boolean).join(' · ')}</Text>
                 <View className="flex-row flex-wrap gap-3 mt-3">
                   <Figure label="Tier" value={paidTierWords(row.paid_tier) ?? OPEN_THE_PLAN} />

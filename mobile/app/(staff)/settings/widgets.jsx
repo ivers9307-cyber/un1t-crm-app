@@ -257,7 +257,7 @@ export default function WidgetsScreen() {
             placeholderTextColor={colors.subtle}
             maxLength={60}
             accessibilityLabel="Device label, optional"
-            className="min-h-[46px] rounded-[10px] border border-un1t-disabled-text bg-white px-3 py-2 text-[14px] text-un1t-text"
+            className="min-h-[46px] rounded-[10px] border border-un1t-disabled-text bg-white px-3 py-2 text-[16px] text-un1t-text"
           />
         </Field>
         {mintError && <Notice tone="rose" className="mb-3">{mintError}</Notice>}

@@ -45,7 +45,7 @@ function MetaRow({ icon, children }) {
   return (
     <View className="flex-row items-center mb-2">
       <Ionicons name={icon} size={18} color={colors.subtle} />
-      <Text className="text-base text-un1t-text ml-2 flex-1">{children}</Text>
+      <Text className="text-row text-un1t-text ml-2 flex-1">{children}</Text>
     </View>
   )
 }
@@ -125,7 +125,7 @@ export default function EventDetail() {
 
       {!canView ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">Events are only shown where they're enabled for you.</Text>
         </View>
       ) : loading && !data ? (
@@ -159,7 +159,7 @@ export default function EventDetail() {
             {event.slug ? (
               <Pressable onPress={openPublicPage} accessibilityRole="link" className="min-h-[44px] flex-row items-center active:opacity-60">
                 <Ionicons name="open-outline" size={18} color={colors.accent} />
-                <Text className="text-base font-medium text-un1t-accent ml-2">Public signup page</Text>
+                <Text className="text-row font-medium text-un1t-accent ml-2">Public signup page</Text>
               </Pressable>
             ) : null}
           </View>
@@ -168,7 +168,7 @@ export default function EventDetail() {
           <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
             <Text className="text-[15px] text-un1t-subtle mb-0.5">Checked in</Text>
             {counts && counts.expected > 0 ? (
-              <Text className="text-[28px] leading-[34px] font-semibold text-un1t-text">{counts.present} <Text className="text-base font-normal text-un1t-subtle">/ {counts.expected} people</Text></Text>
+              <Text className="text-[28px] leading-[34px] font-semibold text-un1t-text">{counts.present} <Text className="text-row font-normal text-un1t-subtle">/ {counts.expected} people</Text></Text>
             ) : (
               <Text className="text-[15px] text-un1t-subtle">No one registered yet.</Text>
             )}
@@ -183,7 +183,7 @@ export default function EventDetail() {
             className="min-h-[52px] rounded-[10px] bg-un1t-accent px-4 py-2 items-center flex-row justify-center mb-2 active:bg-un1t-accent-hover"
           >
             <Ionicons name="checkmark-done-outline" size={18} color={colors.bg} />
-            <Text className="shrink text-base font-semibold text-white ml-2">Attendees & check in</Text>
+            <Text className="shrink text-row font-semibold text-white ml-2">Attendees & check in</Text>
           </Pressable>
 
           <Pressable
@@ -192,7 +192,7 @@ export default function EventDetail() {
             className="min-h-[48px] rounded-[10px] bg-un1t-control px-4 py-2 items-center flex-row justify-center mb-2 active:bg-un1t-control-hover"
           >
             <Ionicons name="list-outline" size={18} color={colors.text} />
-            <Text className="shrink text-base font-semibold text-un1t-text ml-2">{canManage ? 'Entries: move or cancel' : 'Entries'}</Text>
+            <Text className="shrink text-row font-semibold text-un1t-text ml-2">{canManage ? 'Entries: move or cancel' : 'Entries'}</Text>
           </Pressable>
 
           {/* A manager sees this only when someone is waiting, with the count.
@@ -205,7 +205,7 @@ export default function EventDetail() {
               className="min-h-[48px] rounded-[10px] bg-un1t-control px-4 py-2 items-center flex-row justify-center mb-2 active:bg-un1t-control-hover"
             >
               <Ionicons name="person-add-outline" size={18} color={colors.text} />
-              <Text className="shrink text-base font-semibold text-un1t-text ml-2">{typeof solos === 'number' ? solosHeading(solos) : 'Solo entrants looking for a team'}</Text>
+              <Text className="shrink text-row font-semibold text-un1t-text ml-2">{typeof solos === 'number' ? solosHeading(solos) : 'Solo entrants looking for a team'}</Text>
             </Pressable>
           ) : null}
 
@@ -216,7 +216,7 @@ export default function EventDetail() {
               className="min-h-[48px] rounded-[10px] bg-un1t-control px-4 py-2 items-center flex-row justify-center mb-2 active:bg-un1t-control-hover"
             >
               <Ionicons name="qr-code-outline" size={18} color={colors.text} />
-              <Text className="shrink text-base font-semibold text-un1t-text ml-2">{WALK_UP_LINK_LABEL}</Text>
+              <Text className="shrink text-row font-semibold text-un1t-text ml-2">{WALK_UP_LINK_LABEL}</Text>
             </Pressable>
           ) : null}
 
@@ -229,7 +229,7 @@ export default function EventDetail() {
               className="min-h-[48px] rounded-[10px] bg-un1t-control px-4 py-2 items-center flex-row justify-center mb-2 active:bg-un1t-control-hover"
             >
               <Ionicons name="hourglass-outline" size={18} color={colors.text} />
-              <Text className="shrink text-base font-semibold text-un1t-text ml-2">{WAITLIST_LINK_LABEL}</Text>
+              <Text className="shrink text-row font-semibold text-un1t-text ml-2">{WAITLIST_LINK_LABEL}</Text>
             </Pressable>
           ) : null}
 
@@ -241,7 +241,7 @@ export default function EventDetail() {
               className="min-h-[48px] rounded-[10px] bg-un1t-control px-4 py-2 items-center flex-row justify-center mb-2 active:bg-un1t-control-hover"
             >
               <Ionicons name="ticket-outline" size={18} color={colors.text} />
-              <Text className="shrink text-base font-semibold text-un1t-text ml-2">{RAFFLE_LINK_LABEL}</Text>
+              <Text className="shrink text-row font-semibold text-un1t-text ml-2">{RAFFLE_LINK_LABEL}</Text>
             </Pressable>
           ) : null}
 
@@ -252,7 +252,7 @@ export default function EventDetail() {
               className="min-h-[48px] rounded-[10px] bg-un1t-control px-4 py-2 items-center flex-row justify-center mb-2 active:bg-un1t-control-hover"
             >
               <Ionicons name="flag-outline" size={18} color={colors.text} />
-              <Text className="shrink text-base font-semibold text-un1t-text ml-2">Race-day control</Text>
+              <Text className="shrink text-row font-semibold text-un1t-text ml-2">Race-day control</Text>
             </Pressable>
           )}
         </ScrollView>

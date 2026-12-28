@@ -79,7 +79,7 @@ export default function IssuesListScreen() {
         {issues.length === 0 ? (
           <View className="items-center py-16 px-6">
             <Ionicons name="alert-circle-outline" size={42} color={colors.subtle} />
-            <Text className="text-base font-semibold text-un1t-text mt-3 mb-1">No reports yet</Text>
+            <Text className="text-row font-semibold text-un1t-text mt-3 mb-1">No reports yet</Text>
             <Text className="text-[15px] text-un1t-subtle text-center mb-6">
               Spotted something broken, dirty, or unsafe in the studio? Let the team know with a quick photo.
             </Text>
@@ -98,7 +98,7 @@ export default function IssuesListScreen() {
                   <Tag tone={ISSUE_STATUS_TONE[i.status] || ISSUE_STATUS_TONE.open}>{ISSUE_STATUS_LABELS[i.status] || i.status}</Tag>
                   <Text className="text-[13px] text-un1t-subtle">{timeAgo(i.created_at, zone)}</Text>
                 </View>
-                <Text className="text-base text-un1t-text mt-1" numberOfLines={3}>
+                <Text className="text-row text-un1t-text mt-1" numberOfLines={3}>
                   {i.description}
                 </Text>
                 <View className="flex-row flex-wrap items-center mt-2 gap-x-3 gap-y-1">

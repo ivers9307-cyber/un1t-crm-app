@@ -161,20 +161,20 @@ export default function MobileEventEntries() {
 
       {!canView ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">Entries are only shown where events are enabled for you.</Text>
         </View>
       ) : selected ? (
         <ScrollView contentContainerClassName="px-4 pb-12" keyboardShouldPersistTaps="handled">
           <Pressable onPress={close} disabled={busy} accessibilityRole="button" className="flex-row items-center min-h-[44px] mb-2 active:opacity-60">
             <Ionicons name="chevron-back" size={18} color={colors.accent} />
-            <Text className="text-base font-medium text-un1t-accent ml-1">All entries</Text>
+            <Text className="text-row font-medium text-un1t-accent ml-1">All entries</Text>
           </Pressable>
 
           {step === 'actions' ? (
             <View className="bg-un1t-surface rounded-2xl p-4">
               <View className="flex-row items-center gap-2">
-                <Text className="text-lg font-semibold text-un1t-text flex-1" numberOfLines={3} accessibilityRole="header">{selected.name}</Text>
+                <Text className="text-section font-semibold text-un1t-text flex-1" numberOfLines={3} accessibilityRole="header">{selected.name}</Text>
                 <Chip label={selected.chip.label} tone={selected.chip.tone} />
               </View>
               {selected.email ? <Text className="text-[15px] text-un1t-subtle mt-1" selectable>{selected.email}</Text> : null}
@@ -184,13 +184,13 @@ export default function MobileEventEntries() {
               {actions?.move ? (
                 <Pressable onPress={startMove} accessibilityRole="button" className="mt-4 min-h-[48px] rounded-[10px] px-4 py-2 items-center justify-center flex-row bg-white active:bg-un1t-control-hover">
                   <Ionicons name="swap-horizontal-outline" size={18} color={colors.text} />
-                  <Text className="text-base font-semibold text-un1t-text ml-2">Move to another time</Text>
+                  <Text className="text-row font-semibold text-un1t-text ml-2">Move to another time</Text>
                 </Pressable>
               ) : null}
               {actions?.cancel ? (
                 <Pressable onPress={() => setStep('cancel')} accessibilityRole="button" className="mt-2 min-h-[48px] rounded-[10px] px-4 py-2 items-center justify-center flex-row bg-white active:bg-un1t-control-hover">
                   <Ionicons name="close-circle-outline" size={18} color={colors.danger} />
-                  <Text className="text-base font-semibold text-tone-rose-ink ml-2">Cancel entry</Text>
+                  <Text className="text-row font-semibold text-tone-rose-ink ml-2">Cancel entry</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -202,7 +202,7 @@ export default function MobileEventEntries() {
 
           {step === 'times' ? (
             <View className="bg-un1t-surface rounded-2xl p-4">
-              <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">Move {selected.name} to which time?</Text>
+              <Text className="text-section font-semibold text-un1t-text" accessibilityRole="header">Move {selected.name} to which time?</Text>
               {!choices ? (
                 <View className="py-6 items-center"><ActivityIndicator color={colors.accent} /></View>
               ) : choices.state !== 'ok' ? (
@@ -219,7 +219,7 @@ export default function MobileEventEntries() {
                       accessibilityLabel={`${t.text}, ${t.hint}`}
                       className={`flex-row items-center justify-between px-3 py-2 min-h-[48px] rounded-[10px] mt-2 ${t.current ? 'bg-un1t-control' : 'bg-white active:bg-un1t-control-hover'}`}
                     >
-                      <Text className={`text-base flex-1 ${t.current ? 'text-un1t-subtle' : 'font-medium text-un1t-text'}`} numberOfLines={2}>{t.text}</Text>
+                      <Text className={`text-row flex-1 ${t.current ? 'text-un1t-subtle' : 'font-medium text-un1t-text'}`} numberOfLines={2}>{t.text}</Text>
                       <Text className="text-[15px] text-un1t-subtle ml-2">{t.hint}</Text>
                     </Pressable>
                   ))}
@@ -247,7 +247,7 @@ export default function MobileEventEntries() {
                 <View className={`w-6 h-6 rounded-md items-center justify-center ${notify ? 'bg-un1t-accent' : 'border-2 border-un1t-subtle bg-white'}`}>
                   {notify ? <Ionicons name="checkmark" size={16} color={colors.bg} /> : null}
                 </View>
-                <Text className="text-base text-un1t-text ml-3 flex-1">{moveNotifyLabel(choices?.leadFirstName)}</Text>
+                <Text className="text-row text-un1t-text ml-3 flex-1">{moveNotifyLabel(choices?.leadFirstName)}</Text>
               </Pressable>
             </ConfirmBlock>
           ) : null}
@@ -263,7 +263,7 @@ export default function MobileEventEntries() {
               accessibilityLabel="Find an entry"
               autoCapitalize="none"
               autoCorrect={false}
-              className="min-h-[46px] bg-white border border-un1t-border rounded-[10px] px-3 py-2 text-[14px] text-un1t-text"
+              className="min-h-[46px] bg-white border border-un1t-border rounded-[10px] px-3 py-2 text-[16px] text-un1t-text"
             />
           </View>
 
@@ -303,7 +303,7 @@ export default function MobileEventEntries() {
                     className={`py-3 min-h-[56px] flex-row items-center gap-2 active:bg-un1t-surface ${i > 0 ? 'border-t border-un1t-border' : ''}`}
                   >
                     <View className="flex-1 min-w-0">
-                      <Text className="text-base font-medium text-un1t-text" numberOfLines={2}>{row.name}</Text>
+                      <Text className="text-row font-medium text-un1t-text" numberOfLines={2}>{row.name}</Text>
                       <Text className="mt-0.5 text-[15px] text-un1t-subtle" numberOfLines={2}>{row.sub}</Text>
                     </View>
                     <Chip label={row.chip.label} tone={row.chip.tone} />

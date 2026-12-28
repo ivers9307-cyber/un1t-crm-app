@@ -205,7 +205,7 @@ export default function SonosControlCard({ schedule, group, favorites = [], loca
 
   return (
     <View className="bg-un1t-surface rounded-2xl p-4">
-      <Text className="text-base font-semibold text-un1t-text">
+      <Text className="text-row font-semibold text-un1t-text">
         {schedule?.name || group?.name || 'Studio music'}
       </Text>
       {group ? (
@@ -261,7 +261,7 @@ function LiveControls({ state, favorites, busy, pendingVolume, onSend, onNudge }
   return (
     <View>
       {/* Readout */}
-      <Text className="text-base text-un1t-text mt-2">
+      <Text className="text-row text-un1t-text mt-2">
         {playbackLabel(state.playbackState)}
         {state.track?.name ? ` · ${state.track.name}` : ''}
         {state.track?.artist ? <Text className="text-un1t-subtle"> · {state.track.artist}</Text> : null}
@@ -306,7 +306,7 @@ function LiveControls({ state, favorites, busy, pendingVolume, onSend, onNudge }
               accessibilityLabel={`Volume ${shownVolume}`}
             >
               <Ionicons name="volume-medium-outline" size={20} color={colors.subtle} />
-              <Text className="text-lg font-semibold text-un1t-text ml-1.5 tabular-nums">{shownVolume}</Text>
+              <Text className="text-section font-semibold text-un1t-text ml-1.5 tabular-nums">{shownVolume}</Text>
             </View>
             <IconButton icon="add" label="Volume up" onPress={() => onNudge('up')} disabled={busy} />
           </View>

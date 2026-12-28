@@ -223,7 +223,7 @@ export default function MyAvailability() {
           gestureEnabled: !dirty && !saving,
           headerLeft: () => (
             <Pressable onPress={leave} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel, close without saving" className="min-h-[44px] justify-center">
-              <Text className="text-base font-medium text-un1t-accent">Cancel</Text>
+              <Text className="text-row font-medium text-un1t-accent">Cancel</Text>
             </Pressable>
           ),
           headerRight: () => (
@@ -239,7 +239,7 @@ export default function MyAvailability() {
               {button.busy ? (
                 <ActivityIndicator color={colors.accent} />
               ) : (
-                <Text className={`text-base font-semibold ${button.disabled ? 'text-un1t-disabled-text' : 'text-un1t-accent'}`}>Save</Text>
+                <Text className={`text-row font-semibold ${button.disabled ? 'text-un1t-disabled-text' : 'text-un1t-accent'}`}>Save</Text>
               )}
             </Pressable>
           ),
@@ -336,7 +336,7 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
   if (hasEnded(row, today)) {
     return (
       <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
-        <Text className="text-base font-semibold text-un1t-subtle">{summary}</Text>
+        <Text className="text-row font-semibold text-un1t-subtle">{summary}</Text>
         <Text className="text-[15px] text-un1t-subtle mt-1">{COPY.ended}</Text>
       </View>
     )
@@ -355,7 +355,7 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
   return (
     <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
       <View className="flex-row items-center justify-between mb-2">
-        <Text className="text-base font-semibold text-un1t-text flex-1 mr-3">{summary}</Text>
+        <Text className="text-row font-semibold text-un1t-text flex-1 mr-3">{summary}</Text>
         <Pressable
           onPress={onRemove}
           disabled={frozen}
@@ -404,7 +404,7 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
             accessibilityState={{ expanded: calendarOpen, disabled: !!frozen }}
             className="flex-row items-center justify-between min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 active:opacity-70"
           >
-            <Text className="text-base text-un1t-text flex-1 mr-2">{dates}</Text>
+            <Text className="text-row text-un1t-text flex-1 mr-2">{dates}</Text>
             <Ionicons name={calendarOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.subtle} />
           </Pressable>
           {calendarOpen && !frozen ? (
@@ -424,7 +424,7 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
       )}
 
       <View className="flex-row items-center justify-between mb-2 min-h-[44px]">
-        <Text className={`text-base ${locked ? 'text-un1t-subtle' : 'text-un1t-text'}`}>All day</Text>
+        <Text className={`text-row ${locked ? 'text-un1t-subtle' : 'text-un1t-text'}`}>All day</Text>
         <Switch
           style={{ alignSelf: 'center' }}
           trackColor={{ false: colors.menuText, true: colors.accent }}
@@ -453,7 +453,7 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
         placeholderTextColor={colors.subtle}
         returnKeyType="done"
         accessibilityLabel="Note, optional. Your managers can see it."
-        className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[14px] text-un1t-text"
+        className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[16px] text-un1t-text"
       />
 
       {duplicate && !problem ? <Text className="text-[15px] text-tone-apricot-ink mt-2">{COPY.duplicate}</Text> : null}
@@ -484,7 +484,7 @@ function TimeField({ label, value, locked, onChange }) {
         autoCapitalize="none"
         returnKeyType="done"
         accessibilityLabel={`${label}, a time like 09:30 or 5:30pm`}
-        className={`min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[14px] ${locked ? 'text-un1t-subtle' : 'text-un1t-text'}`}
+        className={`min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[16px] ${locked ? 'text-un1t-subtle' : 'text-un1t-text'}`}
       />
     </View>
   )

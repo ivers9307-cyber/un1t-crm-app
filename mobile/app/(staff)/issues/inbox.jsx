@@ -64,7 +64,7 @@ export default function IssueInbox() {
 
       {!canTriage ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">
             The issue inbox is owner/master only.
           </Text>
@@ -86,7 +86,7 @@ export default function IssueInbox() {
             ) : issues.length === 0 ? (
               <View className="py-16 items-center px-6">
                 <Ionicons name="checkmark-done-circle-outline" size={42} color={colors.accent} />
-                <Text className="text-base font-semibold text-un1t-text mt-3">
+                <Text className="text-row font-semibold text-un1t-text mt-3">
                   {tab === 'open' ? 'Nothing to triage' : 'None here'}
                 </Text>
                 <Text className="text-[15px] text-un1t-subtle text-center mt-1">
@@ -113,7 +113,7 @@ export default function IssueInbox() {
                       <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
                     </View>
                   </View>
-                  <Text className="text-base text-un1t-text" numberOfLines={2}>{it.description}</Text>
+                  <Text className="text-row text-un1t-text" numberOfLines={2}>{it.description}</Text>
                   <Text className="text-[13px] text-un1t-subtle mt-1.5">
                     {it.submitter?.full_name ? `${it.submitter.full_name} · ` : ''}{fmtWhen(it.created_at)}
                   </Text>

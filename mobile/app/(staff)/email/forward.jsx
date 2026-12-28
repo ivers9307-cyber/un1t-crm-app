@@ -311,7 +311,7 @@ export default function ForwardMessage() {
               accessibilityState={{ disabled: sending || (sent && !error) }}
               className="min-h-[44px] justify-center"
             >
-              <Text className="text-base font-medium text-un1t-accent">Cancel</Text>
+              <Text className="text-row font-medium text-un1t-accent">Cancel</Text>
             </Pressable>
           ),
           headerRight: () => (
@@ -385,7 +385,7 @@ export default function ForwardMessage() {
                 autoCorrect={false}
                 keyboardType="email-address"
                 accessibilityLabel="To"
-                className="flex-1 min-w-[120px] min-h-[44px] text-[14px] text-un1t-text py-1"
+                className="flex-1 min-w-[120px] min-h-[44px] text-[16px] text-un1t-text py-1"
               />
             </View>
           </Pressable>
@@ -410,7 +410,7 @@ export default function ForwardMessage() {
                       </Text>
                     </View>
                     <View className="flex-1">
-                      <Text className="text-base font-medium text-un1t-text" numberOfLines={1}>
+                      <Text className="text-row font-medium text-un1t-text" numberOfLines={1}>
                         {contactDisplayName(c)}
                       </Text>
                       <Text className="text-[15px] text-un1t-subtle" numberOfLines={1}>{c.email}</Text>
@@ -432,20 +432,20 @@ export default function ForwardMessage() {
             maxLength={10000}
             textAlignVertical="top"
             accessibilityLabel="Note"
-            className="px-4 py-3 text-base text-un1t-text min-h-[88px] border-b border-un1t-border"
+            className="px-4 py-3 text-row text-un1t-text min-h-[88px] border-b border-un1t-border"
           />
 
           {/* ── WHAT they will be able to read — shown as plain text,
               because plain text is exactly what goes out. ──────────────── */}
           <View className="px-4 pt-3 pb-1">
-            <Text className="text-lg font-semibold text-un1t-text mb-2" accessibilityRole="header">
+            <Text className="text-section font-semibold text-un1t-text mb-2" accessibilityRole="header">
               Forwarded message
             </Text>
             <View className="rounded-2xl bg-un1t-surface p-4">
               <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>
                 From {meta.from}{meta.when ? ` · ${meta.when}` : ''}
               </Text>
-              <Text className="text-base font-semibold text-un1t-text mt-0.5" numberOfLines={1}>
+              <Text className="text-row font-semibold text-un1t-text mt-0.5" numberOfLines={1}>
                 {meta.subject}
               </Text>
               <Text className="text-[15px] text-un1t-text mt-1.5">
@@ -479,7 +479,7 @@ export default function ForwardMessage() {
               listed disabled with the reason, never hidden. ────────────── */}
           {(files.length > 0 || skipped.length > 0) && (
             <View className="px-4 pt-4 pb-1">
-              <Text className="text-lg font-semibold text-un1t-text mb-2" accessibilityRole="header">
+              <Text className="text-section font-semibold text-un1t-text mb-2" accessibilityRole="header">
                 Files
               </Text>
               {files.map(file => {
@@ -568,7 +568,7 @@ export default function ForwardMessage() {
         <View className="absolute left-0 right-0 top-0 bottom-0 items-center justify-center bg-black/20">
           <View className="flex-row items-center bg-un1t-menu rounded-2xl px-5 py-4">
             <Ionicons name="checkmark-circle" size={22} color={colors.bg} style={{ marginRight: 8 }} />
-            <Text className="text-base font-semibold text-white">Forwarded</Text>
+            <Text className="text-row font-semibold text-white">Forwarded</Text>
           </View>
         </View>
       ) : null}

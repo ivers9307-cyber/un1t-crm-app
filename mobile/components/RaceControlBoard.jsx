@@ -344,7 +344,7 @@ export default function RaceControlBoard({ eventId, headerRight, onRaceName }) {
 
       {!canView ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">Race-day control is manager+ only.</Text>
         </View>
       ) : loading && !board ? (
@@ -362,7 +362,7 @@ export default function RaceControlBoard({ eventId, headerRight, onRaceName }) {
               scrolls looking for the row whose button is missing. */}
           {readOnly && (
             <View className="mx-4 mt-2 mb-1 bg-tone-apricot rounded-2xl p-4">
-              <Text className="text-tone-apricot-ink text-base font-semibold">
+              <Text className="text-tone-apricot-ink text-row font-semibold">
                 Viewing only - you&apos;re not at {siteName}.
               </Text>
               <Button label="I'm at the gym: enable controls" onPress={() => setUnlocked(true)} className="mt-3 self-start" />
@@ -391,7 +391,7 @@ export default function RaceControlBoard({ eventId, headerRight, onRaceName }) {
             {total === 0 ? (
               <View className="py-16 items-center px-6">
                 <Ionicons name="people-outline" size={30} color={colors.subtle} />
-                <Text className="text-base font-semibold text-un1t-text mt-3">No teams registered</Text>
+                <Text className="text-row font-semibold text-un1t-text mt-3">No teams registered</Text>
               </View>
             ) : (
               <>
@@ -479,7 +479,7 @@ function Section({ title, count, children }) {
 // one an operator has to chase down before the horn.
 function WaveHeading({ label, count }) {
   return (
-    <Text className={`text-base font-semibold rounded-[10px] px-3 py-2 mt-2 ${label ? 'bg-un1t-surface text-un1t-text' : 'bg-tone-apricot text-tone-apricot-ink'}`}>
+    <Text className={`text-row font-semibold rounded-[10px] px-3 py-2 mt-2 ${label ? 'bg-un1t-surface text-un1t-text' : 'bg-tone-apricot text-tone-apricot-ink'}`}>
       {(label || 'No wave') + DOT + count + (count === 1 ? ' team' : ' teams')}
     </Text>
   )
@@ -532,7 +532,7 @@ function RaceRow({ rank, name, members, waveLabel, blockedStatus, time, busy, ac
           <WaveChip label={waveLabel} />
           {blockedStatus ? <BlockedChip status={blockedStatus} /> : null}
         </View>
-        <Text className="text-lg font-semibold text-un1t-text" numberOfLines={2}>{name || 'Team'}</Text>
+        <Text className="text-section font-semibold text-un1t-text" numberOfLines={2}>{name || 'Team'}</Text>
         {showNames ? (
           <Text className="text-[15px] text-un1t-subtle mt-0.5" numberOfLines={2}>{names.join(DOT)}</Text>
         ) : null}
@@ -552,7 +552,7 @@ function RaceRow({ rank, name, members, waveLabel, blockedStatus, time, busy, ac
               {busy
                 ? <ActivityIndicator color={action.tone === 'slate' ? colors.text : colors.bg} />
                 : <Ionicons name={action.icon} size={18} color={action.tone === 'slate' ? colors.text : colors.bg} />}
-              <Text className={`text-base font-semibold ml-1.5 ${BTN_TEXT[action.tone]}`}>{action.label}</Text>
+              <Text className={`text-row font-semibold ml-1.5 ${BTN_TEXT[action.tone]}`}>{action.label}</Text>
             </Pressable>
           ) : null}
         </View>

@@ -24,7 +24,7 @@ function Field({ label, value }) {
   return (
     <View className="mb-2.5">
       <Text className="text-[13px] font-medium text-un1t-subtle mb-0.5">{label}</Text>
-      <Text className="text-base text-un1t-text">{value}</Text>
+      <Text className="text-row text-un1t-text">{value}</Text>
     </View>
   )
 }
@@ -102,7 +102,7 @@ export default function HyroxSessionDetail() {
           <Text className="text-[15px] text-un1t-subtle capitalize">{session.phase} phase</Text>
         </View>
 
-        {session.focus ? <Text className="text-lg font-semibold text-un1t-text mb-3">{session.focus}</Text> : null}
+        {session.focus ? <Text className="text-section font-semibold text-un1t-text mb-3">{session.focus}</Text> : null}
 
         {note ? (
           <Notice tone="mint" className="mb-3">{note}</Notice>
@@ -145,7 +145,7 @@ export default function HyroxSessionDetail() {
             <View className="mb-2.5">
               <Text className="text-[13px] font-medium text-un1t-subtle mb-0.5">Cues</Text>
               {fs.cues.map((c, i) => (
-                <Text key={i} className="text-base text-un1t-text">• {c}</Text>
+                <Text key={i} className="text-row text-un1t-text">• {c}</Text>
               ))}
             </View>
           ) : null}

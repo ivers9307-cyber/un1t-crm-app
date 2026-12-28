@@ -32,7 +32,7 @@ function BackHeaderLeft({ router, label = 'Inbox' }) {
       className="min-h-[44px] flex-row items-center -ml-1"
     >
       <Ionicons name="chevron-back" size={26} color={colors.accent} />
-      <Text className="text-base font-medium text-un1t-accent">{label}</Text>
+      <Text className="text-row font-medium text-un1t-accent">{label}</Text>
     </Pressable>
   )
 }
@@ -526,7 +526,7 @@ export default function Conversation() {
                 placeholderTextColor={colors.subtle}
                 editable={windowOpen}
                 accessibilityLabel="Message"
-                className="flex-1 min-h-[44px] bg-un1t-bg border border-un1t-border rounded-[22px] px-4 py-2.5 text-base text-un1t-text max-h-32"
+                className="flex-1 min-h-[44px] bg-un1t-bg border border-un1t-border rounded-[22px] px-4 py-2.5 text-row text-un1t-text max-h-32"
                 textAlignVertical="top"
               />
               <Pressable
@@ -570,10 +570,10 @@ export default function Conversation() {
                       className="min-h-[44px] flex-row items-center -ml-1"
                     >
                       <Ionicons name="chevron-back" size={24} color={colors.accent} />
-                      <Text className="text-base font-medium text-un1t-accent">Templates</Text>
+                      <Text className="text-row font-medium text-un1t-accent">Templates</Text>
                     </Pressable>
                   ) : (
-                    <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">Send template</Text>
+                    <Text className="text-section font-semibold text-un1t-text" accessibilityRole="header">Send template</Text>
                   )}
                   <Pressable onPress={closeTemplates} accessibilityRole="button" accessibilityLabel="Close" className="w-[44px] h-[44px] -mr-2 items-center justify-center">
                     <Ionicons name="close" size={24} color={colors.subtle} />
@@ -581,13 +581,13 @@ export default function Conversation() {
                 </View>
                 {chosenTemplate ? (
                   <ScrollView keyboardShouldPersistTaps="handled">
-                    <Text className="text-base font-semibold text-un1t-text mb-2">{chosenTemplate.name}</Text>
+                    <Text className="text-row font-semibold text-un1t-text mb-2">{chosenTemplate.name}</Text>
                     {/* The body the customer will read; a blank {{n}} stays visible. */}
                     {templateHeaderMedia(chosenTemplate) && (
                       <Text className="text-[13px] text-un1t-subtle mb-1">{`Includes a ${templateHeaderMedia(chosenTemplate)}`}</Text>
                     )}
                     <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
-                      <Text className="text-base text-un1t-text">
+                      <Text className="text-row text-un1t-text">
                         {renderTemplatePreview(chosenTemplate, templateValues)}
                       </Text>
                     </View>
@@ -600,7 +600,7 @@ export default function Conversation() {
                           placeholder={n === 1 ? 'First name' : `Value ${n}`}
                           placeholderTextColor={colors.subtle}
                           accessibilityLabel={n === 1 ? 'First name' : `Value ${n}`}
-                          className="flex-1 min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[14px] text-un1t-text"
+                          className="flex-1 min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[16px] text-un1t-text"
                         />
                       </View>
                     ))}
@@ -642,7 +642,7 @@ export default function Conversation() {
                             disabled={!!block}
                             right={block ? null : undefined}
                             title={(
-                              <Text className={`text-base font-medium ${block ? 'text-un1t-disabled-text' : 'text-un1t-text'}`}>{t.name}</Text>
+                              <Text className={`text-row font-medium ${block ? 'text-un1t-disabled-text' : 'text-un1t-text'}`}>{t.name}</Text>
                             )}
                             detail={(
                               <>
@@ -682,7 +682,7 @@ export default function Conversation() {
                 onPress={() => {}}
               >
                 <View className="min-h-[44px] flex-row items-center justify-between mb-1">
-                  <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">Send card set</Text>
+                  <Text className="text-section font-semibold text-un1t-text" accessibilityRole="header">Send card set</Text>
                   <Pressable onPress={() => setShowCardSets(false)} accessibilityRole="button" accessibilityLabel="Close" className="w-[44px] h-[44px] -mr-2 items-center justify-center">
                     <Ionicons name="close" size={24} color={colors.subtle} />
                   </Pressable>

@@ -192,7 +192,7 @@ export default function StaffPermissions() {
 
       {!canEdit ? (
         <View className="items-center px-6 py-16">
-          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text">Not available</Text>
           <Text className="mt-1 text-center text-[15px] text-un1t-subtle">
             Editing permissions requires owner or master access.
           </Text>
@@ -249,7 +249,7 @@ export default function StaffPermissions() {
                   key={it.key}
                   className={`min-h-[52px] flex-row items-center justify-between gap-3 py-2 ${i > 0 ? 'border-t border-un1t-border' : ''}`}
                 >
-                  <Text className="flex-1 text-base text-un1t-text">{it.label}</Text>
+                  <Text className="flex-1 text-row text-un1t-text">{it.label}</Text>
                   <Switch
                     style={{ alignSelf: 'center' }}
                     value={on}

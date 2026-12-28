@@ -35,7 +35,7 @@ export default function LockScreen({ typeLabel, checking, onUnlock }) {
       ) : (
         <Fragment key={fontLoaded ? 'figtree' : 'system'}>
           <Text className="mb-2 text-[28px] leading-[34px] font-semibold text-white" accessibilityRole="header">Repset</Text>
-          <Text className="mb-8 text-center text-base text-un1t-menu-text">
+          <Text className="mb-8 text-center text-row text-un1t-menu-text">
             Locked. Unlock with {typeLabel} to continue.
           </Text>
           <Button

@@ -73,7 +73,7 @@ export default function InvoicesInbox() {
 
       {!canView ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">The invoices inbox is owner/master only.</Text>
         </View>
       ) : (
@@ -97,7 +97,7 @@ export default function InvoicesInbox() {
             ) : rows.length === 0 ? (
               <View className="py-16 items-center px-6">
                 <Ionicons name="receipt-outline" size={30} color={colors.subtle} />
-                <Text className="text-base font-semibold text-un1t-text mt-3">{tab === 'submitted' ? 'Nothing to review' : 'None here'}</Text>
+                <Text className="text-row font-semibold text-un1t-text mt-3">{tab === 'submitted' ? 'Nothing to review' : 'None here'}</Text>
                 <Text className="text-[15px] text-un1t-subtle text-center mt-1">Invoices at {activeLocation?.name || 'this studio'} show up here.</Text>
               </View>
             ) : (
@@ -111,7 +111,7 @@ export default function InvoicesInbox() {
                     title={inv.contractor?.full_name || 'Contractor'}
                     detail={periodLabel(inv.period_start)}
                     tags={<Tag tone={s.tone}>{s.label}</Tag>}
-                    right={<Text className="text-base font-semibold text-un1t-text">€{Number(inv.invoice_amount).toFixed(2)}</Text>}
+                    right={<Text className="text-row font-semibold text-un1t-text">€{Number(inv.invoice_amount).toFixed(2)}</Text>}
                   />
                 )
               })

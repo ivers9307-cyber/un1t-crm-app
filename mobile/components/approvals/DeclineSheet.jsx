@@ -22,7 +22,7 @@ export default function DeclineSheet({ visible, requireReason, onConfirm, onClos
         <Pressable className="flex-1" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
         <View className="bg-un1t-bg rounded-t-[22px] px-5 pt-3 pb-8">
           <View className="flex-row items-center justify-between mb-1">
-            <Text className="flex-1 text-lg font-semibold text-un1t-text" accessibilityRole="header">{clear ? "Clear, don't notify" : 'Decline'}</Text>
+            <Text className="flex-1 text-section font-semibold text-un1t-text" accessibilityRole="header">{clear ? "Clear, don't notify" : 'Decline'}</Text>
             <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" className="w-[44px] h-[44px] -mr-2 items-center justify-center"><Ionicons name="close" size={24} color={colors.subtle} /></Pressable>
           </View>
           <Text className="text-[15px] text-un1t-subtle mb-2">
@@ -41,7 +41,7 @@ export default function DeclineSheet({ visible, requireReason, onConfirm, onClos
             textAlignVertical="top"
             maxLength={1000}
             style={{ minHeight: 80 }}
-            className="bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-3 text-base text-un1t-text mb-4"
+            className="bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-3 text-row text-un1t-text mb-4"
           />
           <Button
             size="lg"

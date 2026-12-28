@@ -35,7 +35,7 @@ import {
 } from '../../../../lib/event-door-tools'
 import { colors } from '../../../../lib/colors'
 
-const FIELD = 'bg-white border border-un1t-border rounded-[10px] px-3 py-2 min-h-[48px] text-base text-un1t-text'
+const FIELD = 'bg-white border border-un1t-border rounded-[10px] px-3 py-2 min-h-[48px] text-row text-un1t-text'
 
 function Choice({ label, selected, onPress }) {
   return (
@@ -46,7 +46,7 @@ function Choice({ label, selected, onPress }) {
       className={`min-h-[48px] px-4 py-2 mr-2 mb-2 rounded-[10px] flex-row items-center justify-center active:opacity-60 border ${selected ? 'border-un1t-accent bg-un1t-selected' : 'border-un1t-border bg-un1t-bg'}`}
     >
       {selected ? <Ionicons name="checkmark" size={16} color={colors.accentHover} /> : null}
-      <Text className={`shrink text-base ${selected ? 'text-un1t-accent-hover font-semibold ml-1' : 'text-un1t-text'}`}>{label}</Text>
+      <Text className={`shrink text-row ${selected ? 'text-un1t-accent-hover font-semibold ml-1' : 'text-un1t-text'}`}>{label}</Text>
     </Pressable>
   )
 }
@@ -159,7 +159,7 @@ export default function MobileEventRaffleSale() {
 
       {!canSell ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">Raffle sales are only shown where events are enabled for you.</Text>
         </View>
       ) : !form ? (
@@ -169,13 +169,13 @@ export default function MobileEventRaffleSale() {
           <View className="bg-un1t-surface rounded-2xl p-4 items-center">
             <View className="flex-row items-center">
               <Ionicons name="checkmark-circle" size={22} color={colors.accent} />
-              <Text className="text-base font-semibold text-tone-mint-ink ml-2" accessibilityRole="header">Sale recorded</Text>
+              <Text className="text-row font-semibold text-tone-mint-ink ml-2" accessibilityRole="header">Sale recorded</Text>
             </View>
             <Text className="text-[15px] text-un1t-subtle mt-4">Ticket numbers</Text>
             <Text className="text-3xl font-semibold text-un1t-text text-center mt-1" selectable>{sale.numbers}</Text>
-            {sale.buyer ? <Text className="text-base text-un1t-text text-center mt-3">{sale.buyer}</Text> : null}
+            {sale.buyer ? <Text className="text-row text-un1t-text text-center mt-3">{sale.buyer}</Text> : null}
             {sale.tickets || sale.total ? (
-              <Text className="text-base text-un1t-text text-center mt-1">{[sale.tickets, sale.total].filter(Boolean).join(' · ')}</Text>
+              <Text className="text-row text-un1t-text text-center mt-1">{[sale.tickets, sale.total].filter(Boolean).join(' · ')}</Text>
             ) : null}
             {sale.deal ? <Text className="text-[15px] text-un1t-subtle text-center mt-1">{sale.deal}</Text> : null}
             <View className="flex-row items-center mt-3">
@@ -214,7 +214,7 @@ export default function MobileEventRaffleSale() {
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         >
-          <Text className="text-lg font-semibold text-un1t-text" numberOfLines={2} accessibilityRole="header">{form.name}</Text>
+          <Text className="text-section font-semibold text-un1t-text" numberOfLines={2} accessibilityRole="header">{form.name}</Text>
           <View className="bg-un1t-surface rounded-2xl p-4 mt-2 mb-4">
             <Text className="text-[15px] font-medium text-un1t-text">Prices</Text>
             {form.priceLines.map((line) => (

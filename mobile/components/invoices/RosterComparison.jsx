@@ -32,7 +32,7 @@ export function RosterComparison({ view, compact = false }) {
   if (!view) return null
   return (
     <View className={compact ? 'mt-2' : 'bg-un1t-surface rounded-2xl p-4 mb-4'}>
-      <Text className={`${compact ? 'text-[15px]' : 'text-lg'} font-semibold text-un1t-text mb-1`} accessibilityRole="header">{view.heading}</Text>
+      <Text className={`${compact ? 'text-[15px]' : 'text-section'} font-semibold text-un1t-text mb-1`} accessibilityRole="header">{view.heading}</Text>
       <Rows rows={view.rows} />
       <View className="flex-row items-baseline justify-between gap-3 mt-1 pt-2 pb-1 border-t border-un1t-border">
         <Text className="text-[15px] text-un1t-subtle">Invoiced</Text>

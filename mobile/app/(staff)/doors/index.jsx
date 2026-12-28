@@ -72,7 +72,7 @@ export default function DoorsScreen() {
           detecting={detecting}
           className="self-center mb-4"
         />
-        <Text className="text-base text-un1t-subtle text-center">
+        <Text className="text-row text-un1t-subtle text-center">
           Studio Management isn&apos;t enabled for your role at this location.
         </Text>
         <Button variant="secondary" label="Back" onPress={() => router.back()} className="mt-4" />
@@ -133,7 +133,7 @@ function DoorsCard({ locationId }) {
       ) : error ? (
         <Notice tone="rose">{error}</Notice>
       ) : doors.length === 0 ? (
-        <Text className="text-base text-un1t-subtle">No doors configured at this studio.</Text>
+        <Text className="text-row text-un1t-subtle">No doors configured at this studio.</Text>
       ) : (
         <View className="gap-3">
           {doors.map((door) => (
@@ -205,7 +205,7 @@ function DoorRow({ door, locationId }) {
         color={armed ? colors.tone.apricot.ink : colors.accent}
       />
       <View className="flex-1">
-        <Text className="text-base font-semibold text-un1t-text">{door.name}</Text>
+        <Text className="text-row font-semibold text-un1t-text">{door.name}</Text>
         <Text className={`mt-0.5 text-[15px] ${
           armed ? 'font-semibold text-tone-apricot-ink' : unlockedAt && !busy ? 'font-medium text-un1t-accent-hover' : 'text-un1t-subtle'
         }`}>

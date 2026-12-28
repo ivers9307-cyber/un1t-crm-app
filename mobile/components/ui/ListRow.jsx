@@ -21,7 +21,7 @@ export default function ListRow({ title, detail, left = null, right, tags = null
     <>
       {left}
       <View className="flex-1">
-        {typeof title === 'string' ? <Text className="text-base font-medium text-un1t-text">{title}</Text> : title}
+        {typeof title === 'string' ? <Text className="text-row font-medium text-un1t-text">{title}</Text> : title}
         {typeof detail === 'string' ? <Text className="mt-0.5 text-[15px] text-un1t-subtle">{detail}</Text> : detail}
         {tags ? <View className="mt-1.5 flex-row flex-wrap gap-1.5">{tags}</View> : null}
       </View>

@@ -71,7 +71,7 @@ export default function MailRow({ row, onPress, onArchiveToggle, archiving = fal
             <View accessibilityLabel="Unread" className="w-2 h-2 rounded-full bg-un1t-accent mr-1.5" />
           ) : null}
           <Text
-            className={`text-base text-un1t-text ${unread ? 'font-bold' : 'font-semibold'}`}
+            className={`text-row text-un1t-text ${unread ? 'font-bold' : 'font-semibold'}`}
             numberOfLines={1}
             style={{ flexShrink: 1 }}
           >

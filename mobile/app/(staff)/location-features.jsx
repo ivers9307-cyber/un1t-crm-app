@@ -34,7 +34,7 @@ function Section({ title, items, features, onToggle, busyKey }) {
           return (
             <View key={p.key} className={`min-h-[56px] flex-row items-center gap-3 py-2 ${i > 0 ? 'border-t border-un1t-border' : ''}`}>
               <View className="flex-1">
-                <Text className="text-base text-un1t-text">{p.label}</Text>
+                <Text className="text-row text-un1t-text">{p.label}</Text>
                 <Text className={`text-[13px] ${on ? 'text-un1t-accent-hover' : 'text-un1t-subtle'}`}>{on ? 'On' : 'Off'}</Text>
               </View>
               {busyKey === p.key ? (
@@ -91,7 +91,7 @@ export default function LocationFeaturesScreen() {
 
       {!isMaster ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">Only a master can turn features on or off.</Text>
         </View>
       ) : (

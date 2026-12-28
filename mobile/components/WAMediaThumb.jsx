@@ -111,7 +111,7 @@ function MediaBody({ msg, channel }) {
   // video / audio / file — open in the OS handler
   return (
     <Pressable onPress={() => Linking.openURL(url)} accessibilityRole="button" className="min-h-[44px] justify-center">
-      <Text className={`text-base font-medium underline ${look.link}`}>
+      <Text className={`text-row font-medium underline ${look.link}`}>
         {kind === 'video' ? 'Play video' : kind === 'audio' ? 'Play voice note' : 'Open document'}
       </Text>
     </Pressable>

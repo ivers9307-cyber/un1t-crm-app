@@ -34,7 +34,7 @@ export default function BlockCard({ block, busy, onAddCoach, onCoachPress, offer
   return (
     <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
       <View className="flex-row items-start justify-between gap-2 mb-1">
-        <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={2}>{tpl?.name || 'Shift'}</Text>
+        <Text className="text-row font-semibold text-un1t-text flex-1" numberOfLines={2}>{tpl?.name || 'Shift'}</Text>
         <Tag tone={FILL_TONE[fill.state]}>{fill.label}</Tag>
       </View>
       <View className="flex-row items-center mb-2">
@@ -62,7 +62,7 @@ export default function BlockCard({ block, busy, onAddCoach, onCoachPress, offer
             className="flex-row items-center gap-3 min-h-[48px] py-1.5 active:opacity-60">
             <Avatar name={a.profiles?.full_name} size={34} />
             <View className="flex-1">
-              <Text className="text-base text-un1t-text" numberOfLines={2}>{a.profiles?.full_name || 'Unknown'}</Text>
+              <Text className="text-row text-un1t-text" numberOfLines={2}>{a.profiles?.full_name || 'Unknown'}</Text>
               {adj ? <Text className="text-[13px] text-tone-apricot-ink">{timeRange(win.start, win.end)}</Text> : null}
             </View>
             <Ionicons name="ellipsis-horizontal" size={18} color={colors.subtle} />

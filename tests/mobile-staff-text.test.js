@@ -22,8 +22,9 @@ describe('staffTextClasses', () => {
 
 describe('staffInputClasses', () => {
   it.each([
-    [undefined, 'text-base font-body'],
-    ['flex-1 text-un1t-text', 'text-base flex-1 text-un1t-text font-body'],
+    [undefined, 'text-[16px] font-body'],
+    ['text-row flex-1', 'text-row flex-1 font-body'],
+    ['flex-1 text-un1t-text', 'text-[16px] flex-1 text-un1t-text font-body'],
     ['text-sm text-un1t-text', 'text-sm text-un1t-text font-body'],
     ['text-[15px]', 'text-[15px] font-body'],
     ['text-2xl font-bold', 'text-2xl font-body-bold'],
@@ -56,10 +57,16 @@ describe('staff screens draw text through components/ui/Text', () => {
       expect(fs.readFileSync(`mobile/components/${f}.jsx`, 'utf8')).toMatch(/key=\{fontLoaded \?/)
     }
   })
-  // iOS puts a line height's spare room above the letters, so text-base sits low in a one-line box.
+  // text-base and text-lg draw at 14 and 15.75 in this app: smaller than the detail under a title.
+  it('titles use the staff sizes, text-row and text-section', () => {
+    const wrong = [...files, 'mobile/lib/biometric-lock.jsx', 'mobile/lib/ui-styles.js']
+      .filter((f) => /\btext-(base|lg)\b(?!\|)/.test(fs.readFileSync(f, 'utf8')))
+    expect(wrong).toEqual([])
+  })
+  // iOS puts a line height's spare room above the letters, so text-row sits low in a one-line box.
   it('no one-line text box sets a line height', () => {
     const boxes = (f) => fs.readFileSync(f, 'utf8').match(/<TextInput\b[\s\S]*?\/>/g) || []
-    const wrong = files.filter((f) => boxes(f).some((b) => !/\bmultiline\b/.test(b) && /\btext-(xs|sm|base|lg|xl)\b/.test(b)))
+    const wrong = files.filter((f) => boxes(f).some((b) => !/\bmultiline\b/.test(b) && /\btext-(xs|sm|base|lg|xl|row|section)\b/.test(b)))
     expect(wrong).toEqual([])
   })
   // With no options a date prints as 28/12/2026 or 12/28/2026, whichever the phone is set to.

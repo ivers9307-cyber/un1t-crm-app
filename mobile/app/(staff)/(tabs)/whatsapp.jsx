@@ -85,7 +85,7 @@ function ConversationRow({ conv, onPress, nowMs, cfg, zone }) {
       <Avatar name={name} />
       <View className="flex-1">
         <View className="flex-row items-center">
-          <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={1}>
+          <Text className="text-row font-semibold text-un1t-text flex-1" numberOfLines={1}>
             {name}
           </Text>
           <Text className="text-[13px] text-un1t-subtle ml-2">{time}</Text>

@@ -95,7 +95,7 @@ export default function IssueDetailScreen() {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
         <Ionicons name="alert-circle-outline" size={42} color={colors.danger} />
-        <Text className="text-base font-semibold text-un1t-text mt-3 mb-1">Could not load</Text>
+        <Text className="text-row font-semibold text-un1t-text mt-3 mb-1">Could not load</Text>
         <Text className="text-[15px] text-un1t-subtle text-center mb-4">{error}</Text>
         <Button variant="secondary" label="Try again" onPress={load} />
       </View>
@@ -133,7 +133,7 @@ export default function IssueDetailScreen() {
       {/* Description */}
       <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
         <SectionTitle className="mb-1">The report</SectionTitle>
-        <Text className="text-base text-un1t-text">{issue.description}</Text>
+        <Text className="text-row text-un1t-text">{issue.description}</Text>
       </View>
 
       {/* Photos */}

@@ -519,7 +519,7 @@ function FlatMessage({ msg, conversationId, locationId, fallbackName, onViewImag
           </Text>
           <Text className="text-[13px] text-un1t-subtle ml-2">{stamp}</Text>
         </Pressable>
-        <Text className="text-base text-un1t-text">{body}</Text>
+        <Text className="text-row text-un1t-text">{body}</Text>
         <Text className="text-[13px] text-un1t-subtle mt-1.5">
           {/* Who left it. On a shared queue an anonymous note is a note you
               cannot ask anyone about. author_name is NULL for anything
@@ -548,7 +548,7 @@ function FlatMessage({ msg, conversationId, locationId, fallbackName, onViewImag
       >
         <Avatar meta={meta} />
         <View className="flex-1 ml-3">
-          <Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>
+          <Text className="text-row font-semibold text-un1t-text" numberOfLines={1}>
             {meta.who}
           </Text>
           {meta.address ? (
@@ -597,7 +597,7 @@ function FlatMessage({ msg, conversationId, locationId, fallbackName, onViewImag
         // other half of the URL wall — this used to be one unbroken <Text>, so
         // a 180-character tracking URL was three lines of screen and not even
         // tappable.
-        <Text className="text-base text-un1t-text">
+        <Text className="text-row text-un1t-text">
           {splitTextLinks(readableText(shown)).map((seg, i) => (
             seg.href ? (
               <Text
@@ -698,7 +698,7 @@ function FlatMessage({ msg, conversationId, locationId, fallbackName, onViewImag
         <View className={`mt-1.5 rounded-2xl border p-4 ${delivery.cls}`}>
           <View className="flex-row items-center mb-1">
             <Ionicons name={delivery.icon} size={18} color={delivery.iconColor} style={{ marginRight: 6 }} />
-            <Text className={`text-base font-semibold flex-1 ${delivery.text}`}>
+            <Text className={`text-row font-semibold flex-1 ${delivery.text}`}>
               {delivery.headline}
             </Text>
           </View>
@@ -1422,11 +1422,11 @@ export default function EmailConversation() {
               spent 21% of an 844pt screen before a word of email. */}
           <View className="border-b border-un1t-border bg-un1t-bg px-4 pt-2.5 pb-1">
             {conversation?.subject ? (
-              <Text className="text-lg font-semibold text-un1t-text" numberOfLines={2}>
+              <Text className="text-section font-semibold text-un1t-text" numberOfLines={2}>
                 {conversation.subject}
               </Text>
             ) : (
-              <Text className="text-lg font-semibold text-un1t-subtle">
+              <Text className="text-section font-semibold text-un1t-subtle">
                 (no subject)
               </Text>
             )}
@@ -1690,7 +1690,7 @@ export default function EmailConversation() {
                 placeholderTextColor={colors.subtle}
                 maxLength={10000}
                 accessibilityLabel={isNote ? 'Internal note' : 'Reply'}
-                className="text-base text-un1t-text max-h-32 p-0"
+                className="text-row text-un1t-text max-h-32 p-0"
                 style={{ minHeight: 48 }}
                 textAlignVertical="top"
               />
@@ -1849,7 +1849,7 @@ export default function EmailConversation() {
             style={{ paddingBottom: Math.max(insets.bottom, 8) }}
           >
             <View className="flex-1 min-h-[44px] flex-row items-center rounded-[22px] border border-un1t-border px-4 py-2">
-              <Text className="flex-1 text-base text-un1t-subtle" numberOfLines={1}>
+              <Text className="flex-1 text-row text-un1t-subtle" numberOfLines={1}>
                 {replyPlaceholder}
               </Text>
             </View>
@@ -1890,7 +1890,7 @@ export default function EmailConversation() {
             className="bg-un1t-bg rounded-t-[22px] px-4 pt-5"
             style={{ paddingBottom: Math.max(insets.bottom, 16) }}
           >
-            <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">Merge conversations</Text>
+            <Text className="text-section font-semibold text-un1t-text" accessibilityRole="header">Merge conversations</Text>
             <Text className="text-[15px] text-un1t-subtle mt-1 mb-2">
               Their messages move into “{conversation?.subject || 'this conversation'}”. Each merged
               conversation keeps a pointer here. Nothing is deleted.
@@ -1912,7 +1912,7 @@ export default function EmailConversation() {
                     style={{ marginRight: 12 }}
                   />
                   <View className="flex-1">
-                    <Text className="text-base font-medium text-un1t-text" numberOfLines={1}>
+                    <Text className="text-row font-medium text-un1t-text" numberOfLines={1}>
                       {row.subject}
                     </Text>
                     <Text className="text-[15px] text-un1t-subtle mt-0.5" numberOfLines={1}>
@@ -1967,7 +1967,7 @@ export default function EmailConversation() {
             className="bg-un1t-bg rounded-t-[22px] px-4 pt-5"
             style={{ paddingBottom: Math.max(insets.bottom, 16) }}
           >
-            <Text className="text-lg font-semibold text-un1t-text mb-2">{nudge?.text}</Text>
+            <Text className="text-section font-semibold text-un1t-text mb-2">{nudge?.text}</Text>
             {nudge?.viewId ? (
               <Pressable
                 onPress={() => { setNudgeSheetOpen(false); router.push(`/email/${nudge.viewId}`) }}
@@ -1975,7 +1975,7 @@ export default function EmailConversation() {
                 className="min-h-[56px] flex-row items-center border-t border-un1t-border py-3 active:bg-un1t-surface"
               >
                 <Ionicons name="open-outline" size={22} color={colors.accent} style={{ marginRight: 12 }} />
-                <Text className="flex-1 text-base font-medium text-un1t-text">Open the newest related conversation</Text>
+                <Text className="flex-1 text-row font-medium text-un1t-text">Open the newest related conversation</Text>
               </Pressable>
             ) : null}
             <Pressable
@@ -1984,7 +1984,7 @@ export default function EmailConversation() {
               className="min-h-[56px] flex-row items-center border-t border-un1t-border py-3 active:bg-un1t-surface"
             >
               <Ionicons name="git-merge-outline" size={22} color={colors.accent} style={{ marginRight: 12 }} />
-              <Text className="flex-1 text-base font-medium text-un1t-text">Merge related conversations…</Text>
+              <Text className="flex-1 text-row font-medium text-un1t-text">Merge related conversations…</Text>
             </Pressable>
           </View>
         </View>

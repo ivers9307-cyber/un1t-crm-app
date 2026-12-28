@@ -52,7 +52,7 @@ export default function BriefsList() {
 
       {!canView ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">Briefs aren’t enabled for you at {activeLocation?.name || 'this studio'}.</Text>
         </View>
       ) : (
@@ -70,7 +70,7 @@ export default function BriefsList() {
             error ? null : (
               <View className="py-16 items-center px-6">
                 <Ionicons name="newspaper-outline" size={30} color={colors.subtle} />
-                <Text className="text-base font-semibold text-un1t-text mt-3">No briefs yet.</Text>
+                <Text className="text-row font-semibold text-un1t-text mt-3">No briefs yet.</Text>
                 <Text className="text-[15px] text-un1t-subtle text-center mt-1">Briefs prepared for {activeLocation?.name || 'this studio'} show up here.</Text>
               </View>
             )
@@ -83,7 +83,7 @@ export default function BriefsList() {
                 accessibilityRole="button"
               >
                 <View className="flex-1">
-                  <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>{brief.title}</Text>
+                  <Text className="text-row font-semibold text-un1t-text" numberOfLines={2}>{brief.title}</Text>
                   <Text className="text-[15px] text-un1t-subtle mt-0.5">{briefRowSubtitle(brief)}</Text>
                   {brief.agent_name ? (
                     <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={2}>{`${BRIEF_PREPARED_BY} ${brief.agent_name}`}</Text>

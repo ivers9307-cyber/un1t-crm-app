@@ -128,7 +128,7 @@ export default function TaskNew() {
           placeholder="What needs doing?"
           placeholderTextColor={colors.subtle}
           multiline
-          className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text mb-5"
+          className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-row text-un1t-text mb-5"
         />
 
         <Text className="text-[15px] font-medium text-un1t-text mb-1.5">Assign to</Text>
@@ -144,7 +144,7 @@ export default function TaskNew() {
         <View className="flex-row items-center justify-between mb-1">
           <Text className="text-[15px] font-medium text-un1t-text">Due date</Text>
           <Pressable onPress={() => setHasDue(v => !v)} accessibilityRole="button" accessibilityLabel={hasDue ? 'Clear the due date' : 'Add a due date'} className="min-h-[44px] min-w-[44px] items-end justify-center">
-            <Text className="text-base font-medium text-un1t-accent">{hasDue ? 'Clear' : 'Add'}</Text>
+            <Text className="text-row font-medium text-un1t-accent">{hasDue ? 'Clear' : 'Add'}</Text>
           </Pressable>
         </View>
         {hasDue && (
@@ -152,7 +152,7 @@ export default function TaskNew() {
             <Pressable onPress={() => stepDue(-1)} disabled={dueDate <= today} accessibilityRole="button" accessibilityLabel="One day earlier" accessibilityState={{ disabled: dueDate <= today }} className="w-[52px] min-h-[46px] items-center justify-center">
               <Text className={`text-xl ${dueDate <= today ? 'text-un1t-disabled-text' : 'text-un1t-accent'}`}>−</Text>
             </Pressable>
-            <Text className="flex-1 text-base font-medium text-un1t-text text-center">{prettyDue}</Text>
+            <Text className="flex-1 text-row font-medium text-un1t-text text-center">{prettyDue}</Text>
             <Pressable onPress={() => stepDue(1)} accessibilityRole="button" accessibilityLabel="One day later" className="w-[52px] min-h-[46px] items-center justify-center">
               <Text className="text-xl text-un1t-accent">+</Text>
             </Pressable>

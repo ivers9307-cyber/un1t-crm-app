@@ -47,7 +47,7 @@ export default function CustomiseBar() {
         </Text>
         {[0, 1, 2].map(i => (
           <View key={i} className="mb-6">
-            <Text className="mb-2 text-lg font-semibold text-un1t-text" accessibilityRole="header">Slot {i + 1}</Text>
+            <Text className="mb-2 text-section font-semibold text-un1t-text" accessibilityRole="header">Slot {i + 1}</Text>
             <View className="flex-row flex-wrap gap-2">
               <SlotChip label="Empty" slot={i + 1} active={!slots[i]} onPress={() => setSlot(i, '')} />
               {allowed.map(key => (

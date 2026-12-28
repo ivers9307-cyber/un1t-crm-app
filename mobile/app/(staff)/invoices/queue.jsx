@@ -137,7 +137,7 @@ export default function BookkeeperQueue() {
 
       {!canView ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">
             The bookkeeper queue needs the bookkeeper permission. Ask a master to grant it.
           </Text>
@@ -150,7 +150,7 @@ export default function BookkeeperQueue() {
             </Text>
             {extractableRows.length > 0 && (
               <Pressable onPress={toggleAll} accessibilityRole="button" className="min-h-[44px] justify-center pl-3 active:opacity-60">
-                <Text className="text-base font-medium text-un1t-accent">
+                <Text className="text-row font-medium text-un1t-accent">
                   {allSelected ? 'Clear selection' : `Select all (${extractableRows.length})`}
                 </Text>
               </Pressable>
@@ -175,7 +175,7 @@ export default function BookkeeperQueue() {
             ) : rows.length === 0 ? (
               <View className="py-16 items-center px-6">
                 <Ionicons name="file-tray-outline" size={30} color={colors.subtle} />
-                <Text className="text-base font-semibold text-un1t-text mt-3">Queue is clear</Text>
+                <Text className="text-row font-semibold text-un1t-text mt-3">Queue is clear</Text>
                 <Text className="text-[15px] text-un1t-subtle text-center mt-1">
                   Supplier invoices awaiting bookkeeper action at {activeLocation?.name || 'this studio'} show up here.
                 </Text>
@@ -208,10 +208,10 @@ export default function BookkeeperQueue() {
                       )}
                       <View className="flex-1">
                         <View className="flex-row items-start justify-between mb-0.5">
-                          <Text className="text-base font-medium text-un1t-text flex-1" numberOfLines={2}>
+                          <Text className="text-row font-medium text-un1t-text flex-1" numberOfLines={2}>
                             {f.supplier_name || inv.sender_email || inv.attachment_filename || '(no sender)'}
                           </Text>
-                          {amount && <Text className="text-base font-semibold text-un1t-text ml-2">{amount}</Text>}
+                          {amount && <Text className="text-row font-semibold text-un1t-text ml-2">{amount}</Text>}
                         </View>
                         <Text className="text-[15px] text-un1t-subtle mb-1.5" numberOfLines={2}>
                           {SOURCE_LABEL[inv.source_type] || 'Invoice'} · {formatReceivedAt(inv.received_at)}
@@ -236,7 +236,7 @@ export default function BookkeeperQueue() {
 
           {selected.size > 0 && (
             <View className="absolute inset-x-0 bottom-0 bg-white border-t border-un1t-border px-4 pt-3 pb-8 flex-row items-center">
-              <Text className="text-base text-un1t-text font-medium flex-1">{selectedExtractableIds.length} selected</Text>
+              <Text className="text-row text-un1t-text font-medium flex-1">{selectedExtractableIds.length} selected</Text>
               <Button label="Clear" variant="ghost" onPress={() => setSelected(new Set())} disabled={busy} className="mr-1" />
               <Button
                 label={busy ? 'Extracting…' : `Extract selected (${selectedExtractableIds.length})`}

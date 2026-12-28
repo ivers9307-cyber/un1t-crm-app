@@ -96,7 +96,7 @@ export default function MobileCheckinScanner() {
       {!canView ? (
         <View className="flex-1 items-center justify-center px-6 bg-un1t-bg">
           <Ionicons name="lock-closed-outline" size={28} color={colors.subtle} />
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">Check-in is only available where events are enabled for you.</Text>
         </View>
       ) : !permission ? (
@@ -104,7 +104,7 @@ export default function MobileCheckinScanner() {
       ) : !permission.granted ? (
         <View className="flex-1 items-center justify-center px-6 bg-un1t-bg">
           <Ionicons name="camera-outline" size={32} color={colors.subtle} />
-          <Text className="text-base font-semibold text-un1t-text mt-3">Camera access needed</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Camera access needed</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1 mb-5">
             {permission.canAskAgain
               ? 'Allow camera access to scan attendee check-in codes.'
@@ -128,7 +128,7 @@ export default function MobileCheckinScanner() {
             <View className="absolute inset-0 items-center justify-center" pointerEvents="none">
               <View className="w-60 h-60 rounded-3xl border-4 border-white" />
               <View className="mt-5 mx-8 rounded-[10px] bg-black/80 px-4 py-2">
-                <Text className="text-white text-base text-center">Point at an attendee’s check-in QR</Text>
+                <Text className="text-white text-row text-center">Point at an attendee’s check-in QR</Text>
               </View>
             </View>
           )}
@@ -139,7 +139,7 @@ export default function MobileCheckinScanner() {
               {busy ? (
                 <>
                   <ActivityIndicator color={colors.semantic.white} />
-                  <Text className="text-white text-lg font-semibold mt-3">Checking in…</Text>
+                  <Text className="text-white text-section font-semibold mt-3">Checking in…</Text>
                 </>
               ) : (
                 <View className="items-center" accessibilityRole="alert" accessibilityLiveRegion="assertive">
@@ -147,12 +147,12 @@ export default function MobileCheckinScanner() {
                     <Ionicons name={look.icon} size={56} color={look.ink} />
                   </View>
                   <Text className="text-white text-[28px] leading-[34px] font-semibold mt-4 text-center">{result.title}</Text>
-                  {result.detail ? <Text className="text-white text-lg mt-1 text-center">{result.detail}</Text> : null}
+                  {result.detail ? <Text className="text-white text-section mt-1 text-center">{result.detail}</Text> : null}
                   <Pressable onPress={scanNext} accessibilityRole="button" className="bg-white rounded-[10px] px-6 py-3 mt-6 min-h-[52px] justify-center active:opacity-80">
-                    <Text className="text-un1t-text text-lg font-semibold">Scan a ticket</Text>
+                    <Text className="text-un1t-text text-section font-semibold">Scan a ticket</Text>
                   </Pressable>
                   <Pressable onPress={() => router.back()} accessibilityRole="button" className="px-6 py-3 mt-1 min-h-[44px] justify-center active:opacity-60">
-                    <Text className="text-white text-base font-medium">Done</Text>
+                    <Text className="text-white text-row font-medium">Done</Text>
                   </Pressable>
                 </View>
               )}

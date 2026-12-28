@@ -120,7 +120,7 @@ export default function TaskDetail() {
       <View className="flex-1 bg-un1t-bg items-center justify-center px-6">
         <Stack.Screen options={{ ...headerOptions, title: 'Task' }} />
         <Ionicons name="alert-circle-outline" size={28} color={colors.danger} />
-        <Text className="text-base text-un1t-text text-center mt-2">{error || 'Task not found'}</Text>
+        <Text className="text-row text-un1t-text text-center mt-2">{error || 'Task not found'}</Text>
         <Button variant="secondary" label="Go back" onPress={() => router.back()} className="mt-4" />
       </View>
     )
@@ -144,13 +144,13 @@ export default function TaskDetail() {
         <Tag tone={task.status === 'in_progress' ? 'mint' : 'neutral'}>{statusLabel(task.status)}</Tag>
 
         {/* The header has room for two lines. A longer task is written out here. */}
-        {(task.subject || '').length > 40 ? <Text className="text-base text-un1t-text mt-3">{task.subject}</Text> : null}
+        {(task.subject || '').length > 40 ? <Text className="text-row text-un1t-text mt-3">{task.subject}</Text> : null}
 
         <View className="mt-4">
           {task.due_date && (
             <View className="flex-row items-center mb-2">
               <Ionicons name="calendar-outline" size={20} color={colors.subtle} />
-              <Text className="text-base text-un1t-text ml-2 flex-1">
+              <Text className="text-row text-un1t-text ml-2 flex-1">
                 Due {dateOnlyLabel(task.due_date)}{task.due_time ? ` · ${String(task.due_time).slice(0,5)}` : ''}
               </Text>
             </View>
@@ -158,7 +158,7 @@ export default function TaskDetail() {
           {task.priority && (
             <View className="flex-row items-center mb-2">
               <Ionicons name="flag-outline" size={20} color={colors.subtle} />
-              <Text className="text-base text-un1t-text ml-2 flex-1 capitalize">
+              <Text className="text-row text-un1t-text ml-2 flex-1 capitalize">
                 {task.priority} priority
               </Text>
             </View>
@@ -166,7 +166,7 @@ export default function TaskDetail() {
           {task.project && (
             <View className="flex-row items-center mb-2">
               <Ionicons name="pricetag-outline" size={20} color={colors.subtle} />
-              <Text className="text-base text-un1t-text ml-2 flex-1">#{task.project}</Text>
+              <Text className="text-row text-un1t-text ml-2 flex-1">#{task.project}</Text>
             </View>
           )}
           {/* Assignee row removed: mobile tasks are always the signed-in
@@ -179,25 +179,25 @@ export default function TaskDetail() {
         {task.note && (
           <View className="border-t border-un1t-border pt-4 mt-3">
             <Text className="text-[15px] font-semibold text-un1t-text mb-1">Notes</Text>
-            <Text className="text-base text-un1t-text">{task.note}</Text>
+            <Text className="text-row text-un1t-text">{task.note}</Text>
           </View>
         )}
 
         {task.contact && (
           <View className="border-t border-un1t-border pt-4 mt-3">
             <Text className="text-[15px] font-semibold text-un1t-text mb-1">Contact</Text>
-            <Text className="text-base text-un1t-text">
+            <Text className="text-row text-un1t-text">
               {task.contact.first_name} {task.contact.last_name}
             </Text>
             <View className="flex-row flex-wrap gap-x-5 mt-1">
               {task.contact.phone && (
                 <Pressable onPress={() => Linking.openURL(`tel:${task.contact.phone}`)} accessibilityRole="button" accessibilityLabel={`Call ${task.contact.phone}`} className="min-h-[44px] justify-center">
-                  <Text className="text-base font-medium text-un1t-accent">{task.contact.phone}</Text>
+                  <Text className="text-row font-medium text-un1t-accent">{task.contact.phone}</Text>
                 </Pressable>
               )}
               {task.contact.email && (
                 <Pressable onPress={() => Linking.openURL(`mailto:${task.contact.email}`)} accessibilityRole="button" accessibilityLabel={`Email ${task.contact.email}`} className="min-h-[44px] justify-center">
-                  <Text className="text-base font-medium text-un1t-accent">{task.contact.email}</Text>
+                  <Text className="text-row font-medium text-un1t-accent">{task.contact.email}</Text>
                 </Pressable>
               )}
             </View>

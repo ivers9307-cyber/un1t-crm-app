@@ -47,7 +47,7 @@ function BriefItem({ item }) {
   const alerts = Array.isArray(item.alerts) ? item.alerts : []
   return (
     <View className="border-t border-un1t-border py-3">
-      <Text className="text-base font-semibold text-un1t-text">{item.title}</Text>
+      <Text className="text-row font-semibold text-un1t-text">{item.title}</Text>
       {tags.length + alerts.length > 0 && (
         <View className="flex-row flex-wrap gap-1.5 mt-1.5">
           {tags.map((tag, index) => (
@@ -81,7 +81,7 @@ function BriefStats({ stats, small = false }) {
     <View className="flex-row flex-wrap gap-2 mb-3">
       {stats.map((stat, index) => (
         <View key={index} className="flex-1 bg-un1t-surface rounded-2xl px-4 py-3" style={{ minWidth: 96 }}>
-          <Text className={`${small ? 'text-lg' : 'text-2xl'} font-semibold text-un1t-text`}>{stat.value}</Text>
+          <Text className={`${small ? 'text-section' : 'text-2xl'} font-semibold text-un1t-text`}>{stat.value}</Text>
           <Text className="text-[13px] text-un1t-subtle">{stat.label}</Text>
         </View>
       ))}
@@ -94,7 +94,7 @@ function BriefStats({ stats, small = false }) {
 function BriefGroup({ group }) {
   return (
     <View className="border-t border-un1t-border pt-3 mb-3" accessibilityLabel={group.title || undefined}>
-      {group.title ? <Text className="text-base font-semibold text-un1t-text mb-2" accessibilityRole="header">{group.title}</Text> : null}
+      {group.title ? <Text className="text-row font-semibold text-un1t-text mb-2" accessibilityRole="header">{group.title}</Text> : null}
       <BriefStats stats={group.stats} small />
       {group.emptyLine ? <Text className="text-[15px] text-un1t-subtle">{group.emptyLine}</Text> : null}
       {group.items.map((item, index) => (
@@ -186,7 +186,7 @@ export default function BriefDetailScreen() {
       <View className="flex-1 bg-un1t-bg">
         {header}
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">Briefs aren’t enabled for you at {studio?.name || 'this studio'}.</Text>
         </View>
       </View>
@@ -234,7 +234,7 @@ export default function BriefDetailScreen() {
           {agentName ? <Text className="text-[13px] text-un1t-subtle mt-0.5">{`${BRIEF_PREPARED_BY} ${agentName}`}</Text> : null}
         </View>
 
-        {emptyBody ? <Text className="text-base font-semibold text-un1t-text mb-3">{emptyBody}</Text> : null}
+        {emptyBody ? <Text className="text-row font-semibold text-un1t-text mb-3">{emptyBody}</Text> : null}
         <BriefStats stats={stats} />
         {notice ? (
           <View className="rounded-2xl border border-un1t-border px-4 py-3 mb-3">
@@ -243,7 +243,7 @@ export default function BriefDetailScreen() {
         ) : null}
         {summary ? (
           <View className="mb-3">
-            <AgentWords label={BRIEF_SUMMARY_LABEL} size="text-base">{summary}</AgentWords>
+            <AgentWords label={BRIEF_SUMMARY_LABEL} size="text-row">{summary}</AgentWords>
           </View>
         ) : null}
         {sections.map((section, index) => (

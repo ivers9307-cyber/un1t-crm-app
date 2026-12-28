@@ -76,9 +76,9 @@ function StatRow({ label, value, delta, goodDir, money, isLast }) {
         !isLast ? 'border-b border-un1t-border' : ''
       }`}
     >
-      <Text className="flex-1 text-base text-un1t-text">{label}</Text>
+      <Text className="flex-1 text-row text-un1t-text">{label}</Text>
       <View className="shrink items-end">
-        <Text className="text-lg font-semibold text-un1t-text" style={{ fontVariant: ['tabular-nums'] }}>{value}</Text>
+        <Text className="text-section font-semibold text-un1t-text" style={{ fontVariant: ['tabular-nums'] }}>{value}</Text>
         <TrendDelta delta={delta} goodDir={goodDir} money={money} />
       </View>
     </View>
@@ -204,7 +204,7 @@ export default function RadarGlance() {
             {!churn && !error && (
               <View className="py-16 items-center px-6">
                 <Ionicons name="radio-outline" size={32} color={colors.subtle} />
-                <Text className="text-base font-semibold text-un1t-text mt-3">
+                <Text className="text-row font-semibold text-un1t-text mt-3">
                   Nothing to show
                 </Text>
                 <Text className="mt-1 text-center text-[15px] text-un1t-subtle">

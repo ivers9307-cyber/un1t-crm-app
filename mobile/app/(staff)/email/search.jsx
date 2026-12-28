@@ -126,7 +126,7 @@ export default function MailSearch() {
         <View className="flex-1 min-h-[46px] flex-row items-center rounded-[10px] bg-un1t-control px-3">
           <Ionicons name="search" size={18} color={colors.subtle} style={{ marginRight: 8 }} />
           <TextInput
-            className="flex-1 min-h-[44px] text-[14px] text-un1t-text py-0"
+            className="flex-1 min-h-[44px] text-[16px] text-un1t-text py-0"
             value={text}
             onChangeText={onChangeText}
             onSubmitEditing={onSubmit}
@@ -141,7 +141,7 @@ export default function MailSearch() {
           />
         </View>
         <Pressable onPress={() => router.back()} hitSlop={8} accessibilityRole="button" className="ml-3 min-h-[44px] justify-center active:opacity-60">
-          <Text className="text-base font-medium text-un1t-accent">Cancel</Text>
+          <Text className="text-row font-medium text-un1t-accent">Cancel</Text>
         </Pressable>
       </View>
 
@@ -190,7 +190,7 @@ export default function MailSearch() {
           ) : showEmpty ? (
             <View className="items-center px-10 pt-16">
               <Ionicons name="mail-open-outline" size={32} color={colors.subtle} />
-              <Text className="text-base font-semibold text-un1t-text mt-2 text-center">
+              <Text className="text-row font-semibold text-un1t-text mt-2 text-center">
                 {empty.title}
               </Text>
               <Text className="text-[15px] text-un1t-subtle mt-1 text-center">

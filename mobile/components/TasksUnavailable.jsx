@@ -21,7 +21,7 @@ export default function TasksUnavailable({ title = 'Tasks', backLabel = 'Back', 
         }}
       />
       <Ionicons name="lock-closed-outline" size={28} color={colors.subtle} />
-      <Text className="text-base font-semibold text-un1t-text mt-3 text-center">
+      <Text className="text-row font-semibold text-un1t-text mt-3 text-center">
         Tasks are off at this studio
       </Text>
       <Text className="text-[13px] text-un1t-subtle text-center mt-1">

@@ -175,7 +175,7 @@ export default function ExpenseClaimDetailScreen() {
       >
         {/* Header card */}
         <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
-          <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">{periodLabel(claim.period_start)}</Text>
+          <Text className="text-section font-semibold text-un1t-text" accessibilityRole="header">{periodLabel(claim.period_start)}</Text>
           <Tag tone={statusStyle.tag} className="mt-1.5 mb-2">{statusStyle.label}</Tag>
           <Text className="text-[15px] text-un1t-subtle mb-3">
             {claim.profile?.full_name} · {claim.location?.name}
@@ -205,7 +205,7 @@ export default function ExpenseClaimDetailScreen() {
         {/* Decline reason callout */}
         {claim.status === 'declined' && claim.decline_reason && (
           <View className="bg-tone-rose rounded-2xl p-4 mb-3">
-            <Text className="text-base text-tone-rose-ink font-semibold mb-1" accessibilityRole="header">Decline reason</Text>
+            <Text className="text-row text-tone-rose-ink font-semibold mb-1" accessibilityRole="header">Decline reason</Text>
             <Text className="text-[15px] leading-[21px] text-tone-rose-ink">{claim.decline_reason}</Text>
             <Text className="text-[15px] text-tone-rose-ink mt-2">
               You can start a new claim for the same month from the Expenses tab.
@@ -229,7 +229,7 @@ export default function ExpenseClaimDetailScreen() {
               <View key={it.id} className={`min-h-[56px] py-3 flex-row items-center ${i > 0 ? 'border-t border-un1t-border' : ''}`}>
                 <View className="flex-1 mr-3">
                   <View className="flex-row flex-wrap items-baseline gap-x-2 mb-0.5">
-                    <Text className="text-base text-un1t-text font-semibold">€{Number(it.amount).toFixed(2)}</Text>
+                    <Text className="text-row text-un1t-text font-semibold">€{Number(it.amount).toFixed(2)}</Text>
                     <Text className="text-[15px] text-un1t-text">{EXPENSE_CATEGORY_LABELS[it.category]}</Text>
                   </View>
                   <Text className="text-[15px] text-un1t-subtle">
@@ -401,7 +401,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
 
   return (
     <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
-      <Text className="text-lg font-semibold text-un1t-text mb-3" accessibilityRole="header">Add expense item</Text>
+      <Text className="text-section font-semibold text-un1t-text mb-3" accessibilityRole="header">Add expense item</Text>
 
       {/* Receipt capture */}
       <Text className="text-[15px] font-medium text-un1t-text mb-1">Receipt</Text>
@@ -456,7 +456,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
             keyboardType="decimal-pad"
             placeholder="0.00"
             placeholderTextColor={colors.subtle}
-            className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text"
+            className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[16px] text-un1t-text"
           />
         </View>
         <View className="flex-1">
@@ -468,7 +468,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
             keyboardType="decimal-pad"
             placeholder="0.00"
             placeholderTextColor={colors.subtle}
-            className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text"
+            className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[16px] text-un1t-text"
           />
         </View>
       </View>
@@ -481,7 +481,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
         onChangeText={(v) => setForm({ ...form, expense_date: v })}
         placeholder="YYYY-MM-DD"
         placeholderTextColor={colors.subtle}
-        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text mb-3"
+        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[16px] text-un1t-text mb-3"
       />
 
       {/* Vendor + description (optional) */}
@@ -493,7 +493,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
         placeholder="e.g. Irish Rail"
         placeholderTextColor={colors.subtle}
         maxLength={200}
-        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text mb-3"
+        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[16px] text-un1t-text mb-3"
       />
 
       <Text className="text-[15px] font-medium text-un1t-text mb-1">Description (optional)</Text>
@@ -504,7 +504,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
         placeholder="What was this for?"
         placeholderTextColor={colors.subtle}
         maxLength={500}
-        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text mb-3"
+        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[16px] text-un1t-text mb-3"
       />
 
       {error && <Notice tone="rose" className="mb-3">{error}</Notice>}

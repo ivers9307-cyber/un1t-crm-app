@@ -132,7 +132,7 @@ export default function MyLeave() {
               accessibilityLabel="Close My leave"
               className="min-h-[44px] justify-center"
             >
-              <Text className="text-base font-medium text-un1t-accent">Close</Text>
+              <Text className="text-row font-medium text-un1t-accent">Close</Text>
             </Pressable>
           ),
         }}
@@ -158,7 +158,7 @@ export default function MyLeave() {
             <SectionTitle className="mt-2 mb-1">{section.title}</SectionTitle>
             {section.rows.map((r, i) => (
               <View key={r.id} className={`py-3 ${i === 0 ? '' : 'border-t border-un1t-border'}`}>
-                <Text className="text-base font-semibold text-un1t-text">{r.title}</Text>
+                <Text className="text-row font-semibold text-un1t-text">{r.title}</Text>
                 <Text className="text-[15px] text-un1t-text mt-0.5">{r.summary}</Text>
                 <Tag tone={TONE[r.tone] || 'neutral'} className="mt-1.5">{r.statusLabel}</Tag>
                 {r.reason ? <Text className="text-[15px] text-un1t-subtle mt-1.5">{r.reason}</Text> : null}

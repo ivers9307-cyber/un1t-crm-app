@@ -44,7 +44,7 @@ const BUTTON_TEXT_VARIANTS = Object.freeze({
   quietDanger: 'text-tone-rose-ink',
 })
 
-const BUTTON_TEXT_SIZES = Object.freeze({ sm: 'text-[15px]', md: 'text-[15px]', lg: 'text-base', icon: 'text-[15px]' })
+const BUTTON_TEXT_SIZES = Object.freeze({ sm: 'text-[15px]', md: 'text-[15px]', lg: 'text-row', icon: 'text-[15px]' })
 
 export function buttonTextClasses({ variant = 'primary', size = 'md', disabled = false } = {}) {
   return [
@@ -193,7 +193,7 @@ export function staffTextClasses(className = '', { nested = false } = {}) {
   return (nested ? rest : [...rest, 'font-body']).join(' ')
 }
 
-const TEXT_SIZE = /^text-(xs|sm|base|lg|\d?xl|\[\d.*\])$/
+const TEXT_SIZE = /^text-(xs|sm|base|lg|row|section|\d?xl|\[\d.*\])$/
 
 /**
  * The className for a staff text box. One with no size of its own gets the
@@ -203,5 +203,5 @@ const TEXT_SIZE = /^text-(xs|sm|base|lg|\d?xl|\[\d.*\])$/
  */
 export function staffInputClasses(className = '') {
   const sized = String(className || '').split(/\s+/).some((c) => TEXT_SIZE.test(c))
-  return staffTextClasses(sized ? className : `text-base ${className || ''}`)
+  return staffTextClasses(sized ? className : `text-[16px] ${className || ''}`)
 }

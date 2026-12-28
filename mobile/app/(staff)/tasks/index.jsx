@@ -50,7 +50,7 @@ function TaskRow({ task, first, onPress }) {
     >
       <View className="flex-row items-center gap-3">
         <View className="flex-1">
-          <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>
+          <Text className="text-row font-semibold text-un1t-text" numberOfLines={2}>
             {task.subject}
           </Text>
           <View className="flex-row items-center mt-1 flex-wrap gap-x-2 gap-y-1">
@@ -177,7 +177,7 @@ export default function TasksIndex() {
         ) : tasks.length === 0 ? (
           <View className="py-16 items-center px-6">
             <Ionicons name="checkmark-done-circle-outline" size={32} color={colors.accent} />
-            <Text className="text-base font-semibold text-un1t-text mt-3">
+            <Text className="text-row font-semibold text-un1t-text mt-3">
               {filter === 'open' ? 'No open tasks' : 'No tasks'}
             </Text>
             <Text className="text-[15px] text-un1t-subtle text-center mt-1">

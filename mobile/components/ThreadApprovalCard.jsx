@@ -133,7 +133,7 @@ export default function ThreadApprovalCard({ request, contactFirstName, onDecide
     <View className="items-center my-2">
       <View className="w-full max-w-md bg-un1t-bg border border-un1t-border rounded-2xl p-4">
         <View className="flex-row flex-wrap items-center justify-between gap-2">
-          <Text className="text-base font-semibold text-un1t-text">{kindLabel}</Text>
+          <Text className="text-row font-semibold text-un1t-text">{kindLabel}</Text>
           <Tag tone={tone}>{cleared ? CLEARED_LABEL : (STATUS_LABELS[status] || status)}</Tag>
         </View>
         <Text className="text-[15px] text-un1t-text mt-1">{approvalCardSummary(request)}</Text>
@@ -193,7 +193,7 @@ export default function ThreadApprovalCard({ request, contactFirstName, onDecide
               accessibilityLabel="Note (optional)"
               placeholder="Note (optional)"
               placeholderTextColor={colors.subtle}
-              className="w-full min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[14px] text-un1t-text"
+              className="w-full min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[16px] text-un1t-text"
             />
             <View className="flex-row flex-wrap items-center gap-2">
               <Button size="sm" variant="ghost" label="Back" onPress={() => { setDeclineOpen(false); setError(null) }} />

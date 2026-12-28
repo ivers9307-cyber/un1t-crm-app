@@ -59,7 +59,7 @@ export default function EnableLocationCard({ mode, onChanged, onDismiss }) {
       <View className="flex-row items-start gap-3">
         <Ionicons name="location-outline" size={22} color={colors.accent} />
         <View className="flex-1">
-          <Text className="text-base font-semibold text-un1t-text">Enable location</Text>
+          <Text className="text-row font-semibold text-un1t-text">Enable location</Text>
           <Text className="mt-0.5 text-[15px] text-un1t-subtle">
             Home becomes your studio&apos;s remote: controls and today&apos;s roster appear
             the moment you walk in. Location is only read while you&apos;re using the app.

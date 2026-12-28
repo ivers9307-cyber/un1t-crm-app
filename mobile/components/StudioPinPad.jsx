@@ -64,7 +64,7 @@ export default function StudioPinPad({ deviceToken, onSuccess }) {
     <View key={fontLoaded ? 'figtree' : 'system'} className="absolute inset-0 items-center justify-center bg-un1t-menu px-6">
       <StatusBar style="light" />
       <Text className="mb-1 text-[28px] leading-[34px] font-semibold text-white" accessibilityRole="header">Enter your PIN</Text>
-      <Text className="mb-8 text-base text-un1t-menu-text">Tap in to use Repset</Text>
+      <Text className="mb-8 text-row text-un1t-menu-text">Tap in to use Repset</Text>
 
       <View className="mb-6 flex-row gap-4" accessible accessibilityLabel={`${pin.length} of 4 digits entered`}>
         {[0, 1, 2, 3].map(i => (
@@ -72,7 +72,7 @@ export default function StudioPinPad({ deviceToken, onSuccess }) {
         ))}
       </View>
 
-      {error ? <Text className="mb-4 text-center text-base font-medium text-tone-rose" accessibilityRole="alert">{error}</Text> : null}
+      {error ? <Text className="mb-4 text-center text-row font-medium text-tone-rose" accessibilityRole="alert">{error}</Text> : null}
 
       {busy ? (
         <ActivityIndicator color={colors.bg} accessibilityLabel="Checking your PIN" />

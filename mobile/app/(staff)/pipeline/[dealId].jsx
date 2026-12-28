@@ -49,7 +49,7 @@ function BackHeaderLeft({ router, label = 'Back' }) {
       className="min-h-[44px] flex-row items-center -ml-1"
     >
       <Ionicons name="chevron-back" size={26} color={colors.accent} />
-      <Text className="text-base font-medium text-un1t-accent">{label}</Text>
+      <Text className="text-row font-medium text-un1t-accent">{label}</Text>
     </Pressable>
   )
 }
@@ -351,7 +351,7 @@ export default function DealDetail() {
           <View className="flex-row items-center gap-3">
             <Avatar name={name} size={48} />
             <View className="flex-1">
-              <Text className="text-lg font-semibold text-un1t-text">{name}</Text>
+              <Text className="text-section font-semibold text-un1t-text">{name}</Text>
               {contact?.pipeline_stage_slug && (
                 <Text className="mt-0.5 text-[15px] text-un1t-subtle">
                   {prettyStage(contact.pipeline_stage_slug)}
@@ -406,7 +406,7 @@ export default function DealDetail() {
                         current ? 'rounded-[10px] bg-un1t-selected ' : i > 0 ? 'border-t border-un1t-border ' : ''
                       }${movingStageId && !busy ? 'opacity-50' : ''}`}
                     >
-                      <Text className={`flex-1 text-base ${
+                      <Text className={`flex-1 text-row ${
                         current ? 'font-semibold text-un1t-accent-hover' : 'font-medium text-un1t-text'
                       }`}>
                         {s.name}
@@ -440,7 +440,7 @@ export default function DealDetail() {
             <>
               {deal.pipeline_stages && (
                 <View className="mb-3">
-                  <Text className="text-base font-semibold text-un1t-text">
+                  <Text className="text-row font-semibold text-un1t-text">
                     {deal.pipeline_stages.name}
                   </Text>
                   <Text className="mt-0.5 text-[15px] text-un1t-subtle">
@@ -496,7 +496,7 @@ export default function DealDetail() {
                                       'Summary of the meeting…'
             }
             placeholderTextColor={colors.subtle}
-            className="min-h-[96px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-base text-un1t-text"
+            className="min-h-[96px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-row text-un1t-text"
             textAlignVertical="top"
           />
           <Button

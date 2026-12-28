@@ -142,7 +142,7 @@ function MailEmptyState({ state, viewId }) {
   return (
     <View className="flex-1 items-center justify-center px-8 py-14">
       <Ionicons name={icon} size={32} color={color} />
-      <Text className="text-base font-semibold text-un1t-text mt-2 text-center">{title}</Text>
+      <Text className="text-row font-semibold text-un1t-text mt-2 text-center">{title}</Text>
       <Text className="text-[15px] text-un1t-subtle mt-1 text-center">{body}</Text>
     </View>
   )
@@ -632,7 +632,7 @@ export default function Email() {
           className="mx-4 min-h-[46px] rounded-[10px] bg-un1t-control flex-row items-center px-3 active:bg-un1t-control-hover"
         >
           <Ionicons name="search-outline" size={18} color={colors.subtle} />
-          <Text className="flex-1 text-base text-un1t-subtle ml-2" numberOfLines={1}>
+          <Text className="flex-1 text-row text-un1t-subtle ml-2" numberOfLines={1}>
             Search names, subjects or words
           </Text>
         </Pressable>

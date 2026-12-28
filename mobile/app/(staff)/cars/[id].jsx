@@ -23,7 +23,7 @@ function Row({ label, value }) {
   return (
     <View className="mb-2.5">
       <Text className="text-[13px] text-un1t-subtle mb-0.5">{label}</Text>
-      <Text className="text-base text-un1t-text">{value}</Text>
+      <Text className="text-row text-un1t-text">{value}</Text>
     </View>
   )
 }
@@ -44,7 +44,7 @@ function ContactAction({ icon, label, value, onPress }) {
       <Ionicons name={icon} size={22} color={colors.accent} />
       <View className="ml-3 flex-1">
         <Text className="text-[13px] text-un1t-subtle">{label}</Text>
-        <Text className="text-base text-un1t-text">{value}</Text>
+        <Text className="text-row text-un1t-text">{value}</Text>
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
     </Pressable>
@@ -78,7 +78,7 @@ export default function CarDetailScreen() {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
         <Stack.Screen options={{ title: 'Car', headerLeft: () => <BackHeaderLeft label="Cars" fallbackHref="/cars" /> }} />
-        <Text className="text-base text-center text-tone-rose-ink">{error || 'Not found'}</Text>
+        <Text className="text-row text-center text-tone-rose-ink">{error || 'Not found'}</Text>
         <Button variant="secondary" label="Back" onPress={() => router.back()} className="mt-4" />
       </View>
     )
@@ -99,7 +99,7 @@ export default function CarDetailScreen() {
       >
         {/* The car's name is the header's title. */}
         <View className="mb-4 flex-row flex-wrap items-center gap-3">
-          <Text className="text-base font-semibold text-un1t-text">{carReg(car)}</Text>
+          <Text className="text-row font-semibold text-un1t-text">{carReg(car)}</Text>
           <Tag tone={st.tone}>{st.label}</Tag>
         </View>
 
@@ -186,7 +186,7 @@ export default function CarDetailScreen() {
         {/* Notes */}
         {car.notes ? (
           <Section title="Notes">
-            <Text className="text-base text-un1t-text">{car.notes}</Text>
+            <Text className="text-row text-un1t-text">{car.notes}</Text>
           </Section>
         ) : null}
 

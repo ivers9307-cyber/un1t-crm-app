@@ -57,7 +57,7 @@ Tones, background then text: mint #D3ECE3 / #0C4437, apricot #FDE3C8 / #6B3606, 
 
 What a tone means: mint is good or live, apricot is waiting, rose is urgent or failed, plum is a category, neutral is finished or off. A tag always carries words, never colour alone.
 
-- **Type:** Figtree 400, 500, 600 and 700. Page title 28, section title 18, row title 16, detail 15, smallest 13. Bottom-bar labels are 12. With seven tabs they are 11 or 11.5 on most phones, and 10 on the narrowest (`tabLabelSize`), so the longest label still fits.
+- **Type:** Figtree 400, 500, 600 and 700. Page title 28, section title 18 (`text-section`), row title 16 (`text-row`), detail 15, smallest 13. Bottom-bar labels are 12. With seven tabs they are 11 or 11.5 on most phones, and 10 on the narrowest (`tabLabelSize`), so the longest label still fits.
 - **Shape:** buttons radius 10 and at least 44 high; cards 16; sheets 22 at the top; tags 7.
 - **Lists:** flat rows with a thin line between them. A box only where it groups something.
 - **Titles:** one large title, left-aligned, in the page. The small centred one goes.

@@ -105,14 +105,14 @@ export default function MobileEventWaitlist() {
 
       {!canManage ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">The waitlist is shown to managers where events are enabled for them.</Text>
         </View>
       ) : selected ? (
         <ScrollView contentContainerClassName="px-4 pb-12">
           <Pressable onPress={close} disabled={busy} accessibilityRole="button" className="flex-row items-center min-h-[44px] mb-2 active:opacity-60">
             <Ionicons name="chevron-back" size={18} color={colors.accent} />
-            <Text className="text-base font-medium text-un1t-accent ml-1">Waitlist</Text>
+            <Text className="text-row font-medium text-un1t-accent ml-1">Waitlist</Text>
           </Pressable>
           <ConfirmBlock confirm={offerConfirm(selected)} busy={busy} onConfirm={confirmOffer} onBack={close} />
         </ScrollView>
@@ -142,7 +142,7 @@ export default function MobileEventWaitlist() {
                   <View key={row.id} className={`py-3 ${i > 0 ? 'border-t border-un1t-border' : ''}`}>
                     <View className="flex-row items-center gap-2">
                       <Text className="text-[15px] text-un1t-subtle min-w-[24px]">{row.position ? `${row.position}.` : ''}</Text>
-                      <Text className="text-base font-medium text-un1t-text flex-1" numberOfLines={2}>{row.name}</Text>
+                      <Text className="text-row font-medium text-un1t-text flex-1" numberOfLines={2}>{row.name}</Text>
                       <Chip label={row.state.label} tone={row.state.tone} />
                     </View>
                     <Text className="text-[15px] text-un1t-subtle mt-0.5 ml-8">{row.party}</Text>
@@ -154,7 +154,7 @@ export default function MobileEventWaitlist() {
                         className="mt-3 min-h-[48px] rounded-[10px] px-4 py-2 items-center justify-center flex-row bg-un1t-control active:bg-un1t-control-hover"
                       >
                         <Ionicons name="mail-outline" size={18} color={colors.text} />
-                        <Text className="text-base font-semibold text-un1t-text ml-2">{row.offeredBefore ? 'Offer place again' : 'Offer place'}</Text>
+                        <Text className="text-row font-semibold text-un1t-text ml-2">{row.offeredBefore ? 'Offer place again' : 'Offer place'}</Text>
                       </Pressable>
                     ) : null}
                   </View>

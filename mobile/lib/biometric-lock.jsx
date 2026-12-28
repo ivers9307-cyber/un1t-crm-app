@@ -120,7 +120,7 @@ export function BiometricLockProvider({ children }) {
       <Modal visible={promptVisible} animationType="fade" transparent onRequestClose={onDeclinePrompt}>
         <View className="flex-1 items-center justify-center bg-black/50 px-6">
           <View className="w-full max-w-lg rounded-2xl bg-white p-5">
-            <Text className="mb-1 text-lg font-semibold text-un1t-text" accessibilityRole="header">Protect Repset with {typeLabel}?</Text>
+            <Text className="mb-1 text-section font-semibold text-un1t-text" accessibilityRole="header">Protect Repset with {typeLabel}?</Text>
             <Text className="mb-5 text-[15px] text-un1t-subtle">Require {typeLabel} to open the app and after 5 minutes away. You can change this any time in More, under App settings.</Text>
             <Button label={`Enable ${typeLabel}`} onPress={onEnableFromPrompt} />
             <Button label="Not now" variant="ghost" onPress={onDeclinePrompt} className="mt-1" />

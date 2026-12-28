@@ -88,7 +88,7 @@ export default function ImpersonatePicker() {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center px-6">
         <Stack.Screen options={{ title: 'View as user', headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" /> }} />
-        <Text className="text-base text-un1t-subtle text-center">
+        <Text className="text-row text-un1t-subtle text-center">
           Only master accounts can switch into another user's view.
         </Text>
       </View>
@@ -114,7 +114,7 @@ export default function ImpersonatePicker() {
               placeholderTextColor={colors.subtle}
               autoCapitalize="none"
               autoCorrect={false}
-              className="min-h-[44px] flex-1 px-2 py-0 text-[14px] text-un1t-text"
+              className="min-h-[44px] flex-1 px-2 py-0 text-[16px] text-un1t-text"
             />
             {query.length > 0 && (
               <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" className="h-[44px] w-[44px] items-center justify-center">
@@ -131,7 +131,7 @@ export default function ImpersonatePicker() {
                 onChangeText={setReason}
                 placeholder="e.g. checking a missing schedule"
                 placeholderTextColor={colors.subtle}
-                className="min-h-[46px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-2 text-[14px] text-un1t-text"
+                className="min-h-[46px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-2 text-[16px] text-un1t-text"
                 maxLength={500}
               />
             )}
@@ -164,7 +164,7 @@ export default function ImpersonatePicker() {
                 className="px-4"
                 left={<Avatar name={item.full_name || item.email} />}
                 title={(
-                  <Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>
+                  <Text className="text-row font-semibold text-un1t-text" numberOfLines={1}>
                     {item.full_name || item.email}
                   </Text>
                 )}

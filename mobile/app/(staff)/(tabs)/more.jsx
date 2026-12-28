@@ -262,13 +262,13 @@ export default function More() {
             className="mt-1 flex-row items-center gap-1.5 self-start active:opacity-70"
           >
             <Ionicons name="location-outline" size={16} color={colors.menuText} />
-            <Text className="shrink text-base text-un1t-menu-text">{activeLocation?.name || 'No location'}</Text>
+            <Text className="shrink text-row text-un1t-menu-text">{activeLocation?.name || 'No location'}</Text>
             <Ionicons name="chevron-down" size={16} color={colors.menuText} />
           </Pressable>
         ) : (
           <View className="mt-1 flex-row items-center gap-1.5">
             <Ionicons name="location-outline" size={16} color={colors.menuText} />
-            <Text className="flex-1 text-base text-un1t-menu-text">{activeLocation?.name || 'No location'}</Text>
+            <Text className="flex-1 text-row text-un1t-menu-text">{activeLocation?.name || 'No location'}</Text>
           </View>
         )}
         right={
