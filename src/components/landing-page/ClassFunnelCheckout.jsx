@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadStripe } from '@stripe/stripe-js'
 import { loadRevolutSdk, revolutMode, revolutPublicKey } from '@/lib/revolut-embed'
+import { REVOLUT_FIT_CLS } from '@/lib/revolut-fit'
 import { TRIAL_MUTED } from './trial-card'
 
 const stripePromises = new Map()
@@ -29,9 +30,11 @@ const STRIPE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ||
 // an order that failed or ran out of time (`data.state` failed | expired) and
 // hands the buyer back, instead of polling a dead order for ever. A widget
 // error with a way back shows "Try again" (it used to show nothing to press).
+// REVOLUTFIT.1 — on a phone the light panel reaches into the card's padding, so
+// the widget gets about 30px more to lay out in.
 const TONES = {
   dark: { heading: 'uppercase', price: 'text-white/60', error: 'text-red-300', back: 'text-white/50 hover:text-white/80', mount: 'rounded-xl bg-white p-3' },
-  light: { heading: 'text-black', price: TRIAL_MUTED, error: 'text-red-700', back: 'text-black/50 hover:text-black', mount: 'rounded border border-black/10 bg-white p-3' },
+  light: { heading: 'text-black', price: TRIAL_MUTED, error: 'text-red-700', back: 'text-black/50 hover:text-black', mount: 'rounded border border-black/10 bg-white -mx-3 px-2 py-3 sm:mx-0 sm:px-3' },
 }
 
 export default function ClassFunnelCheckout({ paymentId, checkout, priceLabel, onPaid, onCancel, onFailed, statusPath = '/api/public/class-booking-payments', tone = 'dark' }) {
@@ -126,7 +129,7 @@ export default function ClassFunnelCheckout({ paymentId, checkout, priceLabel, o
            with no dark mode, so mounted bare on the dark funnel card its text
            was unreadable — same defect fixed on /offers in OFFERS.8d (#1293). */
         <div className={cls.mount}>
-          <div ref={targetRef} className="min-h-[320px]" />
+          <div ref={targetRef} className={`min-h-[320px] ${REVOLUT_FIT_CLS}`} />
         </div>
       )}
       {onCancel && (

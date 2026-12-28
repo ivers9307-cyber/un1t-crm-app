@@ -5,6 +5,7 @@
 // alone and poll a dead order for ever); without it nothing changes for the
 // class funnel and the donate card. A widget error with a way back shows
 // "Try again" instead of nothing to press.
+import { readFileSync } from 'node:fs'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 
@@ -91,5 +92,23 @@ describe('TRIALLEAK.1 — ClassFunnelCheckout status poll', () => {
     expect(again.getAttribute('type')).toBe('button')
     fireEvent.click(again)
     expect(onCancel).toHaveBeenCalledTimes(1)
+  })
+})
+
+// REVOLUTFIT.1 — Revolut's script gives its iframe an inline 400px minimum.
+// Every page that mounts it must lift that, or the pay button leaves a phone.
+describe('REVOLUTFIT.1 — the payment box fits a phone', () => {
+  it('lifts the minimum width on the div the widget is mounted in', async () => {
+    render(<ClassFunnelCheckout paymentId="p1" checkout={CHECKOUT} tone="light" />)
+    await advance(0)
+    expect(sdk.options.target.className).toContain('[&>iframe]:!min-w-0')
+  })
+
+  it('every component that mounts the widget uses the shared class', () => {
+    for (const f of ['landing-page/ClassFunnelCheckout.jsx', 'RaceCheckoutPage.jsx', 'CarDepositPage.jsx', 'offers/OfferCheckout.jsx']) {
+      const src = readFileSync(`src/components/${f}`, 'utf8')
+      expect(src, f).toMatch(/RC\.embeddedCheckout\(/)
+      expect(src, f).toMatch(/className=\{[^>]*REVOLUT_FIT_CLS/)
+    }
   })
 })
