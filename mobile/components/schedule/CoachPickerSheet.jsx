@@ -4,8 +4,9 @@
 // (mobile/lib/candidates-view.js, tested). Every row stays pickable.
 import { View, Pressable, Modal, ScrollView, ActivityIndicator } from 'react-native'
 import { Text } from '../ui/Text'
-import { Ionicons } from '@expo/vector-icons'
-import { initials } from '../../lib/schedule-team'
+import Avatar from '../ui/Avatar'
+import Button from '../ui/Button'
+import SheetHeader from './SheetHeader'
 import { candidatePickerView, CANDIDATE_TONE_CLASS } from '../../lib/candidates-view'
 import { colors } from '../../lib/colors'
 
@@ -33,42 +34,35 @@ export default function CoachPickerSheet({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose} onDismiss={onDismiss}>
       <View className="flex-1 justify-end bg-black/50">
-        <Pressable className="flex-1" onPress={onClose} />
-        <View className="bg-un1t-bg border-t border-un1t-border rounded-t-3xl p-5" style={{ maxHeight: '70%' }}>
-          <View className="flex-row items-center justify-between mb-3">
-            <Text className="text-lg font-bold text-un1t-text">{title}{block?.shift_templates?.name ? ` · ${block.shift_templates.name}` : ''}</Text>
-            <Pressable onPress={onClose} hitSlop={10}><Ionicons name="close" size={22} color={colors.subtle} /></Pressable>
-          </View>
+        <Pressable className="flex-1" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+        <View className="bg-un1t-bg rounded-t-[22px] px-5 pt-3 pb-8" style={{ maxHeight: '70%' }}>
+          <SheetHeader title={`${title}${block?.shift_templates?.name ? ` · ${block.shift_templates.name}` : ''}`} onClose={onClose} />
           {view.waiting ? (
-            <View className="py-8 items-center"><ActivityIndicator /></View>
+            <View className="py-8 items-center"><ActivityIndicator color={colors.accent} accessibilityLabel="Loading" /></View>
           ) : view.error ? (
             <View className="py-6 items-center">
-              <Text className="text-sm text-un1t-danger text-center">{view.error}</Text>
+              <Text className="text-[15px] text-un1t-danger text-center">{view.error}</Text>
               {onRetry ? (
-                <Pressable onPress={onRetry} hitSlop={8} className="mt-3 active:opacity-60">
-                  <Text className="text-sm font-semibold text-un1t-text">Try again</Text>
-                </Pressable>
+                <Button variant="secondary" label="Try again" onPress={onRetry} className="mt-3" />
               ) : null}
             </View>
           ) : view.rows.length === 0 ? (
-            <Text className="text-sm text-un1t-subtle py-6 text-center">{emptyText}</Text>
+            <Text className="text-[15px] text-un1t-subtle py-6 text-center">{emptyText}</Text>
           ) : (
             <>
-              {view.note ? <Text className="text-[13px] text-un1t-subtle mb-2">{view.note}</Text> : null}
+              {view.note ? <Text className="text-[15px] text-un1t-subtle mb-2">{view.note}</Text> : null}
               <ScrollView>
                 {view.rows.map((c) => (
-                  <Pressable key={c.id} onPress={() => onPick(c)}
-                    className="flex-row items-center py-3 border-b border-un1t-border active:opacity-60">
-                    <View className="w-9 h-9 rounded-full bg-un1t-border items-center justify-center mr-3">
-                      <Text className="text-sm font-semibold text-un1t-text">{initials(c.full_name)}</Text>
-                    </View>
-                    <View className="flex-1 mr-2">
-                      <Text className="text-base text-un1t-text" numberOfLines={1}>{c.full_name}</Text>
+                  <Pressable key={c.id} onPress={() => onPick(c)} accessibilityRole="button"
+                    className="flex-row items-center gap-3 min-h-[56px] py-3 border-b border-un1t-border active:bg-un1t-surface">
+                    <Avatar name={c.full_name} size={40} />
+                    <View className="flex-1">
+                      <Text className="text-base font-medium text-un1t-text" numberOfLines={2}>{c.full_name}</Text>
                       {c.reason ? (
-                        <Text className={`text-[13px] mt-0.5 ${CANDIDATE_TONE_CLASS[c.tone] || CANDIDATE_TONE_CLASS.muted}`} numberOfLines={2}>{c.reason}</Text>
+                        <Text className={`text-[15px] mt-0.5 ${CANDIDATE_TONE_CLASS[c.tone] || CANDIDATE_TONE_CLASS.muted}`} numberOfLines={2}>{c.reason}</Text>
                       ) : null}
+                      {c.role ? <Text className="text-[13px] mt-0.5 capitalize text-un1t-subtle">{String(c.role).replace(/_/g, ' ')}</Text> : null}
                     </View>
-                    {c.role ? <Text className="text-[13px] capitalize text-un1t-subtle">{String(c.role).replace(/_/g, ' ')}</Text> : null}
                   </Pressable>
                 ))}
               </ScrollView>

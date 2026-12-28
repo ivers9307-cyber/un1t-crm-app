@@ -134,14 +134,14 @@ export default function CalendarSubscribeRow() {
       disabled={busy}
       accessibilityRole="button"
       accessibilityLabel={model.title}
-      className="mt-6 flex-row items-center bg-un1t-surface border border-un1t-border rounded-2xl p-4 active:opacity-70"
+      className="mt-6 flex-row items-center gap-3 min-h-[56px] border-t border-un1t-border py-3 active:bg-un1t-surface"
     >
-      <Ionicons name="calendar-outline" size={20} color={colors.text} />
-      <View className="flex-1 ml-3">
-        <Text className="text-sm font-semibold text-un1t-text">{model.title}</Text>
-        <Text className="text-[13px] text-un1t-subtle mt-0.5">{model.subtitle}</Text>
+      <Ionicons name="calendar-outline" size={22} color={colors.accent} />
+      <View className="flex-1">
+        <Text className="text-base font-medium text-un1t-text">{model.title}</Text>
+        <Text className="text-[15px] text-un1t-subtle mt-0.5">{model.subtitle}</Text>
       </View>
-      {busy ? <ActivityIndicator /> : <Ionicons name="chevron-forward" size={18} color={colors.subtle} />}
+      {busy ? <ActivityIndicator color={colors.accent} /> : <Ionicons name="chevron-forward" size={18} color={colors.subtle} />}
     </Pressable>
   )
 }

@@ -6,6 +6,7 @@
 import { useState, useCallback } from 'react'
 import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Notice from '../../../components/ui/Notice'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { BRIEF_PREPARED_BY } from 'shared/brief-view'
@@ -52,42 +53,43 @@ export default function BriefsList() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Briefs aren’t enabled for you at {activeLocation?.name || 'this studio'}.</Text>
+          <Text className="text-[15px] text-un1t-subtle text-center mt-1">Briefs aren’t enabled for you at {activeLocation?.name || 'this studio'}.</Text>
         </View>
       ) : (
         <ScrollView
-          contentContainerClassName="px-4 pt-3 pb-10"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+          contentContainerClassName="px-4 pb-10"
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         >
           {error && (
-            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-              <Text className="text-un1t-danger text-sm">{error}</Text>
-            </View>
+            <Notice tone="rose" className="mb-3">{error}</Notice>
           )}
 
           {loading ? (
-            <View className="py-12 items-center"><ActivityIndicator /></View>
+            <View className="py-12 items-center"><ActivityIndicator color={colors.accent} accessibilityLabel="Loading" /></View>
           ) : briefs.length === 0 ? (
             error ? null : (
               <View className="py-16 items-center px-6">
                 <Ionicons name="newspaper-outline" size={30} color={colors.subtle} />
                 <Text className="text-base font-semibold text-un1t-text mt-3">No briefs yet.</Text>
-                <Text className="text-[13px] text-un1t-subtle text-center mt-1">Briefs prepared for {activeLocation?.name || 'this studio'} show up here.</Text>
+                <Text className="text-[15px] text-un1t-subtle text-center mt-1">Briefs prepared for {activeLocation?.name || 'this studio'} show up here.</Text>
               </View>
             )
           ) : (
-            briefs.map((brief) => (
+            briefs.map((brief, index) => (
               <Pressable
                 key={brief.id}
                 onPress={() => router.push(`/briefs/${brief.id}`)}
-                className="bg-white border border-un1t-border rounded-2xl p-4 mb-2 active:opacity-70"
+                className={`min-h-[56px] flex-row items-center gap-3 py-3 ${index === 0 ? '' : 'border-t border-un1t-border'} active:bg-un1t-surface`}
                 accessibilityRole="button"
               >
-                <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>{brief.title}</Text>
-                <Text className="text-[13px] text-un1t-subtle mt-1">{briefRowSubtitle(brief)}</Text>
-                {brief.agent_name ? (
-                  <Text className="text-[13px] text-un1t-muted mt-0.5" numberOfLines={1}>{`${BRIEF_PREPARED_BY} ${brief.agent_name}`}</Text>
-                ) : null}
+                <View className="flex-1">
+                  <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>{brief.title}</Text>
+                  <Text className="text-[15px] text-un1t-subtle mt-0.5">{briefRowSubtitle(brief)}</Text>
+                  {brief.agent_name ? (
+                    <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={2}>{`${BRIEF_PREPARED_BY} ${brief.agent_name}`}</Text>
+                  ) : null}
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
               </Pressable>
             ))
           )}

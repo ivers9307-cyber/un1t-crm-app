@@ -61,48 +61,49 @@ export default function TodayChecklistCard() {
   const isComplete = instance.status === 'complete'
   const isOverdue = !isComplete && minsLeft != null && minsLeft <= 0
 
-  // Colour the card by state — calm blue while in progress, green
-  // once complete, amber when overdue but not yet auto-closed.
+  // Colour the card by state — pale green while in progress, mint
+  // once complete, apricot when overdue but not yet auto-closed.
   let tone
   if (isComplete) {
-    tone = { bg: 'bg-tone-mint', border: 'border-tone-mint', accent: 'text-tone-mint-ink', icon: 'checkmark-done' }
+    tone = { bg: 'bg-tone-mint', accent: 'text-tone-mint-ink', iconColor: colors.tone.mint.ink, icon: 'checkmark-done' }
   } else if (isOverdue) {
-    tone = { bg: 'bg-tone-apricot',  border: 'border-tone-apricot', accent: 'text-tone-apricot-ink', icon: 'time-outline' }
+    tone = { bg: 'bg-tone-apricot', accent: 'text-tone-apricot-ink', iconColor: colors.tone.apricot.ink, icon: 'time-outline' }
   } else {
-    tone = { bg: 'bg-un1t-selected',   border: 'border-un1t-selected',  accent: 'text-un1t-accent-hover',  icon: 'list-outline' }
+    tone = { bg: 'bg-un1t-selected', accent: 'text-un1t-accent-hover', iconColor: colors.accentHover, icon: 'list-outline' }
   }
 
   return (
     <Pressable
       onPress={() => router.push('/checklists/today')}
-      className={`${tone.bg} ${tone.border} border rounded-2xl p-4 mb-3 active:opacity-80`}
+      accessibilityRole="button"
+      className={`${tone.bg} rounded-2xl p-4 mb-3 active:opacity-80`}
     >
-      <View className="flex-row items-center justify-between mb-2">
-        <View className="flex-row items-center gap-2 flex-1 min-w-0">
-          <Ionicons name={tone.icon} size={16} color={colors.accentHover} />
-          <Text className="text-[13px] font-semibold text-un1t-subtle">
+      <View className="flex-row items-center flex-wrap justify-between gap-x-3 mb-1">
+        <View className="flex-row items-center gap-2">
+          <Ionicons name={tone.icon} size={20} color={tone.iconColor} />
+          <Text className="text-[15px] text-un1t-subtle">
             Today&apos;s checklist
           </Text>
         </View>
         {deadlineLabel && !isComplete && (
-          <Text className={`text-[13px] ${tone.accent} font-semibold`}>{deadlineLabel}</Text>
+          <Text className={`text-[15px] ${tone.accent} font-semibold`}>{deadlineLabel}</Text>
         )}
       </View>
 
       <View className="flex-row items-center justify-between">
         <View className="min-w-0 flex-1">
-          <Text className="text-base font-bold text-un1t-text" numberOfLines={1}>
+          <Text className="text-base font-semibold text-un1t-text">
             {done} / {total} done
           </Text>
-          <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={1}>
-            {isComplete ? 'All done — nice work.' : 'Tap to tick items as you finish them.'}
+          <Text className="text-[15px] text-un1t-subtle mt-0.5">
+            {isComplete ? 'All done. Nice work.' : 'Tap to tick items as you finish them.'}
           </Text>
         </View>
-        <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
+        <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
       </View>
 
       {/* Progress bar */}
-      <View className="mt-3 h-1.5 bg-un1t-border/40 rounded-full overflow-hidden">
+      <View className="mt-3 h-1.5 bg-white rounded-full overflow-hidden">
         <View
           className={`h-1.5 rounded-full ${isComplete ? 'bg-tone-mint-ink' : isOverdue ? 'bg-tone-apricot-ink' : 'bg-un1t-accent'}`}
           style={{ width: total > 0 ? `${Math.round((done / total) * 100)}%` : '0%' }}

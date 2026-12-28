@@ -11,6 +11,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { View, ScrollView, ActivityIndicator, RefreshControl } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Notice from '../../../components/ui/Notice'
+import Tag from '../../../components/ui/Tag'
 import { useLocalSearchParams, Stack } from 'expo-router'
 import {
   NOT_KNOWN, NOT_TRACKED, WORKED_OUT, euro, formatKpiValue, kpiLabel, kpiWaitsOnPerson, kpiStatusWords,
@@ -23,29 +25,20 @@ import { colors } from '../../../lib/colors'
 
 const NOT_AVAILABLE = 'This plan is not available.'
 
-// kpiStatusWords' tone, coloured as the web chips are (the words carry the meaning, never colour alone).
+// kpiStatusWords' tone, as the look's tag tones (the words carry the meaning, never colour alone).
 const TONES = {
-  good: { bg: 'bg-tone-mint', fg: 'text-tone-mint-ink' },
-  half: { bg: 'bg-tone-apricot', fg: 'text-tone-apricot-ink' },
-  below: { bg: 'bg-tone-rose', fg: 'text-tone-rose-ink' },
-  waiting: { bg: 'bg-un1t-selected', fg: 'text-un1t-accent-hover' },
-  unknown: { bg: 'bg-tone-neutral', fg: 'text-un1t-subtle' },
-}
-
-function Chip({ words, tone = 'unknown' }) {
-  const { bg, fg } = TONES[tone] || TONES.unknown
-  return (
-    <View className={`self-start rounded-full px-2 py-0.5 ${bg}`}>
-      <Text className={`text-[13px] font-medium ${fg}`}>{words}</Text>
-    </View>
-  )
+  good: 'mint',
+  half: 'apricot',
+  below: 'rose',
+  waiting: 'plum',
+  unknown: 'neutral',
 }
 
 function Card({ title, note, children }) {
   return (
-    <View className="bg-white border border-un1t-border rounded-2xl p-4 mb-3">
-      {title ? <Text className="text-[15px] font-bold text-un1t-text" accessibilityRole="header">{title}</Text> : null}
-      {note ? <Text className="text-[13px] text-un1t-subtle mt-0.5">{note}</Text> : null}
+    <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
+      {title ? <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">{title}</Text> : null}
+      {note ? <Text className="text-[15px] text-un1t-subtle mt-0.5">{note}</Text> : null}
       <View className={title || note ? 'mt-2' : ''}>{children}</View>
     </View>
   )
@@ -56,16 +49,8 @@ function Card({ title, note, children }) {
 function Row({ label, value, strong = false }) {
   return (
     <View className="flex-row justify-between py-1">
-      <Text className="text-sm text-un1t-subtle max-w-[55%] mr-3">{label}</Text>
-      <Text className={`text-sm flex-1 text-right ${strong ? 'font-semibold' : ''} text-un1t-text`}>{value}</Text>
-    </View>
-  )
-}
-
-function Notice({ children }) {
-  return (
-    <View className="rounded-xl border border-tone-apricot bg-tone-apricot px-3 py-2 mb-3">
-      <Text className="text-sm text-tone-apricot-ink">{children}</Text>
+      <Text className="text-[15px] text-un1t-subtle max-w-[55%] mr-3">{label}</Text>
+      <Text className={`text-[15px] flex-1 text-right ${strong ? 'font-semibold' : ''} text-un1t-text`}>{value}</Text>
     </View>
   )
 }
@@ -77,18 +62,18 @@ function PayNow({ pay, nextTier, paidTier, unreadable, endedPlan }) {
     const lastDay = lastDayNote(endedPlan)
     return (
       <Card title="Pay now">
-        <Text className="text-xl font-extrabold text-un1t-text">{ENDED}</Text>
-        {lastDay ? <Text className="text-sm text-un1t-subtle mt-1">{lastDay}</Text> : null}
+        <Text className="text-2xl font-semibold text-un1t-text">{ENDED}</Text>
+        {lastDay ? <Text className="text-[15px] text-un1t-subtle mt-1">{lastDay}</Text> : null}
       </Card>
     )
   }
   const lines = Array.isArray(pay?.lines) ? pay.lines : []
   return (
     <Card title="Pay now (provisional)">
-      <Text className="text-2xl font-extrabold text-un1t-text">{euro(pay?.total) ?? NOT_KNOWN}</Text>
+      <Text className="text-[28px] leading-[34px] font-semibold text-un1t-text">{euro(pay?.total) ?? NOT_KNOWN}</Text>
       {lines.length > 0
         ? lines.map((line, index) => <Row key={`${line.kind}:${index}`} label={line.label || ''} value={euro(line.amount) ?? NOT_KNOWN} />)
-        : unreadable ? <Text className="text-[13px] text-un1t-subtle mt-1">{`${NOT_KNOWN}: the entered figures could not be read.`}</Text> : null}
+        : unreadable ? <Text className="text-[15px] text-un1t-subtle mt-1">{`${NOT_KNOWN}: the entered figures could not be read.`}</Text> : null}
       <Row label="Next tier" value={nextTierWords(nextTier, paidTier)} />
     </Card>
   )
@@ -117,10 +102,10 @@ function KpiCell({ kpi, value, level, unread }) {
   const shown = formatKpiValue(kpi.key, figure)
   const status = kpiStatusWords(level, { entered: !unread && kpiWaitsOnPerson(kpi) })
   return (
-    <View className="flex-row items-center">
-      {shown !== null ? <Text className="text-sm font-medium text-un1t-text mr-2">{shown}</Text> : null}
-      {typeof value === 'boolean' ? <Text className="text-sm font-medium text-un1t-text mr-2">{value ? 'Passed' : 'Not passed'}</Text> : null}
-      <Chip words={status.words} tone={status.tone} />
+    <View className="flex-row flex-wrap items-center justify-end gap-2 shrink">
+      {shown !== null ? <Text className="text-[15px] font-medium text-un1t-text">{shown}</Text> : null}
+      {typeof value === 'boolean' ? <Text className="text-[15px] font-medium text-un1t-text">{value ? 'Passed' : 'Not passed'}</Text> : null}
+      <Tag tone={TONES[status.tone] || 'neutral'}>{status.words}</Tag>
     </View>
   )
 }
@@ -138,21 +123,21 @@ function Kpis({ kpis, terms, studios, unknown }) {
         const kpi = { ...(termsByKey.get(k.key) || k), key: k.key }
         return (
           <View key={k.key} className="border-t border-un1t-border pt-2 mt-2">
-            <Text className="text-sm font-semibold text-un1t-text">{kpiLabel(k.key)}</Text>
+            <Text className="text-base font-semibold text-un1t-text">{kpiLabel(k.key)}</Text>
             {k.left_out ? (
-              <Text className="text-[13px] text-un1t-subtle mt-1">No events this quarter</Text>
+              <Text className="text-[15px] text-un1t-subtle mt-1">No events this quarter</Text>
             ) : perStudio ? (
               studios.map((studio) => (
                 <View key={studio.id} className="flex-row justify-between items-center mt-1">
-                  <Text className="text-[13px] text-un1t-subtle flex-1 mr-2">{studio.name}</Text>
+                  <Text className="text-[15px] text-un1t-subtle flex-1 mr-2">{studio.name}</Text>
                   {k.key === 'events' && k.values && typeof k.values === 'object' && !(studio.id in k.values)
-                    ? <Text className="text-[13px] text-un1t-subtle">No events this quarter</Text>
+                    ? <Text className="text-[15px] text-un1t-subtle">No events this quarter</Text>
                     : <KpiCell kpi={kpi} value={k.values?.[studio.id] ?? null} level={k.level?.[studio.id] ?? null} unread={unread} />}
                 </View>
               ))
             ) : (
               <View className="flex-row justify-between items-center mt-1">
-                <Text className="text-[13px] text-un1t-subtle flex-1 mr-2">All studios combined</Text>
+                <Text className="text-[15px] text-un1t-subtle flex-1 mr-2">All studios combined</Text>
                 <KpiCell kpi={kpi} value={k.values ?? null} level={typeof k.level === 'string' ? k.level : null} unread={unread} />
               </View>
             )}
@@ -171,21 +156,21 @@ function PayDue({ months, yearBonusDue }) {
   return (
     <Card title="Pay due" note="A provisional month can still change until it is locked.">
       {list.map((m) => (
-        <View key={m.month} className="flex-row justify-between items-center py-1.5 border-t border-un1t-border">
+        <View key={m.month} className="flex-row justify-between items-center py-2.5 border-t border-un1t-border">
           <View className="flex-1 mr-2">
-            <Text className="text-sm font-medium text-un1t-text">{monthLabel(m.month)}</Text>
-            <Text className="text-[13px] text-un1t-subtle">{payDueMonthNote(m)}</Text>
+            <Text className="text-base font-medium text-un1t-text">{monthLabel(m.month)}</Text>
+            <Text className="text-[15px] text-un1t-subtle">{payDueMonthNote(m)}</Text>
           </View>
-          <Text className="text-sm font-semibold text-un1t-text">{euro(m.pay?.total) ?? NOT_KNOWN}</Text>
+          <Text className="text-base font-semibold text-un1t-text">{euro(m.pay?.total) ?? NOT_KNOWN}</Text>
         </View>
       ))}
       {yearBonusDue ? (
-        <View className="flex-row justify-between items-center py-1.5 border-t border-un1t-border">
+        <View className="flex-row justify-between items-center py-2.5 border-t border-un1t-border">
           <View className="flex-1 mr-2">
-            <Text className="text-sm font-medium text-un1t-text">{`KPI bonus for ${yearBonusDue.year}`}</Text>
-            <Text className="text-[13px] text-un1t-subtle">All its quarters are signed off.</Text>
+            <Text className="text-base font-medium text-un1t-text">{`KPI bonus for ${yearBonusDue.year}`}</Text>
+            <Text className="text-[15px] text-un1t-subtle">All its quarters are signed off.</Text>
           </View>
-          <Text className="text-sm font-semibold text-un1t-text">{euro(yearBonusDue.amount) ?? NOT_KNOWN}</Text>
+          <Text className="text-base font-semibold text-un1t-text">{euro(yearBonusDue.amount) ?? NOT_KNOWN}</Text>
         </View>
       ) : null}
     </Card>
@@ -198,14 +183,14 @@ function Quarters({ year, quarters, yearBonus }) {
   return (
     <Card title={`Quarters of ${year}`}>
       {quarters.map((q) => (
-        <View key={q.key} className="py-1.5 border-t border-un1t-border">
+        <View key={q.key} className="py-2.5 border-t border-un1t-border">
           <View className="flex-row justify-between items-center">
-            <Text className="text-sm font-medium text-un1t-text flex-1 mr-2">
+            <Text className="text-base font-medium text-un1t-text flex-1 mr-2">
               {`${quarterLabel(q.key)}${q.closed ? '' : ' (so far, provisional)'}${q.status === 'locked' ? ' · Locked' : ''}`}
             </Text>
-            <Text className="text-sm font-semibold text-un1t-text">{quarterTotalWords(q)}</Text>
+            <Text className="text-base font-semibold text-un1t-text">{quarterTotalWords(q)}</Text>
           </View>
-          <Text className="text-[13px] text-un1t-subtle">{`Profit check: ${profitCheckWords(q.profit_gate?.passed ?? null)}`}</Text>
+          <Text className="text-[15px] text-un1t-subtle">{`Profit check: ${profitCheckWords(q.profit_gate?.passed ?? null)}`}</Text>
         </View>
       ))}
       <Row label={`${year} bonus`} value={euro(yearBonus) ?? WORKED_OUT} strong />
@@ -238,13 +223,15 @@ export default function PlanDetailScreen() {
   }, [load])
   async function onRefresh() { setRefreshing(true); await load(); setRefreshing(false) }
 
-  const header = <Stack.Screen options={{ title: 'Plan', headerLeft: () => <BackHeaderLeft label="Plans" fallbackHref="/plan" /> }} />
+  // The header draws the one title: the plan's own once it is on screen.
+  const title = !loading && !error && detail?.person?.name ? `${detail.person.name}’s plan` : 'Plan'
+  const header = <Stack.Screen options={{ title, headerLeft: () => <BackHeaderLeft label="Plans" fallbackHref="/plan" /> }} />
 
   if (loading) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
         {header}
-        <ActivityIndicator color={colors.subtle} />
+        <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
       </View>
     )
   }
@@ -253,17 +240,17 @@ export default function PlanDetailScreen() {
       <ScrollView
         className="flex-1 bg-un1t-bg"
         contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       >
         {header}
         {error
-          ? <Text className="text-sm text-tone-rose-ink text-center">{error}</Text>
-          : <Text className="text-sm text-un1t-subtle text-center">{NOT_AVAILABLE}</Text>}
+          ? <Text className="text-[15px] text-tone-rose-ink text-center">{error}</Text>
+          : <Text className="text-[15px] text-un1t-subtle text-center">{NOT_AVAILABLE}</Text>}
       </ScrollView>
     )
   }
 
-  const { plan, person, version, measures } = detail
+  const { plan, version, measures } = detail
   const studios = planStudios(plan?.location_ids, locations)
   const unreadable = detail.inputs_unreadable === true
   const ended = detail.state === 'ended'
@@ -276,21 +263,20 @@ export default function PlanDetailScreen() {
       {header}
       <ScrollView
         className="flex-1 bg-un1t-bg"
-        contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       >
         <View className="mb-4">
-          <Text className="text-2xl font-bold text-un1t-text" accessibilityRole="header">{person?.name ? `${person.name}’s plan` : 'Plan'}</Text>
-          {plan?.role_label ? <Text className="text-sm text-un1t-subtle mt-1">{plan.role_label}</Text> : null}
-          {measures?.month ? <Text className="text-[13px] text-un1t-muted mt-1">{`${monthLabel(measures.month)} · month to date (provisional)`}</Text> : null}
+          {plan?.role_label ? <Text className="text-[15px] text-un1t-subtle">{plan.role_label}</Text> : null}
+          {measures?.month ? <Text className="text-[15px] text-un1t-subtle">{`${monthLabel(measures.month)} · month to date (provisional)`}</Text> : null}
         </View>
 
-        {unknownCount > 0 ? <Notice>{`Some figures could not be read just now. They show as “${NOT_TRACKED}”, never as zero.`}</Notice> : null}
-        {unreadable ? <Notice>The figures typed in could not be read just now. Anything that depends on them shows as not known, never as zero.</Notice> : null}
+        {unknownCount > 0 ? <Notice tone="apricot" className="mb-3">{`Some figures could not be read just now. They show as “${NOT_TRACKED}”, never as zero.`}</Notice> : null}
+        {unreadable ? <Notice tone="apricot" className="mb-3">The figures typed in could not be read just now. Anything that depends on them shows as not known, never as zero.</Notice> : null}
 
         <PayNow pay={detail.pay} nextTier={detail.next_tier} paidTier={detail.paid_tier} unreadable={unreadable} endedPlan={ended ? plan : null} />
         <Card title="KPI bonus this year" note={bonus.note}>
-          <Text className="text-xl font-extrabold text-un1t-text">{bonus.value}</Text>
+          <Text className="text-2xl font-semibold text-un1t-text">{bonus.value}</Text>
         </Card>
         <Tiers terms={version?.terms} studios={studios} counts={measures?.byLocation} paidTier={detail.paid_tier} ended={ended} />
         <Kpis kpis={detail.kpis} terms={version?.terms} studios={studios} unknown={detail.kpis_unknown} />

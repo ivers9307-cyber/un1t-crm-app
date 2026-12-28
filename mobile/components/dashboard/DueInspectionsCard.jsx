@@ -53,12 +53,13 @@ export default function DueInspectionsCard() {
   return (
     <Pressable
       onPress={() => router.push('/maintenance')}
-      className="bg-tone-apricot border border-tone-apricot rounded-2xl p-4 mb-3 active:opacity-80"
+      accessibilityRole="button"
+      className="bg-tone-apricot rounded-2xl p-4 mb-3 active:opacity-80"
     >
-      <View className="flex-row items-center justify-between mb-2">
+      <View className="flex-row items-center justify-between mb-1">
         <View className="flex-row items-center gap-2 flex-1 min-w-0">
-          <Ionicons name="build-outline" size={16} color={colors.tone.apricot.ink} />
-          <Text className="text-[13px] font-semibold text-un1t-subtle">
+          <Ionicons name="build-outline" size={20} color={colors.tone.apricot.ink} />
+          <Text className="text-[15px] text-tone-apricot-ink">
             Equipment
           </Text>
         </View>
@@ -67,14 +68,14 @@ export default function DueInspectionsCard() {
 
       <View className="flex-row items-center justify-between">
         <View className="min-w-0 flex-1">
-          <Text className="text-base font-bold text-un1t-text" numberOfLines={1}>
+          <Text className="text-base font-semibold text-tone-apricot-ink">
             {dueCount} due for inspection
           </Text>
-          <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={1}>
-            {overdueCount > 0 ? `${overdueCount} overdue — tap to start the walk-round.` : 'Tap to start the walk-round.'}
+          <Text className="text-[15px] text-tone-apricot-ink mt-0.5">
+            {overdueCount > 0 ? `${overdueCount} overdue. Tap to start the walk-round.` : 'Tap to start the walk-round.'}
           </Text>
         </View>
-        <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
+        <Ionicons name="chevron-forward" size={18} color={colors.tone.apricot.ink} />
       </View>
     </Pressable>
   )

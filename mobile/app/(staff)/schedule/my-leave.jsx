@@ -11,6 +11,10 @@ import { useState, useCallback, useRef } from 'react'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { View, Pressable, ScrollView, ActivityIndicator, Alert, RefreshControl } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
+import SectionTitle from '../../../components/ui/SectionTitle'
+import Tag from '../../../components/ui/Tag'
 import { useAuth } from '../../../lib/auth-context'
 import { getMyTimeOff, cancelTimeOffRequest, withdrawLeaveCancelRequest } from '../../../lib/schedule-api'
 import {
@@ -18,15 +22,10 @@ import {
   MY_LEAVE_EMPTY, MY_LEAVE_CANCEL_CONFIRM, MY_LEAVE_NO_LONGER_PENDING, MY_LEAVE_WITHDRAW_CONFIRM,
 } from '../../../lib/my-leave'
 import { createInFlightGuard } from '../../../lib/in-flight-guard'
+import { colors } from '../../../lib/colors'
 
-// Status chips: the house recipe, bg-<c>-500/10 + text-<c>-700. Written out as
-// whole literal class names — NativeWind only compiles classes it can see.
-const TONE = {
-  amber: { bg: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
-  green: { bg: 'bg-tone-mint', text: 'text-tone-mint-ink' },
-  red: { bg: 'bg-tone-rose', text: 'text-tone-rose-ink' },
-  slate: { bg: 'bg-tone-neutral', text: 'text-un1t-subtle' },
-}
+// lib/my-leave.js names a status's colour; this is the tag it is drawn with.
+const TONE = { amber: 'apricot', green: 'mint', red: 'rose', slate: 'neutral' }
 
 export default function MyLeave() {
   const { activeLocation, profile } = useAuth()
@@ -131,73 +130,66 @@ export default function MyLeave() {
               hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel="Close My leave"
+              className="min-h-[44px] justify-center"
             >
-              <Text className="text-base text-un1t-accent">Close</Text>
+              <Text className="text-base font-medium text-un1t-accent">Close</Text>
             </Pressable>
           ),
         }}
       />
       <ScrollView
-        contentContainerClassName="p-4 pb-10"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+        contentContainerClassName="px-4 pb-10"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.accent} />}
       >
         {error ? (
-          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-            <Text className="text-tone-rose-ink text-sm">{error}</Text>
-          </View>
+          <Notice tone="rose" className="mb-3">{error}</Notice>
         ) : null}
 
         {loading ? (
-          <View className="py-10 items-center"><ActivityIndicator /></View>
+          <View className="py-10 items-center"><ActivityIndicator color={colors.accent} accessibilityLabel="Loading" /></View>
         ) : sections.length === 0 ? (
           error ? null : (
             <View className="py-10 items-center">
-              <Text className="text-sm text-un1t-subtle">{MY_LEAVE_EMPTY}</Text>
+              <Text className="text-[15px] text-un1t-subtle text-center">{MY_LEAVE_EMPTY}</Text>
             </View>
           )
         ) : sections.map((section) => (
           <View key={section.key} className="mb-5">
-            <Text className="text-[13px] text-un1t-subtle px-2 mb-2">{section.title}</Text>
-            {section.rows.map((r) => (
-              <View key={r.id} className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-2">
-                <View className="flex-row items-center justify-between">
-                  <Text className="text-base font-semibold text-un1t-text">{r.title}</Text>
-                  <View className={`px-2.5 py-1 rounded-full ${(TONE[r.tone] || TONE.slate).bg}`}>
-                    <Text className={`text-[13px] font-semibold ${(TONE[r.tone] || TONE.slate).text}`}>{r.statusLabel}</Text>
-                  </View>
-                </View>
-                <Text className="text-sm text-un1t-text mt-1">{r.summary}</Text>
-                {r.reason ? <Text className="text-[13px] text-un1t-subtle mt-1">{r.reason}</Text> : null}
+            <SectionTitle className="mt-2 mb-1">{section.title}</SectionTitle>
+            {section.rows.map((r, i) => (
+              <View key={r.id} className={`py-3 ${i === 0 ? '' : 'border-t border-un1t-border'}`}>
+                <Text className="text-base font-semibold text-un1t-text">{r.title}</Text>
+                <Text className="text-[15px] text-un1t-text mt-0.5">{r.summary}</Text>
+                <Tag tone={TONE[r.tone] || 'neutral'} className="mt-1.5">{r.statusLabel}</Tag>
+                {r.reason ? <Text className="text-[15px] text-un1t-subtle mt-1.5">{r.reason}</Text> : null}
                 {r.note ? (
-                  <View className="mt-3 pt-3 border-t border-un1t-border">
+                  <View className="mt-2 rounded-xl bg-un1t-surface px-3 py-2">
                     <Text className="text-[13px] text-un1t-subtle">{r.noteHeading}</Text>
-                    <Text className="text-sm text-un1t-text mt-1">{r.note}</Text>
+                    <Text className="text-[15px] text-un1t-text mt-0.5">{r.note}</Text>
                   </View>
                 ) : null}
                 {r.cancelNote ? (
-                  <Text className="text-[13px] text-tone-apricot-ink mt-2">{r.cancelNote}</Text>
+                  <Text className="text-[15px] text-tone-apricot-ink mt-2">{r.cancelNote}</Text>
                 ) : null}
                 {r.canWithdrawCancel ? (
-                  <Pressable
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label={MY_LEAVE_WITHDRAW_CONFIRM.confirm}
                     onPress={() => withdraw(r)}
-                    hitSlop={8}
-                    accessibilityRole="button"
                     accessibilityLabel={`${MY_LEAVE_WITHDRAW_CONFIRM.confirm} cancellation request: ${r.title}, ${r.range}`}
-                    className="self-start mt-3 px-3 py-1.5 rounded-full bg-un1t-surface border border-tone-apricot active:opacity-70"
-                  >
-                    <Text className="text-[13px] font-semibold text-tone-apricot-ink">{MY_LEAVE_WITHDRAW_CONFIRM.confirm}</Text>
-                  </Pressable>
+                    className="self-start mt-3"
+                  />
                 ) : null}
                 {r.canCancel ? (
-                  <Pressable
+                  <Button
+                    variant="quietDanger"
+                    size="sm"
+                    label={MY_LEAVE_CANCEL_CONFIRM.confirm}
                     onPress={() => cancel(r)}
-                    hitSlop={8}
-                    accessibilityRole="button"
                     accessibilityLabel={`${MY_LEAVE_CANCEL_CONFIRM.confirm}: ${r.title}, ${r.range}`}
-                    className="self-start mt-3 px-3 py-1.5 rounded-full bg-un1t-surface border border-tone-apricot active:opacity-70"
-                  >
-                    <Text className="text-[13px] font-semibold text-tone-apricot-ink">{MY_LEAVE_CANCEL_CONFIRM.confirm}</Text>
-                  </Pressable>
+                    className="self-start mt-3"
+                  />
                 ) : null}
               </View>
             ))}

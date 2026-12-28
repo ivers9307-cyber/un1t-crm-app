@@ -9,10 +9,11 @@
 // normalises the reason with swapReasonForPost before POSTing it.
 import { useState, useEffect } from 'react'
 import {
-  View, Pressable, Modal, ActivityIndicator, KeyboardAvoidingView, Platform,
+  View, Pressable, Modal, KeyboardAvoidingView, Platform,
 } from 'react-native'
 import { Text, TextInput } from '../ui/Text'
-import { Ionicons } from '@expo/vector-icons'
+import Button from '../ui/Button'
+import SheetHeader from './SheetHeader'
 import { SWAP_REASON_MAX } from '../../lib/swap-cards'
 import { colors } from '../../lib/colors'
 
@@ -32,18 +33,13 @@ export default function SwapConfirmSheet({ visible, copy, sending, onConfirm, on
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         className="flex-1 justify-end bg-black/50"
       >
-        <Pressable className="flex-1" onPress={sending ? undefined : onClose} />
-        <View className="bg-un1t-bg border-t border-un1t-border rounded-t-3xl p-5">
-          <View className="flex-row items-center justify-between mb-3">
-            <Text className="text-lg font-bold text-un1t-text">{copy.title}</Text>
-            <Pressable onPress={onClose} disabled={sending} hitSlop={10}>
-              <Ionicons name="close" size={22} color={colors.subtle} />
-            </Pressable>
-          </View>
+        <Pressable className="flex-1" onPress={sending ? undefined : onClose} accessibilityRole="button" accessibilityLabel="Close" />
+        <View className="bg-un1t-bg rounded-t-[22px] px-5 pt-3 pb-8">
+          <SheetHeader title={copy.title} onClose={onClose} disabled={sending} />
 
-          <Text className="text-sm text-un1t-text mb-4">{copy.message}</Text>
+          <Text className="text-base text-un1t-text mb-4">{copy.message}</Text>
 
-          <Text className="text-[13px] font-semibold text-un1t-subtle mb-1.5">Reason (optional)</Text>
+          <Text className="text-[15px] font-medium text-un1t-text mb-1">Reason (optional)</Text>
           <TextInput
             value={reason}
             onChangeText={setReason}
@@ -52,26 +48,14 @@ export default function SwapConfirmSheet({ visible, copy, sending, onConfirm, on
             maxLength={SWAP_REASON_MAX}
             multiline
             editable={!sending}
-            className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-3 text-base text-un1t-text"
+            accessibilityLabel="Reason, optional"
+            className="bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-3 text-base text-un1t-text"
             style={{ minHeight: 72, textAlignVertical: 'top' }}
           />
           <Text className="text-[13px] text-un1t-subtle mt-1 mb-4">{copy.reasonHint}</Text>
 
-          <Pressable
-            onPress={() => onConfirm(reason)}
-            disabled={sending}
-            className="bg-un1t-accent active:opacity-80 disabled:opacity-50 px-4 py-3.5 rounded-xl items-center flex-row justify-center"
-          >
-            {sending ? <ActivityIndicator color={colors.bg} /> : null}
-            <Text className="text-base font-semibold text-un1t-bg ml-2">{sending ? 'Sending…' : copy.cta}</Text>
-          </Pressable>
-          <Pressable
-            onPress={onClose}
-            disabled={sending}
-            className="mt-2 active:opacity-70 px-4 py-3 rounded-xl items-center"
-          >
-            <Text className="text-sm font-medium text-un1t-subtle">Back</Text>
-          </Pressable>
+          <Button size="lg" label={sending ? 'Sending…' : copy.cta} onPress={() => onConfirm(reason)} loading={sending} />
+          <Button variant="secondary" size="lg" label="Back" onPress={onClose} disabled={sending} className="mt-2" />
         </View>
       </KeyboardAvoidingView>
     </Modal>
