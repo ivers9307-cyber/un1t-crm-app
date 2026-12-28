@@ -107,7 +107,7 @@ function loadMarketing() {
   // TikTok Pixel. TIKTOKPIXEL.1 — the Pixel reports the page's address, so it
   // loads only where the address holds nothing private: the home page or a
   // one-part page, with ad parameters only (tiktokPixelMayLoad).
-  if (!TIKTOK_PIXEL_ID.includes('XXXX') && tiktokPixelMayLoad(window.location.pathname, window.location.search)) {
+  if (!TIKTOK_PIXEL_ID.includes('XXXX') && tiktokPixelMayLoad(window.location.pathname, window.location.search, { referrer: document.referrer, origin: window.location.origin })) {
     !(function (w, d, t) {
       w.TiktokAnalyticsObject = t
       var ttq = (w[t] = w[t] || [])

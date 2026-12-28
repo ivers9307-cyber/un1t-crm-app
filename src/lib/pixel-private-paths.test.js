@@ -40,8 +40,19 @@ describe('TIKTOKPIXEL.1 — pages the TikTok Pixel stays off', () => {
     expect(tiktokPixelMayLoad('/unsubscribe', '')).toBe(false)
     for (const prefix of PRIVATE_LINK_PREFIXES) expect(tiktokPixelMayLoad(`${prefix}tok`, '')).toBe(false)
   })
+  it('the Pixel stays off when the visitor came from a private address on this site', () => {
+    const origin = 'https://www.un1tdublin.com'
+    expect(tiktokPixelMayLoad('/trial', '', { origin, referrer: `${origin}/unsubscribe/tok123` })).toBe(false)
+    expect(tiktokPixelMayLoad('/trial', '', { origin, referrer: `${origin}/trial?purchase=abc` })).toBe(false)
+    expect(tiktokPixelMayLoad('/trial', '', { origin, referrer: `${origin}/event/x/confirmed?registration=abc` })).toBe(false)
+    expect(tiktokPixelMayLoad('/trial', '', { origin, referrer: `${origin}/stillorgan?utm_source=tiktok` })).toBe(true)
+    expect(tiktokPixelMayLoad('/trial', '', { origin, referrer: 'https://www.tiktok.com/' })).toBe(true)
+    expect(tiktokPixelMayLoad('/trial', '', { origin, referrer: '' })).toBe(true)
+    expect(tiktokPixelMayLoad('/trial', '', { origin, referrer: 'not a url' })).toBe(false)
+    expect(tiktokPixelMayLoad('/trial', '', { referrer: `${origin}/trial` })).toBe(false)
+  })
   it('the cookie banner asks before it loads the TikTok Pixel', () => {
     const src = readFileSync(new URL('../components/CookieConsent.jsx', import.meta.url), 'utf8')
-    expect(src).toMatch(/!TIKTOK_PIXEL_ID\.includes\('XXXX'\) && tiktokPixelMayLoad\(window\.location\.pathname, window\.location\.search\)/)
+    expect(src).toMatch(/!TIKTOK_PIXEL_ID\.includes\('XXXX'\) && tiktokPixelMayLoad\(window\.location\.pathname, window\.location\.search, \{ referrer: document\.referrer, origin: window\.location\.origin \}\)/)
   })
 })

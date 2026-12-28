@@ -44,8 +44,7 @@ export function isPrivateLinkPath(pathname) {
 const SAFE_QUERY_KEYS = new Set(['studio', 'ttclid', 'fbclid', 'gclid', 'meta_ad_id'])
 const isSafeQueryKey = (key) => SAFE_QUERY_KEYS.has(key) || key.startsWith('utm_')
 
-/** True when the TikTok Pixel may load on this address. Refuses when unsure. */
-export function tiktokPixelMayLoad(pathname, search) {
+function addressIsSafe(pathname, search) {
   const path = String(pathname || '/').toLowerCase()
   if (isPrivateLinkPath(path)) return false
   const parts = path.split('/').filter(Boolean)
@@ -56,4 +55,21 @@ export function tiktokPixelMayLoad(pathname, search) {
     }
   } catch { return false }
   return true
+}
+
+/**
+ * True when the TikTok Pixel may load on this address. Refuses when unsure.
+ * The Pixel also reports the page the visitor came from, so a referrer on
+ * this same site must pass the same rule; one that cannot be read refuses.
+ * Another site's referrer is that site's own address and is not judged.
+ */
+export function tiktokPixelMayLoad(pathname, search, { referrer = '', origin = '' } = {}) {
+  if (!addressIsSafe(pathname, search)) return false
+  if (!referrer) return true
+  try {
+    const from = new URL(String(referrer))
+    if (origin && from.origin !== origin) return true
+    if (!origin) return false
+    return addressIsSafe(from.pathname, from.search)
+  } catch { return false }
 }
