@@ -8,16 +8,16 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { sdk } from '../../../lib/sdk'
 import { formatRole, formatEmploymentType } from '../../../lib/staff-format'
-import { Card, Button } from '../../../components/ui'
+import { Button, Notice, SectionTitle } from '../../../components/ui'
 import { canMobile } from '../../../lib/permissions'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
 
 function Row({ label, value }) {
   return (
-    <View className="flex-row justify-between px-4 py-3 border-b border-un1t-border">
-      <Text className="text-sm text-un1t-subtle">{label}</Text>
-      <Text className="text-sm text-un1t-text">{value ?? '—'}</Text>
+    <View className="flex-row justify-between gap-3 border-b border-un1t-border py-3">
+      <Text className="text-[15px] text-un1t-subtle">{label}</Text>
+      <Text className="flex-1 text-right text-[15px] font-medium text-un1t-text">{value ?? '—'}</Text>
     </View>
   )
 }
@@ -61,51 +61,49 @@ export default function StaffDetail() {
 
   return (
     <View className="flex-1 bg-un1t-bg">
-      <Stack.Screen options={{ title: staff?.full_name || 'Staff', headerLeft: () => <BackHeaderLeft label="Staff" fallbackHref="/staff" />, headerRight: () => (canEdit && staff ? <Pressable onPress={() => router.push(`/staff/edit/${id}`)} hitSlop={8}><Text className="text-un1t-accent font-semibold">Edit</Text></Pressable> : null) }} />
+      <Stack.Screen options={{ title: staff?.full_name || 'Staff', headerLeft: () => <BackHeaderLeft label="Staff" fallbackHref="/staff" />, headerRight: () => (canEdit && staff ? <Pressable onPress={() => router.push(`/staff/edit/${id}`)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Edit staff" className="min-h-[44px] min-w-[44px] items-end justify-center"><Text className="text-base font-semibold text-un1t-accent">Edit</Text></Pressable> : null) }} />
 
       {!isAdmin ? (
-        <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+        <View className="items-center px-6 py-16">
+          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
         </View>
       ) : loading ? (
-        <View className="py-16 items-center"><ActivityIndicator /></View>
+        <View className="py-16 items-center"><ActivityIndicator color={colors.accent} /></View>
       ) : (
         <ScrollView
-          contentContainerClassName="px-4 pt-4 pb-10"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false) }} tintColor={colors.text} />}
+          contentContainerClassName="px-4 pb-10"
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false) }} tintColor={colors.accent} />}
         >
           {error && (
-            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-              <Text className="text-un1t-danger text-sm">{error}</Text>
-            </View>
+            <Notice tone="rose" className="mb-3">{error}</Notice>
           )}
           {staff && (
             <>
-              <Card padding="none" className="overflow-hidden mb-4">
+              <View>
                 <Row label="Name" value={staff.full_name} />
                 <Row label="Email" value={staff.email} />
                 <Row label="Role" value={formatRole(staff.role)} />
                 <Row label="Status" value={staff.active ? 'Active' : 'Inactive'} />
                 <Row label="Employment" value={formatEmploymentType(staff.employment_type)} />
-              </Card>
+              </View>
 
-              <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2">Studio assignments</Text>
-              <Card padding="none" className="overflow-hidden">
+              <SectionTitle>Studio assignments</SectionTitle>
+              <View>
                 {assignments.length === 0
-                  ? <Text className="text-center text-un1t-subtle py-6">No studio assignments.</Text>
+                  ? <Text className="py-2 text-[15px] text-un1t-subtle">No studio assignments.</Text>
                   : assignments.map((pl, i) => (
-                      <View key={pl.location_id || i} className={`px-4 py-3 ${i < assignments.length - 1 ? 'border-b border-un1t-border' : ''}`}>
-                        <Text className="text-sm text-un1t-text">{pl.locations?.name || pl.location_id}</Text>
-                        <Text className="text-[13px] text-un1t-subtle mt-0.5">{formatRole(pl.role)}{pl.is_default ? ' · default' : ''}</Text>
+                      <View key={pl.location_id || i} className={`py-3 ${i > 0 ? 'border-t border-un1t-border' : ''}`}>
+                        <Text className="text-base font-medium text-un1t-text">{pl.locations?.name || pl.location_id}</Text>
+                        <Text className="mt-0.5 text-[15px] text-un1t-subtle">{formatRole(pl.role)}{pl.is_default ? ' · default' : ''}</Text>
                       </View>
                     ))}
-              </Card>
+              </View>
 
               {canEdit && (
                 <View className="mt-4">
                   <Button
                     variant="secondary"
-                    label="Edit roles & access"
+                    label="Edit roles and access"
                     onPress={() => router.push(`/staff/roles/${id}`)}
                   />
                 </View>

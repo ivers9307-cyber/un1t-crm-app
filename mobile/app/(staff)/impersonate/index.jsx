@@ -17,7 +17,9 @@ import { Text, TextInput } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, Stack } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
+import { formatRole } from '../../../lib/staff-format'
 import { api } from '../../../lib/api'
+import { Avatar, Field, ListRow, Notice, Tag } from '../../../components/ui'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
 
@@ -101,51 +103,51 @@ export default function ImpersonatePicker() {
       <Stack.Screen options={{ title: 'View as user', headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" /> }} />
       <View className="flex-1 bg-un1t-bg">
         {/* Search + reason field */}
-        <View className="px-4 pt-3 pb-2 border-b border-un1t-border bg-un1t-surface">
-          <View className="flex-row items-center bg-un1t-border rounded-lg px-3 py-2">
-            <Ionicons name="search" size={16} color={colors.subtle} />
+        <View className="px-4 pb-4">
+          <View className="min-h-[46px] flex-row items-center rounded-[10px] bg-un1t-control pl-3">
+            <Ionicons name="search" size={18} color={colors.subtle} />
             <TextInput
               value={query}
               onChangeText={setQuery}
+              accessibilityLabel="Search by name or email"
               placeholder="Search by name or email"
               placeholderTextColor={colors.subtle}
               autoCapitalize="none"
               autoCorrect={false}
-              className="flex-1 ml-2 text-un1t-text"
-              style={{ paddingVertical: 0 }}
+              className="min-h-[44px] flex-1 px-2 py-0 text-base text-un1t-text"
             />
             {query.length > 0 && (
-              <Pressable onPress={() => setQuery('')} hitSlop={12}>
-                <Ionicons name="close-circle" size={16} color={colors.subtle} />
+              <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" className="h-[44px] w-[44px] items-center justify-center">
+                <Ionicons name="close-circle" size={20} color={colors.subtle} />
               </Pressable>
             )}
           </View>
 
-          <Text className="text-[13px] text-un1t-muted mt-3 mb-1">
-            Reason (optional)
-          </Text>
-          <TextInput
-            value={reason}
-            onChangeText={setReason}
-            placeholder="e.g. Debugging Sara's missing schedule"
-            placeholderTextColor={colors.subtle}
-            className="bg-un1t-border rounded-lg px-3 py-2 text-un1t-text text-sm"
-            maxLength={500}
-          />
+          <Field label="Reason (optional)" className="mt-3">
+            {(controlProps) => (
+              <TextInput
+                {...controlProps}
+                value={reason}
+                onChangeText={setReason}
+                placeholder="e.g. checking a missing schedule"
+                placeholderTextColor={colors.subtle}
+                className="min-h-[46px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-2 text-base text-un1t-text"
+                maxLength={500}
+              />
+            )}
+          </Field>
         </View>
 
         {/* Results */}
         {loading ? (
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator />
+            <ActivityIndicator color={colors.accent} />
           </View>
         ) : error ? (
-          <View className="px-6 py-8 items-center">
-            <Text className="text-sm text-un1t-danger text-center">{error}</Text>
-          </View>
+          <Notice tone="rose" className="mx-4">{error}</Notice>
         ) : users.length === 0 ? (
           <View className="px-6 py-8 items-center">
-            <Text className="text-sm text-un1t-subtle text-center">
+            <Text className="text-center text-[15px] text-un1t-subtle">
               {query ? 'No matches' : 'No users to show'}
             </Text>
           </View>
@@ -154,39 +156,29 @@ export default function ImpersonatePicker() {
             data={users}
             keyExtractor={u => u.id}
             renderItem={({ item }) => (
-              <Pressable
+              <ListRow
                 onPress={() => handlePick(item)}
                 disabled={starting}
-                className="px-4 py-3 border-b border-un1t-border active:bg-un1t-border/40 flex-row items-center"
-              >
-                <View className="w-9 h-9 rounded-full bg-un1t-border items-center justify-center">
-                  <Text className="text-un1t-text font-semibold text-sm">
-                    {(item.full_name || item.email || '?').slice(0, 1).toUpperCase()}
+                accessibilityLabel={`View as ${item.full_name || item.email}, ${formatRole(item.role)}${item.active ? '' : ', inactive'}`}
+                accessibilityState={{ disabled: starting }}
+                className="px-4"
+                left={<Avatar name={item.full_name || item.email} />}
+                title={(
+                  <Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>
+                    {item.full_name || item.email}
                   </Text>
-                </View>
-                <View className="flex-1 ml-3">
-                  <View className="flex-row items-center">
-                    <Text
-                      className="text-base font-medium text-un1t-text"
-                      numberOfLines={1}
-                    >
-                      {item.full_name || item.email}
+                )}
+                detail={(
+                  <>
+                    <Text className="mt-0.5 text-[15px] text-un1t-subtle" numberOfLines={1}>{item.email}</Text>
+                    <Text className="text-[15px] text-un1t-subtle" numberOfLines={2}>
+                      {formatRole(item.role)}
+                      {item.locations.length > 0 && ` · ${item.locations.join(', ')}`}
                     </Text>
-                    {!item.active && (
-                      <View className="ml-2 px-1.5 py-0.5 rounded bg-tone-rose">
-                        <Text className="text-[13px] text-un1t-danger font-semibold">
-                          Inactive
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>
-                    {item.email} · {item.role}
-                    {item.locations.length > 0 && ` · ${item.locations.join(', ')}`}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
-              </Pressable>
+                  </>
+                )}
+                tags={item.active ? null : <Tag tone="neutral">Inactive</Tag>}
+              />
             )}
           />
         )}
@@ -194,7 +186,7 @@ export default function ImpersonatePicker() {
         {starting && (
           <View className="absolute inset-0 bg-black/60 items-center justify-center">
             <ActivityIndicator color={colors.bg} />
-            <Text className="text-[13px] text-white mt-2">Switching view…</Text>
+            <Text className="mt-2 text-[15px] text-white">Switching view…</Text>
           </View>
         )}
       </View>

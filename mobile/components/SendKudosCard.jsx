@@ -10,7 +10,7 @@
 import { useState } from 'react'
 import { View, Pressable } from 'react-native'
 import { Text, TextInput } from './ui/Text'
-import { Button } from './ui'
+import { Button, SectionTitle } from './ui'
 import { colors } from '../lib/colors'
 import { sendContactKudos } from '../lib/contacts-api'
 
@@ -46,12 +46,10 @@ export default function SendKudosCard({ contactId }) {
   }
 
   return (
-    <View className="mt-5">
-      <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2" accessibilityRole="header">
-        Send kudos
-      </Text>
-      <View className="bg-white border border-un1t-border rounded-2xl p-4">
-        <Text className="text-[13px] text-un1t-subtle mb-2">
+    <View>
+      <SectionTitle className="mt-6 mb-1">Send kudos</SectionTitle>
+      <View>
+        <Text className="mb-2 text-[15px] text-un1t-subtle">
           A short note of encouragement your member sees in their app.
         </Text>
         <TextInput
@@ -61,12 +59,12 @@ export default function SendKudosCard({ contactId }) {
           maxLength={MAX}
           placeholder="Great work today, you smashed that session!"
           placeholderTextColor={colors.muted}
-          className="text-base text-un1t-text min-h-[64px]"
+          className="min-h-[80px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-base text-un1t-text"
           textAlignVertical="top"
           accessibilityLabel="Kudos message"
         />
-        <View className="flex-row items-center justify-between mt-2">
-          <View className="flex-row items-center gap-1.5">
+        <View className="mt-2 flex-row flex-wrap items-center justify-between gap-2">
+          <View className="flex-row items-center gap-1">
             {EMOJI_CHOICES.map((e) => {
               const active = emoji === e
               return (
@@ -76,9 +74,9 @@ export default function SendKudosCard({ contactId }) {
                   accessibilityRole="button"
                   accessibilityLabel={`Kudos emoji ${e}`}
                   accessibilityState={{ selected: active }}
-                  className={`h-8 w-8 items-center justify-center rounded-full ${active ? 'bg-un1t-border' : 'bg-un1t-surface'}`}
+                  className={`h-[44px] w-[44px] items-center justify-center rounded-[10px] border-2 ${active ? 'border-un1t-accent bg-un1t-selected' : 'border-un1t-bg'}`}
                 >
-                  <Text className="text-base">{e}</Text>
+                  <Text className="text-xl">{e}</Text>
                 </Pressable>
               )
             })}
@@ -86,10 +84,10 @@ export default function SendKudosCard({ contactId }) {
           <Text className="text-[13px] text-un1t-subtle">{message.length}/{MAX}</Text>
         </View>
         <View className="mt-3">
-          <Button label="Send kudos" size="sm" onPress={submit} loading={busy} disabled={!canSend} />
+          <Button label="Send kudos" onPress={submit} loading={busy} disabled={!canSend} />
         </View>
-        {sent && !error && <Text className="text-[13px] text-tone-mint-ink mt-2">Kudos sent.</Text>}
-        {!!error && <Text className="text-[13px] text-tone-rose-ink mt-2">{error}</Text>}
+        {sent && !error && <Text className="mt-2 text-[15px] text-tone-mint-ink">Kudos sent.</Text>}
+        {!!error && <Text className="mt-2 text-[15px] text-tone-rose-ink">{error}</Text>}
       </View>
     </View>
   )

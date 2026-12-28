@@ -10,6 +10,7 @@ import { useAuth } from '../../../lib/auth-context'
 import { sdk } from '../../../lib/sdk'
 import { formatRole } from '../../../lib/staff-format'
 import { canMobile } from '../../../lib/permissions'
+import { Avatar, ListRow, Notice } from '../../../components/ui'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
 
@@ -17,7 +18,7 @@ function locationsLabel(staff) {
   const names = (staff.profile_locations || [])
     .map(pl => pl.locations?.name)
     .filter(Boolean)
-  return names.length ? names.join(', ') : '—'
+  return names.length ? names.join(', ') : 'No studio'
 }
 
 export default function StaffDirectory() {
@@ -62,46 +63,45 @@ export default function StaffDirectory() {
           title: 'Staff',
           headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" />,
           headerRight: () => (isAdmin && canCreate
-            ? <Pressable onPress={() => router.push('/staff/new')} hitSlop={8}><Text className="text-un1t-accent font-semibold">Add</Text></Pressable>
+            ? <Pressable onPress={() => router.push('/staff/new')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Add staff" className="min-h-[44px] min-w-[44px] items-end justify-center"><Text className="text-base font-semibold text-un1t-accent">Add</Text></Pressable>
             : null),
         }}
       />
 
       {!isAdmin ? (
-        <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Staff management is owner/manager only.</Text>
+        <View className="items-center px-6 py-16">
+          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="mt-1 text-center text-[15px] text-un1t-subtle">Staff management is owner/manager only.</Text>
         </View>
       ) : loading ? (
-        <View className="py-16 items-center"><ActivityIndicator /></View>
+        <View className="py-16 items-center"><ActivityIndicator color={colors.accent} /></View>
       ) : (
         <ScrollView
-          contentContainerClassName="px-4 pt-4 pb-10"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false) }} tintColor={colors.text} />}
+          contentContainerClassName="pb-10"
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false) }} tintColor={colors.accent} />}
         >
           {error && (
-            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-              <Text className="text-un1t-danger text-sm">{error}</Text>
-            </View>
+            <Notice tone="rose" className="mx-4 mb-3">{error}</Notice>
           )}
           {rows.length === 0 ? (
-            <Text className="text-center text-un1t-subtle py-8">No staff at your studios yet.</Text>
+            <Text className="px-4 py-8 text-center text-[15px] text-un1t-subtle">No staff at your studios yet.</Text>
           ) : (
             rows.map((staff) => (
-              <Pressable
+              <ListRow
                 key={staff.id}
                 onPress={() => router.push(`/staff/${staff.id}`)}
-                className="rounded-2xl border border-un1t-border bg-white px-4 py-3 mb-2 active:bg-un1t-surface"
-              >
-                <View className="flex-row items-center justify-between">
-                  <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={1}>{staff.full_name}</Text>
-                  <Text className="text-[13px] text-un1t-subtle ml-2">{formatRole(staff.role)}</Text>
-                </View>
-                <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={1}>{locationsLabel(staff)}</Text>
-              </Pressable>
+                className="px-4"
+                left={<Avatar name={staff.full_name} />}
+                title={<Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>{staff.full_name}</Text>}
+                detail={(
+                  <Text className="mt-0.5 text-[15px] text-un1t-subtle" numberOfLines={2}>
+                    {formatRole(staff.role)} · {locationsLabel(staff)}
+                  </Text>
+                )}
+              />
             ))
           )}
-          <Text className="text-[13px] text-un1t-muted text-center mt-4 px-4">
+          <Text className="mt-4 px-4 text-center text-[13px] text-un1t-subtle">
             Tap a staff member to view their details, edit roles, or send a password reset.
           </Text>
         </ScrollView>

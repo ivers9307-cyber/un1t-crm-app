@@ -22,6 +22,7 @@ import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
 import { fetchRadarGlance } from '../../../lib/radar-api'
 import { overdueValueNote, overdueValueText } from '../../../lib/arrears-estimate-label'
+import { Notice, SectionTitle } from '../../../components/ui'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
 
@@ -48,22 +49,22 @@ const CHURN_ROWS = [
   { label: 'Overdue value',  key: 'overdueValueCents',  goodDir: 'down', money: true },
 ]
 
-// ▲ / ▼ delta vs last week. Green when the move is in the good
+// The change since last week, in words. Green when the move is in the good
 // direction, red when bad, grey when the metric has no good direction
 // or hasn't moved. Null trend (no snapshot yet) renders nothing.
 function TrendDelta({ delta, goodDir, money }) {
   if (delta == null || !Number.isFinite(delta)) return null
   if (delta === 0) {
-    return <Text className="text-[13px] text-un1t-muted mt-0.5">— no change</Text>
+    return <Text className="mt-0.5 text-[13px] text-un1t-subtle">No change</Text>
   }
   const up = delta > 0
   const good = goodDir && ((up && goodDir === 'up') || (!up && goodDir === 'down'))
   const bad = goodDir && !good
-  const color = good ? 'text-un1t-accent' : bad ? 'text-un1t-danger' : 'text-un1t-muted'
+  const color = good ? 'text-un1t-accent-hover' : bad ? 'text-un1t-danger' : 'text-un1t-subtle'
   const mag = money ? fmtMoney(Math.abs(delta)) : Math.abs(delta)
   return (
-    <Text className={`text-[13px] mt-0.5 ${color}`}>
-      {up ? '▲' : '▼'} {mag} vs last wk
+    <Text className={`mt-0.5 text-[13px] font-medium ${color}`}>
+      {up ? 'Up' : 'Down'} {mag} on last week
     </Text>
   )
 }
@@ -71,32 +72,27 @@ function TrendDelta({ delta, goodDir, money }) {
 function StatRow({ label, value, delta, goodDir, money, isLast }) {
   return (
     <View
-      className={`flex-row items-center justify-between px-4 py-3 ${
+      className={`min-h-[52px] flex-row items-center justify-between gap-3 px-4 py-3 ${
         !isLast ? 'border-b border-un1t-border' : ''
       }`}
     >
-      <Text className="text-sm text-un1t-subtle flex-1">{label}</Text>
-      <View className="items-end">
-        <Text className="text-base font-semibold text-un1t-text">{value}</Text>
+      <Text className="flex-1 text-base text-un1t-text">{label}</Text>
+      <View className="shrink items-end">
+        <Text className="text-lg font-semibold text-un1t-text" style={{ fontVariant: ['tabular-nums'] }}>{value}</Text>
         <TrendDelta delta={delta} goodDir={goodDir} money={money} />
       </View>
     </View>
   )
 }
 
-function RadarCard({ icon, title, subtitle, children }) {
+function RadarCard({ title, subtitle, children }) {
   return (
     <View className="mb-6">
-      <View className="flex-row items-center px-1 mb-2">
-        <Ionicons name={icon} size={16} color={colors.subtle} style={{ marginRight: 6 }} />
-        <Text className="text-[13px] font-semibold text-un1t-subtle">
-          {title}
-        </Text>
-      </View>
+      <SectionTitle className="mb-1">{title}</SectionTitle>
       {subtitle && (
-        <Text className="text-[13px] text-un1t-muted px-1 mb-2">{subtitle}</Text>
+        <Text className="mb-3 text-[15px] text-un1t-subtle">{subtitle}</Text>
       )}
-      <View className="bg-un1t-surface border border-un1t-border rounded-2xl overflow-hidden">
+      <View className="overflow-hidden rounded-2xl bg-un1t-surface">
         {children}
       </View>
     </View>
@@ -105,8 +101,8 @@ function RadarCard({ icon, title, subtitle, children }) {
 
 function EffectivenessLine({ text }) {
   return (
-    <View className="px-4 py-3 border-t border-un1t-border bg-un1t-border/20">
-      <Text className="text-[13px] text-un1t-subtle">{text}</Text>
+    <View className="px-4 py-3 border-t border-un1t-border">
+      <Text className="text-[15px] leading-[21px] text-un1t-subtle">{text}</Text>
     </View>
   )
 }
@@ -157,26 +153,23 @@ export default function RadarGlance() {
       />
 
       <ScrollView
-        contentContainerClassName="px-4 pt-4 pb-10"
+        contentContainerClassName="px-4 pb-10"
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />
         }
       >
         {error && (
-          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-            <Text className="text-un1t-danger text-sm">{error}</Text>
-          </View>
+          <Notice tone="rose" className="mb-3">{error}</Notice>
         )}
 
         {loading ? (
           <View className="py-16 items-center">
-            <ActivityIndicator />
+            <ActivityIndicator color={colors.accent} />
           </View>
         ) : (
           <>
             {churn && (
               <RadarCard
-                icon="pulse-outline"
                 title="Churn radar"
                 subtitle="At-risk members across the active base."
               >
@@ -192,7 +185,7 @@ export default function RadarGlance() {
                   />
                 ))}
                 {overdueValueNote(churn) && (
-                  <Text className="text-[13px] text-un1t-subtle px-4 py-2">Overdue value {overdueValueNote(churn)}</Text>
+                  <Text className="px-4 py-2 text-[13px] text-un1t-subtle">Overdue value {overdueValueNote(churn)}</Text>
                 )}
                 {churn.recovery?.contacted > 0 && (
                   <EffectivenessLine
@@ -203,11 +196,9 @@ export default function RadarGlance() {
             )}
 
             {data?.churnError && canChurn && (
-              <View className="bg-tone-apricot border border-tone-apricot rounded-xl p-3 mb-6">
-                <Text className="text-tone-apricot-ink text-[13px]">
-                  Churn radar could not be loaded right now. Pull down to retry.
-                </Text>
-              </View>
+              <Notice tone="apricot" className="mb-6">
+                Churn radar could not be loaded right now. Pull down to retry.
+              </Notice>
             )}
 
             {!churn && !error && (
@@ -216,14 +207,14 @@ export default function RadarGlance() {
                 <Text className="text-base font-semibold text-un1t-text mt-3">
                   Nothing to show
                 </Text>
-                <Text className="text-[13px] text-un1t-subtle text-center mt-1">
+                <Text className="mt-1 text-center text-[15px] text-un1t-subtle">
                   The radar has no data for this location yet.
                 </Text>
               </View>
             )}
 
             {churn && (
-              <Text className="text-[13px] text-un1t-muted text-center mt-1 px-4">
+              <Text className="text-center text-[13px] text-un1t-subtle">
                 Read-only glance. Open the radar on the web to contact members
                 or run win-backs.
               </Text>

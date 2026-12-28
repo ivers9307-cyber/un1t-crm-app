@@ -13,6 +13,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { View, Pressable, ActivityIndicator } from 'react-native'
 import { Text, TextInput } from './ui/Text'
+import { Button, SectionTitle } from './ui'
 import { Ionicons } from '@expo/vector-icons'
 import { getMessagingContext, sendContactWhatsApp } from '../lib/messaging-api'
 import { colors } from '../lib/colors'
@@ -76,20 +77,18 @@ export default function ContactComposer({ contactId, contactName, onSent, sendLo
   const templates = ctx?.templates || []
 
   return (
-    <View className="mb-5">
-      <Text className="text-[13px] font-semibold text-un1t-subtle mb-2 px-1">
-        Message {contactName || 'contact'}
-      </Text>
-      <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4">
+    <View className="mb-6">
+      <SectionTitle className="mb-2">Message {contactName || 'contact'}</SectionTitle>
+      <View>
         {loading ? (
-          <ActivityIndicator />
+          <ActivityIndicator color={colors.accent} />
         ) : windowClosed ? (
           <View>
-            <Text className="text-[13px] text-un1t-subtle mb-2">
+            <Text className="mb-2 text-[15px] text-un1t-subtle">
               The 24-hour WhatsApp window is closed. Send a utility template to reopen the conversation.
             </Text>
             {templates.length === 0 ? (
-              <Text className="text-[13px] text-un1t-subtle">
+              <Text className="text-[15px] text-un1t-subtle">
                 No approved utility templates yet. Add one on the web under WhatsApp → Templates.
               </Text>
             ) : (
@@ -100,14 +99,14 @@ export default function ContactComposer({ contactId, contactName, onSent, sendLo
                   onPress={() => sendTemplate(t.name)}
                   accessibilityRole="button"
                   accessibilityLabel={`Send WhatsApp template ${t.name}`}
-                  className="border border-un1t-border rounded-xl p-3 mb-2 active:opacity-70"
+                  className={`mb-2 min-h-[44px] justify-center rounded-xl bg-un1t-control p-3 active:bg-un1t-control-hover ${sending ? 'opacity-50' : ''}`}
                 >
                   <View className="flex-row items-center justify-between">
-                    <Text className="text-sm font-medium text-un1t-text flex-1 mr-2">{t.name}</Text>
-                    <Ionicons name="send-outline" size={15} color={colors.text} />
+                    <Text className="mr-2 flex-1 text-[15px] font-semibold text-un1t-text">{t.name}</Text>
+                    <Ionicons name="send-outline" size={18} color={colors.accent} />
                   </View>
                   {!!t.bodyText && (
-                    <Text className="text-[13px] text-un1t-subtle mt-1">{t.bodyText}</Text>
+                    <Text className="mt-1 text-[15px] text-un1t-subtle">{t.bodyText}</Text>
                   )}
                 </Pressable>
               ))
@@ -119,34 +118,28 @@ export default function ContactComposer({ contactId, contactName, onSent, sendLo
               value={text}
               onChangeText={setText}
               multiline
+              accessibilityLabel="WhatsApp message"
               placeholder={`Message ${contactName || 'the customer'} on WhatsApp…`}
               placeholderTextColor={colors.subtle}
-              className="text-base text-un1t-text min-h-[72px]"
+              className="min-h-[96px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-base text-un1t-text"
               textAlignVertical="top"
             />
-            <Text className="text-[13px] text-un1t-muted mt-1">
-              Free-texting is open — replies keep the 24-hour window alive.
+            <Text className="mt-1 text-[13px] text-un1t-subtle">
+              You can write freely now. Each reply keeps the 24-hour window open.
             </Text>
-            <Pressable
-              onPress={sendText}
-              disabled={!text.trim() || sending}
-              accessibilityRole="button"
+            <Button
+              label="Send WhatsApp"
               accessibilityLabel="Send WhatsApp message"
-              className={`mt-2 py-2.5 rounded-lg items-center ${
-                text.trim() && !sending ? 'bg-un1t-accent' : 'bg-un1t-control'
-              }`}
-            >
-              {sending ? (
-                <ActivityIndicator />
-              ) : (
-                <Text className={`font-semibold text-sm ${text.trim() ? 'text-un1t-bg' : 'text-un1t-disabled-text'}`}>Send WhatsApp</Text>
-              )}
-            </Pressable>
+              onPress={sendText}
+              disabled={!text.trim()}
+              loading={sending}
+              className="mt-2"
+            />
           </View>
         )}
 
-        {!!flash && <Text className="text-[13px] text-tone-mint-ink mt-2">{flash}</Text>}
-        {!!error && <Text className="text-[13px] text-un1t-danger mt-2">{error}</Text>}
+        {!!flash && <Text className="mt-2 text-[15px] text-tone-mint-ink">{flash}</Text>}
+        {!!error && <Text className="mt-2 text-[15px] text-un1t-danger">{error}</Text>}
       </View>
     </View>
   )

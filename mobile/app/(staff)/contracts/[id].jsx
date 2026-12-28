@@ -9,12 +9,15 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import {
-  View, Text, ScrollView, TextInput, Pressable, ActivityIndicator,
+  View, ScrollView, ActivityIndicator,
   KeyboardAvoidingView, Platform, Alert,
 } from 'react-native'
 import Markdown from 'react-native-markdown-display'
 import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams } from 'expo-router'
+import { Text, TextInput } from '../../../components/ui/Text'
+import { Button, Notice } from '../../../components/ui'
+import { colors } from '../../../lib/colors'
 import { useAuth } from '../../../lib/auth-context'
 import { useLocationZone } from '../../../lib/use-studio-zone'
 import { studioDateTimeLabel } from '../../../lib/studio-zone'
@@ -29,30 +32,33 @@ import { getContract, signContract, declineContract } from '../../../lib/contrac
 // never parsed or executed.
 const BODY_FONT = Platform.OS === 'ios' ? 'Georgia' : 'serif'
 const markdownStyles = {
-  body: { fontSize: 15, lineHeight: 24, color: '#111827', fontFamily: BODY_FONT },
-  heading1: { fontSize: 22, fontWeight: 'bold', marginTop: 16, marginBottom: 8, color: '#111827' },
-  heading2: { fontSize: 19, fontWeight: 'bold', marginTop: 14, marginBottom: 6, color: '#111827' },
-  heading3: { fontSize: 17, fontWeight: '600', marginTop: 12, marginBottom: 6, color: '#111827' },
-  heading4: { fontSize: 16, fontWeight: '600', marginTop: 10, marginBottom: 4, color: '#111827' },
-  heading5: { fontSize: 15, fontWeight: '600', marginTop: 8, marginBottom: 4, color: '#111827' },
-  heading6: { fontSize: 15, fontWeight: '600', marginTop: 8, marginBottom: 4, color: '#111827' },
+  body: { fontSize: 15, lineHeight: 24, color: colors.text, fontFamily: BODY_FONT },
+  heading1: { fontSize: 22, fontWeight: 'bold', marginTop: 16, marginBottom: 8, color: colors.text },
+  heading2: { fontSize: 19, fontWeight: 'bold', marginTop: 14, marginBottom: 6, color: colors.text },
+  heading3: { fontSize: 17, fontWeight: '600', marginTop: 12, marginBottom: 6, color: colors.text },
+  heading4: { fontSize: 16, fontWeight: '600', marginTop: 10, marginBottom: 4, color: colors.text },
+  heading5: { fontSize: 15, fontWeight: '600', marginTop: 8, marginBottom: 4, color: colors.text },
+  heading6: { fontSize: 15, fontWeight: '600', marginTop: 8, marginBottom: 4, color: colors.text },
   paragraph: { marginTop: 0, marginBottom: 12 },
   strong: { fontWeight: 'bold' },
   em: { fontStyle: 'italic' },
   bullet_list: { marginBottom: 12 },
   ordered_list: { marginBottom: 12 },
   list_item: { marginBottom: 4 },
-  hr: { backgroundColor: '#D1D5DB', height: 1, marginVertical: 16 },
-  link: { textDecorationLine: 'underline', color: '#111827' },
+  hr: { backgroundColor: colors.border, height: 1, marginVertical: 16 },
+  link: { textDecorationLine: 'underline', color: colors.text },
   blockquote: {
-    borderLeftWidth: 2, borderLeftColor: '#D1D5DB', paddingLeft: 12,
-    fontStyle: 'italic', color: '#374151', marginBottom: 12,
+    borderLeftWidth: 2, borderLeftColor: colors.border, paddingLeft: 12,
+    fontStyle: 'italic', color: colors.subtle, marginBottom: 12,
   },
   code_inline: {
-    backgroundColor: '#F3F4F6', paddingHorizontal: 4, borderRadius: 4,
+    backgroundColor: colors.surface, paddingHorizontal: 4, borderRadius: 4,
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
   },
 }
+
+// The document keeps its own typeface; the page around it is in the app's.
+const docFont = { fontFamily: BODY_FONT }
 
 const STATUS_LABEL = {
   issued:   'Awaiting your signature',
@@ -136,18 +142,15 @@ export default function ContractDetail() {
   if (loading) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }
 
   if (error || !contract) {
     return (
-      <View className="flex-1 bg-un1t-bg p-6">
-        <View className="bg-red-500/10 border border-red-500/30 rounded-2xl p-4">
-          <Text className="text-sm font-semibold text-red-700">Couldn't load this contract</Text>
-          <Text className="text-xs text-red-700 mt-1">{error || 'Not found'}</Text>
-        </View>
+      <View className="flex-1 bg-un1t-bg px-4">
+        <Notice tone="rose" title="Couldn't load this contract">{error || 'Not found'}</Notice>
       </View>
     )
   }
@@ -157,51 +160,32 @@ export default function ContractDetail() {
   const signed = c.status === 'signed'
   const declined = c.status === 'declined'
   const revoked = c.status === 'revoked'
+  const statusDetail = [c.template?.name, c.declined_reason, c.revoked_reason].filter(Boolean).join('\n')
 
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="p-4 pb-32">
-        {/* Status banner — quick read of where this contract is. */}
-        <View className={`rounded-xl p-3 mb-4 ${
-          signed   ? 'bg-emerald-500/10 border border-emerald-500/30' :
-          declined ? 'bg-red-500/10 border border-red-500/30' :
-          revoked  ? 'bg-gray-500/10 border border-gray-500/30' :
-                     'bg-amber-500/10 border border-amber-500/30'
-        }`}>
-          <Text className={`text-sm font-semibold ${
-            signed   ? 'text-emerald-700' :
-            declined ? 'text-red-700' :
-            revoked  ? 'text-un1t-subtle' :
-                       'text-amber-700'
-          }`}>
-            {STATUS_LABEL[c.status] || c.status}
-          </Text>
-          {c.template?.name && (
-            <Text className="text-xs text-un1t-subtle mt-0.5">
-              {c.template.name}
-            </Text>
-          )}
-          {c.declined_reason && (
-            <Text className="text-xs text-red-700 mt-2">{c.declined_reason}</Text>
-          )}
-          {c.revoked_reason && (
-            <Text className="text-xs text-un1t-subtle mt-2">{c.revoked_reason}</Text>
-          )}
-        </View>
+      <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="px-4 pb-32">
+        {/* Status banner: where this contract is. */}
+        <Notice
+          tone={signed ? 'mint' : declined ? 'rose' : revoked ? 'neutral' : 'apricot'}
+          title={STATUS_LABEL[c.status] || c.status}
+          className="mb-4"
+        >
+          {statusDetail}
+        </Notice>
 
         {/* Body — frozen at issue time. Rendered as real markdown
-            (headings, lists, emphasis, rules) in a white "paper"
-            panel so it visually feels like a document on top of
-            the dark app, and so recipients don't sign something
-            showing literal `#`/`**`/`---`. */}
-        <View className="bg-white rounded-xl p-4 mb-4">
+            (headings, lists, emphasis, rules) in its own
+            panel so it reads as a document, and so recipients don't
+            sign something showing literal `#`/`**`/`---`. */}
+        <View className="mb-4 rounded-2xl border border-un1t-border bg-un1t-bg p-4">
           <Markdown style={markdownStyles}>{c.body_rendered || ''}</Markdown>
 
           {/* Dual-signature block */}
-          <View className="mt-8 pt-4 border-t border-gray-300">
+          <View className="mt-8 border-t border-un1t-border pt-4">
             {/* LEGALENT.1 — the contracting company comes from the API
                 (GET /api/contracts/[id] reads the contract's own FROZEN
                 variables_data.legal_entity_name, so this screen shows
@@ -209,31 +193,31 @@ export default function ContractDetail() {
                 the life of the document). An older API build omits the
                 field; render the block without a company claim rather
                 than a wrong one. */}
-            <Text className="text-[10px] uppercase tracking-wider text-gray-500">
+            <Text className="text-[13px] text-un1t-subtle">
               {c.contracting_entity ? `For ${c.contracting_entity}` : 'Countersigned'}
             </Text>
-            <Text className="mt-2 text-2xl italic text-gray-900" style={{ fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' }}>
+            <Text className="mt-2 text-2xl italic text-un1t-text" style={docFont}>
               {c.issuer_signature}
             </Text>
-            <Text className="text-[10px] text-gray-500 mt-1">
+            <Text className="mt-1 text-[13px] text-un1t-subtle">
               Signed {fmtDate(c.issued_at)}
             </Text>
           </View>
 
           <View className="mt-6">
-            <Text className="text-[10px] uppercase tracking-wider text-gray-500">Employee / Contractor</Text>
+            <Text className="text-[13px] text-un1t-subtle">Employee / Contractor</Text>
             {signed ? (
               <>
-                <Text className="mt-2 text-2xl italic text-gray-900" style={{ fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' }}>
+                <Text className="mt-2 text-2xl italic text-un1t-text" style={docFont}>
                   {c.signature_value}
                 </Text>
-                <Text className="text-[10px] text-gray-500 mt-1">
+                <Text className="mt-1 text-[13px] text-un1t-subtle">
                   Signed {fmtDate(c.signed_at)}
                   {c.signed_ip ? ` · ${c.signed_ip}` : ''}
                 </Text>
               </>
             ) : (
-              <Text className="mt-2 italic text-gray-400 text-sm">
+              <Text className="mt-2 text-[15px] text-un1t-subtle">
                 {pending ? 'Awaiting your signature below' : '—'}
               </Text>
             )}
@@ -242,79 +226,69 @@ export default function ContractDetail() {
 
         {/* Sign sheet — only when pending */}
         {pending && !showDecline && (
-          <View className="bg-un1t-surface border border-un1t-border rounded-xl p-4">
-            <Text className="text-sm font-semibold text-un1t-text">Your signature</Text>
-            <Text className="text-xs text-un1t-subtle mt-1 mb-3">
+          <View className="rounded-2xl border border-un1t-border p-4">
+            <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">Your signature</Text>
+            <Text className="mb-3 mt-1 text-[15px] text-un1t-subtle">
               Type your full name as it appears on the contract. By signing, you agree to the terms above.
             </Text>
             <TextInput
               value={signature}
               onChangeText={setSignature}
+              accessibilityLabel="Your full name"
               placeholder="Your full name"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.subtle}
               autoCapitalize="words"
-              className="bg-un1t-bg border border-un1t-border rounded-md px-3 py-3 text-un1t-text"
-              style={{ fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif', fontStyle: 'italic', fontSize: 18 }}
+              className="min-h-[52px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-un1t-text"
+              style={{ ...docFont, fontStyle: 'italic', fontSize: 18 }}
             />
-            <Text className="text-[10px] text-un1t-muted mt-2">
+            <Text className="mt-2 text-[13px] text-un1t-subtle">
               We record your IP, browser, and time of signing for legal verification (eIDAS Article 25).
             </Text>
-            <View className="flex-row items-center justify-end gap-2 mt-4">
-              <Pressable
-                onPress={() => setShowDecline(true)}
-                className="px-3 py-2 rounded-md border border-red-500/40 active:bg-red-500/10"
-              >
-                <Text className="text-xs text-red-700">Decline</Text>
-              </Pressable>
-              <Pressable
+            <View className="mt-4 flex-row flex-wrap gap-2">
+              <Button
+                label={busy ? 'Signing…' : 'Sign contract'}
+                icon={<Ionicons name="checkmark" size={18} color={signature.trim() ? colors.bg : colors.disabledText} />}
                 onPress={handleSign}
-                disabled={busy || !signature.trim()}
-                className={`px-4 py-2 rounded-md flex-row items-center gap-1.5 ${
-                  busy || !signature.trim() ? 'bg-un1t-border' : 'bg-un1t-text active:opacity-80'
-                }`}
-              >
-                <Ionicons name="checkmark" size={14} color="#111827" />
-                <Text className="text-xs font-semibold text-un1t-bg">
-                  {busy ? 'Signing…' : 'Sign contract'}
-                </Text>
-              </Pressable>
+                disabled={!signature.trim()}
+                loading={busy}
+                className="grow"
+              />
+              <Button variant="quietDanger" label="Decline" onPress={() => setShowDecline(true)} />
             </View>
           </View>
         )}
 
         {/* Decline sheet */}
         {showDecline && (
-          <View className="bg-red-500/5 border border-red-500/30 rounded-xl p-4">
-            <Text className="text-sm font-semibold text-red-700 mb-1">Decline this contract</Text>
-            <Text className="text-xs text-un1t-subtle mb-3">
+          <View className="rounded-2xl border border-un1t-border p-4">
+            <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">Decline this contract</Text>
+            <Text className="mb-3 mt-1 text-[15px] text-un1t-subtle">
               {companyName || 'Your studio'} will be notified by email.
             </Text>
             <TextInput
               value={declineReason}
               onChangeText={setDeclineReason}
+              accessibilityLabel="Reason (required)"
               placeholder="Reason (required)"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.subtle}
               multiline
               numberOfLines={3}
-              className="bg-un1t-bg border border-un1t-border rounded-md px-3 py-2 text-un1t-text text-sm"
+              className="rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-base text-un1t-text"
               style={{ minHeight: 80, textAlignVertical: 'top' }}
             />
-            <View className="flex-row items-center justify-end gap-2 mt-3">
-              <Pressable
-                onPress={() => { setShowDecline(false); setDeclineReason('') }}
-                className="px-3 py-2 rounded-md border border-un1t-border active:bg-un1t-border/30"
-              >
-                <Text className="text-xs text-un1t-subtle">Cancel</Text>
-              </Pressable>
-              <Pressable
+            <View className="mt-4 flex-row flex-wrap gap-2">
+              <Button
+                variant="danger"
+                label={busy ? 'Sending…' : 'Decline contract'}
                 onPress={handleDecline}
-                disabled={busy}
-                className={`px-3 py-2 rounded-md ${busy ? 'bg-red-500/40' : 'bg-red-600 active:opacity-80'}`}
-              >
-                <Text className="text-xs font-semibold text-white">
-                  {busy ? 'Sending…' : 'Decline contract'}
-                </Text>
-              </Pressable>
+                loading={busy}
+                className="grow"
+              />
+              <Button
+                variant="secondary"
+                label="Cancel"
+                onPress={() => { setShowDecline(false); setDeclineReason('') }}
+              />
             </View>
           </View>
         )}

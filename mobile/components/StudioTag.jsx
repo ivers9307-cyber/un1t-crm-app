@@ -7,8 +7,8 @@ import { Text } from './ui/Text'
 export default function StudioTag({ name }) {
   if (!name) return null
   return (
-    <View className="rounded-full px-1.5 py-0.5 bg-tone-neutral" accessibilityLabel={`Studio: ${name}`}>
-      <Text className="text-[13px] font-medium text-un1t-subtle">{name}</Text>
+    <View className="rounded-[7px] bg-tone-neutral px-2 py-0.5" accessibilityLabel={`Studio: ${name}`}>
+      <Text className="text-[13px] font-medium text-tone-neutral-ink">{name}</Text>
     </View>
   )
 }

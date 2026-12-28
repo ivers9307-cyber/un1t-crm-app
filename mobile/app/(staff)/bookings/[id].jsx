@@ -8,13 +8,16 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import {
-  View, ScrollView, Pressable, ActivityIndicator, Linking,
+  View, ScrollView, ActivityIndicator, Linking,
   RefreshControl,
 } from 'react-native'
 import { Text } from '../../../components/ui/Text'
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { getBooking, formatBookingTime } from '../../../lib/bookings-api'
+import { dateOnlyLabel } from '../../../lib/studio-zone'
+import { crmBookingStatusMeta } from '../../../lib/contact-command-centre'
+import { Button, ListRow, SectionTitle } from '../../../components/ui'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
 
@@ -57,7 +60,7 @@ export default function BookingDetail() {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
         <Stack.Screen options={{ ...headerOptions, title: 'Booking' }} />
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }
@@ -66,14 +69,9 @@ export default function BookingDetail() {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center px-6">
         <Stack.Screen options={{ ...headerOptions, title: 'Booking' }} />
-        <Ionicons name="alert-circle-outline" size={28} color={colors.danger} />
-        <Text className="text-base text-un1t-text mt-2">{error || 'Booking not found'}</Text>
-        <Pressable
-          onPress={() => router.back()}
-          className="mt-4 px-4 py-2 rounded-full bg-un1t-surface border border-un1t-border"
-        >
-          <Text className="text-sm text-un1t-text">Go back</Text>
-        </Pressable>
+        <Ionicons name="alert-circle-outline" size={32} color={colors.danger} />
+        <Text className="mt-2 text-center text-base text-un1t-text">{error || 'Booking not found'}</Text>
+        <Button variant="secondary" label="Go back" onPress={() => router.back()} className="mt-4" />
       </View>
     )
   }
@@ -86,72 +84,64 @@ export default function BookingDetail() {
   return (
     <ScrollView
       className="flex-1 bg-un1t-bg"
-      contentContainerClassName="px-4 pt-4 pb-10"
+      contentContainerClassName="px-4 pb-10"
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />
       }
     >
       <Stack.Screen options={{ ...headerOptions, title: evt?.name || 'Booking' }} />
-      <View className="flex-row items-center mb-2">
-        <View
-          className="w-2.5 h-2.5 rounded-full mr-2"
-          style={{ backgroundColor: evt?.color || colors.subtle }}
-        />
-        <Text className="text-sm font-medium text-un1t-subtle">
-          {evt?.name || 'Booking'}
-        </Text>
-      </View>
-      <Text className="text-2xl font-bold text-un1t-text">{customer}</Text>
+      <Text className="text-lg font-semibold text-un1t-text">{customer}</Text>
 
-      <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mt-4">
-        <View className="flex-row items-center mb-2">
-          <Ionicons name="calendar-outline" size={16} color={colors.subtle} />
-          <Text className="text-sm text-un1t-text ml-2">{booking.booking_date}</Text>
-        </View>
-        <View className="flex-row items-center mb-2">
-          <Ionicons name="time-outline" size={16} color={colors.subtle} />
-          <Text className="text-sm text-un1t-text ml-2">
-            {formatBookingTime(booking.start_time)} – {formatBookingTime(booking.end_time)}
-          </Text>
-        </View>
-        <View className="flex-row items-center">
-          <Ionicons name="information-circle-outline" size={16} color={colors.subtle} />
-          <Text className="text-sm text-un1t-text ml-2 capitalize">{booking.status}</Text>
-        </View>
+      <View className="mt-3 rounded-2xl bg-un1t-surface px-4">
+        <ListRow
+          first
+          left={<Ionicons name="calendar-outline" size={22} color={colors.accent} />}
+          title={dateOnlyLabel(booking.booking_date) || 'No date'}
+        />
+        <ListRow
+          left={<Ionicons name="time-outline" size={22} color={colors.accent} />}
+          title={`${formatBookingTime(booking.start_time)} – ${formatBookingTime(booking.end_time)}`}
+        />
+        <ListRow
+          left={<Ionicons name="information-circle-outline" size={22} color={colors.accent} />}
+          title={crmBookingStatusMeta(booking.status)?.label || 'No status'}
+        />
       </View>
 
       {(booking.customer_phone || booking.customer_email) && (
-        <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mt-3">
-          <Text className="text-[13px] text-un1t-subtle mb-2">Contact</Text>
+        <>
+          <SectionTitle>Contact</SectionTitle>
           {booking.customer_phone && (
-            <Pressable
+            <ListRow
+              first
+              left={<Ionicons name="call-outline" size={22} color={colors.accent} />}
+              title={booking.customer_phone}
+              right={null}
               onPress={() => Linking.openURL(`tel:${booking.customer_phone}`)}
-              className="flex-row items-center py-1.5"
-            >
-              <Ionicons name="call-outline" size={16} color={colors.accent} />
-              <Text className="text-base text-un1t-accent ml-2">{booking.customer_phone}</Text>
-            </Pressable>
+              accessibilityLabel={`Call ${booking.customer_phone}`}
+            />
           )}
           {booking.customer_email && (
-            <Pressable
+            <ListRow
+              first={!booking.customer_phone}
+              left={<Ionicons name="mail-outline" size={22} color={colors.accent} />}
+              title={booking.customer_email}
+              right={null}
               onPress={() => Linking.openURL(`mailto:${booking.customer_email}`)}
-              className="flex-row items-center py-1.5"
-            >
-              <Ionicons name="mail-outline" size={16} color={colors.accent} />
-              <Text className="text-base text-un1t-accent ml-2">{booking.customer_email}</Text>
-            </Pressable>
+              accessibilityLabel={`Email ${booking.customer_email}`}
+            />
           )}
-        </View>
+        </>
       )}
 
       {booking.notes && (
-        <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mt-3">
-          <Text className="text-[13px] text-un1t-subtle mb-1.5">Notes</Text>
-          <Text className="text-sm text-un1t-text leading-5">{booking.notes}</Text>
-        </View>
+        <>
+          <SectionTitle>Notes</SectionTitle>
+          <Text className="text-[15px] leading-[21px] text-un1t-text">{booking.notes}</Text>
+        </>
       )}
 
-      <Text className="text-[13px] text-un1t-muted text-center mt-6">
+      <Text className="mt-6 text-center text-[13px] text-un1t-subtle">
         To reschedule or cancel, open this booking on the web.
       </Text>
     </ScrollView>

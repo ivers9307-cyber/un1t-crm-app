@@ -58,6 +58,8 @@ import ContactComposeModal from '../../../components/ContactComposeModal'
 import ContactGlofoxCard from '../../../components/ContactGlofoxCard'
 import ContactTimelineSection from '../../../components/ContactTimelineSection'
 import SendKudosCard from '../../../components/SendKudosCard'
+import { Button, SectionTitle, Tag } from '../../../components/ui'
+import ContactChip from '../../../components/ContactChip'
 import StudioTag from '../../../components/StudioTag'
 import ContactStudioSwitcher from '../../../components/ContactStudioSwitcher'
 import { lensView, DEFAULT_STUDIO } from '../../../lib/contact-studio-lens'
@@ -68,9 +70,9 @@ function digits(s) { return (s || '').replace(/[^0-9+]/g, '') }
 
 function ActionButton({ icon, label, onPress }) {
   return (
-    <Pressable onPress={onPress} className="items-center px-3 py-2 rounded-xl bg-un1t-surface border border-un1t-border active:opacity-70" accessibilityRole="button" accessibilityLabel={label}>
-      <Ionicons name={icon} size={20} color={colors.accent} />
-      <Text className="text-[13px] text-un1t-subtle mt-1">{label}</Text>
+    <Pressable onPress={onPress} className="min-h-[64px] min-w-[60px] grow items-center justify-center gap-1 rounded-xl bg-un1t-control px-1.5 py-2 active:bg-un1t-control-hover" accessibilityRole="button" accessibilityLabel={label}>
+      <Ionicons name={icon} size={22} color={colors.accent} />
+      <Text className="text-center text-[13px] font-semibold text-un1t-text">{label}</Text>
     </Pressable>
   )
 }
@@ -78,9 +80,9 @@ function ActionButton({ icon, label, onPress }) {
 function Field({ label, value }) {
   if (!value) return null
   return (
-    <View className="flex-row justify-between px-4 py-3 border-b border-un1t-border">
-      <Text className="text-sm text-un1t-subtle">{label}</Text>
-      <Text className="text-sm text-un1t-text flex-1 text-right ml-3" numberOfLines={1}>{value}</Text>
+    <View className="flex-row justify-between gap-3 border-t border-un1t-border py-3">
+      <Text className="text-[15px] text-un1t-subtle">{label}</Text>
+      <Text className="flex-1 text-right text-[15px] font-medium text-un1t-text" numberOfLines={2}>{value}</Text>
     </View>
   )
 }
@@ -96,27 +98,23 @@ function fmtBookingDate(dateStr) {
   return new Date(`${dateStr}T00:00:00`).toLocaleDateString('en-IE', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
-function BookingRow({ b, isLast, studioName }) {
+function BookingRow({ b, studioName }) {
   const meta = crmBookingStatusMeta(b.status)
   return (
-    <View className={`flex-row items-center justify-between gap-2 px-4 py-3 ${isLast ? '' : 'border-b border-un1t-border'}`}>
-      <View className="flex-1 min-w-0">
-        <Text className="text-sm font-medium text-un1t-text" numberOfLines={1}>
+    <View className="flex-row items-center justify-between gap-3 border-t border-un1t-border py-3">
+      <View className="min-w-0 flex-1">
+        <Text className="text-base font-medium text-un1t-text" numberOfLines={2}>
           {b.event_type?.name || 'Event'}
         </Text>
-        <View className="flex-row items-center gap-1.5 mt-0.5">
-          <Text className="text-[13px] text-un1t-subtle">
+        <View className="mt-0.5 flex-row flex-wrap items-center gap-1.5">
+          <Text className="text-[15px] text-un1t-subtle">
             {fmtBookingDate(b.booking_date)}
             {b.start_time ? ` · ${formatBookingTime(b.start_time)}` : ''}
           </Text>
           <StudioTag name={studioName} />
         </View>
       </View>
-      {meta && (
-        <View className={`rounded-full px-2 py-0.5 ${meta.cls}`}>
-          <Text className={`text-[13px] font-medium ${meta.text}`}>{meta.label}</Text>
-        </View>
-      )}
+      <ContactChip meta={meta} />
     </View>
   )
 }
@@ -127,23 +125,21 @@ function BookingsSection({ bookings, studioNameFor }) {
   if (upcoming.length === 0 && past.length === 0) return null
   const pastShown = past.slice(0, PAST_BOOKINGS_SHOWN)
   return (
-    <View className="mt-5">
-      <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2" accessibilityRole="header">
-        Event bookings
-      </Text>
+    <View>
+      <SectionTitle>Event bookings</SectionTitle>
       {upcoming.length > 0 && (
-        <View className="bg-white border border-un1t-border rounded-2xl overflow-hidden">
-          <Text className="text-[13px] text-un1t-muted px-4 pt-3 pb-1">Upcoming</Text>
-          {upcoming.map((b, i) => (
-            <BookingRow key={b.id} b={b} isLast={i === upcoming.length - 1} studioName={studioNameFor(b.location_id)} />
+        <View>
+          <Text className="pb-1 text-[13px] font-medium text-un1t-subtle">Upcoming</Text>
+          {upcoming.map((b) => (
+            <BookingRow key={b.id} b={b} studioName={studioNameFor(b.location_id)} />
           ))}
         </View>
       )}
       {pastShown.length > 0 && (
-        <View className={`bg-white border border-un1t-border rounded-2xl overflow-hidden ${upcoming.length > 0 ? 'mt-2' : ''}`}>
-          <Text className="text-[13px] text-un1t-muted px-4 pt-3 pb-1">Past</Text>
-          {pastShown.map((b, i) => (
-            <BookingRow key={b.id} b={b} isLast={i === pastShown.length - 1} studioName={studioNameFor(b.location_id)} />
+        <View className={upcoming.length > 0 ? 'mt-3' : ''}>
+          <Text className="pb-1 text-[13px] font-medium text-un1t-subtle">Past</Text>
+          {pastShown.map((b) => (
+            <BookingRow key={b.id} b={b} studioName={studioNameFor(b.location_id)} />
           ))}
         </View>
       )}
@@ -157,27 +153,27 @@ function WhatsAppThreadRow({ conversation, studioName, onPress }) {
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={studioName ? `Open WhatsApp conversation at ${studioName}` : 'Open WhatsApp conversation'}
-      className="bg-white border border-un1t-border rounded-2xl px-4 py-3 flex-row items-center gap-3 active:opacity-70"
+      className="min-h-[56px] flex-row items-center gap-3 border-t border-un1t-border py-3 active:bg-un1t-surface"
     >
-      <Ionicons name="logo-whatsapp" size={20} color={colors.accent} />
-      <View className="flex-1 min-w-0">
-        <Text className="text-sm text-un1t-text" numberOfLines={1}>
+      <Ionicons name="logo-whatsapp" size={22} color={colors.accent} />
+      <View className="min-w-0 flex-1">
+        <Text className="text-base text-un1t-text" numberOfLines={1}>
           {conversation.last_message_direction === 'outbound' ? 'You: ' : ''}
           {conversation.last_message_preview || 'No messages yet'}
         </Text>
-        <View className="flex-row items-center gap-1.5 mt-0.5">
-          <Text className="text-[13px] text-un1t-muted">
+        <View className="mt-0.5 flex-row flex-wrap items-center gap-1.5">
+          <Text className="text-[13px] text-un1t-subtle">
             {conversation.last_message_at ? relativeTime(conversation.last_message_at) : ''}
           </Text>
           <StudioTag name={studioName} />
         </View>
       </View>
       {conversation.unread_count > 0 && (
-        <View className="bg-un1t-accent rounded-full min-w-[20px] min-h-[20px] px-1 items-center justify-center">
-          <Text className="text-[13px] font-bold text-white">{conversation.unread_count}</Text>
+        <View className="min-h-[22px] min-w-[22px] items-center justify-center rounded-full bg-un1t-accent px-1.5">
+          <Text className="text-[13px] font-semibold text-white" accessibilityLabel={`${conversation.unread_count} unread`}>{conversation.unread_count}</Text>
         </View>
       )}
-      <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+      <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
     </Pressable>
   )
 }
@@ -185,15 +181,11 @@ function WhatsAppThreadRow({ conversation, studioName, onPress }) {
 function WhatsAppThreadsSection({ threads, studioNameFor, onOpen }) {
   if (!threads.length) return null
   return (
-    <View className="mt-5">
-      <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2" accessibilityRole="header">
-        WhatsApp
-      </Text>
-      <View className="gap-2">
-        {threads.map((c) => (
-          <WhatsAppThreadRow key={c.id} conversation={c} studioName={studioNameFor(c.location_id)} onPress={() => onOpen(c.id)} />
-        ))}
-      </View>
+    <View>
+      <SectionTitle>WhatsApp</SectionTitle>
+      {threads.map((c) => (
+        <WhatsAppThreadRow key={c.id} conversation={c} studioName={studioNameFor(c.location_id)} onPress={() => onOpen(c.id)} />
+      ))}
     </View>
   )
 }
@@ -331,30 +323,20 @@ export default function ContactDetail() {
 
       {error ? (
         <View className="flex-1 items-center justify-center p-6">
-          <Ionicons name="alert-circle-outline" size={40} color={colors.danger} />
-          <Text className="text-sm text-un1t-subtle text-center mt-3 mb-4">{error}</Text>
-          <Pressable onPress={load} className="bg-un1t-surface border border-un1t-border px-5 py-2.5 rounded-xl active:opacity-80">
-            <Text className="text-un1t-text font-semibold">Try again</Text>
-          </Pressable>
+          <Ionicons name="alert-circle-outline" size={32} color={colors.danger} />
+          <Text className="mt-2 mb-4 text-center text-[15px] text-un1t-subtle">{error}</Text>
+          <Button variant="secondary" label="Try again" onPress={load} />
         </View>
       ) : !contact ? (
-        <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.subtle} /></View>
+        <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.accent} /></View>
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
-          <View className="flex-row items-center flex-wrap gap-2">
-            {contact.pipeline_stage_slug && (
-              <View className="rounded-full bg-un1t-surface border border-un1t-border px-3 py-1">
-                <Text className="text-[13px] font-medium text-un1t-subtle">{prettyStage(contact.pipeline_stage_slug)}</Text>
-              </View>
-            )}
+        <ScrollView contentContainerClassName="px-4 pb-12" keyboardShouldPersistTaps="handled">
+          <View className="flex-row flex-wrap items-center gap-1.5">
+            {contact.pipeline_stage_slug && <Tag>{prettyStage(contact.pipeline_stage_slug)}</Tag>}
             {/* Live Glofox state — 'locked' renders as Overdue, the same
                 arrears signal the web header + churn radar surface. */}
             {stateChip && (
-              <View className={`rounded-full px-3 py-1 ${stateChip.cls}`}>
-                <Text className={`text-[13px] font-medium ${stateChip.text}`}>
-                  {stateChip.label}{pauseResume ? ` · resumes ${pauseResume}` : ''}
-                </Text>
-              </View>
+              <ContactChip meta={{ ...stateChip, label: `${stateChip.label}${pauseResume ? ` · resumes ${pauseResume}` : ''}` }} />
             )}
           </View>
 
@@ -364,7 +346,7 @@ export default function ContactDetail() {
               send through the platform's linked services (company
               sender), gated per-channel by the server's per-contact flags
               (contactActionFlags, ROLEUI.1). */}
-          <View className="flex-row flex-wrap gap-2 mt-4">
+          <View className="mt-4 flex-row flex-wrap gap-1.5">
             {contact.phone && <ActionButton icon="call-outline" label="Call" onPress={() => openUrl(`tel:${digits(contact.phone)}`)} />}
             {actions.whatsapp && <ActionButton icon="logo-whatsapp" label="WhatsApp" onPress={() => setComposeChannel('whatsapp')} />}
             {actions.email && <ActionButton icon="mail-outline" label="Email" onPress={() => setComposeChannel('email')} />}
@@ -391,17 +373,18 @@ export default function ContactDetail() {
             )}
           </View>
 
+          {/* Glofox membership (plan, billing, engagement, classes) */}
+          <ContactGlofoxCard contact={contact} view={glofoxView} />
+
           {/* Fields */}
-          <View className="bg-white border border-un1t-border rounded-2xl overflow-hidden mt-5">
+          <SectionTitle>Details</SectionTitle>
+          <View>
             <Field label="Phone" value={contact.phone} />
             <Field label="WhatsApp" value={contact.wa_phone} />
             <Field label="Email" value={contact.email} />
             <Field label="Lead source" value={contact.lead_source} />
             <Field label="Added" value={fmtDate(contact.created_at)} />
           </View>
-
-          {/* Glofox membership (plan, billing, engagement, classes) */}
-          <ContactGlofoxCard contact={contact} view={glofoxView} />
 
           {/* CRM event bookings — whatever RLS returned; the section
               renders nothing when there are none. */}
@@ -431,7 +414,7 @@ export default function ContactDetail() {
           {/* Coach kudos (web consultations gate) */}
           {actions.kudos && <SendKudosCard contactId={id} />}
 
-          <Text className="text-[13px] text-un1t-muted text-center mt-6 px-4">Editing contacts stays on the web for now.</Text>
+          <Text className="mt-6 text-center text-[13px] text-un1t-subtle">Editing contacts stays on the web for now.</Text>
         </ScrollView>
       )}
 

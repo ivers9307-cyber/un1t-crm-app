@@ -7,44 +7,25 @@
 // (and revokes door access); an added studio is appended at role
 // defaults. The owner boundary holds in the builder AND the server.
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { View, ScrollView, ActivityIndicator, Pressable, Alert } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Alert } from 'react-native'
 import { Text } from '../../../../components/ui/Text'
+import { Ionicons } from '@expo/vector-icons'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useAuth } from '../../../../lib/auth-context'
 import { sdk } from '../../../../lib/sdk'
 import { buildStaffAssignmentsPatch } from '../../../../lib/staff-edit'
-import { Button } from '../../../../components/ui'
+import { Button, Notice, SectionTitle } from '../../../../components/ui'
+import ChoiceChips from '../../../../components/ChoiceChips'
 import BackHeaderLeft from '../../../../components/BackHeaderLeft'
+import { colors } from '../../../../lib/colors'
 
-const ROLES = ['owner', 'manager', 'head_coach', 'staff', 'reception']
-const ROLE_LABELS = {
-  owner: 'Owner',
-  manager: 'Manager',
-  head_coach: 'Head Coach',
-  staff: 'Staff',
-  reception: 'Reception',
-}
-
-function RolePills({ value, onChange }) {
-  return (
-    <View className="flex-row flex-wrap gap-2">
-      {ROLES.map(role => {
-        const active = value === role
-        return (
-          <Pressable
-            key={role}
-            onPress={() => onChange(role)}
-            className={`rounded-xl px-3 py-2 items-center ${active ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'}`}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-          >
-            <Text className={`text-sm font-medium ${active ? 'text-white' : 'text-un1t-subtle'}`}>{ROLE_LABELS[role]}</Text>
-          </Pressable>
-        )
-      })}
-    </View>
-  )
-}
+const ROLES = [
+  { key: 'owner', label: 'Owner' },
+  { key: 'manager', label: 'Manager' },
+  { key: 'head_coach', label: 'Head Coach' },
+  { key: 'staff', label: 'Staff' },
+  { key: 'reception', label: 'Reception' },
+]
 
 export default function StaffRoles() {
   const params = useLocalSearchParams()
@@ -128,7 +109,7 @@ export default function StaffRoles() {
     if (!res.success) {
       const msg = res.error || 'Save failed'
       setError(res.unifi_failed
-        ? `${msg} (Saved; door access sync failed — retry from the web admin.)`
+        ? `${msg} (Saved, but door access did not update. Retry from the web admin.)`
         : msg)
       return
     }
@@ -165,27 +146,25 @@ export default function StaffRoles() {
       />
 
       {!canEdit ? (
-        <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
+        <View className="items-center px-6 py-16">
+          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="mt-1 text-center text-[15px] text-un1t-subtle">
             Editing assignments requires owner or master access.
           </Text>
         </View>
       ) : loading ? (
         <View className="py-16 items-center">
-          <ActivityIndicator />
+          <ActivityIndicator color={colors.accent} />
         </View>
       ) : (
-        <ScrollView contentContainerClassName="px-4 pt-4 pb-10">
+        <ScrollView contentContainerClassName="px-4 pb-10">
           {error && (
-            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-              <Text className="text-un1t-danger text-sm">{error}</Text>
-            </View>
+            <Notice tone="rose" className="mb-3">{error}</Notice>
           )}
 
           {editable.length === 0 && added.length === 0 ? (
             <View className="py-8 items-center px-6">
-              <Text className="text-sm text-un1t-subtle text-center">
+              <Text className="text-center text-[15px] text-un1t-subtle">
                 No editable studio assignments yet.
               </Text>
             </View>
@@ -196,70 +175,80 @@ export default function StaffRoles() {
                 const isRemoved = !!removed[pl.location_id]
                 const currentRole = roleEdits[pl.location_id] || pl.role
                 return (
-                  <View key={pl.location_id} className="mb-5">
-                    <View className="flex-row items-center justify-between px-1 mb-2">
-                      <Text className="text-[13px] font-semibold text-un1t-subtle">
-                        {locationName}
-                      </Text>
-                      {isRemoved ? (
-                        <Pressable onPress={() => setRemoved(prev => ({ ...prev, [pl.location_id]: false }))} accessibilityRole="button">
-                          <Text className="text-[13px] font-semibold text-un1t-accent">Undo</Text>
-                        </Pressable>
+                  <View key={pl.location_id} className="mb-6">
+                    <SectionTitle
+                      className="mb-2"
+                      right={isRemoved ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          label="Undo"
+                          accessibilityLabel={`Keep at ${locationName}`}
+                          onPress={() => setRemoved(prev => ({ ...prev, [pl.location_id]: false }))}
+                        />
                       ) : (
-                        <Pressable onPress={() => setRemoved(prev => ({ ...prev, [pl.location_id]: true }))} accessibilityRole="button">
-                          <Text className="text-[13px] font-semibold text-un1t-danger">Remove</Text>
-                        </Pressable>
+                        <Button
+                          size="sm"
+                          variant="quietDanger"
+                          label="Remove"
+                          accessibilityLabel={`Remove from ${locationName}`}
+                          onPress={() => setRemoved(prev => ({ ...prev, [pl.location_id]: true }))}
+                        />
                       )}
-                    </View>
+                    >
+                      {locationName}
+                    </SectionTitle>
                     {isRemoved ? (
-                      <View className="rounded-xl border border-tone-rose bg-tone-rose px-3 py-2">
-                        <Text className="text-[13px] text-un1t-danger">Will be removed on save — door access revoked.</Text>
-                      </View>
+                      <Notice tone="rose">Will be removed when you save. Their door access there ends too.</Notice>
                     ) : (
-                      <RolePills value={currentRole} onChange={(role) => setRoleEdits(prev => ({ ...prev, [pl.location_id]: role }))} />
+                      <ChoiceChips options={ROLES} value={currentRole} onChange={(role) => setRoleEdits(prev => ({ ...prev, [pl.location_id]: role }))} />
                     )}
                   </View>
                 )
               })}
 
               {added.map((a) => (
-                <View key={`add-${a.location_id}`} className="mb-5">
-                  <View className="flex-row items-center justify-between px-1 mb-2">
-                    <Text className="text-[13px] font-semibold text-un1t-subtle">
-                      {a.name} <Text className="text-un1t-accent">· New</Text>
-                    </Text>
-                    <Pressable onPress={() => cancelAdd(a.location_id)} accessibilityRole="button">
-                      <Text className="text-[13px] font-semibold text-un1t-subtle">Cancel</Text>
-                    </Pressable>
-                  </View>
-                  <RolePills value={a.role} onChange={(role) => setAddedRole(a.location_id, role)} />
+                <View key={`add-${a.location_id}`} className="mb-6">
+                  <SectionTitle
+                    className="mb-2"
+                    right={(
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        label="Cancel"
+                        accessibilityLabel={`Cancel adding ${a.name}`}
+                        onPress={() => cancelAdd(a.location_id)}
+                      />
+                    )}
+                  >
+                    {a.name} <Text className="text-[15px] font-medium text-un1t-accent">New</Text>
+                  </SectionTitle>
+                  <ChoiceChips options={ROLES} value={a.role} onChange={(role) => setAddedRole(a.location_id, role)} />
                 </View>
               ))}
             </>
           )}
 
           {addableLocations.length > 0 && (
-            <View className="mb-5">
-              <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2">
-                Add to another studio
-              </Text>
+            <View className="mb-6">
+              <SectionTitle className="mb-2">Add to another studio</SectionTitle>
               <View className="flex-row flex-wrap gap-2">
                 {addableLocations.map(loc => (
-                  <Pressable
+                  <Button
                     key={loc.id}
+                    variant="secondary"
+                    label={loc.name}
+                    accessibilityLabel={`Add to ${loc.name}`}
+                    icon={<Ionicons name="add" size={18} color={colors.accent} />}
                     onPress={() => addStudio(loc)}
-                    className="rounded-xl px-3 py-2 bg-un1t-surface border border-un1t-border flex-row items-center"
-                    accessibilityRole="button"
-                  >
-                    <Text className="text-sm font-medium text-un1t-text">+ {loc.name}</Text>
-                  </Pressable>
+                  />
                 ))}
               </View>
             </View>
           )}
 
           {!isMaster && (
-            <Text className="text-[13px] text-un1t-subtle px-1 mt-1 mb-4">
+            <Text className="mb-4 text-[13px] text-un1t-subtle">
               Other studios are managed by their owners.
             </Text>
           )}
