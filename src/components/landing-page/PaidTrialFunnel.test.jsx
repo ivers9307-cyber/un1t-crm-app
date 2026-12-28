@@ -1424,3 +1424,16 @@ describe('TRIALSTEPS.1 — the steps are saved by the CRM', () => {
     ])
   })
 })
+
+describe('TRIALTOP.1 — an ad link that names the studio', () => {
+  it('opens on step 1 of 2 with the price before the classes; Change studio makes it 3 steps', async () => {
+    render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="stillorgan" />)
+    expect(screen.getByText('Step 1 of 2')).toBeTruthy()
+    const price = screen.getByText('€39')
+    const title = screen.getByRole('heading', { name: 'Pick your first class' })
+    expect(price.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Change studio' }))
+    fireEvent.click(screen.getByRole('button', { name: /Hatch Street/ }))
+    expect(screen.getByText('Step 2 of 3')).toBeTruthy()
+  })
+})

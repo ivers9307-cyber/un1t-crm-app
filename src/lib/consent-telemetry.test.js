@@ -13,6 +13,14 @@ describe('CONSENTRATE.1 — consent telemetry', () => {
     expect(consentPathFor('/welcome')).toBe('stillorgan')
     expect(consentPathFor('')).toBe('stillorgan')
   })
+  it('TRIALTOP.1: a choice on /trial is filed under the studio its link names, else the default', () => {
+    expect(consentPathFor('/trial', '?studio=stillorgan&utm_source=tiktok')).toBe('stillorgan')
+    expect(consentPathFor('/trial', '?utm_source=meta&studio=hatch')).toBe('hatch-street')
+    expect(consentPathFor('/trial', '')).toBe('stillorgan')
+    const fetchFn = vi.fn(() => Promise.resolve({ ok: true }))
+    reportConsent('consent_shown', {}, { fetchFn, pathname: '/trial', search: '?studio=hatch' })
+    expect(JSON.parse(fetchFn.mock.calls[0][1].body)).toMatchObject({ location_path: 'hatch-street', meta: { page: '/trial' } })
+  })
   it('posts one funnel-event row with the step, the toggles and no PII', () => {
     const fetchFn = vi.fn(() => Promise.resolve({ ok: true }))
     expect(reportConsent('consent_accept', { analytics: true, marketing: true }, { fetchFn, pathname: '/hatch-street' })).toBe(true)

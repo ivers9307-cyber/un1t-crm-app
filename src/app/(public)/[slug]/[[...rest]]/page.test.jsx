@@ -490,6 +490,24 @@ describe('the [slug] page route', () => {
     expectClientSafe(html)
   })
 
+  it('TRIALTOP.1: the trial hero carries the price and the button to the card; the 50+ hero neither', async () => {
+    h.user = { id: 'u1', isMaster: true, activeOrganization: { id: 'org-un1t' } }
+    h.loaded = { page: TRIAL, studios: TRIAL_STUDIOS_ROWS }
+    const { hero } = propsOf(await render({ slug: 'trial', sp: { edit: '1' } }), 'overlay').offerLayout
+    expect(hero.offerLine).toMatch(/^€\d+(\.\d\d)? for \d+ days$/)
+    expect(hero.cta).toEqual({ href: '#trial', label: 'Start my trial' })
+    h.loaded = { page: { ...FIFTY, publish_state: 'draft' }, studios: FIFTY_STUDIOS }
+    const fifty = propsOf(await render({ slug: '50plus', sp: { edit: '1' } }), 'overlay').offerLayout.hero
+    expect(fifty.offerLine ?? null).toBeNull()
+    expect(fifty.cta ?? null).toBeNull()
+  })
+
+  it('TRIALTOP.1: a buyer back from a checkout is not asked to start again', async () => {
+    h.loaded = { page: TRIAL, studios: TRIAL_STUDIOS_ROWS }
+    expect(await render({ slug: 'trial', sp: { studio: 'stillorgan' } })).toContain('data-hero-cta')
+    expect(await render({ slug: 'trial', sp: { studio: 'stillorgan', purchase: '11111111-1111-1111-1111-111111111111' } })).not.toContain('data-hero-cta')
+  })
+
   it('a signed-in user who may not view the page gets no overlay: a draft 404s, a live page is the public render with nothing secret', async () => {
     h.user = { id: 'u2', isMaster: false, role: 'staff', activeOrganization: { id: 'org-un1t' }, locationIds: ['loc-h'] }
     h.loaded = { page: { ...FIFTY, publish_state: 'draft' }, studios: FIFTY_STUDIOS }

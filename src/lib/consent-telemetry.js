@@ -14,20 +14,25 @@ export const CONSENT_STEPS = ['consent_shown', 'consent_accept', 'consent_reject
  * '/hatch-street', '/welcome/hatch-street', '/start/hatch-street' and their
  * sub-pages → 'hatch-street'; anything else → 'stillorgan' (the site default).
  */
-export function consentPathFor(pathname) {
+export function consentPathFor(pathname, search = '') {
   const p = String(pathname || '')
   const m = p.match(/^\/(?:welcome\/|start\/)?([a-z0-9-]+)(?:\/|$)/i)
   const seg = m ? m[1].toLowerCase() : ''
   if (!seg || seg === 'welcome' || seg === 'start') return 'stillorgan'
+  // TRIALTOP.1 — /trial is an offer page, not a studio: its own slug names no
+  // one studio, so the endpoint dropped every choice made there. The link's
+  // ?studio= says which (as the page reads it), else the site default.
+  if (seg === 'trial') return /[?&]studio=hatch(?:-street)?(?:&|$)/i.test(String(search || '')) ? 'hatch-street' : 'stillorgan'
   return seg
 }
 
 /** Fire-and-forget. `detail` is the toggle state for a custom save. */
-export function reportConsent(step, detail = {}, { fetchFn, pathname } = {}) {
+export function reportConsent(step, detail = {}, { fetchFn, pathname, search } = {}) {
   if (!CONSENT_STEPS.includes(step)) return false
   const f = fetchFn || (typeof fetch === 'function' ? fetch : null)
   if (!f) return false
   const path = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '')
+  const query = search ?? (typeof window !== 'undefined' ? window.location.search : '')
   let session_id = null
   try { session_id = crypto.randomUUID() } catch { session_id = `c-${Date.now()}` }
   try {
@@ -36,7 +41,7 @@ export function reportConsent(step, detail = {}, { fetchFn, pathname } = {}) {
       headers: { 'Content-Type': 'application/json' },
       keepalive: true,
       body: JSON.stringify({
-        location_path: consentPathFor(path),
+        location_path: consentPathFor(path, query),
         funnel: CONSENT_FUNNEL,
         step,
         session_id,
