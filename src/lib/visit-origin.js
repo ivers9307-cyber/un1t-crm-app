@@ -107,6 +107,9 @@ export function rememberFirstLink(now = Date.now()) {
     const link = {}
     for (const k of FIRST_LINK_KEYS) if (visit[k]) link[k] = visit[k]
     if (!Object.keys(link).length) return false
+    // RESUMESOURCE.1 — the studio's own follow-up link is not where anyone
+    // first came from.
+    if (link.utm_source === 'crm') return false
     const secure = window.location?.protocol === 'https:' ? ';Secure' : ''
     document.cookie = `${FIRST_LINK_COOKIE}=${encodeURIComponent(JSON.stringify({ ...link, ts: now }))};path=/;max-age=${FIRST_LINK_DAYS * 24 * 60 * 60};SameSite=Lax${secure}`
     return true

@@ -53,6 +53,7 @@ import { logWarn, logError } from '@/lib/log'
 import { resolveChosenClass, classColumnsFor, chosenClassRefusal } from '@/lib/class-first-choice'
 import { classFirstStepCopy } from '@/lib/class-first-funnel'
 import { clientDataForAttribution, inheritAttribution } from '@/lib/trial-purchase-conversion'
+import { isResumeLinkAttribution, withoutResumeCampaign, recoverAttribution } from '@/lib/trial-abandoned-purchase'
 import { fillMissingContactNames } from '@/lib/contact-name-fill'
 
 export const runtime = 'nodejs'
@@ -98,6 +99,8 @@ const Schema = z.object({
   // `?purchase=`). It is the only thing that lets an open checkout be handed
   // back: an email or phone alone never does.
   resume_purchase_id: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional(),
+  // RESUMESOURCE.1 — the checkout a follow-up link names once it cannot be reopened.
+  origin_purchase_id: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional(),
   // Hatch Street only: the un1t.online terms and waiver tick, required (true)
   // when the studio's un1t.online writes are on; judged below.
   terms_accepted: z.boolean().optional(),
@@ -115,7 +118,8 @@ export async function POST(request) {
   const validation = await validateBody(request, Schema)
   if (!validation.ok) return validation.response
   // TRIALLEAK.1 — an unfilled Meta macro (`{{adset.id}}`) in an ad value is no value.
-  const b = { ...validation.data, attribution: cleanAttribution(validation.data.attribution) }
+  // RESUMESOURCE.1 — nor is the campaign tag follow-up emails used to carry.
+  const b = { ...validation.data, attribution: withoutResumeCampaign(cleanAttribution(validation.data.attribution)) }
   // PAGES.1 — the return path is /trial or a live studio page of the HOST's
   // organisation, read once per request (only when the body names one; a
   // failed read is [], so only /trial validates). Never a free-form path.
@@ -407,15 +411,32 @@ export async function POST(request) {
   // its browser already holds AND that row is this contact's at this studio,
   // the new row takes the first-touch values it is missing from it (never the
   // browser details, which are this request's own). Best-effort.
+  let earlier = null
   if (b.resume_purchase_id) {
     const { data: prior, error: priorErr } = await db.from('trial_purchases').select('id, attribution')
       .eq('id', b.resume_purchase_id).eq('contact_id', contactId).eq('location_id', locationId).maybeSingle()
     if (priorErr) logWarn('trialbuy', 'earlier attempt unread; first touch not carried', { code: priorErr.code ?? null, contactId })
-    else if (prior) {
-      attribution = inheritAttribution(attribution, prior.attribution)
-      fbc = attribution.fbc || undefined
-      fbp = attribution.fbp || undefined
+    else if (prior) earlier = prior
+  }
+  // RESUMESOURCE.1 — a buyer back on the follow-up's link (source "crm"): the
+  // sale belongs to whatever first brought them, which the checkout being
+  // followed up holds. A link past its resume window names that checkout as
+  // `from` instead of `purchase`; it is read the same way (its id AND this
+  // contact AND this studio), so an email or phone alone still inherits
+  // nothing. Best-effort: unread, the link's own tags stay.
+  if (isResumeLinkAttribution(attribution)) {
+    if (!earlier && b.origin_purchase_id) {
+      const { data: origin, error: originErr } = await db.from('trial_purchases').select('id, attribution')
+        .eq('id', b.origin_purchase_id).eq('contact_id', contactId).eq('location_id', locationId).maybeSingle()
+      if (originErr) logWarn('trialbuy', 'followed-up checkout unread; the sale keeps the link tags', { code: originErr.code ?? null, contactId })
+      else if (origin) earlier = origin
     }
+    attribution = recoverAttribution(attribution, earlier?.attribution)
+  }
+  if (earlier) {
+    attribution = inheritAttribution(attribution, earlier.attribution)
+    fbc = attribution.fbc || undefined
+    fbp = attribution.fbp || undefined
   }
 
   const { data: row, error: insErr } = await db.from('trial_purchases').insert({

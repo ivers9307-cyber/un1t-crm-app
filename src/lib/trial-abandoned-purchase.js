@@ -14,8 +14,67 @@ const MODULE = 'trial-abandoned'
 export const ABANDONED_TRIGGER = 'paid_trial_checkout_abandoned'
 /** sequence_enrollments.exit_reason of an enrolment ended because they paid. */
 export const PURCHASED_EXIT_REASON = 'trial_purchased'
-/** utm_campaign on the resume link. */
+/**
+ * RESUMESOURCE.1 — the campaign tag the resume link USED to carry. Every
+ * public form reads a campaign tag as an ad signal, so a sale recovered by the
+ * follow-up was stored as source "crm", campaign "trial-abandoned" and stamped
+ * a Meta ad, and the ad that really brought the buyer was lost. The link no
+ * longer carries it; the name is kept to recognise links in emails already sent.
+ */
 export const RESUME_UTM_CAMPAIGN = 'trial-abandoned'
+/** utm_source on the resume link: the studio's own follow-up, not an ad. */
+export const RESUME_UTM_SOURCE = 'crm'
+const RESUME_MEDIUMS = new Set(['email', 'whatsapp'])
+/**
+ * The link's parameter naming the checkout it follows up once that checkout
+ * can no longer be reopened (`purchase` would only show "expired"). It opens
+ * nothing: it is the proof that lets the server carry that checkout's source
+ * onto the new purchase, the way `purchase` does for a retry.
+ */
+export const RESUME_ORIGIN_PARAM = 'from'
+// What a recovered sale takes back from the checkout it follows up.
+const ORIGIN_KEYS = Object.freeze(['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'ad_provider', 'ad_external_id'])
+
+const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
+
+/** Pure: did this visit arrive on the follow-up's resume link? */
+export function isResumeLinkAttribution(attribution) {
+  return isObject(attribution) && attribution.utm_source === RESUME_UTM_SOURCE && RESUME_MEDIUMS.has(attribution.utm_medium)
+}
+
+/**
+ * Pure: a resume-link visit without the link's old campaign tag, and without
+ * the "Meta ad" stamp that tag alone caused (kept when the visit carries an ad
+ * id or other ad tags of its own). Anything else comes back unchanged.
+ */
+export function withoutResumeCampaign(attribution) {
+  if (!isResumeLinkAttribution(attribution) || attribution.utm_campaign !== RESUME_UTM_CAMPAIGN) return attribution
+  const out = { ...attribution }
+  delete out.utm_campaign
+  if (!out.ad_external_id && !out.fbclid && !out.utm_content && !out.utm_term) delete out.ad_provider
+  return out
+}
+
+/**
+ * Pure: the attribution of a sale recovered by the follow-up. `recovered_via`
+ * records the follow-up (email or whatsapp). When the checkout it follows up
+ * (`prior`) says where the buyer first came from, those tags replace the
+ * link's own "crm" ones, so the sale is credited to the ad that brought them;
+ * when it says nothing, the link's source and medium stay. A visit that did
+ * not come from the resume link comes back unchanged.
+ */
+export function recoverAttribution(current, prior) {
+  if (!isResumeLinkAttribution(current)) return current
+  const out = { ...withoutResumeCampaign(current), recovered_via: current.utm_medium }
+  const p = isObject(prior) ? prior : {}
+  const origin = {}
+  for (const k of ORIGIN_KEYS) if (typeof p[k] === 'string' && p[k]) origin[k] = p[k]
+  // An earlier row that is itself only the follow-up link says nothing new.
+  if (origin.utm_source === RESUME_UTM_SOURCE && !origin.utm_campaign && !origin.ad_provider && !origin.ad_external_id) return out
+  if (Object.keys(origin).length === 0) return out
+  for (const k of ORIGIN_KEYS) delete out[k]
+  return { ...out, ...origin }
+}
 
 // A trial_purchases row someone paid for: the money is in (payment_status
 // 'paid', which a needs_review row keeps), or the row is on its way to, or
@@ -68,10 +127,13 @@ export function trialResumeLink({ baseUrl, checkout, medium, nowMs = Date.now() 
       : 0
   if (checkout.resumable === true && purchaseId && age !== null && age >= 0 && age < maxAge) {
     params.set('purchase', purchaseId)
+  } else if (purchaseId) {
+    // RESUMESOURCE.1 — too old to reopen, still the checkout this follows up.
+    params.set(RESUME_ORIGIN_PARAM, purchaseId)
   }
-  params.set('utm_source', 'crm')
+  // RESUMESOURCE.1 — source and medium only: a campaign tag is an ad signal.
+  params.set('utm_source', RESUME_UTM_SOURCE)
   params.set('utm_medium', medium === 'whatsapp' ? 'whatsapp' : 'email')
-  params.set('utm_campaign', RESUME_UTM_CAMPAIGN)
   const suffix = params.toString()
   return { url: `${String(baseUrl).replace(/\/+$/, '')}/trial?${suffix}`, suffix }
 }

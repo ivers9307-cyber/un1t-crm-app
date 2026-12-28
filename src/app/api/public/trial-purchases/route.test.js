@@ -902,6 +902,36 @@ describe('POST /api/public/trial-purchases — HATCHTRACK.1 tracking', () => {
     expect(mocks.inserted).toHaveBeenCalledTimes(2)
   })
 
+  // RESUMESOURCE.1 — a sale recovered by the follow-up keeps the ad that brought the buyer.
+  it("a buyer back on the follow-up link takes the followed-up checkout's source, named as origin_purchase_id", async () => {
+    const seen = []
+    mocks.read.mockImplementation(priorRead({ utm_source: 'tiktok', utm_medium: 'paid_social', utm_campaign: 'stillorgan-14-day-reset', utm_content: 'NoPlan', ad_provider: 'tiktok', client_ip: '9.9.9.9' }, seen))
+    const r = await POST(req({ ...BODY, attribution: { utm_source: 'crm', utm_medium: 'email', utm_campaign: 'trial-abandoned', ad_provider: 'meta' }, origin_purchase_id: PRIOR_ID }, { 'user-agent': UA }))
+    expect(r.status).toBe(200)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toEqual(expect.arrayContaining([['eq', 'id', PRIOR_ID], ['eq', 'contact_id', 'c1']]))
+    const a = mocks.inserted.mock.calls[0][0].attribution
+    expect(a).toMatchObject({ utm_source: 'tiktok', utm_medium: 'paid_social', utm_campaign: 'stillorgan-14-day-reset', utm_content: 'NoPlan', ad_provider: 'tiktok', recovered_via: 'email', client_ip: '1.2.3.4' })
+  })
+
+  it('on the follow-up link with nothing to take back, the sale is the follow-up\'s and no ad is invented', async () => {
+    mocks.read.mockImplementation(priorRead(undefined))
+    await POST(req({ ...BODY, attribution: { utm_source: 'crm', utm_medium: 'email', utm_campaign: 'trial-abandoned', ad_provider: 'meta' }, origin_purchase_id: PRIOR_ID }))
+    const a = mocks.inserted.mock.calls[0][0].attribution
+    expect(a).toMatchObject({ utm_source: 'crm', utm_medium: 'email', recovered_via: 'email' })
+    expect(a).not.toHaveProperty('utm_campaign')
+    expect(a).not.toHaveProperty('ad_provider')
+  })
+
+  it('origin_purchase_id is ignored off the follow-up link, and a malformed one is a 400', async () => {
+    const seen = []
+    mocks.read.mockImplementation(priorRead({ utm_source: 'tiktok', ad_provider: 'tiktok' }, seen))
+    await POST(req({ ...BODY, attribution: { utm_source: 'ig', utm_campaign: 'c1' }, origin_purchase_id: PRIOR_ID }))
+    expect(seen).toHaveLength(0)
+    expect(mocks.inserted.mock.calls[0][0].attribution).toMatchObject({ utm_source: 'ig', utm_campaign: 'c1' })
+    expect((await POST(req({ ...BODY, origin_purchase_id: "x' or 1=1" }))).status).toBe(400)
+  })
+
   it('without a resume_purchase_id no earlier row is ever read (an email or phone alone inherits nothing)', async () => {
     const seen = []
     mocks.read.mockImplementation(async (table, filters, mode) => {

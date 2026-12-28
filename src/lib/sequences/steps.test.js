@@ -1874,15 +1874,15 @@ describe('sendEmailStep — marketing consent + broadcast stream (COMMS-AUDIT)',
       pm.applyMergeTags.mockImplementation(realApplyMergeTags)
       await steps.sendEmailStep(abandonedDb(), { step: resumeStep, sequence, contact: { ...consentedContact, first_name: 'Ada' }, enrollment: abandonedEnrol() })
       const sent = pm.sendMarketingEmail.mock.calls[0][0]
-      expect(sent.htmlBody).toContain(`<a href="https://crm.test/trial?studio=stillorgan&amp;purchase=${PURCHASE}&amp;utm_source=crm&amp;utm_medium=email&amp;utm_campaign=trial-abandoned">finish your trial at Stillorgan</a>`)
+      expect(sent.htmlBody).toContain(`<a href="https://crm.test/trial?studio=stillorgan&amp;purchase=${PURCHASE}&amp;utm_source=crm&amp;utm_medium=email">finish your trial at Stillorgan</a>`)
       expect(sent.htmlBody).toContain('Hi Ada,')
     })
 
-    it('a closed or Hatch Street checkout links to the studio alone', async () => {
+    it('a closed or Hatch Street checkout links to the studio, naming the checkout only as `from`', async () => {
       const { applyMergeTags: realApplyMergeTags } = await vi.importActual('@/lib/postmark')
       pm.applyMergeTags.mockImplementation(realApplyMergeTags)
       await steps.sendEmailStep(abandonedDb(), { step: resumeStep, sequence, contact: consentedContact, enrollment: abandonedEnrol({ studio: 'hatch', provider: 'un1t_online', resumable: false }) })
-      expect(pm.sendMarketingEmail.mock.calls[0][0].htmlBody).toContain('href="https://crm.test/trial?studio=hatch&amp;utm_source=crm&amp;utm_medium=email&amp;utm_campaign=trial-abandoned"')
+      expect(pm.sendMarketingEmail.mock.calls[0][0].htmlBody).toContain(`href="https://crm.test/trial?studio=hatch&amp;from=${PURCHASE}&amp;utm_source=crm&amp;utm_medium=email"`)
     })
 
     it('the tag is empty on any other run', async () => {
