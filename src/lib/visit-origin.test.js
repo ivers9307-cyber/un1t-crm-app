@@ -34,6 +34,10 @@ describe('visitOriginLabel (VISIT-ORIGIN.1)', () => {
   it('an ad attribution wins and names the ad', () => {
     expect(visitOriginLabel({ ad_provider: 'meta', utm_content: 'why-un1t-city-centre', visit_referrer: 'https://l.facebook.com' })).toBe('Meta ad (why-un1t-city-centre)')
     expect(visitOriginLabel({ ad_provider: 'meta' })).toBe('Meta ad')
+    // ADPROVIDER.1 — the other networks a tagged link can name.
+    expect(visitOriginLabel({ ad_provider: 'tiktok', utm_content: 'NoPlan' })).toBe('TikTok ad (NoPlan)')
+    expect(visitOriginLabel({ ad_provider: 'google' })).toBe('Google ad')
+    expect(visitOriginLabel({ ad_provider: '__proto__' })).toBe(null)
   })
   it('names known referrers and keeps the landing page', () => {
     expect(visitOriginLabel({ visit_referrer: 'https://l.instagram.com', visit_landing_path: '/hatch-street' })).toBe('Instagram, landed on /hatch-street')

@@ -167,6 +167,9 @@ export function visitOriginLabel(contact) {
   if (contact.ad_provider === 'meta') {
     return contact.utm_content ? `Meta ad (${contact.utm_content})` : 'Meta ad'
   }
+  // ADPROVIDER.1 — the other ad networks a tagged link can name.
+  const otherAd = contact.ad_provider === 'tiktok' ? 'TikTok ad' : contact.ad_provider === 'google' ? 'Google ad' : null
+  if (otherAd) return contact.utm_content ? `${otherAd} (${contact.utm_content})` : otherAd
   const referrer = typeof contact.visit_referrer === 'string' ? contact.visit_referrer : ''
   const landing = typeof contact.visit_landing_path === 'string' ? contact.visit_landing_path : ''
   const landedOn = landing ? `landed on ${landing}` : ''

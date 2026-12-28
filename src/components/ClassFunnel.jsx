@@ -20,7 +20,7 @@ import ClassFunnelCheckout from '@/components/landing-page/ClassFunnelCheckout'
 import { classFunnelConsentDefault } from '@/lib/landing-page-blocks'
 import { termsLabelSegments, stripDashes } from '@/lib/un1t-online-funnel-copy'
 import { customerErrorText } from '@/lib/page-request-errors'
-import { cleanAdValue } from '@/lib/campaign-funnel-attribution'
+import { cleanAdValue, adProviderFor } from '@/lib/campaign-funnel-attribution'
 import EmailTypoHint from '@/components/EmailTypoHint'
 import { useTurnstile } from '@/components/useTurnstile'
 
@@ -139,7 +139,7 @@ export default function ClassFunnel(props) {
     return {
       ...(hasSignal ? {
         utm_campaign: p.utm_campaign, utm_content: p.utm_content, utm_term: p.utm_term,
-        ad_provider: 'meta', ad_external_id: p.meta_ad_id,
+        ad_provider: adProviderFor(p), ad_external_id: p.meta_ad_id,
         fbclid: p.fbclid,
       } : {}),
       // TRIALLEAK.1 — measurement only; never an ad signal on their own.
