@@ -1,4 +1,4 @@
-// SEQROUTEGATE.1 — who may build sequences (the /automations builder's rule),
+// SEQROUTEGATE.1 — who may build sequences (the /sequences builder's rule),
 // judged at a named location. Synthetic callers only.
 import { describe, it, expect } from 'vitest'
 import {

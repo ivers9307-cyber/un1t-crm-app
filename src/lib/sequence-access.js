@@ -1,8 +1,8 @@
 // SEQROUTEGATE.1 — who may build sequences, judged at a named location.
 //
-// The rule is the /automations builder page's own gate, copied exactly:
-// `email` OR `whatsapp` (src/app/(marketing)/automations/[id]/page.js and the
-// /automations flow list's `canFlows`). A sequence can be all WhatsApp steps,
+// The rule is the /sequences builder page's own gate, copied exactly:
+// `email` OR `whatsapp` (src/app/(marketing)/sequences/[id]/page.js and the
+// /sequences flow list's `canFlows`). A sequence can be all WhatsApp steps,
 // and reception holds `whatsapp` but not `email` by default, so an email-only
 // API rule would let the page open and then refuse every save.
 //

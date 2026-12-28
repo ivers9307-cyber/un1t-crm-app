@@ -42,7 +42,7 @@ const SequenceCreateSchema = z.object({
 })
 
 // SEQROUTEGATE.1 — named columns. Never webhook_token / webhook_secret: the
-// builder's settings panel gets those from the /automations/[id] page's own
+// builder's settings panel gets those from the /sequences/[id] page's own
 // read. The one list caller (SequencePicker) reads id, name, description,
 // status and trigger_type. SEQCOUNTERS.1 — no total_* (never maintained;
 // mig 663).

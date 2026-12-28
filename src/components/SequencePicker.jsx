@@ -225,7 +225,7 @@ export default function SequencePicker({ contactIds, locationId, variant = 'popo
           {sequences && sequences.length === 0 && (
             <p className="text-sm text-un1t-subtle">
               No active sequences at this location.{' '}
-              <Link href="/automations" className={TEXT_LINK}>Create one</Link>
+              <Link href="/sequences" className={TEXT_LINK}>Create one</Link>
             </p>
           )}
 

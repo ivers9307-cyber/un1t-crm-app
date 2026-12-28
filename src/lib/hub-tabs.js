@@ -74,11 +74,8 @@ export const MARKETING_SEND_TABS = Object.freeze([
 ])
 
 export const MARKETING_TABS = Object.freeze([
-  // device_control is in this union for the same reason it's in the
-  // sidebar entry's anyPermission (review fix, HUBS.2f) — the
-  // Automations page's Studio music (Sonos) section (canDevices) gates
-  // on it alone, so a device_control-only holder needs the tab to show too.
-  { id: 'automations', label: 'Automations',  href: '/automations', perms: ['automations', 'email', 'whatsapp', 'device_control'] },
+  // OPSAUTO.1 — the message flows; the studio's automations are in OPERATIONS_TABS.
+  { id: 'sequences',   label: 'Sequences',    href: '/sequences',   perms: ['email', 'whatsapp'] },
   // The PUBLIC marketing site, opened in a new tab. Not an in-app page, so
   // the palette skips it (the editor is the settings tree's Landing pages row).
   { id: 'landing',     label: 'Landing page', href: '/welcome',     perms: ['landing_page'], newTab: true },
@@ -96,6 +93,8 @@ export const TEAM_TABS = Object.freeze([
 export const OPERATIONS_TABS = Object.freeze([
   { id: 'maintenance',   label: 'Maintenance',   href: '/maintenance',       perms: ['equipment_admin', 'equipment_inspect'] },
   { id: 'studio',        label: 'Studio',        href: '/studio-management', perms: ['studio_management'] },
+  // OPSAUTO.1 — device_control alone opens the page's Studio devices section.
+  { id: 'automations',   label: 'Automations',   href: '/automations',       perms: ['automations', 'device_control'] },
   { id: 'tv',            label: 'TV displays',   href: '/tv-displays',       perms: ['tv_displays'] },
   { id: 'presentations', label: 'Presentations', href: '/presentations',     perms: ['presentations'] },
   // No key of its own: (operations)/checklists/page.js gates on studio_management.

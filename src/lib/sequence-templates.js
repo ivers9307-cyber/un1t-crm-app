@@ -662,7 +662,7 @@ export const SEQUENCE_TEMPLATES = [
   // the approved Meta template's (outstanding_payment_link_ — a Pay now
   // URL button whose suffix is the run's invoice id, {{2}} the amount) and
   // can't change without re-approval; the emails carry the same link via
-  // {{payment_cta}} and are editable in /automations. The install route
+  // {{payment_cta}} and are editable in /sequences. The install route
   // refuses to install this template until outstanding_payment_link_ is
   // APPROVED at the target location (template-install.js). The first wait
   // gives Glofox's own quick retry an hour to succeed first.

@@ -327,23 +327,23 @@ describe('the list', () => {
   it('a new one is a blank draft, opened once made', async () => {
     answers.POST = json(200, { success: true, sequence: { id: 'seq-9' } })
     await show(<NewSequenceButton />)
-    await press('New automation')
+    await press('New sequence')
     expect(calls).toEqual([{ method: 'POST', url: '/api/sequences', body: { name: 'Untitled Sequence' } }])
-    expect(nav.push).toHaveBeenCalledWith('/automations/seq-9')
+    expect(nav.push).toHaveBeenCalledWith('/sequences/seq-9')
   })
   it('cloning posts once and opens the copy', async () => {
     answers.POST = json(200, { success: true, data: { sequence_id: 'seq-8' } })
     await show(<CloneSequenceButton sequenceId="seq-1" sequenceName="Welcome" />)
     await press('Clone Welcome')
     expect(calls).toEqual([{ method: 'POST', url: '/api/sequences/seq-1/clone', body: undefined }])
-    expect(nav.push).toHaveBeenCalledWith('/automations/seq-8')
+    expect(nav.push).toHaveBeenCalledWith('/sequences/seq-8')
   })
   it('installing a recipe sends its id and opens the draft', async () => {
     answers.POST = json(200, { success: true, data: { sequence_id: 'seq-7' } })
     await show(<InstallTemplateButton templateId="welcome" templateName="Welcome" />)
     await press('Install Welcome')
     expect(calls).toEqual([{ method: 'POST', url: '/api/sequences/from-template', body: { template_id: 'welcome' } }])
-    expect(nav.push).toHaveBeenCalledWith('/automations/seq-7')
+    expect(nav.push).toHaveBeenCalledWith('/sequences/seq-7')
   })
   it('the recipe window reads the list when first opened, and sends the one picked', async () => {
     answers.GET = json(200, { success: true, data: [{ id: 'r1', name: 'Win back', description: 'x', category: 'Leads', trigger_type: 'tag_added', step_count: 2 }] })
@@ -356,7 +356,7 @@ describe('the list', () => {
       { method: 'GET', url: '/api/sequences/from-template', body: undefined },
       { method: 'POST', url: '/api/sequences/from-template', body: { template_id: 'r1' } },
     ])
-    expect(nav.push).toHaveBeenCalledWith('/automations/seq-6')
+    expect(nav.push).toHaveBeenCalledWith('/sequences/seq-6')
   })
 })
 

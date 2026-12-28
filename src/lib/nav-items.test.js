@@ -178,10 +178,10 @@ describe('Marketing hub', () => {
     expect(hrefsIn('marketing')).toEqual(['/marketing'])
   })
 
-  it('the Marketing hub entry ORs its member permissions and lights on the automations path', () => {
+  it('the Marketing hub entry ORs its member permissions and lights on the sequences path', () => {
     const marketing = ALL_NAV.find(i => i.href === '/marketing')
-    expect(marketing.anyPermission).toEqual(['automations', 'email', 'whatsapp', 'device_control', 'landing_page'])
-    expect(marketing.extraActivePaths).toEqual(['/automations', '/communications/send', '/communications/sent', '/communications/templates', '/communications/segments', '/communications/list-health'])
+    expect(marketing.anyPermission).toEqual(['email', 'whatsapp', 'landing_page'])
+    expect(marketing.extraActivePaths).toEqual(['/sequences', '/communications/send', '/communications/sent', '/communications/templates', '/communications/segments', '/communications/list-health'])
   })
 
   // DEEP.4 Task 2 (4B) — the campaign-lifecycle pages moved OWNERSHIP to
@@ -239,6 +239,14 @@ describe('Team hub', () => {
 })
 
 describe('Operations hub', () => {
+  // OPSAUTO.1 — the studio's automations are Operations; message flows are Marketing.
+  it.each([
+    ['/automations', '/operations'], ['/automations/sonos', '/operations'], ['/automations/shelly', '/operations'],
+    ['/sequences', '/marketing'], ['/sequences/templates', '/marketing'],
+  ])('%s lights %s', (path, hub) => {
+    expect(activeHrefFor(path, ALL_NAV).itemHref).toBe(hub)
+  })
+
   it('is a single collapsed hub entry', () => {
     expect(hrefsIn('operations')).toEqual(['/operations'])
   })
@@ -249,12 +257,12 @@ describe('Operations hub', () => {
     // union so a fleet-only edge persona (every other Operations
     // permission revoked) still sees the Operations sidebar entry and
     // can discover the fleet tab from it.
-    expect(ops.anyPermission).toEqual(['equipment_admin', 'equipment_inspect', 'studio_management', 'tv_displays', 'presentations', 'fleet_restart', 'fleet_admin'])
+    expect(ops.anyPermission).toEqual(['equipment_admin', 'equipment_inspect', 'studio_management', 'automations', 'device_control', 'tv_displays', 'presentations', 'fleet_restart', 'fleet_admin'])
     // HUBDOOR.1 — '/admin/fleet' joins the list: the Operations index now
     // redirects a fleet-only holder there, and nothing else in ALL_NAV
     // claims any /admin path, so without this the sidebar would go dark on
     // a page this hub deliberately sends people to.
-    expect(ops.extraActivePaths).toEqual(['/maintenance', '/studio-management', '/tv-displays', '/presentations', '/checklists', '/admin/fleet'])
+    expect(ops.extraActivePaths).toEqual(['/maintenance', '/studio-management', '/automations', '/tv-displays', '/presentations', '/checklists', '/admin/fleet'])
   })
 
   it('HUBDOOR.1: /admin/fleet lights Operations (uncontested — no other entry owns an /admin path)', () => {
