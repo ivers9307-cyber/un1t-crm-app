@@ -9,31 +9,14 @@ import { useState } from 'react'
 import { View, ScrollView } from 'react-native'
 import { Text } from '../../../components/ui/Text'
 import { Stack, useRouter } from 'expo-router'
-import { z } from 'zod'
 import { useAuth } from '../../../lib/auth-context'
 import { sdk } from '../../../lib/sdk'
+import { NEW_STAFF_ROLES, NewStaffSchema } from '../../../lib/staff-create'
 import { Form, FormField, Button, Notice } from '../../../components/ui'
 import ChoiceChips from '../../../components/ChoiceChips'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 
 const EMPLOYMENT = [{ key: 'fte', label: 'Full-time' }, { key: 'contractor', label: 'Contractor' }]
-// Per-location roles the create route accepts (no 'master' — that's the
-// is_master platform flag, granted on web only). The server re-validates
-// against the caller's allowed roles + owned locations.
-const ROLES = [
-  { key: 'staff', label: 'Staff' },
-  { key: 'reception', label: 'Reception' },
-  { key: 'head_coach', label: 'Head Coach' },
-  { key: 'manager', label: 'Manager' },
-  { key: 'owner', label: 'Owner' },
-]
-
-const CreateSchema = z.object({
-  full_name: z.string().min(1, 'Name is required').max(200),
-  email: z.string().min(1, 'Email is required').email('Enter a valid email'),
-  employment_type: z.enum(['fte', 'contractor']),
-  role: z.enum(['owner', 'manager', 'head_coach', 'staff']),
-})
 
 export default function StaffNew() {
   const { profile, activeLocation } = useAuth()
@@ -93,7 +76,7 @@ export default function StaffNew() {
 
           <Form
             initialValues={{ full_name: '', email: '', employment_type: 'fte', role: 'staff' }}
-            schema={CreateSchema}
+            schema={NewStaffSchema}
             onSubmit={save}
           >
             {({ submit }) => (
@@ -115,7 +98,7 @@ export default function StaffNew() {
 
                 <FormField name="role" label={`Role at ${activeLocation?.name || 'this studio'}`}>
                   {({ value, onChange }) => (
-                    <ChoiceChips options={ROLES} value={value} onChange={onChange} />
+                    <ChoiceChips options={NEW_STAFF_ROLES} value={value} onChange={onChange} />
                   )}
                 </FormField>
 
