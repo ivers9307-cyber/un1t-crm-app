@@ -29,7 +29,7 @@ const LOOKBACK_MS = 45 * 24 * 3_600_000
 // Runs in a row with no clear answer before managers are told.
 const UNCLEAR_BEFORE_ALERT = 2
 const JOINERS_MAX = 500
-const ROW_COLUMNS = 'un1t_subscription_id, un1t_user_id, product_id, from_cents, to_cents, status, last_code, attempts, renews_at'
+const ROW_COLUMNS = 'un1t_subscription_id, un1t_user_id, product_id, joined_at, from_cents, to_cents, status, last_code, attempts, renews_at'
 
 /**
  * @param {object} db service-role client
@@ -59,12 +59,32 @@ export async function sweepRenewalPrices(db, locationId, deps = {}) {
   return result
 
   async function changePrices() {
-    const { data: due, error } = await db.from('un1t_renewal_prices').select(ROW_COLUMNS)
+    const { data: open, error } = await db.from('un1t_renewal_prices').select(ROW_COLUMNS)
       .eq('location_id', locationId).eq('status', 'pending')
-      .in('product_id', rules.map((r) => r.product_id))
       .order('checked_at', { ascending: true, nullsFirst: true }).order('un1t_subscription_id').limit(200)
     if (error) return failed('read_failed')
-    // Every open member is asked about again at each run, longest unseen first.
+    const save = async (row, patch) => {
+      const { data, error: saveError } = await db.from('un1t_renewal_prices')
+        .update({ checked_at: now().toISOString(), ...patch })
+        .eq('location_id', locationId).eq('un1t_subscription_id', row.un1t_subscription_id).eq('status', 'pending')
+        .select('un1t_subscription_id')
+      if (saveError || !data?.length) logError(LOG_MODULE, 'row not saved', { locationId, code: saveError?.code ?? 'no_row' })
+      return !saveError && data.length > 0
+    }
+
+    // Every open member is asked about again at each run, longest unseen first,
+    // but only while the settings still give them this price: one whose price was
+    // removed, or restarted by switching off and on, is closed and never sent.
+    const due = []
+    for (const row of open) {
+      const rule = rules.find((r) => r.product_id === row.product_id)
+      if (rule && priceForJoiner(rule, row.joined_at) === row.to_cents) {
+        due.push(row)
+        continue
+      }
+      out.skipped++
+      await save(row, { status: 'skipped', last_code: 'withdrawn', needs_alert: false, finished_at: now().toISOString() })
+    }
     if (due.length === 0) return out
 
     const writer = await writerFactory(db, locationId)
@@ -75,15 +95,6 @@ export async function sweepRenewalPrices(db, locationId, deps = {}) {
     } catch (err) {
       if (!(err instanceof Un1tWriteRefused)) throw err
       return stopFor(err.code, err.result?.retryable)
-    }
-
-    const save = async (row, patch) => {
-      const { data, error: saveError } = await db.from('un1t_renewal_prices')
-        .update({ checked_at: now().toISOString(), ...patch })
-        .eq('location_id', locationId).eq('un1t_subscription_id', row.un1t_subscription_id).eq('status', 'pending')
-        .select('un1t_subscription_id')
-      if (saveError || !data?.length) logError(LOG_MODULE, 'row not saved', { locationId, code: saveError?.code ?? 'no_row' })
-      return !saveError && data.length > 0
     }
 
     const unclear = (row, code) => ({

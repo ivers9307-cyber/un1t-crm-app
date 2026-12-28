@@ -103,6 +103,7 @@ export function decideRenewalPrice({ live, row }) {
 const REASONS = Object.freeze({
   ended: 'the membership ended',
   changed_by_hand: 'the price was already changed by someone',
+  withdrawn: 'the price was removed or the automation was switched off first',
   renewed_first: 'it renewed at the old price first',
   ending: 'the membership is set to end',
   not_paid_yet: 'the first payment has not gone through',

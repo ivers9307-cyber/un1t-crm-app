@@ -101,6 +101,31 @@ describe('sweepRenewalPrices', () => {
     expect(t.alert).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    ['switched off and on since', [{ product_id: 'p1', prices: [{ price_cents: 21900, since: '2027-01-03T00:00:00.000Z' }] }]],
+    ['removed and added again at another price', [{ product_id: 'p1', prices: [{ price_cents: 25000, since: '2027-01-03T00:00:00.000Z' }] }]],
+    ['removed', [{ product_id: 'p2', prices: [{ price_cents: 21900, since: SINCE }] }]],
+  ])('a waiting change is closed and never sent once its price was %s', async (_n, rules) => {
+    const t = setup()
+    setRenewalPrice.mockResolvedValue({ verdict: 'refused', code: 'SUBSCRIPTION_NOT_ACTIVE' })
+    await t.run()
+    t.db.tables.location_automations[0].config.rules = rules
+    readRenewal.mockClear()
+    expect(await t.run('2027-01-04T12:00:00.000Z')).toMatchObject({ ok: true, skipped: 1 })
+    expect(t.rows()[0]).toMatchObject({ status: 'skipped', last_code: 'withdrawn' })
+    expect([setRenewalPrice.mock.calls.length, readRenewal.mock.calls.length]).toEqual([1, 0])
+  })
+
+  it('an edited price leaves a waiting member on the price they joined at', async () => {
+    const t = setup()
+    setRenewalPrice.mockResolvedValueOnce({ verdict: 'refused', code: 'SUBSCRIPTION_NOT_ACTIVE' })
+    await t.run()
+    t.db.tables.location_automations[0].config.rules[0].prices.push({ price_cents: 22900, since: '2027-01-03T00:00:00.000Z' })
+    await t.run('2027-01-04T12:00:00.000Z')
+    expect(setRenewalPrice).toHaveBeenLastCalledWith(t.db, expect.objectContaining({ priceCents: 21900 }), expect.anything())
+    expect(t.rows()[0]).toMatchObject({ status: 'done' })
+  })
+
   it('an unclear answer is settled by the next read; two in a row are told', async () => {
     const t = setup()
     setRenewalPrice.mockResolvedValue({ verdict: 'unknown' })
