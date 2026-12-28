@@ -29,6 +29,7 @@ import { metaPixelIdsForPath } from '@/lib/meta-pixel-paths'
 import { loadRevolutSdk, revolutMode, revolutPublicKey } from '@/lib/revolut-embed'
 import { termsLabelSegments } from '@/lib/un1t-online-funnel-copy'
 import EmailTypoHint from '@/components/EmailTypoHint'
+import { REVOLUT_FIT_CLS } from '@/lib/revolut-fit'
 
 function readFbpCookie() {
   try {
@@ -300,7 +301,7 @@ export default function OfferCheckout({ studio, slug, priceLabel, provider = 're
         {error && <p className="text-sm mb-3" role="alert" style={{ color: '#ef4444' }}>{error}</p>}
         {/* Styling rationale on .ofr-widget-panel in offers.css. */}
         <div className="ofr-widget-panel">
-          <div ref={targetRef} style={{ minHeight: 320 }} />
+          <div ref={targetRef} className={REVOLUT_FIT_CLS} style={{ minHeight: 320 }} />
         </div>
         <button type="button" onClick={() => setStep('form')} className="mt-4 w-full text-sm" style={{ color: '#8a8a8a' }}>
           ← Back

@@ -35,6 +35,7 @@ import { useRouter } from 'next/navigation'
 import { loadStripe } from '@stripe/stripe-js'
 import { Loader2, AlertCircle, CheckCircle2, Lock } from 'lucide-react'
 import { loadRevolutSdk, revolutMode, revolutPublicKey } from '@/lib/revolut-embed'
+import { REVOLUT_FIT_CLS } from '@/lib/revolut-fit'
 import { GAP_PAYMENT_KIND } from '@/lib/registration-entry'
 
 // Sentences shown above the widget. The provider's own message is never shown:
@@ -485,7 +486,7 @@ export default function RaceCheckoutPage({ paymentId }) {
                 dark mode, so on the old bg-white/[0.03] its text was unreadable — the same defect
                 fixed on /offers in OFFERS.8d (PR #1293). */}
             <div className="rounded-xl bg-white p-3">
-              <div ref={targetRef} className="min-h-[280px]" />
+              <div ref={targetRef} className={`min-h-[280px] ${REVOLUT_FIT_CLS}`} />
             </div>
 
             <div className="text-white/45 text-[11px] mt-4 flex items-center justify-center gap-1.5 w-full">
