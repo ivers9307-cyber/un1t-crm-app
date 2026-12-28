@@ -26,6 +26,10 @@ vi.mock('@/components/automations/ClassClimateCard', () => ({ default: (p) => <d
 vi.mock('@/components/automations/BathroomClimateCard', () => ({ default: (p) => <div>{`bathroom:${p.glofoxConnected}:${p.glofoxUnknown ? 'unknown' : 'known'}`}</div> }))
 // SHELLYEVENTS.3 — the studio's event hold card (its own tests: EventHoldCard.test.jsx).
 vi.mock('@/components/automations/EventHoldCard', () => ({ default: (p) => { seen.eventHold = p; return <div>{`event-hold:${p.locationId}`}</div> } }))
+// RENEWPRICE.1 — the card and its reads have their own tests; here, when the page shows it.
+vi.mock('@/lib/renewal-price-card', () => ({ loadRenewalPriceCard: vi.fn(async () => null) }))
+vi.mock('@/components/LoadProblem', () => ({ default: (p) => <p>{p.title}</p> }))
+vi.mock('@/components/automations/RenewalPriceCard', () => ({ default: (p) => <div>{`renewal:${p.locationId}:enabled=${p.initialEnabled}:edit=${p.canEdit}`}</div> }))
 vi.mock('@/components/automations/ScreenModeCard', () => ({
   default: (p) => <div data-testid="screens-card">{`screens:${p.screens.map((s) => s.device_name).join(',')}:timetable=${p.hasTimetable}:enabled=${Boolean(p.initialEnabled)}:loc=${p.locationId}:pkg=${p.initialConfig?.class_app_package ?? ''}`}</div>,
 }))
@@ -39,6 +43,7 @@ const ALL_UNKNOWN = { glofox_lead_provisioning: { available: false, trialConfigu
 
 import AutomationsPage from './page.js'
 import { getCurrentUser } from '@/lib/auth'
+import { loadRenewalPriceCard } from '@/lib/renewal-price-card'
 import { createServerClient } from '@/lib/supabase'
 import { readGlofoxAutomationStatus } from '@/lib/automations/glofox-status'
 import { hasPermission } from '@/lib/permissions'
@@ -149,6 +154,33 @@ describe('/automations — membership source gate (W1.M3a)', () => {
     expect(html).toContain('href="/automations/sonos"')
     expect(html).toContain('href="/automations/shelly"')
     expect(seen.flows).not.toBeNull()
+  })
+})
+
+// RENEWPRICE.1 — un1t.online declares no schedule, so this card is outside the gate too.
+describe('/automations — renewal price card (RENEWPRICE.1)', () => {
+  const CARD = { writesOn: true, buyersTold: false, rules: [], memberships: [], recent: [], recentUnread: false }
+  const as = (role) => getCurrentUser.mockResolvedValue({ id: 'u1', role, rolesByLocation: { [LOC]: role }, activeLocation: { id: LOC, name: 'Studio' }, locations: [{ id: LOC, name: 'Studio' }] })
+  beforeEach(() => {
+    hasPermission.mockImplementation((_u, k) => k === 'automations')
+    readGlofoxAutomationStatus.mockResolvedValue({ known: true, connected: false, membership: { source: 'un1t_online', state: 'configured', label: 'un1t.online', capabilities: { ...CAPS, schedule: false } }, statuses: ALL_KNOWN })
+  })
+
+  it('shows it switched off, editable by a manager and not by a head coach', async () => {
+    loadRenewalPriceCard.mockResolvedValue(CARD)
+    for (const [role, edit] of [['manager', true], ['head_coach', false]]) {
+      as(role)
+      expect(renderToStaticMarkup(await AutomationsPage())).toContain(`renewal:${LOC}:enabled=false:edit=${edit}`)
+    }
+    // Names only for a viewer with Contacts.
+    expect(loadRenewalPriceCard).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ locationId: LOC, canSeeNames: false }))
+  })
+  it('says so when it could not be read, and shows nothing at other studios', async () => {
+    as('manager')
+    loadRenewalPriceCard.mockResolvedValueOnce({ unread: true })
+    expect(renderToStaticMarkup(await AutomationsPage())).toContain('Change price after first payment couldn')
+    loadRenewalPriceCard.mockResolvedValueOnce(null)
+    expect(renderToStaticMarkup(await AutomationsPage())).not.toMatch(/renewal:|Change price/)
   })
 })
 

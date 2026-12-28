@@ -4,12 +4,13 @@ import { NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser, assertLocationAccess, hasRoleAtLocation, hasRoleAtAnyLocation } from '@/lib/auth'
 import { validateBody } from '@/lib/validate'
-import { uuidLike, MANAGER_ROLES } from '@/lib/schemas'
+import { uuidLike, MANAGER_ROLES, ADMIN_ROLES } from '@/lib/schemas'
 import { getAutomation } from '@/lib/automations/registry'
 import { SCREEN_MODE_KEY, resolveScreenConfig, PACKAGE_NAME_RE, PACKAGE_NAME_MAX } from '@/lib/screen-mode'
 import { ringScreens } from '@/lib/screen-doorbell'
 import { logWarn } from '@/lib/log'
 import { EVENT_HOLD_KEY, MIN_EVENT_HOLD_MINUTES, MAX_EVENT_HOLD_MINUTES } from '@/lib/event-hold'
+import { RENEWAL_PRICE_KEY, buildRenewalConfig } from '@/lib/renewal-price-rules'
 
 export const runtime = 'nodejs'
 
@@ -50,6 +51,9 @@ export async function PUT(request, { params }) {
   if (!hasRoleAtLocation(user, body.location_id, MANAGER_ROLES)) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 403 })
   }
+
+  // RENEWPRICE.1 — it changes what members are charged: managers and owners only.
+  if (key === RENEWAL_PRICE_KEY && !hasRoleAtLocation(user, body.location_id, ADMIN_ROLES)) return bad('Unauthorized', 403)
 
   // The stored config. Only screen_mode rewrites it (see below).
   let config = body.config || {}
@@ -98,6 +102,12 @@ export async function PUT(request, { params }) {
 
   const db = createServerClient()
 
+  if (key === RENEWAL_PRICE_KEY) {
+    const built = await renewalConfigFor(db, body)
+    if (built.error) return bad(built.error, built.status)
+    config = built.config
+  }
+
   if (screenNames?.length) {
     const { data: owned, error: fleetErr } = await db
       .from('fleet_devices')
@@ -115,7 +125,7 @@ export async function PUT(request, { params }) {
   }
 
   // device_ids belong to the climate keys; screens never send them.
-  const wanted = key === SCREEN_MODE_KEY || key === EVENT_HOLD_KEY ? [] : (body.config?.device_ids || [])
+  const wanted = [SCREEN_MODE_KEY, EVENT_HOLD_KEY, RENEWAL_PRICE_KEY].includes(key) ? [] : (body.config?.device_ids || [])
   if (wanted.length) {
     const { data: owned, error: devErr } = await db
       .from('ac_devices')
@@ -178,4 +188,28 @@ export async function PUT(request, { params }) {
   }
 
   return NextResponse.json({ success: true, data })
+}
+
+// RENEWPRICE.1 — the memberships must be this studio's own recurring ones, and
+// the "since" stamps are the server's: what the browser sends for them is dropped.
+async function renewalConfigFor(db, body) {
+  const [studio, prior] = await Promise.all([
+    db.from('locations').select('membership_source').eq('id', body.location_id).maybeSingle(),
+    db.from('location_automations').select('enabled, config')
+      .eq('location_id', body.location_id).eq('automation_key', RENEWAL_PRICE_KEY).maybeSingle(),
+  ])
+  // An unreadable old row must not restart everyone's clock.
+  if (studio.error || prior.error) return { error: 'read_failed', status: 500 }
+  if (studio.data?.membership_source !== 'un1t_online') return { error: 'not_available', status: 400 }
+
+  const built = buildRenewalConfig({ prior: prior.data, enabled: body.enabled, input: body.config, nowIso: new Date().toISOString() })
+  if (built.error) return { error: built.error, status: 400 }
+  const ids = built.config.rules.map((r) => r.product_id)
+  if (ids.length) {
+    const { data, error } = await db.from('un1t_products').select('un1t_id')
+      .eq('location_id', body.location_id).eq('type', 'recurring').in('un1t_id', ids)
+    if (error) return { error: 'read_failed', status: 500 }
+    if (new Set(data.map((p) => p.un1t_id)).size !== ids.length) return { error: 'unknown_membership', status: 400 }
+  }
+  return built
 }

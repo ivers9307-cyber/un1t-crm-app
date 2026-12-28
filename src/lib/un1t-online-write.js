@@ -135,6 +135,9 @@ export const UN1T_OP_POLICY = Object.freeze({
   // CLASSCOACH.2 — the check read (GET /events/{id}) shows who is on the class;
   // setting the same coaches twice changes nothing.
   set_coaches: 'verify',
+  // RENEWPRICE.1 — the check read (GET /subscriptions/{id}) shows the renewal
+  // price; setting the same price twice changes nothing and charges nobody.
+  renewal_price: 'verify',
 })
 
 // The policy for `op`; a caller-given one must match. TypeError otherwise.
@@ -201,6 +204,9 @@ const ENDPOINTS = Object.freeze([
   // coachIds is the only key: a class's time, size, title and access are never
   // the CRM's to change.
   { method: 'PATCH', path: /^\/events\/[A-Za-z0-9][A-Za-z0-9_-]*$/, ops: ['set_coaches'], keys: ['coachIds'], idLists: ['coachIds'] },
+  // Inside setRenewalPrice only (RENEWPRICE.1): what one membership pays from
+  // its next renewal. It takes no money itself.
+  { method: 'POST', path: /^\/subscriptions\/[A-Za-z0-9][A-Za-z0-9_-]*\/price$/, ops: ['renewal_price'], keys: ['priceAmount', 'clientAgreed'] },
 ])
 const BANNED_BODY_KEYS = Object.freeze(['bypassCredit', 'forceRefund', 'promoCode'])
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)

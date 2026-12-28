@@ -80,6 +80,7 @@ export const STAMPED_HEARTBEATS = Object.freeze([
   'qualification-digest',
   'receipt-coverage-weekly',
   'refresh-whatsapp-health',
+  'renewal-prices',
   'repeat-bounce-sweep',
   'replace-notices',
   'revolut-reconcile',
