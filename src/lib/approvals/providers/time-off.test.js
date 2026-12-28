@@ -48,7 +48,7 @@ describe('timeOffProvider', () => {
     expect(main.calls).toContainEqual(['or', 'location_id.in.(loc-1),profile_id.in.(p1,p2)'])
     expect(main.calls).toContainEqual(['eq', 'status', 'pending'])
     expect(main.calls).toContainEqual(['gte', 'end_date', '2026-09-17'])
-    expect(items[0]).toMatchObject({ subtitle: expect.stringMatching(/^Unpaid leave/), warning: 'Clashes with 1 rostered shift', clashCount: 1, meta: 'Hatch' })
+    expect(items[0]).toMatchObject({ subtitle: expect.stringMatching(/^Unpaid leave · 20 Sept? 2026 → 21 Sept? 2026 \(/), warning: 'Clashes with 1 rostered shift', clashCount: 1, meta: 'Hatch' })
     expect(items[1]).toMatchObject({ subtitle: expect.stringMatching(/^Other leave/), warning: null, clashCount: 0 })
   })
 

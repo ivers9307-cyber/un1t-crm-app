@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { approvalCardSummary, mergeTimeline, APPROVAL_KIND_LABELS } from './approval-cards.js'
+import { dayWords, approvalCardSummary, mergeTimeline, APPROVAL_KIND_LABELS } from './approval-cards.js'
 
 describe('approvalCardSummary', () => {
   it('class_booking → class name + time', () => {
@@ -12,7 +12,7 @@ describe('approvalCardSummary', () => {
     expect(approvalCardSummary({
       kind: 'pause',
       details: { start_date: '2026-08-01', end_date: '2026-09-01', reason: 'travel' },
-    })).toBe('2026-08-01 → 2026-09-01 · travel')
+    })).toMatch(/^1 Aug 2026 → 1 Sept? 2026 · travel$/)
   })
   it('event_cancellation → event name + date', () => {
     expect(approvalCardSummary({
@@ -76,9 +76,19 @@ describe('mergeTimeline', () => {
 describe('CANCEL-FORM.6 — approvalCardSummary for form cancellations', () => {
   it('shows the reason and the requested end date', () => {
     expect(approvalCardSummary({ kind: 'cancellation', details: { reason: 'Too dear', requested_end_date: '2026-10-05' } }))
-      .toBe('Too dear · ends 2026-10-05')
+      .toBe('Too dear · ends 5 Oct 2026')
   })
   it('a Mia row with only a reason is unchanged', () => {
     expect(approvalCardSummary({ kind: 'cancellation', details: { reason: 'Moving away' } })).toBe('Moving away')
+  })
+})
+
+describe('dayWords', () => {
+  it('writes a calendar date in words, on the same day in every zone', () => {
+    expect(dayWords('2026-10-05')).toBe('5 Oct 2026')
+    expect(dayWords('2026-01-01')).toBe('1 Jan 2026')
+  })
+  it('gives back anything that is not a calendar date', () => {
+    for (const v of ['next Friday', '2026-02-31', '2026-10-05T09:00:00Z', '', null, undefined]) expect(dayWords(v)).toBe(v)
   })
 })

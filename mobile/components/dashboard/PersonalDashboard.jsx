@@ -70,7 +70,7 @@ import DueInspectionsCard from './DueInspectionsCard'
 // the web Today feed). Self-contained: renders nothing when the
 // viewer has no queue permissions or nothing is pending.
 import NeedsAttentionCard from './NeedsAttentionCard'
-import { dateOnlyLabel } from '../../lib/studio-zone'
+import { dateOnlyLabel, studioDateLabel } from '../../lib/studio-zone'
 import { colors } from '../../lib/colors'
 import { chipClasses } from '../../lib/ui-styles'
 
@@ -945,7 +945,7 @@ export default function PersonalDashboard({ refreshKey }) {
             const when = swapShiftWhen(postedSwapShift(s))
             const subtitle = shiftName && when
               ? `${shiftName} · ${when}`
-              : `Posted ${new Date(s.created_at).toLocaleDateString()}`
+              : `Posted ${studioDateLabel(s.created_at, tz)}`
             const isLast = i === (myPostedSwaps || []).length - 1 && !(myPendingTimeOff || []).length
             // CT-P3b — reflect the real status. awaiting_approval = a coach has
             // taken it and it's with a manager; pending = still open.

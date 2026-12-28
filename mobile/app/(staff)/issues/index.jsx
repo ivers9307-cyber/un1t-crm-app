@@ -13,9 +13,11 @@ import Tag from '../../../components/ui/Tag'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { listMyIssues, ISSUE_STATUS_LABELS, ISSUE_STATUS_TONE } from '../../../lib/issues-api'
+import { useStudioZone } from '../../../lib/use-studio-zone'
+import { studioDateLabel } from '../../../lib/studio-zone'
 import { colors } from '../../../lib/colors'
 
-function timeAgo(iso) {
+function timeAgo(iso, zone) {
   if (!iso) return ''
   const ms = Date.now() - new Date(iso).getTime()
   if (ms < 60_000) return 'just now'
@@ -25,10 +27,11 @@ function timeAgo(iso) {
   if (h < 24) return `${h}h ago`
   const d = Math.floor(h / 24)
   if (d < 7) return `${d}d ago`
-  return new Date(iso).toLocaleDateString()
+  return studioDateLabel(iso, zone)
 }
 
 export default function IssuesListScreen() {
+  const zone = useStudioZone()
   const router = useRouter()
   const [issues, setIssues] = useState(null)
   const [error, setError] = useState(null)
@@ -93,7 +96,7 @@ export default function IssuesListScreen() {
               >
                 <View className="flex-row items-start justify-between gap-3 mb-1">
                   <Tag tone={ISSUE_STATUS_TONE[i.status] || ISSUE_STATUS_TONE.open}>{ISSUE_STATUS_LABELS[i.status] || i.status}</Tag>
-                  <Text className="text-[13px] text-un1t-subtle">{timeAgo(i.created_at)}</Text>
+                  <Text className="text-[13px] text-un1t-subtle">{timeAgo(i.created_at, zone)}</Text>
                 </View>
                 <Text className="text-base text-un1t-text mt-1" numberOfLines={3}>
                   {i.description}

@@ -32,6 +32,7 @@
 // isVisible() as EITHER/OR. The bundle layer still applies through
 // CATEGORY_BUNDLES.time_off_cancellations (bundle_team, as time_off).
 
+import { dayWords } from '@shared/approval-cards'
 import { viewerActiveLocationId, canApproveAtActiveLocation } from '../registry'
 import { todayStrIn } from '@/lib/location-time'
 import { staffZoneOfUser } from '@/lib/staff-zone'
@@ -101,7 +102,7 @@ export const timeOffCancellationsProvider = {
     const items = (data || []).map((r) => ({
       id: r.id,
       title: r.profile?.full_name || 'Employee',
-      subtitle: `Cancel approved leave · ${timeOffLeaveLabel(r.type)} · ${r.start_date} → ${r.end_date} (${r.total_days} day${Number(r.total_days) === 1 ? '' : 's'})${r.cancel_request_note ? ` · "${r.cancel_request_note}"` : ''}`,
+      subtitle: `Cancel approved leave · ${timeOffLeaveLabel(r.type)} · ${dayWords(r.start_date)} → ${dayWords(r.end_date)} (${r.total_days} day${Number(r.total_days) === 1 ? '' : 's'})${r.cancel_request_note ? ` · "${r.cancel_request_note}"` : ''}`,
       meta: r.location?.name || null,
       submittedAt: r.cancel_requested_at,
       amount: null,

@@ -24,6 +24,9 @@ const WAIT = { timeout: 5000 }
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const mondayOf = (d) => { const m = new Date(d); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); m.setHours(0, 0, 0, 0); return m }
 const plus = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x }
+// The page works out its own week when it draws, so the test and the page must read the same day even
+// when the run crosses midnight on a Sunday. Only the date is held; timers stay real.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 13, 12) })
 const MONDAY = mondayOf(new Date())
 const TODAY = iso(new Date())
 const DATE = iso(MONDAY) > TODAY ? iso(MONDAY) : TODAY

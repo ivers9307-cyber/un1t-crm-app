@@ -50,4 +50,9 @@ describe('staff screens draw text through components/ui/Text', () => {
       .some((m) => /\bText(Input)?\b/.test(m[1])))
     expect(wrong).toEqual([])
   })
+  // With no options a date prints as 28/12/2026 or 12/28/2026, whichever the phone is set to.
+  it('none prints a date as numbers', () => {
+    const wrong = files.filter((f) => /new Date\([^)]*\)\.toLocale(Date|Time)?String\(\)/.test(fs.readFileSync(f, 'utf8')))
+    expect(wrong).toEqual([])
+  })
 })

@@ -66,6 +66,8 @@ import { prettyStage } from '../../../lib/contacts-api'
 import ContactComposer from '../../../components/ContactComposer'
 import ChoiceChips from '../../../components/ChoiceChips'
 import { Avatar, Button, SectionTitle } from '../../../components/ui'
+import { useStudioZone } from '../../../lib/use-studio-zone'
+import { studioDateLabel } from '../../../lib/studio-zone'
 import { colors } from '../../../lib/colors'
 
 function ContactActions({ contact }) {
@@ -104,6 +106,7 @@ function Section({ title, children, action }) {
 export default function DealDetail() {
   const { dealId } = useLocalSearchParams()
   const { activeLocation, profile } = useAuth()
+  const zone = useStudioZone()
   const router = useRouter()
   const [deal, setDeal] = useState(null)
   const [activities, setActivities] = useState([])
@@ -530,7 +533,7 @@ export default function DealDetail() {
                   {t.kind === 'note' ? 'Note' : prettyStage(t.type) || 'Activity'}
                 </Text>
                 <Text className="text-[13px] text-un1t-subtle">
-                  {t.created_at ? new Date(t.created_at).toLocaleDateString() : ''}
+                  {studioDateLabel(t.created_at, zone)}
                 </Text>
               </View>
               <Text className="text-[15px] leading-[21px] text-un1t-text">

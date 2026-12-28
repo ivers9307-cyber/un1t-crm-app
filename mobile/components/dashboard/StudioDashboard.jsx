@@ -18,7 +18,8 @@ import { swapShiftWhen } from '../../lib/swap-cards'
 import {
   KpiCard, KpiRow, SectionHeader, PendingRow, ListCard,
 } from './cards'
-import { dateOnlyLabel } from '../../lib/studio-zone'
+import { useStudioZone } from '../../lib/use-studio-zone'
+import { dateOnlyLabel, studioDateLabel } from '../../lib/studio-zone'
 import { colors } from '../../lib/colors'
 import RosterRunwayChip from './RosterRunwayChip'
 import { studioFunnelNote } from '../../lib/membership-source-copy'
@@ -47,6 +48,7 @@ function pretty(key) {
 
 export default function StudioDashboard({ refreshKey }) {
   const { activeLocation } = useAuth()
+  const zone = useStudioZone()
   const router = useRouter()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -169,7 +171,7 @@ export default function StudioDashboard({ refreshKey }) {
             key={s.id}
             icon="swap-horizontal"
             title={swapRowTitle(s)}
-            subtitle={swapShiftWhen(s.requester_shift) || `Posted ${new Date(s.created_at).toLocaleDateString()}`}
+            subtitle={swapShiftWhen(s.requester_shift) || `Posted ${studioDateLabel(s.created_at, zone)}`}
             onPress={() => router.push(teamApprovalRoute(s.id))}
             isLast={i === Math.min(arr.length, 5) - 1}
           />

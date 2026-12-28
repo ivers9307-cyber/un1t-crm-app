@@ -36,6 +36,8 @@ import {
   canStartRace,
 } from 'shared/race-control'
 import { getControlBoard, raceAction } from '../lib/races-api'
+import { useStudioZone } from '../lib/use-studio-zone'
+import { formatInZone } from 'shared/zoned-time'
 import { colors } from '../lib/colors'
 
 const POLL_MS = 2000
@@ -89,6 +91,7 @@ function blockedStatusLabel(status) {
  */
 export default function RaceControlBoard({ eventId, headerRight, onRaceName }) {
   const { profile, activeLocation } = useAuth()
+  const zone = useStudioZone()
   const router = useRouter()
   const canView = canMobile(profile, 'races', activeLocation)
   const phys = usePhysicalLocation()
@@ -378,7 +381,7 @@ export default function RaceControlBoard({ eventId, headerRight, onRaceName }) {
           {error && board ? (
             <Notice tone="apricot" title="Not updating" className="mt-2">
               {lastLoadedAt
-                ? `Showing the board as of ${new Date(lastLoadedAt).toLocaleTimeString()}.`
+                ? `Showing the board as of ${formatInZone(new Date(lastLoadedAt), zone, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}.`
                 : 'Showing the last board we received.'}
             </Notice>
           ) : null}

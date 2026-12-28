@@ -1,6 +1,6 @@
 # The staff app in the green look (APPLOOK)
 
-Date: 27 Dec 2026. Status: draft, waiting for the owner's approval. Designs: the private canvas "Repset Studio app redesign" (10 screens, plus the new More and App settings). Build plan: [`2026-12-27-staff-app-green-look.md`](../plans/2026-12-27-staff-app-green-look.md).
+Date: 27 Dec 2026. Status: built and released, 28 Dec 2026 (pull requests #136 to #144). Designs: the private canvas "Repset Studio app redesign" (10 screens, plus the new More and App settings). Build plan: [`2026-12-27-staff-app-green-look.md`](../plans/2026-12-27-staff-app-green-look.md).
 
 ## Why
 
@@ -57,7 +57,7 @@ Tones, background then text: mint #D3ECE3 / #0C4437, apricot #FDE3C8 / #6B3606, 
 
 What a tone means: mint is good or live, apricot is waiting, rose is urgent or failed, plum is a category, neutral is finished or off. A tag always carries words, never colour alone.
 
-- **Type:** Figtree 400, 500, 600 and 700. Page title 28, section title 18, row title 16, detail 15, smallest 13. Bottom-bar labels are 12, or 11 when seven tabs show.
+- **Type:** Figtree 400, 500, 600 and 700. Page title 28, section title 18, row title 16, detail 15, smallest 13. Bottom-bar labels are 12. With seven tabs they are 11 or 11.5 on most phones, and 10 on the narrowest (`tabLabelSize`), so the longest label still fits.
 - **Shape:** buttons radius 10 and at least 44 high; cards 16; sheets 22 at the top; tags 7.
 - **Lists:** flat rows with a thin line between them. A box only where it groups something.
 - **Titles:** one large title, left-aligned, in the page. The small centred one goes.

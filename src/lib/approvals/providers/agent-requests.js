@@ -26,6 +26,7 @@
 // key) check already covers every row here. No per-row location-features
 // query needed — unlike host_events (org-scoped).
 
+import { dayWords } from '@shared/approval-cards'
 import { viewerActiveLocationId } from '../registry'
 import { visitOriginLabel } from '@/lib/visit-origin'
 import { formatMoneyMinor } from '@/lib/money-format'
@@ -65,15 +66,15 @@ export function agentRequestSubtitle(row) {
   // falls through to shared approvalCardSummary for every non-event_move kind).
   if (row?.kind === 'refund_request') return approvalSummary(row)
   if (row?.kind === 'consultation') {
-    return [d.date, d.start_time].filter(Boolean).join(' · ') || 'Consultation request'
+    return [dayWords(d.date), d.start_time].filter(Boolean).join(' · ') || 'Consultation request'
   }
   if (row?.kind === 'pause') {
-    const span = [d.start_date, d.end_date].filter(Boolean).join(' → ')
+    const span = [d.start_date, d.end_date].filter(Boolean).map(dayWords).join(' → ')
     return [span || null, d.reason].filter(Boolean).join(' · ') || 'Pause request'
   }
   // CANCEL-FORM.5 — form-originated cancellations carry a structured end date.
   const base = d.reason || row?.customer_note || 'Cancellation request'
-  return d.requested_end_date ? `${base} · ends ${d.requested_end_date}` : base
+  return d.requested_end_date ? `${base} · ends ${dayWords(d.requested_end_date)}` : base
 }
 
 // Shared item shape for both queues (pending + failed-retryable).

@@ -23,13 +23,15 @@ import { useAuth } from '../../../lib/auth-context'
 import { tasksAccessState } from '../../../lib/tasks-access'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import TasksUnavailable, { TasksPending } from '../../../components/TasksUnavailable'
-import { dateOnlyLabel } from '../../../lib/studio-zone'
+import { useStudioZone } from '../../../lib/use-studio-zone'
+import { dateOnlyLabel, studioDateTimeLabel } from '../../../lib/studio-zone'
 import { colors } from '../../../lib/colors'
 
 export default function TaskDetail() {
   const { id } = useLocalSearchParams()
   const router = useRouter()
   const { activeLocation, profile } = useAuth()
+  const zone = useStudioZone()
   // C146 — a task-reminder push lands here directly; at a studio where
   // Contacts is unreadable the status writes are refused (mig 700), so the
   // screen does not offer them. Judged at the ACTIVE studio, the same one
@@ -204,7 +206,7 @@ export default function TaskDetail() {
 
         {task.completed_at && (
           <Text className="text-[13px] text-un1t-subtle mt-4">
-            Completed {new Date(task.completed_at).toLocaleString()}
+            Completed {studioDateTimeLabel(task.completed_at, zone)}
           </Text>
         )}
       </ScrollView>

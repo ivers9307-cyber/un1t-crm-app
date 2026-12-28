@@ -20,6 +20,7 @@
 //     active studio's day.
 // Each item also carries the shift-clash count (LEAVE.1) as `warning`.
 
+import { dayWords } from '@shared/approval-cards'
 import { viewerActiveLocationId } from '../registry'
 import { todayStrIn } from '@/lib/location-time'
 import { staffZoneOfUser } from '@/lib/staff-zone'
@@ -69,7 +70,7 @@ export const timeOffProvider = {
     const items = (data || []).map((r) => ({
       id: r.id,
       title: r.profile?.full_name || 'Employee',
-      subtitle: `${timeOffLeaveLabel(r.type)} · ${r.start_date} → ${r.end_date} (${r.total_days} day${Number(r.total_days) === 1 ? '' : 's'})`,
+      subtitle: `${timeOffLeaveLabel(r.type)} · ${dayWords(r.start_date)} → ${dayWords(r.end_date)} (${r.total_days} day${Number(r.total_days) === 1 ? '' : 's'})`,
       meta: r.location?.name || null,
       warning: leaveClashLabel(counts[r.id]),
       clashCount: counts[r.id] || 0,

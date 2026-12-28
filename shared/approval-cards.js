@@ -3,6 +3,20 @@
 // cards in the unified inbox (web Wave 1, mobile Wave 2). Pure — no DB,
 // no network, no platform imports.
 
+import { formatInZone } from './zoned-time.js'
+
+/**
+ * A calendar date ('2026-10-05') as '5 Oct 2026'. Anything else, such as a day
+ * the customer worded, is given back as it is. A calendar date has no zone, so
+ * it is written in UTC and no clock can move it.
+ */
+export function dayWords(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
+  const d = new Date(`${value}T00:00:00Z`)
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) return value
+  return formatInZone(d, 'UTC', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 export const APPROVAL_KIND_LABELS = Object.freeze({
   pause: 'Pause membership',
   cancellation: 'Cancel membership',
@@ -25,15 +39,15 @@ export function approvalCardSummary(row) {
   if (kind === 'class_booking' || kind === 'class_cancellation') {
     parts = [d.class_name, d.class_time]
   } else if (kind === 'event_booking' || kind === 'event_cancellation') {
-    parts = [d.event_name, d.event_date]
+    parts = [d.event_name, dayWords(d.event_date)]
   } else if (kind === 'consultation') {
-    parts = [d.date, d.start_time]
+    parts = [dayWords(d.date), d.start_time]
   } else if (kind === 'pause') {
-    const span = [d.start_date, d.end_date].filter(Boolean).join(' → ')
+    const span = [d.start_date, d.end_date].filter(Boolean).map(dayWords).join(' → ')
     parts = [span || null, d.reason]
   } else if (kind === 'cancellation') {
     // CANCEL-FORM.6 — form-originated rows carry a structured end date.
-    parts = [d.reason, d.requested_end_date ? `ends ${d.requested_end_date}` : null]
+    parts = [d.reason, d.requested_end_date ? `ends ${dayWords(d.requested_end_date)}` : null]
   } else if (kind === 'refund_request') {
     // UN1TWRITE.8 — 'Double payment · €15'; matches the /approvals subtitle.
     const words = String(d.reason || '').replace(/_/g, ' ').trim()

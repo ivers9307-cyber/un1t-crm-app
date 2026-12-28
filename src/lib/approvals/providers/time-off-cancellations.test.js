@@ -81,7 +81,7 @@ describe('timeOffCancellationsProvider', () => {
       id: 'r1', title: 'Mia Manager', meta: 'Hatch', submittedAt: '2026-09-20T09:00:00Z',
       reviewUrl: '/schedule/time-off?focus=r1&view=cancellations',
     })
-    expect(items[0].subtitle).toMatch(/^Cancel approved leave · Holiday · 2026-10-05 → 2026-10-07 \(3 days\)/)
+    expect(items[0].subtitle).toMatch(/^Cancel approved leave · Holiday · 5 Oct 2026 → 7 Oct 2026 \(3 days\)/)
     expect(items[0].subtitle).toMatch(/Trip fell through/)
   })
 

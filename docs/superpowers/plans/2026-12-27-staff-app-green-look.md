@@ -10,6 +10,8 @@
 
 **Spec:** [`2026-12-27-staff-app-green-look-design.md`](../specs/2026-12-27-staff-app-green-look-design.md)
 
+**Status (28 Dec 2026): built and released, pull requests #136 to #144.** The step boxes below were not ticked as the work went. Not done as written: the Android test build (Task 2, step 3) was not made, so Android waits for a look on a real phone; the later pull requests were stacked; and the bottom bar's label falls to 10 on the narrowest phones with seven tabs.
+
 ## Global Constraints
 
 - `runtimeVersion` stays `2.5.0`. No native module, plugin or `app.config.js` change.
